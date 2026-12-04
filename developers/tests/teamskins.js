@@ -15,7 +15,8 @@ const runtimeGlobalsSrc = _lmReadSource('LMexpress/engine/core/boot/runtime-glob
 const teamPanelsSrc = _lmReadSource('LMexpress/engine/core/ui/team-panels.js');
 const themePresetsSrc = _lmReadSource('LMexpress/engine/core/settings/theme-presets.js');
 const appCoreSrc = _lmReadSource('LMexpress/engine/core/app/app-core.js');
-const appSkinsSrc = _lmReadSource('LMexpress/engine/core/app/app-skins.js');
+/* app-skins.js and the skin owners split out of it (#80 E2) */
+const appSkinsSrc = ['app-skins', 'app-skin-jobs', 'app-skin-lookup', 'app-minimap', 'app-cell-style', 'app-party-state', 'app-server-session'].map((n) => _lmReadSource('LMexpress/engine/core/app/' + n + '.js')).join('\n');
 const worldCellUpdatesSrc = _lmReadSource('LMexpress/engine/core/world/world-cell-updates.js');
 const renderWebglCellsSrc = _lmReadSource('LMexpress/engine/core/render/render-webgl-cells.js');
 const leaderboardSrc = _lmReadSource('LMexpress/engine/core/world/leaderboard.js');

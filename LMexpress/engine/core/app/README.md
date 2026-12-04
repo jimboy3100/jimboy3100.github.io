@@ -21,7 +21,15 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   the selected profile: `findOwnedVanillaSkin`, `saveProfileFields`, `sendElClanTag`, `setPlayerSettings`).
 - `app-profiles.js`: player profiles: the list (`loadProfiles`, `setProfileCount`, hidden profiles and
   their storage), switching, glow and badges, the multibox slot profile allocator `ensureMbSlots`.
-- `app-skins.js`: skin loading, CPU skin cache, skin lookup, minimap drawing, server tokens.
+- `app-skins.js`: skin loading (`loadSkin`). The rest of the old app-skins.js, loaded right after it in this
+  order (#80 E2, moved unchanged): `app-skin-jobs.js` (skin jobs, decode scheduling, CPU skin canvases and
+  cache, active keys: `checkgraphics` .. `_lmActiveSkinKeys`), `app-skin-lookup.js` (skin identity,
+  cache trimming, custom skin cache and map, `customSkinKey`: `_lmSkinKeys` .. `_lmSkinCacheKey`),
+  `app-minimap.js` (`calculateMapSector` .. `dTok`, `drawMiniMap`), `app-cell-style.js` (virus colours,
+  `setAutoHideCellInfo`), `app-party-state.js` (party, data flush and resync: `setParty` ..
+  `flushChatData`) and `app-server-session.js` (server tokens, replay joins and the game server connection:
+  `getWS` .. `gameServerJoin`; the replay state `replayJoinSeq` / `_lmPendingReplay` is private to its one
+  closure, shared by `getWS` and `recreateWS`).
 - `app-helpers.js`: skin layer table (`lmSkinLayersNew`), text atlas, jelly index and mass label budgets.
 - `xp-panel.js` (official and Legend XP state, the `#exp-bar` progress bars) and `video-skins.js`
   (`lmVideoSkinRegistry`, video skin ownership, `checkVideos*` / `pauseVideos`, the volume helpers

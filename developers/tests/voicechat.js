@@ -26,7 +26,7 @@ check('packed arena token', V.serverToken(ws) === E.toLong([3, 18, 195, 3, 77]).
 check('a region that does not pack keeps the arena address', V.serverToken('wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-north-1/1-2-3-4') === 'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-north-1/1-2-3-4');
 check('no socket yet: empty token', V.serverToken('') === '');
 /* createServerToken still has the regexes the script copies */
-const sk = read('LMexpress/engine/core/app/app-skins.js');
+const sk = read('LMexpress/engine/core/app/app-server-session.js');
 check('engine arena regex unchanged', /(?:this\.)?ws\.match\(\/web-arenas-live-v25-0\\\.agario\\\.miniclippt\\\.com\\\/\(\.\+\)\\\/\(\\d\+-\\d\+-\\d\+-\\d\+\)\/\)/.test(sk) && src.includes('ws.match(/web-arenas-live-v25-0\\.agario\\.miniclippt\\.com\\/(.+)\\/(\\d+-\\d+-\\d+-\\d+)/)'));
 /* #VoiceBtn formula in event-bindings.js */
 const eb = read('LMexpress/modules/boot/event-bindings.js');

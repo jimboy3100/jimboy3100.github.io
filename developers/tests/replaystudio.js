@@ -1093,9 +1093,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             check('#46: replayfunctions slot/redaction authority ' + JSON.stringify({ liveWithReplayPath, replayNoBoxOk, practiceExcl, port2109Excl, nonReplayTaintOk, officialTokOk, suffixOk, roomStrippedOk, tok: e.g.temporaryRecordedProtocol }), liveWithReplayPath && replayNoBoxOk && practiceExcl && port2109Excl && nonReplayTaintOk && officialTokOk && suffixOk && roomStrippedOk);
         }
         {
-            /* #46: real extracted app-skins.js recreateWS / getWS / createServerToken / gameServerJoin:
+            /* #46: real extracted app-server-session.js (out of app-skins.js: #80 E2) recreateWS / getWS / createServerToken / gameServerJoin:
              * createServerToken no-match clears stale serverToken; A->B, A->/replay?x=1, disconnect, same-key repeat, deferred join & plain replay */
-            const skins = _lmReadSource('LMexpress/engine/core/app/app-skins.js').replace(/\r\n/g, '\n');
+            const skins = _lmReadSource('LMexpress/engine/core/app/app-server-session.js').replace(/\r\n/g, '\n');
             const aRanges = skins.indexOf('const ranges') >= 0 ? skins.indexOf('const ranges') : v4.indexOf('const ranges');
             const bRegions = (skins.indexOf('const ranges') >= 0 ? skins : v4).indexOf('];', (skins.indexOf('const ranges') >= 0 ? skins : v4).indexOf('const awsRegions')) + 2;
             const rangeTables = (skins.indexOf('const ranges') >= 0 ? skins : v4).slice(aRanges, bRegions);

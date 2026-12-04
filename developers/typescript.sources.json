@@ -830,6 +830,30 @@
       "output": "LMexpress/engine/core/app/app-skins.js"
     },
     {
+      "source": "LMexpress/engine/core/app/app-skin-jobs.ts",
+      "output": "LMexpress/engine/core/app/app-skin-jobs.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-skin-lookup.ts",
+      "output": "LMexpress/engine/core/app/app-skin-lookup.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-minimap.ts",
+      "output": "LMexpress/engine/core/app/app-minimap.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-cell-style.ts",
+      "output": "LMexpress/engine/core/app/app-cell-style.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-party-state.ts",
+      "output": "LMexpress/engine/core/app/app-party-state.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-server-session.ts",
+      "output": "LMexpress/engine/core/app/app-server-session.js"
+    },
+    {
       "source": "LMexpress/engine/core/boot/core-init.ts",
       "output": "LMexpress/engine/core/boot/core-init.js"
     },

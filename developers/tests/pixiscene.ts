@@ -3920,7 +3920,7 @@ b = adopted();
     check('PX-SKIN-SCHEDULER: a GPU tick whose purge throws lets the error out but asks for the next frame, which uploads the waiting job (no frame once empty)',
         tickThrew && rearmed && uploaded === 1 && G._lmSkinReady.length === 0 && raf.length === 0);
     /* the CPU tick: a trim that throws once still asks for the next frame (or timer) */
-    const appSrc = R('LMexpress/engine/core/app/app-skins.js'), cpuRaf: Array<(s: number) => void> = [];
+    const appSrc = R('LMexpress/engine/core/app/app-skin-jobs.js'), cpuRaf: Array<(s: number) => void> = [];
     const C = vm.runInNewContext('({' + method(appSrc, '_lmSkinJobsSchedule') + '})', {
         document: { hidden: false, addEventListener() { /* no visibility change here */ } }, requestAnimationFrame: (f: (s: number) => void) => cpuRaf.push(f),
         lmSkinJobsRun: (q: unknown[], _b: number, ms: number) => { q.length = 0; return ms; }, lmClockMs: () => 0, lmSkinSlack: () => 0
@@ -3936,7 +3936,7 @@ b = adopted();
 }
 /* CPU decode results may outlive their URL reservation as well. */
 {
-    const appSource = R('LMexpress/engine/core/app/app-skins.js');
+    const appSource = R('LMexpress/engine/core/app/app-skin-jobs.js');
     const A = vm.runInNewContext('({' + ['_lmSkinJobDropOne', '_lmSkinJobRun'].map(n => method(appSource, n)).join(',') + '})') as {
         _lmSkinDecodeWait: unknown[];
         _lmSkinJobs: unknown[];
@@ -3963,7 +3963,8 @@ b = adopted();
 /* PX-CPU-SKIN-IDENTITY: an obsolete waiting job takes no decode slot, a decode completion starts the next one even when
  * scheduling throws, and the animated circle ('_cached' + the cache object) is counted and dropped with its URL */
 {
-    const appSource = R('LMexpress/engine/core/app/app-skins.js');
+    /* _lmSkinDecodeNext: app-skin-jobs.js, _lmTrimSkinCache: app-skin-lookup.js (out of app-skins.js: #80 E2) */
+    const appSource = R('LMexpress/engine/core/app/app-skin-jobs.js') + '\n' + R('LMexpress/engine/core/app/app-skin-lookup.js');
     type CJob = { url: string; obj: { decode(): unknown } };
     const settle: Array<() => void> = [], decoded: string[] = [], bytesSeen: string[] = [];
     const job = (u: string, n: string): CJob => ({ url: u, obj: { decode() { decoded.push(n); return new Promise<void>((r) => settle.push(r)); } } });

@@ -1,0 +1,117 @@
+// @ts-check
+/* app-party-state.js — The party and the session data flush and resync (setParty .. flushChatData).
+ * Moved unchanged out of LMexpress/engine/core/app/app-skins.js (#80 E2: the application owners split at
+ * their member boundaries); loaded right after app-cell-style.js, so the application object
+ * keeps its member order.
+ */
+(function () {
+    var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
+    var ogario = window.ogario;
+
+    window._lmMergeDescriptors(application, {
+        /* ─── §4.11 Party System ─── */
+        setParty() {
+            let value = $('#party-token').val();
+            var gmVal = $('#gamemode').val();
+            this.gameMode = ogario.gameMode = gmVal;
+            if (_lmElTeamsActive(ogario)) this.gameMode = ogario.gameMode = ':teams';
+            /* the Battle Royale button and HUD follow the mode */
+            this.syncQuickPanels();
+            if (this.gameMode !== ':party' || !value) {
+                return;
+            }
+            let newValue = value;
+            if (value.indexOf('#') !== -1) {
+                value = value.split('#');
+                newValue = value[1];
+            }
+            if (this.partyToken !== newValue) {
+                this.partyToken = newValue;
+                this.flushSkinsMap();
+                this.flushChatData();
+                this.cancelTargeting();
+            }
+        },
+        createParty() {
+            $('#create-party-btn').click();
+        },
+        joinParty() {
+            const value = $('#party-token').val();
+            if (!value) {
+                return;
+            }
+            $('#pre-join-party-btn').click();
+            $('.party-token').val(value);
+            $('#join-party-btn').click();
+        },
+        leaveParty() {
+            $('#party-token, .party-token').val('');
+            $('#leave-party-btn').click();
+        },
+        closeParty() {
+            $('#party-token, .party-token').val('');
+            $('.party-icon-back').click();
+        },
+        /* keepSkins: a replay's world reset (lmReplayResetWorld) keeps the skins map: it holds the
+         * recording's skins (Replay Studio applySkins) and is not the live recording's to save */
+        /** @param {boolean} [keepSkins] */
+        flushData(keepSkins?: boolean) {
+            this.flushPartyData();
+            if (!keepSkins) this.flushSkinsMap();
+            this.flushChatData();
+            this.cancelTargeting();
+            ogario.play = false;
+            ogario.playerColor = null;
+        },
+        /* Forget what was sent on the previous relay connection, so the next
+         * sendPartyData() sends nick, tag, skin, colour and tokens again. */
+        _lmResetSentPartyData() {
+            this.lastSentNick = '';
+            this.lastSentClanTag = null;
+            this.lastSentSkinURL = '';
+            this.lastSentCustomColor = '';
+            this.lastSentPartyToken = '';
+            this.lastSentServerToken = '';
+        },
+        flushPartyData() {
+            this.teamPlayers = [];
+            this.parties = [];
+            this._lmResetSentPartyData();
+        },
+        flushCells() {
+            this.cells = {};
+        },
+        /* Send opcode 206 to the Expanding Land server requesting a full view resync.
+         * Called when the tab becomes visible after being backgrounded. The server
+         * responds with ClearAll + fresh ADD packets for all visible cells. */
+        sendResyncRequest() {
+            if (!legendmod.isSocketOpen || !legendmod.isSocketOpen()) return;
+            /* 206 exists only on Expanding Land; agar.io and the other servers never get it. */
+            if (!_isExpandingLandClient(legendmod)) return;
+            try {
+                var view = legendmod.createView(1);
+                view.setUint8(0, 206); /* 0xCE = resync request */
+                legendmod.sendMessage(view);
+
+            } catch (e) { /* ignore if socket not ready */ }
+        },
+        flushSkinsMap() {
+            //
+            //this.lastIP = localStorage.getItem("lastIP");
+            //if (RecordedArenasSpecifications[this.lastIP]) window.RecordedArenasSpecifications[this.lastIP].push(this.customSkinsMap)
+            //
+            //if (window.temporaryRecordedProtocol2 && RecordedArenasSpecifications[window.temporaryRecordedProtocol2]) window.RecordedArenasSpecifications[window.temporaryRecordedProtocol2].push(JSON.stringify(this.customSkinsMap))
+            if (window.temporaryRecordedProtocol && RecordedArenasSpecifications[window.temporaryRecordedProtocol]) window.RecordedArenasSpecifications[window.temporaryRecordedProtocol].push(JSON.stringify(this.customSkinsMap))
+            this.customSkinsMap = Object.create(null);
+            this.vanillaSkinKeys = Object.create(null);
+            /* the last skin seen per name (vanillaskins) is this server's too: it grew by every name
+             * of every server and gave name-only lookups (ghost cells) a skin from an earlier server */
+            this.nickSkinSeen = Object.create(null);
+            this._lmNickSkinSeenN = 0;
+        },
+        flushChatData() {
+            this.chatUsers = {};
+        },
+    });
+    window._lmCore_app_party_state = true;
+})();

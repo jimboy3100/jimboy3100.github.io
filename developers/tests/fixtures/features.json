@@ -29,12 +29,12 @@
    "chrome": ["glbatch", "skinbanks", "cellcolors"]
   },
   "skins": {
-   "paths": ["LMexpress/engine/skinresolver.js", "LMexpress/engine/skinregistry.js", "LMexpress/engine/core/app/app-skins.js", "LMexpress/modules/skins/**", "developers/skins/**"],
+   "paths": ["LMexpress/engine/skinresolver.js", "LMexpress/engine/skinregistry.js", "LMexpress/engine/core/app/app-skins.js", "LMexpress/engine/core/app/app-skin-jobs.js", "LMexpress/engine/core/app/app-skin-lookup.js", "LMexpress/modules/skins/**", "developers/skins/**"],
    "tests": ["skinresolver", "skintoggles", "teamskins", "specialskins", "animskins", "videoskins", "textskin", "skincache"],
    "chrome": ["skinqueue", "skinbanks"]
   },
   "settings": {
-   "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js", "lib/lm-theme-bridge.js", "LMexpress/themes/catalogue.json"],
+   "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js", "LMexpress/engine/core/app/app-menu-controls.js", "LMexpress/engine/core/app/app-menu-build.js", "lib/lm-theme-bridge.js", "LMexpress/themes/catalogue.json"],
    "tests": ["settings", "settingsmerge", "profiles", "themesettings", "toolstab", "importlive", "cloudsettings", "massformat", "themebridge", "frametime"]
   },
   "shop": {
