@@ -262,6 +262,22 @@ check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickS
   chk('app-skins and app-chat-upload descriptor registration preserves module markers and getters',
       tctx._lmCore_app_skins === true && tctx._lmCore_app_chat_upload === true && !!(userDesc && typeof userDesc.get === 'function'),
       JSON.stringify({ skins: tctx._lmCore_app_skins, chat: tctx._lmCore_app_chat_upload, userGetter: !!(userDesc && userDesc.get) }));
+  /* #80 E2: the private closures stay whole after the owner split: the replay join state is declared
+   * once, in app-server-session.js with getWS and recreateWS; the one XML escaper of the skin upload
+   * and the user accessor once, in app-skin-upload.js with generateStrictFooter and uploadCustomSkin */
+  {
+      const count = (s: string, t: string): number => s.split(t).length - 1;
+      const session = _lmReadSource('LMexpress/engine/core/app/app-server-session.js');
+      const upload = _lmReadSource('LMexpress/engine/core/app/app-skin-upload.js');
+      chk('the replay join state is one closure with getWS and recreateWS (app-server-session.js)',
+          count(appSkinsSrc, 'var replayJoinSeq = 0;') === 1 && count(appSkinsSrc, 'var _lmPendingReplay = null;') === 1 &&
+          count(session, 'var replayJoinSeq = 0;') === 1 && count(session, 'var _lmPendingReplay = null;') === 1 &&
+          session.indexOf('        getWS(ws) {') >= 0 && session.indexOf('        recreateWS(') >= 0);
+      chk('one _lmEscapeSkinXml and one user accessor, in the closure of their callers (app-skin-upload.js)',
+          count(appChatUploadSrc, 'function _lmEscapeSkinXml(') === 1 && count(upload, 'function _lmEscapeSkinXml(') === 1 &&
+          count(appChatUploadSrc, "Object.defineProperty(application, 'user'") === 1 && count(upload, "Object.defineProperty(application, 'user'") === 1 &&
+          upload.indexOf('        generateStrictFooter(') >= 0 && upload.indexOf('        uploadCustomSkin(') >= 0);
+  }
   Object.assign(app, {
       escapeHTML: (s: string) => s, shortMassFormat: (m: number) => String(m), calculateMapSector: () => 'A1',
       customSkinsCache: {}, loadSkin() { }, targeting: false
