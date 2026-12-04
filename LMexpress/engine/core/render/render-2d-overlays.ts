@@ -78,6 +78,61 @@
         _lmPixiInstallAdapters(LP: LmFxAdapterContext): void {
             const R0 = this;
             function lmPxRgba(c: string): number[] | null { return R0._lmPixiRgba(c); }
+            /* O2: text larger than the label atlas takes (256 px rasters): a raster of its own drawn as
+             * _lmRasterText draws a label (its box, centre and baseline), up to 2048 px (or the GPU's
+             * texture size) a side, scaled down uniformly past it; shown as a picture sprite. LRU of 24
+             * rasters and 32 MiB. */
+            const bigTexts = new Map<string, { cv: HTMLCanvasElement; w: number; h: number; bytes: number }>();
+            let bigTextBytes = 0;
+            function lmBigTextLimit(R: DrawRender): number {
+                const P = R._lmPixi, n = P && P.specialMaxTextureSize;
+                return Math.min(2048, typeof n === 'number' && n > 0 ? n : 2048);
+            }
+            function lmBigText(R: DrawRender, key: string, label: string, font: string, px: number, fill: string, sc: string | null, sw: number): { cv: HTMLCanvasElement; w: number; h: number } | null {
+                const hit = bigTexts.get(key);
+                if (hit) {
+                    bigTexts.delete(key);
+                    bigTexts.set(key, hit);
+                    return hit;
+                }
+                const m = R._textCtx;
+                if (!m || typeof document === 'undefined') return null;
+                m.font = font;
+                const side = Math.max(1, Math.ceil(sw || 0));
+                const w = Math.ceil(m.measureText(label).width + side * 2), h = Math.ceil(px * 1.4);
+                if (!(w >= 1 && h >= 1 && Number.isFinite(w) && Number.isFinite(h))) return null;
+                const lim = lmBigTextLimit(R), k = Math.min(1, lim / w, lim / h);
+                const cv = document.createElement('canvas');
+                cv.width = Math.max(1, Math.ceil(w * k));
+                cv.height = Math.max(1, Math.ceil(h * k));
+                const o = cv.getContext('2d');
+                if (!o) return null;
+                if (k < 1) o.scale(cv.width / w, cv.height / h);
+                o.font = font;
+                o.textAlign = 'center';
+                o.textBaseline = 'alphabetic';
+                const by = h / 2 + R._lmLabelBase(px);
+                if (sc && sw > 0) {
+                    o.strokeStyle = sc;
+                    o.lineWidth = sw;
+                    o.lineJoin = 'round';
+                    o.miterLimit = 2;
+                    o.strokeText(label, w / 2, by);
+                }
+                o.fillStyle = fill;
+                o.fillText(label, w / 2, by);
+                const e = { cv: cv, w: w, h: h, bytes: cv.width * cv.height * 4 };
+                bigTextBytes += e.bytes;
+                bigTexts.set(key, e);
+                while (bigTexts.size > 24 || bigTextBytes > 33554432) {
+                    const first = bigTexts.keys().next().value;
+                    if (first === undefined || first === key) break;
+                    const old = bigTexts.get(first);
+                    if (old) bigTextBytes -= old.bytes;
+                    bigTexts.delete(first);
+                }
+                return e;
+            }
             /* ---- batches ---- */
             /* the current batch of kind (key: what its uniforms hold), the one before closed */
             function batchFor(this: LmFxAdapterContext, kind: 'text', key: number): LmFxTextBatch;
@@ -172,16 +227,30 @@
                 var k = Math.abs(this.m[0]), s = R.scale || 1, dpr = R.dpr || 1, wpx = +fm[1] * k, spx = wpx * s * dpr;
                 if (!(spx > 0.5)) return;
                 var still = R._lmPixi?.zoomStill;
-                var rp = Math.max(4, Math.min(256, Math.round(still ? spx : Math.pow(2, Math.round(Math.log2(spx) * 6) / 6))));
+                var want = Math.round(still ? spx : Math.pow(2, Math.round(Math.log2(spx) * 6) / 6));
+                /* past the atlas's 256 px: a raster of its own (lmBigText), at most 2048 px high */
+                var big = want > 256;
+                var rp = Math.max(4, big ? Math.min(want, Math.floor(lmBigTextLimit(R) / 1.4)) : want);
                 /* the font at its raster size; world units per raster pixel */
                 var rfont = this.font.replace(fm[0], rp + 'px'), ratio = wpx / rp;
                 /* premultiplied texels (as Canvas2D keeps them): the edges filtered towards
                  * transparent, not towards black (the straight texels of the cell labels) */
                 var fill = stroke ? 'rgba(0,0,0,0)' : style, sc = stroke ? style : null, sw = stroke ? (+this.lineWidth || 1) * k / ratio : 0;
-                if (typeof R._lmPixiTextBeginOnce === 'function' && !R._lmPixiTextBeginOnce()) return this._miss('text unavailable');
-                var e = R._lmTextOk() ? R._lmTextCached((window._lmFontRev ? window._lmFontRev + '\u0000' : '') + '\u0002' + t + '|' + rfont + '|' + fill + '|' + (sc || '') + '|' + sw, null, label, rfont, fill, sc, sw, true) : null;
-                if (!e) return this._miss('text raster');
-                if (!e.slot && !e.pxSrc) return this._miss('text atlas full');
+                var key = (window._lmFontRev ? window._lmFontRev + '\u0000' : '') + '\u0002' + t + '|' + rfont + '|' + fill + '|' + (sc || '') + '|' + sw;
+                var e: LmTextEntry | null = null, bt: { cv: HTMLCanvasElement; w: number; h: number } | null = null;
+                if (!big) {
+                    /* O1 (PX-12D): a label the atlas cannot take (the text pass unavailable, no raster,
+                     * the atlas full) is not dropped: it is drawn from a raster of its own (lmBigText) */
+                    var tb = false;
+                    try { tb = typeof R._lmPixiTextBeginOnce !== 'function' || R._lmPixiTextBeginOnce(); } catch (eTb) { tb = false; }
+                    e = tb && R._lmTextOk() ? R._lmTextCached(key, null, label, rfont, fill, sc, sw, true) : null;
+                    if (e && !e.slot && !e.pxSrc) e = null;
+                }
+                if (!e) {
+                    bt = lmBigText(R, key, label, rfont, rp, fill, sc, sw);
+                    if (!bt) return this._miss(big ? 'text raster' : 'text atlas full');
+                }
+                var eh = bt ? bt.h : e ? e.h : 0;
                 /* the raster's alphabetic baseline is lb below its middle (_lmRasterText draws the
                  * labels where Cell.draw's Canvas2D has them) */
                 var off = R._lmPixiTextOff(label, rfont, this.textAlign, this.textBaseline);
@@ -190,22 +259,30 @@
                 var wx = this._tx(x, y) + off[0] * ratio, wy = this._ty(x, y) + (off[1] - lb) * ratio;
                 /* device pixels per raster pixel */
                 var q = spx / rp;
-                if (still && Math.abs(q - 1) < 0.03 && e.h === Math.ceil(rp * 1.4)) {
+                if (still && Math.abs(q - 1) < 0.03 && eh === Math.ceil(rp * 1.4)) {
                     /* the baseline row: Canvas2D's (the alphabetic baseline of this one, from the
                      * metrics of this font size transformed, rounded), the raster's (lb below its
                      * middle at h / 2) on it */
                     var H = R.canvasHeight || window.innerHeight, cy = R.camY;
                     var offU = R._lmPixiTextOff(label, this.font, this.textAlign, this.textBaseline);
                     if (!offU) return this._miss('text metrics');
-                    var yb = Math.round(((this._ty(x, y) - cy) * s + H / 2) * dpr + offU[1] * k * s * dpr), rb = Math.round(e.h / 2 + lb);
-                    wy = cy + ((yb + (e.h / 2 - rb) * q) / dpr - H / 2) / s;
+                    var yb = Math.round(((this._ty(x, y) - cy) * s + H / 2) * dpr + offU[1] * k * s * dpr), rb = Math.round(eh / 2 + lb);
+                    wy = cy + ((yb + (eh / 2 - rb) * q) / dpr - H / 2) / s;
                 }
                 if (!(Number.isFinite(wx) && Number.isFinite(wy) && Number.isFinite(ratio) && ratio > 0)) return this._miss('text geometry');
                 var ga = this.globalAlpha;
-                if (this.b && this.b.kind === 'text' && this.tAlpha !== ga) this._close();
-                this._b('text', 0);
-                this.tAlpha = ga;
-                if (!R._lmTextQuadAt(e, wx, wy, e.w * 0.5 * ratio, e.h * 0.5 * ratio, 0, 0, -1)) return this._miss('text own');
+                if (e) {
+                    if (this.b && this.b.kind === 'text' && this.tAlpha !== ga) this._close();
+                    this._b('text', 0);
+                    this.tAlpha = ga;
+                    if (R._lmTextQuadAt(e, wx, wy, e.w * 0.5 * ratio, e.h * 0.5 * ratio, 0, 0, -1)) return;
+                    /* (its own texture refused: the label's raster of its own, the same box) */
+                    bt = lmBigText(R, key, label, rfont, rp, fill, sc, sw);
+                    if (!bt || bt.h !== e.h) return this._miss('text own');
+                }
+                if (!bt) return;
+                /* the same box as the atlas quad: centred on wx, wy (the canvas may be smaller) */
+                this._big(bt.cv, wx - bt.w * 0.5 * ratio, wy - bt.h * 0.5 * ratio, bt.w * ratio, bt.h * ratio, ga);
             };
             /* drawImage(img, x, y[, w, h]): a mark quad of the label atlas; a big picture a sprite */
             LP.drawImage = function (this: LmFxAdapterContext, img: LmFxPicture | null | undefined, x: number, y: number, w?: number, h?: number): void {

@@ -3623,5 +3623,128 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     } finally { R.strokeMultiboxRing = keepStroke; ms.jellyPhisycs = true; LM.multiBoxPlayerExists = false; Date.now = keepNow; }
 }
 
+/* O1 / O2 / O5 (#74): the PixiJS stand-in context's text, run on the real installers of
+ * render-2d-overlays.js with stand-ins of the atlas and the sprites. A label the atlas cannot take is
+ * drawn from a raster of its own (not dropped, not counted); text over 256 raster pixels is a raster of
+ * its own up to 2048 px (in the atlas quad's box); the ghost arc-label raster cap grows with the DPR. */
+{
+    const vm = require('vm') as typeof import('vm');
+    const renderDir = path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render');
+    const read = (f: string): string => fs.readFileSync(path.join(renderDir, f), 'utf8').replace(/\r\n/g, '\n');
+    const method = (s: string, name: string): string => {
+        const a = s.indexOf('\n        ' + name + '(');
+        const b = s.indexOf('\n        },\n', a);
+        if (a < 0 || b < 0) throw new Error('method not found: ' + name);
+        return s.slice(a + 9, b + 11);
+    };
+    const ov = read('render-2d-overlays.js'), fx = read('render-pixi-fx.js'), wt = read('render-webgl-text.js');
+    interface FakeCanvas { width: number; height: number; ops: string[]; getContext(): Record<string, unknown> }
+    const made: FakeCanvas[] = [];
+    const doc = {
+        createElement(): FakeCanvas {
+            const ops: string[] = [];
+            const o: Record<string, unknown> = new Proxy({} as Record<string, unknown>, {
+                get(t, k) {
+                    if (typeof k !== 'string') return undefined;
+                    if (k in t) return t[k];
+                    return (...a: unknown[]) => { ops.push(k + '(' + a.map((v) => typeof v === 'number' ? Math.round(v * 100) / 100 : String(v)).join(',') + ')'); };
+                },
+                set(t, k, v) { if (typeof k === 'string') t[k] = v; return true; }
+            });
+            const cv: FakeCanvas = { width: 0, height: 0, ops, getContext() { return o; } };
+            made.push(cv);
+            return cv;
+        }
+    };
+    const win: Record<string, unknown> = { innerHeight: 600, _lmFontRev: 0 };
+    const sandbox = { window: win, document: doc, Map, Math, Number, JSON, Float64Array, Float32Array, Proxy };
+    const R = vm.runInNewContext('({' + ['_lmPixiRgba', '_lmPixiCtxClass', '_lmPixiInstallPath', '_lmPixiInstallDraw', '_lmPixiInstallAdapters']
+        .map((n) => method(ov, n)).join('\n') + '\n' + method(fx, '_lmPixiArcText') + '\n' + method(wt, '_lmLabelBase') + '})', sandbox) as Record<string, unknown> & {
+        _lmPixiCtxClass(): new (r: unknown, k: number) => Record<string, unknown> & { fillText(t: string, x: number, y: number): void; strokeText(t: string, x: number, y: number): void; _close(): void };
+        _lmPixiArcText(...a: unknown[]): void;
+    };
+    const quads: number[][] = [], sprites: Array<{ img: FakeCanvas; x: number; y: number; width: number; height: number; alpha: number }> = [];
+    let atlas: 'ok' | 'full' | 'throw' = 'ok';
+    const P: Record<string, unknown> = { fxMiss: 0, zoomStill: true, specialMaxTextureSize: 4096 };
+    Object.assign(R, {
+        scale: 1, dpr: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600, _lmPixi: P,
+        _textCtx: { font: '', measureText(t: string) { return { width: t.length * 10 }; } },
+        _lmPixiTextOff() { return [0, 0]; },
+        _lmPixiTextBeginOnce() { if (atlas === 'throw') throw new Error('text maintenance failed'); return true; },
+        _lmTextOk() { return true; },
+        _lmTextCached(_k: string, _s: unknown, t: string, font: string) {
+            const px = +/(\d+)px/.exec(font)![1], e: Record<string, unknown> = { w: Math.ceil(t.length * 10 + 2), h: Math.ceil(px * 1.4) };
+            if (atlas === 'ok') e.slot = { page: 0 };
+            return e;
+        },
+        _lmTextQuadAt(_e: unknown, x: number, y: number, hw: number, hh: number) { quads.push([x, y, hw, hh]); return true; },
+        _lmTextFlush() { R._lmTextBatchN = 0; },
+        _lmPixiFxSprite(_L: unknown, img: FakeCanvas) { const sp = { img, x: 0, y: 0, width: 0, height: 0, alpha: 1 }; sprites.push(sp); return sp; },
+        _lmPxAdd() { },
+        _lmPixiFxBatch(_L: unknown, kind: string) { return { kind, data: new Float32Array(64), n: 0, mesh: {} }; },
+        _lmPixiFxSubmit() { }
+    });
+    const Ctor = R._lmPixiCtxClass();
+    const cx = new Ctor(R, 4);
+    cx.L = { c: {}, tgt: { segs: [], n: 0 } };
+    cx.fillStyle = '#ffffff';
+    cx.textAlign = 'center';
+    cx.textBaseline = 'alphabetic';
+    const run = (font: string, label: string) => {
+        quads.length = 0; sprites.length = 0;
+        const m0 = P.fxMiss as number;
+        cx.font = font;
+        cx.fillText(label, 100, 50);
+        cx._close();
+        return { quads: quads.slice(), sprites: sprites.slice(), miss: (P.fxMiss as number) - m0 };
+    };
+    const ok = run('bold 20px Ubuntu', 'ab');
+    check('O1: a label the atlas takes is one atlas quad, no picture, nothing counted', ok.quads.length === 1 && ok.sprites.length === 0 && ok.miss === 0, JSON.stringify(ok));
+    atlas = 'full';
+    const full = run('bold 20px Ubuntu', 'ab');
+    const fs0 = full.sprites[0];
+    /* the raster as _lmRasterText makes it (2 letters x 10 + 2 x 1 px, 1.4 x 20), in the atlas quad's box */
+    check('O1: atlas full: the label is drawn from a raster of its own in the atlas quad\'s box, nothing counted (was dropped and counted)',
+        full.quads.length === 0 && full.sprites.length === 1 && full.miss === 0 && fs0.img.height === 28 && fs0.img.width === 22 &&
+        Math.abs(fs0.width - 22) < 1e-9 && Math.abs(fs0.height - 28) < 1e-9 && Math.abs(fs0.x - (400 + 100 - 11)) < 1e-9 &&
+        fs0.img.ops.some((o) => o.indexOf('fillText(ab,11,') === 0), JSON.stringify({ q: full.quads.length, s: full.sprites.length, miss: full.miss, w: fs0 && fs0.img.width, h: fs0 && fs0.img.height, x: fs0 && fs0.x }));
+    atlas = 'throw';
+    const thr = run('bold 20px Ubuntu', 'ab');
+    check('O1: text maintenance failing: the label still drawn from its own raster, the error not thrown out of the painter', thr.sprites.length === 1 && thr.miss === 0);
+    atlas = 'ok';
+    const big = run('bold 600px Ubuntu', 'ab');
+    const b0 = big.sprites[0];
+    check('O2: a 600 px label (over the atlas\'s 256 px) is a raster of its own at 600 px (840 high), not a 256 px raster scaled up',
+        big.quads.length === 0 && big.sprites.length === 1 && big.miss === 0 && b0.img.height === 840 && Math.abs(b0.height - 840) < 1e-9,
+        JSON.stringify({ q: big.quads.length, h: b0 && b0.img.height, sh: b0 && b0.height }));
+    const huge = run('bold 3000px Ubuntu', 'ab');
+    const h0 = huge.sprites[0];
+    check('O2: a 3000 px label: its raster at most 2048 px high (1462 px font), shown at the full size',
+        huge.sprites.length === 1 && h0.img.height === Math.ceil(1462 * 1.4) && Math.abs(h0.height - Math.ceil(1462 * 1.4) * 3000 / 1462) < 1e-6,
+        JSON.stringify({ h: h0 && h0.img.height, sh: h0 && h0.height }));
+    const again = run('bold 600px Ubuntu', 'ab');
+    check('O2: the same large label again reuses its raster', again.sprites.length === 1 && again.sprites[0].img === b0.img);
+    /* O5: the ghost arc-label raster: 1024 px a side at DPR 1, twice that at DPR 2 (within the texture size) */
+    const arcCtx = new Ctor(R, 3) as Record<string, unknown>;
+    Object.assign(arcCtx, { font: '20px Ubuntu', fillStyle: '#ffffff', strokeStyle: '#000000', lineWidth: 2, drawImage() { } });
+    const orig = function () { };
+    const arcSide = (dpr: number, radius: number): number => {
+        R.dpr = dpr;
+        const n = made.length;
+        R._lmPixiArcText(orig, arcCtx, 'Ghost', 0, 0, radius, 1.2, true);
+        return made.length > n ? made[made.length - 1].width : -1;
+    };
+    const s1 = arcSide(1, 600), s2 = arcSide(2, 600);
+    P.specialMaxTextureSize = 1536;
+    const s3 = arcSide(2, 601);
+    check('O5: the arc-label raster cap: 1024 at DPR 1, 2048 at DPR 2, the texture size below that', s1 === 1024 && s2 === 2048 && s3 === 1536, JSON.stringify([s1, s2, s3]));
+    P.specialMaxTextureSize = 4096;
+    for (let i = 0; i < 30; i++) arcSide(2, 700 + i);
+    let bytes = 0;
+    (R._lmPxArcs as Map<string, FakeCanvas>).forEach((c) => { bytes += c.width * c.height * 4; });
+    check('O5: the arc-label rasters stay within 64 MiB', bytes <= 64 * 1048576 && (R._lmPxArcs as Map<string, unknown>).size >= 1, String(bytes));
+    R.dpr = 1;
+}
+
 console.log(failed ? failed + ' overlay check(s) FAILED' : 'overlayfx ok');
 process.exit(failed ? 1 : 0);
