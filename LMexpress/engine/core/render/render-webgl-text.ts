@@ -320,7 +320,26 @@
             }
             if (a && !slot) slot = this._lmTextAtlasSlot(a, w, h, true);
             if (slot) {
-                if (!stage && !this._lmTextAtlasPut(((a) as LmTextAtlas), slot, w, h)) return false;
+                var P10 = !this.gl ? this._lmPixi : null, bad0 = P10 ? P10.textBadFrame : undefined;
+                if (!stage && !this._lmTextAtlasPut(((a) as LmTextAtlas), slot, w, h)) {
+                    /* PixiJS (#74 PX-12D C10): a label its atlas slot could not take goes to its own
+                     * texture (the raster is still on _textCanvas) instead of failing the whole
+                     * frame. The slot stays quarantined and is freed at the next frame start; only
+                     * a slot this entry already had (it may have been drawn this frame) keeps the
+                     * frame bad. */
+                    if (!P10 || typeof this._lmPixiTextOwnPut !== 'function') return false;
+                    var fresh = entry.slot !== slot;
+                    entry.slot = null;
+                    if (!this._lmPixiTextOwnPut(entry, w, h, null, null)) {
+                        this._lmPixiTextMiss = true;
+                        return false;
+                    }
+                    if (fresh && bad0 !== P10.frameN) {
+                        if (bad0 === undefined) delete P10.textBadFrame;
+                        else P10.textBadFrame = bad0;
+                    }
+                    return true;
+                }
                 if (typeof this._lmTextOwnFree === 'function') this._lmTextOwnFree(entry);
                 else if (entry.tex) {
                     if (gl && !(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(entry.tex);
@@ -607,7 +626,7 @@
                     try { if (a.upFb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(a.upFb); } catch (e) { }
                 }
                 a.upTex = a.upFb = null;
-                if (!this.gl && this._lmPixi) this._lmPixiTextMiss = true;
+                /* (PixiJS: its one caller, _lmTextStore, gives the label its own texture or counts the miss) */
                 return false;
             } finally {
                 if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {

@@ -1266,6 +1266,39 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
     bounds.call(D4, cell(undefined), P4, O4, box);
     check('C4: no nick layout known yet: the full-screen slot as before', box[0] === 0 && box[1] === 0 && box[2] === 800 && box[3] === 600, Array.from(box).join());
 }
+/* C10 (PX-12D): with PixiJS a label its atlas slot could not take (a failed GPU copy) goes to its
+ * own texture: no label miss, the frame is not marked bad for a fresh slot (it stays quarantined
+ * until the next frame start); when the own texture fails too it is a miss as before */
+{
+    const pt = page('?renderer=pixi', makeStorage()), Dt = pt.dr;
+    vm.runInContext('var lmTextAtlasFree = function (al, sl) { if (sl) sl.freed = true; };' +
+        'window._lmMergeDescriptors(window.drawRender, {' + ['_lmTextStore', '_lmTextAtlasPut', '_lmTextStageQuarantine'].map((n) => method(text, n).replace(/,\s*$/, '')).join(',\n') + '});', pt.ctx);
+    const glT = { TEXTURE1: 1, TEXTURE0: 0, TEXTURE_2D: 2, READ_FRAMEBUFFER: 3, isContextLost: () => false, activeTexture() { }, bindTexture() { }, bindFramebuffer() { } };
+    const atlas = { gl: glT, alloc: {}, stage: undefined };
+    const own = [];
+    let ownOk = true;
+    Object.assign(Dt, {
+        gl: null, _lmPixi: { frameN: 9, textBadFrame: 3 }, _lmPixiTextMiss: false,
+        _lmTextGl: () => glT, _lmTextAtlasGet: () => atlas, _lmTextStageFlush() { },
+        _lmTextAtlasSlot: () => ({ page: 0, x: 0, y: 0, cw: 64, h: 16 }),
+        /* no bank for the slot: the copy throws inside _lmTextAtlasPut */
+        _lmTextAtlasBankOf: () => null,
+        _lmPixiTextOwnPut: (e, w, h, at, st) => { own.push([w, h, at, st]); if (ownOk) {
+            e.pxSrc = {};
+            e.tex = {};
+        } return ownOk; }
+    });
+    const entry = { tex: null, slot: null, w: 0, h: 0 };
+    const stored = Dt._lmTextStore(entry, 40, 16, [40, 16]);
+    const P10 = Dt._lmPixi;
+    check('C10: a label its fresh atlas slot could not take: its own texture (no miss, frame not marked bad, slot left quarantined)', stored === true && own.length === 1 && entry.slot === null && !!entry.tex && Dt._lmPixiTextMiss === false && P10.textBadFrame === 3 &&
+        !!Dt._lmTextStageBad && Dt._lmTextStageBad.slots.size === 1, JSON.stringify({ stored, own: own.length, miss: Dt._lmPixiTextMiss, bad: P10.textBadFrame }));
+    ownOk = false;
+    Dt._lmTextStageBad = null;
+    const entry2 = { tex: null, slot: null, w: 0, h: 0 };
+    const stored2 = Dt._lmTextStore(entry2, 40, 16, [40, 16]);
+    check('C10: its own texture failing too: the label miss as before (the frame goes to Canvas2D)', stored2 === false && Dt._lmPixiTextMiss === true);
+}
 /* PX-LINK-UPLOAD B: the shared linker deletes its temporary shaders and a failed program whatever throws,
  * null for an optional program, an Error for a mandatory one */
 {
