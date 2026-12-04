@@ -945,6 +945,8 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     currentPopulation.d.resolve(fakeResponse(200, aggregate));
     await flush();
     assert.equal(t.box.el('lm-pop-peak').textContent, '2');
+    assert.equal(t.box.el('lm-pop-csv').disabled, false);
+    assert.equal(t.box.el('lm-pop-json').disabled, false);
     assert.equal(t.box.el('lm-pop-hours').textContent, '1.5');
     assert.equal(t.box.el('lm-ret-new').textContent, '1');
     assert.equal(t.box.el('lm-ret-d1').textContent, '50.0%');
@@ -957,6 +959,8 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     await flush();
     assert.equal(t.box.el('lm-pop-unique').textContent, '2', 'old range response does not overwrite new range');
     t.box.el('lm-pop-load').fire('click');
+    assert.equal(t.box.el('lm-pop-csv').disabled, true);
+    assert.equal(t.box.el('lm-pop-json').disabled, true);
     t.take('/history/population?days=1').d.resolve(fakeResponse(200, { endpoints: [] }));
     await flush();
     assert(t.box.el('lm-pop-status').textContent.includes('unavailable on this API version'));

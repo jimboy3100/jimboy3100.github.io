@@ -691,8 +691,153 @@ const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', exp
         }).join('');
     }
 
+    // Only decoded, explicitly selected aggregate data may reach the export.
+    // Never serialize the raw response, live rows, search results or credentials.
+    interface AggregateExport {
+        schema:number; timezone:string; range:{from:number;to:number;coverageFrom:number};
+        population:{uniqueRecordedIds:number|null;sessions:number|null;peakConnections:number|null;connectionSeconds:number|null;excludedOpen:number;
+            hours:Array<{start:number;coveredSeconds:number;peakConnections:number|null}>;
+            days:Array<{start:number;coveredSeconds:number;uniqueRecordedIds:number|null}>;
+            heat:Array<{weekday:number;hour:number;coveredSeconds:number;connectionSeconds:number|null}>};
+        retention:RetentionData|null;versions:HistoricalVersions|null;operations:OperationalHistory|null;
+    }
+    type AggregateCell = string|number|null;
+    let aggregateExport:AggregateExport|null = null;
+    function buildAggregateExport(data:PopulationData, raw:unknown):AggregateExport {
+        const root = record(raw);
+        const versions = decodeVersionHistory(root?.versionHistory);
+        const operations = decodeOperationalHistory(record(root?.versionHistory)?.operations);
+        const retention = decodeRetention(root?.retention);
+        const aligned = <T extends {from:number;to:number}>(value:T|null):T|null => value && value.from === data.from && value.to === data.to ? value : null;
+        const covered = data.coverage < data.to;
+        return {schema:1,timezone:'UTC',range:{from:data.from,to:data.to,coverageFrom:data.coverage},
+            population:{uniqueRecordedIds:covered?data.unique:null,sessions:covered?data.sessions:null,peakConnections:data.peak,
+                connectionSeconds:covered?data.seconds:null,excludedOpen:data.excluded,
+                hours:data.hours.map(r=>({start:r.start,coveredSeconds:r.seconds,peakConnections:r.peak})),
+                days:data.days.map(r=>({start:r.start,coveredSeconds:r.seconds,uniqueRecordedIds:r.unique})),
+                heat:data.heat.map((r,i)=>({weekday:i/24|0,hour:i%24,coveredSeconds:r.seconds,connectionSeconds:r.seconds?r.connectionSeconds:null}))},
+            retention:covered?retention:null,versions:aligned(versions),operations:aligned(operations)};
+    }
+    function aggregateCsv(data:AggregateExport):string {
+        // A fixed long-format schema can represent every aggregate, including
+        // coverage, units, version labels and unavailable values.
+        const rows:AggregateCell[][] = [['dataset','period_utc','dimension','metric','value','unit']];
+        const add = (dataset:string,period:string,dimension:string,metric:string,value:AggregateCell,unit:string) => rows.push([dataset,period,dimension,metric,value,unit]);
+        const instant = (seconds:number) => String(seconds);
+        const range = instant(data.range.from)+'/'+instant(data.range.to);
+        add('metadata',range,'','coverage_from',data.range.coverageFrom,'unix_seconds');
+        const p=data.population;
+        add('population',range,'','unique_recorded_ids',p.uniqueRecordedIds,'ids');
+        add('population',range,'','sessions',p.sessions,'sessions');
+        add('population',range,'','peak_connections',p.peakConnections,'connections');
+        add('population',range,'','connection_seconds',p.connectionSeconds,'seconds');
+        add('population',range,'','excluded_open',p.excludedOpen,'sessions');
+        for(const r of p.hours){
+            add('population_hour',instant(r.start),'','covered_seconds',r.coveredSeconds,'seconds');
+            add('population_hour',instant(r.start),'','peak_connections',r.peakConnections,'connections');
+        }
+        for(const r of p.days){
+            add('population_day',instant(r.start),'','covered_seconds',r.coveredSeconds,'seconds');
+            add('population_day',instant(r.start),'','unique_recorded_ids',r.uniqueRecordedIds,'ids');
+        }
+        for(const r of p.heat){
+            const dimension='weekday_'+r.weekday+'_hour_'+r.hour;
+            add('population_heat',range,dimension,'covered_seconds',r.coveredSeconds,'seconds');
+            add('population_heat',range,dimension,'connection_seconds',r.connectionSeconds,'seconds');
+        }
+        for(const [name,value] of [['retention',data.retention],['versions',data.versions],['operations',data.operations]] as const)
+            add('metadata',range,name,'available',value?1:0,'boolean');
+        if(data.retention){
+            const r=data.retention;
+            add('retention',range,'','new_ids',r.newIds,'ids');
+            add('retention',range,'','returning_ids',r.returningIds,'ids');
+            add('retention',range,'','excluded_ephemeral',r.excludedEphemeral,'ids');
+            for(const [name,summary] of [['d1',r.d1],['d7',r.d7]] as const){
+                add('retention',range,name,'eligible',summary.eligible,'ids');
+                add('retention',range,name,'returned',summary.returned,'ids');
+            }
+            for(const d of r.days){
+                add('retention_day',instant(d.start),'','available',d.available?1:0,'boolean');
+                add('retention_day',instant(d.start),'','partial',d.partial?1:0,'boolean');
+                add('retention_day',instant(d.start),'','new_ids',d.available?d.newIds:null,'ids');
+                add('retention_day',instant(d.start),'','returning_ids',d.available?d.returningIds:null,'ids');
+            }
+            for(const c of r.cohorts){
+                add('retention_cohort',instant(c.start),'','size',c.size,'ids');
+                add('retention_cohort',instant(c.start),'d1','returned',c.d1,'ids');
+                add('retention_cohort',instant(c.start),'d7','returned',c.d7,'ids');
+            }
+        }
+        if(data.versions)for(const d of data.versions.days){
+            const period=instant(d.start);
+            add('versions_day',period,'','samples',d.samples,'samples');
+            add('versions_day',period,'','expected',d.expected,'samples');
+            add('versions_day',period,'','total_connections_sampled',d.samples?d.total:null,'connection_observations');
+            for(const group of ['build','loader'] as const){
+                const known=group==='build'?d.buildKnown:d.loaderKnown;
+                const complete=group==='build'?d.buildComplete:d.loaderComplete;
+                add('versions_day',period,group,'known',d.samples?known:null,'connection_observations');
+                add('versions_day',period,group,'complete',d.samples?(complete?1:0):null,'boolean');
+                for(const v of d[group])add('version',period,group+':'+v.version,'count',v.count,'connection_observations');
+            }
+        }
+        if(data.operations)for(const d of data.operations.days){
+            const period=instant(d.start);
+            add('operations_day',period,'','samples',d.samples,'samples');
+            add('operations_day',period,'','expected',d.expected,'samples');
+            add('operations_day',period,'','socket_sum',d.samples?d.socketSum:null,'socket_observations');
+            add('operations_day',period,'','peak_sampled_sockets',d.peakSockets,'sockets');
+            add('operations_day',period,'','intervals',d.intervals,'intervals');
+            add('operations_day',period,'','observed_seconds',d.observedSeconds,'seconds');
+            add('operations_day',period,'','observed_process_changes',d.samples?d.restarts:null,'events');
+            for(const metric of ['statsOk','statsFailed','processingMicros','heartbeatTimeouts','dbWriteErrors','pressureRejects'] as const)
+                add('operations_day',period,'',metric,d.intervals?d[metric]:null,metric==='processingMicros'?'microseconds':'events');
+        }
+        const cell = (value:AggregateCell):string => {
+            if(value===null)return '';
+            let str=String(value);
+            // Defensive even for fixed labels and validated numeric version names.
+            if(typeof value==='string'&&/^[\s]*[=+\-@]/.test(str))str="'"+str;
+            return '"'+str.replace(/"/g,'""')+'"';
+        };
+        return rows.map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
+    }
+    function setAggregateExport(data:AggregateExport|null):void {
+        aggregateExport=data;
+        for(const id of ['lm-pop-csv','lm-pop-json']){
+            const button=required(id) as HTMLButtonElement;
+            button.disabled=!data;
+        }
+        required('lm-pop-export-status').textContent='';
+    }
+    function downloadAggregate(format:'csv'|'json'):void {
+        const data=aggregateExport;
+        if(!gate.monitorKey()||!data)return;
+        let url:string|null=null;
+        try{
+            const csv=format==='csv';
+            const blob=new Blob([csv?'\uFEFF'+aggregateCsv(data):JSON.stringify(data,null,2)+'\n'],
+                {type:csv?'text/csv;charset=utf-8':'application/json;charset=utf-8'});
+            url=URL.createObjectURL(blob);
+            const link=document.createElement('a');
+            link.href=url;
+            link.download='legendmod-aggregate-'+data.range.from+'-'+data.range.to+'.'+format;
+            document.body.appendChild(link);
+            try{link.click();}finally{link.remove();}
+            required('lm-pop-export-status').textContent='Export prepared for the loaded UTC range.';
+        }catch(_){
+            required('lm-pop-export-status').textContent='Export could not be prepared in this browser.';
+        }finally{
+            if(url!==null){
+                const release=url;
+                setTimeout(()=>URL.revokeObjectURL(release),30000);
+            }
+        }
+    }
+
     function clearPopulation():void {
         ++populationEpoch;
+        setAggregateExport(null);
         clearRetention();
         clearVersionHistory();
         clearOperationalHistory();
@@ -727,6 +872,7 @@ const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', exp
             renderRetention(record(raw)?.retention,data.coverage<data.to);
             renderVersionHistory(record(raw)?.versionHistory);
             renderOperationalHistory(record(record(raw)?.versionHistory)?.operations);
+            setAggregateExport(buildAggregateExport(data,raw));
         } catch (_) {
             if (current()) required('lm-pop-status').textContent='Aggregate history could not be loaded.';
         }
@@ -1045,5 +1191,7 @@ function init():void {
     required('lm-pop-load').addEventListener('click', () => void loadPopulation());
     control('lm-pop-window').addEventListener('change', () => void loadPopulation());
     control('lm-vh-cut').addEventListener('change', renderVersionComparison);
+    required('lm-pop-csv').addEventListener('click',()=>downloadAggregate('csv'));
+    required('lm-pop-json').addEventListener('click',()=>downloadAggregate('json'));
 if (checkAuth()) init();
 })();
