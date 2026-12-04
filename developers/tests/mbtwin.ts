@@ -145,7 +145,7 @@ interface TwinCtx extends vm.Context {
     lmMbOwnUnitCell(c: TwinCell, rawId?: number): boolean;
     lmCellIdentity(c: TwinCell): number;
     lmOwnBodyColor(c: TwinCell): string | null;
-    lmMbHandoff(f: TwinCell, t: TwinCell): void;
+    lmMbHandoff(f: TwinCell, t: TwinCell): boolean;
     _lmMbTwinTest(b: TwinCell, a: TwinCell, exact: boolean, keep: boolean): boolean;
     _lmMbSameCell(a: TwinCell, b: TwinCell): boolean;
     lmMbShareLook(b: TwinCell, a: TwinCell): void;
@@ -1518,9 +1518,13 @@ for (const raw of [false, true]) for (const order of ['own first', 'copy first']
             cell({ spectator: 1, x: 3000, startX: 3000, targetX: 3000, y: 0, startY: 0, targetY: 0, size: 220, startSize: 240, targetSize: 200, updateTime: 940 }),
             cell(Object.assign({ spectator: 2, x: 3020, startX: 3020, targetX: 3020, y: 0, startY: 0, targetY: 0, size: 200, startSize: 200, targetSize: 200, updateTime: 900 }, o))
         ];
-        const res = [{}, { size: 141, startSize: 141, targetSize: 141 }, { isPlayerCellMulti: true }, { _deathSlowMo: true }].map((o) => { const [f, t] = pair(o); ctx.lmMbHandoff(f, t); return [t.x, t.size]; });
+        const res = [{}, { size: 141, startSize: 141, targetSize: 141 }, { isPlayerCellMulti: true }, { _deathSlowMo: true }, { x: 3600, startX: 3600, targetX: 3600 }, { x: 3000 }].map((o) => { const [f, t] = pair(o); const ok = ctx.lmMbHandoff(f, t); return [t.x, t.size, ok]; });
         check('GQ-R03  carried: place and size, also past the interpolation; not the size for a split one packet apart (200 / 141: the place only), nothing for an own cell or a death animation (' + JSON.stringify(res) + ')',
             res[0][0] === 3000 && res[0][1] === 220 && res[1][0] === 3000 && res[1][1] === 141 && res[2][0] === 3020 && res[2][1] === 200 && res[3][0] === 3020 && res[3][1] === 200, JSON.stringify(res));
+        /* #112 C04-A: the outcome is explicit: true prepared (or no gap to ease), false not available
+         * (an own cell, a death animation, a gap past twice the twin tolerance: drawn where it is) */
+        check('FM-C04-A hand-over outcome: prepared / prepared (place only) / own cell / death / real move / nothing to ease = ' + JSON.stringify(res.map((r) => r[2])),
+            JSON.stringify(res.map((r) => r[2])) === '[true,true,false,false,false,true]' && res[4][0] === 3600, JSON.stringify(res));
     }
 }
 

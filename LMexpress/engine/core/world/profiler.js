@@ -597,7 +597,10 @@
          * main connection's timing (lastPacketReceived / lastValidPacket /
          * lastSuccessfulWorldUpdate, as ms ago). Read on demand: "Copy debug info" and
          * printClientProfile() show report(). Multibox / Full Map work (handoff GP-04 profiler
-         * breakdown): mbHandoffs (a drawn copy handed to another, lmMbHandoff), ghostRejudged /
+         * breakdown): mbHandoffs (a drawn copy handed to another, lmMbHandoff), mbHandoffGaps (a
+         * change of the drawn copy the hand-over could not smooth: an unavoidable jump),
+         * mbTransferRefused (a change of the drawn copy that carried no identity or motion: the
+         * pair was not proven one physical cell, #112 C03 / C04-A), ghostRejudged /
          * ghostHeld (per frame the ghosts judged again / kept from the verdict cache,
          * _lmGhostMatch), calibChecks (a Full Map / unit food calibration check that ran,
          * Spect#_lmCalibrate), illegalTileSteps (a spectator's tile state step not in
@@ -608,7 +611,7 @@
         counters: (function () {
             /** @type {LmCounterName[]} */
             var NAMES = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep',
-                'mbHandoffs', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps', 'tileQOverdue', 'tileQRenewals', 'tileQShed',
+                'mbHandoffs', 'mbHandoffGaps', 'mbTransferRefused', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps', 'tileQOverdue', 'tileQRenewals', 'tileQShed',
                 'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed'];
             var v = /** @type {LmCounterValues} */ (Object.create(null)), since = Date.now();
             for (var i = 0; i < NAMES.length; i++)

@@ -183,6 +183,7 @@ interface LcGlobalCtx extends Record<string, unknown> {
     window: {
         legendmod: LcLM;
         spects: LcSpect[];
+        lmCounters?: { inc: (name: string) => void };
     };
     defaultmapsettings: {
         showGhostCells?: boolean;
@@ -208,7 +209,7 @@ interface LcGlobalCtx extends Record<string, unknown> {
     lmSrcContributes: (sp: LcSpect, now: number) => boolean;
     lmSrcFeeds: (sp: LcSpect, now: number) => boolean;
     _lmMbStalled: (sp: LcSpect, now: number) => boolean;
-    lmMbHandoff?: (from: LcCell, to: LcCell) => void;
+    lmMbHandoff?: (from: LcCell, to: LcCell) => boolean;
     _lmMbFrame?: number;
     lmSkinsShown: () => boolean;
     lmT: (k: string) => string;
@@ -1979,15 +1980,20 @@ now = load(); G = groups();
         const origHandoff = g.lmMbHandoff!;
         let calls = 0;
         g.lmMbHandoff = (from: LcCell, to: LcCell) => { calls++; return origHandoff(from, to); };
+        /* C04-A: a refused transfer and a hand-over that could not be smoothed are counted (lmCounters) */
+        const counts: Record<string, number> = {};
+        g.window.lmCounters = { inc: (n: string) => { counts[n] = (counts[n] || 0) + 1; } };
         try {
             a.removeCell(false);
             const valid = mode === 'valid';
             check('FM-C05-B removal ' + mode,
                 b._lmCanonId === (valid ? 10 : 20) && calls === (valid ? 1 : 0) &&
-                (mode === 'removed' ? b.invisible && a._lmMbHandTo !== b : !b.invisible && a._lmMbHandTo === b && a._lmMbHandProven === valid),
-                JSON.stringify({ canon: b._lmCanonId, calls, invisible: b.invisible, handTo: a._lmMbHandTo === b, proven: a._lmMbHandProven }));
+                (mode === 'removed' ? b.invisible && a._lmMbHandTo !== b : !b.invisible && a._lmMbHandTo === b && a._lmMbHandProven === valid) &&
+                (counts.mbTransferRefused || 0) === (valid || mode === 'removed' ? 0 : 1) && !counts.mbHandoffGaps,
+                JSON.stringify({ canon: b._lmCanonId, calls, invisible: b.invisible, handTo: a._lmMbHandTo === b, proven: a._lmMbHandProven, counts }));
         } finally {
             g.lmMbHandoff = origHandoff;
+            delete g.window.lmCounters;
         }
     }
     /* 3-copy physical eat-chain: proven handover A->B (eaten) holds C; unverified/ambiguous handover A->B does NOT falsify C as eaten */

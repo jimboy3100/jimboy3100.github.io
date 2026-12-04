@@ -1764,9 +1764,10 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                 if (_mbIdSafe) {
                     /* the physical cell's key goes on with the copy that draws it now (lmCellIdentity) */
                     if (this._lmCanonId) _mbPosHidden._lmCanonId = this._lmCanonId;
-                    /* drawn on from where this copy was drawn, not where its own packets put it */
-                    if (typeof lmMbHandoff === 'function') lmMbHandoff(this, _mbPosHidden);
-                }
+                    /* drawn on from where this copy was drawn, not where its own packets put it; a
+                     * hand-over it cannot smooth is counted as an unavoidable jump (#112 C04-A) */
+                    if (typeof lmMbHandoff === 'function' && lmMbHandoff(this, _mbPosHidden) === false && window.lmCounters) window.lmCounters.inc('mbHandoffGaps');
+                } else if (window.lmCounters) window.lmCounters.inc('mbTransferRefused');
             }
             this._lmMbHides = null;
             /* a copy the hide step hid is not drawn (unless it is the last copy, above): a packet

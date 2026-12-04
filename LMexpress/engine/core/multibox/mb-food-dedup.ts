@@ -1653,7 +1653,8 @@ function _lmMbLossHandoff(old: LmCell, to: LmCell, prevF: number, now: number): 
     var p = _lmMbPosOf(old, _lmMbPosC);
     _lmMbQ[0] = p.x; _lmMbQ[1] = p.y; _lmMbQ[2] = 1.5 * _lmMbTwinReach(ra, _lmMbReachSpeed(old));
     if (_lmMbNearest(_lmMbAll, old, -1, old.spectator, 2, false, to)) return;
-    lmMbHandoff(old, to);
+    /* (a promotion the hand-over cannot smooth: counted as an unavoidable jump, C04-A) */
+    if (!lmMbHandoff(old, to) && window.lmCounters) window.lmCounters.inc('mbHandoffGaps');
 }
 
 /* A copy hidden behind `tw` this frame: the count of them (per frame) tells removeCell() whether
@@ -1673,12 +1674,17 @@ function _lmMbNoteHide(tw: LmCell, cell: LmCell): void {
     var switching = cell._lmMbSticky === _lmMbFrame && tw._lmMbSticky !== _lmMbFrame;
     var changing = cell._lmCanonId !== tw._lmCanonId;
     if (ordinary && (changing || switching)) {
-        if (!_lmMbPhysicalClear(cell, tw)) return;
+        if (!_lmMbPhysicalClear(cell, tw)) {
+            /* no identity or motion carried: counted as an identity uncertainty (C03 / C04-A) */
+            if (window.lmCounters) window.lmCounters.inc('mbTransferRefused');
+            return;
+        }
         cell._lmMbPhysicalF = _lmMbFrame;
     }
     _lmCanonCarry(tw, cell);
-    /* the drawn copy of this cell changes from cell (drawn last frame) to tw (not drawn then) */
-    if (!cell._lmMbAmb && switching) lmMbHandoff(cell, tw);
+    /* the drawn copy of this cell changes from cell (drawn last frame) to tw (not drawn then); a
+     * switch the hand-over cannot smooth is counted as an unavoidable jump (C04-A) */
+    if (!cell._lmMbAmb && switching && !lmMbHandoff(cell, tw) && window.lmCounters) window.lmCounters.inc('mbHandoffGaps');
 }
 /* GP-03: the drawn copy of one matched cell changes from `from` to `to` (the hide step's order
  * changed, or `from` left its view and removeCell shows `to` in its place). Each copy moves by its
@@ -1697,27 +1703,29 @@ function _lmMbNoteHide(tw: LmCell, cell: LmCell): void {
  * packet apart) is drawn at once. Not for own cells (always drawn), an eat (no hand-over: the cell
  * is gone), a death animation, a copy without that interpolation or a gap wider than twice the
  * twin tolerance (a real move: Rotate Map, a source's offset corrected). Called by the hide step
- * (_lmMbNoteHide) and by cell-model.js removeCell (the hand-over). */
+ * (_lmMbNoteHide) and by cell-model.js removeCell (the hand-over). The outcome (C04-A): true, the
+ * continuity is prepared (or there is no gap); false, it is not available (the cases above), which
+ * the callers count (lmCounters mbHandoffGaps). It never permits moving an invalid observation. */
 /** @param {LmCell | null | undefined} from
  * @param {LmCell | null | undefined} to
- * @returns {void} */
-function lmMbHandoff(from: LmCell | null | undefined, to: LmCell | null | undefined): void {
+ * @returns {boolean} */
+function lmMbHandoff(from: LmCell | null | undefined, to: LmCell | null | undefined): boolean {
     var LM = window.legendmod;
-    if (!LM || !from || !to || from === to || to.removed || to.isFood || to._deathSlowMo || to.startX == null || to.targetX == null) return;
-    if ((from.spectator > 0 ? from.isPlayerCellMulti : from.isPlayerCell) || (to.spectator > 0 ? to.isPlayerCellMulti : to.isPlayerCell)) return;
+    if (!LM || !from || !to || from === to || to.removed || to.isFood || to._deathSlowMo || to.startX == null || to.targetX == null) return false;
+    if ((from.spectator > 0 ? from.isPlayerCellMulti : from.isPlayerCell) || (to.spectator > 0 ? to.isPlayerCellMulti : to.isPlayerCell)) return false;
     var dx = from.x - to.x, dy = from.y - to.y, tol = 2 * _lmMbTwinTol(_lmMbCellRadius(to), from, to);
-    if (!(dx * dx + dy * dy <= tol * tol)) return;
+    if (!(dx * dx + dy * dy <= tol * tol)) return false;
     /* "Suck animation" on: moveCell eases the size from the one drawn (set once below); off: from
      * startSize, so the size gap is eased like the place */
     var dms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
     var suck = !!dms && !!dms.suckAnimation;
     var ra = _lmMbCellRadius(from), rb = _lmMbCellRadius(to), ds = from.size - to.size;
     if (!(Math.abs(ra - rb) <= Math.max(4, 0.1 * Math.max(ra, rb))) || !Number.isFinite(ds) || (!suck && (to.startSize == null || to.targetSize == null))) ds = 0;
-    if (!dx && !dy && !ds) return;
+    if (!dx && !dy && !ds) return true;
     /* moveCell's animation time; how far `to` is through its interpolation */
     var anim = (dms && dms.animation) || 120;
     var d = (LM.time - (to.updateTime || to.time)) / anim;
-    if (!Number.isFinite(d)) return;
+    if (!Number.isFinite(d)) return false;
     var E = _lmMbEase, e = null, i, k = 0;
     for (i = 0; i < E.n; i++) {
         if (E.at[i].c === to) {
@@ -1750,6 +1758,7 @@ function lmMbHandoff(from: LmCell | null | undefined, to: LmCell | null | undefi
     if (ds) to.size = from.size;
     /* counted (lmCounters mbHandoffs, the profiler's source handoffs) */
     if (window.lmCounters) window.lmCounters.inc('mbHandoffs');
+    return true;
 }
 /* The hand-overs still easing (lmMbHandoff), added once a frame by the hide step to where moveCell
  * drew each copy: at[i] (i < n) the copy (c), the gap to where the cell was drawn (x, y; s the size
