@@ -2388,20 +2388,38 @@ function pageLib() {
                     slotC = [hid, last];
                 }
                 /* replay: Cell.draw's grayscale(100%) of a replay */
+                /* (V1-13: replayFx sepia / hue: Cell.draw's sepia(100%) / hue-rotate(90deg) of a replay) */
                 if (cfg.kind === 'replay') {
                     env.LM._isReplay = true;
-                    env.window.replayGreyScale = true;
+                    if (cfg.replayFx === 'sepia')
+                        env.window.replaySepia = true;
+                    else if (cfg.replayFx === 'hue')
+                        env.window.replayHueRotate = true;
+                    else
+                        env.window.replayGreyScale = true;
                 }
+                /* V1-18: the covered slot cell says something new this frame (its chat line not measured yet) */
+                if (slotC && cfg.chat)
+                    slotC[0].lmChatLine = function () { return { message: 'a new chat line, not measured yet', time: 1 }; };
                 var a, b = draw(true, false), mask = null;
                 if (slotC) {
                     var pxAt = function (px, c) { var i = (sy(c) * W + sx(c)) * 4; return [px[i], px[i + 1], px[i + 2], px[i + 3]]; };
                     var red = function (p) { return p[0] > 200 && p[1] < 40 && p[2] < 40; };
                     var pl = pxAt(b.px, env.LM.cells[env.LM.cells.length - 1]), ph = pxAt(b.px, slotC[0]), ge = gl2.getError();
+                    /* the slot boxes of the last frame (V1-18: none as large as the whole canvas) */
+                    var sizes = [], chatFull = false;
+                    (P.slots || []).forEach(function (sl) {
+                        if (!sl || sl.lastF !== R._glSkinFrame)
+                            return;
+                        sizes.push([sl.uw || 0, sl.uh || 0]);
+                        if ((sl.uw || 0) >= W && (sl.uh || 0) >= H)
+                            chatFull = true;
+                    });
                     try {
                         P.renderer.destroy();
                     }
                     catch (_e) { }
-                    return { slot: true, okB: b.ok, lastRed: red(pl), hidRed: red(ph), pl: pl, ph: ph, slots: R._lmPxO ? R._lmPxO.slotN : 0, ordFrames: P.ordFrames || 0, pixiGlError: ge };
+                    return { slot: true, okB: b.ok, lastRed: red(pl), hidRed: red(ph), pl: pl, ph: ph, slots: R._lmPxO ? R._lmPxO.slotN : 0, ordFrames: P.ordFrames || 0, pixiGlError: ge, chatFull: chatFull, slotSizes: sizes };
                 }
                 if (cfg.kind === 'depth')
                     a = draw(false, false);
@@ -2410,10 +2428,38 @@ function pageLib() {
                 else if (cfg.kind === 'replay') {
                     env.LM._isReplay = false;
                     a = draw(true, false);
-                    /* (premultiplied: the luminance of the premultiplied colour is the premultiplied grey) */
-                    for (var gi = 0; gi < a.px.length; gi += 4) {
-                        var gy = Math.round(0.2126 * a.px[gi] + 0.7152 * a.px[gi + 1] + 0.0722 * a.px[gi + 2]);
-                        a.px[gi] = a.px[gi + 1] = a.px[gi + 2] = Math.min(gy, a.px[gi + 3]);
+                    if (cfg.replayFx) {
+                        /* V1-13: the plain picture through Canvas2D's own filter (unpremultiplied, rows as on
+                         * screen, drawn with ctx.filter, premultiplied back in readPixels' rows) */
+                        var fc1 = document.createElement('canvas'), fc2 = document.createElement('canvas');
+                        fc1.width = fc2.width = W;
+                        fc1.height = fc2.height = H;
+                        var fx1 = fc1.getContext('2d'), fx2 = fc2.getContext('2d'), fid = fx1.createImageData(W, H);
+                        for (var fy = 0; fy < H; fy++)
+                            for (var fxx = 0; fxx < W; fxx++) {
+                                var fsi = ((H - 1 - fy) * W + fxx) * 4, fdi = (fy * W + fxx) * 4, fa = a.px[fsi + 3];
+                                for (var fch = 0; fch < 3; fch++)
+                                    fid.data[fdi + fch] = fa ? Math.round(a.px[fsi + fch] * 255 / fa) : 0;
+                                fid.data[fdi + 3] = fa;
+                            }
+                        fx1.putImageData(fid, 0, 0);
+                        fx2.filter = cfg.replayFx === 'sepia' ? 'sepia(100%)' : 'hue-rotate(90deg)';
+                        fx2.drawImage(fc1, 0, 0);
+                        var fod = fx2.getImageData(0, 0, W, H).data;
+                        for (var gy2 = 0; gy2 < H; gy2++)
+                            for (var gx2 = 0; gx2 < W; gx2++) {
+                                var gsi = (gy2 * W + gx2) * 4, gdi = ((H - 1 - gy2) * W + gx2) * 4, ga = fod[gsi + 3];
+                                for (var gch = 0; gch < 3; gch++)
+                                    a.px[gdi + gch] = Math.round(fod[gsi + gch] * ga / 255);
+                                a.px[gdi + 3] = ga;
+                            }
+                    }
+                    else {
+                        /* (premultiplied: the luminance of the premultiplied colour is the premultiplied grey) */
+                        for (var gi = 0; gi < a.px.length; gi += 4) {
+                            var gy = Math.round(0.2126 * a.px[gi] + 0.7152 * a.px[gi + 1] + 0.0722 * a.px[gi + 2]);
+                            a.px[gi] = a.px[gi + 1] = a.px[gi + 2] = Math.min(gy, a.px[gi + 3]);
+                        }
                     }
                     /* jelly: the polygons' edges are antialiased by the canvas's samples, and the filter's
                      * texture is drawn y up (its sample pattern mirrored): the pixels within 1 px of a
@@ -4765,6 +4811,13 @@ async function main() {
                 { name: 'ordered runs = one run per cell (jelly, transparent cells, labels)', kind: 'strict', jelly: true, labels: true, map: { transparentCells: true }, settings: { cellsAlpha: 0.6 } },
                 { name: 'ordered runs = one run per cell (jelly, cell shadows, labels, zoomed in)', kind: 'strict', jelly: true, labels: true, scale: 1.1, camX: 300, camY: -200, map: { showCellShadows: true }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 { name: 'ordered: the replay grayscale filter over the cells = the cells in grey (jelly)', kind: 'replay', jelly: true, labels: true },
+                /* V1-13: the replay's sepia and hue rotation against Canvas2D's own filter of the plain picture */
+                { name: 'V1-13 ordered: the replay sepia filter = Canvas2D sepia(100%) of the cells', kind: 'replay', replayFx: 'sepia', labels: true },
+                { name: 'V1-13 ordered: the replay hue rotation = Canvas2D hue-rotate(90deg) of the cells', kind: 'replay', replayFx: 'hue', labels: true },
+                { name: 'V1-13 ordered: the replay sepia filter = Canvas2D sepia(100%) of the cells (jelly)', kind: 'replay', replayFx: 'sepia', jelly: true, labels: true },
+                { name: 'V1-13 ordered: the replay hue rotation = Canvas2D hue-rotate(90deg) of the cells (jelly)', kind: 'replay', replayFx: 'hue', jelly: true, labels: true },
+                /* V1-18: a chat line on its first frame (not measured yet) bounds its slot, no slot of the whole canvas (C4) */
+                { name: 'V1-18 ordered: the slot of a cell with a new chat line, on its first frame, is not the whole canvas', kind: 'slot', chat: true, labels: true, map: { transparentViruses: false } },
                 { name: 'ordered cell shadows = Canvas2D shadows (jelly)', kind: 'shadow', jelly: true, map: { noNames: true, showMass: false, showCellShadows: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 /* cell contours: the shadows of the stroked rings, also inside them */
                 { name: 'ordered cell shadows = Canvas2D shadows (cell contours)', kind: 'shadow', map: { noNames: true, showMass: false, showCellShadows: true, cellContours: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
@@ -4807,8 +4860,9 @@ async function main() {
                     continue;
                 }
                 if (r.slot) {
-                    const okS = r.okB && r.lastRed && !r.hidRed && r.slots === 2 && (r.ordFrames || 0) > 0 && r.pixiGlError === 0;
-                    console.log('     ' + c.name + ': ' + r.slots + ' canvases (drawn ' + r.okB + ', GL error ' + r.pixiGlError + '), the last cell ' + JSON.stringify(r.pl) + ', the covered one ' + JSON.stringify(r.ph));
+                    const okS = r.okB && r.lastRed && !r.hidRed && r.slots === 2 && (r.ordFrames || 0) > 0 && r.pixiGlError === 0 && !(c.chat && r.chatFull);
+                    console.log('     ' + c.name + ': ' + r.slots + ' canvases (drawn ' + r.okB + ', GL error ' + r.pixiGlError + '), the last cell ' + JSON.stringify(r.pl) + ', the covered one ' + JSON.stringify(r.ph) +
+                        ', slot sizes ' + JSON.stringify(r.slotSizes) + (r.chatFull ? ' (one of the whole canvas)' : ''));
                     console.log((okS ? 'ok   ' : 'FAIL ') + c.name);
                     if (!okS)
                         pf2++;
