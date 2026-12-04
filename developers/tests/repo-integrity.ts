@@ -49,9 +49,16 @@ interface AuditMod {
 }
 interface ReferencesMod {
     resolvePath(p: string, inv: unknown): { status: string };
+    extract(rel: string, t: string, ctx: { cfg: unknown; inv?: unknown }): {
+        refs: Array<{ kind: string; raw: string; comment: boolean; strict: boolean; status?: string; target?: string }>;
+    };
 }
 interface InventoryMod {
     readJson(file: string): unknown;
+    textFiles(inv: unknown): string[];
+    TEXT_EXT: ReadonlySet<string>;
+    readBatchTexts(buf: Buffer, part: readonly { path: string; blob: string }[], out: Map<string, string>): void;
+    requireCompleteTextScan<T>(rels: readonly string[], entries: ReadonlyMap<string, T>, label: string): void;
 }
 interface ManifestFile {
     records?: Array<Record<string, unknown>>;
@@ -188,7 +195,8 @@ function assertCompatibilityGuard(): void {
 
 const A = require('../audit/audit') as AuditMod;
 const R = require('../audit/references') as ReferencesMod;
-const { readJson } = require('../audit/inventory') as InventoryMod;
+const { readJson, textFiles, TEXT_EXT, readBatchTexts, requireCompleteTextScan } =
+    require('../audit/inventory') as InventoryMod;
 
 const repo = path.resolve(__dirname, '..', '..');
 const argv = process.argv.slice(2);
@@ -196,7 +204,47 @@ const t0 = Date.now();
 let fails = 0;
 const fail = (m: string): void => { fails++; console.log('FAIL ' + m); };
 
+/* #114 S: TypeScript CommonJS/ESM sources are text, and Git batch framing and scan completeness fail closed */
+try {
+    assert(TEXT_EXT.has('cts') && TEXT_EXT.has('mts'));
+    const blob = 'a'.repeat(40);
+    const text = '\u0395\u03bb\u03bb\u03ac\u03b4\u03b1\n\ud83d\ude00';
+    const content = Buffer.from(text, 'utf8');
+    const valid = Buffer.concat([Buffer.from(blob + ' blob ' + content.length + '\n'), content, Buffer.from('\n')]);
+    const out = new Map<string, string>();
+    readBatchTexts(valid, [{ path: 'a.cts', blob }], out);
+    assert.equal(out.get('a.cts'), text);
+    const missingBlob = { path: 'b.mts', blob: 'b'.repeat(40) };
+    const incomplete = Buffer.concat([valid, Buffer.from(missingBlob.blob + ' missing\n')]);
+    const transaction = new Map<string, string>();
+    assert.throws(() => readBatchTexts(incomplete, [{ path: 'a.cts', blob }, missingBlob], transaction));
+    assert.equal(transaction.size, 0);
+    assert.throws(() => readBatchTexts(valid.subarray(0, valid.length - 1), [{ path: 'a.cts', blob }], new Map()));
+    assert.throws(() => readBatchTexts(valid, [{ path: 'a.cts', blob: missingBlob.blob }], new Map()));
+    assert.throws(() => readBatchTexts(Buffer.concat([valid, Buffer.from('\n')]), [{ path: 'a.cts', blob }], new Map()));
+    requireCompleteTextScan(['empty.cts'], new Map([['empty.cts', '']]), 'empty');
+    assert.throws(() => requireCompleteTextScan(['a.cts'], new Map([['b.cts', '']]), 'wrong keys'));
+    assert.throws(() => requireCompleteTextScan(['a.cts', 'a.cts'], out, 'duplicate'));
+} catch (e: unknown) {
+    fail('inventory text/batch contracts: ' + (e instanceof Error ? e.message : String(e)));
+}
+
 const ctx = A.load(repo, { cross: argv.indexOf('--no-cross') < 0 });
+{
+    const ctsTexts = textFiles(ctx.inv).filter(p => /\.[cm]ts$/.test(p));
+    if (!ctsTexts.length) fail('no .cts/.mts source in the text inventory');
+    for (const p of ctsTexts) if (!ctx.scan.has(p)) fail(p + ' is missing from the reference scan');
+    const url = 'https://jimboy3100.github.io/play.html';
+    for (const rel of ['developers/tools/probe.cts', 'developers/tools/probe.mts']) {
+        const refs = R.extract(rel, "const u = '" + url + "';\n// const v = '" + url + "';\n", { cfg: ctx.cfg, inv: ctx.inv }).refs
+            .filter(r => r.raw === url);
+        if (refs.length !== 2 || refs[0].comment || !refs[1].comment)
+            fail(rel + ': absolute URL outside/inside a line comment not classified as script code/comment');
+    }
+    const rel = R.extract('developers/tools/probe.cts', "const p = './engineering-coverage.cjs';\n", { cfg: ctx.cfg, inv: ctx.inv }).refs;
+    if (rel.length !== 1 || rel[0].kind !== 'rel' || rel[0].status !== 'ok' || rel[0].target !== 'developers/tools/engineering-coverage.cjs')
+        fail('a relative .cjs string in a .cts script is not resolved as a weak reference');
+}
 if (argv.includes('--require-cross')) {
     if (argv.includes('--no-cross')) fail('--require-cross cannot be combined with --no-cross');
     for (const r of ctx.cfg.pu.crossRepos || []) {

@@ -11,7 +11,7 @@ const cp = require("child_process");
 /* files read as text for references (anything else is treated as binary) */
 const TEXT_EXT = new Set(['html', 'htm', 'js', 'mjs', 'cjs', 'css', 'json', 'jsonld', 'webmanifest', 'map',
     'txt', 'md', 'xml', 'svg', 'rss', 'ttl', 'rdf', 'yml', 'yaml', 'ps1', 'psm1', 'py', 'sh', 'bat', 'cmd',
-    'php', 'ts', 'tsx', 'jsx', 'vue', 'ini', 'cfg', 'csv', 'tsv', 'nojekyll', 'gitignore', 'gitattributes',
+    'php', 'ts', 'tsx', 'cts', 'mts', 'jsx', 'vue', 'ini', 'cfg', 'csv', 'tsv', 'nojekyll', 'gitignore', 'gitattributes',
     'swift', 'plist', 'c', 'h', 'kt', 'java', 'gradle']);
 const MAX_TEXT = 12 * 1024 * 1024;
 function git(repo, args) {
@@ -139,9 +139,42 @@ function textFiles(inv) {
     }
     return out;
 }
-/* the text of many files at once: unchanged tracked files come from git's object store in one process
-   (opening thousands of files one by one is slow on Windows while a virus scanner checks each one);
-   changed and new files from the disk. Line numbers are the same (only line endings may differ). */
+function readBatchTexts(buf, part, out) {
+    let pos = 0;
+    const decoded = new Map();
+    for (const f of part) {
+        const nl = buf.indexOf(10, pos);
+        if (nl < 0)
+            throw Error('Missing Git batch header: ' + f.path);
+        const header = buf.toString('latin1', pos, nl);
+        const match = /^([0-9a-f]{40}|[0-9a-f]{64}) blob (0|[1-9][0-9]*)$/.exec(header);
+        if (!match || match[1] !== f.blob)
+            throw Error('Unexpected Git batch object: ' + f.path + ' / ' + header);
+        const size = Number(match[2]);
+        const start = nl + 1;
+        if (!Number.isSafeInteger(size) || size > buf.length - start - 1 || buf[start + size] !== 10)
+            throw Error('Truncated or malformed Git batch body: ' + f.path);
+        if (decoded.has(f.path) || out.has(f.path))
+            throw Error('Duplicate Git batch path: ' + f.path);
+        decoded.set(f.path, buf.toString('utf8', start, start + size));
+        pos = start + size + 1;
+    }
+    if (pos !== buf.length)
+        throw Error('Unexpected trailing Git batch bytes');
+    for (const [file, text] of decoded)
+        out.set(file, text);
+}
+/* a scan that claims to be exhaustive has exactly the requested paths (an empty text is an entry) */
+function requireCompleteTextScan(rels, entries, label) {
+    const wanted = new Set(rels);
+    if (wanted.size !== rels.length)
+        throw Error(label + ': duplicate requested paths');
+    const missing = rels.filter(p => !entries.has(p));
+    const unexpected = [...entries.keys()].filter(p => !wanted.has(p));
+    if (missing.length || unexpected.length)
+        throw Error(label + ': incomplete inventory; missing=' + missing.length + ' unexpected=' + unexpected.length +
+            '\n' + [...missing.map(p => 'missing: ' + p), ...unexpected.map(p => 'unexpected: ' + p)].slice(0, 20).join('\n'));
+}
 function readTexts(inv, rels) {
     const out = new Map();
     const changed = inv.changed;
@@ -161,18 +194,7 @@ function readTexts(inv, rels) {
         const part = fromGit.slice(i, i + 2000);
         const buf = cp.execFileSync('git', ['cat-file', '--batch'], { cwd: inv.repo, input: part.map((f) => f.blob).join('\n') + '\n',
             maxBuffer: 1024 * 1024 * 1024, stdio: ['pipe', 'pipe', 'ignore'] });
-        let pos = 0;
-        for (const f of part) {
-            const nl = buf.indexOf(10, pos);
-            const head = buf.toString('latin1', pos, nl).split(' ');
-            if (head[1] !== 'blob') {
-                pos = nl + 1;
-                continue;
-            }
-            const size = +head[2];
-            out.set(f.path, buf.toString('utf8', nl + 1, nl + 1 + size));
-            pos = nl + 1 + size + 1;
-        }
+        readBatchTexts(buf, part, out);
     }
     return out;
 }
@@ -187,8 +209,7 @@ function otherRepoTexts(dir) {
     }
     const rels = textFiles(inv);
     const texts = readTexts(inv, rels);
-    if (texts.size !== rels.length)
-        throw Error('incomplete external text inventory: ' + texts.size + '/' + rels.length);
+    requireCompleteTextScan(rels, texts, 'external text inventory: ' + inv.repo);
     return texts;
 }
 function readJson(file, fallback) {
@@ -226,7 +247,7 @@ function changedFiles(repo, base) {
             out.add(p);
     return Object.assign([...out].sort(), { from: from, fallback: fallback });
 }
-const api = { inventory, textFiles, readTexts, otherRepoTexts, globToRegex, globMatcher, readJson, git, ext, TEXT_EXT, changedFiles };
+const api = { inventory, textFiles, readTexts, readBatchTexts, requireCompleteTextScan, otherRepoTexts, globToRegex, globMatcher, readJson, git, ext, TEXT_EXT, changedFiles };
 Object.assign(module.exports, api);
 if (require.main === module) {
     const inv = inventory(process.argv[2] || path.resolve(__dirname, '..', '..'));

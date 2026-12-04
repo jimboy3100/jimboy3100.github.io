@@ -76,7 +76,7 @@ interface ExtractResult {
     comments?: [number, number][];
 }
 
-const ASSET_EXT = 'png|jpe?g|gif|webp|svg|ico|bmp|avif|mp4|webm|ogv|mov|mp3|ogg|oga|wav|m4a|flac|js|mjs|css|json|jsonld|html?|txt|xml|woff2?|ttf|otf|eot|wasm|cur|ani|zip|apk|md|pdf|webmanifest';
+const ASSET_EXT = 'png|jpe?g|gif|webp|svg|ico|bmp|avif|mp4|webm|ogv|mov|mp3|ogg|oga|wav|m4a|flac|js|mjs|cjs|css|json|jsonld|html?|txt|xml|woff2?|ttf|otf|eot|wasm|cur|ani|zip|apk|md|pdf|webmanifest';
 const REL_RE = new RegExp('([\'"`])((?:\\.{1,2}\\/|\\/)?(?:[\\w\\-.%@ ]+\\/)*[\\w\\-.%@ ]*[\\w\\-%@]\\.(?:' + ASSET_EXT + '))(?:[?#][^\'"`\\r\\n]*)?\\1', 'gi');
 /* markup built in a script string: '<img src="/LMexpress/assets/icons/x.png">' (the attribute value, quoted inside the string) */
 const ATTR_IN_STR_RE = /\b(?:src|href|poster|data-src|data-original|data-href|background)\s*=\s*\\?(["'])([^"'\\<>\s+]+)\\?\1/gi;
@@ -86,7 +86,7 @@ const URL_RE = /(?:\b(https?):)?\/\/([a-z0-9][a-z0-9.-]*\.[a-z]{2,})(:\d+)?(\/[^
 const ESC_URL_RE = /\bhttps?:\\\/\\\/([a-z0-9][a-z0-9.-]*\.[a-z]{2,})((?:\\\/[^\s'"`<>()\\{}|^,;$]*)*)/gi;
 const ATTRS = new Set(['src', 'href', 'poster', 'data-src', 'data-href', 'data', 'srcset', 'data-srcset', 'background',
     'action', 'manifest', 'icon', 'formaction', 'xlink:href', 'data-bg', 'data-image', 'data-img', 'data-video', 'data-url', 'lowsrc']);
-const JS_EXT = new Set(['js', 'mjs', 'cjs', 'ts', 'jsx', 'tsx']);
+const JS_EXT = new Set(['js', 'mjs', 'cjs', 'ts', 'jsx', 'tsx', 'cts', 'mts']);
 const HTML_EXT = new Set(['html', 'htm', 'svg', 'xml', 'php', 'vue']);
 
 function loadConfig(repo: string): RefConfig {

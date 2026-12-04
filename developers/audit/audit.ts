@@ -26,7 +26,7 @@ import R = require('./references');
 import dupMod = require('./duplicates');
 import reachMod = require('./reachability');
 import netMod = require('./network');
-const { inventory, textFiles, readTexts, otherRepoTexts, globMatcher, readJson, git } = invMod;
+const { inventory, textFiles, readTexts, requireCompleteTextScan, otherRepoTexts, globMatcher, readJson, git } = invMod;
 const { duplicateGroups, folderPairs } = dupMod;
 const { reach, orphanGroups, chain, named } = reachMod;
 const { runtimeLoaded } = netMod;
@@ -132,12 +132,14 @@ function load(repo: string, opts?: { cross?: boolean | undefined; cache?: boolea
     const ex = readJson<ExceptionsConfig>(path.join(resolvedRepo, 'developers', 'audit', 'exceptions.json'));
     const textRels = textFiles(inv);
     const texts = readTexts(inv, textRels);
+    requireCompleteTextScan(textRels, texts, 'local text inventory');
     const readText = (rel: string): string => {
         const hit = texts.get(rel);
         if (hit !== undefined) return hit;
         return fs.readFileSync(path.join(resolvedRepo, rel), 'utf8');
     };
     const scan = R.scanFiles(resolvedRepo, textRels, { cfg, inv }, readText);
+    requireCompleteTextScan(textRels, scan, 'local reference scan');
     const ctx: AuditContext = { repo: resolvedRepo, inv, cfg, ex, readText, scan, textRels, cross: [], basesUnused: [] };
     ctx.basesUnused = narrowBases(scan, ex.dynamicBases);
     if (o.cross !== false) ctx.cross = loadCross(ctx);
