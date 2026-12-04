@@ -1399,6 +1399,122 @@ function fmNamelessT04() {
         r.b.every((x) => x === '#a10000' || x === '#b20000') && r.bLookIsA === 0 &&
         r.c.every((x) => x === '#c10000' || x === '#c20000') && r.cLookIsA === 0, JSON.stringify({ a0: r.a[0].slice(0, 6), a1: r.a[1].slice(0, 6), last, b: [...new Set(r.b)], c: [...new Set(r.c)], bLookIsA: r.bLookIsA, cLookIsA: r.cLookIsA }));
 }
+/* FM-C07 T09 (#112): a split and an eat across three tiles whose packets lag 0 / 1 / 2 frames
+ * (asynchronous sockets), with a late name (tile 3's split piece nameless for two packets) and a late
+ * account contradiction (tile 2's copy of the split piece another account from its 4th packet), on
+ * agar.io with integrity. Labelled truth: P (named, account 7) splits at frame 10 into two pieces,
+ * the new one is eaten at frame 22; Q, another player, 400 units away. Real transitions kept: after
+ * every tile has the split both pieces drawn, each once; the eaten piece once gone from the frame
+ * is never drawn again; every drawn copy of P in one colour from its first frame; Q never in P's. */
+function fmAsyncT09() {
+    const c = fresh(3);
+    const LM = c.window.legendmod;
+    Object.assign(LM, { integrity: true, serverType: 'agario', time: 1000 });
+    for (const sp of c.window.spects) {
+        sp.player = false;
+        sp.connectionGeneration = 1;
+        sp._lmFeedOk = () => true;
+        sp._lmWorldStamp = () => Date.now();
+        sp._lmCoverageOk = () => true;
+        sp._lmServerViewDisplay = (out) => { out[0] = out[1] = -10000; out[2] = out[3] = 10000; return out; };
+    }
+    /* truth per frame: 0 P (the piece that stays), 1 P's split piece (frames 10 .. 21), 2 Q */
+    const at = (t, f) => t === 0 ? (f < 10 ? { x: 0, r: 60 } : { x: -60, r: 42 }) : t === 1 ? (f >= 10 && f < 22 ? { x: 60, r: 42 } : null) : { x: 400, r: 50 };
+    const raw = (t, s) => t === 2 ? '#0000' + (s + 1) + '0' : '#00' + (s + 1) + '000';
+    const copies = new Map();
+    const drop = (o) => { o.removed = true; LM.cells.splice(LM.cells.indexOf(o), 1); delete LM.indexedCells[o.id]; };
+    const res = { twice: 0, never: 0, resurrected: 0, pColours: [], qColours: [], firstNew: '', pChanges: 0, twiceContra: 0 };
+    let ids = 0, goneNew = false;
+    const last = new Map();
+    for (let f = 0; f < 34; f++) {
+        LM.time += 16;
+        for (let s = 1; s <= 3; s++) {
+            const lag = s - 1, tf = f - lag;
+            if (tf < 0)
+                continue;
+            for (let t = 0; t < 3; t++) {
+                const key = s + ':' + t, p = at(t, tf);
+                let o = copies.get(key);
+                if (!p) {
+                    if (o) {
+                        drop(o);
+                        copies.delete(key);
+                    }
+                    continue;
+                }
+                const isNew = !o;
+                if (!o) {
+                    const id = s * 4294967296 + (++ids);
+                    o = {
+                        id, _t: t, spectator: s, _lmGen: 1, x: p.x, y: 0, startX: p.x, startY: 0, targetX: p.x, targetY: 0, size: p.r, startSize: p.r, targetSize: p.r,
+                        updateTime: LM.time, _lmVX: 0, _lmVY: 0, color: raw(t, s), _lmRawColor: raw(t, s), _lmServerColor: raw(t, s), removed: false, invisible: false,
+                        isFood: false, isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false, _cellsIdx: LM.cells.length
+                    };
+                    copies.set(key, o);
+                    LM.cells.push(o);
+                    LM.indexedCells[id] = o;
+                }
+                o.startX = o.x || 0;
+                o.startSize = o.size || 0;
+                o.x = o.targetX = p.x;
+                o.size = o.targetSize = p.r;
+                o.updateTime = LM.time;
+                const name = t === 2 ? 'Q' : t === 1 && s === 3 && tf < 12 ? '' : 'P';
+                if (isNew) {
+                    c._fmA = o;
+                    vm.runInContext('(function (c) { var nm = "' + name + '" || lmMbRawName(' + s + ', 1, "' + raw(t, s) + '", ' + p.x + ', 0, ' + p.r + '); ' +
+                        'var e = lmMbLookPut(' + s + ', 1, "' + raw(t, s) + '", nm, "' + raw(t, s) + '", false, null, ' + p.x + ', 0, ' + p.r + '); ' +
+                        'if (e && "' + name + '") lmMbRawNote(' + s + ', 1, "' + raw(t, s) + '", "' + name + '", e, false, ' + p.x + ', 0, ' + p.r + '); if (e) lmMbApplyLook(c, e); })(_fmA)', c);
+                }
+                if (name)
+                    o._lmSrvName = name;
+                o.accID = t === 2 ? 8 : t === 1 && s === 2 && tf >= 13 ? 99 : 7;
+            }
+        }
+        vm.runInContext('lmMbFrameHide()', c);
+        const drawn = LM.cells.filter((o) => !o.invisible && !o.removed);
+        const per = [0, 0, 0];
+        for (const o of drawn) {
+            per[o._t]++;
+            if (o._t < 2) {
+                res.pColours.push(o.color);
+                if (o._t === 1 && !res.firstNew)
+                    res.firstNew = o.color;
+                const was = last.get(o);
+                if (was !== undefined && was !== o.color)
+                    res.pChanges++;
+                last.set(o, o.color);
+            }
+            else
+                res.qColours.push(o.color);
+        }
+        /* (stable frames: every tile has the split, the eat not begun; the split piece once tile 2's copy
+         * says another account, frame 14 on: drawn twice, not merged, as the account rule wants) */
+        if (f >= 12 && f < 22) {
+            for (let t = 0; t < 3; t++) {
+                if (!per[t])
+                    res.never++;
+                else if (per[t] > 1) {
+                    if (t === 1 && f >= 14)
+                        res.twiceContra++;
+                    else
+                        res.twice++;
+                }
+            }
+        }
+        if (f >= 22 && !per[1])
+            goneNew = true;
+        else if (goneNew && per[1])
+            res.resurrected++;
+    }
+    return res;
+}
+{
+    const r = fmAsyncT09();
+    const pSet = [...new Set(r.pColours)], qSet = [...new Set(r.qColours)];
+    check('FM-C07 T09 a split and an eat over three asynchronous tiles, a late name and a late account: both pieces drawn once each (the split piece twice, not merged, once a copy says another account), the eaten one never back, P in one colour from the first frame of each piece, Q never in it', r.twice === 0 && r.never === 0 && r.resurrected === 0 && r.twiceContra === 8 && pSet.length === 1 && r.pChanges === 0 && r.firstNew === pSet[0] &&
+        qSet.every((x) => pSet.indexOf(x) < 0), JSON.stringify({ twice: r.twice, twiceContra: r.twiceContra, never: r.never, resurrected: r.resurrected, pSet, qSet, pChanges: r.pChanges, firstNew: r.firstNew }));
+}
 function fmCanonicalRematchFixture(mode) {
     const ctx = fresh(3);
     const LM = ctx.window.legendmod;
