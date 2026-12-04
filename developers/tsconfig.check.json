@@ -331,6 +331,7 @@
     "../LMexpress/utils/legendformIframe.ts",
     "../LMexpress/utils/legendhelper.ts",
     "../LMexpress/utils/rotating500images.ts",
+    "../LMexpress/vendor/Youtubeiframe_api.ts",
     "../LMmobile/LMmobile-editor.ts",
     "../LMmobile/LMmobile.ts",
     "../LMexpress/LMexpress.ts",
