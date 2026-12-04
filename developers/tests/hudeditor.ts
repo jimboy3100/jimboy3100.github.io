@@ -114,6 +114,7 @@ interface HudEditorApi {
   compLabel(c: HudComponent): string;
   place?: (id: string, pos: HudEntry | null) => boolean;
   entry?: (id: string) => HudEntry | null;
+  adoptPending?: () => boolean;
   _internal: { reset(): void };
 }
 interface HudEditorCtx extends vm.Context {
@@ -705,6 +706,84 @@ const J = <T>(o: T): T => JSON.parse(JSON.stringify(o)) as T;
   st.setItem('lmHudAdopt', '{broken');
   b = boot({ storage: st, boxes });
   check('a broken queue is dropped, nothing is made', b.api.active() === '' && b.api.list().length === 0 && st.getItem('lmHudAdopt') === null);
+}
+
+/* ── #80 BF3-BF5 storage faults: the queue leaves only after its layout is saved, an unreadable layout
+ *    store is never overwritten by its fallback, and a new active layout is saved in one write ── */
+{
+  const JS = JSON.stringify;
+  const BC: HudEntry = { h: 'c', x: 0, v: 'b', y: 10, s: 1 };
+  const boxes = { '#stats-hud': { w: 300, h: 20 } };
+  const queue = JSON.stringify({ stats: BC });
+  /* a storage whose layout reads, layout writes or queue removals can be refused; counts layout writes */
+  const faulty = () => {
+    const st = makeStorage();
+    const f = { st, readFail: false, writeFail: false, removeFail: false, writes: 0 };
+    const get = st.getItem, set = st.setItem, rm = st.removeItem;
+    st.getItem = (k: string) => { if (f.readFail && k === 'lmHudLayouts') throw new Error('blocked'); return get(k); };
+    st.setItem = (k: string, v: string) => {
+      if (k === 'lmHudLayouts') { if (f.writeFail) { const e = new Error('blocked'); e.name = 'SecurityError'; throw e; } f.writes++; }
+      set(k, v);
+    };
+    st.removeItem = (k: string) => { if (f.removeFail && k === 'lmHudAdopt') throw new Error('blocked'); rm(k); };
+    return f;
+  };
+  const mine = JSON.stringify({ active: 'Mine', list: [{ name: 'Mine', c: { team: { h: 'l', x: 1, v: 't', y: 1, s: 1 } } }], prefs: { snap: true, grid: 0 } });
+
+  let f = faulty();
+  f.st.setItem('lmHudAdopt', queue);
+  f.writeFail = true;
+  let b = boot({ storage: f.st, boxes });
+  check('fault: layout write refused, no active layout: nothing saved, the queue stays',
+    b.api.active() === '' && b.api.list().length === 0 && f.st.getItem('lmHudLayouts') === null && f.st.getItem('lmHudAdopt') === queue);
+  f.writeFail = false;
+  check('fault: ... the retry saves exactly one active layout and takes the queue',
+    b.api.adoptPending!() === true && b.api.list().length === 1 && b.api.active() === 'Custom' &&
+    JS(b.api.get('Custom').c.stats) === JS(BC) && f.st.getItem('lmHudAdopt') === null && f.writes === 1);
+
+  f = faulty();
+  f.st.setItem('lmHudLayouts', mine);
+  f.st.setItem('lmHudAdopt', queue);
+  f.writes = 0;
+  f.writeFail = true;
+  b = boot({ storage: f.st, boxes });
+  check('fault: layout write refused, active layout: the stored layout and the queue stay as they were',
+    f.st.getItem('lmHudLayouts') === mine && f.st.getItem('lmHudAdopt') === queue && !('stats' in b.api.get('Mine').c));
+  f.writeFail = false;
+  check('fault: ... the retry puts the stats into that layout, no second layout',
+    b.api.adoptPending!() === true && b.api.list().length === 1 && JS(b.api.get('Mine').c.stats) === JS(BC) &&
+    b.api.get('Mine').c.team.x === 1 && f.st.getItem('lmHudAdopt') === null);
+
+  f = faulty();
+  f.st.setItem('lmHudLayouts', mine);
+  f.st.setItem('lmHudAdopt', queue);
+  f.writes = 0;
+  f.readFail = true;
+  b = boot({ storage: f.st, boxes });
+  check('fault: layout store unreadable: no adoption, no fallback save over the stored layouts, the queue stays',
+    b.api.adoptPending!() === false && b.api.saveLayout('X', {}) === '' && b.api.setPrefs({ grid: 8 }) === false &&
+    f.writes === 0 && f.st.data!.lmHudLayouts === mine && f.st.data!.lmHudAdopt === queue);
+  f.readFail = false;
+  b.api._internal.reset();
+  check('fault: ... an explicit reset reads the store again and takes the queue into the stored layout',
+    b.api.adoptPending!() === true && b.api.active() === 'Mine' && b.api.get('Mine').c.team.x === 1 &&
+    JS(b.api.get('Mine').c.stats) === JS(BC) && f.st.getItem('lmHudAdopt') === null);
+
+  f = faulty();
+  f.st.setItem('lmHudAdopt', queue);
+  f.removeFail = true;
+  b = boot({ storage: f.st, boxes });
+  check('fault: queue removal refused after the save: one active layout saved, the queue stays',
+    b.api.active() === 'Custom' && b.api.list().length === 1 && f.st.getItem('lmHudAdopt') === queue);
+  f.removeFail = false;
+  check('fault: ... the retry finds the stats placed: no duplicate layout, the queue goes',
+    b.api.adoptPending!() === false && b.api.list().length === 1 && f.st.getItem('lmHudAdopt') === null && f.writes === 1);
+
+  f = faulty();
+  f.st.setItem('lmHudAdopt', queue);
+  b = boot({ storage: f.st, boxes });
+  check('a new active layout is saved together with its active name in one write',
+    f.writes === 1 && (JSON.parse(f.st.data!.lmHudLayouts) as HudStore).active === 'Custom');
 }
 
 /* ── MB3: the Multibox players roster (#lm-mb-roster) is a HUD box; its own handle places it through
