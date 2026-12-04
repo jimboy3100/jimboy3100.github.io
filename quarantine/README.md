@@ -25,4 +25,8 @@ A file found to be live moves back out to its public address, and its references
 `LMexpress/utils/LcHistory/LcHistory.html`, `LMexpress/utils/legendhelper.js`): the files they name are
 live, not dead code.
 
+TypeScript sources in `server-side/server-side/lc/`: `node/modules/players.ts` (the registry `node/server.js` requires;
+its own project `developers/tsconfig.lc-node.json`). Edit the `.ts` and run
+`node developers/tools/build-node-typescript.js --write`; the `.js` next to it is generated and keeps its path.
+
 See [developers/REPOSITORY.md](../developers/REPOSITORY.md) for the folder map and the public URL rules.

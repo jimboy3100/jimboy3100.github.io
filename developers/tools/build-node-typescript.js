@@ -19,6 +19,7 @@ const PROJECTS = Object.freeze([
         cacheDir: path.join(DEV, 'node_modules/.cache/lm-node-emit'),
         outPrefix: 'developers/',
         lib: Object.freeze(['lib.es2022.d.ts']),
+        types: Object.freeze(['node']),
         sources: Object.freeze([
             'loader/build.ts', 'loader-build.ts', 'i18n/lib.ts',
             'i18n/extension.ts', 'skins/build-registry.ts',
@@ -49,6 +50,7 @@ const PROJECTS = Object.freeze([
         cacheDir: path.join(DEV, 'node_modules/.cache/lm-bots-emit'),
         outPrefix: 'LMexpress/bots/agario-bots2/',
         lib: Object.freeze(['lib.es2020.d.ts']),
+        types: Object.freeze(['node']),
         sources: Object.freeze([
             'algorithm.ts', 'buffers.ts', 'entity.ts', 'logger.ts',
             'process.ts', 'reader.ts', 'server-fast.ts', 'server.ts',
@@ -63,6 +65,7 @@ const PROJECTS = Object.freeze([
         cacheDir: path.join(DEV, 'node_modules/.cache/lm-tests-emit'),
         outPrefix: 'developers/tests/',
         lib: Object.freeze(['lib.es2022.d.ts']),
+        types: Object.freeze(['node']),
         sources: Object.freeze([
             'a11ypoll.ts', 'agarloader.ts', 'anpoll.ts',
             'bot-update-check.test.cts', 'boundaries.ts', 'ccremoved.ts',
@@ -125,6 +128,18 @@ const PROJECTS = Object.freeze([
             'lib/test-entrypoints.ts'
         ]),
         extraTracked: Object.freeze(['tsconfig.tests.json'])
+    },
+    {
+        /* The archived Legend Clan server's player registry (quarantine/server-side/server-side/lc/node). */
+        owner: 'native-typescript-lc-node',
+        config: path.join(DEV, 'tsconfig.lc-node.json'),
+        baseDir: path.join(ROOT, 'quarantine/server-side/server-side/lc/node'),
+        cacheDir: path.join(DEV, 'node_modules/.cache/lm-lc-node-emit'),
+        outPrefix: 'quarantine/server-side/server-side/lc/node/',
+        lib: Object.freeze(['lib.es2020.d.ts']),
+        types: Object.freeze(['node']),
+        sources: Object.freeze(['modules/players.ts']),
+        extraTracked: Object.freeze(['tsconfig.lc-node.json'])
     }
 ]);
 const SOURCES = PROJECTS[0].sources;
@@ -155,7 +170,7 @@ function validateConfig(ts, parsed, proj = PROJECTS[0]) {
         o.noEmit || o.declaration || o.declarationMap || o.sourceMap || o.inlineSourceMap ||
         o.incremental || o.composite || o.outFile || o.paths || o.plugins ||
         o.newLine !== ts.NewLineKind.LineFeed ||
-        !sameSet(o.types || [], ['node']) ||
+        !sameSet(o.types || [], proj.types) ||
         !sameSet(o.lib || [], proj.lib) ||
         strictFlags.some(k => o[k] === false))
         throw new Error('Unexpected or weakened Node compiler options');
