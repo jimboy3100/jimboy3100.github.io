@@ -31,6 +31,8 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
 
 ## Working rules
 
+- **Repository-wide engineering modernisation (owner decision 2026-12-03).** Follow [developers/ENGINEERING-MODERNISATION.md](developers/ENGINEERING-MODERNISATION.md) for all eligible first-party sources: 100% applicable engineering compliance, reviewed inventory and evidence-backed exclusions. Start with the existing owners and checks; preserve classic public scripts and all gameplay/compatibility contracts. Do not claim completion from a file count or add duplicate tools.
+
 - **No second implementation.** Before adding or changing a feature, find what already exists for it:
   settings and translations, public and internal functions, event handlers, renderers, resource
   managers, UI controls, tests and compatibility shims. If an equivalent exists, extend or fix that one;
