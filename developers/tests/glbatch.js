@@ -23,12 +23,16 @@
  *   node developers/tests/glbatch.js --labels     only the nick and mass of the GPU text pass against Cell.draw's Canvas2D ones
  *                                                 (where their ink is; a few seconds)
  *   node developers/tests/glbatch.js --dlvirus    only the Dying Light virus picture, WebGL against Canvas2D (a few seconds)
- *   node developers/tests/glbatch.js --pixi [FILE] PixiJS: only the PixiJS cell bodies against the WebGL batch
- *                                                 (no skins, labels or rings; FILE: the PixiJS bundle, default the vendored one)
+ *   node developers/tests/glbatch.js --pixi [FILE] PixiJS: the PixiJS cell bodies, grid, food and Expanding Land land against
+ *                                                 the WebGL ones of a frozen reference (--ref, default PIXI_REF: the working
+ *                                                 copy's WebGL shares code with PixiJS and is retired), the ordered mode, the
+ *                                                 stand-in context and the gate scenes V1-2..V1-20 against Canvas2D
+ *                                                 (FILE: the PixiJS bundle, default the vendored one)
  *   node developers/tests/glbatch.js --pixi --labels  only the nick and mass of the PixiJS scene against Cell.draw's Canvas2D ones
  *   node developers/tests/glbatch.js --pixi --jelly-mask-gate  opt-in vendored PixiJS 8.23.0 clipped jelly-skin parity gate
- *     --ref REF      git revision of the reference version (default c677d1ba = 3.608)
- *     --old FILE     reference ogario.v4.js from a file instead of git
+ *     --ref REF      git revision of the reference version (default c677d1ba = 3.608; --pixi: PIXI_REF), with
+ *                    the old ogario/ogario.v4.js or the split LMexpress/engine
+ *     --old FILE|DIR reference ogario.v4.js from a file, or the engine of a checkout, instead of git
  *     --bodies a,b   body counts for --bench (default 100,500,1000,2000)
  *     --frames N     timed frames per scene (default 30, after 5 warm-up frames)
  *     --out DIR      also write the diff stats as JSON there
@@ -238,11 +242,53 @@ function labelsAsNow(ref, now) {
     }
     return { defaults: ref.defaults, factory: s };
 }
-function readOld() {
+/* --pixi: the frozen reference of the PixiJS pictures (V1-1). The working copy's own WebGL batch, gridGl
+ * and land share their packers and shaders with PixiJS and lose their WebGL-only members when PixiJS
+ * becomes the only renderer, so the PixiJS bodies, grid, food and land are compared with the WebGL
+ * pictures of this fixed revision (the last one checked, which still has the WebGL renderer) instead. */
+const PIXI_REF = 'ae53ecf83';
+/* A split engine (LMexpress/engine/ogario.v4.js loading LMexpress/engine/core/**) at a git revision:
+ * its files written into a temporary root and put together as the working copy's are (source-paths) */
+function readSplitCore(ref) {
+    const names = execFileSync('git', ['-C', root, 'ls-tree', '-r', '--name-only', ref, '--', 'LMexpress/engine/ogario.v4.js', 'LMexpress/engine/core'], { encoding: 'utf8' })
+        .split('\n').filter((n) => n.endsWith('.js'));
+    if (!names.length)
+        throw new Error('no LMexpress/engine at ' + ref);
+    const out = execFileSync('git', ['-C', root, 'cat-file', '--batch'], { input: names.map((n) => ref + ':' + n).join('\n') + '\n', maxBuffer: 256 * 1048576 });
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-glbref-'));
+    try {
+        let at = 0;
+        for (const n of names) {
+            const nl = out.indexOf(10, at), size = +out.subarray(at, nl).toString().split(' ')[2];
+            if (!(size >= 0))
+                throw new Error('git cat-file: ' + n);
+            const p = path.join(tmp, n);
+            fs.mkdirSync(path.dirname(p), { recursive: true });
+            fs.writeFileSync(p, out.subarray(nl + 1, nl + 1 + size));
+            at = nl + 1 + size + 1;
+        }
+        return _lmReadSource('ogario/ogario.v4.js', tmp);
+    }
+    finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+}
+/* the reference version: --old FILE (an ogario.v4.js monolith) or DIR (a checkout whose engine is put
+ * together as the working copy's), else --ref REF (default: defRef), monolith or split engine */
+function readOld(defRef) {
     const file = opt('--old', null);
     if (file)
-        return fs.readFileSync(file, 'utf8');
-    const ref = opt('--ref', 'c677d1ba');
+        return fs.statSync(file).isDirectory() ? _lmReadSource('ogario/ogario.v4.js', path.resolve(file)) : fs.readFileSync(file, 'utf8');
+    const ref = opt('--ref', defRef);
+    let split = false;
+    try {
+        split = !!execFileSync('git', ['-C', root, 'ls-tree', '--name-only', ref, '--', 'LMexpress/engine/core'], { encoding: 'utf8' }).trim();
+    }
+    catch (_e) {
+        split = false;
+    }
+    if (split)
+        return readSplitCore(ref);
     return execFileSync('git', ['-C', root, 'show', ref + ':ogario/ogario.v4.js'], { encoding: 'utf8', maxBuffer: 64 * 1048576 });
 }
 /* ---- seeded scene: real jelly points from the physics harness ---- */
@@ -2006,17 +2052,17 @@ function pageLib() {
         cellPixel: cellPixel,
         dlVirus: dlVirus,
         skinUploads: skinUploads,
-        /* --pixi (PixiJS): the cell bodies of the working copy drawn by its WebGL batch
-         * and by its PixiJS scene (render-pixi-*.js, window.PIXI injected), no skins, no labels,
-         * no rings: the same _lmCellPack instances and the same shader, so the pictures must match */
-        pixiCompare: async function (newSrc, defaults, cfg, scene) {
+        /* --pixi (PixiJS): the cell bodies drawn by the WebGL batch of the frozen reference (refSrc,
+         * PIXI_REF: V1-1) and by the working copy's PixiJS scene (render-pixi-*.js, window.PIXI
+         * injected), with the same scene, skins, labels and rings: the pictures must match */
+        pixiCompare: async function (refSrc, newSrc, defaults, cfg, scene) {
             var keep = window.__glbSkinned;
             /* skins: the four test skins in both (WebGL: uploadSkins; PixiJS: the same layers below) */
             if (!cfg.skins)
                 window.__glbSkinned = {};
             var a;
             try {
-                a = setup(newSrc, defaults, cfg, scene);
+                a = setup(refSrc, defaults, cfg, scene);
             }
             finally {
                 window.__glbSkinned = keep;
@@ -3088,21 +3134,22 @@ function pageLib() {
                 host.remove();
             }
         },
-        /* --pixi: the grid and the food of the working copy on gridGl (drawWebGLGridShader,
-         * drawFoodWebGL) and on its PixiJS layers (drawPixiGrid, drawPixiFood), premultiplied */
-        pixiWorldCompare: async function (newSrc, defaults, cfg) {
+        /* --pixi: the grid and the food on gridGl of the frozen reference (refSrc: drawWebGLGridShader,
+         * drawFoodWebGL) and on the working copy's PixiJS layers (drawPixiGrid, drawPixiFood), premultiplied
+         * (cfg.foodColors: the food colours, default six hex colours) */
+        pixiWorldCompare: async function (refSrc, newSrc, defaults, cfg) {
             var seed = 12345, rnd = function () { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-            var cols = ['#ff3b3b', '#33ff66', '#3388ff', '#ffcc00', '#cc33ff', '#00e5ff'], food = [];
+            var cols = cfg.foodColors || ['#ff3b3b', '#33ff66', '#3388ff', '#ffcc00', '#cc33ff', '#00e5ff'], food = [];
             for (var i = 0; i < 3000; i++)
                 food.push({ id: i + 1, x: (rnd() - 0.5) * 6000, y: (rnd() - 0.5) * 3400, size: 10 + rnd() * 3, color: cols[i % cols.length], invisible: false, isFood: true });
-            var mk = function () {
+            var mk = function (src) {
                 var env = makeEnv(defaults, Object.assign({}, cfg, { map: Object.assign({ showGrid: true, rainbowFood: true }, cfg.map || {}) }));
                 env.window.PIXI = window.PIXI;
                 env.LM.mapMinX = -7071;
                 env.LM.mapMinY = -7071;
                 env.LM.mapMaxX = 7071;
                 env.LM.mapMaxY = 7071;
-                var R = (0, eval)('(' + newSrc + ')')(env);
+                var R = (0, eval)('(' + src + ')')(env);
                 var host = document.createElement('div');
                 document.body.appendChild(host);
                 var mainCanvas = document.createElement('canvas');
@@ -3118,7 +3165,7 @@ function pageLib() {
                 R.camY = cfg.camY || 0;
                 return { R: R, env: env, host: host };
             };
-            var A = mk(), Ra = A.R;
+            var A = mk(refSrc), Ra = A.R;
             Ra.initGridWebGL();
             if (!Ra.gridGl || !Ra.ensureLegendWorldMapMaterialWebGL())
                 return { why: 'no gridGl / food program' };
@@ -3140,7 +3187,7 @@ function pageLib() {
             var g = Ra.gridGl, pa = new Uint8Array(W * H * 4);
             g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, pa);
             /* (gridGl is premultiplied: the page composites what it holds) */
-            var B = mk(), Rb = B.R;
+            var B = mk(newSrc), Rb = B.R;
             if (!Rb._lmPixiSetCanvas())
                 return { why: 'no PixiJS canvas' };
             await Rb._lmPixiStart();
@@ -3162,7 +3209,7 @@ function pageLib() {
             var g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
             g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);
             /* the Canvas2D reference (drawGrid, drawCachedFood) in GL row order, premultiplied */
-            var C = mk(), Rc = C.R, c2 = document.createElement('canvas');
+            var C = mk(newSrc), Rc = C.R, c2 = document.createElement('canvas');
             c2.width = W;
             c2.height = H;
             var x2 = c2.getContext('2d'), s2 = cfg.scale;
@@ -3436,8 +3483,8 @@ function pageLib() {
         /* --pixi (P6): the Expanding Land map material (deformed grid, sectors, border) and debris on
          * gridGl (ensureLegendWorldMapMaterialWebGL, _flushLegendWorldMapTriangleBatch) and on the
          * PixiJS land meshes: the same triangles, premultiplied as the page composites gridGl */
-        pixiLandCompare: async function (newSrc, defaults, cfg) {
-            var mk = function () {
+        pixiLandCompare: async function (refSrc, newSrc, defaults, cfg) {
+            var mk = function (src) {
                 var env = makeEnv(defaults, Object.assign({}, cfg, { map: Object.assign({ showGrid: true, showBgSectors: true, showMapBorders: true }, cfg.map || {}) }));
                 env.window.PIXI = window.PIXI;
                 var Lm = env.LM;
@@ -3448,7 +3495,7 @@ function pageLib() {
                 Lm.mapMaxX = 7071;
                 Lm.mapMaxY = 7071;
                 Lm.mapOffsetFixed = true;
-                var R = (0, eval)('(' + newSrc + ')')(env);
+                var R = (0, eval)('(' + src + ')')(env);
                 var host = document.createElement('div');
                 document.body.appendChild(host);
                 var mainCanvas = document.createElement('canvas');
@@ -3475,7 +3522,7 @@ function pageLib() {
                 }
                 return { R: R, env: env, host: host };
             };
-            var A = mk(), Ra = A.R;
+            var A = mk(refSrc), Ra = A.R;
             Ra.initGridWebGL();
             if (!Ra.gridGl || !Ra.ensureLegendWorldMapMaterialWebGL())
                 return { why: 'no gridGl / land program' };
@@ -3487,7 +3534,7 @@ function pageLib() {
             var g = Ra.gridGl, pa = new Uint8Array(W * H * 4);
             g.readPixels(0, 0, W, H, g.RGBA, g.UNSIGNED_BYTE, pa);
             /* (gridGl is premultiplied: the page composites what it holds) */
-            var B = mk(), Rb = B.R;
+            var B = mk(newSrc), Rb = B.R;
             if (!Rb._lmPixiSetCanvas())
                 return { why: 'no PixiJS canvas' };
             await Rb._lmPixiStart();
@@ -3617,10 +3664,16 @@ async function main() {
     }
     let oldText;
     try {
-        oldText = readOld();
+        oldText = readOld(PIXI ? PIXI_REF : 'c677d1ba');
     }
     catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
+        /* --pixi: without its frozen reference the gate has nothing to compare the bodies with */
+        if (PIXI) {
+            console.log('FAIL glbatch --pixi: reference version not available (' + msg.split('\n')[0] + '; --ref REF or --old FILE|DIR)');
+            process.exitCode = 1;
+            return;
+        }
         console.log('glbatch: skipped (reference version not available: ' + msg.split('\n')[0] + ')');
         return;
     }
@@ -3634,6 +3687,8 @@ async function main() {
     }).join(',');
     const specialFactory = 'function(window,drawRender,SpecialEffectPlayers){function loadIconSpecialSkins(){throw Error("unexpected asset load");}return {' + fxMethods + '};}';
     const OLD = labelsAsNow(rendererFactory(oldText), NEW);
+    /* (the reference's name in the --pixi results) */
+    const refName = opt('--old', null) || opt('--ref', PIXI ? PIXI_REF : 'c677d1ba');
     const J = bench.loadJelly();
     await J.initWasm();
     J.setEngine('wasm');
@@ -3742,7 +3797,8 @@ async function main() {
             }
             return nf;
         };
-        /* ---- --pixi [FILE] (PixiJS): the PixiJS cell bodies against the WebGL batch ---- */
+        /* ---- --pixi [FILE] (PixiJS): the PixiJS cell bodies, grid, food and land against the WebGL ones of the
+         * frozen reference (V1-1: --ref, default PIXI_REF), the rest against Canvas2D ---- */
         if (PIXI) {
             const pixiIdx = args.indexOf('--pixi');
             const pf = (args[pixiIdx + 1] && !args[pixiIdx + 1].startsWith('--')) ? args[pixiIdx + 1] :
@@ -4093,7 +4149,7 @@ async function main() {
                 const dumpDir = opt('--dump', null);
                 const cfg = Object.assign({ scale: 0.35, dump: !!dumpDir }, c);
                 const sc = await buildScene(J, 500, 777);
-                const r = await evaluate('__glb.pixiCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc) + ')');
+                const r = await evaluate('__glb.pixiCompare(__glbOld, __glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc) + ')');
                 if (r.pngGl && dumpDir) {
                     for (const k of ['pngGl', 'pngPixi']) {
                         fs.writeFileSync(path.join(dumpDir, 'pixi' + pcases.indexOf(c) + '-' + k.slice(3).toLowerCase() + '.png'), Buffer.from(r[k].split(',')[1], 'base64'));
@@ -4109,13 +4165,13 @@ async function main() {
                 console.log('     ' + c.name + ': ' + r.bodies + ' GPU bodies, max diff ' + r.max + ', mean ' + r.mean.toFixed(5) + ', channels differing ' + r.differing + ' (' + pct + '%), >8: ' + r.over8 + ', lit pixels ' + r.litPixels);
                 const okDraw = r.okGl && r.okPixi && r.glError === 0 && r.pixiGlError === 0 && (r.bodies || 0) > 0;
                 const okPx = r.max <= 8 || r.over8 < 1920 * 1080 * 4 * 0.0005;
-                console.log((okDraw ? 'ok   ' : 'FAIL ') + c.name + ': WebGL and PixiJS both draw the bodies, no GL error');
-                console.log((okPx ? 'ok   ' : 'FAIL ') + c.name + ': PixiJS picture = WebGL picture (max channel diff <= 8, < 0.05% channels over 8)');
+                console.log((okDraw ? 'ok   ' : 'FAIL ') + c.name + ': the reference WebGL (' + refName + ') and PixiJS both draw the bodies, no GL error');
+                console.log((okPx ? 'ok   ' : 'FAIL ') + c.name + ': PixiJS picture = reference WebGL picture (max channel diff <= 8, < 0.05% channels over 8)');
                 if (!okDraw || !okPx)
                     pf2++;
                 if (c.magenta) {
                     const okMag = (r.magPixi || 0) > 100 && Math.abs((r.magPixi || 0) - (r.magGl || 0)) <= Math.max(8, (r.magGl || 0) * 0.02);
-                    console.log((okMag ? 'ok   ' : 'FAIL ') + c.name + ': the P2 rings in the theme colour on PixiJS as on WebGL (magenta pixels ' + r.magPixi + ' / ' + r.magGl + ')');
+                    console.log((okMag ? 'ok   ' : 'FAIL ') + c.name + ': the P2 rings in the theme colour on PixiJS as on the reference WebGL (magenta pixels ' + r.magPixi + ' / ' + r.magGl + ')');
                     if (!okMag)
                         pf2++;
                 }
@@ -4264,7 +4320,7 @@ async function main() {
                     continue;
                 const dumpDir = opt('--dump', null);
                 const cfg = Object.assign({ dump: !!dumpDir }, wc);
-                const r = await evaluate('__glb.pixiWorldCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
+                const r = await evaluate('__glb.pixiWorldCompare(__glbOld, __glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
                 if (r.pngGl && dumpDir) {
                     for (const k of ['pngGl', 'pngPixi'])
                         fs.writeFileSync(path.join(dumpDir, 'pixiworld-' + wc.scale + '-' + k.slice(3).toLowerCase() + '.png'), Buffer.from(r[k].split(',')[1], 'base64'));
@@ -4282,7 +4338,7 @@ async function main() {
                  * canvas through the render texture (_lmPixiGridGroup) */
                 const viaRT = r.msaa && !!wc.rings && r.ringViaRT;
                 const okW = r.ok && r.glError === 0 && r.pixiGlError === 0 && (r.n || 0) > 0 && (r.bad || 0) < (r.n || 0) * 0.01 && ((r.rtFrames || 0) > 0) === viaRT;
-                console.log((okW ? 'ok   ' : 'FAIL ') + wc.name + ': PixiJS grid + food = gridGl (alpha > 32: under 1 % of the pixels differ by more than 8), ' +
+                console.log((okW ? 'ok   ' : 'FAIL ') + wc.name + ': PixiJS grid + food = reference gridGl (alpha > 32: under 1 % of the pixels differ by more than 8), ' +
                     (viaRT ? 'through the render texture' : 'straight on the canvas'));
                 if (!okW)
                     pf2++;
@@ -5152,7 +5208,7 @@ async function main() {
                     continue;
                 const dumpDir = opt('--dump', null);
                 const cfg = Object.assign({ dump: !!dumpDir }, lc);
-                const r = await evaluate('__glb.pixiLandCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
+                const r = await evaluate('__glb.pixiLandCompare(__glbOld, __glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
                 if (r.pngGl && dumpDir) {
                     for (const k of ['pngGl', 'pngPixi'])
                         fs.writeFileSync(path.join(dumpDir, 'pixiland-' + lc.scale + '-' + k.slice(3).toLowerCase() + '.png'), Buffer.from(r[k].split(',')[1], 'base64'));
@@ -5167,7 +5223,7 @@ async function main() {
                 console.log('     ' + lc.name + ': ' + r.n + ' px with alpha > 32, ' + r.bad + ' differ by more than 8 (' + (100 * (r.bad || 0) / Math.max(1, r.n || 0)).toFixed(3) + '%), max ' + r.max + ', drawn ' + JSON.stringify(r.okParts) + ', PixiJS meshes ' + JSON.stringify(r.meshes) +
                     ', render texture frames ' + r.rtFrames + (r.msaa ? ' (multisampled canvas)' : ''));
                 const okL = r.ok && r.glError === 0 && r.pixiGlError === 0 && (r.n || 0) > 0 && (r.bad || 0) < (r.n || 0) * 0.01 && ((r.rtFrames || 0) > 0) === r.msaa;
-                console.log((okL ? 'ok   ' : 'FAIL ') + lc.name + ': PixiJS land = gridGl (alpha > 32: under 1 % of the pixels differ by more than 8)');
+                console.log((okL ? 'ok   ' : 'FAIL ') + lc.name + ': PixiJS land = reference gridGl (alpha > 32: under 1 % of the pixels differ by more than 8)');
                 if (!okL)
                     pf2++;
             }
