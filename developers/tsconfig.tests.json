@@ -196,6 +196,8 @@
     "tests/lib/source-ast.ts",
     "tests/lib/source-paths.ts",
     "tests/lib/testchrome.ts",
-    "tests/lib/vm-global.ts"
+    "tests/lib/vm-global.ts",
+    "tests/fixtures/expanding-land-fixture.ts",
+    "tests/lib/expanding-land-browser-runner.ts"
   ]
 }

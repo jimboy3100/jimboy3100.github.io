@@ -116,7 +116,9 @@ const PROJECTS = Object.freeze([
             'lib/lifecycle-cover.ts', 'lib/mbaction.ts', 'lib/mbplayers.ts',
             'lib/nopresence.ts', 'lib/offline.ts', 'lib/senpa-world.ts',
             'lib/skinres-env.ts', 'lib/source-ast.ts', 'lib/source-paths.ts',
-            'lib/testchrome.ts', 'lib/vm-global.ts'
+            'lib/testchrome.ts', 'lib/vm-global.ts',
+            'fixtures/expanding-land-fixture.ts',
+            'lib/expanding-land-browser-runner.ts'
         ]),
         extraTracked: Object.freeze(['tsconfig.tests.json'])
     }
