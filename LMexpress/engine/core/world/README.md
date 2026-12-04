@@ -28,6 +28,15 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   position, cell order), `aim-controller.js` (Scan Trick, line split), `world-init.js` (`setZoom`, `LM.init`).
 - `../protocols/world-reader.js`: `lmWalkWorldLayout(view, offset, onRec, lay)`, the binary walk of a world
   update in one `_lmWuLay` layout (bytes only: no connection, world or page state); `_lmWorldWalk` wraps it.
+- Protocol adapters (#80 A6), loaded right after it: `../protocols/registry.js` (`lmProtocolAdapterFor(conn)`:
+  Sigmally, Senpa, Garix by `serverType`, else `agario` with `connectionIntegrity`, `legacy` without; the
+  stream step `lmProtocolStreamMessage`: cipher, then `handleMessage`), `agario.js` (`agario`: 254 /
+  255 with the keys and the ReqPing timer; `legacy`: protocol 5-10, `customProtol` / `customClient`,
+  cellz.io 80), `garix.js` (opcode 171), `sigmally.js` (hello, opcode map, its parsers), `senpa.js` (its
+  reader and opcodes). One stable object per family, `window.lmProtocolAdapters`: `onOpen(conn)` the
+  handshake and keepalive (from `LM.onOpen`), `onMessage(conn, message)` one socket message (from
+  `LM.onMessage`), `onClose(conn)` stops its keepalives (from `_clearKeepalives`, every family's). They
+  keep no state: the connection given holds it. The sockets are still made in `connect()`.
 - `world-state.js` (base state, jelly preparation, the viewport test `isInView`), the `Cell` class in files
   loaded in this order (split unchanged out of `cell-model.js`, #80 B2 / A7; tests read them as one text through
   `developers/tests/lib/source-paths.js`): `cell-index.js` (the indexed cell lists `quickSwapDelete`,
@@ -64,12 +73,12 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 - One reconnect path per disconnect (`onClose`): `master.onDisconnect` for official agar.io servers,
   the private-server auto reconnect otherwise. Do not restructure `onClose`; observe it.
 - Every game packet (live and replay) enters `handleMessage`, except Sigmally's and Senpa's, which
-  `onMessage` reads itself. `_lmHandlePacket` records the packets it gets for replays; Sigmally and
+  their adapters' `onMessage` (`../protocols/sigmally.js`, `senpa.js`) reads itself. `_lmHandlePacket` records the packets it gets for replays; Sigmally and
   Senpa games are therefore not recorded (`LM_REPLAY_PROTOCOLS` in `../replay/replay-runtime.js` leaves
   them out; `LmUnrecordedServerType` in `developers/types/connection.d.ts`, compared by `typecheck.js`).
   A handler that reads past the end throws a RangeError; `_lmBadPacket` counts it (`invalidPackets`),
   logs it at most once per 5 s and drops the packet. Any other error is rethrown. The Sigmally and Senpa
-  parsers in `onMessage` use the same guard.
+  parsers of their adapters use the same guard.
 - World updates (opcode 16) are all or nothing: `updateCells`, `garixUpdateCells` and
   `_handleSigmallyCellUpdate` first walk the whole packet with `_lmWorldWalk` and the family's layout
   (`_lmWuLay`: `agar`, `legacy` (protocol 6-10), `garix`, `sigmally`); if any section does not fit,
@@ -81,12 +90,13 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   the main client's choice with the connection's own integrity) and, where that is another one, in the
   agar.io layout its parser reads; a refused update changes nothing and is counted (`_lmBadWorldUpdate`:
   `_lmBadUpdates`, `invalidPackets`; on the agar.io layout the third in a row renews a spectator's socket).
-  Senpa's world update (`onMessage` opcode 20) is all or nothing too, with its own layout (counted
+  Senpa's world update (its adapter's `onMessage`, opcode 20) is all or nothing too, with its own layout (counted
   records with a type byte, not flags): `_lmSenpaWorldWalk(raw, on)` checks the whole packet first and
   then, given `on`, hands each eat, cell, move and removal to the handler, so the check and the parse
   are one walk; a packet that does not fit changes nothing and its RangeError is counted once by
   `_lmBadPacket` (`invalidPackets`).
-- Protocol families stay separate. The LegendWorld protocol changes only backward compatibly; relay
+- Protocol families stay separate: one adapter each (`../protocols/`); they share only code that is the
+  same (`lmProtocolStreamMessage`, the world reader). The LegendWorld protocol changes only backward compatibly; relay
   packets of Legend Mod and Delta keep their own formats.
 - Cells stay in this connection's raw frame; Rotate Map is a display flip (`translateX/Y`,
   `untranslateX/Y`) on top.
@@ -97,6 +107,9 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `_lmSenpaWorldWalk` (ws-receive.js), `onClose` (ws-lifecycle.js), `closeConnection`, `isSocketOpen`
   (ws-close.js), `sendMessage`, `sendBuffer`, `sendSpectate` (ws-actions.js), `sendNick` (ws-spawn.js),
   `handleMessage`, `_lmBadPacket` (ws-packet-guard.js).
+- `../protocols/registry.js`: `lmProtocolAdapterFor(conn)`, `lmProtocolStreamMessage(conn, message)`;
+  `window.lmProtocolAdapters.<agario | legacy | garix | sigmally | senpa>`: `onOpen(conn)`,
+  `onMessage(conn, message)`, `onClose(conn)`.
 - `packet-dispatcher.js`: `_lmHandlePacket(data)`, `unpackageMessage(r)`.
 - Connection state (<a id="connection-state"></a>): `LM._lmConnState`, one writer `_lmConnTo(next, why,
   onlyFrom)` with the table `_lmConnTable` (ws-lifecycle.js, the comment above it lists every row). A step
