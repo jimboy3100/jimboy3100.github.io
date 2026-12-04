@@ -268,6 +268,8 @@ interface GlPixiState {
     fxMissWhy?: string;
     fxMissBy?: Record<string, number> | null;
     fx?: Array<{ pools: Record<string, unknown[]>; tgt: { segs: unknown[] }; groups: unknown[] }>;
+    /* the live suffix route (C2: set by _lmPixiBuild once the gate passes; V1-19, V1-20 set it) */
+    liveJellyRasterProbe?: boolean;
 }
 interface GlPageCell {
     id?: number;
@@ -550,6 +552,11 @@ interface GlWindow {
     replayHueRotate?: boolean;
     LMDyingLight?: { isEnabled(): boolean; virusTexture(): string };
     videoSkinPlayer?: Record<string, GlVideo>;
+    /* V1-14: the page's video skin player hook (_lmPixiVideoLayer calls it) */
+    checkVideos?: (url: string, nick: string, ring?: unknown) => void;
+    /* V1-19, V1-20: the page's check that a special picture is the game's own asset (theme-presets);
+     * with the live probe on, every test picture passes it */
+    lmSpecialStaticReady?: (name: string, img: unknown) => boolean;
     _testRawImage?: GlImg;
     profiles?: Array<{ color: string }> | undefined;
     cimg2?: GlCanvas | undefined;
@@ -657,6 +664,12 @@ interface GlCfg {
     removed?: boolean | undefined;
     replayFx?: string | undefined;
     chat?: boolean | undefined;
+    /* V1-19: a special effect on the live suffix cell, its clock (seconds), the live probe on */
+    special?: string | undefined;
+    sec?: number | undefined;
+    probe?: boolean | undefined;
+    /* V1-20: special effects on the Full Map cells */
+    specials?: boolean | undefined;
 }
 interface GlCompareStats {
     max: number;
@@ -1012,6 +1025,28 @@ function pageLib() {
         }
         Lm.cells = cells;
         return cells;
+    }
+    /* V1-19, V1-20: live cells with a special effect: SpecialEffectPlayers[nick] (the page global the
+     * renderer reads, effects) and Cell's drawSpecialSkin of the source (__glbSpecialFactory), its
+     * pictures made once through the dispatcher's own loader hook */
+    function liveSpecials(win: GlWindow, R: GlRenderer, effects: Record<string, string>, cells: GlPageCell[], fx: string[]): void {
+        var methods = window.__glbSpecialFactory(win, R, effects), wRec = win as unknown as Record<string, GlCanvas | undefined>;
+        var stack: Array<[number, string]> = [];
+        var probe = { globalAlpha: 1, filter: 'none', save: function () { stack.push([this.globalAlpha, this.filter]); }, restore: function () { var a = stack.pop()!; this.globalAlpha = a[0]; this.filter = a[1]; } };
+        cells.forEach(function (c, i) {
+            if (!c.targetNick) c.targetNick = 'Special' + i;
+            effects[c.targetNick] = fx[i % fx.length]!;
+            c.startSize = c.targetSize = c.size;
+            c.lmPaintNormalSkinKey = function () { return null; };
+            c.drawSpecialSkin = methods.drawSpecialSkin; c.drawImageSpecialSkin = methods.drawImageSpecialSkin; c.lmDrawSpecialArrow = methods.lmDrawSpecialArrow;
+            c.drawSpecialSkin(probe as unknown as GlCanvas2D, c.size, function (name: string) {
+                if (!name || wRec[name]) return;
+                var img = document.createElement('canvas'); img.width = 144; img.height = 108;
+                var g = img.getContext('2d'); g.fillStyle = 'rgba(245,120,25,.75)'; g.fillRect(4, 4, 136, 100);
+                g.fillStyle = '#1530f0'; g.fillRect(0, 0, 70, 42); g.fillStyle = '#30ff90'; g.fillRect(80, 42, 58, 50);
+                wRec[name] = img;
+            });
+        });
     }
     function setup(factorySrc: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg, scene: SceneCell[]): GlSetupObj {
         var env = makeEnv(defaults, cfg);
@@ -2797,8 +2832,12 @@ function pageLib() {
          * an earlier ordered cell (bg1) and a later overlapping ordered cell (bg2) */
         pixiLiveSuffixCompare: async function (newSrc: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
             var dp = cfg.dpr || 1, pw = W * dp, ph = H * dp, s = cfg.scale || 1;
-            var keep = window.__glbSkinned;
+            var keep = window.__glbSkinned, fxKeep = window.SpecialEffectPlayers, fxMap: Record<string, string> = Object.create(null);
             window.__glbSkinned = {};
+            /* V1-19: the live cell's special effect (the page global the renderer reads) */
+            if (cfg.special) window.SpecialEffectPlayers = fxMap;
+            var srKeep = window.lmSpecialStaticReady;
+            if (cfg.probe) window.lmSpecialStaticReady = function () { return true; };
             try {
                 var mkSkinCvs = function (circle: boolean): GlCanvas {
                     var c = document.createElement('canvas');
@@ -2897,6 +2936,8 @@ function pageLib() {
                         ctx.beginPath(); ctx.arc(live.x, live.y, mr - 3, 0, Math.PI * 2);
                         ctx.lineWidth = 6; ctx.strokeStyle = '#00ffaa'; ctx.stroke();
                     }
+                    /* V1-19: Cell.draw's special effect over the body and skin */
+                    if (cfg.special && live.drawSpecialSkin) live.drawSpecialSkin(ctx, live.size);
                     if (cfg.labels) {
                         ctx.drawImage(nickPic, -48, -14, 96, 26);
                         ctx.drawImage(massPic, -36, 18, 72, 22);
@@ -2912,6 +2953,7 @@ function pageLib() {
                 var xc = cc.getContext('2d');
                 xc.setTransform(s * dp, 0, 0, s * dp, pw / 2, ph / 2);
                 var cCells = mkSceneCells(envC);
+                if (cfg.special) { Rc._frameSeconds = cfg.sec == null ? 30 : cfg.sec; liveSpecials(envC.window, Rc, fxMap, [cCells[1]!], [cfg.special]); }
                 var drawBg2d = function (bg: GlPageCell): void {
                     xc.beginPath();
                     if (cfg.jelly && bg.points && bg.points.length) {
@@ -2945,6 +2987,9 @@ function pageLib() {
                 var P = Rb._lmPixi;
                 if (!P || P.state !== 'ready') { host.remove(); return { why: 'PixiJS not ready' }; }
                 var pCells = mkSceneCells(envP), live = pCells[1];
+                if (cfg.special) { Rb._frameSeconds = cfg.sec == null ? 30 : cfg.sec; liveSpecials(envP.window, Rb, fxMap, [live!], [cfg.special]); }
+                /* V1-19: the live suffix route on (C2 turns it on in production) */
+                if (cfg.probe) P.liveJellyRasterProbe = true;
                 var origCellPack = Rb._lmCellPack, origJellyPack = Rb._lmJellyPack;
                 Rb._lmCellPack = function (_cells: GlPageCell[], data: unknown, max: number, noSkin: boolean) {
                     var sub = [pCells[0], pCells[2]];
@@ -3054,6 +3099,8 @@ function pageLib() {
                                 st.beginPath(); st.arc(live.x, live.y, mr2 - 3, 0, Math.PI * 2); st.lineWidth = 6; st.strokeStyle = '#00ffaa'; st.stroke();
                             }
                         }
+                        /* V1-19: the special effect (drawImageSpecialSkin: _lmPixiSuffixPaintSpecial, else a barrier) */
+                        if (cfg.special && live.drawSpecialSkin) live.drawSpecialSkin(st, live.size);
                         if (cfg.labels) {
                             if (!Rb._lmPixiSuffixLabel(live, st, 'nick', nickPic, -48, -14, 96, 26)) { Rb._lmPixiSuffixBarrier(live); st.drawImage(nickPic, -48, -14, 96, 26); }
                             if (!Rb._lmPixiSuffixLabel(live, st, 'mass', massPic, -36, 18, 72, 22)) { Rb._lmPixiSuffixBarrier(live); st.drawImage(massPic, -36, 18, 72, 22); }
@@ -3102,6 +3149,8 @@ function pageLib() {
                 return out;
             } finally {
                 window.__glbSkinned = keep;
+                if (cfg.special) window.SpecialEffectPlayers = fxKeep;
+                if (cfg.probe) { if (srKeep) window.lmSpecialStaticReady = srKeep; else delete window.lmSpecialStaticReady; }
             }
         },
         /* --pixi (PX-B39): the deferred replay of a solid stroke (contour, ring, jelly contour) at a
@@ -3180,6 +3229,113 @@ function pageLib() {
             }
             return { cases: rows.length, rows: rows, ok: rows.length === 27 && rows.every(function (x) { return x.ok; }) };
         },
+        /* --pixi (V1-14): a live cell with a video skin on the working copy's PixiJS scene. First the
+         * video has no frame yet (pending: _lmPixiVideoLayer -1, videoIncomplete): the frames stay on
+         * PixiJS (C3: the cell in a slot of its own, not the whole frame to Canvas2D). Then the video
+         * has its frame (a canvas stream): the uploaded picture against Canvas2D (the bodies, the frame
+         * stretched over its cell and clipped to it, as Cell.draw draws a video skin) */
+        pixiVideoSkin: async function (newSrc: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg): Promise<PixiVideoRes> {
+            var url = 'https://skins.test/live.webm', s = cfg.scale || 1;
+            var fc = document.createElement('canvas');
+            fc.width = 320; fc.height = 160;
+            var fcx = fc.getContext('2d');
+            fcx.fillStyle = '#d4a521'; fcx.fillRect(0, 0, 320, 160);
+            fcx.fillStyle = '#1530f0'; fcx.fillRect(0, 0, 160, 64);
+            fcx.fillStyle = '#30ff90'; fcx.fillRect(208, 48, 112, 112);
+            var stream = fc.captureStream(0), video = document.createElement('video'), pending = document.createElement('video');
+            video.muted = true; video.playsInline = true; video.srcObject = stream;
+            var keepCv = window.checkVideos, keep = window.__glbSkinned;
+            window.checkVideos = function () { };
+            window.__glbSkinned = {};
+            var host = document.createElement('div');
+            document.body.appendChild(host);
+            try {
+                var play = video.play(); stream.getVideoTracks()[0].requestFrame();
+                await Promise.race([play, new Promise<never>((_, reject) => setTimeout(() => reject(Error('local video frame timeout')), 4000))]);
+                video.pause();
+                var vcfg = Object.assign({}, cfg, { map: Object.assign({ showGrid: false, noNames: true, showMass: false, showCellShadows: false, cellContours: false, jellyPhisycs: false,
+                    videoSkins: true, videoDestorted: false, customSkins: true }, cfg.map || {}) });
+                var mkCells = function (env: GlEnv): GlPageCell[] {
+                    return makeCells(env, [
+                        { id: 1, x: -260, y: -40, size: 150, isVirus: false, maxPointRad: 150, pts: [], color: '#2266cc' },
+                        { id: 2, x: 0, y: 0, size: 180, isVirus: false, maxPointRad: 180, pts: [], color: '#ff5522', nick: 'VideoNick' },
+                        { id: 3, x: 250, y: 60, size: 120, isVirus: false, maxPointRad: 120, pts: [], color: '#33aa55' }]);
+                };
+                /* Canvas2D: premultiplied, rows as readPixels */
+                var envC = makeEnv(defaults, vcfg), Rc = ((0, eval)('(' + newSrc + ')') as (e: GlEnv) => GlRenderer)(envC);
+                Rc.cellsColored = {};
+                var cc = document.createElement('canvas');
+                cc.width = W; cc.height = H;
+                var xc = cc.getContext('2d');
+                xc.setTransform(s, 0, 0, s, W / 2, H / 2);
+                mkCells(envC).forEach(function (c) {
+                    if (!Rc.cellsColored[c.color]) Rc.preDrawCellsColors(c.color);
+                    xc.drawImage(Rc.cellsColored[c.color], c.x - c.size, c.y - c.size, c.size * 2, c.size * 2);
+                    if (!c.targetNick) return;
+                    xc.save();
+                    xc.beginPath(); xc.arc(c.x, c.y, c.size, 0, Math.PI * 2); xc.clip();
+                    xc.drawImage(video, c.x - c.size, c.y - c.size, c.size * 2, c.size * 2);
+                    xc.restore();
+                });
+                var id2 = xc.getImageData(0, 0, W, H).data, pc = new Uint8Array(W * H * 4);
+                for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
+                    var si = (yy * W + xx) * 4, di = ((H - 1 - yy) * W + xx) * 4, a2 = id2[si + 3];
+                    pc[di] = Math.round(id2[si] * a2 / 255); pc[di + 1] = Math.round(id2[si + 1] * a2 / 255); pc[di + 2] = Math.round(id2[si + 2] * a2 / 255); pc[di + 3] = a2;
+                }
+                /* PixiJS: the video pending for three frames, then ready */
+                var envP = makeEnv(defaults, vcfg);
+                envP.window.PIXI = window.PIXI;
+                envP.application.customSkinsMap['VideoNick'] = url;
+                var players: Record<string, GlVideo> = {};
+                players[url] = pending;
+                envP.window.videoSkinPlayer = players;
+                var Rb = ((0, eval)('(' + newSrc + ')') as (e: GlEnv) => GlRenderer)(envP);
+                var mainCanvas = document.createElement('canvas');
+                mainCanvas.width = W; mainCanvas.height = H;
+                host.appendChild(mainCanvas);
+                Rb.canvas = mainCanvas; Rb.canvasWidth = W; Rb.canvasHeight = H; Rb.dpr = 1;
+                Rb.scale = s; Rb.camX = 0; Rb.camY = 0; Rb._skinHalf = false; Rb.cellsColored = {};
+                if (!Rb._lmPixiSetCanvas!()) return { why: 'no PixiJS canvas' };
+                await Rb._lmPixiStart();
+                var P = Rb._lmPixi;
+                if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
+                var cells = mkCells(envP);
+                var frame = function (): boolean {
+                    Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
+                    Rb._lmPixiFrameStart();
+                    var ok = Rb.drawPixiCellScene(cells);
+                    Rb._lmPixiPresent();
+                    return ok;
+                };
+                var tick = function (): Promise<void> { return new Promise<void>(function (d) { setTimeout(d, 20); }); };
+                var pendingOk = 0, readyOk = 0, lastOk = false, k: number;
+                for (k = 0; k < 3; k++) { if (frame()) pendingOk++; await tick(); }
+                players[url] = video;
+                /* (the last frame read before the task ends: the drawing buffer is not preserved) */
+                for (k = 0; k < 12; k++) { if (k) await tick(); lastOk = frame(); if (lastOk) readyOk++; }
+                var g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
+                g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);
+                var n = 0, bad32 = 0, max = 0, inkA = 0, inkB = 0;
+                for (var q = 0; q < pb.length; q += 4) {
+                    inkA += pc[q + 3]; inkB += pb[q + 3];
+                    if (pb[q + 3] <= 16 && pc[q + 3] <= 16) continue;
+                    n++;
+                    var dv = Math.max(Math.abs(pb[q] - pc[q]), Math.abs(pb[q + 1] - pc[q + 1]), Math.abs(pb[q + 2] - pc[q + 2]), Math.abs(pb[q + 3] - pc[q + 3]));
+                    if (dv > max) max = dv;
+                    if (dv > 32) bad32++;
+                }
+                var res: PixiVideoRes = { pendingOk: pendingOk, pendingFrames: 3, readyOk: readyOk, readyFrames: 12, lastOk: lastOk, n: n, bad32: bad32, max: max,
+                    inkRatio: inkA ? inkB / inkA : 0, pixiGlError: g2.getError(), linkFail: P.linkFail || '' };
+                try { P.renderer.destroy(); } catch (_e) { }
+                return res;
+            } finally {
+                stream.getTracks().forEach(function (t) { t.stop(); });
+                video.srcObject = null;
+                if (keepCv) window.checkVideos = keepCv; else delete window.checkVideos;
+                window.__glbSkinned = keep;
+                host.remove();
+            }
+        },
         /* --pixi (P9, the Chrome counterpart of fullmapgpu.js): Full Map on and off in rounds on the PixiJS
          * scene: on, 1500 new cells over the whole map (600 nicks and 300 skins never seen before, mass
          * texts changing) and 10000 food for 30 frames, every other round in the ordered mode (transparent
@@ -3187,7 +3343,13 @@ function pageLib() {
          * context (textures, buffers, vertex arrays, framebuffers, renderbuffers), the meshes and canvases
          * of the LM pools, the label atlas, the skin arrays and caches are counted */
         pixiFullMap: async function (newSrc: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
-            var keep = window.__glbSkinned;
+            var keep = window.__glbSkinned, fxKeep = window.SpecialEffectPlayers, fxMap: Record<string, string> = Object.create(null);
+            /* V1-20 (cfg.specials): six special effects on 60 new cells a round, painted into their
+             * slots in the ordered rounds; cfg.probe: the live suffix route on */
+            var FX = ['Gladiator;Hat', 'King;Mask', 'Hat;Smoke', 'Hero1;Heart', 'BabyBoss;Smoke', 'Splash;SantaHat'], fxCells: GlPageCell[] = [], specialN = 0;
+            if (cfg.specials) window.SpecialEffectPlayers = fxMap;
+            var srKeep = window.lmSpecialStaticReady;
+            if (cfg.probe) window.lmSpecialStaticReady = function () { return true; };
             window.__glbSkinned = {};
             var env = makeEnv(defaults, cfg);
             env.window.PIXI = window.PIXI;
@@ -3205,6 +3367,8 @@ function pageLib() {
                 await R._lmPixiStart();
                 var P = R._lmPixi;
                 if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
+                if (cfg.probe) P.liveJellyRasterProbe = true;
+                if (cfg.specials) R._frameSeconds = 30;
                 var g = P.renderer.gl, live: Record<string, Set<unknown>> = {};
                 /* the live GL objects of the context: every create adds, every delete removes */
                 ['Texture', 'Buffer', 'VertexArray', 'Framebuffer', 'Renderbuffer'].forEach(function (k) {
@@ -3235,7 +3399,23 @@ function pageLib() {
                     env.defaultSettings.cellsAlpha = ord ? 0.6 : 1;
                     R._lmPxOrd = !!ord;
                     var ok: boolean;
+                    /* (the slots are the ordered mode's: the cells marked only there; their boxes from the
+                     * main canvas's transform, as renderFrame leaves it) */
+                    if (ord && fxCells.length) {
+                        R.ctx = mainCanvas.getContext('2d');
+                        R.ctx.setTransform(R.scale, 0, 0, R.scale, W / 2, H / 2);
+                        fxCells.forEach(function (c) { c._lmFgLab = R._glSkinFrame; });
+                    }
                     try { ok = R.drawPixiCellScene(cells); } finally { R._lmPxOrd = false; }
+                    /* V1-20: Cell.draw's special effect into each special cell's slot */
+                    if (ok && ord) fxCells.forEach(function (c) {
+                        var x = R._lmPixiSlotOf(c);
+                        if (!x) return;
+                        x.save();
+                        try { c.drawSpecialSkin!(x, c.size); } finally { x.restore(); }
+                        R._lmPixiSuffixFinish(c);
+                        specialN++;
+                    });
                     if (fm) R.drawPixiFood(food);
                     R._lmPixiPresent();
                     for (var c = 0; c < cells.length; c++) cells[c].mass++;
@@ -3271,19 +3451,24 @@ function pageLib() {
                         }
                         env.application.customSkinsMap[nk] = url;
                     }
+                    fxCells = cfg.specials ? fm.slice(30, 90) : [];
+                    if (fxCells.length) liveSpecials(env.window, R, fxMap, fxCells, FX);
                     /* (a task between frames: the skin upload queue runs as in the page) */
                     for (var q = 0; q < 30; q++) { frames++; if (framePass(fm, true, r % 2 === 1)) drawn++; await new Promise<void>(function (d) { setTimeout(d, 0); }); }
                     on.push(count());
                     /* the skins of the round are forgotten by the page (new ones next round) */
                     env.application.customSkinsCache = {};
+                    fxCells = [];
                     for (q = 0; q < 60; q++) { frames++; if (framePass(own, false, false)) drawn++; await new Promise<void>(function (d) { setTimeout(d, 0); }); }
                     off.push(count());
                 }
                 var ge = g.getError();
                 try { P.renderer.destroy(); } catch (_e) { }
-                return { on: on, off: off, drawn: drawn, frames: frames, ordFrames: P.ordFrames || 0, glError: ge };
+                return { on: on, off: off, drawn: drawn, frames: frames, ordFrames: P.ordFrames || 0, glError: ge, specialN: specialN, linkFail: P.linkFail || '' };
             } finally {
                 window.__glbSkinned = keep;
+                if (cfg.specials) window.SpecialEffectPlayers = fxKeep;
+                if (cfg.probe) { if (srKeep) window.lmSpecialStaticReady = srKeep; else delete window.lmSpecialStaticReady; }
                 host.remove();
             }
         },
@@ -3856,8 +4041,26 @@ interface PixiFullMapCount {
     meshes: number; slots: number; banks: number; pages: number; skinArrays: number;
     skinKeys: number; skinOk: boolean; nicks: number; mass: number; runs: number;
 }
+/* __glb.pixiVideoSkin (V1-14) */
+interface PixiVideoRes {
+    why?: string;
+    pendingOk?: number;
+    pendingFrames?: number;
+    readyOk?: number;
+    readyFrames?: number;
+    lastOk?: boolean;
+    n?: number;
+    bad32?: number;
+    max?: number;
+    inkRatio?: number;
+    pixiGlError?: number;
+    linkFail?: string;
+}
 interface PixiFullMapRes {
     why?: string;
+    /* V1-20: special effects painted into slots, a link failure */
+    specialN?: number;
+    linkFail?: string;
     on: PixiFullMapCount[];
     off: PixiFullMapCount[];
     drawn: number;
@@ -4562,9 +4765,14 @@ async function main(): Promise<void> {
                 }
             }
             /* P9: Full Map rounds on PixiJS (the GPU objects and pools do not grow from round to round) */
-            if (!ONLY || 'Full Map rounds'.indexOf(ONLY) >= 0) {
-                const fmName = 'Full Map rounds on PixiJS: 1500 new cells, 600 nicks, 300 skins, 10000 food on, 30 cells off (every other round ordered)';
-                const r = await evaluate<PixiFullMapRes>('__glb.pixiFullMap(__glbNew, __glbDefaults, ' + JSON.stringify({ scale: 0.13, rounds: 6, labels: true }) + ')');
+            for (const fmc of [
+                { fmName: 'Full Map rounds on PixiJS: 1500 new cells, 600 nicks, 300 skins, 10000 food on, 30 cells off (every other round ordered)', cfg: { scale: 0.13, rounds: 6, labels: true } },
+                /* V1-20: the same rounds with six special effects (Gladiator hue among them) on 60 cells and the live suffix route on */
+                { fmName: 'V1-20 Full Map rounds on PixiJS with special effects on 60 cells (six kinds) and the live suffix route on', cfg: { scale: 0.13, rounds: 6, labels: true, specials: true, probe: true } }
+            ]) {
+                const fmName = fmc.fmName;
+                if (ONLY && 'Full Map rounds'.indexOf(ONLY) < 0 && fmName.indexOf(ONLY) < 0) continue;
+                const r = await evaluate<PixiFullMapRes>('__glb.pixiFullMap(__glbNew, __glbDefaults, ' + JSON.stringify(fmc.cfg) + ')');
                 if (r.why) { console.log('FAIL ' + fmName + ': ' + r.why); pf2++; }
                 else {
                     const show = (c: PixiFullMapCount): string => 'GL textures ' + c.tex + ', buffers ' + c.buf + ', vertex arrays ' + c.vao + ', framebuffers ' + c.fb + ', renderbuffers ' + c.rb + ', PixiJS textures ' + c.managed +
@@ -4585,6 +4793,11 @@ async function main(): Promise<void> {
                     console.log((okRuns ? 'ok   ' : 'FAIL ') + fmName + ': ' + r.on[1].runs + ' ordered runs drawn from ' + r.on[1].buf + ' GL buffers and ' + r.on[1].vao +
                         ' vertex arrays (the plain round: ' + r.on[0].buf + ' and ' + r.on[0].vao + '; at most 4 more, not one per run)');
                     if (!okDraw || !okOff || !okOn || !okSk || !okRuns) pf2++;
+                    if (fmc.cfg.specials) {
+                        const okFx = (r.specialN || 0) > 0 && !r.linkFail;
+                        console.log((okFx ? 'ok   ' : 'FAIL ') + fmName + ': ' + r.specialN + ' special effects painted into their slots' + (r.linkFail ? ', linkFail ' + r.linkFail : ', no link failure'));
+                        if (!okFx) pf2++;
+                    }
                 }
             }
             /* P7: the ordered mode */
@@ -4668,7 +4881,12 @@ async function main(): Promise<void> {
                 { name: 'ordered live suffix: band, body, circular skin, MB ring, nick, mass, chat under later cell', scale: 1, band: true, skin: 'circle', ring: true, labels: true, nativeExpected: true },
                 { name: 'ordered live suffix: transparent cell contour, shadow, MB ring and nick', scale: 1, contour: true, shadow: true, cellAlpha: 0.65, ring: true, labels: true, nativeExpected: true, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 { name: 'ordered live suffix: dynamic jelly fill and MB ring (unskinned)', scale: 1, jelly: true, ring: true, nativeExpected: true },
-                { name: 'ordered live suffix barrier: jelly and clipped non-circular skin fallback', scale: 1, jelly: true, skin: 'clipped', ring: true, nativeExpected: false }
+                { name: 'ordered live suffix barrier: jelly and clipped non-circular skin fallback', scale: 1, jelly: true, skin: 'clipped', ring: true, nativeExpected: false },
+                /* V1-19: a live Gladiator (its hue filter) on the slot: with the probe off a barrier (the slot
+                 * canvas uploaded), with the live suffix route on (C2) drawn natively; both = Canvas2D */
+                { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Hat), probe off (barrier)', scale: 1, special: 'Gladiator;Hat', sec: 30, nativeExpected: false },
+                { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Hat), the live suffix route on (C2)', scale: 1, special: 'Gladiator;Hat', sec: 30, probe: true, nativeExpected: true },
+                { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Smoke) on a jelly body, the live suffix route on (C2)', scale: 1, jelly: true, special: 'Gladiator;Smoke', sec: 45, probe: true, nativeExpected: true }
             ]) {
                 if (ONLY && ls.name.indexOf(ONLY) < 0) continue;
                 const r = await evaluate<PixiLiveSuffixRes>('__glb.pixiLiveSuffixCompare(__glbNew, __glbDefaults, ' + JSON.stringify(ls) + ')');
@@ -4684,6 +4902,23 @@ async function main(): Promise<void> {
                     ', nativeBodyMatch ' + r.nativeBodyMatch + ', placeholderVisible ' + r.placeholderVisible + ', slotUploads ' + r.slotUploads + ', 2D ink ' + r.ink + (r.linkFail ? ', linkFail ' + r.linkFail : ''));
                 console.log((okLs ? 'ok   ' : 'FAIL ') + ls.name);
                 if (!okLs) pf2++;
+            }
+            /* V1-14: a live video skin, pending then ready */
+            const vName = 'V1-14 live video skin on PixiJS';
+            if (!ONLY || vName.indexOf(ONLY) >= 0) {
+                const r = await evaluate<PixiVideoRes>('__glb.pixiVideoSkin(__glbNew, __glbDefaults, ' + JSON.stringify({ scale: 1 }) + ')');
+                if (r.why) { console.log('FAIL ' + vName + ': ' + r.why); pf2++; }
+                else {
+                    /* (the first frame with the video ready waits for its upload too) */
+                    const okPend = r.pendingOk === r.pendingFrames && r.readyOk === r.readyFrames;
+                    const okPic = !!r.lastOk && r.pixiGlError === 0 && !r.linkFail && (r.n || 0) > 0 &&
+                        (r.bad32 || 0) < (r.n || 0) * 0.05 && Math.abs((r.inkRatio || 0) - 1) < 0.05;
+                    console.log('     ' + vName + ': frames on PixiJS with the video pending ' + r.pendingOk + ' / ' + r.pendingFrames + ', ready ' + r.readyOk + ' / ' + r.readyFrames +
+                        '; ' + r.n + ' px, bad32 ' + r.bad32 + ', max ' + r.max + ', ink ' + (r.inkRatio || 0).toFixed(3) + 'x, GL error ' + r.pixiGlError + (r.linkFail ? ', linkFail ' + r.linkFail : ''));
+                    console.log((okPend ? 'ok   ' : 'FAIL ') + vName + ': the frames whose video frame is not on the GPU yet (no frame, upload pending) stay on PixiJS (C3: a slot of its own, not the whole frame to Canvas2D)');
+                    console.log((okPic ? 'ok   ' : 'FAIL ') + vName + ': its frame uploaded, the last frame on PixiJS = Canvas2D (bad32 < 5 %, ink within 5 %)');
+                    if (!okPend || !okPic) pf2++;
+                }
             }
             if (!ONLY || 'stroke replay'.indexOf(ONLY) >= 0) {
                 const sr = await evaluate<PixiStrokeReplayRes>('__glb.pixiStrokeReplay(__glbNew, __glbDefaults)');
