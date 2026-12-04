@@ -271,6 +271,11 @@ function verifyExecutableParity(ts: TsCompiler, old: string, emitted: string, ou
     throw new Error('Executable parity differs: ' + output);
 }
 
+function classicSourceProject(source: string): 'browser-probes' | 'native-typescript-classic' {
+    return source.startsWith('developers/tests/probes/')
+        ? 'browser-probes' : 'native-typescript-classic';
+}
+
 function checkSourceConfig(rows: SourceRow[]): void {
     const config = JSON.parse(fs.readFileSync(path.join(DEV, 'tsconfig.check.json'), 'utf8')) as CheckConfigFile;
     const files = config.files;
@@ -297,7 +302,7 @@ function checkSourceConfig(rows: SourceRow[]): void {
     const sourceSet = new Set(rows.map(r => path.relative(DEV, path.join(ROOT, r.source)).split(path.sep).join('/')));
     const outputSet = new Set(rows.map(r => path.relative(DEV, path.join(ROOT, r.output)).split(path.sep).join('/')));
     for (const source of sourceSet) {
-        if (source.startsWith('tests/probes/')) {
+        if (classicSourceProject(path.posix.normalize('developers/' + source)) === 'browser-probes') {
             if (!probesConfig) throw new Error('tsconfig.probes.json required for probe source: ' + source);
             if (!probesFiles.includes(source)) throw new Error('unchecked probe source: ' + source);
             if (files.includes(source)) throw new Error('probe source belongs only in tsconfig.probes.json: ' + source);
@@ -822,7 +827,7 @@ function main(argv: string[]): void {
 const api = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
     userHeader, emitArtifact, artifactReader, replaceInlineClassicRegion, composeInlinePages, INLINE_CLASSIC_REGIONS,
-    manifest, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
+    manifest, classicSourceProject, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
 };
 Object.assign(module.exports, api);
 if (require.main === module) {

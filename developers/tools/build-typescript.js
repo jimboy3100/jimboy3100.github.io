@@ -233,6 +233,10 @@ function verifyExecutableParity(ts, old, emitted, output) {
     }
     throw new Error('Executable parity differs: ' + output);
 }
+function classicSourceProject(source) {
+    return source.startsWith('developers/tests/probes/')
+        ? 'browser-probes' : 'native-typescript-classic';
+}
 function checkSourceConfig(rows) {
     const config = JSON.parse(fs.readFileSync(path.join(DEV, 'tsconfig.check.json'), 'utf8'));
     const files = config.files;
@@ -259,7 +263,7 @@ function checkSourceConfig(rows) {
     const sourceSet = new Set(rows.map(r => path.relative(DEV, path.join(ROOT, r.source)).split(path.sep).join('/')));
     const outputSet = new Set(rows.map(r => path.relative(DEV, path.join(ROOT, r.output)).split(path.sep).join('/')));
     for (const source of sourceSet) {
-        if (source.startsWith('tests/probes/')) {
+        if (classicSourceProject(path.posix.normalize('developers/' + source)) === 'browser-probes') {
             if (!probesConfig)
                 throw new Error('tsconfig.probes.json required for probe source: ' + source);
             if (!probesFiles.includes(source))
@@ -830,7 +834,7 @@ function main(argv) {
 const api = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
     userHeader, emitArtifact, artifactReader, replaceInlineClassicRegion, composeInlinePages, INLINE_CLASSIC_REGIONS,
-    manifest, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
+    manifest, classicSourceProject, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
 };
 Object.assign(module.exports, api);
 if (require.main === module) {

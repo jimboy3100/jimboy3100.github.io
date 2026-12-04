@@ -45,8 +45,10 @@ function assertCoverageContracts(coverageApi) {
             inputs: ['developers/loader/**'],
             outputs: ['developers/loader/shared.js', 'LMexpress/LMexpress.user.js', 'LMexpress/extension/content.js']
         },
-        { id: 'i18n-extension', inputs: ['developers/i18n/**'], outputs: ['LMexpress/extension/texts.js'] },
-        { id: 'skin-registry', inputs: ['developers/skins/**'], outputs: ['LMexpress/engine/skinregistry.js'] },
+        { id: 'i18n-extension', inputs: ['developers/i18n/**'],
+            outputs: ['LMexpress/extension/texts.js', 'developers/i18n/generated/extension-texts.ts'] },
+        { id: 'skin-registry', inputs: ['developers/skins/**'],
+            outputs: ['LMexpress/engine/skinregistry.js', 'developers/skins/generated/skinregistry.ts'] },
         { id: 'i18n', inputs: ['developers/i18n/**'], outputs: ['languages/**'] }
     ];
     const hash = 'a'.repeat(40);
@@ -78,6 +80,55 @@ function assertCoverageContracts(coverageApi) {
     assert(missing.errors.some(e => e.includes('developers/tools/demo.cjs')));
     const duplicate = coverageApi.coverage(repoFiles, [...mappings, ...mappings], roots, generators, reviews, blobs);
     assert(duplicate.errors.some(e => e.includes('Duplicate source')));
+    const source = mappings[0].source;
+    const output = mappings[0].output;
+    const app = 'native-typescript-classic';
+    const probe = 'browser-probes';
+    const node = 'native-typescript-node';
+    const kind = (result, p) => result.files.find(row => row.path === p)?.kind;
+    const wrongRoot = (project) => roots.map(r => r.path === source ? { project, path: source } : r);
+    for (const project of [probe, node, 'unrecognized-project']) {
+        const bad = coverageApi.coverage(repoFiles, mappings, wrongRoot(project), generators, reviews, blobs);
+        assert(bad.errors.some(e => e.includes('exclusive ' + app)));
+        assert.equal(bad.registeredSourcesInExplicitRoots, 0);
+        assert.equal(kind(bad, source), 'unregistered-ts-review');
+        assert.equal(kind(bad, output), 'unclassified-js-review');
+    }
+    const overlap = coverageApi.coverage(repoFiles, mappings, [...roots, { project: probe, path: source }], generators, reviews, blobs);
+    assert(overlap.errors.some(e => e.includes('exclusive ' + app)));
+    const repeated = coverageApi.coverage(repoFiles, mappings, [...roots, roots[0]], generators, reviews, blobs);
+    assert(repeated.errors.some(e => e.includes('Duplicate compiler root')));
+    const declaration = 'developers/types/demo.d.ts';
+    const sharedDeclaration = coverageApi.coverage([...repoFiles, declaration], mappings, [...roots,
+        { project: app, path: declaration }, { project: probe, path: declaration }], generators, reviews, blobs);
+    assert.deepEqual(sharedDeclaration.errors, []);
+    assert.equal(kind(sharedDeclaration, declaration), 'declaration');
+    const withoutInput = generators.map(g => g.id === app ? { ...g, inputs: [] } : g);
+    const withoutOutput = generators.map(g => g.id === app ? { ...g, outputs: [] } : g);
+    for (const registry of [withoutInput, withoutOutput, generators.filter(g => g.id !== app)]) {
+        const bad = coverageApi.coverage(repoFiles, mappings, roots, registry, reviews, blobs);
+        assert(bad.errors.some(e => e.includes('Missing exact classic generator mapping')));
+        assert.equal(kind(bad, source), 'unregistered-ts-review');
+    }
+    const unowned = 'lib/unowned.ts';
+    const explicit = [...roots, { project: app, path: unowned }];
+    const incomplete = coverageApi.coverage([...repoFiles, unowned], mappings, explicit, generators, reviews, blobs);
+    assert(incomplete.errors.some(e => e.includes('lacks a canonical source owner')));
+    assert.equal(kind(incomplete, unowned), 'unregistered-ts-review');
+    const shadow = { ...reviews[0], path: unowned, kind: 'historical' };
+    const shadowed = coverageApi.coverage([...repoFiles, unowned], mappings, explicit, generators, [shadow], new Map([[unowned, hash]]));
+    assert(shadowed.errors.some(e => e.includes('Review shadows')));
+    assert.equal(kind(shadowed, unowned), 'unregistered-ts-review');
+    const duplicateInvalid = coverageApi.coverage(repoFiles, mappings, roots, generators, [{ ...reviews[0], blob: 'b'.repeat(40) }, reviews[0]], blobs);
+    assert(duplicateInvalid.errors.some(e => e.includes('revalidation')));
+    assert(duplicateInvalid.errors.some(e => e.includes('Duplicate review')));
+    assert.equal(kind(duplicateInvalid, 'lib/vendor.js'), 'unclassified-js-review');
+    const template = 'developers/i18n/generated/extension-texts.ts';
+    const wrongTemplate = coverageApi.coverage(repoFiles, mappings, roots.map(r => r.path === template ? { ...r, project: probe } : r), generators, reviews, blobs);
+    assert(wrongTemplate.errors.some(e => e.includes('Template has no checked native product')));
+    const missingProduct = coverageApi.coverage(repoFiles, mappings, roots, generators.map(g => g.id === 'i18n-extension' ?
+        { ...g, outputs: g.outputs.filter(p => p !== template) } : g), reviews, blobs);
+    assert(missingProduct.errors.some(e => e.includes('Template has no checked native product')));
     assert.throws(() => coverageApi.repoPath('../escape.js'));
     assert.throws(() => coverageApi.repoPath('C:\\outside.js'));
     assert.throws(() => coverageApi.parseReviews({ reviews: [{ kind: 'unknown' }] }));

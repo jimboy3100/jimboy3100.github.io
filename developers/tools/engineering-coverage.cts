@@ -6,6 +6,7 @@ import fs = require('node:fs');
 import path = require('node:path');
 import inv = require('../audit/inventory');
 import languageBuild = require('../i18n/build');
+import classic = require('./build-typescript');
 
 type Mapping = { source: string; output: string };
 type Project = { id: string; config: string };
@@ -13,7 +14,7 @@ type Generator = { id: string; inputs: string[]; outputs: string[] };
 type ReviewKind = 'vendor' | 'external-compatibility' | 'historical' | 'data-or-asset' | 'other-language';
 type Review = { path: string; blob: string; kind: ReviewKind; owner: string; reason: string; evidence: string };
 type Kind = 'registered-ts' | 'registered-generated-js' | 'checked-node-ts' |
-    'checked-node-output' | 'checked-browser-ts' | 'checked-template-ts' |
+    'checked-node-output' | 'checked-template-ts' |
     'generated-template-ts' | 'generated-artifact' | 'declaration' |
     'reviewed-policy' | 'reviewed-exclusion' | 'unclassified-js-review' |
     'unregistered-ts-review' | 'other-file-review';
@@ -24,6 +25,7 @@ interface Row {
     owner: string | null;
     source: string | null;
     explicitTypecheckRoot: boolean;
+    typecheckProjects: string[];
     review: Review | null;
 }
 interface Ownership {
@@ -204,6 +206,27 @@ function policyKind(p: string): Ownership | null {
     return { kind: 'reviewed-policy', owner: 'engineering-coverage', source: null };
 }
 
+function indexCheckedRoots(roots: readonly CheckedRoot[], errors: string[]): Map<string, Set<string>> {
+    const byPath = new Map<string, Set<string>>();
+    const known = new Set(PROJECTS.map(p => p.id));
+    for (const root of roots) {
+        if (!known.has(root.project)) {
+            errors.push('Unknown compiler project: ' + root.project + ' / ' + root.path);
+            continue;
+        }
+        let projects = byPath.get(root.path);
+        if (!projects) byPath.set(root.path, projects = new Set<string>());
+        if (projects.has(root.project))
+            errors.push('Duplicate compiler root: ' + root.project + ' / ' + root.path);
+        projects.add(root.project);
+    }
+    return byPath;
+}
+function hasExactProject(byPath: ReadonlyMap<string, ReadonlySet<string>>, p: string, project: string): boolean {
+    const projects = byPath.get(p);
+    return projects?.size === 1 && projects.has(project);
+}
+
 function coverage(
     paths: Iterable<string>,
     sources: readonly Mapping[],
@@ -214,10 +237,12 @@ function coverage(
     dirty: ReadonlySet<string> = new Set(),
     generatedEvidence: readonly GeneratedFileEvidence[] = []
 ): CoverageResult {
-    const all = new Set(paths), checked = new Set(roots.map(r => r.path));
+    const all = new Set(paths), errors: string[] = [];
+    const checkedProjects = indexCheckedRoots(roots, errors);
+    const checked = new Set(checkedProjects.keys());
     const canonical = new Set<string>(), outputs = new Set<string>();
+    const validClassic = new Set<string>();
     const owned = new Map<string, Ownership>(), reviewed = new Map<string, Review>();
-    const errors: string[] = [];
     const generatorsById = new Map<string, Generator>();
     for (const g of generators) {
         if (generatorsById.has(g.id)) errors.push('Duplicate generator: ' + g.id);
@@ -232,21 +257,38 @@ function coverage(
         }
         owned.set(p, value);
     }
+    const classicGenerator = generatorsById.get('native-typescript-classic');
+    const classicInputs = new Set(classicGenerator?.inputs || []);
+    const classicOutputs = new Set(classicGenerator?.outputs || []);
     for (const { source, output } of sources) {
-        if (!source.endsWith('.ts') || !output.endsWith('.js') || source === output || DECL.test(source)) {
+        if (!source.endsWith('.ts') || output !== source.replace(/\.ts$/, '.js') || DECL.test(source)) {
             errors.push('Invalid source mapping: ' + source + ' -> ' + output);
             continue;
         }
         if (canonical.has(source)) errors.push('Duplicate source: ' + source);
         if (outputs.has(output)) errors.push('Duplicate output: ' + output);
         canonical.add(source); outputs.add(output);
-        if (!checked.has(source)) errors.push('Registered source absent from roots: ' + source);
+        const expected = classic.classicSourceProject(source);
+        if (!hasExactProject(checkedProjects, source, expected) || !all.has(source)) {
+            errors.push('Registered source absent from exclusive ' + expected + ' roots: ' + source);
+            continue;
+        }
+        validClassic.add(source);
+        if (!classicInputs.has(source) || !classicOutputs.has(output)) {
+            errors.push('Missing exact classic generator mapping: ' + source + ' -> ' + output);
+            continue;
+        }
+        if (!all.has(output)) { errors.push('Missing owned path: ' + output); continue; }
         claim(source, { kind: 'registered-ts', owner: 'native-typescript-classic', source });
         claim(output, { kind: 'registered-generated-js', owner: 'native-typescript-classic', source });
     }
     for (const r of roots) {
         if (!all.has(r.path)) { errors.push('Missing compiler root: ' + r.path); continue; }
         if (DECL.test(r.path) || !NODE_IDS.has(r.project)) continue;
+        if (!hasExactProject(checkedProjects, r.path, r.project)) {
+            errors.push('Node source has conflicting compiler projects: ' + r.path);
+            continue;
+        }
         if (!/\.(?:ts|cts|mts)$/.test(r.path)) {
             errors.push('Unexpected Node root: ' + r.path); continue;
         }
@@ -274,8 +316,11 @@ function coverage(
             ? 'developers/i18n/generated/extension-texts.ts'
             : source === 'developers/skins/registry-runtime.ts'
                 ? 'developers/skins/generated/skinregistry.ts' : null;
-        if (!separatelyChecked && (!checkedProduct || !checked.has(checkedProduct) || !all.has(checkedProduct))) {
-            errors.push('Template has no checked native product: ' + source); continue;
+        if (!separatelyChecked && (!checkedProduct ||
+            !hasExactProject(checkedProjects, checkedProduct, 'native-typescript-classic') ||
+            !all.has(checkedProduct) || !g.outputs.includes(checkedProduct))) {
+            errors.push('Template has no checked native product: ' + source);
+            continue;
         }
         claim(source, { kind: 'checked-template-ts', owner, source });
         claim(output, { kind: 'generated-artifact', owner, source });
@@ -297,10 +342,19 @@ function coverage(
     claimLanguageProducts(generatedEvidence, claim, errors);
     const ledgerOwnership = all.has(LEDGER_PATH) ? policyKind(LEDGER_PATH) : null;
     if (ledgerOwnership) claim(LEDGER_PATH, ledgerOwnership);
+    for (const p of checked) {
+        if (all.has(p) && !DECL.test(p) && TS.test(p) && !owned.has(p))
+            errors.push('Explicit compiler root lacks a canonical source owner: ' + p);
+    }
+    const seenReviews = new Set<string>();
     for (const r of reviews) {
-        if (reviewed.has(r.path)) { errors.push('Duplicate review: ' + r.path); continue; }
+        if (seenReviews.has(r.path)) { errors.push('Duplicate review: ' + r.path); continue; }
+        seenReviews.add(r.path);
         if (!all.has(r.path)) { errors.push('Stale review: ' + r.path); continue; }
-        if (owned.has(r.path)) { errors.push('Review shadows generated/source owner: ' + r.path); continue; }
+        if (owned.has(r.path) || checked.has(r.path) || canonical.has(r.path) || outputs.has(r.path)) {
+            errors.push('Review shadows generated/source owner: ' + r.path);
+            continue;
+        }
         if (dirty.has(r.path) || blobs.get(r.path) !== r.blob) {
             errors.push('Review requires revalidation: ' + r.path); continue;
         }
@@ -312,9 +366,8 @@ function coverage(
     const counts: Record<string, number> = Object.create(null);
     const files: Row[] = [...all].sort().map(p => {
         const o = owned.get(p), review = reviewed.get(p) || null;
-        const kind: Kind = o ? o.kind : DECL.test(p) ? 'declaration' :
-            review ? 'reviewed-exclusion' :
-            TS.test(p) && checked.has(p) ? 'checked-browser-ts' :
+        const kind: Kind = o ? o.kind : review ? 'reviewed-exclusion' :
+            DECL.test(p) ? 'declaration' :
             TS.test(p) ? 'unregistered-ts-review' :
             JS.test(p) ? 'unclassified-js-review' : 'other-file-review';
         counts[kind] = (counts[kind] || 0) + 1;
@@ -324,6 +377,7 @@ function coverage(
             owner: o?.owner || review?.owner || null,
             source: o?.source || null,
             explicitTypecheckRoot: checked.has(p),
+            typecheckProjects: [...(checkedProjects.get(p) || [])].sort(),
             review
         };
     });
@@ -333,7 +387,7 @@ function coverage(
         counts,
         registeredSources: canonical.size,
         registeredOutputs: outputs.size,
-        registeredSourcesInExplicitRoots: [...canonical].filter(p => checked.has(p)).length,
+        registeredSourcesInExplicitRoots: validClassic.size,
         errors,
         files,
         unresolved
@@ -356,12 +410,17 @@ function main(): void {
         dirty,
         languageProducts(ROOT)
     );
+    try {
+        classic.checkSourceConfig(classic.manifest());
+    } catch (e: unknown) {
+        result.errors.push('Classic owner contract: ' + (e instanceof Error ? e.message : String(e)));
+    }
     if (process.argv.includes('--json')) console.log(JSON.stringify(result, null, 2));
     else {
         console.log('Engineering inventory: ' + result.total + ' files');
         for (const k of Object.keys(result.counts).sort())
             console.log(k + ': ' + result.counts[k]);
-        console.log('Registered TS sources in explicit typecheck roots: ' +
+        console.log('Registered TS sources in expected exclusive roots: ' +
             result.registeredSourcesInExplicitRoots + '/' + result.registeredSources);
         console.log('Unresolved classification: ' + result.unresolved);
         console.log('Classification only; successful compilation, ownership approval and runtime parity require separate evidence.');
