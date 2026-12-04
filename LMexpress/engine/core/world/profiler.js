@@ -118,7 +118,7 @@
                 var c = cells[i];
                 if (!c || c.removed || c.targetSize <= 0)
                     continue; /* gone, or shrunk away */
-                var t = c.updateTime, age = now - t, dx = g.x - c.targetX, dy = g.y - c.targetY;
+                var t = c.updateTime, age = now - Number(t), dx = g.x - c.targetX, dy = g.y - c.targetY;
                 /* directional: received before the list, at most ALIGN_MS; a later (future) time is not aligned */
                 if (!Number.isFinite(t) || t <= 0 || age < 0 || age > ALIGN_MS || !Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(c.targetSize)) {
                     misaligned = true;

@@ -50,7 +50,7 @@ interface LmMbEaseAt {
     s: number;
     t: number;
     w: number;
-    u: number;
+    u: number | undefined;
     rev: number;
 }
 interface LmMbEase {

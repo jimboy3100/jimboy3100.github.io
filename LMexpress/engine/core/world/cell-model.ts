@@ -490,12 +490,12 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lmSrvName: string | null | undefined;
     _lmRawX: number | undefined;
     _lmRawY: number | undefined;
-    _lmVX: any;
-    _lmVY: any;
-    startX: any;
-    startY: any;
-    startSize: any;
-    updateTime: any;
+    _lmVX: number | undefined;
+    _lmVY: number | undefined;
+    startX: number | undefined;
+    startY: number | undefined;
+    startSize: number | undefined;
+    updateTime: number | undefined;
     _lmVelocityAt: number;
     _lmVelSize: number;
     isEjected: boolean | undefined;

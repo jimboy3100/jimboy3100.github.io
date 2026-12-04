@@ -1151,9 +1151,9 @@ function lmDlThreatLevel(cell: LmCell, size: number, own: ArrayLike<LmCell | nul
      * (static; the gap between the drawn and the packet place, the animation's lag, is no motion) */
     _lmThrConf = 0;
     if (horizon > 0 && (mc = lmObsMotionConf(cell, now)) > 0) {
-        vx = cell._lmVX; vy = cell._lmVY;
-        ex = cell.targetX + vx * (now - cell.updateTime);
-        ey = cell.targetY + vy * (now - cell.updateTime);
+        vx = cell._lmVX!; vy = cell._lmVY!;
+        ex = cell.targetX + vx * (now - cell.updateTime!);
+        ey = cell.targetY + vy * (now - cell.updateTime!);
         oconf = lmThrOwnConf(own, now);
     }
     for (var i = 0; i < own.length; i++) {
@@ -1165,8 +1165,9 @@ function lmDlThreatLevel(cell: LmCell, size: number, own: ArrayLike<LmCell | nul
         var dx = cell.x - c.x, dy = cell.y - c.y, d2 = dx * dx + dy * dy, e, m2 = d2, oc = 0, md0 = 0, md2 = Infinity;
         /* only when the speeds (L1 bound) can bring it into the widest reach */
         if (oconf && (oc = oconf[i]) > 0) {
-            var rvx = vx - c._lmVX, rvy = vy - c._lmVY, oa = now - c.updateTime;
-            var mx = ex - (c.targetX + c._lmVX * oa), my = ey - (c.targetY + c._lmVY * oa);
+            var cvx = Number(c._lmVX), cvy = Number(c._lmVY), oa = now - Number(c.updateTime);
+            var rvx = vx - cvx, rvy = vy - cvy;
+            var mx = ex - (c.targetX + cvx * oa), my = ey - (c.targetY + cvy * oa);
             md0 = mx * mx + my * my;
             e = cs + c.size + near + cs + (Math.abs(rvx) + Math.abs(rvy)) * horizon;
             if (md0 <= e * e) {

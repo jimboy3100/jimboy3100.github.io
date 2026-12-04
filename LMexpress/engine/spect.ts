@@ -3800,8 +3800,8 @@ class Spect {
             var live = !cell.removed && cell._lmGen === gen;
             if (Number.isFinite(cell.x)) cell.x = mapX(cell.x);
             if (Number.isFinite(cell.y)) cell.y = mapY(cell.y);
-            if (Number.isFinite(cell.startX)) cell.startX = mapX(cell.startX);
-            if (Number.isFinite(cell.startY)) cell.startY = mapY(cell.startY);
+            if (Number.isFinite(cell.startX)) cell.startX = mapX(cell.startX!);
+            if (Number.isFinite(cell.startY)) cell.startY = mapY(cell.startY!);
             if (Number.isFinite(cell.oldX)) cell.oldX = mapX(cell.oldX);
             if (Number.isFinite(cell.oldY)) cell.oldY = mapY(cell.oldY);
             if (live && Number.isFinite(cell._lmRawX)) cell.targetX = lmXfFwd(cell._lmRawX!, 0, newT);

@@ -1290,8 +1290,9 @@ function lmDlThreatLevel(cell, size, own, domRate, horizon, now) {
         var dx = cell.x - c.x, dy = cell.y - c.y, d2 = dx * dx + dy * dy, e, m2 = d2, oc = 0, md0 = 0, md2 = Infinity;
         /* only when the speeds (L1 bound) can bring it into the widest reach */
         if (oconf && (oc = oconf[i]) > 0) {
-            var rvx = vx - c._lmVX, rvy = vy - c._lmVY, oa = now - c.updateTime;
-            var mx = ex - (c.targetX + c._lmVX * oa), my = ey - (c.targetY + c._lmVY * oa);
+            var cvx = Number(c._lmVX), cvy = Number(c._lmVY), oa = now - Number(c.updateTime);
+            var rvx = vx - cvx, rvy = vy - cvy;
+            var mx = ex - (c.targetX + cvx * oa), my = ey - (c.targetY + cvy * oa);
             md0 = mx * mx + my * my;
             e = cs + c.size + near + cs + (Math.abs(rvx) + Math.abs(rvy)) * horizon;
             if (md0 <= e * e) {

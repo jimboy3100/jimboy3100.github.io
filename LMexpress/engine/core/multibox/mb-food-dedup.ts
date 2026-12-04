@@ -347,8 +347,8 @@ var LM_MB_SIZE_LAG_MS = 120;
 /** @param {number} a
  * @param {number} b
  * @returns {boolean} */
-function _lmMbSizeNear(a: number, b: number): boolean {
-    return Number.isFinite(a) && Math.abs(a - b) <= Math.max(4, 0.1 * Math.max(a, b));
+function _lmMbSizeNear(a: number | undefined, b: number): boolean {
+    return Number.isFinite(a) && Math.abs(a! - b) <= Math.max(4, 0.1 * Math.max(a!, b));
 }
 /** a connection's world updates stopped for more than LM_MB_STALL_MS (none yet: not stalled)
  * @param {LmMbUnit | LmConnection} sp
@@ -567,7 +567,7 @@ function _lmMbTwinTest(cell: LmCell, other: LmCell | null | undefined, anyOrder:
          * otherwise (or when those sizes differ too) these are two cells. */
         var nw = (cell.updateTime || 0) > (other.updateTime || 0) ? cell : other, ol = nw === cell ? other : cell;
         var rn = nw === cell ? radius : r2, ro = nw === cell ? r2 : radius;
-        if (!(nw.updateTime - (ol.updateTime || 0) <= LM_MB_SIZE_LAG_MS &&
+        if (!(Number(nw.updateTime) - (ol.updateTime || 0) <= LM_MB_SIZE_LAG_MS &&
             (_lmMbSizeNear(Number(nw.startSize), ro) || _lmMbSizeNear(Number(ol.startSize), rn)))) return false;
     }
     var a = _lmMbPosAt(cell, at === undefined ? _lmMbBuildT : at, _lmMbPos),
@@ -2457,7 +2457,7 @@ function _lmMbKeepOwnMotion(cell: LmCell, own: LmCell, radius: number): boolean 
     if (!cell._lmSrvName || cell._lmSrvName !== own._lmSrvName ||
         !_lmMbSameCell(cell, own)) return false;
     var t1 = cell.updateTime, t2 = own.updateTime, now = _lmMbBuildT;
-    if (!(t1 > 0 && t2 > 0 && t1 !== t2 && now >= t1 && now >= t2 && now - Math.min(t1, t2) <= LM_MB_SIZE_LAG_MS) ||
+    if (!(t1 !== undefined && t2 !== undefined && t1 > 0 && t2 > 0 && t1 !== t2 && now >= t1 && now >= t2 && now - Math.min(t1, t2) <= LM_MB_SIZE_LAG_MS) ||
         cell._lmVelocityAt !== t1 || own._lmVelocityAt !== t2 ||
         !Number.isFinite(cell._lmVX) || !Number.isFinite(cell._lmVY) || !Number.isFinite(own._lmVX) || !Number.isFinite(own._lmVY) ||
         !(_lmMbSpeed(cell) + _lmMbSpeed(own) > 0) ||
@@ -2723,7 +2723,7 @@ function lmClosestApproach(rx: number, ry: number, vx: number, vy: number, horiz
 function lmObsMotionConf(c: LmCell, now: number): number {
     var vx = c._lmVX, vy = c._lmVY, s = c.targetSize, at = c._lmVelocityAt;
     if (typeof vx !== 'number' || typeof vy !== 'number' || !isFinite(vx) || !isFinite(vy)) return 0;
-    var age = now - at, pa = now - c.updateTime;
+    var age = now - at, pa = now - Number(c.updateTime);
     if (!(age >= 0 && pa >= 0 && age < LM_THR_AGE_MS && pa < LM_THR_AGE_MS) || !(s > 0) || !(Math.abs(s - c._lmVelSize) <= 0.1 * s) ||
         !isFinite(c.targetX) || !isFinite(c.targetY)) return 0;
     /* (no power needed under 0.23 u/ms: the limit of a radius of 2000) */

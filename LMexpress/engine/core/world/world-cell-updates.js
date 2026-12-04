@@ -2770,7 +2770,7 @@
                                 _rbY0 = _dc.targetY;
                             if (_dc.targetY > _rbY1)
                                 _rbY1 = _dc.targetY;
-                            var _dv = Math.abs(_dc._lmVX) + Math.abs(_dc._lmVY);
+                            var _dv = Math.abs(Number(_dc._lmVX)) + Math.abs(Number(_dc._lmVY));
                             if (_dv > _rbV && _dv < Infinity)
                                 _rbV = _dv;
                         }
@@ -2799,7 +2799,7 @@
                             /* reach test: farther from every own piece's drawn and packet places than
                              * its widest reach (2 radii + the biggest own one + 1520, never less than
                              * the split reach) plus what both speeds can add (lmDlThreatLevel: 0) */
-                            var _rq = _cs + _cs + _rbR + lmPhysicsRules.TWO_SPLIT_DISTANCE, _cv = Math.abs(cell._lmVX) + Math.abs(cell._lmVY);
+                            var _rq = _cs + _cs + _rbR + lmPhysicsRules.TWO_SPLIT_DISTANCE, _cv = Math.abs(Number(cell._lmVX)) + Math.abs(Number(cell._lmVY));
                             if (_rbT > 0 && _cv < Infinity)
                                 _rq += (_cv + _rbV) * _rbT;
                             if ((_cx >= _rbX0 - _rq && _cx <= _rbX1 + _rq && _cy >= _rbY0 - _rq && _cy <= _rbY1 + _rq) ||
