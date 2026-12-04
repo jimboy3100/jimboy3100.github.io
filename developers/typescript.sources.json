@@ -874,6 +874,10 @@
       "output": "LMexpress/engine/ogario.v4.static.js"
     },
     {
+      "source": "LMexpress/engine/spect/unit-profile.ts",
+      "output": "LMexpress/engine/spect/unit-profile.js"
+    },
+    {
       "source": "LMexpress/engine/spect/coords.ts",
       "output": "LMexpress/engine/spect/coords.js"
     },

@@ -216,6 +216,7 @@
     "nicks/nicknamechars.js",
     "LMexpress/utils/LanguagePackHandler.js",
     "LMexpress/engine/hotkeysCommand.js",
+    "LMexpress/engine/spect/unit-profile.js",
     "LMexpress/engine/spect/coords.js",
     "LMexpress/engine/spect/orientation.js",
     "LMexpress/engine/spect/anchors.js",

@@ -111,6 +111,7 @@
     "../LMexpress/engine/quadtree.ts",
     "./skins/generated/skinregistry.ts",
     "../LMexpress/engine/skinresolver.ts",
+    "../LMexpress/engine/spect/unit-profile.ts",
     "../LMexpress/engine/spect/coords.ts",
     "../LMexpress/engine/spect/orientation.ts",
     "../LMexpress/engine/spect/anchors.ts",
