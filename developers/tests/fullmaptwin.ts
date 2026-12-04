@@ -1374,8 +1374,16 @@ for (const mode of ['sameSource', 'reverse', 'rival', 'threeForks', 'preCorrupt'
  * (cross-piece transfer, the first piece that drew a key owns it). Reported: keys shared by drawn
  * copies of different sources (cross-source-only aliases, outside the same-source repair) and the
  * pieces drawn twice or not at all. */
-interface AdvResult { frames: number; cells: number; sameSourceDup: number; crossPiece: number; crossSourceAlias: number; twice: number; never: number; ms: number; maxMs: number }
-function fmAdversarial(o: { pieces: number; tiles: number; players: number; frames: number; main: boolean; seed: number; events: boolean; wide?: boolean }): AdvResult {
+interface AdvResult {
+    frames: number; cells: number; sameSourceDup: number; crossPiece: number; crossSourceAlias: number; twice: number; never: number; ms: number; maxMs: number;
+    /* looks: frames the player's drawn pieces showed two colours (after the first 15), colour changes of a piece after them, a
+     * piece back on a colour it left, another player drawn in a colour none of its sources gave it, the second Q drawn in another's */
+    mixed: number; late: number; back: number; unrelated: number; qShared: number;
+}
+/* looks (#112 FM-C07 T01, T02): each record with its source's server colour as the parsers store it (lmMbLookPut, lmMbApplyLook;
+ * the player's pieces a server colour of their own on each source), the hide step's look share; q: two players named Q with one
+ * server colour on each source and other accounts, far apart, each seen by its own tiles, one tile seeing both */
+function fmAdversarial(o: { pieces: number; tiles: number; players: number; frames: number; main: boolean; seed: number; events: boolean; wide?: boolean; looks?: boolean; q?: boolean }): AdvResult {
     const ctx = fresh(o.tiles);
     const LM = ctx.window.legendmod;
     Object.assign(LM, { integrity: true, serverType: 'agario', time: 1000 });
@@ -1405,8 +1413,18 @@ function fmAdversarial(o: { pieces: number; tiles: number; players: number; fram
     for (let i = 0; i < o.players; i++) {
         truth.push({ x: -11000 + rnd() * 22000, y: -7000 + rnd() * 14000, vx: (rnd() - 0.5) * 0.4, vy: (rnd() - 0.5) * 0.4, size: 40 + rnd() * 200, name: 'N' + i, ph: 0, r: 0 });
     }
+    const q0 = truth.length;
+    if (o.q) {
+        /* Q1 in tile 2's and tile 3's views only, Q2 in tile 1's and tile 2's (tile 2 sees both) */
+        truth.push({ x: -2000, y: -4000, vx: 0, vy: 0, size: 90, name: 'Q', ph: 0, r: 0 }, { x: -6000, y: -4000, vx: 0, vy: 0, size: 90, name: 'Q', ph: 0, r: 0 });
+    }
     const err: number[] = [];
     for (let k = 0; k <= o.tiles; k++) err.push((rnd() - 0.5) * 8, (rnd() - 0.5) * 8);
+    /* the server colour of piece i on source k: the player's one per source, the Q players one per source (the same for both) */
+    const hx = (v: number): string => '#' + (v & 0xffffff).toString(16).padStart(6, '0');
+    const rawOf = (k: number, i: number): string => i < o.pieces ? hx(0x203040 + k * 0x0b0503) : i >= q0 ? hx(0x902010 + k * 0x000907) : hx(0x406000 + i * 0x010305 + k * 0x000100);
+    const rawsOf = (i: number): string[] => { const out: string[] = []; for (let k = 0; k <= o.tiles; k++) out.push(rawOf(k, i)); return out; };
+    const hist = new Map<number, string[]>();
     const copies = new Map<string, AdvCell>();
     const raw: number[] = [];
     const sees = (k: number, t: Truth): boolean => {
@@ -1421,7 +1439,7 @@ function fmAdversarial(o: { pieces: number; tiles: number; players: number; fram
         delete LM.indexedCells[c.id];
     };
     const owner = new Map<number, number>();
-    const r: AdvResult = { frames: o.frames, cells: 0, sameSourceDup: 0, crossPiece: 0, crossSourceAlias: 0, twice: 0, never: 0, ms: 0, maxMs: 0 };
+    const r: AdvResult = { frames: o.frames, cells: 0, sameSourceDup: 0, crossPiece: 0, crossSourceAlias: 0, twice: 0, never: 0, ms: 0, maxMs: 0, mixed: 0, late: 0, back: 0, unrelated: 0, qShared: 0 };
     let t = 1000;
     for (let f = 0; f < o.frames; f++) {
         t += 16;
@@ -1469,6 +1487,15 @@ function fmAdversarial(o: { pieces: number; tiles: number; players: number; fram
                         LM.indexedCells[id] = c;
                     }
                     c.startX = c.x = x; c.startY = c.y = y; c.targetX = x; c.targetY = y; c.updateTime = t; c._lmVX = p.vx; c._lmVY = p.vy;
+                    if (o.looks) {
+                        /* the record's colour as both parsers store it (its server colour; Q: other accounts) */
+                        const rc = rawOf(k, i);
+                        (c as AdvCell & { _lmServerColor?: string })._lmServerColor = c._lmRawColor = rc;
+                        if (!was) c.color = rc;
+                        if (i >= q0) c.accID = 501 + (i - q0);
+                        ctx._fmLookC = c;
+                        vm.runInContext('lmMbApplyLook(_fmLookC, lmMbLookPut(' + k + ', ' + (c._lmGen || 0) + ', "' + rc + '", "' + p.name + '", "' + rc + '", false, _fmLookC, ' + x + ', ' + y + ', ' + p.size + '))', ctx);
+                    }
                     /* the late account contradiction: one copy of piece 3 on tile 2 */
                     if (o.events && f >= 20 && i < o.pieces) c.accID = i === 3 && k === 2 ? 99 : 7;
                 }
@@ -1499,6 +1526,23 @@ function fmAdversarial(o: { pieces: number; tiles: number; players: number; fram
             if (own === undefined) owner.set(k, c._truth);
             else if (own !== c._truth) r.crossPiece++;
         }
+        if (o.looks && f >= 15) {
+            const pc = new Set<string>();
+            for (const c of drawn) {
+                const h = hist.get(c._truth) || [];
+                if (!hist.has(c._truth)) hist.set(c._truth, h);
+                if (h[h.length - 1] !== c.color) {
+                    if (h.length) r.late++;
+                    if (h.indexOf(c.color) >= 0) r.back++;
+                    h.push(c.color);
+                }
+                if (c._truth < o.pieces) pc.add(c.color);
+                else if (rawsOf(c._truth).indexOf(c.color) < 0 && !(c._truth >= q0)) r.unrelated++;
+                /* (a Q player in the server colour of a tile that sees only the other one) */
+                if (c._truth >= q0 && c.color === rawOf(c._truth === q0 ? 1 : 3, q0)) r.qShared++;
+            }
+            if (pc.size > 1) r.mixed++;
+        }
         for (let i = 0; i < truth.length; i++) {
             let seen = false;
             for (let k = 0; k <= o.tiles && !seen; k++) { const c = copies.get(k + ':' + i); if (c && !c.removed && !(k > 0 && sps[k - 1]._down)) seen = true; }
@@ -1512,14 +1556,24 @@ function fmAdversarial(o: { pieces: number; tiles: number; players: number; fram
     return r;
 }
 {
-    const a16 = fmAdversarial({ pieces: 16, tiles: 15, players: 0, frames: 90, main: false, seed: 7, events: true, wide: true });
+    const a16 = fmAdversarial({ pieces: 16, tiles: 15, players: 0, frames: 90, main: false, seed: 7, events: true, wide: true, looks: true });
     console.log('info FM-PATCH-04 16 pieces x 15 tiles, all views over them, 90 frames: ' + JSON.stringify(a16));
     check('FM-PATCH-04 16 equal pieces crossing, seen by 15 tiles (repeated rematches, a late account contradiction, a tile that stops and comes back, a socket replaced): no two drawn cells of one source share a key, no key moves to another piece',
         a16.sameSourceDup === 0 && a16.crossPiece === 0, JSON.stringify(a16));
-    const p180 = fmAdversarial({ pieces: 16, tiles: 15, players: 180, frames: 60, main: true, seed: 11, events: true });
+    const p180 = fmAdversarial({ pieces: 16, tiles: 15, players: 180, frames: 60, main: true, seed: 11, events: true, looks: true, q: true });
     console.log('info FM-PATCH-04 15-tile profile (16 pieces, 180 other players, tiles on a 5 x 3 grid, main socket): ' + JSON.stringify(p180));
     check('FM-PATCH-04 15-tile profile with 180 players: no two drawn cells of one source share a key, no key moves to another piece',
         p180.sameSourceDup === 0 && p180.crossPiece === 0, JSON.stringify(p180));
+    /* FM-C07 T01 (one player, 16 pieces, a server colour of its own on each of 15 tiles): after the
+     * first frames every drawn piece of the player in one colour, no piece back on a colour it left;
+     * no other player drawn in a colour none of its sources gave it */
+    check('FM-C07 T01 16 pieces over 15 tiles with other server colours each: one colour for the drawn pieces of the player, never back on a colour left, no other player recoloured (' +
+        a16.late + ' / ' + p180.late + ' later changes)',
+    a16.mixed === 0 && a16.back === 0 && a16.unrelated === 0 && p180.mixed === 0 && p180.back === 0 && p180.unrelated === 0, JSON.stringify([a16, p180]));
+    /* FM-C07 T02 (two players of one nick with one server colour on each tile and other accounts, a
+     * tile that sees both): reported, not yet held (the look of a name on a connection does not tell
+     * accounts apart; #112 FM-C01 appearance provenance) */
+    console.log('info FM-C07 T02 two players named Q with other accounts, one tile seeing both: ' + p180.qShared + ' frame-copies of a Q player drawn in a server colour only the other Q has');
 }
 
 if (failed) {
