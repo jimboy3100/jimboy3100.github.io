@@ -996,6 +996,20 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
     check('PX-GRID-RECOVERY: loss then restore, each twice: owners dropped once, one rebuild (4 links), one overlay setup, the grid shown again, main untouched', droppedOnLoss && rl.links === 4 && rl.overlay === 1 && rc.style.display === '' && !!rl.o.gridGlProgram && rl.o._lmGridLostCanvas === null && rl.mainKept);
     const midLost = grid({ lostAtLink: 1 });
     check('PX-GRID-RECOVERY: lost while built: no success, the canvas kept hidden for its restore, no forced loss', midLost.ret === false && midLost.o.gridCanvas === midLost.made[0] && midLost.made[0].style.display === 'none' && midLost.loseCalls === 0 && midLost.owned().length === 0);
+    /* lost again while the restore rebuilds (at its zone link, the 4th): a new loss, so what that
+     * rebuild made is dropped and the next restore builds again (not "ready" with lost handles) */
+    const rr = grid({ lostAtLink: 4 }), rrc = rr.made[0];
+    rr.setLost(true);
+    rr.fire(rrc, 'webglcontextlost');
+    rr.setLost(false);
+    rr.fire(rrc, 'webglcontextrestored');
+    rr.fire(rrc, 'webglcontextlost');
+    const rrDropped = rr.owned().length === 0 && rrc.style.display === 'none' && rr.o._lmGridLostCanvas === rrc;
+    const rrOverlayBefore = rr.overlay;
+    rr.setLost(false);
+    rr.fire(rrc, 'webglcontextrestored');
+    check('PX-GRID-RECOVERY: lost again during the rebuild of a restore: its members dropped, the next restore rebuilds (6 links) and shows the grid', rrDropped && rrOverlayBefore === 0 && rr.links === 6 && rr.overlay === 1 && rrc.style.display === '' && !!rr.o.gridGlProgram && rr.o._lmGridLostCanvas === null && rr.mainKept);
+    check('PX-GRID-RECOVERY: renderFrame polls the grid context once before its grid passes (a loss whose event is not seen yet: Canvas draws the layers)', /if \(!this\._lmPixi && this\.gridGl && this\.gridGl\.isContextLost\(\)\)\s*this\._lmGridMarkLost\(this\.gridCanvas\);/.test(diff.method(src, 'renderFrame')));
     const late = retired[0], linksBefore = late.links;
     late.fire(late.made[0], 'webglcontextrestored');
     check('PX-GRID-RECOVERY: a restore of a retired canvas is ignored (no link, no overlay setup)', late.links === linksBefore && late.overlay === 0 && late.mainKept);

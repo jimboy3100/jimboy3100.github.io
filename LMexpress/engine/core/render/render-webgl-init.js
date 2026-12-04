@@ -442,6 +442,9 @@
                     gl;
                 /* a restored context is the same object, with the default state */
                 this._lmGlStReset(gl);
+                /* a new build of a live context (also the one after a restore): a loss from here on
+                 * is a new loss, whose _lmGridMarkLost drops what this build made */
+                this._lmGridLostCanvas = null;
                 /*
                  * Keep TWO coordinate systems:
                  *
@@ -855,7 +858,6 @@
                     this._lmGridMarkLost(this.gridCanvas);
                     return false;
                 }
-                this._lmGridLostCanvas = null;
                 this.gridCanvas.style.display = '';
                 return true;
             }

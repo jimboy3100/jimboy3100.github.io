@@ -1125,6 +1125,9 @@
                 var _tGrid = performance.now();
                 /* part timers of the dense-world bench (developers/tests/lib/bench-scene.js; null in play) */
                 var _lmScGrid = window._lmScope ? window._lmScope.b('grid') : -1;
+                /* the grid context polled once per frame before its first pass: lost and its event
+                 * not seen yet, its members are dropped now and Canvas draws these layers (_lmGridMarkLost) */
+                if (!this._lmPixi && this.gridGl && this.gridGl.isContextLost()) this._lmGridMarkLost(this.gridCanvas);
                 /*
                  * ============================================================
                  * EXPANDING LAND — ACTUAL WEBGL MAP MATERIAL
