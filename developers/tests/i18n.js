@@ -10,6 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const cp = require("child_process");
+const inlineFixture = require("./lib/inline-fixture");
 const { execSync } = cp;
 const repo = path.resolve(__dirname, '..', '..');
 const I = require(path.join(repo, 'developers', 'i18n', 'lib'));
@@ -64,6 +65,22 @@ console.log('not translated yet (English shown, informational): ' + (nUntr ? I.C
 const { files, stale } = build.run(true);
 ok(stale.length === 0, 'generated files are stale (run node developers/i18n/build.js): ' + stale.join(', '));
 console.log('generated: ' + Object.keys(files).length + ' files' + (stale.length ? ', ' + stale.length + ' stale' : ', up to date'));
+/* play.html's loading-screen texts: a generated native source (no HTML writer here) that the classic build
+ * composes into play.html before the boot screen; the served table is boot.loading in the list order */
+{
+    const playHtml = fs.readFileSync(path.join(repo, 'play.html'), 'utf8');
+    ok(!('play.html' in files) && 'LMexpress/modules/boot/inline/boot-loading-text.ts' in files, 'i18n build writes the boot texts source, not play.html');
+    ok(playHtml.indexOf('i18n:boot-start') < 0 && playHtml.indexOf('i18n:boot-end') < 0, 'play.html: no old i18n:boot marker remains');
+    const [data] = inlineFixture.bootFixtures(inlineFixture.readInlineFixtures(repo, 'play.html', playHtml));
+    const dataCtx = vm.createContext({});
+    vm.runInContext(data.code, dataCtx);
+    let entry;
+    for (const area of Object.keys(all))
+        if (all[area]['boot.loading'])
+            entry = all[area]['boot.loading'];
+    const selected = entry;
+    ok(!!selected && JSON.stringify(vm.runInContext('_lmBootLoadingTexts', dataCtx)) === JSON.stringify(I.CODES.map((c) => tx(selected, c))), 'play.html: the served boot texts are boot.loading in every language, in list order');
+}
 /* a text not translated yet is left out of that language's file, so the runtime falls back to English
  * (an empty string there would show nothing) */
 Object.keys(files).forEach((rel) => {
@@ -452,9 +469,9 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
     /* ---------- 3d. play.html need() fallback interaction with #lm-boot scripts Map and LM.boot.requiredFailed ---------- */
     {
         const playHtml = fs.readFileSync(path.join(repo, 'play.html'), 'utf8');
-        const bootMatch = /<!-- Loading screen[\s\S]*?<script>([\s\S]*?)<\/script>/.exec(playHtml);
+        const bootScripts = inlineFixture.bootFixtures(inlineFixture.readInlineFixtures(repo, 'play.html', playHtml));
         const inlineMatch = /<script>\s*(\/\* On agar\.io this page is written[\s\S]*?)<\/script>/.exec(playHtml);
-        ok(!!bootMatch && !!inlineMatch, 'play.html: boot screen and need() scripts extracted');
+        ok(!!inlineMatch, 'play.html: need() script extracted');
         function playBootCtx(opts) {
             const o = opts || {};
             const docListeners = {};
@@ -557,7 +574,8 @@ const tick = () => new Promise((r) => setTimeout(r, 5));
                     vm.runInContext(c.text, ctx);
             };
             vm.createContext(ctx);
-            vm.runInContext(bootMatch[1], ctx);
+            for (const bootScript of bootScripts)
+                vm.runInContext(bootScript.code, ctx);
             return {
                 ctx, syncReqs, tagList, bootEl,
                 addTag(src) { const t = { tagName: 'SCRIPT', src, async: false, hasAttribute: () => false }; tagList.push(t); return t; },

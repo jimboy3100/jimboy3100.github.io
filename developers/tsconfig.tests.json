@@ -204,6 +204,7 @@
     "tests/lib/expanding-land-wire-runner.ts",
     "tests/lib/unsafe-inventory.ts",
     "tests/lib/generated-plan.ts",
-    "tests/lib/inline-owner.ts"
+    "tests/lib/inline-owner.ts",
+    "tests/lib/inline-fixture.ts"
   ]
 }

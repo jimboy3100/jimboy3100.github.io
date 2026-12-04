@@ -116,6 +116,8 @@
     "../LMexpress/modules/boot/post-boot.ts",
     "../LMexpress/modules/boot/premium.ts",
     "../LMexpress/modules/boot/version.ts",
+    "../LMexpress/modules/boot/inline/boot-loading-text.ts",
+    "../LMexpress/modules/boot/inline/boot-screen.ts",
     "../LMexpress/modules/chat/chat-commands.ts",
     "../LMexpress/modules/chat/chat-embeds.ts",
     "../LMexpress/modules/chat/chat-emphasis.ts",

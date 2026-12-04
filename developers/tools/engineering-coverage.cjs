@@ -252,7 +252,8 @@ function nodeOutput(source) {
     return source.replace(/\.([cm]?)ts$/, '.$1js');
 }
 // Reuse the canonical build() implementation: read-only, no run(false), no writes.
-// play.html is a partial-region product and stays a separate HTML review.
+// The boot texts source it writes (LMexpress/modules/boot/inline/boot-loading-text.ts) is a registered
+// classic source, claimed with the manifest; play.html is composed by the classic inline regions.
 function languageProducts(root) {
     const products = languageBuild.build();
     const norm = (s) => s.replace(/\r\n/g, '\n');

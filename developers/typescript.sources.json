@@ -82,6 +82,14 @@
       "output": "LMexpress/modules/boot/premium.js"
     },
     {
+      "source": "LMexpress/modules/boot/inline/boot-loading-text.ts",
+      "output": "LMexpress/modules/boot/inline/boot-loading-text.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/inline/boot-screen.ts",
+      "output": "LMexpress/modules/boot/inline/boot-screen.js"
+    },
+    {
       "source": "LMexpress/modules/profile/promo-banner.ts",
       "output": "LMexpress/modules/profile/promo-banner.js"
     },

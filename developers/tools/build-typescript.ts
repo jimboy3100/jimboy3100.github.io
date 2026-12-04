@@ -572,13 +572,22 @@ const HOME_REGIONS: readonly InlineClassicRegion[] = [
     end: '<!-- lm-home-' + name + ':end -->',
     opening: '<script>'
 }));
+/* play.html's loading screen: the generated translation table (its source is written by
+ * developers/i18n/build.js) and then the controller that reads it, two consecutive classic scripts */
+const BOOT_SCREEN_REGIONS: readonly InlineClassicRegion[] = [
+    { output: 'play.html', source: 'LMexpress/modules/boot/inline/boot-loading-text.ts', scriptOutput: 'LMexpress/modules/boot/inline/boot-loading-text.js', start: '<!-- lm-boot-texts:start -->', end: '<!-- lm-boot-texts:end -->', opening: '<script>' },
+    { output: 'play.html', source: 'LMexpress/modules/boot/inline/boot-screen.ts', scriptOutput: 'LMexpress/modules/boot/inline/boot-screen.js', start: '<!-- lm-boot-screen:start -->', end: '<!-- lm-boot-screen:end -->', opening: '<script>' }
+];
+/* One owner of every generated region of the game pages: one composed play.html product */
+const GAME_PAGE_REGIONS: readonly InlineClassicRegion[] = [...BOOT_SCREEN_REGIONS];
 const INLINE_REGION_GROUPS: readonly InlineRegionGroup[] = [
     { id: 'native-typescript-redirect-regions', regions: REDIRECT_REGIONS },
     { id: 'native-typescript-nickname-regions', regions: NICK_REGIONS },
     { id: 'native-typescript-skinchecker-regions', regions: SKINCHECKER_REGIONS },
     { id: 'native-typescript-skinrotator-regions', regions: SKINROTATOR_REGIONS },
     { id: 'native-typescript-monitor-regions', regions: MONITOR_COMMON_REGIONS },
-    { id: 'native-typescript-home-regions', regions: HOME_REGIONS }
+    { id: 'native-typescript-home-regions', regions: HOME_REGIONS },
+    { id: 'native-typescript-game-page-regions', regions: GAME_PAGE_REGIONS }
 ];
 const INLINE_CLASSIC_REGIONS: readonly InlineClassicRegion[] = INLINE_REGION_GROUPS.flatMap(g => g.regions);
 

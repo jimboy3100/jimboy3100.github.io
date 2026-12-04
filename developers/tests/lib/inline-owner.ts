@@ -22,13 +22,14 @@ interface InlineOwner {
     replaceInlineClassicRegion(html: string, region: InlineRegion, js: string): string;
     composeInlinePages(regions: readonly InlineRegion[], products: readonly Product[],
         readHtml?: (output: string) => string): Product[];
+    inlineRegionBodySpan(html: string, region: InlineRegion): { start: number; end: number };
 }
 
 function requireOwner(value: unknown): InlineOwner {
     if (!value || typeof value !== 'object') throw Error('Missing emitted inline owner');
     const r = value as Record<string, unknown>;
     if (!Array.isArray(r.INLINE_CLASSIC_REGIONS) ||
-        ['replaceInlineClassicRegion', 'composeInlinePages'].some(k => typeof r[k] !== 'function'))
+        ['replaceInlineClassicRegion', 'composeInlinePages', 'inlineRegionBodySpan'].some(k => typeof r[k] !== 'function'))
         throw Error('Incompatible emitted inline owner; rebuild the Node artifacts first');
     return r as unknown as InlineOwner;
 }

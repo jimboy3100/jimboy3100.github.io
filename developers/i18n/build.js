@@ -12,7 +12,8 @@
  *   languages/lm-i18n.js           runtime for the mod (developers/i18n/runtime.js + old global names)
  *   lib/lm-i18n.js                 runtime for the web pages (same file in page mode)
  *   languages/LanguagePack<Name>.js  the old addresses: small loaders for the files above
- *   play.html                      the loading-screen texts between the i18n:boot markers
+ *   LMexpress/modules/boot/inline/boot-loading-text.ts  the loading-screen texts (boot.loading) of play.html,
+ *                                  a native source the classic TypeScript build composes into play.html
  */
 'use strict';
 const fs = require("fs");
@@ -88,9 +89,7 @@ function build() {
     I.CODES.forEach((c) => {
         files['languages/LanguagePack' + I.PACK_NAMES[c] + '.js'] = shim(c);
     });
-    const boot = bootRegion(all);
-    if (boot)
-        files['play.html'] = boot;
+    files['LMexpress/modules/boot/inline/boot-loading-text.ts'] = bootLoadingSource(all);
     return files;
 }
 /* Old address languages/LanguagePack<Name>.js (other pages and scripts load it by URL): it switches
@@ -121,27 +120,29 @@ function shim(c) {
         '    next(0);\n' +
         '})();\n';
 }
-/* play.html's loading screen runs before any file: its "Loading..." texts are written into it */
-function bootRegion(all) {
-    const file = path.join(I.ROOT, 'play.html');
-    if (!fs.existsSync(file))
-        return null;
-    const html = fs.readFileSync(file, 'utf8');
-    const a = html.indexOf('/* i18n:boot-start */');
-    const b = html.indexOf('/* i18n:boot-end */');
-    if (a < 0 || b < a)
-        return null;
-    /* The existing forEach assigns the selected row synchronously; preserve last-match order. */
-    let e = null;
-    Object.keys(all).forEach((area) => { if (all[area]['boot.loading'])
-        e = all[area]['boot.loading']; });
-    if (!e)
-        return null;
-    const nl = html.indexOf('\r\n') >= 0 ? '\r\n' : '\n';
-    const list = I.CODES.map((c) => JSON.stringify(e[c] || e.en).replace(/[^\x00-\x7f]/g, (ch) => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0')));
-    const region = '/* i18n:boot-start */ /* GENERATED from developers/i18n/src (boot.loading) by build.js */' + nl +
-        '            var LANG_TEXT = [' + list.join(', ') + '];' + nl + '            ';
-    return html.slice(0, a) + region + html.slice(b);
+/* play.html's loading screen runs before any file: its "Loading..." texts are a generated native source
+ * (no HTML access here: the classic TypeScript build owns play.html and composes this file into it) */
+function bootLoadingSource(all) {
+    /* the last area that has boot.loading wins, as before */
+    let entry;
+    for (const area of Object.keys(all)) {
+        const candidate = all[area]['boot.loading'];
+        if (candidate)
+            entry = candidate;
+    }
+    if (!entry || typeof entry.en !== 'string')
+        throw new Error('Missing boot.loading English fallback');
+    const selected = entry;
+    const list = I.CODES.map((code) => {
+        const text = selected[code] || selected.en;
+        if (typeof text !== 'string')
+            throw new Error('Invalid boot.loading: ' + code);
+        return JSON.stringify(text)
+            .replace(/[^\x00-\x7f]/g, (ch) => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'))
+            .replace(/</g, '\\u003c');
+    });
+    return '/* GENERATED from developers/i18n/src (boot.loading) by developers/i18n/build.js; do not edit. */\n' +
+        'var _lmBootLoadingTexts: readonly string[] = [' + list.join(', ') + '];\n';
 }
 const norm = (s) => s.replace(/\r\n/g, '\n');
 function run(check) {
@@ -154,6 +155,7 @@ function run(check) {
             return;
         stale.push(rel);
         if (!check) {
+            fs.mkdirSync(path.dirname(file), { recursive: true });
             /* keep the line endings the file has in this checkout */
             const crlf = old !== null ? /\r\n/.test(old) : false;
             fs.writeFileSync(file, crlf ? norm(files[rel]).replace(/\n/g, '\r\n') : norm(files[rel]));

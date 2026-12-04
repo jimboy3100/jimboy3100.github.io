@@ -1,6 +1,11 @@
 {
  "about": "Globals created by LMexpress/ and LMmobile/ (developers/tests/globals.js). baseline: the ones that existed on 2026-11-30 (lower it with node developers/tests/globals.js --update when they go). allow: globals added since, name: why it must be global (read by userscripts / plugins / another file / tests). Prefer keeping a new name local or a member of its owner object.",
  "allow": {
+  "_lmBootLoadingTexts": "boot-loading-text.js: the loading-screen texts generated from developers/i18n/src (boot.loading), handed from play.html's lm-boot-texts inline region to the next one (boot-screen.js, lm-boot-screen); was an inline array in play.html's boot script",
+  "_lmBootLang": "boot-screen.js: play.html's loading screen's language number (1-16), an existing page hook since the screen was an inline script in play.html",
+  "_lmBootStatus": "boot-screen.js: play.html's required-script barrier, read by the loaders, core-init.js, feature-loaders.js, ogario.v4*.js, master-oauth.js and the ordered runner (developers/loader/shared.ts); was published by play.html's inline boot script",
+  "_lmBootHide": "boot-screen.js: hides play.html's loading screen when the barrier is ready, an existing public page hook kept as it was when play.html's inline boot script defined it",
+  "_lmBootRecover": "boot-screen.js: acknowledges a recovered required language file (lm-i18n.js / lm-en.js) in play.html's barrier, called by the language fallback script after it loaded the exact file; was defined by play.html's inline boot script",
   "_lmNormalizeOfficialUID": "agar-identity.js: shared official account ID normalization used by the earlier-loaded engine identity bridge and the packet-dispatcher type-11 login handler; preserves a single owner before UI modules load",
   "consoleMsgLM": "runtime-globals.js: pre-existing classic-script log prefix global read by captcha.js (previously skipped by statement scanner before TS semicolon normalization)",
   "LM_PRESET_BATTERY": "map-settings.js: the Battery saver preset's values, read by the menu's preset row (app-menu.js presets.battery) and by the one-time High DPI step of the settings fold on load and import (lmFoldHiDpiOn), which runs before the menu exists",

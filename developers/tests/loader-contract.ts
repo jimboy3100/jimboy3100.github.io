@@ -7,6 +7,7 @@ import assert = require('node:assert/strict');
 import vm = require('node:vm');
 import tsApi = require('typescript');
 import sourceAst = require('./lib/source-ast');
+import inlineFixture = require('./lib/inline-fixture');
 
 const { compileClassic } = require('../tools/build-typescript.js') as {
     compileClassic(ts: typeof tsApi, source: string, file: string): string;
@@ -415,8 +416,8 @@ function verifyBootBarrier(): void {
     assert.equal(lctx.init!._lmStubFailed, true);
 
     const html = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
-    const bootCode = /<!-- Loading screen[\s\S]*?<script>([\s\S]*?)<\/script>/.exec(html);
-    assert(bootCode, 'play.html boot screen script found');
+    /* the generated translation table and the controller, run in one realm as the page runs them */
+    const bootCode = inlineFixture.bootFixtures(inlineFixture.readInlineFixtures(root, 'play.html', html));
     function runPlayBoot(opts?: { mainMenu?: boolean; detached?: boolean; disconnected?: boolean; notContained?: boolean }) {
         opts = opts || {};
         let gone = false;
@@ -475,7 +476,8 @@ function verifyBootBarrier(): void {
         } as unknown as PlayBootContext;
         pctx.LM = { boot: { initState: opts.mainMenu ? 'ready' : 'idle' } };
         pctx.window = pctx;
-        vm.runInNewContext(bootCode![1], pctx);
+        const bootContext = vm.createContext(pctx);
+        for (const script of bootCode) vm.runInContext(script.code, bootContext);
         return {
             pctx, bootEl, textEl, barEl, fileEl, session,
             button: () => button,

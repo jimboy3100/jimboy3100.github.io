@@ -22,7 +22,7 @@ The web pages on www.legendmod.ml use the same packs.
 | `languages/lm-i18n.js` | generated: runtime for the mod (+ the table of old global names) |
 | `lib/lm-i18n.js` | generated: runtime for the web pages (language picker, Theme Bridge language) |
 | `languages/LanguagePack<Name>.js` | generated: the old addresses, small loaders that switch the old globals |
-| `play.html` (between `i18n:boot` markers) | generated: the loading-screen text (`boot.loading`) |
+| `LMexpress/modules/boot/inline/boot-loading-text.ts` | generated: the loading-screen text (`boot.loading`) as a native source; `node developers/tools/build-typescript.js --write` then composes it into `play.html` (region `lm-boot-texts`, before the `lm-boot-screen` controller) |
 
 Generated files are committed (the site has no build step) and must never be edited by hand.
 

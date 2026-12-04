@@ -6,7 +6,7 @@
       "outputs": [
         "languages/**",
         "lib/lm-i18n.js",
-        "play.html"
+        "LMexpress/modules/boot/inline/boot-loading-text.ts"
       ],
       "inputs": [
         "developers/i18n/**"
@@ -132,6 +132,8 @@
         "LMexpress/modules/boot/post-boot.js",
         "LMexpress/modules/boot/premium.js",
         "LMexpress/modules/boot/version.js",
+        "LMexpress/modules/boot/inline/boot-loading-text.js",
+        "LMexpress/modules/boot/inline/boot-screen.js",
         "LMexpress/modules/chat/chat-commands.js",
         "LMexpress/modules/chat/chat-embeds.js",
         "LMexpress/modules/chat/chat-emphasis.js",
@@ -453,6 +455,8 @@
         "LMexpress/modules/boot/post-boot.ts",
         "LMexpress/modules/boot/premium.ts",
         "LMexpress/modules/boot/version.ts",
+        "LMexpress/modules/boot/inline/boot-loading-text.ts",
+        "LMexpress/modules/boot/inline/boot-screen.ts",
         "LMexpress/modules/chat/chat-commands.ts",
         "LMexpress/modules/chat/chat-embeds.ts",
         "LMexpress/modules/chat/chat-emphasis.ts",
@@ -1135,7 +1139,8 @@
         "developers/tests/lib/expanding-land-wire-runner.js",
         "developers/tests/lib/unsafe-inventory.js",
         "developers/tests/lib/generated-plan.js",
-        "developers/tests/lib/inline-owner.js"
+        "developers/tests/lib/inline-owner.js",
+        "developers/tests/lib/inline-fixture.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1331,7 +1336,8 @@
         "developers/tests/lib/expanding-land-wire-runner.ts",
         "developers/tests/lib/unsafe-inventory.ts",
         "developers/tests/lib/generated-plan.ts",
-        "developers/tests/lib/inline-owner.ts"
+        "developers/tests/lib/inline-owner.ts",
+        "developers/tests/lib/inline-fixture.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
@@ -1467,6 +1473,25 @@
         "--check"
       ],
       "fix": "edit lib/home/lm-home-*.ts then run node developers/tools/build-typescript.js --write"
+    },
+    {
+      "id": "native-typescript-game-page-regions",
+      "inputs": [
+        "LMexpress/modules/boot/inline/boot-loading-text.ts",
+        "LMexpress/modules/boot/inline/boot-screen.ts",
+        "developers/tools/build-typescript.ts",
+        "developers/tools/build-typescript.js",
+        "developers/typescript.sources.json",
+        "developers/tests/fixtures/generated.json"
+      ],
+      "outputs": [
+        "play.html"
+      ],
+      "check": [
+        "developers/tools/build-typescript.js",
+        "--check"
+      ],
+      "fix": "edit the LMexpress/modules/boot/inline/*.ts sources (the boot texts: developers/i18n/src, then node developers/i18n/build.js) then run node developers/tools/build-typescript.js --write"
     }
   ]
 }
