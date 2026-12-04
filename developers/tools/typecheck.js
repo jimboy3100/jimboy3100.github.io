@@ -294,7 +294,7 @@ function validateBrowserConfig(raw, shown, config, root) {
     return [...explicit].filter(name => !DECLARATION_ROOT.test(name)).length;
 }
 function auditBrowserConfig(tsc, config, root) {
-    const raw = JSON.parse(fs.readFileSync(config, 'utf8').replace(/^﻿/, ''));
+    const raw = JSON.parse(fs.readFileSync(config, 'utf8').replace(/^\uFEFF/, ''));
     const result = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--showConfig', '--pretty', 'false']), {
         encoding: 'utf8', shell: !!tsc.shell, timeout: 30000, maxBuffer: 8 * 1024 * 1024
     });

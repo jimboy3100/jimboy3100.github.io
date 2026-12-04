@@ -295,7 +295,7 @@ function validateBrowserConfig(raw: unknown, shown: unknown, config: string, roo
     return [...explicit].filter(name => !DECLARATION_ROOT.test(name)).length;
 }
 function auditBrowserConfig(tsc: CompilerCommand, config: string, root: string): number {
-    const raw: unknown = JSON.parse(fs.readFileSync(config, 'utf8').replace(/^﻿/, ''));
+    const raw: unknown = JSON.parse(fs.readFileSync(config, 'utf8').replace(/^\uFEFF/, ''));
     const result = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--showConfig', '--pretty', 'false']), {
         encoding: 'utf8', shell: !!tsc.shell, timeout: 30000, maxBuffer: 8 * 1024 * 1024
     });
@@ -326,7 +326,7 @@ function check(tsc: TscSpec, config: string): CheckResult {
     } catch (e: unknown) {
         return { ok: false, out: '', ms: Date.now() - t0, files: 0, errors: 0, failed: e instanceof Error ? e.message : String(e) };
     }
-    const r =cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--pretty', 'false']), { encoding: 'utf8', shell: !!tsc.shell });
+    const r = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--pretty', 'false']), { encoding: 'utf8', shell: !!tsc.shell });
     const out = ((r.stdout || '') + (r.stderr || '')).trim();
     const errors = (out.match(/error TS\d+/g) || []).length;
     let failed = r.error ? 'could not start the checker: ' + r.error.message
