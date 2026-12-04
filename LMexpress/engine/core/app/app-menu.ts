@@ -2753,6 +2753,7 @@
             $(document).on("click", "#og-settings .btn-export", /** @param {LmJqEvent} result */ function (result: LmJqEvent) {
                 result.preventDefault();
                 app.exportSettings();
+                if (typeof window.ogarhusettingsImportExportMobile === "function") window.ogarhusettingsImportExportMobile();
                 $("#exp-imp").fadeIn(500);
                 $("#exp-imp-settings, #export-settings").perfectScrollbar("update");
             });

@@ -98,6 +98,33 @@
     if (lb._lmExpanded === ex0) fail.push('compact leaderboard: a tap on it no longer changes the rows');
     while (lb._lmExpanded !== ex0) lb.dispatchEvent(new Event('touchstart', { bubbles: true }));
     if (own) own.remove();
+    /* #105: mobile Export/Import & Hotkeys modals stay within the viewport, idempotent across resize calls */
+    const expImp = document.getElementById('exp-imp'), expBtn = document.getElementById('export-settings-btn');
+    const expMenu = document.getElementById('exp-imp-menu'), expSet = document.getElementById('exp-imp-settings');
+    const fitExp = (window as unknown as { ogarhusettingsImportExportMobile?: () => void }).ogarhusettingsImportExportMobile;
+    if (expImp && expBtn && expMenu && expSet && fitExp) {
+      const wasExp = expImp.style.display;
+      expImp.style.display = 'block';
+      fitExp();
+      const w1 = R(expImp).r - R(expImp).l;
+      fitExp();
+      const eb = R(expImp), bm = R(expMenu), es = R(expSet), btnR = R(expBtn);
+      expImp.style.display = wasExp;
+      info.expImp = { w1: Math.round(w1), w2: Math.round(eb.r - eb.l), btnW: Math.round(btnR.r - btnR.l) };
+      if (Math.abs((eb.r - eb.l) - w1) > 1) fail.push('#exp-imp shrank across repeated mobile fit calls: ' + Math.round(w1) + ' -> ' + Math.round(eb.r - eb.l));
+      if (eb.l < -1 || eb.r > innerWidth + 1 || eb.t < -1 || eb.b > innerHeight + 1) fail.push('#exp-imp clipped by viewport');
+      if (btnR.r > eb.r + 1) fail.push('#export-settings-btn overflows #exp-imp (' + Math.round(btnR.r) + ' > ' + Math.round(eb.r) + ')');
+      if (bm.b > es.t + 1) fail.push('#exp-imp-menu overlaps #exp-imp-settings');
+    }
+    const hk = document.getElementById('hotkeys'), hkCfg = document.getElementById('hotkeys-cfg');
+    if (hk && hkCfg) {
+      const wasHk = hk.style.display;
+      hk.style.display = 'block';
+      const hb = R(hk), hc = R(hkCfg);
+      hk.style.display = wasHk;
+      if (hb.l < -1 || hb.r > innerWidth + 1 || hb.t < -1 || hb.b > innerHeight + 1) fail.push('#hotkeys clipped by viewport');
+      if (hc.b - hc.t < 100) fail.push('#hotkeys-cfg crushed on mobile (' + Math.round(hc.b - hc.t) + 'px)');
+    }
   } finally {
     try { if (keepPrefs === null) localStorage.removeItem('lm-mobile-prefs'); else localStorage.setItem('lm-mobile-prefs', keepPrefs); } catch (e) { }
     if (H.reloadPrefs) H.reloadPrefs();

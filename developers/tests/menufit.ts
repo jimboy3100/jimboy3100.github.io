@@ -136,6 +136,9 @@ const ihSrc = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 check('input-handlers binds resizeCanvas to window resize, orientationchange, and visualViewport resize',
   /addEventListener\('orientationchange',\s*_lmScheduleViewportResize\)/.test(ihSrc) &&
   /visualViewport\.addEventListener\('resize',\s*_lmScheduleViewportResize\)/.test(ihSrc));
+check('#105: mobile Export/Import modal fit is idempotent and does not cumulatively divide width by 1.2',
+  !/helloContainer\.width\(helloContainer\.width\(\)\s*\/\s*1\.2\)/.test(ihSrc) &&
+  /function ogarhusettingsImportExportMobile\(\)[\s\S]*?ogarhusettingsImportExportMobile\(\)/.test(ihSrc));
 
 console.log(fail ? 'FAILED ' + fail : 'all menu layout checks passed');
 process.exit(fail ? 1 : 0);

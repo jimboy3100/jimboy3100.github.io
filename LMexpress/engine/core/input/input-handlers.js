@@ -330,36 +330,24 @@
     window.lmMenuFit.plan = _lmMenuFitPlan;
     window.lmMenuFit.state = function () { return _lmMenuFitState; };
     function ogarhusettingsImportExportMobile() {
-        if (isMobile) {
-            var innerWidth = window.innerWidth;
-            var innerHeigth = window.innerHeight;
-            var helloContainer = $("#exp-imp");
-            var helloContainerHeight = helloContainer.innerHeight();
-            if (helloContainerHeight > 0) {
-                ogario.menuHeight = helloContainerHeight;
-            }
-            else {
-                helloContainerHeight = ogario.menuHeight || 618;
-            }
-            var scale = Math.min(1, innerHeigth / helloContainerHeight);
-            //
-            var hs = _lmHudScaleNow();
-            scale = scale * hs / 1.2;
-            //
-            var topValue = () => {
-                var distance = 150;
-                if (hs > 1) {
-                    distance = distance / hs;
-                }
-                helloContainer.css("top", distance + "px");
-            };
-            topValue();
-            var transform = "translate(-50%, -30%) scale(" + scale + ")";
-            helloContainer.css("transform", transform);
-            helloContainer.css("-ms-transform", transform);
-            helloContainer.css("-webkit-transform", transform);
-            helloContainer.width(helloContainer.width() / 1.2);
-        }
+        if (!isMobile)
+            return;
+        var helloContainer = $("#exp-imp");
+        if (!helloContainer.length)
+            return;
+        var innerW = Math.max(200, window.innerWidth || document.documentElement.clientWidth || 360);
+        var targetW = Math.min(700, Math.max(200, innerW - 16));
+        var transform = "translate(-50%, 0)";
+        helloContainer.css({
+            width: targetW + "px",
+            top: "8px",
+            bottom: "8px",
+            left: "50%",
+            right: "auto",
+            transform: transform,
+            "-ms-transform": transform,
+            "-webkit-transform": transform
+        });
     }
     /* Run at death and when the hotkeys window opens. It came from OGARio, where it removed
      * agar.io's own key handler (window.addKeyListeners, installed at Play/Spectate) so its
@@ -811,6 +799,7 @@
                     _lmLastResizeKey = key;
                     drawRender.resizeCanvas();
                     ogarhusettings();
+                    ogarhusettingsImportExportMobile();
                 });
             };
             window.onresize = _lmScheduleViewportResize;
