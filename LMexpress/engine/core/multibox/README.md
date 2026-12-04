@@ -122,7 +122,7 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   its owner and carriers: `_lmCanonCarry`, the hide step of mb-food-dedup.js (`_lmMbNoteHide`,
   `_lmMbDetachRematch`, `_lmMbCanonRepair`, the own-proxy copy) and cell-model.js (reset, the removeCell
   hand-over gated by `_lmMbHandSafe`). Its one reader is Dying Light's design cache (utils/dyinglight.js
-  `byCell`, one design per key). No renderer (PixiJS, WebGL2, Canvas2D), body colour, position, skin
+  `byCell`, one design per key); the developer trace `developers/tools/mb-tab-trace.js` only prints it. No renderer (PixiJS, WebGL2, Canvas2D), body colour, position, skin
   cache or Replay reads it, so a key shared by two distinct cells shows only as one Dying Light design
   on both (`dyinglightdirector.js`). Replay records packets and builds its world again: the keys are
   runtime-only and never recorded. `LM._lmCellIdentity` (`_lmCellIdentityScan` of world-cell-updates.js,
@@ -310,7 +310,9 @@ and is not split. Input of the player in control: `cursorLate`, `inputToSend`, `
 `loopLag`, `renderCpu`, `frameGap`. The Full Map tile queue (GQ-R05): `tileQWait` (receive to the
 start of handling, ms), `tileQDepth` (messages queued at a slice's start), `tileQSlice` (a slice's ms),
 `tileQSlices` (slices per frame) and `tileQOverdue` (messages handled past a slice's budget).
-`lmCounters.report()` adds `mbHandoffs` (`lmMbHandoff`), `ghostRejudged` / `ghostHeld` (the ghost
+`lmCounters.report()` adds `mbHandoffs` (`lmMbHandoff`), `mbHandoffGaps` (a change of the drawn copy the
+hand-over could not smooth), `mbTransferRefused` (a change of the drawn copy that carried no identity or
+motion: the pair was not proven one physical cell, #112 C04-A), `ghostRejudged` / `ghostHeld` (the ghost
 verdict cache per frame), `calibChecks` (`_lmCalibrate`), `tileQOverdue`, `tileQRenewals` and
 `tileQShed` (tiles the queue renewed and their messages not handled).
 
