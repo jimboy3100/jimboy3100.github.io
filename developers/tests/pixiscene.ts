@@ -1585,8 +1585,8 @@ check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmR
 check('helper rings: drawn by PixiJS under the food while it draws (food can stay on it), else gridGl / Canvas2D as before',
     /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\(/.test(shapes.replace(/\r\n/g, '\n')) &&
     /\['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
-check('gridGl layers (grid, rings, food, debris): each mesh with its blend (premultiplied gridGl, _lmGlBlend 1: normal-npm) into one render texture shown premultiplied (normal)',
-    /'grid', 'rings', 'food', 'debris'\]\.forEach/.test(pworld) && (pworld.match(/blendMode = 'normal-npm'/g) || []).length === 5 &&
+check('gridGl layers (grid, rings, debris; the food layer stays after the help layer, W1): each mesh with its blend (premultiplied gridGl, _lmGlBlend 1: normal-npm) into one render texture shown premultiplied (normal)',
+    /'grid', 'rings', 'debris'\]\.forEach/.test(pworld) && (pworld.match(/blendMode = 'normal-npm'/g) || []).length === 5 &&
     /sp\.blendMode = 'normal';/.test(pworld) && /RenderTexture\.create/.test(pworld) && !/blendMode = 'lm-|blendModesMap/.test(pworld));
 /* ---- P2: the skins ---- */
 const S2 = vm.runInNewContext('({' + [method(shaders, '_lmSkinGl'), method(shaders, '_lmGlSkinArrayMake'), method(shaders, '_lmGlSkinRelease')].join(',') + '})', { lmSkinLayersNew: (n: number) => ({ max: n }), WeakMap }) as TMock;
@@ -6292,7 +6292,7 @@ b = adopted();
     check('PX-31b: the arc-label raster is reused for the same state and an alpha-only change, made again for each changed alignment, baseline, direction, join, dash and exact radius (copied into the raster), LRU 48',
         reuse && alphaReuse && madeN === 7 && copied && lru, JSON.stringify({ made: madeN, reuse, alphaReuse, copied, lru }));
 }
-/* PX-59: _lmPixiGridPlace publishes P.gridInRT only after all four layers moved: a throw at any of the
+/* PX-59: _lmPixiGridPlace publishes P.gridInRT only after all three layers moved: a throw at any of the
  * remove / add steps leaves it unknown, and the next frame with the same wish finishes the move */
 {
     const gp = vm.runInNewContext('({' + method(R('LMexpress/engine/core/render/render-pixi-world.js'), '_lmPixiGridPlace') + '})') as { _lmPixiGridPlace(P: unknown, rt: boolean): void };
@@ -6306,7 +6306,7 @@ b = adopted();
         addChildAt(c, i) { step(); this.children.splice(i, 0, c); c.parent = this; },
         getChildIndex(c) { return this.children.indexOf(c); }
     });
-    const KEYS = ['grid', 'rings', 'food', 'debris'];
+    const KEYS = ['grid', 'rings', 'debris'];
     const scene = (rt: boolean) => {
         const stage = box('stage'), G = box('group'), layers: Record<string, Box> = {};
         const bg = box('bg'), sprite = box('sprite'), body = box('body');
@@ -6323,7 +6323,7 @@ b = adopted();
     };
     let good = 0, total = 0;
     for (const to of [true, false]) {
-        for (let f = -1; f < 8; f++) {
+        for (let f = -1; f < 6; f++) {
             total++;
             const P = scene(!to);
             ops = 0; failAt = f;
@@ -6335,8 +6335,8 @@ b = adopted();
             if (unknownAfterThrow && placed(P, to)) good++;
         }
     }
-    check('PX-59: grid layer placement straight <-> render texture recovers after a throw at any of its 8 moves (flag unknown until done, then right parents and order)',
-        good === total && total === 18, good + '/' + total);
+    check('PX-59: grid layer placement straight <-> render texture recovers after a throw at any of its 6 moves (flag unknown until done, then right parents and order)',
+        good === total && total === 14, good + '/' + total);
 }
 /* PX-LEGACY-FALLBACK / PHASE3: the real main WebGL initializer and its canvas listeners, GL calls and the optional
  * builders stubbed: a completed context allocates nothing again, one loss is one generation, optional link failures

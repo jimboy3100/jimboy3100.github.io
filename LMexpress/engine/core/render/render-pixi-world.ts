@@ -2,9 +2,9 @@
  * grid (one full-screen quad with the grid GLSL of initGridWebGL, _lmGlslGrid, and the uniform
  * values of drawWebGLGridShader, _lmGridUniforms) and the food (the instanced SDF pellets of
  * drawFoodWebGL: the food GLSL _lmGlslFood and the same instances, _lmFoodPrep / _lmFoodFill /
- * _lmFoodInst, one slot per list as _lmFoodSlot). Both lie under the bridge of #canvas, where
- * gridGl lies under #canvas. Background, borders, sectors, Expanding Land land and debris: later
- * phases (Canvas2D on #canvas meanwhile).
+ * _lmFoodInst, one slot per list as _lmFoodSlot). The grid lies where gridGl lies, under the map
+ * layer; the food lies in the Canvas2D order, over the map and help layers (sectors, borders,
+ * virus ranges, waves, Battle Royale, helpers) and under the bridge of #canvas.
  */
 (function () {
     var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {}) as DrawRender;
@@ -12,22 +12,26 @@
     window._lmMergeDescriptors(drawRender, {
         /* gridGl is premultiplied and every pass of it (grid, helper rings, food, Expanding Land land
          * and debris) blends as the main canvas (_lmGlBlend 1: colour SRC_ALPHA / ONE_MINUS_SRC_ALPHA,
-         * alpha ONE / ONE_MINUS_SRC_ALPHA, PixiJS's normal-npm); it has no multisampling. Its layers
-         * lie right above the background and under the sectors and borders of #canvas (the map
-         * layer), drawn straight on the canvas with that blend. A multisampled canvas (the
+         * alpha ONE / ONE_MINUS_SRC_ALPHA, PixiJS's normal-npm); it has no multisampling. Its grid,
+         * helper rings and debris layers lie right above the background and under the sectors and
+         * borders of #canvas (the map layer), drawn straight on the canvas with that blend. The food
+         * layer is not one of them: it stays where _lmPixiBuild put it, after the help layer, as
+         * Canvas2D draws the food after the sectors, borders, virus ranges and helpers (its
+         * pellets' shader edge comes out the same multisampled; the deformed Expanding Land
+         * pellets, quads with no pad, are multisampled where a quad edge cuts them). A multisampled canvas (the
          * "Anti-aliasing" setting, glAntialias) gives a pixel the share of its samples a triangle
          * covers, gridGl all or nothing by the pixel's centre: the shader edges of the grid, the
          * food (its quad a pad wider) and the helper rings (the pixels whose centre lies outside
          * the ring's own quad discarded: _lmPixiRingPad) come out the same, the Expanding Land
-         * triangles (land, debris, deformed food) do not. And every pixel drawn there is written and
+         * triangles (land, debris) do not. And every pixel drawn there is written and
          * blended on each of its samples: many helper rings (split range and opponent rings, each a
          * band around a big circle) cost about four times what they cost on gridGl (a phone-sized
          * canvas at DPR 2, 1000 cells, defaults: 6-8 ms of a 14-18 ms frame on the GPU). A frame
          * that draws one of those triangles (_lmPxRT) or rings of more pixels than _lmPixiRingRtAt
-         * canvases (P.ringPx) on a multisampled canvas draws the layers into a render texture of
+         * canvases (P.ringPx) on a multisampled canvas draws those layers into a render texture of
          * the canvas size instead (no multisampling, as gridGl), shown as one sprite with the
          * premultiplied blend (normal) in their place: one full-screen pass more, and a render call
-         * (with fewer rings, or only grid and food, that costs more than the samples: about 0.4 ms
+         * (with fewer rings, or only the grid, that costs more than the samples: about 0.4 ms
          * at one canvas of rings, even at two, 0.3 ms less at four). The LM programs ignore PixiJS's
          * projection, so the texture holds them upside down: the sprite is flipped. */
         _lmPixiGridGroup(P) {
@@ -45,14 +49,15 @@
             P.gridInRT = true;
             this._lmPixiGridPlace(P, false);
         },
-        /* the gridGl layers into the render texture's group (rt) or straight on the stage after the sprite */
+        /* the gridGl layers under the map layer into the render texture's group (rt) or straight on
+         * the stage after the sprite (the food layer stays after the help layer) */
         _lmPixiGridPlace(P, rt) {
             if (P.gridInRT === rt) return;
-            /* unknown (null) until all four layers are in their parent and order: a throw on the way
+            /* unknown (null) until all three layers are in their parent and order: a throw on the way
              * leaves it unknown, so the next frame moves them again */
             P.gridInRT = null;
             var at = P.stage.getChildIndex(P.gridSprite) + 1, G = P.gridGroup;
-            (['grid', 'rings', 'food', 'debris'] as const).forEach(function (k, i) {
+            (['grid', 'rings', 'debris'] as const).forEach(function (k, i) {
                 var L = P.layers[k];
                 if (L.parent) L.parent.removeChild(L);
                 if (rt) G.addChild(L);
@@ -197,8 +202,9 @@
          * are the triangles drawLegendWorldMapMaterialWebGL / drawLegendWorldMapDebrisWebGL write
          * (_writeLegendWorldMapSegment...), drawn by the material GLSL (_lmGlslElMap) with the
          * blend of gridGl; one mesh per flush (_flushLegendWorldMapTriangleBatch), the
-         * material in the grid layer, the debris over the food. The deformed food: the food GLSL
-         * with the Expanding Land edge (u_pad, u_px 0), the instances _elMapFoodData holds. */
+         * material in the grid layer, the debris in its layer under the map layer (as on gridGl).
+         * The deformed food: the food GLSL with the Expanding Land edge (u_pad, u_px 0), the
+         * instances _elMapFoodData holds, in the food layer over the help layer. */
         _lmPixiLandBuild(P) {
             var X = window.PIXI as LmPixiWorldApi, G = this._lmGlslElMap();
             P.landProg = new X.GlProgram({ vertex: G.vs, fragment: G.fs, name: 'lm-land' });
@@ -227,8 +233,7 @@
             m.blendMode = 'normal-npm';
             m.state = X.State.for2d();
             m.label = 'lm-el-food';
-            /* (thin triangles: _lmPixiGridGroup) */
-            m._lmPxRT = true;
+            /* (not in the render texture of the gridGl layers: _lmPixiGridGroup) */
             m.visible = false;
             P.layers.food.addChild(m);
             P.parts.push(m);
@@ -429,7 +434,7 @@
             u.u_mapCircle = U.circle;
             P.gridU.update();
             P.grid.visible = true;
-            /* this frame's grid layer is new: drawFood may put the food under the bridge */
+            /* this frame's grid layer is new: drawFood may put the food in the food layer */
             this._lmGridGlClear = true;
             return true;
         },
