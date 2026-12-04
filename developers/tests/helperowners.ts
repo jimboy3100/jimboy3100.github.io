@@ -829,4 +829,32 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
     }
     check('no new local HTML escaper (take LM.utils.escapeHtml, utils/html-escape.js)' + (extra.length ? ': ' + extra.join(', ') : ''), extra.length === 0);
 }
+
+/* One object test (#80 F2): LM.utils.isObject (utils/object.js). The three local isObj copies stay
+ * only where the file can run before or without that owner (smalltools.js: loaded at boot by
+ * feature-loaders.js, before LMexpress.js runs the utils modules; themeworkshop.js: a feature script
+ * that can run before them; LMmobile-editor.js: loaded by the phone script by itself). Each must give
+ * the owner's answer for every kind of value, and no other file adds a copy. */
+{
+    const COPIES = ['LMexpress/modules/smalltools.js', 'LMexpress/modules/themeworkshop.js', 'LMmobile/LMmobile-editor.js'];
+    const oc: { window?: unknown; LM?: { utils?: { isObject?: (v: unknown) => boolean } } } = {};
+    oc.window = oc;
+    vm.createContext(oc);
+    vm.runInContext(rd('LMexpress/modules/utils/object.js'), oc);
+    const owner = oc.LM && oc.LM.utils && oc.LM.utils.isObject;
+    const values = vm.runInContext('[null, undefined, 0, -0, 1, NaN, true, false, "", "x", [], [1], {}, Object.create(null), new Date(0), new Map(), new Set(), /x/, function () {}, Symbol("s"), BigInt(1), new Uint8Array(1), Object.freeze({}), new Number(1), { length: 0 }]', oc) as unknown[];
+    const bad: string[] = [];
+    for (const f of COPIES) {
+        const fn = /\n\s*function isObj\([ov]\) \{[^\n]*\}\r?\n/.exec(rd(f));
+        if (!fn || typeof owner !== 'function') { bad.push(f + ' (isObj not found)'); continue; }
+        const copy = vm.runInContext('(' + fn[0].trim() + ')', oc) as (v: unknown) => boolean;
+        const diff = values.filter((v) => copy(v) !== owner(v));
+        if (diff.length) bad.push(f + ' (' + diff.length + ' values differ)');
+    }
+    check('one object test: the kept isObj copies answer as LM.utils.isObject (' + values.length + ' values x ' + COPIES.length + ')' + (bad.length ? ': ' + bad.join(', ') : ''), bad.length === 0);
+    const others: string[] = [];
+    const walk = (d: string): void => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.js$/.test(e.name) && !/\.min\.js$/.test(e.name)) { const rel = path.relative(root, p).replace(/\\/g, '/'); if (COPIES.indexOf(rel) < 0 && /\bfunction isObj\(/.test(fs.readFileSync(p, 'utf8'))) others.push(rel); } } };
+    walk(path.join(root, 'LMexpress')); walk(path.join(root, 'LMmobile'));
+    check('one object test: no new local isObj (take LM.utils.isObject)' + (others.length ? ': ' + others.join(', ') : ''), others.length === 0);
+}
 process.exit(fail ? 1 : 0);

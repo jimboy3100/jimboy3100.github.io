@@ -40,7 +40,9 @@
     var own = Object.prototype.hasOwnProperty;
     /** @param {unknown} o @param {string} k */
     function has(o, k) { return !!o && own.call(o, k); }
-    /* v: a plain object; its values are unchecked (stored or downloaded JSON) */
+    /* v: a plain object; its values are unchecked (stored or downloaded JSON). The test of
+     * LM.utils.isObject (utils/object.js), kept here: like esc below, this feature script can run
+     * before the utils modules (helperowners.js keeps them equal) */
     /** @param {unknown} v @returns {v is Record<string, unknown>} */
     function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
     /** @template T @param {T} v @returns {T} */

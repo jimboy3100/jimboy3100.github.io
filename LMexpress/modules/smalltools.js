@@ -18,6 +18,8 @@
     W._lmSmallToolsLoaded = true;
     var D = W.document;
     function own(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
+    /* the test of LM.utils.isObject (utils/object.js), kept here: feature-loaders.js loads this file at
+     * boot, which can be before LMexpress.js has run the utils modules (helperowners.js keeps them equal) */
     /** @param {unknown} o @returns {o is Record<string, unknown>} */
     function isObj(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
     /* Texts from the language packs (developers/i18n/src, keys modules.smalltools.*): the chosen

@@ -62,7 +62,9 @@
     var MAX_NAMED = 12, NAME_MAX = 24;
     var GRID = 16, EDGE = 12, MARGIN = 4;
     /* ═══ Pure parts (unit tested in developers/tests/mobileeditor.js) ═══ */
-    /* the stored JSON is checked field by field: isObj tells a plain object, its fields stay unknown */
+    /* the stored JSON is checked field by field: isObj tells a plain object, its fields stay unknown.
+     * The test of LM.utils.isObject (utils/object.js), kept here: the phone script loads this file
+     * by itself, also where the LMexpress modules are not there (helperowners.js keeps them equal) */
     function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
     function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
     function num(v, min, max) {

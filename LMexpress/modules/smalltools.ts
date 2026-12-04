@@ -29,6 +29,8 @@
     type StShot = { h: StHide, chip: HTMLElement, mo: MutationObserver | null, ovMo: MutationObserver | null, wake: () => void, idleT: () => void };
     type StShotOpts = { lb: boolean, map: boolean };
     function own(o: unknown, k: string) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
+    /* the test of LM.utils.isObject (utils/object.js), kept here: feature-loaders.js loads this file at
+     * boot, which can be before LMexpress.js has run the utils modules (helperowners.js keeps them equal) */
     /** @param {unknown} o @returns {o is Record<string, unknown>} */
     function isObj(o: unknown): o is Record<string, unknown> { return !!o && typeof o === 'object' && !Array.isArray(o); }
 
