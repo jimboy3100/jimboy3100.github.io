@@ -36,16 +36,24 @@
     function isObject(val: unknown): boolean {
         return val !== null && typeof val === 'object' && !Array.isArray(val);
     }
-    /* Compose an array of constructor functions right-to-left (legacy joint helper).
- * an array of constructors (Function[]); the code reassigns it to the composed
- * constructor below, so it holds both shapes (legacy helper, no callers) */
-    function joint(a: any): Function {
+    interface JointConstructor {
+        new (): object;
+        apply(receiver: object): unknown;
+    }
+    interface JointResult extends JointConstructor {
+        (): void;
+    }
+    /* The original helper consumes its input array and returns an ordinary
+     * function which is also constructible. Preserve its legacy apply/new
+     * ordering and its deferred errors for too-short arrays. */
+    function joint(a: JointConstructor[]): JointResult {
         var b = a[a.length - 1];
         a.pop();
-        a = a.length > 1 ? joint(a) : a[0];
+        var next = a.length > 1 ? joint(a) : a[0];
+        // Ordinary function expressions have [[Construct]] in JavaScript.
         return function () {
-            b.apply(new a());
-        };
+            b.apply(new next());
+        } as JointResult;
     }
     LM.utils.isEquivalent = isEquivalent;
     LM.utils.isObject     = isObject;
