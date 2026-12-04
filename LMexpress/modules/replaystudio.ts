@@ -1010,8 +1010,9 @@
     } catch (e) { }
     P.speed = OPT.speed;
     function saveOpt() { try { localStorage.setItem('lmReplayStudio', JSON.stringify(OPT)); } catch (e) { } }
-    /* the cell renderer (ogario.v4.js) reads these flags while a replay is shown; with one set,
-     * replays draw with Canvas2D, which has the filters */
+    /* the cell renderers read these flags while a replay is shown: PixiJS applies them as a colour
+     * matrix filter on its cell layers (render-pixi-cells.ts _lmPixiReplay); Canvas2D uses
+     * ctx.filter (cell-model.ts), and the custom WebGL renderer leaves such a frame to Canvas2D */
     function applyFx() {
         window.replayGreyScale = OPT.fx === 'grey';
         window.replaySepia = OPT.fx === 'sepia';
