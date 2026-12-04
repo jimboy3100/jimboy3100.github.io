@@ -544,7 +544,11 @@
                  * Image, never a winner.
                  */
                 var fallbackToImageTag = function () {
-                    if (!live(a)) return;
+                    /* an obsolete attempt still gives back its slot (once) */
+                    if (!live(a)) {
+                        finishAttempt(a);
+                        return;
+                    }
                     if (img && img[url]) {
                         /* published or being loaded by another path: this request ends there */
                         finishAttempt(a);
@@ -570,17 +574,26 @@
                         directImage.onload = directImage.onerror = null;
                         return true;
                     };
+                    /* the request ended without ending this attempt (another request took the URL):
+                     * only this Image's placeholder leaves, and the slot is given back */
+                    var directObsolete = function () {
+                        if (img && img[url] === directImage && !owns()) {
+                            delete img[url];
+                            try { directImage.removeAttribute('src'); } catch (e) { }
+                        }
+                        finishAttempt(a);
+                    };
                     /* the picture did not load: dropped (its placeholder only), next place */
                     var directFailed = function () {
                         if (!endDirect()) return;
-                        if (!live(a)) return;
+                        if (!live(a)) { directObsolete(); return; }
                         directImage._failed = true;
                         if (img && img[url] === directImage) delete img[url];
                         mirrorFailed(a);
                     };
                     var directLoaded = function () {
                         if (!endDirect()) return;
-                        if (!live(a)) return;
+                        if (!live(a)) { directObsolete(); return; }
                         var accepted = false;
                         try {
                             accepted = commit(directImage);
@@ -592,7 +605,7 @@
                             return;
                         }
                         /* processOnLoad found no valid picture (or it is no longer this request's) */
-                        if (!live(a)) return;
+                        if (!live(a)) { directObsolete(); return; }
                         directImage._failed = true;
                         if (img && img[url] === directImage) delete img[url];
                         mirrorFailed(a);
@@ -778,7 +791,10 @@
 
                         loadedImg.onload = function () {
                             if (!finishBlob()) return;
-                            if (!live(a)) return;
+                            if (!live(a)) {
+                                finishAttempt(a);
+                                return;
+                            }
                             /* the image this onload is set on */
                             var self = /** @type {LmSkinImage} */ ((this) as LmSkinImage);
                             if (otherPublished(self)) {

@@ -1019,6 +1019,19 @@ const report: Record<string, unknown> = {};
             check('PX-SKIN-REQUEST-OWNERSHIP: a CPU queue hand-over that throws releases the URL (memory cache keeps the picture) without a negative entry, slot freed',
                 !w.A._pendingSkinLoads.has(key) && !failed(w.A) && mem.get(key) === w.imgs[0] && w.Q.activeCount === 0, JSON.stringify({ pending: w.A._pendingSkinLoads.has(key), active: w.Q.activeCount }));
         }
+        /* the request is no longer the URL's open one while its direct Image downloads: the late load
+         * publishes nothing, removes only its own placeholder and still gives back the slot */
+        {
+            const w = own({});
+            w.h.load(u);
+            const direct = w.imgs[0];
+            const placeholder = w.h.A.customSkinsCache[key] === direct;
+            w.A._lmSkinRequests!.delete(key);
+            w.loadImg(direct);
+            check('PX-SKIN-REQUEST-OWNERSHIP: a late direct Image load of a request that is no longer open publishes nothing, removes its own placeholder and frees its slot',
+                placeholder && w.jobs.length === 0 && w.h.A.customSkinsCache[key] === undefined && direct.removed === 1 && w.Q.activeCount === 0 && !failed(w.A),
+                JSON.stringify({ jobs: w.jobs.length, active: w.Q.activeCount, removed: direct.removed }));
+        }
     }
     /* 11. #32: version-like substrings (4.0..4.3, 14.2, ?v=4.1) in custom skin URLs load once,
      * deduplicate and cache; Imgur keeps no-referrer, and invalid/video/blank/404 guards stay */
