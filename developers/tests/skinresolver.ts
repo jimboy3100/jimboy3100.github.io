@@ -619,7 +619,9 @@ const report: Record<string, unknown> = {};
             const h = harness();
             const regUrls: string[] = [];
             const later: Array<() => void> = [];
-            h.ctx.setTimeout = (f: () => void) => { later.push(f); return 0; };
+            /* the Play handler's delayed registration runs; the 8 s download deadlines do not (a
+             * download that answers is not a stalled one) */
+            h.ctx.setTimeout = (f: () => void, ms?: number) => { if (!(ms && ms >= 8000)) later.push(f); return 0; };
             const jq: HarnessJq = { val: () => '', click() { return jq; }, append() { return jq; }, attr() { return jq; }, hide() { return jq; }, on() { return jq; }, remove() { return jq; }, css() { return jq; }, html() { return jq; }, text() { return jq; }, show() { return jq; } };
             h.ctx.$ = (s: string) => s === '#nick' ? { val: () => nick } : jq;
             Object.assign(h.ctx, {
@@ -850,6 +852,173 @@ const report: Record<string, unknown> = {};
         check('PX-SKIN-NETWORK-LIFETIME: LMSkinStorage.put that throws: the image is accepted once, URL revoked once, slot freed; a healthy load stores once and clears its deadline',
             store.jobs === 1 && store.revokes === 1 && store.active === 0 && store.puts === 1 && store.requests === 'fetch' &&
             healthy.jobs === 1 && healthy.revokes === 1 && healthy.active === 0 && healthy.puts === 1 && healthy.left === 0, JSON.stringify({ store, healthy }));
+    }
+    /* 10c. #74 PX-SKIN-REQUEST-OWNERSHIP: one request per URL owns its network stage; obsolete callbacks
+     * (a second error, a late IndexedDB copy, a late fetch, an old queue entry) change nothing shared */
+    {
+        const key = J + 'vanillaskins/doge.png', u = L + 'vanillaskins/doge.png';
+        interface OwnImage extends FakeImage { removed?: number; removeAttribute(): void }
+        /* a controlled world: Images answer only when told, timers fire only when told, the CPU queue
+         * keeps the URL pending as the real one does until its job runs */
+        const own = (o: { fetch?: boolean; idb?: (cb: (b: unknown) => void) => void; jobThrows?: boolean; autoComplete?: boolean }) => {
+            const h = harness();
+            const timers = new Map<number, { f: () => void; ms?: number | undefined }>();
+            let tid = 0;
+            const imgs: OwnImage[] = [];
+            const jobs: unknown[] = [];
+            h.ctx.setTimeout = (f: () => void, ms?: number) => { timers.set(++tid, { f, ms }); return tid; };
+            h.ctx.clearTimeout = (id: number) => { timers.delete(id); };
+            h.ctx.Blob = (function () { } as unknown as new () => Record<string, unknown>);
+            h.ctx.Image = (function (this: OwnImage) {
+                const self = this;
+                self.complete = false; self.width = 0; self.height = 0; self.removed = 0;
+                self.setAttribute = function () { };
+                self.removeAttribute = function () { self.removed!++; };
+                Object.defineProperty(self, 'src', {
+                    set(s: string) {
+                        self._s = s;
+                        if (s.indexOf('blob:') !== 0) h.requests.push(['img', s]);
+                        if (o.autoComplete && s.indexOf('blob:') !== 0) { self.complete = true; self.width = self.naturalWidth = 64; self.height = self.naturalHeight = 64; }
+                    }, get() { return self._s || ''; }
+                });
+                imgs.push(self);
+            } as unknown as new () => FakeImage);
+            if (!o.fetch) h.ctx.fetch = undefined as unknown as HarnessContext['fetch'];
+            if (o.idb) h.ctx.LMSkinStorage = { get(_u, cb) { o.idb!(cb); }, put() { } };
+            h.A._lmSkinJobAdd = function (_img: Record<string, unknown>, url: string, imageObj: unknown) {
+                if (o.jobThrows) throw new Error('job');
+                jobs.push(imageObj);
+                h.jobs.push(url);
+            };
+            const loadImg = (im: OwnImage): void => { im.complete = true; im.width = im.naturalWidth = 64; im.height = im.naturalHeight = 64; if (im.onload) im.onload(); };
+            const fire = (ms: number): number => { let n = 0; for (const [id, t] of [...timers]) if (t.ms === ms) { timers.delete(id); n++; t.f(); } return n; };
+            const A = h.A as HarnessApplication & { _lmSkinRequests?: Map<string, { state: string }>; _failedSkinRetries?: Record<string, number> };
+            const Q = h.ctx._skinLoadQueue as unknown as { activeCount: number; maxConcurrent: number; queue: Array<{ cancel: () => void }> };
+            return { h, timers, imgs, jobs, loadImg, fire, A, get Q() { return h.ctx._skinLoadQueue as unknown as typeof Q; } };
+        };
+        const failed = (A: HarnessApplication) => !!A._failedSkinURLs[key];
+
+        /* a direct Image complete at once that fires no event: its watchdog accepts it, the slot is freed */
+        {
+            const w = own({ autoComplete: true });
+            w.h.load(u);
+            const n = w.fire(8000);
+            check('PX-SKIN-REQUEST-OWNERSHIP: a complete direct Image without load event is accepted by its 8 s watchdog, slot freed, URL pending for its CPU job',
+                n === 1 && w.jobs.length === 1 && w.Q.activeCount === 0 && w.A._pendingSkinLoads.has(key) && !failed(w.A) && !w.A._lmSkinRequests!.has(key), JSON.stringify({ n, jobs: w.jobs.length, active: w.Q.activeCount }));
+        }
+        /* a saved onerror called twice: one step to the next place, no negative cache while it runs */
+        {
+            const w = own({});
+            w.h.load(u);
+            const err = w.imgs[0].onerror!;
+            err(); err();
+            const mid = { imgs: w.imgs.length, active: w.Q.activeCount, pending: w.A._pendingSkinLoads.has(key), failed: failed(w.A) };
+            w.imgs[1].onerror!();
+            check('PX-SKIN-REQUEST-OWNERSHIP: a direct Image error delivered twice moves to the next place once (that place still runs, no negative cache); its failure then ends the request once',
+                mid.imgs === 2 && mid.active === 1 && mid.pending && !mid.failed && w.imgs.length === 2 && failed(w.A) && !w.A._pendingSkinLoads.has(key) && w.Q.activeCount === 0 && w.h.warn === 1,
+                JSON.stringify({ mid, imgs: w.imgs.length, warn: w.h.warn }));
+        }
+        /* the IndexedDB copy wins while the direct Image downloads: that Image leaves the cache, its handlers and watchdog go, the slot is freed */
+        {
+            let idbCb: ((b: unknown) => void) | null = null;
+            const w = own({ idb: (cb) => { idbCb = cb; } });
+            w.h.load(u);
+            const direct = w.imgs[0];
+            const placeholder = w.h.A.customSkinsCache[key] === direct;
+            idbCb!(new w.h.ctx.Blob());
+            w.loadImg(w.imgs[1]);
+            check('PX-SKIN-REQUEST-OWNERSHIP: an IndexedDB win removes the direct Image placeholder (by identity), detaches it, clears its watchdog and frees the slot; the URL stays pending for the CPU job',
+                placeholder && w.jobs.length === 1 && w.jobs[0] === w.imgs[1] && w.h.A.customSkinsCache[key] === undefined && direct.onload === null && direct.onerror === null &&
+                direct.removed === 1 && [...w.timers.values()].every((t) => t.ms !== 8000) && w.Q.activeCount === 0 && w.A._pendingSkinLoads.has(key) && !failed(w.A),
+                JSON.stringify({ jobs: w.jobs.length, active: w.Q.activeCount, timers: [...w.timers.values()].map((t) => t.ms) }));
+        }
+        /* every place fails while the IndexedDB copy (answered at once) still decodes: it decides, bounded by its
+         * deadline; a late decode of the old request, also after a new request started, publishes nothing */
+        {
+            let give = true;
+            const w = own({ idb: (cb) => { if (give) cb(new w.h.ctx.Blob()); else cb(null); } });
+            w.h.load(u);
+            const cached = w.imgs[0], oldLoad = cached.onload!;
+            w.imgs[1].onerror!();
+            w.imgs[2].onerror!();
+            const wait = { pending: w.A._pendingSkinLoads.has(key), failed: failed(w.A) };
+            const fired = w.fire(8000);
+            const afterDeadline = { pending: w.A._pendingSkinLoads.has(key), failed: failed(w.A), warn: w.h.warn };
+            cached.complete = true; cached.width = cached.naturalWidth = 64; cached.height = cached.naturalHeight = 64;
+            oldLoad.call(cached);
+            const lateJobs = w.jobs.length;
+            w.A._failedSkinURLs[key] = Date.now() - 31000;
+            give = false;
+            w.h.load(u);
+            const second = { active: w.Q.activeCount, open: w.A._lmSkinRequests!.get(key)!.state };
+            oldLoad.call(cached);
+            check('PX-SKIN-REQUEST-OWNERSHIP: all places failed while the IndexedDB copy decodes: pending until its 8 s deadline, then one negative entry; its late decode (also during a new request) publishes nothing',
+                wait.pending && !wait.failed && fired === 1 && !afterDeadline.pending && afterDeadline.failed && afterDeadline.warn === 1 && lateJobs === 0 &&
+                second.active === 1 && second.open === 'open' && w.jobs.length === 0 && w.A._pendingSkinLoads.has(key),
+                JSON.stringify({ wait, fired, afterDeadline, lateJobs, second, jobs: w.jobs.length }));
+        }
+        /* LMSkinStorage.get that throws: the network still loads the picture */
+        {
+            const h = harness();
+            h.ctx.LMSkinStorage = { get() { throw new Error('idb'); }, put() { } };
+            h.load(u);
+            await h.settle();
+            check('PX-SKIN-REQUEST-OWNERSHIP: LMSkinStorage.get that throws does not strand the URL: the network loads it once, slot freed',
+                h.jobs.length === 1 && h.ctx._skinLoadQueue.activeCount === 0 && !h.A._pendingSkinLoads.has(key) && !h.A._failedSkinURLs[key], JSON.stringify(h.requests));
+        }
+        /* a queued download dropped on a server change: no negative entry; that old entry cannot cancel a newer request */
+        {
+            const w2 = own({});
+            /* another download holds the only slot: this one waits in the queue */
+            w2.h.load(L + 'vanillaskins/other_one.png');
+            w2.Q.maxConcurrent = 1;
+            w2.h.load(u);
+            /* what dropQueued does to each waiting entry (lmSkinQueueTrim, then its cancel) */
+            const oldCancel = w2.Q.queue[w2.Q.queue.length - 1].cancel;
+            w2.Q.queue.pop();
+            oldCancel();
+            const dropped = { pending: w2.A._pendingSkinLoads.has(key), failed: failed(w2.A), state: w2.A._lmSkinRequests!.has(key) };
+            w2.h.load(u);
+            oldCancel();
+            check('PX-SKIN-REQUEST-OWNERSHIP: a dropped queued download ends without a negative entry; its old queue entry cannot cancel the next request',
+                !dropped.pending && !dropped.failed && !dropped.state && w2.A._pendingSkinLoads.has(key) && w2.A._lmSkinRequests!.get(key)!.state === 'open' && w2.Q.queue.length === 1,
+                JSON.stringify({ dropped, queued: w2.Q.queue.length }));
+        }
+        /* no AbortController: the fetch deadline still ends the fetch phase; its late answer is ignored */
+        {
+            const w = own({ fetch: true });
+            let answer: ((r: unknown) => void) | null = null;
+            let blobs = 0;
+            w.h.ctx.URL = { createObjectURL: () => { blobs++; return 'blob:x'; }, revokeObjectURL() { } };
+            w.h.ctx.AbortController = undefined as unknown as HarnessContext['AbortController'];
+            w.h.ctx.fetch = (s: string) => { w.h.requests.push(['fetch', s]); return new Promise((res) => { answer = res; }); };
+            w.h.load(u);
+            const fired = w.fire(8000);
+            answer!({ ok: true, status: 200, blob: () => Promise.resolve({ size: 5000 }) });
+            await w.h.settle();
+            const late = { imgs: w.imgs.length, blobs };
+            w.loadImg(w.imgs[0]);
+            check('PX-SKIN-REQUEST-OWNERSHIP: without AbortController the fetch deadline still moves to the direct Image; the late fetch answer is not read (no Blob image), the Image is accepted once, slot freed',
+                fired === 1 && late.imgs === 1 && late.blobs === 0 && w.jobs.length === 1 && w.Q.activeCount === 0, JSON.stringify({ fired, late, jobs: w.jobs.length }));
+        }
+        /* URL.createObjectURL that throws on the fetched Blob: the direct Image path loads it, slot freed */
+        {
+            const h = harness();
+            h.ctx.URL = { createObjectURL: () => { throw new Error('url'); }, revokeObjectURL() { } };
+            h.load(u);
+            await h.settle();
+            check('PX-SKIN-REQUEST-OWNERSHIP: a Blob whose object URL cannot be made goes on with the direct Image (no stranded slot)',
+                h.requests.map((r) => r[0]).join() === 'fetch,img' && h.jobs.length === 1 && h.ctx._skinLoadQueue.activeCount === 0 && !h.A._pendingSkinLoads.has(key), JSON.stringify(h.requests));
+        }
+        /* the CPU queue throws on the hand-over: the URL is not left pending and not marked failed */
+        {
+            const w = own({ autoComplete: true, jobThrows: true });
+            w.h.load(u);
+            w.loadImg(w.imgs[0]);
+            const mem = (w.h.ctx as unknown as { _skinMemoryCache: Map<string, unknown> })._skinMemoryCache;
+            check('PX-SKIN-REQUEST-OWNERSHIP: a CPU queue hand-over that throws releases the URL (memory cache keeps the picture) without a negative entry, slot freed',
+                !w.A._pendingSkinLoads.has(key) && !failed(w.A) && mem.get(key) === w.imgs[0] && w.Q.activeCount === 0, JSON.stringify({ pending: w.A._pendingSkinLoads.has(key), active: w.Q.activeCount }));
+        }
     }
     /* 11. #32: version-like substrings (4.0..4.3, 14.2, ?v=4.1) in custom skin URLs load once,
      * deduplicate and cache; Imgur keeps no-referrer, and invalid/video/blank/404 guards stay */

@@ -39,6 +39,12 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   (`node developers/skins/build-registry.js`, `--check` to verify).
 - A player without a name shows no skin.
 - A job dropped from the queue keeps its image in memory: asking again needs no download.
+- One download request per URL (`app._lmSkinRequests`, #74 PX-SKIN-REQUEST-OWNERSHIP): only the
+  URL's open request may publish, write the negative cache (once, after every place and a bounded
+  IndexedDB copy failed) or release the pending flag; after its picture is handed to the CPU queue the
+  pending flag belongs to that job. Each place runs as one attempt in one download slot with its own
+  8 s deadlines (fetch and body, Blob image, direct Image, IndexedDB read and decode); a late or
+  repeated callback of an ended attempt or request only frees its own resources.
 - In-memory skin state lives for the page (#91): `customSkinsCache` with the derived `_cached` /
   `_cached2` canvases and a `glSkinMap` `-1` marker left by a tainted upload are not replaced inside a
   running page. An official custom skin tainted by an older no-CORS load becomes clean on the next page

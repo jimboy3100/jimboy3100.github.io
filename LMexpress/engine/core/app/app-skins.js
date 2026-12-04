@@ -138,7 +138,6 @@
                 }
             }
             var isVideo = url.includes(".mp4") || url.includes(".webm") || url.includes(".ogv");
-            app._pendingSkinLoads.add(url);
             /*
              * Validate and publish one candidate.
              *
@@ -232,7 +231,25 @@
                     imageHeight * 1.5) {
                     animated = true;
                 }
-                app._lmSkinJobAdd(img, url, imageObj, animated, isPriority);
+                try {
+                    app._lmSkinJobAdd(img, url, imageObj, animated, isPriority);
+                }
+                catch (jobError) {
+                    /* the CPU queue did not take it: no half-made job keeps the URL pending; the
+                     * image stays in the memory cache, so the next draw asks again without a
+                     * download (no negative cache for a valid picture) */
+                    var halfJob = app._lmSkinJobMap ? app._lmSkinJobMap.get(url) : undefined;
+                    if (halfJob && halfJob.obj === imageObj) {
+                        try {
+                            app._lmSkinJobDropOne(halfJob);
+                        }
+                        catch (dropError) {
+                            app._lmSkinJobMap.delete(url);
+                        }
+                    }
+                    if (app._pendingSkinLoads && !(app._lmSkinJobMap && app._lmSkinJobMap.has(url)))
+                        app._pendingSkinLoads.delete(url);
+                }
                 return true;
             };
             /* 2. Global Adaptive Concurrency Queue (6–12 streams) */
@@ -324,36 +341,30 @@
                     }
                 };
             }
-            var isResolved = false;
             /*
-             * Shared state between the IndexedDB candidate and the queued
-             * network candidate.
+             * #74 PX-SKIN-REQUEST-OWNERSHIP: one request per canonical URL owns the network stage
+             * (app._lmSkinRequests). Every callback (IndexedDB, fetch, Blob image, direct Image,
+             * timers, queue) checks that its request is still the URL's open one before it touches
+             * img[url], the memory cache, the blank memo, failure counters, pending, the CPU queue
+             * or starts another place; an obsolete callback only frees its own local resources.
+             * The request ends once: accepted (pending then belongs to the CPU job), failed (the
+             * negative cache, written once, after every permitted source), blank, superseded or
+             * cancelled (a dropped queue entry: no negative cache).
              */
-            /** @type {AbortController | null} */
-            var networkAbortController = null;
-            var networkAbortWasCacheWin = false;
-            /** @type {ReturnType<typeof setTimeout> | null} */
-            var networkFetchTimer = null;
-            /** @type {(() => void) | null} */
-            var networkQueueDone = null;
-            var networkQueueReleased = false;
-            var releaseNetworkQueue = function releaseNetworkQueue() {
-                if (networkQueueReleased) {
-                    return;
-                }
-                /*
-                 * A cache candidate may win before the network queue task
-                 * starts. In that case, the task's initial isResolved check
-                 * will release itself when it starts.
-                 */
-                if (typeof networkQueueDone !==
-                    'function') {
-                    return;
-                }
-                networkQueueReleased = true;
-                var queueDone = networkQueueDone;
-                networkQueueDone = null;
-                queueDone();
+            var requests = app._lmSkinRequests || (app._lmSkinRequests = new Map());
+            var req = { url: url, state: 'open', attempt: null, queued: null, idb: '', netDone: false };
+            var owns = function () {
+                return req.state === 'open' && requests.get(url) === req;
+            };
+            /** @param {string} state @param {boolean} clearPending */
+            var invalidate = function (state, clearPending) {
+                if (!owns())
+                    return false;
+                req.state = state;
+                requests.delete(url);
+                if (clearPending && app._pendingSkinLoads)
+                    app._pendingSkinLoads.delete(url);
+                return true;
             };
             /* a different, decoded picture is already published for this URL (the IndexedDB and
              * network copies race): the later one is dropped */
@@ -363,150 +374,18 @@
                 var p = img && img[url] ? /** @type {LmSkinImage} */ (img[url]) : null;
                 return !!p && p !== self && p.complete === true && (p.naturalWidth || p.width || 0) > 0 && (p.naturalHeight || p.height || 0) > 0;
             };
-            var acceptSkinCandidate = 
-            /**
-             * @param {LmSkinImage} imageObj
-             * @param {string} source
-             */
-            function acceptSkinCandidate(imageObj, source) {
-                if (isResolved) {
-                    return false;
-                }
-                if (!processOnLoad(imageObj)) {
-                    return false;
-                }
-                isResolved = true;
-                /*
-                 * Only an IndexedDB winner should cancel concurrent HTTP
-                 * work. Network/Image candidates must not abort themselves.
-                 */
-                if (source === 'indexeddb' &&
-                    networkAbortController) {
-                    networkAbortWasCacheWin =
-                        true;
-                    try {
-                        networkAbortController
-                            .abort();
-                    }
-                    catch (abortError) {
-                        /*
-                         * Queue release below is still authoritative even
-                         * if abort() is unavailable or throws.
-                         */
-                    }
-                }
-                return true;
+            /* another path published the URL: this request ends without a negative entry; pending
+             * stays with a CPU job that holds the URL, else it is released */
+            var retire = function () {
+                if (!owns())
+                    return;
+                var cpuOwns = !!(app._lmSkinJobMap && app._lmSkinJobMap.has(url));
+                invalidate('superseded', !cpuOwns);
             };
-            /*
-             * IndexedDB and network race concurrently.
-             *
-             * Do not declare IndexedDB the winner until the cached image has
-             * decoded and passed dimension validation. A corrupt cached Blob
-             * must not cancel a valid network request.
-             */
-            if (!isVideo && window.LMSkinStorage) {
-                window.LMSkinStorage.get(url, 
-                /** @param {unknown} cachedData a Blob or a data URL (skin-storage.js) */
-                function (cachedData) {
-                    if (isResolved) {
-                        return;
-                    }
-                    if (!cachedData) {
-                        return;
-                    }
-                    /*
-                     * A network Image object may already exist in img[url]
-                     * while still loading. It is not a completed winner.
-                     * Only reject this cached candidate when a valid,
-                     * decoded image is already published.
-                     */
-                    var publishedImage = img && img[url]
-                        /* the URL's own key holds the image (its canvases are under url + '_cached...') */
-                        ? /** @type {LmSkinImage} */ (img[url])
-                        : null;
-                    if (publishedImage &&
-                        publishedImage.complete === true &&
-                        (publishedImage.naturalWidth ||
-                            publishedImage.width ||
-                            0) > 0 &&
-                        (publishedImage.naturalHeight ||
-                            publishedImage.height ||
-                            0) > 0) {
-                        return;
-                    }
-                    var /** @type {LmSkinImage} */ cachedImg = new Image();
-                    var /** @type {string | null} */ objUrl = null;
-                    cachedImg.onload = function () {
-                        if (isResolved) {
-                            if (objUrl) {
-                                URL.revokeObjectURL(objUrl);
-                            }
-                            return;
-                        }
-                        if (otherPublished(this)) {
-                            if (objUrl) {
-                                URL.revokeObjectURL(objUrl);
-                            }
-                            return;
-                        }
-                        if (acceptSkinCandidate(
-                        /* the image this onload is set on */
-                        /** @type {LmSkinImage} */ (this), 'indexeddb')) {
-                            /*
-                             * Release an already-running network queue
-                             * task immediately. When the task has not
-                             * started yet, its initial isResolved check
-                             * releases it later.
-                             */
-                            releaseNetworkQueue();
-                        }
-                        if (objUrl) {
-                            URL.revokeObjectURL(objUrl);
-                        }
-                    };
-                    cachedImg.onerror = function () {
-                        if (objUrl) {
-                            URL.revokeObjectURL(objUrl);
-                        }
-                        /*
-                         * Leave isResolved false. The concurrent network
-                         * request remains responsible for resolving the
-                         * skin when cached data cannot decode.
-                         */
-                    };
-                    if (cachedData instanceof Blob) {
-                        objUrl =
-                            URL.createObjectURL(cachedData);
-                        cachedImg._lmBlob = cachedData; /* lets the WebGL skin upload decode off the main thread */
-                        cachedImg.src = objUrl;
-                    }
-                    else if (typeof cachedData ===
-                        'string') {
-                        cachedImg.src = cachedData;
-                    }
-                });
-            }
-            /*
-             * This place failed for good (HTTP error, timeout, no picture): try the next different
-             * place for the same resource, under the same key; only when none is left is the
-             * resource marked failed (negative cache with growing cooldown). Equivalent URLs are
-             * never asked twice in one load: the resolver lists each place once.
-             */
-            var candidateFailed = function () {
-                /* a picture found blank is dropped for good: no Image-tag retry, no next place */
-                if (window._lmBlankSkins[url]) {
-                    if (app._pendingSkinLoads)
-                        app._pendingSkinLoads.delete(url);
+            /* every permitted source failed: the negative cache (growing cooldown), written once */
+            var terminalFail = function () {
+                if (!invalidate('failed', true))
                     return;
-                }
-                if (!isResolved && netIdx + 1 < netCands.length) {
-                    netIdx++;
-                    networkQueueReleased = false;
-                    window._skinLoadQueue.push(fetchFromNetwork, isPriority, cancelQueued);
-                    return;
-                }
-                if (app._pendingSkinLoads)
-                    app._pendingSkinLoads.delete(url);
                 if (app._failedSkinURLs) {
                     var _lmFailNow = Date.now(), _lmFails = app._failedSkinURLs;
                     _lmFails[url] = _lmFailNow;
@@ -525,34 +404,95 @@
                 if (!(app._failedSkinRetries && app._failedSkinRetries[url]))
                     console.warn("[LM] Skin URL failed to load: " + url);
             };
-            /* 4. Network Task: Single Fetch for Display & Storage */
-            /** @param {(() => void) | null} doneCb */
-            var fetchFromNetwork = function (doneCb) {
-                /* this attempt ended: a later call (the Image-tag timer runs onerror, which ends
-                 * it and starts the next place, then called onDone again) must not clear the
-                 * shared timer, controller and queue release of the next place's attempt */
-                var attemptDone = false;
-                var onDone = function () {
-                    if (attemptDone)
-                        return;
-                    attemptDone = true;
-                    if (networkFetchTimer) {
-                        clearTimeout(networkFetchTimer);
-                        networkFetchTimer = null;
+            /* a picture found blank is dropped for good (_lmBlankSkins): no negative cache, no next place */
+            var terminalBlank = function () {
+                invalidate('blank', true);
+            };
+            /* the last place failed: with an IndexedDB copy still being read or decoded, that copy
+             * decides (bounded by its own deadlines); else the request fails now */
+            var networkExhausted = function () {
+                if (!owns())
+                    return;
+                req.netDone = true;
+                if (req.idb === 'reading' || req.idb === 'decoding')
+                    return;
+                terminalFail();
+            };
+            /*
+             * The candidate of this request is validated and handed to the CPU queue in one
+             * synchronous step (processOnLoad: memory cache, _lmSkinJobAdd); the URL stays pending,
+             * now for its CPU job. False: not this request's any more, or not a valid picture.
+             */
+            /** @param {LmSkinImage} imageObj */
+            var commit = function (imageObj) {
+                if (!owns())
+                    return false;
+                if (!processOnLoad(imageObj))
+                    return false;
+                /* processOnLoad's blank check may have ended nothing: still this request's */
+                invalidate('accepted', false);
+                return true;
+            };
+            /* ends an attempt once: its local resources first, then its queue slot (the slot's
+             * release may start another task at once) */
+            /** @param {LmSkinAttempt} a */
+            var finishAttempt = function (a) {
+                if (a.ended)
+                    return false;
+                a.ended = true;
+                if (req.attempt === a)
+                    req.attempt = null;
+                try {
+                    var list = a.cleanup;
+                    a.cleanup = [];
+                    for (var i = 0; i < list.length; i++) {
+                        try {
+                            list[i]();
+                        }
+                        catch (e) { }
                     }
-                    if (doneCb) {
-                        doneCb();
-                        doneCb = null;
-                    }
-                    networkQueueDone = null;
-                    networkAbortController = null;
-                };
-                networkQueueDone = onDone;
-                if (isResolved ||
-                    (img && img[url])) {
-                    releaseNetworkQueue();
+                }
+                finally {
+                    var done = a.done;
+                    a.done = null;
+                    if (done)
+                        done();
+                }
+                return true;
+            };
+            /** @param {LmSkinAttempt} a */
+            var live = function (a) {
+                return owns() && req.attempt === a && !a.ended;
+            };
+            /*
+             * This place failed for good (HTTP error, timeout, no picture): try the next different
+             * place for the same resource, under the same key; only when none is left is the
+             * resource marked failed (negative cache with growing cooldown). Equivalent URLs are
+             * never asked twice in one load: the resolver lists each place once. A second call for
+             * the same attempt does nothing.
+             */
+            /** @param {LmSkinAttempt} a */
+            var mirrorFailed = function (a) {
+                if (!live(a))
+                    return;
+                var next = a.index + 1;
+                finishAttempt(a);
+                /* the slot's release can start other tasks: still this request's? */
+                if (!owns())
+                    return;
+                if (window._lmBlankSkins[url]) {
+                    terminalBlank();
                     return;
                 }
+                if (next < netCands.length)
+                    queueMirror(next);
+                else
+                    networkExhausted();
+            };
+            /* 4. Network Task: Single Fetch for Display & Storage */
+            /** @param {LmSkinAttempt} a */
+            var runAttempt = function (a) {
+                var netIdx = a.index;
                 /*
                  * Checked in a browser (2026-11): imgur and www.legendmod.ml send
                  * Access-Control-Allow-Origin: *, so they load with CORS (untainted, so the
@@ -579,27 +519,95 @@
                 var _netHost = (netUrl.replace(/^[a-z]+:\/\/([^/:?#]+).*$/i, '$1') || '').toLowerCase();
                 var isCorsBlocked = !isOfficialCustom && (_netHost === 'agario.miniclippt.com' || _netHost.endsWith('.agario.miniclippt.com'));
                 var lmNoReferrer = netUrl.includes('imgur.com');
+                /*
+                 * The direct Image phase: one Image, its handlers and an 8 s watchdog set before
+                 * src. The first of load, error and the watchdog ends it (a watchdog that finds the
+                 * picture complete takes it as loaded: some browsers fire no event for a cached
+                 * picture). The placeholder in img[url] is removed only while it is still this
+                 * Image, never a winner.
+                 */
                 var fallbackToImageTag = function () {
-                    if (isResolved || (img && img[url])) {
-                        onDone();
+                    if (!live(a))
+                        return;
+                    if (img && img[url]) {
+                        /* published or being loaded by another path: this request ends there */
+                        finishAttempt(a);
+                        retire();
                         return;
                     }
                     if (window._lmBlankSkins[url]) {
-                        onDone();
-                        candidateFailed();
+                        mirrorFailed(a);
                         return;
                     }
-                    if (isVideo) {
-                        img[url] = new Video();
+                    var /** @type {LmSkinImage} */ directImage;
+                    try {
+                        directImage = isVideo ? /** @type {LmSkinImage} */ (new Video()) : new Image();
                     }
-                    else {
-                        img[url] = new Image();
+                    catch (imageError) {
+                        mirrorFailed(a);
+                        return;
                     }
-                    /*
-                     * Keep ownership of this exact fallback candidate.
-                     * Another concurrent candidate may later replace img[url].
-                     */
-                    var directImage = /** @type {LmSkinImage} */ (img[url]); /* the image just made above */
+                    img[url] = directImage;
+                    var directDone = false;
+                    var /** @type {ReturnType<typeof setTimeout> | null} */ loadTimer = null;
+                    /* ends the phase once: false when it had ended already */
+                    var endDirect = function () {
+                        if (directDone)
+                            return false;
+                        directDone = true;
+                        if (loadTimer !== null)
+                            clearTimeout(loadTimer);
+                        directImage.onload = directImage.onerror = null;
+                        return true;
+                    };
+                    /* the picture did not load: dropped (its placeholder only), next place */
+                    var directFailed = function () {
+                        if (!endDirect())
+                            return;
+                        if (!live(a))
+                            return;
+                        directImage._failed = true;
+                        if (img && img[url] === directImage)
+                            delete img[url];
+                        mirrorFailed(a);
+                    };
+                    var directLoaded = function () {
+                        if (!endDirect())
+                            return;
+                        if (!live(a))
+                            return;
+                        var accepted = false;
+                        try {
+                            accepted = commit(directImage);
+                        }
+                        catch (acceptError) {
+                            accepted = false;
+                        }
+                        if (accepted) {
+                            finishAttempt(a);
+                            return;
+                        }
+                        /* processOnLoad found no valid picture (or it is no longer this request's) */
+                        if (!live(a))
+                            return;
+                        directImage._failed = true;
+                        if (img && img[url] === directImage)
+                            delete img[url];
+                        mirrorFailed(a);
+                    };
+                    /* an obsolete phase (an IndexedDB win, a cancel): its handlers and timer go,
+                     * its own placeholder leaves img[url], its download is asked to stop */
+                    a.cleanup.push(function () {
+                        if (!endDirect())
+                            return;
+                        if (img && img[url] === directImage && !owns()) {
+                            delete img[url];
+                            try {
+                                directImage.removeAttribute('src');
+                            }
+                            catch (e) { }
+                        }
+                    });
                     if (isCorsBlocked) {
                         directImage.referrerPolicy =
                             'no-referrer';
@@ -610,134 +618,84 @@
                         if (lmNoReferrer || isOfficialCustom)
                             directImage.referrerPolicy = 'no-referrer';
                     }
-                    var _loadTimer = setTimeout(function () {
-                        if (directImage &&
-                            !directImage.complete) {
-                            if (typeof directImage.onerror ===
-                                'function') {
-                                var errHandler = 
-                                /* the onerror set below: takes no arguments */
-                                /** @type {(this: LmSkinImage) => void} */ (directImage.onerror);
-                                directImage.onerror =
-                                    null;
-                                directImage.onload =
-                                    null;
-                                errHandler.call(directImage);
-                            }
-                            else if (!isResolved) {
-                                directImage._failed =
-                                    true;
-                                if (img &&
-                                    img[url] ===
-                                        directImage) {
-                                    delete img[url];
-                                }
-                                if (app._pendingSkinLoads) {
-                                    app._pendingSkinLoads.delete(url);
-                                }
-                                if (app._failedSkinURLs) {
-                                    app._failedSkinURLs[url] =
-                                        Date.now();
-                                }
-                            }
-                            onDone();
-                        }
+                    directImage.onload = directLoaded;
+                    directImage.onerror = directFailed;
+                    loadTimer = setTimeout(function () {
+                        loadTimer = null;
+                        /* complete with a size: loaded without an event; else failed */
+                        if (directImage.complete === true && (directImage.naturalWidth || directImage.width || 0) > 0 && (directImage.naturalHeight || directImage.height || 0) > 0)
+                            directLoaded();
+                        else
+                            directFailed();
                     }, 8000);
-                    directImage.onload = function () {
-                        clearTimeout(_loadTimer);
-                        var loadedImage = /** @type {LmSkinImage} */ (this); /* directImage, whose onload this is */
-                        var invalidImageHandler = 
-                        /* directImage's onerror below (no arguments) or none */
-                        /** @type {((this: LmSkinImage) => void) | null} */ (loadedImage.onerror);
-                        if (isResolved &&
-                            img[url] !== loadedImage) {
-                            onDone();
-                            return;
-                        }
-                        if (acceptSkinCandidate(loadedImage, 'network')) {
-                            onDone();
-                            return;
-                        }
-                        /*
-                         * The Image element completed but failed dimension
-                         * validation. Treat this as the terminal failure of
-                         * the direct Image candidate and reuse the existing
-                         * onerror path so mirror/custom-skin fallback behavior
-                         * remains unchanged.
-                         */
-                        loadedImage.onload = null;
-                        loadedImage.onerror = null;
-                        if (typeof invalidImageHandler ===
-                            'function') {
-                            invalidImageHandler.call(loadedImage);
-                        }
-                        else {
-                            if (app._pendingSkinLoads) {
-                                app._pendingSkinLoads.delete(url);
-                            }
-                            if (app._failedSkinURLs) {
-                                app._failedSkinURLs[url] =
-                                    Date.now();
-                            }
-                            if (img &&
-                                img[url] ===
-                                    loadedImage) {
-                                delete img[url];
-                            }
-                            onDone();
-                        }
-                    };
-                    directImage.onerror = function () {
-                        clearTimeout(_loadTimer);
-                        var failedImage = directImage;
-                        /*
-                         * Another candidate already completed the URL request.
-                         * This late error belongs to an obsolete direct Image
-                         * and must not touch the published winner or URL-level
-                         * failure state.
-                         */
-                        if (isResolved) {
-                            onDone();
-                            return;
-                        }
-                        onDone();
-                        failedImage._failed = true;
-                        if (img &&
-                            img[url] === failedImage) {
-                            delete img[url];
-                        }
-                        candidateFailed();
-                    };
-                    directImage.src = netUrl;
+                    try {
+                        directImage.src = netUrl;
+                    }
+                    catch (srcError) {
+                        directFailed();
+                    }
                 };
                 /* Single Fetch Strategy for CORS-enabled assets */
                 if (!isVideo && !isCorsBlocked && typeof fetch === 'function') {
-                    networkAbortController =
-                        typeof AbortController ===
-                            'function'
-                            ? new AbortController()
-                            : null;
-                    if (networkAbortController) {
-                        networkFetchTimer =
-                            setTimeout(function () {
-                                if (!isResolved) {
-                                    try {
-                                        /* set when this timer was started; null (the request ended) throws into the catch, as before */
-                                        /** @type {AbortController} */ (networkAbortController)
-                                            .abort();
-                                    }
-                                    catch (abortError) {
-                                        /*
-                                         * The fetch rejection/fallback path
-                                         * remains responsible for completion.
-                                         */
-                                    }
-                                }
-                            }, 8000);
+                    /*
+                     * The fetch phase (fetch and response.blob) has its own controller and an 8 s
+                     * deadline, armed also without AbortController: at the deadline the phase
+                     * ends (its controller asked to abort) and the direct Image path goes on in
+                     * the same slot; a late answer of the fetch is ignored.
+                     */
+                    var fetchDone = false;
+                    var controller = null;
+                    try {
+                        controller = typeof AbortController === 'function' ? new AbortController() : null;
                     }
+                    catch (controllerError) {
+                        controller = null;
+                    }
+                    var /** @type {ReturnType<typeof setTimeout> | null} */ fetchTimer = null;
+                    var fetchLive = function () {
+                        return !fetchDone && live(a);
+                    };
+                    var endFetch = function () {
+                        if (fetchDone)
+                            return false;
+                        fetchDone = true;
+                        a.stop = null;
+                        if (fetchTimer !== null)
+                            clearTimeout(fetchTimer);
+                        fetchTimer = null;
+                        return true;
+                    };
+                    var abortFetch = function () {
+                        try {
+                            if (controller)
+                                controller.abort();
+                        }
+                        catch (abortError) { }
+                    };
+                    /* the request ended while this fetch runs (an IndexedDB win): its slot is freed
+                     * when the fetch settles, or at the deadline when the transport ignores abort */
+                    var abandoned = function () {
+                        if (!owns() && !a.ended && endFetch())
+                            finishAttempt(a);
+                    };
+                    a.stop = abortFetch;
+                    a.cleanup.push(function () {
+                        if (endFetch())
+                            abortFetch();
+                    });
+                    fetchTimer = setTimeout(function () {
+                        fetchTimer = null;
+                        if (!fetchLive()) {
+                            abandoned();
+                            return;
+                        }
+                        endFetch();
+                        abortFetch();
+                        fallbackToImageTag();
+                    }, 8000);
                     var /** @type {RequestInit} */ lmFetchOpts = {};
-                    if (networkAbortController)
-                        lmFetchOpts.signal = networkAbortController.signal;
+                    if (controller)
+                        lmFetchOpts.signal = controller.signal;
                     if (isOfficialCustom) {
                         lmFetchOpts.mode = 'cors';
                         lmFetchOpts.credentials = 'omit';
@@ -746,15 +704,26 @@
                     else if (lmNoReferrer) {
                         lmFetchOpts.referrerPolicy = 'no-referrer';
                     }
-                    fetch(netUrl, lmFetchOpts).catch(function (error) {
+                    var fetching;
+                    try {
+                        fetching = fetch(netUrl, lmFetchOpts);
+                    }
+                    catch (startError) {
+                        fetching = Promise.reject(startError);
+                    }
+                    fetching.catch(function (error) {
                         /* CV-05: a warm pre-fix HTTP cache entry without ACAO fails CORS validation once;
                          * retry once with cache:'no-store' in the same queue slot and timeout budget. */
-                        if (!isOfficialCustom || isResolved || attemptDone || networkAbortWasCacheWin ||
-                            (lmFetchOpts.signal && lmFetchOpts.signal.aborted)) {
+                        if (!isOfficialCustom || !fetchLive() || (lmFetchOpts.signal && lmFetchOpts.signal.aborted)) {
                             throw error;
                         }
                         return fetch(netUrl, Object.assign({}, lmFetchOpts, { cache: 'no-store' }));
                     }).then(function (res) {
+                        /* an ended phase: the body is not read */
+                        if (!fetchLive()) {
+                            abandoned();
+                            return null;
+                        }
                         /*
                          * Keep the timeout active while the complete response
                          * body is consumed by res.blob(). Receiving headers is
@@ -767,13 +736,14 @@
                         }
                         return res.blob();
                     }).then(function (blob) {
-                        if (networkFetchTimer) {
-                            clearTimeout(networkFetchTimer);
-                            networkFetchTimer =
-                                null;
+                        if (!fetchLive()) {
+                            abandoned();
+                            return;
                         }
-                        if (isResolved || (img && img[url])) {
-                            onDone();
+                        endFetch();
+                        if (img && img[url]) {
+                            finishAttempt(a);
+                            retire();
                             return;
                         }
                         if (!blob || blob.size < 100) {
@@ -787,13 +757,21 @@
                          */
                         /*
                          * #74 PX-SKIN-NETWORK-LIFETIME: the Blob image phase ends once (load,
-                         * error, an 8 s deadline or a src setter that throws): the object URL is
-                         * revoked exactly once and the queue slot always reaches onDone or the
-                         * direct Image fallback. The Image is made before the object URL, so a
-                         * throw there leaves no URL behind (the fetch catch takes it).
+                         * error, an 8 s deadline, a src setter that throws or the end of its
+                         * attempt): the object URL is revoked exactly once and the slot always
+                         * reaches the end of the attempt or the direct Image fallback. The Image
+                         * is made before the object URL, so a throw there leaves no URL behind.
                          */
-                        var /** @type {LmSkinImage} */ loadedImg = new Image();
-                        var blobUrl = URL.createObjectURL(blob);
+                        var /** @type {LmSkinImage} */ loadedImg;
+                        var blobUrl;
+                        try {
+                            loadedImg = new Image();
+                            blobUrl = URL.createObjectURL(blob);
+                        }
+                        catch (blobError) {
+                            fallbackToImageTag();
+                            return;
+                        }
                         var blobDone = false;
                         var /** @type {ReturnType<typeof setTimeout> | null} */ blobTimer = null;
                         var finishBlob = function () {
@@ -809,27 +787,26 @@
                             catch (e) { }
                             return true;
                         };
-                        /* the image did not load (error, deadline): the direct Image path, or done */
+                        a.cleanup.push(finishBlob);
+                        /* the image did not load (error, deadline): the direct Image path */
                         var blobFailed = function () {
-                            if (!isResolved) {
-                                fallbackToImageTag();
-                            }
-                            else {
-                                onDone();
-                            }
+                            fallbackToImageTag();
                         };
                         loadedImg.onload = function () {
                             if (!finishBlob())
                                 return;
+                            if (!live(a))
+                                return;
                             /* the image this onload is set on */
                             var self = /** @type {LmSkinImage} */ (this);
-                            if (isResolved || otherPublished(self)) {
-                                onDone();
+                            if (otherPublished(self)) {
+                                finishAttempt(a);
+                                retire();
                                 return;
                             }
                             var accepted = false;
                             try {
-                                accepted = acceptSkinCandidate(self, 'network');
+                                accepted = commit(self);
                             }
                             catch (acceptError) {
                                 accepted = false;
@@ -844,14 +821,17 @@
                                 blobFailed();
                                 return;
                             }
-                            /* optional persistence: its failure cannot strand the accepted request */
+                            /* optional persistence after validation: a throw or a rejected promise
+                             * of it cannot strand the accepted request */
                             try {
                                 if (window.LMSkinStorage) {
-                                    window.LMSkinStorage.put(url, blob);
+                                    var stored = window.LMSkinStorage.put(url, blob);
+                                    if (stored && typeof stored.then === 'function')
+                                        stored.then(null, function () { });
                                 }
                             }
                             catch (storeError) { }
-                            onDone();
+                            finishAttempt(a);
                         };
                         loadedImg.onerror = function () {
                             if (!finishBlob())
@@ -872,29 +852,19 @@
                                 blobFailed();
                         }
                     }).catch(function (fetchError) {
-                        if (networkFetchTimer) {
-                            clearTimeout(networkFetchTimer);
-                            networkFetchTimer =
-                                null;
-                        }
-                        /*
-                         * A cache winner already supplied the image and
-                         * intentionally aborted HTTP work. Do not start an
-                         * unnecessary Image-tag fallback.
-                         */
-                        if (isResolved ||
-                            networkAbortWasCacheWin) {
-                            releaseNetworkQueue();
+                        /* an ended phase or attempt (a deadline, a cache win): ignored */
+                        if (!fetchLive()) {
+                            abandoned();
                             return;
                         }
+                        endFetch();
                         /*
                          * The server answered that the file is not there: an Image
                          * tag would ask the same URL again for the same answer.
                          * Go to the next place instead.
                          */
                         if (fetchError && (fetchError.lmStatus === 404 || fetchError.lmStatus === 410 || (isOfficialCustom && fetchError.lmStatus === 403))) {
-                            onDone();
-                            candidateFailed();
+                            mirrorFailed(a);
                             return;
                         }
                         /*
@@ -909,17 +879,198 @@
                     fallbackToImageTag();
                 }
             };
-            /* Dropped from the queue before it started (see _skinLoadQueue): the URL is no
-             * longer pending, so the next draw that needs it asks again. */
-            var cancelQueued = function () {
-                if (isResolved)
+            /* queues the attempt of place index: one queue entry, which a later entry or request
+             * cannot cancel, and which ends at once when it starts after its request ended */
+            /** @param {number} index */
+            var queueMirror = function (index) {
+                if (!owns())
                     return;
-                isResolved = true;
-                if (app._pendingSkinLoads)
-                    app._pendingSkinLoads.delete(url);
+                var q = { index: index };
+                req.queued = q;
+                window._skinLoadQueue.push(function (done) {
+                    if (req.queued === q)
+                        req.queued = null;
+                    if (!owns()) {
+                        done();
+                        return;
+                    }
+                    var a = { index: q.index, ended: false, done: done, cleanup: [] };
+                    req.attempt = a;
+                    if (img && img[url]) {
+                        /* published or being loaded by another path */
+                        finishAttempt(a);
+                        retire();
+                        return;
+                    }
+                    runAttempt(a);
+                }, isPriority, 
+                /* Dropped from the queue before it started (see _skinLoadQueue): the URL is no
+                 * longer pending, so the next draw that needs it asks again (no negative cache) */
+                function () {
+                    if (req.queued !== q)
+                        return;
+                    req.queued = null;
+                    invalidate('cancelled', true);
+                });
             };
-            /* Push network task to 24-concurrency queue */
-            window._skinLoadQueue.push(fetchFromNetwork, isPriority, cancelQueued);
+            /* an IndexedDB copy gave nothing usable: with the network already exhausted, the request fails */
+            var idbEnd = function () {
+                if (req.idb === 'done')
+                    return;
+                req.idb = 'done';
+                if (owns() && req.netDone)
+                    terminalFail();
+            };
+            /* the IndexedDB winner: the network attempt of this request ends (its own placeholder
+             * removed, its download asked to stop, its slot freed; a fetch frees it when it settles
+             * or at its deadline); a queued one ends when it starts */
+            var cacheWon = function () {
+                var a = req.attempt;
+                if (!a)
+                    return;
+                if (a.stop)
+                    a.stop();
+                else
+                    finishAttempt(a);
+            };
+            /*
+             * IndexedDB and network race concurrently.
+             *
+             * Do not declare IndexedDB the winner until the cached image has
+             * decoded and passed dimension validation. A corrupt cached Blob
+             * must not cancel a valid network request. The read and the decode
+             * have 8 s deadlines each; the callback counts once.
+             */
+            var startIdb = function () {
+                req.idb = 'reading';
+                var called = false;
+                var /** @type {ReturnType<typeof setTimeout> | null} */ readTimer = setTimeout(function () {
+                    readTimer = null;
+                    if (called)
+                        return;
+                    called = true;
+                    idbEnd();
+                }, 8000);
+                /** @param {unknown} cachedData a Blob or a data URL (skin-storage.js) */
+                var onData = function (cachedData) {
+                    if (called)
+                        return;
+                    called = true;
+                    if (readTimer !== null)
+                        clearTimeout(readTimer);
+                    readTimer = null;
+                    if (!owns() || !cachedData || (!(cachedData instanceof Blob) && typeof cachedData !== 'string')) {
+                        idbEnd();
+                        return;
+                    }
+                    /*
+                     * A network Image object may already exist in img[url]
+                     * while still loading. It is not a completed winner.
+                     * Only reject this cached candidate when a valid,
+                     * decoded image is already published.
+                     */
+                    if (otherPublished(null)) {
+                        idbEnd();
+                        return;
+                    }
+                    req.idb = 'decoding';
+                    var /** @type {LmSkinImage | null} */ cachedImg = null;
+                    var /** @type {string | null} */ objUrl = null;
+                    var decodeDone = false;
+                    var /** @type {ReturnType<typeof setTimeout> | null} */ decodeTimer = null;
+                    /* ends the decode once: handlers, deadline and the object URL of this phase */
+                    var endDecode = function () {
+                        if (decodeDone)
+                            return false;
+                        decodeDone = true;
+                        if (decodeTimer !== null)
+                            clearTimeout(decodeTimer);
+                        if (cachedImg)
+                            cachedImg.onload = cachedImg.onerror = null;
+                        if (objUrl) {
+                            try {
+                                URL.revokeObjectURL(objUrl);
+                            }
+                            catch (e) { }
+                        }
+                        return true;
+                    };
+                    var decodeFailed = function () {
+                        if (!endDecode())
+                            return;
+                        idbEnd();
+                    };
+                    try {
+                        var /** @type {LmSkinImage} */ ci = new Image();
+                        cachedImg = ci;
+                        ci.onload = function () {
+                            if (decodeDone)
+                                return;
+                            /* the request ended or another picture is published: nothing more */
+                            if (!owns() || otherPublished(ci)) {
+                                decodeFailed();
+                                return;
+                            }
+                            var accepted = false;
+                            try {
+                                accepted = commit(ci);
+                            }
+                            catch (acceptError) {
+                                accepted = false;
+                            }
+                            endDecode();
+                            if (accepted) {
+                                req.idb = 'done';
+                                cacheWon();
+                            }
+                            else {
+                                idbEnd();
+                            }
+                        };
+                        /*
+                         * Leave the request open. The concurrent network
+                         * request remains responsible for resolving the
+                         * skin when cached data cannot decode.
+                         */
+                        ci.onerror = decodeFailed;
+                        decodeTimer = setTimeout(function () {
+                            decodeTimer = null;
+                            decodeFailed();
+                        }, 8000);
+                        if (cachedData instanceof Blob) {
+                            objUrl = URL.createObjectURL(cachedData);
+                            ci._lmBlob = cachedData; /* lets the WebGL skin upload decode off the main thread */
+                            ci.src = objUrl;
+                        }
+                        else {
+                            ci.src = /** @type {string} */ (cachedData);
+                        }
+                    }
+                    catch (decodeError) {
+                        decodeFailed();
+                    }
+                };
+                try {
+                    window.LMSkinStorage.get(url, onData);
+                }
+                catch (getError) {
+                    if (!called) {
+                        called = true;
+                        if (readTimer !== null)
+                            clearTimeout(readTimer);
+                        readTimer = null;
+                        idbEnd();
+                    }
+                }
+            };
+            /* the request is registered and every helper above made before any async work: the
+             * IndexedDB read may answer at once */
+            requests.set(url, req);
+            app._pendingSkinLoads.add(url);
+            if (!isVideo && window.LMSkinStorage)
+                startIdb();
+            /* Push network task to the shared download queue (6-12 at once) */
+            queueMirror(0);
         },
         checkgraphics() {
             if (defaultSettings.graphics === "high") {

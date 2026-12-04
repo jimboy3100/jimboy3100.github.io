@@ -424,6 +424,26 @@ type LmSkinAnim = boolean | 'animatedSkins' | 'fbSkin' | undefined;
 interface LmAppSkinJob extends LmSkinQueued { img: LmSkinCache; url: string; obj: LmSkinImage; animated: LmSkinAnim }
 /* the download queue shared by all loadSkin calls (window._skinLoadQueue) and a waiting download */
 interface LmSkinLoadTask { run: (done: () => void) => void; prio: boolean; cancel: (() => void) | undefined }
+/* #74 PX-SKIN-REQUEST-OWNERSHIP: the network stage of one loadSkin request (app._lmSkinRequests, one per
+ * canonical URL while open): its running attempt, its queued entry, its IndexedDB phase and whether
+ * every network place failed (netDone) */
+interface LmSkinRequest {
+    url: string;
+    state: 'open' | 'accepted' | 'failed' | 'blank' | 'superseded' | 'cancelled';
+    attempt: LmSkinAttempt | null;
+    queued: { index: number } | null;
+    idb: '' | 'reading' | 'decoding' | 'done';
+    netDone: boolean;
+}
+/* one place (netCands[index]) in its download slot: ended once, its local cleanups then its slot
+ * (done); stop: asks a running fetch to stop (its slot is freed when it settles or at its deadline) */
+interface LmSkinAttempt {
+    index: number;
+    ended: boolean;
+    done: (() => void) | null;
+    cleanup: Array<() => unknown>;
+    stop?: (() => void) | null;
+}
 /* _lmSkinKeys: the map keys of a nick (cn: clean nick; n0 / c0: + "#000000"; nh / ch: + the lowered
  * colour hx; nc: + the colour col as given) */
 interface LmSkinNickKeys { cn: string; n0: string; c0: string; hx: string | null; nh: string; ch: string; col: string | null; nc: string }
@@ -516,6 +536,8 @@ interface LmApplication {
     _failedSkinRetries?: Record<string, number>;
     /* URLs being downloaded or waiting for their canvases */
     _pendingSkinLoads?: Set<string>;
+    /* the open network request of each URL (loadSkin) */
+    _lmSkinRequests?: Map<string, LmSkinRequest>;
     /* the job map and queues: made by the first _lmSkinJobAdd, which every other job method runs
      * after (_lmSkinDecoding: set before the decode whose end lowers it) */
     _lmSkinJobMap: Map<string, LmAppSkinJob>;
