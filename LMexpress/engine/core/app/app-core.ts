@@ -1967,40 +1967,41 @@
                 var t = '';
                 /* a multibox unit's time alive runs from its first own cell to its death or lost
                  * socket (spect.js _lmAdoptOwn / terminate), whether this line is shown or not */
-                if (window.multiboxPlayerEnabled && getActiveSpect(window.multiboxPlayerEnabled)) {
-                    /* the unit checked above (the same one on every call here) */
-                    if (defaultmapsettings.showStatsMass && /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).playerMass) {
+                /* the unit you control, resolved once per refresh (no cache kept between refreshes) */
+                var controlledUnit = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : null;
+                if (controlledUnit) {
+                    if (defaultmapsettings.showStatsMass && controlledUnit.playerMass) {
                         //t += textLanguage.mass + ': ' + i.playerMass + ' | '
-                        t += Languageletter49 + ': ' + /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).playerMass + ' | '
+                        t += Languageletter49 + ': ' + controlledUnit.playerMass + ' | '
                     }
-                    if (/** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).playerScore) {
+                    if (controlledUnit.playerScore) {
                         //t += textLanguage.score + ': ' + i.playerScore
-                        t += Languageletter366 + ': ' + /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).playerScore
+                        t += Languageletter366 + ': ' + controlledUnit.playerScore
                     }
                     /* the controlled unit's own time alive */
-                    if (defaultmapsettings.showStatsAlive && /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit)._lmAliveAt && !/** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit)._lmAliveEnd) {
-                        t += this._lmAliveText(/** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit));
+                    if (defaultmapsettings.showStatsAlive && controlledUnit._lmAliveAt && !controlledUnit._lmAliveEnd) {
+                        t += this._lmAliveText(controlledUnit);
                     }
-                    if (defaultmapsettings.showStatsN16 && /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).playerSplitCells) {
-                        t += ' | ' + /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).playerSplitCells + '/16'
+                    if (defaultmapsettings.showStatsN16 && controlledUnit.playerSplitCells) {
+                        t += ' | ' + controlledUnit.playerSplitCells + '/16'
                     }
-                    if (defaultmapsettings.showStatsESTE && /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).BSTE) {
-                        t += ' | ◎◎➛◉: ' + /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).BSTE //Sonia6
+                    if (defaultmapsettings.showStatsESTE && controlledUnit.BSTE) {
+                        t += ' | ◎◎➛◉: ' + controlledUnit.BSTE //Sonia6
                     }
-                    if (defaultmapsettings.showStatsEMTE && /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).BMTE) {
-                        t += ' | ◎➛◉: ' + /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).BMTE //Sonia6
+                    if (defaultmapsettings.showStatsEMTE && controlledUnit.BMTE) {
+                        t += ' | ◎➛◉: ' + controlledUnit.BMTE //Sonia6
                     }
-                    if (defaultmapsettings.showStatsMTE && /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).MTE) {
-                        t += ' | ◉➛◎: ' + /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).MTE //Sonia6
+                    if (defaultmapsettings.showStatsMTE && controlledUnit.MTE) {
+                        t += ' | ◉➛◎: ' + controlledUnit.MTE //Sonia6
                     }
-                    if (defaultmapsettings.showStatsSTE && /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).STE) {
-                        t += ' | ◉◉➛◎: ' + /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).STE //Sonia6
+                    if (defaultmapsettings.showStatsSTE && controlledUnit.STE) {
+                        t += ' | ◉◉➛◎: ' + controlledUnit.STE //Sonia6
                     }
-                    if (defaultmapsettings.showStatsTTE && /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).TTE) {
-                        t += ' | ◉➚◉: ' + /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).TTE //Sonia6
+                    if (defaultmapsettings.showStatsTTE && controlledUnit.TTE) {
+                        t += ' | ◉➚◉: ' + controlledUnit.TTE //Sonia6
                     }
-                    if (defaultmapsettings.showStatsPTE && /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).PTE) {
-                        t += ' | ➚◎➘: ' + /** @type {LmMbUnit} */ ((getActiveSpect(window.multiboxPlayerEnabled)) as LmMbUnit).PTE //Sonia6
+                    if (defaultmapsettings.showStatsPTE && controlledUnit.PTE) {
+                        t += ' | ➚◎➘: ' + controlledUnit.PTE //Sonia6
                     }
                     if (defaultmapsettings.showStatsFPS) {
                         t += ' | '
@@ -2106,7 +2107,7 @@
                      * first second is counted */
                     if (defaultmapsettings.showStatsFrameTime) t += drawRender.fps > 0 ? (1000 / drawRender.fps).toFixed(1) + ' ms' : '-- ms';
                     else t += 'FPS: ' + drawRender.fps;
-                    var activeSpect = (window.multiboxPlayerEnabled && typeof spects !== "undefined" && getActiveSpect(window.multiboxPlayerEnabled)) ? getActiveSpect(window.multiboxPlayerEnabled) : null;
+                    var activeSpect = typeof spects !== 'undefined' ? controlledUnit : null;
                     var currentPing = (activeSpect && activeSpect.ping != null) ? activeSpect.ping : drawRender.ping;
                     /* no ping while a replay plays: its recorded pongs answer no ping of this page
                      * (they read e.g. 31349 ms); AP-03: ~ when the main ping is approximate (a pong

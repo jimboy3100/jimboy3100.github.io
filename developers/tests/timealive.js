@@ -246,6 +246,29 @@ unit._lmAdoptOwn(uCell());
 T += 6000;
 ctx.defaultmapsettings.showStatsAlive = true;
 check('unit alive: its own time from its first own cell, also with the stats line off until then (6 s)', shown() === 6, line());
+/* #74 INV31-B: one stats refresh resolves the controlled unit once (getActiveSpect) and reads mass,
+ * score, time alive, split count, BSTE..PTE and the ping from it; the line itself is unchanged */
+{
+    const lookup = ctx.getActiveSpect;
+    let lookups = 0;
+    ctx.getActiveSpect = (n) => { lookups++; return lookup(n); };
+    const ds = ctx.defaultmapsettings;
+    const opts = ['showStatsMass', 'showStatsN16', 'showStatsESTE', 'showStatsEMTE', 'showStatsMTE', 'showStatsSTE', 'showStatsTTE', 'showStatsPTE', 'showStatsFPS'];
+    opts.forEach((k) => { ds[k] = true; });
+    Object.assign(unit, { playerMass: 850, playerScore: 900, playerSplitCells: 4, BSTE: 11, BMTE: 12, MTE: 13, STE: 14, TTE: 15, PTE: 16, ping: 42 });
+    Object.assign(ctx.drawRender, { fps: 60, ping: 99 });
+    Object.assign(ctx, { performance: { now: () => T }, lmMultiboxControlledPlayer: () => 3, lmMbSlotColor: () => '#0f0', lmMbUnits: () => [unit], _lmMbList: [] });
+    const html = line();
+    check('#74 INV31-B: one controlled-unit lookup per stats refresh, every unit value and its ping in the line', lookups === 1 && html === 'Mass: 850 | Score: 900 | ⏱ 0:06 | 4/16 | ◎◎➛◉: 11 | ◎➛◉: 12 | ◉➛◎: 13 | ◉◉➛◎: 14 | ◉➚◉: 15 | ➚◎➘: 16 | FPS: 60 | PING: 42 | <span style="color:#0f0;font-weight:bold">[MB 3/2]</span>', lookups + ' ' + html);
+    lookups = 0;
+    ctx.multiboxPlayerEnabled = 77; /* a unit that is gone: no unit value, the main ping */
+    const gone = line();
+    check('#74 INV31-B: a missing controlled unit: one lookup, no unit value, the main player\'s ping', lookups === 1 && gone.indexOf('850') === -1 && gone.indexOf('PING: 99 | ') !== -1, lookups + ' ' + gone);
+    ctx.multiboxPlayerEnabled = 18;
+    opts.forEach((k) => { delete ds[k]; });
+    Object.assign(unit, { playerMass: 0, playerScore: 0, playerSplitCells: 0, BSTE: 0, BMTE: 0, MTE: 0, STE: 0, TTE: 0, PTE: 0, ping: null });
+    ctx.getActiveSpect = lookup;
+}
 unit.playerScore = 900;
 unit.playerMass = 850;
 ev.length = 0;
