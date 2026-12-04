@@ -3462,177 +3462,22 @@
                     this._lmProtoUserRewards(r.uncompressedData.activateUserRewardsResponseField);
                     break;
                 case 131:
-                    // Leagues info response — classify and store the complete official response
-                    try {
-                        var lr = r.uncompressedData.userLeaguesInfoResponseField;
-                        if (lr) {
-                            var responseRequestType = Number(lr.leagueRequestType);
-                            if (responseRequestType === 1 || responseRequestType === 2) {
-                                window._lmTakePendingLeagueRequest(responseRequestType);
-                            }
-                            else {
-                                /* Missing in the reply (decodes as 0): this is the answer to the
-                                 * oldest pending request. Dropping it left "Please wait..." forever. */
-                                responseRequestType = window._lmTakePendingLeagueRequest();
-                                if (!responseRequestType)
-                                    break;
-                                lr.leagueRequestType = responseRequestType;
-                            }
-                            try {
-                                window._lmNoteLeaguesReset(lr.userLeaguesInfo);
-                            }
-                            catch (e) { }
-                            console.log("[LM] Leagues response for " + (responseRequestType === 2 ? "last week" : "this week") +
-                                ": league " + ((lr.league || []).length) + ", country " + ((lr.country || []).length) +
-                                ", world " + ((lr.world || []).length) + ", friends " + ((lr.friends || []).length) + " rows");
-                            var isLastWeek = (responseRequestType === 2);
-                            if (isLastWeek) {
-                                window.lastWeekLeaguesResponse = lr;
-                            }
-                            else {
-                                window.lastLeaguesResponse = lr;
-                            }
-                            /* Field 8 is a realmInfo message; keep the flat avatarUrl/realm/realmId the UI reads. */
-                            ['league', 'country', 'world', 'friends'].forEach(function (listName) {
-                                (lr[listName] || []).forEach(/** @param {LmProtoFields} entry a decoded list entry */ function (entry) {
-                                    var ri = entry && entry.realmInfo;
-                                    if (!ri)
-                                        return;
-                                    if (entry.avatarUrl == null)
-                                        entry.avatarUrl = ri.avatarUrl;
-                                    if (entry.realm == null)
-                                        entry.realm = ri.realm;
-                                    if (entry.realmId == null)
-                                        entry.realmId = ri.realmId;
-                                });
-                            });
-                            // Preserve the existing UI event contract without synthesizing leagueEntries.
-                            lr.isLastWeek = isLastWeek;
-                            try {
-                                document.dispatchEvent(new CustomEvent('leaguesInfoUpdate', { detail: lr }));
-                            }
-                            catch (e) { }
-                        }
-                    }
-                    catch (lrErr) {
-                        console.warn("[LM] Error parsing leagues info response:", lrErr);
-                    }
+                    this._lmProtoLeaguesInfo(r.uncompressedData.userLeaguesInfoResponseField);
                     break;
                 case 132:
-                    // Leagues pass update — someone passed you or you passed someone
-                    try {
-                        var lpu = r.uncompressedData.userLeaguesPassUpdateField;
-                        if (lpu) {
-                            console.log("[LM] Leagues Pass Update received");
-                            window.lastLeaguesPassUpdate = lpu;
-                            /* Official User_leagues_pass_update: leagueType, playerThatPassed,
-                             * playerThatWasPassed (no position field). Either one can be this
-                             * account: word the toast from our side. Names are escaped for toastr. */
-                            var passedBy = lpu.playerThatPassed;
-                            var passedWho = lpu.playerThatWasPassed;
-                            /* Compare ids without a "provider$" prefix (login userId is "google$<id>"). */
-                            /** @param {string | null | undefined} id a userId ("provider$<id>") */
-                            var lpuId = function (id) { id = String(id || '').trim(); var k = id.lastIndexOf('$'); return k >= 0 ? id.slice(k + 1) : id; };
-                            var myUserId = lpuId(this.user && this.user.userId);
-                            /** @param {LmProtoFields | null | undefined} p */
-                            var isMe = function (p) { return !!(p && myUserId && p.userId && lpuId(p.userId) === myUserId); };
-                            /* Name the leaderboard like the official notifications (leagueType 1 world,
-                             * 2 country, 3 league, 4 friends); other values keep the generic text. */
-                            var lpuType = Number(lpu.leagueType);
-                            if (!(lpuType >= 1 && lpuType <= 4))
-                                lpuType = 0;
-                            /** @param {string} key @param {string} en @param {string} name */
-                            var lpuSay = function (key, en, name) { return _lmTH(key + lpuType, en).replace('{name}', function () { return name; }); };
-                            if (isMe(passedBy) && passedWho && passedWho.displayName) {
-                                if (lpuType)
-                                    toastr.info(_lmG2Tag('league') + lpuSay('leaguePassMe', '', application.escapeHTML(String(passedWho.displayName))));
-                                else
-                                    toastr.info(_lmG2Tag('league') + lmT('game2.leaguePassMe', [application.escapeHTML(String(passedWho.displayName))]));
-                            }
-                            else if (passedBy && passedBy.displayName && !isMe(passedBy)) {
-                                if (lpuType)
-                                    toastr.info(_lmG2Tag('league') + lpuSay('leaguePassYou', '', application.escapeHTML(String(passedBy.displayName))));
-                                else
-                                    toastr.info(_lmG2Tag('league') + lmT('game2.leaguePassYou', [application.escapeHTML(String(passedBy.displayName))]));
-                            }
-                            /* Our rank, when the server filled it in on our entry. */
-                            var myEntry = isMe(passedBy) ? passedBy : (isMe(passedWho) ? passedWho : null);
-                            if (myEntry && Number(myEntry.rank) > 0 && this.user) {
-                                this.user.leaguePosition = Number(myEntry.rank);
-                                console.log("[LM] New league position: " + this.user.leaguePosition);
-                            }
-                            try {
-                                document.dispatchEvent(new CustomEvent('leaguesPassUpdate', { detail: lpu }));
-                            }
-                            catch (e) { }
-                        }
-                    }
-                    catch (lpuErr) {
-                        console.warn("[LM] Error parsing leagues pass update:", lpuErr);
-                    }
+                    this._lmProtoLeaguesPass(r.uncompressedData.userLeaguesPassUpdateField);
                     break;
                 case 145:
-                    /* Party membership update (official enum: 1 joined, 2 left, 3 invited_you).
-                     * The official web client registers no handler for it; an invite with a code
-                     * offers to join through the normal party-code path. */
-                    try {
-                        var pmu = r.uncompressedData.userPartyMembershipUpdateField;
-                        if (pmu) {
-                            console.log("[LM] Party membership update:", pmu);
-                            try {
-                                document.dispatchEvent(new CustomEvent('partyMembershipUpdate', { detail: pmu }));
-                            }
-                            catch (e) { }
-                            var pmuCode = pmu.code ? String(pmu.code).trim() : '';
-                            if (Number(pmu.updateType) === 3 && pmuCode && window.toastr &&
-                                typeof window.joinAgarPartyToken === 'function') {
-                                var pmuName = (pmu.member && pmu.member.displayName) ? String(pmu.member.displayName) : lmT('game2.aFriend');
-                                /* another player's name: escape before toastr HTML */
-                                toastr.info(_lmG2Tag('party') + lmT('game2.partyInvite', [application.escapeHTML(pmuName)]), '', {
-                                    timeOut: 15000,
-                                    extendedTimeOut: 5000,
-                                    /* bind this invite's code: pmuCode is reused by the next 145 */
-                                    onclick: (function (code) { return function () { window.joinAgarPartyToken(code); }; })(pmuCode)
-                                });
-                            }
-                        }
-                    }
-                    catch (pmuErr) {
-                        console.warn("[LM] Error parsing party membership update:", pmuErr);
-                    }
+                    this._lmProtoPartyMembership(r.uncompressedData.userPartyMembershipUpdateField);
                     break;
                 case 1081:
-                    /* Expanding Land server match history (answer to our type 1080): this
-                     * account's own last games, oldest first. Shown with textContent only. */
-                    try {
-                        var lmh = r.uncompressedData.lmMatchHistoryResponseField;
-                        if (lmh && LM.isLegendWorld)
-                            _lmMatchHistoryServerReply(lmh);
-                    }
-                    catch (lmhErr) {
-                        console.warn("[LM] Error reading the server match history:", lmhErr);
-                    }
+                    this._lmProtoMatchHistory(r.uncompressedData.lmMatchHistoryResponseField);
                     break;
                 case 220:
-                    /* Expanding Land daily challenges (not official; only after our opcode 240 caps bit 1) */
-                    try {
-                        var dch = r.uncompressedData.lmDailyChallengesField;
-                        if (dch && typeof window._lmApplyDailyChallenges === 'function')
-                            window._lmApplyDailyChallenges(dch);
-                    }
-                    catch (dchErr) {
-                        console.warn("[LM] Error parsing daily challenges:", dchErr);
-                    }
+                    this._lmProtoDailyChallenges(r.uncompressedData.lmDailyChallengesField);
                     break;
                 case 196:
-                    /* Expanding Land scheduled events (sent only after our opcode 240 caps bit 0x04) */
-                    try {
-                        var lmEv = r.uncompressedData.lmServerEventsField;
-                        _lmEventBanner({ serverTime: lmEv ? lmEv.serverTime : 0, events: lmEv && Array.isArray(lmEv.events) ? lmEv.events : [], socket: this.socket || null });
-                    }
-                    catch (lmEvErr) {
-                        console.warn("[LM] Error parsing server events:", lmEvErr);
-                    }
+                    this._lmProtoServerEvents(r.uncompressedData.lmServerEventsField);
                     break;
                 case 147:
                     this._lmProtoFriendList(r.uncompressedData.userFriendListUpdateField);
@@ -3863,132 +3708,16 @@
                     }
                     break;
                 case 152:
-                    // Skin delete response/notification
-                    try {
-                        var sdr = r.uncompressedData.userSkinsDeleteField;
-                        if (sdr) {
-                            var deletedId = sdr.skinId || '';
-                            console.log("[LM] Skin Delete Response — skinId: " + deletedId);
-                            // Remove from user.skins so isSkinOwned stops matching
-                            if (deletedId && this.user && this.user.skins) {
-                                delete this.user.skins[deletedId];
-                                // Also try removing the getLink-mapped key
-                                var skinLink = this.getLink(deletedId);
-                                if (skinLink && skinLink[0])
-                                    delete this.user.skins[skinLink[0]];
-                            }
-                            // Unequip if this skin was currently equipped
-                            if (localStorage.getItem('equippedSkinId') === deletedId) {
-                                localStorage.removeItem('equippedSkinId');
-                                localStorage.removeItem('equippedSkinImage');
-                            }
-                            toastr.info(_lmG2Tag('server') + lmT('game2.skinDeleted') + (deletedId ? ' (' + deletedId.substring(0, 20) + '...)' : ''));
-                        }
-                        else {
-                            console.log("[LM] Skin Delete — opcode 152 received (no response data)");
-                            toastr.info(_lmG2Tag('server') + lmT('game2.skinDeleted'));
-                        }
-                        try {
-                            this.createSkinsHTML();
-                        }
-                        catch (e) { }
-                        this._lmRefreshPurchaseUi(true, false);
-                        // Clear delete timeout
-                        if (window._deleteTimeout) {
-                            clearTimeout(window._deleteTimeout);
-                            window._deleteTimeout = null;
-                        }
-                    }
-                    catch (sdErr) {
-                        console.warn("[LM] Error handling skin delete:", sdErr);
-                    }
+                    this._lmProtoSkinDelete(r.uncompressedData.userSkinsDeleteField);
                     break;
                 case 170:
-                    // Action counters update (server push — potions, quests, skins)
-                    try {
-                        var u = r.uncompressedData.actionCountersUpdateField;
-                        var prev = (this.user && this.user.actionCounters) || {};
-                        if (u) {
-                            if (u.potionsObtained > (prev.potionsObtained || 0))
-                                toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.newPotion'));
-                            if (u.questsCompleted > (prev.questsCompleted || 0))
-                                toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.questCompleted'));
-                            if (u.skinsCreated > (prev.skinsCreated || 0))
-                                toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.skinCreatedShort'));
-                            this.user.actionCounters = u;
-                            if (this.user.info)
-                                this.user.info.actionCounters = u;
-                            this.renderUserInfoPanel(this.user.info || { actionCounters: u });
-                        }
-                    }
-                    catch (acErr) {
-                        console.warn("[LM] Error parsing action counters:", acErr);
-                    }
+                    this._lmProtoActionCounters(r.uncompressedData.actionCountersUpdateField);
                     break;
                 case 184:
-                    // Reward link activation response
-                    try {
-                        var rlr = r.uncompressedData.activateRewardLinkResponseField;
-                        if (rlr) {
-                            /* result: 1 = success, 2 = already claimed, 3 = expired. */
-                            var rlrResult = Number(rlr.result) || 0;
-                            console.log("[LM] Reward Link Response received, result: " + rlrResult);
-                            if (rlrResult === 2) {
-                                toastr.error(_lmG2Tag('server') + lmT('game2.rewardLinkClaimed'));
-                            }
-                            else if (rlrResult === 3) {
-                                toastr.error(_lmG2Tag('server') + lmT('game2.rewardLinkExpired'));
-                            }
-                            else if (rlrResult !== 1) {
-                                toastr.warning(_lmG2Tag('server') + lmT('game2.rewardLinkCode', [rlrResult]));
-                            }
-                            else if (rlr.productUpdates && rlr.productUpdates.length) {
-                                this.updateProducts(rlr.productUpdates);
-                                toastr.success(_lmG2Tag('server') + lmT('game2.rewardLinkOk', [rlr.productUpdates.length]));
-                                try {
-                                    this.createSkinsHTML();
-                                }
-                                catch (e) { }
-                                this._lmRefreshPurchaseUi(true);
-                            }
-                            else {
-                                toastr.info(_lmG2Tag('server') + lmT('game2.rewardLinkEmpty'));
-                            }
-                        }
-                    }
-                    catch (rlrErr) {
-                        console.warn("[LM] Error parsing reward link response:", rlrErr);
-                    }
+                    this._lmProtoRewardLink(r.uncompressedData.activateRewardLinkResponseField);
                     break;
                 case 186:
-                    // Video ad reward token response — store token for ad reward claims
-                    try {
-                        var vatr = r.uncompressedData.genericVideoAdRewardTokenResponseField;
-                        if (vatr && vatr.token) {
-                            window.videoAdRewardToken = vatr.token;
-                            console.log("[LM] Video Ad Reward Token received: " + vatr.token.substring(0, 20) + "...");
-                            toastr.success(_lmG2Tag('server') + lmT('game2.adTokenOk') + ' &#x1F4FA;');
-                        }
-                        else {
-                            console.log("[LM] Video Ad Token Response — no token in payload");
-                            toastr.info(_lmG2Tag('server') + lmT('game2.adTokenEmpty'));
-                        }
-                        // Reset ad reward button UI
-                        var arBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('adRewardBtn'));
-                        if (arBtn) {
-                            arBtn.disabled = false;
-                            arBtn.textContent = '📺 ' + lmT('game2.adReward');
-                            arBtn.style.opacity = '1';
-                            arBtn.style.pointerEvents = 'auto';
-                        }
-                        if (window._adRewardTimeout) {
-                            clearTimeout(window._adRewardTimeout);
-                            window._adRewardTimeout = null;
-                        }
-                    }
-                    catch (vatrErr) {
-                        console.warn("[LM] Error parsing video ad token response:", vatrErr);
-                    }
+                    this._lmProtoAdRewardToken(r.uncompressedData.genericVideoAdRewardTokenResponseField);
                     break;
                 default:
                     //null
@@ -4791,6 +4520,307 @@
             }
             catch (fluErr) {
                 console.warn("[LM] Error parsing friend list update:", fluErr);
+            }
+        },
+        /* #80 C4: leagues info response (unpackageMessage case 131) */
+        _lmProtoLeaguesInfo(lr) {
+            // Leagues info response — classify and store the complete official response
+            try {
+                if (lr) {
+                    var responseRequestType = Number(lr.leagueRequestType);
+                    if (responseRequestType === 1 || responseRequestType === 2) {
+                        window._lmTakePendingLeagueRequest(responseRequestType);
+                    }
+                    else {
+                        /* Missing in the reply (decodes as 0): this is the answer to the
+                         * oldest pending request. Dropping it left "Please wait..." forever. */
+                        responseRequestType = window._lmTakePendingLeagueRequest();
+                        if (!responseRequestType)
+                            return;
+                        lr.leagueRequestType = responseRequestType;
+                    }
+                    try {
+                        window._lmNoteLeaguesReset(lr.userLeaguesInfo);
+                    }
+                    catch (e) { }
+                    console.log("[LM] Leagues response for " + (responseRequestType === 2 ? "last week" : "this week") +
+                        ": league " + ((lr.league || []).length) + ", country " + ((lr.country || []).length) +
+                        ", world " + ((lr.world || []).length) + ", friends " + ((lr.friends || []).length) + " rows");
+                    var isLastWeek = (responseRequestType === 2);
+                    if (isLastWeek) {
+                        window.lastWeekLeaguesResponse = lr;
+                    }
+                    else {
+                        window.lastLeaguesResponse = lr;
+                    }
+                    /* Field 8 is a realmInfo message; keep the flat avatarUrl/realm/realmId the UI reads. */
+                    ['league', 'country', 'world', 'friends'].forEach(function (listName) {
+                        (lr[listName] || []).forEach(/** @param {LmProtoFields} entry a decoded list entry */ function (entry) {
+                            var ri = entry && entry.realmInfo;
+                            if (!ri)
+                                return;
+                            if (entry.avatarUrl == null)
+                                entry.avatarUrl = ri.avatarUrl;
+                            if (entry.realm == null)
+                                entry.realm = ri.realm;
+                            if (entry.realmId == null)
+                                entry.realmId = ri.realmId;
+                        });
+                    });
+                    // Preserve the existing UI event contract without synthesizing leagueEntries.
+                    lr.isLastWeek = isLastWeek;
+                    try {
+                        document.dispatchEvent(new CustomEvent('leaguesInfoUpdate', { detail: lr }));
+                    }
+                    catch (e) { }
+                }
+            }
+            catch (lrErr) {
+                console.warn("[LM] Error parsing leagues info response:", lrErr);
+            }
+        },
+        /* #80 C4: leagues pass update (unpackageMessage case 132) */
+        _lmProtoLeaguesPass(lpu) {
+            // Leagues pass update — someone passed you or you passed someone
+            try {
+                if (lpu) {
+                    console.log("[LM] Leagues Pass Update received");
+                    window.lastLeaguesPassUpdate = lpu;
+                    /* Official User_leagues_pass_update: leagueType, playerThatPassed,
+                     * playerThatWasPassed (no position field). Either one can be this
+                     * account: word the toast from our side. Names are escaped for toastr. */
+                    var passedBy = lpu.playerThatPassed;
+                    var passedWho = lpu.playerThatWasPassed;
+                    /* Compare ids without a "provider$" prefix (login userId is "google$<id>"). */
+                    /** @param {string | null | undefined} id a userId ("provider$<id>") */
+                    var lpuId = function (id) { id = String(id || '').trim(); var k = id.lastIndexOf('$'); return k >= 0 ? id.slice(k + 1) : id; };
+                    var myUserId = lpuId(this.user && this.user.userId);
+                    /** @param {LmProtoFields | null | undefined} p */
+                    var isMe = function (p) { return !!(p && myUserId && p.userId && lpuId(p.userId) === myUserId); };
+                    /* Name the leaderboard like the official notifications (leagueType 1 world,
+                     * 2 country, 3 league, 4 friends); other values keep the generic text. */
+                    var lpuType = Number(lpu.leagueType);
+                    if (!(lpuType >= 1 && lpuType <= 4))
+                        lpuType = 0;
+                    /** @param {string} key @param {string} en @param {string} name */
+                    var lpuSay = function (key, en, name) { return _lmTH(key + lpuType, en).replace('{name}', function () { return name; }); };
+                    if (isMe(passedBy) && passedWho && passedWho.displayName) {
+                        if (lpuType)
+                            toastr.info(_lmG2Tag('league') + lpuSay('leaguePassMe', '', application.escapeHTML(String(passedWho.displayName))));
+                        else
+                            toastr.info(_lmG2Tag('league') + lmT('game2.leaguePassMe', [application.escapeHTML(String(passedWho.displayName))]));
+                    }
+                    else if (passedBy && passedBy.displayName && !isMe(passedBy)) {
+                        if (lpuType)
+                            toastr.info(_lmG2Tag('league') + lpuSay('leaguePassYou', '', application.escapeHTML(String(passedBy.displayName))));
+                        else
+                            toastr.info(_lmG2Tag('league') + lmT('game2.leaguePassYou', [application.escapeHTML(String(passedBy.displayName))]));
+                    }
+                    /* Our rank, when the server filled it in on our entry. */
+                    var myEntry = isMe(passedBy) ? passedBy : (isMe(passedWho) ? passedWho : null);
+                    if (myEntry && Number(myEntry.rank) > 0 && this.user) {
+                        this.user.leaguePosition = Number(myEntry.rank);
+                        console.log("[LM] New league position: " + this.user.leaguePosition);
+                    }
+                    try {
+                        document.dispatchEvent(new CustomEvent('leaguesPassUpdate', { detail: lpu }));
+                    }
+                    catch (e) { }
+                }
+            }
+            catch (lpuErr) {
+                console.warn("[LM] Error parsing leagues pass update:", lpuErr);
+            }
+        },
+        /* #80 C4: party membership update (unpackageMessage case 145) */
+        _lmProtoPartyMembership(pmu) {
+            /* Party membership update (official enum: 1 joined, 2 left, 3 invited_you).
+             * The official web client registers no handler for it; an invite with a code
+             * offers to join through the normal party-code path. */
+            try {
+                if (pmu) {
+                    console.log("[LM] Party membership update:", pmu);
+                    try {
+                        document.dispatchEvent(new CustomEvent('partyMembershipUpdate', { detail: pmu }));
+                    }
+                    catch (e) { }
+                    var pmuCode = pmu.code ? String(pmu.code).trim() : '';
+                    if (Number(pmu.updateType) === 3 && pmuCode && window.toastr &&
+                        typeof window.joinAgarPartyToken === 'function') {
+                        var pmuName = (pmu.member && pmu.member.displayName) ? String(pmu.member.displayName) : lmT('game2.aFriend');
+                        /* another player's name: escape before toastr HTML */
+                        toastr.info(_lmG2Tag('party') + lmT('game2.partyInvite', [application.escapeHTML(pmuName)]), '', {
+                            timeOut: 15000,
+                            extendedTimeOut: 5000,
+                            /* bind this invite's code: pmuCode is reused by the next 145 */
+                            onclick: (function (code) { return function () { window.joinAgarPartyToken(code); }; })(pmuCode)
+                        });
+                    }
+                }
+            }
+            catch (pmuErr) {
+                console.warn("[LM] Error parsing party membership update:", pmuErr);
+            }
+        },
+        /* #80 C4: Expanding Land match history (unpackageMessage case 1081) */
+        _lmProtoMatchHistory(lmh) {
+            /* Expanding Land server match history (answer to our type 1080): this
+             * account's own last games, oldest first. Shown with textContent only. */
+            try {
+                if (lmh && LM.isLegendWorld)
+                    _lmMatchHistoryServerReply(lmh);
+            }
+            catch (lmhErr) {
+                console.warn("[LM] Error reading the server match history:", lmhErr);
+            }
+        },
+        /* #80 C4: Expanding Land daily challenges (unpackageMessage case 220) */
+        _lmProtoDailyChallenges(dch) {
+            /* Expanding Land daily challenges (not official; only after our opcode 240 caps bit 1) */
+            try {
+                if (dch && typeof window._lmApplyDailyChallenges === 'function')
+                    window._lmApplyDailyChallenges(dch);
+            }
+            catch (dchErr) {
+                console.warn("[LM] Error parsing daily challenges:", dchErr);
+            }
+        },
+        /* #80 C4: Expanding Land scheduled events (unpackageMessage case 196) */
+        _lmProtoServerEvents(lmEv) {
+            /* Expanding Land scheduled events (sent only after our opcode 240 caps bit 0x04) */
+            try {
+                _lmEventBanner({ serverTime: lmEv ? lmEv.serverTime : 0, events: lmEv && Array.isArray(lmEv.events) ? lmEv.events : [], socket: this.socket || null });
+            }
+            catch (lmEvErr) {
+                console.warn("[LM] Error parsing server events:", lmEvErr);
+            }
+        },
+        /* #80 C4: skin delete response (unpackageMessage case 152) */
+        _lmProtoSkinDelete(sdr) {
+            // Skin delete response/notification
+            try {
+                if (sdr) {
+                    var deletedId = sdr.skinId || '';
+                    console.log("[LM] Skin Delete Response — skinId: " + deletedId);
+                    // Remove from user.skins so isSkinOwned stops matching
+                    if (deletedId && this.user && this.user.skins) {
+                        delete this.user.skins[deletedId];
+                        // Also try removing the getLink-mapped key
+                        var skinLink = this.getLink(deletedId);
+                        if (skinLink && skinLink[0])
+                            delete this.user.skins[skinLink[0]];
+                    }
+                    // Unequip if this skin was currently equipped
+                    if (localStorage.getItem('equippedSkinId') === deletedId) {
+                        localStorage.removeItem('equippedSkinId');
+                        localStorage.removeItem('equippedSkinImage');
+                    }
+                    toastr.info(_lmG2Tag('server') + lmT('game2.skinDeleted') + (deletedId ? ' (' + deletedId.substring(0, 20) + '...)' : ''));
+                }
+                else {
+                    console.log("[LM] Skin Delete — opcode 152 received (no response data)");
+                    toastr.info(_lmG2Tag('server') + lmT('game2.skinDeleted'));
+                }
+                try {
+                    this.createSkinsHTML();
+                }
+                catch (e) { }
+                this._lmRefreshPurchaseUi(true, false);
+                // Clear delete timeout
+                if (window._deleteTimeout) {
+                    clearTimeout(window._deleteTimeout);
+                    window._deleteTimeout = null;
+                }
+            }
+            catch (sdErr) {
+                console.warn("[LM] Error handling skin delete:", sdErr);
+            }
+        },
+        /* #80 C4: action counters update (unpackageMessage case 170) */
+        _lmProtoActionCounters(u) {
+            // Action counters update (server push — potions, quests, skins)
+            try {
+                var prev = (this.user && this.user.actionCounters) || {};
+                if (u) {
+                    if (u.potionsObtained > (prev.potionsObtained || 0))
+                        toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.newPotion'));
+                    if (u.questsCompleted > (prev.questsCompleted || 0))
+                        toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.questCompleted'));
+                    if (u.skinsCreated > (prev.skinsCreated || 0))
+                        toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.skinCreatedShort'));
+                    this.user.actionCounters = u;
+                    if (this.user.info)
+                        this.user.info.actionCounters = u;
+                    this.renderUserInfoPanel(this.user.info || { actionCounters: u });
+                }
+            }
+            catch (acErr) {
+                console.warn("[LM] Error parsing action counters:", acErr);
+            }
+        },
+        /* #80 C4: reward link activation response (unpackageMessage case 184) */
+        _lmProtoRewardLink(rlr) {
+            // Reward link activation response
+            try {
+                if (rlr) {
+                    /* result: 1 = success, 2 = already claimed, 3 = expired. */
+                    var rlrResult = Number(rlr.result) || 0;
+                    console.log("[LM] Reward Link Response received, result: " + rlrResult);
+                    if (rlrResult === 2) {
+                        toastr.error(_lmG2Tag('server') + lmT('game2.rewardLinkClaimed'));
+                    }
+                    else if (rlrResult === 3) {
+                        toastr.error(_lmG2Tag('server') + lmT('game2.rewardLinkExpired'));
+                    }
+                    else if (rlrResult !== 1) {
+                        toastr.warning(_lmG2Tag('server') + lmT('game2.rewardLinkCode', [rlrResult]));
+                    }
+                    else if (rlr.productUpdates && rlr.productUpdates.length) {
+                        this.updateProducts(rlr.productUpdates);
+                        toastr.success(_lmG2Tag('server') + lmT('game2.rewardLinkOk', [rlr.productUpdates.length]));
+                        try {
+                            this.createSkinsHTML();
+                        }
+                        catch (e) { }
+                        this._lmRefreshPurchaseUi(true);
+                    }
+                    else {
+                        toastr.info(_lmG2Tag('server') + lmT('game2.rewardLinkEmpty'));
+                    }
+                }
+            }
+            catch (rlrErr) {
+                console.warn("[LM] Error parsing reward link response:", rlrErr);
+            }
+        },
+        /* #80 C4: video ad reward token response (unpackageMessage case 186) */
+        _lmProtoAdRewardToken(vatr) {
+            // Video ad reward token response — store token for ad reward claims
+            try {
+                if (vatr && vatr.token) {
+                    window.videoAdRewardToken = vatr.token;
+                    console.log("[LM] Video Ad Reward Token received: " + vatr.token.substring(0, 20) + "...");
+                    toastr.success(_lmG2Tag('server') + lmT('game2.adTokenOk') + ' &#x1F4FA;');
+                }
+                else {
+                    console.log("[LM] Video Ad Token Response — no token in payload");
+                    toastr.info(_lmG2Tag('server') + lmT('game2.adTokenEmpty'));
+                }
+                // Reset ad reward button UI
+                var arBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('adRewardBtn'));
+                if (arBtn) {
+                    arBtn.disabled = false;
+                    arBtn.textContent = '📺 ' + lmT('game2.adReward');
+                    arBtn.style.opacity = '1';
+                    arBtn.style.pointerEvents = 'auto';
+                }
+                if (window._adRewardTimeout) {
+                    clearTimeout(window._adRewardTimeout);
+                    window._adRewardTimeout = null;
+                }
+            }
+            catch (vatrErr) {
+                console.warn("[LM] Error parsing video ad token response:", vatrErr);
             }
         }
     });

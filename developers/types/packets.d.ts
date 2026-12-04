@@ -95,6 +95,16 @@ interface LmConnection {
     _lmProtoBrewPotion(u: LmProtoFields | null | undefined): void;
     _lmProtoOpenPotion(u: LmProtoFields | null | undefined): void;
     _lmProtoFriendList(flu: LmProtoFields | null | undefined): void;
+    _lmProtoLeaguesInfo(lr: LmProtoFields | null | undefined): void;
+    _lmProtoLeaguesPass(lpu: LmProtoFields | null | undefined): void;
+    _lmProtoPartyMembership(pmu: LmProtoFields | null | undefined): void;
+    _lmProtoMatchHistory(lmh: LmProtoFields | null | undefined): void;
+    _lmProtoDailyChallenges(dch: LmProtoFields | null | undefined): void;
+    _lmProtoServerEvents(lmEv: LmProtoFields | null | undefined): void;
+    _lmProtoSkinDelete(sdr: LmProtoFields | null | undefined): void;
+    _lmProtoActionCounters(u: LmProtoFields | null | undefined): void;
+    _lmProtoRewardLink(rlr: LmProtoFields | null | undefined): void;
+    _lmProtoAdRewardToken(vatr: LmProtoFields | null | undefined): void;
     /* Fields only the dispatcher writes, each with the connection (_connectSeq || 0) it belongs to.
      * the last whole leaderboard (opcode 53 / 54): spectator/spect-controller.js _lmFullMapCrowdCheck */
     _lmLbSeq?: ConnectionGeneration | 0;
