@@ -12,8 +12,6 @@
     window._lmChatTranslationLoaded = true;
     var LM = window.LM = window.LM || {};
     LM.i18n = LM.i18n || {};
-    /* Translator / LanguageDetector: the browser's built-in AI APIs (self.Translator ...), not in
-     * lib.dom, so their objects are any (compatibility boundary) */
     var _lmTrCache = {};
     var _lmDetector = null;
     /** Detect the user's preferred non-English language tag from navigator.languages: the first
@@ -100,7 +98,7 @@
     }
     /* Attach a MutationObserver to #chat-box (waiting up to 2 min for game UI build).
  * tries so far: a number, left out by the first call (window.startTranslating(),
- * boot/init.js); `| 0` turns that into 0, which TS rejects for number | undefined, hence any */
+ * boot/init.js); retain the original bitwise coercion, including for omitted arguments. */
     function startTranslating(_lmTry) {
         var targetNode = (document.querySelector('#chat-box'));
         if (!targetNode) {

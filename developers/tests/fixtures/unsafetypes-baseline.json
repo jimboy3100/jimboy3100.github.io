@@ -10,7 +10,6 @@
   "LMexpress/i18n.ts": 1,
   "LMexpress/modules/analytics.ts": 9,
   "LMexpress/modules/economy/economy-panel.ts": 2,
-  "LMexpress/modules/i18n/chat-translation.ts": 5,
   "LMexpress/modules/leagues/leagues-modal.ts": 1,
   "LMexpress/modules/leagues/leagues-views.ts": 1,
   "LMexpress/modules/server/auto-join.ts": 3,

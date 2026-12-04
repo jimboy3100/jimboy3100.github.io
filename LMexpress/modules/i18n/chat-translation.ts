@@ -10,10 +10,26 @@
     window._lmChatTranslationLoaded = true;
     var LM: LmModules = window.LM = window.LM || {};
     LM.i18n = LM.i18n || {};
-    /* Translator / LanguageDetector: the browser's built-in AI APIs (self.Translator ...), not in
-     * lib.dom, so their objects are any (compatibility boundary) */
-    var _lmTrCache: Record<string, Promise<any>> = {};
-    var _lmDetector: Promise<any> | null = null;
+    /* Local capability contracts for browser APIs absent from the pinned DOM library.
+     * Assertions describe the browser boundary without introducing runtime wrappers. */
+    interface ChatTranslationInstance {
+        translate(text: string): Promise<string>;
+    }
+    interface ChatDetectionResult {
+        confidence: number;
+        detectedLanguage: string;
+    }
+    interface ChatDetectionInstance {
+        detect(text: string): Promise<ChatDetectionResult[] | null>;
+    }
+    interface ChatTranslationFactory {
+        create(options: { sourceLanguage: string; targetLanguage: string }): Promise<ChatTranslationInstance>;
+    }
+    interface ChatDetectionFactory {
+        create(): Promise<ChatDetectionInstance>;
+    }
+    var _lmTrCache: Record<string, Promise<ChatTranslationInstance | null>> = {};
+    var _lmDetector: Promise<ChatDetectionInstance | null> | null = null;
     /** Detect the user's preferred non-English language tag from navigator.languages: the first
      *  entry whose language is not English. None: userLanguage stays (navigator.language). The old
      *  rule skipped every tag with a region, so ['fr', 'en-US'] set it to undefined (no translation). */
@@ -29,10 +45,10 @@
         }
     }
     /* Translator, or null when it can't be made */
-    function _lmTrGet(src: string, dst: string): Promise<any> {
+    function _lmTrGet(src: string, dst: string): Promise<ChatTranslationInstance | null> {
         var k = src + '>' + dst;
         if (!_lmTrCache[k]) {
-            _lmTrCache[k] = self.Translator.create({
+            _lmTrCache[k] = (self.Translator as ChatTranslationFactory).create({
                 sourceLanguage: src,
                 targetLanguage: dst
             }).catch(function () {
@@ -48,14 +64,14 @@
         var dst = String(window.userLanguage || '').split('-')[0];
         if (!dst || !bb || typeof self === 'undefined' || !self.Translator || !self.LanguageDetector) return;
         if (!_lmDetector) {
-            _lmDetector = self.LanguageDetector.create().catch(function () {
+            _lmDetector = (self.LanguageDetector as ChatDetectionFactory).create().catch(function () {
                 _lmDetector = null;
                 return null;
             });
         }
-         ((_lmDetector) as Promise<any>).then(function ( det) { /* made just above */
+         ((_lmDetector) as Promise<ChatDetectionInstance | null>).then(function ( det) { /* made just above */
             if (!det) return null;
-            return det.detect(bb).then(function (res: Array<{ confidence: number, detectedLanguage: string }> | null) {
+            return det.detect(bb).then(function (res: ChatDetectionResult[] | null) {
                 var best = res && res[0];
                 var src = best && best.confidence >= 0.5 ? String(best.detectedLanguage || '').split('-')[0] : '';
                 if (!src || src === 'und' || src === dst) return null;
@@ -87,12 +103,12 @@
     }
     /* Attach a MutationObserver to #chat-box (waiting up to 2 min for game UI build).
  * tries so far: a number, left out by the first call (window.startTranslating(),
- * boot/init.js); `| 0` turns that into 0, which TS rejects for number | undefined, hence any */
-    function startTranslating(_lmTry?: any) {
+ * boot/init.js); retain the original bitwise coercion, including for omitted arguments. */
+    function startTranslating(_lmTry?: number) {
         var targetNode =  ((document.querySelector('#chat-box')) as (Element & { _lmTrObserved?: boolean }) | null);
         if (!targetNode) {
-            if ((_lmTry | 0) < 120) {
-                setTimeout(function () { startTranslating((_lmTry | 0) + 1); }, 1000);
+            if ((_lmTry! | 0) < 120) {
+                setTimeout(function () { startTranslating((_lmTry! | 0) + 1); }, 1000);
             }
             return;
         }
