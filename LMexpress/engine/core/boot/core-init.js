@@ -10,7 +10,7 @@
     var drawRender = window.drawRender;
     var hotkeysSetup = window.hotkeysSetup;
     /* window.core is untyped on Window (the userscripts and addons call it): its API is LmCore (app-core.d.ts) */
-    var core = /** @type {LmCore} */ (window.core = window.core || {});
+    var core = /** @type {LmCore} */ (window.core);
     window._lmMergeDescriptors(core, {
         connect(url) {
             /* A connect master did not start (private server list, World Spectate,

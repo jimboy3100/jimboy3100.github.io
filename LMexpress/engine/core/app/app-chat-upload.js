@@ -6,7 +6,7 @@
  */
 (function () {
     var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({}); /* before world-state.js: the object it fills */
-    var application = /** @type {LmApplication} */ (window.application = window.application || /** @type {LmApplication} */ ({}));
+    var application = /** @type {LmApplication} */ (window.application);
     var Settings = window.Settings;
     var drawRender = window.drawRender;
     var hotkeysSetup = window.hotkeysSetup;

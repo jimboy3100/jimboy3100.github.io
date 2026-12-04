@@ -83,7 +83,10 @@ All tags are parser-blocking classic scripts, in this order:
 
 `developers/tests/loadorder.js` checks that nothing needs a global at load time that an earlier
 script does not define, and that no load-time dependency cycle is new or grew (baseline
-`developers/tests/fixtures/loadorder-cycles.json`: today the engine core's one cycle of 17 files).
+`developers/tests/fixtures/loadorder-cycles.json`: none today). `core/boot/lib-guard.js` creates the shared
+engine objects (`window.application`, `Settings`, `drawRender`, `hotkeysSetup`, `core`); a later engine
+file takes them (`var application = window.application`) and does not create them again, so the files do
+not depend on each other through them (#80 A10).
 
 ## State ownership
 
@@ -137,9 +140,9 @@ timers, script order and tests of every owner in [developers/ARCHITECTURE-INVENT
 - **Native TypeScript build & strict checking (#82).** GitHub Pages still serves committed classic `.js` files with no on-site build or bundler. Maintained first-party browser scripts (engine, modules, loaders, userscripts, addons, extension runtime, mobile, website helpers) are written in native TypeScript, registered in `developers/typescript.sources.json` (plus `developers/loader/` for loader/extension entrypoints), and compiled locally to classic `.js` by `developers/tools/build-typescript.js` and `developers/loader/build.js`; Node tools, bots, test suites and the archived Legend Clan sources (`quarantine/server-side/server-side/lc/`: the server registry `node/modules/players.ts` in its own `tsconfig.lc-node.json`, the classic scripts `chrome/background.ts` and `web/client.ts` in their own isolated `tsconfig.lc-classic.json`) compile cleanly via `developers/tools/build-node-typescript.js`. All seven TypeScript configs enforce `strict: true`, `allowJs: false`, `checkJs: false`, and transitive JS exclusion (`developers/tools/typecheck.js` pinned to TypeScript `5.4.5`; `--contracts-only` prints SKIP). `developers/tests/unsafetypes.js` keeps checker directives at `0` and each file's `any` count at or below its reviewed baseline (`fixtures/unsafetypes-baseline.json`). Only third-party vendor bundles, obfuscated pre-source compatibility `LMtoAgartool.js`, upstream `agario/` client captures, generated `skinregistry.js`/`extension/texts.js`/i18n outputs, and the other `quarantine/` archives remain non-TS `.js`.
 - **Large files.** 15 engine files are above 2,000 lines (24 at #80's baseline): mostly the renderers,
   `engine/spect.js` and `packet-dispatcher.js` ([report](developers/ARCHITECTURE-REPORT.md#1-file-sizes)).
-- **Load-time cycle.** The engine core's one cycle of 17 files is the shared objects: lib-guard creates
-  them, and those files create them again (`window.drawRender = window.drawRender || {}`) and take each
-  other's aliases while they load ([report](developers/ARCHITECTURE-REPORT.md#2-load-time-dependency-graph-and-cycles)).
+- **Repeated creation of `drawRender`.** The render files still create `window.drawRender` again
+  (`window.drawRender = window.legendmod2 = window.drawRender || {}`), which makes them definers of it
+  for `loadorder.js`; no cycle remains ([report](developers/ARCHITECTURE-REPORT.md#2-load-time-dependency-graph-and-cycles)).
 
 Migration plan (phases in order) and status:
 

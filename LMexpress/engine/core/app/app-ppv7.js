@@ -5,7 +5,7 @@
 (function () {
     var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
     var drawRender = window.drawRender;
-    var application = /** @type {LmApplication} */ (window.application = window.application || /** @type {LmApplication} */ ({}));
+    var application = /** @type {LmApplication} */ (window.application);
     var Settings = window.Settings;
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;

@@ -337,6 +337,8 @@ async function runRest(): Promise<void> {
                 ogario: {},
                 defaultmapsettings: {}
             };
+            /* the application object lib-guard.js creates before the engine files (#80 A10: they take it, not create it) */
+            ctx.application = {} as NonNullable<UploadCtx['application']>;
             ctx.window = ctx;
             ctx.self = ctx;
             vm.createContext(ctx);
@@ -549,6 +551,8 @@ async function runRest(): Promise<void> {
             Settings: {}, drawRender: {}, hotkeysSetup: {}, core: {}, ogario: {}, defaultmapsettings: {}
         };
         ctx.window = ctx; ctx.self = ctx;
+        /* the application object lib-guard.js creates before the engine files (#80 A10: they take it, not create it) */
+        ctx.application = {} as { generateStrictFooter(a: string, c: string): number[] };
         vm.createContext(ctx);
         const varintEncoder = differential.block(rd('LMexpress/engine/core/world/native-proto.js'), 'function encodeProtoVarint(');
         if (!varintEncoder) throw new Error('canonical encoder not found');
@@ -1800,6 +1804,10 @@ async function runRest(): Promise<void> {
                 };
                 ctx.window = ctx;
                 ctx.self = ctx;
+                /* the objects lib-guard.js creates before the engine files (#80 A10: core-init.js and
+                 * app-chat-upload.js take them, not create them) */
+                ctx.core = {} as NonNullable<SoftPartBCtx['core']>;
+                ctx.application = {} as NonNullable<SoftPartBCtx['application']>;
                 vm.createContext(ctx);
                 vm.runInContext(coreInitSrc, ctx, { filename: 'core-init.js' });
                 if (!opts || opts.loadApp !== false) {

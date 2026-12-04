@@ -1,24 +1,4 @@
 {
  "about": "Load-time dependency cycles that exist (developers/tests/loadorder.js); a new cycle or one more file in a cycle fails. Lower it when a cycle shrinks or breaks: node developers/tests/loadorder.js --update (it never raises it).",
- "cycles": [
-  [
-   "LMexpress/engine/core/app/app-chat-upload.js",
-   "LMexpress/engine/core/app/app-core.js",
-   "LMexpress/engine/core/app/app-menu.js",
-   "LMexpress/engine/core/app/app-ppv7.js",
-   "LMexpress/engine/core/app/app-skins.js",
-   "LMexpress/engine/core/boot/core-init.js",
-   "LMexpress/engine/core/input/hotkeys-setup.js",
-   "LMexpress/engine/core/render/render-2d-overlays.js",
-   "LMexpress/engine/core/render/render-el-map.js",
-   "LMexpress/engine/core/render/render-frame.js",
-   "LMexpress/engine/core/render/render-webgl-cells.js",
-   "LMexpress/engine/core/render/render-webgl-init.js",
-   "LMexpress/engine/core/render/render-webgl-land.js",
-   "LMexpress/engine/core/render/render-webgl-shaders.js",
-   "LMexpress/engine/core/render/render-webgl-shapes.js",
-   "LMexpress/engine/core/render/render-webgl-text.js",
-   "LMexpress/engine/core/settings/settings-theme.js"
-  ]
- ]
+ "cycles": []
 }

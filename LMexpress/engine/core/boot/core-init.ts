@@ -9,7 +9,7 @@
     var drawRender = window.drawRender;
     var hotkeysSetup = window.hotkeysSetup;
     /* window.core is untyped on Window (the userscripts and addons call it): its API is LmCore (app-core.d.ts) */
-    var core = /** @type {LmCore} */ ((window.core = window.core || {}) as LmCore);
+    var core = /** @type {LmCore} */ ((window.core) as LmCore);
 
     window._lmMergeDescriptors(core, {
         connect(url) {

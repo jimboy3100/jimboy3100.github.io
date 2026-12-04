@@ -277,6 +277,8 @@ async function runLoader(name: 'userscript' | 'extension' | 'extension+writer', 
       'window._lmMergeDescriptors = function (t, s) { return Object.assign(t, s); };' +
       'window.Settings = { init: function () {} };' +
       'window.hotkeysSetup = { init: function () {}, _lmHotkeysInitState: "loaded" };' +
+      /* window.core as lib-guard.js creates it before the engine files: core-init.js takes it (#80 A10) */
+      'window.core = {};' +
       'window.ogarhusettings = function () {};' +
       'window._lmInitInputHandlers = function () { window._lmInputHandlersBound = true; };' +
       'window._lmEngineBootReady = true; window._lmStaticInitPending = true;' +

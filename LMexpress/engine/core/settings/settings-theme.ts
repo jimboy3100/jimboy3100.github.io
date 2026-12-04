@@ -7,7 +7,7 @@
     var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
     var application = window.application;
     /* the theme Settings object: its members are added at run time (_lmMergeDescriptors below, other files) */
-    var Settings = window.Settings =  ((window.Settings || {}) as Record<string, any>);
+    var Settings = (window.Settings as Record<string, any>);
     var drawRender = window.drawRender;
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;

@@ -59,6 +59,8 @@ const hkSf = ast.sourceAst(ts, hkSrc, 'hotkeysCommand.js');
     };
     ctx.window = ctx;
     ctx._lmMergeDescriptors = (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s));
+    /* the Settings object lib-guard.js creates before the engine files (#80 A10: settings-theme.js takes it, not creates it) */
+    ctx.Settings = {};
     vm.createContext(ctx);
     vm.runInContext(themeSrc, ctx);
     const St = ctx.Settings;

@@ -6,7 +6,7 @@
     var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ (({}) as LmConnection);
     var application = window.application;
     /** @type {LmHotkeysSetup} the members below and the fields input-handlers.js adds (input.d.ts) */
-    var hotkeysSetup: LmHotkeysSetup = window.hotkeysSetup = window.legendmod6 = window.hotkeysSetup || {};
+    var hotkeysSetup: LmHotkeysSetup = window.hotkeysSetup;
     window._lmMergeDescriptors(hotkeysSetup, {
         lastPressedKey: '',
         lastKeyId: '',

@@ -210,6 +210,8 @@ async function runRest() {
                 ogario: {},
                 defaultmapsettings: {}
             };
+            /* the application object lib-guard.js creates before the engine files (#80 A10: they take it, not create it) */
+            ctx.application = {};
             ctx.window = ctx;
             ctx.self = ctx;
             vm.createContext(ctx);
@@ -332,6 +334,8 @@ async function runRest() {
         };
         ctx.window = ctx;
         ctx.self = ctx;
+        /* the application object lib-guard.js creates before the engine files (#80 A10: they take it, not create it) */
+        ctx.application = {};
         vm.createContext(ctx);
         const varintEncoder = differential.block(rd('LMexpress/engine/core/world/native-proto.js'), 'function encodeProtoVarint(');
         if (!varintEncoder)
@@ -1233,6 +1237,10 @@ async function runRest() {
                 };
                 ctx.window = ctx;
                 ctx.self = ctx;
+                /* the objects lib-guard.js creates before the engine files (#80 A10: core-init.js and
+                 * app-chat-upload.js take them, not create them) */
+                ctx.core = {};
+                ctx.application = {};
                 vm.createContext(ctx);
                 vm.runInContext(coreInitSrc, ctx, { filename: 'core-init.js' });
                 if (!opts || opts.loadApp !== false) {
