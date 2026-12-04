@@ -109,6 +109,7 @@ const PROJECTS = Object.freeze([
             'dyinglightdirector.ts', 'ghostbench.ts', 'phoneextras.ts',
             'loader-contract.ts', 'mbswap.ts', 'mbtwin.ts', 'mergetimer.ts', 'profiles.ts', 'settings.ts', 'spectcoords.ts',
             'extension.ts', 'fullmapfood.ts', 'fullmaplifecycle.ts', 'replaystudio.ts', 'shopentry.ts',
+            'bots.ts', 'mbdeath.ts', 'reconnect.ts',
             'lib/bench-client.ts', 'lib/differential.ts', 'lib/fakedom.ts',
             'lib/host-helpers.ts', 'lib/i18n-env.ts', 'lib/jsscan.ts',
             'lib/lifecycle-cover.ts', 'lib/mbaction.ts', 'lib/mbplayers.ts',
