@@ -815,6 +815,141 @@ for (const cap of [4, 4096]) {
             (mode === 'forceDirectoryLoss' || r.listed), JSON.stringify(r));
     }
 }
+/* FM-C01-B extra directory cases (FM-PATCH-01): every key live at the soft and hard cap, a pending
+ * empty directory at the cap, several groups under one raw colour, reused source numbers and new
+ * generations, forced and named looks unchanged, and 15-source directory churn (bounded, timed) */
+const c01bPrelude = (cap, over) => `
+    LM_MB_LOOKS_MAX = ${cap};
+    LM_MB_LOOKS_OVER = ${over};
+    lmMbLooksReset();
+    var LM = window.legendmod, _ch = 0;
+    LM.indexedCells = {};
+    LM.time = 100;
+    function make(id, src, gen, raw, name, x, y, colour, auth) {
+        var o = { id: id, spectator: src, _lmGen: gen, x: x, y: y, targetX: x, targetY: y, size: 30, targetSize: 30,
+            color: colour, _lmRawColor: raw, _lmSrvName: name || undefined, removed: false, isFood: false, isVirus: false,
+            isEjected: false, isPlayerCell: false, isPlayerCellMulti: false };
+        LM.indexedCells[id] = o;
+        var e = lmMbLookPut(src, gen, raw, name, colour, !!auth, o, x, y, 30);
+        lmMbApplyLook(o, e);
+        return { o: o, e: e };
+    }
+    function gone(p) { p.o.removed = true; lmMbLookLeave(p.o); delete LM.indexedCells[p.o.id]; }
+    function churn(n) { for (var i = 0; i < n; i++) { LM.time++; _lmMbLookAt('churn' + (_ch++), '#666666', LM.time, false, ''); } }
+    function dirOf(src, gen, raw) { return _lmMbLooks.get(_lmMbLookKey(src, gen, raw, '') + '\x02'); }
+`;
+for (const [cap, over] of [[4, 2], [4096, 512]]) {
+    const c = fresh(2);
+    const r = vm.runInContext('(() => {' + c01bPrelude(cap, over) + `
+        var live = [], i;
+        for (i = 0; i < LM_MB_LOOKS_MAX + LM_MB_LOOKS_OVER; i++) live.push(make(i + 1, 1, 1, '#000001', 'p' + i, i * 10, 0, '#000001'));
+        var named = make(900001, 1, 1, '#000001', 'late', 0, 9000, '#000002');
+        var nameless = make(900002, 1, 1, '#000003', '', 0, 9500, '#000003');
+        return {
+            size: _lmMbLooks.size, bound: LM_MB_LOOKS_MAX + LM_MB_LOOKS_OVER,
+            kept: live.every(function (p) { return p.e && _lmMbLooks.get(p.e.k) === p.e && p.o.color === '#000001'; }),
+            namedNull: named.e === null && named.o.color === '#000002', namelessNull: nameless.e === null && nameless.o.color === '#000003'
+        };
+    })()`, c);
+    check('FM-C01-B-T every key live at the soft/hard cap ' + cap + '+' + over + ': bounded, no look lost, a new look declines (null, parser colour)', r.size === r.bound && r.kept && r.namedNull && r.namelessNull, JSON.stringify(r));
+}
+{
+    const c = fresh(2);
+    const r = vm.runInContext('(() => {' + c01bPrelude(4, 2) + `
+        var a = make(1, 1, 1, '#000001', 'a', 0, 0, '#000001'), b = make(2, 1, 1, '#000002', 'b', 100, 0, '#000002'), d = make(3, 1, 1, '#000004', 'd', 200, 0, '#000004');
+        var n = make(4, 1, 1, '#112233', '', 5000, 0, '#112233'), dir = dirOf(1, 1, '#112233');
+        var pinned = !!n.e && !!dir && dir.g.indexOf(n.e) >= 0 && _lmMbLooks.get(n.e.k) === n.e && _lmMbLooks.size <= 6;
+        /* five live keys: the next directory takes the last place below the hard cap, its first group finds none */
+        var m = make(6, 1, 1, '#445566', '', 6000, 0, '#445566'), dir2 = dirOf(1, 1, '#445566');
+        return { pinned: pinned, size: _lmMbLooks.size, others: [a, b, d, n].every(function (p) { return _lmMbLooks.get(p.e.k) === p.e; }),
+            declined: m.e === null && m.o.color === '#445566', emptyDir: !!dir2 && dir2.g.length === 0 };
+    })()`, c);
+    check('FM-C01-B-T pending empty directory at the cap: pinned while its first group is made; at the hard cap the group declines cleanly', r.pinned && r.others && r.declined && r.emptyDir && r.size <= 6, JSON.stringify(r));
+}
+{
+    const c = fresh(2);
+    const r = vm.runInContext('(() => {' + c01bPrelude(4096, 512) + `
+        var near = make(1, 1, 1, '#112233', '', 0, 0, '#111111'), far = make(2, 1, 1, '#112233', '', 5000, 5000, '#222222');
+        var sib = make(3, 1, 1, '#112233', '', 20, 20, '#112233');
+        var two = !!near.e && !!far.e && near.e !== far.e && sib.e === near.e && sib.o.color === '#111111' && far.o.color === '#222222';
+        gone(far);
+        churn(LM_MB_LOOKS_MAX + 20);
+        var dir = dirOf(1, 1, '#112233');
+        var oneLive = !!dir && _lmMbLooks.get(near.e.k) === near.e && _lmMbLooks.get(far.e.k) !== far.e;
+        gone(sib);
+        churn(LM_MB_LOOKS_MAX + 20);
+        var lastPiece = !!dirOf(1, 1, '#112233') && _lmMbLooks.get(near.e.k) === near.e;
+        gone(near);
+        churn(LM_MB_LOOKS_MAX + 20);
+        return { two: two, oneLive: oneLive, lastPiece: lastPiece, deadGone: !dirOf(1, 1, '#112233') && _lmMbLooks.get(near.e.k) !== near.e,
+            bounded: _lmMbLooks.size <= LM_MB_LOOKS_MAX + LM_MB_LOOKS_OVER };
+    })()`, c);
+    check('FM-C01-B-T several groups under one raw colour (near/far): the live one and its directory kept to the last piece, dead ones evicted', r.two && r.oneLive && r.lastPiece && r.deadGone && r.bounded, JSON.stringify(r));
+}
+{
+    const c = fresh(2);
+    const r = vm.runInContext('(() => {' + c01bPrelude(4096, 512) + `
+        var keys = [], own = true, first = null, prev = 0;
+        for (var round = 0; round < 3; round++) {
+            for (var gen = 1; gen <= 4; gen++) {
+                if (prev) lmMbLooksDropSrc(1, prev);
+                var col = '#0' + round + gen + '000';
+                var p = make(round * 10 + gen, 1, gen, '#112233', '', 0, 0, col);
+                if (!first) first = p;
+                if (!p.e || p.o.color !== col) own = false;
+                keys.push(p.e && p.e.k);
+                prev = gen;
+            }
+        }
+        return { distinct: new Set(keys).size === keys.length, own: own, n: keys.length, firstGone: _lmMbLooks.get(first.e.k) !== first.e };
+    })()`, c);
+    check('FM-C01-B-T one source number reused over new generations (dropped and made again 3 times): no key aliases, each piece keeps its own colour', r.distinct && r.own && r.n === 12 && r.firstGone, JSON.stringify(r));
+}
+{
+    const c = fresh(2);
+    const r = vm.runInContext('(() => {' + c01bPrelude(4096, 512) + `
+        var p1 = make(1, 1, 1, '#445566', 'Bob', 0, 0, '#445566'), p2 = make(2, 1, 1, '#445566', 'Bob', 3000, 0, '#445566');
+        var shared = p1.e === p2.e;
+        var f = lmMbLookPut(1, 1, '#445566', 'Bob', '#ff0000', true, p1.o, 0, 0, 30);
+        lmMbApplyLook(p1.o, f);
+        var forced = f === p1.e && p1.o.color === '#ff0000' && p2.o.color === '#ff0000';
+        var later = lmMbLookPut(1, 1, '#445566', 'Bob', '#00ff00', false, p2.o, 3000, 0, 30);
+        lmMbApplyLook(p2.o, later);
+        var held = later === p1.e && p1.e.c === '#ff0000' && p2.o.color === '#ff0000';
+        var other = make(3, 1, 1, '#445566', 'Ann', 0, 500, '#445566');
+        return { shared: shared, forced: forced, held: held, apart: other.e !== p1.e && other.o.color === '#445566' };
+    })()`, c);
+    check('FM-C01-B-T named propagation and a forced team/profile colour unchanged (shared by name, forced spread, not undone, another name apart)', r.shared && r.forced && r.held && r.apart, JSON.stringify(r));
+}
+{
+    const c = fresh(2);
+    const t0 = process.hrtime.bigint();
+    const r = vm.runInContext('(() => {' + c01bPrelude(4096, 512) + `
+        var seed = 7, rnd = function () { return (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648; };
+        var live = [], id = 0, maxSize = 0, made = 0, declined = 0, lost = 0;
+        for (var round = 0; round < 120; round++) {
+            for (var s = 1; s <= 15; s++) {
+                for (var k = 0; k < 4; k++) {
+                    var raw = '#' + (100000 + ((rnd() * 40) | 0));
+                    var p = make(++id, s, 1, raw, '', (rnd() * 14000) | 0, (rnd() * 14000) | 0, raw);
+                    made++;
+                    if (p.e) live.push(p); else declined++;
+                }
+            }
+            for (var j = live.length - 1; j >= 0; j--) if (rnd() < 0.35) { gone(live[j]); live[j] = live[live.length - 1]; live.pop(); }
+            LM.time += 40;
+            if (_lmMbLooks.size > maxSize) maxSize = _lmMbLooks.size;
+        }
+        for (var q = 0; q < live.length; q++) {
+            var e = live[q].o._lmMbLookE, d = dirOf(live[q].o.spectator, 1, live[q].o._lmRawColor);
+            if (!e || _lmMbLooks.get(e.k) !== e || !d || d.g.indexOf(e) < 0) lost++;
+        }
+        return { made: made, declined: declined, live: live.length, lost: lost, maxSize: maxSize, bound: LM_MB_LOOKS_MAX + LM_MB_LOOKS_OVER };
+    })()`, c);
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    check('FM-C01-B-T 15-source directory churn (' + r.made + ' nameless pieces, ' + r.live + ' live at the end): bounded (max ' + r.maxSize + ' <= ' + r.bound + '), no live look or directory listing lost', r.maxSize <= r.bound && r.lost === 0 && r.declined === 0 && r.live > 0, JSON.stringify(r));
+    console.log('info FM-C01-B-T 15-source directory churn: ' + r.made + ' pieces in ' + ms.toFixed(1) + ' ms, max ' + r.maxSize + ' keys');
+}
 /* FM-C02-A: ambiguous and removed canonical carry guard */
 for (const [ambA, ambB, removedA, removedB] of [
     [true, false, false, false], [false, true, false, false],
