@@ -53,9 +53,9 @@ function lmMultiboxRingPlayer(cell) {
     var px = cell._lmOwnProxy;
     if (px && _lmMbOwnLive(px))
         cell = /** @type {LmCell} checked just before */ (px);
-    else if (cell.spectator > 0 && !_lmMbOwnLive(cell))
+    else if (typeof cell.spectator === 'number' && cell.spectator > 0 && !_lmMbOwnLive(cell))
         return 0;
-    if (cell.spectator > 0) {
+    if (typeof cell.spectator === 'number' && cell.spectator > 0) {
         /* _lmMbOwnLive above: a valid unit owns it */
         var o = /** @type {LmMbUnit} */ (cell._lmOwner);
         return o.slotId >= 2 ? o.slotId : 2;

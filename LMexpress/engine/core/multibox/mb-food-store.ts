@@ -89,7 +89,8 @@ function lmFoodBoxDrop(arr: LmCell[], c: LmCell): void {
  * @param {LmCell} c
  * @returns {ConnectionId} */
 function _lmFoodSrcOf(c: LmCell): ConnectionId {
-    return c._lmSrc > 0 ? c._lmSrc : (c.spectator > 0 ? c.spectator : 0);
+    return typeof c._lmSrc === 'number' && c._lmSrc > 0 ? c._lmSrc : (typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator :
+        /** @type {ConnectionId} the main connection */ ((0) as ConnectionId));
 }
 /** the key of bucket (bx, by)
  * @param {number} bx

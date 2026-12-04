@@ -31,13 +31,14 @@ function _lmMbListedFirst(a: LmCell, b: LmCell): boolean {
 /** @param {LmMbIndex} idx
  * @param {LmCell} cell
  * @param {number} conn a connection number, or -1: any
- * @param {number} notConn with conn -1: not this connection (-1: none)
+ * @param {number | false | undefined} notConn with conn -1: not this connection (-1: none; a
+ *        cell's own spectator value as it is: false or undefined match no connection)
  * @param {boolean | 2} anyOrder
  * @param {boolean} asOther the copies found are tested against cell (cell the other copy)
  * @param {LmCell} [skip]
  * @param {LmMbLook | null} [skipE]
  * @returns {LmCell | null} */
-function _lmMbNearest(idx: LmMbIndex, cell: LmCell, conn: number, notConn: number, anyOrder: boolean | 2, asOther: boolean, skip?: LmCell, skipE?: LmMbLook | null): LmCell | null {
+function _lmMbNearest(idx: LmMbIndex, cell: LmCell, conn: number, notConn: number | false | undefined, anyOrder: boolean | 2, asOther: boolean, skip?: LmCell, skipE?: LmMbLook | null): LmCell | null {
     var n = idx.n, px = _lmMbQ[0], py = _lmMbQ[1], reach = _lmMbQ[2];
     _lmMbAmbig = false;
     if (!n) return null;
@@ -91,7 +92,7 @@ function _lmMbNearest(idx: LmMbIndex, cell: LmCell, conn: number, notConn: numbe
             var u = 0;
             if (!asOther) {
                 u = _lmMbFeeds(o) ? 0 : 1;
-                if (o.spectator > 0 ? o.isPlayerCellMulti : o.isPlayerCell) {
+                if (typeof o.spectator === 'number' && o.spectator > 0 ? o.isPlayerCellMulti : o.isPlayerCell) {
                     if (u) {
                         if (own1 < 0) own1 = conns[a];
                         else if (own1 !== conns[a]) amb1 = true;
@@ -104,7 +105,7 @@ function _lmMbNearest(idx: LmMbIndex, cell: LmCell, conn: number, notConn: numbe
         }
         lo = a;
     }
-    _lmMbAmbig = !!best && (bestU ? amb1 : amb0) && (best.spectator > 0 ? !!best.isPlayerCellMulti : !!best.isPlayerCell);
+    _lmMbAmbig = !!best && (bestU ? amb1 : amb0) && (typeof best.spectator === 'number' && best.spectator > 0 ? !!best.isPlayerCellMulti : !!best.isPlayerCell);
     _lmMbD2[1] = bestD;
     return best;
 }
@@ -155,8 +156,8 @@ function _lmMbCanonCurrent(c: LmCell | null | undefined, LM: LmConnection): c is
 }
 /** Current contributing passive tile check against recorded connection generation.
  * @param {LmCell} c @param {LmConnection} LM @returns {boolean} */
-function _lmMbCanonTileCurrent(c: LmCell, LM: LmConnection): boolean {
-    if (!_lmMbCanonCurrent(c, LM) || !(c.spectator > 0) || _lmMbTile[c.spectator] !== true ||
+function _lmMbCanonTileCurrent(c: LmCell, LM: LmConnection): c is LmCell & { spectator: ConnectionId } {
+    if (!_lmMbCanonCurrent(c, LM) || !(typeof c.spectator === 'number' && c.spectator > 0) || _lmMbTile[c.spectator] !== true ||
         !_lmMbFeeds(c) || c._lmGen === undefined) return false;
     return _lmMbSrcGen[c.spectator] === c._lmGen;
 }
@@ -190,7 +191,7 @@ function _lmMbCanonFork(c: LmCell): void {
  * socket's _connectSeq)? An unknown generation on either side is no contradiction.
  * @param {LmCell} c @param {LmConnection} LM @returns {boolean} */
 function _lmMbGenCurrent(c: LmCell, LM: LmConnection): boolean {
-    var s = c.spectator > 0 ? c.spectator : 0;
+    var s = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0;
     if (c._lmGen === undefined) return true;
     return s > 0 ? _lmMbSrcGen[s] === undefined || c._lmGen === _lmMbSrcGen[s]
         : LM._connectSeq === undefined || c._lmGen === LM._connectSeq;
@@ -201,7 +202,7 @@ function _lmMbPhysicalClear(a: LmCell, b: LmCell): boolean {
     var LM = window.legendmod;
     if (!LM || a === b || a.removed || b.removed || a._lmMbAmb || b._lmMbAmb ||
         !_lmMbFeeds(a) || !_lmMbFeeds(b) || !_lmMbSameCell(a, b) || !_lmMbTwinTest(a, b, true, false)) return false;
-    var sa = a.spectator > 0 ? a.spectator : 0, sb = b.spectator > 0 ? b.spectator : 0;
+    var sa = typeof a.spectator === 'number' && a.spectator > 0 ? a.spectator : 0, sb = typeof b.spectator === 'number' && b.spectator > 0 ? b.spectator : 0;
     if (sa === sb || !_lmMbAll.n) return false;
     if (!_lmMbGenCurrent(a, LM) || !_lmMbGenCurrent(b, LM)) return false;
     if (LM.indexedCells && ((a._cellsIdx >= 0 && LM.indexedCells[a.id] !== a) || (b._cellsIdx >= 0 && LM.indexedCells[b.id] !== b))) return false;
@@ -233,7 +234,7 @@ function _lmMbHandSafe(from: LmCell, to: LmCell): boolean {
     if (!_lmMbGenCurrent(from, LM) || !_lmMbGenCurrent(to, LM)) return false;
     /* (FM-PATCH-04: the shown copy's source now, not as of the hide step: a socket replaced or
      * closed between the frame and this removal leaves an old object that takes no identity) */
-    if (to.spectator > 0 && to._lmGen !== undefined) {
+    if (typeof to.spectator === 'number' && to.spectator > 0 && to._lmGen !== undefined) {
         var sps = window.spects, sp = null;
         for (var i = 0; sps && i < sps.length; i++) {
             if (sps[i] && sps[i].number === to.spectator) { sp = sps[i]; break; }
@@ -285,7 +286,7 @@ function _lmMbCanonRepair(LM: LmConnection): void {
 /** @param {LmCell} c @param {number} now @param {boolean} stalled @returns {boolean} */
 function _lmMbPassiveStillPlaced(c: LmCell, now: number, stalled: boolean): boolean {
     var LM = window.legendmod;
-    if (!LM || !LM.indexedCells || LM.indexedCells[c.id] !== c || !(c.spectator > 0) || c.removed || c._lmGen === undefined) return false;
+    if (!LM || !LM.indexedCells || LM.indexedCells[c.id] !== c || !(typeof c.spectator === 'number' && c.spectator > 0) || c.removed || c._lmGen === undefined) return false;
     var sps = window.spects, sp = null;
     for (var i = 0; sps && i < sps.length; i++) {
         if (sps[i] && sps[i].number === c.spectator) { sp = sps[i]; break; }
@@ -303,7 +304,7 @@ function _lmMbLossHandoff(old: LmCell, to: LmCell, prevF: number, now: number): 
         to.invisible || to._lmMbPosDup || old.isFood || to.isFood || old.isVirus || to.isVirus ||
         old.isEjected || to.isEjected || old.isPlayerCell || old.isPlayerCellMulti ||
         to.isPlayerCell || to.isPlayerCellMulti || !old._lmCanonId || old._lmCanonId !== to._lmCanonId) return;
-    if (_lmMbXfChanged(old.spectator) || _lmMbXfChanged(to.spectator)) return;
+    if (_lmMbXfChanged(Number(old.spectator)) || _lmMbXfChanged(Number(to.spectator))) return;
     if (!_lmMbPassiveStillPlaced(old, now, true) || !_lmMbPassiveStillPlaced(to, now, false)) return;
     if (!_lmMbTwinTest(old, to, 2, false) || !_lmMbInView(to, old) || !_lmMbInView(to, to)) return;
     var ra = _lmMbCellRadius(old), rb = _lmMbCellRadius(to);
@@ -328,7 +329,8 @@ function _lmMbNoteHide(tw: LmCell, cell: LmCell): void {
     tw._lmMbHidN = tw._lmMbHidN! + 1;
     tw._lmMbHides = cell;
     var ordinary = !cell.isPlayerCell && !cell.isPlayerCellMulti && !tw.isPlayerCell && !tw.isPlayerCellMulti &&
-        (_lmMbTile[cell.spectator] === true || _lmMbTile[tw.spectator] === true);
+        ((typeof cell.spectator === 'number' && _lmMbTile[cell.spectator] === true) ||
+            (typeof tw.spectator === 'number' && _lmMbTile[tw.spectator] === true));
     var switching = cell._lmMbSticky === _lmMbFrame && tw._lmMbSticky !== _lmMbFrame;
     var changing = cell._lmCanonId !== tw._lmCanonId;
     if (ordinary && (changing || switching)) {
@@ -363,7 +365,7 @@ function _lmMbNoteHide(tw: LmCell, cell: LmCell): void {
  * @param {LmCell} cell
  * @returns {boolean} */
 function _lmMbKeepDrawn(tw: LmCell, cell: LmCell): boolean {
-    var LM = window.legendmod, sc = cell.spectator > 0 ? cell.spectator : 0, st = tw.spectator > 0 ? tw.spectator : 0;
+    var LM = window.legendmod, sc = typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.spectator : 0, st = typeof tw.spectator === 'number' && tw.spectator > 0 ? tw.spectator : 0;
     /* (lmMbHandoff's own limit: only a gap it refused for its width is waited out) */
     var dx = cell.x - tw.x, dy = cell.y - tw.y, tol = 2 * _lmMbTwinTol(_lmMbCellRadius(tw), cell, tw);
     var keep = !!LM && cell._lmMbPhysicalF === _lmMbFrame && tw._lmMbHidN === 1 && tw._lmMbHides === cell &&
@@ -425,7 +427,7 @@ function _lmMbKeepDrawn(tw: LmCell, cell: LmCell): boolean {
 function lmMbHandoff(from: LmCell | null | undefined, to: LmCell | null | undefined): boolean {
     var LM = window.legendmod;
     if (!LM || !from || !to || from === to || to.removed || to.isFood || to._deathSlowMo || to.startX == null || to.targetX == null) return false;
-    if ((from.spectator > 0 ? from.isPlayerCellMulti : from.isPlayerCell) || (to.spectator > 0 ? to.isPlayerCellMulti : to.isPlayerCell)) return false;
+    if ((typeof from.spectator === 'number' && from.spectator > 0 ? from.isPlayerCellMulti : from.isPlayerCell) || (typeof to.spectator === 'number' && to.spectator > 0 ? to.isPlayerCellMulti : to.isPlayerCell)) return false;
     var dx = from.x - to.x, dy = from.y - to.y, tol = 2 * _lmMbTwinTol(_lmMbCellRadius(to), from, to);
     if (!(dx * dx + dy * dy <= tol * tol)) return false;
     /* "Suck animation" on: moveCell eases the size from the one drawn (set once below); off: from
@@ -964,7 +966,7 @@ function _lmMbGridFor(LM: LmConnection): void {
 function _lmMbGridKept(c: LmCell): boolean {
     if (c._lmMbGB !== _lmMbGridId || c._lmMbGO !== !!c.isPlayerCellMulti) return false;
     var s = c._lmMbGS!;
-    if (_lmMbGC[s] !== (c.spectator > 0 ? c.spectator : 0) || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return false;
+    if (_lmMbGC[s] !== (typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0) || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return false;
     var p = _lmMbPosAt(c, _lmMbDrift[1], _lmMbPos);
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
     var d = Math.abs(p.x - _lmMbTmpPX[s]), dy = Math.abs(p.y - _lmMbTmpPY[s]), r = _lmMbAll.rank[s];
@@ -996,7 +998,7 @@ function _lmMbVerifiedNear(cell: LmCell): boolean {
     _lmMbQ[0] = p.x;
     _lmMbQ[1] = p.y;
     _lmMbQ[2] = 1.5 * _lmMbTwinReach(radius, _lmMbReachSpeed(cell));
-    return !!_lmMbNearest(_lmMbAll, cell, -1, cell.spectator > 0 ? cell.spectator : 0, 2, false);
+    return !!_lmMbNearest(_lmMbAll, cell, -1, typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.spectator : 0, 2, false);
 }
 /* Has the copy's own connection the cell again under a new id (opcode 18 cleared that connection's
  * world and the server sent every cell again a tick later: the old copies faded over the new ones
@@ -1007,7 +1009,7 @@ function _lmMbVerifiedNear(cell: LmCell): boolean {
 /** @param {LmCell} rc a removed copy
  * @returns {boolean} */
 function _lmMbResent(rc: LmCell): boolean {
-    var radius = _lmMbCellRadius(rc), idx = _lmMbAll, n = idx.n, mine = rc.spectator > 0 ? rc.spectator : 0;
+    var radius = _lmMbCellRadius(rc), idx = _lmMbAll, n = idx.n, mine = typeof rc.spectator === 'number' && rc.spectator > 0 ? rc.spectator : 0;
     if (!radius || !n || !Number.isFinite(rc.x) || !Number.isFinite(rc.y)) return false;
     var p = _lmMbPosOf(rc, _lmMbPosC), px = p.x, py = p.y, nm = _lmMbSrvName(rc);
     if (!Number.isFinite(px) || !Number.isFinite(py)) return false;
@@ -1112,7 +1114,7 @@ var _lmMbOwnHit: LmCell | null = null, _lmMbCopyHit = /** @type {LmCell | null} 
  * @param {0 | -1} conn
  * @returns {boolean} */
 function _lmMbCopyAt(cell: LmCell, nm: string | null, radius: number, px: number, py: number, reach: number, conn: 0 | -1): boolean {
-    var idx = _lmMbAll, n = idx.n, mine = cell.spectator > 0 ? cell.spectator : 0;
+    var idx = _lmMbAll, n = idx.n, mine = typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.spectator : 0;
     _lmMbCopyHit = null;
     if (!n) return false;
     /* A main copy may lend its appearance only if it is unique at this place.
@@ -1179,7 +1181,7 @@ function _lmMbEatHeld(tw: LmCell | null | undefined, LM: LmConnection, copy?: Lm
 function _lmMbMotionSourceCurrent(c: LmCell): boolean {
     var LM = window.legendmod;
     if (!LM) return false;
-    if (!(c.spectator > 0)) return !!(LM.play && LM.socket && LM.socket.readyState === 1 && c._lmGen === LM._connectSeq);
+    if (!(typeof c.spectator === 'number' && c.spectator > 0)) return !!(LM.play && LM.socket && LM.socket.readyState === 1 && c._lmGen === LM._connectSeq);
     var sps = window.spects;
     for (var i = 0; sps && i < sps.length; i++) {
         var sp = sps[i];
@@ -1198,7 +1200,7 @@ function _lmMbKeepOwnMotion(cell: LmCell, own: LmCell, radius: number): boolean 
     if (!LM || !LM.integrity || LM.serverType !== 'agario' || !LM.socket || LM.socket.readyState !== 1 ||
         !cell._lmMbTwin || cell._lmMbTwin !== own || cell._lmMbAmb || own.removed || own.invisible ||
         !(_lmMbFeeds(cell) && _lmMbFeeds(own))) return false;
-    var mine = cell.spectator > 0 ? cell.spectator : 0, theirs = own.spectator > 0 ? own.spectator : 0;
+    var mine = typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.spectator : 0, theirs = typeof own.spectator === 'number' && own.spectator > 0 ? own.spectator : 0;
     if (mine === theirs || !_lmMbMotionSourceCurrent(cell) || !_lmMbMotionSourceCurrent(own) ||
         LM.indexedCells[cell.id] !== cell || LM.indexedCells[own.id] !== own) return false;
     if (theirs ? !_lmMbOwnLive(own) : (!own.isPlayerCell || !(LM._playerCellIDSet ? LM._playerCellIDSet.has(own.id) : LM.playerCellIDs && LM.playerCellIDs.indexOf(own.id) !== -1))) return false;
@@ -1230,12 +1232,12 @@ function lmMultiboxPositionTwin(cell: LmCell | null | undefined): LmCell | null 
     var LM = window.legendmod;
     if (!cell || cell.removed || cell.isFood || !LM || !window.spects || !window.spects.length) return null;
     /* own cells of the main player or a unit are always drawn */
-    if (cell.spectator > 0 ? cell.isPlayerCellMulti : cell.isPlayerCell) return null;
+    if (typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.isPlayerCellMulti : cell.isPlayerCell) return null;
     if (!Number.isFinite(cell.x) || !Number.isFinite(cell.y)) return null;
     var radius = _lmMbCellRadius(cell);
     if (!radius) return null;
     _lmMbGridFor(LM);
-    var mine = cell.spectator > 0 ? cell.spectator : 0;
+    var mine = typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.spectator : 0;
     var best = null;
     /* the copy it hid behind was eaten (removeCell(true)): this copy shows a cell that is gone
      * until its own connection's eat comes (up to about 120 ms later), so it stays hidden while

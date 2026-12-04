@@ -43,9 +43,9 @@ function _lmMbOwnLive(c: LmCell | null | undefined): boolean {
 function lmMbOwnUnitCell(cell: LmCell | null | undefined, rawId?: number | null): boolean {
     if (!cell || cell.removed) return false;
     if (cell.isPlayerCellMulti) return _lmMbOwnLive(cell);
-    if (cell.spectator > 0) return false;
+    if (typeof cell.spectator === 'number' && cell.spectator > 0) return false;
     var tw = cell._lmMbTwin;
-    if (tw && tw.spectator > 0 && _lmMbOwnLive(tw)) return true;
+    if (tw && typeof tw.spectator === 'number' && tw.spectator > 0 && _lmMbOwnLive(tw)) return true;
     if (_lmMbOwnLive(cell._lmOwnProxy)) return true;
     /* The raw-id fallback: the main connection's copy (rawId: the id the main socket sent) is a
      * unit's own cell when a playing unit (s.player; Full Map spectator tiles are skipped) has a
@@ -1108,7 +1108,7 @@ function _lmGhostMatch(cells: LmCell[], n: number, maxSz: number, conn: number, 
             var tw = c._lmMbTwin;
             if (!tw || tw.removed || tw.invisible === true || tw._lmMbPosDup) continue;
         }
-        var s = c.spectator > 0 ? c.spectator : 0;
+        var s = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0;
         /* a connection not in window.spects any more: nothing says where its cells are */
         if (s >= conn) continue;
         /* the main connection without fresh world updates (mainOk, drawGhostCells): its cells,
@@ -1277,7 +1277,7 @@ function _lmGhostGroups(j: number): boolean {
      * pairs kept (hidden, drawn) */
     for (a = 0; a < m; a++) {
         if (!(ci[idx[a]] & 4)) continue;
-        var tw = cc[idx[a]]._lmMbTwin!, tk = (tw.spectator > 0 ? tw.spectator : 0) * CK + tw.x, lo = 0, hi = m;
+        var tw = cc[idx[a]]._lmMbTwin!, tk = (typeof tw.spectator === 'number' && tw.spectator > 0 ? tw.spectator : 0) * CK + tw.x, lo = 0, hi = m;
         while (lo < hi) {
             x = (lo + hi) >> 1;
             if (xs[x] < tk) lo = x + 1;

@@ -4712,7 +4712,7 @@ class Spect {
             a.cell = null;
         }
         /* no connection's any more (kept once: a second release finds it so) */
-        cell.spectator = 0;
+        cell.spectator = /** @type {ConnectionId} no connection's */ ((0) as ConnectionId);
         pool.push(cell);
     }
 

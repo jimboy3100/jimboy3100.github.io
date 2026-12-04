@@ -237,7 +237,8 @@ function _lmMbLookSet(c, force) {
      * named player's look keeps it (it was moved to the nameless look of its colour, and left its
      * player's next colour). The piece still has that look (FM-C01-A: one it left or was moved
      * from, or an older caller's bare nameless look, is not passed). */
-    var raw = c._lmServerColor || c._lmRawColor, src = c.spectator > 0 ? c.spectator : 0, gen = c._lmGen;
+    var raw = c._lmServerColor || c._lmRawColor, src = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator :
+        /** @type {ConnectionId} the main connection */ (0), gen = c._lmGen;
     var nm = lmMbLookName(c, src, gen, raw), se = c._lmMbLookSE;
     if (c._lmMbLookSC === c.color && c._lmMbLookST === c._lmMbLookT && c._lmMbLookSR === raw &&
         c._lmMbLookSN === nm && c._lmMbLookSS === src && c._lmMbLookSG === gen && se && se === c._lmMbLookE && (!force || se.f)) {
@@ -686,7 +687,7 @@ function lmMbTeamRecolour(cells, nick, colour) {
         var c = cells[i], e = c ? c._lmMbLookE : null;
         if (!e || c._lmSrvName !== nick || e.c === colour || c.removed)
             continue;
-        var o = /* a nick key */ (_lmMbLooks.get((c.spectator > 0 ? c.spectator : 0) + '.' + (c._lmGen || 0) + '#' + nick));
+        var o = /* a nick key */ (_lmMbLooks.get((typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0) + '.' + (c._lmGen || 0) + '#' + nick));
         if (o && o.r !== (c._lmServerColor || c._lmRawColor))
             continue;
         e.c = colour;

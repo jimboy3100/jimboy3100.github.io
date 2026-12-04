@@ -24,7 +24,7 @@ var _lmMbUnplaced: boolean[] = [];
  * @param {LmCell} c
  * @returns {boolean} */
 function _lmMbFeeds(c: LmCell): boolean {
-    return !(c.spectator > 0) || _lmMbFeed[c.spectator] === true;
+    return !(typeof c.spectator === 'number' && c.spectator > 0) || _lmMbFeed[c.spectator] === true;
 }
 /*
  * The same cell drawn from another connection, found by position and size.
@@ -179,7 +179,7 @@ function _lmMbSortInto(idx: LmMbIndex, count: number, ownOnly: boolean): void {
     var n = 0, i, k, maxAbs = 0;
     _lmMbTmpOrder = _lmMbGrow(_lmMbTmpOrder, count);
     for (i = 0; i < count; i++) {
-        if (ownOnly && !(/* i < count: a collected cell */ (_lmMbTmpCells[i]!).spectator > 0 && (_lmMbTmpCells[i]!).isPlayerCellMulti)) continue;
+        if (ownOnly && !(/* i < count: a collected cell */ Number((_lmMbTmpCells[i]!).spectator) > 0 && (_lmMbTmpCells[i]!).isPlayerCellMulti)) continue;
         _lmMbTmpOrder[n++] = i;
         k = Math.abs(_lmMbTmpKeys[i]);
         if (!(k <= maxAbs)) maxAbs = k;
@@ -198,7 +198,7 @@ function _lmMbSortInto(idx: LmMbIndex, count: number, ownOnly: boolean): void {
             rank[slot] = i;
             keys[i] = _lmMbTmpKeys[slot];
             cells[i] = c = /** @type {LmCell} a collected slot */ ((_lmMbTmpCells[slot]) as LmCell);
-            conns[i] = c.spectator > 0 ? c.spectator : 0;
+            conns[i] = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0;
             px[i] = _lmMbTmpPX[slot];
             py[i] = _lmMbTmpPY[slot];
         }
@@ -209,7 +209,7 @@ function _lmMbSortInto(idx: LmMbIndex, count: number, ownOnly: boolean): void {
             rank[list[i]] = i;
             keys[i] = _lmMbTmpKeys[list[i]];
             cells[i] = c = /** @type {LmCell} a collected slot */ ((_lmMbTmpCells[list[i]]) as LmCell);
-            conns[i] = c.spectator > 0 ? c.spectator : 0;
+            conns[i] = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0;
             px[i] = _lmMbTmpPX[list[i]];
             py[i] = _lmMbTmpPY[list[i]];
         }
@@ -534,8 +534,8 @@ function _lmMbTwinTest(cell: LmCell, other: LmCell | null | undefined, anyOrder:
     if (!other || other === cell || other.removed || other.isFood || other._cellsIdx === -1) return false;
     /* a hidden copy is not drawn, so this one must stay (else the cell is drawn by no connection) */
     if (!anyOrder && other.invisible === true) return false;
-    var mine = cell.spectator > 0 ? cell.spectator : 0;
-    var theirs = other.spectator > 0 ? other.spectator : 0;
+    var mine = typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.spectator : 0;
+    var theirs = typeof other.spectator === 'number' && other.spectator > 0 ? other.spectator : 0;
     if (theirs === mine) return false; /* same connection: a different cell */
     var otherOwn = theirs ? !!other.isPlayerCellMulti : !!other.isPlayerCell;
     var cellOwn = mine ? !!cell.isPlayerCellMulti : !!cell.isPlayerCell;
@@ -611,11 +611,11 @@ function lmMbShareLook(hidden: LmCell, drawn: LmCell): void {
     var t = _lmMbBuildT || 1;
     if (!hidden._lmMbLookT) hidden._lmMbLookT = t;
     if (!drawn._lmMbLookT) drawn._lmMbLookT = t;
-    var drawnOwn = drawn.spectator > 0 ? !!drawn.isPlayerCellMulti : !!drawn.isPlayerCell;
+    var drawnOwn = typeof drawn.spectator === 'number' && drawn.spectator > 0 ? !!drawn.isPlayerCellMulti : !!drawn.isPlayerCell;
     /* Party: skins are found by nick and the main connection's colour (customSkinsMap[nick +
      * colour]), so the main copy keeps its colour there */
     var LMp = typeof window !== 'undefined' ? window.legendmod : null;
-    var mainKeeps = !(drawn.spectator > 0) && !!LMp && LMp.gameMode === ':party';
+    var mainKeeps = !(typeof drawn.spectator === 'number' && drawn.spectator > 0) && !!LMp && LMp.gameMode === ':party';
     /* the own cell's profile colour and the Party main colour are set, not compared (a profile
      * colour changed on purpose replaces the older one). The time is stored only when it
      * changes: a time stored again each frame was a new heap number each time. */
@@ -690,10 +690,10 @@ function _lmMbShareClear(h: LmCell, d: LmCell): boolean {
     _lmMbQ[0] = p.x;
     _lmMbQ[1] = p.y;
     _lmMbQ[2] = reach;
-    if (_lmMbNearest(_lmMbAll, d, h.spectator > 0 ? h.spectator : 0, -1, 2, true, h, h._lmMbLookE)) return false;
+    if (_lmMbNearest(_lmMbAll, d, typeof h.spectator === 'number' && h.spectator > 0 ? h.spectator : 0, -1, 2, true, h, h._lmMbLookE)) return false;
     _lmMbQ[0] = ax;
     _lmMbQ[1] = ay;
-    return !_lmMbNearest(_lmMbAll, h, d.spectator > 0 ? d.spectator : 0, -1, 2, true, d, d._lmMbLookE);
+    return !_lmMbNearest(_lmMbAll, h, typeof d.spectator === 'number' && d.spectator > 0 ? d.spectator : 0, -1, 2, true, d, d._lmMbLookE);
 }
 /* Account identity is negative evidence only, never a cross-socket cell ID.
  * Official records carry account IDs; zero/omitted values are unknown. The
@@ -732,7 +732,7 @@ var _lmMbIdView: number[] = [], _lmMbIdViewF: number[] = ([]), _lmMbIdRect = [0,
  * @param {LmCell} cell
  * @returns {boolean} */
 function _lmMbInView(of: LmCell, cell: LmCell): boolean {
-    var s = of.spectator > 0 ? of.spectator | 0 : 0, o = 4 * s, v = _lmMbIdView;
+    var s = typeof of.spectator === 'number' && of.spectator > 0 ? of.spectator | 0 : 0, o = 4 * s, v = _lmMbIdView;
     if (_lmMbIdViewF[s] !== _lmMbFrame) {
         _lmMbIdViewF[s] = _lmMbFrame;
         var r = _lmMbConnView(s, _lmMbIdRect);

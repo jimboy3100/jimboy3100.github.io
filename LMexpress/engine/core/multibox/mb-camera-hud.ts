@@ -48,8 +48,8 @@ function lmMultiboxRingPlayer(cell: LmCell | null | undefined): PlayerSlotId | 0
     /* resolve the canonical cell: the glow does this too (runtime-globals.js) */
     var px = cell._lmOwnProxy;
     if (px && _lmMbOwnLive(px)) cell = /** @type {LmCell} checked just before */ ((px) as LmCell);
-    else if (cell.spectator > 0 && !_lmMbOwnLive(cell)) return 0;
-    if (cell.spectator > 0) {
+    else if (typeof cell.spectator === 'number' && cell.spectator > 0 && !_lmMbOwnLive(cell)) return 0;
+    if (typeof cell.spectator === 'number' && cell.spectator > 0) {
         /* _lmMbOwnLive above: a valid unit owns it */
         var o = /** @type {LmMbUnit} */ ((cell._lmOwner) as LmMbUnit);
         return o.slotId >= 2 ? o.slotId : 2;
