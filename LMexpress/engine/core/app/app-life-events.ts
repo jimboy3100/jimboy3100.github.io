@@ -356,7 +356,7 @@
                         legendmod.playerCells = lmIdxClear(legendmod.playerCells, '_playerIdx');
                         /* an empty entry (null hole) goes with the main connection's cells (it threw here
                          * and the switch to the living unit stopped half way) */
-                        legendmod.cells = lmIdxFilter(legendmod.cells, '_cellsIdx', function (c) { return c && c.spectator > 0; });
+                        legendmod.cells = lmIdxFilter(legendmod.cells, '_cellsIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
                         for (var _cid in legendmod.indexedCells) {
                             var _lmDc = legendmod.indexedCells[_cid];
                             if (!_lmDc) { delete legendmod.indexedCells[_cid]; continue; }
@@ -371,10 +371,10 @@
                         legendmod.food = lmIdxClear(legendmod.food, '_foodIdx');
                         if (typeof lmFoodRebuild === 'function') lmFoodRebuild(); /* the units' pellets stay in the food list */
                         /* the units' viruses stay listed (spect.js lists a virus once, when it is added) */
-                        legendmod.viruses = lmIdxFilter(legendmod.viruses, '_virusIdx', function (c) { return c && c.spectator > 0; });
+                        legendmod.viruses = lmIdxFilter(legendmod.viruses, '_virusIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
                         /* with their slots (_removedIdx): a kept copy with a stale slot never left the list (its
                          * fade end and the hidden-copy clean-up check the slot) */
-                        legendmod.removedCells = legendmod.removedCells ? lmIdxFilter(legendmod.removedCells, '_removedIdx', function (c) { return c && c.spectator > 0; }) : [];
+                        legendmod.removedCells = legendmod.removedCells ? lmIdxFilter(legendmod.removedCells, '_removedIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; }) : [];
                         if (typeof legendmod.clearJellyIndex === 'function') legendmod.clearJellyIndex();
                         if (legendmod._cellsDirty !== undefined) legendmod._cellsDirty = true;
                         // Flag to suppress main client adding spectator cells

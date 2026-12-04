@@ -1065,7 +1065,7 @@ function lmBodyColorOverride(cell) {
         return null;
     if (ms.noColors)
         return '#808080';
-    if (!(cell.spectator > 0) || cell.isPlayerCell || cell.isPlayerCellMulti)
+    if (!(typeof cell.spectator === 'number' && cell.spectator > 0) || cell.isPlayerCell || cell.isPlayerCellMulti)
         return null;
     var lm = window.legendmod, mates = window._lmTeammateNickSet;
     if (lm && lm.gameMode === ':teams')
@@ -1097,7 +1097,7 @@ function lmMbShadowColor(cell) {
     var px = cell._lmOwnProxy;
     if (px && _lmMbOwnLive(px))
         cell = px;
-    var unit = cell.spectator > 0;
+    const source = cell.spectator, unit = typeof source === 'number' && source > 0;
     if (unit ? !_lmMbOwnLive(cell) : !cell.isPlayerCell)
         return null;
     var app = window.application, pr = typeof profiles !== 'undefined' ? profiles : null;
@@ -1107,7 +1107,7 @@ function lmMbShadowColor(cell) {
      * connection number (which grows past the slots with Full Map tiles) */
     var idx = !unit ? app.selectedProfile : (typeof lmMbProfileIdx === 'function' ?
         lmMbProfileIdx(cell._lmOwner) :
-        (app.mbSlots && cell.spectator < app.mbSlots.length ? app.mbSlots[cell.spectator] : app.selectedOldProfile));
+        (app.mbSlots && source < app.mbSlots.length ? app.mbSlots[source] : app.selectedOldProfile));
     /* idx null (an mbSlots entry without a profile) reads pr['null']: undefined, so no colour */
     var p = pr[ /** @type {number} */(idx)];
     return (p && p.color) || null;

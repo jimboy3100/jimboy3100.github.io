@@ -2182,7 +2182,7 @@
             /** @param {LmCell} c */
             var isUnplaced = function (c: LmCell) {
                 if (!unplaced) return false;
-                var n = c._lmSrc > 0 ? c._lmSrc : (c.spectator > 0 ? c.spectator : 0);
+                var n = typeof c._lmSrc === 'number' && c._lmSrc > 0 ? c._lmSrc : (typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0);
                 return n > 0 && Object.prototype.hasOwnProperty.call(unplaced, n) && c._lmGen === unplaced[n];
             };
             /* Transform outstanding handover displacements on exactly the placed cells

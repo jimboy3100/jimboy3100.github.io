@@ -80,7 +80,7 @@
                 legendmod._spawnTransitGate = true;
                 /* Keep the multibox/spectator units' cells (spectator > 0): their sockets are not
                  * respawning, and wiping them made a living unit look dead (playerCellsMulti stale). */
-                legendmod.cells = lmIdxFilter(legendmod.cells, '_cellsIdx', function (c) { return c && c.spectator > 0; });
+                legendmod.cells = lmIdxFilter(legendmod.cells, '_cellsIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
                 /** @type {Record<string, LmCell>} */
                 var _lmKeptCells: Record<string, LmCell> = {};
                 for (var _lmK in legendmod.indexedCells) {
@@ -91,7 +91,7 @@
                 legendmod.food = lmIdxClear(legendmod.food, '_foodIdx');
                 if (typeof lmFoodRebuild === 'function') lmFoodRebuild(); /* the units' pellets stay in the food list, the main socket's go */
                 /* the units' viruses stay listed (spect.js lists a virus once, when it is added) */
-                legendmod.viruses = lmIdxFilter(legendmod.viruses, '_virusIdx', function (c) { return c && c.spectator > 0; });
+                legendmod.viruses = lmIdxFilter(legendmod.viruses, '_virusIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
                 legendmod.playerCells = lmIdxClear(legendmod.playerCells, '_playerIdx');
                 if (legendmod._cellsDirty !== undefined) legendmod._cellsDirty = true;
 
