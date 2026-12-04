@@ -1,17 +1,21 @@
-/* WebGL batching checks in Node (no browser): the index lists of the jelly batch
- * (lmJellyFanIndices / lmJellyBandIndices: the same triangles, in the same order, as one
- * TRIANGLE_FAN per body and six band vertices per edge), and the real drawWebGLCellBatch jelly
- * path from ogario/ogario.v4.js run against a recording stub WebGL2 context over many frames of
- * a changing world (points added and removed, cells hidden, shown, added and removed, skins and
- * viruses with bands, buffer growth, a batch stopped halfway): what the stub GPU holds after
- * each frame must draw exactly every visible body, in order, with no stale indices.
- * Also the label atlas: its shelf allocator, and the renderer's text methods with it (slots, mass
- * drawn again in place, frees, a full atlas, draw order with a label that keeps its own texture).
+/* Batching checks in Node (no browser). The shared code PixiJS draws with: the index lists of the
+ * jelly batch (lmJellyFanIndices / lmJellyBandIndices: the same triangles, in the same order, as one
+ * TRIANGLE_FAN per body and six band vertices per edge), and the jelly pack (_lmJellyPack) from
+ * ogario/ogario.v4.js drawn by the PixiJS jelly meshes (_lmPixiJellySubmit, on stand-ins for
+ * PixiJS) over many frames of a changing world (points added and removed, cells hidden, shown,
+ * added and removed, skins and viruses with bands, buffer growth, a batch stopped halfway): what the
+ * mesh buffers hold on the GPU after each frame must draw exactly every visible body, in order,
+ * with no stale indices. The label atlas: its shelf allocator, and the renderer's text methods with
+ * it on PixiJS's context (slots, mass drawn again in place, frees, banks, a full atlas, draw order
+ * with a label that keeps its own texture). The helper rings PixiJS draws (_lmRingsPack).
+ * A separate last part checks the custom WebGL renderer only (drawWebGLCellBatch, the WebGL label
+ * draw, gridGl); it goes with that renderer.
  * The pixel comparison with real WebGL is developers/tests/glbatch.js.
  * node developers/tests/renderbatch.js */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import util = require('util');
+import crypto = require('crypto');
 import glbatch = require('./glbatch');
 import benchDense = require('./bench-dense');
 import diff = require('./lib/differential');
@@ -102,6 +106,8 @@ interface AtlasSlot {
 interface AtlasBank {
     start: number;
     tex: StubTex;
+    /* the PixiJS texture source of the bank (_lmPixiTexArray) */
+    src?: unknown;
     sync: StubSync | null;
 }
 interface AtlasPage {
@@ -128,7 +134,8 @@ interface TextEntry {
     tex: StubTex | null;
 }
 interface RendererObj {
-    gl: StubGL;
+    gl: StubGL | null;
+    _lmPixi: PxState | null;
     glJellyProgram: unknown;
     glJellyVBO: GlBufferStub;
     glJellyIBO: GlBufferStub;
@@ -140,6 +147,8 @@ interface RendererObj {
     glJellyStrokeIBO: GlBufferStub;
     glJellyStrokeVAO: GlVaoStub;
     glJellyStrokeStride: number;
+    glJellyVertexData: Float32Array;
+    glJellyIndexData: Uint32Array;
     _glJellyIdxCells: number;
     glSkinArray: { id: string };
     glSkinMap: Record<string, number>;
@@ -168,6 +177,13 @@ interface RendererObj {
     _lmTextPassAt: number;
     initWebGLJellyRenderer(gl: StubGL, fn: () => Record<string, unknown>): void;
     drawWebGLCellBatch(cells: RbCell[]): boolean;
+    _lmJellyPack(cells: RbCell[]): number;
+    _lmPixiJellyBuild(P: PxState): void;
+    _lmPixiJellySubmit(P: PxState, ord: boolean): void;
+    _lmPixiTextBuild(P: PxState): void;
+    _lmTextQuadAt(e: TextEntry, x: number, y: number, halfW: number, halfH: number, offsetY: number, z: number, alpha: number): void;
+    _textCanvas: { width: number; height: number };
+    _textCtx: Record<string, unknown>;
     initWebGLTextAtlas(gl: StubGL, fn: () => Record<string, unknown>, opts: Record<string, unknown>): void;
     _lmTextFrameBegin(): void;
     getOrCreateTextTexture(txt: string, fn: string, fg: string, stroke: string, sw: number): TextEntry;
@@ -248,7 +264,115 @@ function stubGL(): StubGL {
     return gl;
 }
 
-/* ---- the real renderer with stubs ---- */
+/* ---- PixiJS stand-ins ----
+ * The PixiJS 8 classes the render-pixi methods construct, each with only what those methods use.
+ * A buffer keeps the copy the GPU would hold: the whole array at its first draw or when its array
+ * is replaced, afterwards only the byte ranges update() names (as PixiJS 8.23 uploads them), so a
+ * draw reads stale data where an upload was left out. */
+type PxArray = Float32Array | Uint32Array;
+class PxBuffer {
+    private arr: PxArray;
+    gpu: PxArray | null = null;
+    upBytes = 0;
+    constructor(o: { data: PxArray }) { this.arr = o.data; }
+    get data(): PxArray { return this.arr; }
+    set data(v: PxArray) { this.arr = v; if (this.gpu) this.upload(); }
+    update(size?: number, offset: number = 0): void {
+        if (!this.gpu) return;
+        const n = size === undefined ? this.arr.byteLength : size;
+        this.gpu.set(this.arr.subarray(offset / 4, (offset + n) / 4), offset / 4);
+        this.upBytes += n;
+    }
+    unload(): void { this.gpu = null; }
+    private upload(): void { this.gpu = this.arr.slice(); this.upBytes += this.arr.byteLength; }
+    /* what a draw from it reads */
+    drawn(): PxArray { if (!this.gpu) this.upload(); return this.gpu!; }
+}
+interface PxGeometry { indexBuffer?: PxBuffer; indexCount: number; instanceCount: number; unload(): void }
+interface PxShader { glProgram: unknown; resources: Record<string, unknown> }
+interface PxMesh { geometry: PxGeometry; shader: PxShader; visible: boolean }
+interface PxNode { render(r: unknown): void }
+interface PxContainer { children: PxNode[]; addChild(c: PxNode): PxNode; removeChildren(i?: number): PxNode[] }
+interface PxSource { id: string; destroyed: boolean; destroy(): void }
+interface PxJelly { mesh: PxMesh; geom: PxGeometry; vb: PxBuffer; ib: PxBuffer }
+interface PxState {
+    lost: boolean;
+    state: string;
+    gl: StubGL;
+    renderer: { texture: { getGlSource(s: PxSource): { texture: { id: string } } }; resetState(): void };
+    frameN: number;
+    canvas: { width: number; height: number };
+    layers: { cells: PxContainer; text: PxContainer };
+    parts: unknown[];
+    skinNone: unknown;
+    skins?: boolean;
+    text?: boolean;
+    textN?: number;
+    textOwnN?: number;
+    textPool?: PxContainer;
+    textOwnProg?: unknown;
+    arenas?: Record<string, unknown> | null;
+    jelly?: boolean;
+    jellyFill?: PxJelly;
+    jellyBand?: PxJelly;
+}
+/* log: 'storage n' for each texture array PixiJS makes (n layers), 'del id' for each source destroyed */
+function pixiStub(log?: string[]) {
+    let texN = 0;
+    const meshes: PxMesh[] = [];
+    class Geometry implements PxGeometry {
+        indexCount = 0;
+        instanceCount = 0;
+        indexBuffer?: PxBuffer;
+        constructor(o: { indexBuffer?: PxBuffer }) { if (o.indexBuffer) this.indexBuffer = o.indexBuffer; }
+        unload(): void { }
+    }
+    class GlProgram {
+        /* the instance attribute the label runs point at their offset (_lmPxRunDraw) */
+        _attributeData = { a_quad: { location: 0 } };
+        constructor(readonly o: unknown) { }
+    }
+    class Shader implements PxShader {
+        glProgram: unknown;
+        resources: Record<string, unknown>;
+        constructor(o: { glProgram: unknown; resources: Record<string, unknown> }) { this.glProgram = o.glProgram; this.resources = o.resources; }
+    }
+    class Mesh implements PxMesh {
+        geometry: PxGeometry;
+        shader: PxShader;
+        visible = true;
+        constructor(o: { geometry: PxGeometry; shader: PxShader }) { this.geometry = o.geometry; this.shader = o.shader; meshes.push(this); }
+    }
+    class RenderContainer implements PxNode {
+        render: (r: unknown) => void;
+        constructor(o: { render: (r: unknown) => void }) { this.render = o.render; }
+    }
+    class Container implements PxContainer {
+        children: PxNode[] = [];
+        addChild(c: PxNode): PxNode { this.children.push(c); return c; }
+        removeChildren(i: number = 0): PxNode[] { return this.children.splice(i); }
+    }
+    class UniformGroup {
+        uniforms: Record<string, unknown> = {};
+        constructor(o: Record<string, { value: unknown }>) { for (const k in o) this.uniforms[k] = o[k].value; }
+        update(): void { }
+    }
+    class TextureSource implements PxSource {
+        id = 't' + (++texN);
+        destroyed = false;
+        constructor(o: { viewDimension?: string; arrayLayerCount?: number }) { if (log && o.viewDimension === '2d-array') log.push('storage ' + o.arrayLayerCount); }
+        destroy(): void { if (!this.destroyed && log) log.push('del ' + this.id); this.destroyed = true; }
+    }
+    const X = {
+        Buffer: PxBuffer, BufferUsage: { VERTEX: 1, INDEX: 2, COPY_DST: 4 }, Geometry, GlProgram, Shader, Mesh, State: { for2d: () => ({}) },
+        RenderContainer, Container, UniformGroup, TextureSource
+    };
+    /* the GL texture of a source: its id, so a log names the same texture either way */
+    const renderer = { texture: { getGlSource: (s: PxSource) => ({ texture: { id: s.id } }) }, resetState() { } };
+    return { X, renderer, meshes };
+}
+
+/* ---- the renderer, as the page has it ---- */
 const LM = { cells: [] as RbCell[], playerCells: [], playerCellsMulti: [], play: false, showCustomSkins: true, gameMode: ':ffa', hideSmallBots: false };
 const application = {
     gameMode: ':ffa', customSkinsMap: { skinned: 'https://skins.test/a.png' } as Record<string, string>, customSkinsCache: { 'https://skins.test/a.png': { width: 512 } },
@@ -256,136 +380,254 @@ const application = {
     setAutoHideCellInfo() { return false; }
 };
 const env = {
-    window: { legendmod: LM }, LM, application, defaultSettings: Object.assign({}, defaults.defaultSettings),
+    window: { legendmod: LM } as Record<string, unknown>, LM, application, defaultSettings: Object.assign({}, defaults.defaultSettings),
     defaultmapsettings: Object.assign({}, defaults.defaultmapsettings, { jellyPhisycs: true, customSkins: true, virusGlow: true }),
     ogarcopythelb: { color: '#01d9cc' }, ogario: { viewScale: 0.35 }
 };
-const R = (new Function('return (' + F.factory + ')') as () => (e: typeof env) => RendererObj)()(env);
-const gl = stubGL();
-R.gl = gl;
-R.initWebGLJellyRenderer(gl, () => ({}));
-check('jelly renderer initialised on the stub (programs, buffers)', !!(R.glJellyProgram && R.glJellyVBO && R.glJellyStrokeVBO));
-R.glSkinArray = { id: 'skins' };
-R.glSkinMap = { 'https://skins.test/a.png': 3 };
-R._glSkinLayers = { max: 128, next: 0, used: new Array<number>(128).fill(-1), owner: new Array<unknown>(128).fill(null) };
-R.scale = 0.35; R.camX = 0; R.camY = 0; R.canvasWidth = 1920; R.canvasHeight = 1080;
-
-const rng = makeRng(31337);
-let nextId = 1;
-function addPoint(c: RbCell): void {
-    const a = rng() * Math.PI * 2, r = c.size * (0.9 + rng() * 0.2);
-    c.points.push({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r });
+type RbEnv = typeof env;
+/* a renderer of its own settings (window.drawRender cut out of the source) */
+function rendererOf(win?: Record<string, unknown>): RendererObj {
+    const e: RbEnv = Object.assign({}, env, {
+        window: Object.assign({}, env.window, win || {}), defaultSettings: Object.assign({}, env.defaultSettings), defaultmapsettings: Object.assign({}, env.defaultmapsettings)
+    });
+    return (new Function('return (' + F.factory + ')') as () => (e: RbEnv) => RendererObj)()(e);
 }
-function makeCell(kind: string): RbCell {
-    const size = kind === 'virus' ? 100 : 20 + rng() * 300;
-    const n = kind === 'virus' ? 100 : 5 + ((rng() * 116) | 0);
-    const c: RbCell = {
-        id: nextId++, x: (rng() - 0.5) * 5000, y: (rng() - 0.5) * 3000, size, isVirus: kind === 'virus', isFood: false, isEjected: false,
-        invisible: false, removed: false, color: '#3388ff', targetNick: kind === 'skin' ? 'skinned' : (rng() < 0.5 ? 'plain' : ''), skin: '',
-        points: [], maxPointRad: size, inView: true, isInView() { return !!this.inView; }
+/* a renderer drawing with PixiJS (no WebGL renderer: gl null), glx the raw context of PixiJS's renderer */
+function pixiRenderer(glx: StubGL, log?: string[]) {
+    const S = pixiStub(log);
+    const R = rendererOf({ PIXI: S.X });
+    const P: PxState = {
+        lost: false, state: 'ready', gl: glx, renderer: S.renderer, frameN: 1, canvas: { width: 1920, height: 1080 },
+        layers: { cells: new S.X.Container(), text: new S.X.Container() }, parts: [], skinNone: { none: true }
     };
-    for (let i = 0; i < n; i++) addPoint(c);
-    return c;
+    R.gl = null;
+    R._lmPixi = P;
+    return { R, P, S };
 }
-const kinds = (): string => { const r = rng(); return r < 0.1 ? 'virus' : r < 0.35 ? 'skin' : 'plain'; };
-const cells: RbCell[] = [];
-for (let i = 0; i < 300; i++) cells.push(makeCell(kinds()));
-const sortCells = (): void => { cells.sort((a, b) => a.size - b.size || a.id - b.id); };
 
-function expected(): Array<{ c: RbCell; z: number; bands: number }> {
-    const out: Array<{ c: RbCell; z: number; bands: number }> = [];
-    for (let i = 0; i < cells.length; i++) {
-        const c = cells[i];
-        if (!c || c.invisible || c.removed || c.isFood || !c.isInView!()) continue;
-        const z = cells.length > 1 ? 0.9 - (i / (cells.length - 1)) * 0.89 : 0.45;
-        const bands = c.isVirus ? 2 : c.targetNick === 'skinned' ? 1 : 0;
-        out.push({ c, z: Math.fround(z), bands });
-    }
-    return out;
+/* ---- the jelly batch over 160 frames of a changing world ----
+ * Points added and removed, cells hidden, shown, added and removed, skins and viruses with bands,
+ * buffer growth, a batch stopped halfway: what the GPU holds after each frame must draw exactly
+ * every visible body, in order, with no stale indices. A side is a backend drawing the frame:
+ * PixiJS here (the shared _lmJellyPack and the jelly meshes), the custom WebGL renderer below. */
+interface JellyDraw { count: number; idx: Uint32Array; vtx: Float32Array }
+interface JellySide {
+    R: RendererObj;
+    /* the bodies of one frame; false: the frame goes to Canvas2D */
+    frame(cells: RbCell[]): boolean;
+    /* the fill and band draws of the frame: their index counts and the arrays the GPU holds */
+    fill(): JellyDraw[];
+    band(): JellyDraw[];
+    /* the index bytes uploaded so far; a draw made for one cell */
+    idxBytes(): number;
+    perCell(): boolean;
+    /* the renderer set up again (a restored context) */
+    rebuild(): void;
 }
-function verifyFrame(): string[] {
-    const exp = expected();
-    const fill = gl.draws.filter((d) => d.vao === R.glJellyVAO), stroke = gl.draws.filter((d) => d.vao === R.glJellyStrokeVAO);
-    const errs: string[] = [];
-    if (gl.draws.some((d) => d.kind === 'arrays')) errs.push('per-cell drawArrays used');
-    if (fill.length !== 1) errs.push('fill draws: ' + fill.length);
-    const idx = R.glJellyIBO.data as Uint32Array, vtx = R.glJellyVBO.data as Float32Array, st = R.glJellyStride;
-    let k = 0, nTri = 0;
-    const totalPts = exp.reduce((a, e) => a + e.c.points.length, 0);
-    if (fill[0] && fill[0].count !== totalPts * 3) errs.push('fill index count ' + fill[0].count + ' != ' + totalPts * 3);
-    for (const e of exp) {
-        const pts = e.c.points, n = pts.length;
-        for (let t = 0; t < n && errs.length < 5; t++, nTri++) {
-            const a = idx[k++], b = idx[k++], cc = idx[k++];
-            const want = [[e.c.x, e.c.y], [pts[t].x, pts[t].y], [pts[(t + 1) % n].x, pts[(t + 1) % n].y]];
-            [a, b, cc].forEach((v, m) => {
-                if (!(v * st < vtx.length) || vtx[v * st] !== Math.fround(want[m][0]) || vtx[v * st + 1] !== Math.fround(want[m][1]) || vtx[v * st + 10] !== e.z) {
-                    errs.push('fill triangle ' + nTri + ' vertex ' + m + ' (index ' + v + ') does not match cell ' + e.c.id);
-                }
-            });
+function jellyFrames(name: string, side: JellySide): void {
+    const R = side.R;
+    R.glSkinArray = { id: 'skins' };
+    R.glSkinMap = { 'https://skins.test/a.png': 3 };
+    R._glSkinLayers = { max: 128, next: 0, used: new Array<number>(128).fill(-1), owner: new Array<unknown>(128).fill(null) };
+    R.scale = 0.35; R.camX = 0; R.camY = 0; R.canvasWidth = 1920; R.canvasHeight = 1080;
+    const rng = makeRng(31337);
+    let nextId = 1;
+    const addPoint = (c: RbCell): void => {
+        const a = rng() * Math.PI * 2, r = c.size * (0.9 + rng() * 0.2);
+        c.points.push({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r });
+    };
+    const makeCell = (kind: string): RbCell => {
+        const size = kind === 'virus' ? 100 : 20 + rng() * 300;
+        const n = kind === 'virus' ? 100 : 5 + ((rng() * 116) | 0);
+        const c: RbCell = {
+            id: nextId++, x: (rng() - 0.5) * 5000, y: (rng() - 0.5) * 3000, size, isVirus: kind === 'virus', isFood: false, isEjected: false,
+            invisible: false, removed: false, color: '#3388ff', targetNick: kind === 'skin' ? 'skinned' : (rng() < 0.5 ? 'plain' : ''), skin: '',
+            points: [], maxPointRad: size, inView: true, isInView() { return !!this.inView; }
+        };
+        for (let i = 0; i < n; i++) addPoint(c);
+        return c;
+    };
+    const kinds = (): string => { const r = rng(); return r < 0.1 ? 'virus' : r < 0.35 ? 'skin' : 'plain'; };
+    const cells: RbCell[] = [];
+    for (let i = 0; i < 300; i++) cells.push(makeCell(kinds()));
+    const sortCells = (): void => { cells.sort((a, b) => a.size - b.size || a.id - b.id); };
+    const expected = (): Array<{ c: RbCell; z: number; bands: number }> => {
+        const out: Array<{ c: RbCell; z: number; bands: number }> = [];
+        for (let i = 0; i < cells.length; i++) {
+            const c = cells[i];
+            if (!c || c.invisible || c.removed || c.isFood || !c.isInView!()) continue;
+            const z = cells.length > 1 ? 0.9 - (i / (cells.length - 1)) * 0.89 : 0.45;
+            const bands = c.isVirus ? 2 : c.targetNick === 'skinned' ? 1 : 0;
+            out.push({ c, z: Math.fround(z), bands });
         }
-    }
-    const bandPts = exp.reduce((a, e) => a + e.c.points.length * e.bands, 0);
-    if (bandPts && (stroke.length !== 1 || stroke[0].count !== bandPts * 6)) errs.push('stroke draw ' + (stroke[0] && stroke[0].count) + ' != ' + bandPts * 6);
-    if (!bandPts && stroke.length) errs.push('stroke drawn without bands');
-    if (bandPts && stroke[0]) {
-        const si = R.glJellyStrokeIBO.data as Uint32Array, sv = R.glJellyStrokeVBO.data as Float32Array, ss = R.glJellyStrokeStride;
-        let q = 0;
+        return out;
+    };
+    const verifyFrame = (): string[] => {
+        const exp = expected();
+        const fill = side.fill(), stroke = side.band();
+        const errs: string[] = [];
+        if (side.perCell()) errs.push('per-cell draws used');
+        if (fill.length !== 1) { errs.push('fill draws: ' + fill.length); return errs; }
+        const idx = fill[0].idx, vtx = fill[0].vtx, st = R.glJellyStride;
+        let k = 0, nTri = 0;
+        const totalPts = exp.reduce((a, e) => a + e.c.points.length, 0);
+        if (fill[0].count !== totalPts * 3) errs.push('fill index count ' + fill[0].count + ' != ' + totalPts * 3);
         for (const e of exp) {
-            for (let b = 0; b < e.bands && errs.length < 5; b++) {
-                const n = e.c.points.length;
-                for (let t = 0; t < n * 6; t++) {
-                    const v = si[q++];
-                    if (!(v * ss < sv.length) || sv[v * ss + 6] !== e.z) { errs.push('band index ' + (q - 1) + ' -> vertex ' + v + ' not of cell ' + e.c.id); break; }
+            const pts = e.c.points, n = pts.length;
+            for (let t = 0; t < n && errs.length < 5; t++, nTri++) {
+                const a = idx[k++], b = idx[k++], cc = idx[k++];
+                const want = [[e.c.x, e.c.y], [pts[t].x, pts[t].y], [pts[(t + 1) % n].x, pts[(t + 1) % n].y]];
+                [a, b, cc].forEach((v, m) => {
+                    if (!(v * st < vtx.length) || vtx[v * st] !== Math.fround(want[m][0]) || vtx[v * st + 1] !== Math.fround(want[m][1]) || vtx[v * st + 10] !== e.z) {
+                        errs.push('fill triangle ' + nTri + ' vertex ' + m + ' (index ' + v + ') does not match cell ' + e.c.id);
+                    }
+                });
+            }
+        }
+        const bandPts = exp.reduce((a, e) => a + e.c.points.length * e.bands, 0);
+        if (bandPts && (stroke.length !== 1 || stroke[0].count !== bandPts * 6)) errs.push('stroke draw ' + (stroke[0] && stroke[0].count) + ' != ' + bandPts * 6);
+        if (!bandPts && stroke.length) errs.push('stroke drawn without bands');
+        if (bandPts && stroke[0]) {
+            const si = stroke[0].idx, sv = stroke[0].vtx, ss = R.glJellyStrokeStride;
+            let q = 0;
+            for (const e of exp) {
+                for (let b = 0; b < e.bands && errs.length < 5; b++) {
+                    const n = e.c.points.length;
+                    for (let t = 0; t < n * 6; t++) {
+                        const v = si[q++];
+                        if (!(v * ss < sv.length) || sv[v * ss + 6] !== e.z) { errs.push('band index ' + (q - 1) + ' -> vertex ' + v + ' not of cell ' + e.c.id); break; }
+                    }
                 }
             }
         }
+        if (R._glJellyIdxCells !== exp.length) errs.push('_glJellyIdxCells ' + R._glJellyIdxCells + ' != ' + exp.length);
+        return errs;
+    };
+
+    const frameErrs: string[] = [];
+    let frames = 0, idxBytesStatic = -1, aborted = 0, grew = false;
+    const capFill0 = R.glJellyIndexCapacity;
+    for (let f = 0; f < 160; f++) {
+        const r = rng();
+        if (f > 0 && f % 40 === 0) { /* static frame */ }
+        else if (r < 0.25) { for (let m = 0; m < 5; m++) { const c = cells[(rng() * cells.length) | 0]; if (rng() < 0.5 && c.points.length > 5) c.points.pop(); else addPoint(c); } }
+        else if (r < 0.4) { const c = cells[(rng() * cells.length) | 0]; c.invisible = !c.invisible; }
+        else if (r < 0.5) { const c = cells[(rng() * cells.length) | 0]; c.inView = !c.inView; }
+        else if (r < 0.6) { cells.splice((rng() * cells.length) | 0, 1); }
+        else if (r < 0.7) { cells.push(makeCell(kinds())); sortCells(); }
+        else if (r < 0.75) { const c = cells[(rng() * cells.length) | 0]; c.targetNick = c.targetNick === 'skinned' ? 'plain' : 'skinned'; }
+        if (f === 90) { for (let i = 0; i < 1500; i++) cells.push(makeCell('virus')); sortCells(); }
+        if (f === 100) cells.splice(0, 1600);
+        let broken: RbCell | null = null;
+        if (f % 23 === 11) { broken = cells[(cells.length / 2) | 0]; broken._saved = broken.points; broken.points = [broken.points[0]]; }
+        const before = side.idxBytes();
+        const ok = side.frame(cells);
+        if (broken) {
+            if (ok) frameErrs.push('frame ' + f + ': a body without points did not stop the batch');
+            aborted++;
+            broken.points = broken._saved!;
+            continue;
+        }
+        frames++;
+        if (R.glJellyIndexCapacity > capFill0) grew = true;
+        const errs = verifyFrame();
+        if (errs.length) frameErrs.push('frame ' + f + ': ' + errs.join('; '));
+        if (f > 0 && f % 40 === 0) idxBytesStatic = Math.max(idxBytesStatic, side.idxBytes() - before);
     }
-    if (R._glJellyIdxCells !== exp.length) errs.push('_glJellyIdxCells ' + R._glJellyIdxCells + ' != ' + exp.length);
-    return errs;
+    check(name + ': 160 frames of a changing world (' + frames + ' drawn, ' + aborted + ' stopped halfway): every frame draws each visible body once, in cell order, from the uploaded indices', frameErrs.length === 0);
+    if (frameErrs.length) console.log('  ' + frameErrs.slice(0, 6).join('\n  '));
+    check(name + ': one draw for all bodies and one for all bands (no per-cell draws)', frameErrs.every((e) => e.indexOf('draws') < 0));
+    check(name + ': index buffers grew for 1500 extra viruses (and the frame after still matched)', grew);
+    check(name + ': a frame with the same point counts uploads no indices', idxBytesStatic === 0);
+    side.rebuild();
+    side.frame(cells);
+    check(name + ': after the renderer is set up again (context restore) every index is uploaded again', verifyFrame().length === 0);
+}
+/* PixiJS: the jelly half of drawPixiCellScene on the stand-ins: the frame start hides the meshes,
+ * the shared _lmJellyPack writes the frame, _lmPixiJellySubmit uploads what changed */
+function pixiJelly(): { side: JellySide; P: PxState } {
+    const { R, P, S } = pixiRenderer(stubGL());
+    P.skins = true;
+    let made = 0, retired = 0;
+    const jelly = (): { fill: PxJelly; band: PxJelly } => ({ fill: P.jellyFill!, band: P.jellyBand! });
+    const build = (): void => {
+        if (P.jelly) retired += jelly().fill.ib.upBytes + jelly().band.ib.upBytes;
+        R._lmPixiJellyBuild(P);
+        made = S.meshes.length;
+    };
+    build();
+    const drawOf = (m: PxJelly): JellyDraw[] => (m.mesh.visible ? [{ count: m.geom.indexCount, idx: m.ib.drawn() as Uint32Array, vtx: m.vb.drawn() as Float32Array }] : []);
+    const side: JellySide = {
+        R,
+        frame(cells) {
+            jelly().fill.mesh.visible = jelly().band.mesh.visible = false;
+            const n = R._lmJellyPack(cells);
+            if (n > 0) R._lmPixiJellySubmit(P, false);
+            return n >= 0;
+        },
+        fill: () => drawOf(jelly().fill),
+        band: () => drawOf(jelly().band),
+        idxBytes: () => retired + jelly().fill.ib.upBytes + jelly().band.ib.upBytes,
+        perCell: () => S.meshes.length !== made,
+        rebuild: build
+    };
+    return { side, P };
+}
+{
+    const { side, P } = pixiJelly();
+    check('PixiJS jelly meshes made on the stand-ins (fill and band, on the arrays of the shared capacity)', !!(P.jelly && P.jellyFill && P.jellyBand && side.R.glJellyVertexData && side.R.glJellyIndexData));
+    jellyFrames('PixiJS jelly meshes', side);
 }
 
-const frameErrs: string[] = [];
-let frames = 0, idxBytesStatic = -1, aborted = 0, grew = false;
-const capFill0 = R.glJellyIndexCapacity;
-for (let f = 0; f < 160; f++) {
-    const r = rng();
-    if (f > 0 && f % 40 === 0) { /* static frame */ }
-    else if (r < 0.25) { for (let m = 0; m < 5; m++) { const c = cells[(rng() * cells.length) | 0]; if (rng() < 0.5 && c.points.length > 5) c.points.pop(); else addPoint(c); } }
-    else if (r < 0.4) { const c = cells[(rng() * cells.length) | 0]; c.invisible = !c.invisible; }
-    else if (r < 0.5) { const c = cells[(rng() * cells.length) | 0]; c.inView = !c.inView; }
-    else if (r < 0.6) { cells.splice((rng() * cells.length) | 0, 1); }
-    else if (r < 0.7) { cells.push(makeCell(kinds())); sortCells(); }
-    else if (r < 0.75) { const c = cells[(rng() * cells.length) | 0]; c.targetNick = c.targetNick === 'skinned' ? 'plain' : 'skinned'; }
-    if (f === 90) { for (let i = 0; i < 1500; i++) cells.push(makeCell('virus')); sortCells(); }
-    if (f === 100) cells.splice(0, 1600);
-    let broken: RbCell | null = null;
-    if (f % 23 === 11) { broken = cells[(cells.length / 2) | 0]; broken._saved = broken.points; broken.points = [broken.points[0]]; }
-    gl.draws.length = 0;
-    const before = gl.idxBytes;
-    const ok = R.drawWebGLCellBatch(cells);
-    if (broken) {
-        if (ok) frameErrs.push('frame ' + f + ': a body without points did not stop the batch');
-        aborted++;
-        broken.points = broken._saved!;
-        continue;
+/* ---- jelly bodies in the server view but off screen (the shared _lmJellyPack, drawn by PixiJS) ---- */
+{
+    const J = loadJelly();
+    const LMj = J.LM;
+    LMj.camMinX = -8000; LMj.camMaxX = 8000; LMj.camMinY = -5000; LMj.camMaxY = 5000;
+    const { side } = pixiJelly(), R = side.R;
+    R.scale = 0.35; R.camX = 0; R.camY = 0; R.canvasWidth = 1920; R.canvasHeight = 1080;
+    let id = 900000;
+    interface JCell {
+        id: number; x: number; y: number; size: number; isVirus: boolean; isFood: boolean; isEjected: boolean;
+        removed: boolean; invisible: boolean; color: string; targetNick: string; skin: string;
+        points: RbPoint[]; pointsVel: number[]; maxPointRad: number; vx: number; vy: number;
+        _webglRendered?: boolean;
+        lmChatLine(): null;
+        movePoints(): void;
     }
-    frames++;
-    if (R.glJellyIndexCapacity > capFill0) grew = true;
-    const errs = verifyFrame();
-    if (errs.length) frameErrs.push('frame ' + f + ': ' + errs.join('; '));
-    if (f > 0 && f % 40 === 0) idxBytesStatic = Math.max(idxBytesStatic, gl.idxBytes - before);
+    const body = (x: number, y: number, size: number): JCell => {
+        const c = new J.Cell() as unknown as JCell;
+        Object.assign(c, {
+            id: id++, x, y, size, isVirus: false, isFood: false, isEjected: false, removed: false, invisible: false, color: '#3388ff',
+            targetNick: '', skin: '', points: [], pointsVel: [], maxPointRad: 0, vx: 0, vy: 0, lmChatLine() { return null; }
+        });
+        return c;
+    };
+    const on = body(0, 0, 100), edge = body(2743 + 300, 0, 100), off = body(6000, 0, 100), out = body(9000, 0, 100);
+    const jcells = [on, edge, off, out];
+    LMj.cells = jcells as unknown as typeof LMj.cells;
+    const scratch: JCell[] = [];
+    let stepped = true, rl0 = '';
+    const prepare = LMj.prepareJellyCells as unknown as (cells: typeof LMj.cells, scratch: JCell[], hold: boolean, zero: number) => JCell[];
+    for (let f = 0; f < 6; f++) {
+        J.drawRender._jellyFrameId++;
+        off.size += 20;
+        const jc = prepare(LMj.cells, scratch, false, 0);
+        if (jc.indexOf(off) < 0 || jc.indexOf(on) < 0 || jc.indexOf(out) >= 0) stepped = false;
+        if (jc.length) LMj.updateQuadtree(jc as unknown as typeof LMj.cells); else LMj.quadtree = null;
+        for (const c of jc) c.movePoints();
+        if (f === 0) rl0 = off.points.map((p) => p.rl).join();
+        for (const c of jcells) c._webglRendered = false;
+        side.frame(jcells as unknown as RbCell[]);
+    }
+    check('jelly off screen in the server view: its perimeter is prepared and stepped every frame (one past the server view is not)',
+        stepped && off.points.length >= 3 && off.points.map((p) => p.rl).join() !== rl0);
+    const fill = side.fill();
+    const want = (on.points.length + edge.points.length) * 3;
+    check('jelly off screen in the server view: not packed or drawn (only the bodies reaching the screen: ' + want / 3 + ' points)',
+        !off._webglRendered && !out._webglRendered && R._glJellyIdxCells === 2 && fill.length === 1 && fill[0].count === want);
+    check('jelly on screen, and off screen with its rings reaching the screen: packed and drawn', on._webglRendered === true && edge._webglRendered === true);
 }
-check('160 frames of a changing world (' + frames + ' drawn, ' + aborted + ' stopped halfway): every frame draws each visible body once, in cell order, from the uploaded indices', frameErrs.length === 0);
-if (frameErrs.length) console.log('  ' + frameErrs.slice(0, 6).join('\n  '));
-check('one drawElements for all bodies and one for all bands (no per-cell draws)', frameErrs.every((e) => e.indexOf('draws') < 0));
-check('index buffers grew for 1500 extra viruses (and the frame after still matched)', grew);
-check('a frame with the same point counts uploads no indices', idxBytesStatic === 0);
-
-R.initWebGLJellyRenderer(gl, () => ({}));
-gl.draws.length = 0;
-R.drawWebGLCellBatch(cells);
-check('after the renderer is set up again (context restore) every index is uploaded again', verifyFrame().length === 0);
 
 /* ---- label atlas: the shelf allocator ---- */
 const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').replace(/var R = [\s\S]*$/, '') +
@@ -435,6 +677,54 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
     check('atlas: a freed span is used again', s3.x === s1.x && s3.y === s1.y);
 }
 
+/* ---- the label atlas and the label pass with PixiJS ----
+ * The atlas, its banks and the labels' own textures live on PixiJS's raw context (P.gl, here a
+ * stub): the banks are PixiJS texture array sources (_lmPixiTexArray), an own texture a PixiJS
+ * source (_lmPixiTextOwnPut), and the queued labels a run of the label arena (_lmPixiTextSeg),
+ * drawn here as _lmPxRunDraw draws it. */
+interface PxTextDraw { own: boolean; n: number; data: Float32Array; res: Record<string, unknown> }
+/* a renderer whose labels PixiJS draws (_lmPixiTextBuild), with the text raster context textCtx */
+function pixiText(tg: StubGL, log: string[], textCtx: Record<string, unknown>): { T: RendererObj; P: PxState } {
+    const { R: T, P } = pixiRenderer(tg, log);
+    T._textCanvas = { width: 0, height: 0 };
+    T._textCtx = textCtx;
+    T._lmPixiTextBuild(P);
+    log.length = 0;
+    return { T, P };
+}
+/* the label draws of the pass in their order, each run as _lmPxRunDraw draws it: its instances as
+ * the arena buffer holds them on the GPU, its samplers */
+function pxTextDraws(P: PxState): PxTextDraw[] {
+    return P.textPool!.children.map((rc) => {
+        const got: { sh?: PxShader; buf?: PxBuffer; n: number; off: number } = { n: 0, off: 0 };
+        rc.render({
+            gl: { FLOAT: 0x1406, vertexAttribPointer(_l: number, _s: number, _t: number, _n: boolean, _st: number, o: number) { got.off = o; } },
+            shader: { bind(sh: PxShader) { got.sh = sh; } },
+            geometry: { bind() { }, draw(_t: string, count: number, _s: number, inst?: number) { got.n = inst === undefined ? count : inst; } },
+            state: { set() { } }, buffer: { bind(b: PxBuffer) { got.buf = b; } }
+        });
+        const base = got.off / 44;
+        return { own: got.sh!.glProgram === P.textOwnProg, n: got.n, data: (got.buf!.drawn() as Float32Array).slice(base * 11, (base + got.n) * 11), res: got.sh!.resources };
+    });
+}
+/* the batch of drawPixiTextPass around the labels fill queues, from an empty label pool */
+function pxTextPass(T: RendererObj, P: PxState, fill: () => void): PxTextDraw[] {
+    P.textN = 0;
+    P.textOwnN = 0;
+    P.textPool!.children.length = 0;
+    T._lmTextBatchN = 0;
+    T._lmTextBatchOn = true;
+    try {
+        fill();
+        T._lmTextFlush();
+    } finally { T._lmTextBatchOn = false; }
+    return pxTextDraws(P);
+}
+/* a label of world height h, as drawWebGLTextQuad gives it to the shared quad writer */
+const labelQuad = (T: RendererObj, e: TextEntry, x: number, y: number, oy: number, h: number, z: number): void => {
+    T._lmTextQuadAt(e, x, y, h * e.w / e.h / 2, h / 2, oy, z, -1);
+};
+
 /* ---- label atlas in the renderer ---- */
 {
     const tg = stubGL();
@@ -445,22 +735,16 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
         READ_FRAMEBUFFER: 0x8ca8, READ_FRAMEBUFFER_BINDING: 0x8caa, COLOR_ATTACHMENT0: 0x8ce0, TRIANGLE_STRIP: 5, LESS: 0x201,
         TEXTURE_MIN_FILTER: 1, TEXTURE_MAG_FILTER: 2, TEXTURE_WRAP_S: 3, TEXTURE_WRAP_T: 4, LINEAR: 5, CLAMP_TO_EDGE: 6,
         getError() { return 0; }, getParameter(p: number) { return p === this.MAX_ARRAY_TEXTURE_LAYERS ? 2048 : null; }, isContextLost() { return false; },
-        createTexture() { return { id: 't' + (++texN) }; }, deleteTexture(t: StubTex | null) { log.push('del ' + (t && t.id)); },
+        createTexture() { return { id: 'g' + (++texN) }; }, deleteTexture(t: StubTex | null) { log.push('del ' + (t && t.id)); },
         texStorage3D(_t: unknown, _l: number, _f: number, _w: number, _h: number, d: number) { log.push('storage ' + d); }, texParameteri() { }, texSubImage3D(_t: unknown, _l: number, _x: number, _y: number, z: number) { log.push('sub3d ' + z); },
-        texImage2D() { log.push('img'); }, texSubImage2D() { log.push('sub'); },
+        texImage2D() { log.push('img'); }, texSubImage2D() { log.push('sub'); }, pixelStorei() { },
         createFramebuffer() { return {}; }, bindFramebuffer() { }, deleteFramebuffer() { }, framebufferTextureLayer() { }, framebufferTexture2D() { },
-        copyTexSubImage3D(_t: unknown, _l: number, _x: number, _y: number, z: number) { log.push('copy ' + z); },
-        vertexAttribDivisor() { }, uniform1f() { }, uniform1i() { },
-        drawArraysInstanced(_m: number, _f: number, _c: number, n: number) { log.push('inst ' + n); }, drawArrays() { log.push('one'); }
+        copyTexSubImage3D(_t: unknown, _l: number, _x: number, _y: number, z: number) { log.push('copy ' + z); }, copyTexSubImage2D() { log.push('copy2d'); },
+        vertexAttribDivisor() { }, uniform1f() { }, uniform1i() { }
     });
-    const env2 = Object.assign({}, env, { defaultSettings: Object.assign({}, env.defaultSettings), defaultmapsettings: Object.assign({}, env.defaultmapsettings) });
-    const T = (new Function('return (' + F.factory + ')') as () => (e: typeof env2) => RendererObj)()(env2);
-    T.gl = tg;
-    T.glTextProgram = {};
-    T.glTextVAO = {};
-    T.initWebGLTextAtlas(tg, () => ({}), {});
-    check('atlas program set up on a WebGL2 context', !!T.glTextAtlasProgram);
     const textCtx = { font: '', measureText: (t: string) => ({ width: t.length * 50 }), setTransform() { }, clearRect() { }, scale() { }, strokeText() { }, fillText() { } };
+    const { T, P } = pixiText(tg, log, textCtx);
+    check('PixiJS label meshes made on the stand-ins (atlas and own-texture programs, the label pool)', !!(P.text && P.textOwnProg && P.textPool && T.glTextAtlasBanks === 8));
     Object.assign(T, {
         glTextCache: new Map(), glTextCacheMaxSize: 500, _lmTextBytes: 0, _lmMassTex: null, _lmMassBytes: 0, _lmTextFrame: 0, _lmTextIdleTimer: 1,
         _textCanvas: { width: 0, height: 0 }, scale: 1, camX: 0, camY: 0, canvasWidth: 1920, canvasHeight: 1080,
@@ -482,25 +766,21 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
     let big: TextEntry | null = null;
     for (let i = 0; i < 40 && !(big && big.tex); i++) big = T.getOrCreateTextTexture('x'.repeat(40) + i, 'bold 360px Ubuntu', '#fff', '#000', 10);
     check('atlas full: the label keeps its own texture', !!(big && big.tex && !big.slot));
-    log.length = 0;
-    T._lmTextBatchOn = true;
-    T._lmTextBatchN = 0;
-    T.drawWebGLTextQuad(e1, 0, 0, 0, 30, 0.5);
-    T.drawWebGLTextQuad(m1, 0, 0, 10, 20, 0.5);
-    T.drawWebGLTextQuad(big!, 5, 5, 0, 30, 0.4);
-    T.drawWebGLTextQuad(e1, 9, 9, 0, 30, 0.3);
-    T._lmTextFlush();
-    T._lmTextBatchOn = false;
-    check('labels keep their order: queued atlas labels are drawn before a label with its own texture', log.filter((l) => /^(inst|one)/.test(l)).join() === 'inst 2,one,inst 1');
-    const d = T.glTextAtlasData;
-    check('instance data: world position, half size, offset, depth, texel rectangle and page', d[0] === 9 && d[5] === Math.fround(0.3) && d[6] === e1.slot!.x && d[8] === e1.w && d[9] === e1.h && d[10] === e1.slot!.page);
+    const draws = pxTextPass(T, P, () => {
+        labelQuad(T, e1, 0, 0, 0, 30, 0.5);
+        labelQuad(T, m1, 0, 0, 10, 20, 0.5);
+        labelQuad(T, big!, 5, 5, 0, 30, 0.4);
+        labelQuad(T, e1, 9, 9, 0, 30, 0.3);
+    });
+    check('labels keep their order: queued atlas labels are drawn before a label with its own texture', draws.map((x) => (x.own ? 'one' : 'inst ' + x.n)).join() === 'inst 2,one,inst 1' &&
+        draws[1].data[0] === 5 && draws[1].data[5] === Math.fround(0.4));
+    const d = draws[2].data;
+    check('instance data drawn: world position, half size, offset, depth, texel rectangle and page', d[0] === 9 && d[5] === Math.fround(0.3) && d[6] === e1.slot!.x && d[8] === e1.w && d[9] === e1.h && d[10] === e1.slot!.page);
     T._lmTextPassAt = -1e9;
     for (let k = 0; k < 20 && (T.glTextCache.size || (T._lmMassTex && T._lmMassTex.size)); k++) T._lmTextIdle();
     check('idle: every label freed and the atlas texture deleted', !T.glTextCache.size && !T._lmMassTex!.size && T._lmTextAtlas === null && T._lmTextBytes === 0 && T._lmMassBytes === 0);
 
-    const T2 = (new Function('return (' + F.factory + ')') as () => (e: typeof env2) => RendererObj)()(env2);
-    Object.assign(T2, { gl: tg, glTextProgram: {}, glTextVAO: {} });
-    T2.initWebGLTextAtlas(tg, () => ({}), {});
+    const T2 = pixiText(tg, log, textCtx).T;
     Object.assign(T2, {
         glTextCache: new Map(), glTextCacheMaxSize: 100000, _lmTextBytes: 0, _lmMassTex: null, _lmMassBytes: 0, _lmTextFrame: 0, _lmTextIdleTimer: 1,
         _lmTextBudget: 1 << 30, _textCanvas: { width: 0, height: 0 }, scale: 1, camX: 0, camY: 0, canvasWidth: 1920, canvasHeight: 1080,
@@ -566,19 +846,16 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
         READ_FRAMEBUFFER: 0x8ca8, READ_FRAMEBUFFER_BINDING: 0x8caa, COLOR_ATTACHMENT0: 0x8ce0, TRIANGLE_STRIP: 5, LESS: 0x201,
         TEXTURE_MIN_FILTER: 1, TEXTURE_MAG_FILTER: 2, TEXTURE_WRAP_S: 3, TEXTURE_WRAP_T: 4, LINEAR: 5, CLAMP_TO_EDGE: 6,
         getError() { return 0; }, getParameter(p: number) { return p === this.MAX_ARRAY_TEXTURE_LAYERS ? 2048 : null; }, isContextLost() { return false; },
-        createTexture() { return { id: 't' + (++texN) }; }, deleteTexture(t: StubTex | null) { log.push('del ' + (t && t.id)); },
+        createTexture() { return { id: 'g' + (++texN) }; }, deleteTexture(t: StubTex | null) { log.push('del ' + (t && t.id)); },
         activeTexture(u: number) { unit = u - this.TEXTURE0; }, bindTexture(t: number, x: StubTex) { if (t === this.TEXTURE_2D_ARRAY) bound[unit] = x; },
         texStorage3D(_t: unknown, _l: number, _f: number, _w: number, _h: number, d: number) { log.push('storage ' + d); }, texParameteri() { }, texSubImage3D(_t: unknown, _l: number, _x: number, _y: number, z: number) { log.push('sub3d ' + z); },
         texImage2D() { }, texSubImage2D() { },
         createFramebuffer() { return {}; }, bindFramebuffer() { }, deleteFramebuffer() { }, framebufferTextureLayer(_t: unknown, _at: unknown, _tex: unknown, _lv: unknown, l: number) { log.push('fblayer ' + l); }, framebufferTexture2D() { },
         copyTexSubImage3D(_t: unknown, _l: number, _x: number, _y: number, z: number) { log.push('copy ' + bound[1].id + ':' + z); },
-        vertexAttribDivisor() { }, uniform1f() { }, uniform1i() { },
-        drawArraysInstanced(_m: number, _f: number, _c: number, n: number) { log.push('inst ' + n); }, drawArrays() { }
+        vertexAttribDivisor() { }, uniform1f() { }, uniform1i() { }, pixelStorei() { }
     });
-    const env3 = Object.assign({}, env, { defaultSettings: Object.assign({}, env.defaultSettings), defaultmapsettings: Object.assign({}, env.defaultmapsettings) });
-    const T = (new Function('return (' + F.factory + ')') as () => (e: typeof env3) => RendererObj)()(env3);
-    Object.assign(T, { gl: tg, glTextProgram: {}, glTextVAO: {} });
-    T.initWebGLTextAtlas(tg, () => ({}), {});
+    const textCtx = { font: '', measureText: (t: string) => ({ width: t.length * 50 }), setTransform() { }, clearRect() { }, scale() { }, strokeText() { }, fillText() { } };
+    const { T, P } = pixiText(tg, log, textCtx);
     let clock = 1e6, sys = 1e12;
     const realNow = Date.now, realPerf = performance.now;
     Date.now = () => sys;
@@ -587,8 +864,7 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
         Object.assign(T, {
             glTextCache: new Map(), glTextCacheMaxSize: 100000, _lmTextBytes: 0, _lmMassTex: null, _lmMassBytes: 0, _lmTextFrame: 0, _lmTextIdleTimer: 1,
             _lmTextBudget: 1 << 30, _textCanvas: { width: 0, height: 0 }, scale: 1, camX: 0, camY: 0, canvasWidth: 1920, canvasHeight: 1080,
-            _textCtx: { font: '', measureText: (t: string) => ({ width: t.length * 50 }), setTransform() { }, clearRect() { }, scale() { }, strokeText() { }, fillText() { } },
-            getLegendWorldAttachedRenderPoint: (x: number, y: number) => ({ x, y })
+            _textCtx: textCtx, getLegendWorldAttachedRenderPoint: (x: number, y: number) => ({ x, y })
         });
         const F3 = 'bold 360px Ubuntu', txt = (i: number) => 'x'.repeat(39) + String.fromCharCode(65 + i), key = (i: number) => txt(i) + '|' + F3 + '|#fff|#000|10';
         const big = (i: number) => T.getOrCreateTextTexture(txt(i), F3, '#fff', '#000', 10);
@@ -605,15 +881,10 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
         const e10 = es[10];
         check('atlas banks: a label goes into the layer of its bank (page 5 = bank 3 layer 1), a_layer = bank * 4096 + layer',
             a.code[5] === 3 * 4096 + 1 && a.banks[3].start === 4 && log.indexOf('copy ' + a.banks[3].tex.id + ':1') >= 0 && T._lmTextAtlasBankOf(a, 5) === a.banks[3]);
-        T._lmTextBatchOn = true; T._lmTextBatchN = 0;
-        T.drawWebGLTextQuad(e10, 0, 0, 0, 30, 0.5);
-        T.drawWebGLTextQuad(es[0], 0, 0, 0, 30, 0.5);
-        for (const k in bound) delete bound[Number(k)];
-        T._lmTextFlush();
-        T._lmTextBatchOn = false;
-        const units = [1, 4, 5, 6, 7, 8, 9, 10];
-        check('atlas banks: instance layer codes, and every unit of the program holds its bank (bank 0 where there is no bank)',
-            T.glTextAtlasData[10] === 3 * 4096 + 1 && T.glTextAtlasData[21] === 0 && units.every((u, b) => bound[u] === (a.banks[b] || a.banks[0]).tex));
+        const drawn = pxTextPass(T, P, () => { labelQuad(T, e10, 0, 0, 0, 30, 0.5); labelQuad(T, es[0], 0, 0, 0, 30, 0.5); });
+        check('atlas banks: instance layer codes, and every atlas sampler of the label draw holds the source of its bank (bank 0 where there is no bank)',
+            drawn.length === 1 && drawn[0].n === 2 && drawn[0].data[10] === 3 * 4096 + 1 && drawn[0].data[21] === 0 &&
+            [0, 1, 2, 3, 4, 5, 6, 7].every((b) => drawn[0].res['u_atlas' + b] === (a.banks[b] || a.banks[0]).src));
         const release = (i: number) => { const e = T.glTextCache.get(key(i))!; T._lmTextRelease(e); T._lmTextBytes -= e.bytes; T.glTextCache.delete(key(i)); };
         for (let i = 4; i < 18; i++) release(i);
         const lastTex = a.banks[4].tex.id;
@@ -652,7 +923,7 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
 /* ---- label atlas banks OOM ---- */
 {
     const tg = stubGL();
-    let texN = 0, getErrors = 0;
+    let texN = 0, syncN = 0, getErrors = 0;
     const errs: number[] = [], signalled = new Set<string>(), log: string[] = [];
     Object.assign(tg, {
         TEXTURE_2D: 0xde1, TEXTURE1: 0x84c1, RGBA: 0x1908, RGBA8: 0x8058, UNSIGNED_BYTE: 0x1401, NO_ERROR: 0, OUT_OF_MEMORY: 0x505, MAX_ARRAY_TEXTURE_LAYERS: 0x88ff,
@@ -661,26 +932,23 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
         SYNC_GPU_COMMANDS_COMPLETE: 0x9117, SYNC_STATUS: 0x9114, SIGNALED: 0x9119, UNSIGNALED: 0x9118,
         getError() { getErrors++; return errs.length ? errs.shift()! : 0; },
         getParameter(p: number) { if (p === this.READ_FRAMEBUFFER_BINDING) log.push('getParameter'); return p === this.MAX_ARRAY_TEXTURE_LAYERS ? 2048 : null; }, isContextLost() { return false; },
-        fenceSync() { const s = { id: 's' + texN }; log.push('fence ' + s.id); return s; }, getSyncParameter(s: StubSync) { return signalled.has(s.id) ? this.SIGNALED : this.UNSIGNALED; }, deleteSync(s: StubSync) { log.push('delsync ' + s.id); },
-        createTexture() { return { id: 't' + (++texN) }; }, deleteTexture(t: StubTex | null) { log.push('del ' + (t && t.id)); },
+        fenceSync() { const s = { id: 's' + (++syncN) }; log.push('fence ' + s.id); return s; }, getSyncParameter(s: StubSync) { return signalled.has(s.id) ? this.SIGNALED : this.UNSIGNALED; }, deleteSync(s: StubSync) { log.push('delsync ' + s.id); },
+        createTexture() { return { id: 'g' + (++texN) }; }, deleteTexture(t: StubTex | null) { log.push('del ' + (t && t.id)); },
         activeTexture() { }, bindTexture() { },
         texStorage3D(_t: unknown, _l: number, _f: number, _w: number, _h: number, d: number) { log.push('storage ' + d); }, texParameteri() { }, texSubImage3D() { },
         texImage2D() { }, texSubImage2D() { },
         createFramebuffer() { return {}; }, bindFramebuffer(_t: unknown, fb: unknown) { log.push('bindfb ' + (fb ? 'up' : 'null')); }, deleteFramebuffer() { }, framebufferTextureLayer() { }, framebufferTexture2D() { },
-        copyTexSubImage3D() { }, vertexAttribDivisor() { }, uniform1f() { }, uniform1i() { }, drawArraysInstanced() { }, drawArrays() { }
+        copyTexSubImage3D() { }, copyTexSubImage2D() { }, pixelStorei() { }, vertexAttribDivisor() { }, uniform1f() { }, uniform1i() { }
     });
-    const env5 = Object.assign({}, env, { defaultSettings: Object.assign({}, env.defaultSettings), defaultmapsettings: Object.assign({}, env.defaultmapsettings) });
-    const T = (new Function('return (' + F.factory + ')') as () => (e: typeof env5) => RendererObj)()(env5);
-    Object.assign(T, { gl: tg, glTextProgram: {}, glTextVAO: {} });
-    T.initWebGLTextAtlas(tg, () => ({}), {});
+    const textCtx = { font: '', measureText: (t: string) => ({ width: t.length * 50 }), setTransform() { }, clearRect() { }, scale() { }, strokeText() { }, fillText() { } };
+    const { T } = pixiText(tg, log, textCtx);
     const realWarn = console.warn;
     console.warn = () => { };
     try {
         Object.assign(T, {
             glTextCache: new Map(), glTextCacheMaxSize: 100000, _lmTextBytes: 0, _lmMassTex: null, _lmMassBytes: 0, _lmTextFrame: 0, _lmTextIdleTimer: 1,
             _lmTextBudget: 1 << 30, _textCanvas: { width: 0, height: 0 }, scale: 1, camX: 0, camY: 0, canvasWidth: 1920, canvasHeight: 1080,
-            _textCtx: { font: '', measureText: (t: string) => ({ width: t.length * 50 }), setTransform() { }, clearRect() { }, scale() { }, strokeText() { }, fillText() { } },
-            getLegendWorldAttachedRenderPoint: (x: number, y: number) => ({ x, y })
+            _textCtx: textCtx, getLegendWorldAttachedRenderPoint: (x: number, y: number) => ({ x, y })
         });
         const F3 = 'bold 360px Ubuntu', txt = (i: number) => 'x'.repeat(39) + String.fromCharCode(65 + i);
         const big = (i: number) => T.getOrCreateTextTexture(txt(i), F3, '#fff', '#000', 10);
@@ -721,16 +989,13 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
         getError() { return 0; }, getParameter(p: number) { return p === this.MAX_ARRAY_TEXTURE_LAYERS ? 2048 : null; }, isContextLost() { return false; },
         createTexture() { return {}; }, deleteTexture() { }, texStorage3D() { }, texParameteri() { }, texSubImage3D() { }, texImage2D() { }, texSubImage2D() { },
         createFramebuffer() { return {}; }, bindFramebuffer() { }, deleteFramebuffer() { }, framebufferTextureLayer() { }, framebufferTexture2D() { }, copyTexSubImage3D() { },
-        vertexAttribDivisor() { }, uniform1f() { }, uniform1i() { }, drawArraysInstanced() { }, drawArrays() { }
+        copyTexSubImage2D() { }, pixelStorei() { }, vertexAttribDivisor() { }, uniform1f() { }, uniform1i() { }
     });
-    const env4 = Object.assign({}, env, { defaultSettings: Object.assign({}, env.defaultSettings), defaultmapsettings: Object.assign({}, env.defaultmapsettings) });
-    const T = (new Function('return (' + F.factory + ')') as () => (e: typeof env4) => RendererObj)()(env4);
-    Object.assign(T, { gl: tg, glTextProgram: {}, glTextVAO: {} });
-    T.initWebGLTextAtlas(tg, () => ({}), {});
+    const textCtx = { font: '', measureText: (t: string) => ({ width: t.length * 9 }), setTransform() { }, clearRect() { }, scale() { }, strokeText() { }, fillText() { } };
+    const { T } = pixiText(tg, [], textCtx);
     Object.assign(T, {
         glTextCache: new Map(), glTextCacheMaxSize: 1e9, _lmTextBytes: 0, _lmMassTex: null, _lmMassBytes: 0, _lmTextFrame: 0, _lmTextIdleTimer: 1,
-        _lmTextBudget: 1 << 30, _textCanvas: { width: 0, height: 0 },
-        _textCtx: { font: '', measureText: (t: string) => ({ width: t.length * 9 }), setTransform() { }, clearRect() { }, scale() { }, strokeText() { }, fillText() { } }
+        _lmTextBudget: 1 << 30, _textCanvas: { width: 0, height: 0 }, _textCtx: textCtx
     });
     const Fm = '700 20px Ubuntu';
     T._lmTextFrameBegin();
@@ -775,6 +1040,224 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
         !!got && reclaimFrames <= 30 && !T._lmMassTex!.has(stale) && T._lmMassTex!.size === 2999 && mb === T._lmMassBytes && tb === T._lmTextBytes);
 }
 
+/* ---- helper rings with PixiJS ----
+ * _lmGridRingsBatch hands the rings to drawPixiRings while PixiJS draws: the shared instance writer
+ * (_lmRingsPack) fills the ring data, a ring segment (_lmPixiRingSeg, a stand-in here) takes it. */
+interface PxRingSeg {
+    cap: number;
+    data: Float32Array;
+    buf: PxBuffer;
+    geom: { instanceCount: number };
+    u: { uniforms: { u_viewCenter: number[]; u_viewScale: number[] }; update(): void };
+    meshes: Array<{ visible: boolean }>;
+}
+interface PxRings { rings: boolean; ringData: Float32Array; ringSegs: PxRingSeg[]; ringN: number; ringPx: number; canvas: { width: number; height: number } }
+const pixiRings = (): PxRings => ({ rings: true, ringData: new Float32Array(5000 * 8), ringSegs: [], ringN: 0, ringPx: 0, canvas: { width: 1920, height: 1080 } });
+const ringSeg = (): PxRingSeg => ({
+    cap: 0, data: new Float32Array(0), buf: new PxBuffer({ data: new Float32Array(0) }), geom: { instanceCount: 0 },
+    u: { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0] }, update() { } }, meshes: [{ visible: false }, { visible: false }]
+});
+/* the last ring batch PixiJS drew: its instances (8 floats a ring) as its buffer holds them on the GPU, its view, the dashed mesh */
+const ringDrawn = (P: PxRings): { n: number; inst: Float32Array; center: number[]; scale: number[]; dashed: boolean } | null => {
+    const S = P.ringSegs[P.ringN - 1];
+    if (!S) return null;
+    const n = S.geom.instanceCount;
+    return { n, inst: (S.buf.drawn() as Float32Array).slice(0, n * 8), center: S.u.uniforms.u_viewCenter.slice(), scale: S.u.uniforms.u_viewScale.slice(), dashed: S.meshes[1].visible };
+};
+/* the methods of the ring batch with PixiJS on (the dispatch, the PixiJS mesh writer, the shared instance writer) */
+const pixiRingMethods = ['drawWebGLRingsBatch', 'drawWebGLDashedRingsBatch', '_lmGridRingsBatch', 'drawPixiRings', '_lmRingsPack', '_lmGridGlView', '_lmThreatAlpha', '_lmOverlayAlpha', '_lmOverlayPositive', '_drawCanvasRingsFallback'];
+
+/* ---- QA-01 differential (DUP-07) with PixiJS: the ring instances PixiJS draws = what the separate solid / dashed methods uploaded before ---- */
+{
+    const base = (new Function('return {' + pixiRingMethods.filter((n) => src.indexOf('        ' + n + '(') >= 0).map((n) => diff.method(src, n)).join(',\n') + '};') as () => Record<string, unknown>)();
+    const fx = diff.fixture<{ scenes: Array<{ name: string; result: { ret: unknown; log: unknown[][] } }> }>('diff-ringbatch.json');
+    const scenes = diff.ringScenes();
+    /* the fixture's upload: up to 64 floats as they are, more as their count and the sha1 of their bytes */
+    const asUpload = (f: Float32Array): unknown => (f.length > 64 ? { n: f.length, sha1: crypto.createHash('sha1').update(Buffer.from(f.buffer, f.byteOffset, f.byteLength)).digest('hex') } : Array.from(f));
+    const bad: string[] = [];
+    let compared = 0;
+    /* one ring pool for all scenes, twice through: each scene a frame (its segment used again, the
+     * meshes hidden at the frame start), so later scenes upload into a segment made before */
+    const P = pixiRings();
+    for (const pass of [1, 2]) fx.scenes.forEach((f, i) => {
+        const sc = scenes[i];
+        if (!sc || sc.name !== f.name) { bad.push(f.name + ' (scene changed)'); return; }
+        /* gridGl not ready: its own Canvas2D fallback, no PixiJS case */
+        if (sc.ready === false) return;
+        P.ringN = 0;
+        P.ringSegs.forEach((S) => S.meshes.forEach((m) => { m.visible = false; }));
+        const r = diff.runRingScene(Object.assign({}, base, { _lmPixi: P, _lmPixiActive() { return true; }, _lmPixiRingSeg: ringSeg }) as unknown as Parameters<typeof diff.runRingScene>[0], sc);
+        const log = f.result.log, up = log.find((c) => c[0] === 'bufferSubData'), draw = log.find((c) => c[0] === 'drawArraysInstanced'), un = log.filter((c) => c[0] === 'uniform2f');
+        const got = ringDrawn(P);
+        const want = { ret: f.result.ret, n: draw ? draw[4] : 0, inst: up ? up[3] : null, center: un[0] ? un[0].slice(2) : null, scale: un[1] ? un[1].slice(2) : null, dashed: !!(draw && sc.dashed) };
+        const have = { ret: r.ret, n: got ? got.n : 0, inst: got ? asUpload(got.inst) : null, center: got ? got.center : null, scale: got ? got.scale : null, dashed: !!(got && got.dashed) };
+        if (r.log.length || !util.isDeepStrictEqual(want, have)) bad.push(f.name + (pass > 1 ? ' (again)' : ''));
+        compared++;
+    });
+    check('differential: the ring instances and view PixiJS draws = what the separate solid / dashed methods uploaded before DUP-07 (' + compared / 2 + ' scenes twice: styles, culling, invalid input, 5000 cap)' +
+        (bad.length ? ' [' + bad.join('; ') + ']' : ''), bad.length === 0 && compared === 2 * (fx.scenes.length - 2));
+}
+
+/* ---- Idea 05: opponent rings urgency (the PixiJS ring instances, the Canvas2D fallback) ---- */
+{
+    const proto = (new Function('return {' + pixiRingMethods.filter((n) => src.indexOf('        ' + n + '(') >= 0).map((n) => diff.method(src, n)).join(',\n') + '};') as () => {
+        drawWebGLRingsBatch: (...args: unknown[]) => unknown;
+        [key: string]: unknown;
+    })();
+    type RingDrawn = ReturnType<typeof ringDrawn>;
+    /* pixi: PixiJS draws the rings (drawPixiRings); otherwise no ring renderer, the Canvas2D fallback */
+    const run = (players: Array<Record<string, unknown>>, alpha: number, urgent: boolean, pixi: boolean): { log: unknown[][]; drawn: RingDrawn } => {
+        const log: unknown[][] = [];
+        const ctx = new Proxy({} as Record<string, unknown>, {
+            get(_t, k) {
+                if (typeof k !== 'string') return undefined;
+                return (...a: unknown[]) => { log.push((['2d', k] as unknown[]).concat(a)); };
+            },
+            set(_t, k, v) { log.push(['2d', String(k) + '=', v]); return true; }
+        });
+        const P = pixi ? pixiRings() : null;
+        const own: Record<string, unknown> = {
+            ctx, _lmPixi: P, _lmPixiActive() { return true; }, _lmPixiRingSeg: ringSeg,
+            _elMapPointA: {}, scale: 0.5, canvasWidth: 1920, canvasHeight: 1080, camX: 1000, camY: 2000,
+            parseWebGLOverlayColor() { return [1, 0, 0, 1]; }, ensureGridHelperRings() { return false; },
+            getLegendWorldAttachedRenderPoint(x: number, y: number, out: { x: number; y: number }) { out.x = x; out.y = y; return out; }
+        };
+        const self = new Proxy(own, {
+            get(t, k) { return typeof k === 'string' && k in t ? t[k] : typeof k === 'string' && k in proto ? proto[k] : undefined; },
+            set(t, k, v) { if (typeof k === 'string') t[k] = v; return true; }
+        });
+        proto.drawWebGLRingsBatch.call(self, players, 0, '#ff0000', alpha, 1, 14, urgent);
+        return { log, drawn: P ? ringDrawn(P) : null };
+    };
+    /* each ring PixiJS draws: its x and alpha (the instance holds x, y, r, rgba, width) */
+    const pxRings = (r: { drawn: RingDrawn }): Array<[number, number]> => {
+        const d = r.drawn ? r.drawn.inst : new Float32Array(0), out: Array<[number, number]> = [];
+        for (let i = 0; i < d.length; i += 8) out.push([Math.round(d[i]), +d[i + 6].toFixed(5)]);
+        return out;
+    };
+    const cvRings = (r: { log: unknown[][] }): Array<[number, number]> => {
+        const out: Array<[number, number]> = []; let a = 1;
+        let open: number[] = [];
+        for (const c of r.log) {
+            if (c[1] === 'globalAlpha=') a = c[2] as number;
+            else if (c[1] === 'arc') open.push(c[2] as number);
+            else if (c[1] === 'stroke') { for (const x of open) out.push([Math.round(x), +Number(a).toFixed(5)]); open = []; }
+        }
+        return out.sort((p, q) => p[0] - q[0]);
+    };
+    const rings = [{ x: 1000, y: 2000, size: 100, threatLevel: 2, motionConfidence: 0.92 }, { x: 1300, y: 2000, size: 80, threatLevel: 2, motionConfidence: 0 },
+        { x: 1600, y: 2000, size: 60, threatLevel: 1, motionConfidence: 0.8 }, { x: 1900, y: 2000, size: 120, threatLevel: 2, motionConfidence: 0.2 },
+        { x: 2200, y: 2000, size: 90 }];
+    const want = [[1000, 0.98], [1300, 0.75], [1600, 0.75], [1900, 0.8], [2200, 0.75]];
+    const pxRes = pxRings(run(rings, 0.75, true, true)), cv = cvRings(run(rings, 0.75, true, false));
+    check('ring urgency: PixiJS ring instance alpha as expected (0.75 up to 1 by the trust, only threat 2 with motion) ' + JSON.stringify(pxRes), JSON.stringify(pxRes) === JSON.stringify(want));
+    check('ring urgency: the Canvas2D fallback strokes the same alpha per ring (parity) ' + JSON.stringify(cv), JSON.stringify(cv) === JSON.stringify(want));
+    const pxPos = (r: { drawn: RingDrawn }): string => { const d = r.drawn!.inst, o: number[] = []; for (let i = 0; i < d.length; i += 8) o.push(d[i], d[i + 1], d[i + 2], d[i + 7]); return o.join(); };
+    check('ring urgency: the same ring place, radius and width with or without it (never a predicted place)',
+        pxPos(run(rings, 0.75, true, true)) === pxPos(run(rings, 0.75, false, true)));
+    const still = rings.map((r) => Object.assign({}, r, { motionConfidence: 0 }));
+    const same = (a: unknown, b: unknown) => util.isDeepStrictEqual(a, b);
+    check('no motion: the PixiJS ring batch is the one without urgency', same(run(still, 0.75, true, true), run(still, 0.75, false, true)) && run(still, 0.75, true, true).drawn!.n === 5);
+    check('no motion: the Canvas2D calls are the ones without urgency (one path, one stroke)', same(run(still, 0.75, true, false), run(still, 0.75, false, false)) &&
+        run(still, 0.75, true, false).log.filter((c) => c[1] === 'stroke').length === 1);
+    check('not urgent (split ranges and others): records with motion change nothing', same(pxRings(run(rings, 0.75, false, true)), want.map((w) => [w[0], 0.75])) &&
+        same(cvRings(run(rings, 0.75, false, false)), want.map((w) => [w[0], 0.75])));
+    /* #80 J: the one overlay alpha / positive parameter policy of the ring, line and Canvas2D fallback paths */
+    const R = proto as unknown as { _lmOverlayAlpha(v: unknown): number; _lmOverlayPositive(v: unknown, fallback: number): number };
+    check('overlay alpha policy: missing 0.75, numeric conversion clamped to 0..1, not finite 0.75',
+        R._lmOverlayAlpha(undefined) === 0.75 && R._lmOverlayAlpha(null) === 0.75 && R._lmOverlayAlpha(0) === 0 && R._lmOverlayAlpha('0') === 0 &&
+        R._lmOverlayAlpha(' ') === 0 && R._lmOverlayAlpha(-1) === 0 && R._lmOverlayAlpha(2) === 1 && R._lmOverlayAlpha(NaN) === 0.75);
+    check('overlay positive policy: the caller default unless a finite number above 0',
+        R._lmOverlayPositive(null, 4) === 4 && R._lmOverlayPositive(0, 4) === 4 && R._lmOverlayPositive(-1, 8) === 8 &&
+        R._lmOverlayPositive('2.5', 4) === 2.5 && R._lmOverlayPositive('invalid', 4) === 4);
+    check('overlay policies: the ring, line and Canvas2D fallback paths call the shared helpers (no inline copies)',
+        ['_lmRingsPack', '_lmLinePack'].every((n) => /this\._lmOverlayAlpha\(alphaVal\)/.test(diff.method(src, n))) &&
+        ['_lmRingsPack', '_drawCanvasRingsFallback'].every((n) => /this\._lmOverlayPositive\(sizeMultiplier, 1\.0\)/.test(diff.method(src, n))) &&
+        /this\._lmOverlayPositive\(lineWidth, 4\)/.test(diff.method(src, 'drawWebGLLineBatch')) &&
+        /this\._lmOverlayPositive\(lineWidth, 4\)/.test(diff.method(src, 'drawPixiLines')) &&
+        /alphaVal \|\| 0\.75/.test(diff.method(src, '_lmBubblePack')));
+}
+
+/* ==================================================================================================
+ * The custom WebGL renderer only (drawWebGLCellBatch, the WebGL label draw, gridGl): what PixiJS
+ * does not run. Retirement package R deletes this part with that renderer; everything above checks
+ * the shared code PixiJS draws with and stays.
+ * ================================================================================================== */
+
+/* ---- the WebGL jelly batch: drawWebGLCellBatch on the recording stub WebGL2 ---- */
+{
+    const gl = stubGL();
+    const R = rendererOf();
+    R.gl = gl;
+    R.initWebGLJellyRenderer(gl, () => ({}));
+    check('WebGL jelly renderer initialised on the stub (programs, buffers)', !!(R.glJellyProgram && R.glJellyVBO && R.glJellyStrokeVBO));
+    const draws = (vao: GlVaoStub, buf: GlBufferStub, ibo: GlBufferStub): JellyDraw[] =>
+        gl.draws.filter((d) => d.vao === vao).map((d) => ({ count: d.count!, idx: ibo.data as Uint32Array, vtx: buf.data as Float32Array }));
+    jellyFrames('WebGL jelly batch', {
+        R,
+        frame(cells) { gl.draws.length = 0; return R.drawWebGLCellBatch(cells); },
+        fill: () => draws(R.glJellyVAO, R.glJellyVBO, R.glJellyIBO),
+        band: () => draws(R.glJellyStrokeVAO, R.glJellyStrokeVBO, R.glJellyStrokeIBO),
+        idxBytes: () => gl.idxBytes,
+        perCell: () => gl.draws.some((d) => d.kind === 'arrays'),
+        rebuild() { R.initWebGLJellyRenderer(gl, () => ({})); }
+    });
+}
+
+/* ---- the WebGL label draw: drawWebGLTextQuad and _lmTextFlush on the custom WebGL program ---- */
+{
+    const tg = stubGL();
+    let texN = 0, unit = 0;
+    const log: string[] = [], bound: Record<number, StubTex> = {};
+    Object.assign(tg, {
+        TEXTURE_2D: 0xde1, TEXTURE0: 0x84c0, TEXTURE1: 0x84c1, TEXTURE_2D_ARRAY: 0x8c1a, RGBA: 0x1908, RGBA8: 0x8058, UNSIGNED_BYTE: 0x1401, NO_ERROR: 0, MAX_ARRAY_TEXTURE_LAYERS: 0x88ff,
+        READ_FRAMEBUFFER: 0x8ca8, READ_FRAMEBUFFER_BINDING: 0x8caa, COLOR_ATTACHMENT0: 0x8ce0, TRIANGLE_STRIP: 5, LESS: 0x201,
+        TEXTURE_MIN_FILTER: 1, TEXTURE_MAG_FILTER: 2, TEXTURE_WRAP_S: 3, TEXTURE_WRAP_T: 4, LINEAR: 5, CLAMP_TO_EDGE: 6,
+        getError() { return 0; }, getParameter(p: number) { return p === this.MAX_ARRAY_TEXTURE_LAYERS ? 2048 : null; }, isContextLost() { return false; },
+        createTexture() { return { id: 't' + (++texN) }; }, deleteTexture(t: StubTex | null) { log.push('del ' + (t && t.id)); },
+        activeTexture(u: number) { unit = u - this.TEXTURE0; }, bindTexture(t: number, x: StubTex) { if (t === this.TEXTURE_2D_ARRAY) bound[unit] = x; },
+        texStorage3D(_t: unknown, _l: number, _f: number, _w: number, _h: number, d: number) { log.push('storage ' + d); }, texParameteri() { }, texSubImage3D() { },
+        texImage2D() { }, texSubImage2D() { },
+        createFramebuffer() { return {}; }, bindFramebuffer() { }, deleteFramebuffer() { }, framebufferTextureLayer() { }, framebufferTexture2D() { },
+        copyTexSubImage3D() { }, vertexAttribDivisor() { }, uniform1f() { }, uniform1i() { },
+        drawArraysInstanced(_m: number, _f: number, _c: number, n: number) { log.push('inst ' + n); }, drawArrays() { log.push('one'); }
+    });
+    const T = rendererOf();
+    Object.assign(T, { gl: tg, glTextProgram: {}, glTextVAO: {} });
+    T.initWebGLTextAtlas(tg, () => ({}), {});
+    check('WebGL atlas program set up on a WebGL2 context', !!T.glTextAtlasProgram);
+    Object.assign(T, {
+        glTextCache: new Map(), glTextCacheMaxSize: 100000, _lmTextBytes: 0, _lmMassTex: null, _lmMassBytes: 0, _lmTextFrame: 0, _lmTextIdleTimer: 1,
+        _lmTextBudget: 1 << 30, _textCanvas: { width: 0, height: 0 }, scale: 1, camX: 0, camY: 0, canvasWidth: 1920, canvasHeight: 1080,
+        _textCtx: { font: '', measureText: (t: string) => ({ width: t.length * 50 }), setTransform() { }, clearRect() { }, scale() { }, strokeText() { }, fillText() { } },
+        getLegendWorldAttachedRenderPoint: (x: number, y: number) => ({ x, y })
+    });
+    const F3 = 'bold 360px Ubuntu';
+    T._lmTextFrameBegin();
+    const es: TextEntry[] = [];
+    for (let i = 0; i < 18; i++) es.push(T.getOrCreateTextTexture('x'.repeat(39) + String.fromCharCode(65 + i), F3, '#fff', '#000', 10));
+    const a = T._lmTextAtlasGet();
+    check('WebGL atlas banks: texStorage3D banks of the step sizes (1, 1, 2, 4, 8 pages)', log.filter((l) => /^storage/.test(l)).join() === 'storage 1,storage 1,storage 2,storage 4,storage 8' && a.banks.length === 5);
+    a.alloc.maxPages = a.alloc.pages.length;
+    let big: TextEntry | null = null;
+    for (let i = 0; i < 40 && !(big && big.tex); i++) big = T.getOrCreateTextTexture('y'.repeat(40) + i, F3, '#fff', '#000', 10);
+    log.length = 0;
+    T._lmTextBatchOn = true;
+    T._lmTextBatchN = 0;
+    for (const k in bound) delete bound[Number(k)];
+    T.drawWebGLTextQuad(es[10], 0, 0, 0, 30, 0.5);
+    T.drawWebGLTextQuad(es[0], 0, 0, 10, 20, 0.5);
+    T.drawWebGLTextQuad(big!, 5, 5, 0, 30, 0.4);
+    T.drawWebGLTextQuad(es[0], 9, 9, 0, 30, 0.3);
+    T._lmTextFlush();
+    T._lmTextBatchOn = false;
+    check('WebGL labels keep their order: queued atlas labels are drawn before a label with its own texture', !!(big && big.tex) && log.filter((l) => /^(inst|one)/.test(l)).join() === 'inst 2,one,inst 1');
+    const d = T.glTextAtlasData, e0 = es[0];
+    check('WebGL instance data: world position, half size, offset, depth, texel rectangle and page', d[0] === 9 && d[5] === Math.fround(0.3) && d[6] === e0.slot!.x && d[8] === e0.w && d[9] === e0.h && d[10] === e0.slot!.page);
+    const units = [1, 4, 5, 6, 7, 8, 9, 10];
+    check('WebGL atlas banks: every unit of the program holds its bank (bank 0 where there is no bank)', units.every((u, b) => bound[u] === (a.banks[b] || a.banks[0]).tex));
+}
+
 /* ---- QA-01 differential (DUP-07) ---- */
 {
     const helpers = ['_lmGridRingsBatch', '_lmRingsPack', '_lmOverlayAlpha', '_lmOverlayPositive', '_lmGridGlBlend', '_lmGridGlView', '_lmGlSt', '_lmGlStReset', '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlDepthMask', '_lmGlPass']
@@ -791,91 +1274,6 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
     const scenes = diff.ringScenes();
     const bad = fx.scenes.filter((f, i) => !scenes[i] || scenes[i].name !== f.name || !util.isDeepStrictEqual(core(JSON.parse(JSON.stringify(diff.runRingScene(proto, scenes[i]))) as { ret: unknown; log: unknown[][] }), core(f.result))).map((f) => f.name);
     check('differential: ring batches = the separate solid / dashed methods before DUP-07 (' + fx.scenes.length + ' scenes: styles, culling, invalid input, fallback, 5000 cap)' + (bad.length ? ' [' + bad.join('; ') + ']' : ''), bad.length === 0);
-}
-
-/* ---- Idea 05: opponent rings urgency ---- */
-{
-    const names = ['drawWebGLRingsBatch', '_lmThreatAlpha', '_drawCanvasRingsFallback', '_lmGridRingsBatch', '_lmRingsPack', '_lmOverlayAlpha', '_lmOverlayPositive', '_lmGridGlView', '_lmGlSt', '_lmGlStReset',
-        '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlDepthMask', '_lmGlPass'].filter((n) => src.indexOf('        ' + n + '(') >= 0);
-    const proto = (new Function('return {' + names.map((n) => diff.method(src, n)).join(',\n') + '};') as () => {
-        drawWebGLRingsBatch: (...args: unknown[]) => unknown;
-        [key: string]: unknown;
-    })();
-    const run = (players: Array<Record<string, unknown>>, alpha: number, urgent: boolean, ready: boolean): unknown[][] => {
-        const log: unknown[][] = [];
-        const rec = (kind: string) => new Proxy({} as Record<string, unknown>, {
-            get(_t, k) {
-                if (typeof k !== 'string') return undefined;
-                if (kind === 'gl' && /^[A-Z][A-Z0-9_]*$/.test(k)) return 'GL_' + k;
-                return (...a: unknown[]) => {
-                    if (k === 'bufferSubData' && a.length > 3) {
-                        const typed = a[2] as { subarray(s: number, e?: number): unknown };
-                        a = [a[0], a[1], typed.subarray(a[3] as number, a[4] ? (a[3] as number) + (a[4] as number) : undefined)];
-                    }
-                    log.push(([kind, k] as unknown[]).concat(a.map((v) => (ArrayBuffer.isView(v) ? Array.from(v as unknown as ArrayLike<number>) : v))));
-                };
-            },
-            set(_t, k, v) { log.push([kind, String(k) + '=', v]); return true; }
-        });
-        const own: Record<string, unknown> = {
-            gridGl: rec('gl'), ctx: rec('2d'), gridGlSolidRingData: new Float32Array(5000 * 8), gridGlDashedRingData: new Float32Array(5000 * 8),
-            _elMapPointA: {}, scale: 0.5, canvasWidth: 1920, canvasHeight: 1080, camX: 1000, camY: 2000,
-            parseWebGLOverlayColor() { return [1, 0, 0, 1]; }, ensureGridHelperRings() { return ready; },
-            getLegendWorldAttachedRenderPoint(x: number, y: number, out: { x: number; y: number }) { out.x = x; out.y = y; return out; }
-        };
-        const self = new Proxy(own, {
-            get(t, k) { return typeof k === 'string' && k in t ? t[k] : typeof k === 'string' && k in proto ? proto[k] : (typeof k === 'string' && /^grid/.test(k) ? 'T_' + k : undefined); },
-            set(t, k, v) { if (typeof k === 'string') t[k] = v; return true; }
-        });
-        proto.drawWebGLRingsBatch.call(self, players, 0, '#ff0000', alpha, 1, 14, urgent);
-        return log;
-    };
-    const glRings = (log: unknown[][]): Array<[number, number]> => {
-        const d = log.find((c) => c[1] === 'bufferSubData')![4] as number[], out: Array<[number, number]> = [];
-        for (let i = 0; i < d.length; i += 8) out.push([Math.round(d[i]), +d[i + 6].toFixed(5)]);
-        return out;
-    };
-    const cvRings = (log: unknown[][]): Array<[number, number]> => {
-        const out: Array<[number, number]> = []; let a = 1;
-        let open: number[] = [];
-        for (const c of log) {
-            if (c[1] === 'globalAlpha=') a = c[2] as number;
-            else if (c[1] === 'arc') open.push(c[2] as number);
-            else if (c[1] === 'stroke') { for (const x of open) out.push([Math.round(x), +Number(a).toFixed(5)]); open = []; }
-        }
-        return out.sort((p, q) => p[0] - q[0]);
-    };
-    const rings = [{ x: 1000, y: 2000, size: 100, threatLevel: 2, motionConfidence: 0.92 }, { x: 1300, y: 2000, size: 80, threatLevel: 2, motionConfidence: 0 },
-        { x: 1600, y: 2000, size: 60, threatLevel: 1, motionConfidence: 0.8 }, { x: 1900, y: 2000, size: 120, threatLevel: 2, motionConfidence: 0.2 },
-        { x: 2200, y: 2000, size: 90 }];
-    const want = [[1000, 0.98], [1300, 0.75], [1600, 0.75], [1900, 0.8], [2200, 0.75]];
-    const glRes = glRings(run(rings, 0.75, true, true)), cv = cvRings(run(rings, 0.75, true, false));
-    check('ring urgency: WebGL instance alpha as expected (0.75 up to 1 by the trust, only threat 2 with motion) ' + JSON.stringify(glRes), JSON.stringify(glRes) === JSON.stringify(want));
-    check('ring urgency: the Canvas2D fallback strokes the same alpha per ring (parity) ' + JSON.stringify(cv), JSON.stringify(cv) === JSON.stringify(want));
-    const glPos = (log: unknown[][]): string => { const d = log.find((c) => c[1] === 'bufferSubData')![4] as number[], o: number[] = []; for (let i = 0; i < d.length; i += 8) o.push(d[i], d[i + 1], d[i + 2], d[i + 7]); return o.join(); };
-    check('ring urgency: the same ring place, radius and width with or without it (never a predicted place)',
-        glPos(run(rings, 0.75, true, true)) === glPos(run(rings, 0.75, false, true)));
-    const still = rings.map((r) => Object.assign({}, r, { motionConfidence: 0 }));
-    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-    check('no motion: the WebGL calls are the ones without urgency', same(run(still, 0.75, true, true), run(still, 0.75, false, true)));
-    check('no motion: the Canvas2D calls are the ones without urgency (one path, one stroke)', same(run(still, 0.75, true, false), run(still, 0.75, false, false)) &&
-        run(still, 0.75, true, false).filter((c) => c[1] === 'stroke').length === 1);
-    check('not urgent (split ranges and others): records with motion change nothing', same(glRings(run(rings, 0.75, false, true)), want.map((w) => [w[0], 0.75])) &&
-        same(cvRings(run(rings, 0.75, false, false)), want.map((w) => [w[0], 0.75])));
-    /* #80 J: the one overlay alpha / positive parameter policy of the ring, line and Canvas2D fallback paths */
-    const R = proto as unknown as { _lmOverlayAlpha(v: unknown): number; _lmOverlayPositive(v: unknown, fallback: number): number };
-    check('overlay alpha policy: missing 0.75, numeric conversion clamped to 0..1, not finite 0.75',
-        R._lmOverlayAlpha(undefined) === 0.75 && R._lmOverlayAlpha(null) === 0.75 && R._lmOverlayAlpha(0) === 0 && R._lmOverlayAlpha('0') === 0 &&
-        R._lmOverlayAlpha(' ') === 0 && R._lmOverlayAlpha(-1) === 0 && R._lmOverlayAlpha(2) === 1 && R._lmOverlayAlpha(NaN) === 0.75);
-    check('overlay positive policy: the caller default unless a finite number above 0',
-        R._lmOverlayPositive(null, 4) === 4 && R._lmOverlayPositive(0, 4) === 4 && R._lmOverlayPositive(-1, 8) === 8 &&
-        R._lmOverlayPositive('2.5', 4) === 2.5 && R._lmOverlayPositive('invalid', 4) === 4);
-    check('overlay policies: the ring, line and Canvas2D fallback paths call the shared helpers (no inline copies)',
-        ['_lmRingsPack', '_lmLinePack'].every((n) => /this\._lmOverlayAlpha\(alphaVal\)/.test(diff.method(src, n))) &&
-        ['_lmRingsPack', '_drawCanvasRingsFallback'].every((n) => /this\._lmOverlayPositive\(sizeMultiplier, 1\.0\)/.test(diff.method(src, n))) &&
-        /this\._lmOverlayPositive\(lineWidth, 4\)/.test(diff.method(src, 'drawWebGLLineBatch')) &&
-        /this\._lmOverlayPositive\(lineWidth, 4\)/.test(diff.method(src, 'drawPixiLines')) &&
-        /alphaVal \|\| 0\.75/.test(diff.method(src, '_lmBubblePack')));
 }
 
 /* ---- #74 PX-PIPELINE-TRANSACTIONS: the helper-ring pair and a food slot are kept whole or not at all ---- */
@@ -1095,56 +1493,6 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
     }
     check('gridGl blends (' + desc.join(' | ') + ') over a premultiplied canvas show what Canvas2D shows (grid, zone, zone over grid, food over grid, dark and light): worst ' + worst.toExponential(1),
         modes.length > 0 && worst < 1e-9);
-}
-
-/* ---- jelly bodies in the server view but off screen ---- */
-{
-    const J = loadJelly();
-    const LMj = J.LM;
-    LMj.camMinX = -8000; LMj.camMaxX = 8000; LMj.camMinY = -5000; LMj.camMaxY = 5000;
-    R.scale = 0.35; R.camX = 0; R.camY = 0; R.canvasWidth = 1920; R.canvasHeight = 1080;
-    let id = 900000;
-    interface JCell {
-        id: number; x: number; y: number; size: number; isVirus: boolean; isFood: boolean; isEjected: boolean;
-        removed: boolean; invisible: boolean; color: string; targetNick: string; skin: string;
-        points: RbPoint[]; pointsVel: number[]; maxPointRad: number; vx: number; vy: number;
-        _webglRendered?: boolean;
-        lmChatLine(): null;
-        movePoints(): void;
-    }
-    const body = (x: number, y: number, size: number): JCell => {
-        const c = new J.Cell() as unknown as JCell;
-        Object.assign(c, {
-            id: id++, x, y, size, isVirus: false, isFood: false, isEjected: false, removed: false, invisible: false, color: '#3388ff',
-            targetNick: '', skin: '', points: [], pointsVel: [], maxPointRad: 0, vx: 0, vy: 0, lmChatLine() { return null; }
-        });
-        return c;
-    };
-    const on = body(0, 0, 100), edge = body(2743 + 300, 0, 100), off = body(6000, 0, 100), out = body(9000, 0, 100);
-    const jcells = [on, edge, off, out];
-    LMj.cells = jcells as unknown as typeof LMj.cells;
-    const scratch: JCell[] = [];
-    let stepped = true, rl0 = '';
-    const prepare = LMj.prepareJellyCells as unknown as (cells: typeof LMj.cells, scratch: JCell[], hold: boolean, zero: number) => JCell[];
-    for (let f = 0; f < 6; f++) {
-        J.drawRender._jellyFrameId++;
-        off.size += 20;
-        const jc = prepare(LMj.cells, scratch, false, 0);
-        if (jc.indexOf(off) < 0 || jc.indexOf(on) < 0 || jc.indexOf(out) >= 0) stepped = false;
-        if (jc.length) LMj.updateQuadtree(jc as unknown as typeof LMj.cells); else LMj.quadtree = null;
-        for (const c of jc) c.movePoints();
-        if (f === 0) rl0 = off.points.map((p) => p.rl).join();
-        for (const c of jcells) c._webglRendered = false;
-        gl.draws.length = 0;
-        R.drawWebGLCellBatch(jcells as unknown as RbCell[]);
-    }
-    check('jelly off screen in the server view: its perimeter is prepared and stepped every frame (one past the server view is not)',
-        stepped && off.points.length >= 3 && off.points.map((p) => p.rl).join() !== rl0);
-    const fill = gl.draws.filter((d) => d.vao === R.glJellyVAO);
-    const want = (on.points.length + edge.points.length) * 3;
-    check('jelly off screen in the server view: not packed or drawn (only the bodies reaching the screen: ' + want / 3 + ' points)',
-        !off._webglRendered && !out._webglRendered && R._glJellyIdxCells === 2 && fill.length === 1 && fill[0].count === want);
-    check('jelly on screen, and off screen with its rings reaching the screen: packed and drawn', on._webglRendered === true && edge._webglRendered === true);
 }
 
 if (failed) { console.log(failed + ' check(s) failed'); process.exit(1); }
