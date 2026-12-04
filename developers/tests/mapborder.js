@@ -5,7 +5,7 @@
  * border snapshot methods (_lmOnServerBorder, _lmServerBorderNow, _lmReapplyServerBorder, the
  * trace), setMapOffset, calMinMax (the food box of "show viewports"), the tab-return restore of
  * the visibilitychange handler, the border resets of connect() and onClose(), drawMapBorders
- * (the Canvas border) and _lmElTeamsActive.
+ * (the Canvas border), _lmElTeamsActive and the Teams board _lmElTeamsBoard.
  * Cases: the 3.614-3.627 shrink (border, food box, tab return, valid packet), expansion and
  * shrink over every tier with tab returns during the transitions, a late beacon, a beacon before
  * any border, reconnect and server switch (no border from the previous socket), no food, FFA and
@@ -457,6 +457,36 @@ elIntegrityCases.forEach(([name, o]) => {
         R.drawSectors(c.ctx, true, 5, 5, 0.5, 20, 199.5, 190.5, '#aabbcc', '#aabbcc', 1, false);
         check('minimap grid on: the grid lines, no outline rectangle', c.rects.length === 0, c.rects.join('|'));
     }
+}
+/* the Expanding Land Teams board (_lmElTeamsBoard): the pie shares by size, the player's team
+ * (its cell colour's dominant channel) marked, only while the Teams flag belongs to this socket */
+{
+    const board = block('function _lmElTeamsBoard(');
+    if (!board) {
+        console.log('FAIL code not found: _lmElTeamsBoard');
+        process.exit(1);
+    }
+    const shown = [];
+    const g = { application: { displayLeaderboard: (html) => { shown.push(html); } }, Math, String, parseInt };
+    g.window = g;
+    vm.createContext(g);
+    vm.runInContext(teams + '\n' + board + '\nthis.run = _lmElTeamsBoard; this.active = _lmElTeamsActive;', g);
+    const sock = {};
+    const client = (o) => Object.assign({ socket: sock, _lmElTeamsSocket: sock, serverType: 'expandingland', isLegendWorld: true, play: true,
+        pieChart: [0.2, 0.5, 0.3], playerCells: [{ color: '#00df00' }] }, o);
+    const row = (n, team, pct, me) => '<span' + (me ? ' class="me"' : '') + '>' + n + '. <i style="font-style:normal;color:' +
+        ['#df0000', '#00df00', '#0000df'][team] + '">\u25CF</i> ' + pct + '%</span>';
+    g.run(client({}));
+    check('Teams board: the teams by share, the player\'s (green) marked', shown.length === 1 && shown[0] === row(1, 1, 50, true) + row(2, 2, 30, false) + row(3, 0, 20, false), shown[0]);
+    shown.length = 0;
+    g.run(client({ play: false }));
+    g.run(client({ playerCells: [{ color: '#999999' }], pieChart: [0.5, 0.5] }));
+    g.run(client({ pieChart: [] }));
+    g.run(client({ pieChart: null }));
+    check('Teams board: not playing or a grey cell marks none (equal shares keep their order); no shares: no board', shown.length === 2 && shown[0] === row(1, 1, 50, true).replace(' class="me"', '') + row(2, 2, 30, false) + row(3, 0, 20, false) &&
+        shown[1] === row(1, 0, 50, false) + row(2, 1, 50, false), shown.join(' | '));
+    check('Teams flag: only on the socket that announced it, only on Expanding Land', g.active(client({})) && !g.active(client({ _lmElTeamsSocket: {} })) && !g.active(client({ socket: null })) &&
+        !g.active(client({ serverType: 'agario', isLegendWorld: false })) && g.active(client({ serverType: 'private', isLegendWorld: true })));
 }
 console.log(failed ? failed + ' check(s) failed' : 'all map border checks passed');
 process.exit(failed ? 1 : 0);

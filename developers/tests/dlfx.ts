@@ -2,7 +2,8 @@
  * ogario/ogario.v4.js): the six zombie designs (one per name, files present), the themed death
  * particle colours inside the existing count and cap, the spawn burst through
  * drawRender.startSpawnBurst, the Game Over card class, each effect suppressible on its own and
- * nothing left after the theme is turned off. node developers/tests/dlfx.js */
+ * nothing left after the theme is turned off. Also the Expanding Land death cinematic of
+ * theme-presets (snapshot, surviving eater and its pulse, fallback, replay guard). node developers/tests/dlfx.js */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import fs = require('fs');
@@ -83,6 +84,104 @@ check('Reduced motion: none, also with Dying Light', h._deathParticles!.length =
     looks = 0;
     check('...without Dying Light no unit lookup per burst (a virus still says so, as before)', keep(false, {}, true, true) === false &&
         keep(false, { isVirus: true }, false, true) === true && looks === 0);
+}
+
+/* 1b. the Expanding Land death cinematic: the real _rememberExpandingLandPlayerVisual and
+ * _startExpandingLandDeathVisual of theme-presets (the snapshot taken while the live world exists, the
+ * surviving eater, its pulse only on the indexed live cell, the fallback after 2 s, the replay guard) */
+interface ElCellStub {
+    id: number; x: number; y: number; size: number; color: string; targetNick: string; skin: string | null;
+    removed: boolean; isFood: boolean; isEjected: boolean; isVirus: boolean; invisible: boolean;
+    isPlayerCell: boolean; isPlayerCellMulti: boolean; _eatPulseTime: number;
+}
+interface ElPieceStub { id: number; screenX: number; screenY: number; screenR: number; color: string; skinNode: unknown }
+interface ElSnapStub { capturedAt: number; pieces: ElPieceStub[]; eater: ElPieceStub | null }
+interface ElClientStub {
+    socket: object | null; _lmElTeamsSocket: object | null; serverType: string; isLegendWorld: boolean; gameMode: string; play: boolean;
+    playerCells: Array<ElCellStub | null>; cells: Array<ElCellStub | null>; indexedCells: Record<number, ElCellStub | null> | null;
+    playerSize: number; playerColor: string | null; _elLastPlayerVisualSnapshot?: ElSnapStub | null;
+}
+interface ElVisualStub { pieces: ElPieceStub[]; eater: ElPieceStub | null; particles: unknown[]; reason: string }
+interface ElDeathCtx {
+    env: { now: number; skin: object; quiet: boolean; settings: { deathParticles: boolean; eatPulse: boolean } };
+    remember?: (c: ElClientStub) => void;
+    start?: (c: ElClientStub, reason?: string) => boolean;
+    state?: () => { visual: ElVisualStub | null; shake: number; lock: number; particles: unknown[] };
+}
+{
+    const elHelpers = cutIn(main, 'function _isExpandingLandClient(', 'function _drawExpandingLandDeathSnapshotCell(');
+    const elHarness = (o: { pulse?: boolean; quiet?: boolean } = {}): ElDeathCtx => {
+        const c: ElDeathCtx = { env: { now: 10000, skin: { naturalWidth: 64 }, quiet: !!o.quiet, settings: { deathParticles: true, eatPulse: o.pulse !== false } } };
+        vm.createContext(c);
+        vm.runInContext('var env = this.env, window = { drawRender: { scale: 1.5, camX: 10, camY: 20, canvasWidth: 800, canvasHeight: 600 },\n' +
+            '    innerWidth: 640, innerHeight: 480, _lmReplayQuiet: env.quiet };\n' +
+            'var application = { getCustomSkin: function (nick) { return nick === "player" ? env.skin : null; } };\n' +
+            'var Date = { now: function () { return env.now; } }, console = { log: function () { } }, defaultmapsettings = env.settings;\n' +
+            'var _deathParticles = [{ x: 1 }], _elDeathVisual = null, _screenShakeStart = 0, _DEATH_SLOWMO_ANIM = 600,\n' +
+            '    _DEATH_PARTICLE_SIZE_RATIO = 0.1, _DEATH_PARTICLE_COUNT = 5, _DEATH_PARTICLE_SPEED = 2, _DEATH_PARTICLE_DURATION = 500;\n' +
+            elHelpers + '\nthis.remember = _rememberExpandingLandPlayerVisual; this.start = _startExpandingLandDeathVisual;\n' +
+            'this.state = function () { return { visual: _elDeathVisual, shake: _screenShakeStart, lock: window._elDeathUiLockedUntil, particles: _deathParticles }; };', c);
+        return c;
+    };
+    const elCell = (id: number, o: Partial<ElCellStub> = {}): ElCellStub => Object.assign({ id, x: 100, y: 100, size: 100, color: '#df0000', targetNick: 'player',
+        skin: null, removed: false, isFood: false, isEjected: false, isVirus: false, invisible: false, isPlayerCell: false, isPlayerCellMulti: false, _eatPulseTime: 0 }, o);
+    const elClient = (mine: ElCellStub, other: ElCellStub, serverType = 'expandingland'): ElClientStub => {
+        const socket = {};
+        return { socket, _lmElTeamsSocket: socket, serverType, isLegendWorld: serverType === 'expandingland', gameMode: ':ffa', play: true,
+            playerCells: [mine], cells: [mine, other], indexedCells: { [mine.id]: mine, [other.id]: other }, playerSize: mine.size, playerColor: mine.color };
+    };
+    /* one death: the snapshot while playing, then the death packet after the player cells are gone */
+    const elDeath = (o: { pulse?: boolean; index?: 'live' | 'missing' | 'null' | 'none'; serverType?: string; eaterSize?: number; eaterX?: number } = {}) => {
+        const h = elHarness(o);
+        const mine = elCell(1, { isPlayerCell: true }), other = elCell(2, { size: o.eaterSize || 180, x: o.eaterX || 120 });
+        const cl = elClient(mine, other, o.serverType);
+        if (o.index === 'missing') delete cl.indexedCells![2];
+        if (o.index === 'null') cl.indexedCells![2] = null;
+        if (o.index === 'none') cl.indexedCells = null;
+        h.remember!(cl);
+        const snap = cl._elLastPlayerVisualSnapshot;
+        cl.play = false; cl.playerCells = [];
+        let threw: unknown = null, started = false;
+        try { started = h.start!(cl, 'packet'); } catch (e) { threw = e; }
+        return { h, cl, snap, other, started, threw, st: h.state!() };
+    };
+    let d = elDeath();
+    check('EL death: the snapshot of the live player (its skin picture kept by reference) and the surviving eater',
+        !!d.snap && d.snap.pieces.length === 1 && d.snap.pieces[0].skinNode === d.h.env.skin && d.snap.pieces[0].screenX === (100 - 10) * 1.5 + 400 &&
+        !!d.snap.eater && d.snap.eater.id === 2, JSON.stringify(d.snap));
+    check('EL death: the cinematic starts from the snapshot, the eater pulses (its live indexed cell, at the start time)',
+        d.started && !d.threw && !!d.st.visual && d.st.visual.reason === 'packet' && d.st.visual.eater!.id === 2 && d.st.visual.pieces[0].id === 1 &&
+        d.other._eatPulseTime === d.h.env.now && d.st.shake === d.h.env.now && d.st.lock === d.h.env.now + 650 &&
+        d.st.visual.particles.length === 5 && d.st.particles.length === 0 && d.cl._elLastPlayerVisualSnapshot === d.snap, String(d.threw));
+    check('EL death: a second start while it plays keeps the same cinematic', d.h.start!(d.cl, 'again') === true && d.h.state!().visual === d.st.visual);
+    d = elDeath({ pulse: false });
+    check('EL death: "Eat pulse" off: the eater does not pulse', d.started && d.st.visual!.eater!.id === 2 && d.other._eatPulseTime === 0);
+    for (const index of ['missing', 'null', 'none'] as const) {
+        d = elDeath({ index });
+        check('EL death: the eater no longer indexed (' + index + '): the cinematic, no pulse, no error',
+            d.started && !d.threw && d.st.visual!.eater!.id === 2 && d.other._eatPulseTime === 0, String(d.threw));
+    }
+    d = elDeath({ eaterSize: 105 });
+    check('EL death: a cell not 10% bigger is no eater (none pulses)', d.started && d.st.visual!.eater === null && d.other._eatPulseTime === 0);
+    d = elDeath({ eaterX: 10000 });
+    check('EL death: a far cell is no eater', d.started && d.st.visual!.eater === null && d.other._eatPulseTime === 0);
+    d = elDeath({ serverType: 'agario' });
+    check('EL death: not on an Expanding Land client: no snapshot, no cinematic', !d.started && !d.snap && d.st.visual === null && d.other._eatPulseTime === 0);
+    {
+        const h = elHarness({ quiet: true }), cl = elClient(elCell(1), elCell(2));
+        check('EL death: none while Replay Studio rebuilds (_lmReplayQuiet)', h.start!(cl) === false && h.state!().visual === null);
+    }
+    /* the fallback at the camera centre: no snapshot, or one older than 2 s (exactly 2 s still counts) */
+    for (const age of [null, 2000, 2001]) {
+        const h = elHarness(), cl = elClient(elCell(1), elCell(2));
+        cl.play = false; cl.playerCells = []; cl.playerSize = 200; cl.playerColor = null;
+        const kept: ElSnapStub | null = age === null ? null : { capturedAt: h.env.now - age, pieces: [{ id: 7, screenX: 1, screenY: 2, screenR: 3, color: '#123456', skinNode: null }], eater: null };
+        cl._elLastPlayerVisualSnapshot = kept;
+        const ok = h.start!(cl), v = h.state!().visual!, fresh = age === 2000;
+        check('EL death: ' + (age === null ? 'no snapshot' : 'a snapshot ' + age + ' ms old') + ': ' + (fresh ? 'its pieces' : 'the fallback piece (radius clamped to 140, grey)'),
+            ok && (fresh ? v.pieces[0].id === 7 && v.pieces[0].screenR === 3 : v.pieces[0].id === 0 && v.pieces[0].screenR === 140 && v.pieces[0].color === '#808080' &&
+                v.pieces[0].screenX === 400) && cl._elLastPlayerVisualSnapshot === kept, JSON.stringify(v.pieces));
+    }
 }
 
 interface HeadNode {
