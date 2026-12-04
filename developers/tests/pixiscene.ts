@@ -3909,6 +3909,108 @@ b = adopted();
     check('arena retention: shrink target preserves twice recent peak, not only last frame',
         peak.data.length === 800 * stride * 2);
 }
+/* B43c.7: two special pictures of one cell at the ordered slots 2.70 / 2.75 (the real _lmPixiSuffixSpecial,
+ * _lmPixiSpecialOrder and _lmPixiSuffixRecord), then ring / nick; a third, a repeated name, an order regression,
+ * an unconfirmed prefix or no mirror is refused with the barrier; hue only for Gladiator, as the sixth argument */
+{
+    const pg = page('', makeStorage());
+    type SpTx = { ops: Array<Record<string, unknown>>; lastOrder: number; bailed: boolean; rasterBacked: boolean; rasterPainted: number };
+    const D = pg.dr as unknown as Record<string, unknown> & {
+        _lmPixiSuffixSpecial(cell: unknown, style: unknown, name: string, img: unknown, x: number, y: number, w: number, h: number, mirror?: boolean): boolean;
+        _lmPixiSpecialOrder(tx: SpTx): number; _lmPixiSuffixRecord(tx: SpTx, order: number, op: unknown): boolean };
+    (pg.ctx as Record<string, unknown>).lmSpecialStaticReady = (_n: string, img: { cert?: boolean }) => img.cert === true;
+    let barriers = 0, tx: SpTx | null = null;
+    const targetArgs: unknown[][] = [];
+    const budget = () => ({ n: 0, pixels: 0, glows: 0, glowPixels: 0, polySlots: 0, polyPixels: 0 });
+    Object.assign(D, {
+        _lmMkClean: () => true,
+        _lmPixiSuffixHasBody: () => true,
+        _lmPixiSuffixBarrier: () => { barriers++; },
+        _lmPixiLiveRectPlacement: () => ({ x: 0, y: 0, w: 10, h: 10, dpr: 1 }),
+        _lmPixiSuffixState: (st: { globalAlpha: number; filter: string }) => ({ globalAlpha: st.globalAlpha, filter: st.filter, shadowColor: 'rgba(0,0,0,0)', shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0 }),
+        _lmPixiSuffixTarget: (_c: unknown, _s: unknown, ...a: unknown[]) => { targetArgs.push(a); return tx ? { tx, target: { P: {}, S: {}, budget: budget() } } : null; }
+    });
+    const img = (k: number, cert = true) => ({ naturalWidth: 100, naturalHeight: 100, _lmDrawn: 1, src: 'p' + k + '.png', currentSrc: 'p' + k + '.png', cert });
+    const st = (alpha = 0.6, filter = 'none') => ({ imageSmoothingEnabled: true, imageSmoothingQuality: 'low', globalAlpha: alpha, filter });
+    const cell = { removed: false };
+    const sp = (name: string, im: unknown, s = st(), mirror = true) => D._lmPixiSuffixSpecial(cell, s, 'iconSpecialSkinEffects' + name, im, 0, 0, 10, 10, mirror);
+    const mkTx = (ops: Array<Record<string, unknown>>, lastOrder: number): SpTx => ({ ops: ([{ kind: 'jelly' }] as Array<Record<string, unknown>>).concat(ops), lastOrder, bailed: false, rasterBacked: true, rasterPainted: ops.length + 1 });
+    const orderOk = D._lmPixiSpecialOrder(mkTx([], 1)) === 2.70 && D._lmPixiSpecialOrder(mkTx([{ kind: 'special' }], 2.70)) === 2.75 &&
+        D._lmPixiSpecialOrder(mkTx([{ kind: 'special' }, { kind: 'special' }], 2.75)) === -1 && D._lmPixiSpecialOrder(mkTx([], 2.75)) === -1;
+    tx = mkTx([], 1);
+    const i1 = img(1), i2 = img(2);
+    const first = sp('Hat3', i1, st(0.6));
+    tx.rasterPainted = tx.ops.length;
+    const second = sp('Mask', i2, st(0.3));
+    tx.rasterPainted = tx.ops.length;
+    const ring = D._lmPixiSuffixRecord(tx, 3, { kind: 'ring' });
+    tx.rasterPainted = tx.ops.length;
+    const nick = D._lmPixiSuffixRecord(tx, 3.5, { kind: 'nick' });
+    const two = tx.ops.slice(1, 3) as Array<{ specialName: string; img: unknown; state: { globalAlpha: number } }>;
+    const pairOk = first && second && ring && nick && tx.lastOrder === 3.5 && tx.ops.length === 5 &&
+        two[0].specialName === 'iconSpecialSkinEffectsHat3' && two[1].specialName === 'iconSpecialSkinEffectsMask' && two[0].img === i1 && two[1].img === i2 &&
+        two[0].state.globalAlpha === 0.6 && two[1].state.globalAlpha === 0.3 && barriers === 0;
+    const refuse = (t: SpTx, name: string, im: unknown, s = st(), mirror = true) => { tx = t; const b0 = barriers, n0 = t.ops.length; return !sp(name, im, s, mirror) && barriers === b0 + 1 && t.ops.length === n0; };
+    const refusals = {
+        third: refuse(mkTx([{ kind: 'special', specialName: 'a' }, { kind: 'special', specialName: 'b' }], 2.75), 'Smoke', img(3)),
+        duplicate: refuse(mkTx([{ kind: 'special', specialName: 'iconSpecialSkinEffectsHat3' }], 2.70), 'Hat3', img(4)),
+        regression: refuse(mkTx([{ kind: 'ring' }], 3), 'Hat3', img(5)),
+        unconfirmed: refuse(Object.assign(mkTx([], 1), { rasterPainted: 0 }), 'Hat3', img(6)),
+        noMirror: refuse(mkTx([], 1), 'Hat3', img(7), st(), false),
+        uncertified: refuse(mkTx([], 1), 'Hat3', img(8, false)),
+        hueNotGladiator: refuse(mkTx([], 1), 'Mask', img(9), st(0.6, 'hue-rotate(-0.25turn)')),
+        otherFilter: refuse(mkTx([], 1), 'Gladiator', img(10), st(0.6, 'sepia(1)'))
+    };
+    targetArgs.length = 0;
+    tx = mkTx([], 1);
+    const glad = sp('Gladiator', img(11), st(0.6, 'hue-rotate(-0.25turn)'));
+    tx = mkTx([], 1);
+    const plain = sp('Mask', img(12));
+    const argsOk = glad && plain && targetArgs.length === 2 && targetArgs[0].join() === 'false,true,true,true' && targetArgs[1].join() === 'false,true,true,false';
+    check('PX-B43c.7: special pictures at 2.70 / 2.75 then ring / nick; third, duplicate, order regression, unconfirmed prefix, no mirror, uncertified, stray hue refused (barrier); hue only as the sixth argument',
+        orderOk && pairOk && Object.values(refusals).every(Boolean) && argsOk,
+        JSON.stringify({ orderOk, pairOk, refusals, argsOk, targetArgs }));
+}
+/* B43c.7: the native special commit (real _lmPixiLiveSpecialCommit, _lmPixiLiveMaskReserveAbort, _lmPixiFxFrame):
+ * a same-frame hue key conflict, a source changed before present, a reserve or insert failure: refused, the borrowed
+ * sprite hidden and unfiltered, counters and budget unchanged; a committed hue filter is dropped at the next frame */
+{
+    const pg = page('', makeStorage());
+    const D = pg.dr as unknown as Record<string, unknown> & { _lmPixiLiveSpecialCommit(t: unknown, op: unknown): boolean; _lmPixiFxFrame(P: unknown): void };
+    type SpSprite = { visible: boolean; filters: unknown[] | null; mask: unknown; parent: unknown; destroyed: boolean; x?: number; alpha?: number };
+    const run = (mode: 'hueConflict' | 'sourceChanged' | 'reserveFail' | 'insertFail' | 'ok') => {
+        const sprite: SpSprite = { visible: true, filters: null, mask: null, parent: null, destroyed: false };
+        const hueFilters = [{ id: 'hue' }];
+        let reserves = 0;
+        const P = { frameN: 5, linkFail: '' } as Record<string, unknown>;
+        const layer = { sprites: [] as unknown[], spriteN: 0, virusGraphicN: 0, removedFiltered: undefined as unknown[] | undefined };
+        const budget = { n: 0, pixels: 0, glows: 0, glowPixels: 0, polySlots: 0, polyPixels: 0 };
+        const t = { P, S: {}, layer, budget, pool: { children: [] as unknown[], _lmPxN: 0 }, committed: [] as unknown[] };
+        Object.assign(D, {
+            _lmPixiLiveSpecialSourceValid: () => mode !== 'sourceChanged',
+            _lmPixiLiveRectPlacement: () => ({ x: 1, y: 2, w: 10, h: 10, dpr: 1 }),
+            _lmPixiRemovedHue: () => mode === 'hueConflict' ? null : hueFilters,
+            _lmPixiRemovedReserve: (ly: { spriteN: number }) => { reserves++; if (mode === 'reserveFail') return null; ly.spriteN++; return sprite; },
+            _lmPixiLiveTailInsert: (tt: { committed: unknown[] }, ns: unknown[], cfg: () => void) => { if (mode === 'insertFail') return 'failed'; cfg(); tt.committed.push(...ns); return 'committed'; }
+        });
+        const op = { kind: 'special', specialName: 'iconSpecialSkinEffectsGladiator', x: 0, y: 0, w: 10, h: 10, state: { globalAlpha: 0.6, filter: 'hue-rotate(-0.25turn)' } };
+        const ok = D._lmPixiLiveSpecialCommit(t, op);
+        return { ok, reserves, sprite, layer, budget, P, hueFilters, op };
+    };
+    const conflict = run('hueConflict'), changed = run('sourceChanged'), resFail = run('reserveFail'), insFail = run('insertFail'), good = run('ok');
+    const refusedClean = (r: ReturnType<typeof run>, reserves: number) => !r.ok && r.reserves === reserves && r.layer.spriteN === 0 && r.budget.n === 0 && r.budget.pixels === 0 &&
+        !r.P.linkFail && !(r.layer.removedFiltered && r.layer.removedFiltered.length);
+    const refusals = { conflict: refusedClean(conflict, 0), changed: refusedClean(changed, 0), resFail: refusedClean(resFail, 1),
+        insFail: refusedClean(insFail, 1) && !insFail.sprite.visible && insFail.sprite.filters === null };
+    const goodOk = good.ok && good.sprite.filters === good.hueFilters && good.sprite.alpha === 0.6 && good.layer.removedFiltered!.length === 1 && good.budget.n === 1 &&
+        (good.P.liveClipChecks as unknown[]).indexOf(good.op) >= 0;
+    const Ly = { removedMasked: [], removedFiltered: good.layer.removedFiltered, c: { children: [] }, used: {}, pools: {}, groupN: 0, spriteN: 1, virusGraphicN: 0, tileN: 0,
+        tgt: { n: 0, ownN: 0 }, open: false, ctx: { b: null, into: null } };
+    D._lmPixiFxFrame({ frameN: 6, fx: [Ly] });
+    check('PX-B43c.7: native special commit: hue key conflict, changed source, reserve and insert failure refused cleanly; the hue filter reference dropped at the next frame',
+        Object.values(refusals).every(Boolean) && goodOk && good.sprite.filters === null && Ly.removedFiltered!.length === 0,
+        JSON.stringify({ refusals, goodOk, filtersAfter: good.sprite.filters }));
+}
 /* PX-DRAW-WORKING-SET 2: _lmPxArenaPut checks the caller's range before it changes the arena */
 {
     const D = page('', makeStorage()).dr;
@@ -4700,6 +4802,30 @@ b = adopted();
             P.slots = [ordSlot as unknown as PixiSlotMock];
             (P as unknown as { liveSuffixJournal?: Map<unknown, unknown> | undefined }).liveSuffixJournal = undefined;
             b38OrdinaryOk = Boolean(D._lmPixiSuffixTarget(ordCell, ordCtx, true, true));
+            /* B43c.7: the fifth argument (mirror) and the sixth (the certified special hue) are separate
+             * permissions: a hue filter passes only with the sixth, a mirror alone never accepts it */
+            {
+                const jr = P as unknown as { liveSuffixJournal?: Map<unknown, unknown> | undefined };
+                const pr = P as unknown as { liveJellyRasterProbe?: boolean | undefined };
+                const probeWas = pr.liveJellyRasterProbe;
+                pr.liveJellyRasterProbe = true;
+                /* raster: a raster-backed (mirror) transaction of this cell is open */
+                const tryT = (filter: string, raster: boolean, ...perm: boolean[]) => {
+                    jr.liveSuffixJournal = raster ? new Map([[ordSlot, { cell: ordCell, S: ordSlot, frame: 10, ops: [], lastOrder: -1, bailed: false, pins: [], rasterBacked: true, rasterPainted: 0 }]]) : undefined;
+                    (ordCtx as unknown as { filter: string }).filter = filter;
+                    return Boolean(D._lmPixiSuffixTarget(ordCell, ordCtx, true, true, ...perm));
+                };
+                const hue = 'hue-rotate(-0.25turn)';
+                const perms = [
+                    tryT(hue, false), tryT(hue, true, true), tryT(hue, true, true, false), tryT('none', true, true),
+                    tryT(hue, true, true, true), tryT(hue, false, false, true), tryT(hue, true, false, true), tryT('sepia(1)', true, true, true), tryT('none', false)
+                ];
+                pr.liveJellyRasterProbe = probeWas;
+                (ordCtx as unknown as { filter: string }).filter = 'none';
+                jr.liveSuffixJournal = undefined;
+                check('PX-B43c.7: real _lmPixiSuffixTarget: hue filter only with the special-hue permission (not with mirror alone); other filters never',
+                    perms.join() === 'false,false,false,true,true,true,false,false,true', perms.join());
+            }
             const b38Modes = [
                 'absent', 'empty-map', 'empty-tx', 'recorded', 'bailed',
                 'foreign', 'stale-tx', 'throw', 'prior-failure', 'stale-cell',
@@ -5214,9 +5340,10 @@ b = adopted();
                 const mCell = { _lmPxSlotF: 9, _lmPxSlotK: 0, isVirus: false };
                 const bodyOp = { kind: 'jelly', state: { a: 1 }, width: 0, isContour: false };
                 const picOp = { kind: 'skin', img: { cert: true }, state: { a: 1 } };
-                const ops = ks.map(k => k === 'jelly' ? bodyOp :
+                const ops = ks.map((k, ki) => k === 'jelly' ? bodyOp :
                     k === 'jellySkin' ? { kind: k, body: bodyOp, picture: picOp, state: { a: 1 } } :
-                        { kind: k, state: { a: 1 }, img: { cert: true }, r: 40, width: 5 });
+                        k === 'special' ? { kind: k, specialName: 'special' + ki, state: { a: 1 }, img: { cert: true }, r: 40, width: 5 } :
+                            { kind: k, state: { a: 1 }, img: { cert: true }, r: 40, width: 5 });
                 const tx: Record<string, unknown> = {
                     S, cell: mCell, frame: 4, ops, rasterBacked: true,
                     rasterBodyPainted: true, rasterPainted: ops.length
@@ -5275,6 +5402,7 @@ b = adopted();
                     _lmPixiLivePictureCommit: commit,
                     _lmPixiLiveSpecialCommit: commit,
                     _lmPixiLiveSourceValid: (op: { img?: { cert?: boolean } }) => op.img?.cert !== false,
+                    _lmPixiLiveSpecialSourceValid: (op: { img?: { cert?: boolean } }) => op.img?.cert !== false,
                     _lmPixiSuffixReplay: () => { replays++; }
                 });
                 if (mode === 'pending') tx.rasterPainted = (tx.rasterPainted as number) - 1;
@@ -5372,6 +5500,23 @@ b = adopted();
             check('PX-B39E.5: a pool restart during the mirror finish: no stale rollback writes, raster kept, stage refused; a finished mirror leaves no pool mark',
                 b39rCases === 64 && b39rBad.length === 0 && okRun.S.nativeBodyF === 4 && okRun.mP.mirrorPool === null && !okRun.mP.linkFail,
                 JSON.stringify({ b39rCases, bad: b39rBad.slice(0, 5) }));
+            /* B43c.7: two special pictures in one mirror; the first or the second special commit fails at
+             * every insertion stage: the whole raster mirror stays visible, no committed native node left
+             * shown (no first native duplicate), nothing replayed */
+            const spKinds = ['jelly', 'jellySkin', 'special', 'special', 'ring', 'nick'];
+            const spOk = mirrorFixture(spKinds, 'success', -1);
+            const spBad: string[] = [];
+            for (const idx of [2, 3]) {
+                for (const mode of ['reject', 'throw', 'linkFail', 'nodeHideThrow', 'maskThrow', 'filterThrow', 'staleFrame', 'prefixReject', 'prefixThrow', 'mutateSource']) {
+                    const f = mirrorFixture(spKinds, mode, idx);
+                    if (!(f.replays === 0 && f.S.nativeBodyF !== 4 && f.sprite.visible === true && f.calls === idx + 1 &&
+                        (f.nodes.every((n) => !n.visible) || Boolean(f.mP.linkFail)) &&
+                        !(f.mP.liveSuffixJournal as Map<unknown, unknown>).has(f.S))) spBad.push(idx + '/' + mode + '/' + String(f.mP.linkFail));
+                }
+            }
+            check('PX-B43c.7: two special pictures in a mirror; a failing first or second special commit keeps the whole raster mirror visible, no native duplicate',
+                spOk.S.nativeBodyF === 4 && !spOk.sprite.visible && spOk.calls === 6 && spOk.nodes.every((n) => n.visible) && !spOk.mP.linkFail && spBad.length === 0,
+                JSON.stringify({ okFlag: spOk.S.nativeBodyF, okCalls: spOk.calls, bad: spBad.slice(0, 6) }));
             check('PX-B39E: supplemental mirror differential: 432 cases, 2672 checks, 0 failures',
                 b39eCases === 432 && b39eChecks === 2672 && b39eBad.length === 0,
                 JSON.stringify({ b39eCases, b39eChecks, failed: b39eBad.length, examples: b39eBad.slice(0, 10) }));
@@ -5836,6 +5981,142 @@ b = adopted();
             b43Ck(dispRecords.length === 2 && dispRecords[0][0] === 'iconSpecialSkinEffectsHat3' && dispRecords[1][0] === 'iconSpecialSkinEffectsHero1' &&
                 Math.abs((dispRecords[0][5] as number) - 0.6) < 1e-6 && Math.abs((dispRecords[1][5] as number) - 0.3) < 1e-6 &&
                 Math.abs(dispStyle.globalAlpha - 0.6) < 1e-6 && dispStyle.filter === 'none');
+            // B43a.6 / B43c.7: the real dispatcher of the generated cell-model.js: the 14 multi-effect cases of B43c,
+            // the BabyBoss mass threshold, Hero1 alpha and Gladiator hue over the minute, WhiteArrow startup, preview
+            const b43cBad: string[] = [];
+            const b43cCk = (ok: boolean, tag: string): void => { if (!ok) b43cBad.push(tag); };
+            type SpStyle = { globalAlpha: number; filter: string; stack: Array<[number, string]>; save(): void; restore(): void; drawImage(i: unknown, x: number, y: number, w: number, h: number): void };
+            const spRun = (raw: unknown, o: { mass?: number; sec?: number; hour?: number; win?: Record<string, unknown>; now?: () => number; effects?: unknown; preview?: (...a: unknown[]) => void; realImage?: boolean; loads?: string[]; nick?: string } = {}) => {
+                const recs: unknown[][] = [];
+                const style: SpStyle = {
+                    globalAlpha: 0.6, filter: 'none', stack: [],
+                    save() { this.stack.push([this.globalAlpha, this.filter]); },
+                    restore() { const s0 = this.stack.pop()!; this.globalAlpha = s0[0]; this.filter = s0[1]; },
+                    drawImage(_i: unknown, x: number, y: number, w: number, h: number) { recs.push(['direct', x, y, w, h]); }
+                };
+                let barriers = 0;
+                const win = o.win || { testAnimatCells: true };
+                const dr = { _frameSeconds: o.sec === undefined ? 15 : o.sec, _frameHours: o.hour === undefined ? 10 : o.hour, _lmPixiSuffixBarrier() { barriers++; } };
+                const cell: Record<string, unknown> = {
+                    x: 100, y: 200, mass: o.mass === undefined ? 3000 : o.mass, targetNick: o.nick || 'X',
+                    drawImageSpecialSkin(name: string, x: number, y: number, w: number, h: number, s: SpStyle) { recs.push([name.replace('iconSpecialSkinEffects', ''), x, y, w, h, s.globalAlpha, s.filter]); },
+                    lmDrawSpecialArrow(name: string) { recs.push([name]); },
+                    drawSpecialSkinDancer() { recs.push(['dancer']); }
+                };
+                if (o.realImage) {
+                    const diS = cmSrcAll.indexOf('this.drawImageSpecialSkin = function'), diE = cmSrcAll.indexOf('/** Existing commander pictures', diS);
+                    cell.drawImageSpecialSkin = new Function('window', 'loadIconSpecialSkins', 'drawRender', 'CanvasRenderingContext2D', cmSrcAll.slice(diS, diE) + 'return this.drawImageSpecialSkin;')
+                        .call(cell, win, (n: string) => { (o.loads || []).push(n); }, dr, undefined);
+                }
+                const effects = o.effects !== undefined ? o.effects : { X: raw };
+                spDispFn.call(cell, effects, win, dr, { complete: true, naturalWidth: 100, id: 'cimg2' }, { complete: true, naturalWidth: 100, id: 'cimg5' }, { now: o.now || (() => 1000) })
+                    .call(cell, style, 100, o.preview);
+                return { recs, style, win, cell, barriers, names: recs.map((r) => String(r[0])).join(',') };
+            };
+            const table: Array<[string, string]> = [
+                ['Hat;Crown', 'Hat3'], ['Hat;Hero1', 'Hat3,Hero1'], ['Hat;BabyBoss', 'Hat3,BabyBoss1'], ['Hat;Gladiator', 'Hat3,Gladiator'],
+                ['King;Hat', 'Hat3'], ['King;BabyBoss', 'Crown,BabyBoss1'], ['JellyFish;Mask', 'JellyFish,Mask'], ['Hat;PanicAtDisco', 'Hat3,PanicAtDisco,dancer'],
+                ['Mask;WhiteArrow', 'Mask,cimg2'], ['Hat;Mask', 'Hat3,Mask'], ['Smoke;Mask', 'Smoke,Mask'], ['Hat;Smoke', 'Hat3,Smoke'], ['Hat;Hat', 'Hat3'],
+                ['Hat;Hero1;Mask', 'Hat3,Mask']
+            ];
+            for (const [raw, want] of table) {
+                const r = spRun(raw);
+                b43cCk(r.names === want && r.style.globalAlpha === 0.6 && r.style.filter === 'none' && !r.style.stack.length, raw + ' -> ' + r.names);
+            }
+            b43cCk(spRun('Hat;BabyBoss', { mass: 2999 }).names === 'Hat3,BabyBoss', 'BabyBoss under 3000 mass');
+            for (const sec of [0, 15, 30, 45, 59]) {
+                const e = sec < 30 ? sec / 30 : (60 - sec) / 30;
+                const h = spRun('Hero1', { sec }), g = spRun('Gladiator', { sec });
+                b43cCk(h.recs.length === 1 && Math.abs((h.recs[0][5] as number) - 0.6 * e) < 1e-9 && h.style.globalAlpha === 0.6, 'Hero1 alpha at ' + sec);
+                b43cCk(g.recs.length === 1 && g.recs[0][6] === 'hue-rotate(-' + sec / 60 + 'turn)' && g.recs[0][5] === 0.6 && g.style.filter === 'none', 'Gladiator hue at ' + sec);
+            }
+            // WhiteArrow startup (wall clock and hour of the original, fake Date)
+            const wa = (win: Record<string, unknown>, sec: number, hour: number) => {
+                let nows = 0;
+                const r = spRun('WhiteArrow', { win, hour, now: () => { nows++; return sec * 1000; } });
+                return { r, nows, w: r.recs.length && r.recs[0][0] === 'direct' ? r.recs[0][3] as number : NaN };
+            };
+            const w1 = wa({}, 100, 10);
+            b43cCk(w1.r.win.abam === 100 && w1.r.win.abah === 10 && w1.r.names === 'direct' && w1.w === 300 && w1.r.recs[0][1] === -50 && w1.r.barriers === 2 && w1.r.win.testAnimatCells === undefined, 'WhiteArrow: abam / abah set, startup ring drawn');
+            const w2 = wa({ abam: 100, abah: 10 }, 104.9, 10);
+            b43cCk(w2.r.names === 'direct' && Math.abs(w2.w - (1.5 + 2 * (104.9 - 100)) * 200) < 1e-6 && w2.r.win.testAnimatCells === undefined, 'WhiteArrow: t = 104.9 still grows');
+            const w3 = wa({ abam: 100, abah: 10 }, 105, 10);
+            b43cCk(w3.r.names === '' && w3.r.win.testAnimatCells === true, 'WhiteArrow: t = 105 ends the startup');
+            const w4 = wa({ abam: 100, abah: 10 }, 101, 11);
+            b43cCk(w4.r.names === '' && w4.r.win.testAnimatCells === true, 'WhiteArrow: an hour change ends the startup');
+            const w5 = wa({ abam: 100, abah: 10 }, 90, 10);
+            b43cCk(w5.r.names === 'direct' && w5.w === (1.5 + 2 * -10) * 200 && w5.r.win.testAnimatCells === undefined, 'WhiteArrow: a clock going back draws the negative size as before');
+            const w6 = wa({ testAnimCell: true }, 100, 10);
+            b43cCk(w6.r.names === '' && w6.nows === 0 && w6.r.win.testAnimatCells === undefined && w6.r.win.abam === undefined, 'WhiteArrow: testAnimCell set: nothing');
+            const w7 = wa({ testAnimatCells: true }, 100, 10);
+            b43cCk(w7.r.names === 'cimg2' && w7.nows === 0, 'WhiteArrow: after the startup the cimg2 arrow');
+            const w8win: Record<string, unknown> = {};
+            const w8a = wa(w8win, 100, 0), w8b = wa(w8win, 101, 1);
+            b43cCk(w8a.r.names === 'direct' && w8b.r.names === 'direct' && w8win.abah === 1 && w8win.testAnimatCells === undefined, 'WhiteArrow: hour 0 (abah falsy) taken again, as before');
+            // preview: no loader, no effect cache, no clock, no dancer / waves; a real draw loads a missing icon once
+            {
+                const loads: string[] = [], pv: unknown[][] = [];
+                let nows = 0;
+                const p1 = spRun('Hat;Gladiator', { realImage: true, loads, win: {}, now: () => { nows++; return 1000; }, preview: (...a: unknown[]) => { pv.push(a); } });
+                b43cCk(loads.length === 0 && pv.length === 2 && pv[0][0] === 'iconSpecialSkinEffectsHat3' && pv[0][1] === undefined && pv[1][0] === 'iconSpecialSkinEffectsGladiator' &&
+                    pv[1][4] === 'hue-rotate(-0.25turn)' && p1.style.filter === 'none' && p1.cell.SpecialEffect === undefined && p1.cell._specialEffectNick === undefined && nows === 0, 'preview: no load, no cache');
+                const pv2: unknown[][] = [];
+                const p2 = spRun('Hat;PanicAtDisco', { realImage: true, loads, win: {}, preview: (...a: unknown[]) => { pv2.push(a); } });
+                const p3 = spRun('WhiteArrow', { win: {}, now: () => { nows++; return 1000; }, preview: (...a: unknown[]) => { pv2.push(a); } });
+                b43cCk(p2.recs.length === 0 && p3.recs.length === 0 && pv2.length === 3 && pv2[0][0] === 'iconSpecialSkinEffectsHat3' && pv2[1][0] === null && pv2[2][0] === null &&
+                    nows === 0 && loads.length === 0 && p3.win.abam === undefined && p3.barriers === 0, 'preview: PanicAtDisco (no dancer) and WhiteArrow startup without action');
+                const d1 = spRun('Hat', { realImage: true, loads, win: {} });
+                b43cCk(loads.join() === 'iconSpecialSkinEffectsHat3' && d1.recs.length === 0 && d1.cell.SpecialEffect === 'Hat', 'a missing icon: loaded once by the draw');
+                const arr = spRun('', { effects: [] as unknown, win: {} });
+                const arr2 = spRun('', { effects: Object.assign([] as unknown[], { X: 'Hat' }), win: {} });
+                let threw = false, methodRecs = 0;
+                try {
+                    for (const nick of ['map', 'at', 'constructor', 'toString']) methodRecs += spRun('', { effects: [] as unknown, nick, win: {} }).recs.length;
+                } catch (e) { threw = true; }
+                b43cCk(arr.recs.length === 0 && arr2.names === 'Hat3' && !threw && methodRecs === 0, 'Array effect list and method-name nicks keep their behaviour');
+            }
+            // PanicAtDisco with 16 partners: the dancer action once, right after its picture, nothing after it in the
+            // dispatcher; a partner earlier in the same chain (Vip, Ddev, BabyBoss, Gladiator, Hero1) keeps the original priority
+            for (const partner of ['', 'Hat', 'JellyFish', 'King', 'Smoke', 'USA', 'Mask', 'Heart', 'Vip', 'Ddev', 'Hero1', 'Gladiator', 'BabyBoss', 'WhiteArrow', 'RedArrow', 'Coffee']) {
+                const r = spRun(partner ? partner + ';PanicAtDisco' : 'PanicAtDisco');
+                const names = r.names.split(','), di = names.indexOf('dancer'), pi = names.indexOf('PanicAtDisco');
+                const earlier = ['Vip', 'Ddev', 'Hero1', 'Gladiator', 'BabyBoss'].indexOf(partner) >= 0;
+                b43cCk(earlier ? (pi < 0 && di < 0) : (names.filter((x) => x === 'dancer').length === 1 && di === pi + 1 && di === names.length - 1), 'PanicAtDisco with ' + (partner || 'nothing') + ': ' + r.names);
+            }
+            // the painter of Cell.drawImageSpecialSkin: a GPU-only bookkeeping failure never marks the image failed and
+            // paints the original exactly once; only a throwing original drawImage does
+            {
+                class FakeCtx2D { draws = 0; throwDraw = false; drawImage() { this.draws++; if (this.throwDraw) throw Error('decode'); } }
+                const diS = cmSrcAll.indexOf('this.drawImageSpecialSkin = function'), diE = cmSrcAll.indexOf('/** Existing commander pictures', diS);
+                const paintCase = (mode: 'throwBefore' | 'throwAfterPaint' | 'native' | 'refuse' | 'drawThrows' | 'notCanvas') => {
+                    const icon = { naturalWidth: 10, naturalHeight: 10, _failed: undefined as unknown };
+                    let barriers = 0;
+                    const P = { linkFail: '' };
+                    const dr = {
+                        _lmPixi: P, _lmPixiSuffixBarrier() { barriers++; },
+                        _lmPixiSuffixPaintSpecial(_c: unknown, _s: unknown, _n: string, _i: unknown, _b: number, _c2: number, _d: number, _e: number, paint: () => void) {
+                            if (mode === 'throwBefore') throw Error('gpu');
+                            if (mode === 'refuse') return false;
+                            paint();
+                            if (mode === 'throwAfterPaint') throw Error('gpu');
+                            return true;
+                        }
+                    };
+                    const cellP: Record<string, unknown> = { removed: false };
+                    const ctx2d = mode === 'notCanvas' ? Object.assign(Object.create({ drawImage() { (this as { draws: number }).draws++; } }), { draws: 0 }) as FakeCtx2D : new FakeCtx2D();
+                    if (mode === 'drawThrows') ctx2d.throwDraw = true;
+                    const fn = new Function('window', 'loadIconSpecialSkins', 'drawRender', 'CanvasRenderingContext2D', cmSrcAll.slice(diS, diE) + 'return this.drawImageSpecialSkin;')
+                        .call(cellP, { iconSpecialSkinEffectsHat3: icon }, () => { throw Error('no load'); }, dr, FakeCtx2D) as (...a: unknown[]) => void;
+                    fn.call(cellP, 'iconSpecialSkinEffectsHat3', 1, 2, 3, 4, ctx2d);
+                    return [ctx2d.draws, icon._failed === true ? 'failed' : '-', barriers, P.linkFail ? 'link' : '-'].join('/');
+                };
+                const pc = { throwBefore: paintCase('throwBefore'), throwAfterPaint: paintCase('throwAfterPaint'), native: paintCase('native'), refuse: paintCase('refuse'),
+                    drawThrows: paintCase('drawThrows'), notCanvas: paintCase('notCanvas') };
+                b43cCk(pc.throwBefore === '1/-/1/link' && pc.throwAfterPaint === '1/-/1/link' && pc.native === '1/-/0/-' && pc.refuse === '1/-/1/-' &&
+                    pc.drawThrows === '1/failed/0/-' && pc.notCanvas === '1/-/1/-', 'special painter: ' + JSON.stringify(pc));
+            }
+            check('PX-B43c.7: real dispatcher: 14 multi-effect cases, BabyBoss threshold, Hero1 alpha and Gladiator hue over the minute, 8 WhiteArrow startup fixtures, preview without side effects, PanicAtDisco dancer with 16 partners, special painter failure ownership',
+                b43cBad.length === 0, b43cBad.join(' | '));
             check('PX-B43: certified special PNG manifests, 32MiB residency accounting, and multi-effect dispatcher preservation',
                 b43Checks >= 19 && b43Bad === 0, JSON.stringify({ b43Checks, b43Bad }));
         }
