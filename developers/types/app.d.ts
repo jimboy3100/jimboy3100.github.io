@@ -152,7 +152,7 @@ interface LmApplication {
 }
 /* application.user: the agar.io account (account/user-info.js keeps it on legendmod.user, server JSON
  * of which these are the fields the modules read; dna / coins from the wallet amounts) or the
- * stand-in of the user getter (app-chat-upload.js); every other field unknown */
+ * stand-in of the user getter (app-skin-upload.js); every other field unknown */
 interface LmAppUser {
     [field: string]: unknown;
     authenticated?: unknown;
