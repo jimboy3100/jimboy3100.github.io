@@ -778,6 +778,8 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     assert.equal(t.box.el('lm-health-api').textContent, 'Responding');
     assert.equal(t.box.el('lm-health-uptime').textContent, '1d 1h 1m 1s');
     assert.equal(t.box.el('lm-health-process').textContent, '1.5 ms');
+    assert(t.box.el('lm-health-latency-window').textContent.includes('p95'));
+    assert.equal(t.box.el('lm-health-pending').textContent, '0');
     assert(t.box.el('lm-health-counters').textContent.includes('3 observed DB write errors'));
     t.box.timers[0].fn();
     await t.answer({}, 500);
@@ -804,6 +806,8 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     assert.deepEqual(socket.sent.slice(1), ['{"type":"pong"}', '{"type":"search","data":""}']);
     socket.onclose?.();
     assert.equal(t.box.el('ws-status').textContent, 'Reconnecting...');
+    assert.equal(t.box.el('lm-health-ws').textContent, 'Reconnecting');
+    socket.onclose?.(); // obsolete close must not schedule another retry
     assert.deepEqual(t.box.timers.slice(1).map(x => x.kind + x.ms), ['timeout5000']);
     t.box.timers[1].fn();
     assert.equal(t.box.sockets.length, 2);

@@ -691,13 +691,49 @@
     }
 
 // --- Auto-refresh via HTTP ---
-    interface LiveHealth {uptime:number;statsOk:number;statsFailed:number;sockets:number;accepted:number;closed:number;capacityRejected:number;heartbeatTimeouts:number;dbWriteErrors:number;heartbeatAge:number|null;processingMs:number;}
+    interface HealthPressure {budgetRejected:number;globalSearchRejected:number;queueRejected:number;sendErrors:number;socketErrors:number;capacity:number|null;}
+    interface HealthStorage {sampledAt:number;databaseBytes:number|null;}
+    interface LiveHealth {uptime:number;statsOk:number;statsFailed:number;sockets:number;accepted:number;closed:number;capacityRejected:number;heartbeatTimeouts:number;dbWriteErrors:number;heartbeatAge:number|null;processingMs:number;pressure:HealthPressure|null;storage:HealthStorage|null;}
     let liveHealth: LiveHealth | null = null;
     let healthLastSuccess: number | null = null;
     let healthLatency: number | null = null;
     let healthFailures = 0;
     let healthSuccesses = 0;
     let healthConsecutive = 0;
+    let healthSocketState = 'Disconnected / unknown';
+    let healthPending = 0;
+    let healthFirstAttempt: number | null = null;
+    const healthSamples: number[] = [];
+    function decodeHealthPressure(value: unknown): HealthPressure | null {
+        const r = record(value);
+        if (!r)
+            return null;
+        const whole = (v: unknown): number | null => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null;
+        const budgetRejected = whole(r.budgetRejected), globalSearchRejected = whole(r.globalSearchRejected), queueRejected = whole(r.queueRejected),
+            sendErrors = whole(r.sendErrors), socketErrors = whole(r.socketErrors), capacity = whole(r.capacity);
+        if (budgetRejected === null || globalSearchRejected === null || queueRejected === null || sendErrors === null || socketErrors === null ||
+            (r.capacity !== null && (capacity === null || capacity === 0)))
+            return null;
+        return {budgetRejected,globalSearchRejected,queueRejected,sendErrors,socketErrors,capacity};
+    }
+    function decodeHealthStorage(value: unknown): HealthStorage | null {
+        const r = record(value);
+        if (!r || typeof r.sampledAt !== 'number' || !Number.isSafeInteger(r.sampledAt) || r.sampledAt < 0 ||
+            (r.databaseBytes !== null && (typeof r.databaseBytes !== 'number' || !Number.isSafeInteger(r.databaseBytes) || r.databaseBytes < 0)))
+            return null;
+        return {sampledAt:r.sampledAt,databaseBytes:r.databaseBytes};
+    }
+    function healthLatencySummary(values: number[]) {
+        if (!values.length)
+            return null;
+        const sorted = [...values].sort((a,b)=>a-b);
+        return {median:sorted[Math.ceil(sorted.length*0.5)-1],p95:sorted[Math.ceil(sorted.length*0.95)-1]};
+    }
+    function healthSample(latency: number): void {
+        healthSamples.push(latency);
+        if (healthSamples.length > 60)
+            healthSamples.shift();
+    }
     function decodeHealth(value: unknown): LiveHealth | null {
         const r = record(value);
         if (!r || r.schema !== 1 || r.databaseRead !== 'ok')
@@ -710,7 +746,7 @@
             capacityRejected === null || heartbeatTimeouts === null || dbWriteErrors === null || (r.heartbeatAge !== null && heartbeatAge === null) ||
             typeof r.processingMs !== 'number' || !Number.isFinite(r.processingMs) || r.processingMs < 0)
             return null;
-        return {uptime,statsOk,statsFailed,sockets,accepted,closed,capacityRejected,heartbeatTimeouts,dbWriteErrors,heartbeatAge,processingMs:r.processingMs};
+        return {uptime,statsOk,statsFailed,sockets,accepted,closed,capacityRejected,heartbeatTimeouts,dbWriteErrors,heartbeatAge,processingMs:r.processingMs,pressure:decodeHealthPressure(r.pressure),storage:decodeHealthStorage(r.storage)};
     }
     function healthDuration(seconds: number): string {
         const n = Math.max(0, Math.floor(seconds));
@@ -723,19 +759,25 @@
         healthFailures = 0;
         healthSuccesses = 0;
         healthConsecutive = 0;
-        for (const id of ['lm-health-api','lm-health-ws','lm-health-latency','lm-health-refresh','lm-health-uptime','lm-health-process','lm-health-db','lm-health-sockets','lm-health-heartbeat','lm-health-counters','lm-health-status'])
+        healthPending = 0;
+        healthFirstAttempt = null;
+        healthSamples.length = 0;
+        for (const id of ['lm-health-api','lm-health-ws','lm-health-latency','lm-health-refresh','lm-health-uptime','lm-health-process','lm-health-db','lm-health-sockets','lm-health-heartbeat','lm-health-counters','lm-health-status','lm-health-pressure','lm-health-storage','lm-health-latency-window','lm-health-pending'])
             required(id).textContent = '–';
     }
     function renderHealth(): void {
         if (!monitorKey())
             return;
         const data = liveHealth;
+        const age = healthLastSuccess === null ? null : Math.max(0,Math.floor((Date.now()-healthLastSuccess)/1000));
+        const waiting = healthFirstAttempt !== null && Date.now()-healthFirstAttempt >= 15000;
+        const stale = healthConsecutive > 0 || (age !== null && age >= 15);
         const put = (id: string, value: string): void => { required('lm-health-'+id).textContent = value; };
-        put('api', healthConsecutive ? 'Refresh failed' : healthLastSuccess === null ? 'Awaiting response' : 'Responding');
-        put('ws', ws?.readyState === 1 ? 'Connected' : ws?.readyState === 0 ? 'Connecting' : 'Disconnected / unknown');
-        put('latency', healthLatency === null ? '–' : Math.round(healthLatency)+' ms'+(healthConsecutive?' (last success)':''));
+        put('api', healthConsecutive ? 'Refresh failed' : stale ? 'Refresh overdue' : healthLastSuccess === null ? (waiting?'Response overdue':'Awaiting response') : 'Responding');
+        put('ws', healthSocketState);
+        put('latency', healthLatency === null ? '–' : Math.round(healthLatency)+' ms'+(stale?' (last success)':''));
         put('refresh', healthLastSuccess === null ? 'No successful refresh' : new Date(healthLastSuccess).toLocaleTimeString()+
-            (healthConsecutive?' · '+healthConsecutive+' consecutive failures':''));
+            (age === null?'':' · '+age+'s ago')+(healthConsecutive?' · '+healthConsecutive+' consecutive failures':''));
         put('uptime', data ? healthDuration(data.uptime) : '–');
         put('process', data ? data.processingMs.toFixed(1)+' ms' : '–');
         put('db', data ? 'Last stats read succeeded' : 'Not reported');
@@ -743,7 +785,16 @@
         put('heartbeat', data ? (data.heartbeatAge === null ? 'Not yet observed' : data.heartbeatAge+' s before sample') : '–');
         put('counters', data ? 'Stats '+data.statsOk+' ok / '+data.statsFailed+' errors · '+data.accepted+' accepted / '+data.closed+
             ' finalized sockets · '+data.capacityRejected+' capacity rejects · '+data.heartbeatTimeouts+' heartbeat timeouts · '+data.dbWriteErrors+' observed DB write errors' : 'Server counters unavailable');
-        put('status', (healthConsecutive ? 'Stale server metrics; last successful sample retained. ' : !data ? 'Server health metadata unavailable on this API version. ' : 'Latest accepted stats sample. ')+
+        const pressure = data?.pressure;
+        put('pressure', pressure ? pressure.budgetRejected+' per-socket budget / '+pressure.globalSearchRejected+' global search / '+pressure.queueRejected+' queue rejects · '+pressure.sendErrors+' send exceptions · '+pressure.socketErrors+' socket errors' : 'Not reported');
+        const storage = data?.storage;
+        put('storage', storage && storage.databaseBytes !== null ? (storage.databaseBytes/1048576).toFixed(2)+' MiB SQLite pages (excludes WAL)' : 'Not reported');
+        if (pressure && pressure.capacity !== null && data)
+            put('sockets',data.sockets+' / '+pressure.capacity);
+        const summary = healthLatencySummary(healthSamples);
+        put('latency-window',summary ? 'p50 '+Math.round(summary.median)+' ms · p95 '+Math.round(summary.p95)+' ms · '+healthSamples.length+' samples' : 'No successful samples');
+        put('pending',String(healthPending));
+        put('status', (stale ? 'Stale server metrics; last successful sample retained. ' : !data ? 'Server health metadata unavailable on this API version. ' : 'Latest accepted stats sample. ')+
             'This monitor session: '+healthSuccesses+' successful / '+healthFailures+' failed refreshes.');
     }
 
@@ -752,6 +803,9 @@ async function fetchStats() {
     if (!key) return;
     const session = worldMapSession, request = ++worldMapRequest;
     const started = Date.now();
+    if (healthFirstAttempt === null) healthFirstAttempt = started;
+    ++healthPending;
+    renderHealth();
     try {
         const resp = await apiFetch(API_URL);
         if (!resp.ok) throw new Error("Stats response failed");
@@ -765,6 +819,7 @@ async function fetchStats() {
         liveHealth = decodeHealth(record(data)?.health);
         healthLatency = Math.max(0,Date.now()-started);
         healthLastSuccess = Date.now();
+        healthSample(healthLatency);
         lmMonLearnTags(players);
         updateUI();
         required('last-update').textContent = new Date().toLocaleTimeString();
@@ -787,6 +842,11 @@ async function fetchStats() {
         console.error('Stats fetch failed:', e);
         worldMapStale = true;
         renderWorldMap();
+    } finally {
+        if (session === worldMapSession && key === monitorKey()) {
+            healthPending = Math.max(0,healthPending-1);
+            renderHealth();
+        }
     }
 }
 
@@ -801,14 +861,20 @@ function connectWS() {
         return;
     }
 
+    healthSocketState = 'Connecting';
+    renderHealth();
     const socket = ws;
     socket.onopen = function() {
+        if (ws !== socket) return;
+        healthSocketState = 'Connected';
+        renderHealth();
         dot.className = 'live-dot on';
         status.textContent = _lmMonT('site.monitor.live', 'Live');
         socket.send(JSON.stringify({ type: 'search', data: '' }));
     };
 
     socket.onmessage = function(evt: MessageEvent) {
+        if (ws !== socket) return;
         try {
             const msg = record(JSON.parse(String(evt.data)) as unknown);
             if (!msg) return;
@@ -822,12 +888,19 @@ function connectWS() {
     };
 
     socket.onclose = function() {
+        if (ws !== socket) return;
+        ws = null;
+        healthSocketState = 'Reconnecting';
+        renderHealth();
         dot.className = 'live-dot off';
         status.textContent = _lmMonT('site.monitor.reconnecting', 'Reconnecting...');
         setTimeout(connectWS, 5000);
     };
 
     socket.onerror = function() {
+        if (ws !== socket) return;
+        healthSocketState = 'Socket error';
+        renderHealth();
         dot.className = 'live-dot off';
         status.textContent = _lmMonT('site.monitor.error', 'Error');
     };

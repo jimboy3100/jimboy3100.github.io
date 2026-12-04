@@ -856,14 +856,28 @@ function historyInteger(value, fallback, min, max) {
 }
 
 // Process-local operational counters; no identity or network-address logging.
-const monitorHealth = {statsOk:0,statsFailed:0,accepted:0,closed:0,capacityRejected:0,heartbeatTimeouts:0,dbWriteErrors:0,lastHeartbeatUptime:null};
+const monitorHealth = {statsOk:0,statsFailed:0,accepted:0,closed:0,capacityRejected:0,heartbeatTimeouts:0,dbWriteErrors:0,lastHeartbeatUptime:null,budgetRejected:0,globalSearchRejected:0,queueRejected:0,sendErrors:0,socketErrors:0};
+let monitorStorageSample=null;
+function readMonitorStorage(uptime) {
+  if (monitorStorageSample && uptime-monitorStorageSample.sampledAt<60) return monitorStorageSample;
+  let databaseBytes=null;
+  try {
+    const pages=db.pragma('page_count',{simple:true}), pageSize=db.pragma('page_size',{simple:true});
+    const bytes=pages*pageSize;
+    if(Number.isSafeInteger(bytes)&&bytes>=0) databaseBytes=bytes;
+  } catch (_) { /* Optional metadata must not fail the live stats endpoint. */ }
+  monitorStorageSample={sampledAt:uptime,databaseBytes};
+  return monitorStorageSample;
+}
 function readMonitorHealth(started) {
   const uptime=Math.floor(process.uptime());
   return {schema:1,uptime,processingMs:Math.round(Number(process.hrtime.bigint()-started)/1e6*10)/10,
     databaseRead:'ok',statsOk:monitorHealth.statsOk,statsFailed:monitorHealth.statsFailed,
     sockets:clients.size,accepted:monitorHealth.accepted,closed:monitorHealth.closed,
     capacityRejected:monitorHealth.capacityRejected,heartbeatTimeouts:monitorHealth.heartbeatTimeouts,
-    dbWriteErrors:monitorHealth.dbWriteErrors,heartbeatAge:monitorHealth.lastHeartbeatUptime===null?null:Math.max(0,uptime-monitorHealth.lastHeartbeatUptime)};
+    dbWriteErrors:monitorHealth.dbWriteErrors,pressure:{budgetRejected:monitorHealth.budgetRejected,globalSearchRejected:monitorHealth.globalSearchRejected,
+      queueRejected:monitorHealth.queueRejected,sendErrors:monitorHealth.sendErrors,socketErrors:monitorHealth.socketErrors,capacity:WS_MAX_CONNECTIONS||null},
+    storage:readMonitorStorage(uptime),heartbeatAge:monitorHealth.lastHeartbeatUptime===null?null:Math.max(0,uptime-monitorHealth.lastHeartbeatUptime)};
 }
 const httpServer = http.createServer((req, res) => {
   // CORS headers for cross-origin requests from agar.io
@@ -1121,7 +1135,7 @@ wss.on('connection', (ws, req) => {
     const info = clients.get(ws);
     if (!info) return;
     // Charge even malformed messages before parsing; search has additional SQL/serialization cost.
-    if (!consumeMessageBudget(info, 1)) return stopRelaySocket(ws);
+    if (!consumeMessageBudget(info, 1)) { ++monitorHealth.budgetRejected; return stopRelaySocket(ws); }
     try {
       const msg = JSON.parse(rawData.toString());
       if (!msg || typeof msg.type !== 'string') return;
@@ -1138,13 +1152,13 @@ wss.on('connection', (ws, req) => {
             // Only a response to an outstanding heartbeat refreshes the database.
             try {
               if (liveOwners.get(info.sessionId) === ws) db.prepare('UPDATE players SET updated = unixepoch() WHERE session_id = ?').run(info.sessionId);
-            } catch (e) {}
+            } catch (e) { ++monitorHealth.dbWriteErrors; }
           }
           break;
 
         case 'search':
-          if (!consumeMessageBudget(info, WS_SEARCH_COST - 1)) return stopRelaySocket(ws);
-          if (WS_GLOBAL_SEARCH_RATE && !consumeMessageBudget(globalSearchBudget, 1, WS_GLOBAL_SEARCH_RATE, WS_GLOBAL_SEARCH_RATE)) return stopRelaySocket(ws);
+          if (!consumeMessageBudget(info, WS_SEARCH_COST - 1)) { ++monitorHealth.budgetRejected; return stopRelaySocket(ws); }
+          if (WS_GLOBAL_SEARCH_RATE && !consumeMessageBudget(globalSearchBudget, 1, WS_GLOBAL_SEARCH_RATE, WS_GLOBAL_SEARCH_RATE)) { ++monitorHealth.globalSearchRejected; return stopRelaySocket(ws); }
           handleSearch(ws, msg);
           break;
 
@@ -1158,7 +1172,7 @@ wss.on('connection', (ws, req) => {
 
   ws.on('close', () => finalizeConnection(ws));
 
-  ws.on('error', () => stopRelaySocket(ws));
+  ws.on('error', () => { if (clients.has(ws)) ++monitorHealth.socketErrors; stopRelaySocket(ws); });
 });
 
 function relayLimit(value) {
@@ -1186,6 +1200,7 @@ function stopRelaySocket(ws) {
 
 function relayCanSend(ws, bytes = 0) {
   if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount + bytes <= WS_MAX_QUEUED_BYTES) return true;
+  if (clients.has(ws) && ws.readyState === WebSocket.OPEN) ++monitorHealth.queueRejected;
   stopRelaySocket(ws);
   return false;
 }
@@ -1194,7 +1209,7 @@ function sendRelayPacket(ws, payload) {
   if (!relayCanSend(ws, Buffer.byteLength(payload))) return;
   // Explicit UTF-8 bytes keep native writable-queue accounting in bytes, not string units.
   // Preserve the text-frame protocol for browser JSON consumers.
-  try { ws.send(Buffer.from(payload, 'utf8'), { binary: false }); } catch (e) { stopRelaySocket(ws); }
+  try { ws.send(Buffer.from(payload, 'utf8'), { binary: false }); } catch (e) { if (clients.has(ws)) ++monitorHealth.sendErrors; stopRelaySocket(ws); }
 }
 
 function releaseLiveRow(ws, sid) {
