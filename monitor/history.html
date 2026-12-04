@@ -383,6 +383,20 @@
         .lm-pop-cell {height:17px;border-radius:3px;background:color-mix(in srgb,var(--lmweb-green,#00a98f) var(--level),var(--lmweb-button,#f5f6fa));border:1px solid var(--lmweb-line,#ddd);}
         .lm-pop-panel .lm-pop-missing {background:repeating-linear-gradient(45deg,transparent 0 4px,var(--lmweb-line,#ddd) 4px 6px);}
         @media(max-width:600px){.lm-pop-panel{margin:12px;padding:12px;}}
+        .lm-ret-panel {border-top:1px solid var(--lmweb-line,#ddd);margin-top:20px;padding-top:16px;}
+        .lm-ret-panel h2 {font-size:16px;}
+        #lm-ret-status,.lm-ret-legend {font-size:12px;color:var(--lmweb-muted,#636e72);margin:7px 0;}
+        .lm-ret-legend {display:flex;gap:15px;}
+        .lm-ret-legend span:before {content:'';display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;background:var(--lmweb-green,#00a98f);}
+        .lm-ret-legend span+span:before {background:var(--lmweb-link,#8a78df);}
+        #lm-ret-daily {display:grid;gap:5px;}
+        .lm-ret-row {display:grid;grid-template-columns:55px minmax(0,1fr) 80px;gap:8px;align-items:center;font-size:12px;}
+        .lm-ret-track {display:flex;height:13px;border-radius:4px;background:var(--lmweb-button,#eee);overflow:hidden;}
+        .lm-ret-fresh {background:var(--lmweb-green,#00a98f);}
+        .lm-ret-return {background:var(--lmweb-link,#8a78df);}
+        .lm-ret-row strong {text-align:right;font-variant-numeric:tabular-nums;}
+        .lm-ret-table {width:100%;min-width:320px;font-size:12px;border-collapse:collapse;}
+        .lm-ret-table :is(td,th) {padding:8px;text-align:left;border-bottom:1px solid var(--lmweb-line,#ddd);}
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
@@ -444,6 +458,22 @@
         <h3>Peak recorded connections</h3><div id="lm-pop-trend" class="lm-pop-scroll"></div>
         <h3>Daily active recorded IDs</h3><div id="lm-pop-daily" class="lm-pop-scroll"></div>
         <h3>Weekly activity · average connections by UTC hour</h3><div class="lm-pop-scroll"><div id="lm-pop-heat" class="lm-pop-heat" role="group" aria-label="Weekly activity heatmap"></div></div>
+        <div class="lm-ret-panel">
+            <h2>New &amp; returning recorded IDs</h2>
+            <p id="lm-ret-status" role="status">Load population history to view retention.</p>
+            <div class="lm-pop-kpis">
+                <div><small>First recorded in period</small><strong id="lm-ret-new">–</strong></div>
+                <div><small>Previously recorded</small><strong id="lm-ret-returning">–</strong></div>
+                <div><small>Day 1 reconnection</small><strong id="lm-ret-d1">–</strong><small id="lm-ret-d1-base"></small></div>
+                <div><small>Day 7 reconnection</small><strong id="lm-ret-d7">–</strong><small id="lm-ret-d7-base"></small></div>
+            </div>
+            <h3>Daily connection starts</h3>
+            <p class="lm-ret-legend"><span>New IDs</span><span>Returning IDs</span></p>
+            <div id="lm-ret-daily"></div>
+            <h3>First-connection cohorts · UTC</h3>
+            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>First day</th><th>IDs</th><th>Day 1</th><th>Day 7</th></tr></thead><tbody id="lm-ret-cohorts"></tbody></table></div>
+            <p class="lm-pop-note">Retention means a new connection start on exactly UTC day 1 or 7 after the first recorded day. Only complete cohort and follow-up days qualify. Long sessions without a new connection do not count as returns. Session-scoped IDs are excluded; remaining reported IDs are not verified people. Incomplete historical coverage can affect results.</p>
+        </div>
         <p class="lm-pop-note">Counts reflect recorded sessions and reported IDs, not verified people or Agar.io server population. Overlapping connections can belong to one person. Partial hours and days are included. Hatched cells have no recorded coverage; unknown session ends are excluded. Recording gaps may undercount activity.</p>
     </section>
 
@@ -1227,6 +1257,69 @@
         }
         return {from,to,coverage,unique,sessions,peak,seconds,excluded,hours,days,heat};
     }
+    function decodeRetention(value) {
+        const root=record(value);
+        if(!root||root.schema!==1||!Array.isArray(root.days)||root.days.length>31||!Array.isArray(root.cohorts)||root.cohorts.length>30)
+            return null;
+        const newIds=populationInteger(root.newIds),returningIds=populationInteger(root.returningIds),excludedEphemeral=populationInteger(root.excludedEphemeral);
+        if(newIds===null||returningIds===null||excludedEphemeral===null) return null;
+        const summaries=[];
+        for(const key of ['d1','d7']){
+            const row=record(root[key]);
+            const eligible=populationInteger(row?.eligible),returned=populationInteger(row?.returned);
+            if(eligible===null||returned===null||returned>eligible) return null;
+            summaries.push({eligible,returned});
+        }
+        const days=[];
+        for(const raw of root.days){
+            const row=record(raw),start=populationInteger(row?.start),fresh=populationInteger(row?.newIds),returning=populationInteger(row?.returningIds);
+            if(start===null||start>253402300799||start%86400!==0||fresh===null||returning===null||typeof row?.partial!=='boolean'||typeof row?.available!=='boolean') return null;
+            days.push({start,newIds:fresh,returningIds:returning,partial:row.partial,available:row.available});
+        }
+        const cohorts=[];
+        for(const raw of root.cohorts){
+            const row=record(raw),start=populationInteger(row?.start),size=populationInteger(row?.size);
+            const d1=populationInteger(row?.d1),d7=populationInteger(row?.d7);
+            if(start===null||start>253402300799||start%86400!==0||size===null||size===0||
+                (row?.d1!==null&&(d1===null||d1>size))||(row?.d7!==null&&(d7===null||d7>size))) return null;
+            cohorts.push({start,size,d1,d7});
+        }
+        return {newIds,returningIds,excludedEphemeral,d1:summaries[0],d7:summaries[1],days,cohorts};
+    }
+    function retentionRate(returned,eligible) {
+        return eligible ? (100*returned/eligible).toFixed(1)+'%' : '–';
+    }
+    function clearRetention(message='') {
+        required('lm-ret-status').textContent=message;
+        for(const id of ['lm-ret-new','lm-ret-returning','lm-ret-d1','lm-ret-d7']) required(id).textContent='–';
+        for(const id of ['lm-ret-daily','lm-ret-cohorts','lm-ret-d1-base','lm-ret-d7-base']) required(id).textContent='';
+    }
+    function renderRetention(value,hasCoverage) {
+        clearRetention();
+        if(!hasCoverage){required('lm-ret-status').textContent='No recorded history coverage.';return;}
+        if(record(value)?.error==='range_too_large'){required('lm-ret-status').textContent='Too many connection starts; select a shorter period.';return;}
+        const data=decodeRetention(value);
+        if(!data){required('lm-ret-status').textContent='Retention analytics unavailable on this API version.';return;}
+        required('lm-ret-new').textContent=String(data.newIds);
+        required('lm-ret-returning').textContent=String(data.returningIds);
+        required('lm-ret-d1').textContent=retentionRate(data.d1.returned,data.d1.eligible);
+        required('lm-ret-d7').textContent=retentionRate(data.d7.returned,data.d7.eligible);
+        required('lm-ret-d1-base').textContent=data.d1.returned+' / '+data.d1.eligible+' eligible IDs';
+        required('lm-ret-d7-base').textContent=data.d7.returned+' / '+data.d7.eligible+' eligible IDs';
+        required('lm-ret-status').textContent='Recorded connection starts · '+data.excludedEphemeral+' session-scoped IDs excluded · partial UTC days marked *; hatched bars indicate unavailable coverage';
+        const maximum=Math.max(1,...data.days.map(d=>d.newIds+d.returningIds));
+        required('lm-ret-daily').innerHTML=data.days.map(d=>{
+            const label=populationTime(d.start,true)+(d.partial?'*':'');
+            if(!d.available) return '<div class="lm-ret-row" title="No recorded coverage"><span>'+esc(label)+'</span><span class="lm-ret-track lm-pop-missing"></span><strong>–</strong></div>';
+            const desc=label+' UTC: '+d.newIds+' new, '+d.returningIds+' returning';
+            return '<div class="lm-ret-row" title="'+esc(desc)+'"><span>'+esc(label)+'</span><span class="lm-ret-track" aria-hidden="true"><i class="lm-ret-fresh" style="width:'+
+                (d.newIds*100/maximum).toFixed(2)+'%"></i><i class="lm-ret-return" style="width:'+(d.returningIds*100/maximum).toFixed(2)+'%"></i></span><strong>'+d.newIds+' / '+d.returningIds+'</strong></div>';
+        }).join('');
+        required('lm-ret-cohorts').innerHTML=data.cohorts.length?data.cohorts.map(c=>'<tr><td>'+esc(populationTime(c.start,true))+'</td><td>'+c.size+
+            '</td><td>'+(c.d1===null?'Not mature':retentionRate(c.d1,c.size)+' ('+c.d1+'/'+c.size+')')+
+            '</td><td>'+(c.d7===null?'Not mature':retentionRate(c.d7,c.size)+' ('+c.d7+'/'+c.size+')')+'</td></tr>').join(''):
+            '<tr><td colspan="4">No complete first-connection cohorts in this period.</td></tr>';
+    }
     function populationTime(start, daily) {
         const d = new Date(start * 1000);
         return daily ? d.toISOString().slice(5,10) : d.toISOString().slice(11,16);
@@ -1274,6 +1367,7 @@
     }
     function clearPopulation() {
         ++populationEpoch;
+        clearRetention();
         for(const id of ['lm-pop-trend','lm-pop-daily','lm-pop-heat','lm-pop-status'])
             required(id).textContent='';
         for(const id of ['lm-pop-unique','lm-pop-peak','lm-pop-sessions','lm-pop-hours'])
@@ -1302,6 +1396,7 @@
                 return;
             }
             renderPopulation(data,days);
+            renderRetention(record(raw)?.retention,data.coverage<data.to);
         } catch (_) {
             if (current()) required('lm-pop-status').textContent='Aggregate history could not be loaded.';
         }

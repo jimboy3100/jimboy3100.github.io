@@ -168,6 +168,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_profiles_uid ON player_profiles(agario_uid);
   CREATE INDEX IF NOT EXISTS idx_profiles_last_seen ON player_profiles(last_seen);
   CREATE INDEX IF NOT EXISTS idx_sessions_player ON player_sessions(player_id);
+  CREATE INDEX IF NOT EXISTS idx_sessions_player_connected ON player_sessions(player_id, connected_at);
   CREATE INDEX IF NOT EXISTS idx_sessions_connected ON player_sessions(connected_at);
   CREATE INDEX IF NOT EXISTS idx_sessions_disconnected ON player_sessions(disconnected_at);
   CREATE INDEX IF NOT EXISTS idx_events_player ON player_events(player_id);
@@ -409,6 +410,67 @@ const stmtPopulationOpen = db.prepare(
 );
 const stmtPopulationFirst = db.prepare('SELECT MIN(connected_at) AS first FROM player_sessions');
 const stmtPopulationOpenCount = db.prepare('SELECT COUNT(*) AS count FROM player_sessions WHERE disconnected_at IS NULL AND connected_at < ?');
+function buildRetentionAnalytics(rows,from,to,coverageFrom=from) {
+    // All metrics use recorded connection starts, not active gameplay or verified people.
+    const dayOf=ts=>Math.floor(ts/86400)*86400;
+    const identities=new Map(), ephemeral=new Set();
+    for(const row of rows){
+        const id=row.player_id, at=row.connected_at, first=row.first_connected;
+        if(typeof id!=='string'||!id||!Number.isSafeInteger(at)||at<from||at>=to) continue;
+        if(id.startsWith('ws:')){ephemeral.add(id);continue;}
+        if(!Number.isSafeInteger(first)||first<0||first>at) continue;
+        let item=identities.get(id);
+        if(!item){item={first,days:new Set()};identities.set(id,item);}
+        item.first=Math.min(item.first,first);
+        item.days.add(dayOf(at));
+    }
+    const daily=new Map(), cohorts=new Map();
+    const coverage=Math.min(to,Math.max(from,coverageFrom));
+    const completeStart=Math.ceil(coverage/86400)*86400, completeEnd=dayOf(to);
+    let newIds=0,returningIds=0;
+    for(const item of identities.values()){
+        if(item.first>=from) ++newIds;
+        else ++returningIds;
+        const firstDay=dayOf(item.first);
+        for(const day of item.days){
+            let bucket=daily.get(day);
+            if(!bucket){bucket={newIds:0,returningIds:0};daily.set(day,bucket);}
+            if(day===firstDay) ++bucket.newIds;
+            else ++bucket.returningIds;
+        }
+        // Exclude the partial starting day and the still-in-progress UTC day.
+        if(firstDay<completeStart||firstDay>=completeEnd) continue;
+        let cohort=cohorts.get(firstDay);
+        if(!cohort){cohort={start:firstDay,size:0,d1:0,d7:0};cohorts.set(firstDay,cohort);}
+        ++cohort.size;
+        if(item.days.has(firstDay+86400)) ++cohort.d1;
+        if(item.days.has(firstDay+7*86400)) ++cohort.d7;
+    }
+    const days=[];
+    for(let day=dayOf(from);day<to;day+=86400){
+        const bucket=daily.get(day)||{newIds:0,returningIds:0};
+        days.push({start:day,available:day+86400>coverage&&coverage<to,partial:day<completeStart||day>=completeEnd,...bucket});
+    }
+    const cohortRows=[...cohorts.values()].sort((a,b)=>a.start-b.start).map(c=>({
+        start:c.start,size:c.size,d1:c.start+2*86400<=completeEnd?c.d1:null,
+        d7:c.start+8*86400<=completeEnd?c.d7:null
+    }));
+    const summary={d1:{eligible:0,returned:0},d7:{eligible:0,returned:0}};
+    for(const c of cohortRows) for(const key of ['d1','d7']){
+        if(c[key]===null) continue;
+        summary[key].eligible+=c.size;summary[key].returned+=c[key];
+    }
+    return {schema:1,newIds,returningIds,excludedEphemeral:ephemeral.size,days,cohorts:cohortRows,...summary};
+}
+
+// Reuse existing identifiers. No IP, nickname, new fingerprint or identity fields leave the server.
+const stmtRetentionStarts = db.prepare(
+  'SELECT s.player_id, s.connected_at, (SELECT MIN(p.connected_at) FROM player_sessions p WHERE p.player_id = s.player_id) AS first_connected FROM player_sessions s WHERE s.connected_at >= @from AND s.connected_at < @to AND s.player_id IS NOT NULL AND s.player_id != \'\' LIMIT 50001'
+);
+function readRetentionAnalytics(from,to,coverageFrom) {
+  const starts=stmtRetentionStarts.all({from,to});
+  return starts.length>50000?{schema:1,error:'range_too_large'}:buildRetentionAnalytics(starts,from,to,coverageFrom);
+}
 const populationCache = new Map();
 function readPopulationAnalytics(days) {
   const now = Math.floor(Date.now()/1000);
@@ -429,6 +491,7 @@ function readPopulationAnalytics(days) {
   const first = stmtPopulationFirst.get().first;
   const excluded = Math.max(0,stmtPopulationOpenCount.get(now).count-active.size);
   const result = buildPopulationAnalytics(rows,from,now,first,excluded);
+  result.retention = readRetentionAnalytics(from,now,result.coverageFrom);
   populationCache.set(days,result);
   return result;
 }
