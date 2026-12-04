@@ -1228,50 +1228,61 @@
             while ((queue = queueKey === 'cacheQueue3' ? this.cacheQueue3 : this.cacheQueue) && 0 !== queue.length) {
                 var e = queue.shift();
                 if (e && !this.customSkinsCache[e + suffix]) {
-                    var depth = this._lmSkinDepth();
-                    var i = this._lmSkinCircle(depth);
-                    var sCtx = /** @type {CanvasRenderingContext2D} */ ((i.getContext("2d")) as CanvasRenderingContext2D); /* _lmSkinCircle made it with a 2d context */
-                    var painted = false;
-                    try {
-                        var imgObj = this.customSkinsCache[e];
-                        if (imgObj) {
-                            if (second) {
-                                var w2 = imgObj.width || depth;
-                                var h2 = imgObj.height || depth;
-                                sCtx.drawImage(imgObj, w2 / 2, 0, w2 / 2, h2, 0, 0, depth, depth);
-                                i._lmSrc = imgObj;
-                                i._lmSrcRect = [w2 / 2, 0, w2 / 2, h2];
-                            } else if (!animated) {
-                                sCtx.drawImage(imgObj, 0, 0, depth, depth);
-                                i._lmSrc = imgObj; /* source for the WebGL skin upload (uploadSkinTexture) */
-                            } else {
-                                var w = imgObj.width || depth;
-                                var h = imgObj.height || depth;
-                                sCtx.drawImage(imgObj, 0, 0, w / 2, h, 0, 0, depth, depth);
-                                i._lmSrc = imgObj;
-                                i._lmSrcRect = [0, 0, w / 2, h];
-                            }
-                            painted = true;
-                        }
-                    } catch (error) { }
-                    try {
-                        i._lmCircle = true; /* already cut to a circle: no clip needed when drawn */
-                        if (painted) {
-                            i._lmDrawn = (i._lmDrawn || 0) + 1;
-                            lmFinishedGameSkinCanvases.add(i);
-                        }
-                        this.customSkinsCache[e + suffix] = i;
-                        /* Upload to the GPU skin array right away only while the WebGL cell scene is
-                         * in use (it uploads any missing skin itself on first draw). Otherwise every
-                         * loaded skin cost a 512 px resize + texture upload (50-60 ms long tasks). */
-                        if (window.drawRender && window.drawRender.uploadSkinTexture) {
-                            var sceneDt = Date.now() - (window.drawRender._lmGlSceneAt || 0);
-                            if (sceneDt >= 0 && sceneDt < 5000) window.drawRender.uploadSkinTexture(second ? e + suffix : e, i);
-                        }
-                    } catch (eErr) {
-                        this.customSkinsCache[e + suffix] = this.customSkinsCache[e];
-                    }
+                    this._lmBuildSkinRaster(e, suffix, this._lmSkinDepth(), second ? 2 : animated ? 1 : 0, second ? e + suffix : e);
                 }
+            }
+        },
+        /*
+         * One skin canvas of customSkinsCache[e + suffix] (#74 PX-SKIN-RASTER-PUBLICATION): made and
+         * drawn inside one try, published only when the source picture exists, was drawn and is
+         * still customSkinsCache[e] (a failed one stays absent: getCachedSkin falls back to the
+         * source as for a canvas not made yet). The optional GPU upload (uploadKey) runs after it in
+         * its own try: its failure keeps the drawn canvas. mode: 0 the whole picture, 1 / 2 the
+         * first / second half of a 2-frame sheet (these three are game skins: _lmSrc, _lmCircle,
+         * _lmDrawn; the halves also _lmSrcRect), 3 the minimap thumbnail (first half of a sheet that
+         * is >= 1.5 x as wide as high), 4 the whole picture (cacheSkin4, cacheSkinAnimated).
+         */
+        _lmBuildSkinRaster(e, suffix, depth, mode, uploadKey) {
+            var cache = this.customSkinsCache, key = e + suffix;
+            if (!e || cache[key]) return;
+            var src = cache[e];
+            if (!src || src._failed) return;
+            var cv;
+            try {
+                cv = this._lmSkinCircle(depth);
+                var ctx = cv.getContext("2d");
+                if (!ctx) return;
+                var w = src.width || depth, h = src.height || depth;
+                var x = mode === 2 ? w / 2 : 0;
+                if (mode === 1 || mode === 2 || mode === 3 && w >= 1.5 * h) {
+                    ctx.drawImage(src, x, 0, w / 2, h, 0, 0, depth, depth);
+                } else {
+                    ctx.drawImage(src, 0, 0, depth, depth);
+                }
+                /* replaced while it was drawn: not published under the new source */
+                if (cache[e] !== src) return;
+                if (mode <= 2) {
+                    cv._lmSrc = src; /* source for the WebGL skin upload (uploadSkinTexture) */
+                    if (mode) cv._lmSrcRect = [x, 0, w / 2, h];
+                    cv._lmCircle = true; /* already cut to a circle: no clip needed when drawn */
+                    cv._lmDrawn = (cv._lmDrawn || 0) + 1;
+                    lmFinishedGameSkinCanvases.add(cv);
+                }
+                cache[key] = cv;
+            } catch (error) {
+                return;
+            }
+            /* Upload to the GPU skin array right away only while the WebGL cell scene is
+             * in use (it uploads any missing skin itself on first draw). Otherwise every
+             * loaded skin cost a 512 px resize + texture upload (50-60 ms long tasks). */
+            if (uploadKey) {
+                try {
+                    var dr = window.drawRender;
+                    if (dr && dr.uploadSkinTexture) {
+                        var sceneDt = Date.now() - (dr._lmGlSceneAt || 0);
+                        if (sceneDt >= 0 && sceneDt < 5000) dr.uploadSkinTexture(uploadKey, cv);
+                    }
+                } catch (upErr) { /* the CPU canvas stays */ }
             }
         },
         _lmIsFinishedGameSkin(src) {
@@ -1285,28 +1296,8 @@
         cacheSkin2(skinCache) {
             while (0 !== this.cacheQueue2.length) {
                 var e = this.cacheQueue2.shift();
-                if (e && !this.customSkinsCache[e + "_cached2"]) {
-                    const depth = 64;
-                    let i = this._lmSkinCircle(depth);
-                    const sCtx = /** @type {CanvasRenderingContext2D} */ ((i.getContext("2d")) as CanvasRenderingContext2D); /* _lmSkinCircle made it with a 2d context */
-                    try {
-                        var img2 = this.customSkinsCache[e];
-                        if (img2) {
-                            /* 2-frame sheets (width >= 1.5 x height, as in processOnLoad): first frame only */
-                            var w2 = img2.width || depth, h2 = img2.height || depth;
-                            if (w2 >= 1.5 * h2) {
-                                sCtx.drawImage(img2, 0, 0, w2 / 2, h2, 0, 0, depth, depth);
-                            } else {
-                                sCtx.drawImage(img2, 0, 0, depth, depth);
-                            }
-                        }
-                    } catch (error) { }
-                    try {
-                        this.customSkinsCache[e + "_cached2"] = i;
-                    } catch (eErr) {
-                        this.customSkinsCache[e + "_cached2"] = this.customSkinsCache[e];
-                    }
-                }
+                /* 2-frame sheets (width >= 1.5 x height, as in processOnLoad): first frame only */
+                if (e) this._lmBuildSkinRaster(e, "_cached2", 64, 3, null);
             }
         },
         cacheSkin3(skinCache) {
@@ -1323,21 +1314,7 @@
         _lmCacheWholeSkin(queue, suffix) {
             while (0 !== queue.length) {
                 var e = queue.shift();
-                if (e && !this.customSkinsCache[e + suffix]) {
-                    var depth = this._lmSkinDepth();
-                    var i = this._lmSkinCircle(depth);
-                    try {
-                        if (this.customSkinsCache[e]) {
-                            /* _lmSkinCircle made it with a 2d context */
-                            /** @type {CanvasRenderingContext2D} */ ((i.getContext("2d")) as CanvasRenderingContext2D).drawImage(this.customSkinsCache[e], 0, 0, depth, depth);
-                        }
-                    } catch (error) { }
-                    try {
-                        this.customSkinsCache[e + suffix] = i;
-                    } catch (eErr) {
-                        this.customSkinsCache[e + suffix] = this.customSkinsCache[e];
-                    }
-                }
+                if (e && !this.customSkinsCache[e + suffix]) this._lmBuildSkinRaster(e, suffix, this._lmSkinDepth(), 4, null);
             }
         },
         /* skin canvas size: 512 px divided by the graphics quality */

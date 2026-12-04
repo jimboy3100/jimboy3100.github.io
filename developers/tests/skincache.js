@@ -561,6 +561,81 @@ async function secondFrame() {
     time = 5500;
     check('#74: exact 500ms boundary refreshes assigned keys', app._lmActiveSkinKeys() !== updated);
 }
+/* #74 PX-SKIN-RASTER-PUBLICATION: a skin canvas is published only when it was made and drawn from the current source;
+ * the GPU warm-up runs apart, its failure keeps the drawn canvas; crops and keys as before */
+{
+    let failAt = '';
+    const uploads = [], finished = [];
+    const sb = { Date, lmFinishedGameSkinCanvases: { add: (c) => finished.push(c) },
+        window: { drawRender: { _lmGlSceneAt: Date.now(), uploadSkinTexture(k) { uploads.push(k); if (failAt === 'gpu')
+                    throw new Error('gpu'); } } } };
+    const RS = vm.runInNewContext('({' + ['_lmCacheGameSkin', '_lmBuildSkinRaster', 'cacheSkin', 'cacheSkin2', 'cacheSkin3', 'cacheSkin4', 'cacheSkinAnimated', '_lmCacheWholeSkin']
+        .map((n) => differential.method(src, n)).join(',') + '})', sb);
+    Object.assign(RS, { _lmSkinDepth: () => 512, _lmSkinCircle(depth) {
+            if (failAt === 'alloc')
+                throw new Error('alloc');
+            const cv = { width: depth, height: depth, draws: [] };
+            cv.getContext = () => failAt === 'ctx' ? null : {
+                drawImage(...a) {
+                    if (failAt === 'draw') {
+                        failAt = '';
+                        throw new Error('draw');
+                    }
+                    if (failAt === 'replace')
+                        RS.customSkinsCache.a = { width: 1, height: 1 };
+                    cv.draws.push(a.slice(1));
+                }
+            };
+            return cv;
+        } });
+    const sheet = { width: 1024, height: 512 };
+    const variants = [
+        ['primary half', () => { RS.cacheQueue.push('a', 'b'); RS.cacheSkin(RS.customSkinsCache, true); }, '_cached'],
+        ['thumbnail', () => { RS.cacheQueue2.push('a', 'b'); RS.cacheSkin2(RS.customSkinsCache); }, '_cached2'],
+        ['second half', () => { RS.cacheQueue3.push('a', 'b'); RS.cacheSkin3(RS.customSkinsCache); }, '_cached3'],
+        ['whole', () => { RS.cacheQueue4.push('a', 'b'); RS.cacheSkin4(RS.customSkinsCache); }, '_cached4'],
+        ['animated whole', () => { RS.cacheQueueSkinAnimated.push('a', 'b'); RS.cacheSkinAnimated(RS.customSkinsCache, 'animatedSkins'); }, '_cached[object Object]']
+    ];
+    const bad = [], crops = {};
+    for (const [name, run, suffix] of variants) {
+        for (const fail of ['', 'draw', 'alloc', 'ctx', 'absent', 'failed', 'replace']) {
+            Object.assign(RS, { customSkinsCache: { a: fail === 'absent' ? undefined : fail === 'failed' ? { ...sheet, _failed: true } : sheet, b: sheet },
+                cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [] });
+            failAt = fail;
+            uploads.length = 0;
+            let threw = false;
+            try {
+                run();
+            }
+            catch (e) {
+                threw = true;
+            }
+            failAt = '';
+            const a = RS.customSkinsCache['a' + suffix], b = RS.customSkinsCache['b' + suffix];
+            /* alloc / ctx fail every canvas of the drain; the others only the first */
+            const bDrawn = fail === 'alloc' || fail === 'ctx' ? !b : !!b && b.draws.length === 1;
+            if (threw || (fail ? !!a || !bDrawn : !a || a.draws.length !== 1 || !b))
+                bad.push(name + '/' + (fail || 'healthy'));
+            if (!fail && a)
+                crops[name] = JSON.stringify(a.draws[0]) + (a._lmSrcRect ? ' rect ' + a._lmSrcRect.join() : '') + (a._lmSrc === sheet && a._lmCircle ? ' src' : '') + ' up ' + uploads.join('|');
+        }
+    }
+    check('PX-SKIN-RASTER-PUBLICATION: a failed draw, canvas, context, absent / rejected / replaced source publishes nothing for any variant, and the next queued skin is still drawn', bad.length === 0, bad.join(', '));
+    check('PX-SKIN-RASTER-PUBLICATION: crops, metadata and GPU warm-up keys unchanged (first half, 64 px thumbnail, second half, whole pictures without metadata)', crops['primary half'] === '[0,0,512,512,0,0,512,512] rect 0,0,512,512 src up a|b' &&
+        crops['thumbnail'] === '[0,0,512,512,0,0,64,64] up ' && crops['second half'] === '[512,0,512,512,0,0,512,512] rect 512,0,512,512 src up a_cached3|b_cached3' &&
+        crops['whole'] === '[0,0,512,512] up ' && crops['animated whole'] === '[0,0,512,512] up ', JSON.stringify(crops));
+    const gpu = [];
+    for (const [name, run, suffix] of [variants[0], variants[2]]) {
+        Object.assign(RS, { customSkinsCache: { a: sheet, b: sheet }, cacheQueue: [], cacheQueue3: [] });
+        failAt = 'gpu';
+        run();
+        failAt = '';
+        const a = RS.customSkinsCache['a' + suffix];
+        if (!a || a === sheet || a.draws.length !== 1 || !RS.customSkinsCache['b' + suffix])
+            gpu.push(name);
+    }
+    check('PX-SKIN-RASTER-PUBLICATION: a GPU warm-up that throws keeps the drawn circle (not the raw picture) and the queue goes on', gpu.length === 0 && finished.length > 0, gpu.join(', '));
+}
 secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'all skin cache checks passed');
     process.exit(failed ? 1 : 0);
