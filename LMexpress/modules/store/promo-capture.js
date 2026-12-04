@@ -42,7 +42,7 @@
             return;
         mainUI._lmShowPromoBadgeHooked = true;
         var origShowPromoBadge = mainUI.showPromoBadge;
-        /* the agar.io promo badge (untyped game object) */
+        /* Narrow external game-object view; no change to the invocation contract. */
         mainUI.showPromoBadge = function (pBadge) {
             try {
                 if (pBadge && typeof pBadge.get_offerId === 'function') {
@@ -70,6 +70,7 @@
             if (origShowPromoBadge) {
                 return origShowPromoBadge.apply(this, arguments);
             }
+            return undefined;
         };
         console.log('[OFFICIAL OFFER] showPromoBadge hook installed on Core.ui.mainUI');
     }

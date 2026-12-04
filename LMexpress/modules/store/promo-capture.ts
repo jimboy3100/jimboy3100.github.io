@@ -17,16 +17,30 @@
     if (window._lmOfficialPromotion === undefined) {
         window._lmOfficialPromotion = null;
     }
+    interface PromoBadgeView {
+        get_offerId?: () => unknown;
+        getBadgeConfiguration?: () => { badgeConfiguration?: unknown } | null | undefined;
+        executeCallback?: () => unknown;
+        system?: unknown;
+    }
+    interface PromoShow {
+        (this: unknown, pBadge?: PromoBadgeView | null, ...args: unknown[]): unknown;
+        apply(receiver: unknown, args: IArguments): unknown;
+    }
+    interface PromoMainUI {
+        _lmShowPromoBadgeHooked?: boolean;
+        showPromoBadge: PromoShow;
+    }
     /* Hook 2: Wrap Core.ui.mainUI.showPromoBadge before loadResources runs */
     var hookAttempts = 0;
     var maxHookAttempts = 30;
     function tryHookShowPromoBadge() {
         hookAttempts++;
-        var mainUI = null;
+        var mainUI: PromoMainUI | null = null;
         try {
             if (typeof Core !== 'undefined' && Core && Core.ui && Core.ui.mainUI &&
                 typeof Core.ui.mainUI.showPromoBadge === 'function') {
-                mainUI = Core.ui.mainUI;
+                mainUI = Core.ui.mainUI as PromoMainUI;
             }
         } catch (e) { /* Core not available yet */ }
         if (!mainUI) {
@@ -38,15 +52,15 @@
         if (mainUI._lmShowPromoBadgeHooked) return;
         mainUI._lmShowPromoBadgeHooked = true;
         var origShowPromoBadge = mainUI.showPromoBadge;
-        /* the agar.io promo badge (untyped game object) */
-        mainUI.showPromoBadge = function (this: unknown, pBadge: any) {
+        /* Narrow external game-object view; no change to the invocation contract. */
+        mainUI.showPromoBadge = function (this: unknown, pBadge?: PromoBadgeView | null) {
             try {
                 if (pBadge && typeof pBadge.get_offerId === 'function') {
                     var offerId = pBadge.get_offerId();
                     var badgeConfig = typeof pBadge.getBadgeConfiguration === 'function'
                         ? pBadge.getBadgeConfiguration() : null;
                     var callback = typeof pBadge.executeCallback === 'function'
-                        ? function () { pBadge.executeCallback(); } : null;
+                        ? function () { pBadge.executeCallback!(); } : null;
                     if (offerId) {
                         window._lmOfficialPromotion = {
                             offerId:    offerId,
@@ -55,7 +69,7 @@
                             system:     pBadge.system || null,
                             callback:   callback,
                             receivedAt: Date.now()
-                        };
+                        } satisfies LmOfficialPromotion;
                         console.log('[OFFICIAL OFFER] Captured via showPromoBadge hook:', window._lmOfficialPromotion);
                     }
                 }
@@ -65,6 +79,7 @@
             if (origShowPromoBadge) {
                 return origShowPromoBadge.apply(this, arguments);
             }
+            return undefined;
         };
         console.log('[OFFICIAL OFFER] showPromoBadge hook installed on Core.ui.mainUI');
     }
