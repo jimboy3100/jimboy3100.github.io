@@ -12,7 +12,7 @@
    "tests": ["tools/typecheck", "generated", "unsafetypes"]
   },
   "multibox": {
-   "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/spect.js", "LMexpress/engine/core/input/**", "developers/tests/lib/mbplayers.js", "developers/tests/lib/lifecycle-cover.js"],
+   "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/core/spectator/**", "LMexpress/engine/spect.js", "LMexpress/engine/core/input/**", "developers/tests/lib/mbplayers.js", "developers/tests/lib/lifecycle-cover.js"],
    "tests": ["mbswap", "mbdeath", "mbring", "mbtabtrace", "mbtwin", "linesplit", "mainflush", "ingamespect", "spectcoords", "playgate", "x16sound", "mboffscreen"]
   },
   "fullmap": {
@@ -89,7 +89,7 @@
    "tests": ["hudhelpers", "hudscale", "hudhide", "massformat", "menufit", "gameovershare", "copytools", "mboffscreen"]
   },
   "director": {
-   "paths": ["LMexpress/modules/director.js", "LMexpress/engine/core/ui/server-browser.js", "LMexpress/engine/core/world/economy-handlers.js"],
+   "paths": ["LMexpress/modules/director.js", "LMexpress/engine/core/ui/server-browser.js", "LMexpress/engine/core/world/leaderboard.js"],
    "tests": ["director", "lbbots", "serverlist"]
   },
   "practice": {

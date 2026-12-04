@@ -13,8 +13,11 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `lmNativePongRtt`); loaded with the early core scripts, right after `../agar-config/agar-actions.js`.
 - `world-cell-updates.js`: world updates of every protocol family, Rotate Map flip, death detection, `LM.init`.
 - `world-state.js` (base state, jelly preparation), `cell-model.js` (the `Cell` class and pool),
-  `economy-handlers.js` (wallet, leaderboard, map border and flush, Full Map reconcile),
+  `economy-handlers.js` (wallet, session stats, potions, boosts, quests, account info),
+  `leaderboard.js` (`handleLeaderboard`, leaderboard ghosts and predicted ghosts),
+  `world-session.js` (world flush, Full Map / spectator mode and reconcile, map border, `addSpect`),
   `profiler.js` (`lmCounters`, `lmProtocolAudit`, auto-reconnect helper).
+- The spectator follow target (`targetingLead`, `_lmSpecCellPick`, ...): `../spectator/follow-target.js`.
 - The agar.io reconnect after a drop: `master.onDisconnect` in `../../master/master-client.js`.
 
 ## Responsibilities
@@ -73,7 +76,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `reconnect.js` 4c/4d: every `_lmConnTo` call names a row, every flow walks it with no illegal step.
 - `world-cell-updates.js`: `_lmWorldWalk(view, offset, onRec, lay)`, `_lmWuLay`, `updateCells`,
   `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.
-- `economy-handlers.js`: `flushCellsData`, `setMapOffset`, `_lmSpecSetMode`, `_lmSpecReconcile`, `addSpect`.
+- `world-session.js`: `flushCellsData`, `setMapOffset`, `_lmSpecSetMode`, `_lmSpecReconcile`, `addSpect`.
+- `leaderboard.js`: `handleLeaderboard`.
 - Diagnostics: `window.lmCounters.report()`; `window._lmProtocolAuditEnabled = true`, then
   `lmProtocolAudit.report()` (counts only, no payloads): also `breakdown` (102 type x role x mode: field
   presence, list record shapes) and `research` (opcode-69 last byte, raw-54 header correlations);
@@ -98,4 +102,6 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 
 `node developers/tests/<name>.js`: `packets.js`, `malformed.js`, `cellparsers.js`, `privatepackets.js`,
 `sendbounds.js`, `reconnect.js`, `mapborder.js`, `nativeproto.js`, `elidentity.js`, `cellindex.js`,
-`playgate.js`, `chatunnamed.js`, `teamscale.js`, `waves.js`, `potionquest.js`, `debugreport.js`.
+`playgate.js`, `chatunnamed.js`, `teamscale.js`, `waves.js`, `potionquest.js`, `debugreport.js`;
+leaderboard: `lbbots.js`, `teamskins.js`, `director.js`; world flush and Full Map mode: `mainflush.js`,
+`fullmaplifecycle.js`, `ingamespect.js`, `spectcoords.js`.
