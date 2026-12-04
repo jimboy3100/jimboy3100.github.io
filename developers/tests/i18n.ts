@@ -46,6 +46,24 @@ const scan = require(path.join(repo, 'developers', 'i18n', 'scan')) as I18nScanA
 let failed = 0;
 const ok = (cond: unknown, msg: string): void => { if (!cond) { failed++; console.log('FAIL ' + msg); } };
 
+/* The game pages' served language fallback region picks its page policy from its own tag
+ * (document.currentScript data-lm-startup): run it with that tag current, as the browser does, and
+ * restore the fake document's currentScript afterwards. */
+interface RecoveryScriptTag {
+    src: string;
+    async: boolean;
+    defer: boolean;
+    getAttribute: (name: string) => string | null;
+}
+function executeRecoveryFixture(script: ReturnType<typeof inlineFixture.requiredInline>, ctx: vm.Context,
+    doc: { currentScript: RecoveryScriptTag | null }): void {
+    const mode = script.attributes['data-lm-startup'];
+    ok(mode === 'current' || mode === 'legacy', 'language fallback region without its page mode');
+    const old = doc.currentScript;
+    doc.currentScript = { src: '', async: false, defer: false, getAttribute: (name) => script.attributes[name] ?? null };
+    try { vm.runInContext(script.code, ctx); } finally { doc.currentScript = old; }
+}
+
 /* ---------- 1. the source files ---------- */
 const all = I.readAll();
 const seen: Record<string, string> = {};
@@ -479,9 +497,8 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 5));
     /* ---------- 3b. play.html / LMexpress.html: the language file written after lm-i18n.js was refused (Chrome
      * may refuse document.write scripts on agar.io): it comes asynchronously, no synchronous request ---------- */
     for (const rel of ['play.html', 'LMexpress/LMexpress.html']) {
-        const inline = /<script>\s*(\/\* On agar\.io this page is written[\s\S]*?)<\/script>/.exec(fs.readFileSync(path.join(repo, rel), 'utf8'));
-        ok(!!inline, rel + ': the texts fallback script found');
-        if (!inline) continue;
+        const inline = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(repo, rel,
+            fs.readFileSync(path.join(repo, rel), 'utf8')), 'lm-startup-language-recovery');
         let refused = 0;
         const w = page({ storage: { languagemod: '2' }, failUrl: (src) => /lm-el\.js/.test(src) && !refused++ });
         const sync: string[] = [];
@@ -496,7 +513,7 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 5));
         /* the menus filled by id (LanguagePackHandler.js) already ran in English: they run again in Greek */
         const byId: Array<string | undefined> = [];
         w.lmApplyLanguagePack = () => byId.push(w.Languageletter0);
-        vm.runInContext(inline[1], w);
+        executeRecoveryFixture(inline, w, w.document);
         ok(sync.length === 0, rel + ': no synchronous request for the language: ' + sync.join(' '));
         for (let i = 0; i < 20 && !w.LMi18n.loaded('el'); i++) await tick();
         ok(w.LMi18n.lang() === 'el' && w.Languageletter0 === tx(all.packs['pack.home'], 'el') && w.store.languagemod === '2', rel + ': Greek applied when it arrives (old globals too), the choice kept');
@@ -528,7 +545,7 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 5));
         }
         /* Ordered-runner + play.html fallback inline script: no duplicate lm-el.js load and lmApplyLanguagePack still runs */
         const playHtml = fs.readFileSync(path.join(repo, 'play.html'), 'utf8');
-        const playInline = /<script>\s*(\/\* On agar\.io this page is written[\s\S]*?)<\/script>/.exec(playHtml)![1];
+        const playInline = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(repo, 'play.html', playHtml), 'lm-startup-language-recovery');
         const wOrd = page({ readyState: 'interactive', storage: { languagemod: '2' } });
         const enTag = makeEl('script', { src: 'https://www.legendmod.ml/languages/lm-en.js?v=3.7091' });
         enTag.src = enTag.attrs.src;
@@ -540,7 +557,7 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 5));
         wOrd.run('languages/lm-en.js');
         const byIdOrd: Array<string | undefined> = [];
         wOrd.lmApplyLanguagePack = () => byIdOrd.push(wOrd.Languageletter0);
-        vm.runInContext(playInline, wOrd);
+        executeRecoveryFixture(playInline, wOrd, wOrd.document);
         for (let i = 0; i < 30 && !wOrd.LMi18n.loaded('el'); i++) await tick();
         ok(ordReqs.filter((u) => /lm-el\.js/.test(u)).length === 1 && byIdOrd.length === 1 && byIdOrd[0] === tx(all.packs['pack.home'], 'el'),
             'ordered-runner + play.html fallback deduplicates async lm-el.js and refreshes LanguagePackHandler');
@@ -548,9 +565,9 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 5));
     /* ---------- 3d. play.html need() fallback interaction with #lm-boot scripts Map and LM.boot.requiredFailed ---------- */
     {
         const playHtml = fs.readFileSync(path.join(repo, 'play.html'), 'utf8');
-        const bootScripts = inlineFixture.bootFixtures(inlineFixture.readInlineFixtures(repo, 'play.html', playHtml));
-        const inlineMatch = /<script>\s*(\/\* On agar\.io this page is written[\s\S]*?)<\/script>/.exec(playHtml);
-        ok(!!inlineMatch, 'play.html: need() script extracted');
+        const generated = inlineFixture.readInlineFixtures(repo, 'play.html', playHtml);
+        const bootScripts = inlineFixture.bootFixtures(generated);
+        const recovery = inlineFixture.requiredInline(generated, 'lm-startup-language-recovery');
         interface BootScriptTag {
             tagName: string;
             src: string;
@@ -575,7 +592,7 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 5));
             LMi18n: Lmi18nRuntime;
             Languageletter0?: string;
             lmApplyLanguagePack?: () => void;
-            document: Record<string, unknown>;
+            document: Record<string, unknown> & { currentScript: RecoveryScriptTag | null };
         }
         interface PlayBootOpts {
             mainMenu?: boolean;
@@ -671,9 +688,9 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 5));
                 ctx, syncReqs, tagList, bootEl,
                 addTag(src: string): BootScriptTag { const t: BootScriptTag = { tagName: 'SCRIPT', src, async: false, hasAttribute: () => false }; tagList.push(t); return t; },
                 fireTag(type: string, target: unknown) { (docListeners[type] || []).slice().forEach((fn) => fn({ type, target })); },
-                dcl() { (ctx.document as { readyState: string }).readyState = 'complete'; (docListeners.DOMContentLoaded || []).slice().forEach((fn) => fn()); },
+                dcl() { ctx.document.readyState = 'complete'; (docListeners.DOMContentLoaded || []).slice().forEach((fn) => fn()); },
                 tickInterval() { intervals.slice().forEach((h) => { if (h.fn) h.fn(); }); },
-                runInline() { vm.runInContext(inlineMatch![1], ctx); },
+                runInline() { executeRecoveryFixture(recovery, ctx, ctx.document); },
                 gone: () => gone
             };
         }

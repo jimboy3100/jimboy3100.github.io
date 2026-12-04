@@ -578,8 +578,40 @@ const BOOT_SCREEN_REGIONS: readonly InlineClassicRegion[] = [
     { output: 'play.html', source: 'LMexpress/modules/boot/inline/boot-loading-text.ts', scriptOutput: 'LMexpress/modules/boot/inline/boot-loading-text.js', start: '<!-- lm-boot-texts:start -->', end: '<!-- lm-boot-texts:end -->', opening: '<script>' },
     { output: 'play.html', source: 'LMexpress/modules/boot/inline/boot-screen.ts', scriptOutput: 'LMexpress/modules/boot/inline/boot-screen.js', start: '<!-- lm-boot-screen:start -->', end: '<!-- lm-boot-screen:end -->', opening: '<script>' }
 ];
-/* One owner of every generated region of the game pages: one composed play.html product */
-const GAME_PAGE_REGIONS: readonly InlineClassicRegion[] = [...BOOT_SCREEN_REGIONS];
+/* The game pages' startup scripts, each at its original place. One source serves the current page
+ * (play.html) and the old one (LMexpress/LMexpress.html); data-lm-startup keeps their differences
+ * (storage errors, language fallback policy, Facebook SDK URL). id="lm-sw-retire" stays. */
+const startupRegion = (output: string, name: string, opening = '<script>'): InlineClassicRegion => ({
+    output,
+    source: 'LMexpress/modules/boot/inline/' + name + '.ts',
+    scriptOutput: 'LMexpress/modules/boot/inline/' + name + '.js',
+    start: '<!-- lm-startup-' + name + ':start -->',
+    end: '<!-- lm-startup-' + name + ':end -->',
+    opening
+});
+const GAME_STARTUP_REGIONS: readonly InlineClassicRegion[] = [
+    startupRegion('play.html', 'page-manifest'),
+    startupRegion('play.html', 'retire-old-service-worker', '<script id="lm-sw-retire">'),
+    startupRegion('play.html', 'storage-reset', '<script data-lm-startup="current">'),
+    startupRegion('play.html', 'popover-video'),
+    startupRegion('play.html', 'language-recovery', '<script data-lm-startup="current">'),
+    startupRegion('play.html', 'facebook-sdk', '<script data-lm-startup="current">'),
+    startupRegion('play.html', 'captcha-callback'),
+    startupRegion('play.html', 'google-sdk'),
+    startupRegion('play.html', 'analytics-compat'),
+    startupRegion('play.html', 'mobile-loader'),
+    startupRegion('play.html', 'apply-language'),
+    startupRegion('play.html', 'referral-compat'),
+    startupRegion('LMexpress/LMexpress.html', 'storage-reset', '<script data-lm-startup="legacy">'),
+    startupRegion('LMexpress/LMexpress.html', 'language-recovery', '<script data-lm-startup="legacy">'),
+    startupRegion('LMexpress/LMexpress.html', 'facebook-sdk', '<script data-lm-startup="legacy">'),
+    startupRegion('LMexpress/LMexpress.html', 'captcha-callback'),
+    startupRegion('LMexpress/LMexpress.html', 'google-sdk'),
+    startupRegion('LMexpress/LMexpress.html', 'analytics-compat'),
+    startupRegion('LMexpress/LMexpress.html', 'apply-language')
+];
+/* One owner of every generated region of the game pages: one composed product per page */
+const GAME_PAGE_REGIONS: readonly InlineClassicRegion[] = [...BOOT_SCREEN_REGIONS, ...GAME_STARTUP_REGIONS];
 const INLINE_REGION_GROUPS: readonly InlineRegionGroup[] = [
     { id: 'native-typescript-redirect-regions', regions: REDIRECT_REGIONS },
     { id: 'native-typescript-nickname-regions', regions: NICK_REGIONS },

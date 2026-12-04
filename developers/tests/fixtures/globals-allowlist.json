@@ -1,6 +1,8 @@
 {
  "about": "Globals created by LMexpress/ and LMmobile/ (developers/tests/globals.js). baseline: the ones that existed on 2026-11-30 (lower it with node developers/tests/globals.js --update when they go). allow: globals added since, name: why it must be global (read by userscripts / plugins / another file / tests). Prefer keeping a new name local or a member of its owner object.",
  "allow": {
+  "ga": "analytics-compat.js: the existing no-op ga() of play.html and LMexpress.html (Universal Analytics removed), called by LMexpress.js from a link's onclick; set only when no ga exists, as the inline script did",
+  "onloadRecaptcha": "captcha-callback.js: the reCAPTCHA api.js onload callback named in its URL (?onload=onloadRecaptcha) on play.html and LMexpress.html, calling engine/captcha.js's onloadCallback and onloadCallbackV3; was the pages' inline script",
   "_lmBootLoadingTexts": "boot-loading-text.js: the loading-screen texts generated from developers/i18n/src (boot.loading), handed from play.html's lm-boot-texts inline region to the next one (boot-screen.js, lm-boot-screen); was an inline array in play.html's boot script",
   "_lmBootLang": "boot-screen.js: play.html's loading screen's language number (1-16), an existing page hook since the screen was an inline script in play.html",
   "_lmBootStatus": "boot-screen.js: play.html's required-script barrier, read by the loaders, core-init.js, feature-loaders.js, ogario.v4*.js, master-oauth.js and the ordered runner (developers/loader/shared.ts); was published by play.html's inline boot script",

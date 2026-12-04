@@ -90,6 +90,54 @@
       "output": "LMexpress/modules/boot/inline/boot-screen.js"
     },
     {
+      "source": "LMexpress/modules/boot/inline/page-manifest.ts",
+      "output": "LMexpress/modules/boot/inline/page-manifest.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/inline/retire-old-service-worker.ts",
+      "output": "LMexpress/modules/boot/inline/retire-old-service-worker.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/inline/storage-reset.ts",
+      "output": "LMexpress/modules/boot/inline/storage-reset.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/inline/language-recovery.ts",
+      "output": "LMexpress/modules/boot/inline/language-recovery.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/inline/facebook-sdk.ts",
+      "output": "LMexpress/modules/boot/inline/facebook-sdk.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/inline/captcha-callback.ts",
+      "output": "LMexpress/modules/boot/inline/captcha-callback.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/inline/google-sdk.ts",
+      "output": "LMexpress/modules/boot/inline/google-sdk.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/inline/analytics-compat.ts",
+      "output": "LMexpress/modules/boot/inline/analytics-compat.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/inline/mobile-loader.ts",
+      "output": "LMexpress/modules/boot/inline/mobile-loader.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/inline/apply-language.ts",
+      "output": "LMexpress/modules/boot/inline/apply-language.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/inline/popover-video.ts",
+      "output": "LMexpress/modules/boot/inline/popover-video.js"
+    },
+    {
+      "source": "LMexpress/modules/boot/inline/referral-compat.ts",
+      "output": "LMexpress/modules/boot/inline/referral-compat.js"
+    },
+    {
       "source": "LMexpress/modules/profile/promo-banner.ts",
       "output": "LMexpress/modules/profile/promo-banner.js"
     },

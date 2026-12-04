@@ -15,7 +15,11 @@ const { compileClassic } = require('../tools/build-typescript.js') as {
 
 const root = path.resolve(__dirname, '../..');
 
+/* name: the page path in the repository (its generated regions are registered by it) */
 function verify(html: string, name: string): void {
+    const originalHtml = html;
+    /* the registered combined reCAPTCHA callback, read before the comments (its region markers) go */
+    const callback = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(root, name, html), 'lm-startup-captcha-callback');
     html = html.replace(/<!--[\s\S]*?-->/g, '');
     const tags = [...html.matchAll(/<script\b([^>]*?)\bsrc\s*=\s*(['"])(.*?)\2[^>]*>/gi)].map(m => ({ attrs: m[0], src: m[3] }));
     function index(suffix: string): number {
@@ -29,13 +33,15 @@ function verify(html: string, name: string): void {
     const api = tags.filter(t => t.src.startsWith('https://www.google.com/recaptcha/api.js?'));
     assert.equal(api.length, 1, name + ': single captcha API request');
     assert(api[0].src.includes('onload=onloadRecaptcha'), name + ': combined callback');
-    const cb = /function onloadRecaptcha\(\)\s*\{([^}]+)\}/.exec(html);
-    assert(cb && cb.index < html.indexOf(api[0].attrs), name + ': callback defined before API');
+    assert(callback.end < originalHtml.indexOf(api[0].attrs), name + ': callback defined before API');
+    /* the served script, run with the two existing callbacks in one realm */
     const calls: string[] = [];
-    (new Function('onloadCallback', 'onloadCallbackV3', cb[1]) as (v2: () => void, v3: () => void) => void)(
-        () => calls.push('v2'),
-        () => calls.push('v3')
-    );
+    const captchaContext = vm.createContext({
+        onloadCallback: () => calls.push('v2'),
+        onloadCallbackV3: () => calls.push('v3')
+    });
+    vm.runInContext(callback.code, captchaContext);
+    vm.runInContext('onloadRecaptcha()', captchaContext);
     assert.deepEqual(calls, ['v2', 'v3'], name + ': both callbacks invoked once in order');
     console.log('ok ' + name + ': ordered skin resolver and single captcha loader');
 }
@@ -148,9 +154,9 @@ function verifyLoaders(): Promise<void> {
  * at 3.702: a phone could keep an old LMmobile.js from its cache next to new files). Was mobileprefs.js. */
 function verifyPhoneLoader(): Promise<void> {
     const page = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
-    const loader = /<script>\s*(\/\* A touch-only device[\s\S]*?)<\/script>/.exec(page);
+    const loader = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(root, 'play.html', page), 'lm-startup-mobile-loader');
     const core = /src="([^"]*\/LMexpress\/engine\/ogario\.v4\.js\?v=[^"]+)"/.exec(page);
-    assert(loader && core, 'play.html: the phone loader and the ogario.v4.js tag found');
+    assert(core, 'play.html: the ogario.v4.js tag found');
     const added: Array<{ src?: string; onerror?: () => void }> = [];
     const doc = {
         querySelector: (sel: string) => (sel === 'script[src*="/LMexpress/engine/ogario.v4.js"]' ? { src: core[1] } : null),
@@ -160,7 +166,7 @@ function verifyPhoneLoader(): Promise<void> {
     const mm = (q: string) => ({ matches: q === '(pointer: coarse)' });
     const toasts: string[] = [];
     const w0 = { matchMedia: mm, toastr: { error: (m: string) => toasts.push(m) } };
-    vm.runInNewContext(loader[1], { document: doc, window: w0, matchMedia: mm, toastr: w0.toastr, lmT: (k: string) => k });
+    vm.runInNewContext(loader.code, { document: doc, window: w0, matchMedia: mm, toastr: w0.toastr, lmT: (k: string) => k });
     const v = /\?v=[^&#"]+/.exec(core[1])![0];
     assert(added.length === 1 && added[0].src === 'https://www.legendmod.ml/LMmobile/LMmobile.js' + v, 'play.html: a phone loads LMmobile.js with the page\'s version ' + v);
     /* no feature loader (an older page world): the tag says so when it fails */
@@ -178,7 +184,7 @@ function verifyPhoneLoader(): Promise<void> {
                 retry: (id: string) => { calls.push(['retry', id]); return ++n <= fails ? Promise.reject(new Error('x')) : Promise.resolve(); }
             };
             const win = { matchMedia: mm, _lmLoader: L, toastr: { error: (m: string) => told.push(m) } };
-            vm.runInNewContext(loader[1], { document: doc, window: win, matchMedia: mm, toastr: win.toastr, lmT: (k: string) => k });
+            vm.runInNewContext(loader.code, { document: doc, window: win, matchMedia: mm, toastr: win.toastr, lmT: (k: string) => k });
             await new Promise<void>((r) => setTimeout(r, 0));
             const want = fails === 0 ? 'load' : 'load,retry';
             assert(calls.map((c) => c[0]).join() === want && calls[0][1] === 'mobile' && calls[0][2] === 'https://www.legendmod.ml/LMmobile/LMmobile.js' + v &&
@@ -1773,9 +1779,136 @@ async function verifyBootHardening(): Promise<void> {
     console.log('ok boot hardening: AU3 coreBatchPending, AU4 feature idempotence, AV1 batch/export checks, AV4 PracticeSim gate, AW wait/startup isolation');
 }
 
+/* The served language fallback region of both game pages: current (play.html) fails boot closed when the
+ * runtime or the English texts cannot be had, legacy (LMexpress.html) does not; each synchronous request
+ * only for a missing file, with the page's ?v=; only the current page acknowledges a recovered file. */
+function verifyStartupLanguageRegions(): void {
+    interface FakeLanguage {
+        loaded(c: string): boolean;
+        lang(): string;
+        setLang(c: string, opts: { save: boolean; force: boolean }, cb: () => void): void;
+    }
+    let combinations = 0;
+    for (const mode of ['current', 'legacy'] as const) {
+        const rel = mode === 'current' ? 'play.html' : 'LMexpress/LMexpress.html';
+        const html = fs.readFileSync(path.join(root, rel), 'utf8');
+        const region = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(root, rel, html), 'lm-startup-language-recovery');
+        assert.equal(region.attributes['data-lm-startup'], mode, rel + ': language fallback mode');
+        for (const initial of ['none', 'runtime', 'english'] as const) {
+            for (const succeeds of [false, true]) {
+                const label = rel + ' ' + initial + ' ' + (succeeds ? 'recovers' : 'fails');
+                const requests: string[] = [];
+                const recovered: string[] = [];
+                const calls: string[] = [];
+                let english = initial === 'english';
+                const language: FakeLanguage = {
+                    loaded: (c) => c === 'en' ? english : false,
+                    lang: () => 'el',
+                    setLang: (c, opts, cb) => { calls.push(c + ':' + opts.save + ':' + opts.force); cb(); }
+                };
+                const w: {
+                    LMi18n?: FakeLanguage;
+                    LM?: { boot?: { requiredFailed?: string; initState?: string; initError?: string } };
+                    init: { _lmStub: boolean; _lmStubFailed?: boolean };
+                    _lmBootRecover: (p: string) => void;
+                    lmApplyLanguagePack: () => void;
+                } = {
+                    init: { _lmStub: true },
+                    _lmBootRecover: (p) => { recovered.push(p); },
+                    lmApplyLanguagePack: () => { calls.push('apply'); }
+                };
+                if (initial !== 'none') w.LMi18n = language;
+                class FakeXHR {
+                    status = 0;
+                    responseText = '';
+                    url = '';
+                    open(method: string, url: string, isAsync: boolean): void {
+                        assert.equal(method, 'GET');
+                        assert.equal(isAsync, false);
+                        this.url = url;
+                        requests.push(url);
+                    }
+                    send(): void {
+                        this.status = succeeds ? 200 : 503;
+                        this.responseText = this.url.includes('/lm-i18n.js') ? 'runtime' : 'english';
+                    }
+                }
+                const doc = {
+                    currentScript: { getAttribute: (n: string) => region.attributes[n] ?? null },
+                    querySelector: () => ({ src: 'https://www.legendmod.ml/languages/lm-en.js?v=fixture' }),
+                    createElement: () => ({ text: '' }),
+                    head: {
+                        appendChild: (node: { text: string }) => {
+                            if (node.text === 'runtime') w.LMi18n = language;
+                            else if (node.text === 'english') english = true;
+                        }
+                    }
+                };
+                vm.runInNewContext(region.code, { window: w, document: doc, XMLHttpRequest: FakeXHR });
+                const expected = initial === 'none' ? (succeeds ? ['lm-i18n.js', 'lm-en.js'] : ['lm-i18n.js'])
+                    : initial === 'runtime' ? ['lm-en.js'] : [];
+                assert.deepEqual(requests, expected.map(n => 'https://www.legendmod.ml/languages/' + n + '?v=fixture'), label + ': requests');
+                if (mode === 'current' && !succeeds && initial !== 'english') {
+                    assert.equal(w.LM?.boot?.initState, 'failed', label + ': boot failed');
+                    assert.equal(w.init._lmStubFailed, true, label + ': init stub failed');
+                    assert.equal(w.LM?.boot?.requiredFailed, 'languages/' + expected[0], label + ': failed file');
+                    assert.deepEqual(calls, [], label + ': no language switch');
+                } else {
+                    assert.equal(w.LM, undefined, label + ': boot state untouched');
+                    if (initial !== 'none' || succeeds) assert.deepEqual(calls, ['el:false:true', 'apply'], label + ': chosen language applied');
+                }
+                assert.deepEqual(recovered, mode === 'current' && succeeds ? expected.map(n => '/languages/' + n) : [], label + ': acknowledged');
+                combinations++;
+            }
+        }
+    }
+    assert.equal(combinations, 12);
+    console.log('ok startup language fallback: current/legacy x none/runtime/english x success/failure');
+}
+
+/* The other page-mode startup regions keep their current/legacy differences: the current page catches a
+ * storage error (logs it), the old page throws as it did; the Facebook SDK URL scheme of each page. */
+function verifyStartupModeRegions(): void {
+    for (const [rel, mode] of [['play.html', 'current'], ['LMexpress/LMexpress.html', 'legacy']] as const) {
+        const regions = inlineFixture.readInlineFixtures(root, rel, fs.readFileSync(path.join(root, rel), 'utf8'));
+        const run = (id: string, sandbox: Record<string, unknown>): void => {
+            const region = inlineFixture.requiredInline(regions, id);
+            assert.equal(region.attributes['data-lm-startup'], mode, rel + ' ' + id + ': page mode');
+            const doc = Object.assign({ currentScript: { getAttribute: (n: string) => region.attributes[n] ?? null } }, sandbox.document);
+            vm.runInNewContext(region.code, Object.assign({}, sandbox, { document: doc }));
+        };
+        const store: Record<string, string> = { 's/s': 'x', keep: 'y' };
+        run('lm-startup-storage-reset', { localStorage: store });
+        assert.deepEqual(store, { keep: 'y' }, rel + ': s/s removed');
+        const logs: unknown[] = [];
+        const blocked = new Proxy({}, { deleteProperty() { throw new Error('storage blocked'); } });
+        const attempt = (): void => run('lm-startup-storage-reset', { localStorage: blocked, console: { log: (...a: unknown[]) => logs.push(a[0]) } });
+        if (mode === 'current') {
+            attempt();
+            assert.deepEqual(logs, ['[Legend] localStorage is not available'], rel + ': storage error logged');
+        } else assert.throws(attempt, /storage blocked/, rel + ': storage error thrown as before');
+        const inserted: Array<{ id: string; src: string }> = [];
+        const first = { parentNode: { insertBefore: (el: { id: string; src: string }) => { inserted.push(el); } } };
+        const sdkDoc = (existing: boolean) => ({
+            document: {
+                getElementsByTagName: () => [first],
+                getElementById: (id: string) => (existing && id === 'facebook-jssdk' ? {} : null),
+                createElement: () => ({ id: '', src: '' })
+            }
+        });
+        run('lm-startup-facebook-sdk', sdkDoc(true));
+        assert.equal(inserted.length, 0, rel + ': SDK tag not added twice');
+        run('lm-startup-facebook-sdk', sdkDoc(false));
+        assert.deepEqual(inserted, [{ id: 'facebook-jssdk', src: (mode === 'current' ? 'https:' : '') + '//connect.facebook.net/en_US/sdk.js' }], rel + ': SDK URL');
+    }
+    console.log('ok startup regions: current/legacy storage reset and Facebook SDK URL');
+}
+
 if (require.main === module) {
     verifyUpdateNotice();
     verifyBootBarrier();
+    verifyStartupLanguageRegions();
+    verifyStartupModeRegions();
     verifyStartupCoordination();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
