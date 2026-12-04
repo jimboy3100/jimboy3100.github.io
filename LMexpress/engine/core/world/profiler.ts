@@ -479,7 +479,10 @@
          * breakdown): mbHandoffs (a drawn copy handed to another, lmMbHandoff), mbHandoffGaps (a
          * change of the drawn copy the hand-over could not smooth: an unavoidable jump),
          * mbTransferRefused (a change of the drawn copy that carried no identity or motion: the
-         * pair was not proven one physical cell, #112 C03 / C04-A), ghostRejudged /
+         * pair was not proven one physical cell, #112 C03 / C04-A), mbLookConverged (two shown
+         * looks of one player on two connections met, one recoloured its pieces once), mbLookApart
+         * (a new piece of another account given a look of its own), mbLookKept (one left on the
+         * look: no evidence which player it is; #112 FM-C01, _lmMbLookAccount), ghostRejudged /
          * ghostHeld (per frame the ghosts judged again / kept from the verdict cache,
          * _lmGhostMatch), calibChecks (a Full Map / unit food calibration check that ran,
          * Spect#_lmCalibrate), illegalTileSteps (a spectator's tile state step not in
@@ -490,7 +493,7 @@
         counters: (function () {
             /** @type {LmCounterName[]} */
             var NAMES: LmCounterName[] = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep',
-                'mbHandoffs', 'mbHandoffGaps', 'mbTransferRefused', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps', 'tileQOverdue', 'tileQRenewals', 'tileQShed',
+                'mbHandoffs', 'mbHandoffGaps', 'mbTransferRefused', 'mbLookConverged', 'mbLookApart', 'mbLookKept', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps', 'tileQOverdue', 'tileQRenewals', 'tileQShed',
                 'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed'];
             var v = /** @type {LmCounterValues} */ ((Object.create(null)) as LmCounterValues), since = Date.now();
             for (var i = 0; i < NAMES.length; i++) v[NAMES[i]] = 0;

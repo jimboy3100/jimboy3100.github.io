@@ -157,6 +157,8 @@
   "_lmMbPassiveStillPlaced": "mb-food-dedup.ts (#112): top-level classic source-stall classification helper for _lmMbLossHandoff",
   "_lmMbLossHandoff": "mb-food-dedup.ts (#112): top-level classic bounded source-loss promotion helper cut with lmMbFrameHide",
   "_lmMbKeepDrawn": "mb-food-dedup.ts (#112 FM-C04-A): top-level classic helper of _lmMbNoteHide keeping a verified old drawn copy until the hand-over can ease the switch; cut with lmMbFrameHide",
+  "_lmMbLookAccount": "mb-looks.ts (#112 FM-C01): top-level classic helper giving a new piece of another account its own look on that connection; called by lmMbFrameHide (mb-twins.ts) of the same reconciliation family",
+  "_lmMbLookShown": "mb-looks.ts (#112 FM-C01): top-level classic helper telling lmMbShareLook (mb-feed-match.ts) whether a look giving way had a drawn piece (the convergence report)",
   "lmConnState": "connection state readout for diagnostics (profiler.js, lmCounters.report)",
   "lmPlayerPoint": "the controlled player's / P1's own place (world or screen px) for input with the camera between the players: read by engine/gamepad.js and LMmobile/LMmobile.js (separate files), and by lmMyPosition",
   "lmPhysicsRules": "the split reach rules of the indicators (runtime-globals.js), read by separate classic scripts: the split range rings (render-2d-overlays.js), the Dying Light threat level and the special-skin waves (cell-model.js)",

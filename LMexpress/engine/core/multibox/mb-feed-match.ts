@@ -651,10 +651,18 @@ function lmMbShareLook(hidden: LmCell, drawn: LmCell): void {
     }
     /* (the same colour with another authority: the newer authority goes over too, CC-16) */
     if (eh === ed || (eh.c === ed.c && eh.f === ed.f && eh.r === ed.r)) return;
+    /* (FM-C01: the looks of two accounts are two players' looks: neither takes the other's colour;
+     * the copies keep theirs, as when the evidence does not tell) */
+    if (eh.a && ed.a && eh.a !== ed.a && !eh.f && !ed.f && LMp && LMp.integrity && LMp.serverType === 'agario') return;
     if (!_lmMbShareClear(hidden, drawn)) return;
-    var w = _lmMbLookFirst(eh, ed) ? eh : ed;
+    var w = _lmMbLookFirst(eh, ed) ? eh : ed, lose = w === eh ? ed : eh, was = lose.c;
     /* a team or profile look goes over with its revision (propagated, not a new one) */
-    _lmMbLookAt(w === eh ? ed.k : eh.k, w.c, w.t, w.f, w.n, w.r);
+    _lmMbLookAt(lose.k, w.c, w.t, w.f, w.n, w.r);
+    /* FM-C01: two looks of the player met and the one giving way had a piece drawn: it recolours
+     * its pieces once (an unavoidable late convergence of two looks shown apart, reported; the
+     * order of looks never turns it back). A look met in the frame its first piece came (not drawn
+     * yet) is no event. */
+    if (lose.c !== was && window.lmCounters && _lmMbLookShown(lose)) window.lmCounters.inc('mbLookConverged');
 }
 /* the one order of looks (the same as _lmMbLookAt's): set by a team or profile colour (of two,
  * the later revision r: one stale on a third connection went back over the newer one), then the

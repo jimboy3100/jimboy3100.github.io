@@ -66,7 +66,9 @@ interface LmMbEase {
  * seen in (0: taken out), f set by a profile or team colour, r that colour's revision, l its live
  * pieces (each with _lmMbLookE / _lmMbLookI) and ln the length that list is cleaned at, k its key,
  * n the player's server name ('' none); ks / kg / kr / kn the parts of a named look's key (ks -1:
- * not noted), nk the nick key of those parts (lmMbNickOwns). */
+ * not noted), nk the nick key of those parts (lmMbNickOwns); a the account of its first piece with
+ * one (0 none), ka the account of an account look (key + '' + account; 0 a plain look:
+ * _lmMbLookAccount, #112 FM-C01). */
 interface LmMbLook {
     c: string;
     t: number;
@@ -82,6 +84,8 @@ interface LmMbLook {
     kr: string;
     kn: string;
     nk: string;
+    a: number;
+    ka: number;
 }
 /* the nameless split groups of one server colour on one connection (key 'src.gen|raw|' + '\u0002'):
  * their looks and the last group number given */

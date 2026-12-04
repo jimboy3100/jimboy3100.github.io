@@ -97,7 +97,7 @@ function _lmMbLookAt(k: string, colour: string, t: number, force: boolean, name?
      * server name ('' none); ks, kg, kr, kn: the parts lmMbLookPut made k of for a named record
      * (ks -1: none), nk: the nick key of those parts (lmMbNickOwns). A known piece's next record
      * reuses both strings: a key string made again is hashed again by every map call. */
-    if (!e) e = { c: colour, t: t, ep: 0, f: !!force, r: force ? rev || ++_lmMbLookRev : 0, l: null, ln: 8, k: k, n: name || '', ks: -1, kg: 0, kr: '', kn: '', nk: '' };
+    if (!e) e = { c: colour, t: t, ep: 0, f: !!force, r: force ? rev || ++_lmMbLookRev : 0, l: null, ln: 8, k: k, n: name || '', ks: -1, kg: 0, kr: '', kn: '', nk: '', a: 0, ka: 0 };
     else if (e.c !== colour) {
         if (force ? !rev || !e.f || rev > e.r || (rev === e.r && colour < e.c) : !e.f && (t < e.t || (t === e.t && colour < e.c))) {
             e.c = colour;
@@ -170,6 +170,59 @@ function lmMbLookLeave(cell: LmCell): void {
         last._lmMbLookI = i;
     }
 }
+/* FM-C01 appearance provenance (#112): a look is one player's on one connection, kept by server
+ * colour and name, and two players can have both (one nick, one server colour on that connection:
+ * FM-C07 T02); the look then gave one player's colour to the other, also over the other connections
+ * the look was shared with. An account is negative evidence only (equal accounts never prove one
+ * piece, _lmMbAccountConflict): a look takes the account of the first of its pieces that has one
+ * (a), and a new piece of another account on it (the hide step's first frame of the piece, before
+ * it is first drawn) that no piece of that look's player could have split off (out of
+ * _lmMbNearPiece's reach of each of its pieces of that account or of none) gets a look of its own
+ * under its account on that connection (key + '\u0003' + account, ka), in its own server colour:
+ * it neither takes nor passes on the other player's colour (counted: lmCounters mbLookApart). A
+ * piece in reach stays (no evidence which player it is: mbLookKept), and a piece already drawn
+ * keeps its look (a late account recolours nothing). Not a look set by a team or profile colour
+ * (given by name on purpose), and only where accounts are compared (agar.io with integrity, as
+ * _lmMbAccountConflict). The pieces of the account look keep it (lmMbLookPut and _lmMbLookSet
+ * find it by its parts); it never merges back. Called by the hide step for each piece. */
+/** @param {LmCell} c
+ * @param {boolean} first the piece's first hide step
+ * @returns {void} */
+function _lmMbLookAccount(c: LmCell, first: boolean): void {
+    var e = c._lmMbLookE, acc = c.accID;
+    if (!e || !acc || e.a === acc || e.f || c.removed) return;
+    if (!e.a) {
+        e.a = acc;
+        return;
+    }
+    var LMp = window.legendmod;
+    if (!first || !LMp || !LMp.integrity || LMp.serverType !== 'agario' || c.isPlayerCell || c.isPlayerCellMulti) return;
+    var l = e.l, px = Number.isFinite(c.targetX) ? c.targetX : c.x, py = Number.isFinite(c.targetY) ? c.targetY : c.y, pr = _lmMbCellRadius(c);
+    for (var i = 0; l && i < l.length; i++) {
+        var x = l[i];
+        if (x === c || x._lmMbLookE !== e || x.removed || (x.accID && x.accID !== e.a)) continue;
+        var cx = Number.isFinite(x.targetX) ? x.targetX : x.x, cy = Number.isFinite(x.targetY) ? x.targetY : x.y;
+        var dx = cx - px, dy = cy - py, reach = 2 * (_lmMbCellRadius(x) + pr) + LM_MB_SPLIT_NEAR;
+        if (!(dx * dx + dy * dy > reach * reach)) {
+            if (window.lmCounters) window.lmCounters.inc('mbLookKept');
+            return;
+        }
+    }
+    /* the look of this account under the same parts: the plain one when it has this account, else
+     * its account look (made once, in the piece's server colour) */
+    var base = e.ka ? e.k.slice(0, e.k.lastIndexOf('\u0003')) : e.k, be = _lmMbLooks.get(base);
+    var ne = be && 'c' in be && be.a === acc ? be : /* an account look's key */ ((_lmMbLooks.get(base + '\u0003' + acc)) as LmMbLook | undefined) || null;
+    if (!ne) {
+        ne = _lmMbLookAt(base + '\u0003' + acc, c._lmServerColor || c._lmRawColor || c.color, LMp.time || 1, false, e.n);
+        if (!ne) return;
+        ne.a = ne.ka = acc;
+        ne.ks = e.ks;
+        ne.kg = e.kg;
+        ne.kr = e.kr;
+        ne.kn = e.kn;
+    }
+    if (lmMbApplyLook(c, ne) && window.lmCounters) window.lmCounters.inc('mbLookApart');
+}
 /* ClearOwned leaves the cell in the world. Remove only the local appearance
  * override; normal removal/death fades still draw their existing skin. */
 function lmMbReleaseOwnLook(cell: LmCell): void {
@@ -231,6 +284,9 @@ function _lmMbLookSet(c: LmCell, force: boolean): LmMbLook | null {
      * on one connection store their looks in turn, each frame) */
     var k = c._lmMbLookSK !== undefined && c._lmMbLookSS === src && c._lmMbLookSG === gen && c._lmMbLookSR === raw &&
         c._lmMbLookSN === nm ? c._lmMbLookSK : _lmMbLookKey(src, gen, raw, nm);
+    /* (FM-C01: a piece on the look of its account under these parts keeps it, _lmMbLookAccount) */
+    var ae = c._lmMbLookE;
+    if (k && nm && ae && ae.ka && ae.ka === c.accID && ae.k === k + '\u0003' + ae.ka && _lmMbLooks.get(ae.k) === ae) k = ae.k;
     /* a nameless piece: the look of its split group (lmMbLookPut), not of every nameless piece of
      * that server colour. FM-C01-A: with no live split group of this connection, socket and
      * server colour (none given or refused, the registry emptied, another colour or socket) it
@@ -600,6 +656,17 @@ function _lmMbLookLive(e: LmMbLook): boolean {
     for (var i = 0; l && i < l.length; i++) {
         var x = l[i];
         if (x._lmMbLookE === e && !x.removed && (!ic || ic[x.id] === x)) return true;
+    }
+    return false;
+}
+/** has the look a piece drawn last frame (the hide step's _lmMbSticky; #112 FM-C01 convergence report)
+ * @param {LmMbLook} e
+ * @returns {boolean} */
+function _lmMbLookShown(e: LmMbLook): boolean {
+    var l = e.l;
+    for (var i = 0; l && i < l.length; i++) {
+        var x = l[i];
+        if (x._lmMbLookE === e && !x.removed && x._lmMbSticky === _lmMbFrame) return true;
     }
     return false;
 }

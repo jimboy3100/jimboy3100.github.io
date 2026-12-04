@@ -718,6 +718,8 @@ function lmMbFrameHide(): void {
         cell = cells[i];
         if (!cell) continue;
         if (cell._lmMbSeenF === prevF && !cell._lmMbPosDup && !cell.invisible) cell._lmMbSticky = _lmMbFrame;
+        /* FM-C01: a new piece on the look of another account's player takes its own before it is drawn */
+        if (cell._lmMbLookE && cell.accID) _lmMbLookAccount(cell, cell._lmMbSeenF !== prevF);
         cell._lmMbSeenF = _lmMbFrame;
         /* when its colour was first shown (lmMbShareLook keeps the older one) */
         if (!cell._lmMbLookT) cell._lmMbLookT = LM.time || 1;

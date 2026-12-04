@@ -1607,9 +1607,119 @@ function fmAdversarial(o: { pieces: number; tiles: number; players: number; fram
         a16.idChanges === 0 && a16.offPlace === 0 && p180.offPlace === 0, JSON.stringify([a16, p180]));
     console.log('info FM-C07 T06 main socket stopping and back over 180 players: ' + p180.idChanges + ' key change(s) of a drawn piece, ' + p180.twice + ' piece-frame(s) drawn twice');
     /* FM-C07 T02 (two players of one nick with one server colour on each tile and other accounts, a
-     * tile that sees both): reported, not yet held (the look of a name on a connection does not tell
-     * accounts apart; #112 FM-C01 appearance provenance) */
-    console.log('info FM-C07 T02 two players named Q with other accounts, one tile seeing both: ' + p180.qShared + ' frame-copies of a Q player drawn in a server colour only the other Q has');
+     * tile that sees both): no copy of one Q drawn in a server colour only the other Q has (#112
+     * FM-C01: the new piece of the other account takes a look of its own, _lmMbLookAccount; 45
+     * frame-copies before) */
+    check('FM-C07 T02 two players named Q with other accounts, one tile seeing both: no Q drawn in the other Q\'s colour',
+        p180.qShared === 0, p180.qShared + ' frame-copies of a Q player in a server colour only the other Q has');
+}
+
+/* FM-C01 appearance provenance (#112, labelled truth: two players named Q, other accounts, one
+ * server colour on tile 2). Q2 (account 502) on tiles 1 and 2, its looks met (tile 1's, the older,
+ * kept); then Q1 (account 501) comes into tile 2's view (and tile 3's), 4000 units from Q2: as the
+ * spectator parser does, its first record finds the plain look of that colour and name (Q2's,
+ * already in tile 1's colour) and the account comes at the end of the record. modes: far (its own
+ * look before it is first drawn), near (in split reach of Q2's piece: no evidence, kept), late (the
+ * account comes a packet later: a drawn piece is not recoloured), noIntegrity (accounts not
+ * compared), team (a team colour look: by name on purpose). converge: one player P, piece A seen by
+ * tile 1 only, piece B by tile 2 only (each drawn in its tile's look), then piece C seen by both:
+ * the two shown looks meet once (reported once), B or A changes colour once and never back. */
+interface ProvSnap { q1: string[]; q2: string[]; counts: Record<string, number>; q1Look: string; q2Look: string }
+function fmLookProvenance(mode: string): ProvSnap {
+    const c = fresh(3);
+    const LM = c.window.legendmod as TwinLm & { integrity?: boolean; serverType?: string };
+    Object.assign(LM, { integrity: mode !== 'noIntegrity', serverType: 'agario', time: 1000 });
+    const counts: Record<string, number> = {};
+    (c.window as unknown as { lmCounters: unknown }).lmCounters = { inc(n: string, k?: number) { counts[n] = (counts[n] || 0) + (k || 1); } };
+    const wide = [-10000, -10000, 10000, 10000];
+    const views: number[][] = mode === 'converge' ? [[-10000, -10000, 1000, 10000], [-1000, -10000, 10000, 10000], wide] : [wide, wide, wide];
+    for (const sp of c.window.spects as Array<TwinSpect & { player?: boolean; connectionGeneration?: number }>) {
+        const v = sp.number;
+        sp.player = false;
+        sp.connectionGeneration = 1;
+        sp._lmFeedOk = () => true;
+        sp._lmWorldStamp = () => Date.now();
+        sp._lmCoverageOk = () => true;
+        sp._lmServerViewDisplay = (out) => { const r = views[v - 1]; out[0] = r[0]; out[1] = r[1]; out[2] = r[2]; out[3] = r[3]; return out; };
+    }
+    type PCell = TwinCell & { accID?: number; _lmServerColor?: string; startX?: number; startY?: number; startSize?: number; _cellsIdx?: number; _lmMbLookE?: { k: string } | null };
+    const all: PCell[] = [];
+    const mk = (s: number, raw: number, x: number, rc: string, acc: number | undefined, auth: boolean, name = 'Q'): PCell => {
+        const id = s * 4294967296 + raw;
+        const o: PCell = {
+            id, spectator: s, _lmGen: 1, x, y: 0, startX: x, startY: 0, targetX: x, targetY: 0, size: 40, startSize: 40, targetSize: 40,
+            updateTime: LM.time, _lmVX: 0, _lmVY: 0, _lmSrvName: name, color: rc, _lmRawColor: rc, _lmServerColor: rc, removed: false, invisible: false,
+            isFood: false, isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false, _cellsIdx: LM.cells.length
+        };
+        LM.cells.push(o);
+        LM.indexedCells[id] = o;
+        all.push(o);
+        /* the parser: a new cell's record finds its look with no cell yet, the account is read after it */
+        c._fmP = o;
+        vm.runInContext('lmMbApplyLook(_fmP, lmMbLookPut(' + s + ', 1, "' + rc + '", "' + name + '", "' + rc + '", ' + auth + ', null, ' + x + ', 0, 40))', c);
+        if (acc) o.accID = acc;
+        return o;
+    };
+    const frame = (): void => {
+        LM.time += 16;
+        for (const o of all) { o.updateTime = LM.time; o.x = o.targetX || 0; }
+        vm.runInContext('lmMbFrameHide()', c);
+    };
+    const drawn = (cs: PCell[]): string[] => cs.filter((o) => !o.invisible).map((o) => o.color);
+    const r: ProvSnap = { q1: [], q2: [], counts, q1Look: '', q2Look: '' };
+    if (mode === 'converge') {
+        /* q2: the drawn colours of A and B per frame (A then B), q1: of C */
+        const a = mk(1, 1, -6000, '#aa0001', 7, false, 'P');
+        frame();
+        const b = mk(2, 1, 6000, '#bb0002', 7, false, 'P');
+        for (let f = 0; f < 6; f++) { frame(); r.q2.push(...drawn([a, b])); }
+        const c1 = mk(1, 2, 0, '#aa0001', 7, false, 'P'), c2 = mk(2, 2, 0, '#bb0002', 7, false, 'P');
+        for (let f = 0; f < 20; f++) { frame(); r.q2.push(...drawn([a, b])); r.q1.push(...drawn([c1, c2])); }
+        return r;
+    }
+    const q2a = mk(1, 1, -2000, '#aa0001', 502, mode === 'team');
+    frame();
+    const q2b = mk(2, 1, -2000, '#bb0002', 502, mode === 'team');
+    for (let f = 0; f < 6; f++) {
+        frame();
+        r.q2.push(...drawn([q2a, q2b]));
+    }
+    const qx = mode === 'near' ? -1850 : 2000;
+    const q1b = mk(2, 2, qx, '#bb0002', mode === 'late' ? undefined : 501, false);
+    const q1c = mk(3, 1, qx, '#cc0003', 501, false);
+    for (let f = 0; f < 20; f++) {
+        if (mode === 'late' && f === 1) q1b.accID = 501;
+        frame();
+        r.q1.push(...drawn([q1b, q1c]));
+        r.q2.push(...drawn([q2a, q2b]));
+    }
+    r.q1Look = q1b._lmMbLookE ? q1b._lmMbLookE.k.replace(/[\u0001-\u0003]/g, '~') : '';
+    r.q2Look = q2b._lmMbLookE ? q2b._lmMbLookE.k.replace(/[\u0001-\u0003]/g, '~') : '';
+    return r;
+}
+{
+    const changes = (a: string[]): number => a.filter((x, i) => i > 0 && x !== a[i - 1]).length;
+    const far = fmLookProvenance('far');
+    check('FM-C01 provenance far: the new Q of another account on tile 2 has a look of its own before it is drawn, never in Q2\'s colour, one colour from its first frame; Q2 unchanged',
+        far.q1.length > 0 && far.q1.indexOf('#aa0001') < 0 && changes(far.q1) === 0 && far.q2.every((x) => x === '#aa0001') &&
+        far.counts.mbLookApart === 1 && !far.counts.mbLookKept && !far.counts.mbLookConverged && far.q1Look !== far.q2Look, JSON.stringify(far));
+    const near = fmLookProvenance('near');
+    check('FM-C01 provenance near: a piece of another account in split reach of the look\'s player stays on it (no evidence which player), reported',
+        near.counts.mbLookKept === 1 && !near.counts.mbLookApart && changes(near.q1) === 0 && near.q2.every((x) => x === '#aa0001'), JSON.stringify(near));
+    const late = fmLookProvenance('late');
+    check('FM-C01 provenance late account: a piece already drawn is not recoloured by its account',
+        !late.counts.mbLookApart && changes(late.q1) === 0 && late.q2.every((x) => x === '#aa0001'), JSON.stringify(late));
+    const noInt = fmLookProvenance('noIntegrity');
+    check('FM-C01 provenance without account comparison (not agar.io integrity): unchanged behaviour, no split',
+        !noInt.counts.mbLookApart && !noInt.counts.mbLookKept && noInt.q1Look === noInt.q2Look, JSON.stringify(noInt));
+    const team = fmLookProvenance('team');
+    check('FM-C01 provenance team colour look: given by name on purpose, not split',
+        !team.counts.mbLookApart && team.q1Look === team.q2Look, JSON.stringify(team));
+    const conv = fmLookProvenance('converge');
+    const bCol = conv.q2.filter((x, i) => i % 2 === 1);
+    check('FM-C01 provenance convergence: two looks of one player shown apart meet once (reported once); B changes colour once to the older look and never back; A and C unchanged',
+        conv.counts.mbLookConverged === 1 && changes(bCol) === 1 && bCol[bCol.length - 1] === '#aa0001' && conv.q2.filter((x, i) => i % 2 === 0).every((x) => x === '#aa0001') &&
+        conv.q1.every((x) => x === '#aa0001') && !conv.counts.mbLookApart, JSON.stringify(conv));
 }
 
 if (failed) {
