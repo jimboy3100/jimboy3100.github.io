@@ -18,9 +18,9 @@ interface Navigator { userLanguage?: string; }
 /* map-settings.js: an implicit global (no var), kept for scripts */
 declare var userLanguage: string | undefined;
 
-/* A stored or imported settings set (localStorage JSON, a settings export, a profile): any value
- * under any key. JSON boundary: each fold checks the value it reads (typeof, lmSettingValue). */
-type LmStoredSettings = Record<string, any>;
+/* Untrusted stored/imported settings: keys and values are not yet schema-validated.
+ * Preserve unknown legacy keys until the existing owning migration decides what to do. */
+type LmStoredSettings = Record<string, unknown>;
 
 /* ogario/modules/deathrecap.js: the recap's killer rule (killerNow); any other member is the
  * module's own (not used by the checked files) */

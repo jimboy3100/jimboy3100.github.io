@@ -12,19 +12,15 @@
     window._lmMergeDescriptors(application, {
         loadSettings() {
             this._lmSettingsLoadPending = false;
-            let settings = null;
+            let rawSettings = null;
             try {
-                settings = readLocalStorageJSON('ogarioSettings', null, true);
+                rawSettings = readLocalStorageJSON('ogarioSettings', null, true);
             }
             catch (e) {
                 this._lmSettingsReadBlocked = true;
                 console.warn('[LM] Gameplay settings unavailable; persistence paused until reload or explicit import.');
             }
-            if (settings !== null &&
-                (typeof settings !== 'object' ||
-                    Array.isArray(settings))) {
-                settings = null;
-            }
+            let settings = lmStoredObjectView(rawSettings) && !Array.isArray(rawSettings) ? rawSettings : null;
             /* the old second video volume (folded into the level) and the settings that became one
              * choice (lmFoldLegacySettings): the save is rewritten, so it is folded once */
             /* the old Game stats position: a place other than the top goes once into the HUD layout */

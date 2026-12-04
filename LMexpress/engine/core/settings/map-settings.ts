@@ -587,6 +587,12 @@ function lmSettingValue(key: string, value: unknown): unknown {
     }
     return typeof value === typeof def ? value : undefined;
 }
+/* Existing legacy readers accept non-null objects (including arrays in some unselected
+ * import sections). Root storage/import validation and selected-section validation decide
+ * separately whether arrays are allowed. This view grants no trusted value types. */
+function lmStoredObjectView(value: unknown): value is LmStoredSettings {
+    return !!value && typeof value === 'object';
+}
 /* "Video skins volume" (volVideo, Settings > Sounds) was a second slider for the video skin
  * volume, multiplied with "Video skin sound level" (Settings > Skins). One slider stays: a stored
  * or imported volVideo is folded into the level once, so the video skins keep their loudness.
@@ -594,8 +600,8 @@ function lmSettingValue(key: string, value: unknown): unknown {
 /** @param {LmStoredSettings | null | undefined} s @returns {boolean} */
 function lmFoldVideoVolume(s: LmStoredSettings | null | undefined): boolean {
     if (!s || typeof s !== 'object' || !Object.prototype.hasOwnProperty.call(s, 'volVideo')) return false;
-    var f = s.volVideo;
-    f = typeof f === 'number' ? f : (typeof f === 'string' && f.trim() !== '' ? Number(f) : NaN);
+    var raw = s.volVideo;
+    var f = typeof raw === 'number' ? raw : (typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN);
     delete s.volVideo;
     if (!Number.isFinite(f) || f >= 1) return true;
     var lv = lmSettingValue('videoSkinSoundLevel', s.videoSkinSoundLevel);

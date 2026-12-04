@@ -128,7 +128,8 @@
         },
         /* the old keys follow a choice (lmFoldLegacySettings), and its dropdown shows it */
         _lmChoiceSync(name) {
-            lmFoldLegacySettings(defaultmapsettings);
+            /* the live settings object through the stored-settings view (always an object) */
+            if (lmStoredObjectView(defaultmapsettings)) lmFoldLegacySettings(defaultmapsettings);
             var sel = /** @type {HTMLSelectElement | null} used only when it is a SELECT */ ((document.getElementById(name)) as HTMLSelectElement | null);
             if (sel && sel.tagName === 'SELECT' && sel.value !== String(defaultmapsettings[name])) sel.value = String(defaultmapsettings[name]);
         },

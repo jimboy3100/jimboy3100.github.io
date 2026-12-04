@@ -30,20 +30,22 @@
                 window._lmImportReload = null;
             };
             $('#import-settings').blur();
-            let importValue = $('#import-settings').val();
-            if (importValue) {
+            const rawImportText = $('#import-settings').val();
+            if (rawImportText) {
+                let parsedImport: unknown;
                 try {
-                    importValue = JSON.parse(importValue);
+                    parsedImport = JSON.parse(rawImportText);
                 } catch (parseErr) {
                     _impAbort();
                     toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.badJson'));
                     return;
                 }
-                if (!importValue || typeof importValue !== 'object' || Array.isArray(importValue)) {
+                if (!lmStoredObjectView(parsedImport) || Array.isArray(parsedImport)) {
                     _impAbort();
                     toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.badFormat'));
                     return;
                 }
+                const importValue: LmStoredSettings = parsedImport;
                 /* Issue #2: validate imported setting values match expected types.
                  * Issue #3: snapshot all keys first; restore on failure (transactional import).
                  * Issue #14: use Object.prototype.hasOwnProperty.call to avoid prototype pollution.
@@ -62,8 +64,8 @@
                 // Command and key-binding dictionaries contain strings only. Keep legacy
                 // names for migration, but never let a file shadow object methods.
                 ['ogarioCommands', 'ogarioHotkeys'].forEach(function (key) {
-                    var dict = importValue[key];
-                    if (!dict || typeof dict !== 'object' || Array.isArray(dict)) return;
+                    const dict = importValue[key];
+                    if (!lmStoredObjectView(dict) || Array.isArray(dict)) return;
                     Object.keys(dict).forEach(function (k) {
                         if (typeof dict[k] !== 'string' || Object.prototype.hasOwnProperty.call(Object.prototype, k) ||
                             k === 'prototype') delete dict[k];
@@ -85,7 +87,7 @@
                 /* D8 (#74): a border glow blur above 40 (the slider maximum; reachable only by an
                  * import) is put on 40 below, as every theme number is put on its range, and named once */
                 var _impGlowClamped = false;
-                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings') && importValue.ogarioSettings && typeof importValue.ogarioSettings === 'object') {
+                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings') && lmStoredObjectView(importValue.ogarioSettings)) {
                     var _impS = importValue.ogarioSettings;
                     _impOldS = Object.assign(Object.create(null), _impS);
                     /* the preset Undo copy the import brings with the settings (or none: it removes the stored one) */
@@ -97,12 +99,12 @@
                         else _impS[_impK] = _impV;
                     }
                 }
-                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioThemeSettings') && importValue.ogarioThemeSettings && typeof importValue.ogarioThemeSettings === 'object') {
+                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioThemeSettings') && lmStoredObjectView(importValue.ogarioThemeSettings)) {
                     var _impT = importValue.ogarioThemeSettings;
                     _impOldT = Object.assign(Object.create(null), _impT);
                     /* the old Tools tab button Rounded / Square HUD (MAINBTBtn) of an older export,
                      * when its theme has no Rounded corners yet (settings-theme.js folds it on load) */
-                    var _impMb = importValue.legendSettings && typeof importValue.legendSettings === 'object' ? importValue.legendSettings.MAINBTBtn : null;
+                    var _impMb = lmStoredObjectView(importValue.legendSettings) ? importValue.legendSettings.MAINBTBtn : null;
                     if (!Object.prototype.hasOwnProperty.call(_impT, 'hudRoundedCorners') && (_impMb === 'true' || _impMb === 'false')) _impT.hudRoundedCorners = _impMb === 'true';
                     for (var _impTK in _impT) {
                         if (!Object.prototype.hasOwnProperty.call(_impT, _impTK)) continue;
@@ -190,7 +192,8 @@
                                 if (key === 'lmMbProfileSlots') {
                                     // Commit a usable imported pair in the same raw transaction,
                                     // so a later refused redundant save cannot revive the old pair.
-                                    var pn = typeof importValue.ogarioSettings.profileNumber === 'number' ? importValue.ogarioSettings.profileNumber : defaultmapsettings.profileNumber;
+                                    var importedSettings = importValue.ogarioSettings;
+                                    var pn = lmStoredObjectView(importedSettings) && typeof importedSettings.profileNumber === 'number' ? importedSettings.profileNumber : defaultmapsettings.profileNumber;
                                     var slots = lmMbSlotsRead(JSON.parse(text), pn);
                                     if (slots && slots[0] != null && slots[1] != null && slots[0] !== slots[1]) {
                                         _impStep = 'ogarioSelectedProfile';
@@ -344,13 +347,13 @@
                     try { $('#profileNumber-slider').val(profiles.length); $('#profileNumber-value').text(profiles.length); app._lmSliderKnob('profileNumber'); } catch (e) { }
                 }
             }
-            var hasSettings = sel('ogarioSettings') && v.ogarioSettings && typeof v.ogarioSettings === 'object';
+            var hasSettings = sel('ogarioSettings') && lmStoredObjectView(v.ogarioSettings);
             var wasProfilesPending = app._lmImportProfilesPending;
             var wasSlotsPending = app._lmImportSlotsPending;
             app._lmImportProfilesPending = importedProfiles || !!wasProfilesPending;
             app._lmImportSlotsPending = adoptImportedSlots || !!wasSlotsPending;
             try {
-                if (hasSettings && v.ogarioSettings) {
+                if (hasSettings && lmStoredObjectView(v.ogarioSettings)) {
                     var sv = v.ogarioSettings;
                     var keys = Object.keys(sv).filter(function (k) { return own(defaultmapsettings, k); });
                     /** @type {Record<string, LmAppSetter>} */
@@ -455,7 +458,7 @@
                         } catch (e) { app._lmProfileStorageFailed(); fail('lmMbProfileSlots'); }
                     }
                 }
-                if (sel('ogarioThemeSettings') && v.ogarioThemeSettings && typeof v.ogarioThemeSettings === 'object') {
+                if (sel('ogarioThemeSettings') && lmStoredObjectView(v.ogarioThemeSettings)) {
                     var tv = v.ogarioThemeSettings;
                     for (var name in tv) {
                         if (!own(tv, name) || !own(defaultSettings, name) || same(defaultSettings[name], tv[name])) continue;
