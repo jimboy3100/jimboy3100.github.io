@@ -105,7 +105,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `@ts-nocheck`, and no file of the seven compiler configs, the native templates, `developers/loader` or
   `developers/types` with more `any` in its types than `fixtures/unsafetypes-baseline.json`; a missing or
   unregistered native source fails, `lib/unsafe-inventory.ts`; `--update` only lowers it from a complete
-  scan, `--list` prints the counts).
+  scan, `--list` prints the counts; typed replacements of a removed `any` keep consumer fixtures:
+  their valid uses compile and each invalid use gives its own expected diagnostic).
 - `node developers/tools/verify.js <feature>` runs a feature's quick tests from
   `fixtures/features.json`; `--list` shows them, `--chrome` adds the feature's headless Chrome tests,
   `--dry` only prints them. `--changed` (since the merge base with `origin/master`, or `--base REF`)

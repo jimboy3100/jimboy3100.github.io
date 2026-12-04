@@ -15,6 +15,8 @@
  * raises a count and refuses to write from an incomplete scan, with a directive or an unregistered
  * native source; an `any` that has to stay goes in by hand, with a comment at the code saying why
  * and the reason in the commit).
+ * A typed replacement of a removed `any` keeps its consumer fixture (CONTRACT_FIXTURES): the valid
+ * uses compile against developers/types, each invalid use gives exactly its expected diagnostic.
  * node developers/tests/unsafetypes.js [--update] [--list] */
 'use strict';
 import assert = require('node:assert/strict');
@@ -174,6 +176,93 @@ check('no @' + 'ts-ignore / @' + 'ts-expect-error / @' + 'ts-nocheck (' + direct
     directives.join('\n       ') + '\n       fix the type with JSDoc (a cast with a comment where the code has checked the value) instead');
 check('no file has more `any` in its types than its baseline (' + total + ' now, baseline ' + Object.values(base).reduce((a, n) => a + n, 0) + ')', rose.length === 0,
     rose.join('\n       ') + '\n       give the value its type; an `any` that has to stay gets a comment saying why and goes into ' + rel(BASE) + ' by hand');
-if (fell.length) console.log('improvement: ' + fell.length + ' file(s) with fewer `any` than the baseline (' + fell.slice(0, 6).join(', ') + '); lower it: node developers/tests/unsafetypes.js --update');
+
+/* Typed replacements of a removed `any` (#114): each consumer fixture is compiled with the pinned
+ * compiler against developers/types/lm-globals.d.ts and the options of developers/tsconfig.check.json.
+ * The valid uses compile without a diagnostic in the fixture; each invalid use must give exactly its
+ * own expected diagnostic on its own line (not just any compiler error). */
+interface ContractFixture { name: string; valid: string[]; invalid: Array<[string, number]> }
+const CONTRACT_FIXTURES: ContractFixture[] = [{
+    name: 'LMDeathRecap, getAgarConfigSection, FB (#114 AA)',
+    valid: [
+        'declare const cell: LmCell;',
+        'LMDeathRecap.sync();',
+        'window.LMDeathRecap.eat(cell, cell, false, true, 24);',
+        "LMDeathRecap.card(document.body, { mc: '#fff' });",
+        'const k = LMDeathRecap.killer();',
+        'if (k) { const n: string | null = k.nick; const exact: boolean = k.exact; void n; void exact; }',
+        'const r = LMDeathRecap._pure.makeRing(128);',
+        'LMDeathRecap._pure.ringPush(r, 1, 100, 2, -1, null, 0);',
+        "const ev = LMDeathRecap._test.event('eaten', 1, 20, null, 100);",
+        'const steps = LMDeathRecap._pure.summarise(r, [ev, null, undefined], 10, k);',
+        'const label: string = LMDeathRecap._pure.stepLabel(steps[0]); void label;',
+        'const last: LmRecapSummary | null = LMDeathRecap.lastOf(2); void last;',
+        'LMDeathRecap._test.onSpawn(); LMDeathRecap._test.onDeath(); LMDeathRecap._test.onPlayerDied();',
+        "const section = window.getAgarConfigSection('Gameplay - XP to Level');",
+        'if (Array.isArray(section)) { const row: unknown = section[0]; void row; }',
+        "self.FB.init({ appId: 123, cookie: true, xfbml: true, status: true, version: 'v3.2' });",
+        "self.FB.getLoginStatus(function (res: LmFbLoginStatus | null | undefined) { if (res && res.status === 'connected') return; });",
+        'self.FB.getLoginStatus(function (res: { status?: string; authResponse?: { accessToken?: string; userID?: string } | null } | null | undefined) { if (res && res.authResponse && res.authResponse.userID) return; }, true);',
+        "self.FB.login(function (res: LmFbLoginStatus | null | undefined) { if (res && res.status) return; }, { scope: 'public_profile, email' });",
+        "self.FB.api('/me/picture?width=180&height=180', function (images: LmFbPicture | null | undefined) { if (images && images.data && images.data.url) return; });",
+        "FB.api('/me', { fields: 'first_name, last_name, gender, id' }, function (res: LmFbMe | null | undefined) { return res && res.id; });",
+        "FB.api('/me/friends', function (response: { data?: LmFbFriend[] } | null | undefined) { if (response && response.data) return; }, { scope: 'user_friends' });",
+        "FB.api('me/friends', 'GET', { fields: 'id, name, picture' }, function (response: unknown) { if (response != null) return; });"
+    ],
+    invalid: [
+        ['LMDeathRecap.nonexistent();', 2339],
+        ["LMDeathRecap.lastOf('2');", 2345],
+        ["LMDeathRecap.eat({ id: 1 }, { id: 2 }, false, true, '20');", 2345],
+        ['LMDeathRecap._pure.ringPush(LMDeathRecap._pure.makeRing(128), 1, 2, 3, 4, 42);', 2345],
+        ["LMDeathRecap._test.event('eaten', '1');", 2345],
+        ["window.getAgarConfigSection('Gameplay - XP to Level').length;", 2571],
+        ['FB.nonexistent();', 2339],
+        ["FB.init({ appId: true, cookie: true, xfbml: true, status: true, version: 'v3.2' });", 2322],
+        ["FB.login(function (response: number) { void response; }, { scope: 'public_profile' });", 2345],
+        ["FB.api('/me', { fields: 'id' }, function (response: number) { void response; });", 2769],
+        ["FB.api('me/friends', 'POST', { fields: 'id' }, function (response: unknown) { void response; });", 2345],
+        ['window.LMDeathRecap.nonexistent();', 2339],
+        ['self.FB.nonexistent();', 2339]
+    ]
+}];
+function contractDiagnostics(lines: string[], tag: string): Array<{ line: number; code: number; text: string }> {
+    const cfg = compiler.getParsedCommandLineOfConfigFile(path.join(DEV, 'tsconfig.check.json'), {}, {
+        ...compiler.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(compiler.flattenDiagnosticMessageText(d.messageText, ' ')); }
+    });
+    if (!cfg) throw new Error('developers/tsconfig.check.json not read');
+    const options: tsApi.CompilerOptions = { ...cfg.options, noEmit: true, incremental: false };
+    delete options.tsBuildInfoFile;
+    /* a module file: its own declarations stay local, the page globals come from lm-globals.d.ts */
+    const file = path.join(DEV, 'types', '__contract-' + tag + '.ts'), text = lines.join('\n') + '\nexport {};\n';
+    const host = compiler.createCompilerHost(options);
+    const same = (f: string): boolean => path.resolve(f) === file;
+    const getSourceFile = host.getSourceFile.bind(host), fileExists = host.fileExists.bind(host), readFile = host.readFile.bind(host);
+    host.getSourceFile = (f, lang, ...rest) => (same(f) ? compiler.createSourceFile(f, text, lang) : getSourceFile(f, lang, ...rest));
+    host.fileExists = (f) => same(f) || fileExists(f);
+    host.readFile = (f) => (same(f) ? text : readFile(f));
+    const program = compiler.createProgram([path.join(DEV, 'types', 'lm-globals.d.ts'), file], options, host);
+    const sf = program.getSourceFile(file);
+    if (!sf) throw new Error('contract fixture not compiled');
+    return [...program.getSyntacticDiagnostics(sf), ...program.getSemanticDiagnostics(sf)].map((d) => ({
+        line: sf.getLineAndCharacterOfPosition(d.start || 0).line, code: d.code, text: compiler.flattenDiagnosticMessageText(d.messageText, ' ')
+    }));
+}
+for (const fx of CONTRACT_FIXTURES) {
+    try {
+        const valid = contractDiagnostics(fx.valid, 'valid');
+        check('typed contract ' + fx.name + ': ' + fx.valid.length + ' valid uses compile', valid.length === 0,
+            valid.map((d) => (d.line + 1) + ': TS' + d.code + ' ' + d.text).join('\n       '));
+        const invalid = contractDiagnostics(fx.invalid.map((x) => x[0]), 'invalid');
+        const wrong = fx.invalid.map(([src, code], i) => ({ src, code, got: invalid.filter((d) => d.line === i).map((d) => d.code) }))
+            .filter((x) => x.got.length !== 1 || x.got[0] !== x.code)
+            .map((x) => x.src + ' expected TS' + x.code + ', got ' + (x.got.length ? x.got.map((c) => 'TS' + c).join(' ') : 'no error'));
+        const stray = invalid.filter((d) => d.line >= fx.invalid.length).map((d) => (d.line + 1) + ': TS' + d.code + ' ' + d.text);
+        check('typed contract ' + fx.name + ': ' + fx.invalid.length + ' invalid uses each give their own diagnostic', wrong.length + stray.length === 0,
+            [...wrong, ...stray].join('\n       '));
+    } catch (e: unknown) {
+        check('typed contract ' + fx.name + ' compiled', false, e instanceof Error ? e.message : String(e));
+    }
+}
+if (fell.length) console.log('improvement:' + fell.length + ' file(s) with fewer `any` than the baseline (' + fell.slice(0, 6).join(', ') + '); lower it: node developers/tests/unsafetypes.js --update');
 if (fail) process.exit(1);
 console.log('unsafetypes ok');
