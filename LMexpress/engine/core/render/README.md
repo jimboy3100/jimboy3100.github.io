@@ -110,8 +110,12 @@ and is removed.
   text offsets (`_lmPixiTextOff`) a new revision: labels rastered with a fallback font are made again,
   the old entries leave by the caches' own trimming.
 - `render-pixi-world.js`: grid (`_lmGlslGrid`, `_lmGridUniforms`), helper rings (`_lmGlslHelperRings`,
-  `_lmRingsPack`) and food (`_lmGlslFood`, `_lmFoodPrep` / `_lmFoodFill`) under the bridge. The layers of
-  `gridGl` (grid, rings, food, debris) are drawn with its blend (premultiplied `gridGl`, `_lmGlBlend` 1:
+  `_lmRingsPack`) and food (`_lmGlslFood`, `_lmFoodPrep` / `_lmFoodFill`) under the bridge. The food layer
+  lies in the Canvas2D order, over the map and help layers (sectors, borders and their glow, virus
+  ranges, waves, Battle Royale, helpers): `_lmFoodGpuOk` sends the food to Canvas2D on `#canvas` only
+  when `#canvas` already holds ink this frame (its instrumented context, `P.ink`). Pellet colours are
+  any opaque CSS colour (`_lmFoodRGB`); translucent ones stay with Canvas2D. The other layers of
+  `gridGl` (grid, rings, debris) are drawn with its blend (premultiplied `gridGl`, `_lmGlBlend` 1:
   PixiJS's `normal-npm`) straight on the canvas where `gridGl` lies (`_lmPixiGridGroup`); on a
   multisampled canvas the helper rings' quads are a pixel wider with the pixels outside their own quad
   discarded (`_lmPixiRingPad`), so they keep `gridGl`'s pixels. A frame that draws Expanding Land
@@ -120,10 +124,13 @@ and is removed.
   Expanding Land: the triangles
   `drawLegendWorldMapMaterialWebGL` / `drawLegendWorldMapDebrisWebGL` write, one mesh per
   `_flushLegendWorldMapTriangleBatch` with the material GLSL (`_lmGlslElMap`); the deformed food.
+  A Canvas2D fallback of the grid, the map border glow or the Expanding Land debris is painted on a
+  canvas of `#canvas`'s size and shown in the stand-in layer of its Canvas2D place (bg, map, under:
+  `_lmPxRasterIn`, render-frame.js), not on the bridge above those layers.
 - `render-pixi-fx.js`: what Canvas2D draws around the cells. The routed callers of renderFrame
-  (sectors, borders, virus ranges, the Canvas2D parts of `drawHelpers`, ghosts, viewports, and over
+  (sectors, borders, virus ranges, the Canvas2D parts of `drawHelpers`, ghosts, and over
   the cells the split guide, merge rings, HUD arrow, particles, selected ring,
-  pings, FB arrow) draw as before on a stand-in 2D context (`_lmPixiCtxFor(k)`, layers bg, map, help,
+  pings, FB arrow, then the debug viewports) draw as before on a stand-in 2D context (`_lmPixiCtxFor(k)`, layers bg, map, help,
   under, over in the Canvas2D order) that turns paths, texts and images into instances of the shared
   GLSL (`_lmGlslLine`, `_lmGlslMbRing`, `_lmGlslFood`, `_lmGlslElMap`, the label atlas; its text
   rasters premultiplied, and while the zoom stands still at the whole pixel size of the text on screen
