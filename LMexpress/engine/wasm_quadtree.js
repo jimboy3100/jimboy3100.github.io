@@ -242,8 +242,7 @@ var WasmQuadTree = (function () {
             sortedRef[slot] = q;
             sortedSlot[slot] = slotOf[q];
         }
-        for (var u = buckets; u > 0; u--)
-            start[u] = start[u - 1];
+        start.copyWithin(1, 0, buckets);
         start[0] = 0;
         return true;
     }
