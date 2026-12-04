@@ -1828,5 +1828,71 @@ G = groups();
     LM.playerCellsMulti = [];
     LM.indexedCells = {};
 }
+/* ---------- #112 FM-C05-B: removal-time identity/motion guard & physical eat-chain provenance ---------- */
+{
+    const mkIso = (id, x, extra) => Object.assign({
+        id, spectator: 1, x, y: 0, startX: x, targetX: x, startY: 0, targetY: 0, size: 40, startSize: 40, targetSize: 40,
+        color: '#112233', _lmRawColor: '#112233', isFood: false, removed: false, invisible: false, redrawed: 1,
+        isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false, updateTime: 1000,
+        _cellsIdx: -1, _removedIdx: -1, removeCell: g._removeCell
+    }, extra || {});
+    for (const mode of ['ambA', 'ambB', 'stale', 'account', 'removed', 'valid']) {
+        LM.cells = [];
+        LM.removedCells = [];
+        LM.indexedCells = {};
+        Object.assign(LM, { integrity: true, serverType: 'agario', time: 1000 });
+        const f = g._lmMbFrame || 0;
+        const a = mkIso(1, 10, { _lmCanonId: 10, _lmMbHidF: mode === 'stale' ? f - 1 : f, _lmMbHidN: 1, _lmMbAmb: mode === 'ambA', accID: 1, redrawed: 5 });
+        const b = mkIso(2, 0, { spectator: 2, _lmCanonId: 20, _lmMbTwin: a, _lmMbPosDup: true, invisible: true, removed: mode === 'removed', _lmMbAmb: mode === 'ambB', accID: mode === 'account' ? 2 : 1, redrawed: 1 });
+        a._lmMbHides = b;
+        LM.cells.push(a);
+        if (!b.removed)
+            LM.cells.push(b);
+        const origHandoff = g.lmMbHandoff;
+        let calls = 0;
+        g.lmMbHandoff = (from, to) => { calls++; return origHandoff(from, to); };
+        try {
+            a.removeCell(false);
+            const valid = mode === 'valid';
+            check('FM-C05-B removal ' + mode, b._lmCanonId === (valid ? 10 : 20) && calls === (valid ? 1 : 0) &&
+                (mode === 'removed' ? b.invisible && a._lmMbHandTo !== b : !b.invisible && a._lmMbHandTo === b && a._lmMbHandProven === valid), JSON.stringify({ canon: b._lmCanonId, calls, invisible: b.invisible, handTo: a._lmMbHandTo === b, proven: a._lmMbHandProven }));
+        }
+        finally {
+            g.lmMbHandoff = origHandoff;
+        }
+    }
+    /* 3-copy physical eat-chain: proven handover A->B (eaten) holds C; unverified/ambiguous handover A->B does NOT falsify C as eaten */
+    for (const amb of [false, true]) {
+        const saved = g.window.spects;
+        g.window.spects = [
+            { number: 1, player: false, connectionGeneration: 1, _lmFeedOk: () => true, _lmWorldStamp: () => Date.now(), _lmCoverageOk: () => true },
+            { number: 2, player: false, connectionGeneration: 1, _lmFeedOk: () => true, _lmWorldStamp: () => Date.now(), _lmCoverageOk: () => true },
+            { number: 3, player: false, connectionGeneration: 1, _lmFeedOk: () => true, _lmWorldStamp: () => Date.now(), _lmCoverageOk: () => true }
+        ];
+        LM.cells = [];
+        LM.removedCells = [];
+        LM.indexedCells = {};
+        Object.assign(LM, { integrity: true, serverType: 'agario', time: 1000 });
+        const f = vm.runInContext('_lmMbFrame = (_lmMbFrame || 0) + 1; _lmMbFrame', g);
+        const a = mkIso(1 * 4294967296 + 1, 500, { spectator: 1, _lmGen: 1, _lmAmb: false, _lmMbAmb: amb, accID: 1, _cellsIdx: 0 });
+        const b = mkIso(2 * 4294967296 + 1, 500, { spectator: 2, _lmGen: 1, _lmMbTwin: a, _lmMbPosDup: true, invisible: true, accID: 1, _cellsIdx: 1 });
+        const c = mkIso(3 * 4294967296 + 1, 500, { spectator: 3, _lmGen: 1, _lmMbTwin: a, _lmMbPosDup: true, invisible: true, accID: 1, _cellsIdx: 2 });
+        Object.assign(a, { _lmMbHidF: f, _lmMbHidN: 2, _lmMbHides: b });
+        LM.cells.push(a, b, c);
+        LM.indexedCells[a.id] = a;
+        LM.indexedCells[b.id] = b;
+        LM.indexedCells[c.id] = c;
+        a.removeCell(false);
+        c._lmMbTwin = a;
+        b.removeCell(true);
+        const twAfter = g.lmMultiboxPositionTwin(c);
+        check('FM-C05-B 3-copy eat-chain provenance (' + (amb ? 'ambiguous A->B refused' : 'proven A->B holds C') + ')', amb ? (a._lmMbHandTo === b && a._lmMbHandProven === false && twAfter === null)
+            : (a._lmMbHandProven === true && twAfter === b), JSON.stringify({ proven: a._lmMbHandProven, tw: twAfter && twAfter.id === b.id }));
+        g.window.spects = saved;
+    }
+    LM.cells = [];
+    LM.removedCells = [];
+    LM.indexedCells = {};
+}
 console.log(failed ? failed + ' FAILED' : 'all passed');
 process.exit(failed ? 1 : 0);

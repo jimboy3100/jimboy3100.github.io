@@ -51,6 +51,7 @@ interface LmMbEaseAt {
     t: number;
     w: number;
     u: number;
+    rev: number;
 }
 interface LmMbEase {
     at: LmMbEaseAt[];

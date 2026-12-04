@@ -1427,6 +1427,10 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
             const proxy = { x: 500, y: 0, size: 200, targetNick: 'me', spectator: 0, _lmOwnProxy: unitOwn };
             const plain = { x: 500, y: 0, size: 200, targetNick: 'me', spectator: 0 };
             check('matrix: an unverified unit: the main copy drawn for its hidden own cell is never zombified (the same cell unmarked would be)', !ctx.lmDlSkinCell(proxy) && L.getFallbackSkinKey(proxy) === null && keyOf(plain) !== null);
+            /* #112 C02-C: distinct visible same-source pieces keep independent canonical keys in Dying Light without cache flush */
+            const c2 = { x: 1800, y: 0, size: 200, targetNick: n2, spectator: 5 };
+            const kb1 = ctx.lmCellIdentity(b), kc1 = ctx.lmCellIdentity(c2), kb2 = ctx.lmCellIdentity(b);
+            check('matrix: distinct visible same-source cells hold independent canonical keys for Dying Light designs', kb1 !== kc1 && kb2 === kb1 && keyOf(b) === k2);
         }
         /* all six die (the controlled P3 in the middle: the focus moves on) */
         advance(11000);

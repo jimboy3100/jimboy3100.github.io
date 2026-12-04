@@ -109,6 +109,8 @@ if (typeof window !== 'undefined')
  * @param {LmCell} cell
  * @returns {void} */
 function _lmCanonCarry(tw, cell) {
+    if (tw === cell || tw.removed || cell.removed || tw._lmMbAmb || cell._lmMbAmb)
+        return;
     var a = cell._lmCanonId, b = tw._lmCanonId;
     if (a === b)
         return;

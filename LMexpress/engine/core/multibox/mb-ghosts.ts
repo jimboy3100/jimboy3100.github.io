@@ -98,6 +98,7 @@ if (typeof window !== 'undefined') window.lmCellIdentity = lmCellIdentity;
  * @param {LmCell} cell
  * @returns {void} */
 function _lmCanonCarry(tw: LmCell, cell: LmCell): void {
+    if (tw === cell || tw.removed || cell.removed || tw._lmMbAmb || cell._lmMbAmb) return;
     var a = cell._lmCanonId, b = tw._lmCanonId;
     if (a === b) return;
     if (a && (!b || (cell._lmMbSticky === _lmMbFrame && tw._lmMbSticky !== _lmMbFrame))) tw._lmCanonId = a;

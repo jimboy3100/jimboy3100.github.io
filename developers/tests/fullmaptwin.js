@@ -765,6 +765,307 @@ for (const order of [[3, 2], [2, 3]]) {
     const old = ctx._lmMbFreshView(sp(now - 1500), now, [0, 0, 0, 0]), freshV = ctx._lmMbFreshView(sp(now - 50), now, [0, 0, 0, 0]);
     check('MB-H3 a queued tile update handled now but received 1.5 s ago: no fresh view; received 50 ms ago: fresh', old === null && !!freshV, String(old) + ' / ' + String(freshV));
 }
+/* #112 comprehensive Full Map reconciliation tests (FM-PATCH-01 .. FM-PATCH-04) */
+const _lmObsVelStart = src.indexOf('function lmObsVelocity(');
+const _lmObsVelCode = src.slice(_lmObsVelStart, src.indexOf('\n}\n', _lmObsVelStart) + 3);
+if (_lmObsVelStart < 0)
+    throw new Error('lmObsVelocity not found in ogario.v4.js');
+for (const cap of [4, 4096]) {
+    for (const mode of ['far', 'near', 'forceDirectoryLoss']) {
+        const c = fresh(2);
+        const r = vm.runInContext(`(() => {
+            LM_MB_LOOKS_MAX = ${cap};
+            LM_MB_LOOKS_OVER = ${cap === 4 ? 2 : 512};
+            lmMbLooksReset();
+            const LM = window.legendmod;
+            LM.indexedCells = {};
+            LM.time = 100;
+            function make(id, x, y, colour) {
+                const o = { id, spectator: 1, _lmGen: 1, x, y, targetX: x, targetY: y, size: 30, targetSize: 30,
+                    color: colour, _lmRawColor: '#112233', removed: false, isFood: false, isVirus: false,
+                    isEjected: false, isPlayerCell: false, isPlayerCellMulti: false };
+                LM.indexedCells[id] = o;
+                const e = lmMbLookPut(1, 1, '#112233', '', colour, false, o, x, y, 30);
+                lmMbApplyLook(o, e);
+                return { o, e };
+            }
+            const A = make(1, 0, 0, '#111111');
+            const bk = _lmMbLookKey(1, 1, '#112233', '') + '\\x02';
+            for (let n = 0; n < LM_MB_LOOKS_MAX + 20; n++) {
+                LM.time++;
+                _lmMbLookAt('churn' + n, '#666666', LM.time, false, '');
+            }
+            const directoryBefore = _lmMbLooks.has(bk);
+            const liveBefore = _lmMbLooks.get(A.e.k) === A.e;
+            const mode = ${JSON.stringify(mode)};
+            if (mode === 'forceDirectoryLoss') _lmMbLooks.delete(bk);
+            LM.time++;
+            const x = mode === 'near' ? 20 : 5000;
+            const B = make(2, x, x, '#112233');
+            return {
+                directoryBefore, liveBefore, same: A.e === B.e, colourA: A.o.color, colourB: B.o.color,
+                distinctKey: A.e.k !== (B.e && B.e.k),
+                bounded: _lmMbLooks.size <= LM_MB_LOOKS_MAX + LM_MB_LOOKS_OVER,
+                listed: !!(_lmMbLooks.get(bk) && _lmMbLooks.get(bk).g && _lmMbLooks.get(bk).g.includes(A.e))
+            };
+        })()`, c);
+        const near = mode === 'near';
+        check('FM-C01-B cache ' + cap + ' / ' + mode, r.directoryBefore && r.liveBefore && r.bounded && r.colourA === '#111111' &&
+            (near ? r.same && r.colourB === '#111111' && r.listed : !r.same && r.distinctKey && r.colourB === '#112233') &&
+            (mode === 'forceDirectoryLoss' || r.listed), JSON.stringify(r));
+    }
+}
+/* FM-C02-A: ambiguous and removed canonical carry guard */
+for (const [ambA, ambB, removedA, removedB] of [
+    [true, false, false, false], [false, true, false, false],
+    [false, false, true, false], [false, false, false, true],
+    [false, false, false, false]
+]) {
+    const c = fresh(2);
+    c._fmFlags = { ambA, ambB, removedA, removedB };
+    const ids = vm.runInContext(`(() => {
+        const f = _fmFlags;
+        const a = { _lmCanonId: 10, _lmMbSticky: _lmMbFrame, _lmMbAmb: f.ambA, removed: f.removedA };
+        const b = { _lmCanonId: 20, _lmMbSticky: _lmMbFrame - 1, _lmMbAmb: f.ambB, removed: f.removedB };
+        _lmCanonCarry(b, a);
+        return [a._lmCanonId, b._lmCanonId];
+    })()`, c);
+    const invalid = ambA || ambB || removedA || removedB;
+    check('FM-C02-A canonical transfer ' + JSON.stringify(c._fmFlags), ids[0] === 10 && ids[1] === (invalid ? 20 : 10), ids.join('/'));
+}
+for (const mode of ['same', 'later', 'none']) {
+    const c = fresh(2);
+    vm.runInContext(_lmObsVelCode, c);
+    c._fmMode = mode;
+    const r = vm.runInContext(`(() => {
+        const LM = window.legendmod;
+        LM.time = 1000;
+        const prev = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : undefined;
+        globalThis.defaultmapsettings = Object.assign({}, prev || {}, { animation: 120, suckAnimation: false });
+        function mkCell(x, source) {
+            return { x, y: 0, startX: x, startY: 0, targetX: x, targetY: 0, size: 40, startSize: 40, targetSize: 40,
+                spectator: source, updateTime: 1000, _lmVX: 0, _lmVY: 0, removed: false, isFood: false, isPlayerCell: false, isPlayerCellMulti: false };
+        }
+        const from = mkCell(10, 1), to = mkCell(0, 2);
+        lmMbHandoff(from, to);
+        const immediate = to.x;
+        if (_fmMode !== 'none') {
+            const at = _fmMode === 'same' ? 1000 : 1001;
+            lmObsVelocity(to, 20, 0, at);
+            to.startX = to.x; to.startY = to.y; to.startSize = to.size; to.targetX = 20; to.updateTime = at;
+        }
+        const now = 1030, fraction = Math.min(1, (now - to.updateTime) / 120);
+        to.x = to.startX + (to.targetX - to.startX) * fraction;
+        const base = to.x;
+        _lmMbEase.on(now);
+        return { immediate, base, drawn: to.x, target: to.targetX, easing: _lmMbEase.n, expected: _fmMode === 'none' ? 7.5 : base };
+    })()`, c);
+    check('FM-C04-B packet revision ' + mode, r.immediate === 10 && Math.abs(r.drawn - r.expected) < 1e-9 &&
+        r.target === (mode === 'none' ? 0 : 20) && r.easing === (mode === 'none' ? 1 : 0), JSON.stringify(r));
+}
+function fmPhysicalFixture(mode, loss) {
+    const c = fresh(2);
+    const LM = c.window.legendmod;
+    Object.assign(LM, { integrity: true, serverType: 'agario', time: 1000 });
+    const wall = Date.now(), stamps = [0, wall, wall], valid = [false, true, true];
+    for (const sp of c.window.spects) {
+        const s = sp.number;
+        sp.player = false;
+        sp.connectionGeneration = 1;
+        sp._lmFeedOk = () => valid[s];
+        sp._lmWorldStamp = () => stamps[s];
+        sp._lmCoverageOk = () => true;
+        sp._lmServerViewDisplay = (out) => { out[0] = out[1] = -10000; out[2] = out[3] = 10000; return out; };
+    }
+    c.defaultmapsettings = Object.assign({}, c.defaultmapsettings || {}, { animation: 120, suckAnimation: false });
+    function mk(s, raw, x) {
+        const id = s * 4294967296 + raw;
+        const o = {
+            id, spectator: s, _lmSrc: s, _lmGen: 1, _lmRawId: raw, x, y: 0, startX: x, startY: 0, targetX: x, targetY: 0,
+            size: 40, startSize: 40, targetSize: 40, updateTime: 1000, _lmVX: 0, _lmVY: 0, _lmSrvName: 'same',
+            color: '#112233', _lmRawColor: '#112233', removed: false, invisible: false, isFood: false, isVirus: false,
+            isEjected: false, isPlayerCell: false, isPlayerCellMulti: false, _cellsIdx: LM.cells.length
+        };
+        LM.cells.push(o);
+        LM.indexedCells[id] = o;
+        return o;
+    }
+    const a = mk(1, 1, 0), b = mk(2, 7, 3);
+    a._lmCanonId = 10;
+    b._lmCanonId = 20;
+    if (mode === 'competitorA' || mode === 'priorRival')
+        mk(1, 2, 7);
+    if (mode === 'competitorB')
+        mk(2, 8, 7);
+    if (mode === 'farA')
+        mk(1, 2, 50);
+    if (mode === 'farB')
+        mk(2, 8, 50);
+    if (mode === 'differentAccount') {
+        a.accID = b.accID = 1;
+        mk(1, 2, 7).accID = 2;
+    }
+    if (mode === 'noView')
+        c.window.spects[0]._lmCoverageOk = () => false;
+    if (mode === 'sameLook') {
+        const sibling = mk(1, 2, 7);
+        c._fmA = a;
+        c._fmSibling = sibling;
+        vm.runInContext('var _fmE = lmMbLookPut(1, 1, "#112233", "same", "#112233", false, _fmA, 0, 0, 40); lmMbApplyLook(_fmA, _fmE); lmMbApplyLook(_fmSibling, _fmE);', c);
+    }
+    vm.runInContext('lmMbFrameHide()', c);
+    const snap = () => ({
+        aId: a._lmCanonId, bId: b._lmCanonId, ax: a.x, bx: b.x, target: b.targetX,
+        aHidden: !!a.invisible, bHidden: !!b.invisible, linked: b._lmMbTwin === a,
+        proof: b._lmMbPhysicalF, easing: vm.runInContext('_lmMbEase.n', c),
+        visible: LM.cells.filter(o => !o.invisible).length
+    });
+    const first = snap();
+    if (!loss)
+        return { first };
+    LM.time = 1016;
+    if (mode !== 'stable' && mode !== 'invalid')
+        stamps[1] = wall - 2000;
+    if (mode === 'invalid')
+        valid[1] = false;
+    if (mode === 'generation')
+        c.window.spects[0].connectionGeneration = 2;
+    if (mode === 'transformChanged')
+        c.window.spects[0]._lmXfRev = 99;
+    if (mode === 'newRival')
+        mk(2, 8, 7);
+    if (mode === 'account') {
+        a.accID = 1;
+        b.accID = 2;
+    }
+    if (mode === 'largeGap')
+        b.x = 30;
+    if (mode === 'noDestView')
+        c.window.spects[1]._lmCoverageOk = () => false;
+    vm.runInContext('lmMbFrameHide()', c);
+    return { first, second: snap() };
+}
+for (const mode of ['none', 'competitorA', 'competitorB', 'farA', 'farB', 'differentAccount', 'noView', 'sameLook']) {
+    const { first: r } = fmPhysicalFixture(mode, false);
+    const refuse = ['competitorA', 'competitorB', 'noView', 'sameLook'].includes(mode);
+    const count = ['none', 'noView'].includes(mode) ? 1 : 2;
+    check('FM-C03-B physical transfer ' + mode, r.aId === 10 && r.bId === (refuse ? 20 : 10) && r.bHidden && r.linked && r.visible === count, JSON.stringify(r));
+}
+for (const mode of ['stall', 'invalid', 'stable', 'generation', 'transformChanged', 'newRival', 'priorRival', 'account', 'largeGap', 'noDestView']) {
+    const { first: p, second: r } = fmPhysicalFixture(mode, true);
+    const expectedX = mode === 'stall' ? 0 : mode === 'largeGap' ? 30 : 3;
+    check('FM-C04-C source loss ' + mode, !p.aHidden && p.bHidden && p.linked && p.aId === 10 && p.bId === (mode === 'priorRival' ? 20 : 10) &&
+        r.target === 3 && r.bx === expectedX && r.easing === (mode === 'stall' ? 1 : 0) &&
+        (mode === 'stable' ? !r.aHidden && r.bHidden && r.linked : r.aHidden && !r.bHidden && !r.linked), JSON.stringify({ first: p, second: r }));
+}
+function fmCanonicalRematchFixture(mode) {
+    const ctx = fresh(3);
+    const LM = ctx.window.legendmod;
+    Object.assign(LM, { integrity: true, serverType: 'agario', time: 1000 });
+    const wall = Date.now();
+    for (const sp of ctx.window.spects) {
+        sp.player = false;
+        sp.connectionGeneration = 1;
+        sp._lmFeedOk = () => true;
+        sp._lmWorldStamp = () => wall;
+        sp._lmCoverageOk = () => true;
+        sp._lmServerViewDisplay = (out) => { out[0] = out[1] = -10000; out[2] = out[3] = 10000; return out; };
+    }
+    function mk(s, raw, x) {
+        const id = s * 4294967296 + raw;
+        const c = {
+            id, spectator: s, _lmSrc: s, _lmGen: 1, _lmRawId: raw, x, y: 0, startX: x, startY: 0, targetX: x, targetY: 0,
+            size: 40, startSize: 40, targetSize: 40, updateTime: 1000, _lmVX: 0, _lmVY: 0, _lmSrvName: 'same',
+            color: '#112233', _lmRawColor: '#112233', removed: false, invisible: false, isFood: false, isVirus: false,
+            isEjected: false, isPlayerCell: false, isPlayerCellMulti: false, _cellsIdx: LM.cells.length
+        };
+        LM.cells.push(c);
+        LM.indexedCells[id] = c;
+        return c;
+    }
+    const hide = () => { vm.runInContext('lmMbFrameHide()', ctx); };
+    const canonical = (c) => { ctx._fmCanonicalCell = c; return vm.runInContext('lmCellIdentity(_fmCanonicalCell)', ctx); };
+    const a = mk(1, 1, 0), b = mk(2, 7, 3);
+    canonical(a);
+    canonical(b);
+    hide();
+    const first = { a: a._lmCanonId, b: b._lmCanonId, hidden: !!b.invisible, link: b._lmMbTwin === a };
+    LM.time = 1016;
+    if (mode !== 'stable') {
+        b.x = b.targetX = b.startX = 100;
+        b.updateTime = LM.time;
+    }
+    let c = null, d = null;
+    if (['sameSource', 'reverse', 'rival', 'threeForks', 'unindexed', 'preCorrupt', 'preCorruptRival', 'newHasID', 'generation', 'oldGone'].includes(mode))
+        c = mk(1, 2, 100);
+    if (mode === 'reverse')
+        LM.cells.reverse();
+    if (mode === 'rival' || mode === 'preCorruptRival')
+        mk(2, 8, 105);
+    if (['preCorrupt', 'preCorruptRival', 'threeForks'].includes(mode))
+        c._lmCanonId = a._lmCanonId;
+    if (mode === 'threeForks') {
+        d = mk(1, 3, 200);
+        d._lmCanonId = a._lmCanonId;
+    }
+    if (mode === 'newHasID')
+        canonical(c);
+    if (mode === 'unindexed')
+        delete LM.indexedCells[a.id];
+    if (mode === 'generation')
+        ctx.window.spects[0].connectionGeneration = 2;
+    if (mode === 'oldGone')
+        a.removed = true;
+    if (mode === 'thirdSource')
+        c = mk(3, 8, 100);
+    const snap = () => ({
+        a: a._lmCanonId, b: b._lmCanonId, c: c ? c._lmCanonId : null, d: d ? d._lmCanonId : null,
+        hiddenA: !!a.invisible, hiddenB: !!b.invisible, hiddenC: c ? !!c.invisible : null,
+        targetA: a.targetX, targetB: b.targetX, targetC: c ? c.targetX : null,
+        visible: LM.cells.filter(o => !o.invisible && !o.removed).length
+    });
+    hide();
+    const second = snap();
+    for (const o of LM.cells)
+        if (!o.invisible && !o.removed)
+            canonical(o);
+    LM.time += 16;
+    hide();
+    const forksCleared = vm.runInContext('_lmMbCanonForks.size === 0', ctx);
+    return { first, second, third: snap(), forksCleared };
+}
+for (const mode of ['sameSource', 'reverse', 'rival', 'threeForks', 'preCorrupt', 'preCorruptRival', 'newHasID', 'unindexed', 'generation', 'oldGone', 'thirdSource', 'stable', 'none']) {
+    const r = fmCanonicalRematchFixture(mode);
+    const p = r.first, q = r.second, t = r.third;
+    const firstOK = (p.a || 0) > 0 && p.a === p.b && p.hidden && p.link;
+    const aStable = q.a === p.a && t.a === p.a;
+    let ok = r.forksCleared && firstOK && aStable && q.targetA === 0 && t.targetA === 0 && q.targetB === (mode === 'stable' ? 3 : 100) && t.targetB === q.targetB;
+    if (mode === 'sameSource' || mode === 'reverse') {
+        ok = ok && q.b === undefined && q.c === undefined && (t.c || 0) > 0 && t.c !== t.a && t.b === t.c && q.visible === 2 && t.visible === 2;
+    }
+    else if (mode === 'rival') {
+        ok = ok && q.b === undefined && q.c === undefined && (t.c || 0) > 0 && t.c !== t.a && t.b === undefined && q.visible === 3 && t.visible === 3;
+    }
+    else if (mode === 'threeForks') {
+        ok = ok && new Set([q.a, q.c, q.d]).size === 3 && q.b === q.c && t.b === q.b && t.c === q.c && t.d === q.d;
+    }
+    else if (mode === 'preCorrupt') {
+        ok = ok && (q.c || 0) > 0 && q.c !== q.a && q.b === q.c && t.b === q.b && t.c === q.c;
+    }
+    else if (mode === 'preCorruptRival') {
+        ok = ok && (q.c || 0) > 0 && q.c !== q.a && q.b === undefined && t.c === q.c && t.b === undefined;
+    }
+    else if (mode === 'newHasID') {
+        ok = ok && q.b === q.c && q.c !== q.a && t.c === q.c;
+    }
+    else if (mode === 'stable') {
+        ok = ok && q.a === q.b && t.a === t.b && q.hiddenB && t.hiddenB && q.visible === 1 && t.visible === 1;
+    }
+    else {
+        ok = ok && q.b === p.b && t.b === p.b;
+    }
+    check('FM-C02-C canonical rematch ' + mode, ok, JSON.stringify(r));
+}
 if (failed) {
     console.log(failed + ' check(s) failed');
     process.exit(1);

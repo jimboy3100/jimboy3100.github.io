@@ -489,6 +489,8 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lmMbTwin: LmCell | null | undefined;
     _lmMbAmb: boolean | undefined;
     _lmMbPosDup: boolean | undefined;
+    _lmMbEaseRev: number | undefined;
+    _lmMbPhysicalF: number | undefined;
     _lmMbLook: string | null | undefined;
     _lmMbLookSC: string | undefined;
     _lmMbLookST: number | undefined;
@@ -509,6 +511,7 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lmMbHides: LmCell | null | undefined;
     _lmMbHandTo: LmCell | null | undefined;
     _lmMbHandF: number | undefined;
+    _lmMbHandProven: boolean | undefined;
     _lmMbGoneT: number | undefined;
     _lmEaten: boolean | undefined;
     _lmEatenT: number | undefined;
@@ -768,12 +771,13 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
         this._lmVelocityAt = this._lmVelSize = 0;
         this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = (undefined);
         this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = (undefined);
+        this._lmMbEaseRev = this._lmMbPhysicalF = (undefined);
         this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = (undefined);
         /* _lmMbLookE: the player's look this piece has, _lmMbLookI: its place on that look's list
          * (mb-food-dedup.js lmMbApplyLook) */
         this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = this._lmMbLookI = (undefined);
         this._lmMbGB =this._lmMbGS = this._lmMbGO = this._lmMbCI = (undefined);
-        this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbGoneT = (undefined);
+        this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbHandProven = this._lmMbGoneT = (undefined);
         this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = (undefined);
         /* the own cell a main copy stands for this frame (lmOwnProxy) and the physical cell's key (lmCellIdentity) */
         this._lmOwnProxy = this._lmCanonId = (undefined);
@@ -947,11 +951,12 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
             this._lmVelocityAt = this._lmVelSize = 0;
             this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
             this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
+            this._lmMbEaseRev = this._lmMbPhysicalF = undefined;
             this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = undefined;
             if (this._lmMbLookE && typeof lmMbLookLeave === 'function') lmMbLookLeave(this);
             this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = this._lmMbLookI = undefined;
             this._lmMbGB = this._lmMbGS = this._lmMbGO = this._lmMbCI = undefined;
-            this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbGoneT = undefined;
+            this._lmMbHidF = this._lmMbHidN = this._lmMbHides = this._lmMbHandTo = this._lmMbHandF = this._lmMbHandProven = this._lmMbGoneT = undefined;
             this._lmEaten = this._lmEatenT = this._lmJellyFromSrc = this._lmJellyFromGen = this._lmJellyFromRaw = undefined;
             /* a new cell: not the old one's physical cell (lmCellIdentity) */
             this._lmOwnProxy = this._lmCanonId = undefined;
@@ -1710,11 +1715,13 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
              * copy hidden behind this one this frame, less those gone since), so it does not
              * depend on which copy was hidden last; not after an eat (the cell is gone). */
             var _mbTakes = !eaten && this._lmMbHidF === _lmMbFrame && this._lmMbHidN! > 0;
-            if (!eaten && _mbPosHidden && _mbPosHidden._lmMbPosDup && _mbPosHidden._lmMbTwin === this) {
+            if (!eaten && _mbPosHidden && !_mbPosHidden.removed && _mbPosHidden._lmMbPosDup && _mbPosHidden._lmMbTwin === this) {
+                var _mbIdSafe = this._lmMbHidF === _lmMbFrame && !this._lmMbAmb && !_mbPosHidden._lmMbAmb &&
+                    typeof _lmMbAccountConflict === 'function' && !_lmMbAccountConflict(this, _mbPosHidden);
                 _mbPosHidden._lmMbPosDup = false;
                 _mbPosHidden._lmMbTwin = null;
                 _mbPosHidden.invisible = false;
-                _mbTakes = _mbTakes || !_mbPosHidden.removed;
+                _mbTakes = true;
                 /* the copy shown takes over: the other copies still hidden behind this one count
                  * behind it this frame, and it counts as drawn (so when it leaves in the same task
                  * it plays no fade while another copy still shows the cell, and the last copy
@@ -1725,12 +1732,16 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                     _mbPosHidden._lmMbHides = null;
                 }
                 if (this.redrawed > (_mbPosHidden.redrawed || 0)) _mbPosHidden.redrawed = this.redrawed;
-                /* the physical cell's key goes on with the copy that draws it now (lmCellIdentity) */
-                if (this._lmCanonId) _mbPosHidden._lmCanonId = this._lmCanonId;
+                /* Preserve visual fade routing independently of proof that both observations are one physical cell. */
                 this._lmMbHandTo = _mbPosHidden;
                 this._lmMbHandF = _lmMbFrame;
-                /* drawn on from where this copy was drawn, not where its own packets put it */
-                if (typeof lmMbHandoff === 'function') lmMbHandoff(this, _mbPosHidden);
+                this._lmMbHandProven = _mbIdSafe;
+                if (_mbIdSafe) {
+                    /* the physical cell's key goes on with the copy that draws it now (lmCellIdentity) */
+                    if (this._lmCanonId) _mbPosHidden._lmCanonId = this._lmCanonId;
+                    /* drawn on from where this copy was drawn, not where its own packets put it */
+                    if (typeof lmMbHandoff === 'function') lmMbHandoff(this, _mbPosHidden);
+                }
             }
             this._lmMbHides = null;
             /* a copy the hide step hid is not drawn (unless it is the last copy, above): a packet
