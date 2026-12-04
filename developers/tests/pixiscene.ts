@@ -2613,6 +2613,39 @@ b = adopted();
     check('PX-57: a dense boxed list grown in the loop (1024 -> 6250, never past the whole-list room) gives the pellets the whole-list arrays give (rainbow, null, invisible)', same, B.n + ' / ' + B.px.length);
 }
 
+/* PX-36: a PixiJS food mesh's buffer array is its slot's first instance array (one 8192-pellet array,
+ * not a second one at the first fill), and the renderer makes only slot 0 (LM.food) at build; the
+ * other lists' meshes come with the first frame that needs them (drawPixiFood, PX-4) */
+{
+    const pf = page('?renderer=pixi', makeStorage());
+    let made = 0;
+    class FakeBuffer { data: Float32Array; constructor(o: { data: Float32Array }) { this.data = o.data; made++; } update(): void { } }
+    const X = {
+        Buffer: FakeBuffer, BufferUsage: { VERTEX: 32, COPY_DST: 8 },
+        Geometry: class { instanceCount = 1; constructor(public o: unknown) { } },
+        Shader: class { constructor(public o: unknown) { } },
+        Mesh: class { label = ''; visible = true; blendMode = ''; state: unknown = null; constructor(public o: unknown) { } },
+        State: { for2d: () => ({}) }
+    };
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' +
+        ['_lmPixiFoodMesh', '_lmFoodInst'].map((m) => method(m === '_lmFoodInst' ? land : pworld, m).replace(/,\s*$/, '')).join(',\n') + '});', pf.ctx);
+    (vm.runInContext('window', pf.ctx) as { PIXI: unknown }).PIXI = X;
+    const Dm = pf.dr as unknown as {
+        _lmPixiFoodMesh(P: unknown, k: number): { S: { data: Float32Array | null; n: number }; buf: FakeBuffer };
+        _lmFoodInst(T: unknown, S: unknown, x0: number, y0: number, x1: number, y1: number): number;
+    };
+    const layer = { kids: [] as unknown[], addChild(c: unknown) { this.kids.push(c); } };
+    const Fd = Dm._lmPixiFoodMesh({ foodQuad: {}, foodProg: {}, foodU: {}, layers: { food: layer }, parts: [] }, 0);
+    const first = Fd.S.data;
+    const n = 3000, Tf = { n, px: new Float64Array(n), py: new Float64Array(n), pr: new Float32Array(n).fill(10), pg: new Int32Array(n), cols: [[0.1, 0.2, 0.3]], visibleOnly: false };
+    for (let i = 0; i < n; i++) { Tf.px[i] = i % 400 - 200; Tf.py[i] = (i * 3) % 400 - 200; }
+    const packed = Dm._lmFoodInst(Tf, Fd.S, -500, -500, 500, 500);
+    check('PX-36: the food mesh buffer and its slot share one array, the first fill writes into it (upload by update, no new array)',
+        made === 1 && !!first && first.BYTES_PER_ELEMENT === 4 && first.length === 8192 * 7 && Fd.buf.data === first && packed === n && Fd.S.data === first && first[0] === Tf.px[0] && first[2] === 10);
+    check('PX-36: the PixiJS world build makes the LM.food mesh only (the other slots when a frame first draws one)',
+        /P\.food = \[this\._lmPixiFoodMesh\(P, 0\)\];/.test(pworld) && /P\.food\[fk\] \|\| \(P\.food\[fk\] = this\._lmPixiFoodMesh\(P, fk\)\)/.test(pworld));
+}
+
 /* PX-11D / PX-31 / PX-OWNED-DRAWS: _lmPixiDrop disposes owned draws once without shared-buffer cascade or external texture release, plus context recovery */
 {
     const pd = page('?renderer=pixi', makeStorage()), Dd = pd.dr;

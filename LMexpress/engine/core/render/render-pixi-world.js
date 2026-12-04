@@ -193,10 +193,10 @@
                 u_px: { value: 0, type: 'f32' }
             });
             /* slot 0: LM.food, kept between frames; 1, 2, ...: the other lists of a frame in call
-             * order (as _lmFoodSlot; made when a frame first needs one: _lmPixiFoodMesh) */
+             * order (as _lmFoodSlot; made when a frame first needs one: _lmPixiFoodMesh, drawPixiFood) */
             P.foodProg = fprog;
             P.foodQuad = quad;
-            P.food = [this._lmPixiFoodMesh(P, 0), this._lmPixiFoodMesh(P, 1)];
+            P.food = [this._lmPixiFoodMesh(P, 0)];
             /* helper rings (_lmGridRingsBatch): the GLSL of ensureGridHelperRings, one pool entry per
              * batch call of a frame (its solid and dashed mesh share the geometry), in call order */
             var R = this._lmGlslHelperRings(), Rp = this._lmPixiRingPad(R);
@@ -471,8 +471,11 @@
         /* a food mesh (k 0: LM.food; else one more list of the frame), in the food layer */
         _lmPixiFoodMesh(P, k) {
             var X = window.PIXI, quad = P.foodQuad;
-            var S = { ver: -1, n: 0, data: null, x0: 0, y0: 0, x1: 0, y1: 0 };
-            var buf = new X.Buffer({ data: new Float32Array(8192 * 7), usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            /* the buffer's array is the slot's first instance array (_lmFoodInst writes into it; PixiJS
+             * keeps the array it is given): one array, not a second one at the first fill */
+            var data = new Float32Array(8192 * 7);
+            var S = { ver: -1, n: 0, data: data, x0: 0, y0: 0, x1: 0, y1: 0 };
+            var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
             var inst = function (offset, format) { return { buffer: buf, format: format, stride: 28, offset: offset, instance: true }; };
             var geom = new X.Geometry({
                 attributes: {
