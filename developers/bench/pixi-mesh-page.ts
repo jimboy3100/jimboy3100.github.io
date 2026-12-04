@@ -1,16 +1,18 @@
-/* Benchmark prototype: a PixiJS 7 custom-mesh renderer next to Legend Mod's own WebGL2 cell
- * renderer, on the frozen world of a bench.js scene (developers/tests/lib/bench-scene.js).
+/* Benchmark prototype: a PixiJS 7 custom-mesh renderer next to Legend Mod's own jelly body
+ * geometry, on the frozen world of a bench.js scene (developers/tests/lib/bench-scene.js).
  * Not part of the game: play.html never loads this file or PixiJS. developers/bench/pixi-mesh.js
  * evaluates PixiJS and this file in the bench page after a scene is set up.
  *
  * Both sides draw the same snapshot (LM.cells with this frame's jelly points, LM.food), every
  * frame from scratch:
- *   lm    drawRender.drawWebGLCellBatch(LM.cells) on the game's WebGL2 canvas + drawFood() on the
- *         game's Canvas2D canvas (what renderFrame does for them; jelly physics not included)
+ *   lm    drawRender._lmJellyPack(LM.cells) (the jelly pack the PixiJS jelly meshes draw) with its
+ *         GLSL (_lmGlslJelly) on a WebGL2 canvas of its own + drawFood() on the game's Canvas2D
+ *         canvas (what renderFrame does for them; jelly physics not included)
  *   pixi  the same cells packed into ONE indexed mesh (fill fan + virus border band per cell, in
  *         cell order: painter's order instead of a depth buffer) and the food as ONE instanced
  *         mesh, drawn by a PIXI.Renderer on its own WebGL2 canvas of the same size
- *   lmtext  lm + drawWebGLTextPass (labels; the prototype has no text, shown for reference)
+ *   lmtext  lm + drawWebGLTextPass on the game's WebGL2 canvas while the custom WebGL renderer
+ *         runs (labels; the prototype has no text, shown for reference)
  * Measured: CPU ms per frame (submission), frame interval (unthrottled frames), GPU time with
  * EXT_disjoint_timer_query_webgl2 when Chrome offers it, a synchronous total (frames + 1-pixel
  * readback), draw/GL calls and bytes uploaded per frame, buffer memory, JS heap growth, and the
@@ -488,20 +490,105 @@
         return 0;
     }
 
-    /* the LM side, with renderFrame's steps for these layers */
-    function LmSide(this: LmSideInstance, foodT: DOMMatrix) { this.foodT = foodT; }
+    /* The LM side: the game's jelly pack (_lmJellyPack: what the PixiJS jelly meshes draw) with its
+     * fill and band GLSL (_lmGlslJelly) on a WebGL2 canvas of its own, uploaded as the PixiJS jelly
+     * submit does (_lmPixiJellySubmit: the vertices, only the index range the pack changed), depth
+     * tested LEQUAL with the bands writing no depth; food: drawFood() on the game's Canvas2D canvas
+     * (what renderFrame does for them; jelly physics not included). Skins are not drawn (an empty
+     * skin array, as the prototype). */
+    function LmSide(this: LmSideInstance, W: number, H: number, antialias: boolean) {
+        this.foodT = new DOMMatrix();
+        this.view = addCanvas(document.createElement('canvas'), W, H, 'lm-jelly-bench');
+        var gl = this.gl = this.view.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: antialias, depth: true })!;
+        var G = window.drawRender._lmGlslJelly();
+        function prog(vs: string, fs: string): WebGLProgram {
+            var p = gl.createProgram()!;
+            [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(function (s) {
+                var x = gl.createShader(s[0] as number)!;
+                gl.shaderSource(x, s[1] as string); gl.compileShader(x); gl.attachShader(p, x);
+            });
+            gl.linkProgram(p);
+            if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('jelly program: ' + gl.getProgramInfoLog(p));
+            return p;
+        }
+        /* the fill (11 floats: position, uv, colour, skin layer, skin alpha, z) and the band (7 floats:
+         * position, colour, z), the layouts of glJellyVAO / glJellyStrokeVAO */
+        var part = function (fill: boolean): LmJellyPart {
+            var p = fill ? prog(G.fillVs, G.fillFs) : prog(G.strokeVs, G.strokeFs);
+            var vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer();
+            gl.bindVertexArray(vao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+            var at = function (name: string, size: number, offset: number): void {
+                var l = gl.getAttribLocation(p, name);
+                if (l < 0) return;
+                gl.enableVertexAttribArray(l);
+                gl.vertexAttribPointer(l, size, gl.FLOAT, false, fill ? 44 : 28, offset);
+            };
+            if (fill) { at('a_position', 2, 0); at('a_uv', 2, 8); at('a_color', 4, 16); at('a_skinLayer', 1, 32); at('a_skinAlpha', 1, 36); at('a_z', 1, 40); }
+            else { at('a_position', 2, 0); at('a_color', 4, 8); at('a_z', 1, 24); }
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+            gl.bindVertexArray(null);
+            return { p: p, vao: vao, vb: vb, ib: ib, c: gl.getUniformLocation(p, 'u_viewCenter'), s: gl.getUniformLocation(p, 'u_viewScale'), vData: null, iData: null };
+        };
+        this.fill = part(true);
+        this.band = part(false);
+        /* the skin arrays: one empty layer on unit 0 for both samplers */
+        this.noSkin = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.noSkin);
+        gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 1);
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        gl.useProgram(this.fill.p);
+        gl.uniform1i(gl.getUniformLocation(this.fill.p, 'u_skinArray'), 0);
+        gl.uniform1i(gl.getUniformLocation(this.fill.p, 'u_skinArray2'), 0);
+        gl.useProgram(null);
+        this.idxCells = 0;
+    }
+    /* the pack's vertices (count floats) and the index range from..to it changed; a new array (grown):
+     * all of it */
+    LmSide.prototype.upload = function (this: LmSideInstance, P: LmJellyPart, v: Float32Array, count: number, idx: Uint32Array, from: number, to: number) {
+        var gl = this.gl;
+        gl.bindBuffer(gl.ARRAY_BUFFER, P.vb);
+        if (P.vData !== v) { gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); P.vData = v; }
+        else if (count > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, v, 0, count);
+        gl.bindVertexArray(P.vao);
+        if (P.iData !== idx) { gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.DYNAMIC_DRAW); P.iData = idx; }
+        else if (to > from) gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, from * 4, idx, from, to - from);
+        gl.bindVertexArray(null);
+    };
     LmSide.prototype.bodies = function (this: LmSideInstance): boolean {
-        var dr = window.drawRender, gl = dr.gl!;
-        /* this page sets GL state past the renderer's state cache (the depth test off after a
-         * frame): forgotten here, so the passes set all of theirs */
-        if (dr._lmGlStReset) dr._lmGlStReset(gl);
+        var dr = window.drawRender, gl = this.gl;
+        /* the index lists this side holds (the game's renderer keeps its own count: reset after compare) */
+        dr._glJellyIdxCells = this.idxCells;
+        var n = dr._lmJellyPack(window.legendmod.cells);
+        if (n < 0) { this.idxCells = 0; return false; }
+        gl.viewport(0, 0, this.view.width, this.view.height);
         gl.clearColor(0, 0, 0, 0);
         gl.depthMask(true);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        if (n === 0) return true;
+        var J = dr._lmJellyU!, r = J.idx, vs = J.viewScale;
+        this.upload(this.fill, dr.glJellyVertexData, dr._glJellyVertexCount * dr.glJellyStride, dr.glJellyIndexData, r.fillFrom, r.fillTo);
+        this.upload(this.band, dr.glJellyStrokeVertexData, dr._glJellyStrokeVertexCount * dr.glJellyStrokeStride, dr.glJellyStrokeIndexData, r.strokeFrom, r.strokeTo);
+        this.idxCells = J.draws;
         gl.enable(gl.BLEND);
         gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        var ok = dr.drawWebGLCellBatch(window.legendmod.cells);
-        return ok;
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.LEQUAL);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.noSkin);
+        var sx = 2.0 * vs / dr.canvasWidth, sy = 2.0 * vs / dr.canvasHeight;
+        var draw = function (P: LmJellyPart, count: number): void {
+            gl.useProgram(P.p);
+            gl.uniform2f(P.c, dr.camX ?? 0, dr.camY ?? 0);
+            gl.uniform2f(P.s, sx, sy);
+            gl.bindVertexArray(P.vao);
+            gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
+        };
+        if (r.fillTotal > 0) draw(this.fill, r.fillTotal);
+        if (dr._glJellyStrokeVertexCount > 0 && r.strokeTotal > 0) { gl.depthMask(false); draw(this.band, r.strokeTotal); gl.depthMask(true); }
+        gl.bindVertexArray(null);
+        return true;
     };
     LmSide.prototype.text = function (this: LmSideInstance) {
         var dr = window.drawRender;
@@ -519,7 +606,7 @@
         var t0 = now();
         var ok = this.bodies();
         if (text) this.text();
-        window.drawRender.gl!.disable(window.drawRender.gl!.DEPTH_TEST);
+        this.gl.disable(this.gl.DEPTH_TEST);
         var t1 = now();
         this.food();
         if (t) { t.draw += t1 - t0; t.food += now() - t1; }
@@ -655,7 +742,7 @@
         return c.toDataURL('image/png');
     }
 
-    var sides: { pixi: PixiSideInstance; raw: RawSideInstance } | null = null;
+    var sides: { pixi: PixiSideInstance; raw: RawSideInstance; lm: LmSideInstance } | null = null;
 
     /* The comparison on the running bench scene. opts: rounds (block groups lm, pixi, raw, raw,
      * pixi, lm; default 3), frames (per block, default 60), warm (frames per block not counted,
@@ -664,7 +751,7 @@
         opts = opts || {};
         var dr = window.drawRender, L = window.legendmod, B = window.LMBenchDense;
         if (!window.PIXI) throw new Error('PixiJS is not loaded');
-        if (!dr || !dr.gl || !B) throw new Error('no WebGL2 game renderer or bench scene');
+        if (!dr || typeof dr._lmJellyPack !== 'function' || !B) throw new Error('no game renderer or bench scene');
         var pixiVer = (window.PIXI as unknown as { VERSION: string }).VERSION;
         var res: CompareResult = { pixi: pixiVer, scene: B.state().name, settings: {} };
         var dms = window.defaultmapsettings as unknown as Record<string, unknown>;
@@ -677,7 +764,7 @@
         var origFood = dr.drawFood, ownFood = Object.prototype.hasOwnProperty.call(dr, 'drawFood');
         dr.renderFrame = function () { };
         var rnd = Math.random;
-        var hideAll = function (): void { if (sides) { sides.pixi.view.style.visibility = 'hidden'; sides.raw.view.style.visibility = 'hidden'; } dr.glCanvas!.style.visibility = ''; };
+        var hideAll = function (): void { if (sides) { sides.pixi.view.style.visibility = 'hidden'; sides.raw.view.style.visibility = 'hidden'; sides.lm.view.style.visibility = 'hidden'; } };
         try {
             /* the snapshot: fresh jelly points, a seeded Math.random, 12 frames (as capture()) */
             var s = 777;
@@ -688,9 +775,8 @@
             if (ownFood) dr.drawFood = origFood; else delete (dr as Partial<typeof dr>).drawFood;
             Math.random = rnd;
             res.lmFrameGL = !!dr._lmFrameGL;
-            if (!dr._lmFrameGL) { res.error = 'the game drew this scene with Canvas2D (' + dr._lmGlWhy + '): no WebGL2 picture to compare'; return res; }
             if (!foodT) foodT = new DOMMatrix([dr.scale, 0, 0, dr.scale, dr.canvasWidth / 2 - (dr.camX ?? 0) * dr.scale, dr.canvasHeight / 2 - (dr.camY ?? 0) * dr.scale]);
-            var W = dr.glCanvas!.width, H = dr.glCanvas!.height, aa = window.defaultmapsettings.glAntialias !== false;
+            var W = dr.canvas.width, H = dr.canvas.height, aa = window.defaultmapsettings.glAntialias !== false;
             if (!sides || sides.pixi.view.width !== W || sides.pixi.view.height !== H) {
                 var h0 = heap();
                 var fP = new (Front as unknown as new () => FrontInstance)();
@@ -698,16 +784,19 @@
                 res.pixiInitHeapMB = r2((heap() - h0) / 1048576);
                 sides = {
                     pixi: pixi,
-                    raw: new (RawSide as unknown as new (front: FrontInstance, w: number, h: number, aa: boolean) => RawSideInstance)(new (Front as unknown as new () => FrontInstance)(), W, H, aa)
+                    raw: new (RawSide as unknown as new (front: FrontInstance, w: number, h: number, aa: boolean) => RawSideInstance)(new (Front as unknown as new () => FrontInstance)(), W, H, aa),
+                    lm: new (LmSide as unknown as new (w: number, h: number, aa: boolean) => LmSideInstance)(W, H, aa)
                 };
             }
             var P = sides.pixi, R = sides.raw;
             res.pixiWebGL2 = P.webgl2;
-            var lm = new (LmSide as unknown as new (foodT: DOMMatrix) => LmSideInstance)(foodT);
-            var gl = dr.gl!;
+            var lm = sides.lm;
+            lm.foodT = foodT;
+            lm.idxCells = 0;
+            var gl = lm.gl;
 
             /* -------- world counts and draw order -------- */
-            if (lm.bodies() !== true) { res.error = 'drawWebGLCellBatch returned false on the snapshot'; return res; }
+            if (lm.bodies() !== true) { res.error = '_lmJellyPack sent the snapshot to Canvas2D (' + dr._lmGlWhy + ')'; return res; }
             gl.disable(gl.DEPTH_TEST);
             var lmIds: number[] = [];
             L.cells.forEach(function (c: LmCell | null | undefined) { if (c && c._webglRendered) lmIds.push(c.id); });
@@ -774,7 +863,7 @@
                 var m = seq[b], A = acc[m], side = m === 'pixi' ? P : m === 'raw' ? R : null;
                 P.view.style.visibility = m === 'pixi' ? 'visible' : 'hidden';
                 R.view.style.visibility = m === 'raw' ? 'visible' : 'hidden';
-                dr.glCanvas!.style.visibility = side ? 'hidden' : '';
+                lm.view.style.visibility = side ? 'hidden' : 'visible';
                 var prev = 0, hb = 0, fb = 0;
                 for (var k = 0; k < per + warm; k++) {
                     var ts = await raf();
@@ -825,6 +914,8 @@
             if (own) dr.renderFrame = orig; else delete (dr as Partial<typeof dr>).renderFrame;
             if (dr.drawFood !== origFood) { if (ownFood) dr.drawFood = origFood; else delete (dr as Partial<typeof dr>).drawFood; }
             hideAll();
+            /* the game's renderer uploads all its jelly index lists again (this page packed them for its own buffers) */
+            dr._glJellyIdxCells = 0;
             B.pause(false);
         }
     }
@@ -972,8 +1063,25 @@ interface FrameTiming {
     draw: number;
     food: number;
 }
+interface LmJellyPart {
+    p: WebGLProgram;
+    vao: WebGLVertexArrayObject | null;
+    vb: WebGLBuffer | null;
+    ib: WebGLBuffer | null;
+    c: WebGLUniformLocation | null;
+    s: WebGLUniformLocation | null;
+    vData: Float32Array | null;
+    iData: Uint32Array | null;
+}
 interface LmSideInstance {
     foodT: DOMMatrix;
+    view: HTMLCanvasElement;
+    gl: WebGL2RenderingContext;
+    fill: LmJellyPart;
+    band: LmJellyPart;
+    noSkin: WebGLTexture | null;
+    idxCells: number;
+    upload(P: LmJellyPart, v: Float32Array, count: number, idx: Uint32Array, from: number, to: number): void;
     bodies(): boolean;
     text(): void;
     food(): void;
