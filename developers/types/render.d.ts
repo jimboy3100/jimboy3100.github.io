@@ -1845,7 +1845,7 @@ interface DrawRender {
     /* the step of _lmPixiChain the next candidate is made for (_lmPixiFail moves it) */
     _lmPixiStep?: number;
     _lmPixiCreate(P: LmPixiInitState, X: LmPixiInitApi, aa: boolean, stale: () => boolean): Promise<LmPixiInitRenderer | null> | null;
-    _lmPixiInitBegin(P: LmPixiInitState, R: LmPixiInitRenderer): void;
+    _lmPixiInitBegin(P: LmPixiInitState, R: LmPixiInitRenderer | null): void;
     _lmPixiBackendBad(P: LmPixiInitState, R: LmPixiInitRenderer): string;
     _lmPixiCtxGone(P: LmPixiInitState): boolean;
     _lmPixiGpuWatch(P: LmPixiInitState): void;

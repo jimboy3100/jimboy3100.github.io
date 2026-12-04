@@ -286,6 +286,9 @@
             if (this._lmPixiBackendOf(P) === 'webgpu') {
                 var Gpu = X.WebGPURenderer, probe = X.isWebGPUSupported;
                 if (typeof Gpu !== 'function' || typeof probe !== 'function') throw new Error('PIXI has no WebGPURenderer');
+                /* the probe counts in the 15 s of init (an adapter request that never answers fails
+                 * the candidate too, and blocks no later one) */
+                this._lmPixiInitBegin(P, null);
                 return probe({}).then(function (ok) {
                     if (!ok) {
                         P.unsupported = true;
@@ -314,12 +317,16 @@
             }).then(function () { return R; });
         },
         /* R's init starts: it is P's candidate (disposed only after its init settled) and the one
-         * init in flight; not done within 15 s: _lmPixiFail */
-        _lmPixiInitBegin(P: LmPixiInitState, R: LmPixiInitRenderer) {
+         * init in flight. Not done within 15 s of the first call (null: the WebGPU probe before R,
+         * only the clock started): _lmPixiFail */
+        _lmPixiInitBegin(P: LmPixiInitState, R: LmPixiInitRenderer | null) {
             var self = this;
-            P.initCandidate = R;
-            P.initPending = true;
-            this._lmPixiInitFlight = P;
+            if (R) {
+                P.initCandidate = R;
+                P.initPending = true;
+                this._lmPixiInitFlight = P;
+            }
+            if (P.initTimer) return;
             P.initTimer = setTimeout(function () {
                 if (self._lmPixiWait === P && P.state === 'loading') self._lmPixiFail(new Error('PixiJS init timed out within 15 s'));
             }, 15000);

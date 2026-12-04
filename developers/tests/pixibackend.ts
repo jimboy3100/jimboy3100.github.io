@@ -340,6 +340,23 @@ async function main(): Promise<void> {
             W.state === 'failed' && made.length === 0 && p.dr._lmPixiKind() === 'webgl' && p.notes.length === 1 && /no WebGPU adapter \(next: webgl\)/.test(p.notes[0]), p.notes.join(' | '));
     }
     {
+        /* an adapter request that never answers: the 15 s of init cover the probe, the candidate fails
+         * and no init stays in flight to block the next one */
+        const p = page('?renderer=pixi-webgpu');
+        const made: FakeRenderer[] = [];
+        p.win.PIXI = Object.assign(fakePixi({ gpu: true }, made), { isWebGPUSupported: () => new Promise<boolean>(() => { }) });
+        p.dr.gl = {};
+        p.dr._lmPixiTick(0);
+        const W = p.dr._lmPixiWait!, n0 = p.timers.length;
+        await flush();
+        /* (the load timer came first and was cleared; the init clock starts with the probe) */
+        const initT = p.timers.slice(n0).filter((t) => t[1] === 15000);
+        initT.forEach((t) => { t[0](); });
+        check('B5: a WebGPU probe that never answers: timed out within the 15 s of init, made again once, nothing left in flight',
+            W.state === 'failed' && made.length === 0 && initT.length === 1 && /init timed out within 15 s \(made again once\)/.test(p.notes.join(' | ')) &&
+            !(p.dr as { _lmPixiInitFlight?: unknown })._lmPixiInitFlight, JSON.stringify({ state: W.state, timers: initT.length, notes: p.notes }));
+    }
+    {
         /* the GLSL parts are WebGL2 only: on WebGPU none is built, the scene declines (Canvas2D through
          * the bridge), raw-GL draws and the state reset are skipped */
         const p = page('?renderer=pixi-webgpu');
