@@ -5593,14 +5593,27 @@ async function main() {
                     { name: 'circle full map', scale: .03, camX: 0, camY: 0, circle: true },
                     { name: 'circle DPR2', scale: .5, dpr: 2, camX: 7081, camY: 0, circle: true },
                     { name: 'circle low zoom', scale: .08, camX: 7081, camY: 0, circle: true },
-                    { name: 'imported value fallback', scale: .35, camX: 7081, camY: 0, blur: 50 }
+                    { name: 'imported value fallback', scale: .35, camX: 7081, camY: 0, blur: 50 },
+                    /* #74 O8: the deformed Expanding Land border (a 64-segment polyline): strips along it */
+                    { name: 'deformed edge', scale: .35, camX: 7081, camY: 0, deform: true },
+                    { name: 'deformed full map', scale: .03, camX: 0, camY: 0, deform: true },
+                    { name: 'deformed DPR2 translucent', scale: .5, dpr: 2, camX: 5007, camY: 5007, alpha: true, deform: true },
+                    { name: 'deformed low zoom', scale: .08, camX: 7081, camY: 0, deform: true },
+                    { name: 'deformed zoomed in', scale: 1.5, camX: 0, camY: -7081, deform: true, blur: 15 }
                 ].map((q) => ({
                     name: 'native border glow stress ' + q.name, scale: q.scale, dpr: q.dpr, camX: q.camX, camY: q.camY,
                     layer: 1, litMin: 8, route: true, fallback: (q.blur || 0) > 40,
                     map: { borderGlow: true }, settings: { borderGlowSize: q.blur || 40, borderGlowColor: q.alpha ? 'rgba(0,208,255,.55)' : '#00d0ff' },
                     sceneSrc: 'function(ctx,R,LM,kind){return (' + function (ctx, R, LM, kind, qo) {
-                        LM.isLegendWorld = !!qo.circle;
-                        R.isLegendWorldMapDeformationVisible = function () { return false; };
+                        LM.isLegendWorld = !!(qo.circle || qo.deform);
+                        R.isLegendWorldMapDeformationVisible = function () { return !!qo.deform; };
+                        if (qo.deform)
+                            R.deformWorldPoint = function (x, y, o) {
+                                var a = Math.atan2(y, x), k = 1 + 0.012 * Math.sin(5 * a) + 0.008 * Math.cos(3 * a);
+                                o.x = x * k;
+                                o.y = y * k;
+                                return o;
+                            };
                         var color = qo.alpha ? 'rgba(255,48,48,.65)' : '#ff3030';
                         var c = kind === 'pixi' ? R._lmPixiBorderCtx(-7081, -7081, 7081, 7081, color, 20) || R.ctx : ctx;
                         R.drawMapBorders(c, true, -7081, -7081, 7081, 7081, color, 20);

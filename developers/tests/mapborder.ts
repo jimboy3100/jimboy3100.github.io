@@ -11,7 +11,9 @@
  * Teams, ordinary and full-world spectate camera, NaN / Infinity / reversed / empty borders,
  * a cut-short compressed border, EL with an integrity socket or a replay token, the Canvas
  * border and the world-spectate clamp agreeing with the server's centre and radius, the trace, the
- * target radius of the WebGL zone overlay (drawWebGLZone).
+ * target radius of the WebGL zone overlay (drawWebGLZone), the PixiJS glow of the deformed Expanding
+ * Land border in strips along its polyline (#74 O8: _lmBorderPolyStrips, _lmBorderPolyGlow, the gate
+ * _lmPixiBorderCtx and the map-layer fallback).
  * node developers/tests/mapborder.js [ogario.v4.js] */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
@@ -502,6 +504,148 @@ elIntegrityCases.forEach(([name, o]) => {
     check('Teams flag: only on the socket that announced it, only on Expanding Land',
         g.active!(client({})) && !g.active!(client({ _lmElTeamsSocket: {} })) && !g.active!(client({ socket: null })) &&
         !g.active!(client({ serverType: 'agario', isLegendWorld: false })) && g.active!(client({ serverType: 'private', isLegendWorld: true })));
+}
+/* #74 O8: the deformed Expanding Land border glow in PixiJS: strips along the polyline that
+ * drawMapBorders draws (_lmBorderPolyStrips), its stand-in route (_lmBorderPolyGlow), the gate
+ * (_lmPixiBorderCtx) and a fallback in the map layer, not on the bridge */
+{
+    const fns = ['        _lmBorderPolyStrips(', '        _lmPixiBorderCtx(', '        drawMapBorders(ctx, macros'].map((m) => block(m));
+    const glowFn = block('            LP._lmBorderPolyGlow = function');
+    const stripGlsl = block('        _lmGlslBorderStrip()');
+    const meshFn = block('        _lmPixiFxMesh(P, kind, depth)');
+    if (fns.some((f) => !f) || !glowFn || !stripGlsl || !meshFn) check('O8: code found', false, fns.map((f) => !!f).join(',') + ' ' + !!glowFn + ' ' + !!stripGlsl + ' ' + !!meshFn);
+    else {
+        interface O8R {
+            [k: string]: unknown;
+            _lmBorderPolyStrips(p: ArrayLike<number>, start: number, end: number, pad: number, segs: Float64Array, out: Float64Array): number;
+            _lmPixiBorderCtx(x0: number, y0: number, x1: number, y1: number, color: string, lw: number): unknown;
+            drawMapBorders(ctx: unknown, fixed: boolean, x0: number, y0: number, x1: number, y1: number, color: string, width: number): void;
+        }
+        const g: Record<string, unknown> = { Math, Number, Float64Array, Infinity,
+            defaultSettings: { bordersColor: '#ff0000', borderGlowColor: '#00ff00', borderGlowSize: 15 }, defaultmapsettings: { borderGlow: true } };
+        g.window = g;
+        g.legendmod = g.LM = { isLegendWorld: true };
+        vm.createContext(g);
+        const R = vm.runInContext('({' + fns.join(',\n') + '})', g) as O8R;
+        const glow = vm.runInContext('(function () { var LP = {}; LP._lmBorderPolyGlow = function' + glowFn.slice(glowFn.indexOf('function') + 8) + '; return LP._lmBorderPolyGlow; })()', g) as (this: unknown, ...a: unknown[]) => boolean;
+        /* the deformed polyline exactly as drawMapBorders draws it (a breathing wobble) */
+        const pts: number[] = [];
+        let closed = false;
+        const rec = { strokeStyle: '', lineWidth: 0, shadowBlur: 0, shadowColor: '', beginPath() { pts.length = 0; closed = false; }, moveTo(x: number, y: number) { pts.push(x, y); },
+            lineTo(x: number, y: number) { pts.push(x, y); }, closePath() { closed = true; }, arc() { }, stroke() { } };
+        Object.assign(R, {
+            scale: 0.4, isLegendWorldMapDeformationVisible: () => true,
+            deformWorldPoint(x: number, y: number, o: { x: number; y: number }) {
+                const a = Math.atan2(y - 300, x + 200), k = 1 + 0.015 * Math.sin(5 * a) + 0.01 * Math.cos(3 * a);
+                o.x = -200 + (x + 200) * k; o.y = 300 + (y - 300) * k; return o;
+            }
+        });
+        R.drawMapBorders(rec, true, -7271, -6771, 6871, 7371, '#ff0000', 20);
+        const segs = new Float64Array(256), out = new Float64Array(640);
+        const pad = 4 * 25 + 4 * 30 + 4;
+        const n = R._lmBorderPolyStrips(pts, 0, pts.length, pad, segs, out);
+        check('O8: drawMapBorders draws the deformed border as a closed 64-segment polyline; one strip per segment (the closing point dropped)',
+            closed && pts.length === 130 && n === 64, pts.length + ' points, ' + n + ' strips');
+        /* a strip: the quad start inner, end inner, end outer, start outer */
+        const quad = (k: number): number[][] => { const o = k * 10; return [[out[o], out[o + 1]], [out[o + 4], out[o + 5]], [out[o + 6], out[o + 7]], [out[o + 2], out[o + 3]]]; };
+        const inside = (q: number[][], x: number, y: number): boolean => {
+            let sg = 0;
+            for (let i = 0; i < 4; i++) {
+                const a = q[i], b = q[(i + 1) % 4], c = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+                if (Math.abs(c) < 1e-6) continue;
+                const t = c > 0 ? 1 : -1;
+                if (sg && t !== sg) return false;
+                sg = t;
+            }
+            return true;
+        };
+        const segDist = (j: number, x: number, y: number): number => {
+            const ax = segs[j * 4], ay = segs[j * 4 + 1], dx = segs[j * 4 + 2] - ax, dy = segs[j * 4 + 3] - ay;
+            const f = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+            return Math.hypot(x - ax - dx * f, y - ay - dy * f);
+        };
+        const inRange = (k: number, j: number): boolean => { const f = out[k * 10 + 8], c = out[k * 10 + 9]; return ((j - f + n) % n) < c; };
+        let seed = 12345;
+        const rnd = (): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+        let near = 0, uncovered = 0, twice = 0, missed = 0, maxCount = 0;
+        for (let i = 0; i < 40000; i++) {
+            /* points round the border, within and past the reach of the glow */
+            const a = rnd() * 2 * Math.PI, r = 7071 + (rnd() * 2 - 1) * (pad + 400);
+            const x = -200 + Math.cos(a) * r, y = 300 + Math.sin(a) * r;
+            let hits = 0, at = -1;
+            for (let k = 0; k < n; k++) if (inside(quad(k), x, y)) { hits++; at = k; }
+            if (hits > 1) twice++;
+            let reach = false;
+            for (let j = 0; j < n; j++) {
+                if (segDist(j, x, y) > pad) continue;
+                reach = true;
+                if (at >= 0 && !inRange(at, j)) missed++;
+            }
+            if (reach) { near++; if (!hits) uncovered++; }
+        }
+        for (let k = 0; k < n; k++) maxCount = Math.max(maxCount, out[k * 10 + 9]);
+        check('O8: the strips cover every point the glow reaches, none twice (no double blend), and each lists every segment that reaches it',
+            near > 10000 && !uncovered && !twice && !missed && maxCount < n, near + ' near, ' + uncovered + ' uncovered, ' + twice + ' twice, ' + missed + ' missed segments, longest run ' + maxCount);
+        let shared = true;
+        for (let k = 0; k < n; k++) { const o = k * 10, q = ((k + n - 1) % n) * 10 + 4; for (let c = 0; c < 4; c++) if (out[o + c] !== out[q + c]) shared = false; }
+        check('O8: neighbouring strips share their corners exactly (no gap, no overlap on the GPU)', shared);
+        /* what it does not take: back to the Canvas2D painter */
+        const poly = (m: number, f: (a: number) => number, turns?: number, wind?: (a: number) => number): number[] => {
+            const o: number[] = [];
+            for (let i = 0; i <= m; i++) { const a = i * 2 * Math.PI * (turns || 1) / m, r = f(a), w = wind ? wind(a) : a; o.push(Math.cos(w) * r, Math.sin(w) * r); }
+            return o;
+        };
+        const take = (p: number[]): number => R._lmBorderPolyStrips(p, 0, p.length, 50, segs, out);
+        const nanPoly = poly(32, () => 1000); nanPoly[7] = NaN;
+        check('O8: 65 segments, 2 segments, a point not finite, a path wound twice, a star not star-shaped round its centre: not taken',
+            take(poly(65, () => 1000)) === 0 && take(poly(2, () => 1000)) === 0 && take(nanPoly) === 0 && take(poly(64, () => 1000, 2)) === 0 &&
+            take(poly(48, (a) => 1000 + 300 * Math.sin(8 * a), 1, (a) => a + 0.12 * Math.sin(16 * a))) === 0 && take(poly(64, () => 1000)) === 64 && take(poly(5, () => 1000)) === 5,
+            [take(poly(65, () => 1000)), take(poly(2, () => 1000)), take(nanPoly), take(poly(64, () => 1000, 2)), take(poly(48, (a) => 1000 + 300 * Math.sin(8 * a), 1, (a) => a + 0.12 * Math.sin(16 * a)))].join(','));
+        /* the stand-in route: one strip batch, its segments and count in the uniforms */
+        const U = { u_border: new Float32Array(4), u_shadow: new Float32Array(4), u_segs: new Float32Array(256) };
+        const batch = { kind: 'bstrip', n: 0, data: new Float32Array(640), shadowU: { uniforms: U, update() { } } };
+        let kinds = '', closes = 0;
+        const sctx = {
+            R: Object.assign(R, { _lmPixi: { fxProg: { bstrip: {} }, canvas: { width: 1830 } }, canvasWidth: 915 }),
+            _p: pts, _b(k: string) { kinds += k; return batch; }, _room() { return batch.data; }, _close() { closes++; }, _lmArcPoints() { }
+        };
+        const drew = glow.call(sctx, { s: 0, e: pts.length, closed: true }, 12.5, [0, 1, 0, 1], 0.8, 15);
+        const sigma = 15 * 0.5 / (0.4 * 2), sSegs = (sctx as unknown as { _borderSegs: Float64Array })._borderSegs, sPoly = (sctx as unknown as { _borderPoly: Float64Array })._borderPoly;
+        let same = !!sSegs && !!sPoly;
+        for (let i = 0; same && i < 256; i++) if (U.u_segs[i] !== Math.fround(sSegs[i])) same = false;
+        for (let i = 0; same && i < 640; i++) if (batch.data[i] !== Math.fround(sPoly[i])) same = false;
+        check('O8: the stand-in draws one strip batch: 64 instances, the 64 segments in u_segs, half width, sigma, count and colour in its uniforms',
+            drew && kinds === 'bstrip' && batch.n === 64 && same && U.u_border[3] === 64 && U.u_border[0] === 12.5 && Math.abs(U.u_border[1] - sigma) < 1e-4 &&
+            U.u_shadow[1] === 1 && Math.abs(U.u_shadow[3] - 0.8) < 1e-6,
+            kinds + ' n ' + batch.n + ' same ' + same + ' border ' + Array.from(U.u_border).join(','));
+        (sctx.R._lmPixi as { fxProg: Record<string, unknown> }).fxProg = { bglow: {} };
+        kinds = '';
+        check('O8: without the strip program nothing is drawn (the caller falls back)', glow.call(sctx, { s: 0, e: pts.length, closed: true }, 12.5, [0, 1, 0, 1], 0.8, 15) === false && kinds === '');
+        check('O8: the strip shader and its mesh take the 64 segments the strips allow',
+            /uniform vec4 u_segs\[64\]/.test(stripGlsl) && /u_segs:\s*\{[^}]*size:\s*64/.test(meshFn) && /a_range/.test(meshFn) && /bstrip:\s*10\b/.test(src));
+        /* the gate before drawMapBorders: deformed Expanding Land through the stand-in when the strip program exists */
+        const standIn = { _dash: [], lineCap: 'butt', shadowOffsetX: 0, shadowOffsetY: 0 };
+        Object.assign(R, { _lmPixi: { fxOk: true, fxProg: { bglow: {}, bstrip: {} }, ink: 0 }, _lmPixiActive: () => true, _lmPixiRgba: () => [1, 0, 0, 1], _lmPixiIdentityCtx: () => standIn });
+        const gateOn = R._lmPixiBorderCtx(-7271, -6771, 6871, 7371, '#ff0000', 20);
+        (R._lmPixi as { fxProg: Record<string, unknown> }).fxProg = { bglow: {} };
+        const gateOff = R._lmPixiBorderCtx(-7271, -6771, 6871, 7371, '#ff0000', 20);
+        (g.defaultSettings as Record<string, unknown>).borderGlowSize = 50;
+        (R._lmPixi as { fxProg: Record<string, unknown> }).fxProg = { bglow: {}, bstrip: {} };
+        const gateWide = R._lmPixiBorderCtx(-7271, -6771, 6871, 7371, '#ff0000', 20);
+        (g.defaultSettings as Record<string, unknown>).borderGlowSize = 15;
+        check('O8: the deformed border glow is admitted to the map layer with the strip program; not without it, not over blur 40',
+            gateOn === standIn && gateOff === null && gateWide === null);
+        /* a stand-in that cannot take the path: the map layer's raster (_lmPxRasterIn), not #canvas */
+        const main = { ...rec, beginPath() { }, moveTo() { }, lineTo() { } }, raster = { ...main, closePath() { } };
+        let mainStrokes = 0, rasterStrokes = 0, rasterLayer = -1;
+        main.stroke = () => { mainStrokes++; };
+        raster.stroke = () => { rasterStrokes++; };
+        const refuse = { ...rec, _lmBorderShadow: () => false, stroke() { } };
+        Object.assign(R, { ctx: main, _lmPxRasterIn: (k: number, paint: (c: unknown) => void) => { rasterLayer = k; paint(raster); return true; } });
+        R.drawMapBorders(refuse, true, -7271, -6771, 6871, 7371, '#ff0000', 20);
+        check('O8: a glow the stand-in refuses is painted in the map layer\'s raster, not on #canvas', rasterLayer === 1 && rasterStrokes === 1 && mainStrokes === 0,
+            'layer ' + rasterLayer + ', raster ' + rasterStrokes + ', #canvas ' + mainStrokes);
+    }
 }
 
 console.log(failed ? failed + ' check(s) failed' : 'all map border checks passed');
