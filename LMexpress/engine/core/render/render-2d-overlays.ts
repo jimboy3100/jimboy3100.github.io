@@ -1190,17 +1190,27 @@
                 entry.sp.filters = entry.filters;
                 (this.L.removedFiltered || (this.L.removedFiltered = [])).push(entry.sp);
             };
+            /* O3: the scale of the context's transform when it is a translation with a uniform
+             * positive scale (Expanding Land's jelly deformation translates the context around
+             * Cell.draw, drawLegendWorldDeformedCanvasCell), else 0. The reserved pictures are
+             * placed through it as drawImage places a picture; 0: the painter's own route. */
+            LP._lmRemovedK = function (this: LmFxDrawContext): number {
+                var m = this.m;
+                return Math.abs(m[1]) < 1e-9 && Math.abs(m[2]) < 1e-9 && m[0] > 0 && Math.abs(m[3] - m[0]) <= 1e-9 * m[0] ? m[0] : 0;
+            };
             /* Shared reserved sprite path for skins, friend badges and indicators. */
             LP._lmRemovedPictureDraw = function (this: LmFxDrawContext, cell: LmCell, img: LmFxPicture | null | undefined, x: number, y: number, w: number, h: number, kind: "skin" | "badge" | "mark"): boolean {
-                var look = this._removedLooks && this._removedLooks.get(cell);
-                if (!look || !img) return false;
+                var look = this._removedLooks && this._removedLooks.get(cell), k = this._lmRemovedK();
+                if (!look || !img || !k) return false;
                 var source = kind === 'skin' ? look.node : kind === 'badge' ? look.badge : look.mark;
                 var sp = kind === 'skin' ? look.skinSprite : kind === 'badge' ? look.badgeSprite : look.markSprite;
                 if (source !== img || !sp) return false;
                 if (w > 0 && h > 0 && this.globalAlpha > 0) {
-                    this._lmRemovedPictureGlow(kind === 'skin' ? look.skinGlow : kind === 'badge' ? look.badgeGlow : look.markGlow, x, y, w, h);
+                    var wx = this._tx(x, y), wy = this._ty(x, y);
+                    w *= k; h *= k;
+                    this._lmRemovedPictureGlow(kind === 'skin' ? look.skinGlow : kind === 'badge' ? look.badgeGlow : look.markGlow, wx, wy, w, h);
                     this._close();
-                    this._placeSprite(sp, x, y, w, h, this.globalAlpha);
+                    this._placeSprite(sp, wx, wy, w, h, this.globalAlpha);
                 }
                 return true;
             };
@@ -1216,13 +1226,15 @@
             /* Consume the exact named picture reserved by the shared effect dispatcher.
              * Effect alpha (e.g. Hero1) remains owned by Cell.drawSpecialSkin. */
             LP._lmRemovedSpecialDraw = function (this: LmFxDrawContext, cell: LmCell, name: string, img: LmFxPicture, x: number, y: number, w: number, h: number): boolean {
-                var look = this._removedLooks && this._removedLooks.get(cell);
+                var look = this._removedLooks && this._removedLooks.get(cell), k = this._lmRemovedK();
                 var e = look && look.special && look.special.get(name);
-                if (!e || e.img !== img || e.filter !== this.filter) return false;
+                if (!e || e.img !== img || e.filter !== this.filter || !k) return false;
                 if (w > 0 && h > 0 && this.globalAlpha > 0) {
-                    this._lmRemovedPictureGlow(e.glow, x, y, w, h);
+                    var wx = this._tx(x, y), wy = this._ty(x, y);
+                    w *= k; h *= k;
+                    this._lmRemovedPictureGlow(e.glow, wx, wy, w, h);
                     this._close();
-                    this._placeSprite(e.sp, x, y, w, h, this.globalAlpha);
+                    this._placeSprite(e.sp, wx, wy, w, h, this.globalAlpha);
                     if (e.hue) {
                         e.sp.filters = e.hue;
                         (this.L.removedFiltered || (this.L.removedFiltered = [])).push(e.sp);
@@ -1237,6 +1249,10 @@
             };
             LP._lmRemovedClippedSprite = function (this: LmFxDrawContext, sp: LmFxSprite, mask: LmFxGraphic, x: number, y: number, r: number, sx: number, sy: number, glow?: LmFxPictureGlow | null): boolean {
                 if (!(r > 0 && this.globalAlpha > 0)) return true;
+                var k = this._lmRemovedK();
+                if (!k) return false;
+                var wx = this._tx(x, y), wy = this._ty(x, y);
+                x = wx; y = wy; r *= k;
                 this._close();
                 var R = this.R, scale = R.scale;
                 var cx = R.canvasWidth * 0.5 + (x - R.camX) * scale;
@@ -1310,11 +1326,14 @@
                 if (s.circ && s.only) {
                     var r = s.circ[2], x = s.circ[0], y = s.circ[1];
                     if (stroke) {
+                        /* The path is already in world units: the contour takes user units, as the
+                         * painter's arc (O3: Expanding Land's jelly deformation translates the context) */
+                        var k = this._lmRemovedK(), m = this.m;
+                        if (!k) return false;
                         var old = this._removedShadow;
                         try {
                             if (look.glow) this._removedShadow = look.glow;
-                            /* Actual world path is already transformed; admitted context is identity. */
-                            return this._lmRemovedContour(x, y, r, this.lineWidth, this.strokeStyle);
+                            return this._lmRemovedContour((x - m[4]) / k, (y - m[5]) / k, r / k, this.lineWidth, this.strokeStyle);
                         } finally { this._removedShadow = old; }
                     }
                     this._lmRemovedShadow(x, y, r, alpha);
@@ -1825,13 +1844,11 @@
         _lmPixiRemovedCtx(list: ArrayLike<LmCell | null | undefined> | null | undefined): LmPixiCtx2D | null {
             var ms = defaultmapsettings, ds = defaultSettings, lm = window.legendmod;
             if (!list || !list.length || !lm) return null;
-            /* O3 (PX-15B): replays and Expanding Land as elsewhere, except a replay colour filter
-             * (Cell.paint sets it as a CSS filter, which the stand-in does not draw) and Expanding
-             * Land's jelly deformation (drawLegendWorldDeformedCanvasCell translates the context; the
-             * reserved pictures are placed in world units without it) */
+            /* O3 (PX-15B): replays and Expanding Land as elsewhere (Expanding Land's jelly deformation
+             * translates the context around Cell.draw: every removed draw places its ink through the
+             * transform, _lmRemovedK), except a replay colour filter (Cell.paint sets it as a CSS
+             * filter, which the stand-in does not draw) */
             if (lm._isReplay && typeof this._lmPixiReplayMatrix === 'function' && this._lmPixiReplayMatrix()) return null;
-            if (lm.isLegendWorld && ms.jellyPhisycs &&
-                (typeof this.isLegendWorldMapDeformationVisible !== 'function' || this.isLegendWorldMapDeformationVisible())) return null;
             var c = this._lmPixiIdentityCtx(3);
             if (!c) return null;
             var P = this._lmPixi;

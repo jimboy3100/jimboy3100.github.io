@@ -227,7 +227,7 @@ and is removed.
   render-webgl-shaders.ts; typed admission policy lives in render-2d-overlays.ts. No new
   script path or loader ordering. The original renderer owns all pulse animation and expiry:
   preflight conservatively reserves the maximum visual radius, without calling the mutating
-  _lmEatPulseK helper. Nonfinite pulse timestamps, a replay colour filter and Expanding Land's jelly deformation still fall back (#74 O3: replays, Expanding Land, opponent-colour virus bands and the Dying Light picture of a circle virus are native). Circular contours preserve the stroke and its annular shadow;
+  _lmEatPulseK helper. Nonfinite pulse timestamps and a replay colour filter still fall back (#74 O3: replays, Expanding Land, opponent-colour virus bands and the Dying Light picture of a circle virus are native; under Expanding Land's jelly deformation, which translates the context around Cell.draw, the reserved pictures, the clip circle of a video or raw skin and a circle virus contour are placed through that translation, _lmRemovedK). Circular contours preserve the stroke and its annular shadow;
   opponent colours retain the filled disc behind the body and its inherited shadow.
   Own and unit fades (including slow-motion shrink) share the renderer-owned paint colour rules,
   without changing network colour or ownership. Food/ejects do not get cell shadows.

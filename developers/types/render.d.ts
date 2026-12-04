@@ -131,6 +131,7 @@ interface LmFxDrawContext extends LmFxPathContext {
     _lmRemovedSkinLook(cell: LmCell): LmRemovedLook | null;
     _lmBorderStroke(): boolean;
     _lmRemovedPictureGlow(entry: LmFxPictureGlow | null | undefined, x: number, y: number, w: number, h: number): void;
+    _lmRemovedK(): number;
     _lmRemovedPictureDraw(cell: LmCell, img: LmFxPicture | null | undefined, x: number, y: number, w: number, h: number, kind: "skin" | "badge" | "mark"): boolean;
     _lmRemovedSkinDraw(cell: LmCell, node: LmFxPicture, x: number, y: number, r: number): boolean;
     _lmRemovedSpecialDraw(cell: LmCell, name: string, img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;

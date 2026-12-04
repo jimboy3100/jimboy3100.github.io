@@ -3775,7 +3775,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
 }
 
 /* O3 (#74 PX-15B): the removed-cell planner (_lmPixiRemovedCtx of render-2d-overlays.js) admits
- * replays without a colour filter, Expanding Land without its jelly deformation, opponent-colour
+ * replays without a colour filter, Expanding Land (also with its jelly deformation), opponent-colour
  * viruses (their band with the cell shadow) and the Dying Light virus picture on a circle virus;
  * the cases it cannot draw keep the whole list on the Canvas2D bridge (null). */
 {
@@ -3833,9 +3833,9 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     ms.jellyPhisycs = true; deformVisible = false;
     const elJellyStill = route(body());
     deformVisible = true;
-    const elJellyDeformed = !route(body());
+    const elJellyDeformed = route(body());
     ms.jellyPhisycs = false; deformVisible = false; LMo.isLegendWorld = false;
-    check('O3: removed fades in a replay without its colour filter and in Expanding Land are native; a replay filter or a jelly deformation keeps the Canvas2D list',
+    check('O3: removed fades in a replay without its colour filter and in Expanding Land (also with its jelly deformation) are native; a replay filter keeps the Canvas2D list',
         base && replayPlain && replayFilter && elPlain && elJellyStill && elJellyDeformed, JSON.stringify({ base, replayPlain, replayFilter, elPlain, elJellyStill, elJellyDeformed }));
     ms.oppColors = true; oppBand = '#ff8800';
     const oppPlain = route(virus());
@@ -4050,6 +4050,38 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     const po = pg.picOps;
     check('O1: drawLmPings: the expired ping taken out once, the live ones painted whole on the picture',
         pg.routed === 1 && (LMo._lmPings as unknown[]).length === 2 && po.filter((s) => s.indexOf('fillText(') === 0).length === 2 && po.indexOf('fillText(old,1,-10)') < 0, info(pg));
+    /* O3 (#74 PX-15B): Expanding Land's jelly deformation translates the context around Cell.draw
+     * (drawLegendWorldDeformedCanvasCell): the reserved removed pictures, the clip circle of a
+     * video and a circle virus contour are placed through it, as drawImage and arc place theirs */
+    {
+        const B = box(), cx = new Ctor(R, 3) as Record<string, unknown>;
+        cx.L = { c: B, tgt: { segs: [], n: 0, into: null }, spriteN: 0 };
+        type Sp = { x: number; y: number; width: number; height: number; alpha: number; mask?: unknown };
+        const sp = (): Sp => ({ x: 0, y: 0, width: 0, height: 0, alpha: 1 });
+        const skinSp = sp(), hatSp = sp(), vidSp = sp(), circles: number[][] = [];
+        const mask = { filters: null as unknown, clear() { return this; }, circle(x: number, y: number, r: number) { circles.push([x, y, r]); return this; }, fill() { return this; } };
+        const cell = { id: 1 }, vcell = { id: 2 }, vid = { tagName: 'VIDEO', videoWidth: 32, videoHeight: 32 };
+        cx._removedLooks = new Map<unknown, unknown>([
+            [cell, { node: img, skinSprite: skinSp, video: vid, videoSprite: vidSp, videoMask: mask,
+                special: new Map([['hat', { img, sp: hatSp, filter: 'none', hue: null, glow: null }]]) }],
+            [vcell, { virus: true }]]);
+        let annulus: number[] = [];
+        cx._lmSolidAnnulus = (wx: number, wy: number, o: number, i: number) => { annulus = [wx, wy, o, i]; return true; };
+        call(cx, 'translate', 30, -20);
+        const pic = call(cx, '_lmRemovedPictureDraw', cell, img, 10, 10, 40, 40, 'skin') === true;
+        const hat = call(cx, '_lmRemovedSpecialDraw', cell, 'hat', img, 5, 5, 10, 10) === true;
+        const vd = call(cx, '_lmRemovedVideoDraw', cell, vid, 0, 0, 20, 1, 1) === true;
+        cx.strokeStyle = '#2ca52c'; cx.lineWidth = 4;
+        call(cx, 'beginPath'); call(cx, 'arc', 0, 0, 50, 0, Math.PI * 2);
+        const vir = call(cx, '_lmRemovedVirusShape', vcell, true) === true;
+        call(cx, 'rotate', 0.3);
+        const turned = call(cx, '_lmRemovedPictureDraw', cell, img, 10, 10, 40, 40, 'skin') === false;
+        const got = { skin: [skinSp.x, skinSp.y, skinSp.width], hat: [hatSp.x, hatSp.y, hatSp.width], vid: [vidSp.x, vidSp.y, vidSp.width], circles, annulus };
+        check('O3: under a translated context (Expanding Land jelly deformation) the removed skin, effect picture, video and its clip circle and a circle virus contour are placed through the translation; a rotated context keeps the painter\'s route',
+            pic && hat && vd && vir && turned && skinSp.x === 440 && skinSp.y === 290 && skinSp.width === 40 && hatSp.x === 435 && hatSp.y === 285 &&
+            vidSp.x === 410 && vidSp.y === 260 && vidSp.width === 40 && circles.length === 1 && circles[0].join() === '430,280,20' &&
+            annulus[0] === 30 && annulus[1] === -20 && annulus[2] === 52 && annulus[3] === 48, JSON.stringify(got));
+    }
 }
 
 console.log(failed ? failed + ' overlay check(s) FAILED' : 'overlayfx ok');
