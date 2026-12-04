@@ -25,8 +25,8 @@ LegendWorld, deltav4) and record the removal in `developers/audit/manifest.json`
 | Legend theme bridge | `lm-theme-bridge.js` | own code | the site pages, expanding.land, help.expanding.land |
 
 Libraries that belong to one page stay next to it: `skins/jquery.lazyload.min.js` (Lazy Load 1.9.7: the
-home page, the skins gallery, the clan pages and the shop window), and the themes page's own plugins in
-`themes/` (easing 1.3, Waypoints, countTo, Magnific Popup, Modernizr, Respond).
+home page, the skins gallery, the clan pages and the shop window). The themes page's 2018 plugins (easing 1.3,
+Waypoints, countTo, Magnific Popup, Modernizr) were deleted on 2026-12-05: no page loaded them.
 
 ## Why an older version is still here
 

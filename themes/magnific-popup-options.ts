@@ -1,7 +1,8 @@
 /* Legacy theme gallery page: Magnific Popup set-up for image galleries and video/map links (2018
  * template). Nothing in this repository loads it since themes/index.html dropped its startup
  * dependencies (c919ad8f4); the public URL themes/magnific-popup-options.js stays for outside copies.
- * Needs the page's jQuery with jquery.magnific-popup (themes/, vendor). */
+ * Needs the page's jQuery with jquery.magnific-popup (2018 template plugin, no longer
+ * served from themes/: the outside copy must bring it). */
 $(document).ready(function() {
   // MagnificPopup
 	var magnifPopup = function() {

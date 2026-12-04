@@ -1,7 +1,8 @@
 /* Legacy theme gallery page behaviour (2018 template): off-canvas menu, dropdowns, scroll-in
  * animations, go-to-top and counters. Nothing in this repository loads it since themes/index.html
  * dropped its startup dependencies (c919ad8f4); the public URL themes/main.js stays for outside copies.
- * Needs the page's jQuery with jquery.easing, jquery.waypoints and jquery.countTo (themes/, vendor). */
+ * Needs the page's jQuery with jquery.easing, jquery.waypoints and jquery.countTo (2018 template
+ * plugins, no longer served from themes/: the outside copy must bring them). */
 ;(function () {
 
 	'use strict';
