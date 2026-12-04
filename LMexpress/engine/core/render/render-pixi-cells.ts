@@ -1120,6 +1120,7 @@
             if (cell._lmPxSlotF !== f || !P.slots) return null;
             var S = P.slots[cell._lmPxSlotK];
             if (!S || (S.ctx as unknown) !== style || !S.src || !S.sprite || !S.used || S.lastF !== f || S.paintF !== f) return null;
+            if (S.suffixBarrierF === f) return null;
             if (style.globalCompositeOperation !== 'source-over' || (style.filter && style.filter !== 'none')) return null;
             if (!Number.isFinite(style.globalAlpha) || !(style.globalAlpha > 0)) return null;
             if (!allowShadow && (style.shadowOffsetX || style.shadowOffsetY)) return null;
@@ -1608,16 +1609,34 @@
             }
         },
         _lmPixiSuffixBarrier(cell: LmCell): void {
-            var P = this._lmPixi as LmPixiCellState | null | undefined, journal = P && P.liveSuffixJournal;
-            if (!P || !journal) return;
+            var P = this._lmPixi as LmPixiCellState | null | undefined;
+            if (!P || !P.slots) return;
             var f = this._glSkinFrame;
-            if (cell._lmPxSlotF !== f || !P.slots) return;
+            if (cell._lmPxSlotF !== f) return;
             var S = P.slots[cell._lmPxSlotK];
-            if (!S) return;
-            var tx = journal.get(S);
-            if (!tx || tx.bailed || tx.cell !== cell) return;
+            if (!S || !S.used || S.lastF !== f || S.paintF !== f || !S.ctx || !S.sprite || !S.src) return;
+
+            // A barrier is irreversible for this acquired slot in this frame,
+            // even if it runs before the first operation creates a journal.
+            S.suffixBarrierF = f;
+            var journal = P.liveSuffixJournal;
+            var tx = journal && journal.get(S);
+            if (!tx) return;
+            if (tx.cell !== cell || tx.frame !== (P.frameN || 0)) {
+                if (!P.linkFail) P.linkFail = 'B38 live suffix barrier owner mismatch';
+                return;
+            }
+            if (tx.bailed) return;
             tx.bailed = true;
-            if (tx.ops.length > 0) this._lmPixiSuffixReplay(tx);
+            if (!tx.ops.length) return;
+            try {
+                this._lmPixiSuffixReplay(tx);
+            } catch (replayErr) {
+                // A replay can fail after painting earlier operations. Retrying
+                // would blend them twice. Existing B36 pre-render guards retire
+                // this incomplete stage; leave the journal sealed until finish.
+                if (!P.linkFail) P.linkFail = 'B38 live suffix barrier replay failed';
+            }
         },
         _lmPixiSuffixFinish(cell: LmCell): void {
             var P = this._lmPixi as LmPixiCellState | null | undefined, journal = P && P.liveSuffixJournal;

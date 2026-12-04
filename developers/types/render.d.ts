@@ -876,6 +876,7 @@ interface LmPixiRasterSlot {
     canvas: HTMLCanvasElement | null; ctx: LmPixiSlotContext | null; src: LmPixiSlotSource | null;
     sprite: LmPixiSlotSprite | null; cw: number; ch: number; uw: number; uh: number;
     lastF?: number; paintF?: number; lowFrame?: number; bodyAcquireF?: number; nativeBodyF?: number;
+    suffixBarrierF?: number; // _glSkinFrame of irreversible raster barrier
     used?: boolean; ox?: number; oy?: number;
 }
 interface LmPixiReplayFilter { antialias: 'inherit'; matrix: number[] }

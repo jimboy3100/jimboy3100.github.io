@@ -4068,6 +4068,114 @@ b = adopted();
         check('PX-B37: combined live effect budget preflight and DPR scale on zoomed glow reserve',
             n63Reject && glow8Reject && bodyCombinedReject && picCombinedReject && picRejectedNoReserve && zoomGlowOk && glowScaleSeen === 2,
             JSON.stringify({ n63Reject, glow8Reject, bodyCombinedReject, picCombinedReject, picRejectedNoReserve, reserveCalls, zoomGlowOk, glowScaleSeen }));
+
+        // B38 (Comments #163/#164): irreversible ordered-slot barrier + failed replay retirement matrix
+        let b38Cases = 0, b38Checks = 0, b38Bad = 0, b38OrdinaryOk = false;
+        const b38Ck = (ok: boolean): void => { b38Checks++; if (!ok) b38Bad++; };
+        const origSuffixReplay = D._lmPixiSuffixReplay;
+        const origJelly = ctx.defaultmapsettings.jellyPhisycs;
+        let b38Replays = 0, b38ThrowMode = false;
+        D._lmPixiSuffixReplay = () => {
+            b38Replays++;
+            if (b38ThrowMode) throw new Error('injected partial replay');
+        };
+        try {
+            ctx.defaultmapsettings.jellyPhisycs = false;
+            P.linkFail = '';
+            P.frameN = 10;
+            D._glSkinFrame = 10;
+            P.canvas = { width: 800, height: 600 } as ElNode;
+            D.canvasWidth = 800;
+            D.canvasHeight = 600;
+            const ordCtx = mkMock2d();
+            const ordCell = { id: 1, x: 0, y: 0, size: 80, _lmPxSlotF: 10, _lmPxSlotK: 0, targetNick: '', removed: false, points: [] };
+            const ordSlot: Record<string, unknown> = { ctx: ordCtx, sprite: anchor, src: slotSrc, used: true, lastF: 10, paintF: 10, bodyAcquireF: 10, nativeBodyF: 0 };
+            P.slots = [ordSlot as unknown as PixiSlotMock];
+            (P as unknown as { liveSuffixJournal?: Map<unknown, unknown> | undefined }).liveSuffixJournal = undefined;
+            b38OrdinaryOk = Boolean(D._lmPixiSuffixTarget(ordCell, ordCtx, true, true));
+            const b38Modes = [
+                'absent', 'empty-map', 'empty-tx', 'recorded', 'bailed',
+                'foreign', 'stale-tx', 'throw', 'prior-failure', 'stale-cell',
+                'unused', 'unpainted', 'stale-slot', 'missing-context'
+            ] as const;
+            for (const b38Frame of [1, 17, 100]) {
+                for (const b38SkinF of [2, 99, 500]) {
+                    for (const b38Mode of b38Modes) {
+                        b38Cases++;
+                        b38Replays = 0;
+                        b38ThrowMode = b38Mode === 'throw';
+                        P.linkFail = '';
+                        P.frameN = b38Frame;
+                        D._glSkinFrame = b38SkinF;
+                        P.canvas = { width: 800, height: 600 } as ElNode;
+                        D.canvasWidth = 800;
+                        D.canvasHeight = 600;
+                        const b38Ctx = mkMock2d();
+                        const b38Cell: { id: number; x: number; y: number; size: number; _lmPxSlotF: number; _lmPxSlotK: number; targetNick: string; removed: boolean; points: Array<{ x: number; y: number }> } = {
+                            id: 1, x: 0, y: 0, size: 80, _lmPxSlotF: b38SkinF, _lmPxSlotK: 0, targetNick: '', removed: false, points: []
+                        };
+                        const b38Slot: Record<string, unknown> = {
+                            ctx: b38Ctx, sprite: anchor, src: slotSrc, used: true,
+                            lastF: b38SkinF, paintF: b38SkinF, bodyAcquireF: b38SkinF, nativeBodyF: 0
+                        };
+                        P.slots = [b38Slot as unknown as PixiSlotMock];
+                        const pRec = P as unknown as { liveSuffixJournal?: Map<unknown, { cell: unknown; S: unknown; frame: number; bailed: boolean; ops: unknown[]; lastOrder: number; pins: unknown[] }> | undefined };
+                        delete pRec.liveSuffixJournal;
+                        if (b38Mode === 'empty-map') pRec.liveSuffixJournal = new Map();
+                        if (b38Mode === 'empty-tx' || b38Mode === 'recorded' || b38Mode === 'bailed' || b38Mode === 'foreign' || b38Mode === 'stale-tx' || b38Mode === 'throw' || b38Mode === 'prior-failure') {
+                            pRec.liveSuffixJournal = new Map([[b38Slot, {
+                                cell: b38Mode === 'foreign' ? {} : b38Cell,
+                                S: b38Slot,
+                                frame: b38Mode === 'stale-tx' ? b38Frame - 1 : b38Frame,
+                                bailed: b38Mode === 'bailed',
+                                ops: b38Mode === 'empty-tx' ? [] : [{}],
+                                lastOrder: 0,
+                                pins: []
+                            }]]);
+                        }
+                        if (b38Mode === 'prior-failure') P.linkFail = 'prior';
+                        if (b38Mode === 'stale-cell') b38Cell._lmPxSlotF--;
+                        if (b38Mode === 'unused') b38Slot.used = false;
+                        if (b38Mode === 'unpainted') b38Slot.paintF = b38SkinF - 1;
+                        if (b38Mode === 'stale-slot') b38Slot.lastF = b38SkinF - 1;
+                        if (b38Mode === 'missing-context') b38Slot.ctx = null;
+                        const b38Valid = b38Mode !== 'stale-cell' && b38Mode !== 'unused' && b38Mode !== 'unpainted' && b38Mode !== 'stale-slot' && b38Mode !== 'missing-context';
+                        const b38Tx = pRec.liveSuffixJournal ? pRec.liveSuffixJournal.get(b38Slot) : undefined;
+                        D._lmPixiSuffixBarrier(b38Cell);
+                        D._lmPixiSuffixBarrier(b38Cell);
+                        b38Ck((b38Slot.suffixBarrierF === b38SkinF) === b38Valid);
+                        b38Ck(b38Replays === (b38Mode === 'recorded' || b38Mode === 'throw' || b38Mode === 'prior-failure' ? 1 : 0));
+                        b38Ck(Boolean(P.linkFail) === (b38Mode === 'foreign' || b38Mode === 'stale-tx' || b38Mode === 'throw' || b38Mode === 'prior-failure'));
+                        if (b38Mode === 'prior-failure') b38Ck(P.linkFail === 'prior');
+                        if (b38Mode === 'foreign' || b38Mode === 'stale-tx') b38Ck(P.linkFail === 'B38 live suffix barrier owner mismatch');
+                        if (b38Mode === 'throw') b38Ck(P.linkFail === 'B38 live suffix barrier replay failed');
+                        if (b38Tx && (b38Mode === 'recorded' || b38Mode === 'throw' || b38Mode === 'empty-tx' || b38Mode === 'bailed' || b38Mode === 'prior-failure')) {
+                            b38Ck(b38Tx.bailed === true);
+                        }
+                        if (b38Valid) {
+                            b38Ck(D._lmPixiSuffixTarget(b38Cell, b38Ctx, true, true) === null);
+                        }
+                        if (!P.linkFail) {
+                            if (pRec.liveSuffixJournal) pRec.liveSuffixJournal.clear();
+                            P.frameN = (P.frameN || 0) + 1;
+                            D._glSkinFrame = (D._glSkinFrame || 0) + 1;
+                            b38Cell._lmPxSlotF = D._glSkinFrame;
+                            b38Slot.used = true;
+                            b38Slot.lastF = b38Slot.paintF = D._glSkinFrame;
+                            b38Slot.ctx = b38Ctx;
+                            b38Ck(Boolean(D._lmPixiSuffixTarget(b38Cell, b38Ctx, true, true)));
+                        }
+                    }
+                }
+            }
+        } finally {
+            D._lmPixiSuffixReplay = origSuffixReplay;
+            ctx.defaultmapsettings.jellyPhisycs = origJelly;
+            P.linkFail = '';
+        }
+        check('PX-B38: irreversible ordered-slot barrier and failed replay retirement matrix',
+            b38OrdinaryOk && b38Cases === 126 && b38Checks === 630 && b38Bad === 0,
+            JSON.stringify({ b38OrdinaryOk, b38Cases, b38Checks, b38Bad }));
     }
 }
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e: unknown) => { check('async checks ran', false, String((e as { stack?: string })?.stack || e)); }).then(() => {
