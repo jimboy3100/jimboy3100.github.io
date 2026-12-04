@@ -2359,6 +2359,29 @@ b = adopted();
     check('PX-36: the food mesh buffer and its slot share one array, the first fill writes into it (upload by update, no new array)', made === 1 && !!first && first.BYTES_PER_ELEMENT === 4 && first.length === 8192 * 7 && Fd.buf.data === first && packed === n && Fd.S.data === first && first[0] === Tf.px[0] && first[2] === 10);
     check('PX-36: the PixiJS world build makes the LM.food mesh only (the other slots when a frame first draws one)', /P\.food = \[this\._lmPixiFoodMesh\(P, 0\)\];/.test(pworld) && /P\.food\[fk\] \|\| \(P\.food\[fk\] = this\._lmPixiFoodMesh\(P, fk\)\)/.test(pworld));
 }
+/* PX-58: the helper rings' pixel estimate (P.ringPx, the render-texture choice of _lmPixiGridDraw)
+ * follows the geometry drawn: the annulus its bands as before, the quad fallback its whole square
+ * (each at most the canvas); the shipped ring GLSL takes the annulus */
+{
+    const pf = page('?renderer=pixi', makeStorage());
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + method(shapes, '_lmGlslHelperRings').replace(/,\s*$/, '') + '});', pf.ctx);
+    const Dr = pf.dr;
+    check('PX-58: the shipped helper ring GLSL is drawn as the annulus (_lmPixiRingPad finds its lines: the quad is only a fallback)', !!Dr._lmPixiRingPad(Dr._lmGlslHelperRings()));
+    /* rings of r device pixels with a 5 px band (rd[7]: the band's share of the radius) */
+    Dr._lmRingsPack = (data, _max, players) => { players.forEach((p, i) => { data[i * 8 + 2] = p.r; data[i * 8 + 7] = 5 / p.r; }); return players.length; };
+    Object.assign(Dr, { scale: 1, camX: 0, camY: 0, canvasWidth: 1000, canvasHeight: 800, dpr: 1 });
+    const est = (ann, count, r) => {
+        const seg = { cap: 100, data: new Float32Array(800), buf: { data: null, update() { } }, geom: { instanceCount: 0 },
+            u: { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0] }, update() { } }, meshes: [{ visible: false }, { visible: false }] };
+        Dr._lmPixi = { ringData: new Float32Array(5000 * 8), ringSegs: [seg], ringN: 0, ringPx: 0, ringPad: false, ringAnn: ann ? {} : null, canvas: { width: 1000, height: 800 } };
+        Dr.drawPixiRings(false, Array.from({ length: count }, () => ({ r: r })), 0, '#fff', 1, 1, 5, false);
+        return Dr._lmPixi.ringPx;
+    };
+    const near = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
+    const annOk = [1, 3, 20].every((c) => [100, 1000].every((r) => near(est(true, c, r), c * Math.min(800000, 2 * Math.PI * r * (5 + 6)))));
+    const quadOk = [1, 3, 20].every((c) => [100, 1000].every((r) => near(est(false, c, r), c * Math.min(800000, 4 * r * r))));
+    check('PX-58: annulus rings keep their band estimate; quad rings count their square (3 rings of r 1000: 207345 -> 2400000 px on a 1000 x 800 canvas)', annOk && quadOk && Math.round(est(true, 3, 1000)) === 207345 && est(false, 3, 1000) === 2400000, Math.round(est(true, 3, 1000)) + ' / ' + est(false, 3, 1000));
+}
 /* PX-11D / PX-31 / PX-OWNED-DRAWS: _lmPixiDrop disposes owned draws once without shared-buffer cascade or external texture release, plus context recovery */
 {
     const pd = page('?renderer=pixi', makeStorage()), Dd = pd.dr;

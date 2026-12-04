@@ -2646,6 +2646,39 @@ b = adopted();
         /P\.food = \[this\._lmPixiFoodMesh\(P, 0\)\];/.test(pworld) && /P\.food\[fk\] \|\| \(P\.food\[fk\] = this\._lmPixiFoodMesh\(P, fk\)\)/.test(pworld));
 }
 
+/* PX-58: the helper rings' pixel estimate (P.ringPx, the render-texture choice of _lmPixiGridDraw)
+ * follows the geometry drawn: the annulus its bands as before, the quad fallback its whole square
+ * (each at most the canvas); the shipped ring GLSL takes the annulus */
+{
+    const pf = page('?renderer=pixi', makeStorage());
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + method(shapes, '_lmGlslHelperRings').replace(/,\s*$/, '') + '});', pf.ctx);
+    type RingDr = {
+        _lmGlslHelperRings(): { vs: string; solid: string; dashed: string };
+        _lmPixiRingPad(R: { vs: string; solid: string; dashed: string }): unknown;
+        drawPixiRings(dashed: boolean, players: unknown[], so: number, c: string, a: number, sm: number, lw: number, urgent: boolean): boolean;
+        _lmRingsPack: (data: Float32Array, max: number, players: { r: number }[]) => number;
+        _lmPixi: unknown; _lmPixiActive: () => boolean; scale: number; camX: number; camY: number; canvasWidth: number; canvasHeight: number; dpr: number;
+    };
+    const Dr = pf.dr as unknown as RingDr;
+    check('PX-58: the shipped helper ring GLSL is drawn as the annulus (_lmPixiRingPad finds its lines: the quad is only a fallback)',
+        !!Dr._lmPixiRingPad(Dr._lmGlslHelperRings()));
+    /* rings of r device pixels with a 5 px band (rd[7]: the band's share of the radius) */
+    Dr._lmRingsPack = (data, _max, players) => { players.forEach((p, i) => { data[i * 8 + 2] = p.r; data[i * 8 + 7] = 5 / p.r; }); return players.length; };
+    Object.assign(Dr, { scale: 1, camX: 0, camY: 0, canvasWidth: 1000, canvasHeight: 800, dpr: 1 });
+    const est = (ann: boolean, count: number, r: number): number => {
+        const seg = { cap: 100, data: new Float32Array(800), buf: { data: null as unknown, update() { } }, geom: { instanceCount: 0 },
+            u: { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0] }, update() { } }, meshes: [{ visible: false }, { visible: false }] };
+        Dr._lmPixi = { ringData: new Float32Array(5000 * 8), ringSegs: [seg], ringN: 0, ringPx: 0, ringPad: false, ringAnn: ann ? {} : null, canvas: { width: 1000, height: 800 } };
+        Dr.drawPixiRings(false, Array.from({ length: count }, () => ({ r: r })), 0, '#fff', 1, 1, 5, false);
+        return (Dr._lmPixi as { ringPx: number }).ringPx;
+    };
+    const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
+    const annOk = [1, 3, 20].every((c) => [100, 1000].every((r) => near(est(true, c, r), c * Math.min(800000, 2 * Math.PI * r * (5 + 6)))));
+    const quadOk = [1, 3, 20].every((c) => [100, 1000].every((r) => near(est(false, c, r), c * Math.min(800000, 4 * r * r))));
+    check('PX-58: annulus rings keep their band estimate; quad rings count their square (3 rings of r 1000: 207345 -> 2400000 px on a 1000 x 800 canvas)',
+        annOk && quadOk && Math.round(est(true, 3, 1000)) === 207345 && est(false, 3, 1000) === 2400000, Math.round(est(true, 3, 1000)) + ' / ' + est(false, 3, 1000));
+}
+
 /* PX-11D / PX-31 / PX-OWNED-DRAWS: _lmPixiDrop disposes owned draws once without shared-buffer cascade or external texture release, plus context recovery */
 {
     const pd = page('?renderer=pixi', makeStorage()), Dd = pd.dr;
