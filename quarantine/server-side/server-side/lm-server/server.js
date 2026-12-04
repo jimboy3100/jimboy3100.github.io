@@ -855,6 +855,16 @@ function historyInteger(value, fallback, min, max) {
   return Number.isSafeInteger(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }
 
+// Process-local operational counters; no identity or network-address logging.
+const monitorHealth = {statsOk:0,statsFailed:0,accepted:0,closed:0,capacityRejected:0,heartbeatTimeouts:0,dbWriteErrors:0,lastHeartbeatUptime:null};
+function readMonitorHealth(started) {
+  const uptime=Math.floor(process.uptime());
+  return {schema:1,uptime,processingMs:Math.round(Number(process.hrtime.bigint()-started)/1e6*10)/10,
+    databaseRead:'ok',statsOk:monitorHealth.statsOk,statsFailed:monitorHealth.statsFailed,
+    sockets:clients.size,accepted:monitorHealth.accepted,closed:monitorHealth.closed,
+    capacityRejected:monitorHealth.capacityRejected,heartbeatTimeouts:monitorHealth.heartbeatTimeouts,
+    dbWriteErrors:monitorHealth.dbWriteErrors,heartbeatAge:monitorHealth.lastHeartbeatUptime===null?null:Math.max(0,uptime-monitorHealth.lastHeartbeatUptime)};
+}
 const httpServer = http.createServer((req, res) => {
   // CORS headers for cross-origin requests from agar.io
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -882,6 +892,7 @@ const httpServer = http.createServer((req, res) => {
 
   // --- /stats endpoint (JSON) ---
   if (pathname === '/stats') {
+    const started = process.hrtime.bigint();
     try {
       const players = stmtAllPlayers.all().map(p => ({
         nickname: p.nickname,
@@ -902,11 +913,16 @@ const httpServer = http.createServer((req, res) => {
       }));
       const count = stmtPlayerCount.get().count;
       const wsClients = wss ? wss.clients.size : 0;
+      const geoipCities = buildGeoIpCities(players, ip => geoip.lookup(ip));
+      const versionAnalytics = readVersionAnalytics(Math.floor(Date.now()/1000));
+      const health = readMonitorHealth(started);
+      const body = JSON.stringify({ online: count, ws_connections: wsClients, players, geoipCities, versionAnalytics,
+        health: {...health,statsOk:health.statsOk+1} });
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ online: count, ws_connections: wsClients, players,
-        geoipCities: buildGeoIpCities(players, ip => geoip.lookup(ip)),
-        versionAnalytics: readVersionAnalytics(Math.floor(Date.now()/1000)) }));
+      res.end(body);
+      ++monitorHealth.statsOk;
     } catch (err) {
+      ++monitorHealth.statsFailed;
       console.error('[Stats] error:', err.message);
       res.writeHead(500, { 'Content-Type': 'text/plain' });
       res.end('Internal error');
@@ -1074,6 +1090,7 @@ const liveOwners = new Map();
 
 wss.on('connection', (ws, req) => {
   if (WS_MAX_CONNECTIONS && clients.size >= WS_MAX_CONNECTIONS) {
+    ++monitorHealth.capacityRejected;
     ws.on('error', () => {});
     try { ws.terminate(); } catch (e) {}
     return;
@@ -1082,6 +1099,7 @@ wss.on('connection', (ws, req) => {
   const country = geolocateCountry(clientIP);
   const sessionId = crypto.randomUUID();
 
+  ++monitorHealth.accepted;
   clients.set(ws, {
     sessionId,
     ip: clientIP,
@@ -1182,7 +1200,7 @@ function sendRelayPacket(ws, payload) {
 function releaseLiveRow(ws, sid) {
   if (liveOwners.get(sid) !== ws) return;
   liveOwners.delete(sid);
-  try { stmtDeletePlayer.run(sid); } catch (e) {}
+  try { stmtDeletePlayer.run(sid); } catch (e) { ++monitorHealth.dbWriteErrors; }
 }
 
 function finalizeConnection(ws) {
@@ -1190,10 +1208,11 @@ function finalizeConnection(ws) {
   // Relinquish ownership before synchronous finalization; close/error may both fire.
   clients.delete(ws);
   if (info) {
+    ++monitorHealth.closed;
     releaseLiveRow(ws, info.sessionId);
 
     try { closeHistoryTransaction(info); }
-    catch (e) { console.error('[History] close error:', e.message); }
+    catch (e) { ++monitorHealth.dbWriteErrors; console.error('[History] close error:', e.message); }
   }
 }
 
@@ -1272,13 +1291,14 @@ function handleUpdateDetails(ws, msg, clientIP, country) {
     liveOwners.set(sid, ws);
     info.lastUpdate = Date.now();
   } catch (err) {
+    ++monitorHealth.dbWriteErrors;
     console.error('[WS] upsert error:', err.message);
     return;
   }
 
   // Commit database history before publishing the next in-memory session state.
   try { Object.assign(info, updateHistoryTransaction({ ...info }, data, sid, clientIP, country)); }
-  catch (err) { console.error('[History] event log error:', err.message); }
+  catch (err) { ++monitorHealth.dbWriteErrors; console.error('[History] event log error:', err.message); }
 }
 
 const updateHistoryTransaction = db.transaction((info, data, sid, clientIP, country) => {
@@ -1436,12 +1456,14 @@ function handleSearch(ws, msg) {
 // ---------------------------------------------------------------------------
 
 const pingInterval = setInterval(() => {
+  monitorHealth.lastHeartbeatUptime = Math.floor(process.uptime());
   wss.clients.forEach((ws) => {
     const info = clients.get(ws);
     if (!info) return;
 
     if (!info.alive) {
       // Didn't respond to last ping — terminate
+      ++monitorHealth.heartbeatTimeouts;
       stopRelaySocket(ws);
       return;
     }
@@ -1462,6 +1484,7 @@ setInterval(() => {
       console.log(`[Cleanup] Removed ${deleted.changes} stale players`);
     }
   } catch (err) {
+    ++monitorHealth.dbWriteErrors;
     console.error('[Cleanup] error:', err.message);
   }
 }, 120000);

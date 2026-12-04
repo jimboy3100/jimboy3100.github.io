@@ -770,6 +770,26 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     assert.equal(t.view[t.view.length - 1], 'error true');
     assert.equal(t.nicks().length, 50);
 
+    // Health metadata stays optional, reports the last accepted sample and marks failed refreshes stale.
+    t.box.timers[0].fn();
+    await t.answer({ players: rows.slice(0, 50), health: { schema: 1, uptime: 90061, processingMs: 1.5,
+        databaseRead: 'ok', statsOk: 20, statsFailed: 2, sockets: 8, accepted: 20, closed: 12,
+        capacityRejected: 1, heartbeatTimeouts: 2, dbWriteErrors: 3, heartbeatAge: 12 } });
+    assert.equal(t.box.el('lm-health-api').textContent, 'Responding');
+    assert.equal(t.box.el('lm-health-uptime').textContent, '1d 1h 1m 1s');
+    assert.equal(t.box.el('lm-health-process').textContent, '1.5 ms');
+    assert(t.box.el('lm-health-counters').textContent.includes('3 observed DB write errors'));
+    t.box.timers[0].fn();
+    await t.answer({}, 500);
+    assert.equal(t.box.el('lm-health-api').textContent, 'Refresh failed');
+    assert(t.box.el('lm-health-status').textContent.includes('Stale server metrics'));
+    assert.equal(t.box.el('lm-health-process').textContent, '1.5 ms');
+    t.box.timers[0].fn();
+    await t.answer(rows.slice(0, 50));
+    assert.equal(t.box.el('lm-health-api').textContent, 'Responding');
+    assert.equal(t.box.el('lm-health-db').textContent, 'Not reported');
+    assert.equal(t.box.el('lm-health-process').textContent, '–');
+
     // Socket: open asks for the list, a list message refreshes, ping answers, close reconnects in 5 s
     const socket = t.box.sockets[0];
     assert.equal(socket.url, 'wss://api.legendmod.ml/lm-ws');
@@ -819,6 +839,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     await t.answer({}, 401);
     assert.equal(t.box.el('login-overlay').style.display, 'flex');
     assert.equal(t.box.storage.items.has('lm_monitor_key'), false);
+    assert.equal(t.box.el('lm-health-counters').textContent, '–');
     t.box.el('login-user').value = 'Jan'; t.box.el('login-pass').value = 'k2';
     t.box.el('login-btn').fire('click');
     await t.answer([]);

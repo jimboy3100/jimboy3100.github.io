@@ -370,6 +370,10 @@
         .lm-live-version-grid h3 {font-size:13px;margin:0 0 8px;}
         .lm-live-version-row {cursor:default;margin-bottom:5px;}
         @media(max-width:700px){.lm-live-version-grid {grid-template-columns:1fr;}}
+        .lm-health-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;margin-bottom:12px;}
+        .lm-health-grid div {display:grid;gap:4px;padding:10px;border:1px solid var(--lmweb-line);border-radius:8px;background:var(--lmweb-button);min-width:0;}
+        .lm-health-grid small {font-size:11px;color:var(--lmweb-muted);}
+        .lm-health-grid strong {font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
         .lm-live-mode-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:8px;}
         .lm-live-mode-row {display:grid;grid-template-columns:minmax(65px,1fr) minmax(30px,1fr) auto;gap:8px;align-items:center;}
         .lm-live-meter {display:block;min-width:0;height:6px;border-radius:99px;background:var(--lmweb-line);overflow:hidden;}
@@ -508,6 +512,22 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             <div><h3>Loader version (LMVersion)</h3><div id="lm-live-loader-list"></div></div>
         </div>
         <p class="lm-live-note">Counts represent live connections, not unique people. Loader labels may come from different installation channels or website defaults and are not compared with store releases. Older clients without metadata are shown as unknown.</p>
+    </section>
+    <section class="lm-world-map lm-live-panel" aria-labelledby="lm-health-title">
+        <div class="lm-world-map-head"><div><h2 id="lm-health-title">Infrastructure health</h2><p id="lm-health-status" role="status">Awaiting first refresh.</p></div></div>
+        <div class="lm-health-grid">
+            <div><small>Monitor API</small><strong id="lm-health-api">–</strong></div>
+            <div><small>Monitor WebSocket</small><strong id="lm-health-ws">–</strong></div>
+            <div><small>Browser request + decode</small><strong id="lm-health-latency">–</strong></div>
+            <div><small>Last successful refresh</small><strong id="lm-health-refresh">–</strong></div>
+            <div><small>Relay process uptime</small><strong id="lm-health-uptime">–</strong></div>
+            <div><small>Server processing (pre-serialization)</small><strong id="lm-health-process">–</strong></div>
+            <div><small>Database read</small><strong id="lm-health-db">–</strong></div>
+            <div><small>Accepted active relay sockets</small><strong id="lm-health-sockets">–</strong></div>
+            <div><small>Last heartbeat sweep</small><strong id="lm-health-heartbeat">–</strong></div>
+        </div>
+        <p id="lm-health-counters" class="lm-live-note"></p>
+        <p class="lm-live-note">Server counters reset when the relay process restarts. Socket counts include monitor/search connections; they are not player counts. A successful read does not prove database integrity or the health of Agar.io, cloud settings or third-party services.</p>
     </section>
     <section class="lm-world-map lm-live-panel" aria-labelledby="lm-live-filter-title">
         <div class="lm-world-map-head"><div><h2 id="lm-live-filter-title">Live players</h2><p id="lm-live-results" role="status" aria-live="polite"></p></div><button type="button" class="lm-world-map-close" id="lm-live-reset">Clear filters</button></div>
@@ -1496,11 +1516,67 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         }, true);
     }
     // --- Auto-refresh via HTTP ---
+    let liveHealth = null;
+    let healthLastSuccess = null;
+    let healthLatency = null;
+    let healthFailures = 0;
+    let healthSuccesses = 0;
+    let healthConsecutive = 0;
+    function decodeHealth(value) {
+        const r = record(value);
+        if (!r || r.schema !== 1 || r.databaseRead !== 'ok')
+            return null;
+        const whole = v => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null;
+        const uptime = whole(r.uptime), statsOk = whole(r.statsOk), statsFailed = whole(r.statsFailed), sockets = whole(r.sockets),
+            accepted = whole(r.accepted), closed = whole(r.closed), capacityRejected = whole(r.capacityRejected),
+            heartbeatTimeouts = whole(r.heartbeatTimeouts), dbWriteErrors = whole(r.dbWriteErrors), heartbeatAge = whole(r.heartbeatAge);
+        if (uptime === null || statsOk === null || statsFailed === null || sockets === null || accepted === null || closed === null ||
+            capacityRejected === null || heartbeatTimeouts === null || dbWriteErrors === null || (r.heartbeatAge !== null && heartbeatAge === null) ||
+            typeof r.processingMs !== 'number' || !Number.isFinite(r.processingMs) || r.processingMs < 0)
+            return null;
+        return {uptime,statsOk,statsFailed,sockets,accepted,closed,capacityRejected,heartbeatTimeouts,dbWriteErrors,heartbeatAge,processingMs:r.processingMs};
+    }
+    function healthDuration(seconds) {
+        const n = Math.max(0, Math.floor(seconds));
+        return Math.floor(n/86400)+'d '+Math.floor(n%86400/3600)+'h '+Math.floor(n%3600/60)+'m '+n%60+'s';
+    }
+    function clearHealth() {
+        liveHealth = null;
+        healthLastSuccess = null;
+        healthLatency = null;
+        healthFailures = 0;
+        healthSuccesses = 0;
+        healthConsecutive = 0;
+        for (const id of ['lm-health-api','lm-health-ws','lm-health-latency','lm-health-refresh','lm-health-uptime','lm-health-process','lm-health-db','lm-health-sockets','lm-health-heartbeat','lm-health-counters','lm-health-status'])
+            required(id).textContent = '–';
+    }
+    function renderHealth() {
+        if (!monitorKey())
+            return;
+        const data = liveHealth;
+        const put = (id, value) => { required('lm-health-'+id).textContent = value; };
+        put('api', healthConsecutive ? 'Refresh failed' : healthLastSuccess === null ? 'Awaiting response' : 'Responding');
+        put('ws', ws?.readyState === 1 ? 'Connected' : ws?.readyState === 0 ? 'Connecting' : 'Disconnected / unknown');
+        put('latency', healthLatency === null ? '–' : Math.round(healthLatency)+' ms'+(healthConsecutive?' (last success)':''));
+        put('refresh', healthLastSuccess === null ? 'No successful refresh' : new Date(healthLastSuccess).toLocaleTimeString()+
+            (healthConsecutive?' · '+healthConsecutive+' consecutive failures':''));
+        put('uptime', data ? healthDuration(data.uptime) : '–');
+        put('process', data ? data.processingMs.toFixed(1)+' ms' : '–');
+        put('db', data ? 'Last stats read succeeded' : 'Not reported');
+        put('sockets', data ? String(data.sockets) : '–');
+        put('heartbeat', data ? (data.heartbeatAge === null ? 'Not yet observed' : data.heartbeatAge+' s before sample') : '–');
+        put('counters', data ? 'Stats '+data.statsOk+' ok / '+data.statsFailed+' errors · '+data.accepted+' accepted / '+data.closed+
+            ' finalized sockets · '+data.capacityRejected+' capacity rejects · '+data.heartbeatTimeouts+' heartbeat timeouts · '+data.dbWriteErrors+' observed DB write errors' : 'Server counters unavailable');
+        put('status', (healthConsecutive ? 'Stale server metrics; last successful sample retained. ' : !data ? 'Server health metadata unavailable on this API version. ' : 'Latest accepted stats sample. ')+
+            'This monitor session: '+healthSuccesses+' successful / '+healthFailures+' failed refreshes.');
+    }
+
     async function fetchStats() {
         const key = monitorKey();
         if (!key)
             return;
         const session = worldMapSession, request = ++worldMapRequest;
+        const started = Date.now();
         try {
             const resp = await apiFetch(API_URL);
             if (!resp.ok)
@@ -1513,11 +1589,17 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             players = nextPlayers;
             worldMapCities = decodeGeoIpCities(record(data)?.geoipCities);
             liveVersionAnalytics = decodeVersionAnalytics(record(data)?.versionAnalytics);
+            liveHealth = decodeHealth(record(data)?.health);
+            healthLatency = Math.max(0,Date.now()-started);
+            healthLastSuccess = Date.now();
             lmMonLearnTags(players);
             updateUI();
             required('last-update').textContent = new Date().toLocaleTimeString();
             LMMonitorView.activity(players.length, players.filter(p => !!p.isPlaying).length);
             LMMonitorView.refreshError(false);
+            ++healthSuccesses;
+            healthConsecutive = 0;
+            renderHealth();
             worldMapReady = true;
             worldMapStale = false;
             renderWorldMap();
@@ -1528,6 +1610,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 return;
             worldMapApplied = request;
             LMMonitorView.refreshError(true);
+            ++healthFailures;
+            ++healthConsecutive;
+            renderHealth();
             console.error('Stats fetch failed:', e);
             worldMapStale = true;
             renderWorldMap();
@@ -1778,6 +1863,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     }
     function resetLiveDashboard() {
         liveVersionAnalytics = null;
+        clearHealth();
         for(const id of ['lm-live-version-status','lm-live-build-list','lm-live-loader-list']) required(id).textContent='';
         clearLiveFilters();
         closeLiveServers(false);

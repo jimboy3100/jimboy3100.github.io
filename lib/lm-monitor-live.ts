@@ -691,10 +691,67 @@
     }
 
 // --- Auto-refresh via HTTP ---
+    interface LiveHealth {uptime:number;statsOk:number;statsFailed:number;sockets:number;accepted:number;closed:number;capacityRejected:number;heartbeatTimeouts:number;dbWriteErrors:number;heartbeatAge:number|null;processingMs:number;}
+    let liveHealth: LiveHealth | null = null;
+    let healthLastSuccess: number | null = null;
+    let healthLatency: number | null = null;
+    let healthFailures = 0;
+    let healthSuccesses = 0;
+    let healthConsecutive = 0;
+    function decodeHealth(value: unknown): LiveHealth | null {
+        const r = record(value);
+        if (!r || r.schema !== 1 || r.databaseRead !== 'ok')
+            return null;
+        const whole = (v: unknown): number | null => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null;
+        const uptime = whole(r.uptime), statsOk = whole(r.statsOk), statsFailed = whole(r.statsFailed), sockets = whole(r.sockets),
+            accepted = whole(r.accepted), closed = whole(r.closed), capacityRejected = whole(r.capacityRejected),
+            heartbeatTimeouts = whole(r.heartbeatTimeouts), dbWriteErrors = whole(r.dbWriteErrors), heartbeatAge = whole(r.heartbeatAge);
+        if (uptime === null || statsOk === null || statsFailed === null || sockets === null || accepted === null || closed === null ||
+            capacityRejected === null || heartbeatTimeouts === null || dbWriteErrors === null || (r.heartbeatAge !== null && heartbeatAge === null) ||
+            typeof r.processingMs !== 'number' || !Number.isFinite(r.processingMs) || r.processingMs < 0)
+            return null;
+        return {uptime,statsOk,statsFailed,sockets,accepted,closed,capacityRejected,heartbeatTimeouts,dbWriteErrors,heartbeatAge,processingMs:r.processingMs};
+    }
+    function healthDuration(seconds: number): string {
+        const n = Math.max(0, Math.floor(seconds));
+        return Math.floor(n/86400)+'d '+Math.floor(n%86400/3600)+'h '+Math.floor(n%3600/60)+'m '+n%60+'s';
+    }
+    function clearHealth(): void {
+        liveHealth = null;
+        healthLastSuccess = null;
+        healthLatency = null;
+        healthFailures = 0;
+        healthSuccesses = 0;
+        healthConsecutive = 0;
+        for (const id of ['lm-health-api','lm-health-ws','lm-health-latency','lm-health-refresh','lm-health-uptime','lm-health-process','lm-health-db','lm-health-sockets','lm-health-heartbeat','lm-health-counters','lm-health-status'])
+            required(id).textContent = '–';
+    }
+    function renderHealth(): void {
+        if (!monitorKey())
+            return;
+        const data = liveHealth;
+        const put = (id: string, value: string): void => { required('lm-health-'+id).textContent = value; };
+        put('api', healthConsecutive ? 'Refresh failed' : healthLastSuccess === null ? 'Awaiting response' : 'Responding');
+        put('ws', ws?.readyState === 1 ? 'Connected' : ws?.readyState === 0 ? 'Connecting' : 'Disconnected / unknown');
+        put('latency', healthLatency === null ? '–' : Math.round(healthLatency)+' ms'+(healthConsecutive?' (last success)':''));
+        put('refresh', healthLastSuccess === null ? 'No successful refresh' : new Date(healthLastSuccess).toLocaleTimeString()+
+            (healthConsecutive?' · '+healthConsecutive+' consecutive failures':''));
+        put('uptime', data ? healthDuration(data.uptime) : '–');
+        put('process', data ? data.processingMs.toFixed(1)+' ms' : '–');
+        put('db', data ? 'Last stats read succeeded' : 'Not reported');
+        put('sockets', data ? String(data.sockets) : '–');
+        put('heartbeat', data ? (data.heartbeatAge === null ? 'Not yet observed' : data.heartbeatAge+' s before sample') : '–');
+        put('counters', data ? 'Stats '+data.statsOk+' ok / '+data.statsFailed+' errors · '+data.accepted+' accepted / '+data.closed+
+            ' finalized sockets · '+data.capacityRejected+' capacity rejects · '+data.heartbeatTimeouts+' heartbeat timeouts · '+data.dbWriteErrors+' observed DB write errors' : 'Server counters unavailable');
+        put('status', (healthConsecutive ? 'Stale server metrics; last successful sample retained. ' : !data ? 'Server health metadata unavailable on this API version. ' : 'Latest accepted stats sample. ')+
+            'This monitor session: '+healthSuccesses+' successful / '+healthFailures+' failed refreshes.');
+    }
+
 async function fetchStats() {
     const key = monitorKey();
     if (!key) return;
     const session = worldMapSession, request = ++worldMapRequest;
+    const started = Date.now();
     try {
         const resp = await apiFetch(API_URL);
         if (!resp.ok) throw new Error("Stats response failed");
@@ -705,11 +762,17 @@ async function fetchStats() {
         players = nextPlayers;
         worldMapCities = decodeGeoIpCities(record(data)?.geoipCities);
         liveVersionAnalytics = decodeVersionAnalytics(record(data)?.versionAnalytics);
+        liveHealth = decodeHealth(record(data)?.health);
+        healthLatency = Math.max(0,Date.now()-started);
+        healthLastSuccess = Date.now();
         lmMonLearnTags(players);
         updateUI();
         required('last-update').textContent = new Date().toLocaleTimeString();
         LMMonitorView.activity(players.length, players.filter(p => !!p.isPlaying).length);
         LMMonitorView.refreshError(false);
+        ++healthSuccesses;
+        healthConsecutive = 0;
+        renderHealth();
         worldMapReady = true;
         worldMapStale = false;
         renderWorldMap();
@@ -718,6 +781,9 @@ async function fetchStats() {
         if (session !== worldMapSession || key !== monitorKey() || request < worldMapApplied) return;
         worldMapApplied = request;
         LMMonitorView.refreshError(true);
+        ++healthFailures;
+        ++healthConsecutive;
+        renderHealth();
         console.error('Stats fetch failed:', e);
         worldMapStale = true;
         renderWorldMap();
@@ -976,6 +1042,7 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
     }
     function resetLiveDashboard(): void {
         liveVersionAnalytics = null;
+        clearHealth();
         for(const id of ['lm-live-version-status','lm-live-build-list','lm-live-loader-list']) required(id).textContent='';
         clearLiveFilters();
         closeLiveServers(false);
