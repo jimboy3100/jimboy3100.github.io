@@ -8,6 +8,7 @@
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
+const differential = require("./lib/differential");
 const vm = require("vm");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const glbatch = require('./glbatch.js');
@@ -114,6 +115,15 @@ drop = C.lmSkinCachePickEvict(ent(200, 0, 3 * MB), 100000, 400, 384 * MB, 1000);
 check('over the byte budget with fewer URLs: dropped until under 90% of it', drop.length === 85 && (200 - 85) * 3 * MB <= 384 * MB * 0.9);
 const mixed = [['old', 10, MB], ['new', 900, MB], ['mid', 500, MB]];
 check('least recently used first, whatever the input order', C.lmSkinCachePickEvict(mixed, 100000, 2, 1e12, 1000).join() === 'old,mid');
+const protectedMix = [['recent', 901, MB], ['tieB', 100, MB], ['boundary', 900, MB], ['tieA', 100, MB], ['future', 1100, MB]];
+check('idle selection preserves ties and exact idle boundary', C.lmSkinCachePickEvict(protectedMix, 1000, 1, 1e12, 100).join() === 'tieB,tieA,boundary');
+check('eviction selection does not reorder input', protectedMix.map(e => e[0]).join() === 'recent,tieB,boundary,tieA,future');
+const invalidTimes = [['first', NaN, MB], ['protected', 950, MB], ['old', 100, MB]];
+check('invalid timestamps retain legacy sort and eviction semantics', C.lmSkinCachePickEvict(invalidTimes, 1000, 1, 1e12, 100).join() === 'first,old');
+const crowded = ent(400, 900, MB);
+for (let i = 0; i < 20; i++)
+    crowded[i][1] = i;
+check('mostly protected cache evicts only 20 eligible entries', C.lmSkinCachePickEvict(crowded, 1000, 350, 1e12, 200).join() === crowded.slice(0, 20).map(e => e[0]).join());
 const shared = { width: 512, height: 512 };
 check('byte estimate: an object stored under two keys counts once', C.lmSkinBytes([shared, shared, { naturalWidth: 256, naturalHeight: 256 }, null]) === (512 * 512 + 256 * 256) * 4);
 check('byte estimate: an image not decoded yet counts 0', C.lmSkinBytes([{ width: 0, height: 0 }]) === 0);
@@ -528,6 +538,28 @@ async function secondFrame() {
     }
     const q = log.length ? log[log.length - 1][1] : '';
     check('  a 128 px canvas cut to a circle, its context set to imageSmoothingQuality high before the picture is drawn', !!c && c.width === 128 && c.height === 128 && log.some((l) => l[0] === 'arc' && l[2] === 64) && log.some((l) => l[0] === 'clip') && q === 'high', JSON.stringify(log));
+}
+/* #74: a backwards wall-clock change must not retain stale profile-skin cache pins. */
+{
+    const m = differential.method(src, '_lmActiveSkinKeys');
+    let time = 10000;
+    const p1 = {}, p2 = { player: true };
+    const profiles = [{ skinURL: 'p1-old' }, { skinURL: 'p2' }];
+    const win = { legendmod: p1, spects: [p2], lmMbProfileIdx: (p) => p === p1 ? 0 : 1 };
+    const app = new Function('Date', 'window', 'profiles', 'return ({' + m + '});')({ now: () => time }, win, profiles);
+    app._lmSkinCacheKey = (u) => u;
+    const first = app._lmActiveSkinKeys();
+    check('#74: assigned skin keys include both P1 and P2', first.join() === 'p1-old,p2');
+    profiles[0].skinURL = 'p1-new';
+    time = 10100;
+    check('#74: positive cache age keeps the existing 500ms cache contract', app._lmActiveSkinKeys() === first);
+    time = 5000;
+    const updated = app._lmActiveSkinKeys();
+    check('#74: backwards clock rebuilds assigned keys and drops the stale P1 pin', updated !== first && updated.join() === 'p1-new,p2' && app._lmActKeysAt === 5000);
+    time = 5499;
+    check('#74: cache reuse resumes after backwards clock correction', app._lmActiveSkinKeys() === updated);
+    time = 5500;
+    check('#74: exact 500ms boundary refreshes assigned keys', app._lmActiveSkinKeys() !== updated);
 }
 secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'all skin cache checks passed');

@@ -587,6 +587,35 @@ const J = <T>(o: T): T => JSON.parse(JSON.stringify(o)) as T;
           [hud.getPropertyValue('border-radius'), hud.overflow, mc.borderRadius, ms.clipPath].join(' / '));
   }
 
+  /* #74: execute the actual minimap sizing prefix; stop before player/sector painting. */
+  {
+      const start = main.indexOf('        drawMiniMap() {');
+      const a = main.indexOf('                const t = defaultSettings.miniMapWidth;', start);
+      const b = main.indexOf('                //var n = o / ogario.mapSize;', a);
+      chk('minimap sizing prefix found', start >= 0 && a > start && b > a);
+      const size = new Function('defaultSettings', 'document', main.slice(a, b)) as (ds: { miniMapWidth: number; miniMapTop: number }, doc: { getElementById(id: string): unknown }) => void;
+      const reset = (new Function('return ({' + method('resetMiniMapSectors') + '}).resetMiniMapSectors;') as () => (this: unknown) => void)();
+      const ops: unknown[][] = [];
+      const drawing: { ogarioCtx?: boolean; clearRect(...args: unknown[]): void } = { clearRect(...args: unknown[]) { ops.push(['clear', ...args]); } };
+      let width = 300, height = 150;
+      const canvas = { get width() { return width; }, set width(v: number) { width = v; ops.push(['width', v]); }, get height() { return height; }, set height(v: number) { height = v; ops.push(['height', v]); }, getContext() { return drawing; } };
+      const doc = { getElementById: (id: string) => id === 'minimap' ? canvas : null };
+      const grid = {};
+      const app: { miniMap: typeof canvas | null; miniMapCtx?: typeof drawing; miniMapSectors: unknown; resetMiniMapSectors(): void } = {
+          miniMap: null,
+          miniMapSectors: grid,
+          resetMiniMapSectors() { ops.push(['reset']); reset.call(this); }
+      };
+      const run = (w: number, top: number): string => { ops.length = 0; size.call(app, { miniMapWidth: w, miniMapTop: top }, doc); return JSON.stringify(ops); };
+      chk('minimap initial sizing preserves context and initialization', run(200, 20) === JSON.stringify([['width', 200], ['height', 220]]) && app.miniMap === canvas && app.miniMapCtx === drawing && drawing.ogarioCtx && app.miniMapSectors === grid);
+      chk('same minimap dimensions clear once without reassigning canvas size', run(200, 20) === JSON.stringify([['clear', 0, 0, 200, 220]]) && app.miniMapSectors === grid);
+      chk('height-only change resizes and invalidates sectors without redundant clear', run(200, 30) === JSON.stringify([['height', 230], ['reset']]) && canvas.width === 200 && canvas.height === 230 && app.miniMapSectors === null);
+      app.miniMapSectors = grid;
+      chk('width-only change leaves matching height alone and invalidates sectors', run(210, 20) === JSON.stringify([['width', 210], ['reset']]) && canvas.height === 230 && app.miniMapSectors === null);
+      app.miniMapSectors = grid;
+      chk('both minimap dimensions change once and sectors invalidate once', run(240, 24) === JSON.stringify([['width', 240], ['height', 264], ['reset']]) && app.miniMapSectors === null);
+  }
+
   /* 2. leaderboard fit: rows added to the minimap later are watched */
   {
       interface ChildEl { id?: string; nodeType: number; nextElementSibling?: ChildEl | null; firstElementChild?: ChildEl | null }

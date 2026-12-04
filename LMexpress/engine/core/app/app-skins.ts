@@ -1367,7 +1367,8 @@
         _lmActiveSkinKeys() {
             var now = Date.now();
             /* _lmActKeysAt is set together with _lmActKeys */
-            if (this._lmActKeys && now - /** @type {number} */ ((this._lmActKeysAt) as number) < 500) return this._lmActKeys;
+            var age = now - /** @type {number} */ ((this._lmActKeysAt) as number);
+            if (this._lmActKeys && age >= 0 && age < 500) return this._lmActKeys;
             var /** @type {string[]} */ out: string[] = [], self = this;
             /** @param {string | null | undefined} u */
             var add = function (u: string | null | undefined) {
@@ -1805,19 +1806,20 @@
                 const s = t + e;
                 const o = t - 18;
                 const a = e + 9.5;
-                if (this.miniMap) {
-                    this.miniMapCtx.clearRect(0, 0, t, s);
-                } else {
+                if (!this.miniMap) {
                     /* the HUD's minimap canvas (made at boot) and a 2d context of it */
                     this.miniMap = /** @type {HTMLCanvasElement} */ ((document.getElementById("minimap")) as HTMLCanvasElement);
                     this.miniMapCtx = /** @type {LmOgarioCtx} */ ((this.miniMap.getContext("2d")) as LmOgarioCtx);
                     this.miniMapCtx.ogarioCtx = true;
                     this.miniMap.width = t;
                     this.miniMap.height = s;
-                }
-                if (this.miniMap.width !== t || this.miniMap.height !== s) {
-                    this.miniMap.width = t;
-                    this.miniMap.height = s;
+                } else if (this.miniMap.width !== t || this.miniMap.height !== s) {
+                    /* Resize clears the canvas already; the sector canvas depends on both dimensions. */
+                    if (this.miniMap.width !== t) this.miniMap.width = t;
+                    if (this.miniMap.height !== s) this.miniMap.height = s;
+                    this.resetMiniMapSectors();
+                } else {
+                    this.miniMapCtx.clearRect(0, 0, t, s);
                 }
                 //var n = o / ogario.mapSize;
                 const n = (LM.mapSize > 0) ? (o / LM.mapSize) : 0;

@@ -117,7 +117,16 @@
         for (i = 0; i < count; i++) bytes += entries[i][2];
         if (count <= maxCount && bytes <= maxBytes) return [];
         var keepCount = Math.floor(maxCount * 0.9), keepBytes = maxBytes * 0.9;
-        var order = entries.slice().sort(function (a, b) { return a[1] - b[1]; });
+        var order: [string, number, number][] = [], safe = Number.isFinite(now) && Number.isFinite(minIdle);
+        // Only idle entries can be evicted; retain the legacy ordering for invalid timestamps.
+        if (safe) {
+            for (i = 0; i < count; i++) {
+                if (!Number.isFinite(entries[i][1])) { safe = false; break; }
+                if (!(now - entries[i][1] < minIdle)) order.push(entries[i]);
+            }
+        }
+        if (!safe) order = entries.slice();
+        order.sort(function (a, b) { return a[1] - b[1]; });
         /** @type {string[]} */
         var out: string[] = [];
         for (i = 0; i < order.length; i++) {
