@@ -85,7 +85,7 @@
    "tests": ["playerkeys", "minimaptrail", "timealive", "massformat", "skinresolver", "skincache", "teamskins", "skintoggles", "videoskins", "specialskins", "animskins", "textskin"]
   },
   "hud": {
-   "paths": ["LMexpress/modules/hudhelpers.js", "LMexpress/engine/core/app/app-core.js", "LMexpress/engine/core/input/input-handlers.js", "LMexpress/engine/core/settings/settings-theme.js", "LMexpress/engine/core/ui/match-results.js", "LMexpress/engine/hotkeysCommand.js", "LMexpress/modules/smalltools.js", "LMexpress/modules/ui/copy-tools.js", "LMexpress/modules/utils/inject.js"],
+   "paths": ["LMexpress/modules/hudhelpers.js", "LMexpress/engine/core/app/app-core.js", "LMexpress/engine/core/app/app-hud.js", "LMexpress/engine/core/input/input-handlers.js", "LMexpress/engine/core/settings/settings-theme.js", "LMexpress/engine/core/ui/match-results.js", "LMexpress/engine/hotkeysCommand.js", "LMexpress/modules/smalltools.js", "LMexpress/modules/ui/copy-tools.js", "LMexpress/modules/utils/inject.js"],
    "tests": ["hudhelpers", "hudscale", "hudhide", "massformat", "menufit", "gameovershare", "copytools", "mboffscreen"]
   },
   "director": {

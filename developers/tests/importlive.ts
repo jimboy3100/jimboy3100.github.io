@@ -18,7 +18,8 @@ import vm = require('vm');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const historyBadgesSrc = _lmReadSource('LMexpress/engine/core/stats/history-badges.js');
 const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js') + '\n' + _lmReadSource('LMexpress/engine/core/app/app-profiles.js');
-const appCoreSrc = _lmReadSource('LMexpress/engine/core/app/app-core.js');
+/* app-core.js and the owners split out of it (#80 E2: exportSettings is in app-settings-storage.js) */
+const appCoreSrc = ['app-core', 'app-input-actions', 'app-visibility', 'app-respawn', 'app-spectator-controls', 'app-multibox', 'app-multibox-roster', 'app-visual-controls', 'app-hud', 'app-chat-state', 'app-menu-visibility', 'app-settings-storage'].map((n) => _lmReadSource('LMexpress/engine/core/app/' + n + '.js')).join('\n');
 const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-settings.js');
 const themePresetsSrc = _lmReadSource('LMexpress/engine/core/settings/theme-presets.js');
 const agarIdentitySrc = _lmReadSource('LMexpress/engine/core/agar-config/agar-identity.js');

@@ -1062,6 +1062,50 @@
       "output": "LMexpress/engine/core/app/app-core.js"
     },
     {
+      "source": "LMexpress/engine/core/app/app-input-actions.ts",
+      "output": "LMexpress/engine/core/app/app-input-actions.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-visibility.ts",
+      "output": "LMexpress/engine/core/app/app-visibility.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-respawn.ts",
+      "output": "LMexpress/engine/core/app/app-respawn.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-spectator-controls.ts",
+      "output": "LMexpress/engine/core/app/app-spectator-controls.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-multibox.ts",
+      "output": "LMexpress/engine/core/app/app-multibox.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-multibox-roster.ts",
+      "output": "LMexpress/engine/core/app/app-multibox-roster.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-visual-controls.ts",
+      "output": "LMexpress/engine/core/app/app-visual-controls.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-hud.ts",
+      "output": "LMexpress/engine/core/app/app-hud.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-chat-state.ts",
+      "output": "LMexpress/engine/core/app/app-chat-state.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-menu-visibility.ts",
+      "output": "LMexpress/engine/core/app/app-menu-visibility.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-settings-storage.ts",
+      "output": "LMexpress/engine/core/app/app-settings-storage.js"
+    },
+    {
       "source": "LMexpress/engine/core/app/app-menu.ts",
       "output": "LMexpress/engine/core/app/app-menu.js"
     },

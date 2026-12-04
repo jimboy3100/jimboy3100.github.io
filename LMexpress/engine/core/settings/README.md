@@ -10,7 +10,7 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   `lmFold*` functions), `lmSettingsCommit`, export keys (`LM_EXPORT_KEYS`).
 - `theme-presets.js`: theme presets, `LM_THEME_SCHEMA`, `lmThemeValue`.
 - `settings-theme.js`: `window.Settings` (theme load, save, apply).
-- Saving: `application.saveSettings(option, name)` in `../app/app-core.js`.
+- Saving: `application.saveSettings(option, name)` in `../app/app-settings-storage.js`.
 - Export / import and cloud copies: `LMexpress/modules/settings/` (`settings-io.js`, `settings-ui.js`,
   `cloud-settings.js`).
 

@@ -6,7 +6,19 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 
 ## Owner
 
-- `app-core.js`: base state, targeting getters, stats and top-5 overlays, `saveSettings`, `_lmMbFocus`.
+- `app-core.js`: the one base state of the application and the targeting getters (`name` ..
+  `getghostY`, `lastMessageSentTime` still set from the clock at load). The rest of the old app-core.js,
+  loaded right after it in this order (#80 E2, moved unchanged): `app-input-actions.js` (feed, macro,
+  split and eject: `feed` .. `split16`), `app-visibility.js` (display toggles and setters, zoom:
+  `toggleSkins` .. `toggleDeath`), `app-respawn.js` (the menu Play trigger, quick and auto respawn:
+  `_lmPlayButton` .. `toggleAutoResp`), `app-spectator-controls.js` (`boardText`, `copyLb`,
+  `changeSpectatorMode`, `setPause`), `app-multibox.js` (player actions and focus on `lmMbPlayers`:
+  `multiboxswap` .. `multiboxback`, `_lmMbFocus`), `app-multibox-roster.js` (`_lmMbRosterHtml` ..
+  `_lmMbRosterFree`), `app-visual-controls.js` (`multiboxFollowMouse` .. `tempUnblockPopups`),
+  `app-hud.js` (leaderboard, stats, clock, parties, top 5: `displayLeaderboard` .. `_lmTop5Write`),
+  `app-chat-state.js` (`displayChatHistory` .. `enterChatMessage`), `app-menu-visibility.js` (`showMenu`,
+  `hideMenu`, `escapeHTML`, `checkSkinURL`) and `app-settings-storage.js` (`loadSettings`, `saveSettings`,
+  `exportSettings`).
 - `app-menu.js`: the menu's settings: import, restore and live application (`importSettings`,
   `setSettings`), the skin preview. The rest of the menu, loaded right after it in this order (#80 E2,
   moved unchanged): `app-menu-controls.js` (the setting controls: `addOption` .. `setLang`),

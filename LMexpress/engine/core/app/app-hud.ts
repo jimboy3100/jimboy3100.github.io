@@ -1,0 +1,604 @@
+// @ts-check
+/* app-hud.js — The HUD: leaderboard, stats, clock, leaderboard layout, parties and top 5
+ * (displayLeaderboard .. _lmTop5Write).
+ * Moved unchanged out of LMexpress/engine/core/app/app-core.js (#80 E2: the application owners split at
+ * their member boundaries); loaded right after app-visual-controls.js, so the application object
+ * keeps its member order.
+ */
+(function () {
+    var LM = /** @type {LmConnection} */ ((window.legendmod) as LmConnection);
+    var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
+    var drawRender = window.drawRender;
+    var ogario = window.ogario;
+
+    window._lmMergeDescriptors(application, {
+        displayLeaderboard(position, data = '') {
+            if (!this.leaderboardPositionsHUD) {
+                return;
+            }
+            /* Unchanged leaderboard: skip the two innerHTML rewrites (runs on every packet) */
+            /* cache lives on the element, so a rebuilt HUD element always gets its first write */
+            if (this.leaderboardPositionsHUD._lmHtml !== position) {
+                this.leaderboardPositionsHUD.innerHTML = position;
+                this.leaderboardPositionsHUD._lmHtml = position;
+            }
+            this.displayLeaderboardData(data);
+        },
+        /* Ghost-data-only refresh: updates only the mass/sector column without
+         * touching the name column. Called from opcode 69 (ghost list) so
+         * newly resolved identities show immediately. */
+        displayLeaderboardData(data) {
+            if (!this.leaderboardDataHUD) return;
+            if (this.leaderboardDataHUD._lmHtml !== data) {
+                this.leaderboardDataHUD.innerHTML = data;
+                this.leaderboardDataHUD._lmHtml = data;
+            }
+        },
+        /* ' | m:ss' time alive of a player for the stats line (lmTimeAlive; n: its own-cell count) */
+        _lmAliveText(p, n) {
+            /* n undefined: lmTimeAlive only reads it */
+            var s = Math.floor(lmTimeAlive(p, /** @type {number} */ ((n) as number)) / 1000);
+            return ' | \u23F1 ' + Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+        },
+        displayStats() {
+            if (defaultmapsettings.showStats) {
+                var t = '';
+                /* a multibox unit's time alive runs from its first own cell to its death or lost
+                 * socket (spect.js _lmAdoptOwn / terminate), whether this line is shown or not */
+                /* the unit you control, resolved once per refresh (no cache kept between refreshes) */
+                var controlledUnit = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : null;
+                if (controlledUnit) {
+                    if (defaultmapsettings.showStatsMass && controlledUnit.playerMass) {
+                        //t += textLanguage.mass + ': ' + i.playerMass + ' | '
+                        t += Languageletter49 + ': ' + controlledUnit.playerMass + ' | '
+                    }
+                    if (controlledUnit.playerScore) {
+                        //t += textLanguage.score + ': ' + i.playerScore
+                        t += Languageletter366 + ': ' + controlledUnit.playerScore
+                    }
+                    /* the controlled unit's own time alive */
+                    if (defaultmapsettings.showStatsAlive && controlledUnit._lmAliveAt && !controlledUnit._lmAliveEnd) {
+                        t += this._lmAliveText(controlledUnit);
+                    }
+                    if (defaultmapsettings.showStatsN16 && controlledUnit.playerSplitCells) {
+                        t += ' | ' + controlledUnit.playerSplitCells + '/16'
+                    }
+                    if (defaultmapsettings.showStatsESTE && controlledUnit.BSTE) {
+                        t += ' | ◎◎➛◉: ' + controlledUnit.BSTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsEMTE && controlledUnit.BMTE) {
+                        t += ' | ◎➛◉: ' + controlledUnit.BMTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsMTE && controlledUnit.MTE) {
+                        t += ' | ◉➛◎: ' + controlledUnit.MTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsSTE && controlledUnit.STE) {
+                        t += ' | ◉◉➛◎: ' + controlledUnit.STE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsTTE && controlledUnit.TTE) {
+                        t += ' | ◉➚◉: ' + controlledUnit.TTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsPTE && controlledUnit.PTE) {
+                        t += ' | ➚◎➘: ' + controlledUnit.PTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsFPS) {
+                        t += ' | '
+                    }
+                } else if (ogario.play) {
+                    if (defaultmapsettings.showStatsMass && ogario.playerMass) {
+                        //t += textLanguage.mass + ': ' + i.playerMass + ' | '
+                        t += Languageletter49 + ': ' + ogario.playerMass + ' | '
+                    }
+
+                    if (ogario.playerScore) {
+                        //t += textLanguage.score + ': ' + i.playerScore
+                        t += Languageletter366 + ': ' + ogario.playerScore
+                    }
+                    /* from the first own cell; nothing before it (spawning, spectating, menu) */
+                    if (defaultmapsettings.showStatsAlive && ogario.playerCells && ogario.playerCells.length) {
+                        t += this._lmAliveText(ogario);
+                    }
+                    if (defaultmapsettings.showStatsN16 && ogario.playerSplitCells) {
+                        t += ' | ' + ogario.playerSplitCells + '/16'
+                    }
+                    if (defaultmapsettings.showStatsESTE && ogario.BSTE) {
+                        t += ' | ◎◎➛◉: ' + ogario.BSTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsEMTE && ogario.BMTE) {
+                        t += ' | ◎➛◉: ' + ogario.BMTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsMTE && ogario.MTE) {
+                        t += ' | ◉➛◎: ' + ogario.MTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsSTE && ogario.STE) {
+                        t += ' | ◉◉➛◎: ' + ogario.STE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsTTE && ogario.TTE) {
+                        t += ' | ◉➚◉: ' + ogario.TTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsPTE && ogario.PTE) {
+                        t += ' | ➚◎➘: ' + ogario.PTE //Sonia6
+                    }
+                    if (defaultmapsettings.showStatsFPS) {
+                        t += ' | '
+                    }
+                }
+                if (defaultmapsettings.showStatsWorldSize && LM.isLegendWorld && LM.mapTier >= 0) {
+                    var tierLabel = '🌎: ' + lmT('game1.hud.tier', LM.mapTier);
+                    if (LM.mapEvent && LM.mapEvent.active) {
+                        if (LM.mapEvent.phase === 1) tierLabel += ' +++';
+                        else if (LM.mapEvent.phase === 2) tierLabel += ' -';
+                        else if (LM.mapEvent.phase === 3) tierLabel += ' --';
+                        else if (LM.mapEvent.phase === 4) tierLabel += ' ---';
+                    }
+                    if (t) t += tierLabel + ' | ';
+                    else t += tierLabel + ' | ';
+                }
+                var _sHz = ogario.serverHz || LM.serverHz || 0;
+                if (defaultmapsettings.showStatsServerHz && _sHz > 0) {
+                    var hzColor = _sHz >= 25 ? '#4f4' : _sHz >= 20 ? '#ff0' : '#f44';
+                    t += '⚡ Hz: <span style="color:' + hzColor + '">' + _sHz + '</span> | '; /* i18n-ok: Hz, a unit */
+                }
+                if (defaultmapsettings.showStatsDecayInfo && LM.isLegendWorld && LM.decayInfo && LM.decayInfo.active) {
+                    var di = LM.decayInfo;
+                    var atStr = '';
+
+                    /* Server sends:
+                     *   di.decayScore  = base decay rate ×100  (e.g. 80 = 0.80%)
+                     *   di.multiplier  = effective multiplier ×100  (e.g. 100 = 1.00×,
+                     *                    150 = 1.50× when anti has built up)
+                     *   di.decayIntervalSecs = interval in seconds (e.g. 4)
+                     * Show: "−0.80%/4s" baseline, orange badge if multiplier > 1× */
+                    var basePct = (di.decayScore / 100).toFixed(2);
+                    var mult = di.multiplier / 100;   // e.g. 1.00, 1.50
+
+                    var _decayInt = di.decayIntervalSecs > 0 ? '/' + di.decayIntervalSecs + 's' : '';
+                    if (mult > 1.005) {
+                        /* Anti is active — show effective (amplified) decay rate */
+                        var effectivePct = (parseFloat(basePct) * mult).toFixed(2);
+                        atStr += '<span style="color:#ff4c4c">\u2697 ' + _lmG1e(lmT('game1.hud.anti')) + ' \u2212' + effectivePct + '%' + _decayInt + ' (' + mult.toFixed(2) + '\u00d7)</span>';
+                    } else {
+                        /* Normal decay — just baseline */
+                        atStr += '\u221e \u2212' + basePct + '%' + _decayInt;
+                    }
+
+                    if (di.inDangerZone) {
+                        atStr += ' | <span style="color:#ff4c4c">\u26a0 ' + _lmG1e(lmT('game1.hud.zone')) + ' ' + di.dangerPhaseSecs + 's</span>';
+                    }
+
+                    if (t) t += atStr + ' | ';
+                    else t += atStr + ' | ';
+                }
+                if (defaultmapsettings.showDevConsole && defaultmapsettings.showStatsFPS) {
+                    var color = '';
+                    if (drawRender.averageRenderTime > 70) color = 'color:red'
+                    else if (drawRender.averageRenderTime > 50) color = 'color:yellow'
+                    else if (drawRender.averageRenderTime <= 50) color = 'color:green'
+                    t += '💻: <span style=' + color + '>' + drawRender.averageRenderTime + '%</span>'
+                    if (defaultmapsettings.showStatsFPS) {
+                        t += ' | '
+                    }
+                }
+                if (defaultmapsettings.showStatsFPS) {
+                    /* FPS: 60 by default; with showStatsFrameTime the frame time in its place: the average
+                     * over the frames counted in the last second (countFps), e.g. 16.7 ms; -- until the
+                     * first second is counted */
+                    if (defaultmapsettings.showStatsFrameTime) t += drawRender.fps > 0 ? (1000 / drawRender.fps).toFixed(1) + ' ms' : '-- ms';
+                    else t += 'FPS: ' + drawRender.fps;
+                    var activeSpect = typeof spects !== 'undefined' ? controlledUnit : null;
+                    var currentPing = (activeSpect && activeSpect.ping != null) ? activeSpect.ping : drawRender.ping;
+                    /* no ping while a replay plays: its recorded pongs answer no ping of this page
+                     * (they read e.g. 31349 ms); AP-03: ~ when the main ping is approximate (a pong
+                     * without an id, matched to the only ping waiting); ? when the main ping is stale:
+                     * ReqPing goes out every 3000 ms (pingInterval), so no pong for 9000 ms (pingAt)
+                     * is three missed in a row and the value is an old one */
+                    if (currentPing && !(LM.ws && String(LM.ws).indexOf('replay') !== -1)) t += ' | PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing + (!(activeSpect && activeSpect.ping != null) && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : '');
+                    /* [MB slot/players]: the slot of the player you control (P1 the main one) and how
+                     * many players are open, in that player's colour */
+                    if (window.multiboxPlayerEnabled || legendmod.multiBoxPlayerExists) {
+                        var _lmMbSl = window.multiboxPlayerEnabled ? lmMultiboxControlledPlayer() : 1;
+                        t += ' | <span style="color:' + (lmMbSlotColor(_lmMbSl) || '#fff') + ';font-weight:bold">[MB ' + _lmMbSl + '/' + (lmMbUnits(_lmMbList).length + 1) + ']</span>';
+                    }
+                }
+                if (defaultmapsettings.showStatsPPS && LM.pps > 0) {
+                    if (defaultmapsettings.showStatsFPS || ogario.play) t += ' | ';
+                    var color = '';
+                    if (LM.pps < 23 || LM.pps > 29) color = 'color:#ff4c4c';
+                    if (LM.pps < 20 || LM.pps > 32) color = 'color:red';
+                    t += 'PPS: <span style="' + color + '">' + LM.pps + '</span>'; /* i18n-ok: PPS (packets per second), a technical abbreviation */
+                }
+                /* Runs every 250 ms: skip the HTML re-parse when the text has not changed. */
+                if (this._statsHUDLastHTML !== t || this._statsHUDLastEl !== this.statsHUD) {
+                    this.statsHUD.innerHTML = t;
+                    this._statsHUDLastHTML = t;
+                    this._statsHUDLastEl = this.statsHUD;
+                }
+                /* the multibox roster: its own box under this line (MB3, _lmMbRosterPaint) */
+                if (legendmod.multiBoxPlayerExists || this._lmMbRosterEl) this._lmMbRosterPaint(legendmod.multiBoxPlayerExists ? this._lmMbRosterHtml() : '');
+                //this.statsHUD.textContent = t;
+                if (!this._displayStatsInterval) {
+                    var app = this;
+                    this._displayStatsInterval = setInterval(function () {
+                        app.displayStats();
+                    }, 250);
+                }
+
+            } else {
+                $('#stats-hud').hide();
+                if (this._lmMbMobileRoster && legendmod.multiBoxPlayerExists) this._lmMbRosterPaint(this._lmMbRosterHtml());
+                else if (this._lmMbRosterEl) this._lmMbRosterPaint('');
+                if (this._displayStatsInterval) {
+                    clearInterval(this._displayStatsInterval);
+                    this._displayStatsInterval = null;
+                }
+            }
+        },
+        /* "HUD background blur": frosted-glass panels (leaderboard, minimap, stats, team...) */
+        applyHudBlur() {
+            var px = Math.max(0, Math.min(8, +defaultmapsettings.hudBlur || 0));
+            var st = document.getElementById('lm-hud-blur');
+            /* the style found in the page has a parent */
+            if (!px) { if (st) /** @type {Node} */ ((st.parentNode) as Node).removeChild(st); return; }
+            if (!st) { st = document.createElement('style'); st.id = 'lm-hud-blur'; document.head.appendChild(st); }
+            st.textContent = '.hud,.hud-b,.hud-c{-webkit-backdrop-filter:blur(' + px + 'px);backdrop-filter:blur(' + px + 'px)}';
+        },
+        displayTime() {
+            if (defaultmapsettings.showTime) {
+                this.timeHUD.textContent = new Date().toLocaleString();
+                this._lmClockClear();
+                if (!this._displayTimeInterval) {
+                    var app = this;
+                    this._displayTimeInterval = setInterval(function () {
+                        app.displayTime();
+                    }, 1000);
+                }
+            } else {
+                $('#time-hud').hide();
+                if (this._displayTimeInterval) {
+                    clearInterval(this._displayTimeInterval);
+                    this._displayTimeInterval = null;
+                }
+            }
+        },
+        /* The clock has a fixed top (setHudScale) and the minimap is at the bottom of the window: on a
+         * lower window the minimap and its button rows above it (shortcuts, timer, images...) came over
+         * the clock and hid it. Then the clock goes just above them, or, when the leaderboard reaches down
+         * there too, next to the minimap on its left; elsewhere it stays where it was. A HUD layout that
+         * places the clock keeps its place. Runs with the clock's 1 s update. */
+        _lmClockClear() {
+            var t = this.timeHUD, mm = document.getElementById('minimap-hud');
+            if (!t || !mm || t.style.display === 'none' || !t.getClientRects().length) return;
+            if (window.LMHudEditor && typeof window.LMHudEditor.owns === 'function' && window.LMHudEditor.owns('time')) return;
+            /* phones place the clock themselves (LMmobile.js, loaded for touch-only devices like this) */
+            /* an old browser may have no matchMedia */
+            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ ((window.matchMedia) as Window['matchMedia'] | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+            if (this._lmClockPhone) return;
+            var base = window._lmClockTop;
+            if (!(base >= 0)) return;
+            var top = base, right = '', m = mm.getBoundingClientRect();
+            if (m.height && mm.getClientRects().length) {
+                var rowsTop = this._lmMmRowsTop(mm, m);
+                var h = t.offsetHeight;
+                if (base + h + 4 > rowsTop) {
+                    var lb = document.getElementById('leaderboard-hud'), lbBottom = 0;
+                    if (lb && lb.getClientRects().length) lbBottom = lb.getBoundingClientRect().bottom;
+                    if (rowsTop - h - 4 >= lbBottom + 4) top = Math.floor(rowsTop - h - 4);
+                    else { top = Math.max(0, Math.floor(m.top)); right = Math.max(0, Math.round(window.innerWidth - m.left + 6)) + 'px'; }
+                }
+            }
+            if (t.style.top !== top + 'px') t.style.top = top + 'px';
+            if (t.style.right !== right) t.style.right = right;
+        },
+        /* the top of the minimap with the button rows shown above it (shortcuts, timer, images...) */
+        _lmMmRowsTop(mm, m) {
+            var rowsTop = m.top;
+            for (var c = mm.firstElementChild; c; c = c.nextElementSibling) {
+                /* the minimap's rows are HTML elements */
+                if (/** @type {HTMLElement} */ ((c) as HTMLElement).offsetTop >= 0 || !c.getClientRects().length) continue;
+                var r = c.getBoundingClientRect();
+                if (r.height && r.top < rowsTop) rowsTop = r.top;
+            }
+            return rowsTop;
+        },
+        /* A long leaderboard (20 rows on a 768 px high window, e.g. on Expanding Land) reached down over
+         * the minimap and its button rows: then it is drawn smaller from its top right corner until it
+         * ends above them (at most down to half the HUD scale; it is never hidden), and at the HUD scale
+         * again once it fits. A HUD layout that moves the leaderboard or the minimap keeps its own place
+         * and size; phones fit their leaderboard themselves (LMmobile.js). Runs when the leaderboard, the
+         * minimap or the window changes size and with setHudScale, never per frame. */
+        _lmLbFit() {
+            var lb = document.getElementById('leaderboard-hud'), mm = document.getElementById('minimap-hud');
+            if (!lb || lb.style.getPropertyPriority('transform') === 'important') return;
+            /* an old browser may have no matchMedia */
+            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ ((window.matchMedia) as Window['matchMedia'] | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+            if (this._lmClockPhone) return;
+            this._lmLbFitWatch(lb, mm);
+            var hs = _lmHudScaleNow(), s = hs, ed = window.LMHudEditor;
+            var owned = ed && typeof ed.owns === 'function' && (ed.owns('leaderboard') || ed.owns('minimap'));
+            if (!owned && mm && lb.getClientRects().length && mm.getClientRects().length) {
+                var r = lb.getBoundingClientRect(), m = mm.getBoundingClientRect(), oh = lb.offsetHeight;
+                if (oh && m.height && r.left < m.right && r.right > m.left) {
+                    var room = this._lmMmRowsTop(mm, m) - 6 - r.top;
+                    if (oh * hs > room) s = Math.max(hs / 2, Math.floor(room / oh * 1000) / 1000);
+                }
+            }
+            var v = 'scale(' + s + ')';
+            if (lb.style.transform !== v) lb.style.transform = v;
+        },
+        /* once: a size change of the leaderboard (rows), the minimap or its button rows, or of the
+         * window refits it in the next frame (the scale itself changes no observed size) */
+        _lmLbFitWatch(lb, mm) {
+            if (this._lmLbFitRo || typeof ResizeObserver !== 'function') return;
+            var app = this, raf = 0;
+            var queue = function () {
+                if (raf) return;
+                raf = requestAnimationFrame(function () { raf = 0; app._lmLbFit(); });
+            };
+            this._lmLbFitRo = new ResizeObserver(queue);
+            this._lmLbFitRo.observe(lb);
+            if (mm) {
+                this._lmLbFitRo.observe(mm);
+                for (var c = mm.firstElementChild; c; c = c.nextElementSibling) this._lmLbFitRo.observe(c);
+                /* the button rows (shortcuts, images...) are added to the minimap later
+                 * (LMexpress): watched once added, so showing or hiding one refits the leaderboard */
+                if (typeof MutationObserver === 'function') {
+                    var ro = this._lmLbFitRo;
+                    new MutationObserver(function (list) {
+                        for (var i = 0; i < list.length; i++) {
+                            for (var n = list[i].addedNodes, k = 0; k < n.length; k++) if (n[k].nodeType === 1) ro.observe(/** @type {Element} */ ((n[k]) as Element));
+                        }
+                        queue();
+                    }).observe(mm, { childList: true });
+                }
+            }
+            window.addEventListener('resize', queue);
+        },
+        displayParties() {
+            let text = '';
+            for (let length = 0; length < this.parties.length; length++) {
+                text += '<li><a href=\"https://agar.io/#' + this.parties[length] + '\" onclick=\"$(\'#party-token\').val(\'' + this.parties[length] + '\'); $(\'#join-party-btn-2\').click();\">https://agar.io/#' + this.parties[length] + '</a></li>';
+            }
+            if (text === '') {
+                this.activeParties.className = 'no-parties';
+            } else {
+                this.activeParties.className = '';
+            }
+            this.activeParties.innerHTML = text;
+        },
+        /*
+                    displayTop5() {
+                        if (defaultmapsettings.showTop5) {
+                            //console.log(.top5.length);
+                            //console.log(.teamPlayers.length);
+                            for (var t = '', e = 0, s = this.top5.length, o = 0; o < s; o++) e += this.top5[o].mass, o >= this['top5limit'] || (t += '<li><span class=\"cell-counter\" style=\"background-color: ' + this.top5[o].color + '\">' + (o + 1) + '</span>', defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.escapeHTML(this.top5[o].id) + '\" class=\"set-target ogicon-target\"></a> '), t += '<span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + ']</span>', t += 					'<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + '</li>');
+                            this['top5pos'].innerHTML = t, i.play && i.playerMass && (e += i.playerMass, s++), this.top5totalMass.textContent= this.shortMassFormat(e), this.top5totalPlayers.textContent= s;
+                        }
+                    },
+                    setTop5limit(t) {
+                        t && (this['top5limit'] = t);
+                    },
+
+                displayTop5() {
+                  if (defaultmapsettings.showTop5) {
+                    var pix_color = "";
+                    var bufferString = 0;
+                    var PL$29 = this.top5.length;
+                    var entityType = 0;
+                    for (; entityType < PL$29; entityType++) {
+                      bufferString = bufferString + this.top5[entityType].mass;
+                      if (!(entityType >= defaultmapsettings["limTP"])) {
+                        pix_color = pix_color + ('<li id="player"><span id="pos-skin" style="background-color: ' + this.top5[entityType].color + '; width: 30px; height:30px; display: inline-block;"><img style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;"  src = ' + (this.top5[entityType]["skin"] ? this.top5[entityType]["skin"] : "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif") + '" alt=""> ' +
+                        '<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[entityType].mass) + ']</span> ' + this.escapeHTML(this.top5[entityType].nick) + '</span><span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[entityType].x, this.top5[entityType].y) +']</span><span id= "top5mass" class=""> ' +
+                        this.shortMassFormat(this.top5[entityType].mass) + '</span></li>');
+                      }
+                    }
+                    this.top5pos.innerHTML = pix_color;
+                    if (i["play"] && i.playerMass) {
+                      bufferString = bufferString + i.playerMass;
+                      PL$29++;
+                    }
+                    this.top5totalMass.textContent= this.shortMassFormat(bufferString);
+                    this.top5totalPlayers.textContent= PL$29;
+                  }
+                },
+        */
+        displayTop5() {
+            if (defaultmapsettings.top5skins != true) {
+                if (defaultmapsettings.showTop5) {
+                    /* LB-R11: an expired ghost list (lmGhostListExpired) may still sit in
+                     * predictedGhostCells until the next refresh: its positions are not read,
+                     * the teammate's own position is shown instead. Checked once per call. */
+                    var lmPgExpired = typeof lmGhostListExpired === 'function' && lmGhostListExpired(window.legendmod, Date.now());
+                    //console.log(.top5.length);
+                    //console.log(.teamPlayers.length);
+                    for (var t = '', e = 0, s = this.top5.length, o = 0; o < s; o++) {
+                        e += this.top5[o].mass;
+                        if (!(o >= defaultmapsettings.teamboardlimit && this.top5[o].mass > 1)) {
+                            t = t + '<li style=\"height: 16px;"\><span>' + (o + 1) + '. </span>';
+                            defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.escapeHTML(this.top5[o].id) + '\" class=\"set-target ogicon-target\"></a> ');
+                            //
+                            this.w = this.top5[o].x;
+                            this.u = this.top5[o].y;
+                            /*
+                            this.w = window.legendmod.vector[window.legendmod.vnr][0] ? legendmod.translateX(this.top5[o].x) : this.top5[o].x;
+                            this.u = window.legendmod.vector[window.legendmod.vnr][1] ? legendmod.translateY(this.top5[o].y) : this.top5[o].y;   
+                            */
+                            //
+                            var flag = false;
+                            for (var et = 0; !lmPgExpired && et < legendmod.ghostCells.length; et++) {
+                                /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank */
+                                if (window.predictedGhostCells[et] && this.top5[o].nick === window.predictedGhostCells[et].nick) {
+                                    if (flag === false && window.predictedGhostCells[et]) {
+                                        //
+                                        var w = window.predictedGhostCells[et].x;
+                                        var u = window.predictedGhostCells[et].y;
+                                        /*
+                                        w = window.legendmod.vector[window.legendmod.vnr][0] ? legendmod.translateX(window.predictedGhostCells[e].x) : window.predictedGhostCells[e].x;
+                                        u = window.legendmod.vector[window.legendmod.vnr][1] ? legendmod.translateY(window.predictedGhostCells[e].y) : window.predictedGhostCells[e].y;  		
+                                        */
+                                        //									
+                                        //t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(window.predictedGhostCells[e].x, window.predictedGhostCells[e].y) + "]</span>");	
+                                        t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(w + legendmod.mapOffsetX, u + legendmod.mapOffsetY) + "]</span>");
+                                        flag = true;
+                                    }
+                                }
+                            }                            //t += '<span class=\"hud-main-color\">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + ']</span>';
+
+                            /* no lbgpi: undefined >= 0 is false */
+                            if (flag === false && ((/** @type {number} */ ((this.top5[o].lbgpi) as number) >= 0) || !LM.integrity)) {
+                                t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                            }
+                            else if (flag === false && (this.calculateMapSector(this.top5[o].x, this.top5[o].y) === "C3" || legendmod.gameMode === ":party")) {
+                                t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                            }
+                            //temporary socket 3
+                            else if (flag === false && this.top5[o].lbgpi === -2) {
+                                if (this.top5[o].temp === true) {
+                                    t = t + ('<span class="hud-main-color">[' + 'Temp. Socket' + "]</span>");
+                                } else {
+                                    t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                                }
+                            }
+                            t += '<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + '</li>';
+                        }
+                    }
+                    /* After the loop: inside it, s++ ran past the last entry (TypeError on
+                     * top5[s]) and an empty team never cleared the list. */
+                    if (ogario.play && ogario.playerMass) {
+                        e += ogario.playerMass;
+                        s++;
+                    }
+                    this._lmTop5Write(t, e, s);
+                }
+            }
+            else {
+                if (defaultmapsettings.showTop5) {
+                    /* LB-R11: as above, an expired ghost list's positions are not read */
+                    var lmPgExpired = typeof lmGhostListExpired === 'function' && lmGhostListExpired(window.legendmod, Date.now());
+                    //temp
+                    lmTop5TempTeammates(application.teamPlayers, application.top5, new Date().getTime());
+                    //
+                    var t = "";
+                    var e = 0;
+                    var s = this.top5.length;
+                    var o = 0;
+                    var totalMass, barColor, textColor;
+                    for (; o < s; o++) {
+                        e = e + this.top5[o].mass;
+                        if (!(o >= defaultmapsettings.teamboardlimit && this.top5[o].mass > 1)) {
+                            var p = this.top5[o];
+                            /* top5 entries carry the teammate's own skin as .skin (updateTeamPlayers);
+                             * the nick lookups picked another player's skin when nicks repeat. */
+                            var skinUrl = p.skinURL || p.skin || application.customSkinsMap[p.nick] || application.customSkinsMap[p.nick + "#000000"] || (p.color ? application.customSkinsMap[p.nick + p.color] : null);
+                            /* a blank (transparent or black) skin shows the Legend icon instead */
+                            var isValidSkinUrl = skinUrl && typeof skinUrl === 'string' && (/^(https?:\/\/|data:image\/)/i.test(skinUrl)) && !window._lmBlankSkins[skinUrl];
+                            /* the image is kept under the resolved key (another spelling of the same file) */
+                            /* isValidSkinUrl: skinUrl is a string and tbKey its key */
+                            var tbKey = isValidSkinUrl ? application._lmSkinCacheKey(/** @type {string} */ ((skinUrl) as string)) : null;
+                            if (isValidSkinUrl) {
+                                if (!p.skinURL) p.skinURL = /** @type {string} */ ((skinUrl) as string);
+                                if (!this.customSkinsCache[/** @type {string} */ ((tbKey) as string)]) {
+                                    application.loadSkin(this.customSkinsCache, /** @type {string} */ ((skinUrl) as string));
+                                }
+                            }
+                            var teamboardskin = isValidSkinUrl ? (this.customSkinsCache[tbKey + "_cached2"] || this.customSkinsCache[tbKey + "_cached"] || this.customSkinsCache[/** @type {string} */ ((tbKey) as string)]) : null;
+                            var teamboardImgSrc;
+                            if (teamboardskin && teamboardskin.complete && teamboardskin.width) {
+                                teamboardImgSrc = teamboardskin.src;
+                            } else {
+                                teamboardImgSrc = isValidSkinUrl ? skinUrl : "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif";
+                            }
+                            var rowColor = typeof p.color === 'string' && LM_THEME_COLOR.test(p.color) ? p.color : 'transparent';
+                            t = t + ('<li><a href="#" id="pos-skin" class="set-target" data-user-id="' + this.escapeHTML(p.id) + '" style="background-color: ' + this.escapeHTML(rowColor) +
+                                '; width: 30px; height:30px; display: inline-block;"><span style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;" alt=""><img src="' + this.escapeHTML(teamboardImgSrc) + '" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover;" alt=""/></span></a><div style="margin-top: -30px; margin-left: 32px;">');
+                            // t = t + ('<div><img src=' + teamboardskin.src + 'class="player-skin" style="border: solid 3px' + this.top5[o].color + '">' + '</a><div style="margin-top: -30px; margin-left: 32px;">');
+
+                            /* if (defaultmapsettings["showTargeting"]) {
+                              t = t + ('<a href="#" data-user-id="' + this.top5[o].id + '" class="set-target ogicon-target"></a> ');
+                            } */
+                            var flag = false;
+                            for (var et = 0; !lmPgExpired && et < legendmod.ghostCells.length; et++) {
+                                /* the ghost named so by its list's rows (predictedGhostCells, handleLeaderboard), not by the current board's row of its rank */
+                                if (window.predictedGhostCells[et] && this.top5[o].nick === window.predictedGhostCells[et].nick) {
+                                    if (flag === false && window.predictedGhostCells[et]) {
+                                        //
+                                        var w = window.predictedGhostCells[et].x;
+                                        var u = window.predictedGhostCells[et].y;
+                                        /*
+                                        w = window.legendmod.vector[window.legendmod.vnr][0] ? legendmod.translateX(window.predictedGhostCells[e].x) : window.predictedGhostCells[e].x;
+                                        u = window.legendmod.vector[window.legendmod.vnr][1] ? legendmod.translateY(window.predictedGhostCells[e].y) : window.predictedGhostCells[e].y;  		
+                                        */
+                                        //									
+                                        //t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(window.predictedGhostCells[e].x, window.predictedGhostCells[e].y) + "]</span>");	
+                                        t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(w + legendmod.mapOffsetX, u + legendmod.mapOffsetY) + "]</span>");
+                                        flag = true;
+                                    }
+                                }
+                            }
+                            /* no lbgpi: undefined >= 0 is false */
+                            if (flag === false && ((/** @type {number} */ ((this.top5[o].lbgpi) as number) >= 0) || !LM.integrity)) {
+                                t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                            }
+                            else if (flag === false && (this.calculateMapSector(this.top5[o].x, this.top5[o].y) === "C3" || legendmod.gameMode === ":party")) {
+                                t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                            }
+                            //temporary socket 3
+                            else if (flag === false && this.top5[o].lbgpi === -2) {
+                                if (this.top5[o].temp === true) {
+                                    t = t + ('<span class="hud-main-color">[' + 'Temp. Socket' + "]</span>");
+                                } else {
+                                    t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                                }
+                            }
+                            //t = t + ('<span class="hud-main-color">[' + this.calculateMapSector(this.top5[o].x, this.top5[o].y) + "]</span>");
+                            //external script
+                            if (!window.externalScriptMassBar[o]) window.externalScriptMassBar[o] = ""
+                            // t = t + ('<span class="top5-mass-color">[' + this.shortMassFormat(this.top5[o].mass) + "]</span> " + this.escapeHTML(this.top5[o].nick) + "</div></li>" + window.externalScriptMassBar[o]);
+
+                            let playersNickName = this.escapeHTML(this.top5[o].nick)
+
+                            /* the team total and the bar colour are the same for every row:
+                             * worked out on the first row instead of once per row */
+                            if (totalMass === undefined) {
+                                totalMass = this.top5.map(top5 => top5.mass).reduce((accumulator, playerMass) => accumulator + playerMass);
+                                /* the HUD colour as shown (an expansion's while it is on) */
+                                var hudTheme = lmThemeEffective();
+                                barColor = typeof hudTheme.hudMainColor === 'string' && LM_THEME_COLOR.test(hudTheme.hudMainColor) ? hudTheme.hudMainColor : '#01d9cc';
+                                textColor = typeof hudTheme.hudTextColor === 'string' && LM_THEME_COLOR.test(hudTheme.hudTextColor) ? hudTheme.hudTextColor : '#ffffff';
+                            }
+
+                            t += (`<span class="top5-mass-color">
+                                        [` + this.shortMassFormat(this.top5[o].mass) + `]
+                                        <div style="color: ` + this.escapeHTML(textColor) + `; display: inline-block">` + playersNickName + `</div>
+                                        <div class="top5-mass-bar-container">
+                                            <div class="top5-mass-bar" style="width: ` + (Number.isFinite(totalMass) && totalMass > 0 && Number.isFinite(p.mass) ? p.mass / totalMass * 100 : 0) + `%; background-color:` + this.escapeHTML(barColor) + `"></div>
+                                        </div>
+                                        </span>
+                                    </div>`);
+                        }
+                    }
+                    if (ogario.play && ogario.playerMass) {
+                        e = e + ogario.playerMass;
+                        s++;
+                    }
+                    this._lmTop5Write(t, e, s);
+                }
+            }
+        },
+        /* Teamboard DOM writes, skipped when nothing changed: rebuilding the list destroys and
+         * recreates the skin images (blinking) and costs a layout each second. The totals are
+         * compared with what the element shows because the server packet also writes the
+         * player count. */
+        _lmTop5Write(html, mass, players) {
+            if (this._lastTop5Html !== html) {
+                this._lastTop5Html = html;
+                this.top5pos.innerHTML = html;
+            }
+            var m = String(this.shortMassFormat(mass));
+            if (this.top5totalMass.textContent !== m) this.top5totalMass.textContent = m;
+            var n = String(players);
+            if (this.top5totalPlayers.textContent !== n) this.top5totalPlayers.textContent = n;
+        },
+    });
+    window._lmCore_app_hud = true;
+})();

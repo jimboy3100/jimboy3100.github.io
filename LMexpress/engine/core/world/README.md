@@ -96,7 +96,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   not in the table is refused (the state stays), counted (`lmCounters` `illegalConnTransitions`) and
   warned once per pair. Escape: `window._lmConnLenient = true` (console or a userscript) counts and
   applies it, as before enforcement. Read it with `_lmConnIs('live')` (handshaking, open, Practice):
-  `sendPosition`, onOpen's pending World Spectate and the World Spectate button (app-menu.js) use it
+  `sendPosition`, onOpen's pending World Spectate and the World Spectate button (app-play-controls.js) use it
   next to `isSocketOpen()` instead of `connectionOpened`; `lmConnState()` is the diagnostics copy.
   `reconnect.js` 4c/4d: every `_lmConnTo` call names a row, every flow walks it with no illegal step.
 - `../protocols/world-reader.js`: `lmWalkWorldLayout(view, offset, onRec, lay)` (layout required).

@@ -23,7 +23,7 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
   `window.lmReplayStudio(action, arg)` loads `modules/replaystudio.js`, `window.lmPractice(action, arg)`
   loads `modules/practice-sim.js` then `modules/practice.js`; the stand-ins `window.LMDiscovery.open()`
   (`modules/discovery.js`) and `window.LMThemeWorkshop.open()` / `toggle()` (`modules/themeworkshop.js`;
-  its Theme tab button is made by `app-menu.js`) load their file, which then puts its own object in
+  its Theme tab button is made by `app-menu-build.js`) load their file, which then puts its own object in
   their place. Calls made while loading run afterwards in order; a failed download says so and the
   next call loads it again.
 - Scripts a module loads on demand go through `L.load` too, with their own id: `dyingLight`

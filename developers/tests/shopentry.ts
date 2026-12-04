@@ -3,7 +3,7 @@
  *      BeforeSpecialDeals is called before SpecialDeals loads (Coins / DNA tiles & openShop);
  *      once the shop is loaded, Coins / DNA / deals open it as it is (logged out too: no login
  *      gate), Skins always goes through BeforeSpecialDeals.
- *   2. LMexpress/engine/core/app/app-chat-upload.js .quick-custom-skin opens the loaded shop
+ *   2. LMexpress/engine/core/app/app-skin-upload.js .quick-custom-skin opens the loaded shop
  *      (SpecialDeals('upload')), else loads it through BeforeSpecialDeals('upload'), else the
  *      missing-uploader error toast.
  *   3. LMexpress/modules/shop/shop-payment.js fails closed when the config validator is missing
@@ -286,7 +286,7 @@ function makeJq(handlers: Record<string, JqHandler>) {
 }
 
 async function runRest(): Promise<void> {
-    /* ═══ 2. app-chat-upload.js .quick-custom-skin click handler ═══ */
+    /* ═══ 2. app-skin-upload.js .quick-custom-skin click handler ═══ */
     {
         const uploadSrc = ['app-chat-upload', 'app-audio', 'app-targeting', 'app-skin-upload'].map((n) => rd('LMexpress/engine/core/app/' + n + '.js')).join('\n'); /* the old app-chat-upload.js (#80 E2) */
 
