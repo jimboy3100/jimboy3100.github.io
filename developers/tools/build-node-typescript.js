@@ -111,7 +111,7 @@ const PROJECTS = Object.freeze([
             'packets.ts', 'renderbatch.ts', 'sendbounds.ts', 'shortcutrows.ts',
             'skinresolver.ts',
             'dyinglightdirector.ts', 'ghostbench.ts', 'phoneextras.ts',
-            'loader-contract.ts', 'mbswap.ts', 'mbtabtrace.ts', 'mbtwin.ts', 'mergetimer.ts', 'profiles.ts', 'settings.ts', 'spectcoords.ts',
+            'loader-contract.ts', 'mbswap.ts', 'mbtabtrace.ts', 'mbtwin.ts', 'mergetimer.ts', 'lcarchive.ts', 'profiles.ts', 'settings.ts', 'spectcoords.ts',
             'extension.ts', 'fullmapfood.ts', 'fullmaplifecycle.ts', 'replaystudio.ts', 'shopentry.ts',
             'bots.ts', 'mbdeath.ts', 'reconnect.ts', 'overlayfx.ts', 'pixiscene.ts', 'pixibackend.ts', 'ingamespect.ts',
             'lib/bench-client.ts', 'lib/differential.ts', 'lib/fakedom.ts',

@@ -30,5 +30,7 @@ its own project `developers/tsconfig.lc-node.json`) and the classic scripts `chr
 background page) and `web/client.ts` (the web client `web/index.html` loads), in their own isolated project
 `developers/tsconfig.lc-classic.json` (DOM and ES2020 only). Edit the `.ts` and run
 `node developers/tools/build-node-typescript.js --write`; the `.js` next to it is generated and keeps its path.
+`node developers/tests/lcarchive.js` compares the three with what the JavaScript before them did
+(`developers/tests/fixtures/diff-lcarchive.json`).
 
 See [developers/REPOSITORY.md](../developers/REPOSITORY.md) for the folder map and the public URL rules.
