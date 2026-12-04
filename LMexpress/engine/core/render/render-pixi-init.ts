@@ -295,9 +295,17 @@
             };
             step(function () { if (gl && self.glSkinArray) self._lmGlSkinRelease(); });
             step(function () { self._lmPixiCachesReset(); });
-            /* every gridGl member (render-webgl-init.js), and no lost grid canvas waits for a restore */
-            if (this._lmGlSets) step(function () { self._lmGridForget(); });
-            else this._lmFoodGl = null;
+            /* every gridGl member (as _lmGridForget, render-webgl-init.js), each its own step so one failed
+             * disposal does not skip the others; no lost grid canvas waits for a restore */
+            var S = this._lmGlSets;
+            if (S) {
+                step(function () { self._lmGlDispose(null, S.grid); });
+                step(function () { self._lmGlDispose(null, S.retry); });
+                step(function () { self._lmGlDispose(null, S.rings); });
+                step(function () { self._lmGlDispose(null, S.elMap, S.elMapBytes); });
+                step(function () { self._lmGlDispose(null, S.elMapLoc); });
+            }
+            this._lmFoodGl = null;
             this._lmGridLostCanvas = null;
             step(function () { self._lmPixiGlDrop(); });
             /* the state caches and the legacy completed / lost stamps name the retired contexts */
