@@ -113,6 +113,7 @@
             worldMapCityKey = '';
             worldMapCountryKey = '';
             closeWorldMap(false);
+            resetLiveDashboard();
         }
     });
     const monitorKey = monitorGate.monitorKey;
@@ -783,6 +784,206 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
     });
 });
 
+    // All analytics are derived from the existing authorized snapshot.
+    type LiveEnrichedRow = LiveRow & { server_id: string; region: string; mode: string; _srv: LmMonitorServerParts };
+    interface LiveFilters { search: string; region: string; mode: string; country: string; activity: string; server: string; }
+    interface LiveModeGroup { mode: string; online: number; playing: number; }
+    interface LiveServerGroup extends LiveModeGroup { key: string; id: string; region: string; }
+    interface LiveAnalytics { assigned: number; servers: LiveServerGroup[]; modes: LiveModeGroup[]; regions: string[]; countries: string[]; }
+    const liveFilters: LiveFilters = { search: '', region: '', mode: '', country: '', activity: '', server: '' };
+    let liveServerOpen = false;
+    function liveCountry(row: LiveRow): string {
+        return row.hidecountry ? 'un' : ccOf(row.country || row.extra?.ip_info?.country);
+    }
+    function liveHasServer(row: LiveRow): boolean {
+        return row.server.length > 5;
+    }
+    function liveMode(row: LiveEnrichedRow): string {
+        return liveHasServer(row) ? row.mode || 'unknown' : '';
+    }
+    function liveRegion(row: LiveEnrichedRow): string {
+        return liveHasServer(row) ? row.region || 'Unknown' : '';
+    }
+    function liveSearchText(row: LiveEnrichedRow): string {
+        const cc = liveCountry(row);
+        return [row.nickname, row.server_id, liveRegion(row), liveMode(row), cc !== 'un' ? cc : '',
+            cc !== 'un' ? ipPopCountry(cc) : ''].join(' ').toLowerCase();
+    }
+    function filterLiveRows(rows: LiveEnrichedRow[], filter: LiveFilters): LiveEnrichedRow[] {
+        const terms = filter.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        return rows.filter(row => {
+            if (filter.region && liveRegion(row) !== filter.region)
+                return false;
+            if (filter.mode && liveMode(row) !== filter.mode)
+                return false;
+            if (filter.country && liveCountry(row) !== filter.country)
+                return false;
+            if (filter.activity && (filter.activity === 'playing') !== row.isPlaying)
+                return false;
+            if (filter.server && row.server !== filter.server)
+                return false;
+            return !terms.length || terms.every(term => liveSearchText(row).includes(term));
+        });
+    }
+    function buildLiveAnalytics(rows: LiveEnrichedRow[]): LiveAnalytics {
+        const servers = new Map<string, LiveServerGroup>(), modes = new Map<string, LiveModeGroup>(), regions = new Set<string>(), countries = new Set<string>();
+        let assigned = 0;
+        for (const row of rows) {
+            const cc = liveCountry(row);
+            if (cc !== 'un')
+                countries.add(cc);
+            if (!liveHasServer(row))
+                continue;
+            ++assigned;
+            const mode = liveMode(row), region = liveRegion(row);
+            regions.add(region);
+            let server = servers.get(row.server);
+            if (!server) {
+                server = { key: row.server, id: row.server_id, region, mode, online: 0, playing: 0 };
+                servers.set(row.server, server);
+            }
+            let group = modes.get(mode);
+            if (!group) {
+                group = { mode, online: 0, playing: 0 };
+                modes.set(mode, group);
+            }
+            ++server.online;
+            ++group.online;
+            if (row.isPlaying) {
+                ++server.playing;
+                ++group.playing;
+            }
+        }
+        return { assigned, servers: [...servers.values()].sort((a, b) => b.online - a.online || a.key.localeCompare(b.key)),
+            modes: [...modes.values()].sort((a, b) => b.online - a.online || a.mode.localeCompare(b.mode)),
+            regions: [...regions].sort(), countries: [...countries].sort() };
+    }
+    function liveModeLabel(mode: string): string {
+        const labels: Record<string, string> = { ffa: 'FFA', experimental: 'Experimental', teams: 'Teams', party: 'Party', battleroyale: 'Battle Royale', unknown: 'Unknown mode' };
+        return Object.prototype.hasOwnProperty.call(labels, mode) ? labels[mode] : mode;
+    }
+    function liveFilterControl(id: string): HTMLInputElement | HTMLSelectElement {
+        return required(id) as HTMLInputElement | HTMLSelectElement;
+    }
+    function liveSelectOptions(id: string, values: string[], active: string, all: string, label: (value: string) => string): void {
+        const control = liveFilterControl(id);
+        const options = active && !values.includes(active) ? [...values, active] : values;
+        const html = '<option value="">' + esc(all) + '</option>' + options.map(value =>
+            '<option value="' + esc(value) + '">' + esc(label(value)) + '</option>').join('');
+        worldMapMarkup(control, html);
+        control.value = active;
+    }
+    function renderLiveDashboard(rows: LiveEnrichedRow[], filteredCount: number, analytics: LiveAnalytics): void {
+        liveSelectOptions('lm-live-region', analytics.regions, liveFilters.region, 'All regions', v => v);
+        liveSelectOptions('lm-live-mode', analytics.modes.map(row => row.mode), liveFilters.mode, 'All modes', liveModeLabel);
+        liveSelectOptions('lm-live-country', analytics.countries, liveFilters.country, 'All countries', ipPopCountry);
+        required('lm-live-results').textContent = filteredCount + ' / ' + rows.length + ' online';
+        const serverLabel = liveFilters.server ? parseServer(liveFilters.server).id || liveFilters.server : '';
+        required('lm-live-server-filter').textContent = serverLabel ? 'Server filter: ' + serverLabel : '';
+        const modeMarkup = analytics.modes.map(row => {
+            const percent = analytics.assigned ? Math.round(row.online * 100 / analytics.assigned) : 0;
+            return '<button type="button" class="lm-live-mode-row" data-live-mode="' + esc(row.mode) +
+                '" aria-pressed="' + (liveFilters.mode === row.mode) + '"><span>' + esc(liveModeLabel(row.mode)) +
+                '</span><span class="lm-live-meter" aria-hidden="true"><i style="width:' + percent + '%"></i></span><strong>' +
+                row.online + ' · ' + percent + '%</strong></button>';
+        }).join('');
+        worldMapMarkup(required('lm-live-mode-list'), modeMarkup || '<p class="lm-live-empty">No active server modes.</p>');
+        required('lm-live-mode-summary').textContent = analytics.assigned + ' online with a server';
+        if (!liveServerOpen)
+            return;
+        required('lm-live-server-summary').textContent = analytics.servers.length + ' active servers · ' + analytics.assigned + ' online';
+        const serverMarkup = analytics.servers.map(row => {
+            const percent = Math.round(row.playing * 100 / row.online);
+            return '<button type="button" class="lm-live-server-row" data-live-server="' + esc(row.key) +
+                '" aria-pressed="' + (liveFilters.server === row.key) + '"><span class="lm-live-server-label"><strong>' +
+                esc(row.id || 'Unknown server') + '</strong><small>' + esc(row.region) + ' · ' + esc(liveModeLabel(row.mode)) +
+                '</small></span><span class="lm-live-server-count"><strong>' + row.online + '</strong><small>' +
+                row.playing + ' playing · ' + (row.online - row.playing) + ' idle</small><span class="lm-live-meter" aria-hidden="true"><i style="width:' +
+                percent + '%"></i></span></span></button>';
+        }).join('');
+        worldMapMarkup(required('lm-live-server-list'), serverMarkup || '<p class="lm-live-empty">No active servers.</p>');
+    }
+    function clearLiveFilters(): void {
+        Object.assign(liveFilters, { search: '', region: '', mode: '', country: '', activity: '', server: '' });
+        for (const id of ['lm-live-search', 'lm-live-region', 'lm-live-mode', 'lm-live-country', 'lm-live-activity'])
+            liveFilterControl(id).value = '';
+        currentPage = 0;
+    }
+    function closeLiveServers(restoreFocus = true): void {
+        liveServerOpen = false;
+        required('lm-live-servers').hidden = true;
+        required('lm-live-servers-toggle').setAttribute('aria-expanded', 'false');
+        required('lm-live-server-list').textContent = '';
+        required('lm-live-server-summary').textContent = '';
+        if (restoreFocus)
+            required('lm-live-servers-toggle').focus();
+    }
+    function resetLiveDashboard(): void {
+        clearLiveFilters();
+        closeLiveServers(false);
+        for (const id of ['lm-live-mode-list', 'lm-live-mode-summary', 'lm-live-results', 'lm-live-server-filter'])
+            required(id).textContent = '';
+        for (const id of ['lm-live-region', 'lm-live-mode', 'lm-live-country'])
+            liveFilterControl(id).innerHTML = '<option value="">All</option>';
+    }
+    function bindLiveDashboard(): void {
+        const search = liveFilterControl('lm-live-search');
+        search.addEventListener('input', () => {
+            if (!monitorKey())
+                return;
+            liveFilters.search = search.value;
+            currentPage = 0;
+            updateUI();
+        });
+        for (const [id, key] of [['lm-live-region', 'region'], ['lm-live-mode', 'mode'], ['lm-live-country', 'country'], ['lm-live-activity', 'activity']] as const) {
+            const control = liveFilterControl(id);
+            control.addEventListener('change', () => {
+                if (!monitorKey())
+                    return;
+                liveFilters[key] = control.value;
+                currentPage = 0;
+                updateUI();
+            });
+        }
+        required('lm-live-reset').addEventListener('click', () => {
+            if (!monitorKey())
+                return;
+            clearLiveFilters();
+            updateUI();
+        });
+        required('lm-live-servers-toggle').addEventListener('click', () => {
+            if (!monitorKey())
+                return;
+            if (liveServerOpen) {
+                closeLiveServers();
+                return;
+            }
+            liveServerOpen = true;
+            required('lm-live-servers').hidden = false;
+            required('lm-live-servers-toggle').setAttribute('aria-expanded', 'true');
+            updateUI();
+        });
+        required('lm-live-servers-close').addEventListener('click', () => closeLiveServers());
+        required('lm-live-server-list').addEventListener('click', event => {
+            const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-live-server]') : null;
+            const server = button?.dataset.liveServer;
+            if (!monitorKey() || !server || !players.some(row => row.server === server))
+                return;
+            liveFilters.server = liveFilters.server === server ? '' : server;
+            currentPage = 0;
+            updateUI();
+        });
+        required('lm-live-mode-list').addEventListener('click', event => {
+            const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-live-mode]') : null;
+            const mode = button?.dataset.liveMode;
+            if (!monitorKey() || !mode)
+                return;
+            liveFilters.mode = liveFilters.mode === mode ? '' : mode;
+            currentPage = 0;
+            updateUI();
+        });
+    }
+
 // --- Render ---
 function updateUI() {
     // Enrich players with parsed server data for sorting
@@ -791,7 +992,8 @@ function updateUI() {
         return { ...p, server_id: srv.id, region: srv.region, mode: srv.mode, _srv: srv };
     });
 
-    const sorted = enriched.sort((a, b) => {
+    const analytics = buildLiveAnalytics(enriched);
+    const sorted = filterLiveRows(enriched, liveFilters).sort((a, b) => {
         const va = (a[sortCol] || '').toString().toLowerCase();
         const vb = (b[sortCol] || '').toString().toLowerCase();
         // Keep original numeric parseInt semantics, no locale sorting change.
@@ -803,18 +1005,9 @@ function updateUI() {
     });
 
     const tbody = required('players-body');
-    const servers = new Set<string>();
-    const countries = new Set<string>();
-
-    // Count stats from ALL players
-    sorted.forEach(p => {
-        if (p.server && p.server.length > 5) servers.add(p.server);
-        const cc = ccOf(p.country || p.extra?.ip_info?.country);
-        if (cc !== 'un') countries.add(cc);
-    });
-
     if (sorted.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="20" class="no-players"><div class="emoji">😴</div>' + _lmMonT('site.monitor.noPlayersOnline', 'No players online') + '</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="20" class="no-players">' +
+                esc(enriched.length ? 'No players match the current filters.' : _lmMonT('site.monitor.noPlayersOnline', 'No players online')) + '</td></tr>';
         required('pagination').innerHTML = '';
     } else {
         const totalPages = Math.ceil(sorted.length / PAGE_SIZE);
@@ -865,9 +1058,10 @@ function updateUI() {
         });
     }
 
-    required('online-count').textContent = String(sorted.length);
-    required('server-count').textContent = String(servers.size);
-    required('country-count').textContent = String(countries.size);
+    required('online-count').textContent = String(enriched.length);
+    required('server-count').textContent = String(analytics.servers.length);
+    required('country-count').textContent = String(analytics.countries.length);
+    renderLiveDashboard(enriched, sorted.length, analytics);
 }
 
 /* The clan tag column. Current clients send the tag itself (tagPlain) and its hash (tag:
@@ -1062,5 +1256,6 @@ function startApp() {
 }
 
 bindWorldMap();
+bindLiveDashboard();
 if (checkAuth()) startApp();
 })();

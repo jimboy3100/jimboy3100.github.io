@@ -352,6 +352,26 @@
         #lm-world-map-players li {padding:6px 0;border-bottom:1px solid var(--lmweb-line);overflow-wrap:anywhere;}
         .lm-world-player-status {font-size:11px;color:var(--lmweb-muted);}
         .lm-world-map-note {margin-top:8px;}
+        .lm-live-panel {margin-bottom:18px;}
+        .lm-live-note,.lm-live-empty {font-size:12px;color:var(--lmweb-muted);margin:0 0 8px;}
+        .lm-live-note:empty {display:none;}
+        .lm-live-filters {display:grid;grid-template-columns: minmax(180px,2fr) repeat(4,minmax(0,1fr));gap:10px;}
+        .lm-live-filters label {display:grid;gap:5px;font-size:12px;color:var(--lmweb-muted);min-width:0;}
+        .lm-live-filters input,.lm-live-filters select {width:100%;min-width:0;font:inherit;font-size:13px;color:var(--lmweb-ink);background:var(--lmweb-button);border:1px solid var(--lmweb-line);border-radius:8px;padding:8px 10px;}
+        .lm-live-filters :is(input,select):focus-visible,.lm-live-panel button:focus-visible {outline:2px solid var(--lmweb-link);outline-offset:2px;}
+        .lm-live-server-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px;max-height:360px;overflow:auto;scrollbar-gutter:stable;}
+        .lm-live-server-row,.lm-live-mode-row {background:var(--lmweb-button);border:1px solid var(--lmweb-line);color:var(--lmweb-ink);border-radius:8px;text-align:start;padding:9px 10px;cursor:pointer;font:inherit;font-size:12px;min-width:0;}
+        .lm-live-server-row[aria-pressed="true"],.lm-live-mode-row[aria-pressed="true"] {border-color:var(--lmweb-link);}
+        .lm-live-server-row {display:flex;justify-content:space-between;align-items:center;gap:8px;}
+        .lm-live-server-label,.lm-live-server-count {display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;}
+        .lm-live-server-label small,.lm-live-server-count small {font-size:11px;color:var(--lmweb-muted);}
+        .lm-live-server-count {text-align:end;min-width:96px;}
+        .lm-live-mode-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:8px;}
+        .lm-live-mode-row {display:grid;grid-template-columns:minmax(65px,1fr) minmax(30px,1fr) auto;gap:8px;align-items:center;}
+        .lm-live-meter {display:block;min-width:0;height:6px;border-radius:99px;background:var(--lmweb-line);overflow:hidden;}
+        .lm-live-meter i {display:block;height:100%;background:var(--lmweb-green);border-radius:99px;}
+        @media (max-width:900px) {.lm-live-filters {grid-template-columns:repeat(2,minmax(0,1fr));}.lm-live-search-field {grid-column:1/-1;}}
+        @media (max-width:460px) {.lm-live-filters {grid-template-columns:1fr;}}
         @media (max-width:780px) {.lm-world-map-layout {grid-template-columns:minmax(0,1fr);}}
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
@@ -382,7 +402,7 @@
             <div data-i18n="site.monitor.online" class="label">Online</div>
             <div class="value green" id="online-count">&mdash;</div>
         </div>
-        <div class="stat-card"><svg class="lm-monitor-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.1M7 17.5h.1M11 6.5h6M11 17.5h6"/></svg>
+        <div class="stat-card"><button type="button" class="lm-monitor-icon" id="lm-live-servers-toggle" aria-label="Toggle active servers" title="Active servers" aria-controls="lm-live-servers" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.1M7 17.5h.1M11 6.5h6M11 17.5h6"/></svg></button>
             <div data-i18n="site.monitor.servers" class="label">Servers</div>
             <div class="value purple" id="server-count">&mdash;</div>
         </div>
@@ -393,6 +413,14 @@
     </div>
 
 
+    <section class="lm-world-map lm-live-panel" id="lm-live-servers" aria-labelledby="lm-live-servers-title" hidden>
+        <div class="lm-world-map-head">
+            <div><h2 id="lm-live-servers-title">Active servers</h2><p id="lm-live-server-summary"></p></div>
+            <button type="button" class="lm-world-map-close" id="lm-live-servers-close" data-i18n="site.close">Close</button>
+        </div>
+        <p class="lm-live-note">Select a server to filter the live players table. Counts represent Legend Mod connections, not total Agar.io server population.</p>
+        <div id="lm-live-server-list" class="lm-live-server-list"></div>
+    </section>
     <section class="lm-world-map" id="lm-world-map" aria-labelledby="lm-world-map-title" hidden>
         <div class="lm-world-map-head">
             <div><h2 id="lm-world-map-title">World map</h2><p id="lm-world-map-status" role="status"></p></div>
@@ -464,6 +492,21 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         </div>
         <div><div class="lm-activity-legend"><span><i aria-hidden="true"></i><span data-i18n="site.monitor.playing">Playing</span>: <strong id="lm-playing-count">0</strong></span><span><i aria-hidden="true"></i><span data-i18n="site.monitor.idle">Not playing</span>: <strong id="lm-idle-count">0</strong></span></div>
         <div class="lm-activity-track" aria-hidden="true"><span id="lm-playing-bar"></span><span id="lm-idle-bar"></span></div></div>
+    </section>
+    <section class="lm-world-map lm-live-panel" aria-labelledby="lm-live-mode-title">
+        <div class="lm-world-map-head"><div><h2 id="lm-live-mode-title">Game modes</h2><p id="lm-live-mode-summary"></p></div></div>
+        <div id="lm-live-mode-list" class="lm-live-mode-list"></div>
+    </section>
+    <section class="lm-world-map lm-live-panel" aria-labelledby="lm-live-filter-title">
+        <div class="lm-world-map-head"><div><h2 id="lm-live-filter-title">Live players</h2><p id="lm-live-results" role="status" aria-live="polite"></p></div><button type="button" class="lm-world-map-close" id="lm-live-reset">Clear filters</button></div>
+        <div class="lm-live-filters">
+            <label class="lm-live-search-field">Search<input type="search" id="lm-live-search" placeholder="Nick, server, region, mode or country" autocomplete="off"></label>
+            <label>Region<select id="lm-live-region"><option value="">All regions</option></select></label>
+            <label>Mode<select id="lm-live-mode"><option value="">All modes</option></select></label>
+            <label>Country<select id="lm-live-country"><option value="">All countries</option></select></label>
+            <label>Activity<select id="lm-live-activity"><option value="">All activity</option><option value="playing">Playing</option><option value="idle">Not playing</option></select></label>
+        </div>
+        <p class="lm-live-note" id="lm-live-server-filter"></p>
     </section>
     <div class="table-wrap">
         <div class="table-container">
@@ -884,6 +927,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             worldMapCityKey = '';
             worldMapCountryKey = '';
             closeWorldMap(false);
+            resetLiveDashboard();
         }
     });
     const monitorKey = monitorGate.monitorKey;
@@ -1540,6 +1584,201 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             updateUI();
         });
     });
+    // All analytics are derived from the existing authorized snapshot.
+    const liveFilters = { search: '', region: '', mode: '', country: '', activity: '', server: '' };
+    let liveServerOpen = false;
+    function liveCountry(row) {
+        return row.hidecountry ? 'un' : ccOf(row.country || row.extra?.ip_info?.country);
+    }
+    function liveHasServer(row) {
+        return row.server.length > 5;
+    }
+    function liveMode(row) {
+        return liveHasServer(row) ? row.mode || 'unknown' : '';
+    }
+    function liveRegion(row) {
+        return liveHasServer(row) ? row.region || 'Unknown' : '';
+    }
+    function liveSearchText(row) {
+        const cc = liveCountry(row);
+        return [row.nickname, row.server_id, liveRegion(row), liveMode(row), cc !== 'un' ? cc : '',
+            cc !== 'un' ? ipPopCountry(cc) : ''].join(' ').toLowerCase();
+    }
+    function filterLiveRows(rows, filter) {
+        const terms = filter.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        return rows.filter(row => {
+            if (filter.region && liveRegion(row) !== filter.region)
+                return false;
+            if (filter.mode && liveMode(row) !== filter.mode)
+                return false;
+            if (filter.country && liveCountry(row) !== filter.country)
+                return false;
+            if (filter.activity && (filter.activity === 'playing') !== row.isPlaying)
+                return false;
+            if (filter.server && row.server !== filter.server)
+                return false;
+            return !terms.length || terms.every(term => liveSearchText(row).includes(term));
+        });
+    }
+    function buildLiveAnalytics(rows) {
+        const servers = new Map(), modes = new Map(), regions = new Set(), countries = new Set();
+        let assigned = 0;
+        for (const row of rows) {
+            const cc = liveCountry(row);
+            if (cc !== 'un')
+                countries.add(cc);
+            if (!liveHasServer(row))
+                continue;
+            ++assigned;
+            const mode = liveMode(row), region = liveRegion(row);
+            regions.add(region);
+            let server = servers.get(row.server);
+            if (!server) {
+                server = { key: row.server, id: row.server_id, region, mode, online: 0, playing: 0 };
+                servers.set(row.server, server);
+            }
+            let group = modes.get(mode);
+            if (!group) {
+                group = { mode, online: 0, playing: 0 };
+                modes.set(mode, group);
+            }
+            ++server.online;
+            ++group.online;
+            if (row.isPlaying) {
+                ++server.playing;
+                ++group.playing;
+            }
+        }
+        return { assigned, servers: [...servers.values()].sort((a, b) => b.online - a.online || a.key.localeCompare(b.key)),
+            modes: [...modes.values()].sort((a, b) => b.online - a.online || a.mode.localeCompare(b.mode)),
+            regions: [...regions].sort(), countries: [...countries].sort() };
+    }
+    function liveModeLabel(mode) {
+        const labels = { ffa: 'FFA', experimental: 'Experimental', teams: 'Teams', party: 'Party', battleroyale: 'Battle Royale', unknown: 'Unknown mode' };
+        return Object.prototype.hasOwnProperty.call(labels, mode) ? labels[mode] : mode;
+    }
+    function liveFilterControl(id) {
+        return required(id);
+    }
+    function liveSelectOptions(id, values, active, all, label) {
+        const control = liveFilterControl(id);
+        const options = active && !values.includes(active) ? [...values, active] : values;
+        const html = '<option value="">' + esc(all) + '</option>' + options.map(value =>
+            '<option value="' + esc(value) + '">' + esc(label(value)) + '</option>').join('');
+        worldMapMarkup(control, html);
+        control.value = active;
+    }
+    function renderLiveDashboard(rows, filteredCount, analytics) {
+        liveSelectOptions('lm-live-region', analytics.regions, liveFilters.region, 'All regions', v => v);
+        liveSelectOptions('lm-live-mode', analytics.modes.map(row => row.mode), liveFilters.mode, 'All modes', liveModeLabel);
+        liveSelectOptions('lm-live-country', analytics.countries, liveFilters.country, 'All countries', ipPopCountry);
+        required('lm-live-results').textContent = filteredCount + ' / ' + rows.length + ' online';
+        const serverLabel = liveFilters.server ? parseServer(liveFilters.server).id || liveFilters.server : '';
+        required('lm-live-server-filter').textContent = serverLabel ? 'Server filter: ' + serverLabel : '';
+        const modeMarkup = analytics.modes.map(row => {
+            const percent = analytics.assigned ? Math.round(row.online * 100 / analytics.assigned) : 0;
+            return '<button type="button" class="lm-live-mode-row" data-live-mode="' + esc(row.mode) +
+                '" aria-pressed="' + (liveFilters.mode === row.mode) + '"><span>' + esc(liveModeLabel(row.mode)) +
+                '</span><span class="lm-live-meter" aria-hidden="true"><i style="width:' + percent + '%"></i></span><strong>' +
+                row.online + ' · ' + percent + '%</strong></button>';
+        }).join('');
+        worldMapMarkup(required('lm-live-mode-list'), modeMarkup || '<p class="lm-live-empty">No active server modes.</p>');
+        required('lm-live-mode-summary').textContent = analytics.assigned + ' online with a server';
+        if (!liveServerOpen)
+            return;
+        required('lm-live-server-summary').textContent = analytics.servers.length + ' active servers · ' + analytics.assigned + ' online';
+        const serverMarkup = analytics.servers.map(row => {
+            const percent = Math.round(row.playing * 100 / row.online);
+            return '<button type="button" class="lm-live-server-row" data-live-server="' + esc(row.key) +
+                '" aria-pressed="' + (liveFilters.server === row.key) + '"><span class="lm-live-server-label"><strong>' +
+                esc(row.id || 'Unknown server') + '</strong><small>' + esc(row.region) + ' · ' + esc(liveModeLabel(row.mode)) +
+                '</small></span><span class="lm-live-server-count"><strong>' + row.online + '</strong><small>' +
+                row.playing + ' playing · ' + (row.online - row.playing) + ' idle</small><span class="lm-live-meter" aria-hidden="true"><i style="width:' +
+                percent + '%"></i></span></span></button>';
+        }).join('');
+        worldMapMarkup(required('lm-live-server-list'), serverMarkup || '<p class="lm-live-empty">No active servers.</p>');
+    }
+    function clearLiveFilters() {
+        Object.assign(liveFilters, { search: '', region: '', mode: '', country: '', activity: '', server: '' });
+        for (const id of ['lm-live-search', 'lm-live-region', 'lm-live-mode', 'lm-live-country', 'lm-live-activity'])
+            liveFilterControl(id).value = '';
+        currentPage = 0;
+    }
+    function closeLiveServers(restoreFocus = true) {
+        liveServerOpen = false;
+        required('lm-live-servers').hidden = true;
+        required('lm-live-servers-toggle').setAttribute('aria-expanded', 'false');
+        required('lm-live-server-list').textContent = '';
+        required('lm-live-server-summary').textContent = '';
+        if (restoreFocus)
+            required('lm-live-servers-toggle').focus();
+    }
+    function resetLiveDashboard() {
+        clearLiveFilters();
+        closeLiveServers(false);
+        for (const id of ['lm-live-mode-list', 'lm-live-mode-summary', 'lm-live-results', 'lm-live-server-filter'])
+            required(id).textContent = '';
+        for (const id of ['lm-live-region', 'lm-live-mode', 'lm-live-country'])
+            liveFilterControl(id).innerHTML = '<option value="">All</option>';
+    }
+    function bindLiveDashboard() {
+        const search = liveFilterControl('lm-live-search');
+        search.addEventListener('input', () => {
+            if (!monitorKey())
+                return;
+            liveFilters.search = search.value;
+            currentPage = 0;
+            updateUI();
+        });
+        for (const [id, key] of [['lm-live-region', 'region'], ['lm-live-mode', 'mode'], ['lm-live-country', 'country'], ['lm-live-activity', 'activity']]) {
+            const control = liveFilterControl(id);
+            control.addEventListener('change', () => {
+                if (!monitorKey())
+                    return;
+                liveFilters[key] = control.value;
+                currentPage = 0;
+                updateUI();
+            });
+        }
+        required('lm-live-reset').addEventListener('click', () => {
+            if (!monitorKey())
+                return;
+            clearLiveFilters();
+            updateUI();
+        });
+        required('lm-live-servers-toggle').addEventListener('click', () => {
+            if (!monitorKey())
+                return;
+            if (liveServerOpen) {
+                closeLiveServers();
+                return;
+            }
+            liveServerOpen = true;
+            required('lm-live-servers').hidden = false;
+            required('lm-live-servers-toggle').setAttribute('aria-expanded', 'true');
+            updateUI();
+        });
+        required('lm-live-servers-close').addEventListener('click', () => closeLiveServers());
+        required('lm-live-server-list').addEventListener('click', event => {
+            const button = event.target instanceof Element ? event.target.closest('[data-live-server]') : null;
+            const server = button?.dataset.liveServer;
+            if (!monitorKey() || !server || !players.some(row => row.server === server))
+                return;
+            liveFilters.server = liveFilters.server === server ? '' : server;
+            currentPage = 0;
+            updateUI();
+        });
+        required('lm-live-mode-list').addEventListener('click', event => {
+            const button = event.target instanceof Element ? event.target.closest('[data-live-mode]') : null;
+            const mode = button?.dataset.liveMode;
+            if (!monitorKey() || !mode)
+                return;
+            liveFilters.mode = liveFilters.mode === mode ? '' : mode;
+            currentPage = 0;
+            updateUI();
+        });
+    }
+
     // --- Render ---
     function updateUI() {
         // Enrich players with parsed server data for sorting
@@ -1547,7 +1786,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             const srv = parseServer(p.server);
             return { ...p, server_id: srv.id, region: srv.region, mode: srv.mode, _srv: srv };
         });
-        const sorted = enriched.sort((a, b) => {
+        const analytics = buildLiveAnalytics(enriched);
+        const sorted = filterLiveRows(enriched, liveFilters).sort((a, b) => {
             const va = (a[sortCol] || '').toString().toLowerCase();
             const vb = (b[sortCol] || '').toString().toLowerCase();
             // Keep original numeric parseInt semantics, no locale sorting change.
@@ -1557,18 +1797,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             return sortState.sortAsc ? comparison : -comparison;
         });
         const tbody = required('players-body');
-        const servers = new Set();
-        const countries = new Set();
-        // Count stats from ALL players
-        sorted.forEach(p => {
-            if (p.server && p.server.length > 5)
-                servers.add(p.server);
-            const cc = ccOf(p.country || p.extra?.ip_info?.country);
-            if (cc !== 'un')
-                countries.add(cc);
-        });
         if (sorted.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="20" class="no-players"><div class="emoji">😴</div>' + _lmMonT('site.monitor.noPlayersOnline', 'No players online') + '</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="20" class="no-players">' +
+                esc(enriched.length ? 'No players match the current filters.' : _lmMonT('site.monitor.noPlayersOnline', 'No players online')) + '</td></tr>';
             required('pagination').innerHTML = '';
         }
         else {
@@ -1613,9 +1844,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 updateUI();
             });
         }
-        required('online-count').textContent = String(sorted.length);
-        required('server-count').textContent = String(servers.size);
-        required('country-count').textContent = String(countries.size);
+        required('online-count').textContent = String(enriched.length);
+        required('server-count').textContent = String(analytics.servers.length);
+        required('country-count').textContent = String(analytics.countries.length);
+        renderLiveDashboard(enriched, sorted.length, analytics);
     }
     /* The clan tag column. Current clients send the tag itself (tagPlain) and its hash (tag:
      * "h:" + FNV-1a 32); a client without the plain tag (an older Legend Mod / Legend Express
@@ -1861,6 +2093,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         setInterval(fetchStats, 5000);
     }
     bindWorldMap();
+    bindLiveDashboard();
     if (checkAuth())
         startApp();
 })();
