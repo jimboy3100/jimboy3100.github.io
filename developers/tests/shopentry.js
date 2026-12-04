@@ -1577,6 +1577,217 @@ async function runRest() {
             check('#114 AA: getAgarConfigSection source priority over ' + n + '^3 source states (falsy sections kept, same reference, missing -> null, sources unchanged)', runs === n * n * n && !bad, bad);
         }
     }
+    /* ═══ 13. #114 AD: the raw GameConfiguration boundary in the real shop-config-validation.js,
+     * shop-config-loader.js, _fetchConfigFallback (skin-grid-helpers.js) and _initGameConfigSections
+     * (config-economy.js). The historical acceptance stays a truthy gameConfig, a wrapped field reads
+     * (f && f._value) || f (wrapped 0 / false / '' fall back to the wrapper), array-like tables and
+     * numeric-string lengths are read as before, the accepted object is the same object, its provenance
+     * is non-enumerable, stale owners change nothing, and the legacy projections (FreeSkins, FreskinsMap,
+     * SpineSkinMap) keep their values, failures and retries ═══ */
+    {
+        const valSrc = rd('LMexpress/modules/shop/shop-config-validation.js');
+        const loaderSrc = rd('LMexpress/modules/shop/shop-config-loader.js');
+        const gridSrc = rd('LMexpress/modules/shop/skin-grid-helpers.js');
+        const ecoSrc = rd('LMexpress/engine/core/agar-config/config-economy.js');
+        const fa = gridSrc.indexOf('    function _fetchConfigFallback(');
+        const fb = fa < 0 ? -1 : gridSrc.indexOf('\n    /* ================================================================== */', fa);
+        const ia = ecoSrc.indexOf('var _gameConfigInitDone = false;');
+        const ib = ia < 0 ? -1 : ecoSrc.indexOf('/* Hook 1: Promise-based', ia);
+        const LIVE = 'https://configs.test/live.json', OLD = 'https://configs.test/old.json';
+        const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+        const mkShop = () => {
+            const reqs = [], calls = [], warns = [];
+            const jq = (() => ({ css() { return this; }, attr() { return 'skins'; }, val() { return this; } }));
+            jq.ajax = (req) => { reqs.push(req); };
+            const c = {
+                LM: { shop: {} }, GameConfiguration: null, _isLoadingGameConfig: false,
+                LM_CONFIG_URL: () => LIVE, $: jq, lmShopMsg: (_a, b) => b,
+                document: { getElementById: () => null },
+                console: { log() { }, warn(m) { warns.push(String(m)); } },
+                toastr: { error(m) { warns.push('toast ' + String(m)); } }
+            };
+            c.window = c;
+            vm.createContext(c);
+            vm.runInContext(valSrc, c, { filename: 'shop-config-validation.js' });
+            vm.runInContext(loaderSrc, c, { filename: 'shop-config-loader.js' });
+            vm.runInContext(gridSrc.slice(fa, fb) + '\nLM.shop._fetchConfigFallback = _fetchConfigFallback;', c, { filename: 'skin-grid-helpers.js#_fetchConfigFallback' });
+            const shop = c.LM.shop;
+            shop.populateSD = () => { calls.push('populateSD'); };
+            shop.populateDealsGrid = () => { calls.push('deals'); };
+            shop.populateSkins = () => { calls.push('skins'); };
+            return { c, shop, reqs, calls, warns };
+        };
+        if (fa < 0 || fb < 0 || ia < 0 || ib < 0) {
+            check('#114 AD: locate _fetchConfigFallback and _initGameConfigSections', false, { fa, fb, ia, ib });
+        }
+        else {
+            /* (a) wrapped and primitive IAP ids and bundle ids */
+            const vals = [undefined, null, false, true, 0, 1, '', 'x', { _value: 0 }, { _value: false }, { _value: '' }, { _value: 'abc' }, { _value: 2 }, [], {}];
+            const wrapped = (f) => (f && f._value) || f;
+            let iapRuns = 0, iapBad = null;
+            const iapEnv = mkShop();
+            for (const id of vals)
+                for (const bundleId of vals) {
+                    const row = { id: clone(id), bundleId: clone(bundleId) };
+                    const want = {};
+                    const wid = wrapped(row.id), wb = wrapped(row.bundleId);
+                    if (wid)
+                        want[String(wid)] = String(wb || '');
+                    const got = iapEnv.shop._lmIAPBundleMap({ gameConfig: { 'Wallet - In-App Purchases': [row] } });
+                    if (!same(got, want) && !iapBad)
+                        iapBad = { id, bundleId, got, want };
+                    iapRuns++;
+                }
+            check('#114 AD: _lmIAPBundleMap reads wrapped / primitive ids and bundle ids as (f && f._value) || f over ' + iapRuns + ' pairs', iapRuns === 225 && !iapBad, iapBad);
+            /* (b) malformed, empty and array-like tables, duplicate ids (last wins), primitive gameConfig */
+            const tables = [
+                [undefined, null], [null, null], [0, null], [false, null], ['', null], ['abc', {}], [[], null],
+                [[null, false, 1, { id: 'a', bundleId: 'b' }], { a: 'b' }],
+                [{ length: 2, 0: { id: 'a', bundleId: 'x' }, 1: { id: 'a', bundleId: 'y' } }, { a: 'y' }],
+                [{ length: '2', 0: { id: 'z' } }, { z: '' }], [{ length: -1 }, {}], [{ length: 'invalid' }, {}],
+                [[{ id: { _value: 0 }, bundleId: 'b' }, { id: 'w', bundleId: { _value: '' } }, { id: { _value: 'v' }, bundleId: { _value: 'vb' } }],
+                    { '[object Object]': 'b', w: '[object Object]', v: 'vb' }]
+            ];
+            const tableBad = tables.map(([rows, want], i) => {
+                const got = iapEnv.shop._lmIAPBundleMap({ gameConfig: { 'Wallet - In-App Purchases': clone(rows) } });
+                return same(got, want) ? null : { i, got, want };
+            }).filter(Boolean);
+            const gcBad = [null, undefined, 0, 'x', true, [], {}].map((gameConfig) => iapEnv.shop._lmIAPBundleMap({ gameConfig }))
+                .concat([null, undefined, 0, 'x'].map((config) => iapEnv.shop._lmIAPBundleMap(config))).filter((m) => m !== null);
+            check('#114 AD: _lmIAPBundleMap keeps malformed / array-like tables, numeric-string lengths and last-wins duplicates; no table -> null', tableBad.length === 0 && gcBad.length === 0, { tableBad, gcBad });
+            /* (c) _fetchConfigFallback replies: only a current owner's truthy-gameConfig object (or JSON text of one) replaces GameConfiguration */
+            const raws = [undefined, null, false, 0, 'abc', '{bad', '{}', '{"gameConfig":{}}', {}, [], { gameConfig: null }, { gameConfig: 0 },
+                { gameConfig: true }, { gameConfig: 'x' }, { gameConfig: [] }, { gameConfig: { a: 1 } }];
+            let fbRuns = 0, fbBad = null;
+            for (const raw of raws)
+                for (const current of [true, false]) {
+                    const h = mkShop(), old = { gameConfig: { previous: true } }, failed = [], ready = [];
+                    h.c.GameConfiguration = old;
+                    h.shop._lmIsConfigLoadOwner = () => current;
+                    h.shop._lmFailConfigLoad = (owner) => { failed.push(owner.seq); };
+                    h.shop._fetchConfigFallback((owner) => { ready.push(owner ? owner.seq : -1); }, { seq: 5, url: LIVE });
+                    const value = clone(raw);
+                    h.reqs[0].success(value);
+                    let parsed = value;
+                    if (typeof parsed === 'string') {
+                        try {
+                            parsed = JSON.parse(parsed);
+                        }
+                        catch (e) {
+                            parsed = null;
+                        }
+                    }
+                    const accepted = current && !!(parsed && typeof parsed === 'object' && parsed.gameConfig);
+                    const shown = h.c.GameConfiguration;
+                    const ok = (shown === old) === !accepted &&
+                        same(ready, accepted ? [5] : []) && same(failed, current && !accepted ? [5] : []) &&
+                        (!accepted || (same(h.shop._lmGetConfigProvenance(shown), { url: LIVE, verified: true }) &&
+                            Object.keys(shown).indexOf('_lmConfigMeta') < 0 &&
+                            (typeof value !== 'object' || shown === value)));
+                    if (!ok && !fbBad)
+                        fbBad = { raw, current, accepted, ready, failed };
+                    fbRuns++;
+                }
+            check('#114 AD: _fetchConfigFallback accepts only a current truthy-gameConfig reply (same object, verified non-enumerable provenance) over ' + fbRuns + ' replies', fbRuns === 32 && !fbBad, fbBad);
+            /* (d) shown-config purchase / provenance states: verified only for the exact live URL */
+            let provBad = null, provRuns = 0;
+            for (const origin of [LIVE, OLD])
+                for (const verified of [false, true])
+                    for (const target of [LIVE, OLD]) {
+                        const h = mkShop(), cfg = { gameConfig: { 'Wallet - In-App Purchases': [{ id: 'sku', bundleId: 'b' }] } };
+                        h.shop._lmTagConfigProvenance(cfg, origin, verified);
+                        const got = h.shop._lmIsConfigVerifiedForUrl(cfg, target);
+                        const prim = [h.shop._lmIsConfigVerifiedForUrl('abc', target), h.shop._lmIsConfigVerifiedForUrl(null, target),
+                            h.shop._lmIsConfigVerifiedForUrl({ gameConfig: 0 }, target)];
+                        if ((got !== (verified && origin === target) || prim.some(Boolean)) && !provBad)
+                            provBad = { origin, verified, target, got, prim };
+                        provRuns++;
+                    }
+            check('#114 AD: _lmIsConfigVerifiedForUrl true only for a tagged verified config of that exact URL; primitives / no gameConfig -> false', provRuns === 8 && !provBad, provBad);
+            /* (e) the shared LMGameConfigurationReady promise: adoption, provenance and stale owners */
+            let raceRuns = 0, raceBad = null;
+            for (const stale of [false, true])
+                for (const prov of ['none', 'live', 'old', 'unverified'])
+                    for (const valid of [false, true]) {
+                        const h = mkShop(), handlers = [];
+                        h.c.LMGameConfigurationReady = { then(f) { handlers.push(f); return { catch() { } }; } };
+                        h.c.MiniclipConfigDestination = LIVE;
+                        h.shop.LoadGameConfiguration();
+                        if (stale) {
+                            h.c.MiniclipConfigDestination = OLD;
+                            h.c._lmShopConfigUrlChosen = true;
+                            h.shop.LoadGameConfiguration();
+                        }
+                        const cfg = valid ? { gameConfig: { a: 1 } } : { missing: true };
+                        if (prov !== 'none')
+                            h.shop._lmTagConfigProvenance(cfg, prov === 'old' ? OLD : LIVE, prov !== 'unverified');
+                        handlers.forEach((f) => { f(cfg); });
+                        const accepted = !stale && valid && (prov === 'none' || prov === 'live');
+                        const ok = (h.c.GameConfiguration === cfg) === accepted &&
+                            (!accepted || same(h.shop._lmGetConfigProvenance(cfg), { url: LIVE, verified: true })) &&
+                            (!stale || (h.reqs.length === 1 && h.reqs[0].url === OLD)) &&
+                            (stale || accepted || (h.reqs.length === 1 && h.reqs[0].url === LIVE));
+                        if (!ok && !raceBad)
+                            raceBad = { stale, prov, valid, reqs: h.reqs.map((r) => r.url) };
+                        raceRuns++;
+                    }
+            check('#114 AD: shared GameConfiguration promise adopted only by the current owner with a gameConfig and live / no provenance, else the fallback request over ' + raceRuns + ' states', raceRuns === 16 && !raceBad, raceBad);
+            const U = 'undefined';
+            const sheetsCases = [
+                [null, null],
+                [{}, { free: U, freeMap: [], spines: {}, ok: false }],
+                ['abc', { free: U, freeMap: [], spines: {}, ok: false }],
+                [true, { free: U, freeMap: [], spines: {}, ok: false }],
+                [[], { free: U, freeMap: [], spines: {}, ok: false }],
+                [{ 'Gameplay - Free Skins': [] }, { free: [], freeMap: [], spines: {}, ok: true }],
+                [{ 'Gameplay - Free Skins': [{ id: 'a' }, null, { id: 'b' }] }, { free: [{ id: 'a' }, null, { id: 'b' }], freeMap: ['a'], spines: {}, ok: false }],
+                [{ 'Gameplay - Free Skins': [{ id: 0 }, { id: 'free' }], 'Visual - Prod. Spine Animations': [{ productId: 0, spineFileName: 'zero' }, { productId: 's', spineFileName: 'x' }, null, { productId: 't', spineFileName: 'y' }] },
+                    { free: [{ id: 0 }, { id: 'free' }], freeMap: [0, 'free'], spines: { s: 'x' }, ok: true }],
+                [{ 'Gameplay - Free Skins': { length: 2, 0: { id: 'a' }, 1: { id: 'b' } }, 'Visual - Prod. Spine Animations': { length: '1', 0: { productId: 'k', spineFileName: 'v' } } },
+                    { free: { 0: { id: 'a' }, 1: { id: 'b' }, length: 2 }, freeMap: ['a', 'b'], spines: { k: 'v' }, ok: true }],
+                [{ 'Gameplay - Free Skins': 'abc' }, { free: 'abc', freeMap: [null, null, null], spines: {}, ok: true }],
+                [{ 'Gameplay - Free Skins': [1, { id: 'p' }] }, { free: [1, { id: 'p' }], freeMap: [null, 'p'], spines: {}, ok: true }]
+            ];
+            let initRuns = 0, initBad = null;
+            for (const [sheets, want] of sheetsCases)
+                for (const adopt of [false, true]) {
+                    const cfg = { gameConfig: clone(sheets) }, prior = { gameConfig: { old: true } }, warns = [], events = [];
+                    const c = {
+                        LM: { shop: { _lmCanAdoptExternalGameConfig: () => adopt } }, GameConfiguration: prior,
+                        console: { log() { }, warn(_m, e) { warns.push(e && typeof e === 'object' ? String(e.name) : String(e)); } },
+                        document: { dispatchEvent(e) { events.push(e.type); } },
+                        CustomEvent: function (type, o) { this.type = type; this.detail = o.detail; },
+                        _lmBuildVanillaSkinUrlMap() { }, getAgarBoostCatalog: () => [],
+                        getAgarConfigSection: (name) => (cfg.gameConfig && cfg.gameConfig[name]) || null
+                    };
+                    c.window = c;
+                    vm.createContext(c);
+                    vm.runInContext(ecoSrc.slice(ia, ib) + '\nthis._lmTestInit = _initGameConfigSections;', c, { filename: 'config-economy.js#_initGameConfigSections' });
+                    const init = c['_lmTestInit'];
+                    init(cfg);
+                    const has = (k) => (c[k] === undefined ? U : c[k]);
+                    let ok;
+                    if (!want) {
+                        ok = c.GameConfiguration === prior && c['LMAgarGameConfiguration'] === undefined && warns.length === 0 && events.length === 0;
+                    }
+                    else {
+                        const first = warns.length, firstEvents = events.length;
+                        ok = c['LMAgarGameConfiguration'] === cfg && (c.GameConfiguration === cfg) === adopt &&
+                            same(has('FreeSkins'), want.free) && same(has('FreskinsMap'), want.freeMap) && same(has('SpineSkinMap'), want.spines) &&
+                            (c['_lmGameConfigInitSource'] === cfg) === want.ok && (c['_lmGameConfigInitFailed'] === cfg) === !want.ok &&
+                            same(warns, want.ok ? [] : ['TypeError']);
+                        init(cfg);
+                        /* the same object is not built twice; a failed one is retried (and fails the same way) */
+                        ok = ok && (want.ok ? warns.length === first && events.length === firstEvents : same(warns, ['TypeError', 'TypeError']));
+                    }
+                    if (!ok && !initBad)
+                        initBad = { sheets, adopt, warns, events };
+                    initRuns++;
+                }
+            check('#114 AD: _initGameConfigSections keeps the canonical references, FreeSkins / FreskinsMap / SpineSkinMap projections, failures and retries over ' + initRuns + ' configurations', initRuns === 22 && !initBad, initBad);
+        }
+    }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }
