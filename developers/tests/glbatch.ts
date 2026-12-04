@@ -5636,32 +5636,47 @@ async function main(): Promise<void> {
                     R.drawFBTracking(ctx, [{ x: -200, y: 80, size: 230 }, { x: 260, y: -120, size: 140 }], -900, -700);
                 } },
                 /* V1-17: removed-cell fades in a replay and in Expanding Land: the native removed path (O3)
-                 * as in any other game, nothing through the bridge */
+                 * as in any other game, nothing through the bridge; with the replay colour filter Cell.paint
+                 * sets on its context (Canvas2D filters each draw; the stand-in colours the solid ink and
+                 * filters the enlarged body picture, _lmRemovedTintRgba / _lmPixiRemovedMatrix), and under
+                 * Expanding Land's jelly deformation (drawLegendWorldDeformedCanvasCell translates the context) */
                 ...([{ name: 'replay', replay: true, scale: 1 }, { name: 'replay, zoom 0.35', replay: true, scale: 0.35 }, { name: 'Expanding Land', el: true, scale: 1 },
-                    { name: 'Expanding Land, zoom 2', el: true, scale: 2 }] as Array<{ name: string; scale: number; replay?: boolean; el?: boolean }>).map((q): FxSpec => ({
+                    { name: 'Expanding Land, zoom 2', el: true, scale: 2 },
+                    { name: 'a replay with its grey filter and an enlarged body', replay: true, fx: 'grey', big: true, scale: 1 },
+                    { name: 'a replay with its sepia filter and an enlarged body', replay: true, fx: 'sepia', big: true, scale: 1 },
+                    { name: 'a replay with its hue filter, zoom 0.35', replay: true, fx: 'hue', big: true, scale: 0.35 },
+                    { name: 'Expanding Land under its jelly deformation, an enlarged body', el: true, jelly: true, big: true, scale: 1 }
+                ] as Array<{ name: string; scale: number; replay?: boolean; el?: boolean; fx?: string; big?: boolean; jelly?: boolean }>).map((q): FxSpec => ({
                     name: 'V1-17 native removed fades in ' + q.name, scale: q.scale, layer: 3, litMin: 8, route: true,
-                    map: { customSkins: false, vanillaSkins: false, ownVanillaSkin: false, showCellShadows: false, multiBoxShadow: false, cellContours: false, teammatesInd: false, oppColors: false },
-                    sceneSrc: 'function(ctx,R,LM,kind){return (' + function (ctx: GlCanvas2D, R: GlRenderer, LM: GlEnv['LM'], kind: string, qo: typeof q) {
+                    map: { customSkins: false, vanillaSkins: false, ownVanillaSkin: false, showCellShadows: false, multiBoxShadow: false, cellContours: false, teammatesInd: false, oppColors: false, jellyPhisycs: !!q.jelly },
+                    sceneSrc: 'function(ctx,R,LM,kind,app,win){return (' + function (ctx: GlCanvas2D, R: GlRenderer, LM: GlEnv['LM'], kind: string, win: GlWindow, qo: typeof q) {
                         if (qo.replay) LM._isReplay = true;
-                        if (qo.el) { LM.isLegendWorld = true; LM.serverType = 'expandingland'; R.isLegendWorldMapDeformationVisible = function () { return false; }; }
+                        if (qo.fx) { win.replayGreyScale = qo.fx === 'grey'; win.replaySepia = qo.fx === 'sepia'; win.replayHueRotate = qo.fx === 'hue'; }
+                        if (qo.el) { LM.isLegendWorld = true; LM.serverType = 'expandingland'; R.isLegendWorldMapDeformationVisible = function () { return !!qo.jelly; }; }
                         R.cellsColored = {};
                         var s = R.scale, rows: Array<[number, number, number, number, string]> = [[-45, -20, 110, .75, '#ff3030'], [25, 10, 75, .5, '#00bbff'], [55, 30, 30, .25, '#ff3030']];
+                        if (qo.big) rows.unshift([-60, 40, 170, .6, '#ffe040']);
                         var cells = rows.map(function (d): GlPageCell { return { x: d[0] / s, y: d[1] / s, size: d[2] / s, targetSize: 0, removed: true, nick: '', targetNick: 'Enemy', color: d[4], mass: 0 }; });
                         var target = kind === 'pixi' ? R._lmPixiRemovedCtx(cells) : ctx;
                         if (!target) throw new Error('fades ' + (qo.replay ? 'in a replay' : 'in Expanding Land') + ' rejected by _lmPixiRemovedCtx (O3)');
+                        /* (Cell.paint: the filter of its replay branch; the jelly wrapper's translation) */
+                        var css = qo.fx === 'grey' ? 'grayscale(100%)' : qo.fx === 'sepia' ? 'sepia(100%)' : qo.fx === 'hue' ? 'hue-rotate(90deg)' : '';
                         for (var i = cells.length - 1; i >= 0; i--) {
                             var c = cells[i];
+                            target.save();
+                            if (qo.jelly) target.translate(14 / s, -9 / s);
+                            if (css) target.filter = css;
                             target.globalAlpha = rows[i][3];
                             if (kind === 'pixi') {
-                                if (!target._lmRemovedBody!(c.x, c.y, c.size, c.color, false)) throw new Error('native body veto');
+                                if (!target._lmRemovedBody!(c.x, c.y, c.size, c.color, false, c)) throw new Error('native body veto');
                             } else {
                                 if (!R.cellsColored[c.color]) R.preDrawCellsColors(c.color);
                                 target.drawImage(R.cellsColored[c.color], c.x - c.size, c.y - c.size, c.size * 2, c.size * 2);
                             }
+                            target.restore();
                         }
-                        target.globalAlpha = 1;
                         if (kind === 'pixi') target._lmRemovedDone!();
-                    }.toString() + ')(ctx,R,LM,kind,' + JSON.stringify(q) + ');}'
+                    }.toString() + ')(ctx,R,LM,kind,win,' + JSON.stringify(q) + ');}'
                 }))
             ];
             for (const fc of FXS) {

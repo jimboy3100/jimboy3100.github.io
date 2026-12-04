@@ -101,6 +101,9 @@ interface LmFxDrawContext extends LmFxPathContext {
     into: LmPixiWorldContainer | null;
     _removedLooks?: Map<LmCell, LmRemovedLook>;
     _removedShadow?: LmRemovedShadowSpec | null | undefined;
+    /* O3: the replay colour filter the removed pass prepared, a scratch colour of it */
+    _removedTint?: LmRemovedTint | null | undefined;
+    _tintRgba?: number[];
     _gradA0: number; _gradA1: number; _gradGX: number; _gradGY: number; _gradX: number; _gradY: number; _radX: number; _radY: number; _radR: number; _radK: number;
     _rectTmp?: {p: number[]; sub: LmFxSubpath[]};
     _borderAxes?: Float64Array; _borderLens?: Float64Array; _borderBoxes?: Float64Array;
@@ -132,6 +135,9 @@ interface LmFxDrawContext extends LmFxPathContext {
     _lmBorderStroke(): boolean;
     _lmRemovedPictureGlow(entry: LmFxPictureGlow | null | undefined, x: number, y: number, w: number, h: number): void;
     _lmRemovedK(): number;
+    _lmRemovedTintRgba(c: number[]): number[] | null;
+    _lmRemovedTintOk(): boolean;
+    _lmRemovedTintSprite(sp: LmFxSprite): void;
     _lmRemovedPictureDraw(cell: LmCell, img: LmFxPicture | null | undefined, x: number, y: number, w: number, h: number, kind: "skin" | "badge" | "mark"): boolean;
     _lmRemovedSkinDraw(cell: LmCell, node: LmFxPicture, x: number, y: number, r: number): boolean;
     _lmRemovedSpecialDraw(cell: LmCell, name: string, img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
@@ -355,6 +361,7 @@ interface LmPixiCtx2D extends CanvasRenderingContext2D {
     _removedRequests?: LmRemovedRequest[];
     _removedLooks?: Map<LmCell, LmRemovedLook>;
     _removedShadow?: LmRemovedShadowSpec | null;
+    _removedTint?: LmRemovedTint | null;
     _lmWaveStroke?: (x: number, y: number, r: number, width: number, g0: number, g1: number, c0: number[], c1: number[]) => void;
     _lmDangerRect?: (x: number, y: number, r: number, minX: number, minY: number, w: number, h: number, color: string, alpha: number) => void;
     _lmBorderStroke?: () => boolean;
@@ -666,6 +673,8 @@ interface LmFxTextureEntry {
     vc?: LmFxVideoClock | null | undefined; vk?: LmFxFrameVersion['kind'] | undefined; ve?: number | undefined;
 }
 interface LmFxPictureLayer { sprites: LmFxSprite[]; tiles: LmFxSprite[]; spriteN: number; tileN: number; virusGraphics?: LmFxGraphic[]; virusGraphicN?: number }
+/* O3: Cell.paint's replay colour filter (its CSS), its 3x3 matrix on straight RGB and the picture filter */
+interface LmRemovedTint { css: string; m: number[]; filters: LmFxFilter[] | null }
 interface LmFxHue { program: LmFxProgram; filter: LmFxFilter; uniforms: LmFxUniformGroup<'uHueR' | 'uHueG' | 'uHueB'>; filters: LmFxFilter[]; frame: number | undefined; key: string }
 interface LmFxGlowPass { filter: LmFxFilter; uniforms: LmFxUniformGroup<'uAxis' | 'uGlowColor' | 'uKernel'> }
 interface LmFxGlowSlot extends LmFxGlowPass { key: string; filters: LmFxFilter[] }
@@ -712,6 +721,7 @@ interface LmPixiState {
     removedTex?: Map<LmFxPicture, number> | null;
     removedTexBytes?: number;
     removedHue?: LmFxHue | null;
+    removedReplay?: LmFxHue | null;
     removedGlow?: LmFxGlow | null;
     specialMaxTextureSize?: number;
     textBadFrame?: number;
@@ -2048,6 +2058,7 @@ interface DrawRender {
     _lmPixiRemovedRawRevision(img: LmFxPicture): LmFxFrameVersion | undefined;
     _lmPixiRemovedVideoFrame(url: string, video: LmFxVideo): LmFxFrameVersion | null;
     _lmPixiRemovedHue(value: string): LmFxFilter[] | null;
+    _lmPixiRemovedMatrix(replay: boolean, key: string, mx: ArrayLike<number>): LmFxFilter[] | null;
     _lmPixiRemovedGlowOwner(): LmFxGlow | null;
     _lmPixiRemovedGlowPass(program: LmFxProgram, axis: number[], rgba: number[], res: number | 'inherit', pad: number, kernel: number[], antialias: 'inherit' | 'off' | 'on'): LmFxGlowPass;
     _lmPixiRemovedGlowFilters(color: number[], dpr: number): LmFxFilter[] | null;
@@ -2059,7 +2070,7 @@ interface DrawRender {
     _lmPixiPolygonShadowReserve(Ly: LmFxPictureLayer, plan: LmPolygonShadowPlan): LmPolygonShadowReserve | null;
     _lmPixiPolygonShadowDraw(reserve: LmPolygonShadowReserve, points: ArrayLike<number>, start: number, end: number, closed: boolean, left: number, top: number, scale: number, paintAlpha: number, width: number, join: CanvasLineJoin, cap: CanvasLineCap, miterLimit: number, canvasW: number, canvasH: number, Ly: LmFxDrawLayer): boolean;
     _lmPixiRemovedGlowReserve(Ly: LmFxPictureLayer, img: LmFxPicture, w: number, h: number, glow: number[], budget: LmFxEffectBudget, px: number, revision?: LmFxFrameVersion): LmFxPictureGlow | null;
-    _lmPixiRemovedSpecial(Ly: LmFxPictureLayer, cell: LmCell, radius: number, px: number, budget: LmFxEffectBudget, glow: number[] | null): Map<string, LmFxSpecialPicture> | null;
+    _lmPixiRemovedSpecial(Ly: LmFxPictureLayer, cell: LmCell, radius: number, px: number, budget: LmFxEffectBudget, glow: number[] | null, tint?: LmRemovedTint | null): Map<string, LmFxSpecialPicture> | null;
     _lmPixiRemovedGraphic(Ly: LmFxPictureLayer, stroke?: boolean): LmFxGraphic | null;
     _lmPixiRemovedFiltersFree(P: LmPixiState): void;
     _lmGlslSoftDisc(): LmGlslPair;
@@ -2577,6 +2588,7 @@ interface DrawRender {
     drawDashedCircle(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, times: number, width: number, color: string): void;
     _lmPaintBodyColor(cell: LmCell): string;
     _lmPaintOppColor(cell: LmCell): string | null;
+    _lmReplayFilterCss(): string;
     _lmTeammatesIndImage(): HTMLImageElement | null;
     drawTeammatesInd(ctx: LmDrawImageCtx, x: number, y: number, size: number, cell?: LmCell): void;
     drawPieChart(): void;

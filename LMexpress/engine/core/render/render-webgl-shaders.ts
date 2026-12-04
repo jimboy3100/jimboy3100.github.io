@@ -233,14 +233,26 @@
          * out-of-gamut translucent pixels can become brighter than their alpha.
          * One program/filter and uniform group per renderer, not per cell. */
         _lmPixiRemovedHue(value: string): LmFxFilter[] | null {
-            var P = this._lmPixi, X: LmPixiResourceApi | undefined = window.PIXI;
-            if (!P) return null;
+            if (!this._lmPixi) return null;
             var m = /^hue-rotate\((-?[0-9.]+)turn\)$/.exec(value);
-            if (!m || !X || !X.Filter || !X.GlProgram || !X.defaultFilterVert) return null;
+            if (!m) return null;
             var a = +m[1] * Math.PI * 2;
             if (!Number.isFinite(a)) return null;
-            var h = P.removedHue;
-            if (h && h.frame === P.frameN && h.key !== value) return null;
+            var c = Math.cos(a), t = Math.sin(a);
+            return this._lmPixiRemovedMatrix(false, value, [.213+.787*c-.213*t, .715-.715*c-.715*t, .072-.072*c+.928*t,
+                .213-.213*c+.143*t, .715+.285*c+.140*t, .072-.072*c-.283*t,
+                .213-.213*c-.787*t, .715-.715*c+.715*t, .072+.928*c+.072*t]);
+        },
+        /* The clamped colour matrix (3x3 on straight RGB, row by row) of a role: false the hue of an
+         * effect picture (_lmPixiRemovedHue), true the replay colour filter of removed fades (O3,
+         * _lmPixiRemovedCtx). One filter per role, its matrix fixed for the frame once given out:
+         * another key in the same frame is refused. */
+        _lmPixiRemovedMatrix(replay: boolean, key: string, mx: ArrayLike<number>): LmFxFilter[] | null {
+            var P = this._lmPixi, X: LmPixiResourceApi | undefined = window.PIXI;
+            if (!P || !X || !X.Filter || !X.GlProgram || !X.defaultFilterVert || mx.length !== 9) return null;
+            for (var k = 0; k < 9; k++) if (!Number.isFinite(mx[k])) return null;
+            var h = replay ? P.removedReplay : P.removedHue;
+            if (h && h.frame === P.frameN && h.key !== key) return null;
             if (!h) {
                 var prog: LmFxProgram | null = null, filter: LmFxFilter | null = null;
                 try {
@@ -268,20 +280,22 @@
                         uHueB: { value: new Float32Array([0,0,1]), type: 'vec3<f32>' }
                     });
                     filter = new X.Filter({ glProgram: prog, resources: { lmHue: u }, antialias: 'inherit', resolution: 'inherit' });
-                    h = P.removedHue = { program: prog, filter: filter, uniforms: u, filters: [filter], frame: -1, key: '' };
+                    h = { program: prog, filter: filter, uniforms: u, filters: [filter], frame: -1, key: '' };
+                    if (replay) P.removedReplay = h;
+                    else P.removedHue = h;
                 } catch (e) {
                     try { if (filter && !filter.destroyed) filter.destroy(false); } catch (ef) { }
                     try { if (prog && !prog.destroyed) prog.destroy(); } catch (ep) { }
                     return null;
                 }
             }
-            if (h.key !== value) {
-                var c = Math.cos(a), t = Math.sin(a), v = h.uniforms.uniforms;
-                v.uHueR.set([.213+.787*c-.213*t, .715-.715*c-.715*t, .072-.072*c+.928*t]);
-                v.uHueG.set([.213-.213*c+.143*t, .715+.285*c+.140*t, .072-.072*c-.283*t]);
-                v.uHueB.set([.213-.213*c-.787*t, .715-.715*c+.715*t, .072+.928*c+.072*t]);
+            if (h.key !== key) {
+                var v = h.uniforms.uniforms;
+                v.uHueR.set([mx[0], mx[1], mx[2]]);
+                v.uHueG.set([mx[3], mx[4], mx[5]]);
+                v.uHueB.set([mx[6], mx[7], mx[8]]);
                 h.uniforms.update();
-                h.key = value;
+                h.key = key;
             }
             h.frame = P.frameN;
             return h.filters;
@@ -526,10 +540,11 @@
         /* Preview the original dispatcher with a read-only style recorder. It visits
          * only selected pictures, does not load them or change cell/global state.
          * Any unsupported selected branch or allocation rejects the entire list. */
-        _lmPixiRemovedSpecial(Ly: LmFxPictureLayer, cell: LmCell, radius: number, px: number, budget: LmFxEffectBudget, glow: number[] | null): Map<string, LmFxSpecialPicture> | null {
+        _lmPixiRemovedSpecial(Ly: LmFxPictureLayer, cell: LmCell, radius: number, px: number, budget: LmFxEffectBudget, glow: number[] | null, tint?: LmRemovedTint | null): Map<string, LmFxSpecialPicture> | null {
             var R = this, images = new Map<string, LmFxSpecialPicture>(), valid = true, stack: [number, string][] = [];
+            /* (O3: under a replay colour filter the painter's context starts with it, tint) */
             var style: LmFxPreviewStyle = {
-                globalAlpha: 1, filter: 'none',
+                globalAlpha: 1, filter: tint ? tint.css : 'none',
                 save: function () { stack.push([this.globalAlpha, this.filter]); },
                 restore: function () { var v = stack.pop(); if (!v) { valid = false; return; } this.globalAlpha = v[0]; this.filter = v[1]; }
             };
@@ -545,7 +560,7 @@
                 var hue: LmFxFilter[] | null = null;
                 if (filter !== 'none') {
                     budget.pixels += (Math.ceil(w * px) + 2) * (Math.ceil(h * px) + 2);
-                    if (budget.pixels > 4 * 1024 * 1024 || !(hue = R._lmPixiRemovedHue(filter))) {
+                    if (budget.pixels > 4 * 1024 * 1024 || !(hue = tint && filter === tint.css ? tint.filters : R._lmPixiRemovedHue(filter))) {
                         valid = false; return;
                     }
                 }
@@ -585,12 +600,13 @@
         /* Called only after masks/filters have been detached from owned scene objects.
          * Clear the state before destruction so a repeated retirement is harmless. */
         _lmPixiRemovedFiltersFree(P: LmPixiState): void {
-            const h = P.removedHue, g = P.removedGlow;
-            P.removedHue = P.removedGlow = null;
+            const h = P.removedHue, g = P.removedGlow, rp = P.removedReplay;
+            P.removedHue = P.removedGlow = P.removedReplay = null;
             function free(resource: LmFxFilter | LmFxProgram | null | undefined, keepProgram?: false): void {
                 try { if (resource && !resource.destroyed) resource.destroy(keepProgram); } catch (e) { }
             }
             if (h) { free(h.filter, false); free(h.program); }
+            if (rp) { free(rp.filter, false); free(rp.program); }
             if (g) {
                 free(g.h.filter, false);
                 for (const slot of g.slots) free(slot.filter, false);

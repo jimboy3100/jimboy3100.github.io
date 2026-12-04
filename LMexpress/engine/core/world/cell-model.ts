@@ -1005,16 +1005,11 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                     } else {
 
 
-                        //26/7/2020
-                        if (LM._isReplay && window.replayGreyScale) {
-                            style.filter = 'grayscale(100%)';
-                        } else if (LM._isReplay && window.replaySepia) {
-                            style.filter = 'sepia(100%)';
-                        } else if (LM._isReplay && window.replayHueRotate) {
-                            style.filter = 'hue-rotate(90deg)';
+                        //26/7/2020: the replay colour filter (its one owner: drawRender._lmReplayFilterCss)
+                        if (LM._isReplay) {
+                            var _lmReplayCss = drawRender._lmReplayFilterCss();
+                            if (_lmReplayCss) style.filter = _lmReplayCss;
                         }
-                        //style.filter='grayscale(100%)';
-                        //
                         /* _lmDlFb: undefined on the WebGL path, which skips this block */
                         var node: LmSkinPic | null | undefined = null, _lmSkinKey: string | null = null, _lmDlFb: boolean | undefined = false;
                         var pxSkin: LmPixiCtx2D = (style);

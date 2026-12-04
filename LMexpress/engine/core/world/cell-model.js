@@ -813,18 +813,12 @@ window.ogarbasicassembly = ogarbasicassembly;
                         }
                     }
                     else {
-                        //26/7/2020
-                        if (LM._isReplay && window.replayGreyScale) {
-                            style.filter = 'grayscale(100%)';
+                        //26/7/2020: the replay colour filter (its one owner: drawRender._lmReplayFilterCss)
+                        if (LM._isReplay) {
+                            var _lmReplayCss = drawRender._lmReplayFilterCss();
+                            if (_lmReplayCss)
+                                style.filter = _lmReplayCss;
                         }
-                        else if (LM._isReplay && window.replaySepia) {
-                            style.filter = 'sepia(100%)';
-                        }
-                        else if (LM._isReplay && window.replayHueRotate) {
-                            style.filter = 'hue-rotate(90deg)';
-                        }
-                        //style.filter='grayscale(100%)';
-                        //
                         /* _lmDlFb: undefined on the WebGL path, which skips this block */
                         var node = null, _lmSkinKey = null, _lmDlFb = false;
                         var pxSkin = (style);

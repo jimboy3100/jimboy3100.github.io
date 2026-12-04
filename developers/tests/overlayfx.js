@@ -3920,7 +3920,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     R.dpr = 1;
 }
 /* O3 (#74 PX-15B): the removed-cell planner (_lmPixiRemovedCtx of render-2d-overlays.js) admits
- * replays without a colour filter, Expanding Land (also with its jelly deformation), opponent-colour
+ * replays (also with their colour filter), Expanding Land (also with its jelly deformation), opponent-colour
  * viruses (their band with the cell shadow) and the Dying Light virus picture on a circle virus;
  * the cases it cannot draw keep the whole list on the Canvas2D bridge (null). */
 {
@@ -3943,12 +3943,14 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
         lmSkinsShown() { return false; }, lmMbShadowColor() { return null; }, lmBodyColorOverride() { return ''; }, lmColorInt() { return 1; }
     };
     const R = vm.runInNewContext('({' + pick('_lmPixiRemovedCtx') + pick('_lmPixiRgba') + pick('_lmPixiRemovedShadowSpec') + '})', sb);
-    let replayMatrix = null, deformVisible = false, oppBand = null, discs = 0;
+    let replayMatrix = null, replayCss = '', replayFilters = [{ filter: 'replay' }], deformVisible = false, oppBand = null, discs = 0;
     const ctx = { L: { spriteN: 0, virusGraphicN: 0 }, shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0 };
     Object.assign(R, {
         scale: 1, canvasWidth: 800, canvasHeight: 600, _lmPixi: { canvas: { width: 800, height: 600 } },
         _lmPixiIdentityCtx() { return ctx; },
         _lmPixiReplayMatrix() { return replayMatrix; },
+        _lmReplayFilterCss() { return LMo._isReplay ? replayCss : ''; },
+        _lmPixiRemovedMatrix(replay, key, m) { return replay && key === 'replay ' + replayCss && m === replayMatrix ? replayFilters : null; },
         isLegendWorldMapDeformationVisible() { return deformVisible; },
         _lmPaintOppColor(cell) { return cell.isVirus ? oppBand : null; },
         _lmPaintBodyColor() { return '#ff0000'; },
@@ -3969,9 +3971,22 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     const base = route(body()) && route(virus());
     LMo._isReplay = true;
     const replayPlain = route(body(), virus());
-    replayMatrix = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-    const replayFilter = !route(body());
+    /* the replay colour filter: prepared for the stand-in (its CSS, matrix and picture filter) */
+    replayMatrix = [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131];
+    replayCss = 'sepia(100%)';
+    const tintOf = () => ctx._removedTint;
+    const replayFilter = route(body()) && tintOf().css === 'sepia(100%)' && tintOf().m === replayMatrix && tintOf().filters === null &&
+        route(body(), virus()) && tintOf().filters === replayFilters;
+    replayFilters = null;
+    const replayNoPictureFilter = route(body()) && !route(body(), virus()) && !tintOf();
+    replayFilters = [{ filter: 'replay' }];
+    ms.showMass = true;
+    const replayVirusMass = !route(virus()) && route(Object.assign(virus(), { size: 40 }));
+    ms.showMass = false;
     replayMatrix = null;
+    const replayNoMatrix = !route(body());
+    replayCss = '';
+    const replayNone = route(body()) && !tintOf();
     LMo._isReplay = false;
     LMo.isLegendWorld = true;
     const elPlain = route(body(), virus());
@@ -3983,7 +3998,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     ms.jellyPhisycs = false;
     deformVisible = false;
     LMo.isLegendWorld = false;
-    check('O3: removed fades in a replay without its colour filter and in Expanding Land (also with its jelly deformation) are native; a replay filter keeps the Canvas2D list', base && replayPlain && replayFilter && elPlain && elJellyStill && elJellyDeformed, JSON.stringify({ base, replayPlain, replayFilter, elPlain, elJellyStill, elJellyDeformed }));
+    check('O3: removed fades in a replay (also with its colour filter, prepared for the stand-in) and in Expanding Land (also with its jelly deformation) are native; a virus mass label under the filter, no picture filter or no colour matrix keep the Canvas2D list', base && replayPlain && replayFilter && replayNoPictureFilter && replayVirusMass && replayNoMatrix && replayNone && elPlain && elJellyStill && elJellyDeformed, JSON.stringify({ base, replayPlain, replayFilter, replayNoPictureFilter, replayVirusMass, replayNoMatrix, replayNone, elPlain, elJellyStill, elJellyDeformed }));
     ms.oppColors = true;
     oppBand = '#ff8800';
     const oppPlain = route(virus());
@@ -4006,10 +4021,132 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     ms.virusSpikes = false;
     dlPicture = { naturalWidth: 256, naturalHeight: 256, tainted: true };
     const dlTainted = !route(virus());
+    dlPicture = { naturalWidth: 256, naturalHeight: 256 };
+    LMo._isReplay = true;
+    replayMatrix = [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131];
+    replayCss = 'sepia(100%)';
+    const dlReplay = !route(virus());
+    LMo._isReplay = false;
+    replayMatrix = null;
+    replayCss = '';
     dlPicture = null;
     const dlNone = route(virus());
     sb._lmDlVirus = null;
-    check('O3: a Dying Light virus fade on a circle virus is native (its picture disc prepared once); spikes or a tainted picture keep Canvas2D; no picture yet draws none', dlCircle && dlSpikes && dlTainted && dlNone, JSON.stringify({ dlCircle, dlSpikes, dlTainted, dlNone }));
+    check('O3: a Dying Light virus fade on a circle virus is native (its picture disc prepared once); spikes, a tainted picture or a replay colour filter (the label atlas has none) keep Canvas2D; no picture yet draws none', dlCircle && dlSpikes && dlTainted && dlReplay && dlNone, JSON.stringify({ dlCircle, dlSpikes, dlTainted, dlReplay, dlNone }));
+}
+/* O3 (#74 PX-15B): the replay colour filter Cell.paint sets (_lmReplayFilterCss, its one owner)
+ * and the colour matrix PixiJS draws it with (_lmPixiReplayMatrix) are the same filter: the
+ * matrix of the CSS function (Filter Effects 1), for each Replay Studio effect; '' outside a replay */
+{
+    const vm = require('vm');
+    const read = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', f), 'utf8').replace(/\r\n/g, '\n');
+    const pick = (src, name) => {
+        const a = src.indexOf('\n        ' + name + '(');
+        const b = src.indexOf('\n        },\n', a);
+        if (a < 0 || b < 0)
+            throw new Error('method not found: ' + name);
+        return src.slice(a + 9, b + 11);
+    };
+    const win = { legendmod: { _isReplay: true } };
+    const R = vm.runInNewContext('({' + pick(read('render-2d-overlays.js'), '_lmReplayFilterCss') + pick(read('render-pixi-cells.js'), '_lmPixiReplayMatrix') + '})', { window: win });
+    const spec = (css) => {
+        let m = /^grayscale\(100%\)$/.exec(css);
+        if (m)
+            return [0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722];
+        if (/^sepia\(100%\)$/.test(css))
+            return [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131];
+        m = /^hue-rotate\((-?[0-9.]+)deg\)$/.exec(css);
+        if (!m)
+            return null;
+        const a = +m[1] * Math.PI / 180, c = Math.cos(a), t = Math.sin(a);
+        return [0.213 + 0.787 * c - 0.213 * t, 0.715 - 0.715 * c - 0.715 * t, 0.072 - 0.072 * c + 0.928 * t,
+            0.213 - 0.213 * c + 0.143 * t, 0.715 + 0.285 * c + 0.140 * t, 0.072 - 0.072 * c - 0.283 * t,
+            0.213 - 0.213 * c - 0.787 * t, 0.715 - 0.715 * c + 0.715 * t, 0.072 + 0.928 * c + 0.072 * t];
+    };
+    const rows = [];
+    let same = true;
+    for (const fx of ['replayGreyScale', 'replaySepia', 'replayHueRotate']) {
+        win.replayGreyScale = win.replaySepia = win.replayHueRotate = false;
+        win[fx] = true;
+        const css = R._lmReplayFilterCss(), m = R._lmPixiReplayMatrix(), want = spec(css);
+        rows.push(fx + ' ' + css);
+        if (!css || !m || !want || !want.every((v, i) => Math.abs(v - m[i]) < 1e-6))
+            same = false;
+    }
+    win.legendmod._isReplay = false;
+    const outside = R._lmReplayFilterCss() === '' && R._lmPixiReplayMatrix() === null;
+    win.legendmod._isReplay = true;
+    win.replayHueRotate = false;
+    const noEffect = R._lmReplayFilterCss() === '' && R._lmPixiReplayMatrix() === null;
+    check('O3: the replay filter Cell.paint sets and the PixiJS colour matrix are the same CSS filter for grey, sepia and hue; none outside a replay or without an effect', same && outside && noEffect && rows.length === 3, JSON.stringify({ rows, same, outside, noEffect }));
+}
+/* O3 (#74 PX-15B): the picture filters of a removed fade under the replay colour filter
+ * (render-webgl-shaders.js): the replay matrix is a clamped colour matrix filter of its own role
+ * (_lmPixiRemovedMatrix), so an effect picture's own hue (Gladiator, _lmPixiRemovedHue) keeps its
+ * filter in the same frame; the effect preview starts with the painter's filter (tint), an effect
+ * that sets its own filter (Gladiator) gets its hue, the others the replay filter */
+{
+    const vm = require('vm');
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-webgl-shaders.js'), 'utf8').replace(/\r\n/g, '\n');
+    const pick = (name) => {
+        const a = src.indexOf('\n        ' + name + '(');
+        const b = src.indexOf('\n        },\n', a);
+        if (a < 0 || b < 0)
+            throw new Error('method not found: ' + name);
+        return src.slice(a + 9, b + 11);
+    };
+    let programs = 0;
+    const PIXI = {
+        defaultFilterVert: 'v',
+        GlProgram: class {
+            constructor() { programs++; }
+            destroy() { }
+        },
+        UniformGroup: class {
+            constructor(spec) { this.uniforms = {}; for (const k in spec)
+                this.uniforms[k] = spec[k].value; }
+            update() { }
+        },
+        Filter: class {
+            constructor(o) { this.o = o; }
+            destroy() { }
+        }
+    };
+    const sb = { window: { PIXI }, Math, Number, Map, Float32Array, Array };
+    const R = vm.runInNewContext('({' + pick('_lmPixiRemovedHue') + pick('_lmPixiRemovedMatrix') + pick('_lmPixiRemovedSpecial') + '})', sb);
+    const P = { frameN: 1 };
+    Object.assign(R, {
+        _lmPixi: P,
+        _lmMkClean() { return true; },
+        _lmPixiRemovedRawRevision() { return undefined; },
+        _lmPixiRemovedReserve(_Ly, img) { return { img }; },
+        _lmPixiRemovedGlowReserve() { return null; }
+    });
+    const sepia = [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131];
+    const hue = R._lmPixiRemovedHue('hue-rotate(-0.25turn)');
+    const rep = R._lmPixiRemovedMatrix(true, 'replay sepia(100%)', sepia);
+    const u = P.removedReplay && P.removedReplay.uniforms.uniforms;
+    const roles = !!hue && !!rep && hue !== rep && programs === 2 && !!u &&
+        [u.uHueR, u.uHueG, u.uHueB].every((row, i) => [0, 1, 2].every((j) => Math.abs(row[j] - sepia[3 * i + j]) < 1e-6)) &&
+        R._lmPixiRemovedMatrix(true, 'replay sepia(100%)', sepia) === rep && R._lmPixiRemovedMatrix(true, 'replay grayscale(100%)', sepia) === null &&
+        R._lmPixiRemovedHue('hue-rotate(-0.25turn)') === hue && R._lmPixiRemovedMatrix(true, 'replay x', [1, 0, 0, 0, NaN, 0, 0, 0, 1]) === null;
+    const icon = { width: 64, height: 64 }, glad = { width: 64, height: 64 };
+    const cell = {
+        drawSpecialSkin(st, r, visit) {
+            st.save();
+            st.filter = 'hue-rotate(-0.25turn)';
+            visit('glad', glad, r, r, st.filter);
+            st.restore();
+            visit('hat', icon, r, r, st.filter);
+        }
+    };
+    const tint = { css: 'sepia(100%)', m: sepia, filters: rep };
+    const budget = { n: 0, pixels: 0 };
+    const fx = R._lmPixiRemovedSpecial({}, cell, 50, 1, budget, null, tint);
+    const plainBudget = { n: 0, pixels: 0 };
+    const fxPlain = R._lmPixiRemovedSpecial({}, cell, 50, 1, plainBudget, null);
+    check('O3: the replay picture filter is its own clamped matrix role beside an effect hue in the same frame (its matrix fixed for the frame); under the replay filter an effect picture gets the replay filter, Gladiator its own hue, both counted as filter passes', roles && !!fx && fx.get('hat').filter === 'sepia(100%)' && fx.get('hat').hue === rep && fx.get('glad').hue === hue &&
+        budget.pixels === 2 * 52 * 52 && !!fxPlain && fxPlain.get('hat').filter === 'none' && fxPlain.get('hat').hue === null && plainBudget.pixels === 52 * 52, JSON.stringify({ roles, programs, budget, plainBudget }));
 }
 /* O1 (#74 PX-12D): a feature drawn on a PixiJS stand-in context whose ink would hit LP._miss is
  * drawn whole by Canvas2D (_lmPixiFeature): none of its stand-in ink stays in the layer, the whole
@@ -4230,6 +4367,46 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
         check('O3: under a translated context (Expanding Land jelly deformation) the removed skin, effect picture, video and its clip circle and a circle virus contour are placed through the translation; a rotated context keeps the painter\'s route', pic && hat && vd && vir && turned && skinSp.x === 440 && skinSp.y === 290 && skinSp.width === 40 && hatSp.x === 435 && hatSp.y === 285 &&
             vidSp.x === 410 && vidSp.y === 260 && vidSp.width === 40 && circles.length === 1 && circles[0].join() === '430,280,20' &&
             annulus[0] === 30 && annulus[1] === -20 && annulus[2] === 52 && annulus[3] === 48, JSON.stringify(got));
+    }
+    /* O3: Cell.paint's replay colour filter on the stand-in (the removed pass prepared it,
+     * _removedTint): solid ink in the colour the filter makes of it (straight RGB, clamped, as
+     * Canvas2D: sepia of white is 255,255,239), pictures through the prepared filter; another
+     * filter is refused before any ink, no filter leaves the colour as it is */
+    {
+        const B = box(), cx = new Ctor(R, 3);
+        const L = { c: B, tgt: { segs: [], n: 0, into: null }, spriteN: 0 };
+        cx.L = L;
+        const skinSp = { x: 0, y: 0, width: 0, height: 0, alpha: 1 }, bodySp = { x: 0, y: 0, width: 0, height: 0, alpha: 1 };
+        const F = [{ filter: 'replay' }], cell = { id: 3 }, big = { id: 4 };
+        const sepia = [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131];
+        cx._removedLooks = new Map([[cell, { node: img, skinSprite: skinSp }], [big, { bodySprite: bodySp }]]);
+        cx._removedTint = { css: 'sepia(100%)', m: sepia, filters: F };
+        const discs = [];
+        let ann = [];
+        cx._disc = (_x, _y, _r, c, a) => { discs.push([c[0], c[1], c[2], c[3], a]); };
+        cx._lmSolidAnnulus = (_x, _y, _o, _i, c, a) => { ann = [c[0], c[1], c[2], c[3], a]; return true; };
+        const near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+        const tinted = (r, g, b) => [0, 1, 2].map((i) => Math.min(1, Math.max(0, sepia[3 * i] * r + sepia[3 * i + 1] * g + sepia[3 * i + 2] * b)));
+        cx.filter = 'sepia(100%)';
+        cx.globalAlpha = 0.5;
+        const b1 = call(cx, '_lmRemovedBody', 0, 0, 10, '#ffffff', false) === true;
+        const b2 = call(cx, '_lmRemovedBody', 0, 0, 10, '#ff3030', false) === true;
+        const ct = call(cx, '_lmRemovedContour', 0, 0, 10, 4, '#2040ff') === true;
+        const pd = call(cx, '_lmRemovedPictureDraw', cell, img, 0, 0, 20, 20, 'skin') === true;
+        const bd = call(cx, '_lmRemovedBody', 0, 0, 200, '#ff3030', false, big) === true;
+        const white = discs[0] && near(discs[0], [1, 1, 0.937, 1, 0.5]);
+        const red = discs[1] && near(discs[1], tinted(1, 48 / 255, 48 / 255).concat([1, 0.5]));
+        const blue = near(ann, tinted(32 / 255, 64 / 255, 1).concat([1, 0.5]));
+        const pics = skinSp.filters === F && bodySp.filters === F && !!L.removedFiltered && L.removedFiltered.indexOf(skinSp) >= 0 && L.removedFiltered.indexOf(bodySp) >= 0 && discs.length === 2;
+        const n0 = discs.length, s0 = { x: skinSp.x };
+        cx.filter = 'blur(2px)';
+        const other = call(cx, '_lmRemovedBody', 0, 0, 10, '#ffffff', false) === false && call(cx, '_lmRemovedPictureDraw', cell, img, 5, 5, 20, 20, 'skin') === false &&
+            call(cx, '_lmRemovedContour', 0, 0, 10, 4, '#2040ff') === false && discs.length === n0 && skinSp.x === s0.x;
+        cx.filter = 'none';
+        const plain = call(cx, '_lmRemovedBody', 0, 0, 10, '#ff3030', false) === true && near(discs[discs.length - 1], [1, 48 / 255, 48 / 255, 1, 0.5]);
+        call(cx, '_lmRemovedDone');
+        const done = cx._removedTint === null;
+        check('O3: under the replay colour filter the removed bodies and contours take the colour the filter makes of theirs (clamped, alpha kept), skins and enlarged bodies go through the prepared picture filter; another filter is refused before any ink; none leaves colours as they are', b1 && b2 && ct && pd && bd && white && red && blue && pics && other && plain && done, JSON.stringify({ b1, b2, ct, pd, bd, white, red, blue, pics, other, plain, done, discs, ann }));
     }
 }
 console.log(failed ? failed + ' overlay check(s) FAILED' : 'overlayfx ok');

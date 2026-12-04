@@ -1164,6 +1164,36 @@
             LP._lmRemovedDone = function (this: LmFxDrawContext): void {
                 if (this._removedLooks) this._removedLooks.clear();
                 this._removedShadow = null;
+                this._removedTint = null;
+            };
+            /* O3: the replay colour filter Cell.paint sets on the context (_lmReplayFilterCss), which
+             * the removed pass prepared (_removedTint): Canvas2D filters each draw, so solid ink takes
+             * the colour the filter makes of its colour (the CSS matrix on straight RGB, clamped,
+             * alpha kept) and a picture goes through the same clamped matrix (_lmPixiRemovedMatrix).
+             * A shadow or glow keeps its own colour: Canvas2D draws it from the filtered picture's
+             * alpha, which the filter leaves. c itself without a filter; null: a filter not prepared. */
+            LP._lmRemovedTintRgba = function (this: LmFxDrawContext, c: number[]): number[] | null {
+                var f = this.filter;
+                if (!f || f === 'none') return c;
+                var t = this._removedTint;
+                if (!t || f !== t.css) return null;
+                var m = t.m, o = this._tintRgba || (this._tintRgba = [0, 0, 0, 0]);
+                for (var i = 0; i < 3; i++) o[i] = Math.min(1, Math.max(0, m[3 * i] * c[0] + m[3 * i + 1] * c[1] + m[3 * i + 2] * c[2]));
+                o[3] = c[3];
+                return o;
+            };
+            /* O3: a removed picture can be drawn under the current filter (none, or the prepared
+             * replay filter with its picture filter) */
+            LP._lmRemovedTintOk = function (this: LmFxDrawContext): boolean {
+                var f = this.filter, t = this._removedTint;
+                return !f || f === 'none' || !!(t && f === t.css && t.filters);
+            };
+            /* O3: the prepared replay filter on a placed picture (after _lmRemovedTintOk) */
+            LP._lmRemovedTintSprite = function (this: LmFxDrawContext, sp: LmFxSprite): void {
+                var f = this.filter, t = this._removedTint;
+                if (!f || f === 'none' || !t || !t.filters) return;
+                sp.filters = t.filters;
+                (this.L.removedFiltered || (this.L.removedFiltered = [])).push(sp);
             };
             LP._lmRemovedSkinLook = function (this: LmFxDrawContext, cell: LmCell): LmRemovedLook | null {
                 var look = this._removedLooks && this._removedLooks.get(cell);
@@ -1201,7 +1231,7 @@
             /* Shared reserved sprite path for skins, friend badges and indicators. */
             LP._lmRemovedPictureDraw = function (this: LmFxDrawContext, cell: LmCell, img: LmFxPicture | null | undefined, x: number, y: number, w: number, h: number, kind: "skin" | "badge" | "mark"): boolean {
                 var look = this._removedLooks && this._removedLooks.get(cell), k = this._lmRemovedK();
-                if (!look || !img || !k) return false;
+                if (!look || !img || !k || !this._lmRemovedTintOk()) return false;
                 var source = kind === 'skin' ? look.node : kind === 'badge' ? look.badge : look.mark;
                 var sp = kind === 'skin' ? look.skinSprite : kind === 'badge' ? look.badgeSprite : look.markSprite;
                 if (source !== img || !sp) return false;
@@ -1211,6 +1241,7 @@
                     this._lmRemovedPictureGlow(kind === 'skin' ? look.skinGlow : kind === 'badge' ? look.badgeGlow : look.markGlow, wx, wy, w, h);
                     this._close();
                     this._placeSprite(sp, wx, wy, w, h, this.globalAlpha);
+                    this._lmRemovedTintSprite(sp);
                 }
                 return true;
             };
@@ -1250,7 +1281,7 @@
             LP._lmRemovedClippedSprite = function (this: LmFxDrawContext, sp: LmFxSprite, mask: LmFxGraphic, x: number, y: number, r: number, sx: number, sy: number, glow?: LmFxPictureGlow | null): boolean {
                 if (!(r > 0 && this.globalAlpha > 0)) return true;
                 var k = this._lmRemovedK();
-                if (!k) return false;
+                if (!k || !this._lmRemovedTintOk()) return false;
                 var wx = this._tx(x, y), wy = this._ty(x, y);
                 x = wx; y = wy; r *= k;
                 this._close();
@@ -1268,6 +1299,7 @@
                     masked.push(glow.sp);
                 }
                 this._placeSprite(sp, bx, by, w, h, this.globalAlpha);
+                this._lmRemovedTintSprite(sp);
                 sp.mask = mask;
                 masked.push(sp);
                 return true;
@@ -1288,12 +1320,13 @@
              * A contour is an annulus, including its own shadow, never a filled body.
              * Reuse the soft-disc shader's hard-shadow annulus coverage for the stroke. */
             LP._lmRemovedContour = function (this: LmFxDrawContext, x: number, y: number, r: number, width: number, color: LmFxPaint): boolean {
-                if (this._clip || this.globalCompositeOperation !== 'source-over' ||
-                    (this.filter && this.filter !== 'none')) return false;
+                if (this._clip || this.globalCompositeOperation !== 'source-over') return false;
                 if ((this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY) && !this._removedShadow) return false;
                 var c = lmPxRgba(color);
                 if (!c || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || r < 0 ||
                     !(width > 0 && Number.isFinite(width))) return false;
+                c = this._lmRemovedTintRgba(c);
+                if (!c) return false;
                 var a = c[3] * this.globalAlpha;
                 if (!(a > 0) || r === 0) return true;
                 var k = this._k(), wx = this._tx(x, y), wy = this._ty(x, y);
@@ -1320,6 +1353,7 @@
                 var s = this._subN === 1 && this._sub[0];
                 if (!s || !look || !look.virus) return false;
                 var c = lmPxRgba(stroke ? this.strokeStyle : this.fillStyle);
+                if (c) c = this._lmRemovedTintRgba(c);
                 if (!c) return false;
                 var alpha = c[3] * this.globalAlpha;
                 if (!(alpha > 0)) return true;
@@ -1403,19 +1437,22 @@
             };
             LP._lmRemovedBody = function (this: LmFxDrawContext, x: number, y: number, r: number, color: string, fallbackGradient: boolean, cell?: LmCell): boolean {
                 if (fallbackGradient || this._clip ||
-                    this.globalCompositeOperation !== 'source-over' ||
-                    (this.filter && this.filter !== 'none')) return false;
+                    this.globalCompositeOperation !== 'source-over') return false;
                 if ((this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY) && !this._removedShadow) return false;
                 var c = lmPxRgba(color);
                 if (!c || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || r < 0) return false;
+                c = this._lmRemovedTintRgba(c);
+                var look = cell && this._removedLooks && this._removedLooks.get(cell);
+                var body = look && look.bodySprite;
+                if (!c || (body && !this._lmRemovedTintOk())) return false;
                 if (r === 0 || !(this.globalAlpha > 0)) return true;
                 var a = c[3] * this.globalAlpha, wx = this._tx(x, y), wy = this._ty(x, y), wr = r * this._k();
                 if (a > 0) this._lmRemovedShadow(wx, wy, wr, a);
-                var look = cell && this._removedLooks && this._removedLooks.get(cell);
-                if (look && look.bodySprite) {
+                if (body) {
                     this._close();
                     /* The cached Canvas2D disc already contains its colour/alpha. */
-                    this._placeSprite(look.bodySprite, wx - wr, wy - wr, wr * 2, wr * 2, this.globalAlpha);
+                    this._placeSprite(body, wx - wr, wy - wr, wr * 2, wr * 2, this.globalAlpha);
+                    this._lmRemovedTintSprite(body);
                 } else if (a > 0) this._disc(wx, wy, wr, c, a);
                 return true;
             };
@@ -1844,11 +1881,15 @@
         _lmPixiRemovedCtx(list: ArrayLike<LmCell | null | undefined> | null | undefined): LmPixiCtx2D | null {
             var ms = defaultmapsettings, ds = defaultSettings, lm = window.legendmod;
             if (!list || !list.length || !lm) return null;
-            /* O3 (PX-15B): replays and Expanding Land as elsewhere (Expanding Land's jelly deformation
+            /* O3 (PX-15B): replays and Expanding Land as elsewhere. Expanding Land's jelly deformation
              * translates the context around Cell.draw: every removed draw places its ink through the
-             * transform, _lmRemovedK), except a replay colour filter (Cell.paint sets it as a CSS
-             * filter, which the stand-in does not draw) */
-            if (lm._isReplay && typeof this._lmPixiReplayMatrix === 'function' && this._lmPixiReplayMatrix()) return null;
+             * transform (_lmRemovedK). A replay colour filter (Cell.paint sets _lmReplayFilterCss on
+             * the context) is drawn per draw as Canvas2D draws it (_lmRemovedTintRgba, the pictures
+             * through _lmPixiRemovedMatrix), except on the label atlas (a virus mass, the Dying Light
+             * virus picture), which has no filter of its own: those lists keep Canvas2D. */
+            var tintCss = lm._isReplay && typeof this._lmReplayFilterCss === 'function' ? this._lmReplayFilterCss() : '';
+            var tintM = tintCss && typeof this._lmPixiReplayMatrix === 'function' ? this._lmPixiReplayMatrix() : null;
+            if (tintCss && !tintM) return null;
             var c = this._lmPixiIdentityCtx(3);
             if (!c) return null;
             var P = this._lmPixi;
@@ -1931,7 +1972,7 @@
                             var dlNode: (LmSkinPic & LmMarkSource) | null | undefined = dlApp && dlApp.customSkinsCache ? dlApp.getCachedSkin(dlApp.customSkinsCache, _lmDlVirus) : null;
                             if (dlNode) {
                                 var dlW = dlNode.naturalWidth || dlNode.width || 0, dlH = dlNode.naturalHeight || dlNode.height || 0;
-                                if (dlNode._failed || dlNode.readyState !== undefined || !(dlW > 0 && dlH > 0) ||
+                                if (tintCss || dlNode._failed || dlNode.readyState !== undefined || !(dlW > 0 && dlH > 0) ||
                                     !this._lmMkClean(dlNode)) return null;
                                 dlVirus = dlNode;
                             }
@@ -1958,7 +1999,7 @@
                     if (ms.showMass && maxR > 40) {
                         var mc = a.massCanvas, labelScale = typeof ogario !== 'undefined' && ogario.viewScale;
                         var fontPx = a.virMassSize * labelScale * ds.virMassScale * (window.LM_DPR || 1);
-                        if (ms.virusGlow || ms.showCellShadows || maxR > 256 ||
+                        if (tintCss || ms.virusGlow || ms.showCellShadows || maxR > 256 ||
                             !mc || !mc.txtCanvas || !(mc.txtCanvas.width > 0 && mc.txtCanvas.height > 0) ||
                             typeof a.drawMass !== 'function' ||
                             !(fontPx > 0 && fontPx <= 256) || mc.txtCanvas.width > 1024 || mc.txtCanvas.height > 1024 ||
@@ -2074,8 +2115,10 @@
                     r.index = i; r.virus = false; r.physical = physical; r.color = ov ? col : col.trim(); r.skin = wantsSkin; r.special = special; r.pictureGlow = mbGlow; r.radius = paintRadius; r.mark = mark; r.large = !ms.cellContours && physical > 128; n++;
                 }
             }
+            var tint: LmRemovedTint | null = tintCss && tintM ? { css: tintCss, m: tintM, filters: null } : null;
             if (!n) {
                 c._removedShadow = needShadow ? shadow : null;
+                c._removedTint = tint;
                 if (typeof this._lmPixiPublishRemovedEffectBudget === 'function') {
                     this._lmPixiPublishRemovedEffectBudget(specialBudget, polygonPixels, polySlots, polyPixels);
                 }
@@ -2091,6 +2134,8 @@
             }
             var looks = c._removedLooks || (c._removedLooks = new Map<LmCell, LmRemovedLook>()), before = Ly.spriteN, beforeGraphic = Ly.virusGraphicN || 0, beforePoly = this._lmPixiPolygonShadowMark(P), ok = false;
             try {
+                /* O3: the pictures under the replay colour filter: one clamped colour matrix filter */
+                if (tint && !(tint.filters = this._lmPixiRemovedMatrix(true, 'replay ' + tintCss, tintM!))) return null;
                 for (var j = 0; j < n; j++) {
                     var q = req[j], cell = list[q.index];
                     if (!cell) return null;
@@ -2186,7 +2231,7 @@
                     }
                     if (q.special) {
                         if (!specialBudget) specialBudget = { n: 0, pixels: polygonPixels };
-                        look.special = this._lmPixiRemovedSpecial(Ly, cell, q.radius, px, specialBudget, pictureGlow);
+                        look.special = this._lmPixiRemovedSpecial(Ly, cell, q.radius, px, specialBudget, pictureGlow, tint);
                         if (!look.special) return null;
                     }
                     if (q.mark) {
@@ -2210,9 +2255,19 @@
                         look.bodySprite = this._lmPixiRemovedReserve(Ly, body);
                         if (!look.bodySprite) return null;
                     }
+                    /* O3: each picture under the replay filter is one filter pass over its area
+                     * (the effect pictures are counted by _lmPixiRemovedSpecial) */
+                    if (tint) {
+                        if (!specialBudget) specialBudget = { n: 0, pixels: polygonPixels };
+                        var d2 = Math.ceil(2 * q.physical) + 2, d1 = Math.ceil(q.physical) + 2;
+                        var mk = look.markSprite && marker ? (Math.ceil((marker.naturalWidth || marker.width) * px) + 2) * (Math.ceil((marker.naturalHeight || marker.height) * px) + 2) : 0;
+                        specialBudget.pixels += ((look.skinSprite || look.videoSprite ? 1 : 0) + (look.bodySprite ? 1 : 0)) * d2 * d2 + (look.badgeSprite ? d1 * d1 : 0) + mk;
+                        if (!(specialBudget.pixels <= 4 * 1024 * 1024)) return null;
+                    }
                     looks.set(cell, look);
                 }
                 c._removedShadow = needShadow ? shadow : null;
+                c._removedTint = tint;
                 if (typeof this._lmPixiPublishRemovedEffectBudget === 'function') {
                     this._lmPixiPublishRemovedEffectBudget(specialBudget, polygonPixels, polySlots, polyPixels);
                 }
@@ -2227,6 +2282,7 @@
                     Ly.virusGraphicN = beforeGraphic;
                     this._lmPixiPolygonShadowRollback(P, beforePoly);
                     c._removedShadow = null;
+                    c._removedTint = null;
                 }
             }
         },
@@ -2278,6 +2334,14 @@
             return !cell._lmFadeLook && lmOwnColorPlaying() && !cell.isPlayerCell && !cell.isPlayerCellMulti &&
                 !cell._lmOwnProxy && (lm.play || lm._lmUnitPlaying) && ms.oppColors && !ms.oppRings &&
                 !cell.isFood && !ms.cellContours && lm.gameMode !== ':teams' ? cell.oppColor || null : null;
+        },
+        /* the replay colour filter Cell.paint sets on its context in a replay (the Replay Studio
+         * effect: window.replayGreyScale, replaySepia, replayHueRotate; _lmPixiReplayMatrix is its
+         * colour matrix), '' without one */
+        _lmReplayFilterCss() {
+            var lm = window.legendmod;
+            if (!lm || !lm._isReplay) return '';
+            return window.replayGreyScale ? 'grayscale(100%)' : window.replaySepia ? 'sepia(100%)' : window.replayHueRotate ? 'hue-rotate(90deg)' : '';
         },
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
         drawHelpers(this: DrawRender2D) {
