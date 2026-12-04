@@ -235,6 +235,109 @@ interface LmDeltaAddonWindow {
     __LM_DELTA_CHAT_OBS__?: boolean;
 }
 
+interface LibLmConnectOptions {
+    tag?: string;
+    nick?: string;
+    serverToken?: string;
+    gameMode?: string;
+    partyToken?: string;
+    skinURL?: string;
+    ws?: string;
+}
+interface LibLmSendPlayerOpt {
+    nick?: string;
+    skinURL?: string;
+    color?: string;
+    playerColor?: string;
+}
+interface LibLmChatSendOpt {
+    mcode?: number;
+    reciverID?: number;
+}
+interface LibLmChatEvent {
+    nick: string;
+    message: string;
+    mcode: number;
+    senderID: number;
+    reciverID: number;
+    isCommand: boolean;
+    messageOriginal: string;
+}
+interface LibLmTeamPlayer {
+    id: number;
+    nick: string;
+    skinID: string;
+    skinURL: string;
+    x: number;
+    y: number;
+    lastX: number;
+    lastY: number;
+    mass: number;
+    clanTag: string;
+    color: string;
+    alive: boolean;
+    updateTime: number | null;
+    pi2: number;
+    setColor(setColor: string): void;
+}
+type LibLmLastSentField = 'lastSentClanTag' | 'lastSentPartyToken' | 'lastSentServerToken' | 'lastSentNick' | 'lastSentSkinURL';
+interface LibLmInstance {
+    tag?: string;
+    nick?: string;
+    serverToken?: string;
+    gameMode?: string;
+    partyToken?: string;
+    skinURL?: string;
+    ws?: string;
+    playerID: number;
+    socket?: WebSocket;
+    teamPlayers: LibLmTeamPlayer[];
+    parties: string[];
+    customSkinsMap: Record<string, string>;
+    customSkinsCache: Record<string, HTMLImageElement>;
+    cacheQueue: string[];
+    lastSentClanTag?: string;
+    lastSentPartyToken?: string;
+    lastSentServerToken?: string;
+    lastSentNick?: string;
+    lastSentSkinURL?: string;
+    onchat: (ev: LibLmChatEvent) => void;
+    disconnect(): void;
+    getPlayerList(): LibLmTeamPlayer[];
+    handleMessage(event: MessageEvent<ArrayBuffer | Blob>): void;
+    readMessage(rcvBuf: DataView): void;
+    updateTeamPlayer(rcvBuf: DataView): void;
+    updateTeamPlayerPosition(rcvBuf: DataView): void;
+    checkPlayerID(teamPlayerID: number): number | null;
+    updateParties(rcvBuf: DataView): void;
+    displayParties(): void;
+    readChatMessage(rcvBuf: DataView): void;
+    sendPartyData(opt_?: LibLmConnectOptions): void;
+    sendPlayerData(code: number, last: LibLmLastSentField, value: string): void;
+    sendPlayerUpdate(opt_?: LibLmSendPlayerOpt): void;
+    sendPlayerPosition(playerX: number, playerY: number, playerMass: number): void;
+    chatSend(message: string, opt_?: LibLmChatSendOpt): void;
+    checkSkinURL(skinURL: string): string;
+    cacheCustomSkin(nick: string, playerColor: string, skinURL: string): void;
+    getCustomSkin(nick: string, playerColor: string): HTMLImageElement | null;
+    loadSkin(skinsCache: Record<string, HTMLImageElement>, skinURL: string): void;
+    cacheSkin(skinsCache: Record<string, HTMLImageElement>): void;
+    getCachedSkin(skinsCache: Record<string, HTMLImageElement>, skinURL: string): HTMLImageElement | null;
+    flushData(): void;
+    strToBuff(code: number, value: string): DataView;
+    sendBuffer(buf: DataView): boolean | undefined;
+    createView(bufsize: number): DataView;
+    isConnected(): WebSocket | boolean | undefined;
+}
+interface LibLmApi {
+    name: string;
+    publicIP?: string;
+    miniMapTeammatesColor?: string;
+    log(msg: string): void;
+    getOptFromWindow(opt_?: LibLmConnectOptions): LibLmConnectOptions;
+    create(opt_?: LibLmConnectOptions): LibLmInstance;
+}
+
 declare var LM_MASTER: LmDeltaMasterState;
 declare var startSovereignJoin: (region: string, mode: string, token: string) => Promise<void>;
 declare var unsafeWindow: LmDeltaAddonWindow | undefined;
@@ -248,4 +351,6 @@ interface Window {
     keyUp?: (this: string | number | null, code?: unknown) => void;
     nipplejs?: LmNippleJs;
     drawApp?: LmAddonDrawApp;
+    unsafeWindow?: LmDeltaAddonWindow;
+    stat?: LibLmApi;
 }

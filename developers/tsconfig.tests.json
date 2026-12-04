@@ -13,6 +13,7 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": false,
     "allowJs": false,
+    "checkJs": false,
     "noEmitOnError": true,
     "newLine": "LF",
     "types": ["node"]

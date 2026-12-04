@@ -958,6 +958,22 @@
       "output": "LMexpress/addons/gamepad.user.js"
     },
     {
+      "source": "LMexpress/addons/compatibility/LMAgartool.ts",
+      "output": "LMexpress/addons/compatibility/LMAgartool.js"
+    },
+    {
+      "source": "LMexpress/addons/compatibility/LMAgartool.user.ts",
+      "output": "LMexpress/addons/compatibility/LMAgartool.user.js"
+    },
+    {
+      "source": "LMexpress/addons/compatibility/LMtoAgartool.user.ts",
+      "output": "LMexpress/addons/compatibility/LMtoAgartool.user.js"
+    },
+    {
+      "source": "LMexpress/addons/compatibility/libLM.user.ts",
+      "output": "LMexpress/addons/compatibility/libLM.user.js"
+    },
+    {
       "source": "LMexpress/standby-server.ts",
       "output": "LMexpress/standby-server.js"
     },

@@ -244,7 +244,8 @@ function checkSourceConfig(rows) {
     const checkOpts = (cfg, name) => {
         if (!Array.isArray(cfg.files) || new Set(cfg.files).size !== cfg.files.length ||
             !cfg.compilerOptions.strict || !cfg.compilerOptions.noEmit ||
-            cfg.compilerOptions.allowJs !== false || cfg.compilerOptions.checkJs !== false) {
+            cfg.compilerOptions.allowJs !== false || cfg.compilerOptions.checkJs !== false ||
+            cfg.files.some(f => !/\.tsx?$/.test(f))) {
             throw new Error('Unexpected or weakened typecheck config: ' + name);
         }
     };
@@ -393,6 +394,9 @@ function buildSnapshot(rows) {
         files.add(path.join(ROOT, row.source));
         files.add(path.join(ROOT, row.output)); // protect against concurrent output edits as well
     }
+    for (const m of COMPATIBILITY_MIRRORS) {
+        files.add(path.join(ROOT, m.to));
+    }
     return new Map([...files].sort().map(p => [p, fingerprint(p)]));
 }
 function userHeader(text, name) {
@@ -477,6 +481,22 @@ function composeVendorArtifacts(products) {
         const final = marker + fp + product.bytes.slice(marker.length);
         new vm.Script(final, { filename: product.output });
         return { ...product, bytes: final };
+    });
+}
+const COMPATIBILITY_MIRRORS = [
+    { from: 'LMexpress/addons/LmAddonForDelta.user.js', to: 'ExampleScripts/LmAddonForDelta.user.js' },
+    { from: 'LMexpress/addons/compatibility/LMAgartool.js', to: 'ExampleScripts/LMAgartool.js' },
+    { from: 'LMexpress/addons/compatibility/LMAgartool.user.js', to: 'ExampleScripts/LMAgartool.user.js' },
+    { from: 'LMexpress/addons/compatibility/LMtoAgartool.user.js', to: 'ExampleScripts/LMtoAgartool.user.js' },
+    { from: 'LMexpress/addons/compatibility/libLM.user.js', to: 'ExampleScripts/libLM.user.js' }
+];
+function buildMirrorProducts(products) {
+    const byOutput = new Map(products.map(p => [p.output, p]));
+    return COMPATIBILITY_MIRRORS.map(m => {
+        const base = byOutput.get(m.from);
+        if (!base)
+            throw new Error('Missing canonical output for compatibility mirror: ' + m.from);
+        return { source: base.source, output: m.to, bytes: base.bytes };
     });
 }
 function artifactReader(root, products) {
@@ -618,7 +638,8 @@ function main(argv) {
         }
         if (before)
             assertSameSnapshot(before, buildSnapshot(rows));
-        const n = publishProducts(products, before || new Map());
+        const allProducts = [...products, ...buildMirrorProducts(products)];
+        const n = publishProducts(allProducts, before || new Map());
         const diskProblems = tc.contracts();
         if (diskProblems.length) {
             throw new Error('Post-publish contract verification failed:\n' + diskProblems.join('\n'));
@@ -631,7 +652,7 @@ function main(argv) {
         throw new Error('Contract verification failed:\n' + diskProblems.join('\n'));
     }
     let stale = 0;
-    for (const p of products) {
+    for (const p of [...products, ...buildMirrorProducts(products)]) {
         const out = path.join(ROOT, p.output);
         const expected = Buffer.from(p.bytes, 'utf8');
         const actual = fs.existsSync(out) ? fs.readFileSync(out) : null;

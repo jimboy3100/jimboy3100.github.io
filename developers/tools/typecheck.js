@@ -193,10 +193,24 @@ function check(tsc, config) {
     const r = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--pretty', 'false']), { encoding: 'utf8', shell: !!tsc.shell });
     const out = ((r.stdout || '') + (r.stderr || '')).trim();
     const errors = (out.match(/error TS\d+/g) || []).length;
-    const failed = r.error ? 'could not start the checker: ' + r.error.message
+    let failed = r.error ? 'could not start the checker: ' + r.error.message
         : r.status === null ? 'the checker was stopped (' + (r.signal || 'no exit code') + ')'
             : r.status !== 0 && !errors ? 'the checker exited with ' + r.status + ' without reporting errors' : '';
-    return { ok: r.status === 0 && !failed, out, ms: Date.now() - t0, files: countFiles(config), errors, failed };
+    let finalOut = out;
+    if (r.status === 0 && !failed) {
+        const lf = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--listFilesOnly']), { encoding: 'utf8', shell: !!tsc.shell });
+        if (lf.status !== 0) {
+            failed = 'could not audit transitive compiler inputs (--listFilesOnly)';
+        }
+        else {
+            const jsInputs = (lf.stdout || '').split(/\r?\n/).map(s => s.trim()).filter(s => /\.(?:[cm]?js|jsx)$/i.test(s));
+            if (jsInputs.length) {
+                failed = 'unexpected non-declaration JS input(s) in strict TS program';
+                finalOut = jsInputs.join('\n');
+            }
+        }
+    }
+    return { ok: r.status === 0 && !failed, out: finalOut, ms: Date.now() - t0, files: countFiles(config), errors, failed };
 }
 /* the checker's version line (findTsc knows it without starting tsc) */
 function version(tsc) {

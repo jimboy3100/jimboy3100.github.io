@@ -18,6 +18,7 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": false,
     "allowJs": false,
+    "checkJs": false,
     "noEmitOnError": true,
     "sourceMap": false,
     "declaration": false,

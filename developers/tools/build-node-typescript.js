@@ -144,7 +144,7 @@ function validateConfig(ts, parsed, proj = PROJECTS[0]) {
         path.resolve(o.rootDir || '') !== proj.baseDir || path.resolve(o.outDir || '') !== proj.cacheDir ||
         !o.strict || !o.exactOptionalPropertyTypes || !o.noImplicitReturns ||
         !o.noImplicitOverride || !o.noFallthroughCasesInSwitch ||
-        o.skipLibCheck !== false || o.allowJs !== false || !o.noEmitOnError ||
+        o.skipLibCheck !== false || o.allowJs !== false || o.checkJs !== false || !o.noEmitOnError ||
         o.noEmit || o.declaration || o.declarationMap || o.sourceMap || o.inlineSourceMap ||
         o.incremental || o.composite || o.outFile || o.paths || o.plugins ||
         o.newLine !== ts.NewLineKind.LineFeed ||
