@@ -1,0 +1,1710 @@
+/* LMEvents 'multiboxSwap' for every change of the multibox unit you control, with the real code cut
+ * out of ogario/ogario.v4.js (LMEvents, lmSetMbUnit, application.multiboxchange / multiboxback) and
+ * ogario/spect.js (terminate, beforecalculation). The event came only from the swap / back hotkeys and
+ * the switch after the main player died, so the phone P1/P2 indicator kept the old unit when the
+ * controlled unit died or a unit took the focus at its spawn.
+ * Cases: a focused unit dies while the main player lives (back to 0) or is dead (to the next living
+ * unit, one event, not 0 and then the unit), the first spawn of a unit takes the focus, a unit dying
+ * without the focus and a respawn of the focused unit send nothing, swap / back send one event each,
+ * a Full Map tile (player false) is never taken for a surviving unit, a switch made while a unit's
+ * first spawn is held (spect.js _lmSpawnHold) is not undone when that spawn goes through.
+ * node developers/tests/mbswap.js [ogario.v4.js] [spect.js] */
+'use strict';
+import sourcePaths = require('./lib/source-paths');
+import fs = require('fs');
+import path = require('path');
+import vm = require('vm');
+/* every context's unit machine at the end: no illegal step, no drift (lib/lifecycle-cover.js watch) */
+import LCW = require('./lib/lifecycle-cover');
+import MB = require('./lib/mbplayers');
+
+LCW.watch();
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const read = (p: string): string => _lmReadSource(p).replace(/\r\n/g, '\n');
+const v4 = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
+const sp = read(process.argv[3] || _lmResolvePath('ogario/' + ('spect.js')));
+let failed = 0;
+interface SwapEvent {
+    unit: number;
+    previous: number;
+    slot: number;
+    previousSlot: number;
+    context: string;
+}
+interface SwapUnit {
+    number: number;
+    player: boolean;
+    active: boolean | null;
+    cells: number;
+    respawns: number;
+    socket: { readyState?: number; OPEN?: number } | null;
+    slotId?: number | string;
+    slotEpoch?: number;
+    tile?: number;
+    reconnectTimer?: number | null;
+    openSecond?: boolean;
+    playerX?: number;
+    playerY?: number;
+    fixX?: number;
+    fixY?: number;
+    connectionGeneration?: number | undefined;
+    _lmHeld?: boolean;
+    _lmSpawnHold?: () => boolean;
+    _lmAimPt?: { x: number; y: number; life: number; gen: number } | null;
+    _lmLife?: number | undefined;
+    _lmCentreLife?: number | undefined;
+    _lmRemoved?: boolean;
+    _lmFocusWait?: number;
+    _lmWantFocusAt?: number;
+    _lmFocusOnSpawn?: boolean;
+    _lmAutoRespTimer?: number;
+    _lmLastSpawnReq?: number;
+    _lmSpawnedOnce?: boolean;
+    _lmHasSpawned?: boolean;
+    _lmRespAuth?: { origin: string; slotEpoch: unknown; connectionGeneration: number; life: number };
+    _lmUnitState?: number;
+    sends?: number;
+    sendOk?: boolean;
+    terminate(reason?: string): void;
+    beforecalculation(): void;
+    respawn(): void;
+    sendCursor(): void;
+    _lmUnitSync(why: string): void;
+    _lmManualPend(): boolean;
+    _lmArmAutoResp(delay?: number): boolean;
+    transformReady?: () => boolean;
+    _lmRefreshProfileSkin?: () => void;
+}
+interface SwapCtx extends vm.Context {
+    window: SwapCtx;
+    menuShown: number;
+    spects: SwapUnit[];
+    multiboxPlayerEnabled: number | null;
+    defaultmapsettings?: Record<string, unknown>;
+    defaultSettings?: Record<string, unknown>;
+    legendmod: {
+        play: boolean;
+        isSpectateEnabled?: boolean;
+        multiBoxPlayerExists?: boolean;
+        cursorX?: number;
+        cursorY?: number;
+        distX?: number;
+        distY?: number;
+        viewXTrue?: number;
+        viewYTrue?: number;
+        vector?: number[][];
+        vnr?: number;
+        pause?: boolean;
+        _lmLife?: number | undefined;
+        _connectSeq?: number | undefined;
+        _lmAimPt?: { x: number; y: number } | null;
+        serverType?: string;
+        integrity?: boolean;
+        protocolKey?: number;
+        clientKey?: number;
+        dance?: boolean;
+        sendPosition(a?: unknown, b?: unknown, c?: unknown, d?: unknown): void;
+        sendMessage?: (v: DataView) => boolean;
+        resetTargetPosition?: () => void;
+    };
+    application: {
+        mbSlots?: Array<number | null>;
+        multiboxchange(): boolean;
+        multiboxback(): boolean;
+        mbSelectAdjacent(dir: number): void;
+        mbSelectPlayer(slot: number): boolean;
+        _lmMbFocus(target: unknown): void;
+        hideMenu?(): void;
+        showMenu?(): void;
+        quickResp?(): void;
+        _lmQuickReq?: unknown;
+        macroFeed?(on: boolean): void;
+        macroFeedActive?: boolean;
+        setPause?(): void;
+        pause?: boolean;
+        split16?(): void;
+        dance?(on: boolean): void;
+        _lmLifeStartAt?: number;
+    };
+    lmMbPlayers: {
+        activeSlot: number;
+        reserve(): { slotId: number; slotEpoch: number };
+        attach(u: SwapUnit): void;
+    } & Parameters<typeof LCW.put>[0];
+    LMEvents: { on(ev: string, fn: (d: SwapEvent) => void): void };
+    Unit: new (n: number | { number: number; player: boolean }) => SwapUnit;
+    lmMbPendingUnit?: () => SwapUnit | null;
+    lmSetMbUnit(n: number): void;
+    lmMbRemoveUnit(u: SwapUnit | null, why: string): void;
+    lmMbFocused(): SwapUnit | null;
+    lmMbSteersLiving?: () => boolean;
+    lmMbAutoFocusOk(u: SwapUnit): boolean;
+    _lmMbDeathMenuAt?: number;
+    sent?: string[];
+    tick?: () => void;
+    followStraight?: boolean;
+    lockPosition?: boolean;
+    _lmLockBy?: { to: SwapUnit } | null;
+    multiboxFollowMouse?: boolean;
+    __views?: Array<{ slot: unknown; player: unknown; dv: DataView }>;
+    _now?: number;
+    _lmMacroFeedHeld?: () => boolean;
+    _lmMobileFeedHeld?: () => boolean;
+    _lmMobileFeedStop?: () => void;
+    _lmLifeStartAt?: number;
+    Date: typeof Date | { now(): number };
+}
+/* the unit chosen that waits to take the focus (lmMbPendingUnit); 'none' in a file without it */
+const pendOf = (c: SwapCtx): SwapUnit | null | 'none' => (typeof c.lmMbPendingUnit === 'function' ? c.lmMbPendingUnit() : 'none');
+const check = (name: string, ok: unknown, info?: unknown): void => {
+    console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + String(info) + ']'));
+    if (!ok) failed++;
+};
+
+function block(src: string, start: string): string | null {
+    const i = src.indexOf(start);
+    if (i < 0) return null;
+    let d = 0;
+    for (let k = src.indexOf('{', i); k < src.length; k++) {
+        if (src[k] === '{') d++;
+        else if (src[k] === '}' && !--d) return src.slice(i, k + 1);
+    }
+    return null;
+}
+/* LMEvents and (when present) lmSetMbUnit: from the LMEvents comment up to the version line */
+const a = v4.indexOf('/* LMEvents: hooks'), b = v4.indexOf('window.OgVer', a);
+const spectMethods = ['    terminate(reason) {', '    beforecalculation() {', '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {'].map((m) => block(sp, m));
+const appMethods = ['        multiboxchange() {', '        multiboxback() {', '        mbSelectAdjacent(dir) {', '        mbSelectPlayer(slot) {', '        _lmMbFocus(sp) {'].map((m) => block(v4, m)).filter((x): x is string => Boolean(x));
+if (a < 0 || b < 0 || spectMethods.some((m) => !m) || appMethods.length < 5) { console.log('FAIL code not found'); process.exit(1); }
+
+function env(o?: { focus?: number | null; mainAlive?: boolean; units?: number; slots?: boolean }) {
+    o = o || {};
+    const ctx = { console, toastr: {}, Date, menuShown: 0 } as unknown as SwapCtx;
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext('window.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.cells = 0; this.respawns = 0; this.socket = {}; }\n' +
+        'getOwnPlayerCells() { return new Array(this.cells); }\ncalculatePlayerMassAndPosition() { }\nrespawn() { this.respawns++; }\n' +
+        spectMethods.join('\n') + '\n}\n' +
+        'var application = window.application = { hideMenu() { }, showMenu() { window.menuShown++; }, cacheCustomSkin() { }, mbSlots: [0, 1, 2], selectedOldProfile: 0,\n' +
+        appMethods.join(',\n') + '};\n' +
+        'var legendmod = window.legendmod = { play: true, multiBoxPlayerExists: true }, LM = legendmod;\n' +
+        'var profiles = [], ogarcopythelb = {}; function play() { legendmod.play = true; }', ctx);
+    ctx.legendmod.play = o.mainAlive !== false;
+    ctx.spects.length = 0;
+    for (let n = 1; n <= (o.units || 2); n++) {
+        const u = new ctx.Unit(n);
+        /* o.slots: each unit in a player slot, as addBox makes them (slot = number + 1) */
+        if (o.slots) { const r = ctx.lmMbPlayers.reserve(); u.slotId = r.slotId; u.slotEpoch = r.slotEpoch; ctx.lmMbPlayers.attach(u); }
+        ctx.spects.push(u);
+    }
+    ctx.multiboxPlayerEnabled = o.focus || null;
+    const got: string[] = [];
+    ctx.LMEvents.on('multiboxSwap', (d) => got.push(d.unit + '<' + d.previous));
+    return { ctx, got, unit: (n: number): SwapUnit => ctx.spects[n - 1] };
+}
+
+/* a focused unit dies while the main player lives: the focus goes back to the main player */
+{
+    const e = env({ focus: 2, mainAlive: true });
+    e.unit(2).terminate();
+    check('focused unit dies, main alive: one event back to the main player', e.got.join() === '0<2' && !e.ctx.multiboxPlayerEnabled, e.got.join() + ' focus=' + e.ctx.multiboxPlayerEnabled);
+}
+/* main player dead: the focus goes to the next living unit, in one event */
+{
+    const e = env({ focus: 1, mainAlive: false });
+    e.unit(1).terminate();
+    check('focused unit dies, main dead: one event to the next living unit', e.got.join() === '2<1' && e.ctx.multiboxPlayerEnabled === 2, e.got.join() + ' focus=' + e.ctx.multiboxPlayerEnabled);
+}
+/* a Full Map tile / in-game spectator (player false) is never a surviving unit: with the main player
+ * dead, the only unit dying (focused, or found without cells) leaves the focus on the main player and
+ * opens the menu, even with a spectator flagged active in spects before it */
+for (const how of ['terminate', 'beforecalculation'] as const) {
+    const e = env({ focus: 16, mainAlive: false });
+    const tile = new e.ctx.Unit(1); tile.player = false; tile.tile = 0;
+    const unit = new e.ctx.Unit(16);
+    e.ctx.spects.length = 0;
+    e.ctx.spects.push(tile, unit);
+    if (how === 'terminate') unit.terminate();
+    else { unit.active = false; unit.beforecalculation(); }
+    check('only unit (16, after tile 1) dies via ' + how + ', main dead: focus back to the main player, never the tile' + (how === 'terminate' ? ', menu shown' : ''),
+        e.got.join() === '0<16' && !e.ctx.multiboxPlayerEnabled && (how !== 'terminate' || e.ctx.menuShown === 1), e.got.join() + ' menu=' + e.ctx.menuShown);
+}
+/* a unit without the focus dies: nothing changes, no event */
+{
+    const e = env({ focus: 2, mainAlive: true });
+    e.unit(1).terminate();
+    check('unit without the focus dies: no event', e.got.length === 0 && e.ctx.multiboxPlayerEnabled === 2, e.got.join());
+}
+/* "Auto-switch focus after death" on, three players: the focused unit dies while the main player
+ * and the other unit live: the next living player after it in slot order (the other unit), in one
+ * event; it used to be the main player whenever that one played */
+{
+    const e = env({ focus: 1, mainAlive: true, units: 2, slots: true });
+    e.unit(1).terminate();
+    check('three players, focused P2 dies, P1 and P3 alive: one event to P3 (next in slot order, not P1 first)', e.got.join() === '2<1' && e.ctx.multiboxPlayerEnabled === 2,
+        e.got.join() + ' focus=' + e.ctx.multiboxPlayerEnabled);
+}
+/* "Auto-switch focus after death" off: the death alone moves nothing (no event), also over the
+ * next updates without own cells; a lost socket still hands the focus on */
+{
+    const e = env({ focus: 1, mainAlive: true, units: 2, slots: true });
+    e.ctx.defaultmapsettings = { mbSwitchAfterDeath: false };
+    e.unit(1).socket = {};
+    e.unit(1).terminate();
+    e.unit(1).cells = 0;
+    e.unit(1).beforecalculation(); e.unit(1).beforecalculation();
+    check('switch after death off: the focused unit dies, others alive: no event, it keeps the focus', e.got.length === 0 && e.ctx.multiboxPlayerEnabled === 1, e.got.join());
+    e.unit(1).active = true;
+    e.unit(1).terminate('disconnect');
+    check('    ... its socket drops then: the focus goes on to a living player (P1), one event', e.got.join() === '0<1' && !e.ctx.multiboxPlayerEnabled, e.got.join());
+}
+/* focused unit lost its cells (beforecalculation) while the main is dead: next living unit */
+{
+    const e = env({ focus: 1, mainAlive: false });
+    e.unit(1).cells = 0;
+    e.unit(1).beforecalculation();
+    check('focused unit without cells hands the focus on: one event', e.got.join() === '2<1', e.got.join());
+}
+/* first spawn of a unit: it takes the focus */
+{
+    const e = env({ focus: null, mainAlive: true });
+    e.unit(2).cells = 3;
+    e.unit(2).beforecalculation();
+    check('first spawn of a unit takes the focus: one event', e.got.join() === '2<0' && e.ctx.multiboxPlayerEnabled === 2, e.got.join());
+    e.unit(2).openSecond = false;
+    e.unit(2).beforecalculation();
+    check('spawn of the already focused unit: no second event', e.got.length === 1, e.got.join());
+}
+/* the first spawn waits for the unit's place on the map (spect.js _lmSpawnHold, up to 3 s; a
+ * stand-in here): the switch key (the phone P1/P2 indicator) pressed meanwhile is not undone when
+ * it goes through; the indicator ended on P2 while P1 was controlled */
+{
+    const held = (u: SwapUnit): void => { u.cells = 3; u._lmHeld = true; u._lmSpawnHold = function () { return !!this._lmHeld; }; u.beforecalculation(); };
+    const go = (u: SwapUnit): void => { u._lmHeld = false; u.beforecalculation(); };
+    let e = env({ focus: null, mainAlive: true, units: 1, slots: true });
+    held(e.unit(1));
+    check('first spawn held: no event, P1 controlled', e.got.length === 0 && !e.ctx.multiboxPlayerEnabled, e.got.join());
+    go(e.unit(1));
+    check('    ... no choice meanwhile: the unit takes the focus when it goes through, one event', e.got.join() === '1<0' && e.ctx.multiboxPlayerEnabled === 1, e.got.join());
+    e = env({ focus: null, mainAlive: true, units: 1, slots: true });
+    held(e.unit(1));
+    e.ctx.application.multiboxchange(); e.ctx.application.multiboxchange();
+    go(e.unit(1));
+    check('switch key P2 then P1 while the first spawn is held: P1 stays controlled, no event after the last switch', e.got.join() === '1<0,0<1' && !e.ctx.multiboxPlayerEnabled &&
+        e.ctx.lmMbPlayers.activeSlot === 1, e.got.join() + ' focus=' + e.ctx.multiboxPlayerEnabled);
+    e = env({ focus: null, mainAlive: true, units: 1, slots: true });
+    held(e.unit(1));
+    e.ctx.application.multiboxchange();
+    go(e.unit(1));
+    check('switch key to P2 while its first spawn is held: P2 controlled, no second event at the spawn', e.got.join() === '1<0' && e.ctx.multiboxPlayerEnabled === 1, e.got.join());
+}
+/* swap / back hotkeys: one event each */
+{
+    const e = env({ focus: null, mainAlive: true, units: 2 });
+    e.ctx.application.multiboxchange();
+    e.ctx.application.multiboxchange();
+    e.ctx.application.multiboxchange();
+    check('swap hotkey: one event per swap (0 -> 1 -> 2 -> 0)', e.got.join() === '1<0,2<1,0<2', e.got.join());
+    e.got.length = 0;
+    e.ctx.application.multiboxback();
+    check('back hotkey: one event', e.got.join() === '2<0', e.got.join());
+}
+/* "Inactive players" (mbInactive, lmMbInactiveMode) around the swap hotkey: the player the key
+ * leaves runs on toward where its cursor was (Keep moving, the shipped choice), goes to the point it
+ * last aimed at and stays there (Move to last target) or holds where it is (Stay still), for the
+ * main player (LM.sendPosition) and a unit (spect.js sendCursor) alike */
+{
+    const head = '        sendPosition(cell, target2, specialcommand, periodic) {';
+    const st = v4.indexOf(head);
+    const mm = st < 0 ? null : /\n        [A-Za-z_$][\w$]*\([^)]*\) \{\n/.exec(v4.slice(st + head.length));
+    const sendPos = mm ? v4.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;
+    const cursorM = block(sp, '    sendCursor() {'), rule = [block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {')];
+    /* the unit's real aim (_lmAimSend, _lmKeepAim, _lmAimTarget): Keep moving runs on by the aim it sent */
+    const aimM = ['    _lmAimSend() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmAimTarget() {', '    _lmAimPtOk() {'].map((m) => block(sp, m));
+    if (!sendPos || !cursorM || rule.some((m) => !m) || aimM.some((m) => !m)) check('sendPosition / sendCursor / _lmAimSend / lmMbInactiveMoves / lmMbInactiveMode found', false);
+    else {
+        /* P1 (legendmod) and one unit (P2) with the real send code; the tick of P2's cursor loop is
+         * c.tick() after u.sendCursor() */
+        const mk = (choice: string | undefined) => {
+            const e = env({ focus: null, mainAlive: true, units: 1 }), c = e.ctx, sent: string[] = [];
+            c.defaultmapsettings = choice === undefined ? {} : { mbInactive: choice };
+            c.sent = sent;
+            c.setInterval = (f: () => void) => { c.tick = f; return 1; };
+            c.clearInterval = () => { };
+            vm.runInContext(rule.join('\n') + '\nObject.assign(legendmod, { ' + sendPos + ',\n' +
+                ' isSocketOpen() { return true; }, connectionOpened: true, _lmConnIs() { return true; }, clientKey: 1, integrity: false, vector: [[0, 0]], vnr: 0, serverType: "garix", pause: false,\n' +
+                ' createView(n) { return new DataView(new ArrayBuffer(n)); }, sendBuffer(v) { sent.push("P1 " + v.getInt32(3, true) + "," + v.getInt32(7, true)); },\n' +
+                ' playerX: 1000, playerY: 1000, viewXTrue: 1000, viewYTrue: 1000, cursorX: 4000, cursorY: 1000, distX: 0, distY: 0 });\n' +
+                'window.userBots = {};\n' +
+                'var _lmC = (class { ' + cursorM + '\n' + aimM.join('\n') + ' }).prototype; Unit.prototype.sendCursor = _lmC.sendCursor;\n' +
+                'Unit.prototype._lmAimSend = _lmC._lmAimSend; Unit.prototype._lmAimHeld = _lmC._lmAimHeld; Unit.prototype._lmKeepAim = _lmC._lmKeepAim; Unit.prototype._lmAimTarget = _lmC._lmAimTarget; Unit.prototype._lmCentreOk = _lmC._lmCentreOk; Unit.prototype._lmAimPtOk = _lmC._lmAimPtOk;\n' +
+                ' legendmod.translateX = function (x) { return 10000 - x; }; legendmod.translateY = function (y) { return 10000 - y; };\n' +
+                'Object.assign(Unit.prototype, { convertX(x) { return x; }, convertY(y) { return y; }, rawToWorldX(x) { return x; }, rawToWorldY(y) { return y; },\n' +
+                ' worldToRawX(x) { return x; }, worldToRawY(y) { return y; }, sendPosition(x, y) { sent.push("P2 " + Math.round(x) + "," + Math.round(y)); return true; } });', c);
+            const u = e.unit(1);
+            u.playerX = 2000; u.playerY = 2000;
+            return { e, c, sent, u };
+        };
+        const run = (choice: string | undefined, straight?: boolean): string[] => {
+            const { e, c, sent, u } = mk(choice), tick = (): void => c.tick!();
+            /* P1 controlled: its offset to the cursor (+3000, 0); P2 controlled: its own (+500, +300) */
+            c.legendmod.distX = 3000; c.legendmod.distY = 0;
+            u.sendCursor();
+            c.application.multiboxchange();
+            c.legendmod.cursorX = 2500; c.legendmod.cursorY = 2300;
+            /* straight: P2 steered with Limit position (down-right of it: +50000, +50000) */
+            c.followStraight = !!straight;
+            sent.length = 0;
+            tick();
+            const p2 = sent.join();
+            sent.length = 0;
+            c.legendmod.sendPosition();
+            const main = sent.join();
+            c.application.multiboxchange();
+            sent.length = 0;
+            tick();
+            return [main, sent.join(), e.got.join(), p2];
+        };
+        const mv = run('move'), stt = run('stay'), def = run(undefined), ls = run('move', true);
+        check('Keep moving: after the swap to P2, P1 runs on toward its cursor point (+3000, 0)', mv[0] === 'P1 4000,1000' && mv[2] === '1<0,0<1', mv.join(' | '));
+        check('Keep moving: after the swap back, P2 runs on by its offset (+500, +300)', mv[1] === 'P2 2500,2300', mv[1]);
+        check('Stay still: after the swap to P2, P1 holds at its centre', stt[0] === 'P1 1000,1000', stt[0]);
+        check('Stay still: after the swap back, P2 holds at its centre', stt[1] === 'P2 2000,2000', stt[1]);
+        check('no saved choice: Keep moving (the shipped behaviour)', def[0] === mv[0] && def[1] === mv[1], def.join(' | '));
+        check('Keep moving: P2 steered with Limit position runs on along the line it sent after the swap back (52000,52000), not toward the cursor (2500,2300)',
+            ls[3] === 'P2 52000,52000' && ls[1] === 'P2 52000,52000' && ls[0] === mv[0], ls.join(' | '));
+        /* Move to last target: each player goes to the point of its own last aim while it was
+         * controlled and stays there (the same point while its centre, the camera, Rotate Map or the
+         * other player's mouse move); none yet, Pause or a new life: it holds on its centre */
+        {
+            const { c, sent, u } = mk('target'), out = (f: () => void): string => { sent.length = 0; f(); return sent.join(); };
+            const lm = c.legendmod, tick = (): void => c.tick!();
+            u.sendCursor();
+            check('Move to last target: a unit never controlled (no point yet) holds on its centre', out(tick) === 'P2 2000,2000', sent.join());
+            /* P1 controlled: its aim (4000, 1000) goes out and is its point */
+            check('Move to last target: P1 controlled follows the cursor', out(() => lm.sendPosition()) === 'P1 4000,1000', sent.join());
+            c.application.multiboxchange();
+            lm.cursorX = 2500; lm.cursorY = 2300;
+            check('Move to last target: P2 controlled follows the cursor', out(tick) === 'P2 2500,2300', sent.join());
+            lm.cursorX = 3100; lm.cursorY = 2800;
+            check('    ... its last aim (3100, 2800) goes out', out(tick) === 'P2 3100,2800', sent.join());
+            check('Move to last target: P1 inactive goes to its own point (4000, 1000), not the cursor of P2', out(() => lm.sendPosition()) === 'P1 4000,1000', sent.join());
+            lm.viewXTrue = 1700; lm.viewYTrue = 1400;
+            check('    ... the same point when its centre / the camera moves (Keep moving would follow the centre: 4700,1400)', out(() => lm.sendPosition()) === 'P1 4000,1000', sent.join());
+            lm.vector = [[0, 0], [1, 1]]; lm.vnr = 1;
+            check('    ... the same point with Rotate Map on (raw server space)', out(() => lm.sendPosition()) === 'P1 4000,1000', sent.join());
+            lm.vector = [[0, 0]]; lm.vnr = 0;
+            lm.pause = true;
+            check('    ... Pause: it holds at its view centre', out(() => lm.sendPosition()) === 'P1 1700,1400', sent.join());
+            lm.pause = false;
+            c.defaultmapsettings!.mbInactive = 'move'; lm.distX = 3000; lm.distY = 0;
+            const mvP1 = out(() => lm.sendPosition());
+            c.defaultmapsettings!.mbInactive = 'stay';
+            const stP1 = out(() => lm.sendPosition());
+            c.defaultmapsettings!.mbInactive = 'target';
+            check('    ... Keep moving and Stay still unchanged next to it (4700,1400 / 1700,1400)', mvP1 === 'P1 4700,1400' && stP1 === 'P1 1700,1400', mvP1 + ' ' + stP1);
+            /* back to P1: P2 goes to its last point */
+            c.application.multiboxchange();
+            check('Move to last target: P2 inactive goes to its last aim (3100, 2800)', out(tick) === 'P2 3100,2800', sent.join());
+            u.playerX = 2900; u.playerY = 2600;
+            check('    ... the same point while its centre moves (Keep moving would run on by the offset)', out(tick) === 'P2 3100,2800', sent.join());
+            lm.cursorX = 9000; lm.cursorY = 9000;
+            out(() => lm.sendPosition());
+            check('    ... the mouse moving P1 does not move it', out(tick) === 'P2 3100,2800', sent.join());
+            lm.pause = true;
+            check('    ... Pause: it holds on its centre', out(tick) === 'P2 2900,2600', sent.join());
+            lm.pause = false;
+            c.defaultmapsettings!.mbInactive = 'move';
+            const mvP2 = out(tick);
+            c.defaultmapsettings!.mbInactive = 'stay';
+            const stP2 = out(tick);
+            c.defaultmapsettings!.mbInactive = 'target';
+            check('    ... Keep moving (its offset 1100,800 from the moved centre) and Stay still unchanged next to it', mvP2 === 'P2 4000,3400' && stP2 === 'P2 2900,2600', mvP2 + ' ' + stP2);
+            /* a new life (respawn) of P2: the point of the last one is never sent */
+            u._lmLife = 5; u._lmCentreLife = 5;
+            check('Move to last target: after a respawn (new life) P2 holds on its centre, not the old point', out(tick) === 'P2 2900,2600', sent.join());
+            u._lmLife = undefined; u._lmCentreLife = undefined;
+            check('    ... (the same life again: the point; only the life tag decides)', out(tick) === 'P2 3100,2800', sent.join());
+            u.connectionGeneration = 7;
+            check('    ... another socket (connectionGeneration): it holds', out(tick) === 'P2 2900,2600', sent.join());
+            u.connectionGeneration = undefined;
+            /* P1 inactive again (focus on P2): a new life or connection drops its point too */
+            c.application.multiboxchange();
+            lm._lmLife = 3;
+            check('Move to last target: P1 after a respawn (new life) holds at its view centre', out(() => lm.sendPosition()) === 'P1 1700,1400', sent.join());
+            lm._lmLife = undefined; lm._connectSeq = 4;
+            check('    ... P1 after a reconnect / server change (_connectSeq) holds too', out(() => lm.sendPosition()) === 'P1 1700,1400', sent.join());
+            lm._connectSeq = undefined;
+            check('    ... (the same life and connection: its point, the aim of its last turn)', out(() => lm.sendPosition()) === 'P1 9000,9000', sent.join());
+            /* focus on P2 (above) and away again with no aim of its own (Pause all the time): its old point is dropped */
+            check('Move to last target: the focus coming to P2 drops its point (lmSetMbUnit)', u._lmAimPt === null, String(u._lmAimPt));
+            lm.pause = true; tick(); lm.pause = false;
+            c.application.multiboxchange();
+            check('    ... away again without an aim of that turn: P2 holds on its centre', out(tick) === 'P2 2900,2600', sent.join());
+            check('    ... P1, back in control, has no point until its first aim', lm._lmAimPt === null, JSON.stringify(lm._lmAimPt));
+            out(() => lm.sendPosition());
+            check('    ... and P1 took its point again from its own aim', lm._lmAimPt && lm._lmAimPt.x === 9000 && lm._lmAimPt.y === 9000, JSON.stringify(lm._lmAimPt));
+        }
+        /* #76: official main path (serverType "agario") commits _lmAimPt / distX / _lmLastCursor* ONLY
+         * when sendMessage(view) === true; a failed send never becomes the inactive target and never
+         * triggers 35 ms periodic suppression for that unsent point */
+        {
+            const { c, sent } = mk('target'), lm = c.legendmod;
+            const outPkt = (periodic: boolean): string => { sent.length = 0; lm.sendPosition(undefined, undefined, undefined, periodic); return sent.join(); };
+            let sendResult = true;
+            lm.serverType = 'agario'; lm.integrity = true; lm.protocolKey = 0; lm.clientKey = 1;
+            lm.sendMessage = (v: DataView) => { sent.push('P1 ' + v.getInt32(1, true) + ',' + v.getInt32(5, true)); return sendResult; };
+            lm.cursorX = 4000; lm.cursorY = 1000;
+            const okA = outPkt(true);
+            sendResult = false;
+            lm.cursorX = 6500; lm.cursorY = 2200;
+            const failDirect = outPkt(false), failPeriodic = outPkt(true);
+            const ptAfterFail = lm._lmAimPt && [lm._lmAimPt.x, lm._lmAimPt.y].join(), dxAfterFail = lm.distX;
+            c.application.multiboxchange();
+            sendResult = true;
+            const inactAfterFail = outPkt(false);
+            c.application.multiboxchange();
+            const retryB = outPkt(true);
+            c.application.multiboxchange();
+            const inactAfterB = outPkt(false);
+            check('#76 official P1: failed send (false) neither retains B nor poisons distX/35ms retry; inactive sends A, then after B succeeds sends B',
+                okA === 'P1 4000,1000' && failDirect === 'P1 6500,2200' && failPeriodic === 'P1 6500,2200' &&
+                ptAfterFail === '4000,1000' && dxAfterFail === 3000 &&
+                inactAfterFail === 'P1 4000,1000' && retryB === 'P1 6500,2200' && inactAfterB === 'P1 6500,2200',
+                JSON.stringify({ okA, failDirect, failPeriodic, ptAfterFail, dxAfterFail, inactAfterFail, retryB, inactAfterB }));
+        }
+        /* #76: P6 secondary world->raw mirror + Rotate Map, conflicted transform, stale centre,
+         * Follow mouse, Crazy split lock ownership (_lmLockBy.to), and Full Map tile never taking target mode */
+        {
+            const e = env({ focus: null, mainAlive: true, units: 5, slots: true }), c = e.ctx, lm = c.legendmod, sent: string[] = [];
+            c.defaultmapsettings = { mbInactive: 'target' };
+            c.sent = sent; c.setInterval = (f: () => void) => { c.tick = f; return 1; }; c.clearInterval = () => { };
+            vm.runInContext(rule.join('\n') + '\nwindow.userBots = {};\n' +
+                'var _lmC = (class { ' + cursorM + '\n' + aimM.join('\n') + ' }).prototype;\n' +
+                'Unit.prototype.sendCursor = _lmC.sendCursor; Unit.prototype._lmAimSend = _lmC._lmAimSend;\n' +
+                'Unit.prototype._lmAimHeld = _lmC._lmAimHeld; Unit.prototype._lmKeepAim = _lmC._lmKeepAim;\n' +
+                'Unit.prototype._lmAimTarget = _lmC._lmAimTarget; Unit.prototype._lmCentreOk = _lmC._lmCentreOk;\n' +
+                'Unit.prototype._lmAimPtOk = _lmC._lmAimPtOk;\n' +
+                'Object.assign(Unit.prototype, { convertX(x) { return this.worldToRawX(x); }, convertY(y) { return this.worldToRawY(y); },\n' +
+                '  rawToWorldX(rx) { return this.fixX < 0 ? -rx : rx; }, rawToWorldY(ry) { return this.fixY < 0 ? -ry : ry; },\n' +
+                '  worldToRawX(wx) { return this.fixX < 0 ? -wx : wx; }, worldToRawY(wy) { return this.fixY < 0 ? -wy : wy; },\n' +
+                '  sendPosition(x, y) { sent.push("P" + this.slotId + " " + Math.round(x) + "," + Math.round(y)); return true; } });', c);
+            const p6 = e.unit(5); p6.slotId = 6; p6.fixX = -1; p6.fixY = 1; p6.playerX = 2000; p6.playerY = 500;
+            const tile = new c.Unit({ number: 99, player: false }); tile.slotId = 'T'; tile.player = false; tile.active = false; tile.playerX = 100; tile.playerY = 200;
+            tile._lmAimPt = { x: 888, y: 999, life: 0, gen: 0 };
+            c.spects.push(tile); tile.sendCursor(); const tileTick = c.tick!;
+            p6.sendCursor(); const p6Tick = c.tick!;
+            const outP6 = (): string => { sent.length = 0; p6Tick(); return sent.join(); };
+            c.application.mbSelectPlayer(6);
+            lm.cursorX = 3200; lm.cursorY = -1400;
+            const rawAim = outP6();
+            c.application.mbSelectPlayer(1);
+            lm.vector = [[0, 0], [1, 1]]; lm.vnr = 1;
+            const rotInactive = outP6();
+            p6.fixX = 1;
+            const unMirrored = outP6();
+            p6.fixX = -1;
+            let ready = false; p6.transformReady = () => ready;
+            const heldUnverified = outP6();
+            ready = true;
+            c.application.mbSelectPlayer(6);
+            ready = false;
+            outP6();
+            const clearedPt = p6._lmAimPt;
+            ready = true;
+            lm.cursorX = 3200; lm.cursorY = -1400; outP6();
+            c.application.mbSelectPlayer(1);
+            c.multiboxFollowMouse = true; lm.cursorX = 4100; lm.cursorY = -900;
+            const followOut = outP6();
+            c.lockPosition = true; c._lmLockBy = { to: p6 };
+            const lockP6Out = outP6();
+            c._lmLockBy = { to: e.unit(1) };
+            const lockOtherOut = outP6();
+            c.lockPosition = false; c._lmLockBy = null; c.multiboxFollowMouse = false;
+            p6._lmCentreLife = 999;
+            const staleOut = outP6();
+            sent.length = 0; tileTick(); const tileOut = sent.join();
+            check('#76 secondary P6 mirror/Rotate Map, conflicted transform, Follow mouse, _lmLockBy lock ownership, stale centre & tile guard',
+                rawAim === 'P6 -3200,-1400' && rotInactive === 'P6 -3200,-1400' && unMirrored === 'P6 3200,-1400' &&
+                heldUnverified === 'P6 -2000,500' && clearedPt === null && followOut === 'P6 -4100,-900' &&
+                lockP6Out === '' && lockOtherOut === 'P6 -4100,-900' && staleOut === '' && tileOut === 'PT 100,200',
+                JSON.stringify({ rawAim, rotInactive, unMirrored, heldUnverified, clearedPt, followOut, lockP6Out, lockOtherOut, staleOut, tileOut }));
+        }
+        /* #76 follow-up: real Spect.prototype.sendPosition DataView bytes, Full Map on/off/stall/recovery
+         * with mbInactive:'target', and removed-unit cleanup */
+        {
+            const e = env({ focus: null, mainAlive: true, units: 5, slots: true }), c = e.ctx, lm = c.legendmod;
+            c.defaultmapsettings = { mbInactive: 'target' };
+            c._now = 10000;
+            c.Date = class extends Date { static override now() { return c._now!; } };
+            c.setInterval = (f: () => void) => { c.tick = f; return 1; }; c.clearInterval = () => { };
+            const realSendPos = block(sp, '    sendPosition(x, y, hold) {');
+            const createV = block(sp, '    createView(value) {');
+            vm.runInContext(rule.join('\n') + '\nwindow.userBots = {};\nwindow.__views = [];\n' +
+                'var _lmC = (class { ' + cursorM + '\n' + aimM.join('\n') + '\n' + createV + '\n' + realSendPos + ' }).prototype;\n' +
+                'Unit.prototype.sendCursor = _lmC.sendCursor; Unit.prototype._lmAimSend = _lmC._lmAimSend;\n' +
+                'Unit.prototype._lmAimHeld = _lmC._lmAimHeld; Unit.prototype._lmKeepAim = _lmC._lmKeepAim;\n' +
+                'Unit.prototype._lmAimTarget = _lmC._lmAimTarget; Unit.prototype._lmCentreOk = _lmC._lmCentreOk;\n' +
+                'Unit.prototype._lmAimPtOk = _lmC._lmAimPtOk;\n' +
+                'Unit.prototype.createView = _lmC.createView; Unit.prototype.sendPosition = _lmC.sendPosition;\n' +
+                'Object.assign(Unit.prototype, { isSocketOpen() { return !!this.socket && this.socket.readyState === 1; },\n' +
+                '  convertX(x) { return this.worldToRawX(x); }, convertY(y) { return this.worldToRawY(y); },\n' +
+                '  rawToWorldX(rx) { return this.fixX < 0 ? -rx : rx; }, rawToWorldY(ry) { return this.fixY < 0 ? -ry : ry; },\n' +
+                '  worldToRawX(wx) { return this.fixX < 0 ? -wx : wx; }, worldToRawY(wy) { return this.fixY < 0 ? -wy : wy; },\n' +
+                '  sendMessage(dv) { window.__views.push({ slot: this.slotId, player: this.player, dv: dv }); return true; } });', c);
+            const p6 = e.unit(5);
+            Object.assign(p6, {
+                slotId: 6, fixX: -1, fixY: 1, playerX: 2000, playerY: 500, connectionOpened: true, integrity: false, protocolKey: 0x01020304,
+                socket: { readyState: 1, OPEN: 1 }, _lmPosX: NaN, _lmPosY: NaN, _lmPosK: NaN, _lmPosAt: 0
+            });
+            const tile = new c.Unit({ number: 99, player: false });
+            Object.assign(tile, {
+                slotId: 'T', player: false, active: false, playerX: 100, playerY: 200, connectionOpened: true, integrity: false, protocolKey: 0,
+                socket: { readyState: 1, OPEN: 1 }, _lmPosX: NaN, _lmPosY: NaN, _lmPosK: NaN, _lmPosAt: 0
+            });
+            c.spects.push(tile);
+            tile.sendCursor(); const tileTick = c.tick!;
+            p6.sendCursor(); const p6Tick = c.tick!;
+            const stepDv = (fn: () => void) => {
+                c.__views!.length = 0; c._now! += 1100; fn();
+                return c.__views!.map((v) => ({ slot: v.slot, player: v.player, op: v.dv.getUint8(0), x: v.dv.getInt32(1, true), y: v.dv.getInt32(5, true), k: v.dv.getUint32(9, true), len: v.dv.byteLength }));
+            };
+
+            c.application.mbSelectPlayer(6);
+            lm.cursorX = 3200; lm.cursorY = -1400;
+            const actDv = stepDv(p6Tick);
+            c.application.mbSelectPlayer(1);
+            c.fullSpectator = true;
+            const fmOnDv = stepDv(p6Tick);
+            tile.playerX = -900; tile.playerY = 700;
+            const tileOnDv = stepDv(tileTick);
+            tile.socket!.readyState = 3; // tile stalls
+            const tileStallDv = stepDv(tileTick);
+            tile.socket!.readyState = 1; // tile recovers
+            tile.playerX = -450; tile.playerY = 350;
+            const tileRecDv = stepDv(tileTick);
+            c.fullSpectator = false;
+            p6.playerX = 4000; p6.playerY = 1200;
+            const fmOffDv = stepDv(p6Tick);
+
+            // Hold deduplication on unchanged inactive target within < 1000ms
+            c.__views!.length = 0;
+            c._now! += 40;
+            p6Tick();
+            const holdSkipCount = c.__views!.length;
+
+            // Removed unit cleanup: clears active target / closes socket / stops emitting packets
+            p6.terminate('remove');
+            p6._lmRemoved = true;
+            p6.socket!.readyState = 3;
+            const afterRemoveDv = stepDv(p6Tick);
+
+            check('#76 real Spect.sendPosition DataView bytes across Full Map on/off/stall/recovery & removed-unit cleanup',
+                actDv.length === 1 && actDv[0].op === 16 && actDv[0].len === 13 && actDv[0].x === -3200 && actDv[0].y === -1400 && actDv[0].k === 0x01020304 &&
+                fmOnDv.length === 1 && fmOnDv[0].x === -3200 && fmOnDv[0].y === -1400 &&
+                tileOnDv.length === 1 && tileOnDv[0].slot === 'T' && tileOnDv[0].x === -900 && tileOnDv[0].y === 700 &&
+                tileStallDv.length === 0 &&
+                tileRecDv.length === 1 && tileRecDv[0].x === -450 && tileRecDv[0].y === 350 &&
+                fmOffDv.length === 1 && fmOffDv[0].x === -3200 && fmOffDv[0].y === -1400 &&
+                holdSkipCount === 0 && afterRemoveDv.length === 0,
+                JSON.stringify({ actDv, fmOnDv, tileOnDv, tileStallDv, tileRecDv, fmOffDv, holdSkipCount, afterRemoveDv }));
+        }
+    }
+}
+/* the event data is the documented one */
+{
+    const e = env({ focus: 2, mainAlive: true });
+    let data: SwapEvent | null = null;
+    e.ctx.LMEvents.on('multiboxSwap', (d) => { data = d; });
+    e.unit(2).terminate();
+    check('event data: { unit, previous, slot, previousSlot, context }', data && Object.keys(data).sort().join() === 'context,previous,previousSlot,slot,unit' && (data as SwapEvent).context === 'live', data && JSON.stringify(data));
+}
+/* slots: the event and lmMbPlayers.activeSlot carry the player slot (P1 the main player); a unit
+ * without one is slot 2, as the single unit always was */
+{
+    const e = env({ focus: null, mainAlive: true, units: 3, slots: true });
+    const got: string[] = [];
+    e.ctx.LMEvents.on('multiboxSwap', (d) => got.push(d.slot + '<' + d.previousSlot));
+    e.ctx.application.multiboxchange();
+    e.ctx.application.multiboxchange();
+    e.ctx.application.multiboxback();
+    check('slots: the swap event says slot and previous slot (P1 -> P2 -> P3 -> P2)', got.join() === '2<1,3<2,2<3' && e.ctx.lmMbPlayers.activeSlot === 2, got.join());
+    const l = env({ focus: 2, mainAlive: true, units: 2 });
+    let d: SwapEvent | null = null;
+    l.ctx.LMEvents.on('multiboxSwap', (x) => { d = x; });
+    l.ctx.lmSetMbUnit(1);
+    check('a unit without a slot is P2, as before', d && (d as SwapEvent).slot === 2 && (d as SwapEvent).unit === 1, d && JSON.stringify(d));
+}
+/* two players (main + one unit): the switch keys skip dead targets (#106: no respawn(), no play());
+ * explicit roster selection of a dead unit spawns it and waits while P1 plays (handoff 2026-11-28
+ * section 2): P1 keeps the control until the unit spawns, then the unit takes it once; choosing P1
+ * again ends that choice. */
+{
+    const e = env({ focus: null, mainAlive: true, units: 1, slots: true });
+    const u = e.unit(1);
+    u.active = false;
+    LCW.put(e.ctx.lmMbPlayers, u);
+    const swDead = e.ctx.application.multiboxchange();
+    check('two players, P1 alive, P2 dead (#106): switch key returns false, zero respawns, focus stays P1',
+        swDead === false && !e.ctx.multiboxPlayerEnabled && u.respawns === 0 && !pendOf(e.ctx) && e.got.length === 0,
+        e.ctx.multiboxPlayerEnabled + ' ' + u.respawns);
+    e.ctx.application.mbSelectPlayer(2);
+    check('    ... explicit roster selection of dead P2 spawns it, P1 keeps the control meanwhile (no swap event)',
+        !e.ctx.multiboxPlayerEnabled && u.respawns === 1 && pendOf(e.ctx) === u && e.got.length === 0,
+        e.ctx.multiboxPlayerEnabled + ' ' + u.respawns);
+    u.active = true; u.cells = 2; u.openSecond = false; u.beforecalculation();
+    check('    ... its spawn: the unit controlled, one event', e.ctx.multiboxPlayerEnabled === 1 && e.got.join() === '1<0' && !pendOf(e.ctx), e.got.join());
+    {
+        const t = env({ focus: null, mainAlive: true, units: 1, slots: true }), w = t.unit(1);
+        w.active = false;
+        LCW.put(t.ctx.lmMbPlayers, w);
+        t.ctx.application.mbSelectPlayer(2); t.ctx.application.mbSelectPlayer(1);
+        w.active = true; w.cells = 2; w.openSecond = false; w.beforecalculation();
+        check('    ... roster choice to P2 then back to P1 while dead: the choice ended, its spawn takes nothing', !t.ctx.multiboxPlayerEnabled && t.got.length === 0 && !pendOf(t.ctx), t.got.join());
+    }
+    e.ctx.legendmod.play = false;
+    const swMainDead = e.ctx.application.multiboxback();
+    check('two players (#106): switch key with dead main player stays on living P2 and never calls play()',
+        swMainDead === false && e.ctx.multiboxPlayerEnabled === 1 && e.ctx.legendmod.play === false,
+        swMainDead + ' ' + e.ctx.multiboxPlayerEnabled);
+}
+/* more players: the switch keys pass dead (and connecting) ones and do not spawn when nobody else is
+ * alive (#106); choosing a dead slot explicitly via roster spawns it. */
+{
+    const e = env({ focus: null, mainAlive: true, units: 4, slots: true });
+    e.unit(2).active = false; e.unit(3).active = null;
+    const seen: number[] = [];
+    for (let i = 0; i < 4; i++) { e.ctx.application.multiboxchange(); seen.push(e.ctx.multiboxPlayerEnabled || 0); }
+    check('five players, P3 dead and P4 connecting: next goes P1 -> P2 -> P5 -> P1 -> P2', seen.join() === '1,4,0,1' && e.unit(2).respawns === 0 && e.unit(3).respawns === 0, seen.join());
+    const back: number[] = [];
+    for (let i = 0; i < 3; i++) { e.ctx.application.multiboxback(); back.push(e.ctx.multiboxPlayerEnabled || 0); }
+    check('    ... back the same players the other way (P2 -> P1 -> P5 -> P2)', back.join() === '0,4,1', back.join());
+    check('    ... choosing the dead P3 itself (P2 plays): it spawns again, P2 keeps the control until it spawns', e.ctx.application.mbSelectPlayer(3) === true && e.ctx.multiboxPlayerEnabled === 1 &&
+        e.unit(2).respawns === 1 && pendOf(e.ctx) === e.unit(2));
+    check('    ... an empty slot cannot be chosen', e.ctx.application.mbSelectPlayer(6) === false && e.ctx.multiboxPlayerEnabled === 1 && pendOf(e.ctx) === e.unit(2));
+    for (let n = 1; n <= 4; n++) { e.unit(n).active = false; LCW.put(e.ctx.lmMbPlayers, e.unit(n)); }
+    e.ctx.legendmod.play = false;
+    e.ctx.application.mbSelectPlayer(1);
+    e.ctx.legendmod.play = false;
+    const swAllDead = e.ctx.application.multiboxchange();
+    check('    ... nobody alive (#106): switch key causes zero respawns and leaves focus on P1; explicit roster picks P2',
+        swAllDead === false && !e.ctx.multiboxPlayerEnabled && e.unit(1).respawns === 0 && e.ctx.application.mbSelectPlayer(2) === true && e.ctx.multiboxPlayerEnabled === 1 && e.unit(1).respawns === 1,
+        swAllDead + ' ' + e.ctx.multiboxPlayerEnabled + ' ' + e.unit(1).respawns);
+}
+/* the low-level focus call (lmSetMbUnit) and a unit of ours that is offline (lmMbStatus: no socket
+ * and no reconnect pending, nothing brings it back): refused like a removed one (the focus stays
+ * where it can stay, else lmMbFallbackUnit); a dead unit still connected, connecting or with its
+ * reconnect pending takes it, and the dead offline unit the player chooses (respawn opens its
+ * socket first) too */
+{
+    const e = env({ focus: null, mainAlive: true, units: 3, slots: true });
+    const u = e.unit(2), f = (): number => e.ctx.multiboxPlayerEnabled || 0;
+    u.active = false; u.socket = null; u.reconnectTimer = null;
+    e.ctx.lmSetMbUnit(2);
+    check('lmSetMbUnit: P3 dead and offline (no socket, no reconnect): refused, P1 keeps the focus, no event', f() === 0 && e.got.length === 0, f() + ' / ' + e.got.join());
+    e.ctx.lmSetMbUnit(1); e.ctx.lmSetMbUnit(2);
+    check('    ... the living P2 in focus keeps it', f() === 1 && e.got.join() === '1<0', f() + ' / ' + e.got.join());
+    e.ctx.lmSetMbUnit(0); e.ctx.legendmod.play = false; e.got.length = 0;
+    e.ctx.lmSetMbUnit(2);
+    check('    ... P1 dead in focus: moved on as for a removed unit (the living P2), never to P3', f() === 1 && e.got.join() === '1<0', f() + ' / ' + e.got.join());
+    u.reconnectTimer = 7;
+    e.ctx.lmSetMbUnit(2);
+    check('    ... its reconnect pending: the dead P3 takes it (it comes back by itself)', f() === 2);
+    e.ctx.lmSetMbUnit(1); u.reconnectTimer = null; u.socket = {};
+    e.ctx.lmSetMbUnit(2);
+    check('    ... connected (socket open or opening): the dead P3 takes it, as before', f() === 2);
+    e.ctx.lmSetMbUnit(1); u.socket = null;
+    for (let n = 1; n <= 3; n++) e.unit(n).active = false;
+    u.respawn = function (this: SwapUnit) { this.respawns++; this.socket = {}; };
+    check('    ... nobody alive, the player chooses the offline P3: respawn opens its socket, it is taken and spawned',
+        e.ctx.application.mbSelectPlayer(3) === true && f() === 2 && u.respawns === 1, f() + ' / ' + u.respawns);
+}
+/* the switch keys with nothing alive (#106): no dead unit is chosen or spawned and the death
+ * menu stays untouched; explicit selection (mbSelectPlayer) picks and spawns the dead unit while a
+ * captcha (lmMbRemoveUnit) shows the menu again, and the switch key to another living unit hides the
+ * menu. */
+{
+    for (const key of ['multiboxchange', 'multiboxback'] as const) {
+        const e = env({ focus: null, mainAlive: false, units: 2, slots: true });
+        let hidden = 0;
+        e.ctx.application.hideMenu = () => { hidden++; };
+        e.unit(1).active = false; e.unit(2).active = false;
+        LCW.put(e.ctx.lmMbPlayers, e.unit(1)); LCW.put(e.ctx.lmMbPlayers, e.unit(2));
+        e.ctx._lmMbDeathMenuAt = 123;
+        const sw = e.ctx.application[key]();
+        check(key + ', nothing alive (#106): zero respawns, focus stays P1, death menu untouched',
+            sw === false && hidden === 0 && !e.ctx.multiboxPlayerEnabled && e.unit(1).respawns === 0 && e.unit(2).respawns === 0 && !!e.ctx._lmMbDeathMenuAt,
+            hidden + ' hidden, focus ' + e.ctx.multiboxPlayerEnabled);
+        const u1 = e.unit(1);
+        e.ctx.application.mbSelectPlayer(2);
+        const t = e.ctx.lmMbFocused();
+        const shown = e.ctx.menuShown;
+        e.ctx.lmMbRemoveUnit(t, 'removed');
+        check('    ... explicit roster selection spawns it and a captcha removal re-shows the menu with focus on P1',
+            t === u1 && u1.respawns === 1 && e.ctx.menuShown === shown + 1 && !e.ctx.multiboxPlayerEnabled,
+            [t === u1, u1.respawns, e.ctx.menuShown - shown, e.ctx.multiboxPlayerEnabled].join('/'));
+    }
+    const e = env({ focus: null, mainAlive: true, units: 2, slots: true });
+    let hidden = 0;
+    e.ctx.application.hideMenu = () => { hidden++; };
+    e.unit(1).active = false;
+    e.ctx.application.multiboxchange();
+    const shown = e.ctx.menuShown;
+    e.ctx.lmMbRemoveUnit(e.unit(1), 'removed');
+    check('switch key to a dead unit while the main player lives: the menu goes; its removal shows none', hidden === 1 && e.ctx.menuShown === shown, hidden + ' / ' + (e.ctx.menuShown - shown));
+}
+/* Q free spectate (spectateBlind) while the main player is dead and a unit has the focus: Q
+ * double splits the unit and must not also toggle free spectate on the main connection */
+{
+    const fns = ['function getActiveSpect(', 'function lmMbSlotOf(', 'function lmMultiboxControlledPlayer(', '    function spectateBlind() {'].map((m) => block(v4, m));
+    if (fns.some((f) => !f)) check('Q free spectate code found', false);
+    else {
+        const sent: string[] = [];
+        interface BlindCtx extends vm.Context {
+            window: BlindCtx;
+            legendmod?: { play: boolean };
+            core?: { specialOn(): void };
+            multiboxPlayerEnabled?: number | null;
+            onkeydown?: (e: { keyCode: number; target: { tagName: string }; repeat?: boolean; altKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean }) => void;
+            hotkeys?: Record<string, string>;
+        }
+        const ctx: BlindCtx = { console, window: null as unknown as BlindCtx };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext('var spects = window.spects = [{ number: 1 }];\n' + fns.join('\n') + '\nspectateBlind();', ctx);
+        ctx.legendmod = { play: false };
+        ctx.core = { specialOn() { sent.push('spectate'); } };
+        const q = { keyCode: 81, target: { tagName: 'CANVAS' } };
+        ctx.multiboxPlayerEnabled = 1;
+        ctx.onkeydown!(q);
+        check('main dead, unit 1 has the focus: Q sends no free spectate', sent.length === 0, sent.join());
+        ctx.multiboxPlayerEnabled = null;
+        ctx.onkeydown!(q);
+        check('main spectating, no unit: Q still toggles free spectate', sent.length === 1, sent.join());
+        /* the free spectate key is the "Free spectate" row's in the Hotkeys window
+         * (hotkeys['spec-freeSpectate'], the real hotkeysSetup.freeSpectateKey and getPressedKey):
+         * Q by default and for saves without it, none when cleared, whatever command its key runs
+         * while playing (Double split no longer moves it); never while a <select> has the focus */
+        const hsDefault = /\n        defaultFreeSpectateKey: '([^']*)',/.exec(v4);
+        const hsFns = ['        getPressedKey(key) {', '        freeSpectateKey() {'].map((m) => block(v4, m));
+        if (!hsDefault || hsFns.some((f) => !f)) check('hotkeysSetup free spectate key code found', false);
+        else {
+            check('the free spectate row defaults to Q', hsDefault[1] === 'Q', hsDefault[1]);
+            vm.runInContext('window.hotkeysSetup = { defaultFreeSpectateKey: ' + JSON.stringify(hsDefault[1]) + ',\n' + hsFns.join(',\n') + ' };', ctx);
+            const press = (code: number, o?: { target?: { tagName: string }; repeat?: boolean; altKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } | null): void =>
+                ctx.onkeydown!(Object.assign({ keyCode: code, target: { tagName: 'CANVAS' } }, o || {}));
+            /* each case: [hotkeys, what Q / E / SHIFT give] */
+            const cases: Array<[string, Record<string, string>, string]> = [
+                ['defaults (Q on Double split and free spectate)', { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' }, 'Q'],
+                ['old save without the free spectate entry', { Q: 'hk-doubleSplit' }, 'Q'],
+                ['old save, Double split moved to E, Q on feed', { E: 'hk-doubleSplit', Q: 'hk-feed' }, 'Q'],
+                ['Double split rebound to E, the row left on Q', { E: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' }, 'Q'],
+                ['Double split only on MOUSE 4 / ALT+Q / nothing', { 'MOUSE 4': 'hk-doubleSplit', 'ALT+Q': 'hk-doubleSplit' }, 'Q'],
+                ['the row rebound to E, Double split on Q', { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'E' }, 'E'],
+                ['the row on SHIFT', { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'SHIFT' }, 'SHIFT'],
+                ['the row cleared', { Q: 'hk-doubleSplit', 'spec-freeSpectate': '' }, '']
+            ];
+            for (const [name, hk, want] of cases) {
+                ctx.hotkeys = hk;
+                const got: string[] = [];
+                for (const [k, code] of [['Q', 81], ['E', 69], ['SHIFT', 16]] as const) {
+                    sent.length = 0;
+                    press(code, k === 'SHIFT' ? { shiftKey: true } : null);
+                    if (sent.length) got.push(k);
+                }
+                check(name + ': ' + (want ? 'only ' + want : 'no key') + ' toggles free spectate', got.join() === want, got.join());
+            }
+            ctx.hotkeys = { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' };
+            sent.length = 0;
+            press(81, { target: { tagName: 'SELECT' } });
+            check('a focused <select>: its key picks an option, no free spectate', sent.length === 0, sent.join());
+            press(81, { repeat: true }); press(81, { altKey: true }); press(81, { ctrlKey: true });
+            check('auto-repeat, ALT+Q, CTRL+Q: no free spectate', sent.length === 0, sent.join());
+            /* Q shared with Double split: while playing the window handler sends no free spectate
+             * (document.onkeydown runs Double split: deadhotkeys.js) */
+            ctx.legendmod.play = true;
+            press(81);
+            check('Q shared with Double split, playing: no free spectate', sent.length === 0, sent.join());
+            ctx.legendmod.play = false;
+            press(81);
+            check('    ... spectating: Q toggles free spectate', sent.length === 1, sent.join());
+        }
+    }
+}
+
+/* quick respawn (Y, the pad's Y and the phone button: application.quickResp) with multibox units
+ * open: only the player you control spawns again (a dead unit: its respawn(); the dead main
+ * player: Play), the units stay. It reconnected the main socket, a connection-level flush that
+ * closed every unit. Without units it reconnects as before. */
+{
+    const fns = ['function getActiveSpect(', 'function lmActiveUnit('].map((m) => block(v4, m));
+    const meths = ['        quickResp() {', '        _lmPlayButton(sel) {', '        _lmTriggerMenuPlay() {', '        _lmQuickAudit(r, outcome, detail) {', '        _lmQuickValid(r) {', '        _lmQuickAlive(r) {', '        _lmQuickReady(r) {', '        _lmQuickDispatchPlayOnce(r) {', '        _lmQuickFinish(r, result, why) {', '        _lmQuickStart(r) {', '        _lmQuickPump(r) {', '        _lmQuickCancel(why) {', '        _lmQuickWake(conn) {', '        _lmQuickOnConnect(conn, seq, url) {', '        _lmQuickOnSocket(conn, seq, sock) {', '        _lmQuickNotifySpawn(conn) {'].map((m) => block(v4, m));
+    if (fns.concat(meths).some((f) => !f)) check('quick respawn code found', false);
+    else {
+        const run = (o: { mainAlive: boolean; focus: number | null; units?: Array<{ number: number; active?: boolean; player?: boolean }>; room?: boolean; session?: string }) => {
+            const log: string[] = [];
+            let clock = 10000, tid = 1;
+            const timers = new Map<number, { f: () => void; ms: number | undefined }>();
+            interface QrCtx extends vm.Context {
+                window: QrCtx;
+                clicks: number;
+                log: string[];
+                setTimeout: (f: () => void, ms?: number) => number;
+                clearTimeout: (id: number) => void;
+                spects: Array<Record<string, unknown>>;
+                legendmod: { play: boolean; _connectSeq: number; _lmConnState: number; socket: { readyState: number; OPEN: number }; _lmSpawnReady(): boolean };
+                application: { ws: string; quickResp(): void };
+                multiboxPlayerEnabled: number | null;
+                _lmIsRoomUrl?: (u: string) => boolean;
+                _lmRoomOpen?: (t: string) => void;
+                lmSessionType?: () => string;
+                LMPractice?: { on: boolean; restart(): void };
+            }
+            const ctx = { console, clicks: 0, Date: { now: () => clock } } as unknown as QrCtx;
+            ctx.window = ctx;
+            vm.createContext(ctx);
+            vm.runInContext('var spects = window.spects = [];\n' + fns.join('\n') +
+                '\nvar defaultmapsettings = { quickResp: true };\nvar ogario, legendmod;\n' +
+                'var $ = function (s) { return { length: 1, 0: { disabled: false, closest() { return null; } }, is() { return false; }, filter(fn) { return fn.call(this[0], 0, this[0]) ? this : { length: 0, filter() { return this; }, first() { return this; }, click() { } }; }, first() { return this; }, click() { window.clicks++; window.log.push("playClick"); } }; };\n' +
+                'var application = window.application = { ws: "wss://x", hideMenu() { }, gameServerConnect(u) { window.log.push("reconnect " + u); var lm = window.legendmod; var seq = ++lm._connectSeq; lm.play = false; lm.socket = { readyState: 0, OPEN: 1 }; this._lmQuickOnConnect(lm, seq, u); this._lmQuickOnSocket(lm, seq, lm.socket); lm.socket.readyState = 1; this._lmQuickWake(lm); },\n' + meths.join(',\n') + '};', ctx);
+            ctx.log = log;
+            ctx.setTimeout = (f: () => void, ms?: number) => { const id = tid++; timers.set(id, { f, ms }); return id; };
+            ctx.clearTimeout = (id: number) => { timers.delete(id); };
+            ctx.legendmod = {
+                play: o.mainAlive,
+                _connectSeq: 1,
+                _lmConnState: 2,
+                socket: { readyState: 1, OPEN: 1 },
+                _lmSpawnReady() { return !!this.socket && this.socket.readyState === 1; }
+            };
+            vm.runInContext('ogario = legendmod = window.legendmod;', ctx);
+            (o.units || []).forEach((u) => ctx.spects.push(Object.assign({ player: true, active: true, socket: {}, playerCellIDs: [], respawn(this: { number: number }) { log.push('respawn ' + this.number); } }, u)));
+            ctx.multiboxPlayerEnabled = o.focus || null;
+            if (o.room) {
+                ctx.application.ws = 'wss://el.example/el-room/ABCDEF?t=spent';
+                ctx._lmIsRoomUrl = (u: string) => typeof u === 'string' && u.indexOf('/el-room/') !== -1;
+                ctx._lmRoomOpen = (t: string) => { log.push('room ' + t); };
+            }
+            if (o.session) {
+                ctx.lmSessionType = () => o.session!;
+                ctx.LMPractice = { on: o.session === 'practice', restart() { log.push('practice restart'); } };
+            }
+            ctx.application.quickResp();
+            return { log: log.join(), units: ctx.spects.length, play: ctx.legendmod.play };
+        };
+        let r = run({ mainAlive: true, focus: 2, units: [{ number: 2, active: false }, { number: 3 }] });
+        check('quick respawn, a dead unit selected: only that unit respawns, no reconnect, the units stay', r.log === 'respawn 2' && r.units === 2 && r.play === true, r.log);
+        r = run({ mainAlive: false, focus: null, units: [{ number: 2 }] });
+        check('quick respawn, the dead main player selected: Play (playClick), no reconnect, the unit stays', r.log === 'playClick' && r.units === 1, r.log);
+        r = run({ mainAlive: true, focus: 2, units: [{ number: 2 }] });
+        check('quick respawn, the selected unit alive: nothing (no reconnect of everything)', r.log === '', r.log);
+        r = run({ mainAlive: true, focus: null, units: [{ number: 2, player: false }] });
+        check('quick respawn without units (a spectator only): reconnects and plays once ready', r.log === 'reconnect wss://x,playClick' && r.play === false, r.log);
+        r = run({ mainAlive: false, focus: null, room: true });
+        check('quick respawn in a private room, dead: Play on the same connection (no reconnect with the spent ticket)', r.log === 'playClick', r.log);
+        r = run({ mainAlive: true, focus: null, room: true });
+        check('quick respawn in a private room, alive: the room window (Rejoin), no reconnect', r.log === 'room rejoin' && r.play === true, r.log);
+        /* Practice and replays: application.ws is still the real server before them, the reconnect
+         * ended the session for Play there */
+        r = run({ mainAlive: false, focus: null, session: 'practice' });
+        check('quick respawn in Practice, dead: the run starts again, no reconnect to the server before it', r.log === 'practice restart', r.log);
+        r = run({ mainAlive: true, focus: null, session: 'practice', units: [{ number: 2 }] });
+        check('quick respawn in Practice, alive (units open): the run starts again, no reconnect, no unit respawn', r.log === 'practice restart' && r.units === 1, r.log);
+        r = run({ mainAlive: false, focus: null, session: 'replay' });
+        check('quick respawn in a replay: nothing (no reconnect, no Play)', r.log === '' && r.play === false, r.log);
+        /* #106 Section 5 Quick Respawn scheduler & Multibox safety guarantees */
+        {
+            interface SchedCtx extends vm.Context {
+                window: SchedCtx;
+                clicks: number;
+                log: string[];
+                __cnt: Record<string, number>;
+                __onClick?: () => void;
+                __onConn?: (u: string) => void;
+                setTimeout: (f: () => void, ms?: number) => number;
+                clearTimeout: (id: number) => void;
+                spects: Array<Record<string, unknown>>;
+                multiboxPlayerEnabled: number | null;
+                defaultmapsettings: { quickResp?: boolean | undefined; autoResp?: boolean | undefined; mbAutoRespawn?: boolean | undefined };
+                legendmod: {
+                    play: boolean;
+                    ws: string;
+                    _connectSeq: number;
+                    _lmLife: number;
+                    _lmConnState: number;
+                    connectionIntegrity: boolean;
+                    clientKey: number;
+                    socket: { readyState: number; OPEN: number };
+                    isSpectateEnabled?: boolean;
+                    _lmLastSpawnDispatch?: { kind: string };
+                    _lmSpawnReady(): boolean;
+                };
+                _lmEvReplayOn: boolean;
+                _lmReplayQuiet: boolean;
+                _sess: string;
+                lmSessionType: () => string;
+                application: {
+                    quickResp(): void;
+                    autoResp(): void;
+                    _lmQuickReq?: unknown;
+                    _lmQuickOnConnect(lm: unknown, seq: number, u: string): void;
+                    _lmQuickOnSocket(lm: unknown, seq: number, s: unknown): void;
+                    _lmQuickWake(lm: unknown): void;
+                    _lmQuickNotifySpawn(lm: unknown): void;
+                };
+            }
+            const makeSched = (o?: { mainAlive?: boolean; seq?: number; life?: number; connState?: number; integrity?: boolean; clientKey?: number; socket?: { readyState: number; OPEN: number } }) => {
+                o = o || {};
+                const log: string[] = [], counters: Record<string, number> = {};
+                let clock = 10000, tid = 1;
+                const timers = new Map<number, { f: () => void; ms: number | undefined; at: number }>();
+                const ctx = { console, toastr: {}, clicks: 0, Date: { now: () => clock } } as unknown as SchedCtx;
+                ctx.window = ctx;
+                vm.createContext(ctx);
+                const ar = block(v4, '        autoResp() {');
+                vm.runInContext(v4.slice(a, b) + '\n' + fns.join('\n') +
+                    '\nvar lmCounters = window.lmCounters = { inc(k) { window.__cnt[k] = (window.__cnt[k] || 0) + 1; } };' +
+                    '\nvar defaultmapsettings = window.defaultmapsettings = { quickResp: true, autoResp: true };\nvar ogario, legendmod;\n' +
+                    'var $ = function (s) { return { length: 1, 0: { disabled: false, closest() { return null; } }, is() { return false; }, stop() { return this; }, hide() { return this; }, filter(fn) { return fn.call(this[0], 0, this[0]) ? this : { length: 0, filter() { return this; }, first() { return this; }, click() { } }; }, first() { return this; }, click() { window.clicks++; window.log.push("playClick"); if (window.__onClick) window.__onClick(); } }; };\n' +
+                    'var application = window.application = { ws: "wss://arena-a", hideMenu() { window.log.push("hideMenu"); }, showMenu(m) { window.log.push("showMenu " + m); }, unlockButtons() { window.log.push("unlock"); }, setAutoResp() { window.log.push("setAutoResp"); }, gameServerConnect(u) { window.log.push("reconnect " + u); if (window.__onConn) window.__onConn(u); }, ' +
+                    [ar, ...meths].filter(Boolean).join(',\n') + '};', ctx);
+                ctx.log = log; ctx.__cnt = counters;
+                ctx.setTimeout = (f: () => void, ms?: number) => { const id = tid++; timers.set(id, { f, ms, at: clock + (ms || 0) }); return id; };
+                ctx.clearTimeout = (id: number) => { timers.delete(id); };
+                ctx.legendmod = {
+                    play: !!o.mainAlive,
+                    ws: 'wss://arena-a',
+                    _connectSeq: o.seq || 1,
+                    _lmLife: o.life || 0,
+                    _lmConnState: o.connState || 2,
+                    connectionIntegrity: !!o.integrity,
+                    clientKey: o.clientKey || 0,
+                    socket: o.socket === undefined ? { readyState: 1, OPEN: 1 } : o.socket,
+                    _lmSpawnReady() {
+                        if (ctx._sess === 'replay' || ctx._lmEvReplayOn || ctx._lmReplayQuiet) return false;
+                        return !!this.socket && this.socket.readyState === 1 && (!this.connectionIntegrity || !!this.clientKey);
+                    }
+                };
+                ctx._lmEvReplayOn = false; ctx._lmReplayQuiet = false; ctx._sess = '';
+                ctx.lmSessionType = () => ctx._sess;
+                vm.runInContext('ogario = legendmod = window.legendmod;', ctx);
+                const advance = (ms: number): void => {
+                    clock += ms;
+                    for (const [id, t] of [...timers.entries()]) {
+                        if (t.at <= clock && timers.has(id)) { timers.delete(id); t.f(); }
+                    }
+                };
+                return { ctx, log, counters, timers, advance, clockNow: () => clock, setClock: (v: number) => { clock = v; } };
+            };
+            /* 1 & 2. solo dead same-socket once + dedup + ACK completion */
+            {
+                const s = makeSched({ mainAlive: false, seq: 3, life: 1 });
+                s.ctx.__onClick = () => { s.ctx.legendmod._lmLastSpawnDispatch = { kind: 'sent' }; };
+                s.ctx.application.quickResp();
+                s.ctx.application.quickResp();
+                const clicks1 = s.ctx.clicks;
+                s.ctx.legendmod.play = true; s.ctx.legendmod._lmLife = 2;
+                s.ctx.application._lmQuickNotifySpawn(s.ctx.legendmod);
+                check('#106 1/7. solo dead on open socket: single Play on same socket, re-press deduplicated, spawn ACK ends request',
+                    clicks1 === 1 && s.log.every(x => !x.startsWith('reconnect')) && s.counters.quickRespSpawned === 1 && !s.ctx.application._lmQuickReq,
+                    JSON.stringify({ clicks1, log: s.log, cnt: s.counters }));
+            }
+            /* 3 & 4. delayed handshake >500ms & >2s (no 500ms spam) + _connectSeq binding across identical URL */
+            {
+                const s = makeSched({ mainAlive: true, seq: 1, life: 2, integrity: true, clientKey: 7 });
+                const sock2 = { readyState: 0, OPEN: 1 };
+                s.ctx.__onConn = (u) => {
+                    const lm = s.ctx.legendmod, seq2 = ++lm._connectSeq;
+                    lm.play = false; lm.clientKey = 0; lm.socket = sock2; lm.ws = u;
+                    s.ctx.application._lmQuickOnConnect(lm, seq2, u);
+                    s.ctx.application._lmQuickOnSocket(lm, seq2, sock2);
+                    /* stale wake from old generation (seq=1) on identical URL does nothing */
+                    s.ctx.application._lmQuickOnSocket(lm, 1, { readyState: 1, OPEN: 1 });
+                };
+                s.ctx.__onClick = () => { s.ctx.legendmod._lmLastSpawnDispatch = { kind: 'sent' }; };
+                s.ctx.application.quickResp();
+                s.advance(500); s.advance(500); s.advance(1100);
+                const zeroBeforeReady = s.ctx.clicks === 0;
+                sock2.readyState = 1; s.ctx.legendmod.clientKey = 99;
+                s.ctx.application._lmQuickWake(s.ctx.legendmod);
+                check('#106 2/3. solo alive planned reconnect: ignores stale seq on same URL, waits >2s for key with 0 spam, clicks once when ready',
+                    zeroBeforeReady && s.ctx.clicks === 1 && s.log.filter(x => x.startsWith('reconnect')).length === 1,
+                    JSON.stringify({ zeroBeforeReady, clicks: s.ctx.clicks, log: s.log }));
+            }
+            /* 5. stale cancellation across alive / new-life / new-socket / same-URL new-gen / spectate / quickResp=false / practice / replay */
+            {
+                const cases: Array<[string, (c: SchedCtx) => void]> = [
+                    ['alive', (c) => { c.legendmod.play = true; c.legendmod._lmLife = 1; }],
+                    ['new-life', (c) => { c.legendmod._lmLife = 2; c.legendmod.play = true; }],
+                    ['new-socket', (c) => { c.legendmod.socket = { readyState: 1, OPEN: 1 }; }],
+                    ['same-url-new-gen', (c) => { c.legendmod._connectSeq = 9; }],
+                    ['spectate', (c) => { c.legendmod.isSpectateEnabled = true; }],
+                    ['disabled', (c) => { c.defaultmapsettings.quickResp = false; }],
+                    ['practice', (c) => { c._sess = 'practice'; }],
+                    ['replay', (c) => { c._sess = 'replay'; }]
+                ];
+                let okAll = true;
+                const whyBad: string[] = [];
+                for (const [label, mutate] of cases) {
+                    const s = makeSched({ mainAlive: false, seq: 5, life: 0, socket: { readyState: 0, OPEN: 1 } });
+                    s.ctx.application.quickResp();
+                    mutate(s.ctx);
+                    s.ctx.legendmod.socket.readyState = 1;
+                    s.ctx.application._lmQuickWake(s.ctx.legendmod);
+                    s.advance(200);
+                    if (s.ctx.clicks !== 0 || !!s.ctx.application._lmQuickReq) {
+                        okAll = false; whyBad.push(label + ':' + s.ctx.clicks);
+                    }
+                }
+                check('#106 5. stale Quick Respawn request cancelled across alive, new-life, new-socket, same-URL new-gen, spectate, quickResp=false, practice, replay',
+                    okAll, whyBad.join());
+            }
+            /* 6. 15s deadline recovery unlocks buttons & shows menu */
+            {
+                const s = makeSched({ mainAlive: false, seq: 1, socket: { readyState: 0, OPEN: 1 } });
+                s.ctx.application.quickResp();
+                s.advance(16000);
+                check('#106 6. 15s Quick Respawn timeout finishes failed, unlocks buttons, and restores menu',
+                    s.ctx.clicks === 0 && s.counters.quickRespFailed === 1 && !s.ctx.application._lmQuickReq &&
+                    s.log.includes('unlock') && s.log.includes('showMenu 0'),
+                    JSON.stringify({ clicks: s.ctx.clicks, cnt: s.counters, log: s.log }));
+            }
+            /* 8 & 10. transport:'none' guard & background autoResp mbAutoRespawn !== true fail-closed */
+            {
+                const s = makeSched({ mainAlive: false, seq: 1 });
+                s.ctx.spects.push({ number: 2, player: true, active: false });
+                s.ctx.multiboxPlayerEnabled = 99; /* missing unit -> lmActiveUnit gives transport:'none' */
+                s.ctx.application.quickResp();
+                const noneSafe = s.ctx.clicks === 0 && s.log.length === 0;
+                s.ctx.defaultmapsettings.mbAutoRespawn = undefined;
+                s.ctx.application.autoResp();
+                const undefSafe = s.ctx.clicks === 0;
+                s.ctx.defaultmapsettings.autoResp = undefined;
+                s.ctx.spects.length = 0;
+                s.ctx.application.autoResp();
+                const autoUndefSafe = s.ctx.clicks === 0;
+                check('#106 8/10. transport:none blocks P1 quickResp fallthrough; missing/undefined mbAutoRespawn or autoResp never clicks Play',
+                    noneSafe && undefSafe && autoUndefSafe, JSON.stringify({ noneSafe, undefSafe, autoUndefSafe }));
+            }
+        }
+        /* #106 9. six players (P1 dead, P2 dead, P3 alive, P4 dead, P5 alive, P6 dead): cycling visits only P3 <-> P5 with zero respawns */
+        {
+            const e = env({ focus: 2, mainAlive: false, units: 5, slots: true });
+            e.unit(1).active = false; e.unit(3).active = false; e.unit(5).active = false;
+            const seen: number[] = [];
+            for (let i = 0; i < 4; i++) { e.ctx.application.multiboxchange(); seen.push(e.ctx.multiboxPlayerEnabled || 0); }
+            check('#106 9. six players mixed alive/dead: Tab visits only living P3 <-> P5 with zero respawns',
+                seen.join(',') === '4,2,4,2' && [1, 3, 5].every(n => e.unit(n).respawns === 0), seen.join(','));
+        }
+    }
+}
+/* decision 8: lmMbSteersLiving, the one test the death menus and the spectate click / tap ask (the
+ * player you control is a living multibox unit, whatever the main player does) */
+{
+    const e = env({ focus: 2, mainAlive: false, units: 2 });
+    const f = e.ctx.lmMbSteersLiving;
+    if (typeof f !== 'function') check('lmMbSteersLiving found', false);
+    else {
+        const r: boolean[] = [];
+        r.push(f());
+        e.ctx.legendmod.isSpectateEnabled = true; r.push(f());
+        e.ctx.legendmod.play = true; e.ctx.legendmod.isSpectateEnabled = false; r.push(f());
+        check('steering a living unit: P1 dead, P1 spectating, P1 alive: yes', r.join() === 'true,true,true', r.join());
+        const no: boolean[] = [];
+        e.ctx.multiboxPlayerEnabled = null; no.push(f());
+        e.ctx.multiboxPlayerEnabled = 2; e.unit(2).active = false; no.push(f());
+        e.unit(2).active = null; no.push(f());
+        e.unit(2).active = true; e.unit(2).player = false; no.push(f());
+        e.ctx.multiboxPlayerEnabled = 9; no.push(f());
+        check('    ... P1 selected, the selected unit dead / connecting / a spectator, a number without a unit: no', no.join() === 'false,false,false,false,false', no.join());
+    }
+    /* P1 dead with the death menu up, or spectating: the switch key to the living P2 hides the menu
+     * (its mouse buttons, pad and phone buttons work again) and spawns nothing */
+    for (const spec of [false, true]) {
+        const s = env({ focus: null, mainAlive: false, units: 2 });
+        let hidden = 0;
+        s.ctx.application.hideMenu = () => { hidden++; };
+        s.ctx.legendmod.isSpectateEnabled = spec;
+        s.unit(1).active = false;
+        s.ctx.application.multiboxchange();
+        check('P1 ' + (spec ? 'spectating' : 'dead') + ', the switch key: the living P2 controlled, the menu hidden, nothing spawned',
+            s.ctx.multiboxPlayerEnabled === 2 && hidden === 1 && s.unit(2).respawns === 0 && s.unit(1).respawns === 0 && s.ctx.legendmod.play === false,
+            s.ctx.multiboxPlayerEnabled + ' / ' + hidden);
+    }
+}
+
+/* Handoff 2026-11-28 section 2, the exact reproduction: application._lmMbFocus from production with
+ * lmMbUnits() giving one unit, lmSetMbUnit() recording the source chosen, legendmod.play true, no
+ * profiles; the target { number: 16, active: true, transformReady: () => false } (a unit of ours: in
+ * spects), the focus on P1. The focus went to 16 with its orientation not verified. */
+{
+    const focus = block(v4, '        _lmMbFocus(sp) {');
+    interface ReproCtx extends vm.Context {
+        window: ReproCtx;
+        spects: SwapUnit[];
+        lmMbUnits: (out?: SwapUnit[]) => SwapUnit[];
+        lmSetMbUnit: (n: number) => void;
+        multiboxPlayerEnabled: number | null;
+        application: { _lmMbFocus(sp: SwapUnit): void };
+    }
+    const ctx = { console, toastr: {}, Date } as unknown as ReproCtx;
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext('var legendmod = window.legendmod = { play: true }, LM = legendmod, profiles = [];\nfunction play() { }\n' +
+        'var application = window.application = { ' + focus + ' };', ctx);
+    const target = { number: 16, active: true, player: true, transformReady: () => false, respawn(this: SwapUnit) { this.respawns = (this.respawns || 0) + 1; } } as unknown as SwapUnit;
+    ctx.spects.length = 0; ctx.spects.push(target);
+    const set: number[] = [];
+    ctx.lmMbUnits = (out) => { out = out || []; out.length = 0; out.push(target); return out; };
+    ctx.lmSetMbUnit = (n) => { set.push(+n || 0); ctx.multiboxPlayerEnabled = +n || null; };
+    ctx.multiboxPlayerEnabled = null;
+    ctx.application._lmMbFocus(target);
+    check('reproduction (handoff section 2): _lmMbFocus on a unit not verified while P1 plays: no focus change, the choice waits for its verification',
+        set.indexOf(16) < 0 && !ctx.multiboxPlayerEnabled && target._lmFocusWait === 1 && !!target._lmWantFocusAt && !target.respawns, set.join() + ' / ' + ctx.multiboxPlayerEnabled);
+}
+
+/* Handoff 2026-11-28 (multibox spawn lifecycle) MB-03, the focus around a respawn inside the 2 s
+ * limit, with the real respawn / _lmSpawn / _lmArmAutoResp of spect.js (a fake clock and timers;
+ * P2 dead, its last spawn request 200 ms ago; P3 alive): the dead P2 chosen while P1 plays waits with
+ * its respawn; P3 chosen afterwards wins, and P2's respawn, still sent at the first ms the limit
+ * allows, takes no focus at its spawn. A respawn that fails when it runs ends its choice, so no
+ * pending choice holds a later focus back; the dead unit in focus keeps its 25 s grace. */
+{
+    const names = ['respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {',
+        '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmUnitSync(why) {', '_lmFocusTo(target, why) {'];
+    const real = names.map((m) => block(sp, '    ' + m));
+    const consts = ['LM_MB_SPAWN_GAP_MS', 'LM_MB_AUTORESP_FALLBACK_MS'].map((n) => (sp.match(new RegExp('^var ' + n + ' = .*;$', 'm')) || [])[0]);
+    if (real.some((m) => !m) || consts.some((m) => !m)) check('spect.js respawn / _lmSpawn / _lmArmAutoResp found', false);
+    else {
+        const scene = (o: { focus?: number | null; mainAlive?: boolean }) => {
+            const e = env({ focus: o.focus || null, mainAlive: o.mainAlive !== false, units: 2, slots: true });
+            const c = e.ctx, timers = new Map<number, { fn: () => void; ms: number | undefined }>();
+            let tid = 0;
+            const p2 = e.unit(1), p3 = e.unit(2);
+            const run = (): boolean => { const id = p2._lmAutoRespTimer!, t = timers.get(id); if (!t) return false; timers.delete(id); t.fn(); return true; };
+            /* its first own cell (spect.js _lmAdoptOwn: a life, its lifecycle step) */
+            const spawn = (u: SwapUnit): void => { u.active = true; u.cells = 3; u.openSecond = false; u._lmUnitSync('own cell'); u.beforecalculation(); };
+            const res = Object.assign(e, { c, p2, p3, timers, run, spawn, clock: 1e6 });
+            c.Date = class extends Date { static override now() { return res.clock; } };
+            c.setTimeout = (fn: () => void, ms?: number) => { timers.set(++tid, { fn, ms }); return tid; };
+            c.clearTimeout = (id: number) => { timers.delete(id); };
+            vm.runInContext(consts.join('\n') + '\nvar defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: false };\n' +
+                'var _lmR = (class { ' + real.join('\n') + ' }).prototype;\n' +
+                'Object.getOwnPropertyNames(_lmR).forEach(function (k) { if (k !== "constructor") Unit.prototype[k] = _lmR[k]; });\n' +
+                'Object.assign(Unit.prototype, { isSocketOpen() { return true; }, connectionOpened: true, integrity: false, connectionGeneration: 1, sends: 0, sendOk: true,\n' +
+                ' handleSendNick() { if (!this.sendOk) return false; this.sends++; return true; } });', c);
+            Object.assign(p2, { active: false, cells: 0, openSecond: false, _lmSpawnedOnce: true, _lmHasSpawned: true, _lmLife: 1, _lmLastSpawnReq: res.clock - 200 });
+            Object.assign(p3, { cells: 3, openSecond: true, _lmSpawnedOnce: true });
+            /* the fixture's flags: each unit written as they give */
+            LCW.put(c.lmMbPlayers, p2); LCW.put(c.lmMbPlayers, p3);
+            return res;
+        };
+        let e = scene({});
+        e.c.application.mbSelectPlayer(2);
+        const waits = pendOf(e.c) === e.p2 && e.p2._lmManualPend() && e.timers.size === 1 && e.p2.sends === 0 && e.got.length === 0;
+        e.c.application.mbSelectPlayer(3);
+        const later = pendOf(e.c) === null && e.p2._lmFocusOnSpawn === false && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0' &&
+            e.timers.size === 0 && !e.p2._lmManualPend();
+        e.clock += 1801; e.run();
+        check('MB-03 (#106): dead P2 selection superseded by P3 before cooldown cancels selection respawn (zero stale sends); P3 wins',
+            waits && later && e.p2.sends === 0 && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0' && pendOf(e.c) === null,
+            [waits, later, e.p2.sends, e.timers.size, e.got.join()].join(' / '));
+        e = scene({});
+        e.p2._lmRespAuth = { origin: 'explicit', slotEpoch: e.p2.slotEpoch, connectionGeneration: e.p2.connectionGeneration || 0, life: +e.p2._lmLife! || 0 };
+        e.p2.respawn();
+        const expWaits = e.p2._lmManualPend() && e.timers.size === 1 && e.p2.sends === 0;
+        e.c.application.mbSelectPlayer(3);
+        e.clock += 1801; e.run(); e.spawn(e.p2);
+        check('    ... explicit manual request on P2 survives P3 selection, sends at first ms allowed, and spawn takes no focus',
+            expWaits && e.p2.sends === 1 && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0' && pendOf(e.c) === null,
+            [expWaits, e.p2.sends, e.c.multiboxPlayerEnabled, e.got.join()].join(' / '));
+        e = scene({});
+        e.c.application.mbSelectPlayer(2);
+        const blocked = pendOf(e.c) === e.p2 && e.c.lmMbAutoFocusOk(e.p3) === false;
+        e.p2.sendOk = false;
+        e.clock += 1801; e.run();
+        const freed = pendOf(e.c) === null && e.p2._lmFocusOnSpawn === false && !e.p2._lmWantFocusAt && e.c.lmMbAutoFocusOk(e.p3) === true && e.p2.sends === 0;
+        e.c.legendmod.play = false;
+        e.p3.active = false; e.p3.cells = 0; e.p3.beforecalculation(); e.spawn(e.p3);
+        check('    ... P2\'s respawn fails when it runs (nothing sent): its choice ends, and P1 dead, P3\'s spawn takes the focus (the stale choice held it back)',
+            blocked && freed && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<0', [blocked, freed, e.got.join()].join(' / '));
+        e = scene({ focus: 1, mainAlive: false });
+        e.c.application.mbSelectPlayer(2);
+        const pendIn = e.p2._lmManualPend() && e.c.multiboxPlayerEnabled === 1;
+        e.p2.sendOk = false;
+        e.clock += 1801; e.run();
+        e.p2.beforecalculation();
+        const kept = e.c.multiboxPlayerEnabled === 1 && e.got.length === 0 && e.p2._lmFocusOnSpawn === false && !!e.p2._lmWantFocusAt;
+        e.clock += 25000; e.p2.beforecalculation();
+        check('    ... the dead P2 in focus (P1 dead), its respawn failing the same way: it keeps the focus for its 25 s grace, then hands it to the living P3',
+            pendIn && kept && e.c.multiboxPlayerEnabled === 2 && e.got.join() === '2<1', [pendIn, kept, e.got.join()].join(' / '));
+    }
+}
+
+/* Held Multibox input and a switch of the player you control (the switch key, lmSetMbUnit; part III
+ * "held actions must not affect the wrong player"): with the real lmActiveUnit, window.core.act and
+ * the application's feeds, macros, Pause, dance and application._lmFocusInputEnd. What is held on P1
+ * (macro feed held with E, the phone's held Feed, Pause, a 16 split under way, dance and Limit
+ * position) ends there at the switch and nothing of it reaches P2; the key still held is no new press,
+ * a new press acts on P2. Away and back before the next feed or split ends it too. */
+{
+    const ca = v4.indexOf('\n        act(m, bound) {'), cb = v4.indexOf('\n        specialOn() {', ca);
+    const ms = ['_lmLifeInputEnd(', 'feed(', '_lmFeedTick(', 'macroFeed(', 'macrobotFeed(', '_lmMacroId(', '_lmMacroSame(', '_lmSplitRun(',
+        'split(', 'split16(', 'setPause(', 'dance('].map((m) => block(v4, '\n        ' + m));
+    const au = block(v4, 'function lmActiveUnit(');
+    /* (a file without _lmFocusInputEnd runs the same checks without it) */
+    const fe = block(v4, '\n        _lmFocusInputEnd(');
+    if (fe) ms.push(fe);
+    if (ca < 0 || cb < 0 || !au || ms.some((m) => !m)) check('held input code found (lmActiveUnit, window.core.act, feeds, macros, Pause, dance)', false);
+    else {
+        const make = () => {
+            const e = env({ focus: null, mainAlive: true, units: 1, slots: true }), c = e.ctx;
+            let now = 0, frames: Array<(ts: number) => void> = [];
+            const timers: Array<{ f: () => void; at: number }> = [], sent: string[] = [];
+            c.performance = { now: () => now };
+            c.setTimeout = (f: () => void, d?: number) => { timers.push({ f, at: now + Math.max(0, d || 0) }); return timers.length; };
+            c.clearTimeout = () => { };
+            c.requestAnimationFrame = (f: (ts: number) => void) => { frames.push(f); return frames.length; };
+            c.cancelAnimationFrame = () => { frames = []; };
+            const clockFn = block(v4, 'function lmClockMs(') || '';
+            vm.runInContext(au + '\n' + clockFn + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m!.trim()).join(',\n') + '\n});\n' +
+                'var defaultmapsettings = { macroFeeding: 10 }, ogario = legendmod; function resetonkeydown() { } function $() { return { show() { }, hide() { } }; }\n' +
+                'window._lmSplitDelay = function (n) { return 40 * n; };', c);
+            const who = (name: string, o: object): void => {
+                Object.assign(o, { socket: {}, sendEject() { sent.push(name + ':feed'); }, sendSplit() { sent.push(name + ':split'); } });
+            };
+            who('P1', c.legendmod); c.legendmod.serverType = 'agario'; c.legendmod.resetTargetPosition = () => { };
+            who('P2', e.unit(1));
+            c.application._lmLifeStartAt = 1;
+            const run = (ms2: number): void => {
+                const end = now + ms2;
+                for (let g = 0; g < 100000 && now < end; g++) {
+                    timers.sort((x, y) => x.at - y.at);
+                    const nf = (Math.floor(now / 16) + 1) * 16, nt = timers.length ? timers[0].at : Infinity;
+                    now = Math.max(now, Math.min(nt, nf, end));
+                    if (timers.length && timers[0].at <= now) { timers.shift()!.f(); continue; }
+                    if (now === nf) { const f = frames; frames = []; f.forEach((cb2) => cb2(now)); }
+                }
+            };
+            /* the switch key (Tab): P1 <-> P2 */
+            const tab = () => c.application.multiboxchange();
+            return { e, c, app: c.application, sent, run, tab, n: (name: string, from?: number) => sent.slice(from || 0).filter((s) => s.indexOf(name + ':') === 0).length };
+        };
+        {
+            const t = make();
+            t.c._lmMacroFeedHeld = () => true; /* E stays held */
+            t.app.macroFeed!(true); t.run(100);
+            const fed = t.n('P1');
+            t.tab();
+            const ok = t.c.multiboxPlayerEnabled === 1 && !t.app.macroFeedActive, at = t.sent.length;
+            t.run(300);
+            check('macro feed held on P1, the switch key to P2: P1 feed stopped at the switch, P2 receives no feed while E stays held', fed >= 5 && ok && t.sent.length === at,
+                'P1 ' + fed + ', focus ' + t.c.multiboxPlayerEnabled + ', active ' + t.app.macroFeedActive + ', after: ' + t.sent.slice(at).join());
+            t.c._lmMacroFeedHeld = () => false; t.app.macroFeed!(false); /* E let go */
+            t.app.macroFeed!(true); t.run(300);
+            check('    ... E pressed again: it feeds P2 (the player you control now)', t.n('P2', at) >= 5 && t.n('P1', at) === 0, t.sent.slice(at).join());
+        }
+        {
+            const t = make();
+            t.c._lmMacroFeedHeld = () => true;
+            t.app.macroFeed!(true); t.run(100);
+            t.tab(); t.tab(); /* away to P2 and back to P1 before the next feed */
+            const at = t.sent.length;
+            t.run(300);
+            check('macro feed held on P1, switched to P2 and back before the next feed: it does not go on (a new press needed)', t.c.multiboxPlayerEnabled == null && t.sent.length === at && !t.app.macroFeedActive,
+                'focus ' + t.c.multiboxPlayerEnabled + ', after: ' + t.sent.slice(at).join());
+        }
+        {
+            /* the phone's held Feed (LMmobile.js feedStart / feedStop: _lmMobileFeedHeld, _lmMobileFeedStop) */
+            const t = make();
+            let held = true;
+            t.c._lmMobileFeedHeld = () => held;
+            t.c._lmMobileFeedStop = () => { held = false; t.app.macroFeed!(false); };
+            t.app.macroFeed!(true); t.run(100);
+            const fed = t.n('P1');
+            t.tab();
+            const at = t.sent.length;
+            t.run(300);
+            check('phone Feed held on P1, the switch to P2: the held Feed ends, P2 is not fed (it used to follow the focus)', fed >= 5 && !held && !t.app.macroFeedActive && t.sent.length === at,
+                'held ' + held + ', after: ' + t.sent.slice(at).join());
+        }
+        {
+            /* freeze: Pause (R) holds the player you control (and the inactive ones, LM.sendPosition / spect.js sendCursor) */
+            const t = make();
+            t.app.setPause!();
+            const on = t.app.pause === true && t.c.legendmod.pause === true;
+            t.tab();
+            check('Pause (freeze) on P1, the switch to P2: it ends at the switch, P2 is not frozen by it', on && t.c.multiboxPlayerEnabled === 1 && !t.app.pause && !t.c.legendmod.pause,
+                'on ' + on + ', pause ' + t.app.pause + '/' + t.c.legendmod.pause);
+            t.app.setPause!();
+            check('    ... pressed again: P2 (now controlled) is paused', t.app.pause === true);
+        }
+        {
+            /* a held split macro: the 16 split's 4 splits 40 ms apart */
+            const t = make();
+            t.app.split16!(); t.run(10);
+            t.tab();
+            t.run(500);
+            check('16 split on P1, the switch to P2 after its first split: P2 receives none of the rest, P1 none either', t.sent.join() === 'P1:split', t.sent.join());
+            const u = make();
+            u.app.split16!(); u.run(10);
+            u.tab(); u.tab();
+            u.run(500);
+            check('16 split on P1, switched to P2 and back before its second split: the rest is not sent (to anyone)', u.sent.join() === 'P1:split', u.sent.join());
+        }
+        {
+            /* dance (ALT+R) and Limit position held: both aim the player you control (spect.js _lmAimSend, LM.sendPosition) */
+            const rd = (o: Record<string, unknown>, k: string): unknown => o[k];
+            const t = make();
+            t.app.dance!(true); t.c.followStraight = true;
+            t.tab();
+            check('dance and Limit position held on P1, the switch to P2: both end at the switch (P2 does not dance / keep the line)', t.c.legendmod.dance === false && rd(t.c, 'followStraight') === false,
+                'dance ' + t.c.legendmod.dance + ', straight ' + t.c.followStraight);
+        }
+    }
+}
+
+/* LC: the observe-only player lifecycle (mb-players.js lmMbPlayers.unitState / checkInvariants) on
+ * the multibox scene of the real code (developers/tests/lib/mbplayers.js, the player calls of
+ * application): five players, Full Map off and on; the switch keys, the roster's choice, deaths,
+ * a respawn chosen, a dropped socket and its reconnect, a removal and Add Player again. After every
+ * step no invariant is broken (one unit per slot, the focus on a unit of ours that is not removed
+ * or offline, activeSlot naming it, nothing of a removed unit left). Nothing changes what the code does. */
+type MbSceneCtx = ReturnType<typeof MB.scene>['ctx'];
+type MbSceneLM = MbSceneCtx['legendmod'];
+interface SceneAppApi {
+    multiboxchange(): boolean;
+    mbSelectPlayer(sl: number): boolean;
+    mbSelectAdjacent(dir: number): void;
+    mbRemovePlayer(sl: number): boolean;
+    mbAddPlayer(): SwapUnit | null;
+    mbDisable(): void;
+    assignMbSlot(sl: number, v: number): void;
+    selectProfile(v: number): void;
+    nextProfile(): void;
+    prevProfile(): void;
+    ensureMbSlots(): void;
+    setProfile(): void;
+    _lmMbSlotsLoad(): void;
+    _lmRefreshP1ProfileSkin: () => void;
+    saveProfileFields: () => void;
+    mbSlots: Array<number | null>;
+    selectedProfile: number;
+    selectedOldProfile: number;
+    _lmMbAskSlot?: number;
+}
+interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application' | 'legendmod' | 'spects'> {
+    application: MbSceneCtx['application'] & SceneAppApi;
+    spects: SwapUnit[];
+    lmMbPlayers: MbSceneCtx['lmMbPlayers'] & Parameters<typeof LCW.attach>[0]['lmMbPlayers'] & {
+        selectPlayer?: ((t: unknown, why: string) => unknown) | undefined;
+        selectWhy?: string;
+        selectCount?: number;
+        stateName(u: unknown): string;
+        stateDrift(): number;
+        get(sl: number): SwapUnit | null;
+        count(): number;
+    };
+    lmSetMbUnit: (n: number) => void;
+    legendmod: Omit<MbSceneLM, 'playerCells'> & { number: number; flushSpecsData(): void; playerCells: Array<{ skin: string }> };
+    profiles: Array<{ nick: string; color: string; skinURL: string }>;
+    lmMbProfileIdx(u: unknown): number;
+    lmMbSlotsPack(slots: unknown): unknown;
+    localStorage: { getItem(k: string): string | null };
+}
+{
+    for (const fullMap of [false, true]) {
+        const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
+        const s = MB.scene({ players: 5, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        MB.populate(s); s.step(2);
+        const c = s.ctx as unknown as ExtendedSceneCtx, app = c.application, R = c.lmMbPlayers;
+        if (!R || typeof R.checkInvariants !== 'function') { check('LC: lmMbPlayers.checkInvariants found' + tag, false); continue; }
+        const broken: string[] = [], drift: string[] = [], whys = new Set<string>(), direct = new Set<string>();
+        let steps = 0;
+        /* SM: every focus change goes through the one selection operation (lmMbPlayers.selectPlayer):
+         * lmSetMbUnit, its writer, is called outside it only by its own check (lmMbFocusCheck, a
+         * focus left on a unit gone) */
+        let inSel = 0;
+        const sel0 = R.selectPlayer, set0 = c.lmSetMbUnit;
+        if (sel0) R.selectPlayer = function (this: unknown, _t: unknown, why: string) { inSel++; whys.add(why); try { return sel0.apply(this, arguments as unknown as [unknown, string]); } finally { inSel--; } };
+        c.lmSetMbUnit = function (this: unknown) {
+            if (!inSel) { const st = String(new Error().stack).split('\n').slice(2, 3).join('').trim().split(' ')[1]; direct.add(st); }
+            return set0.apply(this, arguments as unknown as [number]);
+        };
+        const at = (why: string, fn: () => void): void => {
+            steps++; fn(); s.step(2); const n = R.checkInvariants(); if (n) broken.push(why + ': ' + R.invNames[R.invFirst] + ' (unit ' + R.invUnit + ')');
+            /* SM: the state written where the flags change (the scene's own life start and death as spect.js) equals the derived one */
+            if (R.stateDrift && R.stateDrift()) drift.push(why);
+        };
+        for (let k = 1; k <= 5; k++) at('select P' + k, () => app.mbSelectPlayer(k));
+        for (let k = 0; k < 6; k++) at('switch key ' + k, () => app.multiboxchange());
+        at('adjacent +1', () => app.mbSelectAdjacent(1));
+        at('adjacent -1', () => app.mbSelectAdjacent(-1));
+        at('select P3', () => app.mbSelectPlayer(3));
+        at('P3 dies (in focus)', () => s.kill(3));
+        at('P2 dies', () => s.kill(2));
+        const dead3 = c.lmMbPlayers.stateName(s.player(3)!.unit);
+        at('P3 chosen: respawn', () => app.mbSelectPlayer(3));
+        at('P3 spawns', () => s.respawn(3, undefined, { background: true }));
+        at('P1 dies', () => s.kill(1));
+        at('P4 drops and reconnects', () => s.reconnect(4));
+        const p5 = s.player(5)!.unit;
+        at('select P5', () => app.mbSelectPlayer(5));
+        at('P5 removed (in focus)', () => app.mbRemovePlayer(5));
+        const gone = R.stateName(p5);
+        at('Add Player', () => app.mbAddPlayer());
+        at('switch key after the add', () => app.multiboxchange());
+        at('P2 removed (dead)', () => app.mbRemovePlayer(2));
+        const live3 = R.stateName(s.player(3)!.unit), p1st = R.stateName(c.legendmod);
+        /* the resets to P1 are selections too (automatic, no spawn): multibox off (LM._lmMbStop,
+         * 'stop') with a unit in focus, then a server change (LM.flushSpecsData, 'session') */
+        at('select P3 again', () => app.mbSelectPlayer(3));
+        at('multibox off (P3 in focus)', () => app.mbDisable());
+        at('server change', () => c.legendmod.flushSpecsData());
+        const back1 = s.focus() === 0 && R.activeSlot === 1;
+        check('LC multibox scene' + tag + ': no lifecycle invariant broken after any of the ' + steps + ' steps (switches, deaths, respawn, reconnect, removals, Add Player, multibox off, server change)',
+            !broken.length && back1, broken.join('; ') + ' focus=' + s.focus());
+        check('    ... states read from the flags: the dead P3 ' + dead3 + ', the living P3 ' + live3 + ', the removed P5 ' + gone + tag,
+            (dead3 === 'LOBBY' || dead3 === 'DEAD_IDLE') && live3 === 'ALIVE' && gone === 'REMOVED' && p1st === 'LOBBY');
+        check('    ... SM: the written lifecycle state equals the derived one after every step' + tag, !!R.stateDrift && !drift.length, drift.join('; '));
+        const w = [...whys].sort().join(',');
+        check('    ... SM: every selection went through lmMbPlayers.selectPlayer (' + w + '); lmSetMbUnit outside it only from lmMbFocusCheck (' + [...direct].join(',') + ')' + tag,
+            !!sel0 && ['death', 'removed', 'roster', 'switch', 'stop', 'session'].every((k) => whys.has(k)) && [...direct].every((d) => d === 'lmMbFocusCheck'));
+        R.selectPlayer = sel0; c.lmSetMbUnit = set0;
+    }
+}
+
+/* SM: the selection operation itself (lmMbPlayers.selectPlayer): a slot without a player refuses,
+ * slot 1 / null is P1, the user's choice of a dead unit asks its respawn (application._lmMbFocus)
+ * while an automatic one never spawns; mbSelectPlayer / mbSelectAdjacent are its 'roster' / 'switch' */
+{
+    const s = MB.scene({ players: 3, v4: process.argv[2], sp: process.argv[3], app: true });
+    MB.populate(s); s.step(2);
+    const c = s.ctx as unknown as ExtendedSceneCtx, app = c.application, R = c.lmMbPlayers;
+    if (!R || typeof R.selectPlayer !== 'function') check('SM: lmMbPlayers.selectPlayer found', false);
+    else {
+        const p2 = s.player(2)!.unit!, p3 = s.player(3)!.unit!;
+        const none = R.selectPlayer(5, 'roster');
+        R.selectPlayer(2, 'roster'); s.step(2);
+        const f2 = s.focus(), why2 = R.selectWhy;
+        R.selectPlayer(null, 'api'); s.step(2);
+        const f1 = s.focus();
+        s.kill(3); s.step(1);
+        let r3 = 0; const rs = p3.respawn; p3.respawn = function (this: typeof p3) { r3++; return rs.apply(this, arguments as unknown as []); };
+        R.selectPlayer(p3, 'later'); s.step(1);
+        const autoSpawn = r3;
+        R.selectPlayer(3, 'roster'); s.step(1);
+        p3.respawn = rs;
+        check('SM selectPlayer: an empty slot refused (' + none + '), slot 2 by the roster (' + why2 + ') focuses P2, null focuses P1',
+            none === false && f2 === p2.number && why2 === 'roster' && f1 === 0);
+        check('    ... a dead P3: the automatic kind never spawns it (' + autoSpawn + '), the user\'s choice asks its respawn (' + r3 + ')', autoSpawn === 0 && r3 === 1);
+        const n0 = R.selectCount!;
+        app.mbSelectPlayer(2); const k1 = R.selectWhy;
+        app.mbSelectAdjacent(1); const k2 = R.selectWhy;
+        check('    ... mbSelectPlayer and mbSelectAdjacent are its thin wrappers (' + k1 + ', ' + k2 + ')', k1 === 'roster' && k2 === 'switch' && R.selectCount === n0 + 2);
+        /* activeSlot is read-only: lmSetMbUnit is its one writer, a write anywhere else changes nothing */
+        R.selectPlayer(2, 'roster'); s.step(1);
+        const d = Object.getOwnPropertyDescriptor(R, 'activeSlot') || {}, slot0 = R.activeSlot;
+        let threw = false;
+        try { R.activeSlot = slot0 === 4 ? 5 : 4; } catch (_e) { threw = true; }
+        const kept = R.activeSlot === slot0;
+        R.selectPlayer(null, 'stop');
+        check('    ... SM: lmMbPlayers.activeSlot is a getter without a setter (a write ' + (threw ? 'throws' : 'is ignored') + ', it stays ' + slot0 + '), the selection still moves it (' + R.activeSlot + ')',
+            typeof d.get === 'function' && !d.set && kept && slot0 === 2 && R.activeSlot === 1);
+    }
+}
+
+/* SM: no direct lmSetMbUnit call is left outside the selection operation (the source of the engine
+ * core, spect.js and Practice): every focus change is lmMbPlayers.selectPlayer(target, why), except
+ * lmSetMbUnit's own check (lmMbFocusCheck), selectPlayer itself, and an `else` fallback for a page
+ * without the registry (a stand-in in a test). The runtime check above sees only the paths the
+ * scene runs; this one covers the rest (connection flush, sendNick, a unit's captcha close). */
+{
+    const pr = read(_lmResolvePath('LMexpress/modules/practice.js'));
+    const allowed = [block(v4, 'function lmMbFocusCheck('), block(v4, '    function selectPlayer(')];
+    const bad: string[] = [];
+    for (const [name, src] of [['engine core', v4], ['spect.js', sp], ['practice.js', pr]] as const) {
+        let at = 0, prev = '';
+        for (const line of src.split('\n')) {
+            const t = line.trim(), pos = at;
+            at += line.length + 1;
+            const afterElse = /^else(?:\s+if\s*\([^)]*\))?$/.test(prev);
+            prev = t;
+            if (t.indexOf('lmSetMbUnit(') < 0 || /^(\*|\/\*|\/\/)/.test(t) || /function lmSetMbUnit\(/.test(t) || /^else\b|\belse lmSetMbUnit\(/.test(t) || afterElse) continue;
+            if (name === 'engine core' && allowed.some((b) => b && v4.indexOf(b) <= pos && pos < v4.indexOf(b) + b.length)) continue;
+            bad.push(name + ': ' + t.slice(0, 70));
+        }
+    }
+    check('SM: no direct lmSetMbUnit call outside lmMbPlayers.selectPlayer (but lmMbFocusCheck and a fallback without the registry)',
+        allowed.every(Boolean) && !bad.length, bad.join(' | '));
+}
+
+/* AUTH-1 (owner plan "authoritative lifecycle", step 1: observe only): profile swaps and capacity
+ * changes on the multibox scene (lib/mbplayers.js, the real player calls, Full Map off and on): a
+ * slot given another profile, two slots swapping theirs, P1's profile changed, a lower maximum (no
+ * player closed, Add Player refused), a higher one (Add Player again), each with a living, a dead
+ * and a chosen player. A profile or a maximum is no lifecycle event: no unit's written state changes
+ * and after every step (lib/lifecycle-cover.js) the written state equals the derived one, no illegal
+ * step, no invariant broken. */
+{
+    for (const fullMap of [false, true]) {
+        const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
+        const s = MB.scene({ players: 4, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        MB.populate(s); s.step(2);
+        const c = s.ctx as unknown as ExtendedSceneCtx, app = c.application, R = c.lmMbPlayers;
+        if (!R || typeof R.unitSync !== 'function') { check('AUTH-1: lmMbPlayers.unitSync found' + tag, false); continue; }
+        const rec = LCW.attach(c), units = () => (c.spects || []).filter((u) => !!u && u.player === true);
+        const states = (): string => units().map((u) => u.number + ':' + u._lmUnitState).join();
+        let moved = '';
+        /* a profile or maximum step: the units' written states stay as they were */
+        const P = (why: string, fn: () => void): void => rec.step(why, () => { const a2 = states(); fn(); s.step(1); if (states() !== a2) moved += why + ' (' + a2 + ' > ' + states() + ') '; });
+        rec.step('P3 dies, P2 chosen', () => { s.kill(3); app.mbSelectPlayer(2); s.step(2); });
+        P('P2 given profile 5', () => app.assignMbSlot(2, 5));
+        P('P2 and P3 swap profiles', () => { const a2 = app.mbSlots[1]!, b2 = app.mbSlots[2]!; app.assignMbSlot(2, b2); app.assignMbSlot(3, a2); });
+        P('P1 takes P4\'s profile', () => app.assignMbSlot(1, app.mbSlots[3]!));
+        P('P1 selectProfile', () => app.selectProfile(0));
+        P('the maximum 2: none closed', () => { c.defaultmapsettings.multiboxAmount = 2; app.ensureMbSlots(); });
+        let added: SwapUnit | null = null;
+        P('Add Player over the maximum: refused', () => { added = app.mbAddPlayer(); });
+        const kept = units().length;
+        rec.step('the maximum 6: Add Player', () => { c.defaultmapsettings.multiboxAmount = 6; app.ensureMbSlots(); app.mbAddPlayer(); s.step(2); });
+        P('the new slot given P2\'s profile', () => app.assignMbSlot(5, app.mbSlots[1]!));
+        rec.step('P3 chosen: its respawn', () => { app.mbSelectPlayer(3); s.step(2); });
+        const r = rec.report('mbswap' + tag);
+        check('AUTH-1 profile swaps and capacity changes' + tag + ': no unit state changed by them' + (moved ? '' : ', none closed by a lower maximum (' + kept + '), Add Player refused over it'),
+            !moved && kept === 3 && !added, moved || kept + ' ' + !!added);
+        check('    ... written = derived, no illegal step, invariants 0 after each of ' + r.steps + ' steps' + tag + ' (' + LCW.summary(r) + ')', !r.problems.length, r.problems.join(' | '));
+        rec.detach();
+    }
+}
+
+/* Owner (MB-UI): the players' profiles are stable once playing. On the multibox scene (the real
+ * player calls, Full Map off and on): Tab, a death and its respawn, a reconnect, Full Map, the
+ * maximum changed, P3 removed and added again: no slot's profile changes (lmMbProfileIdx of each
+ * slot, application.mbSlots), P4 keeps its slot, P3 comes back with its saved profile. */
+{
+    for (const fullMap of [false, true]) {
+        const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
+        const s = MB.scene({ players: 4, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        MB.populate(s); s.step(2);
+        const c = s.ctx as unknown as ExtendedSceneCtx, app = c.application, R = c.lmMbPlayers;
+        app.assignMbSlot(3, 2); app.assignMbSlot(4, 3);
+        const idx = (): string => JSON.stringify([1, 2, 3, 4, 5, 6].map((sl) => c.lmMbProfileIdx(sl === 1 ? c.legendmod : R.get(sl) || { slotId: sl })));
+        const before = idx(), slots = JSON.stringify(app.mbSlots), p4 = R.get(4);
+        let moved = '';
+        const S = (why: string, fn: () => void): void => { fn(); s.step(2); if (idx() !== before || JSON.stringify(app.mbSlots) !== slots) moved += why + ' (' + idx() + ' ' + JSON.stringify(app.mbSlots) + ') '; };
+        S('Tab', () => app.multiboxchange());
+        S('P2 dies', () => s.kill(2));
+        S('P2 respawns', () => s.respawn(2));
+        S('P2 reconnects', () => s.reconnect(2));
+        S('the maximum 6', () => { c.defaultmapsettings.multiboxAmount = 6; app.ensureMbSlots(); });
+        S('the maximum 4', () => { c.defaultmapsettings.multiboxAmount = 4; app.ensureMbSlots(); });
+        const rm = app.mbRemovePlayer(3);
+        app.ensureMbSlots();
+        const gone = idx(), p4kept = R.get(4) === p4;
+        c.defaultmapsettings.multiboxAmount = 6;
+        const back = app.mbAddPlayer();
+        s.step(2);
+        check('MB-UI stable profiles' + tag + ': Tab, a death, its respawn, a reconnect and the maximum changed reassign nothing (' + before + ')', !moved && before === '[0,1,2,3,-1,-1]', moved);
+        check('    ... P3 removed: its saved profile kept (read by slot), P4 untouched; added again: P3 plays it again' + tag + ' (' + gone + ')',
+            rm === true && gone === before && p4kept && !!back && back.slotId === 3 && c.lmMbProfileIdx(back) === 2 && idx() === before);
+    }
+}
+
+/* #77: ordinary profile selection promotes to P1 and shifts P2-P6 in most-recent-selection order;
+ * explicit right-click (assignMbSlot) and pending Add Player (_lmMbAskPick) keep their contracts. */
+{
+    for (const fullMap of [false, true]) {
+        const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
+        const s = MB.scene({ players: 6, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        MB.populate(s); s.step(2);
+        const c = s.ctx as unknown as ExtendedSceneCtx, app = c.application, R = c.lmMbPlayers, rec = LCW.attach(c);
+        while (c.profiles.length < 8) { const i = c.profiles.length; c.profiles.push({ nick: 'prof' + i, color: '#00000' + i, skinURL: 'skin' + i }); }
+        c.legendmod.playerCells = [{ skin: 'srv1' }];
+        app.ensureMbSlots();
+        const ref = [0, 0, 0, 0, 0, 0], savedP1: number[] = [];
+        const origP1Ref = app._lmRefreshP1ProfileSkin;
+        app._lmRefreshP1ProfileSkin = function (this: unknown) { ref[0]++; return origP1Ref.apply(this, arguments as unknown as []); };
+        for (let sl = 2; sl <= 6; sl++) {
+            const u = R.get(sl)!;
+            u._lmRefreshProfileSkin = () => { ref[sl - 1]++; };
+        }
+        app.saveProfileFields = function (this: SceneAppApi) { savedP1.push(this.selectedProfile); };
+        const snapConn = (): string => [2, 3, 4, 5, 6].map((sl) => {
+            const u = R.get(sl) as unknown as { connects: number; spawnRequests: number; _lmUnitState: number };
+            return u.connects + ':' + u.spawnRequests + ':' + u._lmUnitState;
+        }).join(',');
+        const beforeConn = snapConn(), startFocus = R.activeSlot;
+        const idxs = (): number[] => [1, 2, 3, 4, 5, 6].map((sl) => c.lmMbProfileIdx(sl === 1 ? c.legendmod : R.get(sl)));
+        const tileIdxs = (): number[] => s.tiles.map((t) => c.lmMbProfileIdx(t.unit));
+        const runStep = (why: string, fn: () => void) => {
+            ref.fill(0); savedP1.length = 0;
+            rec.step(why, () => { fn(); s.step(1); });
+            return {
+                slots: JSON.stringify(app.mbSlots), look: JSON.stringify(idxs()), ref: JSON.stringify(ref),
+                saved: JSON.stringify(savedP1), sel: app.selectedProfile, oldSel: app.selectedOldProfile, focus: R.activeSlot
+            };
+        };
+        const rP6 = runStep('promote P6', () => app.selectProfile(5));
+        const rNoop = runStep('repeat P1', () => app.selectProfile(5));
+        const r7th = runStep('promote 7th evicts P6', () => app.selectProfile(6));
+        const rP3 = runStep('promote existing P3', () => app.selectProfile(0));
+        rec.step('focus P3', () => { app.mbSelectPlayer(3); s.step(2); });
+        const rActiveP3 = runStep('promote P5 while P3 active', () => app.selectProfile(2));
+        const rNext = runStep('nextProfile while P3 active', () => app.nextProfile());
+        const rPrev = runStep('prevProfile while P3 active', () => app.prevProfile());
+        const rRight = runStep('explicit right-click swap', () => app.assignMbSlot(2, 6));
+        const lcr = rec.report('mbpromote' + tag); rec.detach();
+        const uniq = (arr: Array<number | null>): boolean => arr.length === new Set(arr).size;
+        check('promotion table' + tag + ': P6, P1 no-op, 7th eviction, existing P3 (unchanged slots not refreshed), active P3 unchanged focus & right-click swap',
+            rP6.slots === '[5,0,1,2,3,4]' && rP6.look === rP6.slots && rP6.ref === '[1,1,1,1,1,1]' && rP6.saved === '[0]' && rP6.sel === 5 && rP6.oldSel === 0 && rP6.focus === startFocus &&
+            rNoop.slots === '[5,0,1,2,3,4]' && rNoop.ref === '[0,0,0,0,0,0]' && rNoop.saved === '[]' && rNoop.focus === startFocus &&
+            r7th.slots === '[6,5,0,1,2,3]' && r7th.look === r7th.slots && r7th.ref === '[1,1,1,1,1,1]' && r7th.saved === '[5]' && uniq(app.mbSlots) && r7th.focus === startFocus &&
+            rP3.slots === '[0,6,5,1,2,3]' && rP3.look === rP3.slots && rP3.ref === '[1,1,1,0,0,0]' && rP3.saved === '[6]' && rP3.focus === startFocus &&
+            rActiveP3.slots === '[2,0,6,5,1,3]' && rActiveP3.look === rActiveP3.slots && rActiveP3.ref === '[1,1,1,1,1,0]' && rActiveP3.focus === 3 &&
+            rNext.slots === '[3,2,0,6,5,1]' && rNext.ref === '[1,1,1,1,1,1]' && rNext.focus === 3 &&
+            rPrev.slots === '[2,3,0,6,5,1]' && rPrev.ref === '[1,1,0,0,0,0]' && rPrev.focus === 3 &&
+            rRight.slots === '[2,6,0,3,5,1]' && rRight.look === rRight.slots && rRight.ref === '[0,1,0,1,0,0]' && rRight.focus === 3 &&
+            snapConn() === beforeConn && R.count() === 6 && (!fullMap || tileIdxs().every((x) => x === -1)) && !lcr.problems.length,
+            JSON.stringify({ rP6, rNoop, r7th, rP3, rActiveP3, rNext, rPrev, rRight, connOk: snapConn() === beforeConn, lcr: lcr.problems }));
+        /* default 2 -> promote -> add P3, pending Add Player (_lmMbAskPick) unchanged, storage reload preserves order */
+        const s2 = MB.scene({ players: 2, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const c2 = s2.ctx as unknown as ExtendedSceneCtx, a2 = c2.application;
+        while (c2.profiles.length < 8) { const i = c2.profiles.length; c2.profiles.push({ nick: 'prof' + i, color: '#00000' + i, skinURL: 'skin' + i }); }
+        a2.ensureMbSlots();
+        a2.selectProfile(4);
+        const prom2 = JSON.stringify(a2.mbSlots);
+        c2.defaultmapsettings.multiboxAmount = 6;
+        const u3 = a2.mbAddPlayer();
+        const sAsk = MB.scene({ players: 2, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const cAsk = sAsk.ctx as unknown as ExtendedSceneCtx, aAsk = cAsk.application;
+        aAsk.ensureMbSlots();
+        cAsk.defaultmapsettings.multiboxAmount = 6;
+        aAsk._lmMbAskSlot = 3;
+        aAsk.selectProfile(5);
+        const askPick = JSON.stringify([aAsk.mbSlots, aAsk.selectedProfile, aAsk._lmMbAskSlot, cAsk.lmMbPlayers.count()]);
+        const sLoad = MB.scene({ players: 1, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const cl = sLoad.ctx as unknown as ExtendedSceneCtx, al = cl.application;
+        while (cl.profiles.length < 8) { const i = cl.profiles.length; cl.profiles.push({ nick: 'prof' + i, color: '#00000' + i, skinURL: 'skin' + i }); }
+        cl.localStorage = { getItem: (k: string) => (k === 'lmMbProfileSlots' ? JSON.stringify(cl.lmMbSlotsPack(app.mbSlots)) : null) };
+        vm.runInContext(v4.slice(v4.indexOf('function readLocalStorageJSON('), v4.indexOf('/* ─── Persistent Skin & Audio Storage')) + '\n' +
+            block(v4, 'function lmMbSlotsPack(') + '\n' + block(v4, 'function lmMbSlotsRead(') + '\n' +
+            'application._lmMbSlotsLoad = ({ ' + block(v4, '        _lmMbSlotsLoad(adopt, stored) {')!.slice(8) + ' })._lmMbSlotsLoad;', cl);
+        al.selectedProfile = app.selectedProfile; al.selectedOldProfile = app.selectedOldProfile;
+        al._lmMbSlotsLoad();
+        al.setProfile();
+        check('promotion default 2 / Add Player / pending picker / reload' + tag,
+            prom2 === '[4,0,1]' && !!u3 && u3.slotId === 3 && c2.lmMbProfileIdx(u3) === 1 && JSON.stringify(a2.mbSlots) === '[4,0,1]' &&
+            askPick === '[[0,1,5],0,0,3]' && JSON.stringify(al.mbSlots) === JSON.stringify(app.mbSlots),
+            JSON.stringify({ prom2, a2Slots: a2.mbSlots, askPick, loaded: al.mbSlots, expected: app.mbSlots }));
+    }
+}
+
+{
+    const e = LCW.end();
+    check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);
+}
+console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
+process.exit(failed ? 1 : 0);
