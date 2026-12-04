@@ -4631,6 +4631,23 @@ b = adopted();
     check('cell CPU: preflight/fixed batch abort without prefix retains previously uploaded prefix',
         D._lmAbortCellBatch(entries)===-1&&D._glJellyIdxCells===1);
 }
+/* C2: the live suffix route as the real _lmPixiBuild of render-pixi-init.js leaves it on a WebGL and on a
+ * WebGPU build (its parts, bridge and ink stubbed): the B39 and B43c.7 fixtures below run with the WebGL
+ * values, not values of their own */
+const pixiBuildProbes = (backend: string): { raster: boolean; native: boolean } => {
+    const pg = page('', makeStorage()), D = pg.dr, Dx = D as unknown as Record<string, unknown>;
+    class Container { label = ''; children: unknown[] = []; addChild(c: unknown) { this.children.push(c); } }
+    pg.win.PIXI = { Container };
+    (['_lmPixiWorldBuild', '_lmPixiCellsBuild', '_lmPixiTextBuild', '_lmPixiFxBuild'] as const).forEach((k) => { Dx[k] = () => { }; });
+    Dx._lmPixiBridge = () => ({ sprite: {} });
+    Dx._lmPixiInk = () => { };
+    const bP = { state: 'made', backend, canvas: el('canvas'), renderer: { name: backend, gl: null }, parts: [], lost: false } as unknown as PixiStateMock & { liveJellyRasterProbe?: unknown; liveJellyNativeProbe?: unknown };
+    D._lmPixiBuild!(bP);
+    return { raster: bP.liveJellyRasterProbe === true, native: bP.liveJellyNativeProbe === true };
+};
+const prodProbes = pixiBuildProbes('webgl'), gpuProbes = pixiBuildProbes('webgpu');
+check('C2: _lmPixiBuild turns the live suffix route on (liveJellyRasterProbe and liveJellyNativeProbe) on WebGL; on WebGPU (no cell part) it stays off',
+    prodProbes.raster && prodProbes.native && !gpuProbes.raster && !gpuProbes.native, JSON.stringify({ prodProbes, gpuProbes }));
 /* PX-B26-B31: live-cell ordered suffix composition, shared budget, COW pin & barriers */
 {
     const ast = sourceAstMod, ts = ast.loadCompiler();
@@ -5145,7 +5162,7 @@ b = adopted();
                 const jr = P as unknown as { liveSuffixJournal?: Map<unknown, unknown> | undefined };
                 const pr = P as unknown as { liveJellyRasterProbe?: boolean | undefined };
                 const probeWas = pr.liveJellyRasterProbe;
-                pr.liveJellyRasterProbe = true;
+                pr.liveJellyRasterProbe = prodProbes.raster;
                 /* raster: a raster-backed (mirror) transaction of this cell is open */
                 const tryT = (filter: string, raster: boolean, ...perm: boolean[]) => {
                     jr.liveSuffixJournal = raster ? new Map([[ordSlot, { cell: ordCell, S: ordSlot, frame: 10, ops: [], lastOrder: -1, bailed: false, pins: [], rasterBacked: true, rasterPainted: 0 }]]) : undefined;
@@ -5554,7 +5571,7 @@ b = adopted();
                         ops: [bodyOp], lastOrder: 1, bailed: false
                     };
                     const mP: Record<string, unknown> = {
-                        slots: [mSlot], frameN: 4, liveJellyRasterProbe: true,
+                        slots: [mSlot], frameN: 4, liveJellyRasterProbe: prodProbes.raster,
                         liveSuffixJournal: new Map([[mSlot, mTx]])
                     };
                     let replays = 0, painted = 0, capturedTicket: unknown = null, errCaught = false;
@@ -5633,7 +5650,7 @@ b = adopted();
                 let vis = true, hiddenOnce = false, restoreAttempts = 0, rollbackWrites = 0;
                 const mP: Record<string, unknown> = {
                     slots: [] as unknown[], frameN: 4,
-                    liveJellyRasterProbe: true, liveJellyNativeProbe: true,
+                    liveJellyRasterProbe: prodProbes.raster, liveJellyNativeProbe: prodProbes.native,
                     liveSuffixJournal: null as unknown,
                     fx: [null, null, null, {}], canvas: { width: 640, height: 480 }, textPool: pool
                 };

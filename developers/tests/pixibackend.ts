@@ -392,6 +392,9 @@ async function main(): Promise<void> {
         check('B5: on WebGPU no GLSL part is built (stage and bridge only), the cell scene declines (PIXI_TODO), a raw-GL run draw is skipped; WebGL2 builds them all',
             gpuBuilt === '' && W.gl === null && !!W.stage && p.dr._lmPixiCan() === 30 && !threw && builtGl.length === 4 && Q.gl === Q.renderer!.gl,
             JSON.stringify({ gpuBuilt, can: p.dr._lmPixiCan(), threw, builtGl }));
+        check('C2: the WebGL2 build turns the live suffix route on (liveJellyRasterProbe, liveJellyNativeProbe); the WebGPU build, with no cell part, leaves it off',
+            Q.liveJellyRasterProbe === true && Q.liveJellyNativeProbe === true && W.liveJellyRasterProbe === undefined && W.liveJellyNativeProbe === undefined,
+            JSON.stringify({ gl: [Q.liveJellyRasterProbe, Q.liveJellyNativeProbe], gpu: [W.liveJellyRasterProbe, W.liveJellyNativeProbe] }));
     }
 
     console.log(failed ? failed + ' check(s) failed' : 'pixibackend ok');

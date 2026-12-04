@@ -3014,9 +3014,13 @@ function pageLib() {
                     Rb._frameSeconds = cfg.sec == null ? 30 : cfg.sec;
                     liveSpecials(envP.window, Rb, fxMap, [live], [cfg.special]);
                 }
-                /* V1-19: the live suffix route on (C2 turns it on in production) */
-                if (cfg.probe)
-                    P.liveJellyRasterProbe = P.liveJellyNativeProbe = true;
+                /* C2: _lmPixiBuild turns the live suffix route on; probe false: off (V1-19's barrier case) */
+                if (P.liveJellyRasterProbe !== true || P.liveJellyNativeProbe !== true) {
+                    host.remove();
+                    return { why: 'the live suffix route is not on after _lmPixiBuild (C2)' };
+                }
+                if (cfg.probe === false)
+                    P.liveJellyRasterProbe = P.liveJellyNativeProbe = false;
                 /* (skin 'jelly': the test skin is the game's finished skin, as the cached skin of a player is) */
                 if (cfg.skin === 'jelly')
                     envP.application._lmIsFinishedGameSkin = function (img) { return img === rawSkin; };
@@ -3561,7 +3565,7 @@ function pageLib() {
         pixiFullMap: async function (newSrc, defaults, cfg) {
             var keep = window.__glbSkinned, fxKeep = window.SpecialEffectPlayers, fxMap = Object.create(null);
             /* V1-20 (cfg.specials): six special effects on 60 new cells a round, painted into their
-             * slots in the ordered rounds; cfg.probe: the live suffix route on */
+             * slots in the ordered rounds; cfg.probe: the special pictures count as ready (the live suffix route is on from _lmPixiBuild, C2) */
             var FX = ['Gladiator;Hat', 'King;Mask', 'Hat;Smoke', 'Hero1;Heart', 'BabyBoss;Smoke', 'Splash;SantaHat'], fxCells = [], specialN = 0;
             if (cfg.specials)
                 window.SpecialEffectPlayers = fxMap;
@@ -3590,8 +3594,9 @@ function pageLib() {
                 var P = R._lmPixi;
                 if (!P || P.state !== 'ready')
                     return { why: 'PixiJS not ready' };
-                if (cfg.probe)
-                    P.liveJellyRasterProbe = P.liveJellyNativeProbe = true;
+                /* C2: the live suffix route is on from _lmPixiBuild in every round */
+                if (P.liveJellyRasterProbe !== true || P.liveJellyNativeProbe !== true)
+                    return { why: 'the live suffix route is not on after _lmPixiBuild (C2)' };
                 if (cfg.specials)
                     R._frameSeconds = 30;
                 var g = P.renderer.gl, live = {};
@@ -5261,7 +5266,7 @@ async function main() {
                  * Cell.draw's raster-backed transaction, which only a jelly body with a canvas skin opens
                  * (_lmPixiSuffixJelly rasterBacked, _lmPixiSuffixJellySkinRaster): there it is drawn natively; on
                  * a plain or unskinned jelly body it stays a barrier (a per-cell slot, D6) */
-                { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Hat), probe off (barrier)', scale: 1, special: 'Gladiator;Hat', sec: 30, nativeExpected: false },
+                { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Hat), probe off (barrier)', scale: 1, special: 'Gladiator;Hat', sec: 30, probe: false, nativeExpected: false },
                 { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Hat), the live suffix route on (C2), plain body (barrier)', scale: 1, special: 'Gladiator;Hat', sec: 30, probe: true, nativeExpected: false },
                 { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Smoke), the live suffix route on (C2), unskinned jelly body (barrier)', scale: 1, jelly: true, special: 'Gladiator;Smoke', sec: 45, probe: true, nativeExpected: false },
                 { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Smoke), the live suffix route on (C2), jelly body with a skin (native)', scale: 1, jelly: true, skin: 'jelly', special: 'Gladiator;Smoke', sec: 45, probe: true, nativeExpected: true }

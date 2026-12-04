@@ -1035,6 +1035,11 @@
                 this._lmPixiWorldBuild(P);
             if (typeof this._lmPixiCellsBuild === 'function')
                 this._lmPixiCellsBuild(P);
+            /* the live suffix route (#74 C2): Cell.draw's raster-backed jelly transaction (jelly skins,
+             * live special effects, badges) and its native publication, on in every WebGL build since
+             * glbatch --pixi passes with it against Canvas2D and the reference WebGL (V1-1). A shader
+             * link failure (P.linkFail) still turns both off (render-pixi-cells.js) */
+            P.liveJellyRasterProbe = P.liveJellyNativeProbe = true;
             if (typeof this._lmPixiTextBuild === 'function')
                 this._lmPixiTextBuild(P);
             if (typeof this._lmPixiFxBuild === 'function')

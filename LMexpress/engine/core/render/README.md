@@ -314,7 +314,10 @@ and is removed.
   slot placeholder in `textPool` while sharing the per-frame effect budget (`_lmPixiPublishRemovedEffectBudget`),
   enforcing COW label canvas pins (`_lmPixiPinRaster`/`_lmPixiCowCanvas`), skipping redundant
   slot canvas uploads (`nativeBodyF === frame`), and rolling back / replaying on unsupported
-  operations (`_lmPixiSuffixBarrier`).
+  operations (`_lmPixiSuffixBarrier`). Cell.draw's raster-backed route (a jelly body with a skin,
+  then its live special effects, badges, ring and labels in the same transaction, published natively
+  by `_lmPixiMirrorFinish`) is on in every WebGL build: `_lmPixiBuild` sets `P.liveJellyRasterProbe`
+  and `P.liveJellyNativeProbe` (#74 C2; a shader link failure, `P.linkFail`, still turns both off).
   The replay colour filter is a colour matrix on the cell layers (its texture antialiased as the
   canvas). Jelly too: its runs are ranges of the jelly index lists (`cell._lmJellyI`,
   `_lmPixiOrdJSeg`), its bands start a new run where a later body reaches them, its shadow is a soft

@@ -268,7 +268,7 @@ interface GlPixiState {
     fxMissWhy?: string;
     fxMissBy?: Record<string, number> | null;
     fx?: Array<{ pools: Record<string, unknown[]>; tgt: { segs: unknown[] }; groups: unknown[] }>;
-    /* the live suffix route and its native publication (C2: set by _lmPixiBuild once the gate passes; V1-19, V1-20 set both) */
+    /* the live suffix route and its native publication (C2: on from _lmPixiBuild; a case with probe false turns both off) */
     liveJellyRasterProbe?: boolean;
     liveJellyNativeProbe?: boolean;
 }
@@ -676,7 +676,8 @@ interface GlCfg {
     removed?: boolean | undefined;
     replayFx?: string | undefined;
     chat?: boolean | undefined;
-    /* V1-19: a special effect on the live suffix cell, its clock (seconds), the live probe on */
+    /* V1-19: a special effect on the live suffix cell, its clock (seconds); probe: the special pictures
+     * count as ready (true), the live suffix route off (false; C2 turns it on in _lmPixiBuild) */
     special?: string | undefined;
     sec?: number | undefined;
     probe?: boolean | undefined;
@@ -3033,8 +3034,9 @@ function pageLib() {
                 if (!P || P.state !== 'ready') { host.remove(); return { why: 'PixiJS not ready' }; }
                 var pCells = mkSceneCells(envP), live = pCells[1];
                 if (cfg.special) { Rb._frameSeconds = cfg.sec == null ? 30 : cfg.sec; liveSpecials(envP.window, Rb, fxMap, [live!], [cfg.special]); }
-                /* V1-19: the live suffix route on (C2 turns it on in production) */
-                if (cfg.probe) P.liveJellyRasterProbe = P.liveJellyNativeProbe = true;
+                /* C2: _lmPixiBuild turns the live suffix route on; probe false: off (V1-19's barrier case) */
+                if (P.liveJellyRasterProbe !== true || P.liveJellyNativeProbe !== true) { host.remove(); return { why: 'the live suffix route is not on after _lmPixiBuild (C2)' }; }
+                if (cfg.probe === false) P.liveJellyRasterProbe = P.liveJellyNativeProbe = false;
                 /* (skin 'jelly': the test skin is the game's finished skin, as the cached skin of a player is) */
                 if (cfg.skin === 'jelly') envP.application._lmIsFinishedGameSkin = function (img: unknown) { return img === rawSkin; };
                 var origCellPack = Rb._lmCellPack, origJellyPack = Rb._lmJellyPack;
@@ -3422,7 +3424,7 @@ function pageLib() {
         pixiFullMap: async function (newSrc: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
             var keep = window.__glbSkinned, fxKeep = window.SpecialEffectPlayers, fxMap: Record<string, string> = Object.create(null);
             /* V1-20 (cfg.specials): six special effects on 60 new cells a round, painted into their
-             * slots in the ordered rounds; cfg.probe: the live suffix route on */
+             * slots in the ordered rounds; cfg.probe: the special pictures count as ready (the live suffix route is on from _lmPixiBuild, C2) */
             var FX = ['Gladiator;Hat', 'King;Mask', 'Hat;Smoke', 'Hero1;Heart', 'BabyBoss;Smoke', 'Splash;SantaHat'], fxCells: GlPageCell[] = [], specialN = 0;
             if (cfg.specials) window.SpecialEffectPlayers = fxMap;
             var srKeep = window.lmSpecialStaticReady;
@@ -3444,7 +3446,8 @@ function pageLib() {
                 await R._lmPixiStart();
                 var P = R._lmPixi;
                 if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
-                if (cfg.probe) P.liveJellyRasterProbe = P.liveJellyNativeProbe = true;
+                /* C2: the live suffix route is on from _lmPixiBuild in every round */
+                if (P.liveJellyRasterProbe !== true || P.liveJellyNativeProbe !== true) return { why: 'the live suffix route is not on after _lmPixiBuild (C2)' };
                 if (cfg.specials) R._frameSeconds = 30;
                 var g = P.renderer.gl, live: Record<string, Set<unknown>> = {};
                 /* the live GL objects of the context: every create adds, every delete removes */
@@ -4964,7 +4967,7 @@ async function main(): Promise<void> {
                  * Cell.draw's raster-backed transaction, which only a jelly body with a canvas skin opens
                  * (_lmPixiSuffixJelly rasterBacked, _lmPixiSuffixJellySkinRaster): there it is drawn natively; on
                  * a plain or unskinned jelly body it stays a barrier (a per-cell slot, D6) */
-                { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Hat), probe off (barrier)', scale: 1, special: 'Gladiator;Hat', sec: 30, nativeExpected: false },
+                { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Hat), probe off (barrier)', scale: 1, special: 'Gladiator;Hat', sec: 30, probe: false, nativeExpected: false },
                 { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Hat), the live suffix route on (C2), plain body (barrier)', scale: 1, special: 'Gladiator;Hat', sec: 30, probe: true, nativeExpected: false },
                 { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Smoke), the live suffix route on (C2), unskinned jelly body (barrier)', scale: 1, jelly: true, special: 'Gladiator;Smoke', sec: 45, probe: true, nativeExpected: false },
                 { name: 'V1-19 ordered live suffix: live Gladiator hue (Gladiator;Smoke), the live suffix route on (C2), jelly body with a skin (native)', scale: 1, jelly: true, skin: 'jelly', special: 'Gladiator;Smoke', sec: 45, probe: true, nativeExpected: true }
