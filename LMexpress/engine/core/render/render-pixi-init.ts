@@ -938,9 +938,10 @@
             if (typeof this._lmPixiWorldBuild === 'function') this._lmPixiWorldBuild(P as unknown as LmPixiWorldState);
             if (typeof this._lmPixiCellsBuild === 'function') this._lmPixiCellsBuild(P as unknown as LmPixiCellState);
             /* the live suffix route (#74 C2): Cell.draw's raster-backed jelly transaction (jelly skins,
-             * live special effects, badges) and its native publication, on in every WebGL build since
-             * glbatch --pixi passes with it against Canvas2D and the reference WebGL (V1-1). A shader
-             * link failure (P.linkFail) still turns both off (render-pixi-cells.js) */
+             * live special effects, badges) and its native publication, on in every WebGL build: the
+             * glbatch --pixi cases of the route (V1-19, V1-20) pass with it, and no other case of that
+             * run (V1-1 references) changes with it on. After a shader link failure (P.linkFail) the
+             * route declines (render-pixi-cells.js) */
             P.liveJellyRasterProbe = P.liveJellyNativeProbe = true;
             if (typeof this._lmPixiTextBuild === 'function') this._lmPixiTextBuild(P as unknown as LmPixiTextState);
             if (typeof this._lmPixiFxBuild === 'function') this._lmPixiFxBuild(P);
