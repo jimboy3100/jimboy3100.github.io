@@ -802,6 +802,205 @@ const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', exp
         };
         return rows.map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
     }
+
+    interface HistoryChartPoint { start: number; value: number | null; coverage: string; }
+    // The chart uses only the validated aggregate export snapshot.
+    let chartPoints: HistoryChartPoint[] = [];
+    let chartStep = 3600;
+    let chartUnit = '';
+    let chartMaximum = 1;
+    function chartControl(id: string): HTMLInputElement | HTMLSelectElement {
+        return required(id) as HTMLInputElement | HTMLSelectElement;
+    }
+    function chartPoint(start: number, value: number | null, coverage: string): HistoryChartPoint {
+        return { start, value: value !== null && Number.isFinite(value) && value >= 0 ? value : null, coverage };
+    }
+    function chartSelectVersion(data: AggregateExport | null): void {
+        const metric = chartControl('lm-chart-metric').value;
+        const select = chartControl('lm-chart-version');
+        const previous = select.value;
+        select.textContent = '';
+        const group = metric === 'build' || metric === 'loader' ? metric : null;
+        const totals = new Map<string, number>();
+        if (group) {
+            for (const day of data?.versions?.days ?? []) {
+                for (const row of day[group]) {
+                    totals.set(row.version, (totals.get(row.version) ?? 0) + row.count);
+                }
+            }
+        }
+        const versions = [...totals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 12).map(row => row[0]);
+        select.disabled = !versions.length;
+        required('lm-chart-version-wrap').hidden = !group;
+        for (const version of versions) {
+            const option = document.createElement('option');
+            option.value = version;
+            option.textContent = version;
+            select.appendChild(option);
+        }
+        select.value = versions.includes(previous) ? previous : versions[0] ?? '';
+    }
+    function chartSeries(data: AggregateExport, metric: string, version: string): HistoryChartPoint[] {
+        chartStep = metric === 'peak' ? 3600 : 86400;
+        chartUnit = 'IDs';
+        if (metric === 'peak') {
+            chartUnit = 'connections';
+            return data.population.hours.map(r => chartPoint(r.start, r.coveredSeconds ? r.peakConnections : null, r.coveredSeconds + '/3600 covered seconds'));
+        }
+        if (metric === 'daily')
+            return data.population.days.map(r => chartPoint(r.start, r.coveredSeconds ? r.uniqueRecordedIds : null, r.coveredSeconds + '/86400 covered seconds'));
+        if (metric === 'new' || metric === 'returning')
+            return (data.retention?.days ?? []).map(r => chartPoint(r.start, r.available ? (metric === 'new' ? r.newIds : r.returningIds) : null, r.available ? (r.partial ? 'Partial UTC day' : 'Complete UTC day') : 'Unavailable'));
+        if (metric === 'build' || metric === 'loader') {
+            chartUnit = '% of known-version observations';
+            if (!version)
+                return [];
+            return (data.versions?.days ?? []).map(r => {
+                const known = metric === 'build' ? r.buildKnown : r.loaderKnown;
+                const complete = metric === 'build' ? r.buildComplete : r.loaderComplete;
+                const row = r[metric].find(v => v.version === version);
+                // Absent version means zero only for a complete version list.
+                const value = r.samples && known && (row || complete) ? 100 * (row?.count ?? 0) / known : null;
+                return chartPoint(r.start, value, r.samples + '/' + r.expected + ' samples; ' + known + '/' + r.total + ' known; ' + (complete ? 'complete version list' : 'truncated version list'));
+            });
+        }
+        chartUnit = metric === 'latency' ? 'ms' : metric === 'errors' ? '% failed requests' : metric === 'coverage' ? '%' : metric === 'sockets' || metric === 'socketPeak' ? 'sockets' : 'events';
+        return (data.operations?.days ?? []).map(r => {
+            const requests = r.statsOk + r.statsFailed;
+            let value: number | null = null;
+            switch (metric) {
+                case 'latency':
+                    value = r.intervals && r.statsOk ? r.processingMicros / r.statsOk / 1000 : null;
+                    break;
+                case 'errors':
+                    value = r.intervals && requests ? 100 * r.statsFailed / requests : null;
+                    break;
+                case 'coverage':
+                    value = r.expected ? 100 * r.samples / r.expected : null;
+                    break;
+                case 'sockets':
+                    value = r.samples ? r.socketSum / r.samples : null;
+                    break;
+                case 'socketPeak':
+                    value = r.samples ? r.peakSockets : null;
+                    break;
+                case 'heartbeat':
+                    value = r.intervals ? r.heartbeatTimeouts : null;
+                    break;
+                case 'database':
+                    value = r.intervals ? r.dbWriteErrors : null;
+                    break;
+                case 'pressure':
+                    value = r.intervals ? r.pressureRejects : null;
+                    break;
+            }
+            return chartPoint(r.start, value, r.samples + '/' + r.expected + ' samples; ' + r.observedSeconds + ' observed interval seconds');
+        });
+    }
+    function chartX(point: HistoryChartPoint): number {
+        const first = chartPoints[0].start, last = chartPoints[chartPoints.length - 1].start;
+        return first === last ? 415 : 60 + 710 * (point.start - first) / (last - first);
+    }
+    function chartY(value: number): number {
+        return 200 - 170 * value / chartMaximum;
+    }
+    function chartSelection(): void {
+        if (!chartPoints.length || !gate.monitorKey())
+            return;
+        const input = chartControl('lm-chart-index');
+        const index = Math.max(0, Math.min(chartPoints.length - 1, Math.round(Number(input.value)) || 0));
+        const point = chartPoints[index];
+        const stamp = new Date(point.start * 1000).toISOString().slice(0, chartStep === 3600 ? 16 : 10).replace('T', ' ');
+        const value = point.value === null ? 'Unavailable' : Number(point.value.toFixed(3)) + ' ' + chartUnit;
+        const message = stamp + ' UTC: ' + value + ' · ' + point.coverage;
+        required('lm-chart-value').textContent = message;
+        input.setAttribute('aria-valuetext', message);
+        const cursor = required('lm-chart-cursor');
+        cursor.setAttribute('x1', String(chartX(point)));
+        cursor.setAttribute('x2', String(chartX(point)));
+        const dot = required('lm-chart-dot');
+        dot.setAttribute('cx', String(chartX(point)));
+        dot.setAttribute('cy', String(point.value === null ? 200 : chartY(point.value)));
+        dot.setAttribute('visibility', point.value === null ? 'hidden' : 'visible');
+    }
+    function chartPointer(event: MouseEvent): void {
+        if (chartPoints.length < 2 || !gate.monitorKey())
+            return;
+        const rect = required('lm-chart-svg').getBoundingClientRect();
+        if (!rect.width || event.clientX < rect.left || event.clientX > rect.right)
+            return;
+        const x = (event.clientX - rect.left) * 800 / rect.width;
+        let lo = 0, hi = chartPoints.length - 1;
+        while (lo < hi) {
+            const mid = (lo + hi) >>> 1;
+            if (chartX(chartPoints[mid]) < x)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        const index = lo > 0 && Math.abs(chartX(chartPoints[lo - 1]) - x) <= Math.abs(chartX(chartPoints[lo]) - x) ? lo - 1 : lo;
+        const input = chartControl('lm-chart-index');
+        if (input.value !== String(index)) {
+            input.value = String(index);
+            chartSelection();
+        }
+    }
+    function renderHistoryChart(data: AggregateExport | null): void {
+        chartPoints = [];
+        const plot = required('lm-chart-plot');
+        const slider = chartControl('lm-chart-index');
+        plot.textContent = '';
+        slider.disabled = true;
+        slider.value = '0';
+        slider.setAttribute('max', '0');
+        slider.setAttribute('aria-valuetext', '');
+        chartControl('lm-chart-metric').disabled = !data;
+        required('lm-chart-value').textContent = '';
+        required('lm-chart-status').textContent = data ? 'No measurements for this metric.' : 'Load aggregate history to explore charts.';
+        if (!data || !gate.monitorKey())
+            return;
+        const metric = chartControl('lm-chart-metric').value || 'peak';
+        chartPoints = chartSeries(data, metric, chartControl('lm-chart-version').value);
+        if (!chartPoints.length)
+            return;
+        chartMaximum = Math.max(1, ...chartPoints.map(p => p.value ?? 0));
+        if (metric === 'build' || metric === 'loader' || metric === 'errors' || metric === 'coverage')
+            chartMaximum = 100;
+        let path = '', markers = '', previous: HistoryChartPoint | null = null;
+        for (const point of chartPoints) {
+            if (point.value === null) {
+                previous = null;
+                continue;
+            }
+            const x = chartX(point).toFixed(2), y = chartY(point.value).toFixed(2);
+            path += (previous && point.start - previous.start === chartStep ? 'L' : 'M') + x + ' ' + y + ' ';
+            markers += '<circle cx="' + x + '" cy="' + y + '" r="2" fill="currentColor"/>';
+            previous = point;
+        }
+        const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => {
+            const y = chartY(f * chartMaximum);
+            return '<line x1="60" x2="770" y1="' + y + '" y2="' + y + '" stroke="currentColor" opacity=".16"/><text x="54" y="' + (y + 4) + '" text-anchor="end">' + Number((f * chartMaximum).toPrecision(3)) + '</text>';
+        }).join('');
+        const tickIndexes = [...new Set([0, Math.floor((chartPoints.length - 1) / 2), chartPoints.length - 1])];
+        const dates = tickIndexes.map(i => {
+            const point = chartPoints[i];
+            const stamp = new Date(point.start * 1000).toISOString().slice(5, chartStep === 3600 ? 16 : 10).replace('T', ' ');
+            const anchor = tickIndexes.length === 1 ? 'middle' : i === 0 ? 'start' : i === chartPoints.length - 1 ? 'end' : 'middle';
+            return '<text x="' + chartX(point) + '" y="216" text-anchor="' + anchor + '">' + stamp + '</text>';
+        }).join('');
+        // SVG markup contains only fixed literals, ISO date slices and numeric coordinates.
+        plot.innerHTML = '<svg id="lm-chart-svg" viewBox="0 0 800 220" role="img" aria-label="Historical metric. Use the range control for exact UTC values."><g fill="currentColor" font-size="12">' + ticks + dates + '</g><g class="lm-chart-series"><path d="' + path + '" fill="none" stroke="currentColor" stroke-width="2"/>' + markers + '</g><line id="lm-chart-cursor" y1="30" y2="200" stroke="currentColor" stroke-dasharray="4 4"/><circle id="lm-chart-dot" r="5" fill="currentColor"/></svg>';
+        slider.setAttribute('max', String(chartPoints.length - 1));
+        slider.value = String(chartPoints.length - 1);
+        slider.disabled = chartPoints.length < 2;
+        required('lm-chart-status').textContent = chartPoints.filter(p => p.value !== null).length + '/' + chartPoints.length + ' measured buckets · ' + chartUnit + ' · UTC';
+        chartSelection();
+    }
+    function resetHistoryChart(data: AggregateExport | null): void {
+        chartSelectVersion(data);
+        renderHistoryChart(data);
+    }
+
     function setAggregateExport(data:AggregateExport|null):void {
         aggregateExport=data;
         for(const id of ['lm-pop-csv','lm-pop-json']){
@@ -809,6 +1008,7 @@ const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', exp
             button.disabled=!data;
         }
         required('lm-pop-export-status').textContent='';
+        resetHistoryChart(data);
     }
     function downloadAggregate(format:'csv'|'json'):void {
         const data=aggregateExport;
@@ -1188,6 +1388,14 @@ function init():void {
     control('search-to').value = toLocalISOString(later);
 }
 
+    chartControl('lm-chart-metric').addEventListener('change', () => resetHistoryChart(aggregateExport));
+    chartControl('lm-chart-version').addEventListener('change', () => renderHistoryChart(aggregateExport));
+    chartControl('lm-chart-index').addEventListener('input', chartSelection);
+    required('lm-chart-plot').addEventListener('click', chartPointer);
+    required('lm-chart-plot').addEventListener('pointermove', event => {
+        if (event.pointerType === 'mouse')
+            chartPointer(event);
+    });
     required('lm-pop-load').addEventListener('click', () => void loadPopulation());
     control('lm-pop-window').addEventListener('change', () => void loadPopulation());
     control('lm-vh-cut').addEventListener('change', renderVersionComparison);

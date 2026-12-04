@@ -947,6 +947,17 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     assert.equal(t.box.el('lm-pop-peak').textContent, '2');
     assert.equal(t.box.el('lm-pop-csv').disabled, false);
     assert.equal(t.box.el('lm-pop-json').disabled, false);
+    assert.equal(t.box.el('lm-chart-metric').disabled, false);
+    assert(t.box.el('lm-chart-value').textContent.includes('2 connections'));
+    assert(t.box.el('lm-chart-plot').innerHTML.includes('lm-chart-svg'));
+    t.box.el('lm-chart-metric').value = 'daily';
+    t.box.el('lm-chart-metric').fire('change');
+    assert(t.box.el('lm-chart-value').textContent.includes('2 IDs'));
+    t.box.el('lm-chart-metric').value = 'build';
+    t.box.el('lm-chart-metric').fire('change');
+    assert.equal(t.box.el('lm-chart-index').disabled, true);
+    assert.equal(t.box.el('lm-chart-value').textContent, '');
+    assert.equal(t.calls.length, 0, 'chart selection does not fetch');
     assert.equal(t.box.el('lm-pop-hours').textContent, '1.5');
     assert.equal(t.box.el('lm-ret-new').textContent, '1');
     assert.equal(t.box.el('lm-ret-d1').textContent, '50.0%');
@@ -961,6 +972,9 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     t.box.el('lm-pop-load').fire('click');
     assert.equal(t.box.el('lm-pop-csv').disabled, true);
     assert.equal(t.box.el('lm-pop-json').disabled, true);
+    assert.equal(t.box.el('lm-chart-metric').disabled, true);
+    assert.equal(t.box.el('lm-chart-plot').innerHTML, '');
+    assert.equal(t.box.el('lm-chart-value').textContent, '');
     t.take('/history/population?days=1').d.resolve(fakeResponse(200, { endpoints: [] }));
     await flush();
     assert(t.box.el('lm-pop-status').textContent.includes('unavailable on this API version'));
