@@ -1238,6 +1238,34 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
     D7.drawPixiCellScene(many.slice(0, 100));
     check('C7: a smaller scene after it keeps the grown buffer (no reallocation per frame)', P7.cellData === grown && packs[1] && packs[1].max === P7.cellMax);
 }
+/* C4 (PX-05): the slot of a cell with a chat line not drawn yet is bounded by the size its raster
+ * will have (measured in the mass font before drawChat makes it), not the whole screen; a cell
+ * whose layout is unknown (no nick height yet) keeps the full-screen slot */
+{
+    const pg = page('');
+    const D4 = pg.dr;
+    const msg = 'hello world, this is a chat line';
+    Object.assign(pg.ctx, {
+        document: { createElement: () => ({ getContext: () => ({ font: '', measureText: (t) => ({ width: t.length * 6 }) }) }) },
+        lmLabelFamily: (f) => f || 'sans-serif',
+        defaultSettings: { massFontWeight: 'bold', massFontFamily: 'Ubuntu' },
+        defaultmapsettings: {}
+    });
+    D4._lmLabelExt2D = function () { this._lmExtW = 0; this._lmExtH = 0; };
+    D4._glSkinFrame = 7;
+    const P4 = { canvas: { width: 800, height: 600 } };
+    const O4 = { t: { a: 1, b: 0, c: 0, d: 1, e: 400, f: 300 } };
+    const cell = (nickH) => ({ size: 100, x: 0, y: 0, targetNick: 'A', scale: 1, massSize: 40, massStrokeSize: 4, _lmNickH: nickH,
+        lmChatLine: () => ({ time: 5, message: msg }) });
+    const box = new Float64Array(4);
+    const bounds = D4._lmPixiSlotBounds;
+    bounds.call(D4, cell(30), P4, O4, box);
+    /* the bubble drawChat will draw: 2 * stroke + the text at font size 20, centred on the cell */
+    const half = (20 / 10 * msg.length * 6 + 2 * 4) / 2;
+    check('C4: a chat line not drawn yet: its slot is bounded (not the whole screen) and holds the bubble it will draw', !(box[0] === 0 && box[1] === 0 && box[2] === 800 && box[3] === 600) && box[0] <= 400 - half && box[2] >= 400 + half && box[1] > 0 && box[3] < 600, Array.from(box).join());
+    bounds.call(D4, cell(undefined), P4, O4, box);
+    check('C4: no nick layout known yet: the full-screen slot as before', box[0] === 0 && box[1] === 0 && box[2] === 800 && box[3] === 600, Array.from(box).join());
+}
 /* PX-LINK-UPLOAD B: the shared linker deletes its temporary shaders and a failed program whatever throws,
  * null for an optional program, an Error for a mandatory one */
 {

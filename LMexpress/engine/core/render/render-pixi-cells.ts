@@ -1,6 +1,8 @@
 /* PixiJS cell renderer: fixed and jelly geometry, ordered runs, replay filters and raster slots. Shared packing with WebGL. */
 (function () {
     var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {}) as DrawRender;
+    /* the 2D context that measures a chat line before its first draw (_lmPixiSlotBounds) */
+    var chatMeasureCtx: CanvasRenderingContext2D | null = null;
 
     window._lmMergeDescriptors(drawRender, {
         _lmPixiLargeSpecialName(name: string): LmLargeSpecialName | undefined {
@@ -698,7 +700,33 @@
                 if (c._lmChatAt === ce.time && c._lmChatW! > 0) {
                     hw = Math.max(hw, c._lmChatW! * 0.55 + 4);
                     hh = Math.max(hh, Math.abs(c._lmChatDy!) + 1.2 * c._lmChatH!);
-                } else full = true;
+                } else {
+                    /* a chat line not drawn yet (#74 PX-05 C4): its raster's size is known before
+                     * drawChat makes it (fontSize massSize / 2, the text measured at 10 px in the
+                     * mass font, the stroke twice, fontSize + 2 * margin high, all / the cell's
+                     * scale; placed under the nick: 4 * margin, half the nick height, above), from
+                     * the cell's last layout with a quarter more for a zoom since; else the screen */
+                    var cs = c.scale, fs = c.massSize / 2, nh = c._lmNickH, m10 = -1;
+                    if (cs > 0 && fs > 0 && Number.isFinite(cs) && Number.isFinite(fs) && typeof ce.message === 'string' &&
+                        typeof nh === 'number' && nh >= 0 && typeof document !== 'undefined') {
+                        try {
+                            if (!chatMeasureCtx) chatMeasureCtx = document.createElement('canvas').getContext('2d');
+                            if (chatMeasureCtx) {
+                                var dsc = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
+                                chatMeasureCtx.font = (dsc ? dsc.massFontWeight : 'normal') + ' 10px ' + lmLabelFamily(dsc ? dsc.massFontFamily : null);
+                                m10 = chatMeasureCtx.measureText(ce.message).width;
+                            }
+                        } catch (measureError) { m10 = -1; }
+                    }
+                    if (m10 >= 0 && Number.isFinite(m10)) {
+                        var csw = Math.max(0, +c.massStrokeSize || 0);
+                        var cw = 1.25 * (fs / 10 * m10 + 2 * csw + 2) / cs;
+                        var ch = 1.25 * (fs + 2 * Math.floor(0.2 * fs) + 2) / cs;
+                        var cdy = Math.max(ch / 2 + 1, 1.25 * 2 * nh! + 4);
+                        hw = Math.max(hw, cw * 0.55 + 4);
+                        hh = Math.max(hh, cdy + 1.2 * ch);
+                    } else full = true;
+                }
             }
             var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
             var minWx = c.x - hw, maxWx = c.x + hw, minWy = c.y - hh, maxWy = c.y + hh;
