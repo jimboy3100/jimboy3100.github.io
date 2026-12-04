@@ -56,10 +56,47 @@
         }
         return null;
     }
-    /* offers' Vue component (untyped vendor object), null none */
-    function findOffersVueVm(): any {
+    /* Local views of the official UI; capability checks below remain the runtime boundary. */
+    interface DealVue {
+        $children?: ArrayLike<DealVue>;
+        promoCallback?: () => unknown;
+        onPromoClick?: () => unknown;
+        promoId?: unknown;
+        promoConfig?: unknown;
+        promoDelegate?: unknown;
+        promoSystem?: unknown;
+    }
+    interface DealSystem {
+        getActiveOffers?: () => ArrayLike<{ offerName?: unknown } | null | undefined> | null | undefined;
+        isOfferActive?: (offerId: unknown) => unknown;
+    }
+    interface DealDelegate {
+        canShowOfferBadge?: (offerId: unknown, system: DealSystem) => unknown;
+        badgeButtonPressed?: (offerId: unknown, system: DealSystem) => unknown;
+    }
+    interface DealClient {
+        get_gameDelegate?: () => DealDelegate | null | undefined;
+        getNextShowableBadgeOfferId?: () => unknown;
+    }
+    interface DealService {
+        getActivePromotionSystem?: () => DealSystem | null | undefined;
+        getActivePromotionClient?: () => DealClient | null | undefined;
+    }
+    interface DealBadge {
+        get_offerId?: () => unknown;
+        getBadgeConfiguration?: () => { badgeConfiguration?: unknown } | null | undefined;
+        executeCallback?: () => unknown;
+        system?: DealSystem | null;
+    }
+    interface DealCore {
+        ui?: { mainUI?: { _badgeButton?: DealBadge | null } | null } | null;
+        services?: { promo?: DealService | null } | null;
+    }
+    type CapturedDeal = LmOfficialPromotion & { source?: 'Core.ui.mainUI._badgeButton' | 'Core.services.promo' };
+    /* Offers Vue component, null when absent. */
+    function findOffersVueVm(): DealVue | null {
         var offersEl = document.getElementById('mainui-offers');
-        var vm = offersEl && offersEl.__vue__ ? offersEl.__vue__ : null;
+        var vm: DealVue | null = offersEl && offersEl.__vue__ ? offersEl.__vue__ : null;
         if (!vm && offersEl) {
             var walker: HTMLElement | null = offersEl;
             while (walker && !walker.__vue__) walker = walker.parentElement;
@@ -83,19 +120,19 @@
             return false;
         }
         if (window._lmDailyDealOpening) return false;
-        var promotion = window._lmOfficialPromotion;
+        var promotion: CapturedDeal | null | undefined = window._lmOfficialPromotion;
         /* Recover from preserved Vue component if listener missed the early event */
         if (!promotion || typeof promotion.callback !== 'function') {
             var host = document.getElementById('lm-preserved-official-promo');
             var offersRoot = (host && host.querySelector('#mainui-offers')) || document.getElementById('mainui-offers');
-            var offersVm = offersRoot && offersRoot.__vue__ ? offersRoot.__vue__ : null;
+            var offersVm: DealVue | null = offersRoot && offersRoot.__vue__ ? offersRoot.__vue__ : null;
             if (offersVm && typeof offersVm.promoCallback === 'function') {
                 promotion = {
                     offerId:    offersVm.promoId || null,
                     config:     offersVm.promoConfig || null,
                     delegate:   offersVm.promoDelegate || null,
                     system:     offersVm.promoSystem || null,
-                    callback:   function () { return offersVm.promoCallback(); },
+                    callback:   function () { return offersVm!.promoCallback!(); },
                     receivedAt: Date.now()
                 };
                 window._lmOfficialPromotion = promotion;
@@ -119,7 +156,7 @@
             }
         }
         /* Runtime recovery via official Haxe Core objects */
-        var officialCore = null;
+        var officialCore: DealCore | null = null;
         try {
             if (typeof Core !== 'undefined' && Core) officialCore = Core;
             else if (window.Core) officialCore = window.Core;
@@ -127,10 +164,10 @@
         var liveBadge = officialCore && officialCore.ui && officialCore.ui.mainUI && officialCore.ui.mainUI._badgeButton
             ? officialCore.ui.mainUI._badgeButton : null;
         if (liveBadge && typeof liveBadge.executeCallback === 'function') {
-            var liveOfferId = null;
+            var liveOfferId: unknown = null;
             var liveOfferSystem = liveBadge.system || null;
             var liveOfferIsActive = true;
-            var liveBadgeConfig = null;
+            var liveBadgeConfig: unknown = null;
             try {
                 if (typeof liveBadge.get_offerId === 'function') liveOfferId = liveBadge.get_offerId();
                 if (liveOfferId && liveOfferSystem && typeof liveOfferSystem.isOfferActive === 'function') {
@@ -152,10 +189,10 @@
                         config:     liveBadgeConfig,
                         delegate:   null,
                         system:     liveOfferSystem,
-                        callback:   function () { return liveBadge.executeCallback(); },
+                        callback:   function () { return liveBadge!.executeCallback!(); },
                         receivedAt: Date.now(),
                         source:     'Core.ui.mainUI._badgeButton'
-                    };
+                    } satisfies CapturedDeal;
                     playClickSound();
                     console.log('[OFFICIAL OFFER] Opened through Core.ui.mainUI._badgeButton:', {
                         offerId: liveOfferId, system: liveOfferSystem
@@ -169,8 +206,8 @@
         }
         /* Second runtime path: active promotion client */
         var promoService = officialCore && officialCore.services ? officialCore.services.promo : null;
-        /* agar.io's promotion objects (untyped game code: any) and the offer id */
-        var activePromoSystem =  ((null) as any), activePromoClient =  ((null) as any), activePromoDelegate =  ((null) as any), activeOfferId =  ((null) as string | null);
+        /* The vendor may return absent objects and opaque offer IDs. */
+        var activePromoSystem: DealSystem | null | undefined = (null), activePromoClient: DealClient | null | undefined = (null), activePromoDelegate: DealDelegate | null | undefined = (null), activeOfferId: unknown = (null);
         try {
             if (promoService && typeof promoService.getActivePromotionSystem === 'function') {
                 activePromoSystem = promoService.getActivePromotionSystem();
@@ -187,7 +224,7 @@
             if (!activeOfferId && activePromoSystem && typeof activePromoSystem.getActiveOffers === 'function') {
                 var activeOffers = activePromoSystem.getActiveOffers() || [];
                 for (var oi = 0; oi < activeOffers.length; oi++) {
-                    var candId = activeOffers[oi] && activeOffers[oi].offerName ? activeOffers[oi].offerName : null;
+                    var candId = activeOffers[oi] && activeOffers[oi]!.offerName ? activeOffers[oi]!.offerName : null;
                     if (!candId) continue;
                     if (activePromoDelegate && typeof activePromoDelegate.canShowOfferBadge === 'function' &&
                         !activePromoDelegate.canShowOfferBadge(candId, activePromoSystem)) {
@@ -215,10 +252,10 @@
                     config:     null,
                     delegate:   activePromoDelegate,
                     system:     activePromoSystem,
-                    callback:   function () { return activePromoDelegate.badgeButtonPressed(activeOfferId, activePromoSystem); },
+                    callback:   function () { return activePromoDelegate!.badgeButtonPressed!(activeOfferId, activePromoSystem!); },
                     receivedAt: Date.now(),
                     source:     'Core.services.promo'
-                };
+                } satisfies CapturedDeal;
                 playClickSound();
                 console.log('[OFFICIAL OFFER] Opened through the active Agar.io promotion client:', {
                     offerId: activeOfferId, system: activePromoSystem
@@ -279,7 +316,7 @@
                 var el = document.getElementById('mainui-offers');
                 if (!el) return 'no #mainui-offers';
                 if (!el.__vue__) return 'no __vue__';
-                var v = el.__vue__;
+                var v: DealVue = el.__vue__;
                 return { promoId: v.promoId, hasConfig: !!v.promoConfig, hasCallback: typeof v.promoCallback === 'function' };
             })()
         };

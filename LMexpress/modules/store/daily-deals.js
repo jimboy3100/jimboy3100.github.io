@@ -56,7 +56,7 @@
         }
         return null;
     }
-    /* offers' Vue component (untyped vendor object), null none */
+    /* Offers Vue component, null when absent. */
     function findOffersVueVm() {
         var offersEl = document.getElementById('mainui-offers');
         var vm = offersEl && offersEl.__vue__ ? offersEl.__vue__ : null;
@@ -181,7 +181,7 @@
         }
         /* Second runtime path: active promotion client */
         var promoService = officialCore && officialCore.services ? officialCore.services.promo : null;
-        /* agar.io's promotion objects (untyped game code: any) and the offer id */
+        /* The vendor may return absent objects and opaque offer IDs. */
         var activePromoSystem = (null), activePromoClient = (null), activePromoDelegate = (null), activeOfferId = (null);
         try {
             if (promoService && typeof promoService.getActivePromotionSystem === 'function') {
