@@ -1776,7 +1776,8 @@ function _lmMbPhysicalClear(a, b) {
  * that left takes its physical identity (canonical key, drawn motion; _lmMbHandProven) only when the
  * hide step hid it behind that copy this frame, neither is ambiguous, no account or server-name
  * contradiction came up (also one after the hide step), both observations are of their source's
- * current generation (not an old object after a reconnect), the shown copy is the live indexed
+ * current generation (not an old object after a reconnect; the shown copy's source as it is at the
+ * removal, also one replaced or closed since the hide step), the shown copy is the live indexed
  * object, and the hide step did not refuse the pair: two different established keys mean it kept
  * them apart (_lmMbNoteHide carries the key of every pair it accepts), unless it proved the pair
  * this frame (_lmMbPhysicalF). The visual hand-over (count, fade routing) does not depend on it.
@@ -1791,6 +1792,19 @@ function _lmMbHandSafe(from, to) {
         return false;
     if (!_lmMbGenCurrent(from, LM) || !_lmMbGenCurrent(to, LM))
         return false;
+    /* (FM-PATCH-04: the shown copy's source now, not as of the hide step: a socket replaced or
+     * closed between the frame and this removal leaves an old object that takes no identity) */
+    if (to.spectator > 0 && to._lmGen !== undefined) {
+        var sps = window.spects, sp = null;
+        for (var i = 0; sps && i < sps.length; i++) {
+            if (sps[i] && sps[i].number === to.spectator) {
+                sp = sps[i];
+                break;
+            }
+        }
+        if (!sp || (sp.connectionGeneration !== undefined && sp.connectionGeneration !== to._lmGen))
+            return false;
+    }
     if (LM.indexedCells && to._cellsIdx >= 0 && LM.indexedCells[to.id] !== to)
         return false;
     var ka = from._lmCanonId, kb = to._lmCanonId;

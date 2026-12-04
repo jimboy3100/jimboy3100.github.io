@@ -1968,13 +1968,23 @@ now = load(); G = groups();
         isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false, updateTime: 1000,
         _cellsIdx: -1, _removedIdx: -1, removeCell: g._removeCell
     }, extra || {});
-    for (const mode of ['ambA', 'ambB', 'stale', 'account', 'removed', 'valid'] as const) {
+    /* FM-PATCH-04 hardening, a source that goes between the frame and removeCell: the shown copy's
+     * socket replaced (socketNew) or closed (socketGone) since the hide step proved the pair takes
+     * no identity; with its socket unchanged (validGen) it does */
+    const savedSpects = g.window.spects;
+    for (const mode of ['ambA', 'ambB', 'stale', 'account', 'removed', 'valid', 'socketNew', 'socketGone', 'validGen'] as const) {
         LM.cells = []; LM.removedCells = []; LM.indexedCells = {};
+        const genMode = mode === 'socketNew' || mode === 'socketGone' || mode === 'validGen';
+        if (genMode) {
+            vm.runInContext('_lmMbSrcGen.length = 0; _lmMbSrcGen[2] = 1;', g);
+            g.window.spects = mode === 'socketGone' ? [] : [{ number: 2, player: false, connectionGeneration: mode === 'socketNew' ? 2 : 1 } as LcSpect];
+        }
         Object.assign(LM, { integrity: true, serverType: 'agario', time: 1000 });
         const f = g._lmMbFrame || 0;
         const a = mkIso(1, 10, { _lmCanonId: 10, _lmMbHidF: mode === 'stale' ? f - 1 : f, _lmMbHidN: 1, _lmMbAmb: mode === 'ambA', accID: 1, redrawed: 5 });
         /* valid: the hide step proved the pair this frame (_lmMbPhysicalF), the evidence that lets two different keys meet */
-        const b = mkIso(2, 0, { spectator: 2, _lmCanonId: 20, _lmMbTwin: a, _lmMbPosDup: true, invisible: true, removed: mode === 'removed', _lmMbAmb: mode === 'ambB', accID: mode === 'account' ? 2 : 1, redrawed: 1, _lmMbPhysicalF: mode === 'valid' ? f : undefined });
+        const b = mkIso(2, 0, { spectator: 2, _lmCanonId: 20, _lmMbTwin: a, _lmMbPosDup: true, invisible: true, removed: mode === 'removed', _lmMbAmb: mode === 'ambB', accID: mode === 'account' ? 2 : 1, redrawed: 1, _lmMbPhysicalF: mode === 'valid' || genMode ? f : undefined });
+        if (genMode) b._lmGen = 1;
         a._lmMbHides = b;
         LM.cells.push(a); if (!b.removed) LM.cells.push(b);
         const origHandoff = g.lmMbHandoff!;
@@ -1985,7 +1995,7 @@ now = load(); G = groups();
         g.window.lmCounters = { inc: (n: string) => { counts[n] = (counts[n] || 0) + 1; } };
         try {
             a.removeCell(false);
-            const valid = mode === 'valid';
+            const valid = mode === 'valid' || mode === 'validGen';
             check('FM-C05-B removal ' + mode,
                 b._lmCanonId === (valid ? 10 : 20) && calls === (valid ? 1 : 0) &&
                 (mode === 'removed' ? b.invisible && a._lmMbHandTo !== b : !b.invisible && a._lmMbHandTo === b && a._lmMbHandProven === valid) &&
@@ -1994,6 +2004,10 @@ now = load(); G = groups();
         } finally {
             g.lmMbHandoff = origHandoff;
             delete g.window.lmCounters;
+            if (genMode) {
+                g.window.spects = savedSpects;
+                vm.runInContext('_lmMbSrcGen.length = 0;', g);
+            }
         }
     }
     /* 3-copy physical eat-chain: proven handover A->B (eaten) holds C; unverified/ambiguous handover A->B does NOT falsify C as eaten */
@@ -2081,7 +2095,11 @@ now = load(); G = groups();
         a._lmMbHides = b;
         LM.cells.push(a, b);
         vm.runInContext('_lmMbSrcGen.length = 0; _lmMbSrcGen[1] = 1; _lmMbSrcGen[2] = ' + (old ? 2 : 1), g);
+        /* (the sources as they are now: source 2 on the socket the hide step saw) */
+        const savedSp = g.window.spects;
+        g.window.spects = [{ number: 1, player: false, connectionGeneration: 1 } as LcSpect, { number: 2, player: false, connectionGeneration: old ? 2 : 1 } as LcSpect];
         const calls = counted(() => a.removeCell(false));
+        g.window.spects = savedSp;
         vm.runInContext('_lmMbSrcGen.length = 0', g);
         check('FM-C05-B3 (5) ' + (old ? 'old-generation destination after a reconnect: shown, no identity/motion' : 'control, current generation: hand-over'),
             !b.invisible && a._lmMbHandTo === b && (old ? calls === 0 && b._lmCanonId === 20 && b.x === 0 && a._lmMbHandProven === false
