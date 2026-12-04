@@ -132,8 +132,9 @@
       for (const k in defaultSettings) {
         let want = start[k];
         if (Object.prototype.hasOwnProperty.call(p, k)) { const v = lmThemeValue(k, p[k]); if (v !== undefined) want = v; }
-        /* a font's family / weight follow the font (setFont), as with the old lists */
+        /* a font's family / weight follow the font (setFont), and miniMapTop follows miniMapWidth (setMiniMapWidth), as with the old lists */
         if (/Font(Family|Weight)$/.test(k) && dsRec[k] !== start[k]) continue;
+        if (k === 'miniMapTop' && !Object.prototype.hasOwnProperty.call(p, k) && dsRec[k] === Math.round(20 * (Number(dsRec.miniMapWidth) / 200))) continue;
         if (JSON.stringify(dsRec[k]) !== JSON.stringify(want)) bad.push(k + ': ' + dsRec[k] + ' (want ' + want + ')');
       }
       if (bad.length) fail.push(pr[0] + ' applied other values than the old list: ' + bad.slice(0, 5).join('; '));
@@ -153,7 +154,7 @@
     if (TW && TW.previewing()) TW.revert();
     window.confirm = origConfirm;
     keys.forEach((k) => { if (saved[k] === null) localStorage.removeItem(k); else localStorage.setItem(k, saved[k]!); });
-    $('#lm-tw, #lm-tw-pv').remove();
+    $('#lm-tw, #lm-tw-pv, #toast-container .toast').remove();
   }
   return { fail, info };
 })()

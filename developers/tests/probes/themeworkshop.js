@@ -176,8 +176,10 @@
                     if (v !== undefined)
                         want = v;
                 }
-                /* a font's family / weight follow the font (setFont), as with the old lists */
+                /* a font's family / weight follow the font (setFont), and miniMapTop follows miniMapWidth (setMiniMapWidth), as with the old lists */
                 if (/Font(Family|Weight)$/.test(k) && dsRec[k] !== start[k])
+                    continue;
+                if (k === 'miniMapTop' && !Object.prototype.hasOwnProperty.call(p, k) && dsRec[k] === Math.round(20 * (Number(dsRec.miniMapWidth) / 200)))
                     continue;
                 if (JSON.stringify(dsRec[k]) !== JSON.stringify(want))
                     bad.push(k + ': ' + dsRec[k] + ' (want ' + want + ')');
@@ -208,7 +210,7 @@
             localStorage.removeItem(k);
         else
             localStorage.setItem(k, saved[k]); });
-        $('#lm-tw, #lm-tw-pv').remove();
+        $('#lm-tw, #lm-tw-pv, #toast-container .toast').remove();
     }
     return { fail, info };
 })();
