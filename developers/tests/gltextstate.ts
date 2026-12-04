@@ -1,12 +1,16 @@
-/* WebGL frame state, label raster size and per-frame work of the real renderer (window.drawRender
- * cut out of ogario/ogario.v4.js, as glbatch.js does), with a recording stand-in context:
- *   - the multibox rings leave the premultiplied frame blend for the label pass after them;
+/* Label raster size, per-frame label work and frame state of the real renderer (window.drawRender
+ * cut out of ogario/ogario.v4.js, as glbatch.js does), with a recording stand-in context. The
+ * shared label code PixiJS draws with (labels made for the PixiJS label meshes, on its context):
  *   - nick textures are drawn at the canvas pixel ratio (sharp on phones / High DPI);
  *   - the label pass allocates (almost) nothing per frame when every label is cached, and a
  *     changed nick, font or colour still gets its own texture key;
+ *   - new labels of the text pass are staged and go to the GPU together (_lmTextStageFlush);
+ *   - the frame's local hour matches Date.getHours() without a Date every frame.
+ * A separate last part checks the custom WebGL renderer only and goes with it:
+ *   - the multibox rings leave the premultiplied frame blend for the label pass after them;
  *   - with WebGL acceleration off the GL canvas is cleared once and hidden, the skin arrays are
  *     freed after 10 s, and turning it on shows the canvas and makes the array again;
- *   - the frame's local hour matches Date.getHours() without a Date every frame.
+ *   - every pass sets its own state; the main-context state cache.
  * node developers/tests/gltextstate.js */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
@@ -33,6 +37,7 @@ interface RendererEnv {
 interface TextEntry { w: number; h: number; tex?: unknown; slot?: { x: number; y: number } }
 interface RendererInst {
     gl: unknown;
+    _lmPixi?: Record<string, unknown>;
     gridGl: unknown;
     glCanvas: { width?: number; height?: number; style: { display: string } };
     gridCanvas: { width?: number; height?: number };
@@ -109,22 +114,10 @@ function recGL(log: GLCall[], extra?: Record<string, unknown>): Record<string, u
     });
 }
 const FRAME_BLEND = [GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA, GL.ONE, GL.ONE_MINUS_SRC_ALPHA].join();
-
-// -- 1. the multibox rings keep the premultiplied frame blend
-{
-    const { R } = make(null, { multiBoxPlayerExists: true, playerCells: [], playerCellsMulti: [] });
-    let blend = FRAME_BLEND;
-    const log: string[] = [];
-    const gl = new Proxy(GL, { get(t: Record<string, unknown>, k: string) {
-        if (k in t) return t[k];
-        return (...a: number[]) => { log.push(k); if (k === 'blendFunc') blend = [a[0], a[1], a[0], a[1]].join(); if (k === 'blendFuncSeparate') blend = a.join(); };
-    } });
-    R.gl = gl; R.glMbRingProgram = {}; R.glMbRingVAO = {}; R.glMbRingInstanceVBO = {}; R.glMbRingData = new Float32Array(90); R.glMbRingMax = 10;
-    R.canvasWidth = 800; R.canvasHeight = 600; R.scale = 1; R.camX = 0; R.camY = 0;
-    R.buildWebGLMultiboxRingData = () => 1;
-    R.drawWebGLMultiboxRings();
-    check(log.indexOf('drawArraysInstanced') >= 0, 'multibox rings: one ring is drawn');
-    check(blend === FRAME_BLEND, 'multibox rings: the blend after them is the frame blend (alpha ONE, ONE_MINUS_SRC_ALPHA) for the labels drawn next (' + blend + ')');
+/* labels as PixiJS makes them: no custom WebGL context, the PixiJS label meshes ready (_lmTextOk) on its context */
+function pixiLabels(R: RendererInst, gl?: unknown): void {
+    R.gl = null;
+    R._lmPixi = { text: true, lost: false, gl: gl || {}, frameN: 1, renderer: { texture: { getGlSource: (x: { glt?: { texture: unknown } }) => x.glt || (x.glt = { texture: { pixi: true } }) } } };
 }
 
 // -- 2. nick textures at the canvas pixel ratio
@@ -132,7 +125,7 @@ const FRAME_BLEND = [GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA, GL.ONE, GL.ONE_MINUS_
     const fonts: Record<number, string> = {};
     for (const dpr of [1, 2]) {
         const { R } = make({ LM_DPR: dpr });
-        R.gl = {}; R.glTextProgram = {}; R.scale = 1; R.dpr = dpr; R.canvasWidth = 800; R.canvasHeight = 600;
+        pixiLabels(R); R.scale = 1; R.dpr = dpr; R.canvasWidth = 800; R.canvasHeight = 600;
         R.getOrCreateTextTexture = (_text, font) => { fonts[dpr] = font; return null; };
         R._lmMassTexture = () => null;
         R.drawWebGLCellText({ id: 1, x: 0, y: 0, size: 100, targetNick: 'Legend', _webglRendered: true, isVirus: false, color: '#ff0000' });
@@ -145,7 +138,7 @@ const FRAME_BLEND = [GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA, GL.ONE, GL.ONE_MINUS_
 const memoOk = (() => {
     const { R, env } = make({ LM_DPR: 1 });
     env.defaultmapsettings.showMass = true;
-    R.gl = {}; R.glTextProgram = {}; R.scale = 1; R.canvasWidth = 800; R.canvasHeight = 600;
+    pixiLabels(R); R.scale = 1; R.canvasWidth = 800; R.canvasHeight = 600;
     const keys: string[] = [], massFonts: string[] = [];
     R._lmTextCached = (key) => { keys.push(key); return { w: 10, h: 10 }; };
     R._lmMassTexture = (_cell, _text, font) => { massFonts.push(font); return { w: 10, h: 10 }; };
@@ -197,10 +190,12 @@ function labelFontsCheck(): void {
         const { R, env } = make({ LM_DPR: 1 });
         Object.assign(env.defaultSettings, { namesFontFamily: names, massFontFamily: mass, namesFontWeight: 700, massFontWeight: 500 });
         env.defaultmapsettings.showMass = true;
-        R.gl = {}; R.glTextProgram = {}; R.scale = 1; R.canvasWidth = 800; R.canvasHeight = 600;
+        pixiLabels(R); R.scale = 1; R.canvasWidth = 800; R.canvasHeight = 600;
         let nick = '', massF = '';
-        R.getOrCreateTextTexture = (_text, font) => { nick = font; return null; };
-        R._lmMassTexture = (_cell, _text, font) => { massF = font; return null; };
+        /* (a label without a texture is a missed frame with PixiJS: the mass after it is not drawn) */
+        R.getOrCreateTextTexture = (_text, font) => { nick = font; return { w: 10, h: 10 }; };
+        R._lmMassTexture = (_cell, _text, font) => { massF = font; return { w: 10, h: 10 }; };
+        R.drawWebGLTextQuad = () => {};
         R.drawWebGLCellText({ id: 1, x: 0, y: 0, size: 100, mass: 100, targetNick: 'Legend \u{1F600}', _webglRendered: true, isVirus: false, color: '#ff0000' });
         const px = (f: string) => Number((/(\d+)px/.exec(f || '') || [])[1]);
         const n2 = c2dFont(names, 700, px(nick)), m2 = c2dFont(mass, 500, px(massF));
@@ -284,6 +279,192 @@ function labelFontsCheck(): void {
         if (R._lmFrameHours(back) !== new RealDate(back).getHours()) bad++;
     } finally { gRec['Date'] = RealDate; }
     check(bad === 0 && dates <= 6, 'frame hour: matches getHours() over 3 hours and after the clock went back, with ' + dates + ' Dates for ~10800 frames');
+}
+
+// -- 6. staged labels: new labels of the text pass are drawn on one staging canvas and go to the GPU
+//    together (one canvas upload, one GPU copy per label, in their order); outside the pass each
+//    one is uploaded at once as before; a label put into the atlas directly, or one left without a
+//    slot, uploads the stage first; a label whose slot was given back is not copied
+{
+    const log: GLCall[] = [];
+    const ctx2d = (tag: string) => {
+        const c: { calls: GLCall[]; font: string; tag: string; measureText(t: string): { width: number }; [k: string]: unknown } = {
+            calls: [], font: '', tag,
+            measureText: (t) => ({ width: t.length * 15 })
+        };
+        for (const k of ['save', 'restore', 'setTransform', 'beginPath', 'rect', 'clip', 'clearRect', 'scale', 'strokeText', 'fillText', 'drawImage']) c[k] = (...a: unknown[]) => c.calls.push([k, a]);
+        return c;
+    };
+    const canvases: Array<{ width: number; height: number; tag: string; ctx: ReturnType<typeof ctx2d>; getContext(): ReturnType<typeof ctx2d> }> = [];
+    const gRec = globalThis as Record<string, unknown>;
+    const prevDoc = gRec['document'];
+    gRec['document'] = { createElement: () => { const cCtx = ctx2d('stage'); const cv = { width: 0, height: 0, tag: 'stage', ctx: cCtx, getContext: () => cCtx }; canvases.push(cv); return cv; } };
+    try {
+        /* the atlas and the labels' own textures on PixiJS's context: its texture sources (stand-ins) */
+        const PIXI = { TextureSource: class { constructor(o: Record<string, unknown>) { Object.assign(this, o); } destroy() { } } };
+        const { R } = make({ LM_DPR: 1, PIXI });
+        const gl = recGL(log, { TEXTURE_2D: 0xde1, READ_FRAMEBUFFER: 0x8ca8, MAX_ARRAY_TEXTURE_LAYERS: 0x88ff }) as Record<string, number>;
+        const tc = { width: 0, height: 0, tag: 'text' };
+        pixiLabels(R, gl);
+        Object.assign(R, { glTextAtlasBanks: 1, glTextCache: new Map(), glTextCacheMaxSize: 500, _lmTextBytes: 0, _textCanvas: tc, _textCtx: ctx2d('text'), _lmTextFrame: 5 });
+        const F = '700 30px Ubuntu';
+        const srcTag = (c: unknown) => (c as { tag?: string } | null | undefined)?.tag;
+        const uploads = () => log.filter(([k, a]) => (k === 'texImage2D' || k === 'texSubImage2D') && !!srcTag(a[a.length - 1]));
+        const copies = () => log.filter(([k]) => k === 'copyTexSubImage3D');
+        R._lmTextBatchOn = true;
+        const nicks = [0, 1, 2, 3, 4].map((i) => R.getOrCreateTextTexture('Player' + i, F, '#fff', '#000', 3));
+        const mass = [{}, {}, {}].map((c, i) => R._lmMassTexture(c, String(1000 + i * 111), F, '#fff', '#000', 3));
+        const all = nicks.concat(mass);
+        check(all.every((e) => !!(e && e.slot)) && !uploads().length && !copies().length && tc.width === 0,
+            'staged labels: 8 new labels in the text pass are drawn on the stage, nothing uploaded yet, _textCanvas not resized');
+        R._lmTextFlush();
+        const up = uploads(), cp = copies(), st = R._lmTextAtlas.stage;
+        check(up.length === 1 && up[0][0] === 'texSubImage2D' && srcTag(up[0][1][8]) === 'stage' && cp.length === 8,
+            'staged labels: then 1 upload of the stage (a sub-rectangle) and 8 GPU copies into the slots (' + up.length + ' upload(s), ' + cp.length + ' copies)');
+        check(log.filter(([k, a]) => k === 'bindTexture' && a[0] === gl.TEXTURE_2D_ARRAY).length <= 2,
+            'staged labels: eight same-bank copies reuse one binding (including initial bank allocation, at most two)');
+        /* where each label was drawn on the stage: its whole-pixel move (setTransform) */
+        const places = canvases[0].ctx.calls.filter(([k, a]) => k === 'setTransform' && a[0] === 1 && a[3] === 1).map(([, a]) => String(a[4]) + ',' + String(a[5]));
+        const inOrder = cp.every(([, a], i) => a[2] === all[i]!.slot!.x && a[3] === all[i]!.slot!.y && String(a[5]) + ',' + String(a[6]) === places[i] && a[7] === all[i]!.w && a[8] === all[i]!.h);
+        check(inOrder && places.length === 8 && new Set(places).size === 8 && (up[0][1][4] as number) >= Math.max(...cp.map(([, a]) => (a[5] as number) + (a[7] as number))) && (up[0][1][5] as number) >= Math.max(...cp.map(([, a]) => (a[6] as number) + (a[8] as number))),
+            'staged labels: each one copied from its own place on the stage into its slot, in drawing order; the upload covers them all');
+        check(st.n === 0 && st.list.length === 0 && !log.some(([k]) => k === 'texSubImage3D'), 'staged labels: the stage is empty after the flush; no texSubImage3D');
+        /* outside the pass: one upload per label, from _textCanvas */
+        log.length = 0;
+        R._lmTextBatchOn = false;
+        R.getOrCreateTextTexture('Out1', F, '#fff', '#000', 3);
+        R.getOrCreateTextTexture('Out2', F, '#fff', '#000', 3);
+        check(uploads().length === 2 && uploads().every(([, a]) => srcTag(a[a.length - 1]) === 'text') && copies().length === 2, 'staged labels: outside the text pass each label is uploaded at once (2 labels: 2 uploads)');
+        /* a label put into the atlas directly (a mark image) uploads the staged ones first */
+        log.length = 0;
+        R._lmTextBatchOn = true;
+        const s1 = R.getOrCreateTextTexture('Order1', F, '#fff', '#000', 3);
+        R._lmRasterImage = () => { tc.width = 20; tc.height = 20; return [20, 20]; };
+        R._lmTextCached('img|1', { width: 20, height: 20 });
+        const seq = log.filter(([k]) => k === 'texSubImage2D' || k === 'texImage2D' || k === 'copyTexSubImage3D').map(([k, a]) => k + ':' + (srcTag(a[a.length - 1]) || String(a[2])));
+        check(seq.join() === 'texSubImage2D:stage,copyTexSubImage3D:' + s1!.slot!.x + ',texImage2D:text,copyTexSubImage3D:' + R.glTextCache.get('img|1')!.slot!.x,
+            'staged labels: a label put into the atlas directly uploads the staged ones first (' + seq.join(' ') + ')');
+        /* a staged label whose slot was given back before the flush is not copied */
+        log.length = 0;
+        const gone = R.getOrCreateTextTexture('Gone', F, '#fff', '#000', 3);
+        R.getOrCreateTextTexture('Kept', F, '#fff', '#000', 3);
+        R._lmTextRelease(gone);
+        R._lmTextFlush();
+        check(uploads().length === 1 && copies().length === 1, 'staged labels: a label released before the flush is not copied (1 of 2)');
+        /* no slot for it (atlas full): the stage goes up and the label's own texture is copied from it */
+        log.length = 0;
+        const slotFn = R._lmTextAtlasSlot;
+        R._lmTextAtlasSlot = () => null;
+        const own = R.getOrCreateTextTexture('NoRoom', F, '#fff', '#000', 3);
+        R._lmTextAtlasSlot = slotFn;
+        const cti = log.find(([k]) => k === 'copyTexSubImage2D');
+        check(!!(own && own.tex && !own.slot && uploads().length === 1 && srcTag(uploads()[0][1][8]) === 'stage' && cti && cti[1][6] === own.w && cti[1][7] === own.h),
+            'staged labels: a label without a slot gets its own texture, copied on the GPU from the uploaded stage');
+        R._lmTextBatchOn = false;
+    } finally {
+        gRec['document'] = prevDoc;
+    }
+}
+
+// -- 3d. the Canvas2D label raster (irenderfromagario.drawTxt) is published only once it is complete:
+//        a measure, stroke or fill that throws leaves it dirty and is tried again; a device pixel
+//        ratio change, a new custom value (merge timer, chat line) or its baseline mode repaints it
+function labelRasterCheck(): void {
+    const cut = (at: number): string => {
+        if (at < 0) return '';
+        for (let k = src.indexOf('{', at), d = 0; k < src.length; k++) {
+            if (src[k] === '{') d++;
+            else if (src[k] === '}' && !--d) return src.slice(at, k + 1);
+        }
+        return '';
+    };
+    const win: { LM_DPR: number } = { LM_DPR: 1 };
+    const fills: Array<[string, number]> = [];
+    let fault = '', measured = 0;
+    const ctx = {
+        font: '', globalAlpha: 1, lineWidth: 0, strokeStyle: '', fillStyle: '',
+        scale() { },
+        measureText(t: unknown) { measured++; if (fault === 'measure') throw Error('injected measure'); return { width: String(t).length * 6 }; },
+        strokeText() { if (fault === 'stroke') throw Error('injected stroke'); },
+        fillText(t: unknown, _x: number, y: number) { if (fault === 'fill') throw Error('injected fill'); fills.push([String(t), y]); }
+    };
+    const cv: { width: number; height: number; _lmDrawn?: number; getContext(): typeof ctx } = { width: 300, height: 150, getContext: () => ctx };
+    interface Label { redraw: boolean; remeasure: boolean; stroke: boolean; setTxt(t: string | number): void; drawTxt(c?: string | number): typeof cv }
+    const Txt = new Function('document', 'window', cut(src.indexOf('function irenderfromagario()')) + '\n' +
+        cut(src.indexOf('\nfunction lmLabelFamily(') + 1 || -1) + '\nreturn irenderfromagario;')({ createElement: () => cv }, win) as new () => Label;
+    const last = (): [string, number] => fills[fills.length - 1] || ['', 0];
+    const label = new Txt();
+    label.stroke = true;
+    label.drawTxt();
+    check(fills.length === 0 && cv._lmDrawn === undefined, 'label raster: an initially empty label is not painted');
+    label.setTxt('abc');
+    label.drawTxt();
+    const v1 = cv._lmDrawn, w1 = cv.width, h1 = cv.height;
+    label.drawTxt();
+    check(fills.length === 1 && cv._lmDrawn === v1 && v1 === 1, 'label raster: an unchanged label is not painted again (cache hit)');
+    win.LM_DPR = 2;
+    label.drawTxt();
+    check(cv.width === w1 * 2 && cv.height === h1 * 2 && measured === 1 && cv._lmDrawn === 2 && !label.redraw, 'label raster: a device pixel ratio change alone repaints it at that ratio (no new measure)');
+    win.LM_DPR = 1;
+    label.drawTxt();
+    const bad: string[] = [];
+    for (const what of ['measure', 'stroke', 'fill']) {
+        label.setTxt('n' + what);
+        const before = cv._lmDrawn || 0;
+        fault = what;
+        let threw = false;
+        try { label.drawTxt(); } catch (e) { threw = (e as Error).message === 'injected ' + what; }
+        const notPublished = threw && label.redraw && cv._lmDrawn === before;
+        fault = '';
+        label.drawTxt();
+        const retried = !label.redraw && cv._lmDrawn === before + 1 && last()[0] === 'n' + what;
+        if (!(notPublished && retried)) bad.push(what + (notPublished ? '' : ' published') + (retried ? '' : ' not retried'));
+    }
+    check(bad.length === 0, 'label raster: a measure, stroke or fill that throws is not published and is painted on the next call' + (bad.length ? ' (' + bad.join(', ') + ')' : ''));
+    /* custom text (merge timer / chat line): its value and its baseline are part of the raster */
+    const merge = new Txt();
+    merge.drawTxt(9);
+    const vm9 = cv._lmDrawn || 0, wm9 = cv.width, y9 = last()[1];
+    check(last()[0] === '9' && !merge.redraw, 'label raster: a first non-empty custom text paints without setTxt');
+    merge.drawTxt(9);
+    check(cv._lmDrawn === vm9, 'label raster: the same custom text is a cache hit');
+    merge.drawTxt(10);
+    check(cv._lmDrawn === vm9 + 1 && last()[0] === '10' && cv.width > wm9, 'label raster: a new custom value (9 -> 10) is measured and painted with redraw false (width ' + wm9 + ' -> ' + cv.width + ')');
+    merge.setTxt('10');
+    merge.redraw = false;
+    merge.drawTxt();
+    const yN = last()[1];
+    check(last()[0] === '10' && yN !== y9 && cv._lmDrawn === vm9 + 2, 'label raster: the same value without custom text is painted again at the normal baseline (y ' + y9 + ' -> ' + yN + ')');
+    fault = 'fill';
+    try { merge.drawTxt(11); } catch (e) { /* injected */ }
+    fault = '';
+    const vF = cv._lmDrawn || 0;
+    merge.drawTxt(11);
+    check(cv._lmDrawn === vF + 1 && last()[0] === '11' && !merge.redraw, 'label raster: a custom value whose fill threw is painted on the next call');
+}
+
+/* ==================================================================================================
+ * The custom WebGL renderer only (its context gl and gridGl, the main-context state cache, the
+ * multibox rings of its pass, its canvas with WebGL acceleration off): what PixiJS does not run.
+ * Retirement package R deletes this part with that renderer; everything above checks the shared
+ * label code PixiJS draws with and stays.
+ * ================================================================================================== */
+
+// -- 1. the multibox rings keep the premultiplied frame blend
+{
+    const { R } = make(null, { multiBoxPlayerExists: true, playerCells: [], playerCellsMulti: [] });
+    let blend = FRAME_BLEND;
+    const log: string[] = [];
+    const gl = new Proxy(GL, { get(t: Record<string, unknown>, k: string) {
+        if (k in t) return t[k];
+        return (...a: number[]) => { log.push(k); if (k === 'blendFunc') blend = [a[0], a[1], a[0], a[1]].join(); if (k === 'blendFuncSeparate') blend = a.join(); };
+    } });
+    R.gl = gl; R.glMbRingProgram = {}; R.glMbRingVAO = {}; R.glMbRingInstanceVBO = {}; R.glMbRingData = new Float32Array(90); R.glMbRingMax = 10;
+    R.canvasWidth = 800; R.canvasHeight = 600; R.scale = 1; R.camX = 0; R.camY = 0;
+    R.buildWebGLMultiboxRingData = () => 1;
+    R.drawWebGLMultiboxRings();
+    check(log.indexOf('drawArraysInstanced') >= 0, 'multibox rings: one ring is drawn');
+    check(blend === FRAME_BLEND, 'multibox rings: the blend after them is the frame blend (alpha ONE, ONE_MINUS_SRC_ALPHA) for the labels drawn next (' + blend + ')');
 }
 
 // -- 4. WebGL acceleration off: GL canvas cleared once and hidden, skin arrays freed, on again
@@ -525,164 +706,6 @@ function labelFontsCheck(): void {
     try { R._lmGlBindDrawArray(failing, gl.TEXTURE0, t); } catch (_e) { }
     R._lmGlBindDrawArray(failing, gl.TEXTURE0, t); R._lmGlBindDrawArray(failing, gl.TEXTURE0, t);
     check(attempts === 2, 'array binds: a failed bind does not publish cache state');
-}
-// -- 6. staged labels: new labels of the text pass are drawn on one staging canvas and go to the GPU
-//    together (one canvas upload, one GPU copy per label, in their order); outside the pass each
-//    one is uploaded at once as before; a label put into the atlas directly, or one left without a
-//    slot, uploads the stage first; a label whose slot was given back is not copied
-{
-    const log: GLCall[] = [];
-    const ctx2d = (tag: string) => {
-        const c: { calls: GLCall[]; font: string; tag: string; measureText(t: string): { width: number }; [k: string]: unknown } = {
-            calls: [], font: '', tag,
-            measureText: (t) => ({ width: t.length * 15 })
-        };
-        for (const k of ['save', 'restore', 'setTransform', 'beginPath', 'rect', 'clip', 'clearRect', 'scale', 'strokeText', 'fillText', 'drawImage']) c[k] = (...a: unknown[]) => c.calls.push([k, a]);
-        return c;
-    };
-    const canvases: Array<{ width: number; height: number; tag: string; ctx: ReturnType<typeof ctx2d>; getContext(): ReturnType<typeof ctx2d> }> = [];
-    const gRec = globalThis as Record<string, unknown>;
-    const prevDoc = gRec['document'];
-    gRec['document'] = { createElement: () => { const cCtx = ctx2d('stage'); const cv = { width: 0, height: 0, tag: 'stage', ctx: cCtx, getContext: () => cCtx }; canvases.push(cv); return cv; } };
-    try {
-        const { R } = make({ LM_DPR: 1 });
-        const gl = recGL(log, { TEXTURE_2D: 0xde1, READ_FRAMEBUFFER: 0x8ca8, MAX_ARRAY_TEXTURE_LAYERS: 0x88ff }) as Record<string, number>;
-        const tc = { width: 0, height: 0, tag: 'text' };
-        Object.assign(R, { gl, glTextProgram: {}, glTextAtlasProgram: {}, glTextAtlasBanks: 1, glTextCache: new Map(), glTextCacheMaxSize: 500, _lmTextBytes: 0, _textCanvas: tc, _textCtx: ctx2d('text'), _lmTextFrame: 5 });
-        const F = '700 30px Ubuntu';
-        const srcTag = (c: unknown) => (c as { tag?: string } | null | undefined)?.tag;
-        const uploads = () => log.filter(([k, a]) => (k === 'texImage2D' || k === 'texSubImage2D') && !!srcTag(a[a.length - 1]));
-        const copies = () => log.filter(([k]) => k === 'copyTexSubImage3D');
-        R._lmTextBatchOn = true;
-        const nicks = [0, 1, 2, 3, 4].map((i) => R.getOrCreateTextTexture('Player' + i, F, '#fff', '#000', 3));
-        const mass = [{}, {}, {}].map((c, i) => R._lmMassTexture(c, String(1000 + i * 111), F, '#fff', '#000', 3));
-        const all = nicks.concat(mass);
-        check(all.every((e) => !!(e && e.slot)) && !uploads().length && !copies().length && tc.width === 0,
-            'staged labels: 8 new labels in the text pass are drawn on the stage, nothing uploaded yet, _textCanvas not resized');
-        R._lmTextFlush();
-        const up = uploads(), cp = copies(), st = R._lmTextAtlas.stage;
-        check(up.length === 1 && up[0][0] === 'texSubImage2D' && srcTag(up[0][1][8]) === 'stage' && cp.length === 8,
-            'staged labels: then 1 upload of the stage (a sub-rectangle) and 8 GPU copies into the slots (' + up.length + ' upload(s), ' + cp.length + ' copies)');
-        check(log.filter(([k, a]) => k === 'bindTexture' && a[0] === gl.TEXTURE_2D_ARRAY).length <= 2,
-            'staged labels: eight same-bank copies reuse one binding (including initial bank allocation, at most two)');
-        /* where each label was drawn on the stage: its whole-pixel move (setTransform) */
-        const places = canvases[0].ctx.calls.filter(([k, a]) => k === 'setTransform' && a[0] === 1 && a[3] === 1).map(([, a]) => String(a[4]) + ',' + String(a[5]));
-        const inOrder = cp.every(([, a], i) => a[2] === all[i]!.slot!.x && a[3] === all[i]!.slot!.y && String(a[5]) + ',' + String(a[6]) === places[i] && a[7] === all[i]!.w && a[8] === all[i]!.h);
-        check(inOrder && places.length === 8 && new Set(places).size === 8 && (up[0][1][4] as number) >= Math.max(...cp.map(([, a]) => (a[5] as number) + (a[7] as number))) && (up[0][1][5] as number) >= Math.max(...cp.map(([, a]) => (a[6] as number) + (a[8] as number))),
-            'staged labels: each one copied from its own place on the stage into its slot, in drawing order; the upload covers them all');
-        check(st.n === 0 && st.list.length === 0 && !log.some(([k]) => k === 'texSubImage3D'), 'staged labels: the stage is empty after the flush; no texSubImage3D');
-        /* outside the pass: one upload per label, from _textCanvas */
-        log.length = 0;
-        R._lmTextBatchOn = false;
-        R.getOrCreateTextTexture('Out1', F, '#fff', '#000', 3);
-        R.getOrCreateTextTexture('Out2', F, '#fff', '#000', 3);
-        check(uploads().length === 2 && uploads().every(([, a]) => srcTag(a[a.length - 1]) === 'text') && copies().length === 2, 'staged labels: outside the text pass each label is uploaded at once (2 labels: 2 uploads)');
-        /* a label put into the atlas directly (a mark image) uploads the staged ones first */
-        log.length = 0;
-        R._lmTextBatchOn = true;
-        const s1 = R.getOrCreateTextTexture('Order1', F, '#fff', '#000', 3);
-        R._lmRasterImage = () => { tc.width = 20; tc.height = 20; return [20, 20]; };
-        R._lmTextCached('img|1', { width: 20, height: 20 });
-        const seq = log.filter(([k]) => k === 'texSubImage2D' || k === 'texImage2D' || k === 'copyTexSubImage3D').map(([k, a]) => k + ':' + (srcTag(a[a.length - 1]) || String(a[2])));
-        check(seq.join() === 'texSubImage2D:stage,copyTexSubImage3D:' + s1!.slot!.x + ',texImage2D:text,copyTexSubImage3D:' + R.glTextCache.get('img|1')!.slot!.x,
-            'staged labels: a label put into the atlas directly uploads the staged ones first (' + seq.join(' ') + ')');
-        /* a staged label whose slot was given back before the flush is not copied */
-        log.length = 0;
-        const gone = R.getOrCreateTextTexture('Gone', F, '#fff', '#000', 3);
-        R.getOrCreateTextTexture('Kept', F, '#fff', '#000', 3);
-        R._lmTextRelease(gone);
-        R._lmTextFlush();
-        check(uploads().length === 1 && copies().length === 1, 'staged labels: a label released before the flush is not copied (1 of 2)');
-        /* no slot for it (atlas full): the stage goes up and the label's own texture is copied from it */
-        log.length = 0;
-        const slotFn = R._lmTextAtlasSlot;
-        R._lmTextAtlasSlot = () => null;
-        const own = R.getOrCreateTextTexture('NoRoom', F, '#fff', '#000', 3);
-        R._lmTextAtlasSlot = slotFn;
-        const cti = log.find(([k]) => k === 'copyTexImage2D');
-        check(!!(own && own.tex && !own.slot && uploads().length === 1 && srcTag(uploads()[0][1][8]) === 'stage' && cti && cti[1][5] === own.w && cti[1][6] === own.h),
-            'staged labels: a label without a slot gets its own texture, copied on the GPU from the uploaded stage');
-        R._lmTextBatchOn = false;
-    } finally {
-        gRec['document'] = prevDoc;
-    }
-}
-
-// -- 3d. the Canvas2D label raster (irenderfromagario.drawTxt) is published only once it is complete:
-//        a measure, stroke or fill that throws leaves it dirty and is tried again; a device pixel
-//        ratio change, a new custom value (merge timer, chat line) or its baseline mode repaints it
-function labelRasterCheck(): void {
-    const cut = (at: number): string => {
-        if (at < 0) return '';
-        for (let k = src.indexOf('{', at), d = 0; k < src.length; k++) {
-            if (src[k] === '{') d++;
-            else if (src[k] === '}' && !--d) return src.slice(at, k + 1);
-        }
-        return '';
-    };
-    const win: { LM_DPR: number } = { LM_DPR: 1 };
-    const fills: Array<[string, number]> = [];
-    let fault = '', measured = 0;
-    const ctx = {
-        font: '', globalAlpha: 1, lineWidth: 0, strokeStyle: '', fillStyle: '',
-        scale() { },
-        measureText(t: unknown) { measured++; if (fault === 'measure') throw Error('injected measure'); return { width: String(t).length * 6 }; },
-        strokeText() { if (fault === 'stroke') throw Error('injected stroke'); },
-        fillText(t: unknown, _x: number, y: number) { if (fault === 'fill') throw Error('injected fill'); fills.push([String(t), y]); }
-    };
-    const cv: { width: number; height: number; _lmDrawn?: number; getContext(): typeof ctx } = { width: 300, height: 150, getContext: () => ctx };
-    interface Label { redraw: boolean; remeasure: boolean; stroke: boolean; setTxt(t: string | number): void; drawTxt(c?: string | number): typeof cv }
-    const Txt = new Function('document', 'window', cut(src.indexOf('function irenderfromagario()')) + '\n' +
-        cut(src.indexOf('\nfunction lmLabelFamily(') + 1 || -1) + '\nreturn irenderfromagario;')({ createElement: () => cv }, win) as new () => Label;
-    const last = (): [string, number] => fills[fills.length - 1] || ['', 0];
-    const label = new Txt();
-    label.stroke = true;
-    label.drawTxt();
-    check(fills.length === 0 && cv._lmDrawn === undefined, 'label raster: an initially empty label is not painted');
-    label.setTxt('abc');
-    label.drawTxt();
-    const v1 = cv._lmDrawn, w1 = cv.width, h1 = cv.height;
-    label.drawTxt();
-    check(fills.length === 1 && cv._lmDrawn === v1 && v1 === 1, 'label raster: an unchanged label is not painted again (cache hit)');
-    win.LM_DPR = 2;
-    label.drawTxt();
-    check(cv.width === w1 * 2 && cv.height === h1 * 2 && measured === 1 && cv._lmDrawn === 2 && !label.redraw, 'label raster: a device pixel ratio change alone repaints it at that ratio (no new measure)');
-    win.LM_DPR = 1;
-    label.drawTxt();
-    const bad: string[] = [];
-    for (const what of ['measure', 'stroke', 'fill']) {
-        label.setTxt('n' + what);
-        const before = cv._lmDrawn || 0;
-        fault = what;
-        let threw = false;
-        try { label.drawTxt(); } catch (e) { threw = (e as Error).message === 'injected ' + what; }
-        const notPublished = threw && label.redraw && cv._lmDrawn === before;
-        fault = '';
-        label.drawTxt();
-        const retried = !label.redraw && cv._lmDrawn === before + 1 && last()[0] === 'n' + what;
-        if (!(notPublished && retried)) bad.push(what + (notPublished ? '' : ' published') + (retried ? '' : ' not retried'));
-    }
-    check(bad.length === 0, 'label raster: a measure, stroke or fill that throws is not published and is painted on the next call' + (bad.length ? ' (' + bad.join(', ') + ')' : ''));
-    /* custom text (merge timer / chat line): its value and its baseline are part of the raster */
-    const merge = new Txt();
-    merge.drawTxt(9);
-    const vm9 = cv._lmDrawn || 0, wm9 = cv.width, y9 = last()[1];
-    check(last()[0] === '9' && !merge.redraw, 'label raster: a first non-empty custom text paints without setTxt');
-    merge.drawTxt(9);
-    check(cv._lmDrawn === vm9, 'label raster: the same custom text is a cache hit');
-    merge.drawTxt(10);
-    check(cv._lmDrawn === vm9 + 1 && last()[0] === '10' && cv.width > wm9, 'label raster: a new custom value (9 -> 10) is measured and painted with redraw false (width ' + wm9 + ' -> ' + cv.width + ')');
-    merge.setTxt('10');
-    merge.redraw = false;
-    merge.drawTxt();
-    const yN = last()[1];
-    check(last()[0] === '10' && yN !== y9 && cv._lmDrawn === vm9 + 2, 'label raster: the same value without custom text is painted again at the normal baseline (y ' + y9 + ' -> ' + yN + ')');
-    fault = 'fill';
-    try { merge.drawTxt(11); } catch (e) { /* injected */ }
-    fault = '';
-    const vF = cv._lmDrawn || 0;
-    merge.drawTxt(11);
-    check(cv._lmDrawn === vF + 1 && last()[0] === '11' && !merge.redraw, 'label raster: a custom value whose fill threw is painted on the next call');
 }
 
 labelFontsCheck();
