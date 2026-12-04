@@ -371,6 +371,45 @@
             }
             return false;
         },
+        /* the box of jelly body ci as it is packed: its contour ring and fan (glJellyVertexData) and
+         * its stroke / glow bands (glJellyStrokeVertexData), with the box of radius R around x, y,
+         * one device pixel wider (O.jb, reused). Packed ranges that are not whole: the frame fails */
+        _lmPixiJellyBounds(ci, O, x, y, R) {
+            var n = this.glJellyDrawCounts[ci], rings = this.glJellyDrawRings[ci], bands = this.glJellyDrawBands[ci];
+            var start = this.glJellyDrawStarts[ci], ss = this.glJellyDrawStrokeStarts[ci];
+            var d = this.glJellyVertexData, stride = this.glJellyStride, first = start - 2 * n * rings, end = start + n + 1;
+            var x0 = x - R, y0 = y - R, x1 = x + R, y1 = y + R, i, vx, vy;
+            if (!(n >= 3 && first >= 0 && end <= this._glJellyVertexCount && stride > 0 && end * stride <= d.length))
+                throw Error('invalid jelly fill bounds');
+            for (i = first * stride; i < end * stride; i += stride) {
+                vx = d[i]; vy = d[i + 1];
+                if (!Number.isFinite(vx) || !Number.isFinite(vy)) throw Error('invalid jelly position');
+                if (vx < x0) x0 = vx;
+                if (vx > x1) x1 = vx;
+                if (vy < y0) y0 = vy;
+                if (vy > y1) y1 = vy;
+            }
+            if (bands) {
+                d = this.glJellyStrokeVertexData;
+                stride = this.glJellyStrokeStride;
+                end = ss + 2 * n * bands;
+                if (!(ss >= 0 && end <= this._glJellyStrokeVertexCount && stride > 0 && end * stride <= d.length))
+                    throw Error('invalid jelly stroke bounds');
+                for (i = ss * stride; i < end * stride; i += stride) {
+                    vx = d[i]; vy = d[i + 1];
+                    if (!Number.isFinite(vx) || !Number.isFinite(vy)) throw Error('invalid jelly position');
+                    if (vx < x0) x0 = vx;
+                    if (vx > x1) x1 = vx;
+                    if (vy < y0) y0 = vy;
+                    if (vy > y1) y1 = vy;
+                }
+            }
+            var pad = O.px > 0 && Number.isFinite(O.px) ? 1 / O.px : 0;
+            var b = O.jb || (O.jb = [0, 0, 0, 0]);
+            b[0] = x0 - pad; b[1] = y0 - pad;
+            b[2] = x1 + pad; b[3] = y1 + pad;
+            return b;
+        },
         /* a GPU cell into the run: its body (and shadow); a new run first when they reach a label of
          * the run (or the shadow a body of it), which this cell must cover */
         _lmPixiOrdAdd(c) {
@@ -398,7 +437,13 @@
                 vir = d[o + 7] < -1.5;
                 R = r + (vir ? U.virusExtraRadius : Math.max(0, U.contour[1]));
             }
-            var hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, x - R, y - R, x + R, y + R);
+            /* jelly: also every vertex it is packed with (spikes, contour, glow reach past R) */
+            var x0 = x - R, y0 = y - R, x1 = x + R, y1 = y + R;
+            if (O.jelly) {
+                var jb = this._lmPixiJellyBounds(ci, O, x, y, R);
+                x0 = jb[0]; y0 = jb[1]; x1 = jb[2]; y1 = jb[3];
+            }
+            var hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, x0, y0, x1, y1);
             var sh = O.sh && !c.isEjected && !c.isFood, sx = 0, sy = 0, sr = 0, se = 0, si = 0;
             if (sh) {
                 /* Canvas2D: the shadow of the body fill (a virus: of its fill and stroke) */
@@ -425,13 +470,13 @@
             if (hit || this._lmPxStrict) this._lmPixiOrdFlush();
             if (ci + 1 > O.to) O.to = ci + 1;
             if (O.sh) {
-                O.bb = this._lmPxBoxPut(O.bb, O.bn, O.bu, x - R, y - R, x + R, y + R);
+                O.bb = this._lmPxBoxPut(O.bb, O.bn, O.bu, x0, y0, x1, y1);
                 O.bn++;
             }
             /* jelly bands (the second draw of a run) of this body: a later body of the run that reaches
              * them covers them, so it starts a new run (as a label) */
             if (O.jelly && this.glJellyDrawBands[ci] > 0) {
-                O.tb = this._lmPxBoxPut(O.tb, O.tn, O.tu, x - R, y - R, x + R, y + R);
+                O.tb = this._lmPxBoxPut(O.tb, O.tn, O.tu, x0, y0, x1, y1);
                 O.tn++;
             }
             if (sh) {

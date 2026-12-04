@@ -3931,6 +3931,53 @@ b = adopted();
     D._lmPxArenaPut(G, Float32Array.from([1, 2, 3, 4]), 0, 2);
     check('PX-DRAW-WORKING-SET: growth keeps the arena prefix', G.n === 5 && G.data.length >= 10 && Array.from(G.data.subarray(0, 10)).join() === '10,11,12,13,14,15,1,2,3,4');
 }
+/* PX-60: an ordered jelly body's overlap box covers its packed geometry (contour ring, fan, stroke /
+ * glow bands) united with the old radius box, one device pixel wider; ranges not whole fail the frame */
+{
+    type JD = { _lmPixi: unknown; _lmPxO: unknown; _lmCellU: unknown; _lmPxStrict?: boolean; _lmPixiOrdFlush: () => void; _lmPixiOrdAdd: (c: unknown) => void;
+        glJellyDrawCounts: Int32Array; glJellyDrawRings: Int32Array; glJellyDrawBands: Int32Array; glJellyDrawStarts: Int32Array; glJellyDrawStrokeStarts: Int32Array;
+        glJellyVertexData: Float32Array; glJellyStrokeVertexData: Float32Array; glJellyStride: number; glJellyStrokeStride: number;
+        _glJellyVertexCount: number; _glJellyStrokeVertexCount: number };
+    const D = page('', makeStorage()).dr as unknown as JD;
+    /* one body: 4 points, a contour ring (8 vertices) before its centre (vertex 8) and fan (9..12), one band (8 stroke vertices) */
+    const run = (o: { jelly?: boolean; at?: 'fan' | 'contour' | 'band' | ''; vx?: number; px?: number; n?: number; nan?: boolean; strokeCount?: number }) => {
+        const fs = 11, ss = 7, fill = new Float32Array(13 * fs), stroke = new Float32Array(8 * ss);
+        for (let i = 0; i < 13; i++) { const a = i * Math.PI / 4; fill[i * fs] = i === 8 ? 0 : 9 * Math.cos(a); fill[i * fs + 1] = i === 8 ? 0 : 9 * Math.sin(a); }
+        for (let i = 0; i < 8; i++) { stroke[i * ss] = 11 * Math.cos(i); stroke[i * ss + 1] = 11 * Math.sin(i); }
+        const vx = o.vx === undefined ? 31 : o.vx;
+        if (o.at === 'fan') fill[10 * fs] = vx;
+        if (o.at === 'contour') fill[3 * fs] = vx;
+        if (o.at === 'band') stroke[5 * ss] = vx;
+        if (o.nan) fill[11 * fs + 1] = NaN;
+        Object.assign(D, { glJellyDrawCounts: Int32Array.of(o.n || 4), glJellyDrawRings: Int32Array.of(1), glJellyDrawBands: Int32Array.of(1),
+            glJellyDrawStarts: Int32Array.of(8), glJellyDrawStrokeStarts: Int32Array.of(0), glJellyVertexData: fill, glJellyStrokeVertexData: stroke,
+            glJellyStride: fs, glJellyStrokeStride: ss, _glJellyVertexCount: 13, _glJellyStrokeVertexCount: o.strokeCount === undefined ? 8 : o.strokeCount });
+        const cd = new Float32Array(10);
+        cd[2] = 10;
+        D._lmPixi = { cellData: cd };
+        D._lmCellU = { virusExtraRadius: 0, contour: [0, 0] };
+        /* a label of the run at x 30..40 (outside the old box: 10 * 1.25 + 10) */
+        const O = { jelly: o.jelly !== false, tb: Float64Array.of(30, -5, 40, 5, 0, 0, 0, 0), tn: 1, tu: [30, -5, 40, 5], bb: new Float64Array(8), bn: 0, bu: [0, 0, 0, 0],
+            sh: false, px: o.px === undefined ? 1 : o.px, from: 0, to: 0 };
+        D._lmPxO = O;
+        D._lmPxStrict = false;
+        let flush = 0;
+        D._lmPixiOrdFlush = () => { flush++; O.tn = 0; };
+        try { D._lmPixiOrdAdd({ _lmJellyI: 0, _lmGpuI: 0, size: 10, isVirus: false }); } catch (e) { return 'throw'; }
+        return flush + (O.jelly && O.tn ? ':' + O.tb[(O.tn - 1) * 4 + 2].toFixed(2) : '');
+    };
+    const res = {
+        inside: run({ at: '' }), fan: run({ at: 'fan' }), contour: run({ at: 'contour' }), band: run({ at: 'band' }),
+        padHit: run({ at: 'fan', vx: 29.6, px: 2 }), padMiss: run({ at: 'fan', vx: 29.6, px: 0 }),
+        plain: run({ jelly: false, at: 'fan' }), fewPoints: run({ n: 2 }), nan: run({ nan: true }), strokeShort: run({ strokeCount: 7 })
+    };
+    check('PX-60: ordered jelly: a vertex of the fan, the contour or a band past the old radius box reaches the label (a new run); inside it does not',
+        res.inside === '0:23.50' && res.fan === '1:32.00' && res.contour === '1:32.00' && res.band === '1:32.00', JSON.stringify(res));
+    check('PX-60: the jelly box is one device pixel wider (1 / px); without a scale no pad; a non-jelly body keeps its radius box',
+        res.padHit === '1:30.10' && res.padMiss === '0:29.60' && res.plain === '0', JSON.stringify(res));
+    check('PX-60: packed jelly ranges that are not whole (under 3 points, a non-finite position, a short stroke stream) throw (the frame falls back)',
+        res.fewPoints === 'throw' && res.nan === 'throw' && res.strokeShort === 'throw', JSON.stringify(res));
+}
 /* PX-DRAW-WORKING-SET 1: the ordered run's glow draw only when the run has virus instances,
  * trimmed to its first .. last virus (packed a_skinLayer < -1.5) */
 {

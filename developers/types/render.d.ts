@@ -921,6 +921,8 @@ interface LmPixiOrderedState {
     shBlur: number; shOx: number; shOy: number; px: number; segN: number; sdN: number; slotN: number;
     slotBox?: Float64Array;
     t: DOMMatrix | null; jelly?: boolean;
+    /* the box of the last jelly body (_lmPixiJellyBounds, reused) */
+    jb?: number[];
 }
 /* Typed FX buffer ownership, independent of the legacy drawing context.
  * The mesh, its private buffers, and the camera uniform groups share the
@@ -1842,6 +1844,7 @@ interface DrawRender {
     _lmPxOne?: (LmCell | null)[]; _lmPxStrict?: boolean;
     _lmPixiOrdText(O: LmPixiOrderedState, m0: number): void;
     _lmPxBoxHit(b: Float64Array, n: number, u: number[] | Float64Array, x0: number, y0: number, x1: number, y1: number): boolean;
+    _lmPixiJellyBounds(ci: number, O: LmPixiOrderedState, x: number, y: number, R: number): number[];
     _lmPixiOrdAdd(c: LmCell): void; _lmPixiOrdEmit(): void; _lmPixiOrdFlush(): void;
     _lmPixiOrdSeg(P: LmPixiCellState, k: number): LmPixiBodyRuns;
     _lmPixiOrdJSeg(P: LmPixiCellState, k: number): LmPixiJellyRuns;
