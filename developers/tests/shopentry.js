@@ -1542,6 +1542,41 @@ async function runRest() {
         callbacks.get(next)();
         check('shop login: replaced modal stops its interval without touching new UI', updates === 3 && c._shopLoginCheckInterval === null && cleared.at(-1) === next);
     }
+    /* ═══ 12. #114 AA: the real getAgarConfigSection (agar-actions.js): GameConfiguration, then
+     * LMAgarGameConfiguration, then LMGameConfiguration; the first non-nullish section wins as it is
+     * (same reference, false / 0 / '' included), else null; no source is changed ═══ */
+    {
+        const actionsSrc = rd('LMexpress/engine/core/agar-config/agar-actions.js');
+        const a = actionsSrc.indexOf('window.getAgarConfigSection = function');
+        const b = a < 0 ? -1 : actionsSrc.indexOf('\n};', a);
+        if (a < 0 || b < 0) {
+            check('#114 AA: locate getAgarConfigSection in agar-actions.js', false, { a, b });
+        }
+        else {
+            const c = {};
+            c.window = c;
+            vm.createContext(c);
+            vm.runInContext(actionsSrc.slice(a, b + 3), c, { filename: 'agar-actions.js#getAgarConfigSection' });
+            const keys = ['GameConfiguration', 'LMAgarGameConfiguration', 'LMGameConfiguration'];
+            const arr = [1, 2], obj = { a: 1 };
+            const states = () => [undefined, null, {}, { gameConfig: null }, { gameConfig: {} }, { gameConfig: { test: null } },
+                { gameConfig: { test: undefined } }, { gameConfig: { test: 0 } }, { gameConfig: { test: false } }, { gameConfig: { test: '' } },
+                { gameConfig: { test: arr } }, { gameConfig: { test: obj } }, { gameConfig: { test: 42 } }];
+            const n = states().length;
+            let runs = 0, bad = null;
+            for (let i = 0; i < n * n * n && !bad; i++) {
+                const configs = [states()[i % n], states()[Math.floor(i / n) % n], states()[Math.floor(i / (n * n))]];
+                const before = JSON.stringify(configs);
+                keys.forEach((k, j) => { c[k] = configs[j]; });
+                const want = configs.map((v) => v?.gameConfig?.test).find((v) => v !== null && v !== undefined) ?? null;
+                const got = c.getAgarConfigSection('test'), missing = c.getAgarConfigSection('missing');
+                if (got !== want || missing !== null || JSON.stringify(configs) !== before || keys.some((k, j) => c[k] !== configs[j]))
+                    bad = { i, want, got, missing };
+                runs++;
+            }
+            check('#114 AA: getAgarConfigSection source priority over ' + n + '^3 source states (falsy sections kept, same reference, missing -> null, sources unchanged)', runs === n * n * n && !bad, bad);
+        }
+    }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }
