@@ -2275,6 +2275,40 @@ b = adopted();
     }
     check('PX-13E: preculled single-color _lmFoodInst fast path matches slow path bit-for-bit across 0..10000 pellets', bitExact);
 }
+/* PX-57: a boxed food list (Full Map, other units) keeps flat arrays for the pellets in the view
+ * only (1024 to start, doubled when the view holds more, at most the whole-list room); LM.food (no
+ * box) room for the whole list */
+{
+    const pf = page('?renderer=pixi', makeStorage()), Df = pf.dr;
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' +
+        ['_lmFoodFlat', '_lmFoodFlatGrow', '_lmFoodRGB'].map((m) => method(land, m).replace(/,\s*$/, '')).join(',\n') + '});', pf.ctx);
+    const list = Array.from({ length: 25000 }, (_, i) => ({ x: i < 1200 ? i % 50 : 100000, y: i < 1200 ? i % 60 : 100000, size: 10, color: '#ff0000' }));
+    const T = {}, F = T;
+    const ok = Df._lmFoodFlat(T, list, false, 3, '#ff0000', [-100, -100, 100, 100]);
+    check('PX-57: a boxed list keeps only its visible pellets (1200 of 25000: 2048 slots, not 31250)', ok && F.n === 1200 && F.px.length === 2048 && F.py.length === 2048 && F.pr.length === 2048 && F.pg.length === 2048, F.n + ' / ' + F.px.length);
+    let order = true;
+    for (let i = 0; i < F.n; i++)
+        if (F.px[i] !== list[i].x || F.py[i] !== list[i].y || F.pr[i] !== 13 || F.pg[i] !== 0)
+            order = false;
+    check('PX-57: ... in list order, with their radius and colour group', order);
+    const prior = F.px;
+    Df._lmFoodFlat(T, list, false, 3, '#ff0000', [-100, -100, 100, 100]);
+    check('PX-57: ... the same view again reuses the arrays', F.px === prior && F.n === 1200);
+    Df._lmFoodFlat(T, list, false, 3, '#ff0000', null);
+    check('PX-57: a list without a box (LM.food) still has room for every pellet', F.n === list.length && F.px.length >= list.length && F.pg.length === F.px.length);
+    /* rainbow, invisible and missing pellets, a dense view: the boxed arrays grown in the loop hold
+     * what one big allocation held */
+    const cols = ['#ff0000', '#00ff00', '#0000ff', '#abc'];
+    const mixed = Array.from({ length: 5000 }, (_, i) => i % 97 === 0 ? null : { x: (i * 37) % 900 - 450, y: (i * 53) % 900 - 450, size: 5 + (i % 7), color: cols[i % 4], invisible: i % 41 === 0 });
+    const Tb = {}, Tu = {};
+    const okb = Df._lmFoodFlat(Tb, mixed, true, 2, '#ff0000', [-1000, -1000, 1000, 1000]);
+    const oku = Df._lmFoodFlat(Tu, mixed, true, 2, '#ff0000', null);
+    const B = Tb, U = Tu;
+    let same = okb && oku && B.n === U.n && B.n > 4096 && JSON.stringify(B.cols) === JSON.stringify(U.cols) && B.px.length === 6250 && U.px.length === 6250;
+    for (let i = 0; same && i < B.n; i++)
+        same = Object.is(B.px[i], U.px[i]) && Object.is(B.py[i], U.py[i]) && Object.is(B.pr[i], U.pr[i]) && B.pg[i] === U.pg[i];
+    check('PX-57: a dense boxed list grown in the loop (1024 -> 6250, never past the whole-list room) gives the pellets the whole-list arrays give (rainbow, null, invisible)', same, B.n + ' / ' + B.px.length);
+}
 /* PX-11D / PX-31 / PX-OWNED-DRAWS: _lmPixiDrop disposes owned draws once without shared-buffer cascade or external texture release, plus context recovery */
 {
     const pd = page('?renderer=pixi', makeStorage()), Dd = pd.dr;

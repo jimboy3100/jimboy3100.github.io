@@ -1550,6 +1550,7 @@ interface DrawRender {
     drawFoodWebGL(list: ArrayLike<LmCell | null | undefined>): boolean;
     /* box: [x0, y0, x1, y1] (only those pellets), null: all of them */
     _lmFoodFlat(T: LmFoodFlat, list: ArrayLike<LmCell | null | undefined>, rb: boolean, fs: number, fc: string, box: number[] | null): boolean;
+    _lmFoodFlatGrow(T: LmFoodFlat, k: number, n: number): void;
     _lmFoodInst(T: LmFoodFlatOk, S: LmFoodInstSlot, x0: number, y0: number, x1: number, y1: number): number;
     /* i: 0 LM.food, 1 a draw list */
     _lmFoodSlot(gl: WebGL2RenderingContext, i: number): LmFoodSlot | null;

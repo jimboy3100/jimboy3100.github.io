@@ -1821,12 +1821,17 @@
          * this cannot (a colour other than #rgb / #rrggbb, a radius not above 0) */
         _lmFoodFlat(T, list, rb, fs, fc, box) {
             var n = list.length, i, k = 0, g, f, x, y, r, col, rgb;
-            if (!T.px || T.px.length < n) {
-                var cap = Math.max(1024, n + (n >> 2));
-                T.px = new Float64Array(cap);
-                T.py = new Float64Array(cap);
-                T.pr = new Float32Array(cap);
-                T.pg = new Int32Array(cap);
+            /* LM.food (no box): room for the whole list. A boxed list (the Full Map list, the other
+             * units' lists) keeps only its pellets in the view, often a small share of a large list:
+             * it starts at 1024 and grows when the view holds more (all four arrays made before any
+             * is kept, so they always have the same length) */
+            if (!T.px || (!box && T.px.length < n)) {
+                var cap = box ? 1024 : Math.max(1024, n + (n >> 2));
+                var px0 = new Float64Array(cap), py0 = new Float64Array(cap), pr0 = new Float32Array(cap), pg0 = new Int32Array(cap);
+                T.px = px0;
+                T.py = py0;
+                T.pr = pr0;
+                T.pg = pg0;
             }
             var map = T.map || (T.map = new Map()), cols = T.cols || (T.cols = []);
             map.clear();
@@ -1880,6 +1885,8 @@
                 }
                 else
                     g = 0;
+                if (k >= T.px.length)
+                    this._lmFoodFlatGrow(T, k, n);
                 /* py, pr, pg are made with px; r is set before the loop or in the rb branch */
                 T.px[k] = x;
                 (T.py)[k] = y;
@@ -1889,6 +1896,21 @@
             }
             T.n = k;
             return true;
+        },
+        /* _lmFoodFlat: the arrays of T twice as long, at most the room a list of n gets without a box
+         * (so a view of all its pellets keeps no more than before) and at least k + 1; their first k
+         * pellets kept */
+        _lmFoodFlatGrow(T, k, n) {
+            var px = T.px, nc = Math.max(k + 1, Math.min(px.length * 2, n + (n >> 2)));
+            var xp = new Float64Array(nc), yp = new Float64Array(nc), rp = new Float32Array(nc), gp = new Int32Array(nc);
+            xp.set(px.subarray(0, k));
+            yp.set(T.py.subarray(0, k));
+            rp.set(T.pr.subarray(0, k));
+            gp.set(T.pg.subarray(0, k));
+            T.px = xp;
+            T.py = yp;
+            T.pr = rp;
+            T.pg = gp;
         },
         /* the instances in the cull box: each colour's pellets in list order, the colours in the
          * order their first pellet in the box is met (one canvas fill per colour) */
