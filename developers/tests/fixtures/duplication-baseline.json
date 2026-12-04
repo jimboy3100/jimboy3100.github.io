@@ -309,7 +309,6 @@
    "LMexpress/modules/analytics.js"
   ],
   "load": [
-   "LMexpress/engine/core/boot/lib-guard.js",
    "LMexpress/engine/core/stats/history-badges.js",
    "LMexpress/engine/gamepad.js",
    "LMexpress/modules/discovery.js",

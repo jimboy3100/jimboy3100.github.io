@@ -321,10 +321,16 @@
      * drops them and says so (failKey); the next call loads it again (L.load retries a failed one). */
     function lazy(load, ready, run, failKey) {
         var queue = null;
+        /* the notice cannot throw into the caller or a second time through .catch(failed) */
         function failed() {
             queue = null;
-            if (window.toastr)
-                toastr.error(lmT(failKey));
+            try {
+                if (window.toastr)
+                    toastr.error(lmT(failKey));
+            }
+            catch (e) {
+                console.warn('[LM] ' + failKey + ':', e);
+            }
         }
         return function (action, arg) {
             if (queue) {

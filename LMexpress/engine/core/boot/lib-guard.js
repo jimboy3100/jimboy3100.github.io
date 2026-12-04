@@ -11,7 +11,7 @@
     var ver = window.OgVer ? '?v=' + window.OgVer : '';
     var loading = Object.create(null);
     var settled = Object.create(null);
-    function load(file, done) {
+    function loadOwn(file, done) {
         if (Object.prototype.hasOwnProperty.call(settled, file)) {
             try {
                 done(settled[file]);
@@ -60,6 +60,13 @@
             finish(false);
         }
     }
+    loadOwn._lmLibGuard = true;
+    /* one owner of the vendor downloads per page: when this file runs again (a second loader or an
+     * older cached copy), the first run's function stays (its waiters and settled results), so no file
+     * is requested twice. No early return: the stand-ins below are still put in place for what is
+     * missing now (jQuery can arrive after the first run; what a run already replaced is left alone) */
+    var prior = window._lmLibGuardLoad;
+    var load = typeof prior === 'function' && prior._lmLibGuard === true ? prior : loadOwn;
     window._lmLibGuardLoad = load;
     if (!$ || !$.fn)
         return;
@@ -196,9 +203,10 @@
     for (var i = 0; i < _methods.length; i++) {
         (function (method) {
             var _orig = console[method];
-            if (!_orig)
+            /* wrapped once: this file running again adds no second filter around the first */
+            if (!_orig || _orig._lmAdFilter)
                 return;
-            console[method] = function () {
+            var filtered = function () {
                 for (var j = 0; j < arguments.length; j++) {
                     var a = arguments[j];
                     if (typeof a === 'string' && _adFilter.test(a))
@@ -206,6 +214,8 @@
                 }
                 return _orig.apply(console, arguments);
             };
+            filtered._lmAdFilter = true;
+            console[method] = filtered;
         })(_methods[i]);
     }
 })();

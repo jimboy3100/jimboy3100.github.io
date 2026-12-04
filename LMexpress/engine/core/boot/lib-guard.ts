@@ -21,6 +21,8 @@ type LmGuardToast = {
     clear?: () => void;
     remove?: () => void;
 } & Partial<Record<LmGuardToastName, LmGuardToastMethod>>;
+/* the vendor download function (window._lmLibGuardLoad); _lmLibGuard marks this file's own */
+type LmGuardLoad = ((file: string, done: (ok: unknown) => void) => void) & { _lmLibGuard?: boolean };
 interface LmGuardSwitchInstance {
     element: Element;
 }
@@ -51,7 +53,7 @@ interface LmGuardSwitchConstructor {
     var ver = window.OgVer ? '?v=' + window.OgVer : '';
     var loading: Record<string, ((ok: unknown) => void)[]> = Object.create(null);
     var settled: Record<string, boolean> = Object.create(null);
-    function load(file: string, done: (ok: unknown) => void) {
+    function loadOwn(file: string, done: (ok: unknown) => void) {
         if (Object.prototype.hasOwnProperty.call(settled, file)) {
             try { done(settled[file]); } catch (er) { console.warn('[LM] ' + file + ':', er); }
             return;
@@ -79,6 +81,13 @@ interface LmGuardSwitchConstructor {
             (document.head || document.documentElement).appendChild(s);
         } catch (e) { finish(false); }
     }
+    loadOwn._lmLibGuard = true;
+    /* one owner of the vendor downloads per page: when this file runs again (a second loader or an
+     * older cached copy), the first run's function stays (its waiters and settled results), so no file
+     * is requested twice. No early return: the stand-ins below are still put in place for what is
+     * missing now (jQuery can arrive after the first run; what a run already replaced is left alone) */
+    var prior: LmGuardLoad | undefined = window._lmLibGuardLoad;
+    var load: LmGuardLoad = typeof prior === 'function' && prior._lmLibGuard === true ? prior : loadOwn;
     window._lmLibGuardLoad = load;
     if (!$ || !$.fn) return;
     /* jQuery plugins used while the mod starts: name -> file */
@@ -179,15 +188,19 @@ interface LmGuardSwitchConstructor {
         (function(method: 'log' | 'warn' | 'info' | 'debug') {
             var _orig: {
                 apply(receiver: Console, args: IArguments): unknown;
+                _lmAdFilter?: boolean;
             } = console[method];
-            if (!_orig) return;
-            console[method] = function() {
+            /* wrapped once: this file running again adds no second filter around the first */
+            if (!_orig || _orig._lmAdFilter) return;
+            var filtered: ((...args: unknown[]) => unknown) & { _lmAdFilter?: boolean } = function() {
                 for (var j = 0; j < arguments.length; j++) {
                     var a = arguments[j];
                     if (typeof a === 'string' && _adFilter.test(a)) return;
                 }
                 return _orig.apply(console, arguments);
             };
+            filtered._lmAdFilter = true;
+            console[method] = filtered;
         })(_methods[i]);
     }
 })();

@@ -256,7 +256,22 @@ function verifyLazy(): Promise<void> {
         return tick();
     }).then(() => {
         assert.equal(errors[errors.length - 1], 'x.action', 'throwing deferred action reports error');
-        console.log('ok lazy features: ordered queue, missing API, synchronous loader failure, action failure and retry');
+        /* #80 AY7.3: a failing notice (toastr.error throws) neither throws into the caller nor runs twice through .catch */
+        let toastCalls = 0;
+        const tctx: { toastr: { error(m: string): void }; lmT(k: string): string; console: { warn(): void }; window?: unknown } = {
+            toastr: { error: () => { toastCalls++; throw new Error('fixture toast'); } }, lmT: (k: string) => k, console: { warn() { } }
+        };
+        tctx.window = tctx;
+        const lazyT = vm.runInNewContext(fn![0] + 'lazy', tctx) as LazyFn;
+        let syncThrew = false;
+        try { lazyT(() => { throw new Error('fixture'); }, () => false, () => { }, 'x.t1')('open'); } catch (_e) { syncThrew = true; }
+        lazyT(() => Promise.resolve(), () => false, () => { }, 'x.t2')('open');
+        return tick().then(() => {
+            assert(!syncThrew, 'a failing notice does not throw into the caller');
+            assert.equal(toastCalls, 2, 'a failing notice is tried once per failure');
+        });
+    }).then(() => {
+        console.log('ok lazy features: ordered queue, missing API, synchronous loader failure, action failure, failing notice and retry');
     });
 }
 

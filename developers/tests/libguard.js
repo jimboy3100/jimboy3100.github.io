@@ -341,6 +341,48 @@ function make(present) {
     }
     await L3.load('f3', 'https://example.test/c.js');
     check('AY4: throwing prevEl.remove() rejects cleanly and sync completion clears element handlers', !syncThrew && rejRemove && L3.isLoaded('f3') && syncEl.onload === null && syncEl.onerror === null);
+    /* #80 AY7.2: the guard running again (a second loader, an older cached copy) keeps the first run's
+     * download owner (its waiters and results); jQuery that arrives after the first run still gets the
+     * stand-ins; the console ad filter wraps each method once */
+    {
+        const appended = [];
+        const fn = {};
+        ['colorpicker', 'rangeslider', 'tooltip', 'popover', 'modal'].forEach(n => { fn[n] = function () { return this; }; });
+        const jq = Object.assign(function () { return { length: 0 }; }, { fn });
+        const win = { jQuery: undefined, OgVer: 3.6, console: { warn() { }, log() { } } };
+        win.toastr = { info() { }, success() { }, warning() { }, error() { } };
+        win.Switchery = function () { };
+        const doc = { head: { appendChild(s) { appended.push(s); } }, createElement: () => ({}) };
+        const ctx = { window: win, document: doc, console: win.console, Object, Array };
+        vm.createContext(ctx);
+        vm.runInContext(guard, ctx);
+        const first = win._lmLibGuardLoad;
+        const got = [];
+        first('extra.js', ok => got.push(ok));
+        win.jQuery = jq;
+        vm.runInContext(guard, ctx);
+        win._lmLibGuardLoad('extra.js', ok => got.push(ok));
+        const extraTags = appended.filter(s => /extra\.js/.test(s.src || ''));
+        check('AY7.2: running the guard again keeps the first download owner (one request, both waiters)', win._lmLibGuardLoad === first && extraTags.length === 1);
+        check('AY7.2: jQuery that arrives after the first run gets the perfectScrollbar stand-in', !!jq.fn.perfectScrollbar && jq.fn.perfectScrollbar._lmStandIn === true);
+        extraTags[0].onload({ type: 'load' });
+        win._lmLibGuardLoad('extra.js', ok => got.push(ok));
+        vm.runInContext(guard, ctx);
+        const psTags = appended.filter(s => /perfect-scrollbar/.test(s.src || ''));
+        check('AY7.2: waiters of both runs and a later caller get the one result; a third run requests nothing again', JSON.stringify(got) === '[true,true,true]' && psTags.length === 1 && win._lmLibGuardLoad === first);
+        const adStart = src.indexOf('/* Suppress noisy ad-SDK console spam'), adEnd = src.indexOf('/* LMEvents:');
+        const said = [];
+        const con = {};
+        ['log', 'warn', 'info', 'debug'].forEach(m => { con[m] = (...a) => { said.push(m + ':' + a.join(' ')); }; });
+        const actx = { console: con };
+        vm.createContext(actx);
+        vm.runInContext(src.slice(adStart, adEnd), actx);
+        const once = con.log;
+        vm.runInContext(src.slice(adStart, adEnd), actx);
+        con.log('adinplay banner');
+        con.log('hello');
+        check('AY7.2: the console ad filter wraps once when the file runs again, and still filters', adStart > 0 && adEnd > adStart && con.log === once && said.join() === 'log:hello');
+    }
     console.log(fail ? fail + ' FAILED' : 'all library guard checks passed');
     process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
