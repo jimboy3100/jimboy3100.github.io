@@ -1161,6 +1161,87 @@ cx._close();
 rb = batches[batches.length - 1];
 const gAt = (dy) => rb.data[11] + (rb.data[12] - rb.data[11]) * Math.min(1, Math.max(0, dy * rb.data[9] + rb.data[10]));
 check('stand-in: a two-stop linear gradient fill of a disc (opponent / cursor bubble, FB arrow): soft disc, alpha 1 at its top, 0.5 at its centre, 0 at its bottom', rb.kind === 'sdisc' && rb.data[0] === 500 && rb.data[1] === 240 && near(gAt(-30), 1) && near(gAt(0), 0.5) && near(gAt(30), 0) && cx.m[4] === 0);
+/* PX-32: a gradient lies in the space it was created in, not the one of the fill */
+{
+    const gc = cx;
+    const discAt = (fs, x, y, r) => { gc.fillStyle = fs; gc.beginPath(); gc.arc(x, y, r, 0, Math.PI * 2, false); gc.fill(); gc._close(); return batches[batches.length - 1]; };
+    const lin = (x0, y0, x1, y1) => { const g = gc.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, '#00e6ff'); g.addColorStop(1, '#00e6ff00'); return g; };
+    gc.globalAlpha = 1;
+    gc.save();
+    gc.translate(100, 50);
+    const g1 = lin(0, 0, 20, 0);
+    gc.restore();
+    const b1 = discAt(g1, 110, 50, 5);
+    gc.save();
+    gc.translate(100, 50);
+    gc.scale(2, 1);
+    const g2 = lin(0, 0, 10, 10);
+    gc.restore();
+    const b2 = discAt(g2, 120, 50, 5);
+    gc.save();
+    gc.translate(100, 50);
+    gc.scale(2, 2);
+    const g3 = gc.createRadialGradient(0, 0, 0, 0, 0, 10);
+    g3.addColorStop(0, '#ffffff');
+    g3.addColorStop(1, '#ffffff00');
+    gc.restore();
+    const b3 = discAt(g3, 100, 50, 20);
+    check('stand-in PX-32: a linear gradient made under translate / translate+scale(2, 1) and filled after restore: t 0.5 at the middle (the creation transform, its inverse transpose)', b1.kind === 'sdisc' && near(b1.data[10], 0.5) && b2.kind === 'sdisc' && near(b2.data[10], 0.5), [b1.data[10], b2.data[10]]);
+    check('stand-in PX-32: a radial gradient made under translate+scale(2): centre 100, 50 and radius 20 in world units', b3.kind === 'sdisc' && near(b3.data[9], 1 / 20) && b3.data[10] === -2, [b3.data[9], b3.data[10]]);
+    const miss0 = FD._lmPixi.fxMiss, n0 = batches.length;
+    gc.save();
+    gc.scale(2, 1);
+    const g4 = gc.createRadialGradient(0, 0, 0, 0, 0, 10);
+    g4.addColorStop(0, '#ffffff');
+    g4.addColorStop(1, '#ffffff00');
+    gc.restore();
+    discAt(g4, 0, 0, 10);
+    discAt(lin(5, 5, 5, 5), 0, 0, 10);
+    gc.save();
+    gc.scale(0, 1);
+    const g5 = lin(0, 0, 10, 0);
+    gc.restore();
+    discAt(g5, 0, 0, 10);
+    check('stand-in PX-32: a radial gradient under a non uniform scale, a zero length or singular linear one: not drawn, counted', FD._lmPixi.fxMiss === miss0 + 3 && batches.length === n0, [FD._lmPixi.fxMiss - miss0, batches.length - n0]);
+}
+/* PX-53: a repeating pattern (Dying Light fog): a negative width or height moves the rectangle, not
+ * the pattern origin; another repetition, bounds that are not finite or a tainted source send nothing */
+{
+    const FDx = FD;
+    const keep = [FDx._lmPixiFxSprite, FDx._lmMkClean, FDx._lmPxAdd];
+    const tiles = [];
+    let clean = true;
+    FDx._lmMkClean = () => clean;
+    FDx._lmPixiFxSprite = () => {
+        const t = { x: 0, y: 0, width: 0, height: 0, alpha: 0, tsx: 0, tsy: 0, tpx: 0, tpy: 0 };
+        tiles.push(t);
+        return Object.assign(t, { tileScale: { set(a, b) { t.tsx = a; t.tsy = b; } }, tilePosition: { set(a, b) { t.tpx = a; t.tpy = b; } } });
+    };
+    FDx._lmPxAdd = () => { };
+    try {
+        const pc = cx;
+        const pimg = { width: 64, height: 64, naturalWidth: 64, naturalHeight: 64, src: 'data:fog' };
+        pc.globalAlpha = 1;
+        pc.fillStyle = pc.createPattern(pimg, 'repeat');
+        pc.fillRect(10, 20, 90, 40);
+        pc.fillRect(100, 60, -90, -40);
+        const [pos, neg] = tiles;
+        check('stand-in PX-53: a pattern fill with a negative width and height: the same rectangle (positive size) and tile origin', tiles.length === 2 && neg.width === 90 && neg.height === 40 && neg.x === pos.x && neg.y === pos.y && neg.tpx === pos.tpx && neg.tpy === pos.tpy && neg.tpx === -10, JSON.stringify(tiles));
+        const miss0 = FD._lmPixi.fxMiss;
+        pc.fillRect(10, 20, 0, 40);
+        pc.fillRect(10, 20, NaN, 40);
+        pc.fillStyle = pc.createPattern(pimg, 'no-repeat');
+        pc.fillRect(10, 20, 90, 40);
+        pc.fillStyle = pc.createPattern(pimg, 'repeat');
+        clean = false;
+        pc.fillRect(10, 20, 90, 40);
+        check('stand-in PX-53: zero width: nothing; not finite, no-repeat, a tainted source: counted, nothing sent', tiles.length === 2 && FD._lmPixi.fxMiss === miss0 + 3, [tiles.length, FD._lmPixi.fxMiss - miss0]);
+        pc.fillStyle = '#ffffff';
+    }
+    finally {
+        [FDx._lmPixiFxSprite, FDx._lmMkClean, FDx._lmPxAdd] = keep;
+    }
+}
 /* text: the label raster centred, its alphabetic baseline (_lmLabelBase below its middle) moved to where
  * Canvas2D puts the alphabetic baseline for this align and baseline */
 cx.globalAlpha = 1;
@@ -1306,7 +1387,7 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
 /* PX-13B: _lmPixiDiscImg fail-then-retry same size, cache hit, resize invalidation */
 {
     const dp = page('?renderer=pixi', makeStorage()), Dd = dp.dr;
-    let shouldFail = true, restores = 0, draws = 0;
+    let shouldFail = true, restores = 0, draws = 0, probes = 0, taint = false;
     const realCreate = dp.ctx.document.createElement;
     dp.ctx.document.createElement = (tag) => {
         const node = realCreate(tag);
@@ -1318,7 +1399,9 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
                 arc() { },
                 clip() { },
                 drawImage() { if (shouldFail)
-                    throw new Error('decode err'); draws++; }
+                    throw new Error('decode err'); draws++; },
+                getImageData() { probes++; if (taint)
+                    throw new Error('tainted'); }
             });
         }
         return node;
@@ -1332,6 +1415,26 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
     img.naturalWidth = 128;
     const rResize = Dd._lmPixiDiscImg(img);
     check('PX-13B: _lmPixiDiscImg recovers on retry after failed drawImage, hits cache cleanly, and redraws on size change', rFail === null && !!rRetry && rHit === rRetry && draws === 2 && drawn1 === 1 && rResize._lmDrawn === 2 && restores === 3, JSON.stringify({ rFail, draws, drawn1, r2: rResize && rResize._lmDrawn, restores }));
+    /* PX-52: the effective address (currentSrc, else src) is in the key: a responsive image that
+     * loaded another file at the same src, size and version is drawn again */
+    const imgR = { naturalWidth: 64, naturalHeight: 64, src: 'https://legendmod.ml/r.png', currentSrc: 'https://legendmod.ml/r-1x.png', _lmDrawn: 1 };
+    const rA = Dd._lmPixiDiscImg(imgR), vA = rA && rA._lmDrawn;
+    const rSame = Dd._lmPixiDiscImg(imgR);
+    imgR.currentSrc = 'https://legendmod.ml/r-2x.png';
+    const rB = Dd._lmPixiDiscImg(imgR);
+    check('PX-52: _lmPixiDiscImg keys on currentSrc: the same address hits, another currentSrc at the same src redraws', !!rA && rSame === rA && rB === rA && vA === 1 && rB._lmDrawn === 2, JSON.stringify({ vA, v2: rB && rB._lmDrawn }));
+    /* PX-52: crossOrigin = 'anonymous' alone does not make a picture clean: it is probed (once per
+     * version, address and size), a tainted one is refused */
+    const mkHost = vm.runInNewContext('({' + method(R('LMexpress/engine/core/render/render-webgl-text.js'), '_lmMkClean').replace(/,s*$/, '') + '})', { document: { createElement: dp.ctx.document.createElement } });
+    const clean = mkHost._lmMkClean;
+    const pic = (u) => ({ complete: true, naturalWidth: 32, naturalHeight: 32, width: 32, height: 32, src: u, currentSrc: u, crossOrigin: 'anonymous', _lmDrawn: 0 });
+    taint = true;
+    probes = 0;
+    const tainted = clean.call(mkHost, pic('https://cdn.example/t.png'));
+    taint = false;
+    const ok = pic('https://cdn.example/c.png');
+    const ok1 = clean.call(mkHost, ok), ok2 = clean.call(mkHost, ok);
+    check('PX-52: _lmMkClean probes an image with crossOrigin anonymous: tainted refused, clean accepted once then cached', tainted === false && ok1 === true && ok2 === true && probes === 2, JSON.stringify({ tainted, ok1, ok2, probes }));
 }
 /* PX-13C: _lmPixiInk / _lmPixiInkOff detaches P.inkCtx cleanly after canvas swap */
 {

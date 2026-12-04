@@ -1502,8 +1502,9 @@
         },
         /* true when this image or canvas may be drawn into the text canvas and uploaded: one
          * without CORS (e.g. a picture loaded without crossOrigin) would taint that canvas for
-         * good and every later label upload would fail. Known clean: data: / blob: images and
-         * images loaded with crossOrigin; others are tried once per version on a 1x1 canvas. */
+         * good and every later label upload would fail. Known clean: data: / blob: images; others
+         * (crossOrigin set too: the attribute does not prove the loaded pixels clean, PX-52) are
+         * tried once per version, address and size on a 1x1 canvas. */
         _lmMkClean(src) {
             if (!src)
                 return false;
@@ -1519,7 +1520,7 @@
             if (src._lmClV === v && src._lmClU === u && src._lmClW === sw && src._lmClH === sh && src._lmCl !== undefined)
                 return src._lmCl;
             var ok = false;
-            if (u && (u.indexOf('data:') === 0 || u.indexOf('blob:') === 0 || src.crossOrigin === 'anonymous'))
+            if (u && (u.indexOf('data:') === 0 || u.indexOf('blob:') === 0))
                 ok = true;
             else {
                 try {

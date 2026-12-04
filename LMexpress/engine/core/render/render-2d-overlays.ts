@@ -46,7 +46,7 @@
         _lmPixiDiscImg(img: LmFxPicture): LmMarkSource | null {
             var sw = img.naturalWidth || img.videoWidth || img.width, sh = img.naturalHeight || img.videoHeight || img.height;
             if (!(sw > 0 && sh > 0)) return null;
-            var m = this._lmPxDiscs || (this._lmPxDiscs = new WeakMap<LmFxPicture, LmFxDiscEntry>()), e = m.get(img), v = img._lmDrawn || 0, u = img.src || '';
+            var m = this._lmPxDiscs || (this._lmPxDiscs = new WeakMap<LmFxPicture, LmFxDiscEntry>()), e = m.get(img), v = img._lmDrawn || 0, u = img.currentSrc || img.src || '';
             if (e && e.valid && e.v === v && e.u === u && e.w === sw && e.h === sh) return e.c;
             var n = Math.max(1, Math.min(512, Math.max(sw, sh)));
             if (!e) {
@@ -262,8 +262,15 @@
                 if (this.globalCompositeOperation !== 'source-over' || (this.filter && this.filter !== 'none')) return this._miss('composite');
                 if (this._clip) return this._miss('clipped pattern');
                 if (!pat || !pat.img) return this._miss('pattern');
-                if (!(this.globalAlpha > 0) || !(w > 0 && h > 0)) return;
+                /* PX-53: only 'repeat' is laid as tiles; the source and the bounds are checked before
+                 * anything is sent, and a negative width or height moves the rectangle, not the
+                 * pattern origin (user space 0, 0), as Canvas2D does */
+                if (pat.rep && pat.rep !== 'repeat') return this._miss('pattern repeat');
+                if (!(this.globalAlpha > 0) || w === 0 || h === 0) return;
+                if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(w) && Number.isFinite(h))) return this._miss('pattern bounds');
                 if (!this.R._lmMkClean(pat.img)) return this._miss('tainted pattern');
+                if (w < 0) { x += w; w = -w; }
+                if (h < 0) { y += h; h = -h; }
                 this._close();
                 var ts = this.R._lmPixiFxSprite(this.L, pat.img, true);
                 if (!ts || !ts.tileScale || !ts.tilePosition) return this._miss('pattern');
@@ -793,6 +800,19 @@
                 var c0 = lmPxRgba(st[1]), c1 = lmPxRgba(st[3]);
                 if (!c0 || !c1) return null;
                 if (c0[3] > 0 && c1[3] > 0 && (c0[0] !== c1[0] || c0[1] !== c1[1] || c0[2] !== c1[2])) return null;
+                /* PX-32: the gradient lies in the space of its creation (gm), whatever the transform at
+                 * the fill: its start and its covector (inverse transpose of gm), once per fill; a zero
+                 * length or a singular matrix is not drawn */
+                var m = g.gm, dx = g.x1 - g.x0, dy = g.y1 - g.y0;
+                var l2 = dx * dx + dy * dy, det = m[0] * m[3] - m[1] * m[2];
+                if (!(l2 > 0 && Number.isFinite(l2) && det !== 0 && Number.isFinite(det))) return null;
+                var gx = (m[3] * dx - m[1] * dy) / det / l2;
+                var gy = (-m[2] * dx + m[0] * dy) / det / l2;
+                var x0 = m[0] * g.x0 + m[2] * g.y0 + m[4];
+                var y0 = m[1] * g.x0 + m[3] * g.y0 + m[5];
+                if (!Number.isFinite(gx) || !Number.isFinite(gy) || !Number.isFinite(x0) || !Number.isFinite(y0)) return null;
+                this._gradGX = gx; this._gradGY = gy;
+                this._gradX = x0; this._gradY = y0;
                 var base = c0[3] > 0 ? c0 : c1;
                 this._gradA0 = c0[3];
                 this._gradA1 = c1[3];
@@ -811,9 +831,15 @@
                 else return null;
                 this._gradA0 = c0[3];
                 this._gradA1 = c1[3];
-                this._radX = this._tx(g.x0, g.y0);
-                this._radY = this._ty(g.x0, g.y0);
-                this._radR = g.r1 * this._k();
+                /* PX-32: centre and radius by the transform of its creation (gm); only a uniform
+                 * scale with rotation keeps it a circle (no ellipse, shear or singular matrix) */
+                var m = g.gm, k = Math.hypot(m[0], m[1]), ky = Math.hypot(m[2], m[3]);
+                if (!(k > 0 && ky > 0 && Number.isFinite(k) && Number.isFinite(ky) &&
+                    Math.abs(k - ky) <= 1e-8 * k && Math.abs(m[0] * m[2] + m[1] * m[3]) <= 1e-8 * k * ky)) return null;
+                this._radX = m[0] * g.x0 + m[2] * g.y0 + m[4];
+                this._radY = m[1] * g.x0 + m[3] * g.y0 + m[5];
+                this._radR = g.r1 * k;
+                if (!Number.isFinite(this._radX) || !Number.isFinite(this._radY) || !Number.isFinite(this._radR)) return null;
                 return [c0[0], c0[1], c0[2], 1];
             };
             /* a disc with that radial gradient (centred on it) */
@@ -841,9 +867,9 @@
                 d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a;
                 d[o + 7] = blur;
                 if (lin) {
-                    var g0x = this._tx(lin.x0, lin.y0), g0y = this._ty(lin.x0, lin.y0), gx = this._tx(lin.x1, lin.y1) - g0x, gy = this._ty(lin.x1, lin.y1) - g0y, l2 = gx * gx + gy * gy;
-                    if (!(l2 > 0)) { gx = gy = 0; l2 = 1; }
-                    d[o + 8] = gx / l2; d[o + 9] = gy / l2; d[o + 10] = ((x - g0x) * gx + (y - g0y) * gy) / l2;
+                    /* (the gradient of this fill, _gradColor) */
+                    var gx = this._gradGX, gy = this._gradGY;
+                    d[o + 8] = gx; d[o + 9] = gy; d[o + 10] = (x - this._gradX) * gx + (y - this._gradY) * gy;
                     d[o + 11] = this._gradA0; d[o + 12] = this._gradA1;
                 } else {
                     d[o + 8] = 0; d[o + 9] = 0; d[o + 10] = 0; d[o + 11] = 1; d[o + 12] = 1;
@@ -1314,8 +1340,8 @@
                 return c.measureText(t);
             };
             /* styles the stand-in can draw only in part: a marker object */
-            LP.createLinearGradient = function (this: LmFxPathContext, x0: number, y0: number, x1: number, y1: number) { return { _lmPx: 'lin', x0: x0, y0: y0, x1: x1, y1: y1, stops: [] as (number | string)[], addColorStop: function (this: LmFxGradient, o: number, c: string) { this.stops.push(+o, c); } }; };
-            LP.createRadialGradient = function (this: LmFxPathContext, x0: number, y0: number, r0: number, x1: number, y1: number, r1: number) { return { _lmPx: 'rad', x0: x0, y0: y0, r0: r0, x1: x1, y1: y1, r1: r1, stops: [] as (number | string)[], addColorStop: function (this: LmFxGradient, o: number, c: string) { this.stops.push(+o, c); } }; };
+            LP.createLinearGradient = function (this: LmFxPathContext, x0: number, y0: number, x1: number, y1: number) { return { _lmPx: 'lin', x0: x0, y0: y0, x1: x1, y1: y1, gm: this.m.slice(), stops: [] as (number | string)[], addColorStop: function (this: LmFxGradient, o: number, c: string) { this.stops.push(+o, c); } }; };
+            LP.createRadialGradient = function (this: LmFxPathContext, x0: number, y0: number, r0: number, x1: number, y1: number, r1: number) { return { _lmPx: 'rad', x0: x0, y0: y0, r0: r0, x1: x1, y1: y1, r1: r1, gm: this.m.slice(), stops: [] as (number | string)[], addColorStop: function (this: LmFxGradient, o: number, c: string) { this.stops.push(+o, c); } }; };
             LP.createPattern = function (this: LmFxPathContext, img: LmFxPicture | null, rep: string | null) { return img ? { _lmPx: 'pat', img: img, rep: rep } : null; };
             /* a clip to one full circle (the death cinematic's skins, drawImage below); any other: not drawn */
             LP.clip = function (this: LmFxPathContext) {
@@ -4740,15 +4766,19 @@
         drawPieChart() {
             /* also at most 40% of the height: a phone in landscape had the pie over the zoom buttons */
             var mincanvasWidth = Math.min(200, 0.3 * this.canvasWidth, 0.4 * (this.canvasHeight || 600)) / 200;
+            /* PX-51: no shares or no positive finite size: nothing is cleared or resized */
+            var shares = LM.pieChart;
+            if (!shares || !(Number.isFinite(mincanvasWidth) && mincanvasWidth > 0)) return;
             /* AP-16: agar.io's own team colours (opcode 50 7-byte records, R G B) when they belong to
              * this pie; otherwise (4-byte records of private servers, a replay copy) the legacy ones */
-            var rgb = LM.pieChartRgb && LM._lmPieRgbOf === LM.pieChart && LM.pieChartRgb.length === LM.pieChart.length ? LM.pieChartRgb : null;
+            var rgb = LM.pieChartRgb && LM._lmPieRgbOf === shares && LM.pieChartRgb.length === shares.length ? LM.pieChartRgb : null;
             /* OVL-06: the Agar2 Teams frame calls this every frame, and setting the canvas size
              * reallocates and clears it: drawn again only when the shares (a new list per opcode 50),
-             * their colours or the size changed, or the canvas is empty */
-            if (this.pieChart && this.pieChart.width > 0 && this._lmPieDrawn === LM.pieChart && this._lmPieDrawnRgb === rgb && this._lmPieDrawnScale === mincanvasWidth) return;
-            this.pieChart || (this.pieChart = document.createElement('canvas'));
-            var ctx = /** @type {CanvasRenderingContext2D} */ ((this.pieChart.getContext('2d')) as CanvasRenderingContext2D); /* a 2d canvas (made here) */
+             * their colours or the size changed, the canvas is empty or its last draw failed */
+            var cv = this.pieChart;
+            if (cv && cv.width > 0 && !cv._failed && this._lmPieDrawn === shares && this._lmPieDrawnRgb === rgb && this._lmPieDrawnScale === mincanvasWidth) return;
+            if (!cv) cv = this.pieChart = document.createElement('canvas');
+            var ctx = /** @type {CanvasRenderingContext2D} */ ((cv.getContext('2d')) as CanvasRenderingContext2D); /* a 2d canvas (made here) */
             if (!ctx) {
                 this._lmPieDrawn = null;
                 this._lmPieDrawnRgb = null;
@@ -4758,11 +4788,13 @@
             this._lmPieDrawn = null;
             this._lmPieDrawnRgb = null;
             this._lmPieDrawnScale = 0;
-            this.pieChart.width = 200 * mincanvasWidth;
-            this.pieChart.height = 240 * mincanvasWidth;
+            /* not drawn (render-frame tests _failed) until every slice is painted */
+            cv._failed = true;
+            cv.width = 200 * mincanvasWidth;
+            cv.height = 240 * mincanvasWidth;
             ctx.scale(mincanvasWidth, mincanvasWidth);
-            for (var colors = ['#333333', '#FF3333', '#33FF33', '#3333FF'], time = 0, length = 0; length < LM.pieChart.length; length++) {
-                var currentPie = time + LM.pieChart[length] * this.pi2;
+            for (var colors = ['#333333', '#FF3333', '#33FF33', '#3333FF'], time = 0, length = 0; length < shares.length; length++) {
+                var currentPie = time + shares[length] * this.pi2;
                 ctx.fillStyle = rgb ? rgb[length] : colors[(length % 3) + 1]; /* legacy: red, green, blue (repeated past 3 teams) */
                 ctx.beginPath();
                 ctx.moveTo(100, 140);
@@ -4770,10 +4802,11 @@
                 ctx.fill();
                 time = currentPie;
             }
-            this._lmPieDrawn = LM.pieChart;
+            this._lmPieDrawn = shares;
             this._lmPieDrawnRgb = rgb;
             this._lmPieDrawnScale = mincanvasWidth;
-            this.pieChart._lmDrawn = (this.pieChart._lmDrawn || 0) + 1;
+            cv._lmDrawn = (cv._lmDrawn || 0) + 1;
+            cv._failed = false;
         },
         drawBattleArea(ctx) {
             if (LM.battleRoyale.state) {

@@ -29,6 +29,8 @@ interface LmFxGradient {
     _lmPx: 'lin' | 'rad';
     x0: number; y0: number; x1: number; y1: number;
     r0?: number; r1?: number;
+    /* PX-32: the transform when it was created */
+    gm: number[];
     stops: (number | string)[];
     addColorStop(o: number, c: string): void;
 }
@@ -90,7 +92,7 @@ interface LmFxDrawContext extends LmFxPathContext {
     into: LmPixiWorldContainer | null;
     _removedLooks?: Map<LmCell, LmRemovedLook>;
     _removedShadow?: LmRemovedShadowSpec | null | undefined;
-    _gradA0: number; _gradA1: number; _radX: number; _radY: number; _radR: number; _radK: number;
+    _gradA0: number; _gradA1: number; _gradGX: number; _gradGY: number; _gradX: number; _gradY: number; _radX: number; _radY: number; _radR: number; _radK: number;
     _rectTmp?: {p: number[]; sub: LmFxSubpath[]};
     _borderAxes?: Float64Array; _borderLens?: Float64Array; _borderBoxes?: Float64Array;
     _b(kind: LmPixiFxKind, key: number): LmPixiFxBatch;

@@ -1141,14 +1141,33 @@ reset();
     const okList = [0.6, 0.4];
     LM.pieChart = { length: 1, get 0() { if (pieSt.fail)
             throw new Error('pie boom'); return okList[0]; } };
+    const v0 = R.pieChart._lmDrawn || 0;
     try {
         R.drawPieChart();
     }
     catch (_e) { }
     const afterBoomSized = pieSt.sized;
+    const boomHidden = R.pieChart._failed === true && R._lmPieDrawn === null && (R.pieChart._lmDrawn || 0) === v0;
     pieSt.fail = false;
     R.drawPieChart();
     check('  PX-51 failed pie draw does not poison cache and retries on next call', R._lmPieDrawn === LM.pieChart && pieSt.sized > afterBoomSized && (R.pieChart._lmDrawn || 0) >= 1, [R._lmPieDrawn === LM.pieChart, pieSt.sized, afterBoomSized, R.pieChart._lmDrawn]);
+    check('  PX-51 a partly painted pie is marked failed (not drawn, no new version) until a paint completes', boomHidden && R.pieChart._failed === false && R.pieChart._lmDrawn === v0 + 1, [boomHidden, R.pieChart._failed, R.pieChart._lmDrawn, v0]);
+    R.pieChart._failed = true; /* a drawImage of it failed in renderFrame */
+    let s0 = pieSt.sized;
+    R.drawPieChart();
+    check('  PX-51 a pie whose draw failed is painted again for the same shares', pieSt.sized === s0 + 1 && R.pieChart._failed === false, pieSt.sized - s0);
+    s0 = pieSt.sized;
+    const v1 = R.pieChart._lmDrawn;
+    R.canvasWidth = 0;
+    R.drawPieChart();
+    R.canvasWidth = NaN;
+    R.drawPieChart();
+    R.canvasWidth = 800;
+    const keepShares = LM.pieChart;
+    LM.pieChart = null;
+    R.drawPieChart();
+    LM.pieChart = keepShares;
+    check('  PX-51 a zero or non-finite size, or no shares: nothing cleared, resized or published', pieSt.sized === s0 && R.pieChart._lmDrawn === v1 && R._lmPieDrawn === keepShares, [pieSt.sized - s0, R.pieChart._lmDrawn, v1]);
     R.canvasWidth = keep[0];
     R.canvasHeight = keep[1];
     LM.pieChart = keep[2];
