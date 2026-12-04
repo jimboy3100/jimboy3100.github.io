@@ -53,7 +53,7 @@
         return 'tagName' in value && value.tagName === 'SCRIPT' &&
             'src' in value && typeof value.src === 'string';
     }
-    function record(value: unknown): Record<string, unknown> {
+    function bootRecord(value: unknown): Record<string, unknown> {
         return typeof value === 'object' && value !== null
             ? value as Record<string, unknown> : {};
     }
@@ -88,7 +88,7 @@
     w._lmBootLang = langN;
     /* the player's own menu colours, when saved */
     try {
-        var th = record(JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}') as unknown);
+        var th = bootRecord(JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}') as unknown);
         const panel = th.menuPanelColor, main = th.menuMainColor;
         if (typeof panel === 'string' && /^#[0-9a-f]{3,8}$/i.test(panel)) boot.style.background = panel;
         if (typeof main === 'string' && /^#[0-9a-f]{3,8}$/i.test(main)) bar.style.background = main;

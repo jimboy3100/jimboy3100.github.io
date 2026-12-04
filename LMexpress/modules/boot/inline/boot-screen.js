@@ -10,7 +10,7 @@
         return 'tagName' in value && value.tagName === 'SCRIPT' &&
             'src' in value && typeof value.src === 'string';
     }
-    function record(value) {
+    function bootRecord(value) {
         return typeof value === 'object' && value !== null
             ? value : {};
     }
@@ -50,7 +50,7 @@
     w._lmBootLang = langN;
     /* the player's own menu colours, when saved */
     try {
-        var th = record(JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}'));
+        var th = bootRecord(JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}'));
         const panel = th.menuPanelColor, main = th.menuMainColor;
         if (typeof panel === 'string' && /^#[0-9a-f]{3,8}$/i.test(panel))
             boot.style.background = panel;
