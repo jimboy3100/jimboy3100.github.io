@@ -2937,6 +2937,8 @@ interface MbSceneCtx {
         vm.runInContext('var defaultmapsettings = { autoResp: true, mbAutoRespawn: ' + mbAuto + ' };\n' +
             'function lmMbUnits() { return window.units; }\n' +
             'function $(s) { return { length: 1, 0: { disabled: false }, stop() { return this; }, hide() { }, is() { return false; }, filter(fn) { return fn.call(this[0], 0, this[0]) ? this : { length: 0, filter() { return this; }, first() { return this; }, click() { } }; }, first() { return this; }, click() { window.clicks++; } }; }\n' +
+            /* the menu's guest Play button (_lmTriggerMenuPlay presses a real, enabled one) */
+            'var document = { getElementById() { return null; }, querySelectorAll(s) { return s === ".btn-play-guest" ? [{ disabled: false, closest() { return null; }, classList: { contains() { return false; } }, style: {} }] : []; } };\n' +
             'var app = { setAutoResp() { }, ' + mp.join(',\n') + ',\n' + ar + '\n};\napp.autoResp();', ctx);
         return ctx.clicks;
     };

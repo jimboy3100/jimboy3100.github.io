@@ -722,11 +722,8 @@
                     return true;
                 }
             }
-            if (typeof $ === 'function') {
-                var sel = $('.btn-play-guest').is(':visible') || !auth ? '.btn-play-guest' : '.btn-play';
-                $(sel).click();
-                return true;
-            }
+            /* no enabled menu Play button: nothing is pressed (never every match, a disabled one or
+             * one chosen by :visible while the menu is hidden) */
             return false;
         },
         _lmQuickAudit(r, outcome, detail) {
@@ -806,6 +803,12 @@
             var lm = r.target;
             if (lm)
                 lm._lmLastSpawnDispatch = null;
+            /* the play gate holds Play while the server connects, is closed or stalls: wait for it,
+             * never press past it (master.setNick below would) */
+            if (typeof lmPlayGate === 'function' && lmPlayGate(false)) {
+                r.lastDispatch = { kind: 'waiting-ready' };
+                return 'waiting';
+            }
             var clicked = this._lmTriggerMenuPlay();
             var d = (lm && lm._lmLastSpawnDispatch) || null;
             if (!clicked && typeof window.master === 'object' && window.master && typeof window.master.setNick === 'function') {

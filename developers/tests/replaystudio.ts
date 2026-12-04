@@ -790,7 +790,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             const box = new El('div');
             box.id = 'chat-box'; body.appendChild(box);
             env.chatLines = () => box.children.map((e) => +(/line (\d+)/.exec(e._text) || [0, -1])[1]);
-            g.document = { createElement: (t2: string) => { const e = new El(t2); e._made = true; return e; }, getElementById: (id: string) => (byId[id] && byId[id].parentNode ? byId[id] : null), body, hidden: false };
+            /* the menu's guest Play button (_lmTriggerMenuPlay presses a real, enabled one) */
+            const playBtn = { disabled: false, closest: () => null, classList: { contains: () => false }, style: {} };
+            g.document = { createElement: (t2: string) => { const e = new El(t2); e._made = true; return e; }, getElementById: (id: string) => (byId[id] && byId[id].parentNode ? byId[id] : null), body, hidden: false,
+                querySelectorAll: (q2: string) => (q2 === '.btn-play-guest' ? [playBtn] : []) };
             g.innerWidth = 915; g.innerHeight = 412;
             const q: DriverGlobal['$'] = (sel) => {
                 const obj = {
@@ -808,7 +811,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                         return obj;
                     },
                     slice(a: number, b: number) { const list = sel === '#chat-box .message' ? box.children.slice(a, b) : []; return { remove() { list.forEach((x) => box.removeChild(x)); } }; },
-                    click() { if (sel === '.btn-play' || sel === '.btn-play-guest') hooks.push('respawn'); return obj; },
+                    click() { if (sel === '.btn-play' || sel === '.btn-play-guest' || (sel as unknown) === playBtn) hooks.push('respawn'); return obj; },
                     show() { if (sel === '#overlays') hooks.push('menu'); return obj; },
                     fadeIn() { if (sel === '#overlays') hooks.push('menu'); return obj; },
                     hide() { if (sel === '#overlays') hooks.push('menu-hide'); return obj; },

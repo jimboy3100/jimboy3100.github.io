@@ -784,6 +784,9 @@ for (const how of ['terminate', 'beforecalculation']) {
 {
     const fns = ['function getActiveSpect(', 'function lmActiveUnit('].map((m) => block(v4, m));
     const meths = ['        quickResp() {', '        _lmPlayButton(sel) {', '        _lmTriggerMenuPlay() {', '        _lmQuickAudit(r, outcome, detail) {', '        _lmQuickValid(r) {', '        _lmQuickAlive(r) {', '        _lmQuickReady(r) {', '        _lmQuickDispatchPlayOnce(r) {', '        _lmQuickFinish(r, result, why) {', '        _lmQuickStart(r) {', '        _lmQuickPump(r) {', '        _lmQuickCancel(why) {', '        _lmQuickWake(conn) {', '        _lmQuickOnConnect(conn, seq, url) {', '        _lmQuickOnSocket(conn, seq, sock) {', '        _lmQuickNotifySpawn(conn) {'].map((m) => block(v4, m));
+    /* the menu: one enabled guest Play button (_lmTriggerMenuPlay presses only a real, enabled one) */
+    const playDoc = 'var __playBtn = { disabled: false, closest() { return null; }, classList: { contains() { return false; } }, style: {} };\n' +
+        'var document = window.document = { getElementById() { return null; }, querySelectorAll(s) { return s === ".btn-play-guest" ? [__playBtn] : []; } };\n';
     if (fns.concat(meths).some((f) => !f))
         check('quick respawn code found', false);
     else {
@@ -794,7 +797,7 @@ for (const how of ['terminate', 'beforecalculation']) {
             const ctx = { console, clicks: 0, Date: { now: () => clock } };
             ctx.window = ctx;
             vm.createContext(ctx);
-            vm.runInContext('var spects = window.spects = [];\n' + fns.join('\n') +
+            vm.runInContext(playDoc + 'var spects = window.spects = [];\n' + fns.join('\n') +
                 '\nvar defaultmapsettings = { quickResp: true };\nvar ogario, legendmod;\n' +
                 'var $ = function (s) { return { length: 1, 0: { disabled: false, closest() { return null; } }, is() { return false; }, filter(fn) { return fn.call(this[0], 0, this[0]) ? this : { length: 0, filter() { return this; }, first() { return this; }, click() { } }; }, first() { return this; }, click() { window.clicks++; window.log.push("playClick"); } }; };\n' +
                 'var application = window.application = { ws: "wss://x", hideMenu() { }, gameServerConnect(u) { window.log.push("reconnect " + u); var lm = window.legendmod; var seq = ++lm._connectSeq; lm.play = false; lm.socket = { readyState: 0, OPEN: 1 }; this._lmQuickOnConnect(lm, seq, u); this._lmQuickOnSocket(lm, seq, lm.socket); lm.socket.readyState = 1; this._lmQuickWake(lm); },\n' + meths.join(',\n') + '};', ctx);
@@ -854,7 +857,7 @@ for (const how of ['terminate', 'beforecalculation']) {
                 ctx.window = ctx;
                 vm.createContext(ctx);
                 const ar = block(v4, '        autoResp() {');
-                vm.runInContext(v4.slice(a, b) + '\n' + fns.join('\n') +
+                vm.runInContext(v4.slice(a, b) + '\n' + playDoc + fns.join('\n') +
                     '\nvar lmCounters = window.lmCounters = { inc(k) { window.__cnt[k] = (window.__cnt[k] || 0) + 1; } };' +
                     '\nvar defaultmapsettings = window.defaultmapsettings = { quickResp: true, autoResp: true };\nvar ogario, legendmod;\n' +
                     'var $ = function (s) { return { length: 1, 0: { disabled: false, closest() { return null; } }, is() { return false; }, stop() { return this; }, hide() { return this; }, filter(fn) { return fn.call(this[0], 0, this[0]) ? this : { length: 0, filter() { return this; }, first() { return this; }, click() { } }; }, first() { return this; }, click() { window.clicks++; window.log.push("playClick"); if (window.__onClick) window.__onClick(); } }; };\n' +
@@ -968,6 +971,38 @@ for (const how of ['terminate', 'beforecalculation']) {
                 s.advance(16000);
                 check('#106 6. 15s Quick Respawn timeout finishes failed, unlocks buttons, and restores menu', s.ctx.clicks === 0 && s.counters.quickRespFailed === 1 && !s.ctx.application._lmQuickReq &&
                     s.log.includes('unlock') && s.log.includes('showMenu 0'), JSON.stringify({ clicks: s.ctx.clicks, cnt: s.counters, log: s.log }));
+            }
+            /* QR-05 / s2.1: Play goes through one real, enabled menu button only: a disabled one is never
+             * pressed (no jQuery click on every match chosen by :visible), the play gate is waited for,
+             * and without a menu button master.setNick and application.onPlay run once each */
+            {
+                const s1 = makeSched({ mainAlive: false, seq: 1 });
+                const c1 = s1.ctx;
+                c1.__playBtn.disabled = true;
+                c1.application.quickResp();
+                const disabledOk = c1.clicks === 0 && s1.counters.quickRespFailed === 1 && s1.log.includes('showMenu 0');
+                const s2 = makeSched({ mainAlive: false, seq: 1 });
+                const c2 = s2.ctx;
+                let gate = 'stalled';
+                c2.lmPlayGate = () => gate;
+                c2.__onClick = () => { c2.legendmod._lmLastSpawnDispatch = { kind: 'sent' }; };
+                c2.application.quickResp();
+                s2.advance(200);
+                s2.advance(200);
+                const heldOk = c2.clicks === 0 && !!c2.application._lmQuickReq;
+                gate = '';
+                s2.advance(200);
+                const gateOk = heldOk && c2.clicks === 1;
+                const s3 = makeSched({ mainAlive: false, seq: 1 });
+                const c3 = s3.ctx;
+                let nicks = 0, plays = 0;
+                c3.document.querySelectorAll = () => [];
+                c3.master = { setNick() { nicks++; c3.legendmod._lmLastSpawnDispatch = { kind: 'sent' }; return true; } };
+                c3.application.onPlay = () => { plays++; };
+                c3.application.quickResp();
+                s3.advance(1100);
+                const masterOk = c3.clicks === 0 && nicks === 1 && plays === 1;
+                check('#106 QR-05. one real enabled Play button only: a disabled one is never pressed (failed, menu back), the play gate holds Play until it opens, no menu button: master.setNick and onPlay once each', disabledOk && gateOk && masterOk, JSON.stringify({ disabledOk, heldOk, gateOk, masterOk, nicks, plays, l1: s1.log }));
             }
             /* 8 & 10. transport:'none' guard & background autoResp mbAutoRespawn !== true fail-closed */
             {

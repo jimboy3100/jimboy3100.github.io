@@ -579,7 +579,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             box.id = 'chat-box';
             body.appendChild(box);
             env.chatLines = () => box.children.map((e) => +(/line (\d+)/.exec(e._text) || [0, -1])[1]);
-            g.document = { createElement: (t2) => { const e = new El(t2); e._made = true; return e; }, getElementById: (id) => (byId[id] && byId[id].parentNode ? byId[id] : null), body, hidden: false };
+            /* the menu's guest Play button (_lmTriggerMenuPlay presses a real, enabled one) */
+            const playBtn = { disabled: false, closest: () => null, classList: { contains: () => false }, style: {} };
+            g.document = { createElement: (t2) => { const e = new El(t2); e._made = true; return e; }, getElementById: (id) => (byId[id] && byId[id].parentNode ? byId[id] : null), body, hidden: false,
+                querySelectorAll: (q2) => (q2 === '.btn-play-guest' ? [playBtn] : []) };
             g.innerWidth = 915;
             g.innerHeight = 412;
             const q = (sel) => {
@@ -604,7 +607,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                         return obj;
                     },
                     slice(a, b) { const list = sel === '#chat-box .message' ? box.children.slice(a, b) : []; return { remove() { list.forEach((x) => box.removeChild(x)); } }; },
-                    click() { if (sel === '.btn-play' || sel === '.btn-play-guest')
+                    click() { if (sel === '.btn-play' || sel === '.btn-play-guest' || sel === playBtn)
                         hooks.push('respawn'); return obj; },
                     show() { if (sel === '#overlays')
                         hooks.push('menu'); return obj; },
