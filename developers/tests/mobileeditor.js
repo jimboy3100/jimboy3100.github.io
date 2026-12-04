@@ -136,5 +136,132 @@ check('key', E.KEY === 'lm-mobile-layouts');
         { id: 'split', x: 112, y: 70, w: 80, h: 80, round: true }
     ], 2).length === 1);
 }
+/* #79 MB-M16-5: the open editor (a host and a small DOM) warns when the effective Multibox hitbox is
+ * under 44 px (48 px native at s .75 is 36 px), marks its handle, checks it as a rectangle, and
+ * leaves the saved layout as it is */
+{
+    class FakeEl {
+        constructor(tag) {
+            this.id = '';
+            this.className = '';
+            this.textContent = '';
+            this.title = '';
+            this.value = '';
+            this.type = '';
+            this.disabled = false;
+            this.style = {};
+            this.children = [];
+            this.parentNode = null;
+            this.attrs = {};
+            this.box = null;
+            this.classList = {
+                has: (c) => this.className.split(/\s+/).indexOf(c) !== -1,
+                add: (c) => { if (!this.classList.has(c))
+                    this.className = (this.className + ' ' + c).trim(); },
+                remove: (c) => { this.className = this.className.split(/\s+/).filter((x) => x && x !== c).join(' '); },
+                toggle: (c, on) => { const want = on === undefined ? !this.classList.has(c) : !!on; if (want)
+                    this.classList.add(c);
+                else
+                    this.classList.remove(c); return want; },
+                contains: (c) => this.classList.has(c)
+            };
+            this.tagName = tag;
+        }
+        get firstChild() { return this.children[0] || null; }
+        get offsetWidth() { return this.box ? this.box.w : 0; }
+        get offsetHeight() { return this.box ? this.box.h : 0; }
+        getBoundingClientRect() { const b = this.box || { x: 0, y: 0, w: 0, h: 0 }; return { left: b.x, top: b.y, width: b.w, height: b.h }; }
+        getClientRects() { return this.box ? [this.getBoundingClientRect()] : []; }
+        appendChild(c) { return this.insertBefore(c, null); }
+        insertBefore(c, ref) {
+            if (c.parentNode)
+                c.parentNode.removeChild(c);
+            const i = ref ? this.children.indexOf(ref) : -1;
+            if (i < 0)
+                this.children.push(c);
+            else
+                this.children.splice(i, 0, c);
+            c.parentNode = this;
+            return c;
+        }
+        removeChild(c) { const i = this.children.indexOf(c); if (i >= 0)
+            this.children.splice(i, 1); c.parentNode = null; return c; }
+        contains(c) { for (let n = c; n; n = n.parentNode)
+            if (n === this)
+                return true; return false; }
+        setAttribute(k, v) { this.attrs[k] = String(v); }
+        getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+        addEventListener() { }
+        removeEventListener() { }
+        all() { return this.children.reduce((a, c) => a.concat([c], c.all()), []); }
+        querySelectorAll(sel) { return this.all().filter((e) => sel.charAt(0) === '.' && e.classList.has(sel.slice(1))); }
+    }
+    const body = new FakeEl('body'), head = new FakeEl('head'), home = new FakeEl('div');
+    body.appendChild(home);
+    const els = { multibox: new FakeEl('div'), split: new FakeEl('div') };
+    els.multibox.box = { x: 700, y: 330, w: 48, h: 48 };
+    els.split.box = { x: 800, y: 330, w: 52, h: 52 };
+    home.appendChild(els.multibox);
+    home.appendChild(els.split);
+    const saved = new Map();
+    const ectx = {
+        console, Math, Number, JSON, Array, String, Object, isFinite, parseFloat,
+        innerWidth: 915, innerHeight: 412,
+        setTimeout: () => 0, clearTimeout: () => { }, addEventListener: () => { }, removeEventListener: () => { },
+        localStorage: { getItem: (k) => (saved.has(k) ? saved.get(k) : null), setItem: (k, v) => { saved.set(k, String(v)); } },
+        getComputedStyle: (e) => ({ width: (e.box ? e.box.w : 0) + 'px', height: (e.box ? e.box.h : 0) + 'px', boxSizing: 'border-box' }),
+        lmT: (k, v) => (v ? k + '(' + v.join(',') + ')' : k),
+        document: { body, head, createElement: (t) => new FakeEl(t), getElementById: () => null },
+        _lmMobileHost: {
+            controls: () => els, home: (_id, e) => { home.appendChild(e); }, pauseInput: () => { },
+            prefs: { btnOpacity: 0.8 }, reposition: () => { }, root: { drawer: { children: [] } },
+            setHook: () => { }, setJoyZone: () => { }, syncMultibox: () => { }
+        }
+    };
+    ectx.window = ectx;
+    const layout = (mb, split) => JSON.stringify({ v: 1, current: { landscape: { controls: { multibox: mb, split } }, portrait: null }, named: {}, active: null, snap: true, barBottom: false });
+    const farSplit = { cx: 0.2, cy: 0.3, s: 1 };
+    saved.set('lm-mobile-layouts', layout({ cx: 0.5, cy: 0.5, s: 0.75, o: 0.6 }, farSplit));
+    vm.createContext(ectx);
+    vm.runInContext(src, ectx);
+    const ED = ectx.LMMobileEditor;
+    const find = (pred) => body.all().filter(pred)[0] || null;
+    const warnText = () => { const w = find((e) => e.id === 'lm-ed-warn'); return w ? w.textContent : null; };
+    const marked = (id) => { const h = find((e) => e.classList.has('lm-ed-px') && e.getAttribute('data-ed') === id); return h ? h.classList.has('bad') : null; };
+    const mbEntry = () => JSON.stringify(ED.store().current.landscape.controls.multibox);
+    const r75 = P.entryRect({ cx: 0.5, cy: 0.5, s: 0.75 }, { w: 48, h: 48 }, 915, 412);
+    check('MB-M16-5: s .75 of the 48 px Multibox is a 36 px hitbox', near(r75.w, 36) && near(r75.h, 36));
+    check('MB-M16-5: the editor starts with a host', ED.ready === true);
+    const before = saved.get('lm-mobile-layouts');
+    ED.open();
+    check('MB-M16-5: s .75 (36 px): the translated warning is shown', warnText() === '⚠ misc.editor.mbSmallTarget(44)');
+    check('MB-M16-5: s .75: the Multibox handle is marked, the other one is not', marked('multibox') === true && marked('split') === false);
+    check('MB-M16-5: s .75: the layout being edited and the saved one are unchanged (s, centre, opacity)', mbEntry() === JSON.stringify({ cx: 0.5, cy: 0.5, s: 0.75, o: 0.6 }) && saved.get('lm-mobile-layouts') === before);
+    ED.close(true);
+    const kept = JSON.parse(saved.get('lm-mobile-layouts'));
+    check('MB-M16-5: saving keeps the chosen size (no 44 px rewrite)', JSON.stringify(kept.current.landscape.controls.multibox) === JSON.stringify({ cx: 0.5, cy: 0.5, s: 0.75, o: 0.6 }));
+    /* hidden: not a target, no warning, the hide flag kept */
+    saved.set('lm-mobile-layouts', layout({ cx: 0.5, cy: 0.5, s: 0.75, hide: true }, farSplit));
+    ED.reload();
+    ED.open();
+    check('MB-M16-5: a hidden Multibox at s .75: no warning, not marked, hide kept', warnText() === '' && marked('multibox') === false &&
+        mbEntry() === JSON.stringify({ cx: 0.5, cy: 0.5, s: 0.75, hide: true }));
+    ED.close(false);
+    /* default scale 1: 48 px, no warning */
+    saved.set('lm-mobile-layouts', layout({ cx: 0.5, cy: 0.5, s: 1 }, farSplit));
+    ED.reload();
+    ED.open();
+    check('MB-M16-5: s 1 (48 px): no warning, not marked', warnText() === '' && marked('multibox') === false);
+    ED.close(false);
+    /* the split button diagonally at the Multibox corner: as circles they would not touch, the
+     * Multibox hitbox is a rectangle and does */
+    saved.set('lm-mobile-layouts', layout({ cx: 0.5, cy: 0.5, s: 1 }, { cx: 499.5 / 915, cy: 248 / 412, s: 1 }));
+    ED.reload();
+    ED.open();
+    const ovl = ED._overlaps || [];
+    check('MB-M16-5: the Multibox hitbox overlaps as a rectangle at a corner (both marked, no size warning)', ovl.length === 1 && ovl[0].join() === 'split,multibox' && marked('multibox') === true && marked('split') === true &&
+        warnText() === '⚠ misc.editor.overlaps(misc.editor.ctlSplit,misc.editor.ctlMultibox)');
+    ED.close(false);
+}
 console.log(fail ? fail + ' FAILED' : 'all ok');
 process.exit(fail ? 1 : 0);
