@@ -562,6 +562,11 @@ interface LmFoodFlat {
     bx0?: number; by0?: number; bx1?: number; by1?: number;
 }
 /* the instance buffer of one food list in the cull box x0..x1, y0..y1 (_lmFoodSlot / _lmFoodInst) */
+/* one helper-ring pipeline of ensureGridHelperRings while it is made (null: not made yet) */
+interface LmGridRingPipe {
+    program: WebGLProgram | null; vao: WebGLVertexArrayObject | null; instanceVBO: WebGLBuffer | null;
+    viewCenter: WebGLUniformLocation | null; viewScale: WebGLUniformLocation | null;
+}
 interface LmFoodSlot {
     vbo: WebGLBuffer | null; vao: WebGLVertexArrayObject | null;
     bytes: number; ver: number; n: number;
@@ -1543,7 +1548,7 @@ interface DrawRender {
     _lmFoodFlat(T: LmFoodFlat, list: ArrayLike<LmCell | null | undefined>, rb: boolean, fs: number, fc: string, box: number[] | null): boolean;
     _lmFoodInst(T: LmFoodFlatOk, S: LmFoodInstSlot, x0: number, y0: number, x1: number, y1: number): number;
     /* i: 0 LM.food, 1 a draw list */
-    _lmFoodSlot(gl: WebGL2RenderingContext, i: number): LmFoodSlot;
+    _lmFoodSlot(gl: WebGL2RenderingContext, i: number): LmFoodSlot | null;
     /* the pellets of a list for this frame's box (_lmFoodBoxV) and whether it is LM.food (_lmFoodMain) */
     _lmFoodPrep(list: ArrayLike<LmCell | null | undefined>): LmFoodFlatOk | null;
     /* true when the slot's instances were made again */
@@ -1566,7 +1571,7 @@ interface DrawRender {
     _elMapTriangleGpuBytes: number;
     _elMapTriangleWrite: number;
     /* null: made again (a lost context) */
-    _lmFoodGl: { prog: WebGLProgram | null; gl: WebGL2RenderingContext; s: LmFoodSlot[] } | null;
+    _lmFoodGl: { prog: WebGLProgram | null; gl: WebGL2RenderingContext; s: Array<LmFoodSlot | null> } | null;
     _lmFoodRgbMap: Map<unknown, number[] | null>;
     /* the flat pellets of LM.food (Tm) and of the other lists (To) */
     _lmFoodTm: LmFoodFlat;

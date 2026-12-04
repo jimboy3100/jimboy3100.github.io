@@ -820,6 +820,101 @@ const A = new Function('env', F.factory.replace(/^function \(env\) \{/, '').repl
         /this\._lmOverlayPositive\(lineWidth, 4\)/.test(diff.method(src, 'drawPixiLines')) &&
         /alphaVal \|\| 0\.75/.test(diff.method(src, '_lmBubblePack')));
 }
+/* ---- #74 PX-PIPELINE-TRANSACTIONS: the helper-ring pair and a food slot are kept whole or not at all ---- */
+{
+    /* a recording GL: every created object an id; fail[k] = n: the n-th call of k returns null ('null')
+     * or throws ('throw'); the shared quads (ids 900 / 901) are not this builder's */
+    const txGl = (fail) => {
+        const calls = {};
+        let id = 0;
+        const g = { lost: false, made: [], deleted: [], ARRAY_BUFFER: 1, FLOAT: 2, DYNAMIC_DRAW: 3 };
+        const hit = (k) => { calls[k] = (calls[k] || 0) + 1; const f = fail[k]; return f && f[0] === calls[k] ? f[1] : undefined; };
+        const mk = (k) => () => { const h = hit(k); if (h === 'throw')
+            throw new Error(k); if (h === 'null')
+            return null; const o = ++id; g.made.push(o); return o; };
+        const del = (k) => (o) => { hit(k); if (o)
+            g.deleted.push(o); };
+        Object.assign(g, {
+            isContextLost() { return g.lost; }, createBuffer: mk('createBuffer'), createVertexArray: mk('createVertexArray'),
+            deleteBuffer: del('deleteBuffer'), deleteVertexArray: del('deleteVertexArray'), deleteProgram: del('deleteProgram'),
+            getAttribLocation(_p, n) { const h = hit('attr:' + n); if (h === 'throw')
+                throw new Error(n); return h === 'null' ? -1 : 1; },
+            getUniformLocation(_p, n) { const h = hit('uniform'); if (h === 'throw')
+                throw new Error(n); return { n }; },
+            bindBuffer() { }, bufferData() { if (hit('bufferData') === 'throw')
+                throw new Error('bufferData'); }, enableVertexAttribArray() { }, vertexAttribPointer() { }, vertexAttribDivisor() { }
+        });
+        return g;
+    };
+    const ringOwner = (gl, fail, lostAt) => {
+        let links = 0;
+        const o = new Function('return {' + ['ensureGridHelperRings', '_lmGlDispose'].map((n) => diff.method(src, n)).join(',\n') + '};')();
+        Object.assign(o, {
+            gridGl: gl, gridGlVBO: 900, _lmGlSets: { rings: ['_gridHelperRingContext', 'gridGlSolidRingProgram', 'gridGlSolidRingVAO', 'gridGlSolidRingInstanceVBO', 'gridGlDashedRingProgram', 'gridGlDashedRingVAO', 'gridGlDashedRingInstanceVBO'] },
+            _lmGlslHelperRings() { return { vs: 'v', solid: 's', dashed: 'd' }; }, _lmGlVao() { },
+            _lmGlLinkProgram() { links++; const f = fail['link']; if (lostAt === 'link' + links)
+                gl.lost = true; if (f && f[0] === links) {
+                if (f[1] === 'throw')
+                    throw new Error('link');
+                return null;
+            } const p = 500 + links; gl.made.push(p); return p; }
+        });
+        return o;
+    };
+    const ring = (fail, lostAt) => {
+        const gl = txGl(fail), o = ringOwner(gl, fail, lostAt);
+        let ret, threw = false;
+        try {
+            ret = o.ensureGridHelperRings();
+        }
+        catch (e) {
+            threw = true;
+        }
+        const released = gl.made.length === gl.deleted.length && gl.made.every((x) => gl.deleted.indexOf(x) >= 0) && gl.deleted.indexOf(900) < 0;
+        return { gl, o, ret, threw, released };
+    };
+    const ok1 = ring({});
+    check('PX-PIPELINE: a normal ring pair: 6 objects made, none deleted, both CPU buffers, kept for this context', ok1.ret === true && ok1.gl.made.length === 6 && ok1.gl.deleted.length === 0 && ok1.o.gridGlSolidRingData instanceof Float32Array &&
+        ok1.o.gridGlDashedRingData instanceof Float32Array && ok1.o._gridHelperRingContext === ok1.gl);
+    const bad = [
+        ring({ createBuffer: [2, 'throw'] }), ring({ link: [2, 'null'] }), ring({ createVertexArray: [1, 'null'] }),
+        ring({ 'attr:a_color': [1, 'null'] }), ring({ uniform: [4, 'throw'] }), ring({ bufferData: [2, 'throw'] })
+    ];
+    check('PX-PIPELINE: a failed ring build (2nd buffer throws, 2nd program null, VAO null, attribute missing, uniform lookup throws, upload throws) releases all it made, latches, throws nothing, keeps no half pair ' + JSON.stringify(bad.map((r) => [r.ret, r.threw, r.released, r.gl.made.length])), bad.every((r) => r.ret === false && !r.threw && r.released && r.o._gridHelperRingFail === r.gl && !r.o.gridGlSolidRingProgram && !r.o.gridGlDashedRingProgram));
+    const lost = ring({}, 'link2');
+    check('PX-PIPELINE: a context lost while the rings are made: no pair, no failure latch, nothing deleted in the lost context', lost.ret === false && !lost.threw && lost.gl.deleted.length === 0 && !lost.o._gridHelperRingFail && !lost.o.gridGlSolidRingProgram);
+    const lostGuard = txGl({});
+    lostGuard.lost = true;
+    check('PX-PIPELINE: a lost gridGl builds no rings', ringOwner(lostGuard, {}).ensureGridHelperRings() === false && lostGuard.made.length === 0);
+    const foodOwner = (gl) => {
+        const o = new Function('return {' + diff.method(src, '_lmFoodSlot') + '};')();
+        Object.assign(o, { gridGlMapFoodProgram: 700, gridGlMapFoodQuadVBO: 901, _lmFoodGl: null, _lmGlVao() { } });
+        return o;
+    };
+    const fg = txGl({}), fo = foodOwner(fg), s0 = fo._lmFoodSlot(fg, 0);
+    const foodNormal = !!s0 && fo._lmFoodSlot(fg, 0) === s0 && fg.made.length === 2 && fg.deleted.length === 0;
+    const fn = txGl({ createVertexArray: [1, 'null'] }), fon = foodOwner(fn);
+    const n0 = fon._lmFoodSlot(fn, 0), madeAfter = fn.made.length, n0b = fon._lmFoodSlot(fn, 0), n1 = fon._lmFoodSlot(fn, 1);
+    const foodNull = n0 === null && n0b === null && madeAfter === 1 && fn.deleted.length === 1 && fn.made.length === 3 && !!n1 &&
+        fon._lmFoodGl.s[0] === null;
+    fon.gridGlMapFoodProgram = 701;
+    const relatch = !!fon._lmFoodSlot(fn, 0);
+    const ft = txGl({ bufferData: [1, 'throw'] });
+    Object.assign(ft, { vertexAttribDivisor() { throw new Error('divisor'); } });
+    const fot = foodOwner(ft);
+    let foodThrew = false, ts;
+    try {
+        ts = fot._lmFoodSlot(ft, 1);
+    }
+    catch (e) {
+        foodThrew = true;
+    }
+    const foodThrow = !foodThrew && ts === null && ft.made.length === 2 && ft.deleted.length === 2;
+    const fl = txGl({});
+    fl.lost = true;
+    const foodLost = foodOwner(fl)._lmFoodSlot(fl, 0) === null && fl.made.length === 0;
+    check('PX-PIPELINE: food slots: made once and reused; a null VAO deletes the buffer and latches that slot only (no retry each frame, the other slot still made); a new food program clears the latch; a throw in setup releases both objects; a lost context makes none ' + JSON.stringify({ foodNormal, foodNull, relatch, foodThrow, foodLost }), foodNormal && foodNull && relatch && foodThrow && foodLost);
+}
 /* ---- RD-3: gridGl composes like Canvas2D ---- */
 {
     const ctxAt = src.indexOf('this.gridCanvas.getContext(');

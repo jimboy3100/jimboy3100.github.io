@@ -118,6 +118,7 @@
              * declaration, where the check does not narrow) */
             var gl = (this.gridGl);
             if (!gl ||
+                gl.isContextLost() ||
                 !this.gridGlVBO) {
                 return false;
             }
@@ -155,88 +156,98 @@
              * 7 thickness / outer radius
              */
             var ringGlsl = this._lmGlslHelperRings(), vertexSource = ringGlsl.vs, solidFragmentSource = ringGlsl.solid, dashedFragmentSource = ringGlsl.dashed;
-            function createPipeline(fragmentSource) {
-                var program = self._lmGlLinkProgram(gl, vertexSource, fragmentSource, 'Helper rings');
-                if (!program) {
-                    return null;
+            /* a pipeline that is not kept: what it made deleted (nothing in a lost context, whose
+             * objects are gone with it) */
+            function release(pipe) {
+                if (!pipe || gl.isContextLost())
+                    return;
+                try {
+                    if (pipe.instanceVBO)
+                        gl.deleteBuffer(pipe.instanceVBO);
                 }
-                var vao = (null), instanceVBO = (null);
-                /* a failed pipeline deletes what it made */
-                function fail() {
-                    self._lmGlVao(gl, null);
-                    gl.bindBuffer(gl.ARRAY_BUFFER, null);
-                    if (instanceVBO)
-                        gl.deleteBuffer(instanceVBO);
-                    if (vao)
-                        gl.deleteVertexArray(vao);
-                    gl.deleteProgram(program);
-                    return null;
+                catch (e) { }
+                try {
+                    if (pipe.vao)
+                        gl.deleteVertexArray(pipe.vao);
                 }
-                vao =
-                    gl.createVertexArray();
-                self._lmGlVao(gl, vao);
-                /*
-                 * Reuse gridGl's existing [-1,+1] quad.
-                 */
-                gl.bindBuffer(gl.ARRAY_BUFFER, self.gridGlVBO);
-                var unitPos = gl.getAttribLocation(program, 'a_unitPos');
-                if (unitPos < 0) {
-                    return fail();
+                catch (e) { }
+                try {
+                    if (pipe.program)
+                        gl.deleteProgram(pipe.program);
                 }
-                gl.enableVertexAttribArray(unitPos);
-                gl.vertexAttribPointer(unitPos, 2, gl.FLOAT, false, 0, 0);
-                instanceVBO =
-                    gl.createBuffer();
-                gl.bindBuffer(gl.ARRAY_BUFFER, instanceVBO);
-                gl.bufferData(gl.ARRAY_BUFFER, 5000 *
-                    8 *
-                    4, gl.DYNAMIC_DRAW);
-                var stride = 8 *
-                    4;
-                var cellPos = gl.getAttribLocation(program, 'a_cellPos');
-                var radius = gl.getAttribLocation(program, 'a_radius');
-                var color = gl.getAttribLocation(program, 'a_color');
-                var thickness = gl.getAttribLocation(program, 'a_thickness');
-                if (cellPos < 0 ||
-                    radius < 0 ||
-                    color < 0 ||
-                    thickness < 0) {
-                    return fail();
-                }
-                gl.enableVertexAttribArray(cellPos);
-                gl.vertexAttribPointer(cellPos, 2, gl.FLOAT, false, stride, 0);
-                gl.vertexAttribDivisor(cellPos, 1);
-                gl.enableVertexAttribArray(radius);
-                gl.vertexAttribPointer(radius, 1, gl.FLOAT, false, stride, 2 * 4);
-                gl.vertexAttribDivisor(radius, 1);
-                gl.enableVertexAttribArray(color);
-                gl.vertexAttribPointer(color, 4, gl.FLOAT, false, stride, 3 * 4);
-                gl.vertexAttribDivisor(color, 1);
-                gl.enableVertexAttribArray(thickness);
-                gl.vertexAttribPointer(thickness, 1, gl.FLOAT, false, stride, 7 * 4);
-                gl.vertexAttribDivisor(thickness, 1);
-                self._lmGlVao(gl, null);
-                gl.bindBuffer(gl.ARRAY_BUFFER, null);
-                return {
-                    program: program,
-                    vao: vao,
-                    instanceVBO: instanceVBO,
-                    viewCenter: gl.getUniformLocation(program, 'u_viewCenter'),
-                    viewScale: gl.getUniformLocation(program, 'u_viewScale')
-                };
+                catch (e) { }
             }
+            /* one ring pipeline, complete or null: a null allocation, a missing attribute, a throw or
+             * a loss on the way releases everything it made */
+            function createPipeline(fragmentSource) {
+                var P = { program: null, vao: null, instanceVBO: null, viewCenter: null, viewScale: null };
+                var ok = false;
+                try {
+                    P.program = self._lmGlLinkProgram(gl, vertexSource, fragmentSource, 'Helper rings');
+                    if (!P.program)
+                        return null;
+                    P.vao = gl.createVertexArray();
+                    P.instanceVBO = gl.createBuffer();
+                    if (!P.vao || !P.instanceVBO)
+                        return null;
+                    self._lmGlVao(gl, P.vao);
+                    /* reuse gridGl's existing [-1,+1] quad */
+                    gl.bindBuffer(gl.ARRAY_BUFFER, self.gridGlVBO);
+                    var unitPos = gl.getAttribLocation(P.program, 'a_unitPos');
+                    if (unitPos < 0)
+                        return null;
+                    gl.enableVertexAttribArray(unitPos);
+                    gl.vertexAttribPointer(unitPos, 2, gl.FLOAT, false, 0, 0);
+                    gl.bindBuffer(gl.ARRAY_BUFFER, P.instanceVBO);
+                    gl.bufferData(gl.ARRAY_BUFFER, 5000 * 8 * 4, gl.DYNAMIC_DRAW);
+                    /* 32-byte instances: centre at 0, radius 8, colour 12, thickness 28 */
+                    var attrs = [['a_cellPos', 2, 0], ['a_radius', 1, 8], ['a_color', 4, 12], ['a_thickness', 1, 28]];
+                    for (var i = 0; i < attrs.length; i++) {
+                        var at = attrs[i], loc = gl.getAttribLocation(P.program, at[0]);
+                        if (loc < 0)
+                            return null;
+                        gl.enableVertexAttribArray(loc);
+                        gl.vertexAttribPointer(loc, at[1], gl.FLOAT, false, 32, at[2]);
+                        gl.vertexAttribDivisor(loc, 1);
+                    }
+                    P.viewCenter = gl.getUniformLocation(P.program, 'u_viewCenter');
+                    P.viewScale = gl.getUniformLocation(P.program, 'u_viewScale');
+                    if (gl.isContextLost())
+                        return null;
+                    ok = true;
+                    return P;
+                }
+                catch (e) {
+                    return null;
+                }
+                finally {
+                    try {
+                        self._lmGlVao(gl, null);
+                    }
+                    catch (e) { }
+                    try {
+                        gl.bindBuffer(gl.ARRAY_BUFFER, null);
+                    }
+                    catch (e) { }
+                    if (!ok)
+                        release(P);
+                }
+            }
+            /* the pair is kept only with both pipelines and both CPU buffers made */
             var solid = createPipeline(solidFragmentSource);
-            var dashed = createPipeline(dashedFragmentSource);
-            if (!solid ||
-                !dashed) {
-                /* delete the half that was built, and latch the failure for this context */
-                [solid, dashed].forEach(function (pipe) {
-                    if (!pipe)
-                        return;
-                    gl.deleteBuffer(pipe.instanceVBO);
-                    gl.deleteVertexArray(pipe.vao);
-                    gl.deleteProgram(pipe.program);
-                });
+            var dashed = solid ? createPipeline(dashedFragmentSource) : null;
+            var sd = null, dd = null;
+            if (solid && dashed) {
+                try {
+                    sd = new Float32Array(5000 * 8);
+                    dd = new Float32Array(5000 * 8);
+                }
+                catch (e) { }
+            }
+            if (!solid || !dashed || !sd || !dd || gl.isContextLost()) {
+                release(solid);
+                release(dashed);
+                /* latch the failure for this context (a lost one is tried again after its restore) */
                 if (!gl.isContextLost()) {
                     this._gridHelperRingFail = gl;
                 }
@@ -253,8 +264,7 @@
             this.grid_u_solidRing_viewScale =
                 solid.viewScale;
             this.gridGlSolidRingData =
-                new Float32Array(5000 *
-                    8);
+                sd;
             this.gridGlDashedRingProgram =
                 dashed.program;
             this.gridGlDashedRingVAO =
@@ -266,8 +276,7 @@
             this.grid_u_dashedRing_viewScale =
                 dashed.viewScale;
             this.gridGlDashedRingData =
-                new Float32Array(5000 *
-                    8);
+                dd;
             this._gridHelperRingContext =
                 gl;
             return true;

@@ -2945,42 +2945,62 @@
             return v;
         },
         /* the instance buffer and vertex array of a food list (0: LM.food, kept between frames;
-         * 1: any other), made again with the food program (a new gridGl context) */
+         * 1: any other), made again with the food program (a new gridGl context). null: no slot
+         * (Canvas draws the list); a slot that could not be made stays null (its failure latch)
+         * until a new food program or context makes a new table */
         _lmFoodSlot(gl, i) {
+            if (!gl || gl.isContextLost() || !this.gridGlMapFoodProgram || !this.gridGlMapFoodQuadVBO) return null;
             var L = this._lmFoodGl;
-            if (!L || L.prog !== this.gridGlMapFoodProgram) {
+            if (!L || L.gl !== gl || L.prog !== this.gridGlMapFoodProgram) {
                 /* a rebuild in the same context: delete the old list objects (the context-loss
                  * handler drops the table, so these always belong to gl) */
                 if (L && L.gl === gl) {
                     for (var k = 0; k < L.s.length; k++) {
-                        if (!L.s[k]) continue;
-                        gl.deleteBuffer(L.s[k].vbo);
-                        gl.deleteVertexArray(L.s[k].vao);
+                        var old = L.s[k];
+                        if (!old) continue;
+                        try { gl.deleteBuffer(old.vbo); } catch (e) { }
+                        try { gl.deleteVertexArray(old.vao); } catch (e) { }
                     }
                 }
                 L = this._lmFoodGl = { prog: this.gridGlMapFoodProgram, gl: gl, s: [] };
             }
             var S = L.s[i];
             if (S) return S;
-            S = { vbo: gl.createBuffer(), vao: gl.createVertexArray(), bytes: 0, ver: -1, n: 0, data: null };
-            this._lmGlVao(gl, S.vao);
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.gridGlMapFoodQuadVBO);
-            gl.enableVertexAttribArray(0);
-            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
-            gl.bindBuffer(gl.ARRAY_BUFFER, S.vbo);
-            gl.enableVertexAttribArray(1);
-            gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 28, 0);
-            gl.vertexAttribDivisor(1, 1);
-            gl.enableVertexAttribArray(2);
-            gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 8);
-            gl.vertexAttribDivisor(2, 1);
-            gl.enableVertexAttribArray(3);
-            gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 28, 12);
-            gl.vertexAttribDivisor(3, 1);
-            this._lmGlVao(gl, null);
-            gl.bindBuffer(gl.ARRAY_BUFFER, null);
-            L.s[i] = S;
-            return S;
+            if (S === null) return null;
+            S = { vbo: null, vao: null, bytes: 0, ver: -1, n: 0, data: null };
+            try {
+                S.vbo = gl.createBuffer();
+                S.vao = gl.createVertexArray();
+                if (!S.vbo || !S.vao) throw new Error('Food slot allocation failed');
+                this._lmGlVao(gl, S.vao);
+                gl.bindBuffer(gl.ARRAY_BUFFER, this.gridGlMapFoodQuadVBO);
+                gl.enableVertexAttribArray(0);
+                gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
+                gl.bindBuffer(gl.ARRAY_BUFFER, S.vbo);
+                gl.enableVertexAttribArray(1);
+                gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 28, 0);
+                gl.vertexAttribDivisor(1, 1);
+                gl.enableVertexAttribArray(2);
+                gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 8);
+                gl.vertexAttribDivisor(2, 1);
+                gl.enableVertexAttribArray(3);
+                gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 28, 12);
+                gl.vertexAttribDivisor(3, 1);
+                this._lmGlVao(gl, null);
+                gl.bindBuffer(gl.ARRAY_BUFFER, null);
+                if (gl.isContextLost()) throw new Error('Food slot context lost');
+                L.s[i] = S;
+                return S;
+            } catch (e) {
+                try { this._lmGlVao(gl, null); } catch (e2) { }
+                try { gl.bindBuffer(gl.ARRAY_BUFFER, null); } catch (e2) { }
+                if (!gl.isContextLost()) {
+                    try { if (S.vbo) gl.deleteBuffer(S.vbo); } catch (e2) { }
+                    try { if (S.vao) gl.deleteVertexArray(S.vao); } catch (e2) { }
+                    L.s[i] = null;
+                }
+                return null;
+            }
         },
         /* #rgb / #rrggbb as 0..1 rgb, null for any other colour */
         _lmFoodRGB(c) {
