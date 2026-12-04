@@ -413,6 +413,67 @@
         var n = w * h * d * 4;
         return Number.isSafeInteger(n) ? n : null;
     }
+    /* WebGPU GPUQueue.writeBuffer(buffer, bufferOffset, data, dataOffset?, size?): dataOffset and
+     * size count elements of a typed array, bytes of an ArrayBuffer or DataView */
+    function gpuWriteBufferBytes(a) {
+        var d = a[2];
+        if (!d || typeof d !== 'object')
+            return null;
+        var bytes = d.byteLength;
+        if (!Number.isSafeInteger(bytes) || bytes < 0)
+            return null;
+        var unit = d.BYTES_PER_ELEMENT || 1;
+        var off = (a[3] === undefined ? 0 : a[3]);
+        if (!Number.isSafeInteger(off) || off < 0 || off * unit > bytes)
+            return null;
+        if (a[4] === undefined)
+            return bytes - off * unit;
+        var len = a[4];
+        if (!Number.isSafeInteger(len) || len < 0)
+            return null;
+        return len * unit <= bytes - off * unit ? len * unit : null;
+    }
+    /* a GPUExtent3D: [w, h?, d?] or { width, height?, depthOrArrayLayers? } */
+    function gpuExtent(size) {
+        var w, h = 1, d = 1;
+        if (Array.isArray(size)) {
+            w = size[0];
+            if (size.length > 1)
+                h = size[1];
+            if (size.length > 2)
+                d = size[2];
+        }
+        else if (size && typeof size === 'object') {
+            var e = size;
+            w = e.width;
+            if (e.height !== undefined)
+                h = e.height;
+            if (e.depthOrArrayLayers !== undefined)
+                d = e.depthOrArrayLayers;
+        }
+        else
+            return null;
+        if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h) || !Number.isSafeInteger(d))
+            return null;
+        if (w < 0 || h < 0 || d < 0)
+            return null;
+        return [w, h, d];
+    }
+    /* bytes per texel of the uncompressed colour formats a 2D renderer uploads; others: unknown */
+    var GPU_TEXEL_BYTES = {
+        r8unorm: 1, r8snorm: 1, r8uint: 1, r8sint: 1, rg8unorm: 2, rg8snorm: 2, rg8uint: 2, rg8sint: 2,
+        rgba8unorm: 4, 'rgba8unorm-srgb': 4, rgba8snorm: 4, rgba8uint: 4, rgba8sint: 4, bgra8unorm: 4, 'bgra8unorm-srgb': 4,
+        rgb10a2unorm: 4, r16float: 2, rg16float: 4, rgba16float: 8, r32float: 4, rg32float: 8, rgba32float: 16
+    };
+    /* bytes of a writeTexture or copyExternalImageToTexture of this size into a texture of this format */
+    function gpuTextureBytes(format, size) {
+        var b = typeof format === 'string' && Object.prototype.hasOwnProperty.call(GPU_TEXEL_BYTES, format) ? GPU_TEXEL_BYTES[format] : 0;
+        var e = gpuExtent(size);
+        if (!b || !e)
+            return null;
+        var n = e[0] * e[1] * e[2] * b;
+        return Number.isSafeInteger(n) ? n : null;
+    }
     var STAGES = ['packets', 'cells update', 'unit packets', 'render', 'pixi present', 'cell sort', 'cell compare', 'grid', 'helpers',
         'food', 'jelly physics', 'jelly prepare', 'jelly build', 'jelly move', 'eligibility', 'WebGL cells', 'WebGL batch', 'multibox rings',
         'text pass', 'text raster', 'post overlays', 'rings/HUD pass', 'minimap', 'leaderboard', 'teamboard', 'stats HUD', 'skin jobs', 'skin upload'];
@@ -479,23 +540,158 @@
         times.sort(function (x, y) { return x - y; });
         return sink > 0 ? Math.round(times[3] * 100) / 100 : 0;
     }
+    /* the active PixiJS renderer by its name (WebGLRenderer 'webgl', WebGPURenderer 'webgpu',
+     * CanvasRenderer 'canvas'; P.backend where the renderer is gone): pixi is PixiJS WebGL2 */
+    function pixiBackend(px) {
+        var R = px.renderer, n = R && typeof R.name === 'string' ? R.name : (typeof px.backend === 'string' ? px.backend : '');
+        return n === 'webgpu' ? 'pixi-webgpu' : n === 'canvas' ? 'pixi-canvas' : 'pixi';
+    }
     function detectBackend(dr) {
         if (!dr)
             return 'canvas2d';
+        var px = dr._lmPixi;
+        var pxBackend = px && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive() ? pixiBackend(px) : '';
+        /* the PixiJS canvas backend may draw while WebGL is off; the other ones never do */
+        if (pxBackend === 'pixi-canvas')
+            return pxBackend;
         if (typeof dr._lmGlOff === 'function' && dr._lmGlOff())
             return 'canvas2d';
-        if (dr._lmPixi && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive())
-            return 'pixi';
+        if (pxBackend)
+            return pxBackend;
         var gl = dr.gl || dr.gridGl;
         if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost()))
             return 'webgl2';
         return 'canvas2d';
     }
+    /* replaces the method k of o (its own property while counting, then as it was) */
+    function wrapMethod(o, k, make, un) {
+        var orig = o[k];
+        if (typeof orig !== 'function')
+            return;
+        var own = Object.prototype.hasOwnProperty.call(o, k), w = make(orig);
+        o[k] = w;
+        un.push(function () { if (o[k] !== w)
+            return; if (own)
+            o[k] = orig;
+        else
+            delete o[k]; });
+    }
+    function textureFormat(dst) {
+        var t = dst && typeof dst === 'object' ? dst.texture : null;
+        return t && typeof t === 'object' ? t.format : undefined;
+    }
+    /* the WebGPU twin of instrumentGL: render pass draws, queue uploads and submits, buffer
+     * allocations and texture copies of the PixiJS WebGPU device. GL calls have no counterpart
+     * (glCalls: n/a). Encoders made while counting stop counting when it ends. */
+    function instrumentGPU(device, st) {
+        var un = [], live = true, now = function () { return performance.now(); };
+        var dev = device, queue = device.queue;
+        var timedUpload = function (orig, self, args, bytes) {
+            if (!live)
+                return orig.apply(self, args);
+            if (bytes === null)
+                st.unknownTexUploads++;
+            else
+                st.uploadBytes += bytes;
+            var t0 = now();
+            try {
+                return orig.apply(self, args);
+            }
+            finally {
+                st.uploadMs += now() - t0;
+                st.uploads++;
+            }
+        };
+        if (queue) {
+            wrapMethod(queue, 'writeBuffer', function (orig) {
+                return function () {
+                    if (!live)
+                        return orig.apply(queue, arguments);
+                    var b = gpuWriteBufferBytes(arguments);
+                    if (b === null)
+                        st.unknownUploadRanges++;
+                    else
+                        st.uploadBytes += b;
+                    var t0 = now();
+                    try {
+                        return orig.apply(queue, arguments);
+                    }
+                    finally {
+                        st.uploadMs += now() - t0;
+                        st.uploads++;
+                    }
+                };
+            }, un);
+            wrapMethod(queue, 'writeTexture', function (orig) {
+                return function () { return timedUpload(orig, queue, arguments, gpuTextureBytes(textureFormat(arguments[0]), arguments[3])); };
+            }, un);
+            wrapMethod(queue, 'copyExternalImageToTexture', function (orig) {
+                return function () { return timedUpload(orig, queue, arguments, gpuTextureBytes(textureFormat(arguments[1]), arguments[2])); };
+            }, un);
+            wrapMethod(queue, 'submit', function (orig) {
+                return function () { if (live)
+                    st.submits++; return orig.apply(queue, arguments); };
+            }, un);
+        }
+        wrapMethod(dev, 'createBuffer', function (orig) {
+            return function () {
+                var desc = arguments[0];
+                if (live && desc && Number.isSafeInteger(desc.size) && desc.size >= 0)
+                    st.bufferAllocBytes += desc.size;
+                return orig.apply(device, arguments);
+            };
+        }, un);
+        var countDraw = function (k, a) {
+            if (!live)
+                return;
+            st.draws++;
+            if (k === 'draw' || k === 'drawIndexed') {
+                var n = a[0], inst = a.length > 1 && a[1] !== undefined ? a[1] : 1;
+                if (Number.isSafeInteger(n) && Number.isSafeInteger(inst)) {
+                    st.vertices += n * inst;
+                    if (a.length > 1)
+                        st.instances += inst;
+                }
+            }
+        };
+        wrapMethod(dev, 'createCommandEncoder', function (orig) {
+            return function () {
+                var enc = orig.apply(device, arguments);
+                if (!live || !enc || typeof enc !== 'object')
+                    return enc;
+                var tmp = [];
+                wrapMethod(enc, 'beginRenderPass', function (begin) {
+                    return function () {
+                        var pass = begin.apply(enc, arguments);
+                        if (live && pass && typeof pass === 'object') {
+                            ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect'].forEach(function (k) {
+                                wrapMethod(pass, k, function (d) {
+                                    return function () { countDraw(k, arguments); return d.apply(pass, arguments); };
+                                }, tmp);
+                            });
+                        }
+                        return pass;
+                    };
+                }, tmp);
+                wrapMethod(enc, 'copyTextureToTexture', function (copy) {
+                    return function () {
+                        var e = gpuExtent(arguments[2]);
+                        if (live && e)
+                            st.copyTexPixels += e[0] * e[1] * e[2];
+                        return copy.apply(enc, arguments);
+                    };
+                }, tmp);
+                return enc;
+            };
+        }, un);
+        return function () { live = false; un.forEach(function (u) { u(); }); };
+    }
     var pure = {
         VERSION: VERSION, VIEW: VIEW, TICK_MS: TICK_MS, makeRng: makeRng, scene: scene, matrix: matrix, createWorld: createWorld, step: step,
         encodeUpdate: encodeUpdate, encodeClear: encodeClear, encodeBorder: encodeBorder, encodeAddOwn: encodeAddOwn, sees: sees, seenFood: seenFood, socketId: socketId,
         percentile: percentile, dist: dist, createScopes: createScopes, STAGES: STAGES, WRAPS: WRAPS, calibrate: calibrate,
-        bufferPayloadBytes: bufferPayloadBytes, rgba8TexturePayload: rgba8TexturePayload, detectBackend: detectBackend
+        bufferPayloadBytes: bufferPayloadBytes, rgba8TexturePayload: rgba8TexturePayload, gpuWriteBufferBytes: gpuWriteBufferBytes,
+        gpuExtent: gpuExtent, gpuTextureBytes: gpuTextureBytes, instrumentGPU: instrumentGPU, detectBackend: detectBackend
     };
     if (typeof module === 'object' && module.exports && typeof window === 'undefined') {
         module.exports = pure;
@@ -1033,6 +1229,62 @@
         });
         return unwrap(glObj, names, own);
     }
+    function glFrameTimer(gl) {
+        if (typeof WebGL2RenderingContext !== 'function' || !(gl instanceof WebGL2RenderingContext))
+            return null;
+        var P = WebGL2RenderingContext.prototype, ext = null;
+        try {
+            ext = P.getExtension.call(gl, 'EXT_disjoint_timer_query_webgl2');
+        }
+        catch (_e) {
+            ext = null;
+        }
+        if (!ext)
+            return null;
+        var X = ext, cur = null, pending = [];
+        var T = {
+            ms: 0, n: 0, disjoint: 0,
+            frame: function (more) {
+                try {
+                    if (cur) {
+                        P.endQuery.call(gl, X.TIME_ELAPSED_EXT);
+                        pending.push(cur);
+                        cur = null;
+                    }
+                    if (more && !P.isContextLost.call(gl)) {
+                        var q = P.createQuery.call(gl);
+                        if (q) {
+                            P.beginQuery.call(gl, X.TIME_ELAPSED_EXT, q);
+                            cur = q;
+                        }
+                    }
+                }
+                catch (_e) {
+                    cur = null;
+                }
+            },
+            /* true while results are still to come */
+            poll: function () {
+                try {
+                    while (pending.length && P.getQueryParameter.call(gl, pending[0], gl.QUERY_RESULT_AVAILABLE)) {
+                        var q = pending.shift();
+                        if (P.getParameter.call(gl, X.GPU_DISJOINT_EXT))
+                            T.disjoint++;
+                        else {
+                            T.ms += P.getQueryParameter.call(gl, q, gl.QUERY_RESULT) / 1e6;
+                            T.n++;
+                        }
+                        P.deleteQuery.call(gl, q);
+                    }
+                }
+                catch (_e) {
+                    pending.length = 0;
+                }
+                return pending.length > 0;
+            }
+        };
+        return T;
+    }
     var CTX_OPS = { fill: 1, stroke: 1, drawImage: 1, fillText: 1, strokeText: 1, fillRect: 1, strokeRect: 1, clearRect: 1, putImageData: 1 };
     function instrumentCtx(ctxObj, st) {
         var ctx = ctxObj;
@@ -1067,11 +1319,15 @@
             idx = WasmQuadTree.stats().points;
         return { cells: jc.length, submitted: pts, indexed: idx };
     }
+    /* counts that need a WebGL context or a WebGPU device of the renderer */
+    var GPU_COUNTS = ['draws', 'glCalls', 'vertices', 'instances', 'uploadBytes', 'bufferAllocBytes', 'unknownUploadRanges', 'unknownTexUploads', 'copyTexPixels', 'uploads', 'uploadMs', 'submits'];
     function countFrames(frames) {
         return new Promise(function (resolve) {
             var dr = DR();
-            var st = { frames: 0, draws: 0, glCalls: 0, vertices: 0, instances: 0, uploadBytes: 0, bufferAllocBytes: 0, unknownUploadRanges: 0, unknownTexUploads: 0, copyTexPixels: 0, uploads: 0, uploadMs: 0, textRasters: 0, ctxCalls: 0, ctxDraws: 0, ctxArcs: 0, jellyCells: 0, pointsSubmitted: 0, pointsIndexed: 0, glFrames: 0 };
-            var un = [];
+            var st = { frames: 0, draws: 0, glCalls: 0, vertices: 0, instances: 0, uploadBytes: 0, bufferAllocBytes: 0, unknownUploadRanges: 0, unknownTexUploads: 0, copyTexPixels: 0, uploads: 0, uploadMs: 0, textRasters: 0, ctxCalls: 0, ctxDraws: 0, ctxArcs: 0, jellyCells: 0, pointsSubmitted: 0, pointsIndexed: 0, glFrames: 0, submits: 0, gpuMs: 0, gpuFrames: 0, gpuDrainMs: 0 };
+            var un = [], timers = [];
+            var timeGl = function (g) { var t = glFrameTimer(g); if (t)
+                timers.push(t); };
             if (typeof dr._lmRasterText === 'function') {
                 var drRec = dr;
                 var rt = dr._lmRasterText, own = Object.prototype.hasOwnProperty.call(dr, '_lmRasterText');
@@ -1081,17 +1337,53 @@
                 else
                     delete drRec._lmRasterText; });
             }
-            if (dr.gl)
+            if (dr.gl) {
                 un.push(instrumentGL(dr.gl, st));
-            if (dr.gridGl && dr.gridGl !== dr.gl)
+                timeGl(dr.gl);
+            }
+            if (dr.gridGl && dr.gridGl !== dr.gl) {
                 un.push(instrumentGL(dr.gridGl, st));
+                timeGl(dr.gridGl);
+            }
             var pgState = dr._lmPixi;
             var pg = pgState && pgState.gl;
-            if (pg && pg !== dr.gl && pg !== dr.gridGl)
+            if (pg && pg !== dr.gl && pg !== dr.gridGl) {
                 un.push(instrumentGL(pg, st));
+                timeGl(pg);
+            }
+            /* PixiJS WebGPU: its device (renderer.gpu.device) */
+            var webgpu = !!(pgState && pgState.renderer && pgState.renderer.name === 'webgpu');
+            var gdev = webgpu && pgState.renderer.gpu ? pgState.renderer.gpu.device : null;
+            if (gdev)
+                un.push(instrumentGPU(gdev, st));
             if (dr.ctx)
                 un.push(instrumentCtx(dr.ctx, st));
             var jp = { cells: 0, submitted: 0, indexed: 0 }, glFrames = 0;
+            var finish = function (drainMs) {
+                var n = st.frames, o = {};
+                Object.keys(st).forEach(function (k) { o[k] = k === 'frames' ? n : k === 'uploadMs' || k === 'textRasters' ? r2(st[k] / n) : Math.round(st[k] / n); });
+                o.jellyCells = Math.round(jp.cells / n);
+                o.pointsSubmitted = Math.round(jp.submitted / n);
+                o.pointsIndexed = Math.round(jp.indexed / n);
+                o.glFrames = glFrames;
+                /* GPU time (information only): the frame means of every timed context, summed */
+                var gms = 0, gn = 0;
+                timers.forEach(function (t) { if (t.n) {
+                    gms += t.ms / t.n;
+                    gn = Math.max(gn, t.n);
+                } });
+                o.gpuMs = gn ? r2(gms) : null;
+                o.gpuFrames = gn;
+                o.gpuDrainMs = drainMs === null ? null : r2(drainMs);
+                /* what this backend cannot measure is n/a (null), not 0 */
+                if (webgpu && !gdev)
+                    GPU_COUNTS.forEach(function (k) { o[k] = null; });
+                else if (webgpu)
+                    o.glCalls = null;
+                else
+                    o.submits = null;
+                resolve(o);
+            };
             function f() {
                 st.frames++;
                 var p = jellyPoints();
@@ -1100,18 +1392,29 @@
                 jp.indexed += p.indexed;
                 if (dr._lmFrameGL)
                     glFrames++;
+                timers.forEach(function (t) { t.frame(true); });
                 if (st.frames < frames)
                     requestAnimationFrame(f);
                 else {
                     requestAnimationFrame(function () {
+                        timers.forEach(function (t) { t.frame(false); });
                         un.forEach(function (u) { u(); });
-                        var n = st.frames, o = {};
-                        Object.keys(st).forEach(function (k) { o[k] = k === 'frames' ? n : k === 'uploadMs' || k === 'textRasters' ? r2(st[k] / n) : Math.round(st[k] / n); });
-                        o.jellyCells = Math.round(jp.cells / n);
-                        o.pointsSubmitted = Math.round(jp.submitted / n);
-                        o.pointsIndexed = Math.round(jp.indexed / n);
-                        o.glFrames = glFrames;
-                        resolve(o);
+                        /* WebGPU: how long the queue takes to finish the work submitted so far */
+                        var q = gdev && gdev.queue, t0 = now(), drain = q && typeof q.onSubmittedWorkDone === 'function'
+                            ? Promise.race([q.onSubmittedWorkDone().then(function () { return now() - t0; }, function () { return null; }), sleep(2000).then(function () { return null; })])
+                            : Promise.resolve(null);
+                        var polls = 0;
+                        var wait = function () {
+                            var more = false;
+                            timers.forEach(function (t) { if (t.poll())
+                                more = true; });
+                            if (more && ++polls < 30) {
+                                requestAnimationFrame(wait);
+                                return;
+                            }
+                            drain.then(function (ms) { finish(webgpu ? ms : null); });
+                        };
+                        wait();
                     });
                 }
             }
@@ -1194,6 +1497,32 @@
         }
         catch (_e) {
             return '?';
+        }
+    }
+    /* the WebGPU adapter (adapter.info): the PixiJS WebGPU renderer's, else with probe one asked
+     * of navigator.gpu (a run that asked for WebGPU); null without one. Run identity next to the
+     * WEBGL_debug_renderer_info string of gpuName */
+    async function adapterInfo(probe) {
+        try {
+            var px = DR()._lmPixi;
+            var ad = px && px.renderer && px.renderer.gpu ? px.renderer.gpu.adapter : null, source = 'renderer';
+            if (!ad && probe) {
+                var nav = navigator.gpu;
+                if (nav && typeof nav.requestAdapter === 'function') {
+                    ad = await nav.requestAdapter();
+                    source = 'probe';
+                }
+            }
+            if (!ad)
+                return null;
+            var i = ad.info || {};
+            return {
+                vendor: String(i.vendor || ''), architecture: String(i.architecture || ''), device: String(i.device || ''), description: String(i.description || ''),
+                fallback: !!(i.isFallbackAdapter !== undefined ? i.isFallbackAdapter : ad.isFallbackAdapter), source: source
+            };
+        }
+        catch (_e) {
+            return null;
         }
     }
     function heapMB() {
@@ -1406,6 +1735,7 @@
     var pureRec = pure;
     Object.keys(pure).forEach(function (k) { apiRec[k] = pureRec[k]; });
     api.calibrateGpu = calibrateGpu;
+    api.adapterInfo = adapterInfo;
     api.run = run;
     api.runAll = runAll;
     api.capture = capture;
