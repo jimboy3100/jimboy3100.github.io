@@ -18,6 +18,9 @@
  * skin the GPU cannot take show the skin. Each cell's draw leaves the drawing state (save depth,
  * clip, alpha, composite, filter, colours, lines, shadow, transform) as it found it after skins,
  * shadows, rings, contours and labels, so the next cell looks as when drawn alone.
+ * FM-C07 T12 (#112, end of this file): one Full Map scene resolved by the real hide step and looks
+ * (lib/mbplayers.js) drawn by WebGL, Canvas2D and PixiJS (the vendored bundle), jelly and skins on and
+ * off: the same body colour, place and drawn copies in all three; no renderer reads look state.
  * node developers/tests/cellcolors.js [ogario.v4.js] */
 'use strict';
 import cp = require('child_process');
@@ -28,6 +31,7 @@ import vm = require('vm');
 import sourcePaths = require('./lib/source-paths');
 import offline = require('./lib/offline');
 import glbatch = require('./glbatch');
+import MB = require('./lib/mbplayers');
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { spawn } = cp;
@@ -215,6 +219,11 @@ interface CcDrawConfig {
     at2?: [number, number];
     /* the gradient avatar of this name is on the GPU already (its upload is asynchronous) */
     avatar?: string | number;
+    /* (FM-C07 T12) the canvas size (200 x 200), more points read (pxs), magenta pixels counted (mag) */
+    w?: number;
+    h?: number;
+    pts?: Array<[number, number]>;
+    mag?: boolean;
 }
 interface CcDrawResult {
     gl: boolean;
@@ -227,6 +236,8 @@ interface CcDrawResult {
     errors: string[];
     depth: [number, number];
     clipFree: boolean;
+    pxs?: number[][];
+    mag?: number;
 }
 interface CcCanvas2D {
     globalAlpha: number;
@@ -301,6 +312,21 @@ interface CcRenderer {
     initWebGL(): void;
     canUseWebGLScene(cells: unknown[]): boolean;
     drawWebGLCellBatch(cells: unknown[]): boolean;
+    /* the PixiJS scene (render-pixi-*.js; FM-C07 T12) */
+    canvas?: CcCanvas;
+    dpr?: number;
+    _glSkinFrame?: number;
+    _lmPixi?: { state: string; err?: string; renderer: { gl: CcGl; resetState(): void; destroy(): void } } | null;
+    _lmPixiSetCanvas?(): boolean;
+    _lmPixiStart?(): Promise<void>;
+    _lmPixiFrameStart?(): void;
+    _lmPixiPresent?(): void;
+    _lmSkinGl?(): CcGl | null;
+    drawPixiCellScene?(cells: unknown[]): boolean;
+}
+interface CcCellObj {
+    id: number; x: number; y: number; size: number; color: string; isPlayerCell: boolean; isPlayerCellMulti: boolean; spectator: number;
+    _jellyFrameId: number; _webglRendered: boolean; draw(ctx: CcCanvas2D, flag: boolean): void;
 }
 interface CcPageEnv {
     window: {
@@ -315,6 +341,7 @@ interface CcPageEnv {
         _lmTeammateNickSet?: Set<string>;
         videoSkinPlayer?: Record<string, unknown>;
         drawRender?: CcRenderer;
+        PIXI?: unknown;
     };
     LM: {
         cells: unknown[];
@@ -445,10 +472,15 @@ interface MinimalWebSocket {
     close(): void;
 }
 declare const WebSocket: new (url: string) => MinimalWebSocket;
-declare const document: { createElement(tag: 'canvas'): CcCanvas };
+interface CcHost {
+    appendChild(c: CcCanvas): void;
+    remove(): void;
+}
+declare const document: { createElement(tag: 'canvas'): CcCanvas; createElement(tag: 'div'): CcHost; body: { appendChild(h: CcHost): void } };
 declare const window: {
     __ccGlc?: CcCanvas;
     _getFallbackGradient?: (name: string | number) => CcCanvas;
+    PIXI?: unknown;
     Image: new () => CcImg;
 };
 declare const Image: new () => CcImg;
@@ -1056,7 +1088,7 @@ function pageLib() {
     }
     /* a ready skin is on the GPU already (its upload is asynchronous) */
     function gpuLayer(R: CcRenderer, key: string, cv: CcCanvas | CcImg, layer: number): void {
-        var gl = R.gl, n = R.glSkinTexSize || 512;
+        var gl = R.gl || (R._lmSkinGl ? R._lmSkinGl() : null), n = R.glSkinTexSize || 512;
         if (!gl) return;
         var big = document.createElement('canvas');
         big.width = big.height = n;
@@ -1103,7 +1135,30 @@ function pageLib() {
         c.restore = function () { d.n--; return restore.call(this); };
         return d;
     }
+    /* the cells of a draw, as the game makes them (the prototype with Cell.draw), in LM */
+    function makeCells(proto: object, env: CcPageEnv, cfg: CcDrawConfig): CcCellObj[] {
+        var cells = cfg.cells.map(function (o) {
+            var c = Object.create(proto) as CcCellObj;
+            return Object.assign(c, { isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, alpha: 0, redrawed: 0, _eatPulseTime: 0,
+                targetNick: '', nick: '', skin: '', isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, pi2: 2 * Math.PI,
+                points: cfg.jelly ? lobes(o.x as number, o.y as number, o.size as number, 48) : [], maxPointRad: o.size, isInView: function () { return true; } }, o);
+        });
+        env.LM.cells = cells;
+        env.LM.playerCells = cells.filter(function (c) { return c.isPlayerCell && !(c.spectator > 0); });
+        env.LM.playerCellsMulti = cells.filter(function (c) { return c.isPlayerCellMulti; });
+        /* multibox: the unit you control (0 = the main player) */
+        if (cfg.focus != null) { env.LM.multiBoxPlayerExists = true; env.window.multiboxPlayerEnabled = cfg.focus; }
+        return cells;
+    }
+    /* FM-C07 T12: the RGB of every pixel of a frame (rgb(x, y)), the magenta ones counted */
+    function magenta(rgb: (x: number, y: number) => number[]): number {
+        var n = 0;
+        for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) { var p = rgb(x, y); if (p[0] > 200 && p[1] < 80 && p[2] > 200) n++; }
+        return n;
+    }
     function render(factorySrc: string, protoSrcCode: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: CcDrawConfig, skinAppCode?: string): CcDrawResult {
+        W = cfg.w || 200;
+        H = cfg.h || 200;
         var env = makeEnv(defaults, cfg);
         env.profiles = cfg.profiles || [];
         if (cfg.mates) { env.window.teammatenicks = cfg.mates; env.window._lmTeammateNickSet = new Set(cfg.mates); }
@@ -1127,20 +1182,7 @@ function pageLib() {
         R.scale = 1; R.camX = 0; R.camY = 0; R._skinHalf = false;
         if (cfg.skin) setSkin(R, env, cfg.skin);
         if (cfg.avatar != null && window._getFallbackGradient) gpuLayer(R, 'lm-avatar:' + String(cfg.avatar), window._getFallbackGradient(cfg.avatar), 2);
-        var cells = cfg.cells.map(function (o) {
-            var c = Object.create(proto) as {
-                id: number; x: number; y: number; size: number; color: string; isPlayerCell: boolean; isPlayerCellMulti: boolean; spectator: number;
-                _jellyFrameId: number; _webglRendered: boolean; draw(ctx: CcCanvas2D, flag: boolean): void;
-            };
-            return Object.assign(c, { isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, alpha: 0, redrawed: 0, _eatPulseTime: 0,
-                targetNick: '', nick: '', skin: '', isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, pi2: 2 * Math.PI,
-                points: cfg.jelly ? lobes(o.x as number, o.y as number, o.size as number, 48) : [], maxPointRad: o.size, isInView: function () { return true; } }, o);
-        });
-        env.LM.cells = cells;
-        env.LM.playerCells = cells.filter(function (c) { return c.isPlayerCell && !(c.spectator > 0); });
-        env.LM.playerCellsMulti = cells.filter(function (c) { return c.isPlayerCellMulti; });
-        /* multibox: the unit you control (0 = the main player) */
-        if (cfg.focus != null) { env.LM.multiBoxPlayerExists = true; env.window.multiboxPlayerEnabled = cfg.focus; }
+        var cells = makeCells(proto, env, cfg);
         var gl = R.gl;
         if (gl) gl.viewport(0, 0, W, H);
         R._jellyFrameId = (R._jellyFrameId || 0) + 1;
@@ -1208,11 +1250,77 @@ function pageLib() {
             return px.map(function (v, k) { return Math.round(op[k] * op[3] / 255 + v * (1 - op[3] / 255)); });
         };
         var px = pixel(cfg.at || [0, 0]), px2 = cfg.at2 ? pixel(cfg.at2) : null;
-        return { gl: !!(useGl && drew), why: R._lmGlFallback || '', px: px, px2: px2, keys: Object.keys(R.cellsColored || {}),
+        var res: CcDrawResult = { gl: !!(useGl && drew), why: R._lmGlFallback || '', px: px, px2: px2, keys: Object.keys(R.cellsColored || {}),
             colors: cells.map(function (c) { return c.color; }), leaks: leaks, errors: errors, depth: [dm.n, df.n],
             clipFree: corner[0] === 0 && corner[1] === 0 && corner[2] === 255 };
+        if (cfg.pts) res.pxs = cfg.pts.map(pixel);
+        if (cfg.mag) {
+            /* the three layers of the whole frame, as pixel() composes them */
+            var md = m.getImageData(0, 0, W, H).data, od = fg.getImageData(0, 0, W, H).data, gd = new Uint8Array(W * H * 4);
+            if (gl) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, gd); }
+            res.mag = magenta(function (x, y) {
+                var q = (y * W + x) * 4, g = ((H - 1 - y) * W + x) * 4;
+                return [0, 1, 2].map(function (k) { var v = md[q + k]; if (gl) v = gd[g + k] + v * (1 - gd[g + 3] / 255); return Math.round(od[q + k] * od[q + 3] / 255 + v * (1 - od[q + 3] / 255)); });
+            });
+        }
+        return res;
     }
-    return { render: render };
+    /* FM-C07 T12: the same cells drawn by the PixiJS scene (render-pixi-*.js, window.PIXI from the
+     * vendored bundle; WebGL acceleration on, as the game loads it), read back over white */
+    async function renderPixi(factorySrc: string, protoSrcCode: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: CcDrawConfig, skinAppCode?: string): Promise<CcDrawResult> {
+        W = cfg.w || 200;
+        H = cfg.h || 200;
+        var env = makeEnv(defaults, Object.assign({}, cfg, { gl: true }));
+        env.profiles = cfg.profiles || [];
+        env.window.PIXI = window.PIXI;
+        var R = ((0, eval)('(' + factorySrc + ')') as (e: CcPageEnv) => CcRenderer)(env);
+        env.window.drawRender = R;
+        env.drawRender = R;
+        if (skinAppCode) Object.assign(env.application, ((0, eval)(skinAppCode) as (e: CcPageEnv) => Record<string, unknown>)(env));
+        var proto = ((0, eval)(protoSrcCode) as (e: CcPageEnv) => object)(env);
+        var host = document.createElement('div'), main = document.createElement('canvas'), ov = document.createElement('canvas');
+        document.body.appendChild(host);
+        main.width = ov.width = W;
+        main.height = ov.height = H;
+        host.appendChild(main);
+        R.canvas = main; R.canvasWidth = W; R.canvasHeight = H; R.dpr = 1;
+        R.overlayCanvas = ov; R.overlayCtx = ov.getContext('2d');
+        R.scale = 1; R.camX = 0; R.camY = 0; R._skinHalf = false;
+        var res: CcDrawResult = { gl: false, why: '', px: [], px2: null, keys: [], colors: [], leaks: [], errors: [], depth: [0, 0], clipFree: true };
+        var P: CcRenderer['_lmPixi'] = null;
+        try {
+            if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas()) { res.why = 'no PixiJS canvas'; return res; }
+            await R._lmPixiStart!();
+            P = R._lmPixi;
+            if (!P || P.state !== 'ready') { res.why = 'PixiJS not ready: ' + (P ? P.state + ' ' + P.err : 'none'); return res; }
+            if (cfg.skin) { setSkin(R, env, cfg.skin); P.renderer.resetState(); }
+            var cells = makeCells(proto, env, cfg), ok = false;
+            /* (two frames: the first one uploads) */
+            for (var k = 0; k < 2; k++) {
+                R._glSkinFrame = (R._glSkinFrame || 0) + 1;
+                R._lmPixiFrameStart!();
+                ok = R.drawPixiCellScene!(cells);
+                R._lmPixiPresent!();
+            }
+            var g2 = P.renderer.gl, all = new Uint8Array(W * H * 4);
+            g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, all);
+            var rgb = function (x: number, y: number): number[] {
+                var q = ((H - 1 - y) * W + x) * 4;
+                return [0, 1, 2].map(function (i) { return Math.round(all[q + i] + 255 * (1 - all[q + 3] / 255)); });
+            };
+            var pixel = function (at: [number, number]): number[] { return rgb(Math.round(W / 2 + at[0]), Math.round(H / 2 + at[1])); };
+            res.gl = ok;
+            res.px = pixel(cfg.at || [0, 0]);
+            res.colors = cells.map(function (c) { return c.color; });
+            if (cfg.pts) res.pxs = cfg.pts.map(pixel);
+            if (cfg.mag) res.mag = magenta(rgb);
+            return res;
+        } finally {
+            try { if (P) P.renderer.destroy(); } catch (_e) { }
+            host.remove();
+        }
+    }
+    return { render: render, renderPixi: renderPixi };
 }
 
 async function chromePart(): Promise<void> {
@@ -1391,6 +1499,8 @@ async function chromePart(): Promise<void> {
         }
         /* (CC-guard, at the end of this file) */
         await ccGuardChrome(draw, near);
+        /* (FM-C07 T12, at the end of this file: WebGL, Canvas2D and PixiJS) */
+        await fmT12Chrome(evaluate, draw, near);
     } finally {
         await stop();
     }
@@ -1960,5 +2070,104 @@ async function ccGuardChrome(draw: (cfg: CcDrawConfig) => Promise<CcDrawResult>,
         const cfg: CcDrawConfig = { jelly: false, play: true, own: { color: '#123456' }, map: { myCustomColor: true }, at: [-50, 0], at2: [50, 0], cells };
         const a = await draw(Object.assign({ gl: true }, cfg)), b = await draw(Object.assign({ gl: false }, cfg));
         check('CC-guard: renderers: two units\' own cells, my custom colour on: WebGL and Canvas2D draw each in the same colour', near(a.px, b.px) && near(a.px2, b.px2), [a.px, b.px, a.px2, b.px2]);
+    }
+}
+
+/* ---------------- FM-C07 T12: one resolved Full Map appearance in the three renderers ----------------
+ * The scene: lib/mbplayers.js with 3 players and 4 Full Map tiles (the real hide step and frame), each
+ * copy given its player's look as the parsers give it (lmMbLookPut, lmMbApplyLook), 4 frames. Every
+ * live cell (the hidden copies too, as LM.cells has them) is then put on a 4 x 4 grid of 100 px (one
+ * square per entity, the copies' offsets kept, radii scaled to at most 30 px) and drawn by WebGL,
+ * Canvas2D (the real Cell.draw) and PixiJS (render-pixi-*.js on the vendored bundle), jelly off and
+ * on, skins off and on: each drawn body in its resolved colour (a named one: its skin) at its place
+ * and size in all three, nothing drawn of a hidden copy also when it is painted magenta and moved
+ * off its drawn twin. No renderer reads the look or twin state (static scan below): the resolved
+ * colour and the hide step's invisible flag are their only input. */
+interface T12Body { key: number; x: number; y: number; r: number; colour: string; named: boolean; virus: boolean }
+function fmT12Scene(): { cells: Array<Record<string, unknown>>; bodies: T12Body[] } {
+    const s = MB.scene({ players: 3, fullMap: true });
+    const ctx = s.ctx as ReturnType<typeof MB.scene>['ctx'] & { _c?: unknown };
+    vm.runInContext('lmMbLooksReset()', ctx);
+    MB.populate(s);
+    const given = new Set<unknown>();
+    for (let f = 0; f < 4; f++) {
+        for (const c of s.LM.cells) {
+            if (given.has(c) || c.removed) continue;
+            given.add(c);
+            if (c.isPlayerCell || c.isPlayerCellMulti || c.isVirus || c.isEjected || c.isFood) continue;
+            ctx._c = c;
+            vm.runInContext('lmMbApplyLook(_c, lmMbLookPut(' + c._lmSrc + ', _c._lmGen, _c._lmRawColor, _c._lmSrvName || "", _c.color, false, null, _c.x, _c.y, _c.size))', ctx);
+        }
+        s.step(1);
+    }
+    const live = new Set(s.LM.cells.filter((c) => c && !c.removed));
+    const ents = s.ents.filter((e) => !e.gone && e.kind !== 'food' && [...e.copies.values()].some((c) => live.has(c)));
+    const k = 30 / Math.max(...ents.map((e) => e.size));
+    const cells: Array<Record<string, unknown>> = [], bodies: T12Body[] = [];
+    ents.slice(0, 16).forEach((e, i) => {
+        const gx = -150 + (i % 4) * 100, gy = -150 + Math.floor(i / 4) * 100;
+        for (const c of e.copies.values()) {
+            if (!live.has(c)) continue;
+            const x = gx + (c.x - e.x) * k, y = gy + (c.y - e.y) * k, r = c.size * k;
+            cells.push({ id: c.id, x, y, size: r, color: c.color, invisible: !!c.invisible, _lmMbPosDup: !!c._lmMbPosDup, isVirus: c.isVirus, isEjected: c.isEjected,
+                isPlayerCell: c.isPlayerCell, isPlayerCellMulti: c.isPlayerCellMulti, spectator: c.spectator || 0, targetNick: c.isVirus ? '' : c.targetNick, _key: e.key });
+            if (!c.invisible) bodies.push({ key: e.key, x, y, r, colour: c.color, named: !c.isVirus && !!c.targetNick, virus: c.isVirus });
+        }
+    });
+    return { cells, bodies };
+}
+/* (static) the renderers read no look, twin or identity state: only a cell's colour and the hide
+ * step's flags (invisible; _lmMbPosDup in the WebGL duplicate test, set with it) */
+{
+    const RENDER = ['render-frame', 'render-webgl-cells', 'render-webgl-shapes', 'render-webgl-text', 'render-pixi-init', 'render-pixi-cells', 'render-pixi-text', 'render-pixi-world', 'render-pixi-fx']
+        .map((n) => 'LMexpress/engine/core/render/' + n + '.ts').concat(['LMexpress/engine/core/world/cell-model.ts']);
+    const ID = /\._lm(MbLook\w*|MbTwin|MbAmb|MbPhysical\w*|MbHid\w*|MbHides|ServerColor|RawColor|CanonId|MbSticky|MbKeep\w*)\b/g;
+    const hits: string[] = [];
+    for (const f of RENDER) {
+        const text = fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8').replace(/\r\n/g, '\n');
+        /* (cell-model.ts: the cell's draw only, not its field declarations or the parsers' state) */
+        const body = f.endsWith('cell-model.ts') ? text.slice(text.indexOf('this.draw =')) : text;
+        for (const m of body.matchAll(ID)) hits.push(f.split('/').pop() + ': ' + m[0]);
+    }
+    check('FM-C07 T12 no renderer reads the look, twin or identity state of a cell (no per-renderer appearance workaround): WebGL, PixiJS, Canvas2D draw the resolved colour',
+        hits.length === 0, hits.join(', '));
+}
+const t12 = fmT12Scene();
+check('FM-C07 T12 the Full Map scene: 16 entities, some copies hidden by the hide step', t12.bodies.length === 16 && t12.cells.some((c) => c.invisible),
+    t12.bodies.length + ' drawn, ' + t12.cells.filter((c) => c.invisible).length + ' hidden');
+/* the T12 scene in WebGL, Canvas2D and PixiJS (called at the end of chromePart) */
+async function fmT12Chrome(evaluate: <T>(expr: string) => Promise<T>, draw: (cfg: CcDrawConfig) => Promise<CcDrawResult>, near: (a: number[] | null, b: number[] | null) => boolean): Promise<void> {
+    await evaluate(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'vendor', 'pixi-8.23.0.min.js'), 'utf8') + '\n;typeof PIXI');
+    const drawPixi = (cfg: CcDrawConfig): Promise<CcDrawResult> => evaluate<CcDrawResult>('__cc.renderPixi(__ccF, __ccP, __ccD, ' + JSON.stringify(cfg) + ', __ccS)');
+    const rgb = (s: string): number[] => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+    /* (a virus: the virus colour setting in all three, as before Full Map) */
+    const WHITE = [255, 255, 255], SKIN = [0, 0, 255], VIRUS = '#33cc66';
+    for (const jelly of [false, true]) for (const skins of [false, true]) for (const stray of [false, true]) {
+        /* stray: every hidden copy painted magenta and moved half its radius off its drawn twin */
+        const cells = t12.cells.map((c) => stray && c.invisible ? Object.assign({}, c, { color: '#ff00ff', x: (c.x as number) + 0.5 * (c.size as number) }) : c);
+        const pts: Array<[number, number]> = [];
+        for (const b of t12.bodies) {
+            /* (inside: the centre and 0.35 r each way, clear of the soft rim of a small jelly skin; outside: 1.4 r) */
+            pts.push([b.x, b.y], [b.x + 0.35 * b.r, b.y], [b.x - 0.35 * b.r, b.y], [b.x, b.y + 0.35 * b.r], [b.x, b.y - 0.35 * b.r],
+                [b.x + 1.4 * b.r, b.y], [b.x - 1.4 * b.r, b.y], [b.x, b.y + 1.4 * b.r], [b.x, b.y - 1.4 * b.r]);
+        }
+        const cfg: CcDrawConfig = { jelly, play: true, w: 400, h: 400, pts, mag: true, cells, ...(skins ? { skin: 'ready' } : {}),
+            map: { myCustomColor: false, customSkins: skins, mbRingsP1: false, mbRingsP2: false, virColors: false }, settings: { virusColor: VIRUS, virusStrokeColor: VIRUS } };
+        const out: Array<[string, CcDrawResult]> = [['WebGL', await draw(Object.assign({ gl: true }, cfg))], ['Canvas2D', await draw(Object.assign({ gl: false }, cfg))], ['PixiJS', await drawPixi(cfg)]];
+        const tag = 'FM-C07 T12 jelly ' + (jelly ? 'on' : 'off') + ', skins ' + (skins ? 'on' : 'off') + (stray ? ', hidden copies magenta and moved' : '');
+        for (const [name, r] of out) {
+            const wrong: string[] = [];
+            if (!r.pxs) { check(tag + ', ' + name + ': drawn', false, r.why); continue; }
+            t12.bodies.forEach((b, i) => {
+                const want = b.virus ? rgb(VIRUS) : skins && b.named ? SKIN : rgb(b.colour);
+                for (let k = 0; k < 9; k++) {
+                    const px = r.pxs![i * 9 + k];
+                    if (!near(px, k < 5 ? want : WHITE)) wrong.push('entity ' + b.key + ' point ' + k + ' ' + px + ' want ' + (k < 5 ? want : WHITE));
+                }
+            });
+            check(tag + ', ' + name + ': each drawn body in its resolved ' + (skins ? 'colour or skin' : 'colour') + ', at its place and size; nothing of a hidden copy',
+                (name !== 'WebGL' || r.gl) && wrong.length === 0 && r.mag === 0, (r.why ? r.why + '; ' : '') + 'magenta ' + r.mag + '; ' + wrong.slice(0, 4).join('; '));
+        }
+        check(tag + ': no renderer changes a cell\'s colour', out.every(([, r]) => r.colors.join() === cells.map((c) => c.color).join()), out.map(([n, r]) => n + ' ' + r.colors.length).join(', '));
     }
 }

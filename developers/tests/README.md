@@ -354,7 +354,11 @@ nameless pieces; the colour remembered per nick is forgotten on the next server;
 colour" turned off gives the own cells their colour back; the WebGL colour settings keep black.
 In headless Chrome the real WebGL batch and the real cell.draw
 (jelly on/off) draw the same colour for valid colours, black, strings that are no colour and no
-colour, and the own custom colour without writing it into the cell. The Chrome part is skipped
+colour, and the own custom colour without writing it into the cell. FM-C07 T12 (#112): a Full Map
+scene resolved by the real hide step and looks (`lib/mbplayers.js`, 3 players, 4 tiles) is drawn by
+WebGL, Canvas2D and PixiJS (the vendored bundle), jelly and skins on and off, also with every hidden
+copy painted magenta and moved: each drawn body in its resolved colour or skin at its place, nothing
+of a hidden copy, and no renderer reads look or twin state. The Chrome part is skipped
 without Chrome. `node developers/tests/cellcolors.js [ogario.v4.js] [--no-chrome]`
 
 `malformed.js` feeds the real handleMessage / updateCells / decompressMessage (agar.io, Expanding
