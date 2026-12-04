@@ -567,7 +567,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         const m = new Map();
         return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
     };
-    const runImp = (settings, impProfiles, impSlots, fault, sel0) => {
+    const runImp = (settings, impProfiles, impSlots, fault, sel0, readFault) => {
         const ls = mem();
         const c = { console: { log() { }, warn() { }, error: console.error }, lmT: (k) => k, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, setTimeout() { }, clearTimeout() { } };
         c.window = c;
@@ -613,14 +613,23 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         const writes = [], realSetItem = ls.setItem;
         ls.setItem = (k, v) => { if (k === fault)
             throw new Error('QuotaExceededError'); writes.push(k); return realSetItem(k, v); };
-        const failed = [];
-        a._lmImportLive(impObj, (k) => k === 'ogarioSettings' || (k === 'ogarioPlayerProfiles' && !!impProfiles), backup, touched, failed);
+        const failed = [], realGetItem = ls.getItem;
+        if (readFault)
+            ls.getItem = (k) => { if (k === readFault)
+                throw new Error('SecurityError'); return realGetItem(k); };
+        try {
+            a._lmImportLive(impObj, (k) => k === 'ogarioSettings' || (k === 'ogarioPlayerProfiles' && !!impProfiles), backup, touched, failed);
+        }
+        finally {
+            ls.getItem = realGetItem;
+        }
         const list = (k) => { const t = ls.getItem(k); return t === null ? null : JSON.parse(t); };
         const dm = c.defaultmapsettings;
         return {
             seen: c._seen ? JSON.parse(c._seen) : null, extra: c._seenExtra, slots: ls.getItem('lmMbProfileSlots'), sel: [a.selectedProfile, a.selectedOldProfile], failed,
             live: [dm.profileNumber, c.profiles.length], visible: list('ogarioPlayerProfiles'), hidden: list('ogarioPlayerProfilesExtra'), writes,
-            storedSel: [ls.getItem('ogarioSelectedProfile'), ls.getItem('ogarioSelectedOldProfile')], storedCount: JSON.parse(ls.getItem('ogarioSettings') || '{}').profileNumber
+            storedSel: [ls.getItem('ogarioSelectedProfile'), ls.getItem('ogarioSelectedOldProfile')], storedCount: JSON.parse(ls.getItem('ogarioSettings') || '{}').profileNumber,
+            readLatched: a._lmSettingsReadBlocked === true
         };
     };
     const impP = (n) => { const o = []; for (let i = 0; i < n; i++)
@@ -646,6 +655,8 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
     check('#80 BJ7.1: ...the selected pair refused: the partition written before it is put back, the count stays 15 and is reported', J(r8.live) === '[15,15]' && !!r8.visible && r8.visible.length === 15 && r8.visible[14].nick === 'device14' && !!r8.hidden && r8.hidden.length === 1 && r8.failed.indexOf('profileNumber') !== -1 && J(r8.sel) === '[12,1]' && J(r8.storedSel) === '["12","1"]', r8);
     const r7 = runImp({ profileNumber: 10, multiboxAmount: 4 }, null, { v: 1, slots: [5, 6, 7, 8] });
     check('#80 BJ7.1: ...with the players\' profiles imported: the partition follows the count, the imported slots and pair are the import\'s (adopted, not overwritten)', J(r7.live) === '[10,10]' && !!r7.visible && r7.visible.length === 10 && r7.slots === '{"v":1,"slots":[5,6,7,8]}' && J(r7.sel) === '[5,6]' && !r7.failed.length, r7);
+    const r9 = runImp({ profileNumber: 10, multiboxAmount: 4 }, null, { v: 1, slots: [5, 6, 7, 8] }, undefined, undefined, 'ogarioSettings');
+    check('#80 BJ7.1: ...with imported player slots and the settings record unreadable: the count stays 15, is reported, and the settings saves are latched', J(r9.live) === '[15,15]' && !!r9.visible && r9.visible.length === 15 && r9.failed.indexOf('profileNumber') !== -1 && r9.readLatched && r9.slots === '{"v":1,"slots":[5,6,7,8]}', r9);
 }
 /* M9 */
 {

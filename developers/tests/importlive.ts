@@ -619,7 +619,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
             _lmImportLive(v: Record<string, unknown>, sel: (k: string) => boolean, b: Record<string, string | null>, t: string[], f: string[]): string[];
         };
     }
-    const runImp = (settings: Record<string, unknown>, impProfiles: ProfItem[] | null, impSlots?: { v: number; slots: number[] }, fault?: string, sel0?: [number, number]) => {
+    const runImp = (settings: Record<string, unknown>, impProfiles: ProfItem[] | null, impSlots?: { v: number; slots: number[] }, fault?: string, sel0?: [number, number], readFault?: string) => {
         const ls = mem();
         const c = { console: { log() { }, warn() { }, error: console.error }, lmT: (k: string) => k, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, setTimeout() { }, clearTimeout() { } } as unknown as A5Ctx;
         c.window = c; vm.createContext(c);
@@ -646,14 +646,17 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         if (impSlots) { impObj.lmMbProfileSlots = impSlots; put('lmMbProfileSlots', J(impSlots)); }
         const writes: string[] = [], realSetItem = ls.setItem;
         ls.setItem = (k: string, v: unknown) => { if (k === fault) throw new Error('QuotaExceededError'); writes.push(k); return realSetItem(k, v); };
-        const failed: string[] = [];
-        a._lmImportLive(impObj, (k) => k === 'ogarioSettings' || (k === 'ogarioPlayerProfiles' && !!impProfiles), backup, touched, failed);
+        const failed: string[] = [], realGetItem = ls.getItem;
+        if (readFault) ls.getItem = (k: string) => { if (k === readFault) throw new Error('SecurityError'); return realGetItem(k); };
+        try { a._lmImportLive(impObj, (k) => k === 'ogarioSettings' || (k === 'ogarioPlayerProfiles' && !!impProfiles), backup, touched, failed); }
+        finally { ls.getItem = realGetItem; }
         const list = (k: string) => { const t = ls.getItem(k); return t === null ? null : JSON.parse(t) as ProfItem[]; };
         const dm = (c as unknown as { defaultmapsettings: { profileNumber: number } }).defaultmapsettings;
         return {
             seen: c._seen ? JSON.parse(c._seen) as ProfItem[] : null, extra: c._seenExtra, slots: ls.getItem('lmMbProfileSlots'), sel: [a.selectedProfile, a.selectedOldProfile], failed,
             live: [dm.profileNumber, c.profiles.length], visible: list('ogarioPlayerProfiles'), hidden: list('ogarioPlayerProfilesExtra'), writes,
-            storedSel: [ls.getItem('ogarioSelectedProfile'), ls.getItem('ogarioSelectedOldProfile')], storedCount: (JSON.parse(ls.getItem('ogarioSettings') || '{}') as { profileNumber?: number }).profileNumber
+            storedSel: [ls.getItem('ogarioSelectedProfile'), ls.getItem('ogarioSelectedOldProfile')], storedCount: (JSON.parse(ls.getItem('ogarioSettings') || '{}') as { profileNumber?: number }).profileNumber,
+            readLatched: (a as unknown as { _lmSettingsReadBlocked?: boolean })._lmSettingsReadBlocked === true
         };
     };
     const impP = (n: number): ProfItem[] => { const o: ProfItem[] = []; for (let i = 0; i < n; i++) o.push({ nick: 'imported' + i, clanTag: '', skinURL: 'https://x/' + i + '.png', color: '#222' }); return o; };
@@ -683,6 +686,9 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
     const r7 = runImp({ profileNumber: 10, multiboxAmount: 4 }, null, { v: 1, slots: [5, 6, 7, 8] });
     check('#80 BJ7.1: ...with the players\' profiles imported: the partition follows the count, the imported slots and pair are the import\'s (adopted, not overwritten)',
         J(r7.live) === '[10,10]' && !!r7.visible && r7.visible.length === 10 && r7.slots === '{"v":1,"slots":[5,6,7,8]}' && J(r7.sel) === '[5,6]' && !r7.failed.length, r7);
+    const r9 = runImp({ profileNumber: 10, multiboxAmount: 4 }, null, { v: 1, slots: [5, 6, 7, 8] }, undefined, undefined, 'ogarioSettings');
+    check('#80 BJ7.1: ...with imported player slots and the settings record unreadable: the count stays 15, is reported, and the settings saves are latched',
+        J(r9.live) === '[15,15]' && !!r9.visible && r9.visible.length === 15 && r9.failed.indexOf('profileNumber') !== -1 && r9.readLatched && r9.slots === '{"v":1,"slots":[5,6,7,8]}', r9);
 }
 
 /* M9 */

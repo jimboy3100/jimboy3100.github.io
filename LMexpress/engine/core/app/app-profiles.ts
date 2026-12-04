@@ -296,7 +296,10 @@
                 (slotsOwned ? [] : ['ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots']).forEach(function (key) {
                     tail.push({ key: key, raw: window.localStorage.getItem(key), text: '' });
                 });
-                settingsWrite = { key: 'ogarioSettings', raw: window.localStorage.getItem('ogarioSettings'), text: '' };
+                /* set before the read: a refused read of the settings record (also when an import
+                 * owns the slots, no other key read before it) latches like a damaged record */
+                settingsWrite = { key: 'ogarioSettings', raw: null, text: '' };
+                settingsWrite.raw = window.localStorage.getItem('ogarioSettings');
                 // Keep unrelated persisted settings intact until their normal delayed save.
                 var stored = settingsWrite.raw === null ? {} : JSON.parse(settingsWrite.raw);
                 if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new Error('Invalid settings record');
@@ -305,7 +308,7 @@
                 tail.push(settingsWrite);
             } catch (e) {
                 // A subsequent slider save must not overwrite inaccessible settings.
-                if (settingsWrite || tail.length >= 3) this._lmSettingsReadBlocked = true;
+                if (settingsWrite) this._lmSettingsReadBlocked = true;
                 this._lmProfileStorageFailed(); revertCount(); return;
             }
             /** @type {LmProfilePartitionStage} */ var stage: LmProfilePartitionStage = function (next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst) {
