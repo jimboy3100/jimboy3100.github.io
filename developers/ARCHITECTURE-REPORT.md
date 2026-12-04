@@ -18,61 +18,62 @@ another client.
 <!-- architecture-inventory:sizes -->
 Same scope as #80 section 1: every script under `LMexpress/engine/`, counted once (its `.ts` source,
 or the `.js` file where there is no source: `senpa_module.js` (vendor) and `skinregistry.js` (generated)),
-physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c` of its `.js` files), now `7911215b2`.
+physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c` of its `.js` files), now `34518f77c`.
 
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| 7911215b2 | 165 | 128,105 | 15 | 35 | 5,902 |
+| 34518f77c | 165 | 128,639 | 16 | 35 | 6,036 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
-| File (under `LMexpress/engine/`) | 99bc69d72 | 7911215b2 |
+| File (under `LMexpress/engine/`) | 99bc69d72 | 34518f77c |
 | --- | ---: | ---: |
 | `spect.js` | 5,211 | 4,867 |
 | `core/world/economy-handlers.js` | 4,911 | 568 |
 | `core/world/packet-dispatcher.js` | 4,644 | 4,875 |
-| `core/render/render-webgl-cells.js` | 4,328 | 3,342 |
-| `core/app/app-menu.js` | 4,269 | 1,059 |
+| `core/render/render-webgl-cells.js` | 4,328 | 3,419 |
+| `core/app/app-menu.js` | 4,269 | 1,067 |
 | `core/world/ws-client.js` | 3,996 | 1,148 |
-| `core/world/cell-model.js` | 3,906 | 2,181 |
+| `core/world/cell-model.js` | 3,906 | 2,189 |
 | `core/world/world-cell-updates.js` | 3,857 | 246 |
 | `core/render/render-webgl-land.js` | 3,796 | 3,274 |
-| `core/render/render-2d-overlays.js` | 3,780 | 5,902 |
+| `core/render/render-2d-overlays.js` | 3,780 | 6,036 |
 | `core/agar-config/config-evaluators.js` | 3,688 | 1,135 |
 | `core/multibox/mb-food-dedup.js` | 3,587 | 132 |
-| `core/agar-config/config-economy.js` | 3,245 | 405 |
+| `core/agar-config/config-economy.js` | 3,245 | 398 |
 | `core/agar-config/agar-actions.js` | 3,203 | 2,032 |
 | `core/agar-config/config-index.js` | 3,122 | 2,410 |
 | `core/render/render-el-map.js` | 2,983 | 2,999 |
-| `core/render/render-webgl-shaders.js` | 2,980 | 4,291 |
-| `core/render/render-webgl-init.js` | 2,908 | 3,016 |
+| `core/render/render-webgl-shaders.js` | 2,980 | 4,314 |
+| `core/render/render-webgl-init.js` | 2,908 | 3,023 |
 | `core/app/app-ppv7.js` | 2,881 | 2,921 |
 | `core/render/render-frame.js` | 2,757 | 2,554 |
 | `core/app/app-skins.js` | 2,536 | 1,052 |
-| `core/settings/theme-presets.js` | 2,425 | 2,226 |
+| `core/settings/theme-presets.js` | 2,425 | 2,217 |
 | `core/app/app-core.js` | 2,422 | 155 |
 | `core/app/app-chat-upload.js` | 2,351 | 528 |
 
 Files above 2,000 lines today:
 
-| File (under `LMexpress/engine/`) | 7911215b2 | 99bc69d72 |
+| File (under `LMexpress/engine/`) | 34518f77c | 99bc69d72 |
 | --- | ---: | ---: |
-| `core/render/render-2d-overlays.ts` | 5,902 | 3,780 |
+| `core/render/render-2d-overlays.ts` | 6,036 | 3,780 |
 | `core/world/packet-dispatcher.ts` | 4,875 | 4,644 |
 | `spect.ts` | 4,867 | 5,211 |
-| `core/render/render-webgl-shaders.ts` | 4,291 | 2,980 |
-| `core/render/render-webgl-cells.ts` | 3,342 | 4,328 |
-| `core/render/render-pixi-cells.ts` | 3,280 | 816 |
+| `core/render/render-webgl-shaders.ts` | 4,314 | 2,980 |
+| `core/render/render-webgl-cells.ts` | 3,419 | 4,328 |
+| `core/render/render-pixi-cells.ts` | 3,366 | 816 |
 | `core/render/render-webgl-land.ts` | 3,274 | 3,796 |
-| `core/render/render-webgl-init.ts` | 3,016 | 2,908 |
+| `core/render/render-webgl-init.ts` | 3,023 | 2,908 |
 | `core/render/render-el-map.ts` | 2,999 | 2,983 |
 | `core/app/app-ppv7.ts` | 2,921 | 2,881 |
 | `core/render/render-frame.ts` | 2,554 | 2,757 |
 | `core/agar-config/config-index.ts` | 2,410 | 3,122 |
-| `core/settings/theme-presets.ts` | 2,226 | 2,425 |
-| `core/world/cell-model.ts` | 2,181 | 3,906 |
+| `core/settings/theme-presets.ts` | 2,217 | 2,425 |
+| `core/world/cell-model.ts` | 2,189 | 3,906 |
 | `core/agar-config/agar-actions.ts` | 2,032 | 3,203 |
+| `core/render/render-webgl-text.ts` | 2,018 | 1,750 |
 <!-- /architecture-inventory:sizes -->
 
 Reading: the acceptance asked for a meaningful reduction of the 24 engine files above 2,000 lines,
@@ -89,7 +90,7 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (191 play.html scripts, 47 LMexpress.js modules, 19 features, 24 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 286 files scanned, 1997 globals defined, 827 load-time needs): 1727 load-time edges
+From `node developers/tests/loadorder.js --report` (191 play.html scripts, 47 LMexpress.js modules, 19 features, 24 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 286 files scanned, 2006 globals defined, 827 load-time needs): 1727 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |
