@@ -1037,7 +1037,7 @@ const box = (sel: string) => {
 };
 ctx.$ = box as unknown as (x?: unknown) => unknown;
 ctx.ogarcopythelb = {};
-const P = vm.runInContext('({\n' + cut('        loadProfiles(importMode) {', '        marqueeSkins(t) {') + '\n})', ctx) as ProfileAppObj;
+const P = vm.runInContext('({\n' + cut('        loadProfiles(importMode) {', '        setProfile(allocated) {') + '\n})', ctx) as ProfileAppObj;
 P.saveSettings = app.saveSettings;
 ctx.application = P;
 P.setSkinPreview = function () { };

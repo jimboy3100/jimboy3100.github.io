@@ -1,5 +1,6 @@
 // @ts-check
-/* app-profiles.js — Player profile switching, glow/badges & multibox slot profile allocation.
+/* app-profiles.js — Player profiles: the list (load, count, hidden profiles, storage), switching,
+ * glow/badges & multibox slot profile allocation.
  * Extracted from LMexpress/engine/core/app/app-menu.js.
  */
 (function () {
@@ -9,6 +10,375 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(application, {
+        /* ─── §4.6 Profile Management ─── */
+        /** @param {{adoptSlots: boolean}} [importMode] */
+        loadProfiles(importMode?: { adoptSlots: boolean }) {
+            var previousProfiles = profiles, previousSlots = this.mbSlots;
+            /** @type {unknown} */
+            var selectedValue: unknown = this.selectedProfile || 0;
+            /** @type {unknown} */
+            var oldSelectedValue: unknown = this.selectedOldProfile || 0;
+            /** @type {unknown} */
+            var slotsValue: unknown = null;
+            if (importMode && this._lmProfileWriteBlocked) return false;
+            // Acquire all reservations before any profile partition or selection save.
+            try {
+                selectedValue = this._lmReadProfileValue('ogarioSelectedProfile', selectedValue);
+                oldSelectedValue = this._lmReadProfileValue('ogarioSelectedOldProfile', oldSelectedValue);
+                slotsValue = this._lmReadProfileValue('lmMbProfileSlots', null);
+            } catch (e) {
+                this._lmProfileStorageFailed();
+                if (importMode) return false;
+            }
+            /* an imported or damaged profile count (0, -1, "x") emptied the list and the
+             * selected-profile maths (% 0) threw at every start: keep it in the slider range */
+            var _lmPn = parseInt(/** @type {string} parseInt reads a number's text too */ ((/** @type {unknown} */ (((defaultmapsettings.profileNumber)) as unknown)) as string), 10);
+            defaultmapsettings.profileNumber = isFinite(_lmPn) ? Math.min(54, Math.max(10, _lmPn)) : 15;
+            /** @type {{raw: string | null, list: LmPlayerProfile[]} | null} */
+            var loaded: { raw: string | null, list: LmPlayerProfile[] } | null = null;
+            try { loaded = this._lmReadProfileList('ogarioPlayerProfiles'); }
+            catch (e) { this._lmProfileStorageFailed(); }
+            if (loaded) {
+                profiles = loaded.list;
+                /* An imported or corrupted entry that is not an object (null, "x") made
+                 * setMenu throw on every load: replace it with a default profile. */
+                for (var pi = 0; pi < profiles.length; pi++) {
+                    /* a profile without skinURL/nick (e.g. {"nick":"x"}) threw in setSkinPreview */
+                    if (profiles[pi] && typeof profiles[pi] === 'object' && !Array.isArray(profiles[pi])) {
+                        if (typeof profiles[pi].nick !== 'string') profiles[pi].nick = 'Profile #' + (pi + 1);
+                        if (typeof profiles[pi].clanTag !== 'string') profiles[pi].clanTag = '';
+                        if (typeof profiles[pi].skinURL !== 'string') profiles[pi].skinURL = '';
+                        /* only a colour the picker writes (#rrggbb) or none ('': the server colour): an imported file's colour went into the menu's HTML */
+                        if (typeof profiles[pi].color !== 'string' || !/^(#[0-9a-fA-F]{6})?$/.test(profiles[pi].color)) profiles[pi].color = defaultSettings.mainColor;
+                        /* the field of the removed favourite stars goes with this load's save */
+                        delete profiles[pi].fav;
+                    }
+                    if (!profiles[pi] || typeof profiles[pi] !== 'object' || Array.isArray(profiles[pi])) {
+                        profiles[pi] = {
+                            'nick': 'Profile #' + (pi + 1),
+                            'clanTag': '',
+                            'skinURL': '',
+                            'color': defaultSettings.mainColor
+                        };
+                    }
+                }
+            }
+            if (!loaded || this._lmFitProfiles(defaultmapsettings.profileNumber, loaded.raw) === false) {
+                if (importMode) { profiles = previousProfiles; return false; }
+                // Keep a playable session without persisting an incomplete partition.
+                var count = profiles.length >= 10 && profiles.length <= 54 ? profiles.length : defaultmapsettings.profileNumber;
+                profiles = profiles.slice(0, count);
+                while (profiles.length < count) profiles.push({ nick: 'Profile #' + (profiles.length + 1), clanTag: '', skinURL: '', color: defaultSettings.mainColor });
+                defaultmapsettings.profileNumber = profiles.length;
+                if (typeof ogario !== 'undefined' && ogario.hasOwnProperty('profileNumber')) ogario.profileNumber = profiles.length;
+            } else {
+                this._lmSkinCollectionsToProfiles();
+            }
+            setTimeout(function () {
+                application.profiling();
+
+            }, 200)
+            this.selectedProfile = /** @type {ProfileId} a profile index, checked below */ ((parseInt(
+                String(selectedValue),
+                10
+            )) as ProfileId);
+
+            this.selectedOldProfile = /** @type {ProfileId} a profile index, checked below */ ((parseInt(
+                String(oldSelectedValue),
+                10
+            )) as ProfileId);
+
+            if (
+                !isFinite(this.selectedProfile) ||
+                this.selectedProfile < 0 ||
+                this.selectedProfile >= profiles.length
+            ) {
+                this.selectedProfile = /** @type {ProfileId} the first profile */ ((0) as ProfileId);
+            }
+
+            if (
+                !isFinite(this.selectedOldProfile) ||
+                this.selectedOldProfile < 0 ||
+                this.selectedOldProfile >= profiles.length
+            ) {
+                this.selectedOldProfile =
+                    this.selectedProfile;
+            }
+            /* the profiles of P3 on as they were saved (setProfile gives the free slots one) */
+            if (importMode) {
+                if (!this._lmMbSlotsLoad(importMode.adoptSlots, slotsValue) && importMode.adoptSlots) this.mbSlots = Array.isArray(previousSlots) ? previousSlots : [];
+            } else this._lmMbSlotsLoad(false, slotsValue);
+            if (!ogario.play && profiles[this.selectedProfile]) {
+                ogarcopythelb.nick = profiles[this.selectedProfile].nick;
+                //changed
+                ogarcopythelb.clanTag = profiles[this.selectedProfile].clanTag;
+                //ogarcopythelb.clanTag = profiles[this.selectedProfile].clanTag + "@";
+                ogarcopythelb.skinURL = profiles[this.selectedProfile].skinURL;
+                ogarcopythelb.color = profiles[this.selectedProfile].color;
+            }
+            return true;
+        },
+        /** @param {string} key @param {unknown} fallback @returns {unknown} */
+        _lmReadProfileValue(key: string, fallback: unknown): unknown {
+            var text = window.localStorage.getItem(key);
+            if (text === null) return fallback;
+            try { var value = JSON.parse(text); return value == null ? fallback : value; }
+            catch (e) { return fallback; }
+        },
+        /** @param {string} key */
+        _lmReadProfileList(key: string) {
+            var raw = window.localStorage.getItem(key);
+            var list = null;
+            if (raw !== null) { try { list = JSON.parse(raw); } catch (e) { } }
+            return { raw: raw, list: Array.isArray(list) ? /** @type {LmPlayerProfile[]} */ ((list) as LmPlayerProfile[]) : [] };
+        },
+        _lmProfileStorageFailed() {
+            if (this._lmProfileWriteBlocked) return;
+            this._lmProfileWriteBlocked = true;
+            console.warn('[LM] Profile persistence paused; reload to retry.');
+            try { if (window.toastr) toastr.warning(lmT('game1.storage.profilesPaused')); } catch (e) { }
+        },
+        /* Once, at the first load after the update: the skin links of the old Skin collections
+         * window become player profiles (lmMergeSkinCollections; the selected profiles are not
+         * used for them), then lmSkinCollections goes. An empty or broken value is just removed.
+         * When the storage is full nothing is removed and the next load tries again (the links
+         * already in a profile are not added twice). */
+        _lmSkinCollectionsToProfiles() {
+            if (this._lmProfileWriteBlocked) return;
+            var raw: string | null, col = null, visibleSnapshot: { raw: string | null, list: LmPlayerProfile[] }, extraSnapshot: { raw: string | null, list: LmPlayerProfile[] };
+            /** @type {(number | null)[]} */
+            var keep: (number | null)[];
+            try {
+                raw = window.localStorage.getItem('lmSkinCollections');
+                if (raw === null) return;
+                visibleSnapshot = this._lmReadProfileList('ogarioPlayerProfiles');
+                extraSnapshot = this._lmReadProfileList('ogarioPlayerProfilesExtra');
+                keep = [this._lmReadProfileValue('ogarioSelectedProfile', 0), this._lmReadProfileValue('ogarioSelectedOldProfile', 0)].map(function (v) { return parseInt(String(v), 10); });
+                keep = keep.concat(lmMbSlotsRead(this._lmReadProfileValue('lmMbProfileSlots', null), profiles.length) || []);
+            } catch (e) { this._lmProfileStorageFailed(); return; }
+            try { col = JSON.parse(raw); } catch (e) { col = null; }
+            // The merge mutates profile records, so copy objects as well as the array.
+            var next = profiles.map(function (p) { return Object.assign({}, p); });
+            var extra = extraSnapshot.list;
+            var res = lmMergeSkinCollections(col, next, extra, keep, defaultSettings.mainColor);
+            if (res.added) {
+                if (!this._lmCommitProfilePartition(next, extra, visibleSnapshot.raw, extraSnapshot.raw, !!res.hidden, true)) return;
+                profiles.splice(0, profiles.length, ...next);
+            }
+            // The old collection stays authoritative until its destination writes succeed.
+            // If cleanup fails, the existing URL-based migration is idempotent on reload.
+            try { window.localStorage.removeItem('lmSkinCollections'); }
+            catch (e) { this._lmProfileStorageFailed(); return; }
+            if (!res.added) return;
+            setTimeout(function () {
+                try {
+                    if (window.toastr) toastr.info(lmT(res.hidden ? 'pkg.skcol.movedHidden' : 'pkg.skcol.moved', [res.added, res.hidden]));
+                } catch (e) { }
+            }, 4000);
+        },
+        /* The player profile list made as long as the profile count n. Profiles a lower count
+         * cuts off are kept in 'ogarioPlayerProfilesExtra' (the ones just cut off first) and come
+         * back, in order and with their skins, when the count is raised again; only then are new
+         * default profiles added. */
+        /** @param {number} n @param {string | null} [visibleRaw] @param {LmProfilePartitionStage} [stage] */
+        _lmFitProfiles(n: number, visibleRaw?: string | null, stage?: LmProfilePartitionStage) {
+            if (this._lmProfileWriteBlocked) return false;
+            var extraSnapshot: { raw: string | null, list: LmPlayerProfile[] };
+            try {
+                if (visibleRaw === undefined) visibleRaw = window.localStorage.getItem('ogarioPlayerProfiles');
+                extraSnapshot = this._lmReadProfileList('ogarioPlayerProfilesExtra');
+            } catch (e) { this._lmProfileStorageFailed(); return false; }
+            var next = profiles.slice();
+            /** @param {number} i */
+            var make = function (i: number) {
+                return { 'nick': 'Profile #' + (i + 1), 'clanTag': '', 'skinURL': '', 'color': defaultSettings.mainColor };
+            };
+            var extra = extraSnapshot.list;
+            var extraChanged = false;
+            while (next.length < n && extra.length) {
+                var restored = extra.shift();
+                extraChanged = true;
+                if (!restored || typeof restored !== 'object' || Array.isArray(restored)) restored = make(next.length);
+                /* a kept entry without nick/skin threw in setSkinPreview, as in loadProfiles */
+                if (typeof restored.nick !== 'string') restored.nick = 'Profile #' + (next.length + 1);
+                if (typeof restored.clanTag !== 'string') restored.clanTag = '';
+                if (typeof restored.skinURL !== 'string') restored.skinURL = '';
+                if (typeof restored.color !== 'string' || !/^(#[0-9a-fA-F]{6})?$/.test(restored.color)) restored.color = defaultSettings.mainColor;
+                delete restored.fav;
+                next.push(restored);
+            }
+            while (next.length < n) next.push(make(next.length));
+            if (next.length > n) {
+                extra = next.splice(n).concat(extra);
+                extraChanged = true;
+            }
+            var commit = stage || this._lmCommitProfilePartition.bind(this);
+            if (!commit(next, extra, visibleRaw, extraSnapshot.raw, extraChanged, n < profiles.length)) return false;
+            // Keep the existing array identity for live profile-count changes.
+            profiles.splice(0, profiles.length, ...next);
+            return true;
+        },
+        /** @param {LmPlayerProfile[]} next @param {LmPlayerProfile[]} extra
+         * @param {string | null} visibleRaw @param {string | null} extraRaw
+         * @param {boolean} extraChanged @param {boolean} hiddenFirst @param {LmProfileWrite[]} [tail] */
+        _lmCommitProfilePartition(next: LmPlayerProfile[], extra: LmPlayerProfile[], visibleRaw: string | null, extraRaw: string | null, extraChanged: boolean, hiddenFirst: boolean, tail?: LmProfileWrite[]) {
+            if (this._lmProfileWriteBlocked) return false;
+            var visibleKey = 'ogarioPlayerProfiles', extraKey = 'ogarioPlayerProfilesExtra';
+            /** @type {LmProfileWrite[]} */
+            var plan: LmProfileWrite[] = [];
+            /** @type {LmProfileWrite[]} */
+            var written: LmProfileWrite[] = [];
+            var firstKey = hiddenFirst && extraChanged ? extraKey : visibleKey;
+            var secondKey = extraChanged ? (firstKey === extraKey ? visibleKey : extraKey) : null;
+            try {
+                var visibleText = JSON.stringify(next), extraText = JSON.stringify(extra);
+                plan.push({ key: firstKey, raw: firstKey === extraKey ? extraRaw : visibleRaw, text: firstKey === extraKey ? extraText : visibleText });
+                if (secondKey) plan.push({ key: secondKey, raw: secondKey === extraKey ? extraRaw : visibleRaw, text: secondKey === extraKey ? extraText : visibleText });
+                if (tail) plan.push(...tail);
+                plan.forEach(function (entry) {
+                    if (tail && entry.raw === entry.text) return;
+                    window.localStorage.setItem(entry.key, entry.text);
+                    written.push(entry);
+                });
+            } catch (e) {
+                var keepReceiver = false;
+                written.reverse().forEach(function (entry) {
+                    // If restoring the shortened source failed, keep the receiving copy.
+                    if (keepReceiver && entry.key === firstKey) return;
+                    try {
+                        if (entry.raw === null) window.localStorage.removeItem(entry.key);
+                        else window.localStorage.setItem(entry.key, entry.raw as string);
+                    } catch (rollbackError) {
+                        if (entry.key === secondKey) keepReceiver = true;
+                        console.error('[LM] Profile partition rollback failed; reload required.');
+                    }
+                });
+                this._lmProfileStorageFailed();
+                return false;
+            }
+            return true;
+        },
+        /* Profile count slider: the list changes at
+         * once (it changed only on the next load). The typed nick/skin are kept first; a selected
+         * profile that is cut off gives way to the first one, as at loading, and is selected again
+         * when a higher count brings it back in the same session (30 -> 10 -> 30 while dragging);
+         * the multibox slots follow. */
+        setProfileCount() {
+            if (this._lmImportProfilesPending) return;
+            var n = defaultmapsettings.profileNumber;
+            if (!Array.isArray(profiles) || !profiles.length || profiles.length === n) return;
+            if (!(n >= 10 && n <= 54) || n !== Math.floor(n)) return;
+            var transactional = !this._lmImporting && !this._lmBatchSave && !this._lmImportSlotsPending;
+            if ($('#nick').length) this.saveProfileFields(transactional);
+            /* MB-01: the profiles the open units play before the cut (the slots are emptied below,
+             * before ensureMbSlots sees them): a unit whose profile changes shows the new one now */
+            var mbWas = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null;
+            var old = profiles.length, oldProfiles = profiles.slice();
+            var oldPair = [this.selectedProfile, this.selectedOldProfile], oldSlots = this.mbSlots;
+            var oldHidden = this._lmHiddenSel ? Object.assign({}, this._lmHiddenSel) : this._lmHiddenSel;
+            var app = this;
+            var revertCount = function () {
+                defaultmapsettings.profileNumber = old;
+                if (ogario.hasOwnProperty('profileNumber')) ogario.profileNumber = old;
+                $('#profileNumber-slider').val(old);
+                $('#profileNumber-value').text(old);
+                app._lmSliderKnob('profileNumber');
+            };
+            /** @type {LmProfileWrite[]} */ var tail: LmProfileWrite[] = [];
+            /** @type {{partition: Parameters<LmProfilePartitionStage> | null}} */ var staged: { partition: Parameters<LmProfilePartitionStage> | null } = { partition: null };
+            /** @type {LmProfilePartitionStage | undefined} */ var stage: LmProfilePartitionStage | undefined;
+            if (transactional) {
+                if (this._lmProfileWriteBlocked || this._lmSettingsReadBlocked) { revertCount(); return; }
+                try {
+                    ['ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots', 'ogarioSettings'].forEach(function (key) {
+                        tail.push({ key: key, raw: window.localStorage.getItem(key), text: '' });
+                    });
+                    // Keep unrelated persisted settings intact until their normal delayed save.
+                    var stored = tail[3].raw === null ? {} : JSON.parse(tail[3].raw);
+                    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new Error('Invalid settings record');
+                    stored.profileNumber = n;
+                    tail[3].text = JSON.stringify(stored);
+                } catch (e) {
+                    // A subsequent slider save must not overwrite inaccessible settings.
+                    if (tail.length >= 3) this._lmSettingsReadBlocked = true;
+                    this._lmProfileStorageFailed(); revertCount(); return;
+                }
+                stage = function (next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst) {
+                    staged.partition = [next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst];
+                    return true;
+                };
+            }
+            if (this._lmFitProfiles(n, undefined, stage) === false) { revertCount(); return; }
+            var hid = this._lmHiddenSel;
+            if (hid && (this.selectedProfile !== hid.fp || this.selectedOldProfile !== hid.fo)) {
+                this._lmHiddenSel = hid = null;
+            }
+            if (hid && hid.p < n) {
+                this.selectedProfile = hid.p;
+                if (hid.o < n) {
+                    this.selectedOldProfile = hid.o;
+                    this._lmHiddenSel = hid = null;
+                } else if (!(this.selectedOldProfile >= 0 && this.selectedOldProfile < n && this.selectedOldProfile !== this.selectedProfile)) {
+                    this.selectedOldProfile = hid.p;
+                }
+            }
+            var sp = this.selectedProfile, so = this.selectedOldProfile;
+            if (!(sp >= 0 && sp < n)) this.selectedProfile = /** @type {ProfileId} the first profile */ ((0) as ProfileId);
+            if (!(so >= 0 && so < n)) this.selectedOldProfile = this.selectedProfile;
+            if (this.selectedProfile !== sp || this.selectedOldProfile !== so) {
+                /* the first cut keeps the selection to come back to */
+                this._lmHiddenSel = hid || { p: sp, o: so, fp: 0, fo: 0 };
+                this._lmHiddenSel.fp = this.selectedProfile;
+                this._lmHiddenSel.fo = this.selectedOldProfile;
+            }
+            /* the multibox slots follow: P1 / P2 from the selection again (ensureMbSlots), P3 on
+             * keep their profile while it is still in the list */
+            this.mbSlots = (Array.isArray(this.mbSlots) ? this.mbSlots : []).map(function (v, i) { return i >= 2 && /** @type {number} null compares as 0: an empty slot stays empty */ ((v) as number) >= 0 && /** @type {number} */ ((v) as number) < n ? v : null; });
+            if (transactional) {
+                var committed = false;
+                try {
+                    this.ensureMbSlots(true);
+                    tail[0].text = JSON.stringify(this.selectedProfile);
+                    tail[1].text = JSON.stringify(this.selectedOldProfile);
+                    tail[2].text = JSON.stringify(lmMbSlotsPack(this.mbSlots));
+                    if (staged.partition) committed = this._lmCommitProfilePartition(...staged.partition, tail);
+                } finally {
+                    if (!committed) {
+                        profiles.splice(0, profiles.length, ...oldProfiles);
+                        this.selectedProfile = oldPair[0];
+                        this.selectedOldProfile = oldPair[1];
+                        this.mbSlots = oldSlots;
+                        if (oldHidden === undefined) delete this._lmHiddenSel;
+                        else this._lmHiddenSel = oldHidden;
+                        revertCount();
+                    }
+                }
+                if (!committed) return;
+            }
+            var list = $('#skins');
+            if (list.length) {
+                for (var i = n; i < old; i++) $('#profile-' + i).closest('.skin-box').remove();
+                for (var j = old; j < n; j++) {
+                    list.append('<div class="skin-box"><a href="#profile-' + j + '" id="profile-' + j + '" data-profile="' + j + '"></a></div>');
+                    this.setSkinPreview(profiles[j].skinURL, 'profile-' + j);
+                }
+            }
+            /* ensureMbSlots (setProfile) compares with these, not with the slots emptied above */
+            var previousWas = this._lmMbWas;
+            this._lmMbWas = mbWas;
+            try { this.setProfile(transactional); } finally {
+                if (previousWas === undefined) delete this._lmMbWas;
+                else this._lmMbWas = previousWas;
+            }
+            /* setProfile -> ensureMbSlots may move selectedOldProfile away from a P1 collision
+             * (e.g. 0 === 0 -> 1 or 2); keep the fallback pair aligned so expanding restores hid. */
+            if (this._lmHiddenSel) {
+                this._lmHiddenSel.fp = this.selectedProfile;
+                this._lmHiddenSel.fo = this.selectedOldProfile;
+            }
+            if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
+            this.profiling();
+        },
         setProfile(allocated?: boolean) {
             var t = (profiles.length + this.selectedProfile - 1) % profiles.length,
                 e = (this.selectedProfile + 1) % profiles.length;

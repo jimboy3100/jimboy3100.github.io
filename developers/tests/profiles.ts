@@ -1643,7 +1643,7 @@ tplIds.forEach(id => {
     vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage'), c);
     vm.runInContext('var ogario = {}; var defaultmapsettings = { profileNumber: 4 }; var defaultSettings = { mainColor: "#01d9cc" }; var profiles = []; var ogarcopythelb = {};' +
         'function lmMbSlotsRead() { return null; } function lmMergeSkinCollections() { return {}; }', c);
-    const app = vm.runInContext('({' + cut('        loadProfiles(importMode) {', '        marqueeSkins(t) {') +
+    const app = vm.runInContext('({' + cut('        loadProfiles(importMode) {', '        setProfile(allocated) {') +
         '\n _lmMbSlotsLoad() {}, saveSettings(v, k) { localStorage.setItem(k, JSON.stringify(v)); }, profiling() {} })', c) as { loadProfiles(): void };
     c.application = app;
     const evil = '"><img src=x onerror=alert(1)>';
