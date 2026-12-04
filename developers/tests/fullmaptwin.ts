@@ -1235,7 +1235,7 @@ for (const mode of ['stall', 'invalid', 'stable', 'generation', 'transformChange
  * same look and account near the drawn copy at the stall, the successor ambiguous, a gap in the link
  * that can no longer be proven when it is back. Eased: a transform change or a gap between the
  * proof and the stall, proven again once after it (the same pair, present places and rivals). */
-interface DurableSnap { eased: number; x: number[]; drawn: number[]; gaps: number; handoffs: number; refused: number }
+interface DurableSnap { eased: number; x: number[]; drawn: number[]; gaps: number; handoffs: number; refused: number; refusedAll: number }
 function fmDurableFixture(mode: string, age: number, copies: number): DurableSnap {
     const n = 1 + copies;
     const c = fresh(n + 1);
@@ -1290,11 +1290,15 @@ function fmDurableFixture(mode: string, age: number, copies: number): DurableSna
     if (mode === 'transform') (c.window.spects[1] as { _lmXfRev?: number })._lmXfRev = 99;
     if (mode === 'sibling') mk(2, 8, 7);
     if (mode === 'amb') hid[0]._lmMbAmb = true;
+    /* (wide: the successor drawn far from its packet's place, still in its interpolation; twoDrawn: the copies apart, both drawn) */
+    if (mode === 'wide') hid[0].x = 30;
+    if (mode === 'twoDrawn') { hid[1].targetX = hid[1].x = hid[1].startX = -40; hid[1].targetY = hid[1].y = hid[1].startY = 0; }
     const before = { gaps: counts.mbHandoffGaps || 0, handoffs: counts.mbHandoffs || 0, refused: counts.mbTransferRefused || 0 };
     frame();
     return {
         eased: vm.runInContext('_lmMbEase.n', c) as number, x: hid.map((h) => h.x || 0), drawn: hid.map((h) => h.invisible ? 0 : 1),
-        gaps: (counts.mbHandoffGaps || 0) - before.gaps, handoffs: (counts.mbHandoffs || 0) - before.handoffs, refused: (counts.mbTransferRefused || 0) - before.refused
+        gaps: (counts.mbHandoffGaps || 0) - before.gaps, handoffs: (counts.mbHandoffs || 0) - before.handoffs, refused: (counts.mbTransferRefused || 0) - before.refused,
+        refusedAll: counts.mbTransferRefused || 0
     };
 }
 {
@@ -1309,9 +1313,25 @@ function fmDurableFixture(mode: string, age: number, copies: number): DurableSna
         }
     }
     console.log('info FM-C04-C durable proof, stall after a stable pair: ' + rows.join(' '));
-    for (const mode of ['transform', 'generation', 'sibling', 'amb', 'gapUnproven']) {
+    /* FM-C07 T07 (a draw gap the hand-over cannot smooth; an identity not verified at the switch):
+     * never an unrecorded snap. A refused promotion of a proven pair is counted (mbTransferRefused),
+     * a verified one too wide to ease is counted (mbHandoffGaps); none carries motion */
+    for (const mode of ['transform', 'generation', 'sibling', 'amb']) {
         const r = fmDurableFixture(mode, 10, 1);
-        check('FM-C04-C durable proof refused: ' + mode + ' (no ease, the successor at its own place)', r.eased === 0 && r.x[0] === 3, JSON.stringify(r));
+        check('FM-C04-C durable proof refused: ' + mode + ' (no ease, the successor at its own place); FM-C07 T07: counted as a refused transfer',
+            r.eased === 0 && r.x[0] === 3 && r.refused === 1 && r.handoffs === 0, JSON.stringify(r));
+    }
+    {
+        /* (gapUnproven: its record went when the pair could not be proven again; that refusal was counted then) */
+        const r = fmDurableFixture('gapUnproven', 10, 1);
+        check('FM-C04-C durable proof refused: gapUnproven (no ease, the successor at its own place); FM-C07 T07: the failed proof counted when it failed',
+            r.eased === 0 && r.x[0] === 3 && r.handoffs === 0 && r.refusedAll >= 1, JSON.stringify(r));
+        const w = fmDurableFixture('wide', 10, 1);
+        check('FM-C07 T07 a verified successor too far from the drawn place to ease: the jump is counted (mbHandoffGaps), no ease',
+            w.eased === 0 && w.gaps === 1 && w.refused === 0, JSON.stringify(w));
+        const t2 = fmDurableFixture('twoDrawn', 10, 2);
+        check('FM-C07 T07 two proven copies of a stalled drawn copy both drawn: neither promoted, counted once',
+            t2.eased === 0 && t2.refused === 1 && t2.drawn.reduce((x, y) => x + y, 0) === 2, JSON.stringify(t2));
     }
     for (const mode of ['gap', 'transformBetween']) {
         const g = fmDurableFixture(mode, 10, 1);

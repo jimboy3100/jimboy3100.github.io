@@ -335,7 +335,8 @@ start of handling, ms), `tileQDepth` (messages queued at a slice's start), `tile
 hand-over could not smooth; while the drawn places are only further apart than it eases, a verified old
 copy whose source still feeds in step with its transform stays drawn first, at most the animation time,
 `_lmMbKeepDrawn`), `mbTransferRefused` (a change of the drawn copy that carried no identity or
-motion: the pair was not proven one physical cell, #112 C04-A), `mbLookConverged` (two looks of one
+motion: the pair was not proven one physical cell, #112 C04-A; also a stalled drawn copy's proven
+successor the loss step did not promote, FM-C07 T07), `mbLookConverged` (two looks of one
 player, one with a piece drawn, met and that one recoloured its pieces once: the unavoidable late
 convergence, never turned back), `mbLookApart` (a new piece of another account on a look of its
 connection, out of split reach of that look's player, given a look of its own before it is drawn),

@@ -345,8 +345,9 @@ function _lmMbPassiveStillPlaced(c: LmCell, now: number, stalled: boolean): bool
     return stalled ? !_lmMbFeeds(c) && (lmSrcStale(sp, now) || _lmMbStalled(sp, now)) : _lmMbFeeds(c);
 }
 /** Bounded display-only smoothing when an uncontested single pair's previously drawn source stalls.
- * @param {LmCell} old @param {LmCell} to @param {number} prevF @param {number} now */
-function _lmMbLossHandoff(old: LmCell, to: LmCell, prevF: number, now: number): void {
+ * Returns false when the promotion is refused (the caller counts it: FM-C07 T07, no unrecorded snap).
+ * @param {LmCell} old @param {LmCell} to @param {number} prevF @param {number} now @returns {boolean} */
+function _lmMbLossHandoff(old: LmCell, to: LmCell, prevF: number, now: number): boolean {
     /* (FM-C04-C: a proof of the frame before, or the durable record linked up to it; the one drawn
      * successor of old is chosen by the caller, _lmMbLossTo, also of several hidden copies) */
     if (old === to || old._lmMbHidF !== prevF || !(to._lmMbPhysicalF === prevF || _lmMbPhysicalHeld(to, old, prevF)) ||
@@ -354,18 +355,19 @@ function _lmMbLossHandoff(old: LmCell, to: LmCell, prevF: number, now: number): 
         _lmMbCanonForks.has(old) || _lmMbCanonForks.has(to) ||
         to.invisible || to._lmMbPosDup || old.isFood || to.isFood || old.isVirus || to.isVirus ||
         old.isEjected || to.isEjected || old.isPlayerCell || old.isPlayerCellMulti ||
-        to.isPlayerCell || to.isPlayerCellMulti || !old._lmCanonId || old._lmCanonId !== to._lmCanonId) return;
-    if (_lmMbXfChanged(Number(old.spectator)) || _lmMbXfChanged(Number(to.spectator))) return;
-    if (!_lmMbPassiveStillPlaced(old, now, true) || !_lmMbPassiveStillPlaced(to, now, false)) return;
-    if (!_lmMbTwinTest(old, to, 2, false) || !_lmMbInView(to, old) || !_lmMbInView(to, to)) return;
+        to.isPlayerCell || to.isPlayerCellMulti || !old._lmCanonId || old._lmCanonId !== to._lmCanonId) return false;
+    if (_lmMbXfChanged(Number(old.spectator)) || _lmMbXfChanged(Number(to.spectator))) return false;
+    if (!_lmMbPassiveStillPlaced(old, now, true) || !_lmMbPassiveStillPlaced(to, now, false)) return false;
+    if (!_lmMbTwinTest(old, to, 2, false) || !_lmMbInView(to, old) || !_lmMbInView(to, to)) return false;
     var ra = _lmMbCellRadius(old), rb = _lmMbCellRadius(to);
-    if (!(Math.abs(ra - rb) <= LM_MB_LOOK_SIZE * Math.max(ra, rb))) return;
+    if (!(Math.abs(ra - rb) <= LM_MB_LOOK_SIZE * Math.max(ra, rb))) return false;
     var p = _lmMbPosOf(old, _lmMbPosC);
     _lmMbQ[0] = p.x; _lmMbQ[1] = p.y; _lmMbQ[2] = 1.5 * _lmMbTwinReach(ra, _lmMbReachSpeed(old));
     /* (no other cell there: the copies hidden behind to this frame are its own on other sources) */
-    if (_lmMbNearest(_lmMbAll, old, -1, old.spectator, 2, false, to, null, true)) return;
+    if (_lmMbNearest(_lmMbAll, old, -1, old.spectator, 2, false, to, null, true)) return false;
     /* (a promotion the hand-over cannot smooth: counted as an unavoidable jump, C04-A) */
     if (!lmMbHandoff(old, to) && window.lmCounters) window.lmCounters.inc('mbHandoffGaps');
+    return true;
 }
 
 /* A copy hidden behind `tw` this frame: the count of them (per frame) tells removeCell() whether
@@ -402,7 +404,11 @@ function _lmMbNoteHide(tw: LmCell, cell: LmCell): void {
         else if (pe.rep === tw && pe.rid === tw.id && pe.f !== _lmMbFrame && _lmMbPhysicalClear(cell, tw)) {
             cell._lmMbPhysicalF = _lmMbFrame;
             _lmMbPhysicalNote(cell, tw);
-        } else if (pe.f !== _lmMbFrame) cell._lmMbPhysicalEvidence = undefined;
+        } else if (pe.f !== _lmMbFrame) {
+            /* (the same pair not proven again: an identity uncertainty, counted as above) */
+            if (pe.rep === tw && window.lmCounters) window.lmCounters.inc('mbTransferRefused');
+            cell._lmMbPhysicalEvidence = undefined;
+        }
     }
     _lmCanonCarry(tw, cell);
     /* the drawn copy of this cell changes from cell (drawn last frame) to tw (not drawn then); a
@@ -790,9 +796,11 @@ function lmMbFrameHide(): void {
         /* when its colour was first shown (lmMbShareLook keeps the older one) */
         if (!cell._lmMbLookT) cell._lmMbLookT = LM.time || 1;
         /* Capture recently verified single-pair physical association before clearing previous-frame twin links. */
-        if (cell._lmMbPosDup && cell._lmMbTwin && (cell._lmMbPhysicalF === prevF || _lmMbPhysicalHeld(cell, cell._lmMbTwin, prevF)) &&
-            !_lmMbFeeds(cell._lmMbTwin) && _lmMbFeeds(cell)) {
-            _lmMbLossPairs.push(cell._lmMbTwin, cell);
+        /* (FM-C04-C: or one with its durable record linked up to the frame before; a record that no
+         * longer holds is a refused promotion, counted: FM-C07 T07) */
+        if (cell._lmMbPosDup && cell._lmMbTwin && !_lmMbFeeds(cell._lmMbTwin) && _lmMbFeeds(cell)) {
+            if (cell._lmMbPhysicalF === prevF || _lmMbPhysicalHeld(cell, cell._lmMbTwin, prevF)) _lmMbLossPairs.push(cell._lmMbTwin, cell);
+            else if (cell._lmMbPhysicalEvidence && cell._lmMbPhysicalEvidence.rep === cell._lmMbTwin && window.lmCounters) window.lmCounters.inc('mbTransferRefused');
         }
         if (cell._lmMbPosDup) {
             cell._lmMbPosDup = false;
@@ -960,10 +968,15 @@ function lmMbFrameHide(): void {
             lt = _lmMbLossPairs[_lk + 1];
             if (!lt.invisible && !lt._lmMbPosDup) lossTo.set(lo, lossTo.has(lo) ? null : lt);
         }
+        /* (a refused promotion, also of two drawn successors, is a change of the drawn copy that
+         * carried no motion: counted once, FM-C07 T07) */
         for (_lk = 0; _lk < _lmMbLossPairs.length; _lk += 2) {
             lo = _lmMbLossPairs[_lk];
             lt = _lmMbLossPairs[_lk + 1];
-            if (lossTo.get(lo) === lt) _lmMbLossHandoff(lo, lt, prevF, now);
+            var sel = lossTo.get(lo);
+            if (sel === undefined || (sel !== lt && sel !== null)) continue;
+            if (sel === null) lossTo.delete(lo);
+            if ((sel === null || !_lmMbLossHandoff(lo, lt, prevF, now)) && window.lmCounters) window.lmCounters.inc('mbTransferRefused');
         }
         lossTo.clear();
         _lmMbLossPairs.length = 0;

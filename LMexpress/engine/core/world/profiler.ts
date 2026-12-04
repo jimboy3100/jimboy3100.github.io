@@ -479,7 +479,8 @@
          * breakdown): mbHandoffs (a drawn copy handed to another, lmMbHandoff), mbHandoffGaps (a
          * change of the drawn copy the hand-over could not smooth: an unavoidable jump),
          * mbTransferRefused (a change of the drawn copy that carried no identity or motion: the
-         * pair was not proven one physical cell, #112 C03 / C04-A), mbLookConverged (two shown
+         * pair was not proven one physical cell, #112 C03 / C04-A; also a stalled drawn copy's
+         * proven successor not promoted, FM-C07 T07), mbLookConverged (two shown
          * looks of one player on two connections met, one recoloured its pieces once), mbLookApart
          * (a new piece of another account given a look of its own), mbLookKept (one left on the
          * look: no evidence which player it is; #112 FM-C01, _lmMbLookAccount), ghostRejudged /
