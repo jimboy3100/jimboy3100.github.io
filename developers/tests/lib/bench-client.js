@@ -23,7 +23,7 @@
  *                                 self time (sampling slows the scene down; numbers are for finding
  *                                 the hot spots, not for comparing runs)
  *   --query Q                     a query for play.html (for example renderer=pixi: the PixiJS renderer;
- *                                 renderer=pixi-webgpu also starts Chrome with WebGPU, as --webgpu)
+ *                                 renderer=pixi-webgpu or =webgpu also starts Chrome with WebGPU, as --webgpu)
  *   --webgpu                      Chrome with WebGPU (--enable-unsafe-webgpu; on Linux Vulkan too) and the
  *                                 adapter (adapter.info) asked for in meta.adapter; only when WebGPU is wanted
  *   --visible                     no scenes: a visible Chrome window plays the checkout (every www.legendmod.ml
@@ -153,11 +153,12 @@ function topFunctions(profile, max) {
     return [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map(([k, ms]) => ({ fn: k.split('|')[0], at: k.split('|')[1], ms: Math.round(ms) }));
 }
 /* the backend a ?renderer= query asks for, as bench-scene.js detectBackend names it; without
- * one (or with a value the page does not know) the page's default, PixiJS WebGL2 (pixiRenderer) */
+ * one (or with a value the page does not know) the page's default, PixiJS WebGL2 (renderBackend auto;
+ * =webgpu is the same opt-in as =pixi-webgpu: lmRenderBackendPref, map-settings.js) */
 function queryBackend(query) {
     const m = /(?:^|&)renderer=([a-z0-9-]+)/.exec(query || '');
     const v = m ? m[1] : '';
-    return v === 'webgl' ? 'webgl2' : v === 'canvas' ? 'canvas2d' : v === 'pixi-webgpu' || v === 'pixi-canvas' ? v : 'pixi';
+    return v === 'webgl' ? 'webgl2' : v === 'canvas' ? 'canvas2d' : v === 'webgpu' ? 'pixi-webgpu' : v === 'pixi-webgpu' || v === 'pixi-canvas' ? v : 'pixi';
 }
 function wantsWebGPU(query, flag) {
     return flag || queryBackend(query) === 'pixi-webgpu';

@@ -693,9 +693,9 @@ async function selfCheck() {
     ok(/sockets:1\/16/.test(compareSummary({ webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100), pixi: sockRun }, { backends: ['webgl', 'pixi'], label: 'so' }).scenes[0].rows.pixi.status), 'compareSummary marks fewer sockets invalid');
     /* Chrome flags and repeats of the driver (lib/bench-client.js) */
     const cl = require('./lib/bench-client.js');
-    ok(cl.queryBackend('renderer=pixi-webgpu') === 'pixi-webgpu' && cl.queryBackend('a=1&renderer=canvas') === 'canvas2d' && cl.queryBackend('') === 'pixi' && cl.queryBackend('renderer=webgl') === 'webgl2' && cl.queryBackend('renderer=pixi') === 'pixi', 'queryBackend names the backend a query asks for');
+    ok(cl.queryBackend('renderer=pixi-webgpu') === 'pixi-webgpu' && cl.queryBackend('a=1&renderer=canvas') === 'canvas2d' && cl.queryBackend('') === 'pixi' && cl.queryBackend('renderer=webgl') === 'webgl2' && cl.queryBackend('renderer=pixi') === 'pixi' && cl.queryBackend('renderer=webgpu') === 'pixi-webgpu', 'queryBackend names the backend a query asks for');
     ok(cl.webgpuFlags(false, 'linux').length === 0 && cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi', false), 'win32').length === 0, 'no WebGPU Chrome flags unless WebGPU is wanted');
-    ok(cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi-webgpu', false), 'win32').join() === '--enable-unsafe-webgpu' &&
+    ok(cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi-webgpu', false), 'win32').join() === '--enable-unsafe-webgpu' && cl.wantsWebGPU('renderer=webgpu', false) &&
         cl.webgpuFlags(cl.wantsWebGPU('', true), 'linux').join() === '--enable-unsafe-webgpu,--enable-features=Vulkan,--use-angle=vulkan', 'WebGPU Chrome flags (Vulkan on Linux)');
     ok(cl.gpuFlags(false).length === 0 && cl.gpuFlags(true).join() === '--force_high_performance_gpu', '--high-performance-gpu: Chrome on the discrete GPU');
     {
