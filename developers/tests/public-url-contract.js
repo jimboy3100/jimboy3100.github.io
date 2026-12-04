@@ -2154,7 +2154,12 @@ checkAsync('nickname generator rows, draws, input limits and random names behave
         ['superseded', async (e) => { e.call('generateNameWithUrbanWord'); e.mark(); e.call('generateWordComboName'); e.mark(); await e.tick(); e.mark(); await e.answer(() => e.word('Ab')); }],
         ['manual edit', async (e) => { e.call('generateNameWithUrbanWord'); e.mark(); e.type('Q'); await e.tick(); }],
         ['8 s timer', async (e) => { e.call('generateNameWithUrbanWord'); e.mark(); e.fire(8000); await e.tick(); }],
-        ['timer after success', async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.word('Ab')); e.fire(8000); }]
+        ['timer after success', async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.word('Ab')); e.fire(8000); }],
+        // A new request started after the timer aborted the last one, before that one resumed: no failure text, buttons stay with the new one
+        ['8 s timer, then a new request', async (e) => { e.call('generateNameWithUrbanWord'); e.mark(); e.fire(8000); e.call('generateWordComboName'); await e.tick(); e.mark(); await e.answer(() => e.word('Ab')); }],
+        // The seeded first draw is 57: 13 code points of words give a 15-code-point combo (the limit), 14 give 16
+        ['combo of exactly 15 code points', async (e) => { e.call('generateWordComboName'); await e.answer(i => e.word(i ? 'ab cdef' : '𝓐𝓑𝓒𝓓𝓔𝓕𝓖')); }],
+        ['combo of 16 code points, then a first name', async (e) => { e.call('generateWordComboName'); await e.answer(i => e.word(i === 0 ? '𝓐𝓑𝓒𝓓𝓔𝓕𝓖' : i === 1 ? 'abcdefg' : 'Zed')); }]
     ];
     const flows = {};
     for (const [label, act] of modernFlows)
@@ -2167,6 +2172,8 @@ checkAsync('nickname generator rows, draws, input limits and random names behave
         assert(flows[label].result.text === failure && enabled(flows[label]), label);
     for (const label of ['superseded', 'manual edit'])
         assert(flows[label].result.text !== failure && enabled(flows[label]), label);
+    assert(flows['combo of exactly 15 code points'].input.value.startsWith('𝓐𝓑𝓒𝓓𝓔𝓕𝓖abcdef57'), 'a combo of 15 code points is accepted, its whitespace removed');
+    assert.equal(JSON.parse(JSON.stringify(flows['combo of 16 code points, then a first name'].marks.at(-1))).requests.length, 3, 'a combo of 16 code points falls back to a first name');
     // Legacy random names: Axios, UTF-16 length below 16, the retry order, the failure text in #gamerName
     const status = (e) => e.root.getElementById('gamerName')?.text ?? '';
     const legacyFlows = [
@@ -2175,6 +2182,9 @@ checkAsync('nickname generator rows, draws, input limits and random names behave
         ['combo too long, then urban', { status: true }, async (e) => { e.call('generateWordComboName'); await e.answer(i => e.word(i < 2 ? 'abcdefghij' : 'Cat')); }],
         ['urban retried while too long', { status: true }, async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(i => e.word(i === 0 ? 'abcdefghijklmnop' : 'Cat')); }],
         ['UTF-16 length', { status: true }, async (e) => { e.call('generateWordComboName'); await e.answer(i => e.word(i < 2 ? '𝓐𝓑𝓒𝓓' : 'Cat')); }],
+        // The seeded first draw is 57: 13 UTF-16 units of words give a 15-unit combo (accepted), 14 give 16 (an urban name)
+        ['combo of 15 UTF-16 units', { status: true }, async (e) => { e.call('generateWordComboName'); await e.answer(i => e.word(i ? 'hijk lm' : 'abcdefg')); }],
+        ['combo of 16 UTF-16 units', { status: true }, async (e) => { e.call('generateWordComboName'); await e.answer(i => e.word(i < 2 ? (i ? 'hijklmn' : 'abcdefg') : 'Cat')); }],
         ['request failure', { status: true }, async (e) => { e.call('generateWordComboName'); await e.answer(() => new Error('offline')); }],
         ['no list', { status: true }, async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.payload({})); }],
         ['empty list', { status: true }, async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.payload({ list: [] })); }],
@@ -2190,6 +2200,7 @@ checkAsync('nickname generator rows, draws, input limits and random names behave
     assert.equal(legacyRuns['UTF-16 length'].marks.length, 2);
     assert.deepEqual(JSON.parse(JSON.stringify(legacyRuns['UTF-16 length'].marks[1])).requests.length, 3, 'a combo of 16 UTF-16 units falls back to an urban name');
     assert.equal(status(legacyRuns['request failure']), '[site.nicknamechars.failedToGenerate]');
+    assert.deepEqual(['combo of 15 UTF-16 units', 'combo of 16 UTF-16 units'].map(label => JSON.parse(JSON.stringify(legacyRuns[label].marks[1])).requests.length), [2, 3], 'legacy combo limit is below 16 UTF-16 units, whitespace removed');
     for (const label of ['untranslated failure', 'no translations', 'no Axios'])
         assert(status(legacyRuns[label]) !== '' && status(legacyRuns[label]) !== 'site.nicknamechars.failedToGenerate', label);
     assert(legacyRuns['agar.io referrer'].root.getElementById('link_install_script')?.children.length === 1);
