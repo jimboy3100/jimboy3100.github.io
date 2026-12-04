@@ -278,7 +278,10 @@
         ) {
             var ctx = this.ctx;
             if (!ctx || !players || !players.length) return false;
-            this._lmFoodUnder = true;
+            /* on the canvas layer: the food stays on it too (drawFood). Not on a PixiJS stand-in
+             * context (drawHelpers through _lmPixiWith): that layer lies under the food layer */
+            var Cx = this._lmPxCtxC;
+            if (!Cx || !(ctx instanceof Cx)) this._lmFoodUnder = true;
             var mult = this._lmOverlayPositive(sizeMultiplier, 1.0);
             var lw = this._lmOverlayPositive(canvasLineWidth, 4.0);
             var alpha = alphaVal == null ? 0.75 : Number(alphaVal);

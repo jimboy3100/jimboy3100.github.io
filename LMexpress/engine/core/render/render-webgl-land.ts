@@ -2824,7 +2824,7 @@
         },
         /* the list's drawable pellets as typed arrays (x, y, radius, colour group; box: only those
          * in it, the Full Map entries first, as drawCachedFood); false where Canvas draws something
-         * this cannot (a colour other than #rgb / #rrggbb, a radius not above 0) */
+         * this cannot (a colour _lmFoodRGB does not take, a radius not above 0) */
         _lmFoodFlat(T, list, rb, fs, fc, box) {
             var n = list.length, i, k = 0, g, f, x, y, r, col, rgb;
             /* LM.food (no box): room for the whole list. A boxed list (the Full Map list, the other
@@ -3016,13 +3016,44 @@
                 return null;
             }
         },
-        /* #rgb / #rrggbb as 0..1 rgb, null for any other colour */
+        /* a CSS colour as the canvas reads it back, #rrggbb, when it is opaque and the canvas takes
+         * it (set over two different colours, both read back the same; a 1 x 1 canvas made once,
+         * _lmFoodCssCtx, null: none); '' otherwise: an unknown colour (Canvas2D keeps the previous
+         * fill), a translucent one (rgba(...): Canvas2D fills the pellets of one colour as one
+         * path, so where two overlap it is not drawn twice, as two instances would be),
+         * currentcolor (the colour of the element) */
+        _lmFoodCssHex(c) {
+            if (/currentcolor/i.test(c)) return '';
+            if (this._lmFoodCssCtx === undefined) {
+                this._lmFoodCssCtx = null;
+                try {
+                    var cv = document.createElement('canvas');
+                    cv.width = cv.height = 1;
+                    this._lmFoodCssCtx = cv.getContext('2d');
+                } catch (e) {
+                    this._lmFoodCssCtx = null;
+                }
+            }
+            var x = this._lmFoodCssCtx;
+            if (!x) return '';
+            x.fillStyle = '#000000';
+            x.fillStyle = c;
+            var a = x.fillStyle;
+            x.fillStyle = '#ffffff';
+            x.fillStyle = c;
+            var b = x.fillStyle;
+            return a === b && typeof a === 'string' && /^#[0-9a-f]{6}$/i.test(a) ? a : '';
+        },
+        /* a pellet colour as 0..1 rgb: #rgb / #rrggbb at once, any other CSS colour (rgb(), hsl(),
+         * a name, #rgba / #rrggbbaa, ...) as Canvas2D reads it (_lmFoodCssHex); null for one that
+         * Canvas2D must draw (unknown, translucent, currentcolor) */
         _lmFoodRGB(c) {
             var m = this._lmFoodRgbMap || (this._lmFoodRgbMap = new Map()), v = m.get(c);
             if (v !== undefined) return v;
             v = null;
-            if (typeof c === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) {
-                var h = c.length === 4 ? c[1] + c[1] + c[2] + c[2] + c[3] + c[3] : c.slice(1), x = parseInt(h, 16);
+            var hex = typeof c !== 'string' ? '' : /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c) ? c : c ? this._lmFoodCssHex(c) : '';
+            if (hex) {
+                var h = hex.length === 4 ? hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3] : hex.slice(1), x = parseInt(h, 16);
                 v = [(x >> 16 & 255) / 255, (x >> 8 & 255) / 255, (x & 255) / 255];
             }
             if (m.size > 512) m.clear();
@@ -3033,24 +3064,22 @@
          * this frame before the food can lie under a pellet, and the map border is off screen */
         _lmFoodGpuOk() {
             var gl = this.gridGl, s = this.scale;
-            /* the PixiJS food layer lies under the bridge of #canvas */
             if (this._lmPixi) {
-                if (!this._lmPixiActive() || !this._lmPixi.food || !(s > 0)) return false;
-                /* its layers keep the Canvas2D order (sectors, borders and virus ranges under the
-                 * food: render-pixi-fx.js); only what stays on #canvas is checked */
-                if (this._lmPixi.fxOk && this._lmPixiTextReady()) {
-                    if (this._lmGlOff()) return false;
-                    if (LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length)) {
-                        /* Waves and BR can now be entirely native. Only bypass the old veto
-                         * when the current bridge's own instrumented context proves it is empty. */
-                        var P = this._lmPixi;
-                        var ink =  ((P.inkCtx) as { _lmPxInk?: boolean; _lmPxInkOwner?: unknown } | null | undefined);
-                        if (defaultmapsettings.borderGlow || !ink || ink !== this.ctx ||
-                            !ink._lmPxInk || ink._lmPxInkOwner !== P || P.ink !== 0) return false;
-                    }
-                    if (!defaultmapsettings.borderGlow) return true;
-                }
-            } else if (!gl || (gl.isContextLost && gl.isContextLost()) || !(s > 0)) return false;
+                if (!this._lmPixiActive() || !this._lmPixi.food || !(s > 0) || this._lmGlOff()) return false;
+                /* The PixiJS food layer lies in the Canvas2D order: over the layers of what is drawn
+                 * before the food (the grid; the sectors, borders with their glow, virus ranges,
+                 * waves and Battle Royale of the map layer; the helpers of the help layer:
+                 * render-pixi-world.js, render-pixi-fx.js) and under the bridge of #canvas. So the
+                 * only thing that can lie under a pellet and over the food layer is ink already on
+                 * #canvas this frame (a Canvas2D fallback drawn there before the food): native food
+                 * only while #canvas's own instrumented context (_lmPixiInk) proves there is none,
+                 * else Canvas2D draws the food on #canvas over that ink. */
+                var P = this._lmPixi;
+                var ink =  ((P.inkCtx) as { _lmPxInk?: boolean; _lmPxInkOwner?: unknown } | null | undefined);
+                if (!ink || ink !== this.ctx || !ink._lmPxInk || ink._lmPxInkOwner !== P || P.ink !== 0) return false;
+                return true;
+            }
+            if (!gl || (gl.isContextLost && gl.isContextLost()) || !(s > 0)) return false;
             if (this._lmGlOff() || defaultmapsettings.showBgSectors || defaultmapsettings.virusesRange ||
                 LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length)) return false;
             if (defaultmapsettings.showMapBorders && LM.mapOffsetFixed) {
@@ -3065,7 +3094,7 @@
                     if (!(rr > 0 && dx * dx + dy * dy < rr * rr)) return false;
                 } else if (!(x0 > LM.mapMinX + m && x1 < LM.mapMaxX - m && y0 > LM.mapMinY + m && y1 < LM.mapMaxY - m)) return false;
             }
-            return this._lmPixi ? true : this.ensureLegendWorldMapMaterialWebGL();
+            return this.ensureLegendWorldMapMaterialWebGL();
         },
         /*
          * ================================================================

@@ -1570,8 +1570,11 @@ interface DrawRender {
     _lmFoodFill(T: LmFoodFlatOk, S: LmFoodInstSlot): boolean;
     _lmFoodBoxV: number[] | undefined;
     _lmFoodMain: boolean;
-    /* [r, g, b] in 0..1 of #rgb / #rrggbb, null: no such colour */
+    /* [r, g, b] in 0..1 of an opaque CSS colour, null: no such colour */
     _lmFoodRGB(c: unknown): number[] | null;
+    /* an opaque CSS colour as #rrggbb, '' for any other; its 1 x 1 canvas (undefined: not made, null: none) */
+    _lmFoodCssHex(c: string): string;
+    _lmFoodCssCtx?: CanvasRenderingContext2D | null;
     _lmFoodGpuOk(): boolean;
     drawLegendWorldMapDebrisWebGL(): boolean;
     /* assigned only */

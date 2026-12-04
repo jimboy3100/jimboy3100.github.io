@@ -2343,5 +2343,112 @@ reset();
         rs.later.ok && rs.later.easing === 0 && near(rs.later.x, rs.later.base) && !rs.later.mutated, txt);
     check('FM-C04-B parser: a socket generation replacement removes the eased copy; the same raw id on the new socket is a new cell drawn at its packet place, no old gap', rs.socket.ok && rs.socket.removed && !rs.socket.same && rs.socket.easing === 0 && near(rs.socket.x, rs.socket.base) && !rs.socket.mutated, txt);
 }
+/* #74 W1-W3: the PixiJS food layer in the Canvas2D order (over the map and help layers), its one veto
+ * (ink already on the #canvas bridge) and its colours, with the real methods of the rebuilt source */
+{
+    /* one drawRender member of the rebuilt source, as written there ("name(...) {" to its "},") */
+    const member = (name) => {
+        const a = src.indexOf('\n        ' + name + '(');
+        const b = src.indexOf('\n        },\n', a);
+        if (a < 0 || b < 0)
+            throw new Error('not found in ogario.v4.js: ' + name);
+        return src.slice(a + 1, b + 11);
+    };
+    const box = (name) => ({
+        name, parent: null, children: [],
+        removeChild(c) { this.children.splice(this.children.indexOf(c), 1); c.parent = null; },
+        addChild(c) { this.children.push(c); c.parent = this; },
+        addChildAt(c, i) { this.children.splice(i, 0, c); c.parent = this; },
+        getChildIndex(c) { return this.children.indexOf(c); }
+    });
+    const stage = box('stage'), group = box('group'), layers = {};
+    for (const k of ['bg', 'sprite', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge']) {
+        layers[k] = box(k);
+        stage.addChild(layers[k]);
+    }
+    const elFood = { visible: true };
+    const P = { stage, gridGroup: group, layers, gridSprite: layers.sprite, gridInRT: true, msaa: true, ringPx: 0,
+        canvas: { width: 1830, height: 824 }, grid: { visible: true }, parts: [elFood] };
+    const W = vm.runInNewContext('({ _lmPixiRingRtAt: 2, _lmPixiGridRtPx: 4e6,\n' + member('_lmPixiGridPlace') + '\n' + member('_lmPixiGridDraw') + '})', {});
+    const names = (b) => b.children.map((c) => c.name).join();
+    W._lmPixiGridDraw(P);
+    check('W1: straight, the stage order is bg, grid, rings, debris, map, help, food, under, bridge (food over the map and help layers)', P.gridInRT === false && names(stage) === 'bg,sprite,grid,rings,debris,map,help,food,under,bridge', names(stage));
+    W._lmPixiGridPlace(P, true);
+    check('W1: through the render texture, grid, rings and debris in its group, the food layer still after the help layer', names(group) === 'grid,rings,debris' && names(stage) === 'bg,sprite,map,help,food,under,bridge', names(group) + ' / ' + names(stage));
+    check('W1: the deformed Expanding Land food mesh is in the food layer and asks for no render texture of the gridGl layers', /m\.label = 'lm-el-food';(?:(?!_lmPxRT)[\s\S])*?P\.layers\.food\.addChild\(m\);/.test(member('_lmPixiLandBuild')));
+    /* W1/W2: the PixiJS food gate: native whenever #canvas holds no ink yet this frame (its own
+     * instrumented context proves it), whatever sectors, borders, border glow, virus ranges, waves
+     * or Battle Royale show (they lie under the food layer now); Canvas2D on #canvas otherwise */
+    const gateEnv = {
+        LM: { gameMode: ':battleroyale', Waves: [{}], mapOffsetFixed: true, isLegendWorld: false, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071 },
+        defaultmapsettings: { borderGlow: true, showBgSectors: true, virusesRange: true, showMapBorders: true },
+        defaultSettings: { bordersWidth: 20, borderGlowSize: 60 }
+    };
+    const G = vm.runInNewContext('({' + member('_lmFoodGpuOk') + '})', gateEnv);
+    const PP = { food: [{}], inkCtx: null, ink: 0 };
+    const ink = { _lmPxInk: true, _lmPxInkOwner: PP };
+    PP.inkCtx = ink;
+    let glOff = false;
+    Object.assign(G, { _lmPixi: PP, ctx: ink, scale: 1, gridGl: null, camX: 0, camY: 0, canvasWidth: 1920, canvasHeight: 1080,
+        _lmPixiActive: () => true, _lmGlOff: () => glOff, ensureLegendWorldMapMaterialWebGL: () => true });
+    const clean = G._lmFoodGpuOk();
+    PP.ink = 3;
+    const inked = G._lmFoodGpuOk();
+    PP.ink = 0;
+    ink._lmPxInkOwner = {};
+    const stranger = G._lmFoodGpuOk();
+    ink._lmPxInkOwner = PP;
+    PP.inkCtx = null;
+    const unproved = G._lmFoodGpuOk();
+    PP.inkCtx = ink;
+    glOff = true;
+    const off = G._lmFoodGpuOk();
+    glOff = false;
+    check('W2: PixiJS food is native with sectors, virus ranges, border glow, Battle Royale and waves on while #canvas has no ink this frame', clean === true, clean);
+    check('W2: ... and goes to Canvas2D when #canvas has ink, its context is not proved ours or absent, or acceleration is off', !inked && !stranger && !unproved && !off, [inked, stranger, unproved, off].join());
+    G._lmPixi = null;
+    G.gridGl = { isContextLost: () => false };
+    const glSectors = G._lmFoodGpuOk();
+    Object.assign(gateEnv.LM, { gameMode: ':ffa', Waves: [] });
+    Object.assign(gateEnv.defaultmapsettings, { borderGlow: false, showBgSectors: false, virusesRange: false, showMapBorders: false });
+    const glPlain = G._lmFoodGpuOk();
+    check('W2: the WebGL renderer keeps its vetoes (gridGl lies under #canvas)', glSectors === false && glPlain === true, [glSectors, glPlain].join());
+    /* W2: the Canvas2D ring fallback keeps the food off the GPU only when it drew on #canvas itself,
+     * not on a PixiJS stand-in context (drawHelpers through _lmPixiWith: the help layer, under the food) */
+    function Stand() { }
+    const ops = { save() { }, restore() { }, beginPath() { }, moveTo() { }, arc() { }, stroke() { }, setLineDash() { } };
+    Object.assign(Stand.prototype, ops);
+    const RF = vm.runInNewContext('({' + member('_drawCanvasRingsFallback') + '})', {});
+    Object.assign(RF, { _lmPxCtxC: Stand, _lmOverlayPositive: (v, d) => (Number(v) > 0 ? Number(v) : d),
+        getLegendWorldAttachedRenderPoint: (x, y) => ({ x, y }), _lmThreatAlpha: (_p, a) => a });
+    const players = [{ x: 10, y: 20, size: 50 }];
+    RF.ctx = new Stand();
+    RF._lmFoodUnder = false;
+    const drewStand = RF._drawCanvasRingsFallback(players, 0, '#ffffff', 0.5, 1, 4, false, false);
+    const under = () => RF._lmFoodUnder;
+    const flagStand = under();
+    RF.ctx = Object.assign({}, ops);
+    const drewReal = RF._drawCanvasRingsFallback(players, 0, '#ffffff', 0.5, 1, 4, false, false);
+    const flagReal = under();
+    check('W2: the ring fallback on a PixiJS stand-in context leaves the food native; on #canvas it keeps it on #canvas', drewStand && !flagStand && drewReal && flagReal, [drewStand, flagStand, drewReal, flagReal].join());
+    /* W3: any opaque CSS colour as the canvas reads it back (a 1 x 1 canvas that takes the colours of
+     * this table and keeps its fill for any other, as a canvas keeps it for an unknown colour) */
+    const table = { '#000000': '#000000', '#ffffff': '#ffffff', red: '#ff0000', 'rgb(0, 128, 255)': '#0080ff',
+        'hsl(120, 100%, 50%)': '#00ff00', 'rgba(255,0,0,1)': '#ff0000', '#00ff0080': 'rgba(0, 255, 0, 0.5)', transparent: 'rgba(0, 0, 0, 0)' };
+    let made = 0;
+    const doc = { createElement: () => { made++; let fill = '#000000'; return { width: 0, height: 0, getContext: () => ({ get fillStyle() { return fill; }, set fillStyle(v) { if (v in table)
+                    fill = table[v]; } }) }; } };
+    const memberSrc = '({' + member('_lmFoodCssHex') + '\n' + member('_lmFoodRGB') + '\n' + member('_lmFoodFlat') + '})';
+    const C = vm.runInNewContext(memberSrc, { document: doc });
+    const rgb = (c) => { const v = C._lmFoodRGB(c); return v ? v.map((x) => Math.round(x * 255)).join(' ') : 'null'; };
+    const got = ['#abc', '#a0b0c0', 'red', 'rgb(0, 128, 255)', 'hsl(120, 100%, 50%)', 'rgba(255,0,0,1)', '#00ff0080', 'transparent', 'nonsense', 'currentColor', 12].map(rgb);
+    check('W3: #rgb / #rrggbb as before; rgb(), hsl(), names and an opaque alpha form natively, as the canvas reads them', got.slice(0, 6).join(',') === '170 187 204,160 176 192,255 0 0,0 128 255,0 255 0,255 0 0', got.join(','));
+    check('W3: translucent, unknown and currentcolor colours (and non-strings) stay with Canvas2D (one path fill per colour, not one instance per pellet)', got.slice(6).every((v) => v === 'null') && made === 1, got.join(',') + ' canvases ' + made);
+    const T = {};
+    const flatOk = C._lmFoodFlat(T, [{ x: 1, y: 2, size: 10, color: 'red' }, { x: 3, y: 4, size: 10, color: 'rgb(0, 128, 255)' }], true, 0, '#ff0000', null);
+    check('W3: rainbow food in named and rgb() colours is packed for the GPU (two colour groups)', flatOk && T.cols.length === 2 && T.n === 2, String(flatOk));
+    const C2 = vm.runInNewContext(memberSrc, {});
+    check('W3: without a document (no canvas) only #rgb / #rrggbb are native', !!C2._lmFoodRGB('#fff') && C2._lmFoodRGB('red') === null);
+}
 console.log(fail ? fail + ' check(s) failed' : 'all fullmapfood checks passed');
 process.exit(fail ? 1 : 0);
