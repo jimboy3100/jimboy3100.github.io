@@ -1284,9 +1284,10 @@ function _lmElTeamsBoard(client: LmElClient): void {
             var rest = Math.max(ch[(hi + 1) % 3], ch[(hi + 2) % 3]);
             if (ch[hi] - rest >= 60 && hi < pie.length) mine = hi;
         }
-        var order = [];
+        var shares: readonly number[] = pie; /* the checked array (the sort callback cannot see pie's narrowing) */
+        var order: number[] = [];
         for (var i = 0; i < pie.length; i++) order.push(i);
-        order.sort(function (a, b) { return pie[b] - pie[a]; });
+        order.sort(function (a, b) { return shares[b] - shares[a]; });
         var html = '';
         for (var k = 0; k < order.length; k++) {
             var ti = order[k];
@@ -1534,9 +1535,9 @@ function _rememberExpandingLandPlayerVisual(
     }
     var renderer =
         window.drawRender;
-    var pieces =
+    var pieces: LmElDeathPiece[] =
         [];
-    var largestCell =
+    var largestCell: LmElCell | null =
         null;
     for (
         var i = 0;
@@ -1590,7 +1591,7 @@ function _rememberExpandingLandPlayerVisual(
      * Search for the most plausible eater WHILE the live world still
      * exists.
      */
-    var eaterCell =
+    var eaterCell: LmElCell | null =
         null;
     var bestDistSq =
         Infinity;
@@ -1820,9 +1821,9 @@ function _startExpandingLandDeathVisual(
                     null
             };
     }
-    var pieces =
+    var pieces: LmElDeathPiece[] =
         [];
-    var largestPiece =
+    var largestPiece: LmElDeathPiece | null =
         null;
     for (
         var k = 0;
@@ -1902,7 +1903,7 @@ function _startExpandingLandDeathVisual(
             ? eater.screenY
             :  ((largestPiece) as LmElDeathPiece)
                 .screenY;
-    var particles =
+    var particles: LmDeathParticle[] =
         [];
     if (
         typeof defaultmapsettings ===
@@ -2010,21 +2011,11 @@ function _startExpandingLandDeathVisual(
     /*
      * Also pulse the real surviving eater when it is still available.
      */
-    if (
-        eater &&
-        client.indexedCells &&
-        client.indexedCells[
-            eater.id
-        ] &&
-        defaultmapsettings
-            .eatPulse !==
-            false
-    ) {
-        client.indexedCells[
-            eater.id
-        ]
-            ._eatPulseTime =
-            now;
+    if (eater && client.indexedCells) {
+        var liveEater = client.indexedCells[eater.id];
+        if (liveEater && defaultmapsettings.eatPulse !== false) {
+            liveEater._eatPulseTime = now;
+        }
     }
     /*
      * COMPLETE render-stack shake.

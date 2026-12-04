@@ -1299,10 +1299,11 @@ function _lmElTeamsBoard(client) {
             if (ch[hi] - rest >= 60 && hi < pie.length)
                 mine = hi;
         }
+        var shares = pie; /* the checked array (the sort callback cannot see pie's narrowing) */
         var order = [];
         for (var i = 0; i < pie.length; i++)
             order.push(i);
-        order.sort(function (a, b) { return pie[b] - pie[a]; });
+        order.sort(function (a, b) { return shares[b] - shares[a]; });
         var html = '';
         for (var k = 0; k < order.length; k++) {
             var ti = order[k];
@@ -1743,15 +1744,11 @@ function _startExpandingLandDeathVisual(client, reason) {
     /*
      * Also pulse the real surviving eater when it is still available.
      */
-    if (eater &&
-        client.indexedCells &&
-        client.indexedCells[eater.id] &&
-        defaultmapsettings
-            .eatPulse !==
-            false) {
-        client.indexedCells[eater.id]
-            ._eatPulseTime =
-            now;
+    if (eater && client.indexedCells) {
+        var liveEater = client.indexedCells[eater.id];
+        if (liveEater && defaultmapsettings.eatPulse !== false) {
+            liveEater._eatPulseTime = now;
+        }
     }
     /*
      * COMPLETE render-stack shake.

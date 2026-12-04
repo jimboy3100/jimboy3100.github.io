@@ -119,12 +119,35 @@ type LmThemeRule =
 /* theme-presets.js implicit globals (assigned without var, kept for scripts): the commander
  * effect pictures cell-model.js draws */
 declare var cimg2: HTMLImageElement, cimg5: HTMLImageElement, cimg6: HTMLImageElement;
-/* The connection the Expanding Land helpers of theme-presets.js read: window.legendmod, LM, ogario
- * or the world-update `this` (untyped page objects, compatibility boundary until the world files
- * are checked) */
-type LmElClient = Record<string, any>;
-/* a cell they read (engine/core/world/cell-model.js, not checked: ~150 fields, compatibility boundary) */
-type LmElCell = Record<string, any>;
+/* The cell the Expanding Land helpers of theme-presets.js read: a narrow structural view of the
+ * existing Cell model (engine/core/world/cell-model.js). No second cell implementation, no
+ * catch-all index signature and no reconstruction of a pooled live cell. */
+type LmElCell = Pick<LmCell,
+    'id' | 'x' | 'y' | 'size' | 'color' | 'targetNick' | 'skin' |
+    'removed' | 'isFood' | 'isEjected' | 'isVirus' | 'invisible' |
+    'isPlayerCell' | 'isPlayerCellMulti'>;
+/* Only the writable visual timestamp is required from the indexed surviving eater. */
+interface LmElPulseTarget { _eatPulseTime: number; }
+/* The connection fields the Expanding Land visual and team helpers of theme-presets.js consume
+ * (window.legendmod, LM, ogario or the world-update `this`). Optional fields model
+ * bootstrap/teardown and the existing truthiness guards; the arrays may be sparse. Read-only
+ * arrays are a consumer contract only: the world arrays themselves stay mutable. This
+ * intentionally does not inherit LmConnection's compatibility index signature. */
+interface LmElClient {
+    socket?: WebSocket | null | undefined;
+    _lmElTeamsSocket?: WebSocket | null | undefined;
+    serverType?: LmServerType | undefined;
+    isLegendWorld?: boolean | undefined;
+    gameMode?: string | null | undefined;
+    play?: boolean | undefined;
+    pieChart?: readonly number[] | null | undefined;
+    playerCells?: ReadonlyArray<LmElCell | null | undefined> | null | undefined;
+    cells?: ReadonlyArray<LmElCell | null | undefined> | null | undefined;
+    indexedCells?: Record<number, LmElPulseTarget | null | undefined> | null | undefined;
+    playerSize?: number | undefined;
+    playerColor?: string | null | undefined;
+    _elLastPlayerVisualSnapshot?: LmElVisualSnapshot | null | undefined;
+}
 /* the renderer fields the death cinematic reads (window.drawRender; Number() checks each) */
 interface LmElRenderView { scale?: unknown; camX?: unknown; camY?: unknown; canvasWidth?: unknown; canvasHeight?: unknown; }
 /* a skin picture (application.getCustomSkin: an image, a video skin or a canvas) */
@@ -138,6 +161,13 @@ interface LmElDeathPiece {
     worldX?: number; worldY?: number; worldR?: number;
     color: string;
     skinNode: LmElSkinNode | null;
+}
+/* Captured while the live world still exists; retained across packet ordering. The pieces are
+ * copied screen/world geometry; skinNode keeps its original reference. */
+interface LmElVisualSnapshot {
+    capturedAt: number;
+    pieces: LmElDeathPiece[];
+    eater: LmElDeathPiece | null;
 }
 /* a death particle: world units in _deathParticles (born set), screen pixels in the cinematic */
 interface LmDeathParticle { x: number; y: number; vx: number; vy: number; r: number; color: string; duration: number; born?: number; }

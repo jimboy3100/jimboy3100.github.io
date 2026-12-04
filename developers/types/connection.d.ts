@@ -32,6 +32,10 @@ interface LmConnection {
     serverType?: LmServerType | undefined;
     /* Expanding Land / LegendWorld identified (beacon); reset to false at each connect() */
     isLegendWorld: boolean;
+    /* SetBorder's Teams flag belongs to exactly the socket that announced it. */
+    _lmElTeamsSocket?: WebSocket | null;
+    /* Captured by theme-presets while the live player cells are still available. */
+    _elLastPlayerVisualSnapshot?: LmElVisualSnapshot | null;
     /* an official agar.io / miniclippt.com host name */
     integrity: boolean;
     /* the agar.io protocol with keys: the socket's _lwIntegrity, else integrity or delt.io; false
