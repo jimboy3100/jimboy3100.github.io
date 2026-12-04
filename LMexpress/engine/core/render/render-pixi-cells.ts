@@ -2063,6 +2063,8 @@
                     anchor: slotSprite, beforeN: count, committed: []
                 };
                 attempted = true;
+                /* (_lmPxRestart of this pool before the finish ends clears it: no rollback writes then) */
+                P.mirrorPool = pool;
                 var ops = tx.ops.slice();
                 for (var op of ops) {
                     if (!this._lmPixiMirrorReady(P, S, tx, f) ||
@@ -2098,7 +2100,7 @@
                     tx.bailed = true;
                     if (t && attempted) {
                         if (this._lmPixi === P && this._glSkinFrame === f &&
-                            tx.frame === (P.frameN || 0) && P.textPool === (t.pool as unknown)) {
+                            tx.frame === (P.frameN || 0) && P.textPool === (t.pool as unknown) && P.mirrorPool === (t.pool as unknown)) {
                             try {
                                 this._lmPixiMirrorRollback(t);
                                 if (!originalPrefix || !this._lmPixiMirrorPrefixIntact(t, originalPrefix, slotSprite!)) {
@@ -2123,6 +2125,7 @@
                         P.linkFail = 'B39D stale mirror rollback';
                     }
                 }
+                if (attempted && P.mirrorPool === (t && (t.pool as unknown))) P.mirrorPool = null;
             }
         },
         _lmPixiSuffixFinish(cell: LmCell): void {

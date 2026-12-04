@@ -672,6 +672,8 @@ interface LmFxPreviewStyle { globalAlpha: number; filter: string; save(): void; 
 type LmFxPreviewDraw = (this: LmCell, style: LmFxPreviewStyle, radius: number, preview: (name: string | null, img: LmFxPicture | null | undefined, w: number, h: number, filter: string) => void) => void;
 interface LmPixiState {
     zoomStill?: boolean;
+    /* the pool a mirror finish is committing into (_lmPixiMirrorFinish); _lmPxRestart of it meanwhile clears it */
+    mirrorPool?: unknown;
     textTo?: LmPixiTextTarget | null;
     textOwner?: LmFxTextOwner | null;
     state: 'idle' | 'loading' | 'made' | 'adopting' | 'ready' | 'failed' | 'off';

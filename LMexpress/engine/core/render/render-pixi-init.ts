@@ -934,7 +934,15 @@
          * at the frame start (_lmPixiFrameStart) are only hidden or shown in PixiJS then, as the
          * frame left them (_lmPxVisDefer). What is drawn is the same. */
         /* container c starts its frame: its children are the last frame's until _lmPxSettle */
-        _lmPxRestart(P: LmPixiState & { pxSeq?: LmPixiInitContainer[] | null }, c: LmPixiInitContainer) {
+        _lmPxRestart(P: LmPixiState & { pxSeq?: LmPixiInitContainer[] | null; linkFail?: string }, c: LmPixiInitContainer) {
+            /* a mirror finish commits into c (_lmPixiMirrorFinish): its rollback may not write into a
+             * restarted pool and the stage is not presented (no path restarts it there today: the
+             * restarts are the frame start, the text pass and the cell-scene abort, none reached from
+             * the synchronous finish) */
+            if (P.mirrorPool === c) {
+                P.mirrorPool = null;
+                if (!P.linkFail) P.linkFail = 'B39E pool restarted during mirror finish';
+            }
             c._lmPxN = 0;
             if (!c._lmPxReg) {
                 c._lmPxReg = true;

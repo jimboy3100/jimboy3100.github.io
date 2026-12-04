@@ -5138,6 +5138,8 @@ b = adopted();
             const b39dCk = (ok: boolean): void => { b39dChecks++; if (!ok) b39dBad++; };
             const mirrorKinds = ['jelly', 'jellySkin', 'ring', 'nick', 'mass', 'chat'] as const;
             const prevAppCert = (globalThis as unknown as { window?: { application?: unknown } }).window;
+            /* (the real pool restart of render-pixi-init.js, for a restart while the finish commits) */
+            const mirrorRestart = (page('', makeStorage()).dr as unknown as { _lmPxRestart: (P: unknown, c: unknown) => void })._lmPxRestart;
             /* the fixture: the mirror finish of one cell (ops ks, fault mode at commit index), its state after */
             const mirrorFixture = (ks: readonly string[], mode: string, index: number, restoreFailSameOwner = false) => {
                 interface MN { parent: unknown; visible: boolean; mask: unknown; filters: unknown[] | null }
@@ -5233,6 +5235,7 @@ b = adopted();
                         if (mode === 'mutateOps') ops.push({ kind: 'chat', state: { a: 1 }, img: { cert: true }, r: 40, width: 5 });
                         if (mode === 'prefix' || mode === 'prefixReject' || mode === 'prefixThrow') pool.children[0] = after;
                         if (mode === 'prefixReject') return false;
+                        if (mode === 'poolRestart') mirrorRestart(mP, pool);
                         if (mode === 'prefixThrow') throw Error('prefix throw');
                         if (mode === 'nodeHideThrow' || mode === 'maskThrow' || mode === 'filterThrow') return false;
                     }
@@ -5331,6 +5334,23 @@ b = adopted();
                     if (mode === 'staleFrame') b39eCk(f.rollbackWrites === 0, tag + '/no stale writes');
                 }
             }
+            /* B39-E.5: the pool restarted (_lmPxRestart) while the finish commits into it: no rollback
+             * write into the restarted pool, the raster kept, the stage not presented (linkFail) */
+            let b39rCases = 0;
+            const b39rBad: string[] = [];
+            for (let bits = 0; bits < 16; bits++) {
+                const ks = mirrorKinds.filter((_, idx) => idx < 2 || (bits & (1 << (idx - 2))) !== 0);
+                for (let idx = 0; idx < ks.length; idx++) {
+                    b39rCases++;
+                    const f = mirrorFixture(ks, 'poolRestart', idx), journal = f.mP.liveSuffixJournal as Map<unknown, unknown>;
+                    if (!(f.mP.linkFail === 'B39E pool restarted during mirror finish' && f.rollbackWrites === 0 && f.S.nativeBodyF !== 4 &&
+                        f.sprite.visible && f.replays === 0 && f.mP.mirrorPool === null && !journal.has(f.S))) b39rBad.push(bits + '/' + idx + '/' + String(f.mP.linkFail));
+                }
+            }
+            const okRun = mirrorFixture(['jelly', 'jellySkin', 'nick'], 'success', -1);
+            check('PX-B39E.5: a pool restart during the mirror finish: no stale rollback writes, raster kept, stage refused; a finished mirror leaves no pool mark',
+                b39rCases === 64 && b39rBad.length === 0 && okRun.S.nativeBodyF === 4 && okRun.mP.mirrorPool === null && !okRun.mP.linkFail,
+                JSON.stringify({ b39rCases, bad: b39rBad.slice(0, 5) }));
             check('PX-B39E: supplemental mirror differential: 432 cases, 2672 checks, 0 failures',
                 b39eCases === 432 && b39eChecks === 2672 && b39eBad.length === 0,
                 JSON.stringify({ b39eCases, b39eChecks, failed: b39eBad.length, examples: b39eBad.slice(0, 10) }));
