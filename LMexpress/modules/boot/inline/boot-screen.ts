@@ -15,6 +15,8 @@
         failed: number;
         executionFailed: number;
         pending: number;
+        /* ordered-runner steps (developers/loader/shared.ts) not inserted yet: their scripts are not discovered */
+        queued: number;
         optionalFailed: number;
         failures: string[];
         executionFailures: string[];
@@ -126,9 +128,13 @@
         scripts.set(t, { required: isRequiredBootScript(t), state: 'pending', path: path });
     };
     var snapshot = function (stage?: BootStage): BootCounts {
-        var all = document.scripts || [];
-        for (var i = 0; i < all.length; i++) observe(all[i]);
-        var counts: BootCounts = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, executionFailed: 0, pending: 0, optionalFailed: 0, failures: [], executionFailures: [], waiting: [], optionalFailures: [], elapsedMs: Math.max(0, Math.round(now() - startedAt)), initState: 'idle', menuPresent: false, reason: '' };
+        var all = document.scripts || [], queued = 0;
+        for (var i = 0; i < all.length; i++) {
+            observe(all[i]);
+            /* a placeholder the ordered runner still has to replace: later batches are not discovered yet */
+            if (!all[i].src && all[i].type === 'application/x-lmx-pending' && all[i].hasAttribute('data-lmx-script')) queued++;
+        }
+        var counts: BootCounts = { stage: stage || 'loading', parsed: parsed, required: 0, loaded: 0, failed: 0, executionFailed: 0, pending: 0, queued: queued, optionalFailed: 0, failures: [], executionFailures: [], waiting: [], optionalFailures: [], elapsedMs: Math.max(0, Math.round(now() - startedAt)), initState: 'idle', menuPresent: false, reason: '' };
         scripts.forEach(function (r) {
             if (!r.required) {
                 if (r.state === 'error' || r.state === 'execution-error') { counts.optionalFailed++; if (counts.optionalFailures.length < 20) counts.optionalFailures.push(r.path); }
@@ -140,11 +146,11 @@
             else if (r.state === 'execution-error') { counts.executionFailed++; if (counts.executionFailures.length < 20) counts.executionFailures.push(r.path); }
             else { counts.pending++; if (counts.waiting.length < 20) counts.waiting.push(r.path); }
         });
-        if (!stage && !counts.pending && parsed) counts.stage = 'initializing';
+        if (!stage && !counts.pending && !counts.queued && parsed) counts.stage = 'initializing';
         var state = bootState();
         counts.initState = state && state.initState || 'idle';
         counts.menuPresent = !!document.getElementById('main-menu');
-        counts.reason = counts.failed ? 'required-resource-failed' : counts.executionFailed ? 'required-script-execution-failed' : bootInitFailed() ? 'initialization-failed' : counts.pending ? 'required-resources-pending' : counts.initState !== 'ready' ? 'initialization-pending' : !counts.menuPresent ? 'menu-missing' : '';
+        counts.reason = counts.failed ? 'required-resource-failed' : counts.executionFailed ? 'required-script-execution-failed' : bootInitFailed() ? 'initialization-failed' : counts.pending || counts.queued ? 'required-resources-pending' : counts.initState !== 'ready' ? 'initialization-pending' : !counts.menuPresent ? 'menu-missing' : '';
         w._lmBootStatus = counts;
         return counts;
     };
@@ -154,7 +160,7 @@
     };
     var showProgress = function (counts: BootCounts): void {
         /* The denominator grows as dependencies are discovered. This is not a byte estimate. */
-        if (!parsed) bar.style.width = '25%'; // indeterminate: never claim a percentage before discovery
+        if (!parsed || counts.queued) bar.style.width = '25%'; // indeterminate: never claim a percentage before discovery
         else {
             stopActivity();
             bar.style.width = (counts.required ? Math.min(95, 95 * counts.loaded / counts.required) : 0) + '%';

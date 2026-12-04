@@ -544,6 +544,33 @@ function verifyBootBarrier() {
     dup.tickInterval();
     assert.equal(dup.pctx._lmBootStatus.executionFailed, 0, 'ambiguous duplicate URL not attributed');
     assert.equal(dup.pctx._lmBootStatus.pending, 2);
+    /* #81 CE-09: an ordered-runner placeholder (a batch not inserted yet) keeps discovery open after
+     * DOMContentLoaded: no 'initializing' stage and no percentage while later batches remain */
+    const queued = runPlayBoot({ mainMenu: true });
+    queued.pctx.LM.boot.initState = 'running';
+    const firstBatch = queued.add('https://www.legendmod.ml/LMexpress/engine/a.js?v=1');
+    const placeholder = { tagName: 'SCRIPT', src: '', async: false, type: 'application/x-lmx-pending', hasAttribute: (k) => k === 'data-lmx-script' };
+    queued.pctx.document.scripts.push(placeholder);
+    queued.fire('load', firstBatch);
+    queued.dcl();
+    queued.tickInterval();
+    assert.equal(queued.pctx._lmBootStatus.pending, 0);
+    assert.equal(queued.pctx._lmBootStatus.queued, 1, 'runner placeholder counted as undiscovered');
+    assert.equal(queued.pctx._lmBootStatus.stage, 'loading', 'discovery not reported complete while a batch is queued');
+    assert.equal(queued.pctx._lmBootStatus.reason, 'required-resources-pending');
+    assert.equal(queued.barEl.style.width, '25%', 'no percentage while a batch is queued');
+    queued.pctx.document.scripts.splice(queued.pctx.document.scripts.indexOf(placeholder), 1);
+    const secondBatch = queued.add('https://www.legendmod.ml/LMexpress/engine/b.js?v=1');
+    queued.tickInterval();
+    assert.equal(queued.pctx._lmBootStatus.queued, 0);
+    assert.equal(queued.pctx._lmBootStatus.pending, 1, 'the inserted batch is discovered');
+    queued.fire('load', secondBatch);
+    queued.tickInterval();
+    assert.equal(queued.pctx._lmBootStatus.stage, 'initializing', 'all batches inserted and loaded');
+    assert.notEqual(queued.bootEl.style.opacity, '0', 'not ready before init');
+    queued.pctx.LM.boot.initState = 'ready';
+    queued.tickInterval();
+    assert.equal(queued.pctx._lmBootStatus.stage, 'ready');
     /* the loading text in the saved language (1-16, the Choose Language list), else the browser's, else English;
      * the texts are the generated table the page serves */
     const textCtx = vm.createContext({});
