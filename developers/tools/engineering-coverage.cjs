@@ -39,8 +39,9 @@ function coverage(paths, sources, roots) {
 function main() {
     const root = path.resolve(__dirname, '../..');
     const manifest = readJson(path.join(root, 'developers/typescript.sources.json'));
-    const config = readJson(path.join(root, 'developers/tsconfig.check.json'));
-    const roots = (config.files || []).map(f => path.posix.normalize('developers/' + f.replace(/\\/g, '/')));
+    const roots = ['tsconfig.check.json', 'tsconfig.probes.json', 'tsconfig.node.json', 'tsconfig.bots.json', 'tsconfig.tests.json']
+        .flatMap(name => (readJson(path.join(root, 'developers', name)).files || [])
+            .map(f => path.posix.normalize('developers/' + f.replace(/\\/g, '/'))));
     const result = coverage(inventory(root, { sizes: false }).exist, manifest.sources, roots);
     if (process.argv.includes('--json')) console.log(JSON.stringify(result, null, 2));
     else {
