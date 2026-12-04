@@ -1013,6 +1013,7 @@
         "developers/tests/public-media.test.cjs",
         "developers/tests/public-server-status.test.cjs",
         "developers/tests/public-theme.test.cjs",
+        "developers/tests/test-entrypoints.test.cjs",
         "developers/tests/public-url-contract.js",
         "developers/tests/publicapi.js",
         "developers/tests/repo-integrity.js",
@@ -1182,7 +1183,8 @@
         "developers/tests/lib/unsafe-inventory.js",
         "developers/tests/lib/generated-plan.js",
         "developers/tests/lib/inline-owner.js",
-        "developers/tests/lib/inline-fixture.js"
+        "developers/tests/lib/inline-fixture.js",
+        "developers/tests/lib/test-entrypoints.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1210,6 +1212,7 @@
         "developers/tests/public-media.test.cts",
         "developers/tests/public-server-status.test.cts",
         "developers/tests/public-theme.test.cts",
+        "developers/tests/test-entrypoints.test.cts",
         "developers/tests/public-url-contract.ts",
         "developers/tests/publicapi.ts",
         "developers/tests/repo-integrity.ts",
@@ -1379,7 +1382,8 @@
         "developers/tests/lib/unsafe-inventory.ts",
         "developers/tests/lib/generated-plan.ts",
         "developers/tests/lib/inline-owner.ts",
-        "developers/tests/lib/inline-fixture.ts"
+        "developers/tests/lib/inline-fixture.ts",
+        "developers/tests/lib/test-entrypoints.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

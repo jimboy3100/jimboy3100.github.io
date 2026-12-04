@@ -69,7 +69,7 @@ const PROJECTS = Object.freeze([
             'crlf.ts', 'duplication.ts', 'generated.ts',
             'globals.ts', 'loadernotice.ts', 'loadorder.ts',
             'nopresence.ts', 'notifpoll.ts', 'public-media.test.cts',
-            'public-server-status.test.cts', 'public-theme.test.cts', 'public-url-contract.ts',
+            'public-server-status.test.cts', 'public-theme.test.cts', 'test-entrypoints.test.cts', 'public-url-contract.ts',
             'publicapi.ts', 'repo-integrity.ts', 'run.ts',
             'smoke.ts', 'unsafetypes.ts',
             'bench-dense.ts', 'claimremind.ts', 'copytools.ts',
@@ -121,7 +121,8 @@ const PROJECTS = Object.freeze([
             'lib/expanding-land-browser-runner.ts',
             'lib/expanding-land-loopback.ts', 'lib/expanding-land-wire-codec.ts',
             'lib/expanding-land-wire-runner.ts',
-            'lib/unsafe-inventory.ts', 'lib/generated-plan.ts', 'lib/inline-owner.ts', 'lib/inline-fixture.ts'
+            'lib/unsafe-inventory.ts', 'lib/generated-plan.ts', 'lib/inline-owner.ts', 'lib/inline-fixture.ts',
+            'lib/test-entrypoints.ts'
         ]),
         extraTracked: Object.freeze(['tsconfig.tests.json'])
     }

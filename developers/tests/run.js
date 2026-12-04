@@ -15,9 +15,10 @@
 //                                     [--full] [--jobs N] [--prune DAYS] [--node] [--tests a,b] [--node-only]
 // Default: the fast set, without the slow probes (the SLOW list in run.js), desktop and mobile side by side.
 // --full: every probe (the coordinator's check before a version bump). --quick is the default and still accepted.
-// --node: run the canonical node tests (excluding tools and retired aliases)
-//   instead of the browser runs, --jobs at once (default 4), each at most 300 s.
-// --tests a,b: (with --node) only run these node tests (names without .js), e.g. --tests hotkeysrestore,importlive.
+// --node: run the canonical node tests (the .js tests and the .cjs outputs of the native test generator,
+//   excluding tools and retired aliases; lib/test-entrypoints.js) instead of the browser runs,
+//   --jobs at once (default 4), each at most 300 s.
+// --tests a,b: (with --node) only run these node tests (names without .js/.cjs), e.g. --tests hotkeysrestore,public-theme.test.
 // --dry: (with --node) print the deduplicated test selection without executing it.
 // Retired aliases resolve to their canonical tests only when explicitly selected.
 // --node-only: (with --node) exclude the node tests that spawn headless Chrome
@@ -37,6 +38,7 @@ const cp = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const testChrome = require("./lib/testchrome");
+const testEntries = require("./lib/test-entrypoints");
 const { spawn } = cp;
 const here = __dirname;
 const repo = path.resolve(here, '..', '..');
@@ -60,8 +62,8 @@ const pick = String(argVal('--probes', process.env.SMOKE_PROBES || '')).split(',
 /* the fast set is the default (owner: the updates waited on the tests); --full runs every probe */
 const quick = !(args.includes('--full') || process.env.SMOKE_FULL === '1');
 const nodeTests = args.includes('--node');
-/* only these node tests (names without .js), e.g. --tests hotkeysrestore,importlive */
-const testPick = String(argVal('--tests', '')).split(',').map(s => s.trim().replace(/\.js$/, '')).filter(Boolean);
+/* only these node tests (names with or without their extension), e.g. --tests hotkeysrestore,public-theme.test */
+const testPick = String(argVal('--tests', '')).split(',').map(s => s.trim()).filter(Boolean);
 const testArgPresent = args.includes('--tests') || args.some(a => a.startsWith('--tests='));
 const nodeOnly = args.includes('--node-only');
 const dryNode = args.includes('--dry');
@@ -141,32 +143,25 @@ async function pool(items, n, fn) {
 }
 /* the node tests, n at once: one line each with its time, the output of the failed ones */
 async function runNodeTests(n) {
-    const TOOLS = new Set(['run.js', 'smoke.js', 'crlf.js']);
     /* the headless Chrome tests: the "chrome" lists of fixtures/features.json (as developers/tools/verify.js reads them) */
     const config = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', 'features.json'), 'utf8'));
     const aliases = config.legacyTestAliases || {};
-    const CHROME_TESTS = new Set();
+    const chrome = new Set();
     for (const f of Object.values(config.features))
         for (const t of f.chrome || [])
-            CHROME_TESTS.add(t + '.js');
-    const all = fs.readdirSync(here).filter(f => f.endsWith('.js') && !TOOLS.has(f) && !Object.hasOwn(aliases, f.slice(0, -3))).sort();
-    const selected = [...new Set(testPick.flatMap(name => Object.hasOwn(aliases, name) ? aliases[name] : [name]))];
-    if (testArgPresent && !testPick.length) {
-        console.log('--tests needs test names');
-        process.exit(1);
+            chrome.add(testEntries.testId(t));
+    /* the canonical tests: classic .js and the registered .cjs outputs (lib/test-entrypoints.ts), without tools and retired aliases */
+    let list;
+    try {
+        if (testArgPresent && !testPick.length)
+            throw new Error('--tests needs test names');
+        const entries = testEntries.discoverTestEntries(here, aliases);
+        list = testEntries.selectTestEntries(entries, aliases, testPick, chrome, nodeOnly);
+        if (!list.length)
+            throw new Error('no node tests selected');
     }
-    if (testPick.length) {
-        const unknown = selected.filter(name => !all.includes(name + '.js'));
-        if (unknown.length) {
-            console.log('no such node test: ' + unknown.join(', '));
-            process.exit(1);
-        }
-    }
-    let list = testPick.length ? all.filter(f => selected.includes(f.replace(/\.js$/, ''))) : all;
-    if (nodeOnly)
-        list = list.filter(f => !CHROME_TESTS.has(f));
-    if (!list.length) {
-        console.log('no node tests selected');
+    catch (e) {
+        console.log(e instanceof Error ? e.message : String(e));
         process.exit(1);
     }
     if (dryNode) {

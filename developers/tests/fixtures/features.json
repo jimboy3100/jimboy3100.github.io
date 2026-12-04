@@ -3,8 +3,8 @@
  "legacyTestAliases": {"ccremoved":["hotkeysrestore","repo-integrity"],"loadernotice":["loader-contract"],"notifpoll":["notifications"],"anpoll":["analytics"],"a11ypoll":["smalltools"]},
  "features": {
   "architecture": {
-   "paths": ["developers/tests/lib/jsscan.js", "developers/tests/fixtures/*.json", "developers/tests/duplication.js", "developers/tests/loadorder.js", "developers/tests/globals.js", "developers/tests/boundaries.js", "developers/tests/publicapi.js", "developers/tests/generated.js", "developers/tests/helperowners.js", "developers/tests/unsafetypes.js", "developers/audit/inventory.js", "developers/audit/html-execution.js", "developers/tools/verify.js", "developers/tests/settings.js"],
-   "tests": ["duplication", "loadorder", "globals", "boundaries", "publicapi", "generated", "helperowners", "unsafetypes", "settings", "tools/typecheck"]
+   "paths": ["developers/tests/lib/jsscan.js", "developers/tests/fixtures/*.json", "developers/tests/duplication.js", "developers/tests/loadorder.js", "developers/tests/globals.js", "developers/tests/boundaries.js", "developers/tests/publicapi.js", "developers/tests/generated.js", "developers/tests/helperowners.js", "developers/tests/unsafetypes.js", "developers/audit/inventory.js", "developers/audit/html-execution.js", "developers/tools/verify.js", "developers/tests/settings.js", "developers/tests/lib/test-entrypoints.ts", "developers/tests/lib/test-entrypoints.js", "developers/tests/run.ts", "developers/tests/run.js", "developers/tools/verify.ts", "developers/tests/test-entrypoints.test.cts", "developers/tests/test-entrypoints.test.cjs"],
+   "tests": ["duplication", "loadorder", "globals", "boundaries", "publicapi", "generated", "helperowners", "unsafetypes", "settings", "tools/typecheck", "test-entrypoints.test"]
   },
   "types": {
    "paths": ["developers/types/**", "developers/tsconfig.check.json", "developers/tsconfig.node.json", "developers/tools/typecheck.js", "developers/tools/build-typescript.js", "developers/tools/build-node-typescript.js", "developers/typescript.sources.json", "developers/tools/gen-settings-types.js", "developers/package.json", "developers/package-lock.json"],
@@ -51,8 +51,8 @@
    "chrome": ["agarloader"]
   },
   "bots": {
-   "paths": ["LMexpress/bots/**", "developers/bots-zip.js", "developers/tools/packaging/bots-zip.js"],
-   "tests": ["bots", "lbbots"]
+   "paths": ["LMexpress/bots/**", "developers/bots-zip.js", "developers/tools/packaging/bots-zip.js", "developers/tests/bot-update-check.test.cts", "developers/tests/bot-update-check.test.cjs"],
+   "tests": ["bots", "lbbots", "bot-update-check.test"]
   },
   "hotkeys": {
    "paths": ["LMexpress/engine/hotkeysCommand.js", "LMexpress/engine/core/input/**", "LMexpress/engine/gamepad.js", "LMexpress/modules/gamepad-ui.js", "developers/tests/lib/mbaction.js"],
@@ -164,6 +164,10 @@
   "vmglobal": {
    "paths": ["developers/tests/lib/vm-global.js"],
    "tests": ["weightcamera", "fullmapfood", "fullmaplifecycle", "fullmaptwin", "practice", "mbtwin"]
+  },
+  "public-site": {
+   "paths": ["lib/lm-public-media.ts", "lib/lm-public-media.js", "lib/lm-public-site.ts", "lib/lm-public-site.js", "lib/lm-server-status.ts", "lib/lm-server-status.js", "developers/tests/public-media.test.cts", "developers/tests/public-media.test.cjs", "developers/tests/public-server-status.test.cts", "developers/tests/public-server-status.test.cjs", "developers/tests/public-theme.test.cts", "developers/tests/public-theme.test.cjs"],
+   "tests": ["public-media.test", "public-server-status.test", "public-theme.test"]
   }
  }
 }

@@ -70,8 +70,12 @@ Use `node developers/tools/verify.js --changed --dry` to plan; `--changed` alone
 Reserve `--changed --integration` for one broad integration check. `run.js --node --dry` lists the actual deduplicated Node selection.
 Retired standalone runners (Command Centre removal, update notice, notification/analytics/accessibility polling) are consolidated in existing canonical tests. Their old CLI paths are aliases, excluded from automatic discovery; explicit selection resolves and deduplicates them. Historical optional source-comparison modes are retained in Git history, not active tests.
 
-Every canonical `developers/tests/*.js` except tools and legacy aliases runs in
-Node (`node developers/tests/<name>.js`, or all of them with `run.js --node`). For a patch, choose 1–3 relevant existing checks, plus `i18n.js` when you changed texts (new or changed texts are written in
+Every canonical `developers/tests/*.js` except tools and legacy aliases, and every `developers/tests/*.cjs`
+the `native-typescript-tests` generator owns (the `*.test.cts` suites, e.g. `public-theme.test`), runs in
+Node (`node developers/tests/<name>.js` or `.cjs`, or all of them with `run.js --node`). `run.js --node` and
+`tools/verify.js` share one test identity (`lib/test-entrypoints.ts`, checked by `test-entrypoints.test.cjs`):
+a test is named without its extension, a registered output that is missing, an unregistered `.cjs` or a `.js`
+and `.cjs` of one name fail the run. For a patch, choose 1–3 relevant existing checks, plus `i18n.js` when you changed texts (new or changed texts are written in
 English only: `i18n.js` passes and counts the languages that lack them; see developers/i18n/README.md). Among them:
 
 - `repo-integrity.js`: no reference to a file that is not on the site. It reads every text file
@@ -108,10 +112,11 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   picks the features whose `paths` (or `tsconfig` files) match the changed files and always adds
   `architecture` (the architecture checks of the bullet above plus `helperowners.js`, `settings.js` and
   `tools/typecheck`); it also lists every quick test (a feature's `tests`) whose source names a changed
-  file by its basename, and a changed quick test itself (a file more than 15 tests name, like
+  file by its basename, and a changed test itself (its `.ts`/`.cts` source or `.js`/`.cjs` output; a file more than 15 tests name, like
   `lib/source-paths.js`, keeps to its feature's set). Being checked by a `tsconfig` alone does not cover a
   file: changed files no feature path and no test name covers are listed. Features: one per area and per feature module, plus `types`, `app`,
-  `hud`, `director`, and `sourcepaths`, `differential`, `i18nenv` for the shared helpers of `lib/`.
+  `hud`, `director`, `public-site` (the public page scripts of the site's `lib/`), and `sourcepaths`, `differential`,
+  `i18nenv` for the shared helpers of `lib/`.
 - `node developers/tools/typecheck.js` (JSDoc type check, see `developers/tools/README.md`) fails when the
   TypeScript pinned in `developers/package.json` is not found; `--contracts-only` prints SKIP.
 

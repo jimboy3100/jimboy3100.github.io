@@ -36,6 +36,7 @@
     "tests/public-media.test.cts",
     "tests/public-server-status.test.cts",
     "tests/public-theme.test.cts",
+    "tests/test-entrypoints.test.cts",
     "tests/public-url-contract.ts",
     "tests/publicapi.ts",
     "tests/repo-integrity.ts",
@@ -205,6 +206,7 @@
     "tests/lib/unsafe-inventory.ts",
     "tests/lib/generated-plan.ts",
     "tests/lib/inline-owner.ts",
-    "tests/lib/inline-fixture.ts"
+    "tests/lib/inline-fixture.ts",
+    "tests/lib/test-entrypoints.ts"
   ]
 }

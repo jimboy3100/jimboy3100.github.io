@@ -19,7 +19,8 @@
  *
  * Each test runs once (one after another, each at most 120 s) and prints its time. No test runner,
  * smoke run or benchmark is started here (developers/tests/run.js is for full runs).
- * A test name is a file of developers/tests (`loadorder`) or, with a slash, of developers/
+ * A test name is a test of developers/tests (`loadorder`, `public-theme.test`: its .js or registered .cjs
+ * runtime file, developers/tests/lib/test-entrypoints.ts) or, with a slash, a .js file of developers/
  * (`tools/typecheck`). A feature's "tsconfig" also selects it for the files that tsconfig checks,
  * but that does not count as covering them (the type check says nothing about what the file does).
  * The quick tests are the "tests" of every feature (the "chrome" ones never run without --chrome). */
@@ -38,18 +39,24 @@ interface FeatureSpec {
     tests: string[];
     chrome?: string[];
 }
+/* developers/tests/lib/test-entrypoints.js (owned by the native test project) */
+interface TestEntrypoints {
+    testId(name: string): string;
+    discoverTestEntries(here: string, aliases: Readonly<Record<string, readonly string[]>>): ReadonlyMap<string, string>;
+    changedTestId(repoPath: string): string | null;
+}
 interface FeaturesFixture {
     features: Record<string, FeatureSpec>;
     legacyTestAliases?: Record<string, string[]>;
 }
 
 const { globMatcher, changedFiles } = require('../audit/inventory') as InventoryModule;
+const testEntries = require('../tests/lib/test-entrypoints.js') as TestEntrypoints;
 const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(ROOT, 'developers', 'tests');
 const { features, legacyTestAliases = {} } = JSON.parse(fs.readFileSync(path.join(TESTS, 'fixtures', 'features.json'), 'utf8')) as FeaturesFixture;
 const ALWAYS = 'architecture'; /* broad integration plan includes its checks */
 const HUB = 15; /* a file of a feature that more quick tests name is a hub: --changed runs its feature's tests, not every one naming it */
-const testFile = (t: string): string => t.indexOf('/') !== -1 ? path.join(ROOT, 'developers', t + '.js') : path.join(TESTS, t + '.js');
 /* the repository paths a tsconfig checks (its "files", relative to the tsconfig) */
 function tsconfigFiles(rel: string): Set<string> {
     const dir = path.dirname(path.join(ROOT, rel));
@@ -68,8 +75,26 @@ if (flag('--list') || (!names.length && !flag('--changed'))) {
     if (!flag('--list')) { console.log('\nusage: node developers/tools/verify.js <feature> ... | --changed [--base <ref>] [--chrome] [--dry] [--integration]'); process.exit(1); }
     process.exit(0);
 }
+let entries: ReadonlyMap<string, string>;
+try { entries = testEntries.discoverTestEntries(TESTS, legacyTestAliases); }
+catch (e: unknown) { console.log(e instanceof Error ? e.message : String(e)); process.exit(1); }
+/* the runtime file of a test, null for an unknown or missing test */
+const testPath = (name: string): string | null => {
+    if (name.includes('/')) {
+        if (!/^tools\/[A-Za-z0-9_-]+$/.test(name)) throw new Error('Unexpected tool test path: ' + name);
+        const tool = path.join(ROOT, 'developers', name + '.js');
+        return fs.existsSync(tool) ? tool : null;
+    }
+    const file = entries.get(testEntries.testId(name));
+    return file ? path.join(TESTS, file) : null;
+};
+const testFile = (name: string): string => {
+    const file = testPath(name);
+    if (!file) throw new Error('Unknown or missing test entry: ' + name);
+    return file;
+};
 let pick = names;
-const unknown = pick.filter((n) => !features[n]);
+const unknown = pick.filter((n) => !Object.hasOwn(features, n));
 if (unknown.length) { console.log('unknown feature: ' + unknown.join(', ') + ' (node developers/tools/verify.js --list)'); process.exit(1); }
 const loose: string[] = [];
 /* quick tests picked by --changed outside the features: the ones naming a changed file, a changed test, repo-integrity */
@@ -86,14 +111,14 @@ if (flag('--changed')) {
     const chrome = new Set<string>();
     for (const f of Object.values(features)) for (const t of f.chrome || []) chrome.add(t);
     const quick: string[] = [];
-    for (const f of Object.values(features)) for (const t of f.tests) if (t.indexOf('/') === -1 && !chrome.has(t) && quick.indexOf(t) === -1 && fs.existsSync(testFile(t))) quick.push(t);
+    for (const f of Object.values(features)) for (const t of f.tests) if (t.indexOf('/') === -1 && !chrome.has(t) && quick.indexOf(t) === -1 && testPath(t)) quick.push(t);
     const sources = new Map(quick.map((t) => [t, fs.readFileSync(testFile(t), 'utf8')]));
     const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     /* a test names a file by its basename (a path, a cut, a list entry) or, for a script, by a require path without .js */
     const naming = (p: string): string[] => {
         const b = p.slice(p.lastIndexOf('/') + 1);
         const forms = ['(?:^|[^\\w.$-])' + esc(b) + '(?![\\w$-])'];
-        if (/\.js$/.test(b)) forms.push('/' + esc(b.slice(0, -3)) + '[\'"]');
+        if (/\.(?:cjs|js)$/.test(b)) forms.push('/' + esc(b.replace(/\.(?:cjs|js)$/, '')) + '[\'"]');
         const re = new RegExp(forms.join('|'));
         return quick.filter((t) => re.test(sources.get(t) || ''));
     };
@@ -111,11 +136,15 @@ if (flag('--changed')) {
             if (aliases.some(m.owns)) { hit.add(m.n); any = true; }
             else if (aliases.some(m.checks)) hit.add(m.n); /* selected, but a type check alone is no coverage */
         }
-        const self = /^developers\/tests\/([^/]+)\.js$/.exec(p);
-        if (self && quick.indexOf(self[1]) !== -1) { addExtra(self[1]); direct.add(self[1]); any = true; }
-        if (self && Object.hasOwn(legacyTestAliases, self[1])) {
-            for (const t of legacyTestAliases[self[1]]) { addExtra(t); direct.add(t); }
-            any = true;
+        /* a changed test (its .ts/.cts source or its .js/.cjs runtime file) or a retired alias of tests */
+        const self = testEntries.changedTestId(p);
+        if (self !== null) {
+            const targets = Object.hasOwn(legacyTestAliases, self) ? legacyTestAliases[self] || [] : entries.has(self) ? [self] : [];
+            for (const t of targets) {
+                if (!entries.has(t)) throw new Error('Broken legacy test alias: ' + t);
+                if (chrome.has(t) && !flag('--chrome')) continue;
+                addExtra(t); direct.add(t); any = true;
+            }
         }
         const named = [...new Set(aliases.flatMap(naming))];
         /* a hub most tests name (source-paths, ogario.v4.js: a name, not a read of that file) keeps to its feature's set */
@@ -144,7 +173,7 @@ const looseNote = loose.length ? '; no feature tests selected for ' + loose.leng
 const list: string[] = [];
 for (const n of pick) for (const t of features[n].tests.concat(flag('--chrome') ? features[n].chrome || [] : [])) if (list.indexOf(t) === -1) list.push(t);
 for (const t of extra) if (list.indexOf(t) === -1) list.push(t);
-const missing = list.filter((t) => !fs.existsSync(testFile(t)));
+const missing = list.filter((t) => !testPath(t));
 if (missing.length) { console.log('missing test file(s) in developers/tests: ' + missing.join(', ') + ' (fix developers/tests/fixtures/features.json)'); process.exit(1); }
 if (!list.length) { console.log('nothing to run'); process.exit(0); }
 if (flag('--dry') || (flag('--changed') && !flag('--integration'))) {
