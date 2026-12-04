@@ -709,6 +709,63 @@ reset();
         !err && !('playersLength' in c) && !!m && m.viewX === 20 && m.viewY === 30);
 }
 
+/* #80 B2: the indexed lists run as their own classic script (world/cell-index.js, loaded just before
+ * cell-model.js): O(1) removal, the stale slot repair, the -1 absent mark that never scans, filter and
+ * clear, and exactly one food or ghost notification of the right list, in the order of the insert */
+{
+    const idxSrc = read('LMexpress/engine/core/world/cell-index.js');
+    const calls: string[] = [];
+    type Idx = { n: string; [k: string]: unknown };
+    const c: Record<string, unknown> = {
+        lmFoodBoxAdd: (arr: Idx[], cell: Idx) => calls.push('boxAdd:' + cell.n + ':' + arr.indexOf(cell)),
+        lmFoodBoxDrop: (arr: Idx[], cell: Idx) => calls.push('boxDrop:' + cell.n + ':' + arr.indexOf(cell)),
+        lmFoodAdd: (cell: Idx) => calls.push('foodAdd:' + cell.n),
+        _lmFood: { on: true },
+        _lmGhostHold: { mark: (cell: Idx) => calls.push('ghost:' + cell.n) }
+    };
+    c.window = c;
+    vm.createContext(c);
+    vm.runInContext(idxSrc, c);
+    const f = c as unknown as {
+        indexedPush(arr: Idx[], cell: Idx, k: string): void; lmIdxOf(arr: Idx[] | null, cell: Idx, k: string): number;
+        lmIdxRemove(arr: Idx[] | null, cell: Idx, k: string): boolean; lmIdxFilter(arr: Idx[], k: string, keep: (x: Idx) => unknown): Idx[];
+        lmIdxClear(arr: Idx[] | null, k: string): Idx[];
+    };
+    check('cell-index.js: a classic script of its own, the six list functions and its loaded flag',
+        ['quickSwapDelete', 'indexedPush', 'lmIdxOf', 'lmIdxRemove', 'lmIdxFilter', 'lmIdxClear'].every((n) => typeof c[n] === 'function') && c._lmCore_cell_index === true);
+    const a: Idx = { n: 'a', _cellsIdx: -1 }, b: Idx = { n: 'b', _cellsIdx: -1 }, d: Idx = { n: 'd', _cellsIdx: -1 };
+    const list: Idx[] = [];
+    f.indexedPush(list, a, '_cellsIdx'); f.indexedPush(list, b, '_cellsIdx'); f.indexedPush(list, d, '_cellsIdx');
+    check('cell-index.js: a cell list push marks the held ghosts once per cell', calls.join() === 'ghost:a,ghost:b,ghost:d' && a._cellsIdx === 0 && d._cellsIdx === 2);
+    calls.length = 0;
+    let listScans = 0;
+    const io = list.indexOf;
+    list.indexOf = function (this: Idx[], x: Idx): number { listScans++; return io.call(this, x); };
+    const removed = f.lmIdxRemove(list, b, '_cellsIdx');
+    check('cell-index.js: remove swaps the last cell into the slot without a scan: length 2, d at 1, b absent',
+        removed && list.length === 2 && list[1] === d && d._cellsIdx === 1 && b._cellsIdx === -1 && listScans === 0);
+    check('cell-index.js: a second remove of an absent cell (-1) is false and never scans', f.lmIdxRemove(list, b, '_cellsIdx') === false && listScans === 0 && calls.length === 0);
+    d._cellsIdx = 17;
+    check('cell-index.js: a stale slot is repaired by the one fallback scan', f.lmIdxOf(list, d, '_cellsIdx') === 1 && d._cellsIdx === 1 && listScans === 1);
+    const kept = f.lmIdxFilter(list, '_cellsIdx', (x) => x === d);
+    check('cell-index.js: filter gives kept cells their new slot and dropped ones the absent mark', kept.length === 1 && kept[0] === d && d._cellsIdx === 0 && a._cellsIdx === -1);
+    const empty = f.lmIdxClear(kept, '_cellsIdx');
+    check('cell-index.js: clear returns a new empty list and marks every cell absent', empty.length === 0 && empty !== kept && d._cellsIdx === -1 && f.lmIdxClear(null, '_cellsIdx').length === 0);
+    const food: Idx[] = [], p1: Idx = { n: 'p1', _foodIdx: -1 }, p2: Idx = { n: 'p2', _foodIdx: -1 };
+    f.indexedPush(food, p1, '_foodIdx'); f.indexedPush(food, p2, '_foodIdx');
+    check('cell-index.js: a food push tells the food box (the pellet already listed), then the reconciled food, once each, no ghost check',
+        calls.join() === 'boxAdd:p1:0,foodAdd:p1,boxAdd:p2:1,foodAdd:p2');
+    calls.length = 0;
+    f.lmIdxRemove(food, p1, '_foodIdx');
+    check('cell-index.js: a food remove tells the food box once, after the pellet left the list',
+        calls.join() === 'boxDrop:p1:-1' && food.length === 1 && food[0] === p2 && p2._foodIdx === 0);
+    calls.length = 0;
+    (c._lmFood as { on: boolean }).on = false;
+    const v: Idx = { n: 'v', _virusIdx: -1 }, viruses: Idx[] = [];
+    f.indexedPush(food, p1, '_foodIdx'); f.indexedPush(viruses, v, '_virusIdx'); f.lmIdxRemove(viruses, v, '_virusIdx');
+    check('cell-index.js: no reconciled food add while the food reconciliation is off; the other lists tell nobody', calls.join() === 'boxAdd:p1:1');
+}
+
 console.log('\nindexOf/includes calls on the indexed lists per step, and the list lengths they covered:');
 for (const c of counts) console.log('  ' + String(c.lists).padStart(6) + String(c.elems).padStart(10) + '  ' + c.name);
 if (fail) { console.log(fail + ' check(s) failed'); process.exit(1); }

@@ -64,7 +64,7 @@ All tags are parser-blocking classic scripts, in this order:
    `app/video-skins.js`, `agar-config/config-*.js` (index, values, catalog, evaluators, party, challenges,
    products, events, economy), `settings/theme-presets.js`,
    `map-settings.js`, `settings-theme.js`, `app/*` (helpers, core, menu, skins, ppv7, chat-upload),
-   `world/cell-model.js`, `protocols/world-reader.js`, `world/*` (world-state, ws-client and its slices
+   `world/cell-index.js`, `world/cell-model.js`, `protocols/world-reader.js`, `world/*` (world-state, ws-client and its slices
    ws-receive .. ws-packet-guard, packet-dispatcher, economy-handlers), `ui/match-results.js`,
    `economy/*` (potions, boosts, quests), `account/*` (user-settings, user-info), `world/leaderboard.js`,
    `spectator/follow-target.js`, `world/world-session.js`, `spectator/spect-controller.js`, `world/map-bounds.js`,

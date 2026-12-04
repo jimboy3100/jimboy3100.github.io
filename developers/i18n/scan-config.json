@@ -172,6 +172,7 @@
     "LMexpress/engine/core/app/app-audio.js",
     "LMexpress/engine/core/app/app-targeting.js",
     "LMexpress/engine/core/app/app-skin-upload.js",
+    "LMexpress/engine/core/world/cell-index.js",
     "LMexpress/engine/core/world/cell-model.js",
     "LMexpress/engine/core/world/world-state.js",
     "LMexpress/engine/core/world/ws-client.js",

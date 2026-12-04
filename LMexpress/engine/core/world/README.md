@@ -29,7 +29,9 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 - `../protocols/world-reader.js`: `lmWalkWorldLayout(view, offset, onRec, lay)`, the binary walk of a world
   update in one `_lmWuLay` layout (bytes only: no connection, world or page state); `_lmWorldWalk` wraps it.
 - `world-state.js` (base state, jelly preparation, the viewport test `isInView`), `cell-model.js` (the `Cell`
-  class and pool), `economy-handlers.js` (wallet `updateWalletInfo`, timed events and free coin
+  class and pool), `cell-index.js` (the indexed cell lists `quickSwapDelete`, `indexedPush`, `lmIdx*`;
+  loaded just before `cell-model.js`, which keeps their window aliases and `window.lmCellIdx`),
+  `economy-handlers.js` (wallet `updateWalletInfo`, timed events and free coin
   `updateEvents`, `freeCoinTimeLeft`), `leaderboard.js` (`handleLeaderboard`, leaderboard ghosts and
   predicted ghosts), `world-session.js` (world flush `flushCellsData`, `_lmMbStop`, `flushSpecsData`),
   `map-bounds.js` (server and Full Map borders, `setMapOffset`),

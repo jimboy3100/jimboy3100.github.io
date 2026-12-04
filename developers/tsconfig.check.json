@@ -117,6 +117,7 @@
     "../LMexpress/engine/core/ui/match-results.ts",
     "../LMexpress/engine/core/ui/server-browser.ts",
     "../LMexpress/engine/core/ui/team-panels.ts",
+    "../LMexpress/engine/core/world/cell-index.ts",
     "../LMexpress/engine/core/world/cell-model.ts",
     "../LMexpress/engine/core/world/economy-handlers.ts",
     "../LMexpress/engine/core/world/leaderboard.ts",

@@ -1162,6 +1162,10 @@
       "output": "LMexpress/engine/core/boot/lib-guard.js"
     },
     {
+      "source": "LMexpress/engine/core/world/cell-index.ts",
+      "output": "LMexpress/engine/core/world/cell-index.js"
+    },
+    {
       "source": "LMexpress/engine/core/world/cell-model.ts",
       "output": "LMexpress/engine/core/world/cell-model.js"
     },

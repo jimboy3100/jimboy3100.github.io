@@ -77,6 +77,7 @@
         ['_lmCore_app_audio', 'app/app-audio.js'],
         ['_lmCore_app_targeting', 'app/app-targeting.js'],
         ['_lmCore_app_skin_upload', 'app/app-skin-upload.js'],
+        ['_lmCore_cell_index', 'world/cell-index.js'],
         ['_lmCore_cell_model', 'world/cell-model.js'],
         ['_lmCore_world_reader', 'protocols/world-reader.js'],
         ['_lmCore_world_state', 'world/world-state.js'],

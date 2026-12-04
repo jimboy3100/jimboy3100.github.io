@@ -129,6 +129,8 @@ function buildEngineCore(root) {
     const paths = parseBootModules(loader, 'core');
     const parts = [];
     let openObj = null;
+    /* world/cell-index.js's lists, put back into cell-model.js (loaded just after it) */
+    let cellIndexText = '';
     const flushObj = () => {
         if (!openObj)
             return;
@@ -217,7 +219,21 @@ function buildEngineCore(root) {
             const flagAt = need(txt.lastIndexOf('window._lmCore_profiler'), rel, 'its window._lmCore_profiler flag');
             txt = txt.slice(0, flagAt).replace(/\s+$/, '');
         }
+        else if (rel.endsWith('/world/cell-index.js')) {
+            /* the indexed lists (#80 B2) go back to where they were in cell-model.js: the slicers cut
+             * quickSwapDelete .. }).call(ogarbasicassembly.prototype) and quickSwapDelete .. var ogarCellPool */
+            const idxAt = need(txt.indexOf('\nfunction quickSwapDelete('), rel, 'function quickSwapDelete(');
+            const flagAt = need(txt.lastIndexOf('\nwindow._lmCore_cell_index'), rel, 'its window._lmCore_cell_index flag');
+            cellIndexText = txt.slice(idxAt + 1, flagAt).replace(/\s+$/, '') + '\n';
+            continue;
+        }
         else if (rel.endsWith('/world/cell-model.js')) {
+            if (cellIndexText) {
+                const poolRe = /\n(?:\/\*\*[^\n]*\*\/\n)?var ogarCellPool\b/;
+                const poolAt = need(txt.search(poolRe), rel, 'var ogarCellPool (where cell-index.js goes back)');
+                txt = txt.slice(0, poolAt + 1) + cellIndexText + txt.slice(poolAt + 1);
+                cellIndexText = '';
+            }
             txt = txt.replace(/\n    \(\s*\/\*\*[^\n]*?\*\/\s*function \(\) \{/g, '\n    (/** @this {LmCell} */ function () {');
             const expAt = need(txt.indexOf('window.irenderfromagario = irenderfromagario;'), rel, 'window.irenderfromagario = irenderfromagario;');
             /* the prototype block's head; its JSDoc (@this on the function, the doc of reset) may sit in it */
