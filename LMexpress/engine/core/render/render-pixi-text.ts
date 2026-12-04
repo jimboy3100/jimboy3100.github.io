@@ -240,7 +240,16 @@
          * pass, or in the layer of a stand-in context (P.textTo, render-pixi-fx.js) */
         _lmPixiTextSeg(n, alpha) {
             var P = this._lmPixi as LmPixiTextState | null | undefined, a = this._lmTextAtlas;
-            if (!P || !P.text || !a || !a.layers) return;
+            if (!(n > 0)) return;
+            /* a positive batch needs the current atlas of PixiJS's live context with a source for
+             * every bank its labels can name; else it fails closed (a miss, and a throw for the
+             * scene's abort or the frame recovery) before any mesh, arena write or counter */
+            var bks = a && a.banks, bad = bks ? bks.length : 0;
+            while (bad > 0 && bks![bad - 1] && bks![bad - 1].src) bad--;
+            if (!P || !P.text || P.lost || !a || !a.layers || a.gl !== P.gl || !a.banks.length || bad) {
+                this._lmPixiTextMiss = true;
+                throw new Error('native text atlas unavailable');
+            }
             var T = P.textTo, S;
             if (T) {
                 S = T.segs[T.n] || (T.segs[T.n] = this._lmPixiTextMesh(P, false));

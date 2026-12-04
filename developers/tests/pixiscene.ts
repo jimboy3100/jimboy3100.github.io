@@ -1393,6 +1393,53 @@ T._lmPixi.lost = true;
 check('labels, PixiJS with its context lost: none', T._lmTextGl() === null && T._lmTextOk() === false);
 check('labels, PixiJS: own textures render cleanly or mark miss when unavailable; the pass resets PixiJS state after its raw uploads',
     /this\._lmPixiTextOwnQuad\(/.test(text) && /if \(this\._lmPixi\)\s+this\._lmPixiTextMiss = true;/.test(text) && /P\.renderer\.resetState\(\)/.test(ptext) && /if \(this\._lmPixiTextReady\(\) && !this\.drawPixiTextPass\(cellsArray(, ordJ)?\)\)/.test(pcells));
+/* _lmPixiTextSeg: a positive batch without the current atlas (layers, banks with sources, PixiJS's
+ * live context) fails closed before any mesh, arena write or counter; zero is nothing */
+{
+    interface SegRun { u: { uniforms: Record<string, unknown>; update(): void }; shader: { resources: Record<string, unknown> }; rc: object; base: number; n: number }
+    interface SegMock {
+        _lmPixi: Record<string, unknown>; _lmTextAtlas: Record<string, unknown> | null; _lmPixiTextMiss: boolean;
+        _lmPixiTextSeg(n: number, alpha?: number): void;
+    }
+    const seg = (setup: (M: SegMock) => void, n = 3): { threw: boolean; miss: boolean; meshes: number; adds: number; arena: number; textN: unknown; fxN: number } => {
+        const st = { meshes: 0, adds: 0, arena: 0 }, gl = { id: 'pixi' };
+        const run = (): SegRun => ({ u: { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0], u_res: [0, 0], u_atlasInv: [0, 0], u_alpha: 0 }, update() { } }, shader: { resources: {} }, rc: {}, base: 0, n: 0 });
+        const M = vm.runInNewContext('({' + method(ptext, '_lmPixiTextSeg') + '})', { defaultSettings: { textAlpha: 1 } }) as SegMock;
+        Object.assign(M, {
+            _lmPixi: { text: true, lost: false, gl, textTo: null, textN: 0, textSegs: [], textPool: {}, canvas: { width: 800, height: 600 }, textNone: { none: true } },
+            _lmTextAtlas: { gl, layers: 2, w: 2048, h: 1024, banks: [{ src: { b: 0 } }, { src: { b: 1 } }] },
+            _lmPixiTextMiss: false, glTextAtlasBanks: 2, glTextAtlasData: new Float32Array(33), scale: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600,
+            _lmPixiTextMesh: () => { st.meshes++; return run(); }, _lmPixiOrdBefore() { }, _lmPxAdd: () => { st.adds++; }, _lmPxArenaPut: () => { st.arena++; return 0; }
+        });
+        setup(M);
+        let threw = false;
+        try { M._lmPixiTextSeg(n, 0.5); } catch (e) { threw = (e as Error).message === 'native text atlas unavailable'; }
+        const T = M._lmPixi.textTo as { n: number } | null;
+        return { threw, miss: M._lmPixiTextMiss, meshes: st.meshes, adds: st.adds, arena: st.arena, textN: M._lmPixi.textN, fxN: T ? T.n : 0 };
+    };
+    const live = seg(() => { });
+    check('text segment: a valid positive batch becomes one label mesh of the pass', !live.threw && !live.miss && live.meshes === 1 && live.adds === 1 && live.arena === 1 && live.textN === 1);
+    const fx = seg((M) => { M._lmPixi.textTo = { segs: [], n: 0, into: {} }; });
+    check('text segment: a valid FX batch goes to its stand-in layer', !fx.threw && !fx.miss && fx.fxN === 1 && fx.adds === 1 && fx.textN === 0);
+    const zero = seg(() => { }, 0);
+    check('text segment: an empty batch adds nothing and is no miss', !zero.threw && !zero.miss && zero.meshes + zero.adds + zero.arena === 0);
+    const invalid: Record<string, (M: SegMock) => void> = {
+        'no atlas': (M) => { M._lmTextAtlas = null; },
+        'no layers': (M) => { M._lmTextAtlas!.layers = 0; },
+        'no banks': (M) => { M._lmTextAtlas!.banks = []; },
+        'another context': (M) => { M._lmTextAtlas!.gl = { id: 'old' }; },
+        'context lost': (M) => { M._lmPixi.lost = true; },
+        'bank 0 without source': (M) => { (M._lmTextAtlas!.banks as Array<{ src: unknown }>)[0]!.src = null; },
+        'bank 1 without source': (M) => { (M._lmTextAtlas!.banks as Array<{ src: unknown }>)[1]!.src = null; },
+        'FX target, no source': (M) => { M._lmPixi.textTo = { segs: [], n: 0, into: {} }; (M._lmTextAtlas!.banks as Array<{ src: unknown }>)[1]!.src = null; }
+    };
+    const bad: string[] = [];
+    for (const k of Object.keys(invalid)) {
+        const r2 = seg(invalid[k]!);
+        if (!(r2.threw && r2.miss && r2.meshes + r2.adds + r2.arena === 0 && r2.textN === 0 && r2.fxN === 0)) bad.push(k);
+    }
+    check('text segment: a positive batch without its atlas, layers, banks, bank sources, current or live context fails closed (miss + throw, nothing added)' + (bad.length ? ': ' + bad.join(', ') : ''), bad.length === 0);
+}
 /* the FX text offsets (_lmPixiTextOff): nothing cached while the 2D context or finite metrics are
  * missing, the shared context back on center / alphabetic after a measure that throws */
 {
