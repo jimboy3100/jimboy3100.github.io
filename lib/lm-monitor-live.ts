@@ -111,6 +111,7 @@
             worldMapCities = null;
             worldMapResetNames();
             worldMapCityKey = '';
+            worldMapCountryKey = '';
             closeWorldMap(false);
         }
     });
@@ -140,6 +141,7 @@
     let worldMapReady = false;
     let worldMapStale = false;
     let worldMapCityKey = '';
+    let worldMapCountryKey = '';
     let worldMapZoom = 1;
     let worldMapSession = 0;
     let worldMapRequest = 0;
@@ -319,10 +321,11 @@
         const rows = worldMapVisibleRows();
         const countries = new Set(rows.map(row => ccOf(row.country || row.extra?.ip_info?.country)));
         const named = new Map<string, { geo: WorldMapGeoName; place: WorldMapPlace; ids: Set<string> }>();
+        const assigned = new Set();
         const unmatched = new Map<string, { geo: WorldMapGeoName; ids: Set<string> }>();
         let pending = 0;
         let known = 0;
-        for (const row of rows) {
+        for (const [rowIndex, row] of rows.entries()) {
             const key = worldMapNameKey(row);
             const cached = key ? worldMapNameCache.get(key) : undefined;
             if (!cached) {
@@ -337,7 +340,7 @@
             const place = worldMapPlaces ? worldMapFindPlace(geo, worldMapPlaces) : null;
             const cityGroup = geo.country + ':' + worldMapNormalizeName(geo.city) + ':' +
                 (place ? place.latitude + ':' + place.longitude : worldMapNormalizeName(geo.region));
-            const identity = row.playerId || key;
+            const identity = worldMapIdentity(row, rowIndex);
             if (!place) {
                 const old = unmatched.get(cityGroup);
                 if (old)
@@ -346,6 +349,10 @@
                     unmatched.set(cityGroup, { geo, ids: new Set([identity]) });
                 continue;
             }
+            const assignment = geo.country + '|' + identity;
+            if (assigned.has(assignment))
+                continue;
+            assigned.add(assignment);
             const old = named.get(cityGroup);
             if (old)
                 old.ids.add(identity);
@@ -356,10 +363,25 @@
             country: geo.country, city: geo.city, region: geo.region || place.region,
             latitude: place.latitude, longitude: place.longitude, count: ids.size, reference: true
         }));
-        const names = new Set(cities.map(row => row.country + ':' + worldMapNormalizeName(row.city)));
+        const localCountries = new Set(cities.map(row => row.country));
+        const totals = new Map<string, Set<string>>();
+        for (const [index, row] of rows.entries()) {
+            const code = ccOf(row.country || row.extra?.ip_info?.country);
+            const ids = totals.get(code) || new Set<string>();
+            ids.add(worldMapIdentity(row, index));
+            totals.set(code, ids);
+        }
+        const used = new Map<string, number>();
         for (const city of worldMapCities || []) {
-            if (countries.has(city.country) && !names.has(city.country + ':' + worldMapNormalizeName(city.city)))
+            // Aggregate records have no identity membership. Do not mix them with
+            // locally resolved city groups within the same country.
+            if (!countries.has(city.country) || localCountries.has(city.country))
+                continue;
+            const remaining = (totals.get(city.country)?.size || 0) - (used.get(city.country) || 0);
+            if (city.count <= remaining) {
                 cities.push(city);
+                used.set(city.country, (used.get(city.country) || 0) + city.count);
+            }
         }
         cities.sort((a, b) => b.count - a.count || cityKey(a).localeCompare(cityKey(b)));
         return { cities, unmatched: [...unmatched.values()].map(({ geo, ids }) => ({ ...geo, count: ids.size })), pending, known };
@@ -422,9 +444,29 @@
             y: bin.y / bin.rows.length, rows: bin.rows }));
     }
     function worldMapMarker(x: number, y: number, label: string, content: string, attr: string, selected: boolean, city: boolean): string {
-        return '<button type="button" class="lm-world-marker' + (city ? ' lm-world-city-marker' : '') +
+        return '<button type="button" class="lm-world-marker' + (city ? ' lm-world-city-marker' : ' lm-world-country-marker') +
             '" ' + attr + ' aria-pressed="' + selected + '" aria-label="' + esc(label) + '" title="' + esc(label) +
             '" style="left:' + (x * 100).toFixed(3) + '%;top:' + (y * 100).toFixed(3) + '%">' + esc(content) + '</button>';
+    }
+    function worldMapCountryFallbacks(countries: Array<{ code: string; count: number; name: string }>, cities: GeoIpCity[]): Array<{ code: string; count: number; name: string }> {
+        const mapped = new Map<string, number>();
+        for (const city of cities)
+            mapped.set(city.country, (mapped.get(city.country) || 0) + city.count);
+        return countries.map(row => ({ ...row, count: Math.max(0, row.count - (mapped.get(row.code) || 0)) }))
+            .filter(row => row.count > 0);
+    }
+    function worldMapCountryCenters(markers: HTMLElement): Map<string, [number, number]> {
+        const result = new Map<string, [number, number]>();
+        for (const entry of (markers.dataset.centers || '').split(' ')) {
+            const [code, rawX, rawY] = entry.split(/[:,]/);
+            const x = Number(rawX), y = Number(rawY);
+            if (/^[a-z]{2}$/.test(code) && Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x <= 720 && y >= 0 && y <= 290)
+                result.set(code, [x, y]);
+        }
+        return result;
+    }
+    function worldMapIdentity(row: LiveRow, index: number): string {
+        return row.playerId ? 'player:' + row.playerId : row.ip ? 'ip:' + row.ip : 'row:' + index;
     }
     function renderWorldMap(): void {
         if (!worldMapOpen || !monitorKey())
@@ -445,18 +487,22 @@
                 groups.set(code, [row]);
         }
         const countries = [...groups].map(([code, rows]) => ({
-            code, count: rows.length, name: ipPopCountry(code)
+            code, count: new Set(rows.map(worldMapIdentity)).size, name: ipPopCountry(code)
         })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name) || a.code.localeCompare(b.code));
         const cityView = worldMapCityView();
         const cities = cityView.cities;
+        const fallbacks = worldMapCountryFallbacks(countries, cities);
+        const selectedCountry = fallbacks.find(row => row.code === worldMapCountryKey);
+        if (!selectedCountry)
+            worldMapCountryKey = '';
         const selectedCity = cities.find(row => cityKey(row) === worldMapCityKey);
         if (!selectedCity)
             worldMapCityKey = '';
-        const visible = countries.reduce((sum, item) => sum + item.count, 0);
+        const visible = [...groups.values()].reduce((sum, rows) => sum + rows.length, 0);
         const status = required('lm-world-map-status');
         const statusText = !worldMapReady ? (worldMapStale ? 'Refresh failed' : 'Waiting for live data')
             : (worldMapStale ? 'Refresh failed · ' : '') + visible + '/' + snapshot.length + ' online · ' +
-                countries.length + ' countries · ' + cities.length + ' mapped city areas' +
+                countries.length + ' countries · ' + cities.length + ' mapped city areas · ' + fallbacks.reduce((sum, row) => sum + row.count, 0) + ' country-only' +
                 (cityView.pending ? ' · Resolving ' + cityView.pending + ' locations' : '') +
                 (cityView.unmatched.length ? ' · ' + cityView.unmatched.length + ' cities without map reference' : '') +
                 (worldMapNameIssue ? ' · ' + worldMapNameIssue : '');
@@ -478,11 +524,21 @@
                 'data-world-city="' + index + '" data-world-cluster="' + cluster.rows.length + '"',
                 cluster.rows.some(row => cityKey(row) === worldMapCityKey), true);
         }).join('');
-        worldMapMarkup(markers, cityMarkers);
+        const centers = worldMapCountryCenters(markers);
+        const fallbackMarkers = fallbacks.map(row => {
+            const center = centers.get(row.code);
+            if (!center)
+                return '';
+            const [x, y] = center;
+            return worldMapMarker(x / 720, y / 290, row.name + ': ' + row.count + ' online (country only; generic reference point)',
+                String(row.count), 'data-world-country="' + row.code + '"', row.code === worldMapCountryKey, false);
+        }).join('');
+        worldMapMarkup(markers, fallbackMarkers + cityMarkers);
         required('lm-world-map-detail').textContent = selectedCity
             ? cityName(selectedCity) + ' · ' + selectedCity.count + ' online · ' + (selectedCity.reference ? 'Public city reference point' : 'Approximate GeoIP area')
-            : !worldMapReady ? 'Waiting for live data'
-                : cities.length ? 'Select a city on the map or in the list.'
+            : selectedCountry ? selectedCountry.name + ' · ' + selectedCountry.count + ' online · Country only (generic reference point)'
+                : !worldMapReady ? 'Waiting for live data'
+                : cities.length || fallbacks.length ? 'Select a city or country-only marker.'
                     : cityView.pending ? 'Resolving city names from the existing authenticated GeoIP service.'
                         : 'No matching city references available; shading indicates country presence.';
         const cityList = cities.map((row, i) => '<li><button type="button" class="lm-world-location-row" data-world-city="' + i +
@@ -491,20 +547,32 @@
         const unmatchedList = cityView.unmatched.map(row => '<li class="lm-world-location-row"><span>' +
             esc([row.city, row.region, ipPopCountry(row.country)].filter(Boolean).join(', ')) +
             ' (no map reference)</span><strong>' + row.count + '</strong></li>').join('');
-        const countryList = countries.map(row => '<li class="lm-world-location-row"><span>' + esc(row.name) +
-            '</span><strong>' + row.count + '</strong></li>').join('');
+        const countryList = fallbacks.map(row => '<li><button type="button" class="lm-world-location-row" data-world-country="' +
+            row.code + '" aria-pressed="' + (row.code === worldMapCountryKey) + '"><span>' + esc(row.name) +
+            ' (country only)</span><strong>' + row.count + '</strong></button></li>').join('');
         worldMapMarkup(required('lm-world-map-players'),
             (cityList ? '<li class="lm-world-list-heading">Approximate city areas</li>' + cityList : '') +
-            unmatchedList + (countryList ? '<li class="lm-world-list-heading">Country totals (includes city groups)</li>' + countryList : ''));
+            unmatchedList + (countryList ? '<li class="lm-world-list-heading">Country-only locations</li>' + countryList : ''));
     }
     function selectWorldMapLocation(value: string): void {
+        if (value.startsWith('country:')) {
+            const code = value.slice(8);
+            if (!/^[a-z]{2}$/.test(code))
+                return;
+            worldMapCountryKey = code;
+            worldMapCityKey = '';
+            renderWorldMap();
+            return;
+        }
         if (!value.startsWith('city:'))
             return;
         const index = Number(value.slice(5));
         const cities = worldMapCityView().cities;
         const row = Number.isInteger(index) && index >= 0 ? cities[index] : null;
-        if (row)
+        if (row) {
             worldMapCityKey = cityKey(row);
+            worldMapCountryKey = '';
+        }
         renderWorldMap();
     }
     function setWorldMapZoom(next: number, anchorX?: number, anchorY?: number): void {
@@ -594,12 +662,18 @@
         viewport.addEventListener('pointercancel', endDrag);
         viewport.addEventListener('lostpointercapture', endDrag);
         required('lm-world-map-players').addEventListener('click', event => {
-            const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-world-city]') : null;
-            if (target?.dataset.worldCity !== undefined)
+            const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-world-city],[data-world-country]') : null;
+            if (target?.dataset.worldCountry)
+                selectWorldMapLocation('country:' + target.dataset.worldCountry);
+            else if (target?.dataset.worldCity !== undefined)
                 selectWorldMapLocation('city:' + target.dataset.worldCity);
         });
         required('lm-world-map-markers').addEventListener('click', event => {
-            const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-world-city]') : null;
+            const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-world-city],[data-world-country]') : null;
+            if (target?.dataset.worldCountry) {
+                selectWorldMapLocation('country:' + target.dataset.worldCountry);
+                return;
+            }
             if (target?.dataset.worldCity === undefined)
                 return;
             const rect = viewport.getBoundingClientRect();
