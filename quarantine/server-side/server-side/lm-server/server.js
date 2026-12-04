@@ -111,6 +111,8 @@ db.exec(`
     country    TEXT DEFAULT 'un',
     is_playing INTEGER DEFAULT 0,
     skin_url   TEXT DEFAULT '',
+    game_build TEXT NOT NULL DEFAULT '',
+    loader_version TEXT NOT NULL DEFAULT '',
     updated    INTEGER NOT NULL DEFAULT (unixepoch())
   );
 
@@ -189,6 +191,13 @@ if (!db.prepare(`PRAGMA table_info(players)`).all().some(c => c.name === 'skin_u
   db.exec(`ALTER TABLE players ADD COLUMN skin_url TEXT DEFAULT ''`);
 }
 
+// Optional release labels; legacy clients retain an explicit unknown version.
+for (const column of ['game_build', 'loader_version']) {
+  if (!db.prepare('PRAGMA table_info(players)').all().some(c => c.name === column)) {
+    db.exec("ALTER TABLE players ADD COLUMN " + column + " TEXT NOT NULL DEFAULT ''");
+  }
+}
+
 // Clients without tagPlain (older Legend Mod builds still cached in a browser)
 // send only the hash. Everyone with the same clan tag has the same hash, so the
 // tag is learned from any row that sent both and filled in for the others, both
@@ -225,10 +234,10 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_ip ON player_sessions(ip_addres
 const stmtUpsertPlayer = db.prepare(`
   INSERT INTO players (session_id, nickname, server, tag, tag_plain, aid, hidecountry,
                        userfirstname, userlastname, agario_uid, agario_level,
-                       ip_address, country, is_playing, skin_url, updated)
+                       ip_address, country, is_playing, skin_url, game_build, loader_version, updated)
   VALUES (@session_id, @nickname, @server, @tag, @tag_plain, @aid, @hidecountry,
           @userfirstname, @userlastname, @agario_uid, @agario_level,
-          @ip_address, @country, @is_playing, @skin_url, unixepoch())
+          @ip_address, @country, @is_playing, @skin_url, @game_build, @loader_version, unixepoch())
   ON CONFLICT(session_id) DO UPDATE SET
     nickname = excluded.nickname,
     server = excluded.server,
@@ -244,6 +253,8 @@ const stmtUpsertPlayer = db.prepare(`
     country = excluded.country,
     is_playing = excluded.is_playing,
     skin_url = excluded.skin_url,
+    game_build = excluded.game_build,
+    loader_version = excluded.loader_version,
     updated = unixepoch()
 `);
 
@@ -748,6 +759,28 @@ const stmtPlayerCount = db.prepare(`
   SELECT COUNT(*) as count FROM players WHERE updated > unixepoch() - 120
 `);
 
+function normalizeVersion(value) {
+  const version = typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)) ? String(value) : '';
+  return /^\d{1,5}(?:\.\d{1,5}){1,3}$/.test(version) ? version : '';
+}
+
+// Aggregate release labels only. The live table's 500-row cap does not affect these counts.
+const stmtVersionTotals = db.prepare(
+  "SELECT COUNT(*) AS total, COUNT(NULLIF(game_build,'')) AS builds, COUNT(NULLIF(loader_version,'')) AS loaders FROM players WHERE updated > @cutoff"
+);
+const stmtGameBuilds = db.prepare(
+  "SELECT game_build AS version, COUNT(*) AS count FROM players WHERE updated > @cutoff AND game_build != '' GROUP BY game_build ORDER BY count DESC, version ASC LIMIT 20"
+);
+const stmtLoaderVersions = db.prepare(
+  "SELECT loader_version AS version, COUNT(*) AS count FROM players WHERE updated > @cutoff AND loader_version != '' GROUP BY loader_version ORDER BY count DESC, version ASC LIMIT 20"
+);
+function readVersionAnalytics(now) {
+  const args = {cutoff:now-120};
+  const totals = stmtVersionTotals.get(args);
+  return {schema:1,total:totals.total,build:{known:totals.builds,versions:stmtGameBuilds.all(args)},
+    loader:{known:totals.loaders,versions:stmtLoaderVersions.all(args)}};
+}
+
 function historyInteger(value, fallback, min, max) {
   if (value == null || value === '') return fallback;
   const n = Number(value);
@@ -803,7 +836,8 @@ const httpServer = http.createServer((req, res) => {
       const wsClients = wss ? wss.clients.size : 0;
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ online: count, ws_connections: wsClients, players,
-        geoipCities: buildGeoIpCities(players, ip => geoip.lookup(ip)) }));
+        geoipCities: buildGeoIpCities(players, ip => geoip.lookup(ip)),
+        versionAnalytics: readVersionAnalytics(Math.floor(Date.now()/1000)) }));
     } catch (err) {
       console.error('[Stats] error:', err.message);
       res.writeHead(500, { 'Content-Type': 'text/plain' });
@@ -1161,7 +1195,9 @@ function handleUpdateDetails(ws, msg, clientIP, country) {
       ip_address: clientIP,
       country: country,
       is_playing: data.isPlaying ? 1 : 0,
-      skin_url: sanitize(data.skinURL, 500)
+      skin_url: sanitize(data.skinURL, 500),
+      game_build: normalizeVersion(data.gameBuild),
+      loader_version: normalizeVersion(data.loaderVersion)
     });
     if (previousSid !== sid) releaseLiveRow(ws, previousSid);
     info.sessionId = sid;

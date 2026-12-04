@@ -128,6 +128,11 @@
             userlastname: '',
             skinURL: ''
         };
+        // Report only existing release labels; no new identifiers or browser fingerprint.
+        function presenceVersion(value) {
+            var version = typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)) ? String(value) : '';
+            return /^\d{1,5}(?:\.\d{1,5}){1,3}$/.test(version) ? version : '';
+        }
         function currentNameProfile() {
             var m = window.master, p = m && m._lmMonitorProfile;
             return p && m.accessToken && p.token === m.accessToken && p.provider === m.context && (p.first || p.last) ? p : null;
@@ -189,7 +194,9 @@
                 try {
                     var id = getSessionID();
                     // Do not publish a new, unpersisted identity when the browser denies storage.
-                    presenceDirty = !id || !socket.send({ id: id, type: 'update_details', data: state });
+                    presenceDirty = !id || !socket.send({ id: id, type: 'update_details', data: {
+                        ...state, gameBuild: presenceVersion(window.OgVer), loaderVersion: presenceVersion(window.LMVersion)
+                    } });
                 }
                 catch (e) {
                     // Restricted storage must not interrupt the update loop or publish an incomplete packet.

@@ -704,6 +704,7 @@ async function fetchStats() {
         worldMapApplied = request;
         players = nextPlayers;
         worldMapCities = decodeGeoIpCities(record(data)?.geoipCities);
+        liveVersionAnalytics = decodeVersionAnalytics(record(data)?.versionAnalytics);
         lmMonLearnTags(players);
         updateUI();
         required('last-update').textContent = new Date().toLocaleTimeString();
@@ -873,7 +874,62 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
         worldMapMarkup(control, html);
         control.value = active;
     }
+    interface LiveVersionRow { version:string; count:number; }
+    interface LiveVersionGroup { known:number; versions:LiveVersionRow[]; other:number; }
+    interface LiveVersionAnalytics { total:number; build:LiveVersionGroup; loader:LiveVersionGroup; }
+    let liveVersionAnalytics:LiveVersionAnalytics|null = null;
+    function decodeVersionAnalytics(value:unknown):LiveVersionAnalytics|null {
+        const root = record(value);
+        if (!root || root.schema !== 1 || typeof root.total !== 'number' || !Number.isSafeInteger(root.total) || root.total < 0)
+            return null;
+        const total = root.total;
+        function group(raw:unknown):LiveVersionGroup|null {
+            const item = record(raw);
+            if (!item || typeof item.known !== 'number' || !Number.isSafeInteger(item.known) ||
+                item.known < 0 || item.known > total || !Array.isArray(item.versions) || item.versions.length > 20)
+                return null;
+            const versions:LiveVersionRow[] = [], seen = new Set<string>();
+            let sum = 0;
+            for (const rawRow of item.versions) {
+                const row = record(rawRow);
+                if (!row || typeof row.version !== 'string' || !/^\d{1,5}(?:\.\d{1,5}){1,3}$/.test(row.version) ||
+                    seen.has(row.version) || typeof row.count !== 'number' || !Number.isSafeInteger(row.count) || row.count <= 0)
+                    return null;
+                seen.add(row.version);
+                sum += row.count;
+                if (sum > item.known)
+                    return null;
+                versions.push({version:row.version,count:row.count});
+            }
+            return {known:item.known,versions:versions.sort((a,b)=>b.count-a.count||a.version.localeCompare(b.version)),other:item.known-sum};
+        }
+        const build=group(root.build),loader=group(root.loader);
+        return build&&loader?{total,build,loader}:null;
+    }
+    function renderVersionAnalytics():void {
+        const status=required('lm-live-version-status');
+        const data=liveVersionAnalytics;
+        if(!data){
+            status.textContent='Version analytics unavailable on this API version.';
+            for(const id of ['lm-live-build-list','lm-live-loader-list']) worldMapMarkup(required(id),'');
+            return;
+        }
+        status.textContent=data.total+' live connections · self-reported release labels';
+        for(const [id,group] of [['lm-live-build-list',data.build],['lm-live-loader-list',data.loader]] as const){
+            const rows=group.versions.map(row=>({label:row.version,count:row.count}));
+            if(group.other) rows.push({label:'Other reported versions',count:group.other});
+            if(data.total-group.known) rows.push({label:'Unknown / legacy',count:data.total-group.known});
+            const coverage=data.total?Math.round(group.known*100/data.total):0;
+            const markup='<p class="lm-live-note">'+group.known+' / '+data.total+' reported ('+coverage+'%)</p>'+
+                rows.map(row=>{
+                    const percent=data.total?Math.round(row.count*100/data.total):0;
+                    return '<div class="lm-live-mode-row lm-live-version-row"><span>'+esc(row.label)+'</span><span class="lm-live-meter" aria-hidden="true"><i style="width:'+percent+'%"></i></span><strong>'+row.count+' · '+percent+'%</strong></div>';
+                }).join('');
+            worldMapMarkup(required(id),markup);
+        }
+    }
     function renderLiveDashboard(rows: LiveEnrichedRow[], filteredCount: number, analytics: LiveAnalytics): void {
+        renderVersionAnalytics();
         liveSelectOptions('lm-live-region', analytics.regions, liveFilters.region, 'All regions', v => v);
         liveSelectOptions('lm-live-mode', analytics.modes.map(row => row.mode), liveFilters.mode, 'All modes', liveModeLabel);
         liveSelectOptions('lm-live-country', analytics.countries, liveFilters.country, 'All countries', ipPopCountry);
@@ -919,6 +975,8 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
             required('lm-live-servers-toggle').focus();
     }
     function resetLiveDashboard(): void {
+        liveVersionAnalytics = null;
+        for(const id of ['lm-live-version-status','lm-live-build-list','lm-live-loader-list']) required(id).textContent='';
         clearLiveFilters();
         closeLiveServers(false);
         for (const id of ['lm-live-mode-list', 'lm-live-mode-summary', 'lm-live-results', 'lm-live-server-filter'])
