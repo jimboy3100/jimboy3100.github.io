@@ -15,6 +15,7 @@ const path = require("path");
 const vm = require("vm");
 const sourcePaths = require("./lib/source-paths");
 const vmGlobal = require("./lib/vm-global");
+const MB = require("./lib/mbplayers");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { globalContext } = vmGlobal; /* a global without the sandbox interceptor (lib/vm-global.js) */
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/ogario.v4.js')).replace(/\r\n/g, '\n');
@@ -2101,6 +2102,159 @@ function fmLookProvenance(mode) {
     const bCol = conv.q2.filter((x, i) => i % 2 === 1);
     check('FM-C01 provenance convergence: two looks of one player shown apart meet once (reported once); B changes colour once to the older look and never back; A and C unchanged', conv.counts.mbLookConverged === 1 && changes(bCol) === 1 && bCol[bCol.length - 1] === '#aa0001' && conv.q2.filter((x, i) => i % 2 === 0).every((x) => x === '#aa0001') &&
         conv.q1.every((x) => x === '#aa0001') && !conv.counts.mbLookApart, JSON.stringify(conv));
+}
+function fmT13(K, mode, looks) {
+    const s = MB.scene({ players: K, fullMap: true });
+    const ctx = s.ctx;
+    const LM = s.LM;
+    LM.gameMode = mode;
+    ctx.application.gameMode = mode;
+    vm.runInContext('lmMbLooksReset()', ctx);
+    MB.populate(s);
+    const mate = s.enemy({ x: 4200, y: 1500, size: 70, name: 'mate', seenBy: s.allSources() });
+    const TEAM = ['#ff2020', '#20ff20', '#2020ff'], RELAY = '#c0a000';
+    const given = new Set(), bad = [], frames = [];
+    /* own cells as the scene made them: colour, nick, place, size, skin */
+    const ownWas = new Map();
+    const ownSig = (c) => [c.color, c.targetNick, c.x, c.y, c.targetX, c.targetY, c.size, c.skin || ''].join('|');
+    const give = () => {
+        for (const c of LM.cells) {
+            if (given.has(c) || c.removed)
+                continue;
+            given.add(c);
+            if (c.isPlayerCell || c.isPlayerCellMulti) {
+                ownWas.set(c, ownSig(c));
+                continue;
+            }
+            if (c.isVirus || c.isEjected || c.isFood)
+                continue;
+            /* Teams: the server's team colour, the same on every connection */
+            if (mode === ':teams')
+                c.color = c._lmRawColor = TEAM[c._ent.key % 3];
+            if (!looks)
+                continue;
+            ctx._c = c;
+            vm.runInContext('lmMbApplyLook(_c, lmMbLookPut(' + c._lmSrc + ', _c._lmGen, _c._lmRawColor, _c._lmSrvName || "", _c.color, false, null, _c.x, _c.y, _c.size))', ctx);
+        }
+    };
+    for (let f = 0; f < 18; f++) {
+        if (f === 6)
+            s.kill(1);
+        if (f === 12)
+            s.respawn(1);
+        give();
+        /* (the main parser in FFA: a teammate's colour from the relay, on every piece of that nick) */
+        if (f === 4 && mode === ':ffa')
+            vm.runInContext('lmMbTeamRecolour(legendmod.cells, "mate", "' + RELAY + '")', ctx);
+        s.step(1);
+        const live = LM.cells.filter((c) => c && !c.removed);
+        const colours = new Map();
+        for (const e of s.ents) {
+            if (e.gone || e.kind === 'food')
+                continue;
+            const vis = [...e.copies.values()].filter((c) => live.indexOf(c) >= 0 && !c.invisible);
+            if (vis.length === 1)
+                colours.set(e.key, { colour: vis[0].color, src: vis[0]._lmSrc, raw: vis[0]._lmRawColor, enemy: e.kind === 'enemy' });
+        }
+        for (const c of live) {
+            if (c.isPlayerCell || c.isPlayerCellMulti) {
+                if (ownWas.has(c) && ownWas.get(c) !== ownSig(c))
+                    bad.push('f' + f + ' own cell ' + c.id + ' changed: ' + ownWas.get(c) + ' -> ' + ownSig(c));
+                if (c._lmMbLookE)
+                    bad.push('f' + f + ' own cell ' + c.id + ' has a look');
+            }
+            else if ((c.isVirus || c.isEjected) && (c.color !== c._lmRawColor || c._lmMbLookE))
+                bad.push('f' + f + ' ' + (c.isVirus ? 'virus' : 'ejected') + ' ' + c.id + ' in ' + c.color + ', server ' + c._lmRawColor);
+        }
+        for (const c of LM.food.concat(LM.foodMulti))
+            if (c.invisible || c._lmMbLookE || c.color !== c._lmRawColor)
+                bad.push('f' + f + ' pellet ' + c.id + ' touched');
+        const units = (ctx.spects || []).map((u) => u ? [u.number, u.player, u.active, u._lmUnitState, u.playerCellIDs.join(',')].join(':') : '-');
+        frames.push({
+            drawn: live.filter((c) => !c.invisible).map((c) => c.id).sort((a, b) => a - b).join(','),
+            control: JSON.stringify({ focus: s.focus(), slot: s.focusSlot(), play: LM.play, units, pc: LM.playerCells.map((c) => c.id), pcm: LM.playerCellsMulti.map((c) => c.id) }),
+            audit: s.audit().text, colours
+        });
+    }
+    return { frames, bad, mate: mate.key };
+}
+{
+    const MODES = [':ffa', ':party', ':teams'];
+    const res = [];
+    let runs = 0, kept = 0, partyMain = 0, sameDrawn = 0, sameControl = 0, auditOk = 0, ownOk = 0, partyOk = 0, teamsOk = 0, relayOk = 0, stableOk = 0;
+    for (const mode of MODES)
+        for (let K = 1; K <= MB.MAX_PLAYERS; K++) {
+            runs++;
+            const off = fmT13(K, mode, false), on = fmT13(K, mode, true), tag = mode + ' P1-P' + K;
+            const fd = on.frames.findIndex((fr, i) => fr.drawn !== off.frames[i].drawn), fc = on.frames.findIndex((fr, i) => fr.control !== off.frames[i].control);
+            if (fd < 0)
+                sameDrawn++;
+            else
+                res.push(tag + ': drawn copies differ from the run without looks at frame ' + fd);
+            if (fc < 0)
+                sameControl++;
+            else
+                res.push(tag + ': focus / lives / own lists differ at frame ' + fc + ': ' + on.frames[fc].control + ' vs ' + off.frames[fc].control);
+            const fa = on.frames.findIndex((fr) => fr.audit !== '');
+            if (fa < 0)
+                auditOk++;
+            else
+                res.push(tag + ': frame ' + fa + ': ' + on.frames[fa].audit);
+            if (!on.bad.length)
+                ownOk++;
+            else
+                res.push(tag + ': ' + on.bad.slice(0, 3).join('; '));
+            let party = true, teams = true, relay = true, relaySeen = 0, stable = true;
+            on.frames.forEach((fr, i) => {
+                for (const [key, v] of fr.colours) {
+                    /* (an own cell: its own colour, checked above; a virus or ejected mass: the server colour of the copy drawn) */
+                    if (!v.enemy)
+                        continue;
+                    if (mode === ':party' && v.src === 0) {
+                        partyMain++;
+                        if (v.colour !== v.raw)
+                            party = false;
+                    }
+                    if (mode === ':teams' && ['#ff2020', '#20ff20', '#2020ff'].indexOf(v.colour) < 0)
+                        teams = false;
+                    if (mode === ':ffa' && key === on.mate && i >= 4) {
+                        relaySeen++;
+                        if (v.colour !== '#c0a000')
+                            relay = false;
+                    }
+                    const prev = i > 1 ? on.frames[i - 1].colours.get(key) : undefined;
+                    if (mode !== ':party' && prev)
+                        kept++;
+                    if (mode !== ':party' && prev && prev.colour !== v.colour && !(key === on.mate && i === 4)) {
+                        stable = false;
+                        res.push(tag + ': entity ' + key + ' colour ' + prev.colour + ' -> ' + v.colour + ' at frame ' + i);
+                    }
+                }
+            });
+            if (party)
+                partyOk++;
+            else
+                res.push(tag + ': a cell drawn by the main connection not in its main copy\'s colour');
+            if (teams)
+                teamsOk++;
+            else
+                res.push(tag + ': a cell not in its team colour');
+            if (mode !== ':ffa' || (relay && relaySeen > 0))
+                relayOk++;
+            else
+                res.push(tag + ': the relay team colour not on the drawn piece of that nick');
+            if (stable && mode !== ':party')
+                stableOk++;
+        }
+    check('FM-C07 T13 P1-P6 x FFA / Party / Teams with Full Map tiles: the same copies drawn as without looks, every frame (also P1 dead and back)', sameDrawn === runs, res.join(' | '));
+    check('FM-C07 T13: focus, lives, own cell lists and unit states as without looks (no own control or input change)', sameControl === runs, res.join(' | '));
+    check('FM-C07 T13: every entity drawn once by the rule, own cells never hidden, masses and pellets as listed (lib/mbplayers.js audit)', auditOk === runs, res.join(' | '));
+    check('FM-C07 T13: own cells never recoloured, moved or given a look (#95); viruses and ejected mass in their server colour, no look; pellets not touched', ownOk === runs, res.join(' | '));
+    check('FM-C07 T13 Party: another player\'s cell drawn by the main connection in its main copy\'s colour', partyOk === runs && partyMain > 0, partyMain + ' drawn by the main connection; ' + res.join(' | '));
+    check('FM-C07 T13 Teams: every other player\'s drawn cell in its team colour', teamsOk === runs, res.join(' | '));
+    check('FM-C07 T13 FFA: a relay team colour on the drawn piece of that nick', relayOk === runs, res.join(' | '));
+    check('FM-C07 T13 FFA / Teams: each other player one colour from its first drawn frame, across the hand-overs of P1 dying and coming back', stableOk === 2 * MB.MAX_PLAYERS && kept > 1000, kept + ' frame pairs; ' + res.join(' | '));
+    console.log('info FM-C07 T13 ' + runs + ' runs (3 modes x 1 to ' + MB.MAX_PLAYERS + ' players, 4 tiles, 18 frames, P1 dead at 6, back at 12)');
 }
 if (failed) {
     console.log(failed + ' check(s) failed');
