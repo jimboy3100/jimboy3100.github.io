@@ -113,6 +113,7 @@ Run the ones your change touches (all are node scripts, a few seconds each):
 | `node developers/tests/globals.js` | no new `window.*` global without an entry and a reason in `developers/tests/fixtures/globals-allowlist.json` |
 | `node developers/tests/boundaries.js` | no new dependency in a forbidden direction (`developers/tests/fixtures/boundaries.json`: DOM in parsers, multibox calling render internals, ...) |
 | `node developers/tests/publicapi.js` | no removal of a `window` API, member or LMEvents event that addons and userscripts use |
+| `node developers/tools/architecture-inventory.js` | every owner `` `file`: `symbol` `` of the State ownership table of `ARCHITECTURE.md` names a file that defines those symbols (`--write` regenerates `developers/ARCHITECTURE-INVENTORY.md` and the generated regions of `developers/ARCHITECTURE-REPORT.md`) |
 | `node developers/tests/generated.js` | generated files equal what their generator writes (language packs, skin registry, settings types, loader bootstrap) |
 
 Planning: `node developers/tools/verify.js --changed --dry` lists candidates, including architecture;

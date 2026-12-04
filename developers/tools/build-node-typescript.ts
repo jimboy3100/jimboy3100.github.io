@@ -58,6 +58,7 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
             'tools/build-node-typescript.ts', 'tools/build-typescript.ts', 'tools/publish-snapshot.ts',
             'tools/changelog-releases.ts', 'tools/concat_mod.ts',
             'tools/gen-settings-types.ts', 'tools/mb-tab-trace.ts', 'tools/typecheck.ts', 'tools/verify.ts',
+            'tools/architecture-inventory.ts',
             'tools/engineering-coverage.cts',
             'tools/knowledge/knowledge-mcp.cts',
             'tools/packaging/bots-zip.ts', 'tools/packaging/extension-zip.ts',

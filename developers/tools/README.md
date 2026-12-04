@@ -14,6 +14,7 @@ assets and generated download paths in their existing locations.
 | Classic TypeScript build | [build-typescript.js](build-typescript.js) | `node developers/tools/build-typescript.js --write` / `--check` / `--parity <ref> [output.js ...]` (emits classic sibling `.js` scripts listed in `developers/typescript.sources.json`) |
 | Release notes | [changelog-releases.js](changelog-releases.js) | `node developers/tools/changelog-releases.js` (or `--check`) |
 | Source export | [concat_mod.js](concat_mod.js) | Existing source-export tool |
+| Architecture inventory (#80 A0) | [architecture-inventory.js](architecture-inventory.js) | `node developers/tools/architecture-inventory.js` (checks the owners of the State ownership table of `ARCHITECTURE.md` against the code) / `--write` (regenerates `developers/ARCHITECTURE-INVENTORY.md` and the size and graph regions of `developers/ARCHITECTURE-REPORT.md`) |
 | Feature verification | [verify.js](verify.js) | `node developers/tools/verify.js <feature> --dry` / `--changed --dry` (plan candidates and uncovered files; choose 1–3 per patch) / `--changed --integration` (explicit broad gate) / `--list` |
 
 The original five entry points remain thin compatibility adapters. Edit the canonical
