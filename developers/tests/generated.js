@@ -161,7 +161,7 @@ for (const g of cfg.generators) {
     }
     check(g.id + ': generated files equal what ' + g.check.join(' ') + ' writes (' + (reused ? 'reused ' : '') + res.ms + ' ms' + (hit ? ', changed: ' + hit.slice(0, 3).join(', ') + (hit.length > 3 ? ', ...' : '') : '') + ')', res.status === 0, res.said + '\n       Do not edit generated files by hand: ' + g.fix);
 }
-/* Opt-in Expanding Land local integration tools (#114 P): pure helpers only, no server, socket or
+/* Opt-in Expanding Land local integration tools (#114 P, R): pure helpers only, no server, socket or
  * Chrome. The dated temp/ originals they consolidate stay byte for byte (exact Git blobs). */
 const EXPANDING_LAND_ORIGINALS = {
     'combat-fixture-generator': 'e8e61229cd1f59e92b5d3ed34519283efe47c5fc',
@@ -170,7 +170,10 @@ const EXPANDING_LAND_ORIGINALS = {
     'browser-runner': '690a2768e9b1d0a39ef9a68b77f409df533c4fc6',
     'browser-dense-runner': '7223a2fb9e05968d181a77280b700cb37507a4c0',
     'browser-motion-runner': 'b9a68b8eab7f4fbca851a60a356df013b15c7caa',
-    'browser-combat-runner': 'bda909752a71ea429445a0a05ad1cf17905b1388'
+    'browser-combat-runner': 'bda909752a71ea429445a0a05ad1cf17905b1388',
+    'wire-smoke': '0cdec03ed1ee70a5f523c83b306ea670834c3a4f',
+    'wire-gameplay': '996e9e76bb136acf70c96f381c63e584ea268c71',
+    'wire-combat': 'aee71d3c75affb39496a2865f3a660147996eafe'
 };
 function assertExpandingLandContracts() {
     const fixture = require('./fixtures/expanding-land-fixture');
@@ -196,6 +199,22 @@ function assertExpandingLandContracts() {
     assert.equal(browser.passed(0, { ...good, offline: { on: true, nonLocalSockets: ['unexpected'] } }), false);
     assert.equal(browser.passed(0, null), false);
     assert.equal(browser.passed(0, { ...good, probe: { ok: 'yes' } }), false);
+    // Wire oracle: hand-built packets, independent of the production parser and encoder.
+    const codec = require('./lib/expanding-land-wire-codec');
+    const wire = require('./lib/expanding-land-wire-runner');
+    const map = new Map([[1, { id: 1, x: 0, y: 0, size: 10, name: 'original' }]]);
+    const eaten = [];
+    const malformed = Buffer.from([16, 1, 0, 2, 0, 0, 0, 1, 0, 0, 0]); // EAT then missing record terminator
+    assert.throws(() => codec.world(malformed, map, eaten));
+    assert.equal(map.get(1)?.name, 'original');
+    assert.equal(eaten.length, 0);
+    assert.deepEqual(codec.unpack(Buffer.from([255, 9, 0, 0, 0, 0x14, 65, 1, 0])), Buffer.alloc(9, 65));
+    assert.throws(() => codec.unpack(Buffer.from([255, 5, 0, 0, 0, 0x10, 65, 0, 0])));
+    assert.equal(codec.gameOver(Buffer.from([102, 8, 1, 18, 2, 8, 62])), true);
+    assert.equal(codec.gameOver(Buffer.from([102, 8, 1, 18, 2, 8, 61])), false);
+    assert.throws(() => codec.gameOver(Buffer.from([102, 8, 1, 18, 1, 8, 62])));
+    assert.equal(wire.tierFor('combat', '3'), '1');
+    assert.equal(wire.tierFor('gameplay', '3'), '3');
 }
 try {
     assertExpandingLandContracts();

@@ -118,7 +118,9 @@ const PROJECTS = Object.freeze([
             'lib/skinres-env.ts', 'lib/source-ast.ts', 'lib/source-paths.ts',
             'lib/testchrome.ts', 'lib/vm-global.ts',
             'fixtures/expanding-land-fixture.ts',
-            'lib/expanding-land-browser-runner.ts'
+            'lib/expanding-land-browser-runner.ts',
+            'lib/expanding-land-loopback.ts', 'lib/expanding-land-wire-codec.ts',
+            'lib/expanding-land-wire-runner.ts'
         ]),
         extraTracked: Object.freeze(['tsconfig.tests.json'])
     }

@@ -198,6 +198,9 @@
     "tests/lib/testchrome.ts",
     "tests/lib/vm-global.ts",
     "tests/fixtures/expanding-land-fixture.ts",
-    "tests/lib/expanding-land-browser-runner.ts"
+    "tests/lib/expanding-land-browser-runner.ts",
+    "tests/lib/expanding-land-loopback.ts",
+    "tests/lib/expanding-land-wire-codec.ts",
+    "tests/lib/expanding-land-wire-runner.ts"
   ]
 }

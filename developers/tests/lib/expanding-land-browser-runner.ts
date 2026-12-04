@@ -3,8 +3,8 @@ import fs = require('node:fs');
 import path = require('node:path');
 import os = require('node:os');
 import http = require('node:http');
-import net = require('node:net');
 import cp = require('node:child_process');
+import local = require('./expanding-land-loopback');
 
 export type BrowserScenario = 'base' | 'dense' | 'motion' | 'combat';
 interface Scenario { readonly probe: string; readonly tier: 1 | 3; readonly limit: 75 | 100 }
@@ -62,30 +62,12 @@ export function staticServer(root: string): http.Server {
         } catch { if (res.headersSent) res.destroy(); else { res.writeHead(404); res.end(); } }
     });
 }
-function listen(server: net.Server): Promise<number> {
-    return new Promise((resolve, reject) => {
-        const fail = (error: Error): void => reject(error);
-        server.once('error', fail);
-        server.listen(0, '127.0.0.1', () => {
-            server.removeListener('error', fail);
-            const address = server.address();
-            if (!address || typeof address === 'string') reject(Error('Missing loopback address'));
-            else resolve(address.port);
-        });
-    });
-}
-async function freePort(): Promise<number> {
-    const reservation = net.createServer();
-    try { return await listen(reservation); }
-    finally { if (reservation.listening) await new Promise<void>(resolve => reservation.close(() => resolve())); }
-}
 function exited(child: cp.ChildProcess): Promise<number | null> {
     return new Promise((resolve, reject) => {
         child.once('error', reject);
         child.once('exit', resolve);
     });
 }
-const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 export async function run(mode: BrowserScenario, repoArg: string, exeArg: string, probeDir: string): Promise<number> {
     const selected = scenario(mode), repo = fs.realpathSync(repoArg), exe = fs.realpathSync(exeArg);
     if (!fs.existsSync(path.join(repo, 'developers/tests/smoke.js')) || !fs.statSync(exe).isFile())
@@ -95,7 +77,7 @@ export async function run(mode: BrowserScenario, repoArg: string, exeArg: string
     let server: cp.ChildProcess | undefined;
     let serverError: Error | undefined;
     try {
-        const webPort = await listen(web), port = await freePort();
+        const webPort = await local.listen(web), port = await local.freePort();
         const world = path.join(out, 'world');
         fs.mkdirSync(world);
         fs.writeFileSync(path.join(out, 'probe.js'), prepareProbe(fs.readFileSync(path.join(probeDir, selected.probe), 'utf8'), port));
@@ -108,7 +90,7 @@ export async function run(mode: BrowserScenario, repoArg: string, exeArg: string
             server.on('error', error => { serverError = error; });
         } finally { fs.closeSync(log); }
         console.log('OUT=' + out + ' PORT=' + port + ' SERVER=' + server.pid);
-        await sleep(1500);
+        await local.sleep(1500);
         if (serverError) throw serverError;
         if (server.exitCode !== null || server.signalCode !== null || !server.pid) throw Error('Fixture server stopped during startup');
         const env: NodeJS.ProcessEnv = { ...process.env,

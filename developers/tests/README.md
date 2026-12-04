@@ -167,11 +167,16 @@ node developers/tests/fixtures/expanding-land-fixture.js wire-combat|browser-com
 node developers/tests/lib/expanding-land-browser-runner.js base|dense ABSOLUTE_LM_REPO ABSOLUTE_SERVER_EXE
 node developers/tests/lib/expanding-land-browser-runner.js motion ABSOLUTE_LM_REPO ABSOLUTE_MOTION_FIXTURE_EXE
 node developers/tests/lib/expanding-land-browser-runner.js combat ABSOLUTE_LM_REPO ABSOLUTE_BROWSER_COMBAT_FIXTURE_EXE
+node developers/tests/lib/expanding-land-wire-runner.js smoke|gameplay ABSOLUTE_SERVER_EXE
+node developers/tests/lib/expanding-land-wire-runner.js combat ABSOLUTE_TEST_COMBAT_FIXTURE_EXE
 ```
 
 The browser runner serves the checkout on 127.0.0.1, starts the server (`--bots 0 --ephemeral`, tier 1 or 3) in a
 temporary directory and hands the page to `smoke.js` with its offline guard; it passes only with `probe.ok === true`,
 no script errors and no non-local socket. `generated.js` checks their pure helpers and the original blobs.
+The wire runner opens raw loopback WebSockets (Node 22+) for six players and a native passive view and checks
+them with its own codec (`lib/expanding-land-wire-codec.js`), independent of the game parser; smoke and gameplay keep
+the optional `LW_WIRE_TIER`, combat always runs tier 1. Both runners share `lib/expanding-land-loopback.js`.
 
 ## Dense-scene jelly benchmark
 

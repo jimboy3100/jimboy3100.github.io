@@ -7,8 +7,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const http = require("node:http");
-const net = require("node:net");
 const cp = require("node:child_process");
+const local = require("./expanding-land-loopback");
 const SCENARIOS = Object.freeze({
     base: { probe: 'expanding-land-browser-probe-2026-12-02.js', tier: 1, limit: 75 },
     dense: { probe: 'expanding-land-browser-dense-probe-2026-12-02.js', tier: 3, limit: 100 },
@@ -80,37 +80,12 @@ function staticServer(root) {
     });
 }
 exports.staticServer = staticServer;
-function listen(server) {
-    return new Promise((resolve, reject) => {
-        const fail = (error) => reject(error);
-        server.once('error', fail);
-        server.listen(0, '127.0.0.1', () => {
-            server.removeListener('error', fail);
-            const address = server.address();
-            if (!address || typeof address === 'string')
-                reject(Error('Missing loopback address'));
-            else
-                resolve(address.port);
-        });
-    });
-}
-async function freePort() {
-    const reservation = net.createServer();
-    try {
-        return await listen(reservation);
-    }
-    finally {
-        if (reservation.listening)
-            await new Promise(resolve => reservation.close(() => resolve()));
-    }
-}
 function exited(child) {
     return new Promise((resolve, reject) => {
         child.once('error', reject);
         child.once('exit', resolve);
     });
 }
-const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 async function run(mode, repoArg, exeArg, probeDir) {
     const selected = scenario(mode), repo = fs.realpathSync(repoArg), exe = fs.realpathSync(exeArg);
     if (!fs.existsSync(path.join(repo, 'developers/tests/smoke.js')) || !fs.statSync(exe).isFile())
@@ -120,7 +95,7 @@ async function run(mode, repoArg, exeArg, probeDir) {
     let server;
     let serverError;
     try {
-        const webPort = await listen(web), port = await freePort();
+        const webPort = await local.listen(web), port = await local.freePort();
         const world = path.join(out, 'world');
         fs.mkdirSync(world);
         fs.writeFileSync(path.join(out, 'probe.js'), prepareProbe(fs.readFileSync(path.join(probeDir, selected.probe), 'utf8'), port));
@@ -136,7 +111,7 @@ async function run(mode, repoArg, exeArg, probeDir) {
             fs.closeSync(log);
         }
         console.log('OUT=' + out + ' PORT=' + port + ' SERVER=' + server.pid);
-        await sleep(1500);
+        await local.sleep(1500);
         if (serverError)
             throw serverError;
         if (server.exitCode !== null || server.signalCode !== null || !server.pid)
