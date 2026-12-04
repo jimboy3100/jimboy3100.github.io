@@ -694,6 +694,8 @@ interface LmPixiState {
     frameN?: number;
     fxMiss?: number;
     fxMissWhy?: string;
+    /** opt-in count of each reason fxMiss counted (set to {} by a diagnostic; null or absent: off) */
+    fxMissBy?: Record<string, number> | null;
     fxOk?: boolean;
     fxProg?: Partial<Record<string, unknown>> | null;
     bigTex?: Map<LmFxPicture, LmFxTextureEntry | number> | null;

@@ -1721,6 +1721,10 @@
                     return;
                 P.fxMiss = (P.fxMiss || 0) + 1;
                 P.fxMissWhy = why;
+                /* PX-12D: the count of each reason, only while a diagnostic set the map (glbatch) */
+                var by = P.fxMissBy;
+                if (by)
+                    by[why] = (by[why] || 0) + 1;
             };
             LP.beginPath = function () {
                 this._pn = 0;

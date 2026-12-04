@@ -135,7 +135,8 @@ and is removed.
   team pie and the Expanding Land death cinematic stay on `overlayCanvas` (base z + 4) as with WebGL,
   above the overlay marks and the PixiJS canvas (z + 3): master's order (the move into the PixiJS layer
   fixed nothing; it put them under those marks). What it cannot draw (rotated text, other gradients and
-  clips) is counted (`P.fxMiss`). Waves and Battle Royale have native routes when their preflight
+  clips) is counted (`P.fxMiss`, the last reason `P.fxMissWhy`; each reason in `P.fxMissBy` only
+  while a diagnostic sets it to `{}`: `glbatch.js --pixi` lists them). Waves and Battle Royale have native routes when their preflight
   succeeds. Standard rectangular and undeformed circular border glow (blur up to 40, the theme slider maximum) is native;
   wider or deformed glow retains the original Canvas2D path. Overlapping ghost discs use one GPU
   union mask and separable blur; an allocation/size rejection finishes the already reconciled ghost

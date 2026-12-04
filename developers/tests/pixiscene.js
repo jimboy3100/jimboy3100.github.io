@@ -1535,6 +1535,21 @@ cx.rotate(0.5);
 cx.fillText('x', 0, 0);
 cx.restore();
 check('stand-in: what it cannot draw (rotated text) is counted, not drawn', FD._lmPixi.fxMiss === miss0 + 1 && quads.length === nq0);
+/* PX-12D: the count of each reason only while a diagnostic opted in (an empty map) */
+const missBy = {};
+FD._lmPixi.fxMissBy = missBy;
+cx.save();
+cx.rotate(0.5);
+cx.fillText('x', 0, 0);
+cx.fillText('y', 0, 0);
+cx.drawImage({ width: 8, height: 8 }, 0, 0);
+cx.restore();
+FD._lmPixi.fxMissBy = null;
+cx.save();
+cx.rotate(0.5);
+cx.fillText('x', 0, 0);
+cx.restore();
+check('stand-in PX-12D: per-reason miss counts while opted in, none kept after (fxMiss still counts every one)', JSON.stringify(missBy) === '{"rotated text":2,"rotated image":1}' && FD._lmPixi.fxMiss === miss0 + 5 && FD._lmPixi.fxMissWhy === 'rotated text' && quads.length === nq0, [JSON.stringify(missBy), FD._lmPixi.fxMiss - miss0]);
 check('stand-in: save / restore keep the transform and the styles', (cx.save(), cx.translate(5, 6), cx.fillStyle = '#123456', cx.restore(), cx.m[4] === 0 && cx.fillStyle === '#ffffff'));
 check('stand-in: colours with their alpha (#rrggbbaa, rgba())', JSON.stringify(FD._lmPixiRgba('#ff000080').map((v) => Math.round(v * 100))) === '[100,0,0,50]' &&
     JSON.stringify(FD._lmPixiRgba('rgba(0, 230, 255, 0.4)').map((v) => Math.round(v * 100))) === '[0,90,100,40]');

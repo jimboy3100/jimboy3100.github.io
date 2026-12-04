@@ -3323,6 +3323,8 @@ function pageLib() {
                 var P = Rb._lmPixi;
                 if (!P || P.state !== 'ready')
                     return { why: 'PixiJS not ready' };
+                /* PX-12D: what the stand-in leaves out, counted by reason */
+                var missBy = P.fxMissBy = {};
                 var draw = function () {
                     Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
                     Rb._lmPixiFrameStart();
@@ -3412,7 +3414,7 @@ function pageLib() {
                             blkBad++;
                     }
                 var res = { ok: ok, n: n, bad8: bad8, bad32: bad32, max: max, mean: n ? sum / n : 0, inkRatio: ink[0] ? ink[1] / ink[0] : 0,
-                    blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: P.fxMissWhy || '', ink: P.ink || 0, linkFail: P.linkFail || '', pixiGlError: g2.getError() };
+                    blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: Object.keys(missBy).map((k) => k + ' x' + missBy[k]).join(', ') || P.fxMissWhy || '', ink: P.ink || 0, linkFail: P.linkFail || '', pixiGlError: g2.getError() };
                 if (cfg.dump && dp === 1) {
                     res.pngGl = png(pc);
                     res.pngPixi = png(pb);

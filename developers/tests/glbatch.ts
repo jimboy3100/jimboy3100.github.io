@@ -259,6 +259,7 @@ interface GlPixiState {
     linkFail?: string;
     fxMiss?: number;
     fxMissWhy?: string;
+    fxMissBy?: Record<string, number> | null;
     fx?: Array<{ pools: Record<string, unknown[]>; tgt: { segs: unknown[] }; groups: unknown[] }>;
 }
 interface GlPageCell {
@@ -3191,6 +3192,8 @@ function pageLib() {
                 await Rb._lmPixiStart();
                 var P = Rb._lmPixi;
                 if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
+                /* PX-12D: what the stand-in leaves out, counted by reason */
+                var missBy: Record<string, number> = P.fxMissBy = {};
                 var draw = function (): boolean {
                     Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
                     Rb._lmPixiFrameStart();
@@ -3256,7 +3259,7 @@ function pageLib() {
                     blocks: number; blocksBad: number; miss: number; missWhy: string; ink: number; linkFail: string; pixiGlError: number;
                     pngGl?: string; pngPixi?: string;
                 } = { ok: ok, n: n, bad8: bad8, bad32: bad32, max: max, mean: n ? sum / n : 0, inkRatio: ink[0] ? ink[1] / ink[0] : 0,
-                    blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: P.fxMissWhy || '', ink: P.ink || 0, linkFail: P.linkFail || '', pixiGlError: g2.getError() };
+                    blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: Object.keys(missBy).map((k) => k + ' x' + missBy[k]).join(', ') || P.fxMissWhy || '', ink: P.ink || 0, linkFail: P.linkFail || '', pixiGlError: g2.getError() };
                 if (cfg.dump && dp === 1) { res.pngGl = png(pc); res.pngPixi = png(pb); }
                 try { P.renderer.destroy(); } catch (_e) { }
                 B.host.remove();
