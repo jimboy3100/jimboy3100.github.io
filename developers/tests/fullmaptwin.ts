@@ -1362,6 +1362,166 @@ for (const mode of ['sameSource', 'reverse', 'rival', 'threeForks', 'preCorrupt'
         JSON.stringify({ threw, emptyAfterThrow, repaired, a: a._lmCanonId, c: c._lmCanonId, maps }));
 }
 
+/* FM-PATCH-04 hardening (adversarial, labelled truth independent of the matcher): one player of N
+ * equal pieces (one name and server colour) that orbit through each other, so pieces approach, cross
+ * and separate again and every copy is rematched over and over (A -> B -> C ...), seen by up to 15
+ * tiles (and the main socket) whose views overlap, among other single-piece players; each copy is a
+ * source's observation of a known physical piece (its truth), its place off by a source's error.
+ * Events: a late account contradiction on one copy, a tile that stops feeding and comes back, a tile
+ * whose socket is replaced (its old copies go, new ones come). Each frame the real hide step, then
+ * the canonical consumer (lmCellIdentity of every drawn cell). Checked: no two drawn cells of one
+ * source share a key (the repair's guarantee); no key moves to a copy of another physical piece
+ * (cross-piece transfer, the first piece that drew a key owns it). Reported: keys shared by drawn
+ * copies of different sources (cross-source-only aliases, outside the same-source repair) and the
+ * pieces drawn twice or not at all. */
+interface AdvResult { frames: number; cells: number; sameSourceDup: number; crossPiece: number; crossSourceAlias: number; twice: number; never: number; ms: number; maxMs: number }
+function fmAdversarial(o: { pieces: number; tiles: number; players: number; frames: number; main: boolean; seed: number; events: boolean; wide?: boolean }): AdvResult {
+    const ctx = fresh(o.tiles);
+    const LM = ctx.window.legendmod;
+    Object.assign(LM, { integrity: true, serverType: 'agario', time: 1000 });
+    type AdvSpect = TwinSpect & { player?: boolean; connectionGeneration?: number; _down?: boolean };
+    type AdvCell = TwinCell & { _truth: number; _lmCanonId?: number | undefined; _cellsIdx?: number; accID?: number; _lmRawId?: number; startX?: number; startY?: number; startSize?: number };
+    const sps = ctx.window.spects as AdvSpect[];
+    let s = o.seed;
+    const rnd = (): number => ((s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff);
+    /* tiles on a 5 x 3 grid of 4000-unit cells, each view 1.5 cells wide (overlapping); wide: every view covers the whole map */
+    const view = (k: number): number[] => {
+        if (o.wide) return [-12000, -8000, 12000, 8000];
+        const gx = (k - 1) % 5, gy = Math.floor((k - 1) / 5), cx = -8000 + gx * 4000, cy = -4000 + gy * 4000;
+        return [cx - 3000, cy - 3000, cx + 3000, cy + 3000];
+    };
+    for (const sp of sps) {
+        sp.player = false; sp.connectionGeneration = 1; sp._down = false;
+        const v = view(sp.number);
+        sp._lmFeedOk = () => !sp._down; sp._lmWorldStamp = () => Date.now(); sp._lmCoverageOk = () => !sp._down;
+        sp._lmServerViewDisplay = (out) => { out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; out[3] = v[3]; return out; };
+    }
+    if (o.main) Object.assign(LM, { srvViewMinX: -2500, srvViewMinY: -2500, srvViewMaxX: 2500, srvViewMaxY: 2500, _lmLastWorldUpdate: Date.now() });
+    /* the physical pieces: 0 .. pieces-1 the one player's (radius 40, orbiting a point), then one piece per other player */
+    interface Truth { x: number; y: number; vx: number; vy: number; size: number; name: string; ph: number; r: number }
+    const truth: Truth[] = [];
+    /* (two rings, the pieces of one ring in turn one way and the other: they meet exactly, twice a turn) */
+    for (let i = 0; i < o.pieces; i++) truth.push({ x: 0, y: 0, vx: 0, vy: 0, size: 40, name: 'P', ph: (2 * Math.PI * i) / o.pieces, r: 80 + 60 * (i % 4 < 2 ? 0 : 1) });
+    for (let i = 0; i < o.players; i++) {
+        truth.push({ x: -11000 + rnd() * 22000, y: -7000 + rnd() * 14000, vx: (rnd() - 0.5) * 0.4, vy: (rnd() - 0.5) * 0.4, size: 40 + rnd() * 200, name: 'N' + i, ph: 0, r: 0 });
+    }
+    const err: number[] = [];
+    for (let k = 0; k <= o.tiles; k++) err.push((rnd() - 0.5) * 8, (rnd() - 0.5) * 8);
+    const copies = new Map<string, AdvCell>();
+    const raw: number[] = [];
+    const sees = (k: number, t: Truth): boolean => {
+        if (k === 0) return o.main && t.x > -2500 && t.x < 2500 && t.y > -2500 && t.y < 2500;
+        const v = view(k);
+        return !sps[k - 1]._down && t.x > v[0] && t.x < v[2] && t.y > v[1] && t.y < v[3];
+    };
+    const drop = (c: AdvCell): void => {
+        c.removed = true;
+        const i = LM.cells.indexOf(c);
+        if (i >= 0) LM.cells.splice(i, 1);
+        delete LM.indexedCells[c.id];
+    };
+    const owner = new Map<number, number>();
+    const r: AdvResult = { frames: o.frames, cells: 0, sameSourceDup: 0, crossPiece: 0, crossSourceAlias: 0, twice: 0, never: 0, ms: 0, maxMs: 0 };
+    let t = 1000;
+    for (let f = 0; f < o.frames; f++) {
+        t += 16;
+        LM.time = t;
+        /* the one player's pieces orbit (they cross each other), the others move straight */
+        for (let i = 0; i < truth.length; i++) {
+            const p = truth[i];
+            if (i < o.pieces) {
+                const a = p.ph + (t - 1000) * 0.002 * (i % 2 ? 1 : -1), nx = 300 + p.r * Math.cos(a), ny = 200 + p.r * Math.sin(a);
+                p.vx = (nx - p.x) / 16; p.vy = (ny - p.y) / 16; p.x = nx; p.y = ny;
+            } else { p.x += p.vx * 16; p.y += p.vy * 16; }
+        }
+        if (o.events && f === 30) sps[1]._down = true;
+        if (o.events && f === 45) sps[1]._down = false;
+        if (o.events && f === 60 && sps[3]) {
+            /* tile 4's socket replaced: its old copies go, the next packets make new ones */
+            sps[3].connectionGeneration = 2;
+            for (const [key, c] of copies) if (c.spectator === 4) { drop(c); copies.delete(key); }
+        }
+        /* a packet of every source each 48 ms, the sources out of phase (copies of different ages) */
+        {
+            for (let k = 0; k <= o.tiles; k++) {
+                if ((f + k) % 3) continue;
+                for (let i = 0; i < truth.length; i++) {
+                    const p = truth[i], key = k + ':' + i;
+                    const was = copies.get(key);
+                    if (!sees(k, p)) {
+                        if (was && !(k > 0 && sps[k - 1]._down)) { drop(was); copies.delete(key); }
+                        continue;
+                    }
+                    const x = p.x + err[2 * k], y = p.y + err[2 * k + 1];
+                    let c: AdvCell;
+                    if (was) c = was;
+                    else {
+                        raw[k] = (raw[k] || 0) + 1;
+                        const id = k ? k * 4294967296 + raw[k] : raw[k];
+                        c = {
+                            id, _truth: i, spectator: k, ...(k ? { _lmGen: sps[k - 1].connectionGeneration || 1 } : {}), _lmRawId: raw[k], x, y, startX: x, startY: y, targetX: x, targetY: y,
+                            size: p.size, startSize: p.size, targetSize: p.size, updateTime: t, _lmVX: p.vx, _lmVY: p.vy, _lmSrvName: p.name,
+                            color: '#2266aa', _lmRawColor: '#2266aa', removed: false, invisible: false, isFood: false, isVirus: false, isEjected: false,
+                            isPlayerCell: false, isPlayerCellMulti: false, _cellsIdx: LM.cells.length
+                        };
+                        copies.set(key, c);
+                        LM.cells.push(c);
+                        LM.indexedCells[id] = c;
+                    }
+                    c.startX = c.x = x; c.startY = c.y = y; c.targetX = x; c.targetY = y; c.updateTime = t; c._lmVX = p.vx; c._lmVY = p.vy;
+                    /* the late account contradiction: one copy of piece 3 on tile 2 */
+                    if (o.events && f >= 20 && i < o.pieces) c.accID = i === 3 && k === 2 ? 99 : 7;
+                }
+            }
+        }
+        for (let i = 0; i < LM.cells.length; i++) (LM.cells[i] as AdvCell)._cellsIdx = i;
+        const t0 = process.hrtime.bigint();
+        vm.runInContext('lmMbFrameHide()', ctx);
+        const drawn = LM.cells.filter((c) => !c.invisible && !c.removed) as AdvCell[];
+        for (const c of drawn) { ctx._fmCanonicalCell = c; vm.runInContext('lmCellIdentity(_fmCanonicalCell)', ctx); }
+        const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+        r.ms += ms;
+        if (f > 2 && ms > r.maxMs) r.maxMs = ms;
+        r.cells = Math.max(r.cells, LM.cells.length);
+        /* the checks of this frame */
+        const bySrc = new Map<string, AdvCell>(), byKey = new Map<number, AdvCell>(), perPiece = new Map<number, number>();
+        for (const c of drawn) {
+            perPiece.set(c._truth, (perPiece.get(c._truth) || 0) + 1);
+            const k = c._lmCanonId;
+            if (!k) continue;
+            const sk = c.spectator + ':' + k, o1 = bySrc.get(sk);
+            if (o1 && o1 !== c) r.sameSourceDup++;
+            bySrc.set(sk, c);
+            const o2 = byKey.get(k);
+            if (o2 && o2.spectator !== c.spectator) r.crossSourceAlias++;
+            byKey.set(k, c);
+            const own = owner.get(k);
+            if (own === undefined) owner.set(k, c._truth);
+            else if (own !== c._truth) r.crossPiece++;
+        }
+        for (let i = 0; i < truth.length; i++) {
+            let seen = false;
+            for (let k = 0; k <= o.tiles && !seen; k++) { const c = copies.get(k + ':' + i); if (c && !c.removed && !(k > 0 && sps[k - 1]._down)) seen = true; }
+            const n = perPiece.get(i) || 0;
+            if (n > 1) r.twice++;
+            else if (seen && !n) r.never++;
+        }
+    }
+    r.ms = Math.round((r.ms / o.frames) * 1000) / 1000;
+    r.maxMs = Math.round(r.maxMs * 1000) / 1000;
+    return r;
+}
+{
+    const a16 = fmAdversarial({ pieces: 16, tiles: 15, players: 0, frames: 90, main: false, seed: 7, events: true, wide: true });
+    console.log('info FM-PATCH-04 16 pieces x 15 tiles, all views over them, 90 frames: ' + JSON.stringify(a16));
+    check('FM-PATCH-04 16 equal pieces crossing, seen by 15 tiles (repeated rematches, a late account contradiction, a tile that stops and comes back, a socket replaced): no two drawn cells of one source share a key, no key moves to another piece',
+        a16.sameSourceDup === 0 && a16.crossPiece === 0, JSON.stringify(a16));
+    const p180 = fmAdversarial({ pieces: 16, tiles: 15, players: 180, frames: 60, main: true, seed: 11, events: true });
+    console.log('info FM-PATCH-04 15-tile profile (16 pieces, 180 other players, tiles on a 5 x 3 grid, main socket): ' + JSON.stringify(p180));
+    check('FM-PATCH-04 15-tile profile with 180 players: no two drawn cells of one source share a key, no key moves to another piece',
+        p180.sameSourceDup === 0 && p180.crossPiece === 0, JSON.stringify(p180));
+}
+
 if (failed) {
     console.log(failed + ' check(s) failed');
     process.exit(1);
