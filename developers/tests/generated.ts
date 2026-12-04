@@ -9,9 +9,117 @@
  * that no generator lists, so a new generator gets registered.
  * node developers/tests/generated.js [--all] [--base <ref>] */
 'use strict';
+import assert = require('node:assert/strict');
 import cp = require('child_process');
 import fs = require('fs');
 import path = require('path');
+
+interface CoverageReview {
+    path: string;
+    blob: string;
+    kind: string;
+    owner: string;
+    reason: string;
+    evidence: string;
+}
+interface CoverageResult {
+    total: number;
+    counts: Record<string, number>;
+    registeredSources: number;
+    registeredOutputs: number;
+    registeredSourcesInExplicitRoots: number;
+    errors: string[];
+    files: Array<{ path: string; kind: string; explicitTypecheckRoot: boolean }>;
+    unresolved: number;
+}
+interface CoverageApi {
+    parseReviews(raw: unknown): CoverageReview[];
+    repoPath(value: string): string;
+    coverage(
+        paths: Iterable<string>,
+        sources: readonly { source: string; output: string }[],
+        roots: readonly { project: string; path: string }[],
+        generators?: readonly { id: string; inputs: string[]; outputs: string[] }[],
+        reviews?: readonly CoverageReview[],
+        blobs?: ReadonlyMap<string, string>,
+        dirty?: ReadonlySet<string>,
+        generatedEvidence?: readonly { path: string; owner: string; source: string; current: boolean }[]
+    ): CoverageResult;
+}
+function assertCoverageContracts(coverageApi: CoverageApi): void {
+    const repoFiles = [
+        'LMexpress/demo.ts', 'LMexpress/demo.js',
+        'developers/tools/demo.cts', 'developers/tools/demo.cjs',
+        'languages/unowned.js', 'lib/vendor.js', 'new.js',
+        'developers/audit/engineering-reviews.json',
+        'developers/loader/shared.ts', 'developers/loader/shared.js',
+        'developers/loader/userscript.ts', 'LMexpress/LMexpress.user.js',
+        'developers/loader/extension-content.ts', 'LMexpress/extension/content.js',
+        'developers/i18n/extension-runtime.ts', 'LMexpress/extension/texts.js',
+        'developers/i18n/generated/extension-texts.ts',
+        'developers/skins/registry-runtime.ts', 'LMexpress/engine/skinregistry.js',
+        'developers/skins/generated/skinregistry.ts'
+    ];
+    const mappings = [{ source: 'LMexpress/demo.ts', output: 'LMexpress/demo.js' }];
+    const roots = [
+        { project: 'native-typescript-classic', path: 'LMexpress/demo.ts' },
+        { project: 'native-typescript-node', path: 'developers/tools/demo.cts' },
+        { project: 'native-typescript-classic', path: 'developers/i18n/generated/extension-texts.ts' },
+        { project: 'native-typescript-classic', path: 'developers/skins/generated/skinregistry.ts' }
+    ];
+    const generators = [
+        { id: 'native-typescript-classic', inputs: ['LMexpress/demo.ts'], outputs: ['LMexpress/demo.js'] },
+        { id: 'native-typescript-node', inputs: ['developers/tools/demo.cts'], outputs: ['developers/tools/demo.cjs'] },
+        {
+            id: 'loader-shared',
+            inputs: ['developers/loader/**'],
+            outputs: ['developers/loader/shared.js', 'LMexpress/LMexpress.user.js', 'LMexpress/extension/content.js']
+        },
+        { id: 'i18n-extension', inputs: ['developers/i18n/**'], outputs: ['LMexpress/extension/texts.js'] },
+        { id: 'skin-registry', inputs: ['developers/skins/**'], outputs: ['LMexpress/engine/skinregistry.js'] },
+        { id: 'i18n', inputs: ['developers/i18n/**'], outputs: ['languages/**'] }
+    ];
+    const hash = 'a'.repeat(40);
+    const reviews = coverageApi.parseReviews({
+        reviews: [{
+            path: 'lib/vendor.js',
+            blob: hash,
+            kind: 'vendor',
+            owner: 'fixture',
+            reason: 'third-party dependency',
+            evidence: 'fixture upstream bytes'
+        }]
+    });
+    const blobs = new Map([['lib/vendor.js', hash]]);
+    const good = coverageApi.coverage(repoFiles, mappings, roots, generators, reviews, blobs);
+    assert.deepEqual(good.errors, []);
+    const kinds = new Map(good.files.map(row => [row.path, row.kind]));
+    assert.equal(kinds.get('LMexpress/demo.js'), 'registered-generated-js');
+    assert.equal(kinds.get('developers/tools/demo.cjs'), 'checked-node-output');
+    assert.equal(kinds.get('developers/audit/engineering-reviews.json'), 'reviewed-policy');
+    assert.equal(kinds.get('lib/vendor.js'), 'reviewed-exclusion');
+    assert.equal(kinds.get('languages/unowned.js'), 'unclassified-js-review',
+        'A broad generator glob cannot hide an unknown script');
+    assert.equal(kinds.get('new.js'), 'unclassified-js-review');
+    assert.equal(good.registeredSourcesInExplicitRoots, 1);
+
+    const dirty = coverageApi.coverage(repoFiles, mappings, roots, generators, reviews, blobs,
+        new Set(['lib/vendor.js']));
+    assert(dirty.errors.some(e => e.includes('revalidation')));
+    assert.equal(dirty.files.find(row => row.path === 'lib/vendor.js')?.kind, 'unclassified-js-review');
+
+    const missing = coverageApi.coverage(repoFiles.filter(p => p !== 'developers/tools/demo.cjs'),
+        mappings, roots, generators, reviews, blobs);
+    assert(missing.errors.some(e => e.includes('developers/tools/demo.cjs')));
+
+    const duplicate = coverageApi.coverage(repoFiles, [...mappings, ...mappings],
+        roots, generators, reviews, blobs);
+    assert(duplicate.errors.some(e => e.includes('Duplicate source')));
+
+    assert.throws(() => coverageApi.repoPath('../escape.js'));
+    assert.throws(() => coverageApi.repoPath('C:\\outside.js'));
+    assert.throws(() => coverageApi.parseReviews({ reviews: [{ kind: 'unknown' }] }));
+}
 
 interface InventoryMod {
     git(root: string, args: readonly string[]): string;
@@ -93,6 +201,12 @@ for (const g of cfg.generators) {
     const said = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').slice(-3).join(' / ');
     check(g.id + ': generated files equal what ' + g.check.join(' ') + ' writes (' + (Date.now() - t) + ' ms' + (hit ? ', changed: ' + hit.slice(0, 3).join(', ') + (hit.length > 3 ? ', ...' : '') : '') + ')',
         r.status === 0, said + '\n       Do not edit generated files by hand: ' + g.fix);
+}
+try {
+    assertCoverageContracts(require('../tools/engineering-coverage.cjs') as CoverageApi);
+    check('engineering coverage ownership contracts pass', true);
+} catch (err: unknown) {
+    check('engineering coverage ownership contracts pass', false, err instanceof Error ? err.message : String(err));
 }
 console.log('(' + (Date.now() - t0) + ' ms)');
 if (fail) process.exit(1);

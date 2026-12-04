@@ -28,6 +28,7 @@ const PROJECTS = Object.freeze([
             'tools/build-node-typescript.ts', 'tools/build-typescript.ts',
             'tools/changelog-releases.ts', 'tools/concat_mod.ts',
             'tools/gen-settings-types.ts', 'tools/mb-tab-trace.ts', 'tools/typecheck.ts', 'tools/verify.ts',
+            'tools/engineering-coverage.cts',
             'tools/knowledge/knowledge-mcp.cts',
             'tools/packaging/bots-zip.ts', 'tools/packaging/extension-zip.ts',
             'tools/site/editorial-news.ts',
