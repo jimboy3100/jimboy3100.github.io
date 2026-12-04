@@ -13,13 +13,18 @@
  *   --label NAME                  output name (default: date and time)
  *   --compare LABEL|FILE.json     a previous run: per-scene deltas and a pixel diff of the frames
  *   --warm MS / --measure MS      warm-up and measured time per scene (default 2000 / 4000)
- *   --repeat N                    measure every scene N times, keep the median run by render p50
+ *   --repeat N                    measure every scene N times, report the median run by render p50 of the
+ *                                 valid ones (no errors, no failed present, the usual backend); every
+ *                                 repeat stays in the scene's repeats with its validity and CPU speed check
  *   --no-capture                  no screenshots
  *   --vsync                       keep Chrome's frame rate limit (default: unthrottled frames)
  *   --profile                     also a CPU profile of each scene: the 25 functions with the most
  *                                 self time (sampling slows the scene down; numbers are for finding
  *                                 the hot spots, not for comparing runs)
- *   --query Q                     a query for play.html (for example renderer=pixi: the PixiJS renderer)
+ *   --query Q                     a query for play.html (for example renderer=pixi: the PixiJS renderer;
+ *                                 renderer=pixi-webgpu also starts Chrome with WebGPU, as --webgpu)
+ *   --webgpu                      Chrome with WebGPU (--enable-unsafe-webgpu; on Linux Vulkan too) and the
+ *                                 adapter (adapter.info) asked for in meta.adapter; only when WebGPU is wanted
  *   --visible                     no scenes: a visible Chrome window plays the checkout (every www.legendmod.ml
  *                                 file served from --repo, real game servers) until the window is closed;
  *                                 its profile is kept between runs (os.tmpdir()/lm-visible-profile).
@@ -59,12 +64,15 @@ interface BenchStageStat {
     msPerFrame: number;
     calls: number;
 }
+/* null: not measurable on the run's backend (n/a, not 0) */
 interface BenchCounts {
-    uploadMs?: number;
-    textRasters?: number;
-    draws?: number;
-    pointsSubmitted?: number;
-    pointsIndexed?: number;
+    uploadMs?: number | null;
+    textRasters?: number | null;
+    draws?: number | null;
+    pointsSubmitted?: number | null;
+    pointsIndexed?: number | null;
+    gpuMs?: number | null;
+    gpuDrainMs?: number | null;
 }
 interface BenchLongTasks {
     supported: boolean;
@@ -89,9 +97,11 @@ interface BenchResultRow {
     canvas: number[];
     dpr: number;
     backend?: string;
+    errors?: number;
+    present?: { presentFailures?: number };
     extra?: unknown;
     profile?: { fn: string; at: string; ms: number }[];
-    repeats?: { fps: number; frameP50: number; frameP95: number; frameP99: number; renderP50: number; renderP95: number; glShare: number; samples: number; longTasks?: { count: number; msPerSec: number; max: number } | undefined }[];
+    repeats?: { fps: number; frameP50: number; frameP95: number; frameP99: number; renderP50: number; renderP95: number; glShare: number; samples: number; longTasks?: { count: number; msPerSec: number; max: number } | undefined; backend?: string | undefined; valid: boolean; calibrationMs?: number | undefined }[];
     capture?: { file: string; gl: boolean; layers: string[]; world: unknown };
     diff?: { sizeDiffers?: boolean; max: number; differingPct: number };
     frames: number;
@@ -120,7 +130,10 @@ interface BenchMeta {
     calibrationGpuMs: number;
     calibrationBeforeMs: number;
     calibrationAfterMs: number;
+    adapter: AdapterIdentity | null;
 }
+/* the WebGPU adapter of the run (bench-scene.js adapterInfo) */
+interface AdapterIdentity { vendor: string; architecture: string; device: string; description: string; fallback: boolean; source: string }
 interface BenchSceneMod {
     VERSION: number;
     VIEW: { w: number; h: number; scale: number };
@@ -192,6 +205,11 @@ function stamp(): string {
     return String(d.getFullYear()) + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
 }
 
+/* a count of the row: null is n/a (the backend cannot measure it), missing is empty */
+function na(v: number | null | undefined): string {
+    return v === null ? 'n/a' : v === undefined ? '' : String(v);
+}
+
 function fmtRow(r: BenchResultRow, prev?: BenchResultRow | null): string {
     const st = r.stages || {};
     const g = (k: string): number => (st[k] ? st[k].msPerFrame : 0);
@@ -202,8 +220,8 @@ function fmtRow(r: BenchResultRow, prev?: BenchResultRow | null): string {
     return '| ' + [r.name, r.fps + (pr ? delta(r.fps, pr.fps) : ''), r.frameMs.p50 + '/' + r.frameMs.p95 + '/' + r.frameMs.p99,
         r.renderMs.p50 + (pr ? delta(r.renderMs.p50, pr.renderMs.p50) : '') + '/' + r.renderMs.p95, r.glShare,
         Math.round(r.packetMsPerSec * 10) / 10, g('jelly prepare') + '/' + g('jelly build') + '/' + Math.round((g('jelly move') + g('jelly physics')) * 1000) / 1000, g('food'),
-        Math.round((g('text pass') + g('text raster')) * 1000) / 1000, c.uploadMs + ' / ' + c.textRasters,
-        c.draws, c.pointsSubmitted + '/' + c.pointsIndexed, r.world.cells + '/' + r.world.food,
+        Math.round((g('text pass') + g('text raster')) * 1000) / 1000, na(c.uploadMs) + ' / ' + na(c.textRasters),
+        na(c.draws), na(c.gpuMs) + (c.gpuDrainMs != null ? ' (drain ' + c.gpuDrainMs + ')' : ''), na(c.pointsSubmitted) + '/' + na(c.pointsIndexed), r.world.cells + '/' + r.world.food,
         lt ? (lt.supported === false ? 'n/a' : lt.count + ' / ' + lt.msPerSec + ' / ' + lt.max) : '',
         fo ? fo.observations + ' / ' + fo.drawn + ' / ' + fo.unique : '', r.heapMB.after,
         r.diff ? (r.diff.sizeDiffers ? 'size' : r.diff.max + ' / ' + r.diff.differingPct + '%') : ''].join(' | ') + ' |';
@@ -216,12 +234,14 @@ function summaryMd(meta: BenchMeta, results: readonly BenchResultRow[], prevByNa
     L.push('- Chrome ' + meta.browser + ', GPU: ' + meta.gpu + ', canvas ' + meta.canvas + ' at DPR ' + meta.dpr + ', zoom ' + meta.scale + (meta.vsync ? ', vsync' : ', unthrottled frames'));
     L.push('- ' + meta.warm + ' ms warm-up, ' + meta.measure + ' ms measured per scene' + (meta.repeat > 1 ? ', median of ' + meta.repeat + ' runs' : '') + (meta.compare ? '; deltas against ' + meta.compare : ''));
     L.push('- machine speed check: CPU ' + meta.calibrationMs + ' ms, GPU ' + meta.calibrationGpuMs + ' ms (fixed workloads in the page; higher while other programs keep the machine busy)');
+    if (meta.adapter) L.push('- WebGPU adapter: ' + [meta.adapter.vendor, meta.adapter.architecture, meta.adapter.device, meta.adapter.description].filter(Boolean).join(' / ') + (meta.adapter.fallback ? ' (fallback adapter: numbers void)' : '') + ' (' + meta.adapter.source + ')');
     L.push('- page errors: ' + meta.errors.length, '');
-    L.push('| scene | FPS | frame p50/p95/p99 ms | render p50/p95 ms | GL share | packets ms/s | jelly prep/build/move ms | food ms | text ms | GL upload ms / label rasters | GL draws | jelly points sub/idx | cells/food | long tasks n / ms/s / max ms | food seen / drawn / unique | heap MB | frame diff max / px |');
-    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+    L.push('| scene | FPS | frame p50/p95/p99 ms | render p50/p95 ms | GL share | packets ms/s | jelly prep/build/move ms | food ms | text ms | GL upload ms / label rasters | GL draws | GPU ms (info) | jelly points sub/idx | cells/food | long tasks n / ms/s / max ms | food seen / drawn / unique | heap MB | frame diff max / px |');
+    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
     results.forEach((r) => L.push(fmtRow(r, prevByName ? prevByName[r.name] : null)));
     L.push('', 'Stage times are CPU self time per frame (ms) on the main thread (jelly move: the movePoints loop); GL share: frames drawn by the WebGL scene (the rest fell back to Canvas2D).',
-        'GL upload ms, label rasters, GL draws and jelly points are per frame from a separate untimed pass.',
+        'GL upload ms, label rasters, GL draws and jelly points are per frame from a separate untimed pass (WebGPU: queue uploads and render pass draws); n/a: the backend cannot measure it.',
+        'GPU ms: GPU time per frame from timer queries in that pass (WebGPU: drain, the time the queue takes to finish its work); information only, never gated or ranked.',
         'Long tasks: main-thread tasks of 50 ms or more while measuring. Food: copies of pellets on every connection, pellets the food pass draws, pellets of the world one of the connections sees (drawn above unique: drawn twice; below: lost).');
     L.push('A frame diff compares the deterministic world frame of each scene with the compared run (max channel difference / share of pixels that differ).');
     return L.join('\n') + '\n';
@@ -241,6 +261,36 @@ function topFunctions(profile: CpuProfile | null | undefined, max: number): { fn
         self.set(key, (self.get(key) || 0) + (dt[i + 1] || 0) / 1000);
     }
     return [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map(([k, ms]) => ({ fn: k.split('|')[0], at: k.split('|')[1], ms: Math.round(ms) }));
+}
+
+/* the backend a ?renderer= query asks for, as bench-scene.js detectBackend names it */
+function queryBackend(query: string): string {
+    const m = /(?:^|&)renderer=([a-z0-9-]+)/.exec(query || '');
+    const v = m ? m[1] : '';
+    return v === 'pixi' || v === 'pixi-webgpu' || v === 'pixi-canvas' ? v : v === 'canvas' ? 'canvas2d' : 'webgl2';
+}
+function wantsWebGPU(query: string, flag: boolean): boolean {
+    return flag || queryBackend(query) === 'pixi-webgpu';
+}
+/* Chrome's WebGPU switches: none unless WebGPU is wanted; Linux needs Vulkan for it */
+function webgpuFlags(webgpu: boolean, platform: string): string[] {
+    if (!webgpu) return [];
+    return platform === 'linux' ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan'] : ['--enable-unsafe-webgpu'];
+}
+/* a repeat that counts: no packet errors, no failed present, the backend most repeats had */
+function repeatValid(x: BenchResultRow, runs: readonly BenchResultRow[]): boolean {
+    const n = new Map<string, number>();
+    runs.forEach((r) => n.set(r.backend || '', (n.get(r.backend || '') || 0) + 1));
+    let main = '', best = -1;
+    n.forEach((c, b) => { if (c > best) { best = c; main = b; } });
+    return !x.errors && !(x.present && x.present.presentFailures) && (x.backend || '') === main;
+}
+/* the repeat a scene reports: the median by render p50 of the valid ones (of all when none is
+ * valid); every repeat stays in r.repeats with its validity */
+function pickRepeat(runs: BenchResultRow[]): BenchResultRow {
+    const ok = runs.filter((x) => repeatValid(x, runs));
+    const pool = (ok.length ? ok : runs).slice().sort((a, b) => a.renderMs.p50 - b.renderMs.p50);
+    return pool[(pool.length - 1) >> 1];
 }
 
 async function main(argv: readonly string[]): Promise<number> {
@@ -296,6 +346,9 @@ async function main(argv: readonly string[]): Promise<number> {
     if (visible) flags.splice(flags.indexOf('--force-device-scale-factor=' + DPR), 1);
     if (!vsync) flags.push('--disable-gpu-vsync', '--disable-frame-rate-limit');
     if (process.platform === 'linux') flags.push('--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader');
+    /* WebGPU only when it is wanted (its flags change how Chrome starts the GPU process) */
+    const webgpu = wantsWebGPU(query, has('--webgpu'));
+    flags.push(...webgpuFlags(webgpu, process.platform));
     /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
     const guard = offline.guard('bench');
     flags.push(...guard.args, 'about:blank');
@@ -388,9 +441,13 @@ async function main(argv: readonly string[]): Promise<number> {
         for (const spec of list) {
             const runs: BenchResultRow[] = [];
             if (has('--profile')) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 200 }); await send('Profiler.start'); }
+            const calibOf = new Map<BenchResultRow, number>();
             for (let k = 0; k < repeat; k++) {
                 const json = await evalJs<string>('LMBenchDense.run(' + JSON.stringify(spec) + ', ' + JSON.stringify({ warmMs: warm, measureMs: measure }) + ').then(function (r) { return JSON.stringify(r); })');
-                runs.push(JSON.parse(json) as BenchResultRow);
+                const one = JSON.parse(json) as BenchResultRow;
+                runs.push(one);
+                /* repeats: the CPU speed check after each, kept with it (a busy repeat stays visible) */
+                if (repeat > 1) calibOf.set(one, await evalJs<number>('LMBenchDense.calibrate(function () { return performance.now(); })'));
             }
             if (extraJs) {
                 try { runs[runs.length - 1].extra = await evalJs(extraJs); } catch (e: unknown) { runs[runs.length - 1].extra = 'eval failed: ' + (e instanceof Error ? e.message : String(e)); }
@@ -401,13 +458,13 @@ async function main(argv: readonly string[]): Promise<number> {
                 const pr = await send('Profiler.stop') as { profile?: CpuProfile } | undefined;
                 hot = topFunctions(pr && pr.profile, 25);
             }
-            runs.sort((a, b) => a.renderMs.p50 - b.renderMs.p50);
-            const r = runs[(runs.length - 1) >> 1];
+            const r = pickRepeat(runs);
             if (hot) { r.profile = hot; hot.slice(0, 12).forEach((h) => console.log('    ' + h.ms + ' ms  ' + h.fn + '  ' + h.at)); }
             if (repeat > 1) r.repeats = runs.map((x) => ({
                 fps: x.fps, frameP50: x.frameMs.p50, frameP95: x.frameMs.p95, frameP99: x.frameMs.p99,
                 renderP50: x.renderMs.p50, renderP95: x.renderMs.p95, glShare: x.glShare,
-                samples: x.frames, longTasks: x.longTasks ? { count: x.longTasks.count, msPerSec: x.longTasks.msPerSec, max: x.longTasks.max } : undefined
+                samples: x.frames, longTasks: x.longTasks ? { count: x.longTasks.count, msPerSec: x.longTasks.msPerSec, max: x.longTasks.max } : undefined,
+                backend: x.backend, valid: repeatValid(x, runs), calibrationMs: calibOf.get(x)
             }));
             gpu = r.gpu; canvas = r.canvas.join('x'); dpr = r.dpr;
             if (capture) {
@@ -425,6 +482,8 @@ async function main(argv: readonly string[]): Promise<number> {
             results.push(r);
             console.log(fmtRow(r, prevByName[r.name]));
         }
+        let adapter: AdapterIdentity | null = null;
+        try { adapter = JSON.parse(await evalJs<string>('(LMBenchDense.adapterInfo ? LMBenchDense.adapterInfo(' + webgpu + ') : Promise.resolve(null)).then(function (a) { return JSON.stringify(a); })')) as AdapterIdentity | null; } catch (_e) { adapter = null; }
         await evalJs('LMBenchDense.stop(), true');
         calib.push(await evalJs<[number, number]>(speed));
         /* CPU: the slower of before and after, how busy the machine was during the run; GPU: after
@@ -432,8 +491,8 @@ async function main(argv: readonly string[]): Promise<number> {
         const calibrationMs = Math.max(calib[0][0], calib[1][0]), calibrationGpuMs = calib[1][1];
         console.log('bench: machine speed check CPU ' + calib[0][0] + ' / ' + calib[1][0] + ' ms, GPU ' + calib[0][1] + ' / ' + calib[1][1] + ' ms (fixed workloads before / after; lower is faster)');
         const backends = results.map((r) => r && r.backend).filter((b): b is string => !!b);
-        const backend = backends.length ? backends[0] : (/\brenderer=pixi\b/.test(query) ? 'pixi' : /\brenderer=canvas\b/.test(query) ? 'canvas2d' : 'webgl2');
-        const meta: BenchMeta = { label, repo, head, version: B.VERSION, backend, query: query || null, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs, calibrationBeforeMs: calib[0][0], calibrationAfterMs: calib[1][0] };
+        const backend = backends.length ? backends[0] : queryBackend(query);
+        const meta: BenchMeta = { label, repo, head, version: B.VERSION, backend, query: query || null, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs, calibrationBeforeMs: calib[0][0], calibrationAfterMs: calib[1][0], adapter };
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.json'), JSON.stringify({ meta, results }, null, 1));
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.md'), summaryMd(meta, results, prev ? prevByName : null));
         console.log('bench: wrote ' + path.join(outRoot, 'bench-' + label + '.json') + ' and .md');
@@ -443,7 +502,7 @@ async function main(argv: readonly string[]): Promise<number> {
     } finally { cleanup(); }
 }
 
-const api = { main, summaryMd, fmtRow, findChrome };
+const api = { main, summaryMd, fmtRow, findChrome, queryBackend, wantsWebGPU, webgpuFlags, repeatValid, pickRepeat };
 Object.assign(module.exports, api);
 
 if (require.main === module) {
