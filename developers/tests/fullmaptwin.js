@@ -1432,7 +1432,9 @@ function fmAdversarial(o) {
         delete LM.indexedCells[c.id];
     };
     const owner = new Map();
-    const r = { frames: o.frames, cells: 0, sameSourceDup: 0, crossPiece: 0, crossSourceAlias: 0, twice: 0, never: 0, ms: 0, maxMs: 0, mixed: 0, late: 0, back: 0, unrelated: 0, qShared: 0 };
+    const r = { frames: o.frames, cells: 0, sameSourceDup: 0, crossPiece: 0, crossSourceAlias: 0, twice: 0, never: 0, ms: 0, maxMs: 0, mixed: 0, late: 0, back: 0, unrelated: 0, qShared: 0, idChanges: 0, offPlace: 0 };
+    const lastKey = new Map();
+    let mainWas = false;
     let t = 1000;
     for (let f = 0; f < o.frames; f++) {
         t += 16;
@@ -1453,14 +1455,27 @@ function fmAdversarial(o) {
             }
         }
         if (o.events && f === 30)
-            sps[1]._down = true;
-        if (o.events && f === 45)
-            sps[1]._down = false;
-        if (o.events && f === 60 && sps[3]) {
-            /* tile 4's socket replaced: its old copies go, the next packets make new ones */
-            sps[3].connectionGeneration = 2;
+            sps[0]._down = true;
+        /* (the main socket stops seeing the area and starts again: its copies go, then come back) */
+        const mainView = (on) => {
+            o.main = on;
+            Object.assign(LM, on ? { srvViewMinX: -2500, srvViewMinY: -2500, srvViewMaxX: 2500, srvViewMaxY: 2500, _lmLastWorldUpdate: Date.now() }
+                : { srvViewMinX: NaN, srvViewMinY: NaN, srvViewMaxX: NaN, srvViewMaxY: NaN, _lmLastWorldUpdate: 0 });
+        };
+        if (o.events && o.main && f === 40) {
+            mainView(false);
+            mainWas = true;
+        }
+        if (o.events && f === 51 && mainWas)
+            mainView(true);
+        /* (back with its next packet: tile 1 sends when (f + 1) % 3 is 0) */
+        if (o.events && f === 47)
+            sps[0]._down = false;
+        if (o.events && f === 60 && sps[1]) {
+            /* tile 2's socket replaced (it drew the cells since tile 1 stopped): its old copies go, the next packets make new ones */
+            sps[1].connectionGeneration = 2;
             for (const [key, c] of copies)
-                if (c.spectator === 4) {
+                if (c.spectator === 2) {
                     drop(c);
                     copies.delete(key);
                 }
@@ -1521,8 +1536,13 @@ function fmAdversarial(o) {
                 }
             }
         }
-        for (let i = 0; i < LM.cells.length; i++)
-            LM.cells[i]._cellsIdx = i;
+        /* moveCell, each copy at its packet's place (an ease of a hand-over adds to that in the hide step) */
+        for (let i = 0; i < LM.cells.length; i++) {
+            const c = LM.cells[i];
+            c._cellsIdx = i;
+            c.x = c.targetX || 0;
+            c.y = c.targetY || 0;
+        }
         const t0 = process.hrtime.bigint();
         vm.runInContext('lmMbFrameHide()', ctx);
         const drawn = LM.cells.filter((c) => !c.invisible && !c.removed);
@@ -1580,6 +1600,22 @@ function fmAdversarial(o) {
             if (pc.size > 1)
                 r.mixed++;
         }
+        if (f >= 15) {
+            for (let i = 0; i < truth.length; i++) {
+                if ((perPiece.get(i) || 0) !== 1) {
+                    lastKey.delete(i);
+                    continue;
+                }
+                const c = drawn.find((x) => x._truth === i);
+                const k0 = lastKey.get(i);
+                if (k0 !== undefined && c._lmCanonId !== k0)
+                    r.idChanges++;
+                if (c._lmCanonId)
+                    lastKey.set(i, c._lmCanonId);
+                if (Math.abs((c.x || 0) - truth[i].x) > 30 || Math.abs((c.y || 0) - truth[i].y) > 30)
+                    r.offPlace++;
+            }
+        }
         for (let i = 0; i < truth.length; i++) {
             let seen = false;
             for (let k = 0; k <= o.tiles && !seen; k++) {
@@ -1610,6 +1646,11 @@ function fmAdversarial(o) {
      * no other player drawn in a colour none of its sources gave it */
     check('FM-C07 T01 16 pieces over 15 tiles with other server colours each: one colour for the drawn pieces of the player, never back on a colour left, no other player recoloured (' +
         a16.late + ' / ' + p180.late + ' later changes)', a16.mixed === 0 && a16.back === 0 && a16.unrelated === 0 && p180.mixed === 0 && p180.back === 0 && p180.unrelated === 0, JSON.stringify([a16, p180]));
+    /* FM-C07 T06 (tiles that stop and come back, a socket replaced, the main socket stopping and
+     * starting again over the area): a piece drawn by one copy keeps its key from frame to frame
+     * over the hand-overs between the 15 tiles, and no drawn piece is off its true place */
+    check('FM-C07 T06 hand-overs between 15 tiles (a tile stopping and back, a socket replaced): each drawn piece keeps its key and its place; with the main socket stopping and back: its place', a16.idChanges === 0 && a16.offPlace === 0 && p180.offPlace === 0, JSON.stringify([a16, p180]));
+    console.log('info FM-C07 T06 main socket stopping and back over 180 players: ' + p180.idChanges + ' key change(s) of a drawn piece, ' + p180.twice + ' piece-frame(s) drawn twice');
     /* FM-C07 T02 (two players of one nick with one server colour on each tile and other accounts, a
      * tile that sees both): reported, not yet held (the look of a name on a connection does not tell
      * accounts apart; #112 FM-C01 appearance provenance) */
