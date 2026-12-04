@@ -323,3 +323,101 @@ and is removed.
   no GL object, PixiJS texture, mesh or atlas page more from round to round; `--only TEXT` for some
   cases), `node developers/tests/fullmapgpu.js --pixi` (those Full Map rounds). Play it locally:
   `node developers/tests/lib/bench-client.js --visible` (WebGL: `--query renderer=webgl`).
+
+### WebGPU measurement (#74, D9)
+
+WebGPU stays opt-in (`?renderer=pixi-webgpu`) until it passes the decision rule below; the default
+backend is not changed by a measurement. Measured 2026-12-04/05 with the bench of 78a518262 (the
+first run, Intel desktop with anti-aliasing on, at 5823137fa: without the page-screenshot timeout) in
+Chrome 158 (headless,
+real adapters: `meta.adapter` gave `fallback: false`, so no SwiftShader and no `--visible` run was
+needed) with
+
+```
+node developers/tests/bench.js --compare-renderers --backends pixi,pixi-webgpu,canvas --rotate 3 --repeat 3 \
+  --scenes b100-f2000-s1,b1000-f10000-s2,b400-f10000-s16-fullmap-ids,b150-f2000-s1-bots0.0001 \
+  [--size 915x412 --dpr 2] [--high-performance-gpu]
+node developers/tests/bench.js --compare-renderers --backends pixi,pixi-webgpu --rotate 3 --repeat 3 \
+  --scenes ... --settings '{"glAntialias":false}' [--size 915x412 --dpr 2] [--high-performance-gpu]
+```
+
+Scenes: the three COMPARE_DEFAULTS, the skins-plus-labels scene of the `bots` preset (150 players,
+each with its own skin image and name) and the phone view (915x412 at DPR 2) of all four; anti-aliasing
+on (the default) and off. Frame p95 / p99 in ms (frames unthrottled, median of 3 repeats); every row
+VALID (the expected backend in every frame, no page errors, no failed present). The machine was busy:
+other headless Chrome tests shared it, and the in-page CPU check was 55-66 ms against about 32 ms idle
+(the gate's `busy` limit is 1.4x). Ratios inside one comparison are indicative; the absolute numbers are not a
+baseline: 7 of the 8 Intel Canvas2D scenes had long tasks (400-960 ms/s), 1 of the 8 NVIDIA ones.
+
+#### Intel UHD Graphics (Xe gen-12lp, the default adapter)
+
+| scene | view | AA | Pixi WebGL2 p95 / p99 | Pixi WebGPU p95 / p99 | WebGPU ÷ WebGL2 p95 / p99 | Canvas2D p95 / p99 | Pixi WebGL2 ÷ Canvas2D p95 |
+|---|---|---|---|---|---|---|---|
+| b100-f2000-s1 | 1600x900 DPR 1 | on | 9.69 / 12 | 71.55 / 73.65 | 7.38 / 6.14 | 130.55 / 149.17 | 0.07 |
+| b100-f2000-s1 | 1600x900 DPR 1 | off | 8.5 / 10 | 72.37 / 72.84 | 8.51 / 7.28 | - | - |
+| b1000-f10000-s2 | 1600x900 DPR 1 | on | 52.22 / 54.86 | 328.1 / 341.3 | 6.28 / 6.22 | 215.23 / 257.81 | 0.24 |
+| b1000-f10000-s2 | 1600x900 DPR 1 | off | 52.1 / 56.75 | 326.45 / 332.65 | 6.27 / 5.86 | - | - |
+| b400-f10000-s16-fullmap-ids | 1600x900 DPR 1 | on | 14.6 / 29.16 | 69.18 / 71.61 | 4.74 / 2.46 | 166.48 / 182.49 | 0.09 |
+| b400-f10000-s16-fullmap-ids | 1600x900 DPR 1 | off | 16.17 / 30.18 | 69.76 / 71.84 | 4.31 / 2.38 | - | - |
+| b150-f2000-s1-bots0.0001 (skins, labels) | 1600x900 DPR 1 | on | 13.12 / 16.26 | 141.75 / 143.2 | 10.80 / 8.81 | 156.8 / 165.65 | 0.08 |
+| b150-f2000-s1-bots0.0001 (skins, labels) | 1600x900 DPR 1 | off | 15.34 / 27.06 | 149.73 / 156.37 | 9.76 / 5.78 | - | - |
+| b100-f2000-s1 | 915x412 DPR 2 | on | 8 / 10.11 | 55.23 / 55.66 | 6.90 / 5.51 | 285.86 / 697.85 | 0.03 |
+| b100-f2000-s1 | 915x412 DPR 2 | off | 6.91 / 8.7 | 54.93 / 55.66 | 7.95 / 6.40 | - | - |
+| b1000-f10000-s2 | 915x412 DPR 2 | on | 46.7 / 50.13 | 201.92 / 218.3 | 4.32 / 4.35 | 121.48 / 155.6 | 0.38 |
+| b1000-f10000-s2 | 915x412 DPR 2 | off | 39.95 / 42.08 | 193.91 / 208.46 | 4.85 / 4.95 | - | - |
+| b400-f10000-s16-fullmap-ids | 915x412 DPR 2 | on | 16.32 / 30.9 | 52.92 / 54.99 | 3.24 / 1.78 | 13.53 / 16.55 | 1.21 |
+| b400-f10000-s16-fullmap-ids | 915x412 DPR 2 | off | 12.12 / 12.8 | 54.64 / 55.08 | 4.51 / 4.30 | - | - |
+| b150-f2000-s1-bots0.0001 (skins, labels) | 915x412 DPR 2 | on | 11.8 / 12.96 | 88.3 / 89.88 | 7.48 / 6.94 | 164.91 / 181.47 | 0.07 |
+| b150-f2000-s1-bots0.0001 (skins, labels) | 915x412 DPR 2 | off | 8.7 / 9.64 | 87.53 / 96.45 | 10.06 / 10.01 | - | - |
+
+#### NVIDIA GeForce RTX 3050 Ti Laptop (ampere, `--high-performance-gpu`)
+
+| scene | view | AA | Pixi WebGL2 p95 / p99 | Pixi WebGPU p95 / p99 | WebGPU ÷ WebGL2 p95 / p99 | Canvas2D p95 / p99 | Pixi WebGL2 ÷ Canvas2D p95 |
+|---|---|---|---|---|---|---|---|
+| b100-f2000-s1 | 1600x900 DPR 1 | on | 6.8 / 9.06 | 76.68 / 86 | 11.28 / 9.49 | 13.52 / 15.49 | 0.50 |
+| b100-f2000-s1 | 1600x900 DPR 1 | off | 6.4 / 7.2 | 70.57 / 71.28 | 11.03 / 9.90 | - | - |
+| b1000-f10000-s2 | 1600x900 DPR 1 | on | 53.08 / 131.9 | 428.56 / 434.99 | 8.07 / 3.30 | 98.12 / 105.28 | 0.54 |
+| b1000-f10000-s2 | 1600x900 DPR 1 | off | 51.54 / 52.78 | 338.14 / 346.67 | 6.56 / 6.57 | - | - |
+| b400-f10000-s16-fullmap-ids | 1600x900 DPR 1 | on | 13.66 / 18.59 | 70.8 / 85.15 | 5.18 / 4.58 | 34.76 / 36.8 | 0.39 |
+| b400-f10000-s16-fullmap-ids | 1600x900 DPR 1 | off | 14.8 / 27.24 | 69.41 / 71.49 | 4.69 / 2.62 | - | - |
+| b150-f2000-s1-bots0.0001 (skins, labels) | 1600x900 DPR 1 | on | 11.66 / 13.6 | 159.5 / 175.9 | 13.68 / 12.93 | 34.42 / 35.52 | 0.34 |
+| b150-f2000-s1-bots0.0001 (skins, labels) | 1600x900 DPR 1 | off | 10.34 / 13.76 | 156.58 / 158.94 | 15.14 / 11.55 | - | - |
+| b100-f2000-s1 | 915x412 DPR 2 | on | 5.6 / 6.68 | 53.24 / 56.4 | 9.51 / 8.44 | 6.2 / 6.8 | 0.90 |
+| b100-f2000-s1 | 915x412 DPR 2 | off | 4.8 / 5.34 | 51.85 / 54.43 | 10.80 / 10.19 | - | - |
+| b1000-f10000-s2 | 915x412 DPR 2 | on | 33.26 / 34.96 | 171.88 / 186.04 | 5.17 / 5.32 | 50.4 / 51.86 | 0.66 |
+| b1000-f10000-s2 | 915x412 DPR 2 | off | 33.8 / 34.68 | 167.2 / 183.04 | 4.95 / 5.28 | - | - |
+| b400-f10000-s16-fullmap-ids | 915x412 DPR 2 | on | 11.3 / 12.24 | 48.54 / 53.92 | 4.30 / 4.41 | 12.3 / 14.21 | 0.92 |
+| b400-f10000-s16-fullmap-ids | 915x412 DPR 2 | off | 10.5 / 11.79 | 53.79 / 55.02 | 5.12 / 4.67 | - | - |
+| b150-f2000-s1-bots0.0001 (skins, labels) | 915x412 DPR 2 | on | 7.4 / 8.48 | 71.57 / 72.04 | 9.67 / 8.50 | 10 / 12.12 | 0.74 |
+| b150-f2000-s1-bots0.0001 (skins, labels) | 915x412 DPR 2 | off | 6.9 / 7.52 | 71.57 / 79.01 | 10.37 / 10.51 | - | - |
+
+Why WebGPU loses: the LM programs are GLSL on raw WebGL2, so on WebGPU `_lmPixiCan` declines every
+cell scene (`whyCounts` all `pixiTodo`, GL share 0): Canvas2D draws the frame and PixiJS uploads the
+whole `#canvas` bridge every frame (1600x900: 1 draw and 5906 KB uploaded per frame), with long
+tasks of up to 990 ms/s. PixiJS WebGL2 draws every frame itself (`whyCounts` all `pixi`, GL share 1).
+What is measured is the bridge, not a WebGPU renderer.
+
+Decision rule (pixi plan, section 2), all needed for an adapter class to enter `auto`:
+
+- (a) every `glbatch.js --pixi` case passes on WebGPU: **not met**. The harness draws the `--pixi`
+  cases on a PixiJS WebGL renderer it makes itself (`autoDetectRenderer({ preference: 'webgl' })`)
+  and the comparisons are of LM programs that WebGPU does not build; a WebGPU run has nothing to
+  compare until WP-G's WGSL programs exist.
+- (b) frame p95 <= 0.90x PixiJS WebGL2 in at least 2 of the 4 scenes, none above 1.05x, p99 not
+  above 1.05x, on at least 2 adapters: **not met**. Measured on 2 adapters (the Intel iGPU and the
+  NVIDIA dGPU of this laptop), WebGPU is 3.2-15.1x WebGL2's p95 and 1.8-12.9x its p99 in every scene,
+  view and anti-aliasing setting.
+- (c) `whyCounts` and bridge share equal to WebGL2's: **not met** (all `pixiTodo` against all `pixi`).
+- (d) a 30-minute soak with 0 device-lost and 0 validation errors: not run; it waits for (a)-(c).
+- (e) owner approval: not asked; it waits for (a)-(d).
+
+Result: WebGPU stays opt-in (`?renderer=pixi-webgpu`). What remains is WP-G (after R): rank-separated
+depth, `firstInstance` draws, WGSL twins of the world, FX, cell, jelly, text and filter programs, the
+texture-upload layer, limits and compile errors; then this measurement again (plus the glbatch
+`--pixi` cases on WebGPU and the soak) on the Intel iGPU and at least one other adapter.
+
+Canvas2D baseline for B6: the Canvas2D column is direct Canvas2D (`?renderer=canvas`) in the same
+runs. B6's CanvasRenderer passes when `pixi-canvas` p95 <= 1.10x direct Canvas2D on these scenes;
+compare both in one run (`--backends canvas,pixi-canvas`, same adapter and view), not against the
+numbers above, which a busy machine made noisy (Intel's Canvas2D rows above all). PixiJS WebGL2 was
+0.03-1.21x direct Canvas2D's p95 here (0.34-0.92x on NVIDIA).

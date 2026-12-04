@@ -275,7 +275,18 @@ labels and packets.
 `--repo DIR` (serve another checkout, e.g. a `git worktree` of an older commit, for an A/B),
 `--compare LABEL` (deltas and a pixel diff of the world frames against an earlier run),
 `--warm MS` / `--measure MS`, `--repeat N`, `--profile` (top functions by CPU self time),
-`--eval FILE` (an expression evaluated in the page after each scene), `--vsync`, `--no-capture`.
+`--eval FILE` (an expression evaluated in the page after each scene), `--vsync`, `--no-capture`,
+`--size WxH` / `--dpr N` (a phone in landscape: `--size 915x412 --dpr 2`), `--settings JSON` (game
+settings stored before the page starts, for those read only at start: `'{"glAntialias":false}'` is
+anti-aliasing off; the run's anti-aliasing is in `meta.aa`) and `--high-performance-gpu` (Chrome on the
+discrete GPU of a two-GPU laptop; the default is the one Windows gives Chrome, usually the iGPU).
+
+`--compare-renderers --backends pixi,pixi-webgpu,canvas` runs the same scenes once per `?renderer=`
+value (`--rotate N` starts the order at another backend, `--repeat N` as above; without `--scenes` the
+three default scenes) and writes one table: per scene each backend's frame p50/p95/p99, render ms and
+status (INVALID when the page fell back to another backend; INCOMPARABLE when GPU, WebGPU adapter,
+anti-aliasing, browser, canvas or DPR differ). The WebGPU measurement and its decision rule are in the
+[render README](../../LMexpress/engine/core/render/README.md#webgpu-measurement-74-d9).
 
 `--quick` runs 6 scenes (about a minute and a half after the page has loaded; one of them Full
 Map with 15 spectators, one multibox with two units) and compares them with
