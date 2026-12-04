@@ -11,6 +11,7 @@ const cp = require("node:child_process");
 const crypto = require("node:crypto");
 const codec = require("./expanding-land-wire-codec");
 const local = require("./expanding-land-loopback");
+const supervision = require("./process-supervision");
 function isMode(s) { return s === 'smoke' || s === 'gameplay' || s === 'combat'; }
 exports.isMode = isMode;
 function required(value, label) { assert(value != null, label); return value; }
@@ -102,6 +103,9 @@ async function run(mode, exeArg) {
     const peers = [];
     let child;
     let failure;
+    let fixture;
+    let passSummary;
+    let primary;
     function failed(e) { if (!failure)
         failure = e instanceof Error ? e : Error(String(e)); }
     async function wait(p, label, ms = 8000) {
@@ -111,6 +115,7 @@ async function run(mode, exeArg) {
                 throw failure;
             if (p())
                 return;
+            fixture?.assertAlive('Wire fixture server stopped');
             if (Date.now() - start > ms)
                 throw Error('timeout ' + label);
             await local.sleep(20);
@@ -146,6 +151,7 @@ async function run(mode, exeArg) {
                 cwd: dir, env: { ...process.env, DATA_DIR: dir, OMP_NUM_THREADS: '1', ADMIN_PASSWORD: password, DISCORD_CLIENT_SECRET: '', EL_IP_ALLOWLIST: '' },
                 stdio: ['ignore', log, log], windowsHide: true
             });
+            fixture = supervision.watchChild(child);
             child.on('error', failed);
         }
         finally {
@@ -294,6 +300,7 @@ async function run(mode, exeArg) {
             while (!spec2.eats.some(hit) && Date.now() - combatStart < 12000) {
                 if (failure)
                     throw failure;
+                fixture?.assertAlive('Wire fixture server stopped during combat');
                 const t = spec2.map.get(oldPrey);
                 if (t)
                     aim(p1, t.x, t.y);
@@ -313,7 +320,12 @@ async function run(mode, exeArg) {
         const snap = players.concat(spec2).map(c => ({ worlds: c.worlds, bytes: c.bytes, clear: c.clear, eat: c.eat, del: c.del }));
         if (failure)
             throw failure;
-        console.log('WIRE PASS', JSON.stringify({ players: 6, observations: spec2.map.size, states: spec2.states, stats: snap }));
+        required(fixture, 'Missing fixture process').assertAlive('Wire fixture server stopped before acceptance');
+        passSummary = JSON.stringify({ players: 6, observations: spec2.map.size, states: spec2.states, stats: snap });
+    }
+    catch (e) {
+        primary = { error: e };
+        throw e;
     }
     finally {
         for (const c of peers) {
@@ -325,14 +337,20 @@ async function run(mode, exeArg) {
             catch { }
         }
         await local.sleep(100);
-        if (child && child.exitCode === null && child.signalCode === null) {
-            child.kill();
-            const end = Date.now() + 3000;
-            while (child.exitCode === null && child.signalCode === null && Date.now() < end)
-                await local.sleep(20);
+        // Awaits the actual exit (escalating after the normal termination); a cleanup failure never hides the run's own error.
+        let cleanup;
+        try {
+            if (fixture)
+                await supervision.stopChild(fixture);
+        }
+        catch (e) {
+            cleanup = { error: e };
         }
         console.log('isolated server cleanup', child?.exitCode, child?.signalCode);
+        if (cleanup)
+            throw primary ? new AggregateError([primary.error, cleanup.error], 'Wire run and fixture cleanup failed') : cleanup.error;
     }
+    console.log('WIRE PASS', required(passSummary, 'Missing successful wire summary'));
 }
 exports.run = run;
 if (require.main === module) {

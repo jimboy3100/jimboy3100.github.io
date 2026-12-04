@@ -198,8 +198,10 @@ The wire runner opens raw loopback WebSockets (Node 22+) for six players and a n
 them with its own codec (`lib/expanding-land-wire-codec.js`), independent of the game parser; smoke and gameplay keep
 the optional `LW_WIRE_TIER`, combat always runs tier 1. Both runners share `lib/expanding-land-loopback.js` and
 `lib/process-supervision.js`, the one owner of their direct child processes: a fixture server exit fails the run even
-at code 0, before and after the browser or wire checks; cleanup awaits the actual exit and escalates to `SIGKILL` (it
-does not stop descendants of a child). `process-supervision.js` checks it with harmless Node subprocesses only (18
+at code 0, during startup, while `smoke.js` (at most 300 s) or the wire checks run and before the result is accepted;
+cleanup awaits the actual exit and escalates to `SIGKILL` (it does not stop descendants of a child), the browser runner
+then closes its HTTP server (at most 5 s) and a cleanup failure is reported together with the run's own error.
+`WIRE PASS` is printed only after the cleanup succeeded. `process-supervision.js` checks it with harmless Node subprocesses only (18
 cases on Windows, 19 elsewhere: the `SIGTERM`-resistant case needs POSIX signals).
 
 ## Dense-scene jelly benchmark
