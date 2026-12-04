@@ -52,7 +52,7 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
     its first spawn came: `lmMbFocusLater`, `_lmFocusWait`), and the resets to P1: `'stop'`
     (multibox off, `LM._lmMbStop`), `'session'` (every unit closed with the connection: a server
     change or a lost main connection, `LM.flushCellsData` / `flushSpecsData`), `'play'` (P1 plays,
-    `sendNick` in `ws-client.js`), `'practice'` (a Practice session starts); `'chosen'` is the focus
+    `sendNick` in `ws-spawn.js`), `'practice'` (a Practice session starts); `'chosen'` is the focus
     write that ends a user's choice (`application._lmMbFocus`), counted as part of that choice:
     `lmSetMbUnit`.
   Every focus change goes through it; the one direct call of `lmSetMbUnit` is its own check
@@ -136,7 +136,7 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   `byCell`, one design per key); the developer trace `developers/tools/mb-tab-trace.js` only prints it. No renderer (PixiJS, WebGL2, Canvas2D), body colour, position, skin
   cache or Replay reads it, so a key shared by two distinct cells shows only as one Dying Light design
   on both (`dyinglightdirector.js`). Replay records packets and builds its world again: the keys are
-  runtime-only and never recorded. `LM._lmCellIdentity` (`_lmCellIdentityScan` of world-cell-updates.js,
+  runtime-only and never recorded. `LM._lmCellIdentity` (`_lmCellIdentityScan` of cell-identity-scan.js,
   cleared by Replay, the session flush and the packet dispatcher) is a different thing: per-connection
   packet metadata by raw id. A new reader of the key is added to this list and to the #112 tests
   (consumer audit FM-C02, 2026-12-04).
@@ -146,7 +146,7 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 `lmMbPlayers.unitState(p)` (`mb-players.js`) derives one state number from the flags the code keeps;
 it writes nothing. Each unit (`player === true`) also carries its written state `_lmUnitState`
 (`_lmUnitWhy`, `_lmUnitAt`), with one writer, `lmMbPlayers.unitTo(u, next, why)`, built like the main
-connection's `_lmConnTo` (ws-client.js), and ENFORCING like it (owner decision 2026-12-01): a step
+connection's `_lmConnTo` (ws-lifecycle.js), and ENFORCING like it (owner decision 2026-12-01): a step
 not in `unitTable` is refused (the written state stays), counted (`lmCounters` `mbIllegalUnitStep`,
 `lmMbPlayers.illegalSteps`, `illegalLast`) and warned once per pair in developer mode. Escape:
 `window._lmMbLenient = true` (console or a userscript) counts and applies it, as before enforcement
@@ -224,7 +224,7 @@ broken on 0e2bc9166 (handoff 2026-11-30 sections 2-3, P0-A / P0-B) and are close
 `mbdeath.js` section 10c (`LC_P0_OPEN` false) requires the step refused and no invariant broken.
 
 Transitions: `lmMbPlayers.unitTable`, rows `[from, why, to]` (-1: any state), the shape of
-ws-client.js `_lmConnTable`; `unitStepOk(from, why, to)` reads it. A step from a state to itself is
+ws-lifecycle.js `_lmConnTable`; `unitStepOk(from, why, to)` reads it. A step from a state to itself is
 always legal. Main rows: `connect` -> CONNECTING (refused: FAILED); `socket open` -> HANDSHAKE (a
 private server: straight to LOBBY / DEAD_IDLE / RESPAWN_REQUESTED); `hello` -> LOBBY,
 SPAWN_REQUESTED, LOGIN_WAIT, DEAD_IDLE or RESPAWN_REQUESTED; `login answer` / `login end` out of
@@ -316,7 +316,7 @@ The developer mode starts and stops it with the profiler HUD; off, each hook is 
 Per role (`main` P1, `unitCtl` the unit in control, `unit`, `spect` the in-game spectator, `tile`):
 `cb` (a socket message), `apply` (check + apply of a world update), `gap` (between two applied updates);
 for spect.js connections also the stages `shift` (view + protocol shift), `lz4` (opcode 255) and
-`check` (`Spect.updateCells`' walk with `LM._lmWorldWalk`); the rest of `cb` is parse + apply. P1's decoder is ws-client.js
+`check` (`Spect.updateCells`' walk with `LM._lmWorldWalk`); the rest of `cb` is parse + apply. P1's decoder is ws-client.js (`onMessage` in ws-receive.js)
 and is not split. Input of the player in control: `cursorLate`, `inputToSend`, `inputDelay`; and
 `loopLag`, `renderCpu`, `frameGap`. The Full Map tile queue (GQ-R05): `tileQWait` (receive to the
 start of handling, ms), `tileQDepth` (messages queued at a slice's start), `tileQSlice` (a slice's ms),

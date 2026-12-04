@@ -1,10 +1,10 @@
 // @ts-check
 /* world-reader.js — the binary world update reader of every protocol family that has a record
  * layout (LM._lmWuLay: agar.io / Expanding Land / MultiOgar, protocol 6-10, Garix, Sigmally).
- * Moved unchanged out of LM._lmWorldWalk (world-cell-updates.js), which stays the wrapper that
+ * Moved unchanged out of LM._lmWorldWalk (agar-world-updates.js), which stays the wrapper that
  * picks the default layout; spect.js connections walk through that wrapper too. It reads bytes
  * only (no connection, world or page state), so it loads before every caller. Senpa's counted
- * records keep their own walker (ws-client.js _lmSenpaWorldWalk).
+ * records keep their own walker (ws-receive.js _lmSenpaWorldWalk).
  *
  * Callers that change state walk first with onRec absent and apply only after it passed: with
  * onRec, a packet that turns out malformed has already handed its earlier records over. The
