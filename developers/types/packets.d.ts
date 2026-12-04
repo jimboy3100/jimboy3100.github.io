@@ -36,7 +36,7 @@ interface LmFbOnlineUser extends LmFbFriend {
 }
 
 /* A protobuf message as proto.decoder.js decodes it (window.decodeMobileData: the envelope;
- * decodeCompressedMobileData, agar-config/agar-actions.js: the inflated message): its type number and
+ * decodeCompressedMobileData, world/native-proto.js: the inflated message): its type number and
  * the fields the server sent. The server's message is not typed here: every field of it is `any`
  * (the compatibility boundary: untyped server data, read with the checks the dispatcher makes). */
 interface LmProtoFields {

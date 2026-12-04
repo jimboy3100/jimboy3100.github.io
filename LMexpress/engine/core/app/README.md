@@ -12,6 +12,9 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   their storage), switching, glow and badges, the multibox slot profile allocator `ensureMbSlots`.
 - `app-skins.js`: skin loading, CPU skin cache, skin lookup, minimap drawing, server tokens.
 - `app-helpers.js`: skin layer table (`lmSkinLayersNew`), text atlas, jelly index and mass label budgets.
+- `xp-panel.js` (official and Legend XP state, the `#exp-bar` progress bars) and `video-skins.js`
+  (`lmVideoSkinRegistry`, video skin ownership, `checkVideos*` / `pauseVideos`, the volume helpers
+  `_lmVol01` / `lmSoundVolume`): early core scripts, loaded right after `../agar-config/agar-actions.js`.
 - `app-ppv7.js` (protocol v7 / SLG relay reader, waves, Rotate Map), `app-chat-upload.js` (Delta chat,
   targeting, custom skin upload, `application.init`).
 - Skin URLs and identities: `LMexpress/engine/skinresolver.js` (`window.LMSkinResolver`) with the

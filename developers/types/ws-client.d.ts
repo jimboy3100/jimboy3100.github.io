@@ -104,5 +104,5 @@ interface WebSocket {
     _lwIntegrity?: boolean;
 }
 
-/* page globals ws-client.js calls by their bare name (ReqPing: agar-config/agar-actions.js, checked) */
+/* page globals ws-client.js calls by their bare name (ReqPing: world/native-proto.js, checked) */
 declare var Universalchatfix: (() => void) | undefined;           /* an optional chat fix: absent unless a script defines it */

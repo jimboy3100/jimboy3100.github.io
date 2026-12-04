@@ -90,7 +90,7 @@ declare var master: LmMaster;
 interface LmChallengeContext { gameEnded?: boolean; finalLevel?: unknown; [key: string]: unknown; }
 /* agar-config/agar-actions.js (checked): a GameConfiguration section by name (server JSON) */
 declare function getAgarConfigSection(name: string): any;
-/* agar-actions.js defines these on window; called bare inside autoRandomPotionDigger and initTilt / stopTilt / getOfficialAgarXpState (`let` keeps window.* typed as before for other files) */
+/* agar-actions.js defines these on window; called bare inside autoRandomPotionDigger and initTilt / stopTilt (agar-actions.js) / getOfficialAgarXpState (app/xp-panel.js) (`let` keeps window.* typed as before for other files) */
 declare let openPotion: (slot: number | string, isUserAction?: boolean) => boolean | void;
 declare let brewPotion: (slot: number | string) => boolean | void;
 declare let TweenMax: { to(target: unknown, duration: number, vars: { rotationY?: number; rotationX?: number; transformPerspective?: number; transformOrigin?: string; ease?: unknown }): unknown } | undefined;
@@ -188,7 +188,7 @@ declare var userid: string | null;
 declare var userfirstname: string | null;
 declare var userlastname: string | null;
 declare var usergender: string | null;
-/* setLevelProgressBar: engine/core/agar-config/agar-actions.js (checked) */
+/* setLevelProgressBar: engine/core/app/xp-panel.js (checked) */
 /* master-oauth.js `options`: the login kept in localStorage storeObjectInfo (a stored copy replaces
  * it as parsed: JSON boundary, only these fields are read) */
 interface LmOAuthOptions {

@@ -2406,4 +2406,5 @@ window.getAgarConfigIndex =
             window._agarConfigIndex = null;
         }
         return index;
-    };window._lmCore_config_index = true;
+    };
+window._lmCore_config_index = true;

@@ -86,7 +86,7 @@ interface LmJellyView extends LmJellyPoint { _c: LmCell | null; _i: number; _x: 
 interface LmChatBubbleLine { time: number; message: string; }
 /* multibox/mb-ghosts.js (checked): the ghost verdict hold _lmGhostHold (mark notes a cell that left or
  * joined LM.cells) is typed by its JSDoc */
-/* checkVideos: agar-config/agar-actions.js (checked) */
+/* checkVideos: app/video-skins.js (checked) */
 /* world-state.js updateQuadtree: the jelly point index of a frame (LM.quadtree) */
 interface LmJellyBox { x: number; y: number; w: number; h: number; }
 /* engine/wasm_quadtree.js (checked) declares WasmQuadTree, the packed point grid, itself */

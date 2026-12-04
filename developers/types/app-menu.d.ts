@@ -218,4 +218,4 @@ declare function clearInterval(id: number | null | undefined): void;
 /* an expando setSkinPreview writes on its preview <img> / <video> (no browser reads it) */
 interface Video { referrer?: string }
 
-/* checkVideos3, pauseVideos, buyBoost, useBoost, LegendModSpawn: engine/core/agar-config/agar-actions.js (checked) */
+/* checkVideos3, pauseVideos: engine/core/app/video-skins.js; buyBoost, useBoost, LegendModSpawn: engine/core/agar-config/agar-actions.js (checked) */

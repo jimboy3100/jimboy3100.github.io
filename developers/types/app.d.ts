@@ -241,7 +241,7 @@ interface LmApplication {
     /* app-menu.js: P1's cells show P1's profile skin again (after its profile changed) */
     _lmRefreshP1ProfileSkin(): void;
 }
-/* lmSoundVolume: engine/core/agar-config/agar-actions.js (checked) */
+/* lmSoundVolume: engine/core/app/video-skins.js (checked) */
 declare var Languageletter369: string;                                          /* the language packs ("dead") */
 /* window.SpecialDeals (modules/shop/shop-modal.js): the shop window, opened on a tab (undefined until it loads) */
 declare var SpecialDeals: ((defaultTab?: string) => void) | undefined;
