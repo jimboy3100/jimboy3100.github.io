@@ -1807,6 +1807,8 @@ interface DrawRender {
     _lmPixiInkOff(P: LmPixiInitState): void; _lmPixiInkOut(ctx: LmPixiInkContext, a: ArrayLike<unknown>): boolean;
     _lmPixiExtras(P: LmPixiInitState, on: boolean): void;
     _lmPixiExtrasList(main: HTMLCanvasElement): HTMLCanvasElement[];
+    /* its computed visibility is hidden (such a canvas is not shown in the stage) */
+    _lmPixiElHidden(c: HTMLCanvasElement): boolean;
     _lmPxExS?: LmPixiExtrasState | null;
     _lmPixiFxBuild(P: LmPixiInitState | LmFxBuildState): void; _lmPixiFxFrame(P: LmPixiInitState | LmFxRuntimeState): void;
     _lmPixiSlotFree?(S: LmPixiRasterSlot): void;

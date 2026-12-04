@@ -213,6 +213,42 @@ async function main() {
             ((p.dr.gl = null), p.dr._lmPixiBackendLabel()) === 'pkg.pixibackend.canvas' &&
             p.dr._lmPixiBackendLabel('pixi-webgpu') === 'pkg.pixibackend.pixiWebgpu');
     }
+    /* ---- B4: a canvas a module puts at #canvas's place is shown in the stage only while it is seen ---- */
+    {
+        const p = page('');
+        const hidden = new Set();
+        p.win.getComputedStyle = (c) => ({ visibility: hidden.has(c) || c.style.visibility === 'hidden' ? 'hidden' : 'visible' });
+        const over = el('canvas');
+        over.width = over.height = 10;
+        over.style.zIndex = p.main.style.zIndex = '3';
+        p.parent.appendChild(over);
+        p.main.nextElementSibling = over;
+        const layer = {
+            children: [],
+            getChildIndex(s) { return this.children.indexOf(s); },
+            addChildAt(s, i) { s.parent = this; this.children.splice(i, 0, s); },
+            setChildIndex(s, i) { this.children.splice(this.children.indexOf(s), 1); this.children.splice(i, 0, s); }
+        };
+        const bridge = { sprite: { visible: true, parent: layer } };
+        layer.children.push(bridge.sprite);
+        let freed = 0;
+        p.dr._lmPixiBridge = () => ({ sprite: { visible: false, parent: null } });
+        p.dr._lmPixiBridgeSync = () => { };
+        p.dr._lmPixiBridgeFree = () => { freed++; };
+        const P = { state: 'ready', canvas: el('canvas'), err: '', renderer: null, promise: null, lost: false, layers: { bridge: layer }, bridge };
+        p.dr._lmPixiExtras(P, true);
+        const shown = layer.children.length === 2 && layer.children[1].visible && over.style.filter === 'opacity(0)';
+        hidden.add(over);
+        p.dr._lmPixiExtras(P, true);
+        const hiddenOk = over.style.filter === '' && freed === 1 && P.extras.size === 0;
+        hidden.delete(over);
+        over.style.visibility = 'hidden';
+        p.dr._lmPixiExtras(P, true);
+        const ownHidden = over.style.filter === '' && P.extras.size === 0;
+        over.style.visibility = '';
+        p.dr._lmPixiExtras(P, true);
+        check('B4: an overlay canvas (Practice, Replay) is in the stage while seen; hidden (HUD hide: computed or its own visibility): left out, its filter given back', shown && hiddenOk && ownHidden && over.style.filter === 'opacity(0)' && P.extras.size === 1, JSON.stringify({ shown, hiddenOk, ownHidden }));
+    }
     console.log(failed ? failed + ' check(s) failed' : 'pixibackend ok');
     process.exit(failed ? 1 : 0);
 }

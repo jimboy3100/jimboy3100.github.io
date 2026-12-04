@@ -1511,6 +1511,9 @@
                     var c = L[li];
                     if (c === P.canvas || c === this.overlayCanvas || c === this.gridCanvas || c === this.backgroundCanvas) continue;
                     if (c.style.zIndex !== z || c.style.display === 'none' || !(c.width > 0 && c.height > 0)) continue;
+                    /* not seen on the page (HUD hide sets visibility hidden on what it hides): not in the
+                     * stage either */
+                    if (this._lmPixiElHidden(c)) continue;
                     var E = X.get(c);
                     /* Reject external non-empty CSS filters (or filter mutations while hidden) before touching filter/stage */
                     if (E && E.filterOwned && c.style.filter !== 'opacity(0)') {
@@ -1552,6 +1555,15 @@
                     X.delete(c);
                 } else E.sprite.visible = false;
             }, this);
+        },
+        /* c's computed visibility is hidden (its own style, or inherited from a parent) */
+        _lmPixiElHidden(c: HTMLCanvasElement): boolean {
+            if (c.style.visibility === 'hidden') return true;
+            try {
+                return typeof window.getComputedStyle === 'function' && window.getComputedStyle(c).visibility === 'hidden';
+            } catch (e) {
+                return false;
+            }
         },
         /* the canvases after main among its parent's children, in their order: listed again only when
          * those children changed (a MutationObserver on the parent: its records taken at once, so a
