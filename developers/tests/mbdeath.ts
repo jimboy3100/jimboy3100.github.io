@@ -3156,7 +3156,7 @@ interface MbSceneCtx {
     check('MB-R12 window.play (server-search.js) exists and clicks the Play button', !threw && typeof c.play === 'function' && clicks.join() === '*[data-itr="page_play"]',
         threw instanceof Error ? threw.message : clicks.join());
     const loader = fs.readFileSync(path.join(root, 'LMexpress', 'LMexpress.js'), 'utf8'), html = read(_lmResolvePath('LMexpress/LMexpress.html'));
-    const menu = read(_lmResolvePath('LMexpress/engine/core/app/app-menu.js')), core = read(_lmResolvePath('LMexpress/engine/core/app/app-core.js'));
+    const menu = read(_lmResolvePath('LMexpress/engine/core/app/app-play-controls.js')), core = read(_lmResolvePath('LMexpress/engine/core/app/app-core.js'));
     const btn = /<button[^>]*class="[^"]*\bbtn-play\b[^"]*"[^>]*data-itr="page_play"/.test(html);
     /* an optional JSDoc comment before the handler (e.g. a @this tag) does not change the binding */
     const onPlay = /\$\(document\)\.on\("click", "\.btn-play", (?:\/\*\*[^*]*\*\/ )?function \(\) \{[\s\S]*?app\.onPlay\(\);/.test(menu);

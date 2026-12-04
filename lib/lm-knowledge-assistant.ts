@@ -209,7 +209,7 @@
                 out.push({title:data.schemaFacts?.[f.key]?.label||f.key,body:f.description,context:'Verified setting behavior',source:path,link:'https://github.com/jimboy3100/jimboy3100.github.io/blob/master/'+f.source,updated:'',rank:0,factOnly:true,fact:{...f,kind:'behavior'}});
             }
             for(const [id,f] of Object.entries(data.presetFacts||{}))if(typeof f.label==='string'&&Array.isArray(f.values)){
-                out.push({title:f.label,body:'',context:'Production preset declaration',source:path,link:'https://github.com/jimboy3100/jimboy3100.github.io/blob/master/'+(id==='battery'?'LMexpress/engine/core/settings/map-settings.js':'LMexpress/engine/core/app/app-menu.js'),updated:'',rank:0,factOnly:true,fact:{...f,id,kind:'presetValues'}});
+                out.push({title:f.label,body:'',context:'Production preset declaration',source:path,link:'https://github.com/jimboy3100/jimboy3100.github.io/blob/master/'+(id==='battery'?'LMexpress/engine/core/settings/map-settings.js':'LMexpress/engine/core/app/app-menu-build.js'),updated:'',rank:0,factOnly:true,fact:{...f,id,kind:'presetValues'}});
             }
         }
         if(path==='/knowledge/presets.json')for(const [group,items] of Object.entries(data.presets||{}))for(const item of items||[]){

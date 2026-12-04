@@ -1,0 +1,201 @@
+// @ts-check
+/* app-menu-controls.js — The setting controls of the menu: addOption, addOptions, addOptionTo, the hotkey
+ * controls, addInputBox, addChoiceBox, addSliderBox and setLang.
+ * Moved unchanged out of LMexpress/engine/core/app/app-menu.js (#80 E2: the application owners split at
+ * their member boundaries); loaded right after app-menu.js, so the application object
+ * keeps its member order.
+ */
+(function () {
+    var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
+    var ogario = window.ogario;
+
+    window._lmMergeDescriptors(application, {
+        /* ─── §4.7 UI Builder ─── */
+        addOption(id, name, text, checked) {
+            $(id).append('<label><input type=\"checkbox\" id=\"' + name + '\" class=\"js-switch\"> ' + text + '</label>');
+            $('#' + name).prop('checked', checked);
+        },
+        /* A label, or its English text when the language has none (Polish showed "undefined"). */
+        _lmMenuText(key) {
+            return textLanguage[key] || (typeof displayText !== 'undefined' && displayText.en && displayText.en[key]) || key;
+        },
+        /* head: optional text key for the heading. The box keeps 'section' as its class, which
+         * the probes and the modules use to find it. */
+        addOptions(options, section, head) {
+            if (options) {
+                $('#og-options').append('<div class=\"options-box ' + section + '\"><h5 class=\"menu-main-color\" data-lm-key=\"' + (head || section) + '\">' + this._lmMenuText(head || section) + '</h5></div>');
+                for (var i = 0; i < options.length; i++) {
+                    var option = options[i];
+                    if (defaultmapsettings.hasOwnProperty(option)) {
+                        $('.' + section).append('<label data-lm-key=\"' + option + '\">' + this._lmMenuText(option) + ' <input type=\"checkbox\" class=\"js-switch\" id=\"' + option + '\"></label>');
+                        $('#' + option).prop('checked', /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[option]);
+                    }
+                }
+            }
+        },
+        /* One more switch in an options box made by addOptions (same markup). */
+        addOptionTo(section, option) {
+            if (!defaultmapsettings.hasOwnProperty(option)) return;
+            $(section).append('<label data-lm-key=\"' + option + '\">' + this._lmMenuText(option) + ' <input type=\"checkbox\" class=\"js-switch\" id=\"' + option + '\"></label>');
+            $('#' + option).prop('checked', /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[option]);
+        },
+        /* The gamepad in the Hotkeys window, above the keys: every input
+         * binding is there and none is in Settings (owner's rule). Mouse buttons are bound in the
+         * key fields themselves (hotkeysSetup.mouseKeys), gamepad buttons too ('PAD A', pressed on
+         * the pad; LMexpress/engine/gamepad.js); gamepad support is always on. */
+        buildHotkeysControls() {
+            var cfg = $('#hotkeys-cfg');
+            if (!cfg.length || document.getElementById('lm-hk-controls')) return;
+            /* the first child is a heading, so the old row-index selectors of
+             * LMexpress/utils/LanguagePackHandler.js (#hotkeys-cfg>div>div:nth-child(1)) still meet the key rows only */
+            var box = $('<div id="lm-hk-controls"></div>');
+            /** @param {string} key @param {string} sec */
+            var head = function (key: string, sec: string) {
+                return $('<h5 class="lm-hk-head menu-main-color"></h5>').attr({ 'data-i18n': key, 'data-lm-sec': sec }).text(lmT(key));
+            };
+            box.append(head('modules.gamepadui.title', 'lmHkGamepad'));
+            /* Gamepad window: sensitivity, dead zone, triggers, vibration and a live test (the
+             * buttons are bound in the key fields below; LMexpress/engine/gamepad.js loads
+             * LMexpress/modules/gamepad-ui.js the first time it opens) */
+            var gpRow = $('<div class="row lm-hk-ctl lm-hk-btnrow"></div>');
+            $('<button type="button" id="lm-gamepad-btn" class="btn btn-sm btn-block btn-primary"></button>')
+                .attr('data-i18n', 'settings.gamepadWindow').text(lmT('settings.gamepadWindow'))
+                .appendTo(gpRow)
+                .on('click', /** @param {Event} e */ function (e: Event) {
+                    e.preventDefault();
+                    if (window.LMGamepad && typeof window.LMGamepad.openWindow === 'function') window.LMGamepad.openWindow();
+                    else if (window.toastr) toastr.info(lmT('game1.set.gamepadLoading'));
+                });
+            box.append(gpRow);
+            cfg.prepend(box);
+            box.after(head('pkg.hk.keyboard', 'lmHkKeyboard'));
+            if (!document.getElementById('lm-hk-controls-style')) {
+                var st = document.createElement('style');
+                st.id = 'lm-hk-controls-style';
+                st.textContent = '#hotkeys-cfg .lm-hk-head{display:block;margin:0;padding:14px 2% 6px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;border-bottom:2px solid currentColor}' +
+                    '#hotkeys-cfg #lm-hk-controls{display:block;width:100%}' +
+                    '#hotkeys-cfg div.row.lm-hk-btnrow{padding:8px 2%}' +
+                    '#hotkeys-cfg .lm-hk-btnrow .btn{white-space:normal}' +
+                    /* a key and mouse buttons in one field: smaller text, its title has it all */
+                    '#hotkeys-cfg .custom-key-in{text-overflow:ellipsis}' +
+                    '#hotkeys-cfg .custom-key-in[data-lm-two]{font-size:10px;padding-left:2px;padding-right:2px}';
+                document.head.appendChild(st);
+            }
+        },
+        addInputBox(id, name, holder, callback) {
+            $(id).append('<div class=\"input-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><input id=\"' + name + '\" class=\"form-control\" ' + _lmG1a('placeholder', holder) + ' /></div>');
+            /* Set the value as a property: imported settings must not be parsed as HTML. */
+            $('#' + name).val(defaultmapsettings[name] == null ? '' : String(defaultmapsettings[name]));
+            var app = this;
+            /* sound URL boxes: every key created a new Audio and fetched the half-typed URL
+             * (media errors) and saved all settings; apply when typing pauses or on leaving */
+            /** @type {number | null} */
+            var _lmT: number | null = null;
+            /** @param {HTMLInputElement} el */
+            var apply = function (el: HTMLInputElement) {
+                clearTimeout(_lmT);
+                _lmT = null;
+                /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[/** @type {string} */ ((name) as string)] = el.value;
+                app[callback]();
+                app.saveSettings(defaultmapsettings, 'ogarioSettings');
+            };
+            $('#' + name).on('input', /** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
+                var el = this;
+                clearTimeout(_lmT);
+                _lmT = setTimeout(function () { apply(el); }, 600);
+            }).on('change', /** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
+                apply(this);
+            });
+        },
+        /* A setting with a few named values as one dropdown (Mass format, Game stats position). The select has the
+         * setting's id, so the Settings search, the presets and the profiles
+         * find it as they find a slider, and a change goes through setSettings like a switch.
+         * choices: [[value, text key], ...]; label: the text key of its title. */
+        addChoiceBox(id, name, label, choices) {
+            if (!defaultmapsettings.hasOwnProperty(name) || document.getElementById(name)) return;
+            var app = this, num = typeof LM_SETTINGS_DEFAULTS[name] === 'number';
+            var box = $('<div class="input-box lm-choice-box"></div>');
+            $('<span class="title-box"></span>').attr('data-i18n', label).text(lmT(label)).appendTo(box);
+            var sel = $('<select class="form-control"></select>').attr('id', name).appendTo(box);
+            choices.forEach(function (c) {
+                $('<option></option>').attr({ value: String(c[0]), 'data-i18n': c[1] }).text(lmT(c[1])).appendTo(sel);
+            });
+            sel.val(String(defaultmapsettings[name]));
+            sel.on('change', /** @this {HTMLSelectElement} */ function (this: HTMLSelectElement) {
+                app.setSettings(name, num ? Number(this.value) : this.value);
+            });
+            $(id).append(box);
+        },
+        /* the old keys follow a choice (lmFoldLegacySettings), and its dropdown shows it */
+        _lmChoiceSync(name) {
+            lmFoldLegacySettings(defaultmapsettings);
+            var sel = /** @type {HTMLSelectElement | null} used only when it is a SELECT */ ((document.getElementById(name)) as HTMLSelectElement | null);
+            if (sel && sel.tagName === 'SELECT' && sel.value !== String(defaultmapsettings[name])) sel.value = String(defaultmapsettings[name]);
+        },
+        addSliderBox(id, name, min, max, step, callback) {
+            /* the range and step come from the settings schema, not from the call */
+            var _lmRule = Object.prototype.hasOwnProperty.call(LM_SETTINGS_SCHEMA, name) && Array.isArray(LM_SETTINGS_SCHEMA[name].range) ? LM_SETTINGS_SCHEMA[name].range : null;
+            if (_lmRule) { min = _lmRule[0]; max = _lmRule[1]; step = _lmRule[2] > 0 ? _lmRule[2] : 'any'; }
+            $(id).append('<div class=\"slider-box\"><div class=\"box-label\"><span class=\"value-label\" data-lm-key=\"' + name + '\">' + textLanguage[name] + ': </span><span id=\"' + name + '-value\" class=\"value\"></span></div><input id=\"' + name + '-slider\" type=\"range\" min=\"' + min + '\" max=\"' + max + '\" step=\"' + step + '\"></div>');
+            var app = this;
+            /* The slider's range is the setting's valid range: a stored or imported value outside
+             * it (animation delay -10, gamepad dead zone 4) or between its steps is brought onto
+             * it and saved, so the game and the slider show the same value. */
+            var _lmMin = Number(min), _lmMax = Number(max), _lmCur = defaultmapsettings[name];
+            if (Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, name) && Number.isFinite(_lmMin) && Number.isFinite(_lmMax) && _lmMin <= _lmMax) {
+                var _lmFit = lmSettingValue(name, _lmCur);
+                if (_lmFit === undefined) _lmFit = LM_SETTINGS_DEFAULTS[name];
+                else if (!_lmRule && typeof _lmFit === 'number') _lmFit = Math.min(_lmMax, Math.max(_lmMin, _lmFit));
+                if (_lmFit !== _lmCur) {
+                    /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[/** @type {string} */ ((name) as string)] = _lmFit;
+                    if (ogario.hasOwnProperty(name)) ogario[name] = _lmFit;
+                    try { app.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (eFit) { }
+                }
+            }
+            /* Values set as text/property: imported settings must not be parsed as HTML. */
+            $('#' + name + '-value').text(defaultmapsettings[name]);
+            $('#' + name + '-slider').val(defaultmapsettings[name]);
+            /* dragging wrote all settings to localStorage dozens of times a second: save once
+             * the slider rests (400 ms) and right away on release ('change') */
+            var saveSoon = function () {
+                clearTimeout(app._lmSettingsSaveT);
+                app._lmSettingsSaveT = setTimeout(function () {
+                    app._lmSettingsSaveT = null;
+                    app.saveSettings(defaultmapsettings, 'ogarioSettings');
+                }, 400);
+            };
+            $('#' + name + '-slider').on('change', function () {
+                clearTimeout(app._lmSettingsSaveT);
+                app._lmSettingsSaveT = null;
+                app.saveSettings(defaultmapsettings, 'ogarioSettings');
+            });
+            /* setSettings shows a value set any other way on this slider and runs its callback */
+            if (defaultmapsettings.hasOwnProperty(name)) (app._lmSliderCb || (app._lmSliderCb = {}))[name] = callback || null;
+            $('#' + name + '-slider').on('input', /** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
+                if (app._lmKnobSync) return;
+                /* the schema again: a value set from a script (val() + input) may be off the steps */
+                var t = parseFloat($(this).val());
+                var fit = Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, name) ? lmSettingValue(name, t) : (Number.isFinite(t) ? t : undefined);
+                if (fit === undefined) return;
+                t = /** @type {number} a slider's setting is a number */ ((fit) as number);
+                if (app._lmSliderCb && Object.prototype.hasOwnProperty.call(app._lmSliderCb, name)) {
+                    /* as a switch: the callback runs once there; the save waits until the slider rests */
+                    var was = app._lmSliderInput;
+                    app._lmSliderInput = true;
+                    try { app.setSettings(name, t); } finally { app._lmSliderInput = was; }
+                } else {
+                    $('#' + name + '-value').text(t);
+                    /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[/** @type {string} */ ((name) as string)] = t;
+                    if (ogario.hasOwnProperty(name)) ogario[name] = t;
+                    if (callback) app[callback]();
+                }
+                saveSoon();
+            });
+        },
+        setLang() {
+            /* agar.io's page texts (LMexpress/i18n.js) follow the chosen language themselves now (agario.json
+             * has all of them); this copied the Polish labels over the English ones. */
+        },
+    });
+    window._lmCore_app_menu_controls = true;
+})();

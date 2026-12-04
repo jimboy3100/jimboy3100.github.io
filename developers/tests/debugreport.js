@@ -9,7 +9,8 @@ const vm = require("vm");
 const sourcePaths = require("./lib/source-paths");
 const { readSource: _lmReadSource } = sourcePaths;
 const roomsSrc = _lmReadSource('LMexpress/engine/core/rooms/private-rooms.js');
-const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js');
+/* setUI binds the Settings link (app-ui-bindings.js, out of app-menu.js: #80 E2) */
+const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-ui-bindings.js');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
     fail++; };

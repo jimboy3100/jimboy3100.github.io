@@ -20,7 +20,8 @@ const renderWebglCellsSrc = _lmReadSource('LMexpress/engine/core/render/render-w
 const leaderboardSrc = _lmReadSource('LMexpress/engine/core/world/leaderboard.js');
 const appChatUploadSrc = _lmReadSource('LMexpress/engine/core/app/app-chat-upload.js');
 const appPpv7Src = _lmReadSource('LMexpress/engine/core/app/app-ppv7.js');
-const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js');
+/* app-menu.js and the menu owners split out of it (#80 E2) */
+const appMenuSrc = ['app-menu', 'app-menu-controls', 'app-menu-build', 'app-ui-bindings', 'app-menu-panels', 'app-play-controls'].map((n) => _lmReadSource('LMexpress/engine/core/app/' + n + '.js')).join('\n');
 
 function bodyEnd(src: string, openIdx: number, openCh = '{', closeCh = '}'): number {
     let d = 0, prevTok = '';

@@ -63,7 +63,7 @@ if (!facts.fpsLimit || !facts.multiboxAmount || !facts.mbInactive || Object.keys
 data.schemaFacts = facts;
 // Reuse the production preset map, including the shared battery constant.
 const battery = src.match(/var LM_PRESET_BATTERY = Object\.freeze\(\{[^\n]+\}\);/);
-const menu = read('LMexpress/engine/core/app/app-menu.js');
+const menu = read('LMexpress/engine/core/app/app-menu-build.js'); /* setMenu: the starter setups */
 const presetStart = menu.indexOf('var presets = {', menu.indexOf('The one list of starter setups'));
 const presetEnd = menu.indexOf('application.lmPresets = presets;', presetStart);
 if (!battery || presetStart < 0 || presetEnd <= presetStart) throw Error('Preset declarations not found');

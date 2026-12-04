@@ -22,7 +22,8 @@ const { readSource: _lmReadSource } = sourcePaths;
 const { globalContext } = vmGlobal;
 
 const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-settings.js');
-const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js');
+/* app-menu.js and the menu owners split out of it (#80 E2) */
+const appMenuSrc = ['app-menu', 'app-menu-controls', 'app-menu-build', 'app-ui-bindings', 'app-menu-panels', 'app-play-controls'].map((n) => _lmReadSource('LMexpress/engine/core/app/' + n + '.js')).join('\n');
 const mbCameraHudSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-camera-hud.js');
 const mbGhostsSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-ghosts.js');
 const mbFoodDedupSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-food-dedup.js');

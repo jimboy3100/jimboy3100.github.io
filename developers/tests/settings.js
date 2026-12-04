@@ -1263,7 +1263,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         let s = strip(fs.readFileSync(path.join(root, f), 'latin1'));
         if (f.endsWith('map-settings.js'))
             s = s.slice(0, s.indexOf('var defaultmapsettings = {')) + s.slice(s.indexOf('function lmSchemaDecimals'));
-        if (f.endsWith('app-menu.js'))
+        if (f.endsWith('app-menu-build.js'))
             s = s.replace(/this\.add(Options|SliderBox|InputBox)\([^\n]*/g, ' ');
         srcMap[f] = s;
         toks[f] = new Set(s.match(/[A-Za-z_$][\w$]*/g) || []);

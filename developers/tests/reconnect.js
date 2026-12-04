@@ -1747,10 +1747,10 @@ pending.push((async () => {
             snRealEl.flushed === 1 && snRealEl.pkt.includes('<https://www.legendmod.ml/skin.png>') &&
             snBeaconEl.flushed === 1 && snBeaconEl.pkt.includes('<https://www.legendmod.ml/skin.png>') &&
             sn2OffEdited.flushed === 0 && sn2PrivEdited.flushed === 0 && sn2RealEl.flushed === 1, JSON.stringify({ snSpoof, snOffEdited, snPrivEdited, snRealEl, snBeaconEl, sn2OffEdited, sn2PrivEdited, sn2RealEl }));
-        /* app-menu.js setMainButtons + updateWorldSpecButton + onPlay() host checks (onPlay: app-play-entry.js) */
-        const menuSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-menu.js'), 'utf8').replace(/\r\n/g, '\n');
+        /* setMainButtons (app-play-controls.js) + updateWorldSpecButton + onPlay() host checks (onPlay: app-play-entry.js) */
+        const menuSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-play-controls.js'), 'utf8').replace(/\r\n/g, '\n');
         const playSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-play-entry.js'), 'utf8').replace(/\r\n/g, '\n');
-        const smbSrc = cut(menuSrc, '        setMainButtons() {', '\n    });\n    window._lmCore_app_menu = true;');
+        const smbSrc = cut(menuSrc, '        setMainButtons() {', '\n    });\n    window._lmCore_app_play_controls = true;');
         const onPlaySrc = cut(playSrc, '        onPlay() {', '        onSpectate() {');
         const testMenu = (wsUrl, typedWs, typedTok) => {
             const handlers = {};

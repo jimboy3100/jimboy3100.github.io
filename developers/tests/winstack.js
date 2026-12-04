@@ -555,11 +555,11 @@ const roomsDone = (async () => {
     /* ── #80 AT: a Join or Connect of another server (not empty) cancels the room window's pending
      * connection request and keeps the window; the automatic starts (origin 'lm-launch': auto-join.js
      * joinSIPonstart1, connectto(token, 'lm-launch')) keep it. The real Join / Connect handlers of
-     * app-menu.js, connectto of server-search.js and joinSIPonstart1 of auto-join.js run on a small jQuery. ── */
+     * app-ui-bindings.js (setUI), connectto of server-search.js and joinSIPonstart1 of auto-join.js run on a small jQuery. ── */
     const cut = (file, re) => { const m = re.exec(_lmReadSource(_lmResolvePath(file)).replace(/\r\n/g, '\n')); return m ? m[0] : ''; };
     const menuSrc = ['supersedeRoomRequest', 'connect', 'join'].map((n) => n === 'supersedeRoomRequest'
-        ? cut('LMexpress/engine/core/app/app-menu.js', /\n( *)function supersedeRoomRequest\([\s\S]*?\n\1\}\n/)
-        : cut('LMexpress/engine/core/app/app-menu.js', new RegExp('\\n( *)\\$\\(document\\)\\.on\\("click", "#server-' + n + '"[\\s\\S]*?\\n\\1\\}\\);'))).join('\n');
+        ? cut('LMexpress/engine/core/app/app-ui-bindings.js', /\n( *)function supersedeRoomRequest\([\s\S]*?\n\1\}\n/)
+        : cut('LMexpress/engine/core/app/app-ui-bindings.js', new RegExp('\\n( *)\\$\\(document\\)\\.on\\("click", "#server-' + n + '"[\\s\\S]*?\\n\\1\\}\\);'))).join('\n');
     const launchSrc = cut('LMexpress/modules/server/server-search.js', /\n( *)function connectto\(message2, origin\) \{[\s\S]*?\n\1\}\n/) +
         cut('LMexpress/modules/server/auto-join.js', /\n( *)function joinSIPonstart1\(\) \{[\s\S]*?\n\1\}\n/);
     check('AT: the Join / Connect handlers, connectto and joinSIPonstart1 found', /supersedeRoomRequest/.test(menuSrc) && /#server-connect/.test(menuSrc) && /#server-join/.test(menuSrc) && /lm-launch/.test(launchSrc));

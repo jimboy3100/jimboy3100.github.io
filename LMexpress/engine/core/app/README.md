@@ -7,8 +7,14 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 ## Owner
 
 - `app-core.js`: base state, targeting getters, stats and top-5 overlays, `saveSettings`, `_lmMbFocus`.
-- `app-menu.js`: menu and UI setup, settings, import and export (the menu's state).
-- The menu's user actions, loaded right after `app-menu.js` (#80 A9, moved unchanged): `app-play-entry.js`
+- `app-menu.js`: the menu's settings: import, restore and live application (`importSettings`,
+  `setSettings`), the skin preview. The rest of the menu, loaded right after it in this order (#80 E2,
+  moved unchanged): `app-menu-controls.js` (the setting controls: `addOption` .. `setLang`),
+  `app-menu-build.js` (`setMenu`, the starter setups `lmPresets`), `app-ui-bindings.js` (`setUI`),
+  `app-menu-panels.js` (tabs, default settings, quality, canvas scale, stream mode, quick panels:
+  `switchMenuTabs` .. `_lmQuickSwitchBR`) and `app-play-controls.js` (`setShowSkinsPanel`,
+  `unlockButtons`, `setMainButtons`).
+- The menu's user actions, loaded right after `app-play-controls.js` (#80 A9, moved unchanged): `app-play-entry.js`
   (Play, Spectate, Join, Create: `play`, `onPlay`, `onSpectate`, `join`, `onJoin`, `create`, `onCreate`),
   `app-life-events.js` (the main player's spawn and death: `onPlayerSpawn`, `onPlayerDeath`, the input a
   life ends: `_lmLifeInputEnd`, `_lmFocusInputEnd`) and `app-profile-identity.js` (the identity sent from

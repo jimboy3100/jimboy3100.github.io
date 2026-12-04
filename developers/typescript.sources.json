@@ -1030,6 +1030,26 @@
       "output": "LMexpress/engine/core/app/app-menu.js"
     },
     {
+      "source": "LMexpress/engine/core/app/app-menu-controls.ts",
+      "output": "LMexpress/engine/core/app/app-menu-controls.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-menu-build.ts",
+      "output": "LMexpress/engine/core/app/app-menu-build.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-ui-bindings.ts",
+      "output": "LMexpress/engine/core/app/app-ui-bindings.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-menu-panels.ts",
+      "output": "LMexpress/engine/core/app/app-menu-panels.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-play-controls.ts",
+      "output": "LMexpress/engine/core/app/app-play-controls.js"
+    },
+    {
       "source": "LMexpress/engine/core/app/app-play-entry.ts",
       "output": "LMexpress/engine/core/app/app-play-entry.js"
     },
