@@ -963,17 +963,19 @@ function pageLib() {
      * the virus colour at the body alpha, then the real lmDlVirusDraw). The inside of the body,
      * away from the stroke, is compared (premultiplied, as the GL canvas holds it). The factory
      * must expose R.__dl = { sync: lmDlSync, draw: lmDlVirusDraw }. cfg.off: Dying Light off. */
-    function dlVirus(src, defaults, cfg) {
-        var r = 120, n = 96, pts = [];
+    var DL_R = 120, DL_VT = 'https://dl.test/virus.webp';
+    function dlScene() {
+        var pts = [];
         /* alternating points a little further out, like movePoints for a virus */
-        for (var i = 0; i < n; i++) {
-            var pr = r + (i & 1 ? 0 : 5), an = i / n * 2 * Math.PI;
+        for (var i = 0; i < 96; i++) {
+            var pr = DL_R + (i & 1 ? 0 : 5), an = i / 96 * 2 * Math.PI;
             pts.push(Math.cos(an) * pr, Math.sin(an) * pr);
         }
-        var o = setup(src, defaults, cfg, [{ id: 1, x: 0, y: 0, size: r, isVirus: true, maxPointRad: r + 5, pts: pts }]);
-        var R = o.R, env = o.env, gl = R.gl, VT = 'https://dl.test/virus.webp';
-        /* the picture as cacheSkin leaves it: 512 px cut to a circle; big colour fields, a hole
-         * and a half-transparent band */
+        return [{ id: 1, x: 0, y: 0, size: DL_R, isVirus: true, maxPointRad: DL_R + 5, pts: pts }];
+    }
+    /* the picture as cacheSkin leaves it (512 px cut to a circle; big colour fields, a hole and a
+     * half-transparent band), in the skin cache and Dying Light of env */
+    function dlPicture(env, cfg) {
         var tex = document.createElement('canvas');
         tex.width = tex.height = 512;
         var t = tex.getContext('2d');
@@ -991,22 +993,20 @@ function pageLib() {
         t.fillRect(0, 380, 512, 60);
         tex._lmCircle = true;
         var app = env.application;
-        app.customSkinsCache[VT] = tex;
+        app.customSkinsCache[DL_VT] = tex;
         app._lmSkinCacheKey = function (u) { return u; };
         app.getCachedSkin = function (c, k) { return k ? c[k] || null : null; };
         env.window.application = app;
-        env.window.LMDyingLight = { isEnabled: function () { return !cfg.off; }, virusTexture: function () { return VT; } };
-        gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.glSkinArray);
-        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 4, 512, 512, 1, gl.RGBA, gl.UNSIGNED_BYTE, tex);
-        gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-        R.glSkinMap[VT] = 4;
-        R.__dl.sync();
-        frame(o);
-        var ok = frame(o), px = pixels(R), err = gl.getError();
-        var c = document.createElement('canvas');
+        env.window.LMDyingLight = { isEnabled: function () { return !cfg.off; }, virusTexture: function () { return DL_VT; } };
+        return tex;
+    }
+    /* Cell.draw's picture of the virus on a 2D canvas (fade: the alpha of a removed cell's fade) and
+     * the inside of the body of px (GL row order, premultiplied) against it */
+    function dlCompare(R, env, cfg, px, fade) {
+        var r = DL_R, c = document.createElement('canvas');
         c.width = W;
         c.height = H;
-        var x = c.getContext('2d'), sc = cfg.scale, cell = env.LM.cells[0], ds = env.defaultSettings, dm = env.defaultmapsettings;
+        var x = c.getContext('2d'), sc = cfg.scale, cell = (env.LM.cells[0] || env.LM.removedCells[0]), ds = env.defaultSettings, dm = env.defaultmapsettings;
         x.setTransform(sc, 0, 0, sc, W / 2 - R.camX * sc, H / 2 - R.camY * sc);
         x.beginPath();
         if (cfg.jelly && cell.points) {
@@ -1017,7 +1017,7 @@ function pageLib() {
         else
             x.arc(cell.x, cell.y, r, 0, 2 * Math.PI, false);
         x.closePath();
-        x.globalAlpha = dm.transparentViruses && ds.virusAlpha < 0.99 ? ds.virusAlpha : 1;
+        x.globalAlpha = fade * (dm.transparentViruses && ds.virusAlpha < 0.99 ? ds.virusAlpha : 1);
         x.fillStyle = ds.virusColor;
         x.fill();
         R.__dl.draw(x, cell, r, !!cfg.jelly);
@@ -1027,7 +1027,7 @@ function pageLib() {
         b.fillStyle = ds.virusColor;
         b.fillRect(0, 0, 1, 1);
         var bc = b.getImageData(0, 0, 1, 1).data, ba = Math.round(x.globalAlpha * 255);
-        var res = { ok: ok, glError: err, n: 0, over8: 0, max: 0, sum: 0, pictured: 0, glPictured: 0 };
+        var res = { n: 0, over8: 0, max: 0, sum: 0, pictured: 0, glPictured: 0, mean: 0 };
         var cx = W / 2 - R.camX * sc, cy = H / 2 - R.camY * sc, lim = (r - 20) * sc;
         for (var yy = Math.floor(cy - lim); yy <= cy + lim; yy++) {
             for (var xx = Math.floor(cx - lim); xx <= cx + lim; xx++) {
@@ -1054,12 +1054,140 @@ function pageLib() {
             }
         }
         res.mean = res.sum / Math.max(1, res.n);
-        if (cfg.dump) {
-            res.pngGl = png(px);
+        if (cfg.dump)
             res.pngRef = c.toDataURL('image/png');
-        }
+        return res;
+    }
+    function dlVirus(src, defaults, cfg) {
+        var o = setup(src, defaults, cfg, dlScene());
+        var R = o.R, gl = R.gl;
+        var tex = dlPicture(o.env, cfg);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.glSkinArray);
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 4, 512, 512, 1, gl.RGBA, gl.UNSIGNED_BYTE, tex);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+        R.glSkinMap[DL_VT] = 4;
+        R.__dl.sync();
+        frame(o);
+        var ok = frame(o), px = pixels(R), err = gl.getError();
+        var res = dlCompare(R, o.env, cfg, px, 1);
+        res.ok = ok;
+        res.glError = err;
+        if (cfg.dump)
+            res.pngGl = png(px);
         gl.getExtension('WEBGL_lose_context').loseContext();
         return res;
+    }
+    /* V1-9 (--dlvirus --pixi): the same picture drawn by the working copy's PixiJS scene, a live virus
+     * (drawPixiCellScene, the picture in a layer of its skin array) and a removed one fading out
+     * (cfg.removed: on _lmPixiRemovedCtx, as Cell.draw draws a removed virus there, O3), against Canvas2D */
+    async function pixiDlVirus(src, defaults, cfg) {
+        var keep = window.__glbSkinned;
+        window.__glbSkinned = {};
+        var env = makeEnv(defaults, cfg);
+        window.__glbSkinned = keep;
+        env.window.PIXI = window.PIXI;
+        var R = (0, eval)('(' + src + ')')(env);
+        var host = document.createElement('div');
+        document.body.appendChild(host);
+        var mainCanvas = document.createElement('canvas');
+        mainCanvas.width = W;
+        mainCanvas.height = H;
+        host.appendChild(mainCanvas);
+        R.canvas = mainCanvas;
+        R.canvasWidth = W;
+        R.canvasHeight = H;
+        R.dpr = 1;
+        R.scale = cfg.scale;
+        R.camX = cfg.camX || 0;
+        R.camY = cfg.camY || 0;
+        R._skinHalf = false;
+        R.cellsColored = {};
+        try {
+            if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas())
+                return { why: 'no _lmPixiSetCanvas' };
+            await R._lmPixiStart();
+            var P = R._lmPixi;
+            if (!P || P.state !== 'ready')
+                return { why: 'PixiJS not ready' };
+            if (!R.glSkinArray)
+                return { why: 'no PixiJS skin array' };
+            var tex = dlPicture(env, cfg), sg = R._lmSkinGl();
+            sg.bindTexture(sg.TEXTURE_2D_ARRAY, R.glSkinArray);
+            sg.texSubImage3D(sg.TEXTURE_2D_ARRAY, 0, 0, 0, 4, 512, 512, 1, sg.RGBA, sg.UNSIGNED_BYTE, tex);
+            sg.bindTexture(sg.TEXTURE_2D_ARRAY, null);
+            P.renderer.resetState();
+            R.glSkinMap[DL_VT] = 4;
+            R.__dl.sync();
+            makeCells(env, dlScene());
+            var fade = 1;
+            if (cfg.removed) {
+                fade = 0.6;
+                var rc = env.LM.cells[0];
+                rc.removed = true;
+                rc.targetSize = rc.startSize = rc.size;
+                env.LM.removedCells = [rc];
+                env.LM.cells = [];
+            }
+            var ok = false, why = '';
+            for (var k = 0; k < 2; k++) {
+                R._glSkinFrame = (R._glSkinFrame || 0) + 1;
+                R._lmPixiFrameStart();
+                if (!cfg.removed)
+                    ok = R.drawPixiCellScene(env.LM.cells);
+                else {
+                    var c = env.LM.removedCells[0], t = R._lmPixiRemovedCtx(env.LM.removedCells);
+                    if (!t) {
+                        why = 'the removed Dying Light virus rejected by _lmPixiRemovedCtx (O3)';
+                        ok = false;
+                    }
+                    else {
+                        t.save();
+                        t.globalAlpha = fade * (env.defaultmapsettings.transparentViruses && env.defaultSettings.virusAlpha < 0.99 ? env.defaultSettings.virusAlpha : 1);
+                        t.beginPath();
+                        if (cfg.jelly && c.points) {
+                            t.moveTo(c.points[0].x, c.points[0].y);
+                            for (var q = 1; q < c.points.length; q++)
+                                t.lineTo(c.points[q].x, c.points[q].y);
+                        }
+                        else
+                            t.arc(c.x, c.y, DL_R, 0, 2 * Math.PI, false);
+                        t.closePath();
+                        t.fillStyle = env.defaultSettings.virusColor;
+                        ok = !!t._lmRemovedVirusFill(c);
+                        R.__dl.draw(t, c, DL_R, !!cfg.jelly);
+                        t.restore();
+                        t._lmRemovedDone();
+                        if (!ok)
+                            why = 'the removed virus fill vetoed on PixiJS';
+                    }
+                    R._lmPixiFxClose();
+                    if (P.rawGl) {
+                        P.renderer.resetState();
+                        P.rawGl = false;
+                    }
+                }
+                R._lmPixiPresent();
+            }
+            var g2 = P.renderer.gl, px = new Uint8Array(W * H * 4);
+            g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, px);
+            var res = dlCompare(R, env, cfg, px, fade);
+            res.ok = ok;
+            res.pixiGlError = g2.getError();
+            res.ink = P.ink || 0;
+            res.miss = P.fxMiss || 0;
+            if (why)
+                res.why = why;
+            if (cfg.dump)
+                res.pngGl = png(px);
+            try {
+                P.renderer.destroy();
+            }
+            catch (_e) { }
+            return res;
+        }
+        finally {
+            host.remove();
+        }
     }
     /* Skin layer uploads: the same skins go through uploadSkinTexture of the reference and of the
      * working copy (decoded off the main thread, cut to the circle, put into a layer from a
@@ -2051,6 +2179,7 @@ function pageLib() {
         virusPixel: virusPixel,
         cellPixel: cellPixel,
         dlVirus: dlVirus,
+        pixiDlVirus: pixiDlVirus,
         skinUploads: skinUploads,
         /* --pixi (PixiJS): the cell bodies drawn by the WebGL batch of the frozen reference (refSrc,
          * PIXI_REF: V1-1) and by the working copy's PixiJS scene (render-pixi-*.js, window.PIXI
@@ -4353,6 +4482,54 @@ async function main() {
                 console.log(pf2 ? pf2 + ' check(s) failed (--pixi --labels)' : 'glbatch ok (--pixi --labels)');
                 return done(pf2 ? 1 : 0);
             }
+            /* V1-9: the Dying Light virus picture on PixiJS against Canvas2D, live and removed (--dlvirus --pixi: only these) */
+            const pixiDl = async () => {
+                const dlf = NEW.factory.replace(/return R;\n\}$/, 'R.__dl = { sync: lmDlSync, draw: lmDlVirusDraw }; return R;\n}');
+                if (dlf === NEW.factory) {
+                    console.log('FAIL V1-9 Dying Light virus picture on PixiJS: lmDlSync / lmDlVirusDraw could not be exposed from the renderer factory');
+                    return 1;
+                }
+                await evaluate('window.__glbNewDl = ' + JSON.stringify(dlf) + '; true');
+                let nf = 0;
+                for (const removed of [false, true]) {
+                    for (const jelly of [false, true]) {
+                        for (const tr of [false, true]) {
+                            const nm = 'V1-9 Dying Light virus picture on PixiJS, ' + (removed ? 'removed (fading out)' : 'live') + ', jelly ' + (jelly ? 'on' : 'off') + (tr ? ', transparent viruses 0.4' : '');
+                            if (ONLY && nm.indexOf(ONLY) < 0)
+                                continue;
+                            const dumpDir = opt('--dump', null);
+                            const cfg = { scale: 1, jelly: jelly, removed: removed, dump: !!dumpDir, map: { virColors: false, virusGlow: false, showMass: false, showCellShadows: false, transparentViruses: tr }, settings: { virusAlpha: 0.4 } };
+                            const v = await evaluate('__glb.pixiDlVirus(__glbNewDl, __glbDefaults, ' + JSON.stringify(cfg) + ')');
+                            if (v.pngGl && dumpDir) {
+                                for (const k of ['pngGl', 'pngRef']) {
+                                    fs.writeFileSync(path.join(dumpDir, 'pixidl-' + (removed ? 'r' : 'l') + (jelly ? 'j' : 'n') + (tr ? 't' : 'o') + '-' + k.slice(3).toLowerCase() + '.png'), Buffer.from(v[k].split(',')[1], 'base64'));
+                                    delete v[k];
+                                }
+                            }
+                            if (v.why) {
+                                console.log('FAIL ' + nm + ': ' + v.why);
+                                nf++;
+                                continue;
+                            }
+                            console.log('     ' + nm + ': ' + v.n + ' px inside, pictured ' + v.pictured + ' (PixiJS ' + v.glPictured + '), differing > 8: ' + v.over8 + ', mean ' + v.mean.toFixed(2) + ', max ' + v.max.toFixed(0) + ', 2D calls on #canvas ' + v.ink + ', left out ' + v.miss);
+                            const okv = v.ok && v.pixiGlError === 0 && v.ink === 0 && v.miss === 0 && v.pictured > v.n * 0.5 && v.over8 <= v.n * 0.01 && v.mean <= 1.5;
+                            if (!okv)
+                                nf++;
+                            console.log((okv ? 'ok   ' : 'FAIL ') + nm + ': PixiJS draws it as Canvas2D (inside the body, over 1 % differing by more than 8 fails), nothing through the bridge');
+                        }
+                    }
+                }
+                return nf;
+            };
+            if (DLVIRUS) {
+                pf2 += await pixiDl();
+                if (errors.length) {
+                    console.log('page errors:\n  ' + errors.join('\n  '));
+                    pf2++;
+                }
+                console.log(pf2 ? pf2 + ' check(s) failed (--dlvirus --pixi)' : 'glbatch ok (--dlvirus --pixi)');
+                return done(pf2 ? 1 : 0);
+            }
             const pcases = [
                 { name: 'jelly off, labels off', jelly: false, map: { noNames: true, showMass: false } },
                 { name: 'jelly off, labels off, zoomed in', jelly: false, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false } },
@@ -5597,6 +5774,7 @@ async function main() {
                 if (!okL)
                     pf2++;
             }
+            pf2 += await pixiDl();
             if (!ONLY || 'labels where Canvas2D has them'.indexOf(ONLY) >= 0)
                 pf2 += await pixiLabels();
             if (errors.length) {
