@@ -224,6 +224,46 @@ const CONTRACT_FIXTURES: ContractFixture[] = [{
         ['window.LMDeathRecap.nonexistent();', 2339],
         ['self.FB.nonexistent();', 2339]
     ]
+}, {
+    /* the raw GameConfiguration envelope: gameConfig and every other field stay unknown; readers take
+     * Object() views (shop-config-validation, shop-config-loader, skin-grid-helpers, config-economy) */
+    name: 'LmGameConfiguration raw envelope (#114 AD)',
+    valid: [
+        "const literal: LmGameConfiguration = { gameConfig: { 'Gameplay - Free Skins': [] }, clientVersion: 1 }; void literal;",
+        'const empty: LmGameConfiguration = {}; void empty;',
+        'declare const shopLM: LmShopModules;',
+        'function envelopeOf(info: unknown): LmGameConfiguration | null { return info && typeof info === \'object\' ? Object(info) : null; }',
+        'function iapMap(config: LmGameConfiguration | null | undefined): Record<string, string> | null {',
+        '    const map: Record<string, string> = {};',
+        '    if (!config || !config.gameConfig) return null;',
+        '    const sections: Record<string, unknown> = Object(config.gameConfig);',
+        "    const rows = sections['Wallet - In-App Purchases'];",
+        '    if (!rows) return null;',
+        '    const rowList: Record<string, unknown> = Object(rows);',
+        '    for (let i = 0; i < Number(rowList.length); i++) {',
+        '        const rawRow = rowList[i];',
+        '        if (!rawRow) continue;',
+        '        const row: Record<string, unknown> = Object(rawRow);',
+        '        const idView: Record<string, unknown> = Object(row.id);',
+        '        const id = (row.id && idView._value) || row.id;',
+        '        if (id) map[String(id)] = String(row.bundleId || \'\');',
+        '    }',
+        '    return map;',
+        '}',
+        "const shown = envelopeOf(JSON.parse('{}')); if (shown && shown.gameConfig) { window.GameConfiguration = shown; shopLM.shop._lmTagConfigProvenance?.(shown, 'u', true); void iapMap(shown); void shopLM.shop._lmIAPBundleMap?.(shown); }",
+        'function freeSkinIds(gc: LmGameConfiguration): unknown[] { const freeRows: Record<string, unknown> = Object(Object(gc.gameConfig)[\'Gameplay - Free Skins\']); const ids: unknown[] = []; for (let p = 0; p < Number(freeRows.length); p++) ids.push(Object(freeRows[p]).id); return ids; }',
+        'void freeSkinIds;'
+    ],
+    invalid: [
+        ["((c: LmGameConfiguration) => c.gameConfig['Wallet - In-App Purchases']);", 18046],
+        ['((c: LmGameConfiguration) => c.gameConfig.length);', 18046],
+        ['((c: LmGameConfiguration) => c.unchecked());', 18046],
+        ['((c: LmGameConfiguration) => { const rows: unknown = c.gameConfig; return rows[0]; });', 18046],
+        ['((c: LmGameConfiguration) => { const s: string = c.gameConfig; return s; });', 2322],
+        ['((c: LmGameConfiguration) => { const n: number = c.clientVersion; return n; });', 2322],
+        ['((c: LmGameConfiguration) => { const m: Record<string, unknown> = c.gameConfig; return m; });', 2322],
+        ['((c: LmGameConfiguration) => { const a: unknown[] = c.gameConfig; return a; });', 2322]
+    ]
 }];
 function contractDiagnostics(lines: string[], tag: string): Array<{ line: number; code: number; text: string }> {
     const cfg = compiler.getParsedCommandLineOfConfigFile(path.join(DEV, 'tsconfig.check.json'), {}, {
