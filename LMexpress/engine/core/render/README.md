@@ -158,8 +158,19 @@ and is removed.
   2048 px, in the atlas quad's box; only text that can be on the canvas; the rasters of the frame stay
   cached) as a picture sprite, not scaled up or dropped (#74 O1/O2); the ghost
   arc-label raster cap is 1024 CSS pixels times the DPR within the texture size (O5). What it cannot
-  draw (rotated text, other gradients and clips) is counted (`P.fxMiss`, the last reason `P.fxMissWhy`; each reason in `P.fxMissBy` only
-  while a diagnostic sets it to `{}`: `glbatch.js --pixi` lists them). Waves and Battle Royale have native routes when their preflight
+  draw (rotated or clipped text, other clips, a composite or filter, a 9-argument drawImage, a pattern
+  that is not `repeat`, other gradients) is counted (`P.fxMiss`, the last reason `P.fxMissWhy`; each reason in `P.fxMissBy` only
+  while a diagnostic sets it to `{}`: `glbatch.js --pixi` lists them) and does not disappear (#74 O1,
+  PX-12D): each routed painter (sectors, map border, virus ranges, Battle Royale, opponent bubbles,
+  debug viewports, the post-cell overlays, cursor bubbles, FB arrow, line split guide, sticky ring,
+  pings, spawn burst) draws as one feature (`_lmPixiFeature`): when one of its draws misses, none of
+  its stand-in ink is kept and the whole feature is painted by Canvas2D, with the state it started
+  with, on a picture of the screen in its layer (`_lmPxRasterIn`, up to 3 a layer in a frame; over the
+  cells always, under them while `#canvas` holds no ink) or else on `#canvas` (the bridge); counted in
+  `P.fxRouted` and `P.fxBridge`. Its paint must be pure (pings and the spawn burst update their state
+  before they paint) and stay in the layer (painters with GPU routes elsewhere, as the helper rings,
+  wrap their 2D parts). A picture WebGL may not read (no CORS) PixiJS cannot show at all: counted, the
+  rest of its feature stays native. Ghosts keep their own route. Waves and Battle Royale have native routes when their preflight
   succeeds. Standard rectangular and undeformed circular border glow (blur up to 40, the theme slider maximum) is native;
   wider or deformed glow retains the original Canvas2D path. Overlapping ghost discs use one GPU
   union mask and separable blur; an allocation/size rejection finishes the already reconciled ghost
