@@ -82,6 +82,9 @@
                 var _impOldS: LmStoredSettings | null = null;
                 /** @type {LmStoredSettings | null} */
                 var _impOldT: LmStoredSettings | null = null;
+                /* D8 (#74): a border glow blur above 40 (the slider maximum; reachable only by an
+                 * import) is put on 40 below, as every theme number is put on its range, and named once */
+                var _impGlowClamped = false;
                 if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings') && importValue.ogarioSettings && typeof importValue.ogarioSettings === 'object') {
                     var _impS = importValue.ogarioSettings;
                     _impOldS = Object.assign(Object.create(null), _impS);
@@ -103,6 +106,7 @@
                     if (!Object.prototype.hasOwnProperty.call(_impT, 'hudRoundedCorners') && (_impMb === 'true' || _impMb === 'false')) _impT.hudRoundedCorners = _impMb === 'true';
                     for (var _impTK in _impT) {
                         if (!Object.prototype.hasOwnProperty.call(_impT, _impTK)) continue;
+                        if (_impTK === 'borderGlowSize' && (lmSchemaNumber(_impT[_impTK]) || 0) > 40) _impGlowClamped = true;
                         var _impTV = lmThemeValue(_impTK, _impT[_impTK]);
                         if (_impTV === undefined) delete _impT[_impTK];
                         else _impT[_impTK] = _impTV;
@@ -269,6 +273,7 @@
                 }
                 if (Array.isArray(window._lmImportReload)) _impNeed = _impNeed.concat(window._lmImportReload);
                 window._lmImportReload = null;
+                if (_impGlowClamped && _impSelected('ogarioThemeSettings')) toastr.info(_lmG1tag('game1.tag.settings', 'game1.import.borderGlowClamped'), '', { timeOut: 15000, extendedTimeOut: 5000 });
                 this._lmImportDone(_impNeed, _impFailed);
             } else _impAbort();
         },
