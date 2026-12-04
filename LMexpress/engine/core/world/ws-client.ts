@@ -1082,32 +1082,8 @@
             if (!window.customProtol) window.customProtol = 6
             if (!window.customClient) window.customClient = 1
 
-            // ===== Sigmally Handshake: send "SIG 0.0.1\0" =====
-            if (this.serverType === 'sigmally') {
-                var hello = 'SIG 0.0.1';
-                var hBuf = new ArrayBuffer(hello.length + 1);
-                var hArr = new Uint8Array(hBuf);
-                for (var hi = 0; hi < hello.length; hi++) hArr[hi] = hello.charCodeAt(hi);
-                hArr[hello.length] = 0; // null terminator
-                /** @type {WebSocket} */ ((this.socket) as WebSocket).send(hBuf); /* the socket that just opened */
-                this.connectionOpened = true;
-                // Start Sigmally ping interval (every 5 seconds)
-                var self = this;
-                if (this.sigPingInterval) clearInterval(this.sigPingInterval);
-                this.sigPingInterval = setInterval(function () {
-                    if (self.isSocketOpen() && self.sigOpcodeMap && self.sigHandshakeDone) {
-                        var pw = new ArrayBuffer(3);
-                        var pv = new DataView(pw);
-                        pv.setUint8(0, self.sigOpcodeMap[254]);
-                        pv.setUint16(1, (self.sigPingId = (self.sigPingId + 1) % 65536), true);
-                        self.socket.send(pw);
-                        self.pingTime = Date.now();
-                    }
-                }, 5000);
-                console.log('%c[Sigmally]%c Handshake: sent hello "' + hello + '"', 'color:#3af', 'color:inherit');
-            }
             // ===== Senpa Handshake: server sends init first, no client hello =====
-            else if (this.serverType === 'senpa') {
+            if (this.serverType === 'senpa') {
                 this.connectionOpened = true;
                 // Start Senpa ping interval (every 5 seconds)
                 var self = this;
@@ -1123,7 +1099,7 @@
                 }, 5000);
                 console.log('%c[Senpa]%c Connected, waiting for server init', 'color:#fa3', 'color:inherit');
             }
-            // ===== Garix (opcode 171) and the agar.io family (254 / 255): their adapters (#80 A6, ../protocols/) =====
+            // ===== Sigmally ("SIG 0.0.1"), Garix (opcode 171) and the agar.io family (254 / 255): their adapters (#80 A6, ../protocols/) =====
             else {
                 window.lmProtocolAdapterFor(this).onOpen(this);
             }

@@ -8,6 +8,7 @@
 'use strict';
 const vm = require("vm");
 const diffMod = require("./differential");
+const sourcePaths = require("./source-paths");
 function method(src, head, next) {
     const a = src.indexOf('\n        ' + head), b = src.indexOf('\n        ' + next, a + 1);
     if (a < 0 || b < 0)
@@ -41,7 +42,8 @@ function cutHandlers(src) {
         body += ',\n' + diffMod.block(src, '\n        _lmClearOwned() {');
     /* the ghost list's board rows (lmGhostRowLevel), called by the leaderboard and ghost-list handlers */
     const a = src.indexOf('/* Which leaderboard row is an opcode-69 ghost'), b = a < 0 ? -1 : src.indexOf('\n}', src.indexOf('function lmGhostRowsList(', a));
-    return { ghost: a >= 0 && b > a ? new vm.Script(src.slice(a, b + 2)) : null, app: new vm.Script('({' + body + '})') };
+    const adapters = src.indexOf('window.lmProtocolAdapterFor = function') >= 0 ? new vm.Script(sourcePaths.readProtocolAdapters()) : null;
+    return { ghost: a >= 0 && b > a ? new vm.Script(src.slice(a, b + 2)) : null, app: new vm.Script('({' + body + '})'), adapters };
 }
 /* the page around the handlers (compiled once, run in each world's context) */
 const PAGE = new vm.Script(`
@@ -83,6 +85,8 @@ function makeWorld(src) {
     ctx.window = ctx;
     vm.createContext(ctx);
     PAGE.runInContext(ctx);
+    if (h.adapters)
+        h.adapters.runInContext(ctx);
     if (h.ghost)
         h.ghost.runInContext(ctx);
     const app = h.app.runInContext(ctx);

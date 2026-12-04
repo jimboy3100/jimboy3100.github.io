@@ -101,6 +101,7 @@
     "../LMexpress/engine/core/protocols/registry.ts",
     "../LMexpress/engine/core/protocols/agario.ts",
     "../LMexpress/engine/core/protocols/garix.ts",
+    "../LMexpress/engine/core/protocols/sigmally.ts",
     "../LMexpress/engine/core/render/render-2d-overlays.ts",
     "../LMexpress/engine/core/render/render-el-map.ts",
     "../LMexpress/engine/core/render/render-frame.ts",

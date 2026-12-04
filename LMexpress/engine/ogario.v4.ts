@@ -94,6 +94,7 @@
         ['_lmCore_protocol_registry', 'protocols/registry.js'],
         ['_lmCore_protocol_agario', 'protocols/agario.js'],
         ['_lmCore_protocol_garix', 'protocols/garix.js'],
+        ['_lmCore_protocol_sigmally', 'protocols/sigmally.js'],
         ['_lmCore_world_state', 'world/world-state.js'],
         ['_lmCore_ws_client', 'world/ws-client.js'],
         ['_lmCore_ws_receive', 'world/ws-receive.js'],

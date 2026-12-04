@@ -93,6 +93,7 @@
   "_lmCore_protocol_registry": "the loaded flag of engine/core/protocols/registry.js (#80 A6 protocol adapters), read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_protocol_agario": "the loaded flag of engine/core/protocols/agario.js (#80 A6 protocol adapters), read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_protocol_garix": "the loaded flag of engine/core/protocols/garix.js (#80 A6 protocol adapters), read by the ogario.v4.js boot loader (MODULES)",
+  "_lmCore_protocol_sigmally": "the loaded flag of engine/core/protocols/sigmally.js (#80 A6 protocol adapters), read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_ws_receive": "the loaded flag of engine/core/world/ws-receive.js (#80 C1 slice of ws-client.js), read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_ws_lifecycle": "the loaded flag of engine/core/world/ws-lifecycle.js (#80 C1 slice of ws-client.js), read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_ws_replay": "the loaded flag of engine/core/world/ws-replay.js (#80 C1 slice of ws-client.js), read by the ogario.v4.js boot loader (MODULES)",

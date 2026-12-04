@@ -974,6 +974,10 @@
       "output": "LMexpress/engine/core/protocols/garix.js"
     },
     {
+      "source": "LMexpress/engine/core/protocols/sigmally.ts",
+      "output": "LMexpress/engine/core/protocols/sigmally.js"
+    },
+    {
       "source": "LMexpress/engine/core/world/ws-client.ts",
       "output": "LMexpress/engine/core/world/ws-client.js"
     },

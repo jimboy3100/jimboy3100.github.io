@@ -88,7 +88,7 @@
             adapters.agario.onClose(this);
             adapters.legacy.onClose(this);
             adapters.garix.onClose(this);
-            if (this.sigPingInterval) { clearInterval(this.sigPingInterval); this.sigPingInterval = null; }
+            adapters.sigmally.onClose(this);
             if (this._senpaPingInterval) { clearInterval(this._senpaPingInterval); this._senpaPingInterval = null; }
         },
         isSocketOpen() {
