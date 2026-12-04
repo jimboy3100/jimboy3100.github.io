@@ -18,9 +18,9 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   share), `mb-looks.js` (the one look store `_lmMbLooks`, split-piece groups, raw names),
   `mb-twins.js` (candidate search, the frame hide step `lmMbFrameHide`, the hand-over `lmMbHandoff`,
   canonical repair, `lmMultiboxPositionTwin`), `mb-observations.js` (the per-connection index
-  `_lmSrcObs`, `lmObsVelocity`), `mb-motion-conf.js` (`lmObsMotionConf`, `lmThrOwnConf`),
-  `mb-food-store.js` (the one food store `_lmFood`, `lmFoodAdd` / `lmFoodRemove`, the world reset
-  `lmObsResetAll`), `mb-food-frame.js` (food freshness and sweep, `lmFoodFrame`, `lmFoodDrawList`) and
+  `_lmSrcObs` and its reset part `lmObsClearIndex`, `lmObsVelocity`), `mb-motion-conf.js` (`lmObsMotionConf`, `lmThrOwnConf`),
+  `mb-food-store.js` (the one food store `_lmFood`, `lmFoodAdd` / `lmFoodRemove`, the one world reset
+  `lmObsResetAll`: index, food, looks in that order), `mb-food-frame.js` (food freshness and sweep, `lmFoodFrame`, `lmFoodDrawList`) and
   `mb-food-dedup.js` (draw-only food, `lmFoodStats`; last, its `_lmCore_mb_food_dedup` flag marks the
   family loaded). Tests read the family as one text through `developers/tests/lib/source-paths.js`.
 - Units and tiles themselves: `Spect` in `../../spect.js`, with its helpers in `../../spect/` (#80), loaded

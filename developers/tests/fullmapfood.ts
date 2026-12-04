@@ -2337,6 +2337,17 @@ reset();
     sp.updateCells(packet([], [{ id: 90, x: 700, y: 700 }], []), 0);
     const n90 = LM.indexedCells[uid(90, 1)];
     check('whole-world reset: the same raw id again is a new pellet (the orphan is not revived or reused)', !!n90 && n90 !== p90 && !n90.removed && p90.removed && sp._lmFoodPool.indexOf(p90) < 0);
+    /* #80 D2: lmObsResetAll stays the one complete reset and runs its three owners in the old order:
+     * the per-source index (lmObsClearIndex, mb-observations.js), the food list, the looks */
+    const order = vm.runInContext(`(function () {
+        var seen = [], keep = { a: lmObsClearIndex, b: _lmFoodOff, c: typeof lmMbLooksReset === 'function' ? lmMbLooksReset : null };
+        lmObsClearIndex = function () { seen.push('index:' + _lmSrcObs.size); keep.a(); seen.push('index cleared:' + _lmSrcObs.size); };
+        _lmFoodOff = function () { seen.push('food'); keep.b(); };
+        lmMbLooksReset = function () { seen.push('looks'); if (keep.c) keep.c(); };
+        try { lmObsResetAll(); } finally { lmObsClearIndex = keep.a; _lmFoodOff = keep.b; if (keep.c) lmMbLooksReset = keep.c; else delete globalThis.lmMbLooksReset; }
+        return seen.join();
+    })()`, g) as string;
+    check('whole-world reset order: index (emptied first), then food, then looks', /^index:[1-9]\d*,index cleared:0,food,looks$/.test(order), order);
 }
 
 /* #112 FM-C04-B extra: the hand-over easing (the real lmMbHandoff and _lmMbEase, cut here after the

@@ -791,14 +791,11 @@ function lmFoodRebuild(): void {
  * and the connection's own flush that follows (spect.js flushCellsData) finds no index left to
  * remove it from, so a pellet's calibration anchor stayed live evidence (lmAnchorLive) for a
  * pellet no longer in the world until that connection's next socket. */
+/* The one complete world reset: it coordinates the three owners in this order, the per-source
+ * index (lmObsClearIndex, mb-observations.js), the food list, the looks. */
 /** @returns {void} */
 function lmObsResetAll(): void {
-    _lmSrcObs.forEach(function (set) {
-        set.forEach(function (c) { c._lmObsSet = null; c.removed = true; });
-        set.clear();
-        if (set._lmIds) set._lmIds.clear();
-    });
-    _lmSrcObs.clear();
+    lmObsClearIndex();
     _lmFoodOff();
     if (typeof lmMbLooksReset === 'function') lmMbLooksReset();
 }
