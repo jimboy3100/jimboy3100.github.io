@@ -1155,9 +1155,17 @@ interface LmPixiInitOptions {
     width: number; height: number; resolution: number; autoDensity: boolean; antialias: boolean;
     backgroundAlpha: number; premultipliedAlpha: boolean; preserveDrawingBuffer: boolean;
 }
+/* the WebGPU device of PixiJS's WebGPURenderer (renderer.gpu.device), as far as LM uses it */
+interface LmPixiGpuErrorEvent { error?: { message?: string } }
+interface LmPixiGpuDevice {
+    lost?: Promise<{ message?: string } | undefined>;
+    addEventListener?(type: 'uncapturederror', fn: (e: LmPixiGpuErrorEvent) => void): void;
+    removeEventListener?(type: 'uncapturederror', fn: (e: LmPixiGpuErrorEvent) => void): void;
+}
 interface LmPixiInitRenderer {
-    /* 'webgl' / 'webgpu'; context and gl: the WebGL backend only */
+    /* 'webgl' / 'webgpu'; context and gl: the WebGL backend only; gpu: the WebGPU backend only */
     name: string; context?: { webGLVersion: number }; gl?: WebGL2RenderingContext;
+    gpu?: { device?: LmPixiGpuDevice | null };
     init(options: LmPixiInitOptions): Promise<unknown>;
     resize(w: number, h: number, resolution: number): void;
     resetState(): void; render(options: { container: LmPixiInitContainer; clear: boolean; target?: LmPixiDestroyable | null; clearColor?: number[] }): void;
@@ -1182,6 +1190,8 @@ interface LmPixiRunRenderer {
 interface LmPixiInitApi extends Omit<LmPixiCellApi, 'Container' | 'RenderContainer'> {
     VERSION: string;
     WebGLRenderer: new () => LmPixiInitRenderer;
+    WebGPURenderer?: new () => LmPixiInitRenderer;
+    isWebGPUSupported?: (options?: Record<string, unknown>) => Promise<boolean>;
     Container: new () => LmPixiInitContainer;
     RenderContainer: new (options: { render(r: LmPixiRunRenderer): void }) => LmPixiWorldNode;
 }
@@ -1210,6 +1220,10 @@ interface LmPixiInitState extends LmPixiState {
     kind?: LmPixiBackendKind; backend?: string;
     /* the PixiJS library loaded and is ours: a later failure is the backend's (_lmPixiFailStep) */
     libOk?: boolean;
+    /* the backend cannot run here at all (no WebGPU adapter): the next one, without making it again */
+    unsupported?: boolean;
+    /* WebGPU: its device was lost; the watch of its device (_lmPixiGpuWatch) */
+    gpuLost?: boolean; unwatchGpu?: (() => void) | null;
     initCandidate?: LmPixiInitRenderer | null;
     promise: Promise<LmPixiInitRenderer | null | void> | null;
     stage: LmPixiInitContainer | null; layers: Record<LmPixiInitLayer, LmPixiInitContainer> | null;
@@ -1834,6 +1848,7 @@ interface DrawRender {
     _lmPixiInitBegin(P: LmPixiInitState, R: LmPixiInitRenderer): void;
     _lmPixiBackendBad(P: LmPixiInitState, R: LmPixiInitRenderer): string;
     _lmPixiCtxGone(P: LmPixiInitState): boolean;
+    _lmPixiGpuWatch(P: LmPixiInitState): void;
     /* the failure chain (_lmPixiFail): the current backend made again once (_lmPixiRebuilt), then the
      * next; _lmPixiRetryAt: -1 armed, then the frame time of the next candidate, 0 none */
     _lmPixiFailStep(P: LmPixiInitState): 'rebuild' | 'next' | '';

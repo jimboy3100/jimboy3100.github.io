@@ -249,6 +249,101 @@ async function main() {
         p.dr._lmPixiExtras(P, true);
         check('B4: an overlay canvas (Practice, Replay) is in the stage while seen; hidden (HUD hide: computed or its own visibility): left out, its filter given back', shown && hiddenOk && ownHidden && over.style.filter === 'opacity(0)' && P.extras.size === 1, JSON.stringify({ shown, hiddenOk, ownHidden }));
     }
+    /* ---- B5: the WebGPU candidate (?renderer=pixi-webgpu, opt-in, never stored) ---- */
+    {
+        const p = page('?renderer=pixi-webgpu', { pixiRenderer: false });
+        check('B5: ?renderer=pixi-webgpu: PixiJS over the setting, WebGPU first then WebGL2, nothing stored', p.dr._lmPixiWanted() === true && JSON.stringify(p.dr._lmPixiChain()) === '["webgpu","webgl"]' && p.ctx.localStorage.getItem('lmRenderer') === null);
+        check('B5: without that query (?renderer=pixi, or the Settings switch changed on the page): WebGL2 only', JSON.stringify(page('?renderer=pixi').dr._lmPixiChain()) === '["webgl"]' &&
+            ((p.dr._lmPixiSettingChanged(), JSON.stringify(p.dr._lmPixiChain())) === '["webgl"]'));
+    }
+    {
+        const p = page('?renderer=pixi-webgpu');
+        const made = [];
+        p.win.PIXI = fakePixi({ gpu: true }, made);
+        p.dr.gl = {};
+        p.dr._lmPixiTick(0);
+        const W1 = p.dr._lmPixiWait;
+        await W1.promise;
+        check('B5: an adapter: the WebGPU renderer made on its own canvas (no WebGL context asked on it), P.backend webgpu', W1.kind === 'webgpu' && W1.state === 'made' && W1.backend === 'webgpu' && W1.canvas.ctxKind === undefined && made.length === 1 && !p.dr._lmPixiCtxGone(W1), JSON.stringify({ kind: W1.kind, state: W1.state, backend: W1.backend, err: W1.err }));
+        const dev = W1.renderer.gpu.device;
+        (dev.listeners.uncapturederror || [])[0]?.({ error: { message: 'bad pipeline' } });
+        check('B5: an uncaptured WebGPU error fails the next present (linkFail)', W1.linkFail === 'WebGPU error: bad pipeline', String(W1.linkFail));
+        W1.linkFail = '';
+        dev.loseNow('gpu reset');
+        await flush();
+        check('B5: device lost: never restored, PixiJS WebGPU let go (made again once), its error watch removed', W1.state === 'failed' && p.notes.length === 1 && /WebGPU device lost: gpu reset \(made again once\)/.test(p.notes[0]) && p.toasts.length === 0 &&
+            !(dev.listeners.uncapturederror || []).length, p.notes.join(' | '));
+        p.dr._lmPixiTick(100);
+        p.dr._lmPixiTick(2100);
+        const W2 = p.dr._lmPixiWait;
+        await W2.promise;
+        const rebuilt = W2 !== W1 && W2.kind === 'webgpu' && W2.backend === 'webgpu';
+        W2.renderer.gpu.device.loseNow('again');
+        await flush();
+        p.dr._lmPixiTick(2200);
+        p.dr._lmPixiTick(4200);
+        const W3 = p.dr._lmPixiWait;
+        await W3.promise;
+        check('B5: lost again: the next backend, PixiJS WebGL2 on a fresh canvas, told once in a toast', rebuilt && W3.kind === 'webgl' && W3.backend === 'webgl' && W3.canvas.ctxKind === 'webgl2' && /\(next: webgl\)/.test(p.notes[1]) &&
+            p.toasts.length === 1 && /pkg\.pixibackend\.pixiWebgl\b/.test(p.toasts[0]), p.notes.join(' | ') + ' / ' + p.toasts.join(' | '));
+    }
+    {
+        /* no WebGPU adapter: unsupported here, so straight to WebGL2 (not made again first) */
+        const p = page('?renderer=pixi-webgpu');
+        const made = [];
+        p.win.PIXI = fakePixi({ gpu: false }, made);
+        p.dr.gl = {};
+        p.dr._lmPixiTick(0);
+        const W = p.dr._lmPixiWait;
+        await W.promise;
+        check('B5: no WebGPU adapter: no renderer made, the next backend (WebGL2) without a rebuild, one note', W.state === 'failed' && made.length === 0 && p.dr._lmPixiKind() === 'webgl' && p.notes.length === 1 && /no WebGPU adapter \(next: webgl\)/.test(p.notes[0]), p.notes.join(' | '));
+    }
+    {
+        /* the GLSL parts are WebGL2 only: on WebGPU none is built, the scene declines (Canvas2D through
+         * the bridge), raw-GL draws and the state reset are skipped */
+        const p = page('?renderer=pixi-webgpu');
+        const made = [];
+        class Container {
+            constructor() {
+                this.label = '';
+                this.children = [];
+            }
+            addChild(c) { this.children.push(c); }
+        }
+        p.win.PIXI = Object.assign(fakePixi({ gpu: true }, made), { Container });
+        p.dr.gl = {};
+        const built = [];
+        ['_lmPixiWorldBuild', '_lmPixiCellsBuild', '_lmPixiTextBuild', '_lmPixiFxBuild'].forEach((k) => { p.dr[k] = () => { built.push(k); }; });
+        p.dr._lmPixiBridge = () => ({ sprite: {} });
+        p.dr._lmPixiInk = () => { };
+        p.dr.GLW = { PIXI_LOADING: 28, LOST: 21, NOT_READY: 3, PIXI_TODO: 30 };
+        p.dr._lmPixiTick(0);
+        const W = p.dr._lmPixiWait;
+        await W.promise;
+        p.dr._lmPixiBuild(W);
+        const gpuBuilt = built.join();
+        p.dr._lmPixi = W;
+        W.state = 'ready';
+        let threw = '';
+        try {
+            p.dr._lmPxRunDraw({}, { A: { indexed: true }, n: 1 });
+        }
+        catch (e) {
+            threw = String(e);
+        }
+        const q = page('');
+        q.win.PIXI = Object.assign(fakePixi({}, []), { Container });
+        q.dr.gl = {};
+        const builtGl = [];
+        ['_lmPixiWorldBuild', '_lmPixiCellsBuild', '_lmPixiTextBuild', '_lmPixiFxBuild'].forEach((k) => { q.dr[k] = () => { builtGl.push(k); }; });
+        q.dr._lmPixiBridge = () => ({ sprite: {} });
+        q.dr._lmPixiInk = () => { };
+        q.dr._lmPixiTick(0);
+        const Q = q.dr._lmPixiWait;
+        await Q.promise;
+        q.dr._lmPixiBuild(Q);
+        check('B5: on WebGPU no GLSL part is built (stage and bridge only), the cell scene declines (PIXI_TODO), a raw-GL run draw is skipped; WebGL2 builds them all', gpuBuilt === '' && W.gl === null && !!W.stage && p.dr._lmPixiCan() === 30 && !threw && builtGl.length === 4 && Q.gl === Q.renderer.gl, JSON.stringify({ gpuBuilt, can: p.dr._lmPixiCan(), threw, builtGl }));
+    }
     console.log(failed ? failed + ' check(s) failed' : 'pixibackend ok');
     process.exit(failed ? 1 : 0);
 }
