@@ -857,7 +857,7 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
     const authSrc = read('LMexpress/modules/auth/auth.js');
     const normStart = identity.indexOf('    window._lmNormalizeOfficialUID = function');
     const normEnd = identity.indexOf('\n    };', normStart) + 7;
-    const loginStart = pdSrc.indexOf('                case 11:\n                    /* Without the sub-message');
+    const loginStart = pdSrc.indexOf('                case 11:\n                    this._lmProtoLogin(');
     const loginEnd = pdSrc.indexOf('                case 20:', loginStart);
     const rawStart = pdSrc.indexOf('                case 102:\n                    if (data.byteLength < 2)');
     const rawEnd = pdSrc.indexOf('                    try {\n                        const node = new window._lmPbNode', rawStart);
@@ -911,6 +911,7 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
         vm.runInContext(read('LMexpress/vendor/protobuf.min.js'), w);
         vm.runInContext(read('LMexpress/proto.decoder.js'), w);
         vm.runInContext(identity.slice(normStart, normEnd), w);
+        vm.runInContext('LM._lmProtoLogin = ' + pdMethod('_lmProtoLogin'), w);
         const runLogin = vm.runInContext('(function(r){switch(11){' + pdSrc.slice(loginStart, loginEnd) + '}})', w) as (this: unknown, r: unknown) => void;
         w.onMobileData = msg => runLogin.call(w, w.decodeMobileData!(msg));
         w.data = new DataView(Uint8Array.from(packet).buffer);

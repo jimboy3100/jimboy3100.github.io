@@ -7,7 +7,9 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 ## Owner
 
 - `ws-client.js`: socket lifecycle, senders, `handleMessage`.
-- `packet-dispatcher.js`: opcode dispatch (`_lmHandlePacket`), protobuf messages (`unpackageMessage`) and
+- `packet-dispatcher.js`: opcode dispatch (`_lmHandlePacket`), protobuf messages (`unpackageMessage`: one
+  switch over the message type that hands each message's field to its handler method, `_lmProto*`, e.g.
+  `_lmProtoLogin` (11), `_lmProtoDisconnect` (20), `_lmProtoGameOver` (62), `_lmProtoLeaguesInfo` (131)) and
   compressed sub messages (`handleSubmessage`).
 - `native-proto.js`: the agar.io protobuf envelope decoders (`decodeMobileData`, `decodeCompressedMobileData`,
   `mesega`), the pending opcode-130 league requests, `encodeProtoVarint` and the native ping (`ReqPing`,

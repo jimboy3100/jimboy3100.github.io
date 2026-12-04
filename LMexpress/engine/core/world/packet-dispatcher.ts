@@ -2609,209 +2609,7 @@
             if (defaultmapsettings.showDevConsole) console.log(r);
             switch (type) {
                 case 11:
-                    /* Without the sub-message nothing below can run: do not mark the
-                     * connection logged in (account requests would be ungated). */
-                    if (!r.uncompressedData.loginResponseField) {
-                        console.warn('[LM] Login response (type 11) without loginResponseField, ignored');
-                        break;
-                    }
-                    if (LM.isLegendWorld) {
-                        window._lw_protobuf102Received = true; /* debug marker */
-                        /* Transition: login confirmed by server */
-                        if (window._lwAuth && (window._lwAuth.state === 'waiting_server' || window._lwAuth.state === 'processing_oauth')) {
-                            window._lwAuth.state = 'logged_in';
-                            window._lwAuth.done = true;
-                            /* Keep the pending Discord profile (opcode 204): it is meant to follow the login. */
-                            window._lwCancelAuthAsync(['discord:204']);
-                            console.log('[LW AUTH] Login confirmed by server, provider=' + window._lwAuth.provider);
-                        }
-                        console.log('[LW 102] Protobuf type-11 login response received — fallback disabled');
-                    } else {
-                        window._wasLoggedInOfficial = true;
-                    }
-                    window.loggedIn = true;
-                    /* The server accepted the login: never resend the token on this socket. */
-                    LM.accessTokenSent = true;
-                    LM.loginConfirmed = true;
-                    /* Lets the auto-login retry tell a fresh login from stale flags. */
-                    window._lmLoginResponseAt = Date.now();
-                    if (window.master) {
-                        window.master._reason3Retried = false;
-                        if (typeof window.master._lmResetRealmRecovery === 'function') window.master._lmResetRealmRecovery(true);
-                    }
-                    var u = r.uncompressedData.loginResponseField;
-                    /* Field 19: the official client enables Leagues only when the login carries it. */
-                    window._lmLoginHasLeaguesInfo = !!(u && u.userLeaguesInfo);
-                    try { window._lmNoteLeaguesReset(u && u.userLeaguesInfo); } catch (e) { }
-                    /* Preserve previous coins/dna/trophy across re-login to prevent
-                     * the UI from flashing to 0 between reset and updateWalletInfo */
-                    /* Only carry values over for the SAME account; after an account
-                     * switch the previous account's skins/trophy/level stayed visible. */
-                    var _newUserId = u && u.userInfo && u.userInfo.userId;
-                    var _prevUser = (this.user && (!this.user.userId || !_newUserId || this.user.userId === _newUserId)) ? this.user : null;
-                    var prevCoins = (_prevUser && _prevUser.coins) || 0;
-                    var prevDna = (_prevUser && _prevUser.dna) || 0;
-                    var prevTrophy = (_prevUser && _prevUser.trophy) || 0;
-                    var prevSkins = (_prevUser && _prevUser.skins) || {};
-                    var prevLevel = (_prevUser && _prevUser.level) || (u && u.userInfo && u.userInfo.level) || window.agarioLEVEL || 1;
-                    var prevXp = (_prevUser && _prevUser.xp) || 0;
-                    var prevNextXp = (_prevUser && _prevUser.nextLevelXp) || 0;
-                    this.user = {
-                        coins: prevCoins,
-                        dna: prevDna,
-                        trophy: prevTrophy,
-                        level: prevLevel,
-                        xp: prevXp,
-                        nextLevelXp: prevNextXp,
-                        boosts: {},
-                        rushBoosts: {},
-                        skins: prevSkins,
-                        skinPieces: {},
-                        potions: {},
-                        potionsStatus: {},
-                        skipBrew: {},
-                        sessionId: u.userSessionId,
-                        tokens: u.tokens,
-                        info: u.userInfo,
-                        hasVIPSubscription: false
-                    };
-
-                    /* Extract VIP subscription state from protobuf field 20.
-                     * Official agario.js (line ~19314): checks if enum value 1
-                     * is in data.get_userSubscriptions().get_active() */
-                    try {
-                        var subs = u.userSubscriptions;
-                        if (subs && subs.active && Array.isArray(subs.active)) {
-                            this.user.hasVIPSubscription = subs.active.indexOf(1) !== -1;
-                        } else if (subs && typeof subs.get_active === 'function') {
-                            var activeList = subs.get_active();
-                            if (activeList) this.user.hasVIPSubscription = activeList.indexOf(1) !== -1;
-                        }
-                    } catch (vipErr) {
-                        console.warn('[LM VIP] Error parsing userSubscriptions:', vipErr);
-                    }
-                    window._lmHasVIPSubscription = this.user.hasVIPSubscription;
-
-                    if (window.coinsTimer) clearTimeout(window.coinsTimer);
-                    window.coinsTimer = setTimeout(() => {
-                        window.autocoins()
-                    }, 3000);
-
-                    /* Update agarversion with fresh configId from server and rebuild skin map.
-                     * Only an official agar.io login carries a real config id: Expanding Land
-                     * sends 1, which made agarversion "v15/1/" (saved for the next page load). */
-                    if (u.latestConfiguration && this.serverType === 'agario' && !LM.isLegendWorld) {
-                        var freshVersion = "v" + (window.getLatestconfigVersion || "15") + "/" + u.latestConfiguration + "/";
-                        window.agarversion = freshVersion;
-                        window.localStorage.setItem("getLatestID", u.latestConfiguration);
-                    window.localStorage.setItem("EnvConfig.configVersion", window.getLatestconfigVersion || "15");
-                        if (typeof window._lmAddAgarVersion === 'function') window._lmAddAgarVersion(freshVersion);
-                        /* the login brings the current configuration id: build the skin map again */
-                        _lmBuildVanillaSkinUrlMap();
-                    }
-
-                    /* Every server change re-sends the login, which lists a held quest item again:
-                     * activate it there only when no quest runs (official QuestsController INIT). */
-                    this._lmLoginQuestActive = Array.isArray(u.userActiveQuests) && u.userActiveQuests.length > 0;
-                    try { this.updateWalletInfo(u.userWallet); } catch (e) { console.error('[LW 102] updateWalletInfo error:', e); }
-                    this._lmLoginQuestActive = false;
-
-                    try { this.displayActiveBoosts(u.userBoosts); } catch (e) { console.error('[LW 102] displayActiveBoosts error:', e); }
-
-                    this.user.stats = u.userStats;
-                    try { this.displayStats(u.userStats); } catch (e) { console.error('[LW 102] displayStats error:', e); }
-
-                    /* The login list is the whole timed-event state (the official client replaces
-                     * it): drop the previous session's entries. Official createFirstTimeEvent: a
-                     * hourlyBonus missing from the list is available now. */
-                    window._lmTimedEventState = Object.create(null);
-                    try { this.updateEvents(u.userTimedEvents); } catch (e) { console.error('[LW 102] updateEvents error:', e); }
-                    if (!window._lmTimedEventState.hourlyBonus) {
-                        var _hbNow = Date.now();
-                        window._lmTimedEventState.hourlyBonus = { eventId: 'hourlyBonus', nextAvailableInSeconds: 0, receivedAt: _hbNow, readyAt: _hbNow, raw: null };
-                        window.hourlyBonusFinalTimer = _hbNow;
-                    }
-
-                    try { this.displayActiveQuests(u.userActiveQuests); } catch (e) { console.error('[LW 102] displayActiveQuests error:', e); }
-
-                    window._lmUserGifts = u.userGifts || null;
-
-                    /*
-                     * Daily quest start, as the official QuestsController INIT state:
-                     * no active quest and no "dailyQuest" timed event -> activate the
-                     * timed event (110); its reply credits quest_activation_24h and the
-                     * wallet update sends the quest activation (114). A listed event is
-                     * handled by the timer in updateEvents, a held activation item by
-                     * updateWalletInfo. New users get no quests.
-                     */
-                    try {
-                        var _hasActiveQuest = Array.isArray(u.userActiveQuests) && u.userActiveQuests.length > 0;
-                        var _hasDailyEvent = Array.isArray(u.userTimedEvents) && u.userTimedEvents.some(/** @param {LmProtoFields | null | undefined} te */ function (te: LmProtoFields | null | undefined) { return te && te.eventId === 'dailyQuest'; });
-                        var _isNewUser = !!(u.userInfo && u.userInfo.isNewUser);
-                        if (!_hasActiveQuest && !_hasDailyEvent && !_isNewUser && typeof window.questActivationReq === 'function') {
-                            window.questActivationReq();
-                        }
-                    } catch (e) { console.error('[LW 102] daily quest start error:', e); }
-
-                    try { this.createSkinsHTML(); } catch (e) { console.error('[LW 102] createSkinsHTML error:', e); }
-
-                    try { this.updateUserSettings(u.userSettings); } catch (e) { console.error('[LW 102] updateUserSettings error:', e); }
-
-                    try {
-                        if (LM.isLegendWorld && u.userInfo) console.log('[LW 102 TRACE] userInfo.userId=' + (u.userInfo.userId || 'EMPTY') + ' realmInfo=' + JSON.stringify(u.userInfo.realmInfo || {}));
-                        this.updateUserInfo(u.userInfo);
-                    } catch (e) { console.error('[LW 102] updateUserInfo error:', e); }
-
-                    /* The decoded response owns UID and Xsolla token, not raw packet text. */
-                    try {
-                        if (this.serverType === 'agario' && !LM.isLegendWorld && u) {
-                            var _uid = window._lmNormalizeOfficialUID(u.userInfo && u.userInfo.userId);
-                            var _xsolla = _uid && u.tokens && u.tokens.xsolla
-                                ? encodeURIComponent(String(u.tokens.xsolla)) : '';
-                            window.agarioUID = _uid;
-                            window.agarioEncodedUID = _xsolla;
-                            $("#UserProfileUUID1").val(_uid);
-                        }
-                    } catch (e) {
-                        window.agarioUID = '';
-                        window.agarioEncodedUID = '';
-                        console.error('[LM 102] agar.io UID from login error:', e);
-                    }
-                    /* Expanding Land: tokens.auth is "el$<numeric uid>" (LegendWorld proto102.c); the
-                     * raw-text parse that used to read it is skipped there. */
-                    try {
-                        if ((LM.isLegendWorld || this.serverType === 'expandingland') && u && u.tokens && u.tokens.auth) {
-                            var _elAuth = String(u.tokens.auth).split('$');
-                            if (_elAuth.length >= 2 && /^\d+$/.test(_elAuth[1])) window.agarioUID = _elAuth[1].substr(0, 36);
-                        }
-                    } catch (e) { console.error('[LW 102] UID from login error:', e); }
-
-                    try { this.updatePotions(u.userPotions); } catch (e) { console.error('[LW 102] updatePotions error:', e); }
-
-                    if (u.userUnapprovedSkinsIds && u.userUnapprovedSkinsIds.length) {
-                        this.user.unapprovedSkins = u.userUnapprovedSkinsIds;
-
-                    }
-
-                    /* Refresh after both identifiers and profile data have been set. */
-                    if (typeof window._lmRefreshIdentityUI === 'function') window._lmRefreshIdentityUI();
-                    else if (typeof window.syncProfileTabUI === 'function') window.syncProfileTabUI();
-
-                    /* LW: Show agar.io-style login notification after confirmed
-                     * server login (protobuf type-11). Uses server-confirmed data. */
-                    if (window.expandingLand || window.legendModFromWebsite) {
-                        try {
-                            var _provider = lmT('game2.unknown');
-                            if (u.userInfo && u.userInfo.userId) {
-                                var _prov = u.userInfo.userId.split('$')[0];
-                                if (_prov === 'google') _provider = 'Google';
-                                else if (_prov === 'facebook') _provider = 'Facebook';
-                                else if (_prov === 'discord') _provider = 'Discord';
-                            }
-                            var _name = (u.userInfo && u.userInfo.displayName) || lmT('game2.player');
-                            window._lw_showLoginSuccess(_provider, _name);
-                        } catch (e) { console.error('[LW 102] loginSuccess notification error:', e); }
-                    }
+                    this._lmProtoLogin(r.uncompressedData.loginResponseField);
                     break;
                 case 20:
                     this._lmProtoDisconnect(r.uncompressedData.disconnectField);
@@ -2827,397 +2625,7 @@
                     this._lmProtoConfigChange(r.uncompressedData.configurationChangeField);
                     break;
                 case 62:
-                    /*
-                     * GAME OVER authoritative source for stats, level,
-                     * challenges and Expanding Land death notification.
-                     */
-                    var u =
-                        r.uncompressedData
-                            .gameOverField;
-
-
-                    if (!u) {
-                        console.warn(
-                            '[LM GAMEOVER] Opcode 62 contained no gameOverField.'
-                        );
-
-                        break;
-                    }
-
-                    /* Expanding Land killer info (lmKiller, sent only after our opcode 240 caps):
-                     * the server's "Eaten by" for the Game Over card. Skipped when my own multibox
-                     * unit ate my cell just before (the server sees that unit as another player). */
-                    if (u.lmKiller && !(Date.now() - (this._lmKillerMultiAt || 0) < 3000)) {
-                        this._lmKiller = { nick: String(u.lmKiller.nick || ''), mass: Number(u.lmKiller.mass) || 0, virus: !!u.lmKiller.virus, bot: !!u.lmKiller.bot, server: true, at: Date.now() };
-                        /* field 5 (newer servers): the eating cell's id, for "Watch killer" */
-                        if (u.lmKiller.cellId) this._lmKiller.cellId = Number(u.lmKiller.cellId) >>> 0;
-                    }
-
-
-                    /*
-                     * EXPANDING LAND START FX IMMEDIATELY
-                     *
-                     * Game Over may beat the final opcode-16 remove packet.
-                     *
-                     * Start from the last live snapshot now.
-                     *
-                     * The post-remove trigger may call the same function
-                     * later, but duplicate calls are ignored.
-                     */
-                    if (
-                        _isExpandingLandClient(
-                            this
-                        )
-                    ) {
-                        _rememberExpandingLandPlayerVisual(
-                            this
-                        );
-
-
-                        _startExpandingLandDeathVisual(
-                            this,
-                            'gameOverField case 62'
-                        );
-                    }
-
-
-                    /* Only a game over that carries userStats replaces them (official setUserStats);
-                     * an empty one used to reset the stats panel to zeros. */
-                    if (u.userStats) {
-                        if (this.user) this.user.stats = u.userStats;
-                        this.displayStats(
-                            u.userStats
-                        );
-                    }
-
-                    var challengeFinalLevel = null;
-
-                    /* Extract finalLevel from gameSessionStats if available */
-                    if (u.gameSessionStats && u.gameSessionStats.finalLevel !== undefined && u.gameSessionStats.finalLevel !== null) {
-                        var sessionFinalLevel = Number(u.gameSessionStats.finalLevel);
-                        if (Number.isFinite(sessionFinalLevel)) challengeFinalLevel = sessionFinalLevel;
-                    }
-
-                    if (u.xpLevelUpdates && u.xpLevelUpdates.length) {
-                        /* The official client applies every update and keeps the last one. */
-                        var iXp = u.xpLevelUpdates[u.xpLevelUpdates.length - 1];
-                        var gLevel = Number(iXp.finalLevel) || 1;
-                        var gXp = Number(iXp.finalXpForLevel) || 0;
-                        challengeFinalLevel = gLevel;
-
-                        var gcEntry = window.getAgarXpEntry ? window.getAgarXpEntry(gLevel) : null;
-                        var gNextXp = (gcEntry && gcEntry.xpToNextLevel > 0)
-                            ? gcEntry.xpToNextLevel : this.agarExp(gLevel);
-                        var exp = gLevel >= 150 ? 100 : ~~(gXp * 100 / gNextXp);
-
-                        if (this.user) {
-                            this.user.level = gLevel;
-                            this.user.xp = gXp;
-                            this.user.nextLevelXp = gNextXp;
-                        }
-                        window.agarioLEVEL = gLevel;
-                        /* updateOfficialXpPanel reads these; without them the XP text kept the pre-game values. */
-                        window.agarioXP = gXp;
-                        window.agarioNextXP = gNextXp;
-                        window.updateOfficialXpPanel(gLevel, exp);
-                    }
-
-                    /* ═══ CHALLENGES ═══ */
-                    /* Cache for lazy modal evaluation */
-                    window._lmLastGameOverField = u;
-                    try {
-                        if (typeof window.evaluateAgarChallenges === 'function') {
-                            window.evaluateAgarChallenges(
-                                u.gameSessionStats || {},
-                                { gameEnded: true, finalLevel: challengeFinalLevel }
-                            );
-                        }
-                    } catch (challengeEvaluationError) {
-                        console.error('[LM CHALLENGES] Game-over evaluation failed:', challengeEvaluationError);
-                    }
-
-                    this.updateProducts(u.productUpdates);
-                    if (u.potionInfo && u.potionInfo.newUserPotion) {
-                        this.newPotion(u.potionInfo.newUserPotion);
-                    }
-
-                    /*
-                     * ========================================================
-                     * GAME-OVER SESSION STATS
-                     * ========================================================
-                     *
-                     * Normal servers:
-                     *      show immediately, exactly as before.
-                     *
-                     * Expanding Land:
-                     *      if the death cinematic is active, keep the
-                     *      authoritative protobuf stats and show them
-                     *      automatically when the cinematic lock expires.
-                     *
-                     * IMPORTANT:
-                     *
-                     * Do NOT depend on updateCells() reaching a second
-                     * callback to display these stats.
-                     *
-                     * case 62 is the authoritative owner of
-                     * gameSessionStats, therefore it also owns the
-                     * guaranteed delayed presentation.
-                     */
-                    if (
-                        (
-                            defaultmapsettings
-                                .gameOverStats ||
-                            window
-                                ._forceGameOverStats
-                        ) &&
-                        u.gameSessionStats
-                    ) {
-                        var _gameOverStatsData =
-                            u.gameSessionStats;
-
-
-                        var _gameOverStatsForced =
-                            !!window
-                                ._forceGameOverStats;
-                        /* consumed here (the queued Expanding Land path keeps its own copy):
-                         * a leftover flag showed the card on a later death with the setting off */
-                        window._forceGameOverStats = false;
-
-
-                        var _isElGameOver =
-                            typeof legendmod !==
-                                'undefined' &&
-                            legendmod &&
-                            _isExpandingLandClient(
-                                legendmod
-                            );
-
-
-                        var _elStatsLockUntil =
-                            Number(
-                                window
-                                    ._elDeathUiLockedUntil
-                            ) || 0;
-
-
-                        /*
-                         * Normal servers or Expanding Land after the
-                         * cinematic lock has already finished.
-                         */
-                        if (
-                            !_isElGameOver ||
-                            _elStatsLockUntil <=
-                                Date.now()
-                        ) {
-                            this.showSessionStats(
-                                _gameOverStatsData
-                            );
-
-
-                            window
-                                ._forceGameOverStats =
-                                false;
-
-
-                            window
-                                ._elPendingGameSessionStats =
-                                null;
-
-
-                            window
-                                ._elPendingGameSessionStatsForced =
-                                false;
-                        }
-
-                        /*
-                         * Expanding Land cinematic still running.
-                         */
-                        else {
-                            window
-                                ._elPendingGameSessionStats =
-                                _gameOverStatsData;
-
-
-                            window
-                                ._elPendingGameSessionStatsForced =
-                                _gameOverStatsForced;
-
-
-                            /*
-                             * Only one delayed game-stats callback may
-                             * exist for one death.
-                             */
-                            if (
-                                window
-                                    ._elGameOverStatsTimer
-                            ) {
-                                clearTimeout(
-                                    window
-                                        ._elGameOverStatsTimer
-                                );
-
-
-                                window
-                                    ._elGameOverStatsTimer =
-                                    null;
-                            }
-
-
-                            /*
-                             * Wait until AFTER the death cinematic/UI
-                             * lock expires.
-                             *
-                             * Add 40 ms so the ordinary death menu has
-                             * one frame to finish its own DOM changes.
-                             */
-                            var _elStatsDelay =
-                                Math.max(
-                                    0,
-                                    _elStatsLockUntil -
-                                    Date.now()
-                                ) +
-                                40;
-
-
-                            window
-                                ._elGameOverStatsTimer =
-                                setTimeout(
-                                    function () {
-                                        window
-                                            ._elGameOverStatsTimer =
-                                            null;
-
-
-                                        var _pendingStats =
-                                            window
-                                                ._elPendingGameSessionStats;
-
-
-                                        var _pendingForced =
-                                            !!window
-                                                ._elPendingGameSessionStatsForced;
-
-
-                                        if (
-                                            !_pendingStats
-                                        ) {
-                                            return;
-                                        }
-
-
-                                        /*
-                                         * A new life invalidates the previous
-                                         * death modal.
-                                         */
-                                        if (
-                                            typeof legendmod !==
-                                                'undefined' &&
-                                            legendmod &&
-                                            legendmod.play
-                                        ) {
-                                            window
-                                                ._elPendingGameSessionStats =
-                                                null;
-
-
-                                            window
-                                                ._elPendingGameSessionStatsForced =
-                                                false;
-
-
-                                            return;
-                                        }
-
-
-                                        /*
-                                         * Respect the setting at DISPLAY
-                                         * time too.
-                                         */
-                                        if (
-                                            !defaultmapsettings
-                                                .gameOverStats &&
-                                            !_pendingForced
-                                        ) {
-                                            window
-                                                ._elPendingGameSessionStats =
-                                                null;
-
-
-                                            window
-                                                ._elPendingGameSessionStatsForced =
-                                                false;
-
-
-                                            window
-                                                ._forceGameOverStats =
-                                                false;
-
-
-                                            return;
-                                        }
-
-
-                                        /*
-                                         * Consume before showing so another
-                                         * death-finalization path cannot show
-                                         * the same stats twice.
-                                         */
-                                        window
-                                            ._elPendingGameSessionStats =
-                                            null;
-
-
-                                        window
-                                            ._elPendingGameSessionStatsForced =
-                                            false;
-
-
-                                        window
-                                            ._forceGameOverStats =
-                                            false;
-
-
-                                        /*
-                                         * The cinematic is finished.
-                                         *
-                                         * Make sure the normal menu parent is
-                                         * visible before inserting the modal.
-                                         */
-                                        $('#overlays')
-                                            .stop(
-                                                true,
-                                                true
-                                            )
-                                            .show();
-
-
-                                        $('#main-panel')
-                                            .stop(
-                                                true,
-                                                true
-                                            )
-                                            .show();
-
-
-                                        legendmod
-                                            .showSessionStats(
-                                                _pendingStats
-                                            );
-
-
-                                        console.log(
-                                            '[EL GAMEOVER] Session stats shown after death cinematic'
-                                        );
-                                    },
-                                    _elStatsDelay
-                                );
-
-
-                            console.log(
-                                '[EL GAMEOVER] Session stats queued for after death cinematic'
-                            );
-                        }
-                    }
+                    this._lmProtoGameOver(r.uncompressedData.gameOverField);
                     break;
                 case 71:
                     this._lmProtoSoftPurchase(r.uncompressedData.softPurchaseResponseField);
@@ -4864,6 +4272,602 @@
                 }
             } catch (brpErr) {
                 console.warn("[LM] Error parsing Battle Royale arena phase:", brpErr);
+            }
+        },
+        /* #80 C4: login response, unchanged order of its state, timers and events (unpackageMessage case 11) */
+        _lmProtoLogin(u) {
+            /* Without the sub-message nothing below can run: do not mark the
+             * connection logged in (account requests would be ungated). */
+            if (!u) {
+                console.warn('[LM] Login response (type 11) without loginResponseField, ignored');
+                return;
+            }
+            if (LM.isLegendWorld) {
+                window._lw_protobuf102Received = true; /* debug marker */
+                /* Transition: login confirmed by server */
+                if (window._lwAuth && (window._lwAuth.state === 'waiting_server' || window._lwAuth.state === 'processing_oauth')) {
+                    window._lwAuth.state = 'logged_in';
+                    window._lwAuth.done = true;
+                    /* Keep the pending Discord profile (opcode 204): it is meant to follow the login. */
+                    window._lwCancelAuthAsync(['discord:204']);
+                    console.log('[LW AUTH] Login confirmed by server, provider=' + window._lwAuth.provider);
+                }
+                console.log('[LW 102] Protobuf type-11 login response received — fallback disabled');
+            } else {
+                window._wasLoggedInOfficial = true;
+            }
+            window.loggedIn = true;
+            /* The server accepted the login: never resend the token on this socket. */
+            LM.accessTokenSent = true;
+            LM.loginConfirmed = true;
+            /* Lets the auto-login retry tell a fresh login from stale flags. */
+            window._lmLoginResponseAt = Date.now();
+            if (window.master) {
+                window.master._reason3Retried = false;
+                if (typeof window.master._lmResetRealmRecovery === 'function') window.master._lmResetRealmRecovery(true);
+            }
+            /* Field 19: the official client enables Leagues only when the login carries it. */
+            window._lmLoginHasLeaguesInfo = !!(u && u.userLeaguesInfo);
+            try { window._lmNoteLeaguesReset(u && u.userLeaguesInfo); } catch (e) { }
+            /* Preserve previous coins/dna/trophy across re-login to prevent
+             * the UI from flashing to 0 between reset and updateWalletInfo */
+            /* Only carry values over for the SAME account; after an account
+             * switch the previous account's skins/trophy/level stayed visible. */
+            var _newUserId = u && u.userInfo && u.userInfo.userId;
+            var _prevUser = (this.user && (!this.user.userId || !_newUserId || this.user.userId === _newUserId)) ? this.user : null;
+            var prevCoins = (_prevUser && _prevUser.coins) || 0;
+            var prevDna = (_prevUser && _prevUser.dna) || 0;
+            var prevTrophy = (_prevUser && _prevUser.trophy) || 0;
+            var prevSkins = (_prevUser && _prevUser.skins) || {};
+            var prevLevel = (_prevUser && _prevUser.level) || (u && u.userInfo && u.userInfo.level) || window.agarioLEVEL || 1;
+            var prevXp = (_prevUser && _prevUser.xp) || 0;
+            var prevNextXp = (_prevUser && _prevUser.nextLevelXp) || 0;
+            this.user = {
+                coins: prevCoins,
+                dna: prevDna,
+                trophy: prevTrophy,
+                level: prevLevel,
+                xp: prevXp,
+                nextLevelXp: prevNextXp,
+                boosts: {},
+                rushBoosts: {},
+                skins: prevSkins,
+                skinPieces: {},
+                potions: {},
+                potionsStatus: {},
+                skipBrew: {},
+                sessionId: u.userSessionId,
+                tokens: u.tokens,
+                info: u.userInfo,
+                hasVIPSubscription: false
+            };
+
+            /* Extract VIP subscription state from protobuf field 20.
+             * Official agario.js (line ~19314): checks if enum value 1
+             * is in data.get_userSubscriptions().get_active() */
+            try {
+                var subs = u.userSubscriptions;
+                if (subs && subs.active && Array.isArray(subs.active)) {
+                    this.user.hasVIPSubscription = subs.active.indexOf(1) !== -1;
+                } else if (subs && typeof subs.get_active === 'function') {
+                    var activeList = subs.get_active();
+                    if (activeList) this.user.hasVIPSubscription = activeList.indexOf(1) !== -1;
+                }
+            } catch (vipErr) {
+                console.warn('[LM VIP] Error parsing userSubscriptions:', vipErr);
+            }
+            window._lmHasVIPSubscription = this.user.hasVIPSubscription;
+
+            if (window.coinsTimer) clearTimeout(window.coinsTimer);
+            window.coinsTimer = setTimeout(() => {
+                window.autocoins()
+            }, 3000);
+
+            /* Update agarversion with fresh configId from server and rebuild skin map.
+             * Only an official agar.io login carries a real config id: Expanding Land
+             * sends 1, which made agarversion "v15/1/" (saved for the next page load). */
+            if (u.latestConfiguration && this.serverType === 'agario' && !LM.isLegendWorld) {
+                var freshVersion = "v" + (window.getLatestconfigVersion || "15") + "/" + u.latestConfiguration + "/";
+                window.agarversion = freshVersion;
+                window.localStorage.setItem("getLatestID", u.latestConfiguration);
+            window.localStorage.setItem("EnvConfig.configVersion", window.getLatestconfigVersion || "15");
+                if (typeof window._lmAddAgarVersion === 'function') window._lmAddAgarVersion(freshVersion);
+                /* the login brings the current configuration id: build the skin map again */
+                _lmBuildVanillaSkinUrlMap();
+            }
+
+            /* Every server change re-sends the login, which lists a held quest item again:
+             * activate it there only when no quest runs (official QuestsController INIT). */
+            this._lmLoginQuestActive = Array.isArray(u.userActiveQuests) && u.userActiveQuests.length > 0;
+            try { this.updateWalletInfo(u.userWallet); } catch (e) { console.error('[LW 102] updateWalletInfo error:', e); }
+            this._lmLoginQuestActive = false;
+
+            try { this.displayActiveBoosts(u.userBoosts); } catch (e) { console.error('[LW 102] displayActiveBoosts error:', e); }
+
+            this.user.stats = u.userStats;
+            try { this.displayStats(u.userStats); } catch (e) { console.error('[LW 102] displayStats error:', e); }
+
+            /* The login list is the whole timed-event state (the official client replaces
+             * it): drop the previous session's entries. Official createFirstTimeEvent: a
+             * hourlyBonus missing from the list is available now. */
+            window._lmTimedEventState = Object.create(null);
+            try { this.updateEvents(u.userTimedEvents); } catch (e) { console.error('[LW 102] updateEvents error:', e); }
+            if (!window._lmTimedEventState.hourlyBonus) {
+                var _hbNow = Date.now();
+                window._lmTimedEventState.hourlyBonus = { eventId: 'hourlyBonus', nextAvailableInSeconds: 0, receivedAt: _hbNow, readyAt: _hbNow, raw: null };
+                window.hourlyBonusFinalTimer = _hbNow;
+            }
+
+            try { this.displayActiveQuests(u.userActiveQuests); } catch (e) { console.error('[LW 102] displayActiveQuests error:', e); }
+
+            window._lmUserGifts = u.userGifts || null;
+
+            /*
+             * Daily quest start, as the official QuestsController INIT state:
+             * no active quest and no "dailyQuest" timed event -> activate the
+             * timed event (110); its reply credits quest_activation_24h and the
+             * wallet update sends the quest activation (114). A listed event is
+             * handled by the timer in updateEvents, a held activation item by
+             * updateWalletInfo. New users get no quests.
+             */
+            try {
+                var _hasActiveQuest = Array.isArray(u.userActiveQuests) && u.userActiveQuests.length > 0;
+                var _hasDailyEvent = Array.isArray(u.userTimedEvents) && u.userTimedEvents.some(/** @param {LmProtoFields | null | undefined} te */ function (te: LmProtoFields | null | undefined) { return te && te.eventId === 'dailyQuest'; });
+                var _isNewUser = !!(u.userInfo && u.userInfo.isNewUser);
+                if (!_hasActiveQuest && !_hasDailyEvent && !_isNewUser && typeof window.questActivationReq === 'function') {
+                    window.questActivationReq();
+                }
+            } catch (e) { console.error('[LW 102] daily quest start error:', e); }
+
+            try { this.createSkinsHTML(); } catch (e) { console.error('[LW 102] createSkinsHTML error:', e); }
+
+            try { this.updateUserSettings(u.userSettings); } catch (e) { console.error('[LW 102] updateUserSettings error:', e); }
+
+            try {
+                if (LM.isLegendWorld && u.userInfo) console.log('[LW 102 TRACE] userInfo.userId=' + (u.userInfo.userId || 'EMPTY') + ' realmInfo=' + JSON.stringify(u.userInfo.realmInfo || {}));
+                this.updateUserInfo(u.userInfo);
+            } catch (e) { console.error('[LW 102] updateUserInfo error:', e); }
+
+            /* The decoded response owns UID and Xsolla token, not raw packet text. */
+            try {
+                if (this.serverType === 'agario' && !LM.isLegendWorld && u) {
+                    var _uid = window._lmNormalizeOfficialUID(u.userInfo && u.userInfo.userId);
+                    var _xsolla = _uid && u.tokens && u.tokens.xsolla
+                        ? encodeURIComponent(String(u.tokens.xsolla)) : '';
+                    window.agarioUID = _uid;
+                    window.agarioEncodedUID = _xsolla;
+                    $("#UserProfileUUID1").val(_uid);
+                }
+            } catch (e) {
+                window.agarioUID = '';
+                window.agarioEncodedUID = '';
+                console.error('[LM 102] agar.io UID from login error:', e);
+            }
+            /* Expanding Land: tokens.auth is "el$<numeric uid>" (LegendWorld proto102.c); the
+             * raw-text parse that used to read it is skipped there. */
+            try {
+                if ((LM.isLegendWorld || this.serverType === 'expandingland') && u && u.tokens && u.tokens.auth) {
+                    var _elAuth = String(u.tokens.auth).split('$');
+                    if (_elAuth.length >= 2 && /^\d+$/.test(_elAuth[1])) window.agarioUID = _elAuth[1].substr(0, 36);
+                }
+            } catch (e) { console.error('[LW 102] UID from login error:', e); }
+
+            try { this.updatePotions(u.userPotions); } catch (e) { console.error('[LW 102] updatePotions error:', e); }
+
+            if (u.userUnapprovedSkinsIds && u.userUnapprovedSkinsIds.length) {
+                this.user.unapprovedSkins = u.userUnapprovedSkinsIds;
+
+            }
+
+            /* Refresh after both identifiers and profile data have been set. */
+            if (typeof window._lmRefreshIdentityUI === 'function') window._lmRefreshIdentityUI();
+            else if (typeof window.syncProfileTabUI === 'function') window.syncProfileTabUI();
+
+            /* LW: Show agar.io-style login notification after confirmed
+             * server login (protobuf type-11). Uses server-confirmed data. */
+            if (window.expandingLand || window.legendModFromWebsite) {
+                try {
+                    var _provider = lmT('game2.unknown');
+                    if (u.userInfo && u.userInfo.userId) {
+                        var _prov = u.userInfo.userId.split('$')[0];
+                        if (_prov === 'google') _provider = 'Google';
+                        else if (_prov === 'facebook') _provider = 'Facebook';
+                        else if (_prov === 'discord') _provider = 'Discord';
+                    }
+                    var _name = (u.userInfo && u.userInfo.displayName) || lmT('game2.player');
+                    window._lw_showLoginSuccess(_provider, _name);
+                } catch (e) { console.error('[LW 102] loginSuccess notification error:', e); }
+            }
+        },
+        /* #80 C4: game over, unchanged order of its state, timers and events (unpackageMessage case 62) */
+        _lmProtoGameOver(u) {
+            /*
+             * GAME OVER authoritative source for stats, level,
+             * challenges and Expanding Land death notification.
+             */
+
+
+            if (!u) {
+                console.warn(
+                    '[LM GAMEOVER] Opcode 62 contained no gameOverField.'
+                );
+
+                return;
+            }
+
+            /* Expanding Land killer info (lmKiller, sent only after our opcode 240 caps):
+             * the server's "Eaten by" for the Game Over card. Skipped when my own multibox
+             * unit ate my cell just before (the server sees that unit as another player). */
+            if (u.lmKiller && !(Date.now() - (this._lmKillerMultiAt || 0) < 3000)) {
+                this._lmKiller = { nick: String(u.lmKiller.nick || ''), mass: Number(u.lmKiller.mass) || 0, virus: !!u.lmKiller.virus, bot: !!u.lmKiller.bot, server: true, at: Date.now() };
+                /* field 5 (newer servers): the eating cell's id, for "Watch killer" */
+                if (u.lmKiller.cellId) this._lmKiller.cellId = Number(u.lmKiller.cellId) >>> 0;
+            }
+
+
+            /*
+             * EXPANDING LAND START FX IMMEDIATELY
+             *
+             * Game Over may beat the final opcode-16 remove packet.
+             *
+             * Start from the last live snapshot now.
+             *
+             * The post-remove trigger may call the same function
+             * later, but duplicate calls are ignored.
+             */
+            if (
+                _isExpandingLandClient(
+                    this
+                )
+            ) {
+                _rememberExpandingLandPlayerVisual(
+                    this
+                );
+
+
+                _startExpandingLandDeathVisual(
+                    this,
+                    'gameOverField case 62'
+                );
+            }
+
+
+            /* Only a game over that carries userStats replaces them (official setUserStats);
+             * an empty one used to reset the stats panel to zeros. */
+            if (u.userStats) {
+                if (this.user) this.user.stats = u.userStats;
+                this.displayStats(
+                    u.userStats
+                );
+            }
+
+            var challengeFinalLevel = null;
+
+            /* Extract finalLevel from gameSessionStats if available */
+            if (u.gameSessionStats && u.gameSessionStats.finalLevel !== undefined && u.gameSessionStats.finalLevel !== null) {
+                var sessionFinalLevel = Number(u.gameSessionStats.finalLevel);
+                if (Number.isFinite(sessionFinalLevel)) challengeFinalLevel = sessionFinalLevel;
+            }
+
+            if (u.xpLevelUpdates && u.xpLevelUpdates.length) {
+                /* The official client applies every update and keeps the last one. */
+                var iXp = u.xpLevelUpdates[u.xpLevelUpdates.length - 1];
+                var gLevel = Number(iXp.finalLevel) || 1;
+                var gXp = Number(iXp.finalXpForLevel) || 0;
+                challengeFinalLevel = gLevel;
+
+                var gcEntry = window.getAgarXpEntry ? window.getAgarXpEntry(gLevel) : null;
+                var gNextXp = (gcEntry && gcEntry.xpToNextLevel > 0)
+                    ? gcEntry.xpToNextLevel : this.agarExp(gLevel);
+                var exp = gLevel >= 150 ? 100 : ~~(gXp * 100 / gNextXp);
+
+                if (this.user) {
+                    this.user.level = gLevel;
+                    this.user.xp = gXp;
+                    this.user.nextLevelXp = gNextXp;
+                }
+                window.agarioLEVEL = gLevel;
+                /* updateOfficialXpPanel reads these; without them the XP text kept the pre-game values. */
+                window.agarioXP = gXp;
+                window.agarioNextXP = gNextXp;
+                window.updateOfficialXpPanel(gLevel, exp);
+            }
+
+            /* ═══ CHALLENGES ═══ */
+            /* Cache for lazy modal evaluation */
+            window._lmLastGameOverField = u;
+            try {
+                if (typeof window.evaluateAgarChallenges === 'function') {
+                    window.evaluateAgarChallenges(
+                        u.gameSessionStats || {},
+                        { gameEnded: true, finalLevel: challengeFinalLevel }
+                    );
+                }
+            } catch (challengeEvaluationError) {
+                console.error('[LM CHALLENGES] Game-over evaluation failed:', challengeEvaluationError);
+            }
+
+            this.updateProducts(u.productUpdates);
+            if (u.potionInfo && u.potionInfo.newUserPotion) {
+                this.newPotion(u.potionInfo.newUserPotion);
+            }
+
+            /*
+             * ========================================================
+             * GAME-OVER SESSION STATS
+             * ========================================================
+             *
+             * Normal servers:
+             *      show immediately, exactly as before.
+             *
+             * Expanding Land:
+             *      if the death cinematic is active, keep the
+             *      authoritative protobuf stats and show them
+             *      automatically when the cinematic lock expires.
+             *
+             * IMPORTANT:
+             *
+             * Do NOT depend on updateCells() reaching a second
+             * callback to display these stats.
+             *
+             * case 62 is the authoritative owner of
+             * gameSessionStats, therefore it also owns the
+             * guaranteed delayed presentation.
+             */
+            if (
+                (
+                    defaultmapsettings
+                        .gameOverStats ||
+                    window
+                        ._forceGameOverStats
+                ) &&
+                u.gameSessionStats
+            ) {
+                var _gameOverStatsData =
+                    u.gameSessionStats;
+
+
+                var _gameOverStatsForced =
+                    !!window
+                        ._forceGameOverStats;
+                /* consumed here (the queued Expanding Land path keeps its own copy):
+                 * a leftover flag showed the card on a later death with the setting off */
+                window._forceGameOverStats = false;
+
+
+                var _isElGameOver =
+                    typeof legendmod !==
+                        'undefined' &&
+                    legendmod &&
+                    _isExpandingLandClient(
+                        legendmod
+                    );
+
+
+                var _elStatsLockUntil =
+                    Number(
+                        window
+                            ._elDeathUiLockedUntil
+                    ) || 0;
+
+
+                /*
+                 * Normal servers or Expanding Land after the
+                 * cinematic lock has already finished.
+                 */
+                if (
+                    !_isElGameOver ||
+                    _elStatsLockUntil <=
+                        Date.now()
+                ) {
+                    this.showSessionStats(
+                        _gameOverStatsData
+                    );
+
+
+                    window
+                        ._forceGameOverStats =
+                        false;
+
+
+                    window
+                        ._elPendingGameSessionStats =
+                        null;
+
+
+                    window
+                        ._elPendingGameSessionStatsForced =
+                        false;
+                }
+
+                /*
+                 * Expanding Land cinematic still running.
+                 */
+                else {
+                    window
+                        ._elPendingGameSessionStats =
+                        _gameOverStatsData;
+
+
+                    window
+                        ._elPendingGameSessionStatsForced =
+                        _gameOverStatsForced;
+
+
+                    /*
+                     * Only one delayed game-stats callback may
+                     * exist for one death.
+                     */
+                    if (
+                        window
+                            ._elGameOverStatsTimer
+                    ) {
+                        clearTimeout(
+                            window
+                                ._elGameOverStatsTimer
+                        );
+
+
+                        window
+                            ._elGameOverStatsTimer =
+                            null;
+                    }
+
+
+                    /*
+                     * Wait until AFTER the death cinematic/UI
+                     * lock expires.
+                     *
+                     * Add 40 ms so the ordinary death menu has
+                     * one frame to finish its own DOM changes.
+                     */
+                    var _elStatsDelay =
+                        Math.max(
+                            0,
+                            _elStatsLockUntil -
+                            Date.now()
+                        ) +
+                        40;
+
+
+                    window
+                        ._elGameOverStatsTimer =
+                        setTimeout(
+                            function () {
+                                window
+                                    ._elGameOverStatsTimer =
+                                    null;
+
+
+                                var _pendingStats =
+                                    window
+                                        ._elPendingGameSessionStats;
+
+
+                                var _pendingForced =
+                                    !!window
+                                        ._elPendingGameSessionStatsForced;
+
+
+                                if (
+                                    !_pendingStats
+                                ) {
+                                    return;
+                                }
+
+
+                                /*
+                                 * A new life invalidates the previous
+                                 * death modal.
+                                 */
+                                if (
+                                    typeof legendmod !==
+                                        'undefined' &&
+                                    legendmod &&
+                                    legendmod.play
+                                ) {
+                                    window
+                                        ._elPendingGameSessionStats =
+                                        null;
+
+
+                                    window
+                                        ._elPendingGameSessionStatsForced =
+                                        false;
+
+
+                                    return;
+                                }
+
+
+                                /*
+                                 * Respect the setting at DISPLAY
+                                 * time too.
+                                 */
+                                if (
+                                    !defaultmapsettings
+                                        .gameOverStats &&
+                                    !_pendingForced
+                                ) {
+                                    window
+                                        ._elPendingGameSessionStats =
+                                        null;
+
+
+                                    window
+                                        ._elPendingGameSessionStatsForced =
+                                        false;
+
+
+                                    window
+                                        ._forceGameOverStats =
+                                        false;
+
+
+                                    return;
+                                }
+
+
+                                /*
+                                 * Consume before showing so another
+                                 * death-finalization path cannot show
+                                 * the same stats twice.
+                                 */
+                                window
+                                    ._elPendingGameSessionStats =
+                                    null;
+
+
+                                window
+                                    ._elPendingGameSessionStatsForced =
+                                    false;
+
+
+                                window
+                                    ._forceGameOverStats =
+                                    false;
+
+
+                                /*
+                                 * The cinematic is finished.
+                                 *
+                                 * Make sure the normal menu parent is
+                                 * visible before inserting the modal.
+                                 */
+                                $('#overlays')
+                                    .stop(
+                                        true,
+                                        true
+                                    )
+                                    .show();
+
+
+                                $('#main-panel')
+                                    .stop(
+                                        true,
+                                        true
+                                    )
+                                    .show();
+
+
+                                legendmod
+                                    .showSessionStats(
+                                        _pendingStats
+                                    );
+
+
+                                console.log(
+                                    '[EL GAMEOVER] Session stats shown after death cinematic'
+                                );
+                            },
+                            _elStatsDelay
+                        );
+
+
+                    console.log(
+                        '[EL GAMEOVER] Session stats queued for after death cinematic'
+                    );
+                }
             }
         }
     });
