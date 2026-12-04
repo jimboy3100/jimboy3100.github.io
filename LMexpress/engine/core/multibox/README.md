@@ -118,6 +118,17 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   applied, and pellets do not move. The queue wait itself: `clientProfiler.net` `tileQWait`.
 - Each unit's lifecycle state (`_lmUnitState`) has one writer, `lmMbPlayers.unitTo` (see
   "Lifecycle" below); do not write it anywhere else.
+- The physical-cell key (`lmCellIdentity`, `cell._lmCanonId`; owner mb-ghosts.js) is written only by
+  its owner and carriers: `_lmCanonCarry`, the hide step of mb-food-dedup.js (`_lmMbNoteHide`,
+  `_lmMbDetachRematch`, `_lmMbCanonRepair`, the own-proxy copy) and cell-model.js (reset, the removeCell
+  hand-over gated by `_lmMbHandSafe`). Its one reader is Dying Light's design cache (utils/dyinglight.js
+  `byCell`, one design per key). No renderer (PixiJS, WebGL2, Canvas2D), body colour, position, skin
+  cache or Replay reads it, so a key shared by two distinct cells shows only as one Dying Light design
+  on both (`dyinglightdirector.js`). Replay records packets and builds its world again: the keys are
+  runtime-only and never recorded. `LM._lmCellIdentity` (`_lmCellIdentityScan` of world-cell-updates.js,
+  cleared by Replay, the session flush and the packet dispatcher) is a different thing: per-connection
+  packet metadata by raw id. A new reader of the key is added to this list and to the #112 tests
+  (consumer audit FM-C02, 2026-12-04).
 
 ## Lifecycle
 
