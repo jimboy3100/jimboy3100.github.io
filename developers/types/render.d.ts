@@ -1243,6 +1243,8 @@ interface LmPixiInitState extends LmPixiState {
     kind?: LmPixiBackendKind; backend?: string;
     /* the PixiJS library loaded and is ours: a later failure is the backend's (_lmPixiFailStep) */
     libOk?: boolean;
+    /* its load or init did not finish within 15 s (the canvas backend next, #74 B3) */
+    timedOut?: boolean;
     /* the backend cannot run here at all (no WebGPU adapter): the next one, without making it again */
     unsupported?: boolean;
     /* WebGPU: its device was lost; the watch of its device (_lmPixiGpuWatch) */
@@ -1820,6 +1822,8 @@ interface DrawRender {
     /* PixiJS loading beside the WebGL renderer, until it is adopted (_lmPixiAdopt) */
     _lmPixiWait: LmPixiState | null | undefined;
     _lmPixiInitFlight?: LmPixiState | null;
+    /* another init in flight holds a candidate of kind back (a timed-out one: not the canvas backend) */
+    _lmPixiFlightBlocks(P: LmPixiInitState | null, kind: LmPixiBackendKind | ''): boolean;
     _lmPixiFail(e: unknown): void;
     _lmPixiDisposeInit(P: LmPixiState): void;
     _lmPixiMarkLost(P: LmPixiState): boolean;
@@ -1877,6 +1881,14 @@ interface DrawRender {
     _lmPixiFailStep(P: LmPixiInitState): 'rebuild' | 'next' | '';
     _lmPixiRebuilt?: boolean;
     _lmPixiRetryAt?: number;
+    /* a load or init timed out: the canvas backend ends the chain (#74 B3) */
+    _lmPixiStalled?: boolean;
+    /* setCanvas at boot: PixiJS loads now and no custom WebGL renderer is set up (true; _lmGlLate
+     * until PixiJS is adopted or the WebGL renderer is set up after all) (#74 B3) */
+    _lmPixiBoot(): boolean;
+    _lmGlLate?: boolean;
+    /* the custom WebGL renderer set up as setCanvas does */
+    _lmPixiWebglSetup(): void;
     _lmPixiRetryMs: number;
     /* 'pixi-webgl', 'pixi-webgpu', 'webgl' or 'canvas' as its text (the one drawing now without kind) */
     _lmPixiBackendLabel(kind?: string): string;

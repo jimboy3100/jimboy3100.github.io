@@ -9,8 +9,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
  *   and render-frame.js);
  * - the choice: PixiJS by default, the Settings switch (pixiRenderer) read live, ?renderer=pixi /
  *   webgl / canvas over it for its page only (not stored; an old stored lmRenderer counts once);
- * - setCanvas always sets up WebGL; PixiJS waits on a hidden canvas (taps pass: pointer-events none),
- *   loads with WebGL acceleration on, and is adopted at a frame start (WebGL contexts lost, canvases
+ * - setCanvas with PixiJS wanted and acceleration on starts its load at boot and sets up no custom
+ *   WebGL renderer (#74 B3: Canvas2D draws until PixiJS is adopted, which then sets the layers up);
+ *   else it sets up WebGL, PixiJS waits on a hidden canvas (taps pass: pointer-events none), loads
+ *   with WebGL acceleration on, and is adopted at a frame start (WebGL contexts lost, canvases
  *   removed, their GL objects and caches dropped, that frame drawn by PixiJS);
  * - the gate reasons (_lmPixiCan, GLW ids), the frame start (layers hidden), the present (#canvas seen
  *   through the bridge only while PixiJS draws), the #canvas ink counter;
@@ -85,7 +87,7 @@ for (const page of ['play.html', 'LMexpress/LMexpress.html', 'LMexpress/engine/o
     check(page + ': render-pixi-init, -cells, -text, -world, -fx between render-webgl-cells.js and render-frame.js', at.every((v, i) => v > 0 && (i === 0 || v > at[i - 1])));
     check(page + ': no <script> tag for the PixiJS bundle (lazy only)', s.indexOf('pixi-8.23.0') < 0);
 }
-/* ---- the lazy load: only _lmPixiStart, through the feature loader, on the first frame ---- */
+/* ---- the lazy load: only _lmPixiStart, through the feature loader (at boot from setCanvas, #74 B3, or at a frame start) ---- */
 const fl = R('LMexpress/engine/core/loader/feature-loaders.js');
 const pinit = R('LMexpress/engine/core/render/render-pixi-init.js');
 check('PixiJS is loaded only by _lmPixiStart through the feature loader (L.load(\'pixi\')), not at boot by feature-loaders.js', fl.indexOf("'pixi'") < 0 && pinit.split("L.load('pixi', self._lmPixiUrl)").length === 2);
@@ -172,16 +174,38 @@ check('storage blocked: the query decides, else the setting', page('?renderer=we
 /* setCanvas: the real method of render-webgl-init.js with stand-ins for what it calls */
 const scA = init.indexOf('        setCanvas() {'), scB = init.indexOf('\n        },\n', scA);
 const setCanvasSrc = init.slice(scA + 8, scB + 10);
-function runSetCanvas(query) {
-    const pg = page(query, makeStorage());
+function runSetCanvas(query, settings) {
+    const pg = page(query, makeStorage(), settings);
     const calls = [];
     ['initWebGL', 'initGridWebGL', 'initOverlayCanvas', 'resetDeathScreen'].forEach((k) => { pg.dr[k] = () => calls.push(k); });
+    pg.dr._lmPixiStart = function () { calls.push('_lmPixiStart'); this._lmPixiWait.state = 'loading'; };
     vm.runInContext('window.__sc = ({' + setCanvasSrc + '}).setCanvas;', pg.ctx);
     pg.win.__sc.call(pg.dr);
     return { pg, calls };
 }
 let r = runSetCanvas('');
-check('setCanvas: the WebGL renderer always (it draws until PixiJS is ready), no PixiJS canvas yet', r.calls.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resetDeathScreen' && !r.pg.dr._lmPixi && !r.pg.dr._lmPixiWait && !r.pg.dr.pixiCanvas && r.pg.parent.children.length === 1);
+const bootW = r.pg.dr._lmPixiWait;
+check('setCanvas (#74 B3): PixiJS wanted with acceleration on: its load starts at boot on its hidden canvas, no custom WebGL renderer set up (Canvas2D draws until it is adopted), #canvas transparent', r.calls.join() === '_lmPixiStart,initOverlayCanvas,resetDeathScreen' && !r.pg.dr._lmPixi && !!bootW && bootW.state === 'loading' && /display:none/.test(bootW.canvas.style.cssText) &&
+    r.pg.dr._lmGlLate === true && r.pg.main.style.background === 'transparent' && r.pg.parent.children.length === 2, r.calls.join());
+for (const [name, q, st] of [['?renderer=webgl', '?renderer=webgl', {}], ['the switch off', '', { pixiRenderer: false }], ['acceleration off', '', { webgl2Acceleration: false }]]) {
+    const rs = runSetCanvas(q, st);
+    check('setCanvas: ' + name + ': the WebGL renderer as before, PixiJS not loaded at boot, no PixiJS canvas', rs.calls.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resetDeathScreen' && !rs.pg.dr._lmPixi && !rs.pg.dr._lmPixiWait && !rs.pg.dr._lmGlLate && rs.pg.parent.children.length === 1, rs.calls.join());
+}
+/* booted for PixiJS: adopted with no WebGL canvas to take over from, the layers' z order and sizes set
+ * up all the same (initOverlayCanvas, resizeCanvas), nothing of WebGL retired */
+{
+    const D = r.pg.dr, calls = r.calls;
+    calls.length = 0;
+    D._lmGlSkinRelease = () => calls.push('skinRelease');
+    D._lmPixiBuild = (P) => { calls.push('build'); P.parts = []; };
+    D._lmPixiResize = () => calls.push('_lmPixiResize');
+    D.resizeCanvas = () => calls.push('resizeCanvas');
+    bootW.renderer = { gl: { isContextLost: () => false }, render() { }, resize() { }, destroy() { } };
+    bootW.state = 'made';
+    D._lmPixiAdopt(bootW);
+    check('B3: the PixiJS booted for is adopted without a WebGL renderer: glCanvas, shown and ready; its z order and size set as setCanvas does (no WebGL set up); _lmGlLate cleared', D._lmPixi === bootW && bootW.state === 'ready' && D.glCanvas === bootW.canvas && bootW.canvas.style.display === '' && !D._lmGlLate &&
+        calls.join() === 'build,initOverlayCanvas,resizeCanvas,_lmPixiResize', calls.join());
+}
 /* PM-3: ?renderer=canvas is a Canvas2D page: canUseWebGLScene (render-webgl-init.js) gives OFF as with
  * WebGL acceleration off, the saved webgl2Acceleration is not changed, PixiJS is not loaded */
 {

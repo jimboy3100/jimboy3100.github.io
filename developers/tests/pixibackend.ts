@@ -1,8 +1,9 @@
 /* The PixiJS backends (#74 WP-B): the backend chain of a page, one candidate canvas per backend,
  * the per-backend check of the renderer PixiJS made (P.backend), the failure chain (rebuild once on a
  * fresh canvas, then the next backend, then the custom WebGL renderer, one toast), the canvases shown
- * in the stage, the WebGPU candidate (?renderer=pixi-webgpu, opt-in) and the canvas backend
- * (?renderer=pixi-canvas, #74 B6). Quick: render-pixi-init.js
+ * in the stage, the WebGPU candidate (?renderer=pixi-webgpu, opt-in), the canvas backend
+ * (?renderer=pixi-canvas, #74 B6) and the start at boot without the custom WebGL renderer, whose 15 s
+ * timeout goes to the canvas backend (#74 B3). Quick: render-pixi-init.js
  * alone in a vm with a stand-in PixiJS, no browser.
  *   node developers/tests/pixibackend.js
  */
@@ -348,7 +349,8 @@ async function main(): Promise<void> {
     }
     {
         /* an adapter request that never answers: the 15 s of init cover the probe, the candidate fails
-         * and no init stays in flight to block the next one */
+         * and no init stays in flight to block the next one; a timeout is not made again (#74 B3): the
+         * next backend, and the canvas backend ends the chain */
         const p = page('?renderer=pixi-webgpu');
         const made: FakeRenderer[] = [];
         p.win.PIXI = Object.assign(fakePixi({ gpu: true }, made), { isWebGPUSupported: () => new Promise<boolean>(() => { }) });
@@ -359,8 +361,9 @@ async function main(): Promise<void> {
         /* (the load timer came first and was cleared; the init clock starts with the probe) */
         const initT = p.timers.slice(n0).filter((t) => t[1] === 15000);
         initT.forEach((t) => { t[0](); });
-        check('B5: a WebGPU probe that never answers: timed out within the 15 s of init, made again once, nothing left in flight',
-            W.state === 'failed' && made.length === 0 && initT.length === 1 && /init timed out within 15 s \(made again once\)/.test(p.notes.join(' | ')) &&
+        check('B5: a WebGPU probe that never answers: timed out within the 15 s of init, not made again (next: WebGL2, then the canvas backend), nothing left in flight',
+            W.state === 'failed' && made.length === 0 && initT.length === 1 && /init timed out within 15 s \(next: webgl\)/.test(p.notes.join(' | ')) &&
+            p.dr._lmPixiKind() === 'webgl' && JSON.stringify(p.dr._lmPixiChain()) === '["webgpu","webgl","canvas"]' &&
             !(p.dr as { _lmPixiInitFlight?: unknown })._lmPixiInitFlight, JSON.stringify({ state: W.state, timers: initT.length, notes: p.notes }));
     }
     {
@@ -459,6 +462,106 @@ async function main(): Promise<void> {
         await p.dr._lmPixiStart();
         check('B6: the per-backend check refuses a canvas renderer without a 2D context (disposed, one note)',
             W.state === 'failed' && made[0].destroyed === 1 && /PixiJS gave no canvas renderer/.test(p.notes.join(' | ')), p.notes.join(' | '));
+    }
+
+    /* ---- B3: the start at boot without the custom WebGL renderer (setCanvas asks _lmPixiBoot) ---- */
+    /* a page at boot: no WebGL renderer, WebGL2 found on a scratch canvas, the library loaded by the
+     * feature loader (recorded); the custom WebGL setup sets gl as initWebGL does */
+    const bootPage = (query: string, settings?: Record<string, unknown>, pixi?: Record<string, unknown> | null) => {
+        const p = page(query, settings), loads: string[] = [];
+        p.dr.gl = null;
+        p.win._lmLoader = { load: (k: string) => { loads.push(k); if (pixi === null) return new Promise(() => { }); p.win.PIXI = pixi; return Promise.resolve(); } };
+        p.dr.initWebGL = () => { (p.dr._lmTestSetup as string[]).push('initWebGL'); p.dr.gl = {}; };
+        const adopted: unknown[] = [];
+        p.dr._lmPixiAdopt = (P: PState) => { adopted.push(P); p.dr._lmPixiWait = null; p.dr._lmPixi = P; P.state = 'ready'; p.dr._lmGlLate = false; };
+        return { p, loads, adopted, setup: p.dr._lmTestSetup as string[] };
+    };
+    const boot = (p: Page): boolean => (p.dr._lmPixiBoot as () => boolean)();
+    {
+        const made: FakeRenderer[] = [];
+        const b = bootPage('', {}, fakePixi({}, made));
+        const on = boot(b.p);
+        const W = b.p.dr._lmPixiWait!;
+        check('B3: at boot with PixiJS wanted: its canvas added hidden and L.load(\'pixi\') started now, no custom WebGL renderer set up (_lmGlLate)',
+            on === true && !!W && W.kind === 'webgl' && W.state === 'loading' && b.loads.join() === 'pixi' && /display:none/.test(W.canvas.style.cssText) &&
+            b.setup.length === 0 && b.p.dr._lmGlLate === true, JSON.stringify({ on, loads: b.loads, setup: b.setup }));
+        await W.promise;
+        check('B3: its init done with no WebGL renderer drawing: adopted at once (Canvas2D drew until then), still no custom WebGL renderer',
+            b.adopted[0] === W && b.p.dr._lmPixi === W && made.length === 1 && b.setup.length === 0 && !b.p.dr.gl);
+    }
+    {
+        const off = [bootPage('?renderer=webgl'), bootPage('', { pixiRenderer: false }), bootPage('?renderer=canvas')];
+        off[2].p.dr._lmGlOff = () => true;
+        const res = off.map((b) => boot(b.p) + ' ' + b.loads.length + ' ' + !!b.p.dr._lmPixiWait + ' ' + !!b.p.dr._lmGlLate);
+        check('B3: PixiJS not wanted (?renderer=webgl, the switch off) or acceleration off (?renderer=canvas): not loaded at boot, setCanvas sets up WebGL as before',
+            res.every((r) => r === 'false 0 false false'), res.join(' / '));
+    }
+    {
+        /* the WebGL2 init does not answer within 15 s: not made again, the canvas backend next (the
+         * Canvas2D painters draw meanwhile, no custom WebGL renderer), told once */
+        const made: FakeRenderer[] = [];
+        const X = fakePixi({}, made);
+        class Hang { name = 'webgl'; destroyed = 0; constructor() { made.push(this as unknown as FakeRenderer); } init(): Promise<void> { return new Promise(() => { }); } destroy() { this.destroyed++; } }
+        X.WebGLRenderer = Hang;
+        const b = bootPage('', {}, X);
+        boot(b.p);
+        const W = b.p.dr._lmPixiWait!;
+        await flush();
+        const initT = b.p.timers.filter((t) => t[1] === 15000);
+        initT[initT.length - 1][0]();
+        const first = { state: W.state, setup: b.setup.join(), kind: b.p.dr._lmPixiKind(), chain: b.p.dr._lmPixiChain(), notes: b.p.notes.slice(), toasts: b.p.toasts.slice() };
+        check('B3: the init timed out at boot: not made again, the canvas backend next (chain ends with it), Canvas2D draws meanwhile (no WebGL set up), one note and one toast',
+            first.state === 'failed' && first.setup === '' && first.kind === 'canvas' && JSON.stringify(first.chain) === '["webgl","canvas"]' &&
+            first.notes.length === 1 && /not available, Canvas2D draws: PixiJS init timed out within 15 s \(next: canvas\)/.test(first.notes[0]) &&
+            first.toasts.length === 1 && /pkg\.pixibackend\.pixiCanvas/.test(first.toasts[0]), JSON.stringify(first));
+        b.p.dr._lmPixiTick(1000);
+        b.p.dr._lmPixiTick(3000);
+        const W2 = b.p.dr._lmPixiWait!;
+        await W2.promise;
+        check('B3: ' + String(b.p.dr._lmPixiRetryMs) + ' ms of frames later the canvas backend is made and adopted, never the custom WebGL renderer',
+            W2 !== W && W2.kind === 'canvas' && W2.backend === 'canvas' && b.adopted[0] === W2 && b.setup.length === 0 && !b.p.dr.gl, JSON.stringify({ kind: W2.kind, state: W2.state, err: W2.err }));
+    }
+    {
+        /* the library not loaded within 15 s: no PixiJS backend can run; Canvas2D draws for the page
+         * (the canvas backend's painters), no custom WebGL renderer */
+        const b = bootPage('', {}, null);
+        boot(b.p);
+        const W = b.p.dr._lmPixiWait!;
+        const loadT = b.p.timers.filter((t) => t[1] === 15000);
+        loadT[0][0]();
+        for (let t = 1000; t <= 10000; t += 1000) b.p.dr._lmPixiTick(t);
+        check('B3: the library not loaded within 15 s at boot: not tried again, Canvas2D draws (no WebGL set up), one note and one toast naming Canvas2D',
+            W.state === 'failed' && !b.p.dr._lmPixiWait && b.p.dr._lmPixiKind() === '' && b.setup.length === 0 && !b.p.dr.gl &&
+            b.p.notes.length === 1 && /not available, Canvas2D draws: PixiJS not loaded within 15 s$/.test(b.p.notes[0]) &&
+            b.p.toasts.length === 1 && /pkg\.pixibackend\.canvas/.test(b.p.toasts[0]), b.p.notes.join(' | ') + ' / ' + b.p.toasts.join(' | ') + ' / ' + b.setup.join());
+    }
+    {
+        /* a failure that is not a timeout: made again once with Canvas2D drawing meanwhile; at the end
+         * of the chain the custom WebGL renderer is set up (the last step until it is retired) */
+        const made: FakeRenderer[] = [];
+        const b = bootPage('', {}, fakePixi({ glVersion: 1 }, made));
+        boot(b.p);
+        await b.p.dr._lmPixiWait!.promise;
+        const meanwhile = b.setup.join();
+        b.p.dr._lmPixiTick(1000);
+        b.p.dr._lmPixiTick(3000);
+        const W2 = b.p.dr._lmPixiWait!;
+        await W2.promise;
+        check('B3: a failed init at boot: made again once (Canvas2D meanwhile), then the custom WebGL renderer set up as setCanvas does; one toast naming it',
+            meanwhile === '' && made.length === 2 && W2.state === 'failed' && b.setup.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resizeCanvas' &&
+            !b.p.dr._lmGlLate && /the WebGL renderer draws/.test(b.p.notes[1]) && b.p.toasts.length === 1 && /pkg\.pixibackend\.webgl/.test(b.p.toasts[0]),
+            b.setup.join() + ' / ' + b.p.notes.join(' | ') + ' / ' + b.p.toasts.join(' | '));
+    }
+    {
+        /* the switch turned PixiJS off before it was adopted: the WebGL renderer is set up then, once */
+        const b = bootPage('', {}, null);
+        boot(b.p);
+        const W = b.p.dr._lmPixiWait!;
+        (b.p.ctx.defaultmapsettings as Record<string, unknown>).pixiRenderer = false;
+        b.p.dr._lmPixiTick(100);
+        b.p.dr._lmPixiTick(116);
+        check('B3: the switch turned PixiJS off before its adoption: the candidate let go, the WebGL renderer set up once',
+            W.state === 'off' && !b.p.dr._lmPixiWait && b.setup.join() === 'initWebGL,initGridWebGL,initOverlayCanvas,resizeCanvas' && !b.p.dr._lmGlLate, b.setup.join());
     }
 
     console.log(failed ? failed + ' check(s) failed' : 'pixibackend ok');

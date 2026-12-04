@@ -220,20 +220,31 @@
             if (!this.ctx) return;
 
             /*
-             * Main WebGL:
-             * cells / skins / GPU world primitives. With PixiJS (the default renderer) it draws
-             * until PixiJS is ready, then PixiJS takes its place (_lmPixiTick, render-pixi-init.js).
+             * PixiJS (the default renderer) wanted with WebGL acceleration on: its load starts now
+             * and no custom WebGL renderer is set up; Canvas2D draws until PixiJS is adopted
+             * (_lmPixiBoot, render-pixi-init.js, #74 B3). #canvas is transparent over the
+             * background canvas, as initWebGL leaves it.
              */
-            this.initWebGL();
+            var pixiBoot = typeof this._lmPixiBoot === 'function' && this._lmPixiBoot();
+            if (pixiBoot) {
+                this.canvas.style.background = 'transparent';
+            } else {
+                /*
+                 * Main WebGL:
+                 * cells / skins / GPU world primitives (PixiJS not wanted, or WebGL acceleration
+                 * off). PixiJS turned on later loads beside it and takes its place (_lmPixiTick).
+                 */
+                this.initWebGL();
 
-            /*
-             * Dedicated WebGL background-grid renderer.
-             *
-             * The grid MUST NOT share the main WebGL DOM canvas because
-             * the main GL canvas must remain above legacy Canvas2D world
-             * objects.
-             */
-            this.initGridWebGL();
+                /*
+                 * Dedicated WebGL background-grid renderer.
+                 *
+                 * The grid MUST NOT share the main WebGL DOM canvas because
+                 * the main GL canvas must remain above legacy Canvas2D world
+                 * objects.
+                 */
+                this.initGridWebGL();
+            }
 
             /*
              * Creates:
