@@ -125,9 +125,10 @@ function make(present: { perfectScrollbar?: boolean; toastr?: boolean; Switchery
   check('perfect-scrollbar never loads: the box keeps scrolling natively', c.has('lm-ps-native') && c.has('lm-ps-native-y'));
 }
 
-/* protobuf.min.js or TweenMax.min.js did not load: agar-actions.js (with proto.decoder.js before it) still
- * runs to its end, so what it defines after the protobuf schema exists (buffers, video skins, boosts...),
- * and the menu tilt does nothing instead of throwing */
+/* protobuf.min.js or TweenMax.min.js did not load: world/native-proto.js (with proto.decoder.js before it)
+ * and the core scripts around it (agar-actions.js before, app/xp-panel.js and app/video-skins.js after)
+ * still run to their end, so what they define exists (buffers, video skins, boosts...), and the menu tilt
+ * does nothing instead of throwing */
 {
   const anyFn = (): unknown => { const f = function () { return p; }; const p: unknown = new Proxy(f, { get: (_t, k) => k === Symbol.toPrimitive ? () => '' : (k === 'then' ? undefined : p), apply: () => p, construct: () => p as object }); return p; };
   const ctx: Record<string, unknown> = { console: { log() { }, warn() { }, error() { }, info() { } }, setTimeout() { }, setInterval() { }, clearTimeout() { }, atob: (x: string) => Buffer.from(x, 'base64').toString('binary'), Uint8Array, DataView, ArrayBuffer, Float32Array, Math, JSON, Date, Promise, Object, Array, String, Number, Error, RegExp, Map, Set, WeakMap };
@@ -139,8 +140,10 @@ function make(present: { perfectScrollbar?: boolean; toastr?: boolean; Switchery
   vm.createContext(ctx);
   const run = (rel: string): Error | null => { try { vm.runInContext(fs.readFileSync(_lmResolvePath(rel), 'utf8'), ctx, { filename: rel }); return null; } catch (e) { return e as Error; } };
   run('LMexpress/proto.decoder.js');
-  const err = run('LMexpress/engine/core/agar-config/agar-actions.js');
-  check('no protobuf: agar-actions.js runs to its end' + (err ? ' (' + err.message + ')' : ''), !err);
+  for (const rel of ['agar-config/agar-actions.js', 'world/native-proto.js', 'app/xp-panel.js', 'app/video-skins.js']) {
+    const err = run('LMexpress/engine/core/' + rel);
+    check('no protobuf: ' + rel + ' runs to its end' + (err ? ' (' + err.message + ')' : ''), !err);
+  }
   check('no protobuf: what follows the schema is defined, mesega is not', ctx.mesega === undefined && ['buffers', 'connectionBots', 'getOfficialAgarXpState', 'buyConfiguredBoost', 'videoSkinPlayer'].every((n) => ctx[n] !== undefined));
   let tilt: unknown = null;
   try { vm.runInContext('TweenMaxLM({}, 1, 1)', ctx); } catch (e) { tilt = e; }

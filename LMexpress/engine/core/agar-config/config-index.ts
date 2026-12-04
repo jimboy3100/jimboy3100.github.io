@@ -2354,4 +2354,56 @@ window.rebuildAgarConfigIndex = function () {
 
     return index;
 };
-window._lmCore_config_index = true;
+
+/*
+ * Lazy accessor.
+ */
+window.getAgarConfigIndex =
+    function () {
+        /*
+         * The index belongs to one GameConfiguration object. The shop's version
+         * picker replaces window.GameConfiguration directly, and an index built
+         * before any config loaded is empty: rebuild (and re-derive the config
+         * globals) when the object changes, and never cache an empty index.
+         */
+        var gc =
+            window.GameConfiguration ||
+            window.LMAgarGameConfiguration ||
+            window.LMGameConfiguration ||
+            null;
+
+        if (
+            window._agarConfigIndex &&
+            gc &&
+            window._agarConfigIndexSource === gc &&
+            (!gc.gameConfig || window._lmGameConfigInitSource === gc || window._lmGameConfigInitFailed === gc)
+        ) {
+            return window._agarConfigIndex;
+        }
+
+        var _sectionsPending = !!(
+            gc &&
+            gc.gameConfig &&
+            window._lmGameConfigInitSource !== gc &&
+            /* An init that threw for this object would throw again on every
+             * lookup: only the ready hooks or a new config object retry it. */
+            window._lmGameConfigInitFailed !== gc
+        );
+        if (_sectionsPending && typeof _initGameConfigSections === 'function') {
+            _initGameConfigSections(gc);
+            _sectionsPending = false;
+        }
+
+        var index =
+            window._agarConfigIndexSource === gc &&
+            window._agarConfigIndex &&
+            !_sectionsPending
+                ? window._agarConfigIndex
+                : window.rebuildAgarConfigIndex();
+
+        window._agarConfigIndexSource = _sectionsPending ? null : gc;
+        if (!gc || _sectionsPending) {
+            window._agarConfigIndex = null;
+        }
+        return index;
+    };window._lmCore_config_index = true;

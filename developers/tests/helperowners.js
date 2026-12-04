@@ -744,7 +744,7 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
  * the owner's fallback. Listed when the scan was widened: the userscript (LMexpress.user.js runs before
  * any module), the standalone utils pages (LcHistoryBanner, legendformIframe, legendhelper) that load
  * no module, dyinglight.js and the phone scripts (& < > only, the escapeBasic output). The jQuery
- * escapers of the engine's toasts (app-menu.js, config-economy.js, hotkeys-setup.js) take _lmG1e now
+ * escapers of the engine's toasts (app-menu.js, config-party.js / config-products.js, hotkeys-setup.js) take _lmG1e now
  * (hotkeysautosave.js and importlive.js load it from the rebuilt source). */
 {
     const KNOWN = {

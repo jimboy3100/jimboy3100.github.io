@@ -11,9 +11,9 @@ const fakedom = require("./lib/fakedom");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { makeEnv } = fakedom;
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + 'notifications.js'));
-/* the mixer's vol is the core's _lmVol01 (engine/core/agar-config/agar-actions.js, loaded before
+/* the mixer's vol is the core's _lmVol01 (engine/core/app/video-skins.js, loaded before
  * feature-loaders.js on every page): the test loads the owner's own function, not a copy */
-const volOwner = (/\nfunction _lmVol01\(v\) \{[\s\S]*?\n\}/.exec(_lmReadSource(_lmResolvePath('LMexpress/engine/core/agar-config/agar-actions.js'))) || [''])[0];
+const volOwner = (/\nfunction _lmVol01\(v\) \{[\s\S]*?\n\}/.exec(_lmReadSource(_lmResolvePath('LMexpress/engine/core/app/video-skins.js'))) || [''])[0];
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
     fail++; };

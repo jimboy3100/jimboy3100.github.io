@@ -60,7 +60,9 @@ All tags are parser-blocking classic scripts, in this order:
    `engine/wasm_quadtree.js`, `engine/skinregistry.js`, `engine/skinresolver.js`.
 5. Engine core: `boot/lib-guard.js`, `multibox/mb-players.js`, `stats/`, `rooms/`, `multibox/mb-ghosts.js`,
    `mb-food-dedup.js`, `mb-camera-hud.js`, `agar-config/agar-identity.js`, `agar-auth.js`,
-   `boot/runtime-globals.js`, `agar-config/agar-actions.js`, `config-*.js`, `settings/theme-presets.js`,
+   `boot/runtime-globals.js`, `agar-config/agar-actions.js`, `world/native-proto.js`, `app/xp-panel.js`,
+   `app/video-skins.js`, `agar-config/config-*.js` (index, values, catalog, evaluators, party, challenges,
+   products, events, economy), `settings/theme-presets.js`,
    `map-settings.js`, `settings-theme.js`, `app/*` (helpers, core, menu, skins, ppv7, chat-upload),
    `world/*` (cell-model, world-state, ws-client, packet-dispatcher, economy-handlers,
    world-cell-updates, profiler), `render/*` (el-map, webgl-init, shaders, land, shapes, text, cells,

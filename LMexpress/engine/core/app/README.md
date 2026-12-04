@@ -30,7 +30,7 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 4. CPU cache: `cacheSkin` draws the canvases into `customSkinsCache`; `_lmTrimSkinCache` bounds it.
 5. GPU: `drawRender._lmScheduleSkinUploads` and `_lmSkinGpuPut` put them into the skin texture array
    layers (`../render/render-webgl-shaders.js`, [render README](../render/README.md)).
-   Video skins: `lmVideoSkinRegistry` (`../agar-config/agar-actions.js`).
+   Video skins: `lmVideoSkinRegistry` (`video-skins.js`).
 
 ## Invariants
 

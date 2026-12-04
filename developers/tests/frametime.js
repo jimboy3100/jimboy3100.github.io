@@ -95,9 +95,9 @@ r = load({ showStatsJitter: true, showMass: true });
 check('ping jitter: an old saved value loads quietly and is not kept', !('showStatsJitter' in r.ms) && r.ms.showMass === true);
 const pong = cut("                case 31:\n                    /* a replay's recorded pong", '                    break;');
 /* the handler runs as a method of the main connection (unpackageMessage), with the real ping
- * table of agar-actions.js. AP-03: a pong with a pingId is matched to its ping; one without is
+ * table of world/native-proto.js. AP-03: a pong with a pingId is matched to its ping; one without is
  * taken only while exactly one ping waits, marked approximate (~ on the stats line) */
-const actSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-actions.js'), 'utf8');
+const actSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'native-proto.js'), 'utf8');
 const tbl = actSrc.slice(actSrc.indexOf('function lmNativePingSent('), actSrc.indexOf('window.lmNativePongRtt = lmNativePongRtt;'));
 const runPong = (pongField, waiting) => {
     const dr = {}, lm = { ws: 'wss://live-arena-1.agar.io:443', _connectSeq: 1, socket: {} };

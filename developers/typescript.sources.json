@@ -570,6 +570,42 @@
       "output": "LMexpress/engine/core/agar-config/config-index.js"
     },
     {
+      "source": "LMexpress/engine/core/world/native-proto.ts",
+      "output": "LMexpress/engine/core/world/native-proto.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/xp-panel.ts",
+      "output": "LMexpress/engine/core/app/xp-panel.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/video-skins.ts",
+      "output": "LMexpress/engine/core/app/video-skins.js"
+    },
+    {
+      "source": "LMexpress/engine/core/agar-config/config-values.ts",
+      "output": "LMexpress/engine/core/agar-config/config-values.js"
+    },
+    {
+      "source": "LMexpress/engine/core/agar-config/config-catalog.ts",
+      "output": "LMexpress/engine/core/agar-config/config-catalog.js"
+    },
+    {
+      "source": "LMexpress/engine/core/agar-config/config-party.ts",
+      "output": "LMexpress/engine/core/agar-config/config-party.js"
+    },
+    {
+      "source": "LMexpress/engine/core/agar-config/config-challenges.ts",
+      "output": "LMexpress/engine/core/agar-config/config-challenges.js"
+    },
+    {
+      "source": "LMexpress/engine/core/agar-config/config-products.ts",
+      "output": "LMexpress/engine/core/agar-config/config-products.js"
+    },
+    {
+      "source": "LMexpress/engine/core/agar-config/config-events.ts",
+      "output": "LMexpress/engine/core/agar-config/config-events.js"
+    },
+    {
       "source": "LMexpress/modules/accessibility.ts",
       "output": "LMexpress/modules/accessibility.js"
     },

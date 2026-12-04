@@ -149,7 +149,7 @@ check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league 
     const pd = read('LMexpress/engine/core/world/packet-dispatcher.js');
     const a = pd.indexOf('        _lmAccountResponseContext() {');
     const b = pd.indexOf('        _lmProtoIapResponse(iap) {', a);
-    const actions = read('LMexpress/engine/core/agar-config/agar-actions.js');
+    const actions = read('LMexpress/engine/core/world/native-proto.js');
     const c = actions.indexOf('window._lmPendingLeagueRequests = [];');
     const d = actions.indexOf('\n};', c) + 3;
     if (a < 0 || b < a || c < 0 || d < c)

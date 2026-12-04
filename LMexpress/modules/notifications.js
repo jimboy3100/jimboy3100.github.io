@@ -246,7 +246,7 @@
         return out; /* newest first */
     }
     /* a volume setting: a number 0..1, anything else counts as 1 (unchanged). One owner: _lmVol01
-     * (engine/core/agar-config/agar-actions.js, a static core script that every page runs before
+     * (engine/core/app/video-skins.js, a static core script that every page runs before
      * engine/core/loader/feature-loaders.js loads this file) */
     /** @type {(v: unknown) => number} */
     var vol = root._lmVol01;

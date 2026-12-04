@@ -127,8 +127,8 @@ ok(threw, 'truncated pong throws (onMobileData catches it)');
 // a pong without a pingId: protobufjs keeps the 0 default on the prototype, not as own field
 d = dec('08 01 12 05 08 1f fa 01 00');
 ok(d.type === 31 && !Object.prototype.hasOwnProperty.call(d.pongField, 'pingId'), 'pong without id has no own pingId');
-// ping table of agar-actions.js: each pong matched to its own ping, per connection
-const act = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-actions.js'), 'utf8');
+// ping table of world/native-proto.js: each pong matched to its own ping, per connection
+const act = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'native-proto.js'), 'utf8');
 const pa = act.indexOf('function lmNativePingSent('), pb = act.indexOf('window.lmNativePongRtt = lmNativePongRtt;');
 ok(pa > 0 && pb > pa, 'ping table functions found');
 const pctx = { Object, Number };

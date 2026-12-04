@@ -8,6 +8,9 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 
 - `ws-client.js`: socket lifecycle, senders, `handleMessage`.
 - `packet-dispatcher.js`: opcode dispatch (`_lmHandlePacket`) and protobuf messages (`unpackageMessage`).
+- `native-proto.js`: the agar.io protobuf envelope decoders (`decodeMobileData`, `decodeCompressedMobileData`,
+  `mesega`), the pending opcode-130 league requests, `encodeProtoVarint` and the native ping (`ReqPing`,
+  `lmNativePongRtt`); loaded with the early core scripts, right after `../agar-config/agar-actions.js`.
 - `world-cell-updates.js`: world updates of every protocol family, Rotate Map flip, death detection, `LM.init`.
 - `world-state.js` (base state, jelly preparation), `cell-model.js` (the `Cell` class and pool),
   `economy-handlers.js` (wallet, leaderboard, map border and flush, Full Map reconcile),

@@ -333,10 +333,10 @@ async function runRest() {
         ctx.window = ctx;
         ctx.self = ctx;
         vm.createContext(ctx);
-        const varintEncoder = differential.block(rd('LMexpress/engine/core/agar-config/agar-actions.js'), 'function encodeProtoVarint(');
+        const varintEncoder = differential.block(rd('LMexpress/engine/core/world/native-proto.js'), 'function encodeProtoVarint(');
         if (!varintEncoder)
             throw new Error('canonical encoder not found');
-        vm.runInContext(varintEncoder, ctx, { filename: 'agar-actions.js#encodeProtoVarint' });
+        vm.runInContext(varintEncoder, ctx, { filename: 'native-proto.js#encodeProtoVarint' });
         vm.runInContext(uploadSrcFooter, ctx, { filename: 'app-chat-upload.js' });
         const decodeFooter = (arr) => {
             let i = 1;
@@ -1022,7 +1022,11 @@ async function runRest() {
         {
             const mcSrc = rd('LMexpress/engine/master/master-config.js');
             const ceSrc = rd('LMexpress/engine/core/agar-config/config-economy.js');
-            const evSrc = rd('LMexpress/engine/core/agar-config/config-evaluators.js');
+            /* getAgarConfigIndex (the lazy accessor at the end of config-index.js, #80 D3) without the real rebuild */
+            const ciSrc = rd('LMexpress/engine/core/agar-config/config-index.js');
+            const evSrc = ciSrc.slice(ciSrc.indexOf('window.getAgarConfigIndex ='), ciSrc.indexOf('window._lmCore_config_index = true;'));
+            if (ciSrc.indexOf('window.getAgarConfigIndex =') < 0)
+                throw new Error('getAgarConfigIndex not found in config-index.js');
             const mAjax = [];
             const listeners = {};
             const sAjax = [];
@@ -1077,7 +1081,7 @@ async function runRest() {
             vm.runInContext(gridSrc, rCtx, { filename: 'skin-grid-helpers.js' });
             vm.runInContext(loaderSrc, rCtx, { filename: 'shop-config-loader.js' });
             vm.runInContext(ceSrc, rCtx, { filename: 'config-economy.js' });
-            vm.runInContext(evSrc, rCtx, { filename: 'config-evaluators.js' });
+            vm.runInContext(evSrc, rCtx, { filename: 'config-index.js#getAgarConfigIndex' });
             const cfgMirrorOld = mkCfg('mirror-old', 'b_mir', 10);
             cfgMirrorOld.gameConfig['Gameplay - Free Skins'] = [{ id: 1 }];
             const cfgHist = mkCfg('hist-9000', 'b_hist', 50);
@@ -1101,7 +1105,7 @@ async function runRest() {
             rCtx.getAgarConfigIndex();
             const failedStaysNull = rCtx.GameConfiguration === null && !rCtx.LM.shop._lmShopShowsLiveConfig();
             check('#69 Part A cross-owner: late master/config-economy/getAgarConfigIndex never overwrites pending, failed, or historical shop GameConfiguration', keptNullWhilePending && evalPreservedNull && histPreservedOverEvent && failedStaysNull, { keptNullWhilePending, evalPreservedNull, histPreservedOverEvent, failedStaysNull });
-            // Ordered boot race: config-evaluators loads before config-economy in play.html.
+            // Ordered boot race: config-index (getAgarConfigIndex) loads before config-economy in play.html.
             let raceInitCalls = 0;
             const raceCtx = {
                 GameConfiguration: { gameConfig: {} },
@@ -1112,7 +1116,7 @@ async function runRest() {
             };
             raceCtx.window = raceCtx;
             raceCtx.self = raceCtx;
-            vm.runInNewContext(evSrc, raceCtx, { filename: 'config-evaluators-race.js' });
+            vm.runInNewContext(evSrc, raceCtx, { filename: 'config-index-race.js' });
             let preEconomySafe = false;
             try {
                 raceCtx.getAgarConfigIndex();
@@ -1123,7 +1127,7 @@ async function runRest() {
             catch (_e) {
                 preEconomySafe = false;
             }
-            check('config-evaluators getAgarConfigIndex tolerates invocation before config-economy defines _initGameConfigSections', preEconomySafe);
+            check('config-index getAgarConfigIndex tolerates invocation before config-economy defines _initGameConfigSections', preEconomySafe);
         }
     }
     /* ═══ 8. #78 C18: createOwnedSkinLookup parity with isSkinOwned across large wallet/catalogue ═══ */

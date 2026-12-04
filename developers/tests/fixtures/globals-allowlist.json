@@ -114,7 +114,16 @@
   "_lmCore_render_pixi_text": "the loaded flag of engine/core/render/render-pixi-text.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
   "lmSpecialStaticReady": "B43 settings/theme-presets.js: producer-owned static PNG certificate check for shipped special effect icons read by render-pixi-cells.js and render-webgl-shaders.js",
   "_lmFontRev": "runtime-globals.js (#74 PX-70): the font revision, one more on each FontFaceSet loadingdone; read by the label caches of other files (render-webgl-shapes.js text keys, render-webgl-text.js mass style, render-webgl-init.js _lmEmCheck, render-pixi-init.js _lmPixiTextOff, render-2d-overlays.js FX text keys), so a raster made with a fallback font is made again",
-  "_lmFontWatch": "runtime-globals.js (#74 PX-70): the FontFaceSet the loadingdone listener of _lmFontRev was added to, so a second load of that classic script adds no second listener"
+  "_lmFontWatch": "runtime-globals.js (#74 PX-70): the FontFaceSet the loadingdone listener of _lmFontRev was added to, so a second load of that classic script adds no second listener",
+  "_lmCore_native_proto": "the loaded flag of engine/core/world/native-proto.js (moved out of agar-actions.js, #80 G9), read by the ogario.v4.js boot loader (MODULES)",
+  "_lmCore_xp_panel": "the loaded flag of engine/core/app/xp-panel.js (moved out of agar-actions.js, #80 G9), read by the ogario.v4.js boot loader (MODULES)",
+  "_lmCore_video_skins": "the loaded flag of engine/core/app/video-skins.js (moved out of agar-actions.js, #80 G9), read by the ogario.v4.js boot loader (MODULES)",
+  "_lmCore_config_values": "the loaded flag of engine/core/agar-config/config-values.js (moved out of config-evaluators.js, #80 D3), read by the ogario.v4.js boot loader (MODULES)",
+  "_lmCore_config_catalog": "the loaded flag of engine/core/agar-config/config-catalog.js (moved out of config-evaluators.js, #80 D3), read by the ogario.v4.js boot loader (MODULES)",
+  "_lmCore_config_party": "the loaded flag of engine/core/agar-config/config-party.js (moved out of config-evaluators.js and config-economy.js, #80 D3 / G7), read by the ogario.v4.js boot loader (MODULES)",
+  "_lmCore_config_challenges": "the loaded flag of engine/core/agar-config/config-challenges.js (moved out of config-economy.js, #80 G7), read by the ogario.v4.js boot loader (MODULES)",
+  "_lmCore_config_products": "the loaded flag of engine/core/agar-config/config-products.js (moved out of config-economy.js, #80 G7), read by the ogario.v4.js boot loader (MODULES)",
+  "_lmCore_config_events": "the loaded flag of engine/core/agar-config/config-events.js (moved out of config-economy.js, #80 G7), read by the ogario.v4.js boot loader (MODULES)"
  },
  "baseline": [
   "AddAgarBannedUIDs",
