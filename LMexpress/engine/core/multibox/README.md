@@ -9,7 +9,7 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   (`lmMbPlayers.selectPlayer`), the focus writer (`lmSetMbUnit`), the lifecycle state machine
   (`unitState`, `unitTo`, `unitTable`), death scope, status, the profile index (`lmMbProfileIdx`).
 - `../app/app-core.js` `application._lmMbFocus` (the user branch of `selectPlayer`) and
-  `../app/app-menu.js` `application.ensureMbSlots` (profile allocator).
+  `../app/app-profiles.js` `application.ensureMbSlots` (profile allocator).
 - `mb-ghosts.js` (cell identity, source staleness, ghost cells), `mb-food-dedup.js` (frame hide step,
   food deduplication across connections, `lmSrcContributes`), `mb-camera-hud.js` (rings, play gate,
   camera boxes, `lmActiveUnit`).

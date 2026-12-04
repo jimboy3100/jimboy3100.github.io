@@ -7,7 +7,9 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 ## Owner
 
 - `app-core.js`: base state, targeting getters, stats and top-5 overlays, `saveSettings`, `_lmMbFocus`.
-- `app-menu.js`: menu and UI setup, settings and profile switching, `ensureMbSlots`, spawn and death hooks.
+- `app-menu.js`: menu and UI setup, settings, import and export, spawn and death hooks.
+- `app-profiles.js`: player profiles: the list (`loadProfiles`, `setProfileCount`, hidden profiles and
+  their storage), switching, glow and badges, the multibox slot profile allocator `ensureMbSlots`.
 - `app-skins.js`: skin loading, CPU skin cache, skin lookup, minimap drawing, server tokens.
 - `app-helpers.js`: skin layer table (`lmSkinLayersNew`), text atlas, jelly index and mass label budgets.
 - `app-ppv7.js` (protocol v7 / SLG relay reader, waves, Rotate Map), `app-chat-upload.js` (Delta chat,
