@@ -1147,13 +1147,17 @@ interface LmPixiBridgeState {
 interface LmPixiBridgeLive extends LmPixiBridgeState {
     canvas: HTMLCanvasElement; src: LmPixiSlotSource; tex: LmPixiSlotTexture; sprite: LmPixiSlotSprite;
 }
+/* a PixiJS backend LM can run on (render-pixi-init.js _lmPixiChain) */
+type LmPixiBackendKind = 'webgl' | 'webgpu';
 interface LmPixiInitOptions {
-    context: WebGL2RenderingContext; canvas: HTMLCanvasElement;
+    /* the WebGL2 context made for PixiJS (the WebGL backend only) */
+    context?: WebGL2RenderingContext; canvas: HTMLCanvasElement;
     width: number; height: number; resolution: number; autoDensity: boolean; antialias: boolean;
     backgroundAlpha: number; premultipliedAlpha: boolean; preserveDrawingBuffer: boolean;
 }
 interface LmPixiInitRenderer {
-    name: string; context: { webGLVersion: number }; gl: WebGL2RenderingContext;
+    /* 'webgl' / 'webgpu'; context and gl: the WebGL backend only */
+    name: string; context?: { webGLVersion: number }; gl?: WebGL2RenderingContext;
     init(options: LmPixiInitOptions): Promise<unknown>;
     resize(w: number, h: number, resolution: number): void;
     resetState(): void; render(options: { container: LmPixiInitContainer; clear: boolean; target?: LmPixiDestroyable | null; clearColor?: number[] }): void;
@@ -1202,6 +1206,8 @@ interface LmPixiExtrasState {
 }
 interface LmPixiInitState extends LmPixiState {
     renderer: LmPixiInitRenderer | null;
+    /* the backend this candidate was made for (_lmPixiSetCanvas), and its renderer's name once made */
+    kind?: LmPixiBackendKind; backend?: string;
     initCandidate?: LmPixiInitRenderer | null;
     promise: Promise<LmPixiInitRenderer | null | void> | null;
     stage: LmPixiInitContainer | null; layers: Record<LmPixiInitLayer, LmPixiInitContainer> | null;
@@ -1813,7 +1819,17 @@ interface DrawRender {
     _lmPixiWanted(): boolean;
     /* PIXI.VERSION of the vendored bundle: a window.PIXI of another version is not used */
     _lmPixiVer: string;
-    _lmPixiSetCanvas(): boolean;
+    _lmPixiSetCanvas(kind?: LmPixiBackendKind): boolean;
+    /* the PixiJS backends of this page in order; the next one ('' when used up); the one of a state */
+    _lmPixiChain(): LmPixiBackendKind[];
+    _lmPixiKind(): LmPixiBackendKind | '';
+    _lmPixiBackendOf(P: LmPixiInitState): LmPixiBackendKind;
+    /* the step of _lmPixiChain the next candidate is made for (_lmPixiFail moves it) */
+    _lmPixiStep?: number;
+    _lmPixiCreate(P: LmPixiInitState, X: LmPixiInitApi, aa: boolean, stale: () => boolean): Promise<LmPixiInitRenderer | null> | null;
+    _lmPixiInitBegin(P: LmPixiInitState, R: LmPixiInitRenderer): void;
+    _lmPixiBackendBad(P: LmPixiInitState, R: LmPixiInitRenderer): string;
+    _lmPixiCtxGone(P: LmPixiInitState): boolean;
     /* WebGL2 here (this.gl or a lost one, else one test of a scratch canvas: _lmGl2Has) */
     _lmGl2Ok(): boolean;
     _lmGl2Has: boolean | undefined;

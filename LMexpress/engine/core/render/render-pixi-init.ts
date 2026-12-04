@@ -65,6 +65,19 @@
             }
             return this._lmRendererQ;
         },
+        /* The PixiJS backends this page tries, in order (render README, PixiJS): PixiJS WebGL2.
+         * After the last one the custom WebGL renderer draws (_lmPixiFail). */
+        _lmPixiChain(): LmPixiBackendKind[] {
+            return ['webgl'];
+        },
+        /* the backend of the next PixiJS candidate ('' once the chain is used up) */
+        _lmPixiKind(): LmPixiBackendKind | '' {
+            return this._lmPixiChain()[this._lmPixiStep || 0] || '';
+        },
+        /* the backend a PixiJS state was made for (a state made before backends had kinds: WebGL2) */
+        _lmPixiBackendOf(P: LmPixiInitState): LmPixiBackendKind {
+            return P.backend === 'webgpu' || (!P.backend && P.kind === 'webgpu') ? 'webgpu' : 'webgl';
+        },
         /* PixiJS wanted: ?renderer= of this page (pixi; webgl or canvas: not), else the setting
          * (default on); decided once per page (_lmPixiPick: true / false, null: the setting decides).
          * A choice an older version remembered (localStorage.lmRenderer) counts once, for this page
@@ -86,6 +99,7 @@
         _lmPixiSettingChanged() {
             this._lmPixiPick = null;
             this._lmPixiOff = false;
+            this._lmPixiStep = 0;
         },
         /* WebGL2 here (the LM shaders need it): the WebGL renderer made a context (this.gl, or one
          * lost since: _lmGlLost), else a scratch canvas is asked once per page and let go at once */
@@ -104,15 +118,16 @@
             return this._lmGl2Has;
         },
         /* PixiJS's canvas, hidden beside the running renderer until it is adopted (nothing loaded yet):
-         * the PixiJS state waits in this._lmPixiWait */
-        _lmPixiSetCanvas() {
+         * the PixiJS state waits in this._lmPixiWait. One candidate canvas per backend attempt (a
+         * canvas keeps the first kind of context it gave): kind, else the next of the chain. */
+        _lmPixiSetCanvas(kind?: LmPixiBackendKind) {
             if (this._lmPixi || this._lmPixiWait) return true;
             if (!this.canvas || !this.canvas.parentNode) return false;
             var c = document.createElement('canvas');
             c.id = 'legendmod-pixi';
             c.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;background:transparent;display:none;';
             this.canvas.parentNode.appendChild(c);
-            this._lmPixiWait = { state: 'idle', canvas: c, renderer: null, stage: null, layers: null, parts: [], bridge: null, lost: false, w: 0, h: 0, res: 0, promise: null, err: '' } as LmPixiInitState;
+            this._lmPixiWait = { state: 'idle', kind: kind || this._lmPixiKind() || 'webgl', canvas: c, renderer: null, stage: null, layers: null, parts: [], bridge: null, lost: false, w: 0, h: 0, res: 0, promise: null, err: '' } as LmPixiInitState;
             return true;
         },
         /* Every frame (_lmGlFrameStart): the renderer the player wants. PixiJS active: back to WebGL
@@ -174,6 +189,7 @@
                 if (P![k] && typeof clearTimeout === 'function') clearTimeout(P![k]!);
                 P![k] = 0;
             };
+            var stale = function () { return self._lmPixiWait !== P || !self._lmPixiWanted() || self._lmGlOff(); };
             var disposeCand = function () { self._lmPixiDisposeInit(P!); };
             var settle = function () {
                 P!.initPending = false;
@@ -193,29 +209,11 @@
             var aa = defaultmapsettings.glAntialias !== false;
             P!.promise = load.then(function () {
                 clearT('loadTimer');
-                if (self._lmPixiWait !== P || !self._lmPixiWanted() || self._lmGlOff()) return null;
+                if (stale()) return null;
                 var X = window.PIXI as LmPixiInitApi;
                 if (X && X.VERSION !== ver) throw new Error('PIXI ' + String(X.VERSION).slice(0, 24) + ' on the page, not ' + ver);
                 if (!X || typeof X.WebGLRenderer !== 'function') throw new Error('PIXI has no WebGLRenderer');
-                /* the LM shaders use sampler2DArray: WebGL2 only. The context is made here with the
-                 * attributes PixiJS asks for, so without WebGL2 no WebGL1, WebGPU or canvas renderer
-                 * is built first only to be destroyed (autoDetectRenderer did) */
-                var ctx = P!.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: aa, stencil: true, preserveDrawingBuffer: false, powerPreference: 'default' });
-                if (!ctx) throw new Error('no WebGL2 context');
-                P!.initContext = ctx;
-                var R = new X.WebGLRenderer();
-                P!.initCandidate = R;
-                P!.initPending = true;
-                self._lmPixiInitFlight = P!;
-                P!.initTimer = setTimeout(function () {
-                    if (self._lmPixiWait === P && P!.state === 'loading') self._lmPixiFail(new Error('PixiJS init timed out within 15 s'));
-                }, 15000);
-                return R.init({
-                    context: ctx, canvas: P!.canvas,
-                    width: Math.max(1, self.canvasWidth || window.innerWidth), height: Math.max(1, self.canvasHeight || window.innerHeight),
-                    resolution: self.dpr || 1, autoDensity: false, antialias: aa,
-                    backgroundAlpha: 0, premultipliedAlpha: true, preserveDrawingBuffer: false
-                }).then(function () { return R; });
+                return self._lmPixiCreate(P!, X, aa, stale);
             }).then(function (R) {
                 clearT('initTimer');
                 settle();
@@ -224,21 +222,22 @@
                     if (self._lmPixiWait === P) self._lmPixiWaitEnd(P!);
                     return null;
                 }
-                if (self._lmPixiWait !== P || !self._lmPixiWanted() || self._lmGlOff()) {
+                if (stale()) {
                     disposeCand();
                     if (self._lmPixiWait === P) self._lmPixiWaitEnd(P!);
                     return null;
                 }
-                /* the LM shaders use sampler2DArray: WebGL2 only (no WebGL1, WebGPU or canvas renderer) */
-                if (R.name !== 'webgl' || !R.context || R.context.webGLVersion !== 2) {
+                var bad = self._lmPixiBackendBad(P!, R);
+                if (bad) {
                     disposeCand();
-                    throw new Error('PixiJS gave no WebGL2 renderer');
+                    throw new Error(bad);
                 }
                 P!.initCandidate = null;
                 P!.initContext = null;
                 P!.renderer = R;
+                P!.backend = R.name;
                 P!.aa = aa;
-                try { var ca = R.gl.getContextAttributes(); if (ca && typeof ca.antialias === 'boolean') P!.aaGot = ca.antialias; } catch (e) { }
+                try { var ca = R.gl && R.gl.getContextAttributes(); if (ca && typeof ca.antialias === 'boolean') P!.aaGot = ca.antialias; } catch (e) { }
                 P!.state = 'made';
                 if (!self.gl && !self._lmGlOff() && self._lmPixiWanted()) self._lmPixiAdopt(P!);
                 return R;
@@ -256,6 +255,46 @@
             });
             return P!.promise;
         },
+        /* The renderer of P's backend on P's canvas, not yet checked (_lmPixiBackendBad); null when
+         * it is no longer wanted. WebGL2: the LM shaders use sampler2DArray, so the context is made
+         * here with the attributes PixiJS asks for, and without WebGL2 no WebGL1, WebGPU or canvas
+         * renderer is built first only to be destroyed (autoDetectRenderer did). */
+        _lmPixiCreate(P: LmPixiInitState, X: LmPixiInitApi, aa: boolean, stale: () => boolean): Promise<LmPixiInitRenderer | null> | null {
+            if (stale()) return null;
+            var ctx = P.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: aa, stencil: true, preserveDrawingBuffer: false, powerPreference: 'default' });
+            if (!ctx) throw new Error('no WebGL2 context');
+            P.initContext = ctx;
+            var R = new X.WebGLRenderer();
+            this._lmPixiInitBegin(P, R);
+            return R.init({
+                context: ctx, canvas: P.canvas,
+                width: Math.max(1, this.canvasWidth || window.innerWidth), height: Math.max(1, this.canvasHeight || window.innerHeight),
+                resolution: this.dpr || 1, autoDensity: false, antialias: aa,
+                backgroundAlpha: 0, premultipliedAlpha: true, preserveDrawingBuffer: false
+            }).then(function () { return R; });
+        },
+        /* R's init starts: it is P's candidate (disposed only after its init settled) and the one
+         * init in flight; not done within 15 s: _lmPixiFail */
+        _lmPixiInitBegin(P: LmPixiInitState, R: LmPixiInitRenderer) {
+            var self = this;
+            P.initCandidate = R;
+            P.initPending = true;
+            this._lmPixiInitFlight = P;
+            P.initTimer = setTimeout(function () {
+                if (self._lmPixiWait === P && P.state === 'loading') self._lmPixiFail(new Error('PixiJS init timed out within 15 s'));
+            }, 15000);
+        },
+        /* '' when R is the renderer P's backend asked for, else why not. WebGL2: the LM shaders use
+         * sampler2DArray (no WebGL1). */
+        _lmPixiBackendBad(P: LmPixiInitState, R: LmPixiInitRenderer): string {
+            if (this._lmPixiBackendOf(P) === 'webgl') return R.name === 'webgl' && R.context && R.context.webGLVersion === 2 ? '' : 'PixiJS gave no WebGL2 renderer';
+            return 'PixiJS gave no ' + P.kind + ' renderer';
+        },
+        /* the context of P's renderer is gone (none, or lost) */
+        _lmPixiCtxGone(P: LmPixiInitState): boolean {
+            var R = P.renderer, g = R && R.gl;
+            return !g || !!(g.isContextLost && g.isContextLost());
+        },
         /* PixiJS takes over from the WebGL renderer (the start of a frame, or no WebGL running): the
          * WebGL contexts are let go (their skin arrays freed, contexts lost, canvases removed, every GL
          * object of them dropped), the caches of what lived in them (skin layers, label atlas, text
@@ -269,10 +308,8 @@
             var oc = this.glCanvas, og = this.gridCanvas, gl = this.gl, gg = this.gridGl;
             /* preflight while the WebGL renderer still draws: the candidate's context and its canvas
              * beside #canvas (a candidate that lost them is let go, nothing of WebGL retired) */
-            var pg: WebGL2RenderingContext | null | undefined;
             try {
-                pg = P.renderer.gl;
-                if (!pg || (pg.isContextLost && pg.isContextLost())) throw new Error('PixiJS context unavailable before adoption');
+                if (this._lmPixiCtxGone(P)) throw new Error('PixiJS context unavailable before adoption');
                 if (!this.canvas || !this.canvas.parentNode || P.canvas.parentNode !== this.canvas.parentNode)
                     throw new Error('PixiJS canvas is no longer attached to the game');
             } catch (e) {
@@ -342,7 +379,7 @@
                 if (this._lmPixi !== P) return;
                 this._lmPixiResize();
                 if (this._lmPixi !== P) return;
-                if (pg.isContextLost && pg.isContextLost()) throw new Error('PixiJS context lost during adoption');
+                if (this._lmPixiCtxGone(P)) throw new Error('PixiJS context lost during adoption');
                 P.state = 'ready';
                 P.canvas.style.display = '';
             } catch (e) {
@@ -685,7 +722,7 @@
                 P.layers![k] = c;
             });
             P.parts = [];
-            P.gl = P.renderer!.gl;
+            P.gl = P.renderer!.gl || null;
             this._lmPixiRefreshSpecialMaxTextureSize(P);
             this._lmPixiLinkWatch(P);
             P.bridge = this._lmPixiBridge(this.canvas!);

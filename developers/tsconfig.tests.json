@@ -180,6 +180,7 @@
     "tests/reconnect.ts",
     "tests/overlayfx.ts",
     "tests/pixiscene.ts",
+    "tests/pixibackend.ts",
     "tests/ingamespect.ts",
     "tests/lib/bench-client.ts",
     "tests/lib/differential.ts",

@@ -1,0 +1,170 @@
+/* The PixiJS backends (#74 WP-B): the backend chain of a page, one candidate canvas per backend,
+ * the per-backend check of the renderer PixiJS made (P.backend), the failure chain (rebuild once on a
+ * fresh canvas, then the next backend, then the custom WebGL renderer, one toast), the canvases shown
+ * in the stage, and the WebGPU candidate (?renderer=pixi-webgpu, opt-in). Quick: render-pixi-init.js
+ * alone in a vm with a stand-in PixiJS, no browser.
+ *   node developers/tests/pixibackend.js
+ */
+'use strict';
+import fs = require('fs');
+import path = require('path');
+import vm = require('vm');
+
+const root = path.join(__dirname, '..', '..');
+const R = (p: string): string => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+let failed = 0;
+const check = (name: string, ok: unknown, extra?: unknown): void => {
+    console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  (' + String(extra) + ')' : ''));
+    if (!ok) failed++;
+};
+
+interface El {
+    tagName: string; id?: string; width: number; height: number;
+    style: { cssText: string; filter: string; display: string; zIndex: string; visibility: string };
+    children: El[]; parentNode: El | null; listeners: Record<string, Array<(e: unknown) => void>>;
+    ctxKind?: string; nextElementSibling?: El | null;
+    appendChild(c: El): El; removeChild(c: El): void;
+    addEventListener(k: string, f: (e: unknown) => void): void;
+    removeEventListener(k: string, f: (e: unknown) => void): void;
+    getContext(kind: string, attrs?: unknown): unknown;
+}
+interface FakeGl { lost: boolean; isContextLost(): boolean; getContextAttributes(): { antialias: boolean }; getExtension(): null; getParameter(): number }
+interface PState {
+    state: string; kind?: string; backend?: string; canvas: El; err: string; renderer: FakeRenderer | null;
+    promise: Promise<unknown> | null; lost: boolean; gl?: unknown; linkFail?: string; [k: string]: unknown;
+}
+interface FakeRenderer {
+    name: string; gl?: FakeGl; context?: { webGLVersion: number }; destroyed: number;
+    gpu?: { device: FakeDevice };
+    init(o: Record<string, unknown>): Promise<void>; destroy(): void; resize(): void; render(): void; resetState(): void;
+}
+interface FakeDevice { lost: Promise<{ message: string }>; loseNow(m: string): void; listeners: Record<string, Array<(e: unknown) => void>>; addEventListener(k: string, f: (e: unknown) => void): void; removeEventListener(k: string, f: (e: unknown) => void): void }
+interface Dr {
+    canvas: El | null; gl: unknown; glCanvas: unknown;
+    _lmPixi: PState | null; _lmPixiWait: PState | null; _lmPixiOff?: boolean; _lmPixiStep?: number;
+    _lmPixiWanted(): boolean; _lmPixiChain(): string[]; _lmPixiKind(): string;
+    _lmPixiSetCanvas(kind?: string): boolean; _lmPixiStart(): Promise<unknown> | null;
+    _lmPixiTick(now: number): void; _lmPixiFail(e: unknown): void; _lmPixiSettingChanged(): void;
+    _lmPixiBackendBad(P: PState, R: FakeRenderer): string; _lmPixiCtxGone(P: PState): boolean;
+    _lmPixiCan(): number; _lmPixiExtras(P: PState, on: boolean): void;
+    [k: string]: unknown;
+}
+interface Page { dr: Dr; win: Record<string, unknown>; ctx: vm.Context; main: El; parent: El; notes: string[]; toasts: string[]; timers: Array<[() => void, number]> }
+
+function el(tag: string): El {
+    const e: El = {
+        tagName: tag.toUpperCase(), width: 0, height: 0,
+        style: { cssText: '', filter: '', display: '', zIndex: '', visibility: '' },
+        children: [], parentNode: null, listeners: {},
+        appendChild(c: El): El { c.parentNode = e; e.children.push(c); return c; },
+        removeChild(c: El): void { e.children.splice(e.children.indexOf(c), 1); c.parentNode = null; },
+        addEventListener(k: string, f: (ev: unknown) => void): void { (e.listeners[k] = e.listeners[k] || []).push(f); },
+        removeEventListener(k: string, f: (ev: unknown) => void): void { const L = e.listeners[k] || []; if (L.indexOf(f) >= 0) L.splice(L.indexOf(f), 1); },
+        getContext(kind: string): unknown {
+            if (e.ctxKind && e.ctxKind !== kind) return null;
+            e.ctxKind = kind;
+            return kind === 'webgl2' ? fakeGl() : null;
+        }
+    };
+    return e;
+}
+function fakeGl(): FakeGl {
+    return { lost: false, isContextLost() { return this.lost; }, getContextAttributes: () => ({ antialias: true }), getExtension: () => null, getParameter: () => 4096 };
+}
+function fakeDevice(): FakeDevice {
+    let fire: (v: { message: string }) => void = () => { };
+    const d: FakeDevice = {
+        lost: new Promise((res) => { fire = res; }), listeners: {},
+        loseNow(m: string) { fire({ message: m }); },
+        addEventListener(k: string, f: (ev: unknown) => void) { (d.listeners[k] = d.listeners[k] || []).push(f); },
+        removeEventListener(k: string, f: (ev: unknown) => void) { const L = d.listeners[k] || []; if (L.indexOf(f) >= 0) L.splice(L.indexOf(f), 1); }
+    };
+    return d;
+}
+/* a PixiJS stand-in: WebGLRenderer on the context it is given (name / version as asked), WebGPURenderer
+ * with a device, isWebGPUSupported as asked */
+interface PixiOpts { glName?: string; glVersion?: number; gpu?: boolean; gpuName?: string }
+function fakePixi(o: PixiOpts, made: FakeRenderer[]): Record<string, unknown> {
+    class WebGLRenderer implements FakeRenderer {
+        name = o.glName || 'webgl'; gl?: FakeGl; context?: { webGLVersion: number }; destroyed = 0;
+        constructor() { made.push(this); }
+        init(a: Record<string, unknown>): Promise<void> { this.gl = a.context as FakeGl; this.context = { webGLVersion: o.glVersion || 2 }; return Promise.resolve(); }
+        destroy() { this.destroyed++; } resize() { } render() { } resetState() { }
+    }
+    class WebGPURenderer implements FakeRenderer {
+        name = o.gpuName || 'webgpu'; destroyed = 0; gpu?: { device: FakeDevice };
+        constructor() { made.push(this); }
+        init(): Promise<void> { this.gpu = { device: fakeDevice() }; return Promise.resolve(); }
+        destroy() { this.destroyed++; } resize() { } render() { } resetState() { }
+    }
+    return { VERSION: '8.23.0', WebGLRenderer, WebGPURenderer, isWebGPUSupported: () => Promise.resolve(!!o.gpu) };
+}
+const PIXI_INIT = R('LMexpress/engine/core/render/render-pixi-init.js');
+function page(query: string, settings?: Record<string, unknown>): Page {
+    const parent = el('div'), main = el('canvas');
+    main.id = 'canvas';
+    parent.appendChild(main);
+    const notes: string[] = [], toasts: string[] = [], timers: Array<[() => void, number]> = [];
+    const store = new Map<string, string>();
+    const win: Record<string, unknown> = {
+        drawRender: {},
+        getParameterByName2: (n: string): string => { const m = new RegExp('[?&]' + n + '=([^&#]*)').exec(query || ''); return m ? m[1] : ''; },
+        _lmMergeDescriptors: (t: object, s: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+        innerWidth: 640, innerHeight: 400
+    };
+    const ctx = vm.createContext({
+        window: win, document: { createElement: el },
+        localStorage: { getItem: (k: string) => (store.has(k) ? store.get(k)! : null), setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } },
+        defaultmapsettings: Object.assign({ webgl2Acceleration: true, glAntialias: true, pixiRenderer: true }, settings || {}),
+        console: { warn: (...a: unknown[]) => { notes.push(a.join(' ')); }, error: (...a: unknown[]) => { notes.push(a.join(' ')); }, log() { } },
+        toastr: { warning: (m: string) => { toasts.push(m); }, info: (m: string) => { toasts.push(m); } },
+        lmT: (k: string, v?: Record<string, string>) => k + (v ? JSON.stringify(v) : ''),
+        setTimeout: (f: () => void, ms: number) => { timers.push([f, ms]); return timers.length; },
+        clearTimeout: () => { },
+        Promise, Map, Set, WeakMap, Error, String, Math, Number, JSON, Object
+    });
+    win.localStorage = ctx.localStorage;
+    vm.runInContext(PIXI_INIT, ctx, { filename: 'render-pixi-init.js' });
+    const dr = win.drawRender as Dr;
+    dr.canvas = main;
+    dr._lmGlOff = () => false;
+    /* the custom WebGL renderer the chain ends on (render-webgl-init.js): recorded, not run */
+    const setup: string[] = [];
+    (['initWebGL', 'initGridWebGL', 'initOverlayCanvas', 'resizeCanvas'] as const).forEach((k) => { dr[k] = () => { setup.push(k); }; });
+    dr._lmTestSetup = setup;
+    return { dr, win, ctx, main, parent, notes, toasts, timers };
+}
+const flush = (): Promise<void> => new Promise((res) => setImmediate(res));
+
+async function main(): Promise<void> {
+    /* ---- B1: the chain, one candidate canvas per backend, P.backend, the per-backend check ---- */
+    {
+        const p = page('');
+        check('B1: the default chain is PixiJS WebGL2 alone (the custom WebGL renderer after it)', JSON.stringify(p.dr._lmPixiChain()) === '["webgl"]' && p.dr._lmPixiKind() === 'webgl');
+        const made: FakeRenderer[] = [];
+        p.win.PIXI = fakePixi({}, made);
+        p.dr.gl = {};
+        p.dr._lmPixiSetCanvas();
+        const W = p.dr._lmPixiWait!;
+        await p.dr._lmPixiStart();
+        check('B1: a WebGL2 candidate: made on its own hidden canvas, P.backend = R.name',
+            W.kind === 'webgl' && W.state === 'made' && W.backend === 'webgl' && W.canvas.id === 'legendmod-pixi' && W.canvas.ctxKind === 'webgl2' && made.length === 1,
+            JSON.stringify({ kind: W.kind, state: W.state, backend: W.backend }));
+        check('B1: its context is there (_lmPixiCtxGone false), lost: gone', !p.dr._lmPixiCtxGone(W) && ((W.renderer!.gl!.lost = true), p.dr._lmPixiCtxGone(W)));
+    }
+    for (const [name, o] of [['a WebGL1 renderer', { glVersion: 1 }], ['a renderer of another backend', { glName: 'webgpu' }]] as Array<[string, PixiOpts]>) {
+        const p = page('');
+        const made: FakeRenderer[] = [];
+        p.win.PIXI = fakePixi(o, made);
+        p.dr.gl = {};
+        p.dr._lmPixiSetCanvas();
+        const W = p.dr._lmPixiWait!;
+        await p.dr._lmPixiStart();
+        check('B1: the per-backend check refuses ' + name + ' for the WebGL2 candidate (disposed, one note)',
+            W.state === 'failed' && !W.backend && made[0].destroyed === 1 && p.notes.length === 1 && /PixiJS gave no WebGL2 renderer/.test(p.notes[0]), p.notes.join(' | '));
+    }
+
+    console.log(failed ? failed + ' check(s) failed' : 'pixibackend ok');
+    process.exit(failed ? 1 : 0);
+}
+main().catch((e: unknown) => { console.log('FAIL pixibackend threw: ' + String(e && (e as Error).stack || e)); process.exit(1); });

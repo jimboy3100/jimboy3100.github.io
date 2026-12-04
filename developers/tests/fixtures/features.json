@@ -25,7 +25,7 @@
   },
   "render": {
    "paths": ["LMexpress/engine/core/render/**", "LMexpress/vendor/pixi-*.js", "LMexpress/engine/quadtree.js", "LMexpress/engine/wasm_*.js"],
-   "tests": ["pixiscene", "renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "hotpaths", "textskin", "skincache", "jelly", "jellycadence", "gridclear", "weightcamera", "frametime"],
+   "tests": ["pixiscene", "pixibackend", "renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "hotpaths", "textskin", "skincache", "jelly", "jellycadence", "gridclear", "weightcamera", "frametime"],
    "chrome": ["glbatch", "skinbanks", "cellcolors"]
   },
   "skins": {
