@@ -568,6 +568,11 @@ const MONITOR_COMMON_REGIONS: readonly InlineClassicRegion[] = [
     { output: 'monitor/index.html', source: 'lib/lm-monitor-live.ts', scriptOutput: 'lib/lm-monitor-live.js', start: '<!-- lm-monitor-live:start -->', end: '<!-- lm-monitor-live:end -->', opening: '<script>' },
     { output: 'monitor/history.html', source: 'lib/lm-monitor-history.ts', scriptOutput: 'lib/lm-monitor-history.js', start: '<!-- lm-monitor-history:start -->', end: '<!-- lm-monitor-history:end -->', opening: '<script>' }
 ];
+/* Lc/Lc.html: the early theme subscription in the head and the page controller after LMPublicMedia */
+const CLAN_REGIONS: readonly InlineClassicRegion[] = [
+    { output: 'Lc/Lc.html', source: 'lib/lm-clan-theme.ts', scriptOutput: 'lib/lm-clan-theme.js', start: '<!-- lm-clan-theme:start -->', end: '<!-- lm-clan-theme:end -->', opening: '<script>' },
+    { output: 'Lc/Lc.html', source: 'lib/lm-clan-page.ts', scriptOutput: 'lib/lm-clan-page.js', start: '<!-- lm-clan-page:start -->', end: '<!-- lm-clan-page:end -->', opening: '<script>' }
+];
 const HOME_REGIONS: readonly InlineClassicRegion[] = [
     'manifest', 'embed', 'theme-body', 'presentation', 'motion',
     'replay', 'analytics-compat', 'navigation', 'status', 'referral'
@@ -626,6 +631,7 @@ const INLINE_REGION_GROUPS: readonly InlineRegionGroup[] = [
     { id: 'native-typescript-skinchecker-regions', regions: SKINCHECKER_REGIONS },
     { id: 'native-typescript-skinrotator-regions', regions: SKINROTATOR_REGIONS },
     { id: 'native-typescript-monitor-regions', regions: MONITOR_COMMON_REGIONS },
+    { id: 'native-typescript-clan-regions', regions: CLAN_REGIONS },
     { id: 'native-typescript-home-regions', regions: HOME_REGIONS },
     { id: 'native-typescript-game-page-regions', regions: GAME_PAGE_REGIONS }
 ];

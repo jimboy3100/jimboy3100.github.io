@@ -974,6 +974,14 @@
       "output": "lib/lm-clan-quote.js"
     },
     {
+      "source": "lib/lm-clan-theme.ts",
+      "output": "lib/lm-clan-theme.js"
+    },
+    {
+      "source": "lib/lm-clan-page.ts",
+      "output": "lib/lm-clan-page.js"
+    },
+    {
       "source": "lib/lm-knowledge-assistant.ts",
       "output": "lib/lm-knowledge-assistant.js"
     },

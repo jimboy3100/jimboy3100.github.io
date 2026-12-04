@@ -1094,6 +1094,287 @@ check('emoji inline product is the exact canonical output and keeps the pinned p
     assert.deepEqual(run(js, values), { value: 'x😀undefined\u{1F9D1}\u200D\u{1F680}a', order: ['init #emojis', 'picker #emojis', 'parse body'] });
 });
 
+/* A small element tree for page controllers: compound selectors (tag, #id, .class, [attr], [attr^="v"],
+ * comma lists), closest, listeners with bubbling to the document, dialogs and data-* datasets. */
+class MiniEl {
+    tag: string; attrs = new Map<string, string>(); children: MiniEl[] = []; parent: MiniEl | null = null;
+    listeners: Record<string, Array<(ev: MiniEvent) => void>> = {}; style: Record<string, string> = {};
+    textContent = ''; inert = false; open = false; focused = 0; title = ''; naturalWidth = 1; rects = 1;
+    constructor(tag: string, attrs: Record<string, string> = {}, children: MiniEl[] = []) {
+        this.tag = tag;
+        for (const [k, v] of Object.entries(attrs)) this.attrs.set(k, v);
+        for (const c of children) { c.parent = this; this.children.push(c); }
+    }
+    get id(): string { return this.attrs.get('id') || ''; }
+    get name(): string { return this.attrs.get('name') || ''; }
+    get href(): string { return this.attrs.get('href') || ''; }
+    get hash(): string { const h = this.href; return h.startsWith('#') ? h : ''; }
+    get hidden(): boolean { return this.attrs.has('hidden'); }
+    get src(): string { return this.attrs.get('src') || ''; }
+    set src(v: string) { this.attrs.set('src', v); }
+    get isConnected(): boolean { return true; }
+    get firstElementChild(): MiniEl | null { return this.children[0] || null; }
+    get dataset(): Record<string, string> {
+        const out: Record<string, string> = {};
+        for (const [k, v] of this.attrs) if (k.startsWith('data-')) out[k.slice(5).replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())] = v;
+        return out;
+    }
+    get classList(): { contains(c: string): boolean; add(c: string): void; remove(c: string): void; toggle(c: string, on?: boolean): boolean } {
+        const list = (): string[] => (this.attrs.get('class') || '').split(' ').filter(Boolean);
+        const set = (l: string[]): void => { this.attrs.set('class', l.join(' ')); };
+        return {
+            contains: (c: string): boolean => list().includes(c),
+            add: (c: string): void => { if (!list().includes(c)) set([...list(), c]); },
+            remove: (c: string): void => set(list().filter(x => x !== c)),
+            toggle: (c: string, on?: boolean): boolean => { const want = on ?? !list().includes(c); set(want ? [...list().filter(x => x !== c), c] : list().filter(x => x !== c)); return want; }
+        };
+    }
+    setAttribute(k: string, v: string): void { this.attrs.set(k, String(v)); }
+    getAttribute(k: string): string | null { return this.attrs.get(k) ?? null; }
+    hasAttribute(k: string): boolean { return this.attrs.has(k); }
+    removeAttribute(k: string): void { this.attrs.delete(k); }
+    matches(selector: string): boolean {
+        return selector.split(',').some(part => {
+            const m = /^([a-z]*)((?:#[\w-]+|\.[\w-]+|\[[\w-]+(?:\^?="[^"]*")?\])*)$/.exec(part.trim());
+            if (!m) throw Error('unsupported selector ' + part);
+            if (m[1] && m[1] !== this.tag) return false;
+            for (const t of m[2].match(/#[\w-]+|\.[\w-]+|\[[^\]]+\]/g) || []) {
+                if (t[0] === '#' && this.id !== t.slice(1)) return false;
+                if (t[0] === '.' && !this.classList.contains(t.slice(1))) return false;
+                if (t[0] === '[') {
+                    const a = /^\[([\w-]+)(\^?=)?(?:"([^"]*)")?\]$/.exec(t);
+                    if (!a) return false;
+                    const v = this.attrs.get(a[1]);
+                    if (v === undefined) return false;
+                    if (a[2] === '^=' && !v.startsWith(a[3])) return false;
+                    if (a[2] === '=' && v !== a[3]) return false;
+                }
+            }
+            return true;
+        });
+    }
+    querySelectorAll(selector: string): MiniEl[] {
+        const out: MiniEl[] = [];
+        const walk = (n: MiniEl): void => { for (const c of n.children) { if (c.matches(selector)) out.push(c); walk(c); } };
+        walk(this);
+        return out;
+    }
+    querySelector(selector: string): MiniEl | null { return this.querySelectorAll(selector)[0] || null; }
+    getElementById(id: string): MiniEl | null { return this.querySelector('#' + id); }
+    closest(selector: string): MiniEl | null { for (let n: MiniEl | null = this; n; n = n.parent) if (n.matches(selector)) return n; return null; }
+    contains(n: unknown): boolean { for (let p = n instanceof MiniEl ? n : null; p; p = p.parent) if (p === this) return true; return false; }
+    addEventListener(type: string, fn: (ev: MiniEvent) => void): void { (this.listeners[type] ||= []).push(fn); }
+    dispatch(ev: MiniEvent): void { for (let n: MiniEl | null = this; n; n = n.parent) for (const fn of n.listeners[ev.type] || []) fn.call(n, ev); }
+    getClientRects(): unknown[] { return new Array(this.rects); }
+    focus(): void { this.focused++; }
+    showModal(): void { this.open = true; }
+    close(): void { if (!this.open) return; this.open = false; for (const fn of this.listeners.close || []) fn.call(this, new MiniEvent('close', this)); }
+}
+class MiniEvent {
+    type: string; target: unknown; defaultPrevented = false; button = 0; ctrlKey = false; metaKey = false; shiftKey = false; altKey = false;
+    key = ''; pointerType = ''; matches = false;
+    constructor(type: string, target: unknown, init: Partial<Pick<MiniEvent, 'button' | 'ctrlKey' | 'key' | 'pointerType'>> = {}) { this.type = type; this.target = target; Object.assign(this, init); }
+    preventDefault(): void { this.defaultPrevented = true; }
+}
+const mini = (tag: string, attrs: Record<string, string> = {}, ...children: MiniEl[]): MiniEl => new MiniEl(tag, attrs, children);
+
+check('Clan page has two exact inline regions in original order', () => {
+    const html = fs.readFileSync(path.join(redirectRoot, 'Lc/Lc.html'), 'utf8');
+    const normalize = (s: string): string => s.replace(/\r\n/g, '\n').trim();
+    let previousEnd = -1;
+    for (const name of ['theme', 'page']) {
+        const start = '<!-- lm-clan-' + name + ':start -->';
+        const end = '<!-- lm-clan-' + name + ':end -->';
+        const a = html.indexOf(start), b = html.indexOf(end);
+        assert(a > previousEnd && b > a, name);
+        assert.equal(html.lastIndexOf(start), a);
+        assert.equal(html.lastIndexOf(end), b);
+        const block = html.slice(a + start.length, b).trim();
+        assert(block.startsWith('<script>') && block.endsWith('</script>'), name);
+        const rel = 'lib/lm-clan-' + name + '.js';
+        const js = fs.readFileSync(path.join(redirectRoot, rel), 'utf8');
+        assert.equal(normalize(block.slice(8, -9)), normalize(js), name);
+        assert.doesNotThrow(() => new vm.Script(js, { filename: rel }));
+        previousEnd = b + end.length;
+    }
+    // theme subscription right after the theme-only site script; page controller after LMPublicMedia, before the quote
+    const order = ['/lib/lm-public-site.js', '<!-- lm-clan-theme:start -->', '/lib/lm-public-media.js', '<!-- lm-clan-page:start -->', '/lib/lm-clan-quote.js'].map(s => html.indexOf(s));
+    assert.deepEqual([...order].sort((x, y) => x - y), order);
+    assert(!order.includes(-1));
+});
+
+check('Clan page controller: routing, frames, slideshow and dialogs (synthetic DOM)', () => {
+    const theme = fs.readFileSync(path.join(redirectRoot, 'lib/lm-clan-theme.js'), 'utf8');
+    const pageJs = fs.readFileSync(path.join(redirectRoot, 'lib/lm-clan-page.js'), 'utf8');
+    const start = (href: string, opts: { storedUrl?: string; reduced?: boolean; denied?: boolean } = {}) => {
+        const tab = (name: string, hidden = false): MiniEl => mini('li', hidden ? { hidden: '' } : {}, mini('a', { name, href: '#' + name }));
+        const nav = mini('div', { id: 'nav' }, mini('ul', {}, tab('Clan'), tab('Members'), tab('Policies'), tab('Videos'), tab('Gallery'),
+            mini('li', {}, mini('a', { name: 'Joinus', href: 'https://discord.example/x' })), tab('Friendship', true),
+            mini('li', {}, mini('button', { id: 'theme-toggle', 'aria-pressed': 'false' }))));
+        const rulesFrame = mini('iframe', { 'data-src': '/Lc/rules.html' });
+        const pauseUse = mini('use', { href: '#lc-icon-pause' });
+        const slideshow = mini('div', { id: 'animatedpromosIframe4b' },
+            mini('div', { class: 'lc-slide is-current' }), mini('div', { class: 'lc-slide' }), mini('div', { class: 'lc-slide' }),
+            mini('button', { 'data-lc-step': '-1' }), mini('button', { 'data-lc-step': '1' }),
+            mini('button', { 'data-lc-slide': '0' }), mini('button', { 'data-lc-slide': '1' }), mini('button', { 'data-lc-slide': '2' }),
+            mini('button', { 'data-lc-pause': '' }, mini('i', {}, mini('svg', {}, pauseUse))));
+        const panel = (id: string, ...children: MiniEl[]): MiniEl => mini('div', { id, class: 'skins-wrapper' }, ...children);
+        const videoLink = mini('a', { href: 'https://youtu.example/v', 'data-video-id': 'abcdefghij_' });
+        const badVideo = mini('a', { href: 'https://youtu.example/bad', 'data-video-id': 'short' });
+        const galleryLink = mini('a', { href: '/img/one.jpg', class: 'lc-gallery-link' });
+        const videoFrame = mini('iframe', {});
+        const galleryImg = mini('img', {});
+        const body = mini('body', {}, nav, panel('Clan', slideshow), panel('Members', mini('img', { 'data-portrait': '/p/1.png' })),
+            panel('Policies', rulesFrame), panel('Videos', videoLink, badVideo), panel('Gallery', galleryLink), panel('Friendship2'),
+            mini('dialog', { id: 'video-lightbox' }, mini('button', { class: 'close-btn' }), videoFrame),
+            mini('dialog', { id: 'gallery-lightbox' }, mini('button', { class: 'close-btn' }), galleryImg));
+        const root = mini('html', {}, body);
+        const u = new URL(href);
+        const calls: string[] = [];
+        const intervals: Array<{ fn: () => void; ms: number }> = [];
+        const winListeners: Record<string, Array<() => void>> = {};
+        const themeListeners: Array<(dark: boolean) => void> = [];
+        const langListeners: Array<(code: string) => void> = [];
+        const childLang: unknown[][] = [];
+        (rulesFrame as unknown as { contentWindow: unknown }).contentWindow = { LMi18n: { setLang: (...a: unknown[]) => childLang.push(a) } };
+        const doc = {
+            documentElement: root, body, hidden: false,
+            getElementById: (id: string) => root.getElementById(id),
+            querySelector: (s: string) => root.querySelector(s), querySelectorAll: (s: string) => root.querySelectorAll(s),
+            addEventListener: (type: string, fn: (ev: MiniEvent) => void) => root.addEventListener(type, fn)
+        };
+        const media = {
+            load: (frame: MiniEl, url?: string) => { calls.push('load ' + (frame === videoFrame ? 'video ' + url : frame.attrs.get('data-src'))); return true; },
+            unload: (frame: MiniEl) => { calls.push('unload ' + (frame === videoFrame ? 'video' : '?')); return true; }
+        };
+        const ctx: Record<string, unknown> = {
+            document: doc, Element: MiniEl, URL,
+            location: { get hash() { return u.hash; }, get href() { return u.href; } },
+            history: { pushState: (_s: unknown, _t: string, h: string) => { u.hash = h; calls.push('push ' + h); } },
+            localStorage: { getItem: (k: string) => { if (opts.denied) throw Error('denied'); return k === 'url' ? opts.storedUrl ?? null : null; } },
+            scrollTo: () => calls.push('scroll'), getComputedStyle: () => ({ getPropertyValue: () => '' }),
+            matchMedia: () => ({ matches: !!opts.reduced, addEventListener: (): void => undefined }),
+            setInterval: (fn: () => void, ms: number) => intervals.push({ fn, ms }),
+            addEventListener: (type: string, fn: () => void) => { (winListeners[type] ||= []).push(fn); },
+            LMPublicMedia: media,
+            LMPublicTheme: { subscribe: (fn: (dark: boolean) => void) => { themeListeners.push(fn); fn(false); return (): void => undefined; }, toggle: () => calls.push('toggle') },
+            LMi18n: { lang: () => 'el', onChange: (fn: (code: string) => void) => langListeners.push(fn) }
+        };
+        ctx.window = ctx;
+        vm.runInNewContext(theme, ctx, { timeout: 1000 });
+        vm.runInNewContext(pageJs, ctx, { timeout: 1000 });
+        const shown = (): string[] => root.querySelectorAll('.skins-wrapper[id]').filter(p => p.style.display === 'block').map(p => p.id);
+        const current = (): string[] => nav.querySelectorAll('a[href^="#"]').filter(a => a.attrs.get('aria-current') === 'page').map(a => a.name);
+        const activeTabs = (): string[] => nav.querySelectorAll('a[href^="#"]').filter(a => a.classList.contains('active')).map(a => a.name);
+        const click = (el: MiniEl, init: Partial<Pick<MiniEvent, 'button' | 'ctrlKey'>> = {}): MiniEvent => { const ev = new MiniEvent('click', el, init); el.dispatch(ev); return ev; };
+        return { root, body, nav, u, calls, intervals, winListeners, themeListeners, langListeners, childLang, rulesFrame, slideshow, pauseUse,
+            videoLink, badVideo, galleryLink, videoFrame, galleryImg, shown, current, activeTabs, click };
+    };
+    // Initial routing: hash, ?nav, the stored url, the default and Friendship2's parent tab
+    for (const [href, stored, expected, tabs, aria] of [
+        ['https://lc.example/Lc/Lc.html#Members', undefined, 'Members', ['Members'], ['Members']],
+        ['https://lc.example/Lc/Lc.html?nav=Videos#nope', undefined, 'Videos', ['Videos'], ['Videos']],
+        ['https://lc.example/Lc/Lc.html', 'https://lc.example/Lc/Lc.html?nav=Gallery', 'Gallery', ['Gallery'], ['Gallery']],
+        ['https://lc.example/Lc/Lc.html#%E0%A4%A', undefined, 'Clan', ['Clan'], ['Clan']],
+        ['https://lc.example/Lc/Lc.html#Friendship2', undefined, 'Friendship2', ['Clan', 'Friendship'], ['Clan']]
+    ] as const) {
+        const t = start(href, stored ? { storedUrl: stored } : {});
+        assert.deepEqual(t.shown(), [expected], href);
+        assert.deepEqual(t.activeTabs(), tabs, href + ' tabs');
+        assert.deepEqual(t.current(), aria, href + ' aria-current');
+    }
+    assert.deepEqual(start('https://lc.example/Lc/Lc.html?nav=Members', { denied: true }).shown(), ['Members'], 'denied storage');
+    const t = start('https://lc.example/Lc/Lc.html');
+    assert.equal(t.root.classList.contains('dark-theme'), false);
+    assert.equal(t.root.getElementById('theme-toggle')?.attrs.get('aria-pressed'), 'false');
+    t.themeListeners.forEach(fn => fn(true));
+    assert(t.root.classList.contains('dark-theme'));
+    assert.equal(t.root.getElementById('theme-toggle')?.attrs.get('aria-pressed'), 'true');
+    // Click navigation: lazy portraits and frames, modifier clicks and unknown targets left alone
+    const portrait = t.root.querySelector('img[data-portrait]');
+    assert(portrait && !portrait.hasAttribute('src'));
+    const members = t.nav.querySelector('a[name="Members"]');
+    assert(members);
+    assert.equal(t.click(members, { ctrlKey: true }).defaultPrevented, false);
+    assert.equal(t.click(members).defaultPrevented, true);
+    assert.deepEqual(t.shown(), ['Members']);
+    assert.equal(portrait.src, '/p/1.png');
+    assert.deepEqual(t.calls.slice(-2), ['push #Members', 'scroll']);
+    const policies = t.nav.querySelector('a[name="Policies"]');
+    assert(policies);
+    t.click(policies);
+    assert(t.calls.includes('load /Lc/rules.html'));
+    const joinus = t.nav.querySelector('a[name="Joinus"]');
+    assert(joinus && !t.click(joinus).defaultPrevented);
+    t.u.hash = '#Gallery';
+    t.winListeners.hashchange.forEach(fn => fn());
+    assert.deepEqual(t.shown(), ['Gallery']);
+    // Same-origin Rules frame: language follows the page without saving it
+    t.rulesFrame.dispatch(new MiniEvent('load', t.rulesFrame));
+    t.langListeners.forEach(fn => fn('de'));
+    assert.deepEqual(JSON.parse(JSON.stringify(t.childLang)), [['el', { save: false }], ['de', { save: false }]]);
+    // Slideshow: 6.5 s rotation while visible, pause button, arrow keys and focus stop it
+    const current = (): number => t.slideshow.querySelectorAll('.lc-slide').findIndex(s => s.classList.contains('is-current'));
+    assert.deepEqual(t.intervals.map(i => i.ms), [6500]);
+    t.intervals[0].fn();
+    assert.equal(current(), 1);
+    const slides = t.slideshow.querySelectorAll('.lc-slide');
+    assert.deepEqual(slides.map(s => [s.inert, s.attrs.get('aria-hidden') ?? null]), [[true, 'true'], [false, null], [true, 'true']]);
+    t.slideshow.rects = 0;
+    t.intervals[0].fn();
+    assert.equal(current(), 1, 'hidden slideshow does not rotate');
+    t.slideshow.rects = 1;
+    const pause = t.slideshow.querySelector('[data-lc-pause]');
+    assert(pause);
+    t.click(pause);
+    assert.equal(pause.attrs.get('aria-label'), 'Play slideshow');
+    assert.equal(t.pauseUse.attrs.get('href'), '#lc-icon-play');
+    t.intervals[0].fn();
+    assert.equal(current(), 1, 'paused');
+    t.click(pause);
+    assert.equal(t.pauseUse.attrs.get('href'), '#lc-icon-pause');
+    t.slideshow.dispatch(new MiniEvent('keydown', t.slideshow, { key: 'ArrowLeft' }));
+    assert.equal(current(), 0);
+    assert.equal(pause.attrs.get('aria-label'), 'Play slideshow', 'keyboard stops the rotation');
+    const step = t.slideshow.querySelector('[data-lc-step="-1"]');
+    assert(step);
+    t.click(step);
+    assert.equal(current(), 2);
+    const dot = t.slideshow.querySelector('[data-lc-slide="1"]');
+    assert(dot);
+    t.click(dot);
+    assert.equal(current(), 1);
+    assert.equal(dot.attrs.get('aria-pressed'), 'true');
+    const still = start('https://lc.example/Lc/Lc.html', { reduced: true });
+    const stillPause = still.slideshow.querySelector('[data-lc-pause]');
+    assert(stillPause && stillPause.attrs.get('aria-label') === 'Play slideshow', 'reduced motion starts paused');
+    // Video and gallery dialogs: validated id, media load and unload, focus and overflow restored
+    t.body.style.overflow = 'auto';
+    assert.equal(t.click(t.badVideo).defaultPrevented, false);
+    assert.equal(t.click(t.videoLink).defaultPrevented, true);
+    const videoDialog = t.root.getElementById('video-lightbox');
+    assert(videoDialog && videoDialog.open);
+    assert.equal(t.body.style.overflow, 'hidden');
+    assert(t.calls.includes('load video https://www.youtube-nocookie.com/embed/abcdefghij_?autoplay=1'));
+    assert.equal(t.click(t.galleryLink).defaultPrevented, false, 'one dialog at a time');
+    const close = videoDialog.querySelector('.close-btn');
+    assert(close);
+    t.click(close);
+    assert(!videoDialog.open && t.videoLink.focused === 1);
+    assert.equal(t.body.style.overflow, 'auto', 'previous overflow restored');
+    assert.equal(t.calls[t.calls.length - 1], 'unload video');
+    t.click(t.galleryLink);
+    assert.equal(t.galleryImg.src, '/img/one.jpg');
+    const galleryDialog = t.root.getElementById('gallery-lightbox');
+    assert(galleryDialog);
+    t.click(galleryDialog);
+    assert(!galleryDialog.open && !t.galleryImg.hasAttribute('src') && t.galleryLink.focused === 1);
+    t.click(t.videoLink);
+    t.winListeners.pagehide.forEach(fn => fn());
+    assert(!videoDialog.open);
+    assert.deepEqual(t.calls.slice(-2), ['unload video', 'unload video']);
+});
+
 check('home manifest and embed preserve existing startup contract', () => {
     const read = (name: string): string => fs.readFileSync(path.join(redirectRoot, 'lib/home/lm-home-' + name + '.js'), 'utf8');
     for (const hostname of ['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io', 'localhost']) {
