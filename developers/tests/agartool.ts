@@ -315,7 +315,8 @@ const emoMissing = emoFiles.filter((f) => !fs.existsSync(path.join(repo, 'LMexpr
 check('LMAgartool.js: emoticons from Legend Mod (every file of its table exists), not cdn.ogario.ovh', lmat[0].indexOf('cdn.ogario.ovh') < 0 && lmat[0].indexOf("'<img src=\"" + emoBase + "' + my.chatParse_emoticon[match]") > 0 && emoFiles.length > 20 && emoMissing.length === 0, emoMissing);
 
 /* #114 AF MiniclipAPI: the add-on hooks of the official object (window.MC) do nothing while it is
- * absent or lacks the method, and keep their composition when it is ready. Synthetic SDK objects. */
+ * absent or lacks the method (LMAgartool still binds its tag blur fix to an MC without onConnect, as
+ * before), and keep their composition when it is ready. Synthetic SDK objects. */
 {
     const src = lmat[0].replace(/\r\n/g, '\n');
     const i = src.indexOf('MC.onConnect2 = MC.onConnect;');
@@ -334,7 +335,7 @@ check('LMAgartool.js: emoticons from Legend Mod (every file of its table exists)
     check('LMAgartool.js: without the official MC the connect hook does nothing (no TypeError)', h.error === '' && h.events.length === 0, h);
     const partial: Record<string, unknown> = {};
     h = hook(partial);
-    check('LMAgartool.js: an MC without onConnect is left untouched', h.error === '' && h.events.length === 0 && !('onConnect2' in partial) && !('onConnect' in partial), h);
+    check('LMAgartool.js: an MC without onConnect is left untouched, the tag blur is still bound', h.error === '' && h.events.join() === 'blur' && !('onConnect2' in partial) && !('onConnect' in partial), h);
     const original = () => { };
     const ready: Record<string, unknown> = { onConnect: original };
     h = hook(ready);

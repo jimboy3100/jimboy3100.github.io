@@ -856,9 +856,12 @@ console.group('%cAgar Tool⇒Legend Mod%c  %chttp://www.jimboy3100.github.io',st
 console.groupEnd();
 }, 8000);
 setTimeout(function() {
-if (typeof MC === 'undefined' || !MC || typeof MC.onConnect !== 'function') return;
+if (typeof MC === 'undefined' || !MC) return;
+/* an MC without its connect handler yet: no hook (joint needs it), the tag blur fix as before */
+if (typeof MC.onConnect === 'function') {
 MC.onConnect2 = MC.onConnect;
 MC.onConnect = joint([ MC.onConnect2, Universalchatfix ]);
+}
 $('#tag').blur(function() {
 			Universalchatfix();
         });
