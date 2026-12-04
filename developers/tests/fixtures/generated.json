@@ -317,19 +317,35 @@
         "LMexpress/LMexpress.sniff3.js",
         "LMexpress/legend.sniff2.js",
         "LMexpress/lm_extended_ui.js",
+        "lib/home/lm-home-analytics-compat.js",
+        "lib/home/lm-home-embed.js",
+        "lib/home/lm-home-manifest.js",
+        "lib/home/lm-home-motion.js",
+        "lib/home/lm-home-navigation.js",
+        "lib/home/lm-home-presentation.js",
+        "lib/home/lm-home-referral.js",
+        "lib/home/lm-home-replay.js",
+        "lib/home/lm-home-status.js",
+        "lib/home/lm-home-theme-body.js",
         "lib/lm-clan-quote.js",
         "lib/lm-knowledge-assistant.js",
+        "lib/lm-monitor-common.js",
         "lib/lm-news-changelog.js",
         "lib/lm-public-galleries.js",
         "lib/lm-public-media.js",
         "lib/lm-public-monitor.js",
+        "lib/lm-public-redirects.js",
         "lib/lm-public-site.js",
         "lib/lm-public-utilities.js",
         "lib/lm-server-status.js",
         "lib/lm-theme-bridge.js",
+        "nicks/nick-generator.js",
         "nicks/nick-ui.js",
         "nicks/nicknamechars.js",
         "nicks/symbols.js",
+        "skins/skinchecker-page.js",
+        "skins/skinrotator-page.js",
+        "skins/skinrotator-year.js",
         "skins/skins.js",
         "LMexpress/addons/BleedingMod.user.js",
         "LMexpress/addons/LMTiny.user.js",
@@ -645,19 +661,35 @@
         "LMexpress/legend.sniff2.ts",
         "LMexpress/lm_extended_ui.ts",
         "LMexpress/engine/core/loader/feature-loaders.js",
+        "lib/home/lm-home-analytics-compat.ts",
+        "lib/home/lm-home-embed.ts",
+        "lib/home/lm-home-manifest.ts",
+        "lib/home/lm-home-motion.ts",
+        "lib/home/lm-home-navigation.ts",
+        "lib/home/lm-home-presentation.ts",
+        "lib/home/lm-home-referral.ts",
+        "lib/home/lm-home-replay.ts",
+        "lib/home/lm-home-status.ts",
+        "lib/home/lm-home-theme-body.ts",
         "lib/lm-clan-quote.ts",
         "lib/lm-knowledge-assistant.ts",
+        "lib/lm-monitor-common.ts",
         "lib/lm-news-changelog.ts",
         "lib/lm-public-galleries.ts",
         "lib/lm-public-media.ts",
         "lib/lm-public-monitor.ts",
+        "lib/lm-public-redirects.ts",
         "lib/lm-public-site.ts",
         "lib/lm-public-utilities.ts",
         "lib/lm-server-status.ts",
         "lib/lm-theme-bridge.ts",
+        "nicks/nick-generator.ts",
         "nicks/nick-ui.ts",
         "nicks/nicknamechars.ts",
         "nicks/symbols.ts",
+        "skins/skinchecker-page.ts",
+        "skins/skinrotator-page.ts",
+        "skins/skinrotator-year.ts",
         "skins/skins.ts",
         "LMexpress/addons/BleedingMod.user.ts",
         "LMexpress/addons/LMTiny.user.ts",
@@ -1284,6 +1316,135 @@
         "--check"
       ],
       "fix": "edit native TypeScript test sources, then run node developers/tools/build-node-typescript.js --write"
+    },
+    {
+      "id": "native-typescript-redirect-regions",
+      "inputs": [
+        "lib/lm-public-redirects.ts",
+        "developers/tools/build-typescript.ts",
+        "developers/tools/build-typescript.js",
+        "developers/typescript.sources.json",
+        "developers/tests/fixtures/generated.json"
+      ],
+      "outputs": [
+        "features.html",
+        "developers/index.html",
+        "faq.html",
+        "extras/website/index.html",
+        "extras/website/index2.html",
+        "extras/website/index3.html",
+        "skins/skins.html",
+        "skins/skins3.html",
+        "skins/skinsworking.html",
+        "Lc/index.html"
+      ],
+      "check": [
+        "developers/tools/build-typescript.js",
+        "--check"
+      ],
+      "fix": "edit lib/lm-public-redirects.ts then run node developers/tools/build-typescript.js --write"
+    },
+    {
+      "id": "native-typescript-nickname-regions",
+      "inputs": [
+        "nicks/nick-generator.ts",
+        "developers/tools/build-typescript.ts",
+        "developers/tools/build-typescript.js",
+        "developers/typescript.sources.json",
+        "developers/tests/fixtures/generated.json"
+      ],
+      "outputs": [
+        "nicks/index.html",
+        "nicks/nicknamechars.html"
+      ],
+      "check": [
+        "developers/tools/build-typescript.js",
+        "--check"
+      ],
+      "fix": "edit nicks/nick-generator.ts then run node developers/tools/build-typescript.js --write"
+    },
+    {
+      "id": "native-typescript-skinchecker-regions",
+      "inputs": [
+        "skins/skinchecker-page.ts",
+        "developers/tools/build-typescript.ts",
+        "developers/tools/build-typescript.js",
+        "developers/typescript.sources.json",
+        "developers/tests/fixtures/generated.json"
+      ],
+      "outputs": [
+        "skins/skinchecker.html"
+      ],
+      "check": [
+        "developers/tools/build-typescript.js",
+        "--check"
+      ],
+      "fix": "edit skins/skinchecker-page.ts then run node developers/tools/build-typescript.js --write"
+    },
+    {
+      "id": "native-typescript-skinrotator-regions",
+      "inputs": [
+        "skins/skinrotator-page.ts",
+        "skins/skinrotator-year.ts",
+        "developers/tools/build-typescript.ts",
+        "developers/tools/build-typescript.js",
+        "developers/typescript.sources.json",
+        "developers/tests/fixtures/generated.json"
+      ],
+      "outputs": [
+        "skinrotator.html"
+      ],
+      "check": [
+        "developers/tools/build-typescript.js",
+        "--check"
+      ],
+      "fix": "edit skins/skinrotator-page.ts or skins/skinrotator-year.ts then run node developers/tools/build-typescript.js --write"
+    },
+    {
+      "id": "native-typescript-monitor-regions",
+      "inputs": [
+        "lib/lm-monitor-common.ts",
+        "developers/tools/build-typescript.ts",
+        "developers/tools/build-typescript.js",
+        "developers/typescript.sources.json",
+        "developers/tests/fixtures/generated.json"
+      ],
+      "outputs": [
+        "monitor/index.html",
+        "monitor/history.html"
+      ],
+      "check": [
+        "developers/tools/build-typescript.js",
+        "--check"
+      ],
+      "fix": "edit lib/lm-monitor-common.ts then run node developers/tools/build-typescript.js --write"
+    },
+    {
+      "id": "native-typescript-home-regions",
+      "inputs": [
+        "lib/home/lm-home-manifest.ts",
+        "lib/home/lm-home-embed.ts",
+        "lib/home/lm-home-theme-body.ts",
+        "lib/home/lm-home-presentation.ts",
+        "lib/home/lm-home-motion.ts",
+        "lib/home/lm-home-replay.ts",
+        "lib/home/lm-home-analytics-compat.ts",
+        "lib/home/lm-home-navigation.ts",
+        "lib/home/lm-home-status.ts",
+        "lib/home/lm-home-referral.ts",
+        "developers/tools/build-typescript.ts",
+        "developers/tools/build-typescript.js",
+        "developers/typescript.sources.json",
+        "developers/tests/fixtures/generated.json"
+      ],
+      "outputs": [
+        "index.html"
+      ],
+      "check": [
+        "developers/tools/build-typescript.js",
+        "--check"
+      ],
+      "fix": "edit lib/home/lm-home-*.ts then run node developers/tools/build-typescript.js --write"
     }
   ]
 }

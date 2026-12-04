@@ -308,6 +308,7 @@ function checkSourceConfig(rows) {
                 throw new Error('output belongs to existing generator: ' + row.output + ' / ' + other.id);
         }
     }
+    validateInlineRegionGroups(rows, fixture, globMatcher);
 }
 function gitCommit(ref) {
     // No shell; reject option-like or newline-containing refs.
@@ -396,6 +397,9 @@ function buildSnapshot(rows) {
     }
     for (const m of COMPATIBILITY_MIRRORS) {
         files.add(path.join(ROOT, m.to));
+    }
+    for (const region of activeInlineRegions(rows)) {
+        files.add(path.join(ROOT, region.output));
     }
     return new Map([...files].sort().map(p => [p, fingerprint(p)]));
 }
@@ -499,6 +503,164 @@ function buildMirrorProducts(products) {
         return { source: base.source, output: m.to, bytes: base.bytes };
     });
 }
+const REDIRECT_SOURCE = 'lib/lm-public-redirects.ts';
+const REDIRECT_SCRIPT = 'lib/lm-public-redirects.js';
+const REDIRECT_REGIONS = [
+    { output: 'features.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="features">' },
+    { output: 'developers/index.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="developers">' },
+    { output: 'faq.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="faq">' },
+    { output: 'extras/website/index.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="home">' },
+    { output: 'extras/website/index2.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="home">' },
+    { output: 'extras/website/index3.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="home">' },
+    { output: 'skins/skins.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="skins">' },
+    { output: 'skins/skins3.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="skins">' },
+    { output: 'skins/skinsworking.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="skins">' },
+    { output: 'Lc/index.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="clan">' }
+];
+const NICK_REGIONS = [
+    { output: 'nicks/index.html', source: 'nicks/nick-generator.ts', scriptOutput: 'nicks/nick-generator.js', start: '<!-- lm-nick-generator:start -->', end: '<!-- lm-nick-generator:end -->', opening: '<script type="text/javascript" charset="utf-8" data-lm-nick-mode="modern">' },
+    { output: 'nicks/nicknamechars.html', source: 'nicks/nick-generator.ts', scriptOutput: 'nicks/nick-generator.js', start: '<!-- lm-nick-generator:start -->', end: '<!-- lm-nick-generator:end -->', opening: '<script type="text/javascript" charset="utf-8" data-lm-nick-mode="legacy">' }
+];
+const SKINCHECKER_REGIONS = [
+    { output: 'skins/skinchecker.html', source: 'skins/skinchecker-page.ts', scriptOutput: 'skins/skinchecker-page.js', start: '<!-- lm-skinchecker:start -->', end: '<!-- lm-skinchecker:end -->', opening: '<script>' }
+];
+const SKINROTATOR_REGIONS = [
+    { output: 'skinrotator.html', source: 'skins/skinrotator-page.ts', scriptOutput: 'skins/skinrotator-page.js', start: '<!-- lm-skinrotator:start -->', end: '<!-- lm-skinrotator:end -->', opening: '<script>' },
+    { output: 'skinrotator.html', source: 'skins/skinrotator-year.ts', scriptOutput: 'skins/skinrotator-year.js', start: '<!-- lm-skinrotator-year:start -->', end: '<!-- lm-skinrotator-year:end -->', opening: '<script>' }
+];
+const MONITOR_COMMON_REGIONS = [
+    { output: 'monitor/index.html', source: 'lib/lm-monitor-common.ts', scriptOutput: 'lib/lm-monitor-common.js', start: '<!-- lm-monitor-common:start -->', end: '<!-- lm-monitor-common:end -->', opening: '<script>' },
+    { output: 'monitor/history.html', source: 'lib/lm-monitor-common.ts', scriptOutput: 'lib/lm-monitor-common.js', start: '<!-- lm-monitor-common:start -->', end: '<!-- lm-monitor-common:end -->', opening: '<script>' }
+];
+const HOME_REGIONS = [
+    'manifest', 'embed', 'theme-body', 'presentation', 'motion',
+    'replay', 'analytics-compat', 'navigation', 'status', 'referral'
+].map(name => ({
+    output: 'index.html',
+    source: 'lib/home/lm-home-' + name + '.ts',
+    scriptOutput: 'lib/home/lm-home-' + name + '.js',
+    start: '<!-- lm-home-' + name + ':start -->',
+    end: '<!-- lm-home-' + name + ':end -->',
+    opening: '<script>'
+}));
+const INLINE_REGION_GROUPS = [
+    { id: 'native-typescript-redirect-regions', regions: REDIRECT_REGIONS },
+    { id: 'native-typescript-nickname-regions', regions: NICK_REGIONS },
+    { id: 'native-typescript-skinchecker-regions', regions: SKINCHECKER_REGIONS },
+    { id: 'native-typescript-skinrotator-regions', regions: SKINROTATOR_REGIONS },
+    { id: 'native-typescript-monitor-regions', regions: MONITOR_COMMON_REGIONS },
+    { id: 'native-typescript-home-regions', regions: HOME_REGIONS }
+];
+const INLINE_CLASSIC_REGIONS = INLINE_REGION_GROUPS.flatMap(g => g.regions);
+function activeInlineRegions(rows) {
+    const enabled = new Set(rows.map(r => r.source + '\0' + r.output));
+    return INLINE_CLASSIC_REGIONS.filter(r => enabled.has(r.source + '\0' + r.scriptOutput));
+}
+function redirectMarker(text, marker, name) {
+    const first = text.indexOf(marker);
+    if (first < 0 || text.lastIndexOf(marker) !== first) {
+        throw new Error(name + ': missing or duplicate region marker ' + marker);
+    }
+    return first;
+}
+function replaceInlineClassicRegion(html, region, js) {
+    const a = redirectMarker(html, region.start, region.output);
+    const b = redirectMarker(html, region.end, region.output);
+    if (b <= a + region.start.length)
+        throw new Error(region.output + ': reversed region markers');
+    const prior = html.slice(a + region.start.length, b).trim();
+    const closing = '</script>';
+    if (!prior.startsWith(region.opening) || !prior.endsWith(closing) ||
+        prior.indexOf(region.opening, region.opening.length) !== -1 ||
+        /<\/script\b/i.test(prior.slice(region.opening.length, -closing.length))) {
+        throw new Error(region.output + ': unexpected inline script region');
+    }
+    if (/<\/script\b/i.test(js))
+        throw new Error(region.source + ': unsafe inline script terminator');
+    if (!js.startsWith('// GENERATED by developers/tools/build-typescript.js from ' + region.source + '\n')) {
+        throw new Error(region.source + ': missing canonical generated header');
+    }
+    const nl = html.includes('\r\n') ? '\r\n' : '\n';
+    const body = js.replace(/\r\n/g, '\n').trimEnd().replace(/\n/g, nl);
+    return html.slice(0, a) + region.start + nl + region.opening + nl + body + nl + closing + nl + html.slice(b);
+}
+function composeInlinePages(regions, products) {
+    if (!regions.length)
+        return [];
+    const byOutput = new Map();
+    for (const product of products) {
+        if (byOutput.has(product.output))
+            throw new Error('Duplicate classic output: ' + product.output);
+        byOutput.set(product.output, product);
+    }
+    const groups = new Map();
+    for (const region of regions) {
+        const list = groups.get(region.output);
+        if (list)
+            list.push(region);
+        else
+            groups.set(region.output, [region]);
+    }
+    const result = [];
+    for (const [output, group] of groups) {
+        let html = fs.readFileSync(path.join(ROOT, output), 'utf8');
+        const spans = group.map(region => ({
+            region,
+            a: redirectMarker(html, region.start, output),
+            b: redirectMarker(html, region.end, output) + region.end.length
+        })).sort((x, y) => x.a - y.a);
+        for (let i = 0; i < spans.length; i++) {
+            const span = spans[i];
+            if (span.b <= span.a + span.region.start.length || (i > 0 && spans[i - 1].b > span.a)) {
+                throw new Error(output + ': overlapping or reversed inline regions');
+            }
+        }
+        for (const { region } of spans) {
+            const source = byOutput.get(region.scriptOutput);
+            if (!source || source.source !== region.source) {
+                throw new Error(output + ': missing exact inline source ' + region.source);
+            }
+            html = replaceInlineClassicRegion(html, region, source.bytes);
+        }
+        result.push({ source: group[0].source, output, bytes: html });
+    }
+    return result;
+}
+function validateInlineRegionGroups(rows, fixture, globMatcher) {
+    const enabled = new Set(rows.map(r => r.source + '\0' + r.output));
+    for (const group of INLINE_REGION_GROUPS) {
+        const active = group.regions.filter(r => enabled.has(r.source + '\0' + r.scriptOutput));
+        const owners = fixture.generators.filter(g => g.id === group.id);
+        if (!active.length) {
+            if (owners.length)
+                throw new Error('Inline regions exist without canonical TypeScript source: ' + group.id);
+            continue;
+        }
+        if (active.length !== group.regions.length) {
+            throw new Error('Partial inline region registration in group: ' + group.id);
+        }
+        if (owners.length !== 1)
+            throw new Error('Exactly one inline region ownership entry required: ' + group.id);
+        const owner = owners[0];
+        const expected = [...new Set(active.map(r => r.output))].sort();
+        if (JSON.stringify([...owner.outputs].sort()) !== JSON.stringify(expected)) {
+            throw new Error('Inline region outputs mismatch: ' + group.id);
+        }
+        for (const r of active) {
+            if (!owner.inputs.includes(r.source))
+                throw new Error('Inline region source missing from inputs: ' + r.source);
+        }
+        for (const other of fixture.generators) {
+            if (other === owner)
+                continue;
+            const matches = globMatcher(other.outputs);
+            for (const out of expected) {
+                if (matches(out))
+                    throw new Error('Conflicting inline region owner: ' + out + ' / ' + other.id);
+            }
+        }
+    }
+}
 function artifactReader(root, products) {
     const overlay = new Map();
     for (const p of products) {
@@ -595,6 +757,7 @@ function main(argv) {
         return { ...row, bytes: emitArtifact(row, source, code) };
     });
     const products = composeVendorArtifacts(composeCoreLoaderArtifacts(ts, rows, rawProducts));
+    const allProducts = [...products, ...buildMirrorProducts(products), ...composeInlinePages(activeInlineRegions(rows), products)];
     if (mode === '--parity') {
         const sha = gitCommit(argv[1]);
         const wanted = argv.slice(2);
@@ -632,13 +795,12 @@ function main(argv) {
                 throw new Error('Typecheck failed; no generated JS written');
             }
         }
-        const candProblems = tc.contracts(artifactReader(ROOT, products));
+        const candProblems = tc.contracts(artifactReader(ROOT, allProducts));
         if (candProblems.length) {
             throw new Error('Candidate contract failure; no generated JS written:\n' + candProblems.join('\n'));
         }
         if (before)
             assertSameSnapshot(before, buildSnapshot(rows));
-        const allProducts = [...products, ...buildMirrorProducts(products)];
         const n = publishProducts(allProducts, before || new Map());
         const diskProblems = tc.contracts();
         if (diskProblems.length) {
@@ -647,12 +809,12 @@ function main(argv) {
         console.log('TypeScript write ok:', n, 'updated /', products.length, 'registered (' + totalFiles + ' files strict, 0 errors)');
         return;
     }
-    const diskProblems = tc.contracts(artifactReader(ROOT, products));
+    const diskProblems = tc.contracts(artifactReader(ROOT, allProducts));
     if (diskProblems.length) {
         throw new Error('Contract verification failed:\n' + diskProblems.join('\n'));
     }
     let stale = 0;
-    for (const p of [...products, ...buildMirrorProducts(products)]) {
+    for (const p of allProducts) {
         const out = path.join(ROOT, p.output);
         const expected = Buffer.from(p.bytes, 'utf8');
         const actual = fs.existsSync(out) ? fs.readFileSync(out) : null;
@@ -667,7 +829,7 @@ function main(argv) {
 }
 const api = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
-    userHeader, emitArtifact, artifactReader,
+    userHeader, emitArtifact, artifactReader, replaceInlineClassicRegion, composeInlinePages, INLINE_CLASSIC_REGIONS,
     manifest, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
 };
 Object.assign(module.exports, api);

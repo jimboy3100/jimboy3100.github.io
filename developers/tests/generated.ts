@@ -181,6 +181,7 @@ const manifestPath = path.join(ROOT, 'developers/typescript.sources.json');
 const hasNativeManifest = fs.existsSync(manifestPath);
 const nativeEntries = cfg.generators.filter((g) => g.id === nativeId);
 check('native TS manifest and registry agree', nativeEntries.length === (hasNativeManifest ? 1 : 0));
+const seenChecks = new Map<string, { status: number | null; said: string; ms: number }>();
 for (const g of cfg.generators) {
     const native = g.id === nativeId;
     const own = marked.filter((f) => owner(f) === g).map((f) => f.path);
@@ -196,11 +197,18 @@ for (const g of cfg.generators) {
         check(g.id + ': generator available', false, (fs.existsSync(script) ? g.needs + ' is missing' : g.check[0] + ' is missing') + ': ' + g.fix);
         continue;
     }
-    const t = Date.now();
-    const r = cp.spawnSync(process.execPath, [script].concat(g.check.slice(1)), { cwd: ROOT, encoding: 'utf8', timeout: 120000 });
-    const said = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').slice(-3).join(' / ');
-    check(g.id + ': generated files equal what ' + g.check.join(' ') + ' writes (' + (Date.now() - t) + ' ms' + (hit ? ', changed: ' + hit.slice(0, 3).join(', ') + (hit.length > 3 ? ', ...' : '') : '') + ')',
-        r.status === 0, said + '\n       Do not edit generated files by hand: ' + g.fix);
+    const key = g.check.join('\0');
+    let res = seenChecks.get(key);
+    const reused = !!res;
+    if (!res) {
+        const t = Date.now();
+        const r = cp.spawnSync(process.execPath, [script].concat(g.check.slice(1)), { cwd: ROOT, encoding: 'utf8', timeout: 120000 });
+        const said = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').slice(-3).join(' / ');
+        res = { status: r.status, said, ms: Date.now() - t };
+        seenChecks.set(key, res);
+    }
+    check(g.id + ': generated files equal what ' + g.check.join(' ') + ' writes (' + (reused ? 'reused ' : '') + res.ms + ' ms' + (hit ? ', changed: ' + hit.slice(0, 3).join(', ') + (hit.length > 3 ? ', ...' : '') : '') + ')',
+        res.status === 0, res.said + '\n       Do not edit generated files by hand: ' + g.fix);
 }
 try {
     assertCoverageContracts(require('../tools/engineering-coverage.cjs') as CoverageApi);

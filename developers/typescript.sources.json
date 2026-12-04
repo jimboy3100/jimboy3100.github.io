@@ -874,12 +874,56 @@
       "output": "LMexpress/lm_extended_ui.js"
     },
     {
+      "source": "lib/home/lm-home-analytics-compat.ts",
+      "output": "lib/home/lm-home-analytics-compat.js"
+    },
+    {
+      "source": "lib/home/lm-home-embed.ts",
+      "output": "lib/home/lm-home-embed.js"
+    },
+    {
+      "source": "lib/home/lm-home-manifest.ts",
+      "output": "lib/home/lm-home-manifest.js"
+    },
+    {
+      "source": "lib/home/lm-home-motion.ts",
+      "output": "lib/home/lm-home-motion.js"
+    },
+    {
+      "source": "lib/home/lm-home-navigation.ts",
+      "output": "lib/home/lm-home-navigation.js"
+    },
+    {
+      "source": "lib/home/lm-home-presentation.ts",
+      "output": "lib/home/lm-home-presentation.js"
+    },
+    {
+      "source": "lib/home/lm-home-referral.ts",
+      "output": "lib/home/lm-home-referral.js"
+    },
+    {
+      "source": "lib/home/lm-home-replay.ts",
+      "output": "lib/home/lm-home-replay.js"
+    },
+    {
+      "source": "lib/home/lm-home-status.ts",
+      "output": "lib/home/lm-home-status.js"
+    },
+    {
+      "source": "lib/home/lm-home-theme-body.ts",
+      "output": "lib/home/lm-home-theme-body.js"
+    },
+    {
       "source": "lib/lm-clan-quote.ts",
       "output": "lib/lm-clan-quote.js"
     },
     {
       "source": "lib/lm-knowledge-assistant.ts",
       "output": "lib/lm-knowledge-assistant.js"
+    },
+    {
+      "source": "lib/lm-monitor-common.ts",
+      "output": "lib/lm-monitor-common.js"
     },
     {
       "source": "lib/lm-news-changelog.ts",
@@ -898,6 +942,10 @@
       "output": "lib/lm-public-monitor.js"
     },
     {
+      "source": "lib/lm-public-redirects.ts",
+      "output": "lib/lm-public-redirects.js"
+    },
+    {
       "source": "lib/lm-public-site.ts",
       "output": "lib/lm-public-site.js"
     },
@@ -914,6 +962,10 @@
       "output": "lib/lm-theme-bridge.js"
     },
     {
+      "source": "nicks/nick-generator.ts",
+      "output": "nicks/nick-generator.js"
+    },
+    {
       "source": "nicks/nick-ui.ts",
       "output": "nicks/nick-ui.js"
     },
@@ -924,6 +976,18 @@
     {
       "source": "nicks/symbols.ts",
       "output": "nicks/symbols.js"
+    },
+    {
+      "source": "skins/skinchecker-page.ts",
+      "output": "skins/skinchecker-page.js"
+    },
+    {
+      "source": "skins/skinrotator-page.ts",
+      "output": "skins/skinrotator-page.js"
+    },
+    {
+      "source": "skins/skinrotator-year.ts",
+      "output": "skins/skinrotator-year.js"
     },
     {
       "source": "skins/skins.ts",

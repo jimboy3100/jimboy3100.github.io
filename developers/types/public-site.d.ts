@@ -150,5 +150,64 @@ declare var LMMonitorView: LmMonitorViewApi;
 declare var LMNicknameSymbols: LmNicknameSymbolGroup[];
 declare var lmThemeBridge: LmThemeBridgeApi;
 declare var sortAsc: boolean | undefined;
-declare var nickGenerator: { maxLength: number };
+interface LmNickStoredInput extends HTMLInputElement {
+    storedValue?: string;
+}
+interface LmNickGeneratorState {
+    input: LmNickStoredInput;
+    selStart: number | null;
+    selEnd: number | null;
+    maxLength: number;
+}
+declare var nickGenerator: LmNickGeneratorState;
+interface Window {
+    getRandomInt: (min: number, max: number) => number;
+    isA_Z: (value: string) => boolean;
+    generateNick: (value: string) => boolean;
+    GenerateNickFunction: (event: Event) => void;
+    fetchRandomWord: (signal?: AbortSignal) => Promise<string | null>;
+    generateWordComboName: () => Promise<void>;
+    generateNameWithUrbanWord: () => Promise<void>;
+    applyRandomFontAndDisplay: (name: string) => void;
+}
 declare var lmThemeHash: (() => string) | undefined;
+
+type LmMonitorPageKind = 'live' | 'history';
+interface LmMonitorServerParts {
+    id: string;
+    host: string;
+    region: string;
+    mode: string;
+    display: string;
+}
+interface LmMonitorGateOptions {
+    kind: LmMonitorPageKind;
+    validationUrl: string;
+    expectedUsername: string;
+    onAuthorized(): void;
+    onUnauthorized?(): void;
+    fetcher?: typeof fetch;
+}
+interface LmMonitorGate {
+    monitorKey(): string;
+    checkAuth(): boolean;
+    showLogin(): void;
+    apiFetch(url: string): Promise<Response>;
+    doLogin(): void;
+    bind(): void;
+}
+interface LmMonitorCommonApi {
+    createGate(options: LmMonitorGateOptions): LmMonitorGate;
+    translate(key: string, english: string): string;
+    escape(value: unknown): string;
+    countryCode(value: unknown): string;
+    parseServer(raw: string | null | undefined): LmMonitorServerParts;
+    timeAgo(unix: number, kind: LmMonitorPageKind): string;
+    formatTime(unix: number | null | undefined): string;
+    formatDuration(secs: number | null | undefined): string;
+    toLocalISOString(date: Date): string;
+    pages(totalPages: number, current: number): number[];
+    renderPagination(containerId: string, totalItems: number, current: number,
+        onPageClick: (page: number) => void, kind: LmMonitorPageKind): void;
+}
+declare var LMMonitorCommon: LmMonitorCommonApi;
