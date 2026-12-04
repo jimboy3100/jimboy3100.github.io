@@ -2422,6 +2422,8 @@ interface DrawRender {
     _lmCullNickReach(cell: LmCell): number;
     _lmCcSt?: LmCellCull;
     renderFrame(): void;
+    /* a Canvas2D fallback under the cells painted into the PixiJS stand-in layer k (render-frame.js) */
+    _lmPxRasterIn(k: number, paint: (ctx: CanvasRenderingContext2D) => void): boolean;
     _lmOuterTiming?: boolean;
     _lmFinishRenderTiming(startedAt?: number): void;
     /* nick -> its chat line (showChat) */

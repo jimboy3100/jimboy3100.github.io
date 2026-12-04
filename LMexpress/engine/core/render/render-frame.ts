@@ -11,6 +11,55 @@
     var core = window.core;
     var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
+        /* A Canvas2D fallback of a layer under the cells (the grid, the Expanding Land debris, a map
+         * border whose glow the map layer cannot draw) while PixiJS draws the frame: painted with
+         * #canvas's transform on a canvas of #canvas's size and shown as one picture in the stand-in
+         * layer k where Canvas2D draws it (0 bg: the grid; 1 map: the border; 3 under: the debris),
+         * not on the bridge of #canvas, which lies over the map, help, food and under layers. Only
+         * while #canvas holds no ink yet this frame (its instrumented context, _lmPixiInk): what is
+         * drawn there lies over that layer, and what Canvas2D draws after it must too. false: nothing
+         * drawn (no PixiJS frame, ink on #canvas, no 2D context or texture): the caller paints on
+         * this.ctx as before. */
+        _lmPxRasterIn(k, paint) {
+            var R = this, P = R._lmPixi, main = R.ctx, cv0 = R.canvas;
+            if (!P || !main || !cv0 || typeof main.getTransform !== 'function') return false;
+            var ink = P.inkCtx as { _lmPxInk?: boolean; _lmPxInkOwner?: unknown } | null | undefined;
+            if (!ink || ink !== main || !ink._lmPxInk || ink._lmPxInkOwner !== P || P.ink !== 0) return false;
+            var W = cv0.width, H = cv0.height, cw = R.canvasWidth, ch = R.canvasHeight, s = R.scale, cx = R.camX, cy = R.camY;
+            if (!(W > 0 && H > 0 && cw > 0 && ch > 0 && s > 0 && Number.isFinite(cx) && Number.isFinite(cy))) return false;
+            var c = R._lmPixiCtxFor(k) as unknown as LmFxAdapterContext | null;
+            if (!c || !c.L) return false;
+            var store = (P.layerRaster || (P.layerRaster = [])) as { cv: LmMarkSource; x: CanvasRenderingContext2D }[];
+            var e = store[k];
+            if (!e) {
+                var cv = document.createElement('canvas') as LmMarkSource & HTMLCanvasElement, x0 = cv.getContext('2d');
+                if (!x0) return false;
+                e = store[k] = { cv: cv, x: x0 };
+            }
+            var pic = e.cv as LmMarkSource & HTMLCanvasElement, x = e.x;
+            if (pic.width !== W || pic.height !== H) {
+                pic.width = W;
+                pic.height = H;
+            }
+            x.setTransform(1, 0, 0, 1, 0, 0);
+            x.clearRect(0, 0, W, H);
+            x.save();
+            try {
+                x.setTransform(main.getTransform());
+                paint(x);
+            } finally {
+                x.restore();
+            }
+            /* a new picture: its texture is uploaded again (_lmPixiFxSprite) */
+            pic._lmDrawn = (pic._lmDrawn || 0) + 1;
+            /* the batches of the layer so far go first, as their ink came first */
+            c._close();
+            var sp = R._lmPixiFxSprite(c.L, pic, false);
+            if (!sp) return false;
+            /* the whole screen, as the bridge shows #canvas */
+            c._placeSprite(sp, cx - cw / (2 * s), cy - ch / (2 * s), cw / s, ch / s, 1);
+            return true;
+        },
         setView() {
             /* Frame-time factor (1.0 at 60 fps): camera, zoom and World Spectate pan now
              * move at the same speed on every refresh rate (144 Hz zoomed 2.4x faster).
@@ -1189,7 +1238,9 @@
                      */
                     if (
                         !_elMapMaterialHandled &&
-                        defaultmapsettings.showGrid
+                        defaultmapsettings.showGrid &&
+                        /* PixiJS: in the bg layer, where Canvas2D draws it (_lmPxRasterIn) */
+                        !(this._lmPixi && this._lmPxRasterIn(0, (gc) => this.drawGrid(gc)))
                     ) {
                         this.drawGrid(
                             this.ctx
@@ -1204,9 +1255,12 @@
                     if (
                         defaultmapsettings.showGrid
                     ) {
-                        /* no WebGL2 grid layer (unsupported or context lost): Canvas grid */
+                        /* no WebGL2 grid layer (unsupported or context lost): Canvas grid. PixiJS:
+                         * in the bg layer, where Canvas2D draws it (_lmPxRasterIn), and the food
+                         * layer is this frame's (clearWebGLGrid) */
                         if (!this.drawWebGLGridShader()) {
-                            this.drawGrid(
+                            if (this._lmPixi && this._lmPxRasterIn(0, (gc) => this.drawGrid(gc))) this.clearWebGLGrid();
+                            else this.drawGrid(
                                 this.ctx
                             );
                         }
@@ -1357,8 +1411,8 @@
                     var _bBorderCtx = defaultmapsettings.borderGlow
                         ? (typeof this._lmPixiBorderCtx === 'function' ? this._lmPixiBorderCtx(_bMinX, _bMinY, _bMaxX, _bMaxY, _bBorderColor, defaultSettings.bordersWidth) : null)
                         : (this._lmPixi && this._lmPixiCtxFor(1));
-                    this.drawMapBorders(
-                        _bBorderCtx || this.ctx,
+                    var _bDraw = (bc: CanvasRenderingContext2D) => this.drawMapBorders(
+                        bc,
                         LM.mapOffsetFixed,
                         _bMinX,
                         _bMinY,
@@ -1367,6 +1421,11 @@
                         _bBorderColor,
                         defaultSettings.bordersWidth
                     );
+                    /* PixiJS: a glow its map layer cannot draw (imported blur above 40, a deformed
+                     * border) in that layer all the same (_lmPxRasterIn), not over the virus
+                     * ranges, helpers and ghosts drawn after it */
+                    if (_bBorderCtx) _bDraw(_bBorderCtx);
+                    else if (!(this._lmPixi && this._lmPxRasterIn(1, _bDraw))) _bDraw(this.ctx);
                 }
                 if (window.clientProfiler) window.clientProfiler.recordGrid(performance.now() - _tGrid);
                 if (_lmScGrid >= 0 && window._lmScope) window._lmScope.e(_lmScGrid);
@@ -1461,7 +1520,9 @@
                      * Only a WebGL failure uses the old Canvas implementation.
                      */
                     if (
-                        !_elDebrisWebGLHandled
+                        !_elDebrisWebGLHandled &&
+                        /* PixiJS: in the under layer, after the food, where Canvas2D draws it (_lmPxRasterIn) */
+                        !(this._lmPixi && this._lmPxRasterIn(3, (dc) => this.drawLegendWorldMapDebris(dc)))
                     ) {
                         this.drawLegendWorldMapDebris(
                             this.ctx
@@ -2348,9 +2409,11 @@
                             _tMini
                         );
                 }
-                /* debug: no setting of the schema, the top bar debug button (app-chat-upload.js) sets it */
+                /* debug: no setting of the schema, the top bar debug button (app-chat-upload.js) sets it.
+                 * Over the cells, last, as Canvas2D draws them on #canvas: PixiJS's layer over the
+                 * cells (4), after what the frame put there */
                 if (((defaultmapsettings) as LmSettingsValues & { debug?: boolean }).debug) {
-                    if (!(this._lmPixi && unifiedWebGLWorldOK && this._lmPixiWith(3, 'drawViewPorts', null))) this.drawViewPorts(this.ctx);
+                    if (!(this._lmPixi && unifiedWebGLWorldOK && this._lmPixiWith(4, 'drawViewPorts', null))) this.drawViewPorts(this.ctx);
                 }
             } catch (eRenderScene) {
                 console.error('[OGARIO RENDER SCENE EXCEPTION] Failed rendering scene frame:', eRenderScene);

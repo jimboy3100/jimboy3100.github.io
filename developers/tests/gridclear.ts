@@ -6,6 +6,9 @@
  * - a build throws half way and the JS fallback takes over,
  * - the tab is hidden,
  * and that the renderFrame jelly branches go through LM.clearJellyIndex().
+ * #74 W4/W5: the Canvas2D fallbacks of the grid, the map border glow and the Expanding Land debris
+ * reach the PixiJS stand-in layer where Canvas2D draws them (_lmPxRasterIn), not the #canvas bridge
+ * over the map, help and under layers; the debug viewports go over the cells (layer 4).
  * Release is checked with WeakRefs and a forced GC; a control shows the check sees retention.
  * Usage: node developers/tests/gridclear.js */
 'use strict';
@@ -215,6 +218,68 @@ function attachFlush(J: JellyEnv): void {
         const off = c > 0 ? src.slice(c, c + 400) : '';
         check('renderFrame: empty and failed collision build call LM.clearJellyIndex()', (pass2.match(/LM\.clearJellyIndex\(\);/g) || []).length === 2 && pass2.indexOf('LM.quadtree.clear()') < 0);
         check('renderFrame: jelly off calls LM.clearJellyIndex()', off.indexOf('LM.clearJellyIndex();') >= 0);
+    }
+
+    /* ---- 6. #74 W4/W5: renderFrame's fallbacks in the PixiJS layer of their Canvas2D place ---- */
+    {
+        const a = src.indexOf('\n        _lmPxRasterIn(');
+        const b = src.indexOf('\n        },\n', a);
+        const raster = a >= 0 && b > a ? src.slice(a + 1, b + 11) : '';
+        interface RasterR { _lmPxRasterIn(k: number, paint: (ctx: unknown) => void): boolean; [k: string]: unknown }
+        const log: string[] = [];
+        const made: { cv: { width: number; height: number; _lmDrawn?: number } | null } = { cv: null };
+        const M = { a: 2, b: 0, c: 0, d: 2, e: 900, f: 700 };
+        const auxCtx = {
+            setTransform(m: unknown) { log.push('setTransform:' + (m === M ? 'main' : JSON.stringify(m))); },
+            clearRect(x: number, y: number, w: number, h: number) { log.push('clear:' + [x, y, w, h].join(' ')); },
+            save() { log.push('save'); },
+            restore() { log.push('restore'); }
+        };
+        const doc = { createElement: (t: string) => { log.push('create:' + t); made.cv = { width: 0, height: 0, getContext: () => auxCtx } as unknown as typeof made.cv; return made.cv; } };
+        const R = vm.runInNewContext('({' + raster + '})', { document: doc }) as RasterR;
+        const P: { inkCtx: unknown; ink: number; layerRaster?: unknown } = { inkCtx: null, ink: 0 };
+        const main = { _lmPxInk: true, _lmPxInkOwner: P as unknown, getTransform: () => M };
+        P.inkCtx = main;
+        let standOk = true, spriteOk = true;
+        const placed: number[][] = [];
+        const stand = { L: {}, _close() { log.push('close'); }, _placeSprite(_sp: unknown, x: number, y: number, w: number, h: number, al: number) { placed.push([x, y, w, h, al]); log.push('place'); } };
+        Object.assign(R, { _lmPixi: P, ctx: main, canvas: { width: 1600, height: 1200 }, canvasWidth: 800, canvasHeight: 600, scale: 0.5, camX: 100, camY: -50,
+            _lmPixiCtxFor: (k: number) => { log.push('layer:' + k); return standOk ? stand : null; },
+            _lmPixiFxSprite: (L: unknown, pic: unknown) => (spriteOk && L === stand.L && pic === made.cv ? {} : null) });
+        let painted: unknown[] = [];
+        const paint = (ctx: unknown) => { painted.push(ctx); log.push('paint'); };
+        const drawn = R._lmPxRasterIn(1, paint);
+        const aux = made.cv;
+        const at = placed[0] || [];
+        const scr = at.length ? [800 / 2 + (at[0] - 100) * 0.5, 600 / 2 + (at[1] + 50) * 0.5, at[2] * 0.5, at[3] * 0.5] : [];
+        check('W4: a fallback is painted on a canvas of #canvas\'s size with #canvas\'s transform, not on #canvas',
+            drawn && painted.length === 1 && painted[0] === auxCtx && !!aux && aux.width === 1600 && aux.height === 1200 && aux._lmDrawn === 1 &&
+            log.indexOf('setTransform:main') > log.indexOf('save') && log.indexOf('paint') > log.indexOf('setTransform:main') && log.indexOf('restore') > log.indexOf('paint'),
+            log.join(','));
+        check('W4: ... and shown as one picture of the whole screen in the stand-in layer asked for, after the layer\'s earlier batches',
+            log.indexOf('layer:1') >= 0 && log.indexOf('close') < log.indexOf('place') && log.indexOf('close') > log.indexOf('paint') &&
+            scr.length === 4 && scr.every((v, i) => Math.abs(v - [0, 0, 800, 600][i]) < 1e-9) && at[4] === 1, JSON.stringify(at) + ' -> ' + JSON.stringify(scr));
+        const tryNo = (what: () => void, undo: () => void): boolean => { painted = []; log.length = 0; what(); const r = R._lmPxRasterIn(0, paint); undo(); return r === false && painted.length === 0; };
+        const noInk = tryNo(() => { P.ink = 2; }, () => { P.ink = 0; });
+        const noOwner = tryNo(() => { main._lmPxInkOwner = {}; }, () => { main._lmPxInkOwner = P; });
+        const noLayer = tryNo(() => { standOk = false; }, () => { standOk = true; });
+        const noPixi = tryNo(() => { R._lmPixi = null; }, () => { R._lmPixi = P; });
+        painted = [];
+        spriteOk = false;
+        const noSprite = R._lmPxRasterIn(0, paint) === false;
+        spriteOk = true;
+        check('W4: not drawn there (the caller paints on #canvas as before) with ink already on #canvas, a context not proved ours, no stand-in layer or no PixiJS',
+            noInk && noOwner && noLayer && noPixi && noSprite, [noInk, noOwner, noLayer, noPixi, noSprite].join());
+        const names = /const layerNames: readonly LmFxLayerName\[\] = \['bg', 'map', 'help', 'under', 'over'\];|layerNames = \['bg', 'map', 'help', 'under', 'over'\];/.test(src);
+        const rf = src.slice(src.indexOf('\n        renderFrame('));
+        const food = rf.indexOf('this.drawFood();'), debris = rf.indexOf('!(this._lmPixi && this._lmPxRasterIn(3, (dc) => this.drawLegendWorldMapDebris(dc)))'), ghosts = rf.indexOf('this.drawGhostCells();');
+        check('W4: the grid fallbacks go to layer 0 (bg), the border glow fallback to layer 1 (map), the debris fallback to layer 3 (under, after the food, before the ghosts)',
+            names && (rf.match(/this\._lmPixi && this\._lmPxRasterIn\(0, \(gc\) => this\.drawGrid\(gc\)\)/g) || []).length === 2 &&
+            /if \(_bBorderCtx\)\s+_bDraw\(_bBorderCtx\);\s+else if \(!\(this\._lmPixi && this\._lmPxRasterIn\(1, _bDraw\)\)\)\s+_bDraw\(this\.ctx\);/.test(rf) &&
+            food > 0 && debris > food && ghosts > debris, [names, food, debris, ghosts].join());
+        const vp = rf.indexOf("this._lmPixiWith(4, 'drawViewPorts', null)"), pings = rf.indexOf('this.drawLmPings(_lmFxCtx);');
+        check('W5 (D4): the debug viewports go over the cells, last in PixiJS\'s layer over them (4), as Canvas2D draws them after the pings',
+            vp > 0 && pings > 0 && vp > pings && rf.indexOf("_lmPixiWith(3, 'drawViewPorts'") < 0, [vp, pings].join());
     }
 
     if (failed) { console.log(failed + ' check(s) failed'); process.exit(1); }
