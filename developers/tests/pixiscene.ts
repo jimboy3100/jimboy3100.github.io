@@ -2684,6 +2684,14 @@ b = adopted();
     failure = false; Ds._lmGlSkinArrayMake(gl); const first = Ds.glSkinArray;
     failure = true;
     check('allocation: second-bank failure preserves first bank and deletes failed raw texture', !Ds._lmSkinBankAdd() && Ds.glSkinArray === first && !Ds.glSkinArray2 && destroyed.length === 2 && binds[binds.length - 1] === null);
+    const bankOffAfterFailure = !!Ds._lmSkinBankNo;
+    /* PX-30: a context lost during the allocation does not keep the second bank off for later generations */
+    Ds._lmSkinBankNo = false;
+    let lostCalls = 0;
+    gl.isContextLost = () => ++lostCalls > 1;
+    const lostRejected = !Ds._lmSkinBankAdd();
+    gl.isContextLost = () => false;
+    check('PX-30: a real second-bank failure keeps it off; a failure on a context lost meanwhile does not', bankOffAfterFailure && lostRejected && !Ds._lmSkinBankNo && !Ds.glSkinArray2);
     Ds._lmGlSkinRelease!();
     Ds.gl = null; Ds._lmPixi = { skins: true, lost: false, gl, canvas: el('canvas'), parts: [] }; Ds._lmSkinBankNo = false;
     const sources: Array<{ destroyed?: boolean }> = [];

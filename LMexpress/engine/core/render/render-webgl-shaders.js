@@ -3606,7 +3606,15 @@
                         gl.deleteTexture(tex);
                 }
                 catch (cleanup) { }
-                this._lmSkinBankNo = true;
+                /* a failure of a context lost meanwhile says nothing about memory: that generation
+                 * ends, the restored one may try again (#74 PX-30); any other failure keeps it off */
+                var lostNow = false;
+                try {
+                    lostNow = !!(gl.isContextLost && gl.isContextLost());
+                }
+                catch (lostError) { }
+                if (!lostNow)
+                    this._lmSkinBankNo = true;
                 return false;
             }
             finally {
