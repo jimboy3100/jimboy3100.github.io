@@ -18,6 +18,51 @@ function git(repo, args) {
     /* --no-optional-locks: git status must not rewrite the index of a repository others are working in */
     return cp.execFileSync('git', ['--no-optional-locks', '-c', 'core.quotepath=off'].concat(args), { cwd: repo, maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
 }
+function parseIndexEvidence(raw, worktree) {
+    if (raw && !raw.endsWith('\0'))
+        throw new Error('Incomplete Git index response');
+    const entries = [];
+    const seen = new Set();
+    const problems = [];
+    for (const row of raw.split('\0')) {
+        if (!row)
+            continue;
+        const tab = row.indexOf('\t');
+        const m = /^([A-Za-z]) ([0-7]{6}) ([0-9a-f]{40}|[0-9a-f]{64}) ([0-3])$/.exec(row.slice(0, tab));
+        if (tab < 0 || !m || !row.slice(tab + 1))
+            throw new Error('Malformed Git index entry');
+        const [, tag, mode, blob, stage] = m;
+        const file = row.slice(tab + 1);
+        if (stage !== '0') {
+            problems.push('Unmerged Git index path: ' + JSON.stringify(file));
+            continue;
+        }
+        if (seen.has(file))
+            throw new Error('Duplicate stage-zero Git index path: ' + JSON.stringify(file));
+        seen.add(file);
+        if (mode === '160000')
+            continue; /* submodule */
+        if (!['100644', '100755', '120000'].includes(mode))
+            throw new Error('Unsupported Git index mode: ' + mode);
+        if (worktree && (tag === 'S' || tag === 's' || tag !== tag.toUpperCase())) {
+            problems.push('Hidden working-tree path (' + tag + '): ' + JSON.stringify(file));
+            continue;
+        }
+        if (!['H', 'h', 'S', 's'].includes(tag))
+            throw new Error('Unexpected Git index tag: ' + tag);
+        entries.push({ path: file, blob, mode });
+    }
+    if (problems.length) {
+        const unique = [...new Set(problems)];
+        throw new Error('Incomplete Git index evidence (' + unique.length + ' paths):\n' + unique.slice(0, 20).join('\n') +
+            (unique.length > 20 ? '\nAdditional affected paths: ' + (unique.length - 20) : '') +
+            '\nResolve conflicts or use a clean, fully materialized checkout before verification.');
+    }
+    return entries;
+}
+function readIndexEvidence(repo, worktree = true) {
+    return parseIndexEvidence(git(repo, ['ls-files', '-v', '-s', '-z']), worktree);
+}
 function ext(p) {
     const b = p.slice(p.lastIndexOf('/') + 1);
     const i = b.lastIndexOf('.');
@@ -56,17 +101,9 @@ function inventory(repo, opts) {
     const o = opts || {};
     const resolvedRepo = path.resolve(repo);
     const byPath = new Map();
-    for (const l of git(resolvedRepo, ['ls-files', '-s', '-z']).split('\0')) {
-        if (!l)
-            continue;
-        const tab = l.indexOf('\t');
-        const head = l.slice(0, tab).split(' ');
-        if (head[0] === '160000')
-            continue; /* submodule */
-        const p = l.slice(tab + 1);
-        if (head[2] !== '0' && byPath.has(p))
-            continue; /* merge stages */
-        byPath.set(p, { path: p, blob: head[1], size: 0, ext: ext(p), text: false });
+    for (const entry of readIndexEvidence(resolvedRepo, o.worktree !== false)) {
+        const p = entry.path;
+        byPath.set(p, { path: p, blob: entry.blob, size: 0, ext: ext(p), text: false });
     }
     const exist = new Set(byPath.keys());
     /* one git status for the working tree (each git start costs a lot on a busy Windows machine):
@@ -226,6 +263,8 @@ function readJson(file, fallback) {
 function changedFiles(repo, base) {
     const baseRef = base || 'origin/master';
     const head = git(repo, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
+    /* paths hidden from status and diff, or unmerged stages, would make the diffs below incomplete */
+    readIndexEvidence(repo);
     let from = '', why = '';
     try {
         const baseCommit = git(repo, ['rev-parse', '--verify', '--end-of-options', baseRef + '^{commit}']).trim();
@@ -256,7 +295,7 @@ function changedFiles(repo, base) {
         throw new Error('HEAD changed during change inventory; rerun verification');
     return Object.assign([...out].sort(), { from: fallback ? 'HEAD' : from, fallback });
 }
-const api = { inventory, textFiles, readTexts, readBatchTexts, requireCompleteTextScan, otherRepoTexts, globToRegex, globMatcher, readJson, git, ext, TEXT_EXT, changedFiles };
+const api = { inventory, textFiles, readTexts, readBatchTexts, requireCompleteTextScan, otherRepoTexts, globToRegex, globMatcher, readJson, git, ext, TEXT_EXT, changedFiles, parseIndexEvidence, readIndexEvidence };
 Object.assign(module.exports, api);
 if (require.main === module) {
     const inv = inventory(process.argv[2] || path.resolve(__dirname, '..', '..'));

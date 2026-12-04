@@ -44,6 +44,57 @@ function git(repo: string, args: string[]): string {
         { cwd: repo, maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
 }
 
+/* the stage-zero index entries, read with their ls-files -v tags. A working-tree audit fails on paths
+ * Git hides from status and diff (assume-unchanged: a lowercase tag; skip-worktree: S or s, also a
+ * sparse path missing from disk); unmerged stages fail in both modes; an index-only read (worktree
+ * false) accepts the hidden flags. Malformed, truncated or duplicate records fail; submodules are left
+ * out; regular, executable and symlink modes are accepted. The records are NUL-delimited, so names keep
+ * tabs and newlines. Nothing in the checkout is changed: verify in a clean, fully materialized checkout.
+ * Not an atomic snapshot: the index or working tree can still change between Git calls. */
+interface IndexEntry {
+    path: string;
+    blob: string;
+    mode: string;
+}
+function parseIndexEvidence(raw: string, worktree: boolean): IndexEntry[] {
+    if (raw && !raw.endsWith('\0')) throw new Error('Incomplete Git index response');
+    const entries: IndexEntry[] = [];
+    const seen = new Set<string>();
+    const problems: string[] = [];
+    for (const row of raw.split('\0')) {
+        if (!row) continue;
+        const tab = row.indexOf('\t');
+        const m = /^([A-Za-z]) ([0-7]{6}) ([0-9a-f]{40}|[0-9a-f]{64}) ([0-3])$/.exec(row.slice(0, tab));
+        if (tab < 0 || !m || !row.slice(tab + 1)) throw new Error('Malformed Git index entry');
+        const [, tag, mode, blob, stage] = m;
+        const file = row.slice(tab + 1);
+        if (stage !== '0') {
+            problems.push('Unmerged Git index path: ' + JSON.stringify(file));
+            continue;
+        }
+        if (seen.has(file)) throw new Error('Duplicate stage-zero Git index path: ' + JSON.stringify(file));
+        seen.add(file);
+        if (mode === '160000') continue; /* submodule */
+        if (!['100644', '100755', '120000'].includes(mode)) throw new Error('Unsupported Git index mode: ' + mode);
+        if (worktree && (tag === 'S' || tag === 's' || tag !== tag.toUpperCase())) {
+            problems.push('Hidden working-tree path (' + tag + '): ' + JSON.stringify(file));
+            continue;
+        }
+        if (!['H', 'h', 'S', 's'].includes(tag)) throw new Error('Unexpected Git index tag: ' + tag);
+        entries.push({ path: file, blob, mode });
+    }
+    if (problems.length) {
+        const unique = [...new Set(problems)];
+        throw new Error('Incomplete Git index evidence (' + unique.length + ' paths):\n' + unique.slice(0, 20).join('\n') +
+            (unique.length > 20 ? '\nAdditional affected paths: ' + (unique.length - 20) : '') +
+            '\nResolve conflicts or use a clean, fully materialized checkout before verification.');
+    }
+    return entries;
+}
+function readIndexEvidence(repo: string, worktree = true): IndexEntry[] {
+    return parseIndexEvidence(git(repo, ['ls-files', '-v', '-s', '-z']), worktree);
+}
+
 function ext(p: string): string {
     const b = p.slice(p.lastIndexOf('/') + 1);
     const i = b.lastIndexOf('.');
@@ -73,14 +124,9 @@ function inventory(repo: string, opts?: InventoryOpts): InventoryResult {
     const o = opts || {};
     const resolvedRepo = path.resolve(repo);
     const byPath = new Map<string, InventoryFile>();
-    for (const l of git(resolvedRepo, ['ls-files', '-s', '-z']).split('\0')) {
-        if (!l) continue;
-        const tab = l.indexOf('\t');
-        const head = l.slice(0, tab).split(' ');
-        if (head[0] === '160000') continue; /* submodule */
-        const p = l.slice(tab + 1);
-        if (head[2] !== '0' && byPath.has(p)) continue; /* merge stages */
-        byPath.set(p, { path: p, blob: head[1], size: 0, ext: ext(p), text: false });
+    for (const entry of readIndexEvidence(resolvedRepo, o.worktree !== false)) {
+        const p = entry.path;
+        byPath.set(p, { path: p, blob: entry.blob, size: 0, ext: ext(p), text: false });
     }
     const exist = new Set(byPath.keys());
     /* one git status for the working tree (each git start costs a lot on a busy Windows machine):
@@ -213,11 +259,14 @@ function readJson<T = unknown>(file: string, fallback?: T): T {
  * commit in between, and the index and working tree are not frozen between the git calls. Without a
  * merge base (no such ref, a shallow clone) the committed part is left out and it says so on stderr.
  * The returned list carries from (the merge base, or 'HEAD') and fallback (true without a merge base);
- * it throws when HEAD moves while the paths are listed. */
+ * it throws when HEAD moves while the paths are listed, and on hidden working-tree paths or unmerged
+ * stages in the index (readIndexEvidence). */
 type ChangedPaths = string[] & { from: string; fallback: boolean };
 function changedFiles(repo: string, base?: string): ChangedPaths {
     const baseRef = base || 'origin/master';
     const head = git(repo, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
+    /* paths hidden from status and diff, or unmerged stages, would make the diffs below incomplete */
+    readIndexEvidence(repo);
     let from = '', why = '';
     try {
         const baseCommit = git(repo, ['rev-parse', '--verify', '--end-of-options', baseRef + '^{commit}']).trim();
@@ -245,7 +294,7 @@ function changedFiles(repo: string, base?: string): ChangedPaths {
     return Object.assign([...out].sort(), { from: fallback ? 'HEAD' : from, fallback });
 }
 
-const api = { inventory, textFiles, readTexts, readBatchTexts, requireCompleteTextScan, otherRepoTexts, globToRegex, globMatcher, readJson, git, ext, TEXT_EXT, changedFiles };
+const api = { inventory, textFiles, readTexts, readBatchTexts, requireCompleteTextScan, otherRepoTexts, globToRegex, globMatcher, readJson, git, ext, TEXT_EXT, changedFiles, parseIndexEvidence, readIndexEvidence };
 Object.assign(module.exports, api);
 
 if (require.main === module) {
