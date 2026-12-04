@@ -1804,7 +1804,7 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
         !!rA && rSame === rA && rB === rA && vA === 1 && rB!._lmDrawn === 2, JSON.stringify({ vA, v2: rB && rB._lmDrawn }));
     /* PX-52: crossOrigin = 'anonymous' alone does not make a picture clean: it is probed (once per
      * version, address and size), a tainted one is refused */
-    const mkHost = vm.runInNewContext('({' + method(R('LMexpress/engine/core/render/render-webgl-text.js'), '_lmMkClean').replace(/,s*$/, '') + '})',
+    const mkHost = vm.runInNewContext('({' + method(R('LMexpress/engine/core/render/render-webgl-text.js'), '_lmMkClean').replace(/,\s*$/, '') + '})',
         { document: { createElement: dp.ctx.document.createElement } }) as { _lmMkClean(src: unknown): boolean };
     const clean = mkHost._lmMkClean;
     const pic = (u: string) => ({ complete: true, naturalWidth: 32, naturalHeight: 32, width: 32, height: 32, src: u, currentSrc: u, crossOrigin: 'anonymous', _lmDrawn: 0 });

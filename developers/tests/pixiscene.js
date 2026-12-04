@@ -1425,7 +1425,7 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
     check('PX-52: _lmPixiDiscImg keys on currentSrc: the same address hits, another currentSrc at the same src redraws', !!rA && rSame === rA && rB === rA && vA === 1 && rB._lmDrawn === 2, JSON.stringify({ vA, v2: rB && rB._lmDrawn }));
     /* PX-52: crossOrigin = 'anonymous' alone does not make a picture clean: it is probed (once per
      * version, address and size), a tainted one is refused */
-    const mkHost = vm.runInNewContext('({' + method(R('LMexpress/engine/core/render/render-webgl-text.js'), '_lmMkClean').replace(/,s*$/, '') + '})', { document: { createElement: dp.ctx.document.createElement } });
+    const mkHost = vm.runInNewContext('({' + method(R('LMexpress/engine/core/render/render-webgl-text.js'), '_lmMkClean').replace(/,\s*$/, '') + '})', { document: { createElement: dp.ctx.document.createElement } });
     const clean = mkHost._lmMkClean;
     const pic = (u) => ({ complete: true, naturalWidth: 32, naturalHeight: 32, width: 32, height: 32, src: u, currentSrc: u, crossOrigin: 'anonymous', _lmDrawn: 0 });
     taint = true;
