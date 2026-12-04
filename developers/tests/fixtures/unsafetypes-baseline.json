@@ -12,7 +12,6 @@
   "LMexpress/modules/economy/economy-panel.ts": 2,
   "LMexpress/modules/leagues/leagues-modal.ts": 1,
   "LMexpress/modules/leagues/leagues-views.ts": 1,
-  "LMexpress/modules/server/auto-join.ts": 3,
   "LMexpress/modules/server/snez-relay.ts": 1,
   "LMexpress/modules/settings/settings-ui.ts": 1,
   "LMexpress/modules/store/daily-deals.ts": 4,

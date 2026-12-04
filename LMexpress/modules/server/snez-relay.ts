@@ -10,16 +10,6 @@
     window._lmSnezRelayLoaded = true;
      var LM: LmModules = window.LM = window.LM || {};
     LM.server = LM.server || {};
-    /** a search result (parseSnezPlayerRecord)
-     * @typedef {{ nickname: string, token: string, region: string, mode: string, country: string }} LmSnezRecord */
-    /** the search client of getSNEZServers (window.client2)
-     * @typedef {{ server: string, ws: WebSocket | null, isOpen: boolean, generation: number, ifcalled: string | undefined,
-     *   onOpenCallback: (() => void) | null, onCloseCallback: (() => void) | null, onMessageCallback: unknown,
-     *   onDataReady: ((count: number, results: LmSnezRecord[]) => void) | null,
-     *   isCurrent(): boolean, connect(): void, disconnect(): void, onMessage(event: MessageEvent): void, isEmpty(obj: unknown): boolean,
-     *   updatePlayers(rawData: unknown): LmSnezClient, finish(results: LmSnezRecord[]): void, send(data: unknown): void }} LmSnezClient */
-    type LmSnezRecord = { nickname: string, token: string, region: string, mode: string, country: string };
-    type LmSnezClient = { server: string, ws: WebSocket | null, isOpen: boolean, generation: number, ifcalled: string | undefined, onOpenCallback: (() => void) | null, onCloseCallback: (() => void) | null, onMessageCallback: unknown, onDataReady: ((count: number, results: LmSnezRecord[]) => void) | null, isCurrent(): boolean, connect(): void, disconnect(): void, onMessage(event: MessageEvent): void, isEmpty(obj: unknown): boolean, updatePlayers(rawData: unknown): LmSnezClient, finish(results: LmSnezRecord[]): void, send(data: unknown): void };
     var activeSnezClient: LmSnezClient | null = null;
     var snezClientGeneration = 0;
     var presenceStarted = false;

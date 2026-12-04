@@ -171,7 +171,7 @@
             $('#searchInput').val(window.searchedplayer);
             var player = window.searchedplayer;
             var root = document.documentElement;
-            var client = window.getSNEZServers('NoText');
+            var client: LmSnezClient = window.getSNEZServers('NoText');
             function cancelPlayer() {
                 if (playerCancel !== cancelPlayer) return;
                 playerCancel = null;
@@ -179,7 +179,7 @@
                 client.disconnect();
             }
             playerCancel = cancelPlayer;
-            client.onDataReady = /* the search records (server data) */ function (count: number, results: any[]) {
+            client.onDataReady = /* the search records (server data) */ function (count: number, results: LmSnezRecord[]) {
                 if (playerCancel !== cancelPlayer) return;
                 playerCancel = null;
                 if (launchFailed() || document.documentElement !== root || window.searchedplayer !== player || $('#searchInput').val() !== player) return;
@@ -231,7 +231,7 @@
         if (searchedtoken && String(searchedtoken).trim().length >= 4 && typeof window.getSNEZServers === 'function') {
             /* the token is looked up on its own: the player's search box and search results stay */
             var root = document.documentElement;
-            var client = window.getSNEZServers('NoText', String(searchedtoken).trim());
+            var client: LmSnezClient = window.getSNEZServers('NoText', String(searchedtoken).trim());
             function cancelInfo() {
                 if (infoCancel !== cancelInfo) return;
                 infoCancel = null;
@@ -239,7 +239,7 @@
                 client.disconnect();
             }
             infoCancel = cancelInfo;
-            client.onDataReady = /* the search records (server data) */ function (count: number, results: any[]) {
+            client.onDataReady = /* the search records (server data) */ function (count: number, results: LmSnezRecord[]) {
                 if (infoCancel !== cancelInfo) return;
                 infoCancel = null;
                 if (launchFailed() || document.documentElement !== root) return;
@@ -300,7 +300,7 @@
     LM.server.joinSERVERfindinfo   = joinSERVERfindinfo;
     LM.server.ModeRegionregion     = ModeRegionregion;
     LM.server.cancelLaunchWork     = cancelLaunchWork;
-    var globals: Record<string, Function> = {
+    var globals: Record<string, () => unknown> = {
         _lmRoomShareFor: _lmRoomShareFor,
         _lmRoomCopyLink: _lmRoomCopyLink,
         joinSIPonstart: joinSIPonstart,

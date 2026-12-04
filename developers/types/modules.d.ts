@@ -96,6 +96,9 @@ declare function PremiumUsersLMscore(): void;        /* modules/boot/premium.js 
 declare function lmPromoChrome(sel: string): void;   /* modules/ui/promo.js (promoChrome) */
 declare function postSNEZ(server: string, username: string, password: string, data: string): void;  /* modules/server/snez-api.js */
 declare function getSNEZ(server: string, username: string, password: string, callback?: (xhr: XMLHttpRequest) => void): void; /* modules/server/snez-api.js */
+/* Normalized search result (parseSnezPlayerRecord) and search client of getSNEZServers (window.client2), owned by modules/server/snez-relay.ts. */
+type LmSnezRecord = { nickname: string, token: string, region: string, mode: string, country: string };
+type LmSnezClient = { server: string, ws: WebSocket | null, isOpen: boolean, generation: number, ifcalled: string | undefined, onOpenCallback: (() => void) | null, onCloseCallback: (() => void) | null, onMessageCallback: unknown, onDataReady: ((count: number, results: LmSnezRecord[]) => void) | null, isCurrent(): boolean, connect(): void, disconnect(): void, onMessage(event: MessageEvent): void, isEmpty(obj: unknown): boolean, updatePlayers(rawData: unknown): LmSnezClient, finish(results: LmSnezRecord[]): void, send(data: unknown): void };
 declare var bannedUserUIDs: string[];                /* modules/admin/ban-system.js, ui/hud-fixes.js */
 declare var AdminRights: number;                     /* modules/boot/boot-state.js (0), admin/admin.js (1) */
 /* modules/boot/boot-state.js: localStorage 'languagemod', a language number as text ('1'..) or null; written by
