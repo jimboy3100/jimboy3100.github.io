@@ -1,7 +1,8 @@
 /* The PixiJS backends (#74 WP-B): the backend chain of a page, one candidate canvas per backend,
  * the per-backend check of the renderer PixiJS made (P.backend), the failure chain (rebuild once on a
  * fresh canvas, then the next backend, then the custom WebGL renderer, one toast), the canvases shown
- * in the stage, and the WebGPU candidate (?renderer=pixi-webgpu, opt-in). Quick: render-pixi-init.js
+ * in the stage, the WebGPU candidate (?renderer=pixi-webgpu, opt-in) and the canvas backend
+ * (?renderer=pixi-canvas, #74 B6). Quick: render-pixi-init.js
  * alone in a vm with a stand-in PixiJS, no browser.
  *   node developers/tests/pixibackend.js
  */
@@ -35,7 +36,7 @@ interface PState {
 }
 interface FakeRenderer {
     name: string; gl?: FakeGl; context?: { webGLVersion: number }; destroyed: number;
-    gpu?: { device: FakeDevice };
+    gpu?: { device: FakeDevice }; canvasContext?: { rootContext: unknown } | null;
     init(o: Record<string, unknown>): Promise<void>; destroy(): void; resize(): void; render(): void; resetState(): void;
 }
 interface FakeDevice { lost: Promise<{ message: string }>; loseNow(m: string): void; listeners: Record<string, Array<(e: unknown) => void>>; addEventListener(k: string, f: (e: unknown) => void): void; removeEventListener(k: string, f: (e: unknown) => void): void }
@@ -83,7 +84,7 @@ function fakeDevice(): FakeDevice {
 }
 /* a PixiJS stand-in: WebGLRenderer on the context it is given (name / version as asked), WebGPURenderer
  * with a device, isWebGPUSupported as asked */
-interface PixiOpts { glName?: string; glVersion?: number; gpu?: boolean; gpuName?: string }
+interface PixiOpts { glName?: string; glVersion?: number; gpu?: boolean; gpuName?: string; no2d?: boolean }
 function fakePixi(o: PixiOpts, made: FakeRenderer[]): Record<string, unknown> {
     class WebGLRenderer implements FakeRenderer {
         name = o.glName || 'webgl'; gl?: FakeGl; context?: { webGLVersion: number }; destroyed = 0;
@@ -97,7 +98,13 @@ function fakePixi(o: PixiOpts, made: FakeRenderer[]): Record<string, unknown> {
         init(): Promise<void> { this.gpu = { device: fakeDevice() }; return Promise.resolve(); }
         destroy() { this.destroyed++; } resize() { } render() { } resetState() { }
     }
-    return { VERSION: '8.23.0', WebGLRenderer, WebGPURenderer, isWebGPUSupported: () => Promise.resolve(!!o.gpu) };
+    class CanvasRenderer implements FakeRenderer {
+        name = 'canvas'; destroyed = 0; canvasContext?: { rootContext: unknown } | null; opts?: Record<string, unknown>;
+        constructor() { made.push(this); }
+        init(a: Record<string, unknown>): Promise<void> { this.opts = a; this.canvasContext = { rootContext: o.no2d ? null : {} }; return Promise.resolve(); }
+        destroy() { this.destroyed++; } resize() { } render() { } resetState() { }
+    }
+    return { VERSION: '8.23.0', WebGLRenderer, WebGPURenderer, CanvasRenderer, isWebGPUSupported: () => Promise.resolve(!!o.gpu) };
 }
 const PIXI_INIT = R('LMexpress/engine/core/render/render-pixi-init.js');
 function page(query: string, settings?: Record<string, unknown>): Page {
@@ -395,6 +402,53 @@ async function main(): Promise<void> {
         check('C2: the WebGL2 build turns the live suffix route on (liveJellyRasterProbe, liveJellyNativeProbe); the WebGPU build, with no cell part, leaves it off',
             Q.liveJellyRasterProbe === true && Q.liveJellyNativeProbe === true && W.liveJellyRasterProbe === undefined && W.liveJellyNativeProbe === undefined,
             JSON.stringify({ gl: [Q.liveJellyRasterProbe, Q.liveJellyNativeProbe], gpu: [W.liveJellyRasterProbe, W.liveJellyNativeProbe] }));
+    }
+
+    /* ---- B6: the canvas backend (?renderer=pixi-canvas): PixiJS's CanvasRenderer shows the frame the
+     * Canvas2D painters drew on #canvas (the bridge, every frame), no GPU part and no WebGL2 needed ---- */
+    {
+        const p = page('?renderer=pixi-canvas', { pixiRenderer: false });
+        check('B6: ?renderer=pixi-canvas: PixiJS over the setting, the canvas backend alone, nothing stored',
+            p.dr._lmPixiWanted() === true && JSON.stringify(p.dr._lmPixiChain()) === '["canvas"]' && (p.ctx.localStorage as { getItem(k: string): string | null }).getItem('lmRenderer') === null);
+        const made: FakeRenderer[] = [];
+        class Container { label = ''; children: unknown[] = []; addChild(c: unknown) { this.children.push(c); } }
+        p.win.PIXI = Object.assign(fakePixi({}, made), { Container });
+        /* no WebGL2 here (and no WebGL renderer drawing): the canvas backend is made all the same */
+        p.dr.gl = null;
+        p.dr._lmGl2Has = false;
+        /* (adopted at once with no WebGL renderer drawing: recorded, the adoption itself is pixiscene's) */
+        const adopted: unknown[] = [];
+        p.dr._lmPixiAdopt = (P: unknown) => { adopted.push(P); };
+        p.dr._lmPixiTick(0);
+        const W = p.dr._lmPixiWait!;
+        await W.promise;
+        check('B6: without WebGL2: the CanvasRenderer made on its own canvas (no GPU context asked on it), P.backend canvas',
+            !!W && W.kind === 'canvas' && W.state === 'made' && adopted[0] === W && W.backend === 'canvas' && W.canvas.id === 'legendmod-pixi' && W.canvas.ctxKind === undefined && made.length === 1 &&
+            (made[0] as unknown as { opts: Record<string, unknown> }).opts.canvas === W.canvas && !p.dr._lmPixiCtxGone(W),
+            JSON.stringify(W && { kind: W.kind, state: W.state, backend: W.backend, err: W.err }));
+        const built: string[] = [];
+        (['_lmPixiWorldBuild', '_lmPixiCellsBuild', '_lmPixiTextBuild', '_lmPixiFxBuild', '_lmPixiInk', '_lmPixiLossWatch'] as const).forEach((k) => { p.dr[k] = () => { built.push(k); }; });
+        p.dr._lmPixiBridge = () => ({ sprite: {} });
+        p.dr.GLW = { PIXI_LOADING: 28, LOST: 21, NOT_READY: 3, PIXI_TODO: 30, OFF: 1 };
+        (p.dr._lmPixiBuild as (P: PState) => void)(W);
+        p.dr._lmPixiWait = null;
+        p.dr._lmPixi = W;
+        W.state = 'ready';
+        check('B6: the canvas build: stage and bridge only (no GLSL part, no ink wrapper on #canvas, no live suffix route); every cell scene declines as OFF (Canvas2D draws the frame)',
+            built.join() === '' && W.gl === null && !!W.stage && !!W.bridge && p.dr._lmPixiCan() === 1 && W.liveJellyRasterProbe === undefined,
+            JSON.stringify({ built, can: p.dr._lmPixiCan() }));
+        check('B6: the backend label of the canvas backend', (p.dr._lmPixiBackendLabel as (k: string) => string)('pixi-canvas') === 'pkg.pixibackend.pixiCanvas');
+    }
+    {
+        const p = page('?renderer=pixi-canvas');
+        const made: FakeRenderer[] = [];
+        p.win.PIXI = fakePixi({ no2d: true }, made);
+        p.dr.gl = {};
+        p.dr._lmPixiSetCanvas();
+        const W = p.dr._lmPixiWait!;
+        await p.dr._lmPixiStart();
+        check('B6: the per-backend check refuses a canvas renderer without a 2D context (disposed, one note)',
+            W.state === 'failed' && made[0].destroyed === 1 && /PixiJS gave no canvas renderer/.test(p.notes.join(' | ')), p.notes.join(' | '));
     }
 
     console.log(failed ? failed + ' check(s) failed' : 'pixibackend ok');

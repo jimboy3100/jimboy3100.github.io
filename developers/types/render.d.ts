@@ -1168,7 +1168,7 @@ interface LmPixiBridgeLive extends LmPixiBridgeState {
     canvas: HTMLCanvasElement; src: LmPixiSlotSource; tex: LmPixiSlotTexture; sprite: LmPixiSlotSprite;
 }
 /* a PixiJS backend LM can run on (render-pixi-init.js _lmPixiChain) */
-type LmPixiBackendKind = 'webgl' | 'webgpu';
+type LmPixiBackendKind = 'webgl' | 'webgpu' | 'canvas';
 interface LmPixiInitOptions {
     /* the WebGL2 context made for PixiJS (the WebGL backend only) */
     context?: WebGL2RenderingContext; canvas: HTMLCanvasElement;
@@ -1183,9 +1183,11 @@ interface LmPixiGpuDevice {
     removeEventListener?(type: 'uncapturederror', fn: (e: LmPixiGpuErrorEvent) => void): void;
 }
 interface LmPixiInitRenderer {
-    /* 'webgl' / 'webgpu'; context and gl: the WebGL backend only; gpu: the WebGPU backend only */
+    /* 'webgl' / 'webgpu' / 'canvas'; context and gl: the WebGL backend only; gpu: the WebGPU backend
+     * only; canvasContext: the canvas backend only (CanvasRenderer, its 2D context) */
     name: string; context?: { webGLVersion: number }; gl?: WebGL2RenderingContext;
     gpu?: { device?: LmPixiGpuDevice | null };
+    canvasContext?: { rootContext?: CanvasRenderingContext2D | null } | null;
     init(options: LmPixiInitOptions): Promise<unknown>;
     resize(w: number, h: number, resolution: number): void;
     resetState(): void; render(options: { container: LmPixiInitContainer; clear: boolean; target?: LmPixiDestroyable | null; clearColor?: number[] }): void;
@@ -1211,6 +1213,7 @@ interface LmPixiInitApi extends Omit<LmPixiCellApi, 'Container' | 'RenderContain
     VERSION: string;
     WebGLRenderer: new () => LmPixiInitRenderer;
     WebGPURenderer?: new () => LmPixiInitRenderer;
+    CanvasRenderer?: new () => LmPixiInitRenderer;
     isWebGPUSupported?: (options?: Record<string, unknown>) => Promise<boolean>;
     Container: new () => LmPixiInitContainer;
     RenderContainer: new (options: { render(r: LmPixiRunRenderer): void }) => LmPixiWorldNode;

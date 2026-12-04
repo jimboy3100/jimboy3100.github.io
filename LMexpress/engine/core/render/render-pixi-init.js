@@ -55,8 +55,8 @@
         /* the vendored PixiJS bundle (public forever: the version in its name) and its PIXI.VERSION */
         _lmPixiVer: '8.23.0',
         _lmPixiUrl: 'https://www.legendmod.ml/LMexpress/vendor/pixi-8.23.0.min.js',
-        /* ?renderer= of this page: 'pixi', 'pixi-webgpu', 'webgl', 'canvas', else '' (read once per
-         * page, never stored) */
+        /* ?renderer= of this page: 'pixi', 'pixi-webgpu', 'pixi-canvas', 'webgl', 'canvas', else ''
+         * (read once per page, never stored) */
         _lmRendererQuery() {
             if (this._lmRendererQ === undefined) {
                 var q = '';
@@ -64,15 +64,18 @@
                     q = typeof window.getParameterByName2 === 'function' ? String(window.getParameterByName2('renderer') || '').toLowerCase() : '';
                 }
                 catch (e) { }
-                this._lmRendererQ = q === 'pixi' || q === 'pixi-webgpu' || q === 'webgl' || q === 'canvas' ? q : '';
+                this._lmRendererQ = q === 'pixi' || q === 'pixi-webgpu' || q === 'pixi-canvas' || q === 'webgl' || q === 'canvas' ? q : '';
             }
             return this._lmRendererQ;
         },
         /* The PixiJS backends this page tries, in order (render README, PixiJS): PixiJS WebGL2 by
          * default; ?renderer=pixi-webgpu (opt-in until WebGPU measurably wins, this page only, never
-         * stored) tries WebGPU first. After the last one the custom WebGL renderer draws (_lmPixiFail). */
+         * stored) tries WebGPU first; ?renderer=pixi-canvas (this page only) the CanvasRenderer backend
+         * (#74 B6: the Canvas2D painters draw the frame on #canvas, PixiJS shows it). After the last one
+         * the custom WebGL renderer draws (_lmPixiFail). */
         _lmPixiChain() {
-            return this._lmPixiWanted() && this._lmPixiPick === true && this._lmRendererQuery() === 'pixi-webgpu' ? ['webgpu', 'webgl'] : ['webgl'];
+            var q = this._lmPixiWanted() && this._lmPixiPick === true ? this._lmRendererQuery() : '';
+            return q === 'pixi-webgpu' ? ['webgpu', 'webgl'] : q === 'pixi-canvas' ? ['canvas'] : ['webgl'];
         },
         /* the backend of the next PixiJS candidate ('' once the chain is used up) */
         _lmPixiKind() {
@@ -80,7 +83,8 @@
         },
         /* the backend a PixiJS state was made for (a state made before backends had kinds: WebGL2) */
         _lmPixiBackendOf(P) {
-            return P.backend === 'webgpu' || (!P.backend && P.kind === 'webgpu') ? 'webgpu' : 'webgl';
+            var k = P.backend || P.kind;
+            return k === 'webgpu' || k === 'canvas' ? k : 'webgl';
         },
         /* PixiJS wanted: ?renderer= of this page (pixi; webgl or canvas: not), else the setting
          * (default on); decided once per page (_lmPixiPick: true / false, null: the setting decides).
@@ -97,7 +101,7 @@
                 catch (e) { }
                 if (!q)
                     q = m;
-                this._lmPixiPick = q === 'pixi' || q === 'pixi-webgpu' ? true : q === 'webgl' || q === 'canvas' ? false : null;
+                this._lmPixiPick = q === 'pixi' || q === 'pixi-webgpu' || q === 'pixi-canvas' ? true : q === 'webgl' || q === 'canvas' ? false : null;
             }
             return this._lmPixiPick !== null ? this._lmPixiPick : defaultmapsettings.pixiRenderer !== false;
         },
@@ -188,9 +192,11 @@
                 return;
             }
             if (!W) {
-                /* WebGL acceleration off (or a Canvas2D page), or no WebGL2 (old iOS / Android): the
-                 * bundle is not downloaded and no PixiJS canvas is added */
-                if (this._lmGlOff() || (this._lmPixiKind() !== 'webgpu' && !this._lmGl2Ok()))
+                /* WebGL acceleration off (or a Canvas2D page), or no WebGL2 (old iOS / Android) for the
+                 * WebGL2 backend: the bundle is not downloaded and no PixiJS canvas is added (WebGPU and
+                 * the canvas backend need no WebGL2) */
+                var nk = this._lmPixiKind();
+                if (this._lmGlOff() || (nk !== 'webgpu' && nk !== 'canvas' && !this._lmGl2Ok()))
                     return;
                 if (this._lmPixiInitFlight)
                     return;
@@ -347,6 +353,20 @@
                     }).then(function () { return G; });
                 });
             }
+            /* the canvas backend (#74 B6): PixiJS's CanvasRenderer on a 2D context of its own canvas;
+             * no GPU context is asked for */
+            if (this._lmPixiBackendOf(P) === 'canvas') {
+                var Cnv = X.CanvasRenderer;
+                if (typeof Cnv !== 'function')
+                    throw new Error('PIXI has no CanvasRenderer');
+                var C = new Cnv();
+                this._lmPixiInitBegin(P, C);
+                var zc = size();
+                return C.init({
+                    canvas: P.canvas, width: zc.width, height: zc.height, resolution: zc.resolution, autoDensity: false, antialias: aa,
+                    backgroundAlpha: 0, premultipliedAlpha: true, preserveDrawingBuffer: false
+                }).then(function () { return C; });
+            }
             var ctx = P.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: aa, stencil: true, preserveDrawingBuffer: false, powerPreference: 'default' });
             if (!ctx)
                 throw new Error('no WebGL2 context');
@@ -380,15 +400,21 @@
         /* '' when R is the renderer P's backend asked for, else why not. WebGL2: the LM shaders use
          * sampler2DArray (no WebGL1). */
         _lmPixiBackendBad(P, R) {
-            if (this._lmPixiBackendOf(P) === 'webgl')
+            var k = this._lmPixiBackendOf(P);
+            if (k === 'webgl')
                 return R.name === 'webgl' && R.context && R.context.webGLVersion === 2 ? '' : 'PixiJS gave no WebGL2 renderer';
+            if (k === 'canvas')
+                return R.name === 'canvas' && R.canvasContext && R.canvasContext.rootContext ? '' : 'PixiJS gave no canvas renderer';
             return R.name === 'webgpu' && R.gpu && R.gpu.device ? '' : 'PixiJS gave no WebGPU renderer';
         },
         /* the context of P's renderer is gone (none, or lost; WebGPU: no device, or it was lost) */
         _lmPixiCtxGone(P) {
-            var R = P.renderer;
-            if (this._lmPixiBackendOf(P) === 'webgpu')
+            var R = P.renderer, k = this._lmPixiBackendOf(P);
+            if (k === 'webgpu')
                 return !!P.gpuLost || !(R && R.gpu && R.gpu.device);
+            /* a 2D context is never lost */
+            if (k === 'canvas')
+                return !(R && R.canvasContext && R.canvasContext.rootContext);
             var g = R && R.gl;
             return !g || !!(g.isContextLost && g.isContextLost());
         },
@@ -987,12 +1013,12 @@
         /* frames between a failure and the next PixiJS candidate (the GPU process settles; the
          * WebGL renderer draws meanwhile) */
         _lmPixiRetryMs: 2000,
-        /* what draws the game: 'pixi-webgl', 'pixi-webgpu', 'webgl' (the custom WebGL renderer) or
-         * 'canvas' (Canvas2D); kind: that one, else the one drawing now */
+        /* what draws the game: 'pixi-webgl', 'pixi-webgpu', 'pixi-canvas', 'webgl' (the custom WebGL
+         * renderer) or 'canvas' (Canvas2D); kind: that one, else the one drawing now */
         _lmPixiBackendLabel(kind) {
             var P = this._lmPixi;
             var k = kind || (P && this._lmPixiActive() ? 'pixi-' + this._lmPixiBackendOf(P) : this.gl && !this._lmGlOff() ? 'webgl' : 'canvas');
-            var key = k === 'pixi-webgpu' ? 'pkg.pixibackend.pixiWebgpu' : k === 'pixi-webgl' ? 'pkg.pixibackend.pixiWebgl' : k === 'webgl' ? 'pkg.pixibackend.webgl' : 'pkg.pixibackend.canvas';
+            var key = k === 'pixi-webgpu' ? 'pkg.pixibackend.pixiWebgpu' : k === 'pixi-canvas' ? 'pkg.pixibackend.pixiCanvas' : k === 'pixi-webgl' ? 'pkg.pixibackend.pixiWebgl' : k === 'webgl' ? 'pkg.pixibackend.webgl' : 'pkg.pixibackend.canvas';
             return typeof lmT === 'function' ? lmT(key) : k;
         },
         /* the game is drawn by another backend from now on: one toast per page naming it (kind: as
@@ -1026,6 +1052,11 @@
             this._lmPixiLinkWatch(P);
             P.bridge = this._lmPixiBridge(this.canvas);
             P.layers.bridge.addChild(P.bridge.sprite);
+            /* the canvas backend (#74 B6): the Canvas2D painters draw the whole frame on #canvas, in
+             * the Canvas2D order, and its bridge is drawn every frame: no draw call on #canvas is
+             * counted (P.ink), none is wrapped */
+            if (this._lmPixiBackendOf(P) === 'canvas')
+                return;
             this._lmPixiInk(P);
             /* the parts below are GLSL on raw WebGL2 (skin and label uploads, depth passes): built on
              * the WebGL backend only; on WebGPU the stage shows the #canvas bridge (_lmPixiCan) */
@@ -1690,6 +1721,10 @@
                 return this.GLW.PIXI_LOADING;
             if (P.lost)
                 return this.GLW.LOST;
+            /* the canvas backend has no GPU scene: the Canvas2D painters draw every frame (OFF, as
+             * with WebGL acceleration off), PixiJS shows it through the bridge (#74 B6) */
+            if (this._lmPixiBackendOf(P) === 'canvas')
+                return this.GLW.OFF;
             /* the LM programs are GLSL on raw WebGL2: on another backend none is built (_lmPixiBuild),
              * Canvas2D draws the frame and PixiJS shows it (the #canvas bridge) */
             if (this._lmPixiBackendOf(P) !== 'webgl')
@@ -1815,9 +1850,10 @@
                         this._lmPixiGridDraw(P);
                     if (P.ghostMask && typeof this._lmPixiGhostMaskPresent === 'function')
                         this._lmPixiGhostMaskPresent(P);
-                    /* #canvas: only a frame that drew on it */
-                    P.bridge.sprite.visible = !!P.ink;
-                    if (P.ink)
+                    /* #canvas: only a frame that drew on it (the canvas backend: every frame) */
+                    var inked = !!P.ink || this._lmPixiBackendOf(P) === 'canvas';
+                    P.bridge.sprite.visible = inked;
+                    if (inked)
                         this._lmPixiBridgeSync(P.bridge);
                     else
                         P.bridgeSkip = (P.bridgeSkip || 0) + 1;

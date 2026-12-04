@@ -35,6 +35,8 @@
  *   --eval FILE                   an expression evaluated in the page after each scene's measurement
  *                                 (it may return a promise); its value is stored as the scene's extra
  *   --boot MS                     wait after the game started, before the first scene (default 5000)
+ *   --disable-webgl               Chrome without WebGL (a device without it: renderer=pixi-canvas against
+ *                                 renderer=canvas, #74 B6)
  *   --size WxH / --dpr N          window size in CSS pixels and device pixel ratio (default 1600x900 at 1;
  *                                 a phone in landscape: --size 915x412 --dpr 2)
  *   --settings JSON               game settings merged into the stored ones (localStorage ogarioSettings)
@@ -391,6 +393,8 @@ async function main(argv: readonly string[]): Promise<number> {
     /* WebGPU only when it is wanted (its flags change how Chrome starts the GPU process) */
     const webgpu = wantsWebGPU(query, has('--webgpu'));
     flags.push(...webgpuFlags(webgpu, process.platform), ...gpuFlags(has('--high-performance-gpu')));
+    /* a device without WebGL (#74 B6: the PixiJS canvas backend against direct Canvas2D) */
+    if (has('--disable-webgl')) flags.push('--disable-webgl');
     /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
     const guard = offline.guard('bench');
     flags.push(...guard.args, 'about:blank');
