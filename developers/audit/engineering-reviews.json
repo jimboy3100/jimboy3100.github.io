@@ -16,6 +16,22 @@
       "owner": "LMexpress/engine/core/world (packet parsing uses window.buffer.Buffer)",
       "reason": "Unmodified minified browserify standalone bundle of the npm buffer package with base64-js and ieee754 (sets window.buffer through its UMD header); committed once in 5e1450cc1 (2020) and only moved since. It has no first-party source to convert; ARCHITECTURE.md (TypeScript row) lists buffer.js as a third-party vendor bundle that stays non-TS.",
       "evidence": "git log --follow: 5e1450cc1 'Create buffer.js', 367fc0a2a and 0d53d0c86 (moves only). Single 23569-byte line, UMD header assigns .buffer, contains base64-js and ieee754 modules. Loaded by URL from play.html and LMexpress/LMexpress.html; developers/tests/malformed.ts and fullmapfood.ts run it as the Buffer implementation; developers/types/world.d.ts documents window.buffer as this vendor bundle. Public URL unchanged."
+    },
+    {
+      "path": "languages/LanguagePackHandlerExternals.js",
+      "blob": "8b137891791fe96927ad78e64b0aad7bded08bdc",
+      "kind": "external-compatibility",
+      "owner": "i18n",
+      "reason": "Empty old language-pack address (one line break, no statement): there is no source to convert. developers/audit/public-urls.json keeps languages/LanguagePack*.js as protectedPaths and compatibility entries and developers/REPOSITORY.md deletion rule 6 forbids deleting it, so the address stays served as it is. It is not a native TypeScript output: generated.json gives languages/** to the i18n generator, whose build does not write this file.",
+      "evidence": "Git blob 8b137891 (one line break) since it was added as LMexpress/LMexpress.sniff3.js in 9682e9e98 (2017-11-30); renamed to LanguagePackHandlerExternals.js in 4a3af303d (2018-04-04) and moved to languages/ in 367fc0a2a (2026-07-30) with the same blob. git log -S\"LanguagePackHandlerExternals\" over all history: no commit ever named it in a file. git grep at ae53ecf83: no page, script, loader, test or JSON names it. engineering-coverage.cjs listed it as unclassified-js-review."
+    },
+    {
+      "path": "skins/skinchecker.js",
+      "blob": "b989c5c548e342f63a8d86b07b1778acc6e68636",
+      "kind": "vendor",
+      "owner": "skins",
+      "reason": "Third-party 2017 webpack bundle (438 modules: React, ReactDOM, material-ui, babel-runtime, core-js, lodash, inline-style-prefixer) of the voakie.com skin checker, copied in 562c6f947 (2017-08-20); ARCHITECTURE.md lists skinchecker.js among the third-party vendor bundles that stay non-TS. The site no longer loads it: skins/skinchecker.html has run the first-party skins/skinchecker-page.ts (generated skinchecker-page.js) since b35b0db31 (2026-11-24). It is kept, not deleted: the public URL safety gate of developers/REPOSITORY.md cannot pass yet (cross-repository checkouts are not present and the external-plugins and join-lc-apex consumers are unverified), and copies of the 2017 page load it by its absolute jimboy3100.github.io address.",
+      "evidence": "git grep at ae53ecf83 for skinchecker.js: only ARCHITECTURE.md (vendor list) names it; skinchecker.html loads lm-theme-bridge.js, lm-public-site.js and lm-public-utilities.js and its lm-skinchecker region (public-url-contract.js, generated.json native-typescript-skinchecker-regions). git log -S\"skinchecker.js\": df1520eb0 (2017-07-16, the page loads https://jimboy3100.github.io/skins/skinchecker.js), b35b0db31 (2026-11-24, that tag removed), 5e2dca865 (vendor list). The only in-place edits since 2017 are the two address updates of 719d89f57 (www.legendmod.ml/skins/ and the CropedImage128.gif background)."
     }
   ]
 }
