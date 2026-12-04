@@ -410,7 +410,7 @@ interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown; epoch: number
  * WebGL upload; _lmCircle: already cut to a circle). never: a field the other kind has not (reads as
  * undefined: the readers compare naturalWidth / videoWidth > 0, false on a canvas) */
 interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number; _lmCircle?: never }
-interface LmAppSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmSrc?: LmSkinPic; _lmSrcRect?: number[]; _lmCircle?: boolean; naturalWidth?: never; naturalHeight?: never; videoWidth?: never; videoHeight?: never }
+interface LmAppSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmSrc?: LmSkinPic; _lmSrcRect?: number[]; _lmCircle?: boolean; _lmDrawn?: number; naturalWidth?: never; naturalHeight?: never; videoWidth?: never; videoHeight?: never }
 type LmSkinPic = LmSkinImage | LmAppSkinCanvas;
 /* url (+ '_cached', '_cached2', '_cached3', '_cached4') -> picture */
 type LmSkinCache = Record<string, LmSkinPic>;
@@ -443,6 +443,7 @@ interface LmApplication {
     cacheSkin4(skinCache: LmSkinCache): void;
     cacheSkinAnimated(skinCache: LmSkinCache, animated: LmSkinAnim): void;
     _lmCacheGameSkin(queueKey: 'cacheQueue' | 'cacheQueue3', suffix: string, animated: LmSkinAnim, second: boolean): void;
+    _lmIsFinishedGameSkin(src: unknown): boolean;
     _lmCacheWholeSkin(queue: string[], suffix: string): void;
     _lmSkinDepth(): number;
     _lmSkinCircle(depth: number): LmAppSkinCanvas;

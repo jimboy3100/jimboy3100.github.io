@@ -284,7 +284,7 @@ function cellMethod(name) {
     }
     return block(src, at);
 }
-const CELL_METHODS = ['draw', 'tick', 'paint', 'lmPaintNormalSkinKey', 'lmVirusSpikePath', 'drawChat', 'lmChatLine', 'lmChatBubble', 'drawMass', 'drawMerge', 'drawSpecialSkin', 'drawImageSpecialSkin', 'lmDrawSpecialArrow', 'layoutNick', 'drawNick', 'lmLabels', 'lmFbBadge',
+const CELL_METHODS = ['draw', 'tick', 'paint', 'lmPaintNormalSkinKey', 'lmStaticVirusBodyPath', 'lmVirusSpikePath', 'drawChat', 'lmChatLine', 'lmChatBubble', 'drawMass', 'drawMerge', 'drawSpecialSkin', 'drawImageSpecialSkin', 'lmDrawSpecialArrow', 'layoutNick', 'drawNick', 'lmLabels', 'lmFbBadge',
     'setNick', 'setMass', 'setDrawing', 'setDrawingScale', 'setScale', 'setFontSize', 'setStrokeSize'];
 const haveMethods = CELL_METHODS.filter((n) => cellMethod(n));
 const frameA = src.indexOf('/* whether this frame was drawn by WebGL (the pie overlay below, the benches) */');

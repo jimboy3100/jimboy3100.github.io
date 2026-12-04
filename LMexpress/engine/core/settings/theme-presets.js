@@ -1045,12 +1045,56 @@ cimg6 = new Image;
 cimg6.src = defaultSettings.commanderImage6;
 //cimg7 = new Image;
 //cimg7.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconLcForCanvas.png';
-/* the icon name: window[val] and assets/icons/<val>.png */
-function loadIconSpecialSkins(val) {
-    window[val] = new Image();
-    window[val].crossOrigin = 'anonymous';
-    window[val].src = 'https://www.legendmod.ml/LMexpress/assets/icons/' + val + '.png';
-}
+/* the icon name: window[val] and assets/icons/<val>.png; producer-owned certificate for B43 static PNGs */
+var loadIconSpecialSkins = function (val) {
+    loadIconSpecialSkins(val);
+};
+var lmSpecialStaticReady = function (name, img) {
+    return lmSpecialStaticReady(name, img);
+};
+(function () {
+    var lmSpecialStaticAssets = Object.freeze({
+        iconSpecialSkinEffectsHat3: { w: 640, h: 640, blob: 'b94b42c3dea7d309db0c35efb9621ec005966a2c' },
+        iconSpecialSkinEffectsCrown: { w: 512, h: 512, blob: 'f3e5db647f032dbbca3d9aa4c86ecfd1aca1f9d6' },
+        iconSpecialSkinEffectsGladiator: { w: 969, h: 914, blob: 'aa3ef9beb1c64c20f85d66a1e04716327fc44c3b' },
+        iconSpecialSkinEffectsBabyBoss: { w: 621, h: 733, blob: '93a9b398ef768312613df315387749941601c5b9' },
+        iconSpecialSkinEffectsHero1: { w: 944, h: 1080, blob: 'a10937f2f6eb88578ee70cc1d251339a9be52006' },
+        iconSpecialSkinEffectsBabyBoss1: { w: 1262, h: 1812, blob: '299d0916b7559f96976eb17d9ab9a68fb3e4f8a5' },
+        iconSpecialSkinEffectsPanicAtDisco: { w: 835, h: 442, blob: '5da3448dcb08d2218060ca49bc5d164c6d7d1ba6' }
+    });
+    var lmSpecialStaticOwners = new WeakMap();
+    var ICON_URL_BASE = 'https://www.legendmod.ml/LMexpress/assets/icons/';
+    function registerStaticOwner(val, image) {
+        var a = Object.prototype.hasOwnProperty.call(lmSpecialStaticAssets, val)
+            ? lmSpecialStaticAssets[val] : undefined;
+        if (a)
+            lmSpecialStaticOwners.set(image, { name: val, url: ICON_URL_BASE + val + '.png', asset: a });
+    }
+    window.loadIconSpecialSkins = loadIconSpecialSkins = function loadIconSpecialSkins(val) {
+        var image = new Image();
+        window[val] = image;
+        image.crossOrigin = 'anonymous';
+        registerStaticOwner(val, image);
+        image.src = 'https://www.legendmod.ml/LMexpress/assets/icons/' + val + '.png';
+    };
+    lmSpecialStaticReady = function lmSpecialStaticReady(name, img) {
+        if (typeof HTMLImageElement !== 'function' ||
+            !(img instanceof HTMLImageElement) ||
+            window[name] !== img ||
+            !img.complete ||
+            img.crossOrigin !== 'anonymous') {
+            return false;
+        }
+        var owner = lmSpecialStaticOwners.get(img);
+        if (!owner || owner.name !== name ||
+            img.src !== owner.url ||
+            (img.currentSrc || img.src) !== owner.url) {
+            return false;
+        }
+        return img.naturalWidth === owner.asset.w &&
+            img.naturalHeight === owner.asset.h;
+    };
+})();
 /*
 iconSpecialSkinEffectsCrown = new Image;
 iconSpecialSkinEffectsCrown.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconSpecialSkinEffectsCrown.png';

@@ -436,6 +436,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this._lmChatAt = this._lmChatW = this._lmChatH = this._lmChatDy = (undefined);
     this._colorSrc = this._colorSrcSet = this._colorResolved = this._colorFallback = (undefined);
     this._virusCachedPath = this._virusCachedPathKey = this._virusCachedPathRatio = this._virusCachedPathX = this._virusCachedPathY = (undefined);
+    this._virusCachedPathPoints = this._virusCachedPathParams = (undefined);
     this._virusSoundAt = this._virusSoundMass = this.SpecialEffect = this.SpecialEffect2 = this._specialEffectNick = this._specialEffectRaw = (undefined);
     this.splitTime = (undefined);
     /* the frame canUseWebGLScene put its "Player 1 & 2" glow on the overlay (_lmCellGlow) */
@@ -1698,8 +1699,11 @@ window.ogarbasicassembly = ogarbasicassembly;
             var nickImg = this.layoutNick();
             var w = (this._lmNickW), h = (this._lmNickH);
             try {
-                if (typeof drawRender === 'undefined' || typeof drawRender._lmPixiSuffixLabel !== 'function' ||
-                    !drawRender._lmPixiSuffixLabel(this, ctx, 'nick', nickImg, ~~this.x - ~~(w / 2), ~~this.y - this.margin, w, h)) {
+                if (typeof drawRender === 'undefined' ||
+                    (typeof drawRender._lmPixiSuffixPaintLabel === 'function'
+                        ? !drawRender._lmPixiSuffixPaintLabel(this, ctx, 'nick', nickImg, ~~this.x - ~~(w / 2), ~~this.y - this.margin, w, h)
+                        : (typeof drawRender._lmPixiSuffixLabel !== 'function' ||
+                            !drawRender._lmPixiSuffixLabel(this, ctx, 'nick', nickImg, ~~this.x - ~~(w / 2), ~~this.y - this.margin, w, h)))) {
                     ctx.drawImage(nickImg, ~~this.x - ~~(w / 2), ~~this.y - this.margin, w, h);
                 }
             }
@@ -1843,8 +1847,11 @@ window.ogarbasicassembly = ogarbasicassembly;
                 }
                 if (width > 1 && height > 1) {
                     try {
-                        if (typeof drawRender === 'undefined' || typeof drawRender._lmPixiSuffixLabel !== 'function' ||
-                            !drawRender._lmPixiSuffixLabel(this, context, 'chat', data, ~~(this.x - width / 2), textureY, width, height)) {
+                        if (typeof drawRender === 'undefined' ||
+                            (typeof drawRender._lmPixiSuffixPaintLabel === 'function'
+                                ? !drawRender._lmPixiSuffixPaintLabel(this, context, 'chat', data, ~~(this.x - width / 2), textureY, width, height)
+                                : (typeof drawRender._lmPixiSuffixLabel !== 'function' ||
+                                    !drawRender._lmPixiSuffixLabel(this, context, 'chat', data, ~~(this.x - width / 2), textureY, width, height)))) {
                             context.drawImage(data, ~~(this.x - width / 2), textureY, width, height);
                         }
                     }
@@ -1966,8 +1973,12 @@ window.ogarbasicassembly = ogarbasicassembly;
                 : Math.round(this.y +
                     this.margin);
             try {
-                if (typeof drawRender === 'undefined' || typeof drawRender._lmPixiSuffixLabel !== 'function' ||
-                    !drawRender._lmPixiSuffixLabel(this, context, 'mass', data, Math.round(this.x - width * 0.5), textureY, width, height)) {
+                var massX = Math.round(this.x - width * 0.5);
+                if (typeof drawRender === 'undefined' ||
+                    (typeof drawRender._lmPixiSuffixPaintLabel === 'function'
+                        ? !drawRender._lmPixiSuffixPaintLabel(this, context, 'mass', data, massX, textureY, width, height)
+                        : (typeof drawRender._lmPixiSuffixLabel !== 'function' ||
+                            !drawRender._lmPixiSuffixLabel(this, context, 'mass', data, massX, textureY, width, height)))) {
                     context.drawImage(data, Math.round(this.x -
                         width * 0.5), textureY, width, height);
                 }
@@ -1975,9 +1986,30 @@ window.ogarbasicassembly = ogarbasicassembly;
             catch (massDrawError) {
             }
         };
+        /** Authoritative 120-point static virus fallback perimeter shared between painter and capture.
+         * @this {LmCell} @param {LmStaticVirusPathSink} out */
+        this.lmStaticVirusBodyPath = function (out) {
+            if (!window._virusSinTable) {
+                window._virusSinTable = new Float32Array(120);
+                window._virusCosTable = new Float32Array(120);
+                for (var i = 0; i < 120; i++) {
+                    var a = i * (Math.PI * 2 / 120);
+                    window._virusSinTable[i] = Math.sin(a);
+                    window._virusCosTable[i] = Math.cos(a);
+                }
+            }
+            var sin = window._virusSinTable;
+            var cos = window._virusCosTable;
+            out.moveTo(this.x, this.y + this.size + 3);
+            for (var i = 1; i < 120; i++) {
+                var d = this.size - 3 + ((i & 1) ? 0 : 6);
+                out.lineTo(this.x + d * sin[i], this.y + d * cos[i]);
+            }
+            out.lineTo(this.x, this.y + this.size + 3);
+        };
         /** The authoritative static spike outline, shared by Path2D and the native removed path.
          * Keep its integer coordinates and open-path endpoint behaviour.
-         * @this {LmCell} @param {Path2D | CanvasRenderingContext2D} ctxfx @param {number} shadowXpos
+         * @this {LmCell} @param {Pick<Path2D, 'lineTo'>} ctxfx @param {number} shadowXpos
          * @param {number} shadowYpos @param {number} zeroSizeMax @param {number} pixelSizeTargetMax */
         this.lmVirusSpikePath = function (ctxfx, shadowXpos, shadowYpos, zeroSizeMax, pixelSizeTargetMax) {
             var spikesRatio = defaultSettings.virusSpikesRatio;
@@ -1994,24 +2026,75 @@ window.ogarbasicassembly = ogarbasicassembly;
             }
         };
         /** @this {LmCell} @param {number} shadowXpos @param {number} shadowYpos @param {number} zeroSizeMax
-         * @param {number} pixelSizeTargetMax @returns {Path2D} */
-        this.createStrokeVirusPath = function (shadowXpos, shadowYpos, zeroSizeMax, pixelSizeTargetMax) {
+         * @param {number} pixelSizeTargetMax @param {boolean} [capture] @returns {Path2D} */
+        this.createStrokeVirusPath = function (shadowXpos, shadowYpos, zeroSizeMax, pixelSizeTargetMax, capture) {
             /* Cache Path2D on the cell — only rebuild when size changes */
             var cacheKey = zeroSizeMax * 10000 + pixelSizeTargetMax;
             /* The spike count depends on virusSpikesRatio too, so it is part of the key. */
             var spikesRatio = defaultSettings.virusSpikesRatio;
-            if (this._virusCachedPath && this._virusCachedPathKey === cacheKey &&
+            var cacheHit = !!(this._virusCachedPath &&
+                this._virusCachedPathKey === cacheKey &&
                 this._virusCachedPathRatio === spikesRatio &&
-                this._virusCachedPathX === shadowXpos && this._virusCachedPathY === shadowYpos) {
+                this._virusCachedPathX === shadowXpos &&
+                this._virusCachedPathY === shadowYpos);
+            var params = this._virusCachedPathParams;
+            var exactHit = cacheHit && !!params &&
+                params.radius === zeroSizeMax &&
+                params.depth === pixelSizeTargetMax &&
+                params.pi2 === this.pi2;
+            if (cacheHit) {
+                if (capture && exactHit && !this._virusCachedPathPoints) {
+                    var recoveredHolder = { values: [] };
+                    this.lmVirusSpikePath({
+                        lineTo(x, y) {
+                            if (!recoveredHolder.values)
+                                return;
+                            if (recoveredHolder.values.length >= 1024 ||
+                                !Number.isFinite(x) || !Number.isFinite(y)) {
+                                recoveredHolder.values = null;
+                                return;
+                            }
+                            recoveredHolder.values.push(x, y);
+                        }
+                    }, shadowXpos, shadowYpos, zeroSizeMax, pixelSizeTargetMax);
+                    if (recoveredHolder.values && recoveredHolder.values.length >= 4) {
+                        this._virusCachedPathPoints = new Float64Array(recoveredHolder.values);
+                    }
+                }
                 return this._virusCachedPath;
             }
-            const ctxfx = new Path2D;
-            this.lmVirusSpikePath(ctxfx, shadowXpos, shadowYpos, zeroSizeMax, pixelSizeTargetMax);
+            const ctxfx = new Path2D();
+            var pointsHolder = { values: capture ? [] : null };
+            if (capture) {
+                this.lmVirusSpikePath({
+                    lineTo(x, y) {
+                        ctxfx.lineTo(x, y);
+                        if (!pointsHolder.values)
+                            return;
+                        if (pointsHolder.values.length >= 1024 ||
+                            !Number.isFinite(x) || !Number.isFinite(y)) {
+                            pointsHolder.values = null;
+                            return;
+                        }
+                        pointsHolder.values.push(x, y);
+                    }
+                }, shadowXpos, shadowYpos, zeroSizeMax, pixelSizeTargetMax);
+            }
+            else {
+                this.lmVirusSpikePath(ctxfx, shadowXpos, shadowYpos, zeroSizeMax, pixelSizeTargetMax);
+            }
             this._virusCachedPath = ctxfx;
             this._virusCachedPathKey = cacheKey;
             this._virusCachedPathRatio = spikesRatio;
             this._virusCachedPathX = shadowXpos;
             this._virusCachedPathY = shadowYpos;
+            this._virusCachedPathParams = {
+                radius: zeroSizeMax,
+                depth: pixelSizeTargetMax,
+                pi2: this.pi2
+            };
+            this._virusCachedPathPoints = pointsHolder.values && pointsHolder.values.length >= 4 ?
+                new Float64Array(pointsHolder.values) : undefined;
             return ctxfx;
         };
         /** @this {LmCell} @param {LmCellSpecialContext} style @param {number} y */
@@ -2094,11 +2177,56 @@ window.ogarbasicassembly = ogarbasicassembly;
                 if (this.removed && px._lmRemovedSpecialDraw &&
                     px._lmRemovedSpecialDraw(this, imageSpecial, tempImgSp, b, c, d, e))
                     return;
+                var paintAttempted = false;
+                var paintThrew = false;
+                var imgRef = tempImgSp;
+                var originalPaint = () => {
+                    paintAttempted = true;
+                    try {
+                        style.drawImage(imgRef, b, c, d, e);
+                    }
+                    catch (err) {
+                        paintThrew = true;
+                        throw err;
+                    }
+                };
                 try {
-                    style.drawImage(tempImgSp, b, c, d, e);
+                    if (!this.removed &&
+                        typeof CanvasRenderingContext2D === 'function' &&
+                        style instanceof CanvasRenderingContext2D &&
+                        typeof drawRender._lmPixiSuffixPaintSpecial === 'function' &&
+                        drawRender._lmPixiSuffixPaintSpecial(this, style, imageSpecial, imgRef, b, c, d, e, originalPaint)) {
+                        return;
+                    }
+                    if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                        drawRender._lmPixiSuffixBarrier(this);
+                    }
+                    if (!paintAttempted)
+                        originalPaint();
                 }
                 catch (eSpecialDraw) {
-                    tempImgSp._failed = true;
+                    if (paintThrew) {
+                        imgRef._failed = true;
+                        return;
+                    }
+                    if (drawRender._lmPixi && !drawRender._lmPixi.linkFail) {
+                        drawRender._lmPixi.linkFail = 'B43 special paint bookkeeping failure';
+                    }
+                    if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                        try {
+                            drawRender._lmPixiSuffixBarrier(this);
+                        }
+                        catch (_be) { }
+                    }
+                    if (!paintAttempted) {
+                        try {
+                            originalPaint();
+                        }
+                        catch (_pe) {
+                            if (paintThrew)
+                                imgRef._failed = true;
+                        }
+                    }
                 }
             }
         };
@@ -2114,6 +2242,9 @@ window.ogarbasicassembly = ogarbasicassembly;
             var px = (style);
             if (!(this.removed && px._lmRemovedSpecialDraw &&
                 px._lmRemovedSpecialDraw(this, name, img, x, y, w, h))) {
+                if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                    drawRender._lmPixiSuffixBarrier(this);
+                }
                 style.drawImage(img, x, y, w, h);
             }
         };
@@ -2469,6 +2600,9 @@ window.ogarbasicassembly = ogarbasicassembly;
                         return;
                     }
                     //style.drawImage(cimg2, this.x - y * 2, this.y - 2 * y, 2 * 2 * y, 2 * 2 * y);
+                    if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                        drawRender._lmPixiSuffixBarrier(this);
+                    }
                     try {
                         if (!window.testAnimatCells) {
                             if (!window.testAnimCell) {
@@ -2483,6 +2617,9 @@ window.ogarbasicassembly = ogarbasicassembly;
                                 if (drawRender._frameHours === window.abah && ab < 5) {
                                     if (cimg5 && cimg5.complete && cimg5.naturalWidth > 0) {
                                         try {
+                                            if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                                                drawRender._lmPixiSuffixBarrier(this);
+                                            }
                                             style.drawImage(cimg5, this.x - (1.5 + 2 * ab) * y, this.y - (1.5 + 2 * ab) * y, (1.5 + 2 * ab) * 2 * y, (1.5 + 2 * ab) * 2 * y);
                                         }
                                         catch (e) { }
@@ -2795,6 +2932,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                          *
                          * A skin is always an overlay, never the only cell body.
                          */
+                        var _staticVirusBody = null;
                         style.beginPath();
                         /*
                          * A valid dynamic jelly perimeter exists only when
@@ -2837,51 +2975,79 @@ window.ogarbasicassembly = ogarbasicassembly;
                              *
                              * It must NOT replace a working jelly virus.
                              */
-                            style.lineJoin =
-                                "miter";
-                            if (!window
-                                ._virusSinTable) {
-                                window._virusSinTable =
-                                    new Float32Array(120);
-                                window._virusCosTable =
-                                    new Float32Array(120);
-                                for (var _vIdx = 0; _vIdx < 120; _vIdx++) {
-                                    var _vAng = _vIdx *
-                                        (Math.PI *
-                                            2 /
-                                            120);
-                                    window
-                                        ._virusSinTable[_vIdx] =
-                                        Math.sin(_vAng);
-                                    window
-                                        ._virusCosTable[_vIdx] =
-                                        Math.cos(_vAng);
+                            style.lineJoin = "miter";
+                            var wantStaticCapture = !this.removed && !_lmDlVirus && !_lmOppPaint &&
+                                typeof Path2D === 'function' &&
+                                typeof drawRender._lmPixiSuffixStaticVirus === 'function' &&
+                                this._lmPxSlotF === drawRender._glSkinFrame &&
+                                !!drawRender._lmPixi &&
+                                Number.isFinite(this.x) && Number.isFinite(this.y) &&
+                                Number.isFinite(this.size) &&
+                                this.size >= 15 && this.size <= 253;
+                            if (!wantStaticCapture) {
+                                this.lmStaticVirusBodyPath(style);
+                            }
+                            else {
+                                var cap = null;
+                                try {
+                                    cap = {
+                                        points: new Float64Array(242),
+                                        count: 0,
+                                        path: new Path2D(),
+                                        x: this.x, y: this.y, size: this.size
+                                    };
+                                }
+                                catch (e) {
+                                    cap = null;
+                                }
+                                if (!cap) {
+                                    this.lmStaticVirusBodyPath(style);
+                                }
+                                else {
+                                    var holder = { capture: cap };
+                                    var appendStaticPt = function (pxv, pyv, move) {
+                                        var c = holder.capture;
+                                        if (!c)
+                                            return;
+                                        try {
+                                            if (c.count >= 121 || !Number.isFinite(pxv) || !Number.isFinite(pyv)) {
+                                                holder.capture = null;
+                                                return;
+                                            }
+                                            c.points[c.count * 2] = pxv;
+                                            c.points[c.count * 2 + 1] = pyv;
+                                            c.count++;
+                                            if (move)
+                                                c.path.moveTo(pxv, pyv);
+                                            else
+                                                c.path.lineTo(pxv, pyv);
+                                        }
+                                        catch (err) {
+                                            holder.capture = null;
+                                        }
+                                    };
+                                    this.lmStaticVirusBodyPath({
+                                        moveTo(pxv, pyv) {
+                                            style.moveTo(pxv, pyv);
+                                            appendStaticPt(pxv, pyv, true);
+                                        },
+                                        lineTo(pxv, pyv) {
+                                            style.lineTo(pxv, pyv);
+                                            appendStaticPt(pxv, pyv, false);
+                                        }
+                                    });
+                                    var complete = holder.capture;
+                                    if (complete && complete.count === 121) {
+                                        try {
+                                            complete.path.closePath();
+                                            _staticVirusBody = complete;
+                                        }
+                                        catch (err) {
+                                            _staticVirusBody = null;
+                                        }
+                                    }
                                 }
                             }
-                            var _vSin = window
-                                ._virusSinTable;
-                            var _vCos = window
-                                ._virusCosTable;
-                            style.moveTo(this.x, this.y +
-                                this.size +
-                                3);
-                            for (var staticVirusIndex = 1; staticVirusIndex <
-                                120; staticVirusIndex++) {
-                                var dist = this.size -
-                                    3 +
-                                    ((staticVirusIndex &
-                                        1)
-                                        ? 0
-                                        : 6);
-                                style.lineTo(this.x +
-                                    dist *
-                                        _vSin[staticVirusIndex], this.y +
-                                    dist *
-                                        _vCos[staticVirusIndex]);
-                            }
-                            style.lineTo(this.x, this.y +
-                                this.size +
-                                3);
                         }
                         else {
                             style.arc(this.x, this.y, y, 0, this.pi2, false);
@@ -2938,8 +3104,23 @@ window.ogarbasicassembly = ogarbasicassembly;
                              * Fill the SAME path constructed above.
                              */
                             var pxVirus = (style);
-                            if (!(this.removed && pxVirus._lmRemovedVirusFill && pxVirus._lmRemovedVirusFill(this))) {
-                                style.fill();
+                            if (!(this.removed && pxVirus._lmRemovedVirusFill &&
+                                pxVirus._lmRemovedVirusFill(this))) {
+                                var nativeFill = false;
+                                if (!this.removed && !_lmDlVirus && !_lmOppPaint) {
+                                    if (_staticVirusBody && typeof drawRender._lmPixiSuffixStaticVirus === 'function') {
+                                        nativeFill = drawRender._lmPixiSuffixStaticVirus(this, style, 'fill', _staticVirusBody);
+                                    }
+                                    else if (typeof drawRender._lmPixiSuffixVirus === 'function') {
+                                        nativeFill = drawRender._lmPixiSuffixVirus(this, style, 'fill', this.x, this.y, y, _useDynamicJellyPath, true);
+                                    }
+                                }
+                                if (!nativeFill) {
+                                    if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                                        drawRender._lmPixiSuffixBarrier(this);
+                                    }
+                                    style.fill();
+                                }
                             }
                             /* Dying Light: its virus picture inside this body, before the
                              * body alpha is restored (lmDlVirusDraw) */
@@ -2970,6 +3151,19 @@ window.ogarbasicassembly = ogarbasicassembly;
                                 }
                                 pxVirus._lmRemovedVirusStroke(this);
                             }
+                            else if (!this.removed && !_lmDlVirus && !_lmOppPaint &&
+                                _staticVirusBody && !defaultmapsettings.virusSpikes &&
+                                typeof drawRender._lmPixiSuffixStaticVirus === 'function' &&
+                                drawRender._lmPixiSuffixStaticVirus(this, style, 'stroke', _staticVirusBody)) {
+                                /* Same captured closed static virus path, independent stroke state. */
+                            }
+                            else if (!this.removed && !_lmDlVirus && !_lmOppPaint &&
+                                !_staticVirusBody &&
+                                (_useDynamicJellyPath || !defaultmapsettings.virusSpikes) &&
+                                typeof drawRender._lmPixiSuffixVirus === 'function' &&
+                                drawRender._lmPixiSuffixVirus(this, style, 'stroke', this.x, this.y, y, _useDynamicJellyPath, true)) {
+                                /* Dynamic / circular B40 native virus stroke. */
+                            }
                             else if (_useDynamicJellyPath) {
                                 /*
                                  * JELLY VIRUS:
@@ -2980,21 +3174,38 @@ window.ogarbasicassembly = ogarbasicassembly;
                                  * this.points because movePoints() adds radius
                                  * to alternating virus points.
                                  */
+                                if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                                    drawRender._lmPixiSuffixBarrier(this);
+                                }
                                 style.stroke();
                             }
                             else if (defaultmapsettings
                                 .virusSpikes) {
                                 /*
-                                 * NON-JELLY / POINTLESS FALLBACK:
+                                 * NON-JELLY / FALLBACK SPIKED VIRUS:
                                  *
-                                 * Keep the old static spike stroke behavior.
+                                 * Keep the static open spike stroke path and native capture.
                                  */
-                                style.stroke(this
-                                    .createStrokeVirusPath(this.x, this.y, this.size -
-                                    2, defaultSettings
-                                    .virusSpikesSize));
+                                var zr = this.size - 2;
+                                var sp = defaultSettings.virusSpikesSize;
+                                var wantSpikeCapture = !this.removed && !_lmDlVirus && !_lmOppPaint &&
+                                    typeof drawRender._lmPixiSuffixVirusSpike === 'function' &&
+                                    this._lmPxSlotF === drawRender._glSkinFrame &&
+                                    !!drawRender._lmPixi;
+                                var spikePath = this.createStrokeVirusPath(this.x, this.y, zr, sp, wantSpikeCapture);
+                                var nativeSpike = wantSpikeCapture &&
+                                    drawRender._lmPixiSuffixVirusSpike(this, style, spikePath, zr, sp);
+                                if (!nativeSpike) {
+                                    if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                                        drawRender._lmPixiSuffixBarrier(this);
+                                    }
+                                    style.stroke(spikePath);
+                                }
                             }
                             else {
+                                if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                                    drawRender._lmPixiSuffixBarrier(this);
+                                }
                                 style.stroke();
                             }
                             if (defaultmapsettings
@@ -3034,6 +3245,15 @@ window.ogarbasicassembly = ogarbasicassembly;
                                 _pxContour._lmRemovedContour(this.x, this.y, y, style.lineWidth, color2)) {
                                 /* removed native contour */
                             }
+                            else if (!this.removed && _useDynamicJellyPath &&
+                                !!node && !node2IsVideo && !_lmOppPaint && !cellMoved &&
+                                typeof drawRender._lmPixiJellyRasterProbeEnabled === 'function' &&
+                                drawRender._lmPixiJellyRasterProbeEnabled() &&
+                                typeof drawRender._lmPixiSuffixJelly === 'function' &&
+                                drawRender._lmPixiSuffixJelly(this, style, style.lineWidth, color2, true, true, true)) {
+                                style.stroke();
+                                drawRender._lmPixiConfirmJellyRasterBody(this, style);
+                            }
                             else if (!this.removed && _useDynamicJellyPath && typeof drawRender._lmPixiSuffixJelly === 'function' &&
                                 drawRender._lmPixiSuffixJelly(this, style, style.lineWidth, color2, true, !_lmOppPaint && !cellMoved && !node && !node2IsVideo)) {
                                 /* native live jelly contour */
@@ -3055,7 +3275,16 @@ window.ogarbasicassembly = ogarbasicassembly;
                              */
                             style.fillStyle =
                                 color2;
-                            if (!this.removed && typeof drawRender._lmPixiSuffixJelly === 'function' &&
+                            if (!this.removed && !!node && !node2IsVideo &&
+                                !_lmOppPaint && !cellMoved &&
+                                typeof drawRender._lmPixiJellyRasterProbeEnabled === 'function' &&
+                                drawRender._lmPixiJellyRasterProbeEnabled() &&
+                                typeof drawRender._lmPixiSuffixJelly === 'function' &&
+                                drawRender._lmPixiSuffixJelly(this, style, 0, color2, false, true, true)) {
+                                style.fill();
+                                drawRender._lmPixiConfirmJellyRasterBody(this, style);
+                            }
+                            else if (!this.removed && typeof drawRender._lmPixiSuffixJelly === 'function' &&
                                 drawRender._lmPixiSuffixJelly(this, style, 0, color2, false, !_lmOppPaint && !cellMoved && !node && !node2IsVideo)) {
                                 /* native live jelly fill */
                             }
@@ -3218,73 +3447,61 @@ window.ogarbasicassembly = ogarbasicassembly;
                                      * current rendered perimeter.
                                      */
                                     if (_useDynamicJellyPath) {
-                                        var lineWidth = Math.max(~~(y /
-                                            50), 10);
-                                        if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
+                                        var lineWidth = Math.max(~~(y / 50), 10);
+                                        var jellySkinRadius = this.maxPointRad > 0 ? this.maxPointRad : y;
+                                        var jsX = this.x - jellySkinRadius - lineWidth;
+                                        var jsY = this.y - jellySkinRadius - lineWidth;
+                                        var jsW = 2 * jellySkinRadius + lineWidth * 2;
+                                        var jsH = 2 * jellySkinRadius + lineWidth * 2;
+                                        var jsTicket = null;
+                                        if (!this.removed &&
+                                            typeof drawRender._lmPixiJellyRasterProbeEnabled === 'function' &&
+                                            drawRender._lmPixiJellyRasterProbeEnabled() &&
+                                            typeof drawRender._lmPixiSuffixJellySkinRaster === 'function' &&
+                                            drawRender._lmPixiRasterTx(this)) {
+                                            jsTicket = drawRender._lmPixiSuffixJellySkinRaster(this, style, node, jsX, jsY, jsW, jsH, lineWidth, color2);
+                                        }
+                                        if (!jsTicket && !this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
                                             drawRender._lmPixiSuffixBarrier(this);
-                                        style.save();
+                                        }
+                                        var jsImageOK = false, jsStrokeOK = false;
+                                        var jsRestoreOK = false, jsSaved = false;
                                         try {
-                                            /*
-                                             * Current path is already the
-                                             * dynamically simulated jelly body.
-                                             */
-                                            style.clip();
-                                            /*
-                                             * maxPointRad contains the largest
-                                             * actually rendered radial point,
-                                             * including the alternating virus
-                                             * extension where applicable.
-                                             *
-                                             * This branch is for normal skin
-                                             * cells, but keeping this generic
-                                             * prevents another independent
-                                             * geometry definition.
-                                             */
-                                            var jellySkinRadius = (this.maxPointRad >
-                                                0)
-                                                ? this.maxPointRad
-                                                : y;
-                                            if (node &&
-                                                !node._failed &&
-                                                ((node.naturalWidth) >
-                                                    0 ||
-                                                    node.width >
-                                                        0 ||
-                                                    (node.videoWidth) >
-                                                        0)) {
-                                                style.drawImage(node, this.x -
-                                                    jellySkinRadius -
-                                                    lineWidth, this.y -
-                                                    jellySkinRadius -
-                                                    lineWidth, 2 *
-                                                    jellySkinRadius +
-                                                    lineWidth *
-                                                        2, 2 *
-                                                    jellySkinRadius +
-                                                    lineWidth *
-                                                        2);
+                                            style.save();
+                                            jsSaved = true;
+                                            try {
+                                                style.clip();
+                                                if (node && !node._failed &&
+                                                    ((node.naturalWidth) > 0 || node.width > 0 || (node.videoWidth) > 0)) {
+                                                    style.drawImage(node, jsX, jsY, jsW, jsH);
+                                                    jsImageOK = true;
+                                                }
+                                            }
+                                            catch (eJellySkin) {
+                                                console.error('[OGARIO JELSKIN DRAW EXCEPTION]', eJellySkin);
+                                            }
+                                            finally {
+                                                try {
+                                                    style.globalCompositeOperation = 'source-over';
+                                                    style.lineWidth = lineWidth;
+                                                    style.strokeStyle = color2;
+                                                    style.stroke();
+                                                    style.globalCompositeOperation = 'source-over';
+                                                    jsStrokeOK = true;
+                                                }
+                                                finally {
+                                                    style.restore();
+                                                    jsRestoreOK = true;
+                                                }
                                             }
                                         }
-                                        catch (eJellySkin) {
-                                            console.error('[OGARIO JELSKIN DRAW EXCEPTION]', eJellySkin);
-                                        }
                                         finally {
-                                            style
-                                                .globalCompositeOperation =
-                                                'source-over';
-                                            style.lineWidth =
-                                                lineWidth;
-                                            style.strokeStyle =
-                                                color2;
-                                            /*
-                                             * Stroke the exact same jelly
-                                             * perimeter that was clipped.
-                                             */
-                                            style.stroke();
-                                            style
-                                                .globalCompositeOperation =
-                                                'source-over';
-                                            style.restore();
+                                            if (jsTicket) {
+                                                if (jsSaved && !jsRestoreOK && !jsTicket.P.linkFail) {
+                                                    jsTicket.P.linkFail = 'B39C original jelly skin restore failed';
+                                                }
+                                                drawRender._lmPixiRasterConfirm(jsTicket, jsImageOK && jsStrokeOK && jsRestoreOK);
+                                            }
                                         }
                                     }
                                     else {
@@ -3417,12 +3634,6 @@ window.ogarbasicassembly = ogarbasicassembly;
                             /* effects only with custom skins on, as in the WebGL renderer (skins
                              * shown by Vanilla skins alone drew them here only) */
                             if (defaultmapsettings.customSkins) {
-                                if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function' &&
-                                    typeof SpecialEffectPlayers !== 'undefined' &&
-                                    typeof SpecialEffectPlayers[this.targetNick] === 'string' &&
-                                    SpecialEffectPlayers[this.targetNick]) {
-                                    drawRender._lmPixiSuffixBarrier(this);
-                                }
                                 this.drawSpecialSkin(style, y);
                             }
                         }
@@ -3432,8 +3643,11 @@ window.ogarbasicassembly = ogarbasicassembly;
                         var _bodyR = _useDynamicJellyPath ? this.size : y;
                         var _mbRing = lmMultiboxRing(this, _bodyR, drawRender.scale);
                         if (_mbRing) {
-                            if (this.removed || typeof drawRender._lmPixiSuffixRing !== 'function' ||
-                                !drawRender._lmPixiSuffixRing(this, style, this.x, this.y, _bodyR, _mbRing)) {
+                            if (this.removed ||
+                                (typeof drawRender._lmPixiSuffixPaintRing === 'function'
+                                    ? !drawRender._lmPixiSuffixPaintRing(this, style, this.x, this.y, _bodyR, _mbRing)
+                                    : (typeof drawRender._lmPixiSuffixRing !== 'function' ||
+                                        !drawRender._lmPixiSuffixRing(this, style, this.x, this.y, _bodyR, _mbRing)))) {
                                 if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
                                     drawRender._lmPixiSuffixBarrier(this);
                                 drawRender.strokeMultiboxRing(style, this.x, this.y, _bodyR, _mbRing);

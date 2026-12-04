@@ -112,10 +112,82 @@
                 }
             }
         },
+        /* B43b: explicit original-resolution admission for certified large static special icons. */
+        _lmPixiLargeSpecialBytes(name: string, img: LmFxPicture): number {
+            var P = this._lmPixi;
+            if (!P || P.lost || !img || img._failed ||
+                typeof lmSpecialStaticReady !== 'function' ||
+                !lmSpecialStaticReady(name, img) ||
+                !this._lmMkClean(img) ||
+                img.readyState !== undefined) {
+                return 0;
+            }
+            var w = img.naturalWidth || 0, h = img.naturalHeight || 0;
+            var hero = name === 'iconSpecialSkinEffectsHero1';
+            var boss = name === 'iconSpecialSkinEffectsBabyBoss1';
+            if (!((hero && w === 944 && h === 1080) ||
+                (boss && w === 1262 && h === 1812))) {
+                return 0;
+            }
+            var lim = P.specialMaxTextureSize || 0;
+            if (!Number.isSafeInteger(lim) || w > lim || h > lim) {
+                return 0;
+            }
+            return w * h * 4;
+        },
+        _lmPixiLargeSpecialReserve(Ly: LmFxPictureLayer, img: LmFxPicture, name: LmLargeSpecialName): LmFxSprite | null {
+            var P = this._lmPixi;
+            var size = this._lmPixiLargeSpecialBytes(name, img);
+            if (!P || !size) return null;
+            var own = P.removedTex || (P.removedTex = new Map<LmFxPicture, number>());
+            var B = P.bigTex;
+            var stored = B?.get(img);
+            var prev = own.get(img) || 0;
+            var w = img.naturalWidth || 0, h = img.naturalHeight || 0;
+            var u = img.currentSrc || img.src || '';
+            var v = img._lmDrawn || 0;
+            if (stored !== undefined) {
+                if (typeof stored === 'number' ||
+                    !stored.tex || stored.tex.destroyed ||
+                    !stored.src || stored.src.destroyed ||
+                    stored.w !== w || stored.h !== h || stored.u !== u ||
+                    stored.tile || stored.v !== v ||
+                    stored.vc !== undefined || stored.vk !== undefined ||
+                    stored.ve !== undefined) {
+                    return null;
+                }
+            } else if (prev) {
+                return null;
+            }
+            if (prev && prev !== size) return null;
+            var charge = prev > 0 || stored === undefined;
+            var total = P.removedTexBytes || 0;
+            if (!Number.isSafeInteger(total) || total < prev) return null;
+            var projected = total - prev + size;
+            if (charge && ((!prev && own.size >= 64) || projected > 32 * 1024 * 1024)) {
+                return null;
+            }
+            try {
+                return this._lmPixiFxSprite(Ly, img, false);
+            } finally {
+                var retained = P.bigTex?.get(img);
+                if (charge && retained && typeof retained !== 'number' &&
+                    retained.tex && !retained.tex.destroyed &&
+                    (retained === stored || (retained.w === w && retained.h === h &&
+                        retained.u === u && !retained.tile))) {
+                    own.set(img, size);
+                    P.removedTexBytes = projected;
+                }
+            }
+        },
         /* Bound the EXTRA texture residency introduced by removed fades. Already owned
          * FX pictures are reused free of this budget. Sweeping the shared cache retires
          * its entry and the corresponding budget record together. */
-        _lmPixiRemovedReserve(Ly: LmFxPictureLayer, img: LmFxPicture, frameVersion?: LmFxFrameVersion): LmFxSprite | null {
+        _lmPixiRemovedReserve(Ly: LmFxPictureLayer, img: LmFxPicture, frameVersion?: LmFxFrameVersion, largeSpecial?: LmLargeSpecialName): LmFxSprite | null {
+            if (largeSpecial !== undefined) {
+                if (frameVersion !== undefined) return null;
+                return this._lmPixiLargeSpecialReserve(Ly, img, largeSpecial);
+            }
             var P = this._lmPixi;
             if (!P) return null;
             var B = P.bigTex, own = P.removedTex || (P.removedTex = new Map<LmFxPicture, number>());

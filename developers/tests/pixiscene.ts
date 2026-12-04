@@ -4300,13 +4300,13 @@ b = adopted();
             D._lmPixiLiveRectPlacement = origPlace;
             D._lmPixiRemovedReserve = origReserve;
 
-            // 3. 10-slot ordering [0, 1, 2, 2.5, 3, 3.5, 4, 5, 5.5, 6], capacity cap, and NaN/non-increasing rejection
-            const tx10 = { cell: null, S: null, frame: 10, bailed: false, ops: [] as unknown[], lastOrder: -1, pins: [] };
-            const expectedOrder = [0, 1, 2, 2.5, 3, 3.5, 4, 5, 5.5, 6];
+            // 3. 12-slot ordering [0, 1, 2, 2.5, 2.7, 2.75, 3, 3.5, 4, 5, 5.5, 6], capacity cap, and NaN/non-increasing rejection
+            const tx12 = { cell: null, S: null, frame: 10, bailed: false, ops: [] as unknown[], lastOrder: -1, pins: [] };
+            const expectedOrder = [0, 1, 2, 2.5, 2.7, 2.75, 3, 3.5, 4, 5, 5.5, 6];
             for (let oi = 0; oi < expectedOrder.length; oi++) {
-                b39Ck(D._lmPixiSuffixRecord(tx10, expectedOrder[oi], { kind: 'nick' }) === true);
+                b39Ck(D._lmPixiSuffixRecord(tx12, expectedOrder[oi], { kind: 'nick' }) === true);
             }
-            b39Ck(tx10.ops.length === 10 && D._lmPixiSuffixRecord(tx10, 7, { kind: 'chat' }) === false && tx10.ops.length === 10);
+            b39Ck(tx12.ops.length === 12 && D._lmPixiSuffixRecord(tx12, 7, { kind: 'chat' }) === false && tx12.ops.length === 12);
             const txBad = { cell: null, S: null, frame: 10, bailed: false, ops: [] as unknown[], lastOrder: -1, pins: [] };
             b39Ck(D._lmPixiSuffixRecord(txBad, 3.5, { kind: 'indicator' }) === true);
             b39Ck(D._lmPixiSuffixRecord(txBad, 3, { kind: 'ring' }) === false);
@@ -4425,9 +4425,624 @@ b = adopted();
             D._lmPixiRemovedReserve = origReserve;
             P.linkFail = '';
         }
-        check('PX-B39: deterministic solid-dash replay, sampler guard, 10-op order, generated PNG indicator marks, and native merge label',
+        check('PX-B39: deterministic solid-dash replay, sampler guard, 12-op order, generated PNG indicator marks, and native merge label',
             b39Cases === 177 && b39Checks >= 900 && b39Bad === 0,
             JSON.stringify({ b39Cases, b39Checks, b39Bad }));
+
+        // B39-C / B39-D / B39-E (Comments #177-#181): integrated raster observe/confirm matrix + 1088+ mirror finish/rollback matrix
+        {
+            const tsMod = sourceAstMod.loadCompiler();
+            const rcSrc = R('LMexpress/engine/core/render/render-pixi-cells.js');
+            const cmSrcAll = R('LMexpress/engine/core/world/cell-model.js');
+            const wsSrcAll = R('LMexpress/engine/core/render/render-webgl-shaders.js');
+            const piSrcAll = R('LMexpress/engine/core/render/render-pixi-init.js');
+            const tpSrcAll = R('LMexpress/engine/core/settings/theme-presets.js');
+            const rcSf = sourceAstMod.sourceAst(tsMod, rcSrc, 'render-pixi-cells.js');
+            const wsSf = sourceAstMod.sourceAst(tsMod, wsSrcAll, 'render-webgl-shaders.js');
+            const cmSf = sourceAstMod.sourceAst(tsMod, cmSrcAll, 'cell-model.js');
+            const sliceMethod = (sf: ReturnType<typeof sourceAstMod.sourceAst>, name: string): string =>
+                sourceAstMod.slice(sf, sourceAstMod.unique(sourceAstMod.all(tsMod, sf,
+                    (n): n is typeof n & { name: unknown } => tsMod.isMethodDeclaration(n) && sourceAstMod.ident(tsMod, n.name, name)),
+                    'method ' + name));
+            const sliceCellAssign = (name: string): string => {
+                const st = sourceAstMod.unique(sourceAstMod.all(tsMod, cmSf, (n): n is typeof n & { right: typeof n } =>
+                    tsMod.isBinaryExpression(n) && n.operatorToken.kind === tsMod.SyntaxKind.EqualsToken &&
+                    tsMod.isPropertyAccessExpression(n.left) && n.left.expression.kind === tsMod.SyntaxKind.ThisKeyword &&
+                    n.left.name.text === name), 'cell.' + name);
+                return sourceAstMod.slice(cmSf, st.right);
+            };
+
+            // 1. PX-B39C: 80-case confirmation + barrier-during-paint + duplicate-confirm matrix using integrated methods
+            let b39cCases = 0, b39cChecks = 0, b39cBad = 0;
+            const b39cCk = (ok: boolean): void => { b39cChecks++; if (!ok) b39cBad++; };
+            const b39cMat = { a: 0.83, b: 0, c: 0, d: 0.83, e: 10, f: 20 };
+            const b39cFns: Record<string, (...a: unknown[]) => unknown> = {};
+            const mkCellsOwner = (): Record<string, unknown> => {
+                const ownerSrc = 'return ({' +
+                    ['_lmPixiRasterTx', '_lmPixiRasterTicket', '_lmPixiRasterSameMatrix', '_lmPixiRasterConfirm',
+                        '_lmPixiRasterObserve', '_lmPixiSuffixBarrier', '_lmPixiSuffixRecord', '_lmPixiSuffixHasBody',
+                        '_lmPixiMirrorOwned', '_lmPixiMirrorReady', '_lmPixiMirrorPrefixIntact', '_lmPixiMirrorRollback',
+                        '_lmPixiMirrorFinish', '_lmPixiSuffixFinish'].map(name => sliceMethod(rcSf, name)).join(',\n') + '});';
+                return new Function(ownerSrc)() as Record<string, unknown>;
+            };
+            Object.assign(b39cFns, mkCellsOwner());
+
+            for (const kind of ['jellySkin', 'ring', 'nick', 'mass', 'chat'] as const) {
+                for (const mode of [
+                    'success', 'reject', 'throwCapture', 'throwAfterRecord',
+                    'throwPaint', 'badMatrix', 'sourceInvalid', 'disabled',
+                    'foreign', 'frame', 'slotFrame', 'replacement',
+                    'wrongContext', 'barrierDuringPaint', 'recordDuringPaint',
+                    'duplicateConfirm'
+                ] as const) {
+                    b39cCases++;
+                    const mCtx = { getTransform: () => ({ ...b39cMat }) };
+                    const mCell = { _lmPxSlotF: 9, _lmPxSlotK: 0 };
+                    const mSlot: Record<string, unknown> = {
+                        used: true, lastF: 9, paintF: 9,
+                        bodyAcquireF: 4, nativeBodyF: -1,
+                        ctx: mCtx, sprite: { visible: true }, src: {}
+                    };
+                    const bodyOp = { kind: 'jelly', state: b39cMat };
+                    const mTx: Record<string, unknown> = {
+                        S: mSlot, cell: mCell, frame: 4, rasterBacked: true,
+                        rasterBodyPainted: true, rasterPainted: 1,
+                        ops: [bodyOp], lastOrder: 1, bailed: false
+                    };
+                    const mP: Record<string, unknown> = {
+                        slots: [mSlot], frameN: 4, liveJellyRasterProbe: true,
+                        liveSuffixJournal: new Map([[mSlot, mTx]])
+                    };
+                    let replays = 0, painted = 0, capturedTicket: unknown = null, errCaught = false;
+                    const Rmock: Record<string, unknown> = {
+                        ...b39cFns,
+                        _lmPixi: mP,
+                        _glSkinFrame: 9,
+                        _lmPixiLiveSourceValid: () => true,
+                        _lmPixiSuffixReplay: () => { replays++; }
+                    };
+                    const op = { kind, state: b39cMat, picture: { kind: 'skin', state: b39cMat } };
+                    const origTicket = Rmock._lmPixiRasterTicket as (...a: unknown[]) => unknown;
+                    Rmock._lmPixiRasterTicket = function (this: unknown, ...a: unknown[]) {
+                        capturedTicket = origTicket.apply(this, a);
+                        return capturedTicket;
+                    };
+                    const captureFn = (): boolean => {
+                        if (mode === 'reject') return false;
+                        if (mode === 'throwCapture') throw Error('capture');
+                        const okRec = (Rmock._lmPixiSuffixRecord as (tx: unknown, o: number, p: unknown) => boolean)(mTx, 2, op);
+                        if (mode === 'throwAfterRecord') throw Error('after record');
+                        return okRec;
+                    };
+                    const paintFn = (): void => {
+                        painted++;
+                        if (mode === 'throwPaint') throw Error('paint');
+                        if (mode === 'badMatrix') mCtx.getTransform = () => ({ ...b39cMat, e: 99 });
+                        if (mode === 'sourceInvalid') Rmock._lmPixiLiveSourceValid = () => false;
+                        if (mode === 'disabled') mP.liveJellyRasterProbe = false;
+                        if (mode === 'foreign') Rmock._lmPixi = {};
+                        if (mode === 'frame') mP.frameN = 5;
+                        if (mode === 'slotFrame') Rmock._glSkinFrame = 10;
+                        if (mode === 'replacement') (mP.liveSuffixJournal as Map<unknown, unknown>).set(mSlot, {});
+                        if (mode === 'wrongContext') mSlot.ctx = {};
+                        if (mode === 'barrierDuringPaint') (Rmock._lmPixiSuffixBarrier as (c: unknown) => void)(mCell);
+                        if (mode === 'recordDuringPaint') {
+                            b39cCk(!(Rmock._lmPixiSuffixRecord as (tx: unknown, o: number, p: unknown) => boolean)(mTx, 3, { kind: 'mass', state: b39cMat }));
+                        }
+                    };
+                    try {
+                        (Rmock._lmPixiRasterObserve as (...a: unknown[]) => unknown)(mCell, mCtx, mTx, captureFn, paintFn);
+                    } catch (_e) {
+                        errCaught = true;
+                    }
+                    const okCase = mode === 'success' || mode === 'recordDuringPaint' || mode === 'duplicateConfirm' ||
+                        (mode === 'sourceInvalid' && kind === 'ring');
+                    b39cCk(painted === 1 && replays === 0 && errCaught === (mode === 'throwPaint'));
+                    b39cCk(mTx.rasterPainted === (okCase ? 2 : 1));
+                    b39cCk((okCase ? !mTx.bailed : !!mTx.bailed) && (mSlot.sprite as { visible: boolean }).visible === true);
+                    if (mode === 'duplicateConfirm') {
+                        b39cCk(capturedTicket !== null && !(Rmock._lmPixiRasterConfirm as (t: unknown, b: boolean) => boolean)(capturedTicket, true));
+                        b39cCk(mTx.bailed === true && mTx.rasterPainted === 2);
+                    }
+                    if (mode === 'foreign' || mode === 'frame' || mode === 'slotFrame' || mode === 'replacement') {
+                        b39cCk(Boolean(mP.linkFail));
+                    }
+                }
+            }
+            check('PX-B39C: integrated raster observe/confirm matrix across 80 scenarios',
+                b39cCases === 80 && b39cChecks >= 275 && b39cBad === 0,
+                JSON.stringify({ b39cCases, b39cChecks, b39cBad }));
+
+            // 2. PX-B39DE: 1088-case integrated _lmPixiSuffixFinish / _lmPixiMirrorFinish / _lmPixiMirrorRollback matrix
+            let b39dCases = 0, b39dChecks = 0, b39dBad = 0;
+            const b39dCk = (ok: boolean): void => { b39dChecks++; if (!ok) b39dBad++; };
+            const mirrorKinds = ['jelly', 'jellySkin', 'ring', 'nick', 'mass', 'chat'] as const;
+            const prevAppCert = (globalThis as unknown as { window?: { application?: unknown } }).window;
+            const runMirrorCase = (ks: readonly string[], mode: string, index: number, restoreFailSameOwner = false): void => {
+                b39dCases++;
+                interface MN { parent: unknown; visible: boolean; mask: unknown; filters: unknown[] | null }
+                const pool = { children: [] as MN[], _lmPxN: 3 };
+                const before: MN = { parent: pool, visible: true, mask: null, filters: null };
+                const after: MN = { parent: pool, visible: true, mask: null, filters: null };
+                let vis = true, hiddenOnce = false;
+                const mP: Record<string, unknown> = {
+                    slots: [] as unknown[], frameN: 4,
+                    liveJellyRasterProbe: true, liveJellyNativeProbe: true,
+                    liveSuffixJournal: null as unknown,
+                    fx: [null, null, null, {}], canvas: { width: 640, height: 480 }, textPool: pool
+                };
+                const sprite = {
+                    parent: pool,
+                    get visible() { return vis; },
+                    set visible(v: boolean) {
+                        if (v === false) {
+                            hiddenOnce = true;
+                            if (mode === 'hideThrow') throw Error('hide');
+                            if (mode === 'hideNoop') return;
+                        }
+                        if (v === true && mode === 'restoreThrow' && hiddenOnce) throw Error('restore');
+                        vis = v;
+                        if (v === false && (mode === 'hideMutate' || (mode === 'restoreThrow' && !restoreFailSameOwner))) {
+                            mP.frameN = 5;
+                        }
+                        if (v === false && mode === 'restoreThrow' && restoreFailSameOwner) {
+                            picOp.img.cert = false;
+                        }
+                    }
+                };
+                pool.children = [before, sprite as unknown as MN, after];
+                const S: Record<string, unknown> = {
+                    used: true, lastF: 9, paintF: 9, ctx: {}, src: {}, sprite,
+                    bodyAcquireF: 4, nativeBodyF: -1
+                };
+                mP.slots = [S];
+                const mCell = { _lmPxSlotF: 9, _lmPxSlotK: 0, isVirus: false };
+                const bodyOp = { kind: 'jelly', state: { a: 1 }, width: 0, isContour: false };
+                const picOp = { kind: 'skin', img: { cert: true }, state: { a: 1 } };
+                const ops = ks.map(k => k === 'jelly' ? bodyOp :
+                    k === 'jellySkin' ? { kind: k, body: bodyOp, picture: picOp, state: { a: 1 } } :
+                        { kind: k, state: { a: 1 }, img: { cert: true }, r: 40, width: 5 });
+                const tx: Record<string, unknown> = {
+                    S, cell: mCell, frame: 4, ops, rasterBacked: true,
+                    rasterBodyPainted: true, rasterPainted: ops.length
+                };
+                mP.liveSuffixJournal = new Map([[S, tx]]);
+                let calls = 0, replays = 0;
+                const nodes: MN[] = [], replacement = {};
+                const commit = (t: { anchor: MN; committed: MN[] }): boolean => {
+                    const n = calls++;
+                    if (n === index && mode === 'reject') return false;
+                    const mask: MN = { parent: pool, visible: true, mask: null, filters: null };
+                    let nv = true, nm: unknown = mask, nf: unknown[] | null = [{}];
+                    const node = {
+                        parent: pool,
+                        get visible() { return nv; },
+                        set visible(v: boolean) { if (mode === 'nodeHideThrow' && n === 0 && !v) throw Error('hide node'); nv = v; },
+                        get mask() { return nm; },
+                        set mask(v: unknown) { if (mode === 'maskThrow' && n === 0 && v === null) throw Error('mask'); nm = v; },
+                        get filters() { return nf; },
+                        set filters(v: unknown[] | null) { if (mode === 'filterThrow' && n === 0 && v === null) throw Error('filter'); nf = v; }
+                    } as unknown as MN;
+                    const add = ops[n]?.kind === 'jellySkin' ? [mask, node] : [node];
+                    pool.children.splice(pool.children.indexOf(t.anchor) + 1, 0, ...add);
+                    pool._lmPxN += add.length;
+                    t.committed.push(...add);
+                    nodes.push(...add);
+                    t.anchor = add[add.length - 1];
+                    if (n === index) {
+                        if (mode === 'throw') throw Error('commit');
+                        if (mode === 'linkFail') mP.linkFail = 'injected';
+                        if (mode === 'disable') mP.liveJellyNativeProbe = false;
+                        if (mode === 'barrier') S.suffixBarrierF = 9;
+                        if (mode === 'staleFrame') mP.frameN = 5;
+                        if (mode === 'replaceJournal') (mP.liveSuffixJournal as Map<unknown, unknown>).set(S, replacement);
+                        if (mode === 'replaceSprite') S.sprite = { visible: true };
+                        if (mode === 'mutateSource') picOp.img.cert = false;
+                        if (mode === 'mutateOps') ops.push({ kind: 'chat', state: { a: 1 }, img: { cert: true }, r: 40, width: 5 });
+                        if (mode === 'prefix') pool.children[0] = after;
+                        if (mode === 'nodeHideThrow' || mode === 'maskThrow' || mode === 'filterThrow') return false;
+                    }
+                    return true;
+                };
+                const R39d = new Function('window', 'return ({' +
+                    ['_lmPixiMirrorOwned', '_lmPixiMirrorReady', '_lmPixiMirrorPrefixIntact', '_lmPixiMirrorRollback',
+                        '_lmPixiMirrorFinish', '_lmPixiSuffixFinish', '_lmPixiSuffixCommitOp', '_lmPixiSuffixHasBody',
+                        '_lmPixiSuffixReplay'].map(name => sliceMethod(rcSf, name)).join(',\n') + '});')({ application: { _lmIsFinishedGameSkin: (img: { cert?: boolean }) => img.cert === true } }) as Record<string, (...a: unknown[]) => unknown>;
+                Object.assign(R39d, {
+                    _lmPixi: mP, _glSkinFrame: 9, _lmPxO: { px: 1 },
+                    _lmPixiFrameEffectBudget: () => mode === 'noBudget' ? null : {},
+                    _lmPixiPlanOpShadow: () => ({ valid: true, plan: null }),
+                    _lmPixiLiveCircleCommit: commit,
+                    _lmPixiLiveJellySkinCommit: commit,
+                    _lmPixiLivePictureCommit: commit,
+                    _lmPixiLiveSpecialCommit: commit,
+                    _lmPixiLiveSourceValid: (op: { img?: { cert?: boolean } }) => op.img?.cert !== false,
+                    _lmPixiSuffixReplay: () => { replays++; }
+                });
+                if (mode === 'pending') tx.rasterPainted = (tx.rasterPainted as number) - 1;
+                if (mode === 'bailed') tx.bailed = true;
+                if (mode === 'noProbe') mP.liveJellyNativeProbe = false;
+                if (mode === 'noSource') picOp.img.cert = false;
+                if (mode === 'invalidPrefix') pool._lmPxN = 99;
+                if (mode === 'badOwner') S.lastF = 8;
+                (R39d._lmPixiSuffixFinish as (c: unknown) => void)(mCell);
+                const good = mode === 'success';
+                b39dCk(replays === 0);
+                b39dCk(good ? S.nativeBodyF === 4 : S.nativeBodyF !== 4);
+                b39dCk(good ? !sprite.visible : (sprite.visible || Boolean(mP.linkFail)));
+                b39dCk(good ? nodes.every(n => n.visible) : (nodes.every(n => !n.visible) || Boolean(mP.linkFail)));
+                b39dCk(good ? calls === ks.length : calls <= ks.length);
+                b39dCk(mode === 'replaceJournal'
+                    ? (mP.liveSuffixJournal as Map<unknown, unknown>).get(S) === replacement
+                    : !(mP.liveSuffixJournal as Map<unknown, unknown>).has(S));
+                if (good) b39dCk(!mP.linkFail);
+                if (['invalidPrefix', 'badOwner', 'hideThrow', 'hideNoop', 'hideMutate', 'restoreThrow', 'throw', 'linkFail',
+                    'staleFrame', 'replaceJournal', 'prefix', 'replaceSprite', 'nodeHideThrow', 'maskThrow', 'filterThrow'].includes(mode)) {
+                    b39dCk(Boolean(mP.linkFail));
+                }
+                if (['pending', 'bailed', 'noProbe', 'noBudget', 'noSource', 'invalidPrefix', 'badOwner'].includes(mode)) {
+                    b39dCk(calls === 0);
+                }
+            };
+            void prevAppCert;
+            for (let bits = 0; bits < 16; bits++) {
+                const ks = mirrorKinds.filter((_, idx) => idx < 2 || (bits & (1 << (idx - 2))) !== 0);
+                for (const m of ['success', 'pending', 'bailed', 'noProbe', 'noBudget', 'noSource',
+                    'invalidPrefix', 'badOwner', 'hideThrow', 'hideNoop', 'hideMutate', 'restoreThrow']) {
+                    runMirrorCase(ks, m, -1);
+                }
+                for (let idx = 0; idx < ks.length; idx++) {
+                    for (const m of ['reject', 'throw', 'linkFail', 'disable', 'barrier', 'staleFrame',
+                        'replaceJournal', 'replaceSprite', 'mutateSource', 'mutateOps',
+                        'prefix', 'nodeHideThrow', 'maskThrow', 'filterThrow']) {
+                        runMirrorCase(ks, m, idx);
+                    }
+                }
+            }
+            // Also test same-owner restore setter failure (B39-D explicit open edge case)
+            runMirrorCase(['jelly', 'jellySkin'], 'restoreThrow', -1, true);
+            check('PX-B39DE: integrated mirror finish and rollback matrix across 1089 scenarios',
+                b39dCases === 1089 && b39dChecks >= 7300 && b39dBad === 0,
+                JSON.stringify({ b39dCases, b39dChecks, b39dBad }));
+
+            // 3. PX-B40: B40 virus fill/stroke + B40c-1 open spike path + B40c-2 shared 121-vertex static fallback path
+            let b40Checks = 0, b40Bad = 0;
+            const b40Ck = (ok: boolean): void => { b40Checks++; if (!ok) b40Bad++; };
+            const cmVirusMethods = ['lmStaticVirusBodyPath', 'lmVirusSpikePath', 'createStrokeVirusPath'].map(n =>
+                'o.' + n + ' = ' + sliceCellAssign(n) + ';'
+            ).join('\n');
+            const virusWindow: Record<string, unknown> = {};
+            class FakePath2D {
+                cmds: Array<Array<unknown>> = [];
+                moveTo(x: number, y: number): void { this.cmds.push(['M', x, y]); }
+                lineTo(x: number, y: number): void { this.cmds.push(['L', x, y]); }
+                closePath(): void { this.cmds.push(['Z']); }
+            }
+            const mkVirusCell = (x: number, y: number, size: number, pi2 = Math.PI * 2): Record<string, unknown> => {
+                const o: Record<string, unknown> = { x, y, size, pi2, isVirus: true, removed: false, points: [] };
+                new Function('o', 'window', 'Path2D', 'defaultSettings', cmVirusMethods)(
+                    o, virusWindow, FakePath2D, { virusSpikesRatio: 0.25 }
+                );
+                return o;
+            };
+            // B40c-2 280 static geometry combinations: identical Float32 lookup table coordinates & repeated endpoint
+            const radii280 = [0, 1, 3, 4, 12, 15, 20, 50, 100, 180, 253, 254, 256, 1000];
+            let staticGeomCount = 0;
+            for (const r2 of radii280) {
+                for (const vx2 of [-120.75, -0.5, 0, 100.25, 2000]) {
+                    for (const vy2 of [-50.5, 0, 20.125, 1500]) {
+                        staticGeomCount++;
+                        const vc = mkVirusCell(vx2, vy2, r2);
+                        const stream: Array<[string, number, number]> = [];
+                        (vc.lmStaticVirusBodyPath as (s: { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void }) => void)({
+                            moveTo(x, y) { stream.push(['M', x, y]); },
+                            lineTo(x, y) { stream.push(['L', x, y]); }
+                        });
+                        b40Ck(stream.length === 121 && stream[0][0] === 'M' && stream[120][0] === 'L' &&
+                            stream[0][1] === stream[120][1] && stream[0][2] === stream[120][2] &&
+                            stream.every(([, x, y]) => Number.isFinite(x) && Number.isFinite(y)));
+                    }
+                }
+            }
+            b40Ck(staticGeomCount === 280);
+            // B40c-1 75 open spike generator fixtures: first !== final, repeats kept, <= 512 vertices, cache reuse & >512 cap
+            let spikeGeomCount = 0;
+            for (const ratio of [0, 0.12, 0.25, 0.5, 1]) {
+                for (const sr of [20, 50, 100, 180, 254]) {
+                    for (const [sx, sy] of [[0, 0], [-140.4, 220.6], [10.8, -12.3]]) {
+                        spikeGeomCount++;
+                        const scCell = { x: sx, y: sy, size: sr, pi2: Math.PI * 2 } as Record<string, unknown>;
+                        new Function('o', 'window', 'Path2D', 'defaultSettings', cmVirusMethods)(
+                            scCell, virusWindow, FakePath2D, { virusSpikesRatio: ratio }
+                        );
+                        const spPts: Array<[number, number]> = [];
+                        (scCell.lmVirusSpikePath as (s: { lineTo(x: number, y: number): void }, x: number, y: number, r: number, d: number) => void)(
+                            { lineTo(x, y) { spPts.push([x, y]); } }, sx, sy, sr, 8
+                        );
+                        b40Ck(spPts.length >= 6 && spPts.length <= 512 &&
+                            (spPts[0][0] !== spPts[spPts.length - 1][0] || spPts[0][1] !== spPts[spPts.length - 1][1]) &&
+                            spPts.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)));
+                    }
+                }
+            }
+            b40Ck(spikeGeomCount === 75);
+            // Cache hit recovery without rebuilding Path2D & >512 rejection keeping full Path2D
+            const scHitCell = mkVirusCell(50, 60, 100);
+            const spNoCap = (scHitCell.createStrokeVirusPath as (x: number, y: number, r: number, d: number, cap?: boolean) => FakePath2D)(50, 60, 98, 6, false);
+            b40Ck(scHitCell._virusCachedPathPoints === undefined && spNoCap.cmds.length > 4);
+            const spHitCap = (scHitCell.createStrokeVirusPath as (x: number, y: number, r: number, d: number, cap?: boolean) => FakePath2D)(50, 60, 98, 6, true);
+            b40Ck(spHitCap === spNoCap && scHitCell._virusCachedPathPoints instanceof Float64Array);
+            const giantCell = { x: 0, y: 0, size: 1200, pi2: Math.PI * 2 } as Record<string, unknown>;
+            new Function('o', 'window', 'Path2D', 'defaultSettings', cmVirusMethods)(
+                giantCell, virusWindow, FakePath2D, { virusSpikesRatio: 0.5 }
+            );
+            const giantPath = (giantCell.createStrokeVirusPath as (x: number, y: number, r: number, d: number, cap?: boolean) => FakePath2D)(0, 0, 1200, 6, true);
+            b40Ck(giantPath.cmds.length > 512 && giantCell._virusCachedPathPoints === undefined);
+
+            // Runtime B40 / B40c-1 / B40c-2 journal, incomplete pair barrier, open/closed Path2D replay, _lmPixiVirusSlotSafe, _lmPixiSlotBounds
+            const prevPath2D = ctxAny.Path2D;
+            ctxAny.Path2D = FakePath2D;
+            const hadDsB40 = Boolean(ctx.defaultSettings);
+            if (!ctx.defaultSettings) ctx.defaultSettings = ds;
+            const prevTextReadyB40 = D._lmPixiTextReady;
+            D._lmPixiTextReady = () => true;
+            const prevDsVirusRatio = ds.virusSpikesRatio;
+            const prevDsVirGlow = ds.virusGlowSize;
+            const prevDsVirStroke = ds.virusStrokeSize;
+            const prevDsShOx = ds.cellShadowOffsetX;
+            const prevDsShOy = ds.cellShadowOffsetY;
+            try {
+                ds.virusSpikesRatio = 0.25;
+                ds.virusGlowSize = 15;
+                ds.virusStrokeSize = 6;
+                ds.cellShadowOffsetX = 4;
+                ds.cellShadowOffsetY = -5;
+                ctx.defaultmapsettings.jellyPhisycs = false;
+                ctx.defaultmapsettings.virusSpikes = true;
+                ctx.defaultmapsettings.showCellShadows = true;
+                ctx.defaultmapsettings.virusGlow = true;
+                P.linkFail = '';
+                P.frameN = 30;
+                D._glSkinFrame = 30;
+                P.canvas = { width: 800, height: 600 } as ElNode;
+                D.canvasWidth = 800; D.canvasHeight = 600;
+                D._lmPxOrd = true;
+                const virSlotCell = { id: 301, x: 50, y: 60, size: 80, pi2: Math.PI * 2, isVirus: true, removed: false, targetNick: '', points: [], _lmPxSlotF: 30, _lmPxSlotK: 0, _lmGlowFg: 30 } as Record<string, unknown>;
+                b40Ck((D._lmPixiVirusSlotSafe as (c: unknown) => boolean)(virSlotCell) === false); // static spikes vetoed until GPU parity
+                ctx.defaultmapsettings.virusSpikes = false;
+                b40Ck((D._lmPixiVirusSlotSafe as (c: unknown) => boolean)(virSlotCell) === true);
+                virSlotCell.targetNick = 'The Dying Light';
+                b40Ck((D._lmPixiVirusSlotSafe as (c: unknown) => boolean)(virSlotCell) === false);
+                virSlotCell.targetNick = '';
+
+                // _lmPixiSlotBounds covers shifted virus glow + stroke miter reach when _lmGlowFg === f
+                const bOut = new Float64Array(4);
+                const prevOrd = D._lmPxO;
+                const prevShSeen = D._lmShadowSeen;
+                const prevLblExt = D._lmLabelExt2D;
+                D._lmPxO = { t: { a: 1, b: 0, c: 0, d: 1, e: 400, f: 300 }, sh: false };
+                D._lmShadowSeen = () => true;
+                D._lmLabelExt2D = () => { D._lmExtW = 40; D._lmExtH = 40; };
+                b40Ck(Boolean((D._lmPixiSlotBounds as (c: unknown, p: unknown, o: unknown, out: Float64Array) => boolean)(virSlotCell, P, D._lmPxO, bOut)));
+                b40Ck(bOut[0] < 400 && bOut[2] > 500 && bOut[3] - bOut[1] > 200);
+                D._lmPxO = prevOrd;
+                D._lmShadowSeen = prevShSeen;
+                D._lmLabelExt2D = prevLblExt;
+
+                // _lmPixiSuffixVirus + _lmPixiSuffixVirusSpike + incomplete pair gate + _lmPixiSuffixStaticVirus
+                const vCtx = mkMock2d() as unknown as ElCtxMock & { fillStyle?: string; strokeStyle?: string; lineWidth?: number; lineCap?: string; lineJoin?: string; miterLimit?: number; shadowBlur?: number; shadowColor?: string; shadowOffsetX?: number; shadowOffsetY?: number; getLineDash(): number[] };
+                vCtx.fillStyle = '#33ff33';
+                vCtx.strokeStyle = '#2ca52c';
+                vCtx.lineWidth = 6;
+                vCtx.lineCap = 'butt';
+                vCtx.lineJoin = 'miter';
+                vCtx.miterLimit = 10;
+                const vSlot: Record<string, unknown> = { ctx: vCtx, sprite: anchor, src: slotSrc, used: true, lastF: 30, paintF: 30, bodyAcquireF: 30, nativeBodyF: 0 };
+                P.slots = [vSlot as unknown as PixiSlotMock];
+                (P as unknown as { liveSuffixJournal?: Map<unknown, { ops: unknown[] }> }).liveSuffixJournal = new Map();
+                const scV = Object.assign(mkVirusCell(50, 60, 80), { _lmPxSlotF: 30, _lmPxSlotK: 0, targetNick: '', points: [] });
+                b40Ck((D._lmPixiSuffixVirus as (...a: unknown[]) => boolean)(scV, vCtx, 'fill', 50, 60, 80, false, true) === true);
+                const vTx = (P as unknown as { liveSuffixJournal: Map<unknown, { ops: unknown[]; bailed: boolean }> }).liveSuffixJournal.get(vSlot)!;
+                b40Ck((D._lmPixiSuffixHasBody as (tx: unknown) => boolean)(vTx) === true);
+                // Finish without stroke MUST bail and replay once rather than hiding slot
+                let vReplays = 0;
+                D._lmPixiSuffixReplay = () => { vReplays++; };
+                D._lmPixiSuffixFinish(scV);
+                b40Ck(vReplays === 1 && vTx.bailed === true && vSlot.nativeBodyF === 0);
+                D._lmPixiSuffixReplay = origSuffixReplay;
+
+                // Static fallback 121-vertex capture + open spike stroke pairing
+                P.frameN = 31; D._glSkinFrame = 31;
+                scV._lmPxSlotF = 31; vSlot.lastF = vSlot.paintF = vSlot.bodyAcquireF = 31;
+                ctx.defaultmapsettings.jellyPhisycs = true;
+                ctx.defaultmapsettings.virusSpikes = true;
+                (P as unknown as { liveSuffixJournal?: Map<unknown, unknown> }).liveSuffixJournal = new Map();
+                const capPts = new Float64Array(242);
+                const capPath = new FakePath2D();
+                let capIdx = 0;
+                (scV.lmStaticVirusBodyPath as (s: { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void }) => void)({
+                    moveTo(x, y) { capPts[capIdx * 2] = x; capPts[capIdx * 2 + 1] = y; capIdx++; capPath.moveTo(x, y); },
+                    lineTo(x, y) { capPts[capIdx * 2] = x; capPts[capIdx * 2 + 1] = y; capIdx++; capPath.lineTo(x, y); }
+                });
+                capPath.closePath();
+                const staticCap = { points: capPts, count: 121, path: capPath, x: 50, y: 60, size: 80 };
+                b40Ck((D._lmPixiStaticVirusBounds as (c: unknown, cap: unknown) => { minEdgeDist: number; maxR: number } | null)(scV, staticCap) !== null);
+                b40Ck((D._lmPixiSuffixStaticVirus as (...a: unknown[]) => boolean)(scV, vCtx, 'fill', staticCap) === true);
+                const spkPath = (scV.createStrokeVirusPath as (x: number, y: number, r: number, d: number, cap?: boolean) => FakePath2D)(50, 60, 78, 6, true);
+                b40Ck((D._lmPixiSuffixVirusSpike as (...a: unknown[]) => boolean)(scV, vCtx, spkPath, 78, 6) === true);
+                const pairTx = (P as unknown as { liveSuffixJournal: Map<unknown, { ops: Array<{ closed?: boolean; sourcePath?: unknown; staticVirusBody?: boolean }> }> }).liveSuffixJournal.get(vSlot)!;
+                b40Ck(pairTx.ops.length === 2 && pairTx.ops[0].staticVirusBody === true && pairTx.ops[0].closed === true && pairTx.ops[1].closed === false && pairTx.ops[1].sourcePath === spkPath);
+            } finally {
+                if (prevPath2D !== undefined) ctxAny.Path2D = prevPath2D;
+                else delete ctxAny.Path2D;
+                ds.virusSpikesRatio = prevDsVirusRatio;
+                ds.virusGlowSize = prevDsVirGlow;
+                ds.virusStrokeSize = prevDsVirStroke;
+                ds.cellShadowOffsetX = prevDsShOx;
+                ds.cellShadowOffsetY = prevDsShOy;
+                ctx.defaultmapsettings.jellyPhisycs = origJelly;
+                D._lmPxOrd = false;
+                D._lmPixiSuffixReplay = origSuffixReplay;
+                D._lmPixiTextReady = prevTextReadyB40;
+                if (!hadDsB40) delete ctx.defaultSettings;
+                P.linkFail = '';
+            }
+            check('PX-B40: B40 virus fill/stroke, B40c-1 75 open-spike paths, B40c-2 280 static-fallback paths, and pair gating',
+                b40Checks >= 370 && b40Bad === 0, JSON.stringify({ b40Checks, b40Bad }));
+
+            // 4. PX-B41 / B42.6: clipped picture commit, operationActiveN safe rollback, and render-pixi-init pre-present invalidation
+            let b41Checks = 0, b41Bad = 0;
+            const b41Ck = (ok: boolean): void => { b41Checks++; if (!ok) b41Bad++; };
+            {
+                const abortFn = D._lmPixiLiveMaskReserveAbort as (t: unknown, nodes: unknown[], sb: number, gb: number, opN: number) => void;
+                const abPool = { children: [] as unknown[], _lmPxN: 4, removeChild() {}, addChildAt() {} };
+                const activePrior = { parent: abPool, visible: true, mask: null, filters: null };
+                let abMask: unknown = {}, abFilters: unknown[] | null = [{}];
+                const candidateSp = {
+                    parent: null, visible: true,
+                    get mask() { return abMask; }, set mask(v: unknown) { abMask = v; },
+                    get filters() { return abFilters; }, set filters(v: unknown[] | null) { abFilters = v; }
+                };
+                const abLayer = { spriteN: 5, virusGraphicN: 2, sprites: [] as unknown[], virusGraphics: [] as unknown[] };
+                const abP: Record<string, unknown> = { linkFail: '' };
+                const abT = { P: abP, pool: abPool, layer: abLayer, anchor: activePrior, beforeN: 3, committed: [activePrior] };
+                // Active prefix already grew by 1 prior op (active === 4 === operationActiveN, != t.beforeN 3): must rewind safely!
+                abortFn.call(D, abT, [candidateSp], 4, 1, 4);
+                b41Ck(!abP.linkFail && abLayer.spriteN === 4 && abLayer.virusGraphicN === 1 && !candidateSp.visible && abMask === null && abFilters === null);
+                // Mismatched operationActiveN or committed node must fail closed via P.linkFail without rewinding!
+                abLayer.spriteN = 5; abLayer.virusGraphicN = 2;
+                abortFn.call(D, abT, [activePrior], 4, 1, 4);
+                b41Ck(Boolean(abP.linkFail) && abLayer.spriteN === 5 && abLayer.virusGraphicN === 2);
+
+                // Verify render-pixi-init.js _lmPixiPresent validates both clipped and special entries via liveClipChecks
+                const presentMatch = piSrcAll.includes("chk.kind === 'special'") &&
+                    piSrcAll.includes('_lmPixiLiveSpecialSourceValid') &&
+                    piSrcAll.includes('_lmPixiLiveClipSourceValid');
+                b41Ck(presentMatch);
+            }
+            check('PX-B41: operationActiveN reserve rollback and pre-present clip/special validation',
+                b41Checks === 3 && b41Bad === 0, JSON.stringify({ b41Checks, b41Bad }));
+
+            // 5. PX-B43: shipped PNG binary & SHA1 certificate audit, theme-presets WeakMap owner, Hero1/BabyBoss1 32MiB residency, and real dispatcher order
+            let b43Checks = 0, b43Bad = 0;
+            const b43Ck = (ok: boolean): void => { b43Checks++; if (!ok) b43Bad++; };
+            const pngCertSpec: ReadonlyArray<readonly [string, number, number, string]> = [
+                ['Hat3', 640, 640, 'b94b42c3dea7d309db0c35efb9621ec005966a2c'],
+                ['Crown', 512, 512, 'f3e5db647f032dbbca3d9aa4c86ecfd1aca1f9d6'],
+                ['Gladiator', 969, 914, 'aa3ef9beb1c64c20f85d66a1e04716327fc44c3b'],
+                ['BabyBoss', 621, 733, '93a9b398ef768312613df315387749941601c5b9'],
+                ['Hero1', 944, 1080, 'a10937f2f6eb88578ee70cc1d251339a9be52006'],
+                ['BabyBoss1', 1262, 1812, '299d0916b7559f96976eb17d9ab9a68fb3e4f8a5'],
+                ['PanicAtDisco', 835, 442, '5da3448dcb08d2218060ca49bc5d164c6d7d1ba6']
+            ];
+            for (const [sfx, ew, eh, esha] of pngCertSpec) {
+                const rawPng = fs.readFileSync(path.join(root, 'LMexpress/assets/icons/iconSpecialSkinEffects' + sfx + '.png'));
+                const blobSha = crypto.createHash('sha1').update('blob ' + rawPng.length + '\0').update(rawPng).digest('hex');
+                const pw = rawPng.readUInt32BE(16), ph = rawPng.readUInt32BE(20);
+                const noApng = !rawPng.includes(Buffer.from('acTL')) && !rawPng.includes(Buffer.from('fcTL')) && !rawPng.includes(Buffer.from('fdAT'));
+                b43Ck(blobSha === esha && pw === ew && ph === eh && noApng && tpSrcAll.includes(esha));
+            }
+            // Extract real theme-presets loadIconSpecialSkins + lmSpecialStaticReady
+            const tpStart = tpSrcAll.indexOf('/* the icon name: window[val] and assets/icons/<val>.png; producer-owned certificate');
+            const tpEnd = tpSrcAll.indexOf('})();', tpStart);
+            b43Ck(tpStart >= 0 && tpEnd > tpStart);
+            const spWin: Record<string, unknown> = {};
+            class FakeSpImg {
+                crossOrigin = '';
+                src = '';
+                currentSrc = '';
+                complete = true;
+                readyState = undefined;
+                naturalWidth = 0;
+                naturalHeight = 0;
+                width = 0;
+                height = 0;
+            }
+            const spLoaderBox = new Function('window', 'Image', 'HTMLImageElement',
+                tpSrcAll.slice(tpStart, tpEnd + 5) + ' return { loadIconSpecialSkins, lmSpecialStaticReady };')(
+                    spWin, FakeSpImg, FakeSpImg
+                ) as { loadIconSpecialSkins: (n: string) => void; lmSpecialStaticReady: (n: string, i: unknown) => boolean };
+            spLoaderBox.loadIconSpecialSkins('iconSpecialSkinEffectsHero1');
+            const heroImg = spWin.iconSpecialSkinEffectsHero1 as FakeSpImg;
+            heroImg.currentSrc = heroImg.src;
+            heroImg.naturalWidth = heroImg.width = 944;
+            heroImg.naturalHeight = heroImg.height = 1080;
+            b43Ck(spLoaderBox.lmSpecialStaticReady('iconSpecialSkinEffectsHero1', heroImg) === true);
+            const forgedImg = Object.assign(new FakeSpImg(), {
+                crossOrigin: 'anonymous', src: heroImg.src, currentSrc: heroImg.src,
+                complete: true, naturalWidth: 944, naturalHeight: 1080
+            });
+            b43Ck(spLoaderBox.lmSpecialStaticReady('iconSpecialSkinEffectsHero1', forgedImg) === false);
+
+            // Real render-webgl-shaders.js _lmPixiLargeSpecialBytes / _lmPixiLargeSpecialReserve / _lmPixiRemovedReserve accounting
+            const wsOwner = new Function('lmSpecialStaticReady', 'return ({' +
+                ['_lmPixiLargeSpecialBytes', '_lmPixiLargeSpecialReserve', '_lmPixiRemovedReserve'].map(name =>
+                    sliceMethod(wsSf, name)
+                ).join(',\n') + '});')(spLoaderBox.lmSpecialStaticReady) as Record<string, (...a: unknown[]) => unknown>;
+            const wsP: Record<string, unknown> = {
+                lost: false, specialMaxTextureSize: 2048,
+                bigTex: new Map(), removedTex: new Map(), removedTexBytes: 0
+            };
+            wsOwner._lmPixi = wsP as unknown as (...a: unknown[]) => unknown;
+            wsOwner._lmMkClean = () => true;
+            spLoaderBox.loadIconSpecialSkins('iconSpecialSkinEffectsBabyBoss1');
+            const boss1Img = spWin.iconSpecialSkinEffectsBabyBoss1 as FakeSpImg;
+            boss1Img.currentSrc = boss1Img.src;
+            boss1Img.naturalWidth = boss1Img.width = 1262;
+            boss1Img.naturalHeight = boss1Img.height = 1812;
+            const bLy: Record<string, unknown> = { sprites: [], tiles: [], spriteN: 0, tileN: 0 };
+            let fxMode: 'ok' | 'texFail' | 'sprFail' = 'ok';
+            const fakeSp = { visible: true, destroyed: false };
+            wsOwner._lmPixiFxSprite = ((_ly: unknown, src: FakeSpImg) => {
+                if (fxMode === 'texFail') return null;
+                const B = wsP.bigTex as Map<unknown, unknown>;
+                if (!B.has(src)) B.set(src, { tex: { destroyed: false }, src: { destroyed: false }, w: src.naturalWidth, h: src.naturalHeight, u: src.src, tile: false, v: 0 });
+                if (fxMode === 'sprFail') return null;
+                bLy.spriteN = (bLy.spriteN as number) + 1;
+                return fakeSp;
+            }) as (...a: unknown[]) => unknown;
+            b43Ck((wsOwner._lmPixiLargeSpecialBytes as (n: string, i: unknown) => number)('iconSpecialSkinEffectsHero1', heroImg) === 4078080);
+            b43Ck((wsOwner._lmPixiLargeSpecialBytes as (n: string, i: unknown) => number)('iconSpecialSkinEffectsBabyBoss1', boss1Img) === 9146976);
+            b43Ck((wsOwner._lmPixiRemovedReserve as (...a: unknown[]) => unknown)(bLy, heroImg, undefined, 'iconSpecialSkinEffectsHero1') === fakeSp);
+            b43Ck(wsP.removedTexBytes === 4078080);
+            fxMode = 'sprFail';
+            b43Ck((wsOwner._lmPixiRemovedReserve as (...a: unknown[]) => unknown)(bLy, boss1Img, undefined, 'iconSpecialSkinEffectsBabyBoss1') === null);
+            b43Ck(wsP.removedTexBytes === 4078080 + 9146976 && bLy.spriteN === 1);
+            wsP.specialMaxTextureSize = 1024;
+            b43Ck((wsOwner._lmPixiRemovedReserve as (...a: unknown[]) => unknown)(bLy, boss1Img, undefined, 'iconSpecialSkinEffectsBabyBoss1') === null);
+            // Non-certified image of same dimensions stays blocked by 4 MiB guard
+            b43Ck((wsOwner._lmPixiRemovedReserve as (...a: unknown[]) => unknown)(bLy, forgedImg) === null);
+
+            // Real cell-model.js drawSpecialSkin multi-effect extraction (B43c 4-group priority, alpha restore, PanicAtDisco dancer once, WhiteArrow startup)
+            const spDispStart = cmSrcAll.indexOf('this.drawSpecialSkin = function');
+            const spDispEnd = cmSrcAll.indexOf('this.drawCircle =', spDispStart);
+            b43Ck(spDispStart >= 0 && spDispEnd > spDispStart);
+            const spDispFn = new Function('SpecialEffectPlayers', 'window', 'drawRender', 'cimg2', 'cimg5', 'Date',
+                cmSrcAll.slice(spDispStart, spDispEnd) + 'return this.drawSpecialSkin;');
+            const dispRecords: Array<Array<unknown>> = [];
+            const dispStyle = {
+                globalAlpha: 0.6, filter: 'none', stack: [] as Array<[number, string]>,
+                save() { this.stack.push([this.globalAlpha, this.filter]); },
+                restore() { const s0 = this.stack.pop()!; this.globalAlpha = s0[0]; this.filter = s0[1]; },
+                drawImage(_img: unknown, x: number, y: number, w: number, h: number) { dispRecords.push(['direct', x, y, w, h]); }
+            };
+            const cimgMock = { complete: true, naturalWidth: 100 };
+            const dispCell: Record<string, unknown> = {
+                x: 100, y: 200, mass: 3000, targetNick: 'X',
+                drawImageSpecialSkin(name: string, x: number, y: number, w: number, h: number, s: { globalAlpha: number; filter: string }) {
+                    dispRecords.push([name, x, y, w, h, s.globalAlpha, s.filter]);
+                },
+                lmDrawSpecialArrow(name: string) { dispRecords.push([name]); },
+                drawSpecialSkinDancer() { dispRecords.push(['dancer']); }
+            };
+            spDispFn.call(dispCell, { X: 'Hat;Hero1' }, { testAnimatCells: true }, { _frameSeconds: 15, _frameHours: 10 }, cimgMock, cimgMock, { now: () => 1000 })
+                .call(dispCell, dispStyle, 100);
+            b43Ck(dispRecords.length === 2 && dispRecords[0][0] === 'iconSpecialSkinEffectsHat3' && dispRecords[1][0] === 'iconSpecialSkinEffectsHero1' &&
+                Math.abs((dispRecords[0][5] as number) - 0.6) < 1e-6 && Math.abs((dispRecords[1][5] as number) - 0.3) < 1e-6 &&
+                Math.abs(dispStyle.globalAlpha - 0.6) < 1e-6 && dispStyle.filter === 'none');
+            check('PX-B43: certified special PNG manifests, 32MiB residency accounting, and multi-effect dispatcher preservation',
+                b43Checks >= 19 && b43Bad === 0, JSON.stringify({ b43Checks, b43Bad }));
+        }
     }
 }
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e: unknown) => { check('async checks ran', false, String((e as { stack?: string })?.stack || e)); }).then(() => {

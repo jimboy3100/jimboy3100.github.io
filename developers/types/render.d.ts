@@ -621,6 +621,7 @@ interface LmFxGraphic extends LmPixiWorldNode {
     fill(style: number | {color: number; alpha: number}): this;
     stroke(style: {color: number; alpha: number; width: number; alignment: number; join: CanvasLineJoin; cap: CanvasLineCap; miterLimit: number}): this;
     filters?: LmFxFilter[] | null;
+    mask?: LmFxGraphic | null;
     destroyed?: boolean; _lmVirusAlpha?: LmFxAlphaFilter | null; _lmVirusFilters?: LmFxFilter[] | null; filterArea?: {x: number; y: number; width: number; height: number} }
 interface LmPixiResourceApi {
     defaultFilterVert: string;
@@ -681,6 +682,7 @@ interface LmPixiState {
     removedTexBytes?: number;
     removedHue?: LmFxHue | null;
     removedGlow?: LmFxGlow | null;
+    specialMaxTextureSize?: number;
     textBadFrame?: number;
     textOwnPreparing?: boolean;
     textOwnN?: number;
@@ -960,12 +962,27 @@ interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     liveRasterPinFrame?: number;
     liveSuffixQuarantine?: Set<LmPixiWorldNode>;
     liveSuffixJournal?: Map<LmPixiRasterSlot, LmLiveSuffixTx> | null;
+    liveJellyRasterProbe?: boolean;
+    liveJellyNativeProbe?: boolean;
+    liveClipChecks?: LmLiveSuffixPicture[] | undefined;
+    liveClipCheckF?: number | undefined;
 }
 /* B26-B31: live-cell ordered suffix composition, COW raster pins and budget publication. */
 interface LmLiveEffectBudget {
     frame: number; glows: number; glowPixels: number; n: number; pixels: number; polySlots: number; polyPixels: number;
 }
-type LmLiveSuffixKind = 'band' | 'body' | 'contour' | 'jelly' | 'skin' | 'badge' | 'ring' | 'indicator' | 'nick' | 'mass' | 'merge' | 'chat';
+type LmLargeSpecialName = 'iconSpecialSkinEffectsHero1' | 'iconSpecialSkinEffectsBabyBoss1';
+type LmLiveSuffixKind = 'band' | 'body' | 'contour' | 'jelly' | 'jellySkin' | 'virusFill' | 'virusStroke' | 'clippedSkin' | 'clippedVideo' | 'skin' | 'badge' | 'special' | 'ring' | 'indicator' | 'nick' | 'mass' | 'merge' | 'chat';
+interface LmLiveCircleClip {
+    x: number;
+    y: number;
+    radius: number;
+    path: Path2D;
+}
+interface LmLiveVideoStamp {
+    url: string;
+    version: LmFxFrameVersion;
+}
 interface LmLiveSuffixState {
     a: number; b: number; c: number; d: number; e: number; f: number;
     globalAlpha: number;
@@ -975,14 +992,17 @@ interface LmLiveSuffixState {
     imageSmoothingEnabled: boolean; imageSmoothingQuality: ImageSmoothingQuality;
 }
 interface LmLiveSuffixPicture {
-    kind: 'body' | 'skin' | 'badge' | 'indicator' | 'nick' | 'mass' | 'merge' | 'chat';
+    kind: 'body' | 'skin' | 'clippedSkin' | 'clippedVideo' | 'badge' | 'special' | 'indicator' | 'nick' | 'mass' | 'merge' | 'chat';
+    specialName?: string;
     img: LmFxPicture;
     x: number; y: number; w: number; h: number;
     sourceW: number; sourceH: number; revision: number | undefined; sourceURL: string;
     state: LmLiveSuffixState;
+    clip?: LmLiveCircleClip;
+    videoStamp?: LmLiveVideoStamp;
 }
 interface LmLiveSuffixCircle {
-    kind: 'band' | 'contour' | 'ring';
+    kind: 'band' | 'contour' | 'ring' | 'virusFill' | 'virusStroke';
     x: number; y: number; r: number; width: number;
     color: string; rgba: number[];
     ringCopy?: LmMbRing;
@@ -994,8 +1014,20 @@ interface LmLiveSuffixJelly {
     width: number; color: string; rgba: number[];
     pts: Float64Array; count: number; minEdgeDist: number; maxR: number;
     state: LmLiveSuffixState;
+    closed?: boolean;
+    sourcePath?: Path2D;
+    staticVirusBody?: boolean;
 }
-type LmLiveSuffixOp = LmLiveSuffixPicture | LmLiveSuffixCircle | LmLiveSuffixJelly;
+interface LmLiveSuffixJellySkin {
+    kind: 'jellySkin';
+    state: LmLiveSuffixState;
+    body: LmLiveSuffixJelly;
+    picture: LmLiveSuffixPicture;
+    width: number;
+    rgba: number[];
+    color: string;
+}
+type LmLiveSuffixOp = LmLiveSuffixPicture | LmLiveSuffixCircle | LmLiveSuffixJelly | LmLiveSuffixJellySkin;
 interface LmLiveRectPlacement {
     x: number; y: number; w: number; h: number; dpr: number; px: number;
 }
@@ -1025,6 +1057,18 @@ interface LmLiveSuffixTx {
     lastOrder: number;
     bailed: boolean;
     pins: object[];
+    rasterBacked?: boolean;
+    rasterBodyPainted?: boolean;
+    rasterPainted?: number;
+}
+interface LmLiveRasterTicket {
+    P: LmPixiCellState;
+    tx: LmLiveSuffixTx;
+    S: LmPixiRasterSlot;
+    style: CanvasRenderingContext2D;
+    slotFrame: number;
+    ordinal: number;
+    op: LmLiveSuffixOp;
 }
 /* Initialization/retirement views model the actual nullable ownership
  * boundary. Draw modules retain their narrower built-resource views. */
@@ -1705,6 +1749,7 @@ interface DrawRender {
     _lmPixiCachesReset(): void; _lmPixiGlDrop(): void;
     _lmPixiWaitEnd(P: LmPixiInitState): void;
     _lmPixiDrop(): void; _lmPixiBuild(P: LmPixiInitState): void;
+    _lmPixiRefreshSpecialMaxTextureSize(P: LmPixiInitState): void;
     _lmPixiLossWatch(P: LmPixiInitState): void; _lmPixiLinkWatch(P: LmPixiInitState): void;
     _lmPxArenaReset(A: LmPixiTextArena): void;
     _lmPxRunDraw(r: LmPixiRunRenderer, D: LmPixiInitRun): void;
@@ -1795,10 +1840,12 @@ interface DrawRender {
     _lmPixiJellySnapshot(cell: LmCell): { pts: Float64Array; count: number; minEdgeDist: number; maxR: number } | null;
     _lmPixiSuffixState(style: CanvasRenderingContext2D): LmLiveSuffixState;
     _lmPixiSuffixHasBody(tx: LmLiveSuffixTx): boolean;
-    _lmPixiSuffixTarget(cell: LmCell, style: CanvasRenderingContext2D, allowShadow: boolean, allowJelly: boolean): { tx: LmLiveSuffixTx; target: LmLiveTailTarget } | null;
+    _lmPixiSuffixTarget(cell: LmCell, style: CanvasRenderingContext2D, allowShadow: boolean, allowJelly: boolean, mirror?: boolean, allowSpecialHue?: boolean): { tx: LmLiveSuffixTx; target: LmLiveTailTarget } | null;
+    _lmPixiSpecialOrder(tx: LmLiveSuffixTx): number;
     _lmPixiSuffixRecord(tx: LmLiveSuffixTx, order: number, op: LmLiveSuffixOp): boolean;
     _lmPixiLiveSourceValid(op: LmLiveSuffixPicture): boolean;
     _lmPixiLiveTailBorrowable(P: LmPixiCellState, pool: LmLivePoolContainer, node: LmPixiWorldNode | null | undefined): boolean;
+    _lmPixiLiveMaskReserveAbort(t: LmLiveTailTarget, nodes: LmPixiWorldNode[], spriteBefore: number, graphicBefore: number, operationActiveN: number): void;
     _lmPixiLiveTailInsert(t: LmLiveTailTarget, nodes: LmPixiWorldNode[], configure: () => void): 'committed' | 'failed';
     _lmPixiLiveBodyCommit(t: LmLiveTailTarget, op: LmLiveSuffixPicture, shadowPlan: LmPolygonShadowPlan | null): boolean;
     _lmPixiLivePictureCommit(t: LmLiveTailTarget, op: LmLiveSuffixPicture): boolean;
@@ -1807,14 +1854,43 @@ interface DrawRender {
     _lmPixiSuffixReplay(tx: LmLiveSuffixTx): void;
     _lmPixiSuffixBarrier(cell: LmCell): void;
     _lmPixiSuffixFinish(cell: LmCell): void;
+    _lmPixiSuffixCommitOp(t: LmLiveTailTarget, op: LmLiveSuffixOp, mirror?: boolean): boolean;
+    _lmPixiMirrorOwned(P: LmPixiCellState, S: LmPixiRasterSlot, tx: LmLiveSuffixTx, f: number): boolean;
+    _lmPixiMirrorReady(P: LmPixiCellState, S: LmPixiRasterSlot, tx: LmLiveSuffixTx, f: number, expectedVisible?: boolean): boolean;
+    _lmPixiMirrorPrefixIntact(t: LmLiveTailTarget, original: readonly LmPixiWorldNode[], slot: LmPixiWorldNode): boolean;
+    _lmPixiMirrorRollback(t: LmLiveTailTarget): void;
+    _lmPixiMirrorFinish(P: LmPixiCellState, S: LmPixiRasterSlot, tx: LmLiveSuffixTx, f: number): void;
+    _lmPixiJellyRasterProbeEnabled(): boolean;
+    _lmPixiConfirmJellyRasterBody(cell: LmCell, style: CanvasRenderingContext2D): void;
+    _lmPixiRasterTx(cell: LmCell): LmLiveSuffixTx | null;
+    _lmPixiRasterTicket(cell: LmCell, style: CanvasRenderingContext2D, tx: LmLiveSuffixTx): LmLiveRasterTicket | null;
+    _lmPixiRasterSameMatrix(style: CanvasRenderingContext2D, state: LmLiveSuffixState): boolean;
+    _lmPixiRasterConfirm(ticket: LmLiveRasterTicket, painted: boolean): boolean;
+    _lmPixiSuffixJellySkinRaster(cell: LmCell, style: CanvasRenderingContext2D, img: LmFxPicture, x: number, y: number, w: number, h: number, width: number, color: string): LmLiveRasterTicket | null;
+    _lmPixiLiveJellySkinCommit(t: LmLiveTailTarget, op: LmLiveSuffixJellySkin): boolean;
+    _lmPixiRasterObserve(cell: LmCell, style: CanvasRenderingContext2D, tx: LmLiveSuffixTx, capture: () => boolean, paint: () => void): boolean;
+    _lmPixiSuffixPaintRing(cell: LmCell, style: CanvasRenderingContext2D, x: number, y: number, r: number, ring: LmMbRing): boolean;
+    _lmPixiSuffixPaintLabel(cell: LmCell, style: CanvasRenderingContext2D, kind: 'nick' | 'mass' | 'merge' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
+    _lmPixiSuffixClipPicture(cell: LmCell, style: CanvasRenderingContext2D, img: LmFxPicture, x: number, y: number, r: number, sx: number, sy: number, videoURL?: string): boolean;
+    _lmPixiLiveClipCommit(t: LmLiveTailTarget, op: LmLiveSuffixPicture): boolean;
+    _lmPixiLiveClipSourceValid(op: LmLiveSuffixPicture): boolean;
     _lmPixiSuffixBand(cell: LmCell, style: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): boolean;
     _lmPixiSuffixBody(cell: LmCell, style: CanvasRenderingContext2D, img: LmFxPicture, x: number, y: number, r: number, color: string, eligible: boolean): boolean;
     _lmPixiSuffixContour(cell: LmCell, style: CanvasRenderingContext2D, x: number, y: number, r: number, width: number, color: string, eligible: boolean): boolean;
-    _lmPixiSuffixJelly(cell: LmCell, style: CanvasRenderingContext2D, width: number, color: string, isContour: boolean, eligible: boolean): boolean;
+    _lmPixiSuffixJelly(cell: LmCell, style: CanvasRenderingContext2D, width: number, color: string, isContour: boolean, eligible: boolean, rasterBacked?: boolean): boolean;
+    _lmPixiSuffixVirus(cell: LmCell, style: CanvasRenderingContext2D, phase: 'fill' | 'stroke', x: number, y: number, r: number, dynamic: boolean, eligible: boolean): boolean;
+    _lmPixiSuffixVirusSpike(cell: LmCell, style: CanvasRenderingContext2D, path: Path2D, radius: number, depth: number): boolean;
+    _lmPixiStaticVirusBounds(cell: LmCell, cap: LmStaticVirusBodyCapture): { minEdgeDist: number; maxR: number } | null;
+    _lmPixiSuffixStaticVirus(cell: LmCell, style: CanvasRenderingContext2D, phase: 'fill' | 'stroke', cap: LmStaticVirusBodyCapture): boolean;
+    _lmPixiVirusSlotSafe(cell: LmCell): boolean;
     _lmPixiSuffixSkin(cell: LmCell, style: CanvasRenderingContext2D, img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
-    _lmPixiSuffixRing(cell: LmCell, style: CanvasRenderingContext2D, x: number, y: number, r: number, ring: LmMbRing): boolean;
+    _lmPixiSuffixSpecial(cell: LmCell, style: CanvasRenderingContext2D, name: string, img: LmFxPicture, x: number, y: number, w: number, h: number, mirror?: boolean): boolean;
+    _lmPixiSuffixPaintSpecial(cell: LmCell, style: CanvasRenderingContext2D, name: string, img: LmFxPicture, x: number, y: number, w: number, h: number, paint: () => void): boolean;
+    _lmPixiLiveSpecialSourceValid(op: LmLiveSuffixPicture): boolean;
+    _lmPixiLiveSpecialCommit(t: LmLiveTailTarget, op: LmLiveSuffixPicture): boolean;
+    _lmPixiSuffixRing(cell: LmCell, style: CanvasRenderingContext2D, x: number, y: number, r: number, ring: LmMbRing, mirror?: boolean): boolean;
     _lmPixiSuffixMark(cell: LmCell, style: CanvasRenderingContext2D, kind: 'badge' | 'indicator', img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
-    _lmPixiSuffixLabel(cell: LmCell, style: CanvasRenderingContext2D, kind: 'nick' | 'mass' | 'merge' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
+    _lmPixiSuffixLabel(cell: LmCell, style: CanvasRenderingContext2D, kind: 'nick' | 'mass' | 'merge' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number, mirror?: boolean): boolean;
     _lmPixiSlotAdd(c: LmCell): void; _lmPixiSlotsSync(P: LmPixiCellState): void;
     _lmPxStride: Record<LmPixiFxKind, number>;
     _lmPixiFxMesh(P: LmPixiFxBatchState, kind: LmPixiFxKind, depth: boolean): LmPixiFxBatch;
@@ -1865,7 +1941,10 @@ interface DrawRender {
     _lmPixiInstallAdapters(LP: LmFxAdapterContext): void;
     _lmPixiFxSprite(Ly: LmFxPictureLayer, img: LmFxPicture, tile: boolean, frameVersion?: LmFxFrameVersion): LmFxSprite | null;
     _lmPixiBigTexSweep(P: LmPixiState): void;
-    _lmPixiRemovedReserve(Ly: LmFxPictureLayer, img: LmFxPicture, frameVersion?: LmFxFrameVersion): LmFxSprite | null;
+    _lmPixiLargeSpecialBytes(name: string, img: LmFxPicture): number;
+    _lmPixiLargeSpecialReserve(Ly: LmFxPictureLayer, img: LmFxPicture, name: LmLargeSpecialName): LmFxSprite | null;
+    _lmPixiLargeSpecialName(name: string): LmLargeSpecialName | undefined;
+    _lmPixiRemovedReserve(Ly: LmFxPictureLayer, img: LmFxPicture, frameVersion?: LmFxFrameVersion, largeSpecial?: LmLargeSpecialName): LmFxSprite | null;
     _lmPixiRemovedRawRevision(img: LmFxPicture): LmFxFrameVersion | undefined;
     _lmPixiRemovedVideoFrame(url: string, video: LmFxVideo): LmFxFrameVersion | null;
     _lmPixiRemovedHue(value: string): LmFxFilter[] | null;

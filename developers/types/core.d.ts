@@ -46,6 +46,8 @@ interface LmCell extends ogarbasicassembly {
     _virusCachedPathRatio: number | undefined;
     _virusCachedPathX: number | undefined;
     _virusCachedPathY: number | undefined;
+    _virusCachedPathPoints: Float64Array | undefined;
+    _virusCachedPathParams: { radius: number; depth: number; pi2: number } | undefined;
     _virusSoundAt: number | undefined;
     _virusSoundMass: number | undefined;
     SpecialEffect: string | null | undefined;
@@ -63,6 +65,15 @@ type LmCellConstructor = typeof ogarbasicassembly & {
     new(id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell;
     prototype: LmCell;
 };
+type LmStaticVirusPathSink = Pick<Path2D, 'moveTo' | 'lineTo'>;
+interface LmStaticVirusBodyCapture {
+    points: Float64Array;
+    count: number;
+    path: Path2D;
+    x: number;
+    y: number;
+    size: number;
+}
 /* cell-model.js irenderfromagario: its label canvas (_lmDrawn: pictures drawn, for the WebGL copy) */
 type LmTxtCanvas = HTMLCanvasElement & { _lmDrawn?: number };
 /* multibox/mb-food-dedup.js (checked): the food box and the reconciled food list (lmFoodBoxAdd,

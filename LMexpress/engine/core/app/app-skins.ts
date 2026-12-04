@@ -13,6 +13,7 @@
     var replayJoinSeq = 0;
     /** @type {{ seq: number, token: string, acceptedGen: number | null } | null} */
     var _lmPendingReplay: { seq: number, token: string, acceptedGen: number | null } | null = null;
+    const lmFinishedGameSkinCanvases = new WeakSet<HTMLCanvasElement>();
 
     window._lmMergeDescriptors(application, {
         loadSkin(img, url, animated, isPriority) {
@@ -1212,6 +1213,7 @@
                     var depth = this._lmSkinDepth();
                     var i = this._lmSkinCircle(depth);
                     var sCtx = /** @type {CanvasRenderingContext2D} */ ((i.getContext("2d")) as CanvasRenderingContext2D); /* _lmSkinCircle made it with a 2d context */
+                    var painted = false;
                     try {
                         var imgObj = this.customSkinsCache[e];
                         if (imgObj) {
@@ -1231,10 +1233,15 @@
                                 i._lmSrc = imgObj;
                                 i._lmSrcRect = [0, 0, w / 2, h];
                             }
+                            painted = true;
                         }
                     } catch (error) { }
                     try {
                         i._lmCircle = true; /* already cut to a circle: no clip needed when drawn */
+                        if (painted) {
+                            i._lmDrawn = (i._lmDrawn || 0) + 1;
+                            lmFinishedGameSkinCanvases.add(i);
+                        }
                         this.customSkinsCache[e + suffix] = i;
                         /* Upload to the GPU skin array right away only while the WebGL cell scene is
                          * in use (it uploads any missing skin itself on first draw). Otherwise every
@@ -1248,6 +1255,11 @@
                     }
                 }
             }
+        },
+        _lmIsFinishedGameSkin(src) {
+            return typeof HTMLCanvasElement === 'function' &&
+                src instanceof HTMLCanvasElement &&
+                lmFinishedGameSkinCanvases.has(src);
         },
         cacheSkin(skinCache, animated) {
             this._lmCacheGameSkin('cacheQueue', "_cached", animated, false);

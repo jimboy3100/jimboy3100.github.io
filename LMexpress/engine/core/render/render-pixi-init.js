@@ -3,6 +3,21 @@
 (function () {
     var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {});
     window._lmMergeDescriptors(drawRender, {
+        _lmPixiRefreshSpecialMaxTextureSize(P) {
+            P.specialMaxTextureSize = 0;
+            try {
+                var gl = P.gl;
+                if (gl && !gl.isContextLost()) {
+                    var n = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+                    if (typeof n === 'number' && Number.isSafeInteger(n) && n > 0) {
+                        P.specialMaxTextureSize = n;
+                    }
+                }
+            }
+            catch (e) {
+                P.specialMaxTextureSize = 0;
+            }
+        },
         /* The default renderer is PixiJS. Settings "Renderer: PixiJS" (pixiRenderer) off: WebGL.
          * ?renderer=pixi, =webgl or =canvas chooses for this page only, over the setting (not stored:
          * the next page without it follows the setting again). =canvas is a Canvas2D page: WebGL
@@ -706,6 +721,7 @@
             }
             catch (e2) { }
             P.renderer = null;
+            P.specialMaxTextureSize = 0;
             P.layers = P.gl = P.promise = null;
             if (P.videoScratch)
                 P.videoScratch.width = P.videoScratch.height = 0;
@@ -777,6 +793,7 @@
             });
             P.parts = [];
             P.gl = P.renderer.gl;
+            this._lmPixiRefreshSpecialMaxTextureSize(P);
             this._lmPixiLinkWatch(P);
             P.bridge = this._lmPixiBridge(this.canvas);
             P.layers.bridge.addChild(P.bridge.sprite);
@@ -858,6 +875,7 @@
                     P.rawGl = true;
                     P.presentErr = 0;
                     P.lostAt = 0;
+                    self._lmPixiRefreshSpecialMaxTextureSize(P);
                     P.lost = false;
                     self._lmGlLost = false;
                 }
@@ -1529,6 +1547,21 @@
                         throw new Error('Pixi staged text upload failed');
                     if (P.linkFail)
                         throw new Error(P.linkFail);
+                    var cp = P;
+                    if (cp.liveClipCheckF === (P.frameN || 0) && cp.liveClipChecks) {
+                        for (var ck = 0; ck < cp.liveClipChecks.length; ck++) {
+                            var chk = cp.liveClipChecks[ck];
+                            var srcValid = chk.kind === 'special'
+                                ? (typeof this._lmPixiLiveSpecialSourceValid === 'function' && this._lmPixiLiveSpecialSourceValid(chk))
+                                : (typeof this._lmPixiLiveClipSourceValid === 'function' && this._lmPixiLiveClipSourceValid(chk));
+                            if (!srcValid) {
+                                P.linkFail = chk.kind === 'special'
+                                    ? 'B43 special source changed before GPU presentation'
+                                    : 'B41 clipped source changed before GPU presentation';
+                                throw new Error(P.linkFail);
+                            }
+                        }
+                    }
                     P.renderer.render({ container: P.stage, clear: true });
                     if (this._lmPixiPollLost(P))
                         throw new Error('Pixi context lost during presentation');
@@ -1555,6 +1588,10 @@
                 }
                 finally {
                     /* textures retired mid-frame (resize/src swap) are destroyed once the frame's sprites finished using them */
+                    var cpm = P;
+                    if (cpm.liveClipChecks)
+                        cpm.liveClipChecks.length = 0;
+                    cpm.liveClipCheckF = -1;
                     if (P.bigTexRetire) {
                         while (P.bigTexRetire.length) {
                             var rtx = P.bigTexRetire.pop();

@@ -101,7 +101,8 @@
   "_lmCore_render_pixi_cells": "the loaded flag of engine/core/render/render-pixi-cells.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
   "_lmCore_render_pixi_world": "the loaded flag of engine/core/render/render-pixi-world.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
   "_lmCore_render_pixi_fx": "the loaded flag of engine/core/render/render-pixi-fx.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
-  "_lmCore_render_pixi_text": "the loaded flag of engine/core/render/render-pixi-text.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline"
+  "_lmCore_render_pixi_text": "the loaded flag of engine/core/render/render-pixi-text.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
+  "lmSpecialStaticReady": "B43 settings/theme-presets.js: producer-owned static PNG certificate check for shipped special effect icons read by render-pixi-cells.js and render-webgl-shaders.js"
  },
  "baseline": [
   "AddAgarBannedUIDs",
