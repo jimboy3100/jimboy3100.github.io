@@ -1714,12 +1714,167 @@ function verifyStartupModeRegions() {
     }
     console.log('ok startup regions: current/legacy storage reset and Facebook SDK URL');
 }
+/* #114 AL: launch auto-join (modules/server/auto-join.js) with the typed SNEZ search records
+ * (LmSnezRecord) and client (LmSnezClient): ?player= and server-token lookups, stale and superseded
+ * replies, pagehide and bfcache, boot failure, connect exceptions, region/mode votes, history URLs,
+ * the private-room timer, autoplay and the duplicate-script guard. No socket or network. */
+function verifyAutoJoinLifecycle() {
+    const script = fs.readFileSync(path.join(root, 'LMexpress/modules/server/auto-join.js'), 'utf8');
+    const record = (nickname = 'alice', token = 'arena', region = 'EU', mode = ':ffa') => ({ nickname, token, region, mode, country: '' });
+    function fixture(o = {}) {
+        const log = [], clients = [], listeners = {};
+        const timers = new Map();
+        const values = { '#searchInput': 'original', '#server-token': ' arena ', '#nick': 'me', '#region': 'US', '#gamemode': ':party' };
+        let id = 0;
+        const ctx = {
+            document: { documentElement: {}, URL: o.url || 'https://legendmod.ml/play' },
+            location: { href: 'https://legendmod.ml/play' },
+            searchedplayer: 'alice', currentIP: 'arena', stateObj: {},
+            legendmod: { integrity: o.integrity ?? true, gameMode: ':party' }, master: {},
+            addEventListener(k, fn) { listeners[k] = fn; },
+            setTimeout(fn, ms) { timers.set(++id, { fn, ms }); return id; },
+            clearTimeout(n) { timers.delete(n); },
+            getParameterByName: (k) => (k === 'room' ? 'ABC234' : null),
+            _lmSelectHasValue: (sel, v) => (sel === '#region' ? ['EU', 'US'] : [':ffa', ':party']).includes(v),
+            connectto(token, source) { log.push(['connectto', token, source]); },
+            connectto2(v) { log.push(['region', v]); },
+            connectto3(v) { log.push(['mode', v]); },
+            _lmRoomOpen(...a) { log.push(['room', ...a]); },
+            history: { pushState(_s, _t, url) { log.push(['history', url]); } },
+            toastr: { info(s) { log.push(['info', s]); return { css(k, v) { log.push(['css', k, v]); } }; }, error(s) { log.push(['error', s]); } },
+            _lmxT: (k, v) => k + ':' + JSON.stringify(v),
+            _lmxE: (k, v) => k + ':' + JSON.stringify(v),
+            getSNEZServers(...args) {
+                log.push(['lookup', ...args]);
+                const c = {
+                    onDataReady: null,
+                    connect() { log.push(['connect', this === c]); if (o.connectFail)
+                        throw new Error('failed'); },
+                    disconnect() { log.push(['disconnect', this === c]); },
+                    finish(records) { const cb = this.onDataReady; this.onDataReady = null; this.disconnect(); if (cb)
+                        cb(records.length, records); }
+                };
+                clients.push(c);
+                return c;
+            },
+            $(sel) {
+                return {
+                    val(...a) { if (a.length) {
+                        values[sel] = a[0];
+                        return this;
+                    } return values[sel]; },
+                    click() { log.push(['click', sel]); }, trigger() { }, off() { }, one() { }, length: 1
+                };
+            }
+        };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(script, ctx);
+        return { ctx, log, clients, listeners, timers, values };
+    }
+    const connections = (f) => f.log.filter((x) => x[0] === 'connectto');
+    const histories = (f) => f.log.filter((x) => x[0] === 'history');
+    const active = (f) => f.clients.map((c) => typeof c.onDataReady === 'function');
+    const cases = [
+        ['player match', {}, (f) => { f.ctx.joinPLAYERonstart(); f.clients[0].finish([record('<alice>')]); }, (f) => {
+                assert.deepEqual(connections(f), [['connectto', 'arena', 'lm-launch']]);
+                assert.deepEqual(f.log.filter((x) => x[0] === 'region' || x[0] === 'mode'), [['region', 'EU'], ['mode', ':ffa']]);
+                assert(f.log.some((x) => x[0] === 'info' && String(x[1]).includes('&lt;alice&gt;')), 'the found nickname is escaped');
+            }],
+        ['empty results', {}, (f) => { f.ctx.joinPLAYERonstart(); f.clients[0].finish([]); }, (f) => assert.equal(connections(f).length, 0)],
+        ['missing region and mode', {}, (f) => { f.ctx.joinPLAYERonstart(); f.clients[0].finish([record('alice', 'arena', '', '')]); }, (f) => {
+                assert.equal(connections(f).length, 1);
+                assert.equal(f.log.filter((x) => x[0] === 'region' || x[0] === 'mode').length, 0);
+            }],
+        ['stale player', {}, (f) => { f.ctx.joinPLAYERonstart(); f.ctx.searchedplayer = 'bob'; f.clients[0].finish([record()]); }, (f) => assert.equal(connections(f).length, 0)],
+        ['changed search box', {}, (f) => { f.ctx.joinPLAYERonstart(); f.values['#searchInput'] = 'bob'; f.clients[0].finish([record()]); }, (f) => assert.equal(connections(f).length, 0)],
+        ['changed root', {}, (f) => { f.ctx.joinPLAYERonstart(); f.ctx.document.documentElement = {}; f.clients[0].finish([record()]); }, (f) => assert.equal(connections(f).length, 0)],
+        ['superseded player', {}, (f) => {
+                f.ctx.joinPLAYERonstart();
+                const cb = f.clients[0].onDataReady;
+                f.ctx.joinPLAYERonstart();
+                cb(1, [record('old', 'old')]);
+                f.clients[1].finish([record()]);
+            }, (f) => assert.deepEqual(connections(f), [['connectto', 'arena', 'lm-launch']])],
+        ['pagehide cancels', {}, (f) => {
+                f.ctx.joinPLAYERonstart();
+                const cb = f.clients[0].onDataReady;
+                f.listeners.pagehide({ persisted: false });
+                cb(1, [record()]);
+                f.ctx.joinPLAYERonstart();
+            }, (f) => {
+                assert.equal(connections(f).length, 0);
+                assert.equal(f.log.filter((x) => x[0] === 'lookup').length, 1);
+                assert.deepEqual(active(f), [false]);
+            }],
+        ['bfcache keeps the lookup', {}, (f) => { f.ctx.joinPLAYERonstart(); f.listeners.pagehide({ persisted: true }); f.clients[0].finish([record()]); }, (f) => assert.equal(connections(f).length, 1)],
+        ['boot failure', {}, (f) => { f.ctx.LM.boot = { initState: 'failed' }; f.ctx.joinPLAYERonstart(); f.ctx.joinSERVERfindinfo(); }, (f) => assert.equal(f.log.length, 0)],
+        ['connect exception', { connectFail: true }, (f) => assert.throws(() => f.ctx.joinPLAYERonstart(), /failed/), (f) => {
+                assert.deepEqual(active(f), [false]);
+                assert(f.log.some((x) => x[0] === 'disconnect' && x[1] === true), 'the failed client is disconnected');
+            }],
+        ['server majority', {}, (f) => {
+                f.ctx.joinSERVERfindinfo();
+                f.clients[0].finish([record('me', 'arena', 'US', ':party'), record('a'), record('b'), record('c', 'arena', 'US', ':party')]);
+            }, (f) => {
+                assert.equal(f.values['#region'], 'EU');
+                assert.equal(f.values['#gamemode'], ':ffa');
+                assert.equal(f.ctx.legendmod.gameMode, ':ffa');
+                assert.deepEqual(f.ctx.master, { region: 'EU', gameMode: ':ffa' });
+                assert.equal(f.values['#searchInput'], 'original');
+                assert.deepEqual(histories(f), [['history', '?sip=arena&r=EU&m=:ffa']]);
+            }],
+        ['invalid votes', {}, (f) => { f.ctx.joinSERVERfindinfo(); f.clients[0].finish([record('a', 'arena', 'null', ':invalid')]); }, (f) => assert.equal(histories(f).length, 0)],
+        ['vote tie keeps the first', {}, (f) => { f.ctx.joinSERVERfindinfo(); f.clients[0].finish([record('a'), record('b', 'arena', 'US', ':party')]); }, (f) => assert.equal(f.values['#region'], 'EU')],
+        ['github history', { url: 'https://jimboy3100.github.io/play' }, (f) => { f.ctx.joinSERVERfindinfo(); f.clients[0].finish([record()]); }, (f) => assert.deepEqual(histories(f), [['history', '/play?sip=arena']])],
+        ['history without integrity', { integrity: false }, (f) => { f.ctx.joinSERVERfindinfo(); f.clients[0].finish([record()]); }, (f) => assert.deepEqual(histories(f), [['history', '?sip=arena']])],
+        ['short token', {}, (f) => { f.values['#server-token'] = '  abc '; f.ctx.joinSERVERfindinfo(); }, (f) => assert.equal(f.log.length, 0)],
+        ['superseded info', {}, (f) => {
+                f.ctx.joinSERVERfindinfo();
+                const cb = f.clients[0].onDataReady;
+                f.ctx.joinSERVERfindinfo();
+                cb(1, [record()]);
+                f.clients[1].finish([record()]);
+            }, (f) => assert.equal(histories(f).length, 1)],
+        ['room timer once', {}, (f) => {
+                f.ctx.joinROOMonstart();
+                f.ctx.joinROOMonstart();
+                assert.deepEqual([...f.timers.values()].map((t) => t.ms), [1500]);
+                [...f.timers.values()][0].fn();
+            }, (f) => assert.deepEqual(f.log, [['room', 'join', 'ABC234']])],
+        ['room canceled on pagehide', {}, (f) => { f.ctx.joinROOMonstart(); f.listeners.pagehide({ persisted: false }); }, (f) => {
+                assert.equal(f.timers.size, 0);
+                assert.equal(f.log.length, 0);
+            }],
+        ['autoplay', {}, (f) => { f.ctx.searchedplayer = null; f.ctx.autoplayplayer = 'yes'; f.ctx.joinPLAYERonstart(); }, (f) => {
+                assert.equal(f.ctx.autoPlay, true);
+                assert.equal(f.values['#nick'], 'LM Autoplay');
+            }],
+        ['duplicate script', {}, (f) => {
+                const before = f.ctx.joinPLAYERonstart;
+                vm.runInContext(script, f.ctx);
+                assert.equal(f.ctx.joinPLAYERonstart, before);
+            }, (f) => assert.equal(f.log.length, 0)]
+    ];
+    for (const [name, o, act, check] of cases) {
+        const f = fixture(o);
+        act(f);
+        try {
+            check(f);
+        }
+        catch (e) {
+            throw new Error('AL auto-join ' + name + ': ' + e.message);
+        }
+    }
+    console.log('ok auto-join: ' + cases.length + ' launch lookup, cancel, vote and history cases');
+}
 if (require.main === module) {
     verifyUpdateNotice();
     verifyBootBarrier();
     verifyStartupLanguageRegions();
     verifyStartupModeRegions();
     verifyStartupCoordination();
+    verifyAutoJoinLifecycle();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html'])
         verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
