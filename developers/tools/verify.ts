@@ -15,7 +15,8 @@
  *   node developers/tools/verify.js --list                       the features and their tests
  *   --chrome   also the feature's headless Chrome tests (never without it)
  *   --dry      only print what would run (default for --changed)
- *   --integration  explicitly execute the broad --changed plan at the integration gate
+ *   --integration  explicitly execute the broad --changed plan at the integration gate (refused
+ *              without a merge base with the base: the committed changes would be missing)
  *
  * Each test runs once (one after another, each at most 120 s) and prints its time. No test runner,
  * smoke run or benchmark is started here (developers/tests/run.js is for full runs).
@@ -102,6 +103,13 @@ const extra: string[] = [];
 const direct = new Set<string>();
 if (flag('--changed')) {
     const changed = changedFiles(ROOT, base);
+    /* without a merge base the committed changes are missing: an integration run would certify a partial
+     * plan, so only planning (--dry, or --changed alone) reports it, labelled below */
+    if (changed.fallback && flag('--integration') && !flag('--dry')) {
+        console.error('Integration plan rejected: no merge base with ' + base +
+            '; fetch the base or provide --base with a valid commit.');
+        process.exit(1);
+    }
     const hit = new Set(pick);
     const match = Object.entries(features).map(([n, f]) => {
         const glob = globMatcher(f.paths), checked = f.tsconfig ? tsconfigFiles(f.tsconfig) : null;

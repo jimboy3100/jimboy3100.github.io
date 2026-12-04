@@ -109,7 +109,11 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   their valid uses compile and each invalid use gives its own expected diagnostic).
 - `node developers/tools/verify.js <feature>` runs a feature's quick tests from
   `fixtures/features.json`; `--list` shows them, `--chrome` adds the feature's headless Chrome tests,
-  `--dry` only prints them. `--changed` (since the merge base with `origin/master`, or `--base REF`)
+  `--dry` only prints them. `--changed` (since the merge base with `origin/master`, or `--base REF`;
+  `developers/audit/inventory.js` `changedFiles` lists every path that differs at one of the committed,
+  staged and unstaged boundaries plus new files, so a change a later stage reverses still counts,
+  `change-inventory.js` checks it in temporary repositories; without a merge base the committed part is
+  missing, the plan says so and `--integration` without `--dry` refuses to run)
   picks the features whose `paths` (or `tsconfig` files) match the changed files and always adds
   `architecture` (the architecture checks of the bullet above plus `helperowners.js`, `settings.js` and
   `tools/typecheck`); it also lists every quick test (a feature's `tests`) whose source names a changed
