@@ -20,7 +20,11 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   popup ownership, `MultiTokenReady`), `factories.js` (`addBox` adds a player, `addSpectator`,
   `lmFullMapTilePlan`, `addFullSpectator`) and `fullmap-health.js` (`lmFullMapHealth`, `lmFullMapRetry`).
   The factories come after the class, so no unit or tile exists before Spect is complete. Tests read the
-  whole unit as `readSource('ogario/spect.js')` (`developers/tests/lib/source-paths.js`).
+  whole unit as `readSource('ogario/spect.js')` (`developers/tests/lib/source-paths.js`). Against the
+  single spect.js the unit defines the same 77 globals, 12 `window` exports, 152 `Spect.prototype` and
+  25 static members (same names, function bodies and descriptors); only the order in which globals and
+  `window` keys are created differs. No first-party code depends on that order (the `Object.keys(self)`
+  scan in `render-pixi-init.js` looks for WebGL contexts by type), so the class keeps no extra ordering.
 
 ## Responsibilities
 
