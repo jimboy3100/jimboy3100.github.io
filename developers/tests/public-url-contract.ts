@@ -291,6 +291,298 @@ check('shared monitor helpers preserve pagination and duration boundaries', () =
     }
 });
 
+/* Asynchronous checks (fake transports resolve through promises) run after the synchronous ones. */
+const asyncChecks: Array<readonly [string, () => Promise<void>]> = [];
+function checkAsync(name: string, fn: () => Promise<void>): void { asyncChecks.push([name, fn]); }
+const flush = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
+interface Deferred<T> { promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void }
+function deferred<T>(): Deferred<T> {
+    let resolve!: (value: T) => void, reject!: (error: unknown) => void;
+    const promise = new Promise<T>((a, b) => { resolve = a; reject = b; });
+    return { promise, resolve, reject };
+}
+interface FakeResponse { ok: boolean; status: number; json(): Promise<unknown> }
+const fakeResponse = (status: number, body: unknown = {}): FakeResponse =>
+    ({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) });
+/* WebIDL DOMString? setter of textContent: null and undefined both clear the text */
+class MonitorFakeEl {
+    id: string; tagName: string; style: Record<string, string> = {}; hidden = false; value = '';
+    dataset: Record<string, string> = {}; className = ''; disabled = false; children: MonitorFakeEl[] = [];
+    listeners: Record<string, Array<(ev: unknown) => void>> = {}; html = ''; focused = 0;
+    constructor(id: string, tag = 'div') { this.id = id; this.tagName = tag; }
+    set textContent(v: unknown) { this.html = v === null || v === undefined ? '' : String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); this.children = []; }
+    get textContent(): string { return this.html.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'); }
+    set innerHTML(v: string) { this.html = String(v); this.children = []; }
+    get innerHTML(): string { return this.html; }
+    addEventListener(type: string, fn: (ev: unknown) => void): void { (this.listeners[type] ||= []).push(fn); }
+    fire(type: string, ev: unknown = {}): void { for (const fn of this.listeners[type] || []) fn(ev); }
+    focus(): void { this.focused++; }
+    appendChild<T>(node: T): T { if (node instanceof MonitorFakeEl) this.children.push(node); return node; }
+    replaceChildren(...nodes: MonitorFakeEl[]): void { this.children = nodes.flatMap(n => n.tagName === '#fragment' ? n.children : [n]); this.html = ''; }
+    remove(): void { /* detached */ }
+    setAttribute(k: string, v: string): void { this.dataset['attr:' + k] = v; }
+}
+class MonitorFakeInput extends MonitorFakeEl {}
+class MonitorFakeSelect extends MonitorFakeEl {}
+interface MonitorStorage {
+    items: Map<string, string>; denied: boolean;
+    getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void;
+}
+function monitorStorage(denied = false): MonitorStorage {
+    const items = new Map<string, string>();
+    const guard = (): void => { if (store.denied) throw Error('SecurityError'); };
+    const store = {
+        items, denied,
+        getItem: (k: string): string | null => { guard(); return items.has(k) ? items.get(k) ?? null : null; },
+        setItem: (k: string, v: string): void => { guard(); items.set(k, String(v)); },
+        removeItem: (k: string): void => { guard(); items.delete(k); }
+    };
+    return store;
+}
+interface MonitorGateApi {
+    monitorKey(): string; checkAuth(): boolean; showLogin(): void;
+    apiFetch(url: string): Promise<FakeResponse>; doLogin(): void; bind(): void;
+}
+interface MonitorCommonApi {
+    createGate(o: Record<string, unknown>): MonitorGateApi;
+    escape(v: unknown): string; pages(n: number, c: number): number[];
+    timeAgo(unix: number, kind: string): string; formatTime(v: number | null | undefined): string;
+    toLocalISOString(d: Date): string;
+    renderPagination(id: string, total: number, current: number, on: (p: number) => void, kind: string): void;
+}
+interface MonitorSandbox {
+    els: Map<string, MonitorFakeEl>; storage: MonitorStorage; context: Record<string, unknown>;
+    el(id: string): MonitorFakeEl; run(file: string): void;
+}
+/* One fake page for the monitor scripts: elements are created on first lookup (inputs and selects by id) */
+function monitorSandbox(options: { denied?: boolean; inputs?: readonly string[]; selects?: readonly string[]; now?: number } = {}): MonitorSandbox {
+    const els = new Map<string, MonitorFakeEl>();
+    const inputs = new Set(['login-user', 'login-pass', ...(options.inputs || [])]);
+    const selects = new Set(options.selects || []);
+    const el = (id: string): MonitorFakeEl => {
+        let node = els.get(id);
+        if (!node) {
+            node = inputs.has(id) ? new MonitorFakeInput(id, 'input') : selects.has(id) ? new MonitorFakeSelect(id, 'select') : new MonitorFakeEl(id);
+            els.set(id, node);
+        }
+        return node;
+    };
+    const storage = monitorStorage(options.denied);
+    const docListeners: Record<string, Array<(ev: unknown) => void>> = {};
+    const fixedNow: number = options.now ?? 0;
+    const FakeDate = options.now === undefined ? Date : class extends Date {
+        constructor(value?: number) { super(value === undefined ? fixedNow : value); }
+        static override now(): number { return fixedNow; }
+    };
+    const context: Record<string, unknown> = {
+        URL, URLSearchParams, Promise, Set, Map, JSON, Math, Number, String, Object, Array, Error, Intl,
+        Date: FakeDate, console: { error: (): void => undefined, log: (): void => undefined },
+        localStorage: storage, HTMLElement: MonitorFakeEl, HTMLInputElement: MonitorFakeInput,
+        HTMLSelectElement: MonitorFakeSelect, HTMLDivElement: MonitorFakeEl, Element: MonitorFakeEl,
+        setTimeout, clearTimeout,
+        document: {
+            getElementById: (id: string): MonitorFakeEl => el(id),
+            createElement: (tag: string): MonitorFakeEl => new MonitorFakeEl('', tag),
+            createDocumentFragment: (): MonitorFakeEl => new MonitorFakeEl('', '#fragment'),
+            querySelectorAll: (): MonitorFakeEl[] => [],
+            addEventListener: (type: string, fn: (ev: unknown) => void): void => { (docListeners[type] ||= []).push(fn); },
+            documentElement: { lang: 'en', clientWidth: 1000 }, body: new MonitorFakeEl('body')
+        }
+    };
+    context.window = context;
+    vm.createContext(context);
+    return {
+        els, storage, context, el,
+        run(file: string): void { vm.runInContext(fs.readFileSync(path.join(redirectRoot, file), 'utf8'), context, { filename: file, timeout: 2000 }); }
+    };
+}
+function monitorCommon(box: MonitorSandbox): MonitorCommonApi {
+    box.run('lib/lm-monitor-common.js');
+    const api = box.context.LMMonitorCommon as MonitorCommonApi | undefined;
+    assert(api);
+    return api;
+}
+
+check('shared monitor escape, pagination, time and markup match the pinned page helpers', () => {
+    const box = monitorSandbox();
+    const api = monitorCommon(box);
+    // Pinned page bodies (before the shared extraction) as the reference
+    const oldPages = (totalPages: number, current: number): number[] => {
+        const pages: number[] = [];
+        if (totalPages <= 7) { for (let i = 0; i < totalPages; i++) pages.push(i); }
+        else {
+            pages.push(0);
+            let start = Math.max(1, current - 2);
+            let end = Math.min(totalPages - 2, current + 2);
+            if (current <= 3) end = Math.min(5, totalPages - 2);
+            if (current >= totalPages - 4) start = Math.max(1, totalPages - 6);
+            if (start > 1) pages.push(-1);
+            for (let i = start; i <= end; i++) pages.push(i);
+            if (end < totalPages - 2) pages.push(-1);
+            pages.push(totalPages - 1);
+        }
+        return pages;
+    };
+    const plain = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
+    for (let total = 0; total <= 30; total++)
+        for (let current = 0; current < Math.max(1, total); current++)
+            assert.deepEqual(plain(api.pages(total, current)), oldPages(total, current), total + '/' + current);
+    for (const [value, expected] of [[null, ''], [undefined, ''], [0, '0'], ['<a href="x">\'&', '&lt;a href=&quot;x&quot;&gt;&#39;&amp;']] as const)
+        assert.equal(api.escape(value), expected, String(value));
+    const now = 1_700_000_000;
+    const ago = (diff: number, kind: string): string => {
+        const realNow = Date.now;
+        Date.now = (): number => now * 1000;
+        try { return api.timeAgo(now - diff, kind); } finally { Date.now = realNow; }
+    };
+    const oldLive = (diff: number): string => diff < 5 ? 'just now' : diff < 60 ? diff + 's ago' : diff < 3600 ? Math.floor(diff / 60) + 'm ago' : Math.floor(diff / 3600) + 'h ago';
+    const oldHistory = (diff: number): string => diff < 60 ? diff + 's ago' : diff < 3600 ? Math.floor(diff / 60) + 'm ago' : diff < 86400 ? Math.floor(diff / 3600) + 'h ago' : Math.floor(diff / 86400) + 'd ago';
+    for (const diff of [0, 4, 5, 59, 60, 3599, 3600, 86399, 86400, 172800]) {
+        assert.equal(ago(diff, 'live'), oldLive(diff), 'live ' + diff);
+        assert.equal(ago(diff, 'history'), oldHistory(diff), 'history ' + diff);
+    }
+    const oldFormat = (unix: number): string => {
+        const d = new Date(unix * 1000);
+        return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' +
+            d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    };
+    assert.equal(api.formatTime(0), '—');
+    assert.equal(api.formatTime(null), '—');
+    for (const unix of [1, now, 1_735_689_599]) assert.equal(api.formatTime(unix), oldFormat(unix));
+    const local = new Date(2026, 0, 2, 3, 4, 5);
+    assert.equal(api.toLocalISOString(local), '2026-01-02T03:04');
+    // Pagination markup: the pinned button and info sequence (151 rows, 50 per page)
+    const clicked: number[] = [];
+    api.renderPagination('pager', 151, 1, p => clicked.push(p), 'history');
+    const pager = box.el('pager');
+    assert.deepEqual(pager.children.map(c => c.tagName === 'button' ? (c.disabled ? '!' : '') + (c.className === 'active' ? '*' : '') + c.textContent : c.textContent),
+        ['‹ Prev', '1', '*2', '3', '4', 'Next ›', '51–100 of 151']);
+    pager.children[0].fire('click');
+    pager.children[5].fire('click');
+    assert.deepEqual(clicked, [0, 2]);
+    api.renderPagination('pager', 50, 0, p => clicked.push(p), 'live');
+    assert.equal(pager.innerHTML, '');
+});
+
+checkAsync('monitor gate fake transport: validation, superseded logins, stale 401, destinations and denied storage', async () => {
+    const setup = (kind: 'live' | 'history', denied = false) => {
+        const box = monitorSandbox({ denied });
+        const api = monitorCommon(box);
+        const calls: Array<{ url: string; key: string; redirect: string; d: Deferred<FakeResponse> }> = [];
+        const fetcher = (url: string, init: { headers: Record<string, string>; redirect: string }): Promise<FakeResponse> => {
+            const d = deferred<FakeResponse>();
+            calls.push({ url, key: init.headers['x-monitor-key'], redirect: init.redirect, d });
+            return d.promise;
+        };
+        const events: string[] = [];
+        const gate = api.createGate({
+            kind, validationUrl: kind === 'live' ? 'https://api.legendmod.ml/stats' : 'https://api.legendmod.ml/history/stats',
+            expectedUsername: 'Jan', fetcher,
+            onAuthorized: () => events.push('authorized'), onUnauthorized: () => events.push('unauthorized')
+        });
+        const login = (user: string, key: string): void => { box.el('login-user').value = user; box.el('login-pass').value = key; gate.doLogin(); };
+        return { box, api, gate, calls, events, login };
+    };
+    // Validation destinations are fixed to the deployed API origin and path
+    const box0 = monitorSandbox();
+    const api0 = monitorCommon(box0);
+    for (const bad of ['https://evil.example/stats', 'https://api.legendmod.ml/stats?x=1', 'https://api.legendmod.ml/history/stats', 'https://u:p@api.legendmod.ml/stats'])
+        assert.throws(() => api0.createGate({ kind: 'live', validationUrl: bad, expectedUsername: 'Jan', onAuthorized: () => undefined, fetcher: () => Promise.reject(Error('none')) }), /unexpected validation destination/, bad);
+
+    // Wrong user name: no request, error shown, password cleared
+    let t = setup('live');
+    t.gate.bind(); t.gate.bind();
+    assert.equal(t.box.el('login-btn').listeners.click.length, 1, 'bind is idempotent');
+    assert.equal(t.box.el('login-pass').listeners.keydown.length, 1);
+    assert.equal(t.gate.checkAuth(), false);
+    assert.equal(t.box.el('main-content').style.display, 'none', 'no content before authorization');
+    t.login('Other', 'k1');
+    assert.equal(t.calls.length, 0);
+    assert.equal(t.box.el('login-error').style.display, 'block');
+    assert.equal(t.box.el('login-pass').value, '');
+
+    // Failed then successful validation (Enter key path)
+    t.login('Jan', 'bad');
+    assert.equal(t.calls[0].url, 'https://api.legendmod.ml/stats');
+    assert.equal(t.calls[0].key, 'bad');
+    assert.equal(t.calls[0].redirect, 'error');
+    t.calls[0].d.resolve(fakeResponse(403));
+    await flush();
+    assert.deepEqual(t.events, []);
+    assert.equal(t.box.el('login-error').style.display, 'block');
+    t.box.el('login-user').value = 'Jan'; t.box.el('login-pass').value = ' k1 ';
+    t.box.el('login-pass').fire('keydown', { key: 'Enter' });
+    t.calls[1].d.resolve(fakeResponse(200));
+    await flush();
+    assert.deepEqual(t.events, ['authorized']);
+    assert.equal(t.gate.monitorKey(), 'k1');
+    assert.equal(t.box.el('login-error').style.display, 'none');
+    assert.equal(t.box.el('main-content').style.display, '');
+    assert.equal(t.gate.checkAuth(), true);
+
+    // Superseded login attempts: only the latest commits, older success and failure are ignored
+    t = setup('history');
+    t.login('Jan', 'old');
+    t.login('Jan', 'new');
+    t.calls[1].d.resolve(fakeResponse(200));
+    await flush();
+    t.calls[0].d.resolve(fakeResponse(200));
+    await flush();
+    assert.deepEqual(t.events, ['authorized']);
+    assert.equal(t.gate.monitorKey(), 'new');
+    t.login('Jan', 'newer');
+    t.login('Jan', 'newest');
+    t.calls[3].d.resolve(fakeResponse(200));
+    await flush();
+    t.calls[2].d.reject(Error('network'));
+    await flush();
+    assert.equal(t.box.el('login-error').style.display, 'none', 'stale failure shows no error');
+    assert.equal(t.gate.monitorKey(), 'newest');
+
+    // 401 for the current session invalidates once; an older rejection after a new validated
+    // login does not, even with the same credential (session generation, not key equality)
+    const before = t.gate.apiFetch('https://api.legendmod.ml/history/stats');
+    t.login('Jan', 'newest');
+    t.calls[5].d.resolve(fakeResponse(200));
+    await flush();
+    t.calls[4].d.resolve(fakeResponse(401));
+    await assert.rejects(before, /unauthorized/);
+    assert.equal(t.gate.monitorKey(), 'newest', 'stale 401 keeps the newer session');
+    assert.equal(t.events.filter(e => e === 'unauthorized').length, 0);
+    const a = t.gate.apiFetch('https://api.legendmod.ml/history/search?q=x');
+    const b = t.gate.apiFetch('https://api.legendmod.ml/history/profiles?q=x');
+    assert.equal(t.calls[6].key, 'newest');
+    t.calls[6].d.resolve(fakeResponse(401));
+    t.calls[7].d.resolve(fakeResponse(401));
+    await assert.rejects(a, /unauthorized/);
+    await assert.rejects(b, /unauthorized/);
+    assert.equal(t.events.filter(e => e === 'unauthorized').length, 1, 'one accepted 401');
+    assert.equal(t.gate.monitorKey(), '');
+    assert.equal(t.box.el('login-overlay').style.display, 'flex');
+    assert.equal(t.box.el('main-content').style.display, 'none');
+    const ok = t.gate.apiFetch('/history/stats');
+    assert.equal(t.calls[8].url, 'https://api.legendmod.ml/history/stats');
+    t.calls[8].d.resolve(fakeResponse(500));
+    assert.equal((await ok).status, 500, 'non-401 answers pass through');
+
+    // Credentials never leave the API origin
+    const count = t.calls.length;
+    for (const bad of ['https://evil.example/history/stats', '//evil.example/x', 'https://u:p@api.legendmod.ml/history/stats'])
+        await assert.rejects(t.gate.apiFetch(bad), /refused credential destination/, bad);
+    assert.equal(t.calls.length, count);
+
+    // Denied storage: no stored session, login still validates without persisting
+    t = setup('live', true);
+    assert.equal(t.gate.monitorKey(), '');
+    assert.equal(t.gate.checkAuth(), false);
+    assert.equal(t.box.el('login-overlay').style.display, 'flex');
+    t.login('Jan', 'k');
+    t.calls[0].d.resolve(fakeResponse(200));
+    await flush();
+    assert.deepEqual(t.events, ['authorized']);
+    assert.equal(t.gate.monitorKey(), '');
+});
+
 check('home manifest and embed preserve existing startup contract', () => {
     const read = (name: string): string => fs.readFileSync(path.join(redirectRoot, 'lib/home/lm-home-' + name + '.js'), 'utf8');
     for (const hostname of ['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io', 'localhost']) {
@@ -392,4 +684,7 @@ check('conservative HTML execution source inventory', () => {
     assert.equal(page.slice(body.start, body.end), '\nrun();\n');
 });
 
-console.log(n + ' URL checks passed');
+void (async (): Promise<void> => {
+    for (const [name, fn] of asyncChecks) { await fn(); n++; console.log('ok ' + name); }
+    console.log(n + ' URL checks passed');
+})().catch((error: unknown) => { console.error(error); process.exitCode = 1; });

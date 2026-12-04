@@ -23,7 +23,8 @@
     }
     function escape(value: unknown): string {
         const d = document.createElement('div');
-        d.textContent = value === null ? null : String(value);
+        // DOM textContent semantics: null and undefined both render as empty text.
+        d.textContent = value == null ? null : String(value);
         return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
     function countryCode(value: unknown): string {
@@ -141,6 +142,11 @@
         const pass=input('login-pass');
         const submit=required('login-btn');
         let bound=false;
+        // Local generation counters (never a key or token): loginAttempt drops the answer
+        // of a superseded login; sessionEpoch lets only a 401 for the current session
+        // invalidate it, so a stale rejection cannot log out a newer validated login.
+        let loginAttempt=0;
+        let sessionEpoch=0;
         try {localStorage.removeItem('lm_monitor_auth');}catch(_){}
         function monitorKey(): string {
             try{return localStorage.getItem(AUTH_KEY)||'';}catch(_){return '';}
@@ -176,10 +182,13 @@
         }
         function apiFetch(url: string): Promise<Response> {
             const key=monitorKey();
+            const epoch=sessionEpoch;
             return request(url,key).then(r=>{
                 if(r.status===401){
-                    // Ignore a stale rejection from a superseded login.
-                    if(monitorKey()===key){
+                    // Ignore a stale rejection from a superseded session.
+                    if(epoch===sessionEpoch){
+                        ++sessionEpoch;
+                        ++loginAttempt;
                         try{localStorage.removeItem(AUTH_KEY);}catch(_){}
                         showLogin();
                         options.onUnauthorized?.();
@@ -190,6 +199,7 @@
             });
         }
         function doLogin(): void {
+            const attempt=++loginAttempt;
             const p=pass.value.trim();
             if(user.value.trim()!==options.expectedUsername){
                 error.style.display='block';
@@ -198,11 +208,14 @@
             }
             request(validation.href,p).then(r=>{
                 if(!r.ok) throw Error('bad key');
+                if(attempt!==loginAttempt) return;
+                ++sessionEpoch;
                 try{localStorage.setItem(AUTH_KEY,p);}catch(_){}
                 error.style.display='none';
                 showContent();
                 options.onAuthorized();
             }).catch(()=>{
+                if(attempt!==loginAttempt) return;
                 error.style.display='block';
                 if(options.kind==='live') pass.value='';
             });
