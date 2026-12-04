@@ -156,8 +156,10 @@ function load(text) {
         throw new Error('parser not found');
     /* compiled in this realm with the fake globals as parameters (a vm context puts an
      * interceptor on every global read, which would hide the parsers' own cost) */
+    /* the reader _lmWorldWalk wraps since #80 C3 (protocols/world-reader.js; the previous version has none) */
+    const reader = block(text, 'function lmWalkWorldLayout(view, offset, onRec, lay) {') || '';
     const ctx = makeCtx(), names = Object.keys(ctx);
-    const proto = new Function(names.join(','), '"use strict"; return ({' + parts.filter(Boolean).join(',\n') + '});').apply(null, names.map((k) => ctx[k]));
+    const proto = new Function(names.join(','), '"use strict"; ' + reader + '\nreturn ({' + parts.filter(Boolean).join(',\n') + '});').apply(null, names.map((k) => ctx[k]));
     return { proto, ctx: ctx };
 }
 const NEW = load(newSrc), OLD = load(oldSrc);
@@ -695,6 +697,9 @@ fuzz('sigmally', S, sig, sigSeq, 'Sigmally');
     check('DUP-03 verdicts, the family\'s layout against the agar.io one: the same for agar.io / Expanding Land and for MultiOgar protocol 6 whole packets; other for owner / party records, Garix and Sigmally', diff['agar whole'] === 0 && diff['agar malformed'] === 0 && diff['legacy6 whole'] === 0 && diff['legacy whole'] > 0 && diff['garix whole'] > 0 && diff['garix malformed'] > 0 && diff['sigmally whole'] > 0, JSON.stringify(diff));
     const sp = read(_lmResolvePath('ogario/' + 'spect.js'));
     check('DUP-03 spect.js has no world update walk of its own: Spect.updateCells walks with LM._lmWorldWalk', sp.indexOf('lmWorldUpdateEnd') < 0 && /walk\.call\(legendmod, view, offset, null, lays\[lay\]\)/.test(sp));
+    /* #80 C3: the binary walk lives once, in protocols/world-reader.js; _lmWorldWalk only picks the default layout */
+    const wrap = block(newSrc, '        _lmWorldWalk(view, offset, onRec, lay) {') || '';
+    check('C3 one world reader: lmWalkWorldLayout is defined once and _lmWorldWalk only wraps it', newSrc.split('function lmWalkWorldLayout(').length === 2 && /return lmWalkWorldLayout\(view, offset, onRec, lay\);/.test(wrap) && wrap.indexOf('view.length') < 0);
 }
 /* ---- cost on valid dense packets ---- */
 function bench(proto, mk, label) {

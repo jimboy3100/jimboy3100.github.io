@@ -62,6 +62,7 @@
     "../LMexpress/engine/core/multibox/mb-food-dedup.ts",
     "../LMexpress/engine/core/multibox/mb-ghosts.ts",
     "../LMexpress/engine/core/multibox/mb-players.ts",
+    "../LMexpress/engine/core/protocols/world-reader.ts",
     "../LMexpress/engine/core/render/render-2d-overlays.ts",
     "../LMexpress/engine/core/render/render-el-map.ts",
     "../LMexpress/engine/core/render/render-frame.ts",

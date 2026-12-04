@@ -397,7 +397,10 @@ function worldWalk(core: string): string {
     core = core.replace(/\r\n/g, '\n');
     const lay = block(core, '        _lmWuLay: {'), walk = block(core, '        _lmWorldWalk(view, offset, onRec, lay) {');
     if (!lay || !walk) throw new Error('_lmWuLay / _lmWorldWalk not found');
-    return '({' + lay.trim() + ',\n' + walk.trim() + '})';
+    /* the reader _lmWorldWalk wraps (protocols/world-reader.js), from the same rebuilt core */
+    const reader = block(core, 'function lmWalkWorldLayout(view, offset, onRec, lay) {');
+    if (!reader) throw new Error('lmWalkWorldLayout not found');
+    return '(function () {\n' + reader + '\nreturn ({' + lay.trim() + ',\n' + walk.trim() + '});\n})()';
 }
 const wu16 = (v: number): number[] => [v & 255, v >> 8 & 255], wu32 = (v: number): number[] => [v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24 & 255];
 const wuStr = (s: string): number[] => [...Buffer.from(s, 'utf8'), 0];

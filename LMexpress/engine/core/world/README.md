@@ -13,6 +13,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `mesega`), the pending opcode-130 league requests, `encodeProtoVarint` and the native ping (`ReqPing`,
   `lmNativePongRtt`); loaded with the early core scripts, right after `../agar-config/agar-actions.js`.
 - `world-cell-updates.js`: world updates of every protocol family, Rotate Map flip, death detection, `LM.init`.
+- `../protocols/world-reader.js`: `lmWalkWorldLayout(view, offset, onRec, lay)`, the binary walk of a world
+  update in one `_lmWuLay` layout (bytes only: no connection, world or page state); `_lmWorldWalk` wraps it.
 - `world-state.js` (base state, jelly preparation, the viewport test `isInView`), `cell-model.js` (the `Cell`
   class and pool), `economy-handlers.js` (wallet `updateWalletInfo`, timed events and free coin
   `updateEvents`, `freeCoinTimeLeft`), `leaderboard.js` (`handleLeaderboard`, leaderboard ghosts and
@@ -53,7 +55,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   (`_lmWuLay`: `agar`, `legacy` (protocol 6-10), `garix`, `sigmally`); if any section does not fit,
   nothing changes (no eat, record, removal or own death) and the packet is counted once
   (`_lmWuIncomplete`, or `handleMessage`).
-  `_lmWorldWalk` is the one walk over that layout: a new family adds a layout, not a second walker.
+  `_lmWorldWalk` is the one walk over that layout (it picks the default layout and calls the reader
+  `lmWalkWorldLayout`, `../protocols/world-reader.js`): a new family adds a layout, not a second walker.
   spect.js connections use it too (`Spect.updateCells`): in their server's layout (`Spect._lmWuLayout`,
   the main client's choice with the connection's own integrity) and, where that is another one, in the
   agar.io layout its parser reads; a refused update changes nothing and is counted (`_lmBadWorldUpdate`:
@@ -82,6 +85,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `sendPosition`, onOpen's pending World Spectate and the World Spectate button (app-menu.js) use it
   next to `isSocketOpen()` instead of `connectionOpened`; `lmConnState()` is the diagnostics copy.
   `reconnect.js` 4c/4d: every `_lmConnTo` call names a row, every flow walks it with no illegal step.
+- `../protocols/world-reader.js`: `lmWalkWorldLayout(view, offset, onRec, lay)` (layout required).
 - `world-cell-updates.js`: `_lmWorldWalk(view, offset, onRec, lay)`, `_lmWuLay`, `updateCells`,
   `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.
 - `world-session.js`: `flushCellsData`; `map-bounds.js`: `setMapOffset`; `../spectator/spect-controller.js`:

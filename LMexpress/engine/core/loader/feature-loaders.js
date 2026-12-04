@@ -44,6 +44,7 @@
         ['_lmCore_app_ppv7', 'app/app-ppv7.js'],
         ['_lmCore_app_chat_upload', 'app/app-chat-upload.js'],
         ['_lmCore_cell_model', 'world/cell-model.js'],
+        ['_lmCore_world_reader', 'protocols/world-reader.js'],
         ['_lmCore_world_state', 'world/world-state.js'],
         ['_lmCore_ws_client', 'world/ws-client.js'],
         ['_lmCore_packet_dispatcher', 'world/packet-dispatcher.js'],

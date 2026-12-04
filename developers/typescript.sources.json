@@ -862,6 +862,10 @@
       "output": "LMexpress/engine/core/world/world-cell-updates.js"
     },
     {
+      "source": "LMexpress/engine/core/protocols/world-reader.ts",
+      "output": "LMexpress/engine/core/protocols/world-reader.js"
+    },
+    {
       "source": "LMexpress/engine/core/world/ws-client.ts",
       "output": "LMexpress/engine/core/world/ws-client.js"
     },

@@ -93,6 +93,8 @@ function parts(src) {
     p.wi = block('        _lmWuIncomplete(server) {');
     /* the Sigmally board (decoded opcode 49), world-cell-updates.js */
     p.sg = block('        _handleSigmallyLeaderboard(data) {');
+    /* the world update reader _lmWorldWalk wraps (protocols/world-reader.js, #80 C3; versions before it: none) */
+    p.rd = block('function lmWalkWorldLayout(view, offset, onRec, lay) {');
     return p;
 }
 /* one game client of the given source, with stubs for everything around the parser */
@@ -138,6 +140,8 @@ function client(src) {
     vm.runInContext(bufferSrc, gObj);
     vm.runInContext(p.helpers + '\n' + [...p.helpers.matchAll(/^ {4}function (\w+)\(/gm)].map(m => 'this.' + m[1] + ' = ' + m[1] + ';').join(' ') + '\n' + p.isEl + '\nthis._isExpandingLandClient = _isExpandingLandClient;', gObj);
     gObj.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t, k) => k in t ? t[k] : noop });
+    if (p.rd)
+        vm.runInContext(p.rd, gObj);
     vm.runInContext('with (__env) { __h = ({' + [p.dm, p.hm, p.sub, p.uc, p.fl].concat(p.sp ? [p.sp] : [], p.wi ? [p.wi] : [], p.sg ? [p.sg] : []).join(',\n') + '}); }', gObj);
     const L = gObj.__h;
     L.pps = 0;
