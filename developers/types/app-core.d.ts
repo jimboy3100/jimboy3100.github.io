@@ -186,6 +186,8 @@ interface LmApplication {
     _lmQuickOnConnect(conn: LmConnection, seq: number, url: string): void;
     _lmQuickOnSocket(conn: LmConnection, seq: number, sock: WebSocket | null): void;
     _lmQuickNotifySpawn(conn?: LmConnection): void;
+    /* the auth owner (a captcha) takes the pending request; its answer, checked against the request id */
+    _lmQuickAuthPending(conn: LmConnection): ((ok: boolean) => void) | null;
     _lmQuickAudit(r: LmQuickRequest, outcome: LmQuickResult, detail?: string): void;
     /* Date.now() auto-respawn pressed Play, the timer of the menu it put off */
     _lmAutoRespAt?: number;

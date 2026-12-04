@@ -2681,9 +2681,10 @@ pending.push((async () => {
     const readyFn = cutBlk(modSrc, '        _lmSpawnReady() {');
     const nickFn = cutBlk(modSrc, '        sendNick(nick) {');
     const nick2Fn = cutBlk(modSrc, '        sendNick2(nick) {');
+    const recaptchaFn = cutBlk(modSrc, '        sendRecaptcha(token) {');
     const isElFn = cutBlk(modSrc, 'function _isExpandingLandClient(') || 'function _isExpandingLandClient(c) { return !!(c && c.serverType === "expandingland"); }';
     const sendBufFn = cutBlk(rgSrc, 'function lmSendViewBytes(');
-    if (!readyFn || !nickFn || !nick2Fn)
+    if (!readyFn || !nickFn || !nick2Fn || !recaptchaFn)
         throw new Error('#106 ws-client functions not found');
     const timers = [];
     const ctx = {
@@ -2702,7 +2703,7 @@ pending.push((async () => {
     vm.createContext(ctx);
     vm.runInContext(isElFn + '\n' + (sendBufFn || '') + '\n' +
         'var ogario = window.ogario = window.legendmod = window.LM = { play: false, _lmConnState: "live", connectionOpened: true, connectionIntegrity: true, integrity: true, clientKey: 0, serverType: "official", socket: { readyState: 1, OPEN: 1 }, _lmConnIs(s) { return this._lmConnState === s; }, isSocketOpen() { return !!this.socket && this.socket.readyState === 1; }, createView(n) { return new DataView(new ArrayBuffer(n)); }, sendMessage(v) { this._sent.push(v); return true; }, ' +
-        readyFn + ',\n' + nickFn + ',\n' + nick2Fn + ' };\n' +
+        readyFn + ',\n' + nickFn + ',\n' + nick2Fn + ',\n' + recaptchaFn + ' };\n' +
         'var LM = window.LM;\n' +
         'legendmod.sendNick2 = function (n) { this._n2.push(n); return true; };\n' +
         'function sendSpawn(s) { legendmod._sp.push(s); }', ctx);
@@ -2731,6 +2732,19 @@ pending.push((async () => {
     lm.sendNick('Nick2');
     timers[0].fn();
     const fallbackOnceOk = lm._sent.length === 2;
+    /* s2.2: a captcha the server asked for holds a pending Quick Respawn (_lmQuickAuthDone): the 1800 ms
+     * fallback sends no second spawn under it; the token (opcode 86) answers it once */
+    const la = lm;
+    const answers = [];
+    timers.length = 0;
+    lm._sent.length = 0;
+    lm.sendNick('Nick3');
+    la._lmQuickAuthDone = (ok) => { answers.push(ok); };
+    timers[0].fn();
+    const heldOk = lm._sent.length === 1;
+    la.sendRecaptcha('ab');
+    la.sendRecaptcha('cd');
+    const tokenOk = answers.join() === 'true' && la._lmQuickAuthDone === null && lm._sent.length === 3 && new Uint8Array(lm._sent[1].buffer)[0] === 86;
     /* background P1 play while living multibox P2 is focused does not steal focus */
     ctx.spects.push({ number: 1, player: true, active: true });
     ctx.multiboxPlayerEnabled = 1;
@@ -2738,6 +2752,7 @@ pending.push((async () => {
     const selBefore = ctx.lmMbPlayers.selects.length;
     const bgOk = lm.sendNick('NickBg') === true && ctx.lmMbPlayers.selects.length === selBefore;
     check('#106 ws-client: missing clientKey gives waiting-ready without 1800ms timer; key arrival sends once; ACK/seq cancels 1800ms retry; background P1 preserves MB focus', waitKeyOk && readyOk && ackCancelOk && fallbackOnceOk && bgOk, JSON.stringify({ waitKeyOk, readyOk, ackCancelOk, fallbackOnceOk, bgOk }));
+    check('#106 s2.2 ws-client: a captcha holding the request stops the 1800 ms fallback spawn; its token answers the request once', heldOk && tokenOk, JSON.stringify({ heldOk, tokenOk, answers }));
 })();
 Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))).then(() => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');

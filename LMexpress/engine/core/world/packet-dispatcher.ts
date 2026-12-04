@@ -718,11 +718,16 @@
                             application.autoResp();
                         }, 2000);
                     } else {
+                        /* a Quick Respawn waiting for this connection's spawn is the captcha's now
+                         * (auth-pending): the token (sendRecaptcha) or a captcha that cannot load
+                         * answers it */
+                        var _lmAuth85 = this === window.legendmod && window.application && typeof window.application._lmQuickAuthPending === 'function' ? window.application._lmQuickAuthPending(this) : null;
+                        this._lmQuickAuthDone = _lmAuth85;
                         if (window.captchawidget && grecaptcha) {
                             grecaptcha.reset(window.captchawidget);
                             //window.captchawidget=null;
                         }
-                        window.agarCaptcha.requestCaptcha()
+                        window.agarCaptcha.requestCaptcha(_lmAuth85 ? function () { if (_lmAuth85) _lmAuth85(false); } : undefined)
                         //window.master.recaptchaRequested();
                     }
                     //}
@@ -736,15 +741,21 @@
                      * change or reconnect is dropped (the new socket has its own client key), as the
                      * 102 inflation drops its stale reply */
                     var _lmCaptchaSeq = this._connectSeq || 0, _lmCaptchaSock = this.socket;
+                    /* a pending Quick Respawn of this connection waits for the token (auth-pending) */
+                    var _lmAuth87 = this === window.legendmod && window.application && typeof window.application._lmQuickAuthPending === 'function' ? window.application._lmQuickAuthPending(this) : null;
                     window.agarCaptcha.requestCaptchaV3("play", /** @param {string} a the token */ function (a: string) {
                         if ((_lmCaptchaSelf._connectSeq || 0) !== _lmCaptchaSeq || _lmCaptchaSelf.socket !== _lmCaptchaSock) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
-                        if (!a) return;
+                        if (!a) {
+                            if (_lmAuth87) _lmAuth87(false);
+                            return;
+                        }
                         var b = _lmCaptchaSelf.createView(2 + a.length);
                         b.setUint8(0, 88);
                         for (var c = 0; c < a.length; c++) b.setUint8(1 + c, a.charCodeAt(c));
                         b.setUint8(a.length + 1, 0);
-                        _lmCaptchaSelf.sendMessage(b)
-                    });
+                        var _lmSent88 = _lmCaptchaSelf.sendMessage(b);
+                        if (_lmAuth87) _lmAuth87(_lmSent88 !== false);
+                    }, 0, false, _lmAuth87 ? { alive: function () { return true; }, failed: function () { if (_lmAuth87) _lmAuth87(false); } } : undefined);
                     //})(window,this)		
 
                     //for(var a='bWaNbAGAR"APTCHAaNbREQUESTy	.6aSHBbPLAYaBLbFUNCTIONaHbAaIb[VARa@bBa^bTaNbCREATE6IEWaHRKbAaNbLENGTHaI[bBaNbSET5INTaXHPLXXI[bFORaHv	SbCa^P[bCa]z	H[bCaKKI}	KQKbCaLbAaNu 6bR"ODE TaHbCaI~ 	lz	WKQLPI[bTu	8ND-ESSAGEaHbBaIb^aI[*',b=93,c,d=1,e,f=-1,g,h={'	':0},i=[],j=String.fromCharCode;b;)h[j(b+(7<b)+(59<b)+31)]=b--;for(;-1<(e=h[a[b++]]);)if(83<e){if(92<e)for(;e+=g=h[a[b++]],92<g;);for(g=f-94*h[a[b++]]-h[a[b++]];81<e--;)i[++f]=i[g++]}else 63<e&&(c=(e<(d=66)?e-64:70>e?e+126:72<e?(d=0,e-73):e+950)<<6,e=h[a[b++]]),i[++f]=j(d?c|e:94*(c|e)+h[a[b++]]);new Function('w','t',i.join(''))(window,this)

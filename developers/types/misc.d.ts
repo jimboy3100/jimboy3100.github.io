@@ -17,6 +17,6 @@ interface LmFoggySettings { opacity: number; blurRadius: number; quality: number
 type LmCaptchaCallback = (token: string) => void;
 /* requestCaptchaV3's owner (spect.js opcode 87): alive() false once the socket that asked is gone;
  * quiet: a failure neither toasts nor reopens the menu */
-interface LmCaptchaOwner { alive(): boolean; quiet?: boolean; }
+interface LmCaptchaOwner { alive(): boolean; quiet?: boolean; failed?(): void; }
 /* Google reCAPTCHA (www.google.com/recaptcha/api.js): untyped vendor API (compatibility boundary) */
 declare var grecaptcha: any;

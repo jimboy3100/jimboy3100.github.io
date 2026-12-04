@@ -228,6 +228,38 @@ check('captcha 87: a token after a reconnect is dropped, on the same connection 
     delete ctx.agarCaptcha; delete ctx.lmCounters; delete h.createView; delete h.sendMessage; delete h.socket; h._connectSeq = undefined;
     return dropped && JSON.stringify(sent) === JSON.stringify([[88, 97, 98, 0]]);
 });
+/* #106 s2.1 / s2.2: a captcha (85 v2, 87 v3) on the main connection while a Quick Respawn waits for its
+ * spawn makes the request the captcha's (application._lmQuickAuthPending: auth-pending); the 88 token
+ * or a captcha that fails or cannot load answers it; another connection's captcha asks nothing */
+check('captcha 85 / 87 on the main connection: the pending Quick Respawn is the captcha\'s, the token or a failure answers it', () => {
+    type Owner = { alive(): boolean; failed?(): void };
+    const answers: boolean[] = [], asked: unknown[] = [], v3: Array<{ cb: (tok: string) => void; owner: Owner | undefined }> = [], sent: number[][] = [];
+    let v2Fail: unknown = null;
+    const app = ctx.application as unknown as { _lmQuickAuthPending?: (c: unknown) => ((ok: boolean) => void) | null };
+    app._lmQuickAuthPending = (c: unknown) => { asked.push(c); return (ok: boolean) => { answers.push(ok); }; };
+    const cx = ctx as unknown as { agarCaptcha?: unknown; legendmod?: unknown; consoleMsgLM?: string };
+    cx.agarCaptcha = {
+        requestCaptchaV3(_k: unknown, cb: (tok: string) => void, _t?: number, _r?: boolean, owner?: Owner) { v3.push({ cb, owner }); },
+        requestCaptcha(onFail?: unknown) { v2Fail = onFail; }
+    };
+    cx.consoleMsgLM = '';
+    const hx = h as unknown as { _lmQuickAuthDone?: unknown };
+    Object.assign(h, { createView: (len: number) => new DataView(new ArrayBuffer(len)), sendMessage: (v: DataView) => { sent.push(Array.from(new Uint8Array(v.buffer))); return true; }, _connectSeq: 4, socket: {} });
+    cx.legendmod = h;
+    h.handleMessage(pkt([87]));
+    v3[0].cb('ab');
+    const v3ok = asked.length === 1 && answers.join() === 'true' && JSON.stringify(sent) === JSON.stringify([[88, 97, 98, 0]]) && !!v3[0].owner && v3[0].owner.alive();
+    v3[0].owner!.failed!();
+    h.handleMessage(pkt([85]));
+    const v2ok = asked.length === 2 && typeof hx._lmQuickAuthDone === 'function' && typeof v2Fail === 'function';
+    (v2Fail as () => void)();
+    cx.legendmod = {};
+    h.handleMessage(pkt([87]));
+    h.handleMessage(pkt([85]));
+    const other = asked.length === 2 && v3.length === 2 && v3[1].owner === undefined && hx._lmQuickAuthDone === null && v2Fail === undefined;
+    delete cx.agarCaptcha; delete cx.legendmod; delete app._lmQuickAuthPending; delete hx._lmQuickAuthDone; delete h.createView; delete h.sendMessage; delete h.socket; h._connectSeq = undefined;
+    return v3ok && v2ok && other && answers.join() === 'true,false,false';
+});
 check('truncated friend information', () => (h.handleMessage(pkt([5, 1, 2])), h.fbOnline.length === 0));
 /* a whole board: flags 2|4, "a\0", id 7 */
 check('complete leaderboard', () => (h.handleMessage(pkt([53, 6, 97, 0, 7, 0, 0, 0])), h.leaderboard.length === 1 && h.leaderboard[0].nick === 'a' && h.handled === 1));

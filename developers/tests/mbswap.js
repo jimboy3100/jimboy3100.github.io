@@ -783,7 +783,7 @@ for (const how of ['terminate', 'beforecalculation']) {
  * closed every unit. Without units it reconnects as before. */
 {
     const fns = ['function getActiveSpect(', 'function lmActiveUnit('].map((m) => block(v4, m));
-    const meths = ['        quickResp() {', '        _lmPlayButton(sel) {', '        _lmTriggerMenuPlay() {', '        _lmQuickAudit(r, outcome, detail) {', '        _lmQuickValid(r) {', '        _lmQuickAlive(r) {', '        _lmQuickReady(r) {', '        _lmQuickDispatchPlayOnce(r) {', '        _lmQuickFinish(r, result, why) {', '        _lmQuickStart(r) {', '        _lmQuickPump(r) {', '        _lmQuickCancel(why) {', '        _lmQuickWake(conn) {', '        _lmQuickOnConnect(conn, seq, url) {', '        _lmQuickOnSocket(conn, seq, sock) {', '        _lmQuickNotifySpawn(conn) {'].map((m) => block(v4, m));
+    const meths = ['        quickResp() {', '        _lmPlayButton(sel) {', '        _lmTriggerMenuPlay() {', '        _lmQuickAudit(r, outcome, detail) {', '        _lmQuickValid(r) {', '        _lmQuickAlive(r) {', '        _lmQuickReady(r) {', '        _lmQuickDispatchPlayOnce(r) {', '        _lmQuickFinish(r, result, why) {', '        _lmQuickStart(r) {', '        _lmQuickPump(r) {', '        _lmQuickCancel(why) {', '        _lmQuickWake(conn) {', '        _lmQuickOnConnect(conn, seq, url) {', '        _lmQuickOnSocket(conn, seq, sock) {', '        _lmQuickNotifySpawn(conn) {', '        _lmQuickAuthPending(conn) {'].map((m) => block(v4, m));
     /* the menu: one enabled guest Play button (_lmTriggerMenuPlay presses only a real, enabled one) */
     const playDoc = 'var __playBtn = { disabled: false, closest() { return null; }, classList: { contains() { return false; } }, style: {} };\n' +
         'var document = window.document = { getElementById() { return null; }, querySelectorAll(s) { return s === ".btn-play-guest" ? [__playBtn] : []; } };\n';
@@ -991,6 +991,39 @@ for (const how of ['terminate', 'beforecalculation']) {
                 s3.ctx.lmMbLiving = () => true;
                 s3.advance(16000);
                 check('#106 s2.3. ... a multibox unit alive meanwhile: no menu and no message over it', s3.counters.quickRespFailed === 1 && shown3.length === 0 && !s3.log.includes('showMenu 0'), shown3.join() + ' ' + s3.log.join());
+            }
+            /* s2.1 / s2.2: a captcha the server asks for after the Play went out takes the request
+             * (auth-pending): no Play again, no 15 s deadline back to the menu mid-captcha; its answer,
+             * checked against the request id, hands it back (token: wait for the spawn) or fails it */
+            {
+                const s = makeSched({ mainAlive: false, seq: 1, life: 1 });
+                s.ctx.__onClick = () => { s.ctx.legendmod._lmLastSpawnDispatch = { kind: 'sent' }; };
+                s.ctx.application.quickResp();
+                const lm = s.ctx.legendmod, app = s.ctx.application;
+                const doneA = app._lmQuickAuthPending(lm);
+                const notOther = app._lmQuickAuthPending({}) === null;
+                s.advance(20000);
+                app.quickResp();
+                s.advance(1000);
+                const held = !!doneA && notOther && s.ctx.clicks === 1 && !!app._lmQuickReq && !s.counters.quickRespFailed && !s.log.includes('showMenu 0');
+                doneA(true);
+                s.advance(1000);
+                const back = !!app._lmQuickReq && s.ctx.clicks === 1;
+                lm.play = true;
+                lm._lmLife = 2;
+                app._lmQuickNotifySpawn(lm);
+                const spawned = s.counters.quickRespSpawned === 1 && !app._lmQuickReq;
+                /* the next life: a new request; the old answer (another id) does nothing to it */
+                lm.play = false;
+                app.quickResp();
+                const doneB = app._lmQuickAuthPending(lm);
+                doneA(false);
+                const idOk = !!app._lmQuickReq && !s.counters.quickRespFailed && s.ctx.clicks === 2;
+                const lmA = lm;
+                lmA._lmQuickAuthDone = doneB;
+                doneB(false);
+                const failed = s.counters.quickRespFailed === 1 && !app._lmQuickReq && s.log.includes('showMenu 0') && s.ctx.clicks === 2 && lmA._lmQuickAuthDone === null;
+                check('#106 s2.1/s2.2 auth-pending: a captcha after Play holds the request (no second Play, no deadline menu at 20 s), its token hands it back to wait for the spawn, an old answer is ignored, a failed captcha fails it with the menu back', held && back && spawned && idOk && failed, JSON.stringify({ held, back, spawned, idOk, failed, clicks: s.ctx.clicks, cnt: s.counters, log: s.log }));
             }
             /* QR-05 / s2.1: Play goes through one real, enabled menu button only: a disabled one is never
              * pressed (no jQuery click on every match chosen by :visible), the play gate is waited for,

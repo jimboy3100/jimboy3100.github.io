@@ -13,7 +13,8 @@ function CaptchaRouter(arg) {
     /* reCAPTCHA v2 (opcode 85) not loaded: wait for it ~15 s, then say so and give the menu back, as the
      * v3 path does (the request was dropped silently: the server waited for a token that could not come) */
     var _captchaV2Waiting = false;
-    function requestCaptcha() {
+    /** @param {() => void} [onFail] the asker (a pending Quick Respawn) is told the captcha could not load */
+    function requestCaptcha(onFail) {
         if (l.ready)
             return l.render();
         if (_captchaV2Waiting)
@@ -29,6 +30,8 @@ function CaptchaRouter(arg) {
             if (++tries > 15) {
                 _captchaV2Waiting = false;
                 console.warn("[Captcha] reCAPTCHA v2 did not load; request dropped");
+                if (typeof onFail === 'function')
+                    onFail();
                 if (window.toastr)
                     toastr.error(lmT('game2.captchaLoadFailed'));
                 lmReopenMenu();
@@ -76,6 +79,8 @@ function CaptchaRouter(arg) {
             _tries = (_tries || 0) + 1;
             if (_tries > 15) {
                 console.warn("[Captcha] reCAPTCHA v3 did not load; request dropped");
+                if (owner && owner.failed)
+                    owner.failed();
                 if (window.toastr && !quiet)
                     toastr.error(lmT('game2.captchaLoadFailed'));
                 if (!quiet)
@@ -108,8 +113,11 @@ function CaptchaRouter(arg) {
             next();
             if (!_retried) {
                 setTimeout(function () { requestCaptchaV3(t, e, 0, true, owner); }, 500);
+                return;
             }
-            else if (window.toastr && !quiet) {
+            if (owner && owner.failed)
+                owner.failed();
+            if (window.toastr && !quiet) {
                 toastr.error(lmT('game2.captchaFailed'));
             }
             if (_retried && !quiet)

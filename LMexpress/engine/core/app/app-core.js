@@ -839,6 +839,9 @@
                 this._lmQuickTimer = null;
             }
             this._lmQuickReq = null;
+            /* a captcha answer still kept for it has nothing left to answer (sendRecaptcha) */
+            if (r.target && r.target._lmQuickAuthDone)
+                r.target._lmQuickAuthDone = null;
             this._lmQuickAudit(r, result, why);
             if (result === 'failed') {
                 var lm = window.legendmod;
@@ -882,7 +885,9 @@
                 return;
             }
             var now = Date.now();
-            if (now >= r.deadline) {
+            /* a captcha the server asked for has it (auth-pending): its own bounds and answer decide,
+             * the deadline does not drop the player back to the menu mid-captcha */
+            if (r.phase !== 'auth-pending' && now >= r.deadline) {
                 this._lmQuickFinish(r, 'failed', 'deadline');
                 return;
             }
@@ -914,7 +919,7 @@
             if (this._lmQuickTimer != null)
                 clearTimeout(this._lmQuickTimer);
             var app = this;
-            var stepMs = Math.min(r.phase === 'waiting-ack' ? 1000 : 150, Math.max(0, r.deadline - Date.now()));
+            var stepMs = r.phase === 'auth-pending' ? 1000 : Math.min(r.phase === 'waiting-ack' ? 1000 : 150, Math.max(0, r.deadline - Date.now()));
             this._lmQuickTimer = setTimeout(function () {
                 if (app._lmQuickReq !== r)
                     return;
@@ -969,6 +974,34 @@
             if (!r || (conn && conn !== r.target))
                 return;
             this._lmQuickWake(conn);
+        },
+        /* the server asked this connection for a captcha after the Play of the pending request went
+         * out: the request is the captcha's (auth-pending), Play is not pressed again. The returned
+         * callback (null: no request of this connection) is its answer: true, the token went out, the
+         * spawn is waited for again; false, it failed, the menu comes back. An answer for an older
+         * request (another id) does nothing. */
+        _lmQuickAuthPending(conn) {
+            var r = this._lmQuickReq;
+            if (!r || r.target !== conn || r.pendingConnect || (r.phase !== 'waiting-ack' && r.phase !== 'auth-pending'))
+                return null;
+            if (!this._lmQuickValid(r))
+                return null;
+            r.phase = 'auth-pending';
+            r.lastDispatch = { kind: 'auth-pending' };
+            var app = this, id = r.id;
+            return function (ok) {
+                var cur = app._lmQuickReq;
+                if (!cur || cur.id !== id || cur.phase !== 'auth-pending')
+                    return;
+                if (!ok) {
+                    app._lmQuickFinish(cur, 'failed', 'auth-failed');
+                    return;
+                }
+                cur.phase = 'waiting-ack';
+                cur.lastDispatch = { kind: 'sent' };
+                cur.deadline = Date.now() + 15000;
+                app._lmQuickWake(cur.target);
+            };
         },
         quickResp() {
             if (defaultmapsettings.quickResp !== true)

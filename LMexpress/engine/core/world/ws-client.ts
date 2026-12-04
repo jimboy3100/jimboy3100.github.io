@@ -3257,6 +3257,8 @@
                     if (self.socket !== _lmRetrySocket || !self.isSocketOpen() || ogario.play || self._lmSpawnRetrySeq !== _lmRetrySeq) return;
                     if (typeof self._lmSpawnReady === 'function' && !self._lmSpawnReady()) return;
                     if (window.MultiPending) return;
+                    /* a captcha the server asked for holds the request: no second spawn under it */
+                    if (self._lmQuickAuthDone) return;
                     var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
                     if (sess === 'practice' || sess === 'replay') return;
                     if (_isExpandingLandClient(self)) {
@@ -3742,7 +3744,13 @@
             view.setUint8(0, 86);
             for (var length = 0; length < token.length; length++) view.setUint8(1 + length, token.charCodeAt(length));
             view.setUint8(token.length + 1, 0);
-            this.sendMessage(view);
+            var sent = this.sendMessage(view);
+            /* the captcha (opcode 85) of a pending Quick Respawn is answered: its spawn is waited for again */
+            var authDone = this._lmQuickAuthDone;
+            if (authDone) {
+                this._lmQuickAuthDone = null;
+                authDone(sent !== false);
+            }
         },
         setClientVersion(version, string) {
 

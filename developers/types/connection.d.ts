@@ -126,6 +126,8 @@ interface LmConnection {
     /* protocol readiness for main-connection spawn, and last dispatch outcome */
     _lmSpawnReady(): boolean;
     _lmLastSpawnDispatch?: LmSpawnDispatch | null;
+    /* the captcha the server asked for holds a pending Quick Respawn: its answer (sendRecaptcha) hands it back */
+    _lmQuickAuthDone?: ((ok: boolean) => void) | null;
     _lmPlayBackground?: boolean;
     /* the spawn of the main player (each protocol's own); sendNick2: the <skin>nick / Imsolo form */
     sendNick(nick: string): boolean;
