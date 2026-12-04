@@ -826,7 +826,19 @@
         },
         /* count instances of src from instance from on at the end of the arena: their first index */
         _lmPxArenaPut(A, src, from, count) {
-            var st = A.stride, need = (A.n + count) * st;
+            /* the caller's range is checked before anything changes: a short source would
+             * otherwise publish the stale tail of the arena as instances */
+            var st = A.stride;
+            if (!Number.isSafeInteger(from) || from < 0 ||
+                !Number.isSafeInteger(count) || count < 0 ||
+                !Number.isSafeInteger(st) || st <= 0 ||
+                !Number.isSafeInteger(A.n) || A.n < 0 ||
+                (from + count) * st > src.length ||
+                A.n * st > A.data.length)
+                throw Error('invalid arena range');
+            var need = (A.n + count) * st;
+            if (!Number.isSafeInteger(need)) throw Error('invalid arena size');
+            if (!count) return A.n;
             if (need > A.data.length) {
                 var g = new Float32Array(Math.max(need, A.data.length * 2));
                 g.set(A.data.subarray(0, A.n * st));

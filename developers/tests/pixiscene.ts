@@ -3832,6 +3832,52 @@ b = adopted();
     check('arena retention: shrink target preserves twice recent peak, not only last frame',
         peak.data.length === 800 * stride * 2);
 }
+/* PX-DRAW-WORKING-SET 2: _lmPxArenaPut checks the caller's range before it changes the arena */
+{
+    const D = page('', makeStorage()).dr;
+    const mk = () => ({ stride: 2, data: Float32Array.from([10, 11, 12, 13, 14, 15]), n: 0, dirty: false, own: true });
+    const src = Float32Array.from([1, 2]);
+    let bad = 0;
+    for (const [from, count] of [[0, 3], [-1, 1], [0.5, 1], [0, -1], [0, NaN]] as [number, number][]) {
+        const A = mk();
+        let threw = false;
+        try { D._lmPxArenaPut(A, src, from, count); } catch (e) { threw = true; }
+        if (!(threw && A.n === 0 && !A.dirty && A.data.join() === '10,11,12,13,14,15')) bad++;
+    }
+    check('PX-DRAW-WORKING-SET: a bad arena range (short source, negative, fractional, NaN) throws before the arena changes', bad === 0, bad);
+    const Z = mk(); Z.n = 2;
+    check('PX-DRAW-WORKING-SET: count 0 returns the arena end without marking it dirty', D._lmPxArenaPut(Z, src, 1, 0) === 2 && !Z.dirty && Z.n === 2);
+    const V = mk(); V.n = 1;
+    const vb = D._lmPxArenaPut(V, Float32Array.from([7, 8, 9, 6]), 1, 1);
+    check('PX-DRAW-WORKING-SET: a valid range is put at the arena end (base, n, data)', vb === 1 && V.n === 2 && V.dirty && V.data.join() === '10,11,9,6,14,15');
+    const G = mk(); G.n = 3;
+    D._lmPxArenaPut(G, Float32Array.from([1, 2, 3, 4]), 0, 2);
+    check('PX-DRAW-WORKING-SET: growth keeps the arena prefix', G.n === 5 && G.data.length >= 10 && Array.from(G.data.subarray(0, 10)).join() === '10,11,12,13,14,15,1,2,3,4');
+}
+/* PX-DRAW-WORKING-SET 1: the ordered run's glow draw only when the run has virus instances,
+ * trimmed to its first .. last virus (packed a_skinLayer < -1.5) */
+{
+    const D = page('', makeStorage()).dr as unknown as { _lmPixi: unknown; _lmPxO: unknown; _lmCellU: unknown; _lmPxAdd: (pool: unknown, rc: unknown) => void; _lmPixiOrdEmit: () => void };
+    const added: unknown[] = [];
+    const seg = { body: { base: -1, n: -1, rc: 'body' }, glow: { base: -1, n: -1, rc: 'glow' } };
+    const emit = (vir: number[], glowOn: boolean) => {
+        const data = new Float32Array(10 * 10);
+        for (let i = 0; i < 10; i++) data[i * 10 + 7] = vir.indexOf(i) >= 0 ? -3 - i : i % 2;
+        added.length = 0;
+        seg.body.base = seg.body.n = seg.glow.base = seg.glow.n = -1;
+        D._lmPixi = { textPool: {}, cellData: data, ordSegs: [seg] };
+        D._lmPxO = { from: 0, to: 10, shN: 0, jelly: false, segN: 0, bn: 0 };
+        D._lmCellU = { virusGlowOn: glowOn, virusGlowSize: glowOn ? 8 : 0 };
+        D._lmPxAdd = (_pool, rc) => { added.push(rc); };
+        D._lmPixiOrdEmit();
+        return added.join() + '|' + seg.body.base + ',' + seg.body.n + '|' + seg.glow.base + ',' + seg.glow.n;
+    };
+    const none = emit([], true), mid = emit([3, 5], true), ends = emit([0, 9], true), off = emit([3], false);
+    check('PX-DRAW-WORKING-SET: no virus in the run: the body only, no glow draw', none === 'body|0,10|0,10', none);
+    check('PX-DRAW-WORKING-SET: viruses at 3 and 5: glow from 3, 3 instances (the culled one between kept)', mid === 'body,glow|0,10|3,3', mid);
+    check('PX-DRAW-WORKING-SET: viruses at both ends: the whole run glows', ends === 'body,glow|0,10|0,10', ends);
+    check('PX-DRAW-WORKING-SET: glow off: unchanged (the body only)', off === 'body|0,10|0,10', off);
+}
 {
     const D = page('', makeStorage()).dr;
     const entries: unknown[] = [], B = new Map<object, unknown>();

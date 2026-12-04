@@ -488,7 +488,18 @@
                 S.body.n = S.glow.n = n;
                 this._lmPxAdd(pool, S.body.rc);
                 var U = this._lmCellU;
-                if (U && U.virusGlowOn && U.virusGlowSize > 0) this._lmPxAdd(pool, S.glow.rc);
+                /* the glow draws only virus instances (packed a_skinLayer < -1.5, _lmGlslCell):
+                 * none in the run, no draw; else from the run's first to its last virus */
+                if (U && U.virusGlowOn && U.virusGlowSize > 0) {
+                    var first = O.from, last = O.to - 1, data = P.cellData;
+                    while (first <= last && !(data[first * 10 + 7] < -1.5)) first++;
+                    while (last >= first && !(data[last * 10 + 7] < -1.5)) last--;
+                    if (first <= last) {
+                        S.glow.base = first;
+                        S.glow.n = last - first + 1;
+                        this._lmPxAdd(pool, S.glow.rc);
+                    }
+                }
             }
             O.from = O.to;
             O.bn = 0;
