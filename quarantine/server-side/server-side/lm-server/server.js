@@ -503,6 +503,7 @@ function readPopulationAnalytics(days) {
   const excluded = Math.max(0,stmtPopulationOpenCount.get(now).count-active.size);
   const result = buildPopulationAnalytics(rows,from,now,first,excluded);
   result.retention = readRetentionAnalytics(from,now,result.coverageFrom);
+  result.versionHistory = readVersionHistory(from,now);
   populationCache.set(days,result);
   return result;
 }
@@ -779,6 +780,73 @@ function readVersionAnalytics(now) {
   const totals = stmtVersionTotals.get(args);
   return {schema:1,total:totals.total,build:{known:totals.builds,versions:stmtGameBuilds.all(args)},
     loader:{known:totals.loaders,versions:stmtLoaderVersions.all(args)}};
+}
+
+function summarizeVersionSamples(rows,from,to) {
+  const day=86400, days=new Map(), buckets=new Set();
+  for(const row of rows){
+    if(!Number.isSafeInteger(row.captured_at)||row.captured_at<from||row.captured_at>=to)continue;
+    const bucket=Math.floor(row.captured_at/900);
+    if(buckets.has(bucket))continue;
+    let snapshot;
+    try{snapshot=JSON.parse(row.payload)}catch(_){continue}
+    const validCount=n=>Number.isSafeInteger(n)&&n>=0;
+    if(!snapshot||snapshot.schema!==1||!validCount(snapshot.total))continue;
+    const groups=[];
+    for(const key of ['build','loader']){
+      const g=snapshot[key];
+      if(!g||!validCount(g.known)||g.known>snapshot.total||!Array.isArray(g.versions)||g.versions.length>20)break;
+      const seen=new Set();let sum=0;
+      for(const v of g.versions){
+        if(!v||typeof v.version!=='string'||!/^\d{1,5}(?:\.\d{1,5}){1,3}$/.test(v.version)||!validCount(v.count)||v.count===0||seen.has(v.version)){sum=-1;break}
+        seen.add(v.version);sum+=v.count;
+      }
+      if(sum<0||sum>g.known)break;
+      groups.push({known:g.known,versions:g.versions,complete:sum===g.known});
+    }
+    if(groups.length!==2)continue;
+    buckets.add(bucket);
+    const start=Math.floor(row.captured_at/day)*day;
+    let item=days.get(start);
+    if(!item){item={start,samples:0,total:0,buildKnown:0,loaderKnown:0,buildComplete:true,loaderComplete:true,build:new Map(),loader:new Map()};days.set(start,item)}
+    ++item.samples;item.total+=snapshot.total;
+    for(const [i,key] of ['build','loader'].entries()){
+      const g=groups[i];item[key+'Known']+=g.known;item[key+'Complete']=item[key+'Complete']&&g.complete;
+      for(const v of g.versions)item[key].set(v.version,(item[key].get(v.version)||0)+v.count);
+    }
+  }
+  const compact=map=>[...map].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,50).map(([version,count])=>({version,count}));
+  const result=[];
+  for(let start=Math.floor(from/day)*day;start<to;start+=day){
+    const x=days.get(start);
+    const expected=Math.max(0,Math.ceil(Math.min(start+day,to)/900)-Math.floor(Math.max(start,from)/900));
+    if(!x){result.push({start,expected,samples:0,total:0,buildKnown:0,loaderKnown:0,buildComplete:true,loaderComplete:true,build:[],loader:[]});continue;}
+    result.push({...x,expected,buildComplete:x.buildComplete&&x.build.size<=50,loaderComplete:x.loaderComplete&&x.loader.size<=50,build:compact(x.build),loader:compact(x.loader)});
+  }
+  return {schema:1,from,to,interval:900,days:result};
+}
+
+// Aggregate observations, not individual history. One row per UTC 15-minute bucket.
+db.exec('CREATE TABLE IF NOT EXISTS monitor_version_samples (bucket INTEGER PRIMARY KEY, captured_at INTEGER NOT NULL, payload TEXT NOT NULL)');
+const stmtVersionSampleInsert=db.prepare('INSERT OR IGNORE INTO monitor_version_samples(bucket,captured_at,payload) VALUES (?,?,?)');
+const stmtVersionSamplePrune=db.prepare('DELETE FROM monitor_version_samples WHERE bucket < ?');
+const stmtVersionSampleRead=db.prepare('SELECT captured_at,payload FROM monitor_version_samples WHERE bucket >= @first AND bucket <= @last AND captured_at >= @from AND captured_at < @to ORDER BY bucket');
+let lastVersionSampleBucket=-1;
+const recordVersionSample=db.transaction(now=>{
+  const bucket=Math.floor(now/900)*900;
+  stmtVersionSampleInsert.run(bucket,now,JSON.stringify(readVersionAnalytics(now)));
+  stmtVersionSamplePrune.run(bucket-90*86400);
+});
+function sampleVersions(){
+  try{
+    const now=Math.floor(Date.now()/1000),bucket=Math.floor(now/900)*900;
+    if(bucket===lastVersionSampleBucket)return;
+    recordVersionSample(now);
+    lastVersionSampleBucket=bucket;
+  }catch(err){console.error('[Version samples] error:',err.message);}
+}
+function readVersionHistory(from,to){
+  return summarizeVersionSamples(stmtVersionSampleRead.all({first:Math.floor(from/900)*900,last:Math.floor(to/900)*900,from,to}),from,to);
 }
 
 function historyInteger(value, fallback, min, max) {
@@ -1402,6 +1470,13 @@ setInterval(() => {
 // Startup
 // ---------------------------------------------------------------------------
 
+// Delay the first observation until the existing live-presence freshness window has elapsed.
+const versionSampleStart = Date.now();
+const versionSampleInterval = setInterval(() => {
+  if (Date.now()-versionSampleStart >= 120000) sampleVersions();
+},60000);
+versionSampleInterval.unref();
+
 httpServer.listen(HTTP_PORT, '0.0.0.0', () => {
   console.log(`[LM Server] HTTP KV store listening on port ${HTTP_PORT}`);
 });
@@ -1423,6 +1498,7 @@ function shutdown() {
   shuttingDown = true;
   console.log('[LM Server] Shutting down...');
   clearInterval(pingInterval);
+  clearInterval(versionSampleInterval);
 
   // Finalize synchronously before closing SQLite or exiting the process.
   for (const ws of clients.keys()) finalizeConnection(ws);

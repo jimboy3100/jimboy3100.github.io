@@ -861,7 +861,7 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     const NOW = Date.UTC(2026, 5, 1, 12, 0, 0);
     interface Call { url: string; key: string; d: Deferred<FakeResponse> }
     const start = (authorized: boolean, lmT?: (k: string) => string) => {
-        const box = monitorSandbox({ inputs: ['search-q', 'search-from', 'search-to'], selects: ['search-region', 'lm-pop-window'], now: NOW });
+        const box = monitorSandbox({ inputs: ['search-q', 'search-from', 'search-to', 'lm-vh-cut'], selects: ['search-region', 'lm-pop-window'], now: NOW });
         if (authorized) box.storage.items.set('lm_monitor_key', 'k1');
         const calls: Call[] = [];
         const durations: unknown[] = [];
@@ -924,6 +924,7 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     assert.equal(t.box.el('lm-ret-new').textContent, '1');
     assert.equal(t.box.el('lm-ret-d1').textContent, '50.0%');
     assert.equal(t.box.el('lm-ret-d7').textContent, '–');
+    assert(t.box.el('lm-vh-status').textContent.includes('unavailable on this API version'));
     assert(t.box.el('lm-pop-status').textContent.includes('1 unclosed'));
     oldPopulation.d.resolve(fakeResponse(200, { ...aggregate, unique: 999 }));
     await flush();

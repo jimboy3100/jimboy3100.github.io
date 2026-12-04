@@ -481,9 +481,150 @@ const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', exp
             (data.coverage>data.from?' · Earlier coverage unavailable':'')+
             (data.excluded?' · '+data.excluded+' unclosed records excluded':'');
     }
+    interface HistoricalVersionRow { version:string; count:number; }
+    interface HistoricalVersionDay { start:number;samples:number;expected:number;total:number;buildKnown:number;loaderKnown:number;buildComplete:boolean;loaderComplete:boolean;build:HistoricalVersionRow[];loader:HistoricalVersionRow[]; }
+    interface HistoricalVersions { from:number;to:number;days:HistoricalVersionDay[]; }
+    interface HistoricalVersionWindow { samples:number;expected:number;total:number;known:number;complete:boolean;versions:Map<string,number>; }
+    let historicalVersions: HistoricalVersions | null = null;
+    function decodeVersionHistory(value: unknown): HistoricalVersions | null {
+        const root = record(value);
+        if (!root || root.schema !== 1 || root.interval !== 900 || !Array.isArray(root.days) || root.days.length > 31)
+            return null;
+        const from = populationInteger(root.from), to = populationInteger(root.to);
+        if (from === null || to === null || to <= from || to - from > 30 * 86400 || to > 253402300799)
+            return null;
+        const days: HistoricalVersionDay[] = [];
+        let last = -1;
+        for (const raw of root.days) {
+            const r = record(raw), start = populationInteger(r?.start), samples = populationInteger(r?.samples), expected = populationInteger(r?.expected),
+                total = populationInteger(r?.total), buildKnown = populationInteger(r?.buildKnown), loaderKnown = populationInteger(r?.loaderKnown);
+            if (!r || start === null || start % 86400 !== 0 || start <= last || start + 86400 <= from || start >= to ||
+                samples === null || expected === null || expected > 96 || samples > expected || total === null ||
+                buildKnown === null || loaderKnown === null || buildKnown > total || loaderKnown > total ||
+                typeof r.buildComplete !== 'boolean' || typeof r.loaderComplete !== 'boolean' || (!samples && total))
+                return null;
+            last = start;
+            const groups: HistoricalVersionRow[][] = [];
+            for (const key of ['build', 'loader']) {
+                const values = r[key], known = key === 'build' ? buildKnown : loaderKnown, complete = key === 'build' ? r.buildComplete : r.loaderComplete;
+                if (!Array.isArray(values) || values.length > 50)
+                    return null;
+                const list: HistoricalVersionRow[] = [], seen = new Set<string>();
+                let sum = 0;
+                for (const rawRow of values) {
+                    const item = record(rawRow), count = populationInteger(item?.count);
+                    if (!item || typeof item.version !== 'string' || !/^\d{1,5}(?:\.\d{1,5}){1,3}$/.test(item.version) || seen.has(item.version) || count === null || count === 0)
+                        return null;
+                    seen.add(item.version);
+                    sum += count;
+                    list.push({ version: item.version, count });
+                }
+                if (sum > known || (complete && sum !== known))
+                    return null;
+                groups.push(list.sort((a, b) => b.count - a.count || a.version.localeCompare(b.version)));
+            }
+            days.push({ start, samples, expected, total, buildKnown, loaderKnown, buildComplete: r.buildComplete, loaderComplete: r.loaderComplete, build: groups[0], loader: groups[1] });
+        }
+        return { from, to, days };
+    }
+    function versionWindow(rows: HistoricalVersionDay[]): HistoricalVersionWindow {
+        const result: HistoricalVersionWindow = { samples: 0, expected: 0, total: 0, known: 0, complete: true, versions: new Map() };
+        for (const r of rows) {
+            result.samples += r.samples;
+            result.expected += r.expected;
+            result.total += r.total;
+            result.known += r.buildKnown;
+            result.complete = result.complete && r.buildComplete;
+            for (const v of r.build)
+                result.versions.set(v.version, (result.versions.get(v.version) || 0) + v.count);
+        }
+        return result;
+    }
+    function compareVersionWindows(data: HistoricalVersions, cut: number) {
+        const D = 86400;
+        const first = Math.ceil(data.from / D) * D, last = Math.floor(data.to / D) * D;
+        const width = Math.min(cut - first, last - cut, 7 * D);
+        if (!Number.isSafeInteger(cut) || cut % D !== 0 || width < D)
+            return null;
+        const before = data.days.filter(r => r.start >= cut - width && r.start < cut);
+        const after = data.days.filter(r => r.start >= cut && r.start < cut + width);
+        if (before.length !== width / D || after.length !== width / D)
+            return null;
+        return { days: width / D, before: versionWindow(before), after: versionWindow(after) };
+    }
+    function versionPercent(count: number, denominator: number): string {
+        return denominator ? (100 * count / denominator).toFixed(1) + '%' : '–';
+    }
+    function clearVersionHistory(): void {
+        historicalVersions = null;
+        for (const id of ['lm-vh-status', 'lm-vh-daily', 'lm-vh-compare', 'lm-vh-compare-status'])
+            required(id).textContent = '';
+        const input = control('lm-vh-cut');
+        input.disabled = true;
+        input.setAttribute('min', '');
+        input.setAttribute('max', '');
+        input.value = '';
+    }
+    function renderVersionComparison(): void {
+        const data = historicalVersions, status = required('lm-vh-compare-status'), body = required('lm-vh-compare');
+        body.textContent = '';
+        if (!data)
+            return;
+        const date = control('lm-vh-cut').value;
+        const cut = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(date + 'T00:00:00Z') / 1000 : NaN;
+        const c = compareVersionWindows(data, cut);
+        if (!c) {
+            status.textContent = 'Select a UTC date with complete calendar days on both sides within the selected period.';
+            return;
+        }
+        const a = c.before, b = c.after;
+        status.textContent = c.days + ' equal UTC days on each side · samples ' + a.samples + '/' + a.expected + ' before, ' + b.samples + '/' + b.expected + ' after';
+        const mean = (w: HistoricalVersionWindow) => w.samples ? (w.total / w.samples).toFixed(2) : '–';
+        let markup = '<tr><th>Average sampled connections</th><td>' + mean(a) + '</td><td>' + mean(b) + '</td></tr>' +
+            '<tr><th>Game build reporting coverage</th><td>' + versionPercent(a.known, a.total) + '</td><td>' + versionPercent(b.known, b.total) + '</td></tr>';
+        if (a.samples && b.samples && a.complete && b.complete) {
+            const versions = [...new Set([...a.versions.keys(), ...b.versions.keys()])].sort((x, y) =>
+                ((b.versions.get(y) || 0) + (a.versions.get(y) || 0)) - ((b.versions.get(x) || 0) + (a.versions.get(x) || 0)) || x.localeCompare(y)).slice(0, 20);
+            for (const v of versions)
+                markup += '<tr><th>' + esc(v) + ' share of reported builds</th><td>' + versionPercent(a.versions.get(v) || 0, a.known) + '</td><td>' + versionPercent(b.versions.get(v) || 0, b.known) + '</td></tr>';
+        }
+        else
+            markup += '<tr><td colspan="3">Version-share comparison unavailable: missing samples or truncated version breakdown.</td></tr>';
+        body.innerHTML = markup;
+    }
+    function renderVersionHistory(value: unknown): void {
+        clearVersionHistory();
+        const data = decodeVersionHistory(value);
+        if (!data) {
+            required('lm-vh-status').textContent = 'Historical version samples unavailable on this API version.';
+            return;
+        }
+        historicalVersions = data;
+        const samples = data.days.reduce((n, r) => n + r.samples, 0), expected = data.days.reduce((n, r) => n + r.expected, 0);
+        required('lm-vh-status').textContent = samples + ' / ' + expected + ' possible 15-minute samples in range. No observations are backfilled.';
+        const daily = data.days.map(r => {
+            const date = new Date(r.start * 1000).toISOString().slice(0, 10);
+            const share = (known: number) => r.samples ? versionPercent(known, r.total) : '–';
+            const leading = (list: HistoricalVersionRow[], complete: boolean) => !r.samples || !list.length ? '–' : esc(list[0].version) + (complete ? '' : ' (partial)');
+            return '<tr><td>' + esc(date) + '</td><td>' + r.samples + '/' + r.expected + '</td><td>' + (r.samples ? (r.total / r.samples).toFixed(2) : '–') +
+                '</td><td>' + share(r.buildKnown) + '</td><td>' + leading(r.build, r.buildComplete) + '</td><td>' + share(r.loaderKnown) + '</td><td>' + leading(r.loader, r.loaderComplete) + '</td></tr>';
+        }).join('');
+        required('lm-vh-daily').innerHTML = daily;
+        const first = Math.ceil(data.from / 86400) * 86400 + 86400, last = Math.floor(data.to / 86400) * 86400 - 86400;
+        const input = control('lm-vh-cut');
+        if (last >= first) {
+            const min = new Date(first * 1000).toISOString().slice(0, 10), max = new Date(last * 1000).toISOString().slice(0, 10);
+            input.setAttribute('min', min);
+            input.setAttribute('max', max);
+            input.disabled = false;
+        }
+        renderVersionComparison();
+    }
+
     function clearPopulation():void {
         ++populationEpoch;
         clearRetention();
+        clearVersionHistory();
         for(const id of ['lm-pop-trend','lm-pop-daily','lm-pop-heat','lm-pop-status'])
             required(id).textContent='';
         for(const id of ['lm-pop-unique','lm-pop-peak','lm-pop-sessions','lm-pop-hours'])
@@ -513,6 +654,7 @@ const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', exp
             }
             renderPopulation(data,days);
             renderRetention(record(raw)?.retention,data.coverage<data.to);
+            renderVersionHistory(record(raw)?.versionHistory);
         } catch (_) {
             if (current()) required('lm-pop-status').textContent='Aggregate history could not be loaded.';
         }
@@ -830,5 +972,6 @@ function init():void {
 
     required('lm-pop-load').addEventListener('click', () => void loadPopulation());
     control('lm-pop-window').addEventListener('change', () => void loadPopulation());
+    control('lm-vh-cut').addEventListener('change', renderVersionComparison);
 if (checkAuth()) init();
 })();
