@@ -1674,6 +1674,9 @@ interface AdvResult {
     /* T06: a piece drawn by one copy whose key changed since the frame before (handed over between copies), and the frames
      * a piece was drawn more than 30 units off its true place */
     idChanges: number; offPlace: number;
+    /* T14: index searches (_lmMbNearest) per frame at most and per copy, the look registry's largest size, the durable
+     * proof records alive at the end (#112 FM-C07 T14) */
+    searchMax: number; searchPerCell: number; looksMax: number; proofs: number;
 }
 /* looks (#112 FM-C07 T01, T02): each record with its source's server colour as the parsers store it (lmMbLookPut, lmMbApplyLook;
  * the player's pieces a server colour of their own on each source), the hide step's look share; q: two players named Q with one
@@ -1734,7 +1737,10 @@ function fmAdversarial(o: { pieces: number; tiles: number; players: number; fram
         delete LM.indexedCells[c.id];
     };
     const owner = new Map<number, number>();
-    const r: AdvResult = { frames: o.frames, cells: 0, sameSourceDup: 0, crossPiece: 0, crossSourceAlias: 0, twice: 0, never: 0, ms: 0, maxMs: 0, mixed: 0, late: 0, back: 0, unrelated: 0, qShared: 0, idChanges: 0, offPlace: 0 };
+    const r: AdvResult = { frames: o.frames, cells: 0, sameSourceDup: 0, crossPiece: 0, crossSourceAlias: 0, twice: 0, never: 0, ms: 0, maxMs: 0, mixed: 0, late: 0, back: 0, unrelated: 0, qShared: 0, idChanges: 0, offPlace: 0,
+        searchMax: 0, searchPerCell: 0, looksMax: 0, proofs: 0 };
+    /* (T14: the searches of the hide step counted by wrapping the one search function) */
+    vm.runInContext('var _fmSearches = 0, _fmNearest0 = _lmMbNearest; _lmMbNearest = function () { _fmSearches++; return _fmNearest0.apply(null, arguments); };', ctx);
     const lastKey = new Map<number, number>();
     let mainWas = false;
     let t = 1000;
@@ -1813,8 +1819,14 @@ function fmAdversarial(o: { pieces: number; tiles: number; players: number; fram
             c._cellsIdx = i;
             c.x = c.targetX || 0; c.y = c.targetY || 0;
         }
+        vm.runInContext('_fmSearches = 0', ctx);
         const t0 = process.hrtime.bigint();
         vm.runInContext('lmMbFrameHide()', ctx);
+        const searches = vm.runInContext('_fmSearches', ctx) as number;
+        if (searches > r.searchMax) r.searchMax = searches;
+        if (LM.cells.length && searches / LM.cells.length > r.searchPerCell) r.searchPerCell = Math.round((searches / LM.cells.length) * 100) / 100;
+        const looks = vm.runInContext('_lmMbLooks.size', ctx) as number;
+        if (looks > r.looksMax) r.looksMax = looks;
         const drawn = LM.cells.filter((c) => !c.invisible && !c.removed) as AdvCell[];
         for (const c of drawn) { ctx._fmCanonicalCell = c; vm.runInContext('lmCellIdentity(_fmCanonicalCell)', ctx); }
         const ms = Number(process.hrtime.bigint() - t0) / 1e6;
@@ -1874,6 +1886,7 @@ function fmAdversarial(o: { pieces: number; tiles: number; players: number; fram
     }
     r.ms = Math.round((r.ms / o.frames) * 1000) / 1000;
     r.maxMs = Math.round(r.maxMs * 1000) / 1000;
+    r.proofs = LM.cells.filter((x) => (x as AdvCell & { _lmMbPhysicalEvidence?: unknown })._lmMbPhysicalEvidence).length;
     return r;
 }
 {
@@ -1903,6 +1916,15 @@ function fmAdversarial(o: { pieces: number; tiles: number; players: number; fram
      * frame-copies before) */
     check('FM-C07 T02 two players named Q with other accounts, one tile seeing both: no Q drawn in the other Q\'s colour',
         p180.qShared === 0, p180.qShared + ' frame-copies of a Q player in a server colour only the other Q has');
+    /* FM-C07 T14 (15 tiles, 180 players, 16 pieces over them, the main socket): the hide step's index searches grow with the
+     * copies, not with their pairs (an all-pairs pass would be cells^2 / 2, ~65000 here), the look registry stays under its
+     * bound (4096 + 512), at most one durable proof per copy; time per frame measured (this machine, Node, the hide step
+     * and the identity reads of the drawn cells) */
+    console.log('info FM-C07 T14 15 tiles, 180 players: ' + p180.ms + ' ms a frame (max ' + p180.maxMs + '), ' + p180.cells + ' copies, searches max ' +
+        p180.searchMax + ' a frame (' + p180.searchPerCell + ' per copy), looks max ' + p180.looksMax + ', proof records ' + p180.proofs);
+    check('FM-C07 T14 15 tiles, 180 players: searches linear in the copies (at most 6 per copy a frame, no all-pairs pass), look registry bounded, proof records at most one per copy',
+        p180.searchPerCell <= 6 && a16.searchPerCell <= 6 && p180.looksMax <= 4096 + 512 && p180.proofs <= p180.cells && a16.proofs <= a16.cells,
+        JSON.stringify({ p180: [p180.searchMax, p180.searchPerCell, p180.looksMax, p180.proofs, p180.cells], a16: [a16.searchMax, a16.searchPerCell, a16.looksMax, a16.proofs, a16.cells] }));
 }
 
 /* FM-C01 appearance provenance (#112, labelled truth: two players named Q, other accounts, one

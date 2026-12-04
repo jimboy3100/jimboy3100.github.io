@@ -394,6 +394,10 @@ F 6p, G 6p-fm, H spect (the main connection spectating + the in-game spectator),
   change proves the same pair again once). `mbframe.js` 6P+FM hide p50 / p95, the same machine back to
   back (other load on it): before 2.80-2.98 / 3.87-4.62 ms, after (with FM-C01's account check) 2.94-3.33
   / 4.24-5.95 ms; single+FM 1.10 / 2.22 -> 1.01 / 1.88 ms: within the run-to-run spread.
+- #112 FM-C07 T14 baseline (`fullmaptwin.js`, 15 tiles on a 5 x 3 grid, 180 players, a player of 16 pieces,
+  the main socket; Node, this machine): the hide step with the identity reads 2.7-5.2 ms a frame (max
+  5-20 ms), at most 2.1 index searches per copy a frame (an all-pairs pass would be ~65000 for its 360
+  copies), the look registry at most 340 keys, at most one durable proof record per copy (checked).
 
 ## Verification
 
