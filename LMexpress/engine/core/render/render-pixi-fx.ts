@@ -69,7 +69,11 @@
             var fm = /(\d+(?:\.\d+)?)px/.exec(ctx.font), fpx = fm ? +fm[1] : 10;
             var hw = radius + fpx * 1.5, q = Math.pow(2, Math.round(Math.log2(Math.max(0.01, (this.scale || 1) * (this.dpr || 1))) * 4) / 4);
             if (!(hw > 0 && Number.isFinite(hw))) return;
-            if (2 * hw * q > 1024) q = 1024 / (2 * hw);
+            /* O5: the raster side cap grows with the device pixel ratio (1024 CSS pixels), within the
+             * GPU's texture size (2048, the WebGL2 minimum, while it is not known) */
+            var P = this._lmPixi, maxTex = (P && P.specialMaxTextureSize) || 2048;
+            var cap = Math.max(256, Math.min(maxTex, Math.ceil(1024 * Math.max(1, this.dpr || 1))));
+            if (2 * hw * q > cap) q = cap / (2 * hw);
             if (!(q > 0 && Number.isFinite(q))) return;
             var fs = typeof ctx.fillStyle === 'string' ? ctx.fillStyle : '';
             var ss = typeof ctx.strokeStyle === 'string' ? ctx.strokeStyle : '';
@@ -103,9 +107,15 @@
                 } finally {
                     o.restore();
                 }
-                if (cache.size >= 48) {
+                /* LRU of 48 rasters and 64 MiB (the larger cap allows 16 MiB rasters) */
+                var bytes = cv.width * cv.height * 4;
+                cache.forEach(function (old) { bytes += old.width * old.height * 4; });
+                while (cache.size && (cache.size >= 48 || bytes > 67108864)) {
                     var first = cache.keys().next().value;
-                    if (first !== undefined) cache.delete(first);
+                    if (first === undefined) break;
+                    var gone = cache.get(first);
+                    if (gone) bytes -= gone.width * gone.height * 4;
+                    cache.delete(first);
                 }
                 cache.set(key, cv);
             } else {
