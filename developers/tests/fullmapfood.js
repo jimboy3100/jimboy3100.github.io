@@ -2431,6 +2431,27 @@ reset();
     const drewReal = RF._drawCanvasRingsFallback(players, 0, '#ffffff', 0.5, 1, 4, false, false);
     const flagReal = under();
     check('W2: the ring fallback on a PixiJS stand-in context leaves the food native; on #canvas it keeps it on #canvas', drewStand && !flagStand && drewReal && flagReal, [drewStand, flagStand, drewReal, flagReal].join());
+    /* O4: the opponent bubbles (drawBubbleCircles) the same: drawHelpers runs through _lmPixiWith, so
+     * this.ctx is the stand-in there and the bubbles leave the food native; on #canvas they keep it there */
+    const BC = vm.runInNewContext('({' + member('drawBubbleCircles') + '})', {});
+    let bubbles = 0;
+    Object.assign(BC, { _lmPxCtxC: Stand, _lmThreatAlpha: (_p, a) => a, _lmDrawGradBubble: () => { bubbles++; } });
+    const opp = [{ x: 10, y: 20, size: 50, targetX: 30, targetY: 40 }];
+    const bubbleFlag = (ctx, list, real) => {
+        BC.ctx = real;
+        BC._lmFoodUnder = false;
+        BC.drawBubbleCircles(ctx, list, 1, 4, 0.75, '#ff4040');
+        return BC._lmFoodUnder;
+    };
+    const stand = new Stand();
+    const real2d = Object.assign({}, ops);
+    const bStand = bubbleFlag(stand, opp, stand);
+    const bReal = bubbleFlag(real2d, opp, real2d);
+    const bOther = bubbleFlag(Object.assign({}, ops), opp, real2d);
+    const bEmpty = bubbleFlag(real2d, [], real2d);
+    const bNull = bubbleFlag(real2d, null, real2d);
+    check('O4: the opponent bubbles on a PixiJS stand-in context (this.ctx while drawHelpers runs through _lmPixiWith) leave the food native', !bStand, String(bStand));
+    check('O4: ... on #canvas (this.ctx) they keep the food on #canvas; on another context, an empty or a missing list they do not', bReal && !bOther && !bEmpty && !bNull && bubbles === 3, [bReal, bOther, bEmpty, bNull, bubbles].join());
     /* W3: any opaque CSS colour as the canvas reads it back (a 1 x 1 canvas that takes the colours of
      * this table and keeps its fill for any other, as a canvas keeps it for an unknown colour) */
     const table = { '#000000': '#000000', '#ffffff': '#ffffff', red: '#ff0000', 'rgb(0, 128, 255)': '#0080ff',

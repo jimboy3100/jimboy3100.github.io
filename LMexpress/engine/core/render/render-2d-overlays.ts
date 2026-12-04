@@ -4798,7 +4798,11 @@
              */
             /* a list not built (null) draws nothing: it threw and aborted the scene frame */
             if (!players) return;
-            if (players.length) this._lmFoodUnder = true;
+            /* on the canvas layer: the food stays on it too (drawFood). Not on a PixiJS stand-in
+             * context (drawHelpers through _lmPixiWith, where this.ctx is the stand-in): that
+             * layer lies under the food layer, as for the ring fallback (_drawCanvasRingsFallback) */
+            var Cx = this._lmPxCtxC;
+            if (players.length && ctx === this.ctx && !(Cx && ctx instanceof Cx)) this._lmFoodUnder = true;
             for (let length = 0; length < players.length; length++) {
                 let t = players[length];
                 if (!t) continue;
