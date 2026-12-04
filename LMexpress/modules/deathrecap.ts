@@ -44,13 +44,13 @@
     /** @typedef {HTMLDivElement & { _lmWide?: boolean }} DrPanel */
 
     /** @param {unknown} n any value: what is not a number counts as 0 (+n || 0) */
-    type DrRing = { cap: number, len: number, head: number, t: Float64Array, m: Float64Array, c: Uint16Array, p: Int32Array, nn: Array<string | null>, nm: Float64Array };
-    type DrEv = { type: string, t: number, t2: number, a: number, peak: number, nick: string | null, near: string | null, v: boolean };
-    type DrEvent = DrEv & { low: number };
-    type DrKiller = { nick: string | null, virus: boolean, exact: boolean };
-    type DrStep = { kind: string, t: number, s?: number, m?: number, c?: number, a?: number, pct?: number, nick?: string | null, virus?: boolean, exact?: boolean, score?: number, pkt?: number };
-    type DrRecap = { steps: DrStep[], spark: number[], first: number, deathAt: number, slot: string | null, killer: DrKiller | null, player: number };
-    type DrThemeIn = { mc?: string, pc?: string, pc2?: string, tc?: string, tc2?: string };
+    type DrRing = LmRecapRing;
+    type DrEv = LmRecapEventView;
+    type DrEvent = LmRecapEvent;
+    type DrKiller = LmRecapKiller;
+    type DrStep = LmRecapStep;
+    type DrRecap = LmRecapSummary;
+    type DrThemeIn = LmRecapCardTheme;
     type DrTheme = { mc: string, pc: string, pc2: string, tc: string, tc2: string, v: { mc: string, pc: string, pc2: string, tc: string, tc2: string } };
     type DrPanel = HTMLDivElement & { _lmWide?: boolean };
     function fmtNum(n: unknown) {
@@ -691,7 +691,7 @@
             event: function (type: string, t: number, a?: number, nick?: string | null, peak?: number) { var e = evAdd(type, t); e.a = a || 0; e.nick = nick == null ? null : nick; e.peak = peak || 0; e.low = e.peak - e.a; return e; },
             reset: function () { ringClear(R); evClear(); prevCells = 0; recSlot = null; lastAlive = 0; recapEl = null; recap = unitRecap = null; trackP = null; trackSlot = 0; trackKey = recapKey = ''; }
         }
-    };
+    } satisfies LmDeathRecapApi;
     /* a language change redraws the open recap panel */
     if (window.LMi18n && window.LMi18n.onChange) window.LMi18n.onChange(function () { if (recapEl) renderPanel(true); });
     sync();

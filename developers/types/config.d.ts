@@ -22,11 +22,61 @@ declare var userLanguage: string | undefined;
  * Preserve unknown legacy keys until the existing owning migration decides what to do. */
 type LmStoredSettings = Record<string, unknown>;
 
-/* ogario/modules/deathrecap.js: the recap's killer rule (killerNow); any other member is the
- * module's own (not used by the checked files) */
-/* nick: null when the recap knows no name (modules/deathrecap.js killerNow); lmKillerShown reads String(r.nick || '') */
-interface LmRecapKiller { exact?: boolean; virus?: boolean; nick?: string | null; }
-declare var LMDeathRecap: { killer(): LmRecapKiller | null; [key: string]: any };
+/* Death recap (modules/deathrecap.ts): public surface and its existing developer hooks. */
+/* nick: null when the recap knows no name (modules/deathrecap.ts killerNow); lmKillerShown reads String(r.nick || '') */
+interface LmRecapKiller { exact: boolean; virus: boolean; nick: string | null; }
+interface LmRecapRing {
+    cap: number; len: number; head: number; t: Float64Array; m: Float64Array;
+    c: Uint16Array; p: Int32Array; nn: Array<string | null>; nm: Float64Array;
+}
+interface LmRecapEventView {
+    type: string; t: number; t2: number; a: number; peak: number;
+    nick: string | null; near: string | null; v: boolean;
+}
+interface LmRecapEvent extends LmRecapEventView { low: number; }
+interface LmRecapStep {
+    kind: string; t: number; s?: number; m?: number; c?: number; a?: number;
+    pct?: number; nick?: string | null; virus?: boolean; exact?: boolean;
+    score?: number; pkt?: number;
+}
+interface LmRecapSummary {
+    steps: LmRecapStep[]; spark: number[]; first: number; deathAt: number;
+    slot: string | null; killer: LmRecapKiller | null; player: number;
+}
+interface LmRecapCardTheme {
+    mc?: string; pc?: string; pc2?: string; tc?: string; tc2?: string;
+}
+interface LmDeathRecapApi {
+    sync(): void;
+    eat(eater: LmCell, victim: LmCell, eaterMine: boolean, victimMine: boolean, vSize: number): void;
+    card(modal: HTMLElement | null | undefined, theme: LmRecapCardTheme | null | undefined): void;
+    last(): LmRecapSummary | null;
+    lastOf(slot: number): LmRecapSummary | null;
+    killer(): LmRecapKiller | null;
+    _pure: {
+        fmtNum(n: unknown): string;
+        makeRing(cap: number): LmRecapRing;
+        ringPush(r: LmRecapRing, t: number, m: number, c: number, p: number, nick: string | null, nmass?: number): void;
+        sampleAt(r: LmRecapRing, t: number): number;
+        peakSince(r: LmRecapRing, since: number): number;
+        lossCheck(peak: number, mass: number, pct: number, minAbs?: number): number;
+        attribute(events: Array<LmRecapEventView | null | undefined>, t0: number, t1: number): { nick: string | null; virus: boolean; a: number } | null;
+        summarise(r: LmRecapRing, events: Array<LmRecapEventView | null | undefined>, deathAt: number, killer: LmRecapKiller | null, opt?: { span?: number; maxMid?: number }): LmRecapStep[];
+        stepText(st: LmRecapStep): string;
+        stepLabel(st: LmRecapStep): string;
+    };
+    _test: {
+        tick(): void;
+        onSpawn(e?: LmEventMap['spawn']): void;
+        onDeath(e?: LmEventMap['death']): void;
+        onPlayerDied(e?: LmEventMap['playerDied']): void;
+        build(): LmRecapSummary | null;
+        sample(t: number, m: number, c: number, nick?: string | null): void;
+        event(type: string, t: number, a?: number, nick?: string | null, peak?: number): LmRecapEvent;
+        reset(): void;
+    };
+}
+declare var LMDeathRecap: LmDeathRecapApi;
 /* lmKillerShown: the killer shown by the Game Over card; mass null when not known */
 interface LmKillerShown { nick: string; virus: boolean; mass: number | null; }
 
@@ -89,7 +139,7 @@ declare var master: LmMaster;
  * besides the server's stats */
 interface LmChallengeContext { gameEnded?: boolean; finalLevel?: unknown; [key: string]: unknown; }
 /* agar-config/agar-actions.js (checked): a GameConfiguration section by name (server JSON) */
-declare function getAgarConfigSection(name: string): any;
+declare function getAgarConfigSection(name: string): unknown;
 /* agar-actions.js defines these on window; called bare inside autoRandomPotionDigger and initTilt / stopTilt (agar-actions.js) / getOfficialAgarXpState (app/xp-panel.js) (`let` keeps window.* typed as before for other files) */
 declare let openPotion: (slot: number | string, isUserAction?: boolean) => boolean | void;
 declare let brewPotion: (slot: number | string) => boolean | void;
@@ -199,8 +249,21 @@ declare var regionobj: Record<string, string>;
 /* master-client.ts window.userData: the jqXHR of the /getCountry request or parsed localStorage userData */
 interface LmUserDataXhr { responseJSON?: { country: string } | null; [key: string]: unknown; }
 declare var userData: LmUserDataXhr | null | undefined;
-/* Facebook JS SDK (loaded by the page): compatibility boundary */
-declare var FB: any;
+/* Facebook SDK: the actual call forms in master-oauth.ts and master-client.ts.
+ * These are consumer-side response views, not runtime validation of Graph data.
+ * The SDK may be absent before loading; keep all existing runtime availability checks. */
+type LmFbReply<T> = T | null | undefined;
+interface LmFbSdk {
+    init(options: { appId: string | number; cookie: boolean; xfbml: boolean; status: boolean; version: string }): void;
+    /* force: master-client.ts refreshSocialToken passes true (a fresh status, not the cached one) */
+    getLoginStatus(callback: (response: LmFbReply<LmFbLoginStatus & { authResponse?: { userID?: string } | null }>) => void, force?: boolean): void;
+    login(callback: (response: LmFbReply<LmFbLoginStatus>) => void, options: { scope: string }): void;
+    api(path: '/me/picture?width=180&height=180', callback: (response: LmFbReply<LmFbPicture>) => void): void;
+    api(path: '/me', params: { fields: string }, callback: (response: LmFbReply<LmFbMe>) => void): void;
+    api(path: '/me/friends', callback: (response: LmFbReply<{ data?: LmFbFriend[] }>) => void, params: { scope: string }): void;
+    api(path: 'me/friends', method: 'GET', params: { fields: string }, callback: (response: unknown) => void): void;
+}
+declare var FB: LmFbSdk;
 /* the region names of the region list in the chosen language (languages/lm-i18n.js) */
 declare var Premadeletter134: string, Premadeletter135: string, Premadeletter136: string, Premadeletter137: string,
     Premadeletter138: string, Premadeletter139: string, Premadeletter139a: string, Premadeletter140: string,
