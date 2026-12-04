@@ -93,7 +93,7 @@ interface LmFxDrawLayer extends LmFxPictureLayer, LmPixiFxBatchLayer {
     c: LmPixiWorldContainer;
     groups?: LmFxUnionGroup[];
     groupN?: number;
-    removedMasked?: LmFxSprite[];
+    removedMasked?: (LmFxSprite | LmFxGraphic)[];
     removedFiltered?: (LmFxSprite | LmFxGraphic)[];
 }
 interface LmFxDrawContext extends LmFxPathContext {

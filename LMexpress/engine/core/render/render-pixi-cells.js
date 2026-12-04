@@ -3277,7 +3277,9 @@
                         target.lineTo(css[2 * k], css[2 * k + 1]);
                     target.closePath();
                 };
-                (layer.removedMasked || (layer.removedMasked = [])).push(sprite);
+                /* the outline's mask too: a graphic still masked next frame is not borrowed again
+                 * (_lmPixiLiveTailInsert), so its cell would fall back to the raster from then on */
+                (layer.removedMasked || (layer.removedMasked = [])).push(sprite, g);
                 (layer.removedFiltered || (layer.removedFiltered = [])).push(g);
                 var result = this._lmPixiLiveTailInsert(t, nodes, () => {
                     build(mask1);
