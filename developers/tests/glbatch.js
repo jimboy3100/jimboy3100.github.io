@@ -3720,9 +3720,12 @@ function pageLib() {
          * function (ctx, R, LM, kind, layer) that draws the overlays (PixiJS: on the stand-in of
          * cfg.layer); cfg.overAfter: Canvas2D draws them after the cells; cfg.food: the pellets through
          * drawFood's gate (gridGl cleared, nothing under the food, _lmFoodGpuOk: drawFoodWebGL, else
-         * drawCachedFood on the bridge, as drawFood does); cfg.cells: [x, y, r, colour] bodies. A second
-         * Canvas2D picture in the wrong order (the overlays on the other side of the food or cells) tells
-         * where the order shows: there PixiJS must be nearer the right one. */
+         * drawCachedFood on the bridge, as drawFood does); cfg.cells: plain bodies (StackCell; a colour that
+         * is none: Cell.draw's gradient avatar, _getFallbackGradient of runtime-globals.js, window.__glbFallback;
+         * an opponent colour: Cell.draw's band, 0.45 alpha, 10 wider, under its body). A second Canvas2D
+         * picture in the wrong order (the overlays on the other side of the food or cells; cfg.bandsUnder:
+         * every band under every body, D5, against each band right under its own body) tells where the
+         * order shows: there PixiJS must be nearer the right one. */
         pixiStackCompare: async function (newSrc, defaults, cfg) {
             var over = cfg.overSrc ? (0, eval)('(' + cfg.overSrc + ')') : null;
             var seed = 4242, rnd = function () { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
@@ -3762,8 +3765,11 @@ function pageLib() {
                 R._elMapScratch = { x: 0, y: 0 };
                 /* (a page global some overlays read, as the game's window.legendmod) */
                 window.legendmod = env.LM;
-                var sc = (cfg.cells || []).map(function (d, k) { return { id: k + 1, x: d[0], y: d[1], size: d[2], isVirus: false, maxPointRad: d[2], pts: [], color: d[3] }; });
+                var sc = (cfg.cells || []).map(function (d, k) { return { id: k + 1, x: d.x, y: d.y, size: d.r, isVirus: false, maxPointRad: d.r, pts: [], color: d.color, nick: d.nick || '' }; });
                 makeCells(env, sc);
+                /* (makeCells gives a cell without colour #33ff33: the stack keeps it as it is given) */
+                env.LM.cells.forEach(function (c, k) { var d = cfg.cells[k]; c.color = d.color; if (d.opp)
+                    c.oppColor = d.opp; });
                 return { R: R, env: env, host: host };
             };
             var s = cfg.scale, layer = cfg.layer || 1;
@@ -3798,13 +3804,47 @@ function pageLib() {
                         tf();
                         Rc.drawCachedFood(x2, food, s);
                     } };
+                    /* Cell.draw's colour test: none, transparent, alpha 0 or no colour at all: the avatar */
+                    var probe = document.createElement('canvas').getContext('2d');
+                    var noColour = function (col) {
+                        var t = typeof col === 'string' ? col.trim() : '', l = t.toLowerCase().replace(/\s+/g, '');
+                        if (!t || l === 'transparent' || /^rgba\([^)]*,0(?:\.0+)?\)$/.test(l))
+                            return true;
+                        probe.fillStyle = '#010203';
+                        probe.fillStyle = t;
+                        var a = probe.fillStyle;
+                        probe.fillStyle = '#030201';
+                        probe.fillStyle = t;
+                        return a === '#010203' && probe.fillStyle === '#030201';
+                    };
+                    var band = function (c) {
+                        if (!c.oppColor)
+                            return;
+                        x2.save();
+                        x2.globalAlpha *= 0.45;
+                        x2.beginPath();
+                        x2.arc(c.x, c.y, c.size + 10, 0, Math.PI * 2, false);
+                        x2.fillStyle = c.oppColor;
+                        x2.fill();
+                        x2.restore();
+                    };
+                    var body = function (c) {
+                        if (noColour(c.color)) {
+                            x2.drawImage(window.__glbFallback(c.targetNick || c.id || 'cell'), c.x - c.size, c.y - c.size, c.size * 2, c.size * 2);
+                            return;
+                        }
+                        if (!Rc.cellsColored[c.color])
+                            Rc.preDrawCellsColors(c.color);
+                        x2.drawImage(Rc.cellsColored[c.color], c.x - c.size, c.y - c.size, c.size * 2, c.size * 2);
+                    };
+                    /* bands: each right under its own body as Cell.draw, or (bandsUnder, D5) all under all */
                     var doCells = function () {
                         tf();
-                        C.env.LM.cells.forEach(function (c) {
-                            if (!Rc.cellsColored[c.color])
-                                Rc.preDrawCellsColors(c.color);
-                            x2.drawImage(Rc.cellsColored[c.color], c.x - c.size, c.y - c.size, c.size * 2, c.size * 2);
-                        });
+                        var all = !!cfg.bandsUnder !== wrong;
+                        if (all)
+                            C.env.LM.cells.forEach(band);
+                        C.env.LM.cells.forEach(function (c) { if (!all)
+                            band(c); body(c); });
                     };
                     if (!cfg.overAfter) {
                         if (!wrong) {
@@ -3832,7 +3872,7 @@ function pageLib() {
                     C.host.remove();
                     return o;
                 };
-                var pc = ref2d(false), pw = over ? ref2d(true) : null;
+                var pc = ref2d(false), pw = over || cfg.bandsUnder ? ref2d(true) : null;
                 /* PixiJS, as renderFrame: the grid pass, the map / help overlays, drawFood's gate, the cells */
                 var B = mk(), Rb = B.R;
                 if (!Rb._lmPixiSetCanvas())
@@ -5795,7 +5835,7 @@ async function main() {
                             { x: 1100, y: -300, size: 380, targetX: 1300, targetY: -900, threatLevel: 1, motionConfidence: 0.6 }], R.scale, 4, 0.75, '#ff4040');
                     } },
                 { name: 'V1-7 debug viewport on its production layer (layer ' + vpLayer + ') = Canvas2D: over the cells (D4)', scale: 0.35, layer: vpLayer, overAfter: true,
-                    cells: [[1500, 0, 420, '#3388ff'], [-1500, 500, 380, '#ff3b3b'], [200, 900, 300, '#ffcc00'], [-300, -900, 260, '#cc33ff']], over: function (ctx, R, LM) {
+                    cells: [{ x: 1500, y: 0, r: 420, color: '#3388ff' }, { x: -1500, y: 500, r: 380, color: '#ff3b3b' }, { x: 200, y: 900, r: 300, color: '#ffcc00' }, { x: -300, y: -900, r: 260, color: '#cc33ff' }], over: function (ctx, R, LM) {
                         LM.srvViewMinX = -1500;
                         LM.srvViewMinY = -900;
                         LM.srvViewMaxX = 1500;
@@ -5808,13 +5848,33 @@ async function main() {
                         finally {
                             R.ctx = real;
                         }
-                    } }
+                    } },
+                /* V1-11: the opponent bands (oppColors) of overlapping cells, all in one layer under all the bodies as
+                 * D5 accepts (Cell.draw draws each band right under its own body, over the earlier bodies) */
+                { name: 'V1-11 opponent bands in one layer under all the bodies (D5) = Canvas2D', scale: 0.35, bandsUnder: true, map: { oppColors: true, oppRings: false },
+                    cells: [{ x: -500, y: 0, r: 300, color: '#3388ff', nick: 'Opp1', opp: 'rgba(255,40,200,0.9)' }, { x: 0, y: 120, r: 380, color: '#ffcc00', nick: 'Opp2', opp: 'rgba(40,255,120,0.9)' },
+                        { x: 560, y: -100, r: 420, color: '#ff3b3b', nick: 'Opp3', opp: 'rgba(80,80,255,0.9)' }] },
+                /* V1-12: a cell whose colour is none, transparent, alpha 0 or no colour: Cell.draw's gradient avatar (D1) */
+                { name: 'V1-12 cells without a colour: the gradient avatar (D1) = Canvas2D', scale: 0.35,
+                    cells: [{ x: -1500, y: 0, r: 380, color: 'transparent', nick: 'Alpha' }, { x: -500, y: -350, r: 300, color: '', nick: 'Beta' }, { x: 500, y: 250, r: 330, color: '#NaNNaNNaN', nick: 'Gamma' },
+                        { x: 1500, y: -200, r: 260, color: 'rgba(10, 20, 30, 0)' }, { x: 300, y: -800, r: 200, color: '#33aa55', nick: 'Delta' }] }
             ];
+            /* (V1-12: the avatar of runtime-globals.js for the Canvas2D side) */
+            const rgSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8').replace(/\r\n/g, '\n');
+            const fbParts = ['_fallbackGradientCache', '_FALLBACK_GRADIENT_MAX', '_FALLBACK_GRADIENT_SIZE'].map((n) => grabVar(rgSrc, n)).concat(['_djb2Hash', '_getFallbackGradient'].map((n) => grabFn(rgSrc, n)));
+            const fbOk = fbParts.every((x) => !!x);
+            if (fbOk)
+                await evaluate('window.__glbFallback = (function () {\n' + fbParts.join('\n') + '\nreturn _getFallbackGradient;\n})(); true');
             for (const st of STACK) {
                 if (ONLY && st.name.indexOf(ONLY) < 0)
                     continue;
                 if (st.layer === 0) {
                     console.log('FAIL ' + st.name + ": no _lmPixiWith(k, 'drawViewPorts') in renderFrame");
+                    pf2++;
+                    continue;
+                }
+                if (!fbOk && (st.cells || []).length) {
+                    console.log('FAIL ' + st.name + ': _getFallbackGradient could not be cut out of runtime-globals.js');
                     pf2++;
                     continue;
                 }
@@ -5835,12 +5895,12 @@ async function main() {
                 }
                 const n = r.n || 0, ordN = r.ordN || 0, ordOk = r.ordOk || 0;
                 console.log('     ' + st.name + ': ' + n + ' px with alpha > 32, ' + r.bad8 + ' differ by more than 8, ' + r.bad32 + ' by more than 32 (' + (100 * (r.bad32 || 0) / Math.max(1, n)).toFixed(2) + '%), max ' + r.max +
-                    ', ink ' + (r.inkRatio || 0).toFixed(3) + 'x' + (st.over ? '; where the order shows: ' + ordOk + ' / ' + ordN + ' px nearer the right order' : '') +
+                    ', ink ' + (r.inkRatio || 0).toFixed(3) + 'x' + (st.over || st.bandsUnder ? '; where the order shows: ' + ordOk + ' / ' + ordN + ' px nearer the right order' : '') +
                     (st.food ? '; food gate ' + r.foodGate + ' (under ' + r.foodUnder + '), drawn on PixiJS ' + r.foodNative : '') + '; 2D calls on #canvas ' + r.ink + ', left out ' + r.miss);
                 const okPic = !!r.ok && r.pixiGlError === 0 && n > 0 && r.miss === 0 && (r.bad32 || 0) < n * 0.05 && Math.abs((r.inkRatio || 0) - 1) < 0.05;
                 console.log((okPic ? 'ok   ' : 'FAIL ') + st.name + ': PixiJS picture = Canvas2D (alpha > 32: under 5 % of the pixels differ by more than 32, ink within 5 %), nothing left out');
-                const okOrd = !st.over || ordN < 50 || ordOk >= ordN * 0.9;
-                if (st.over)
+                const okOrd = !(st.over || st.bandsUnder) || ordN < 50 || ordOk >= ordN * 0.9;
+                if (st.over || st.bandsUnder)
                     console.log((okOrd ? 'ok   ' : 'FAIL ') + st.name + ': in Canvas2D\'s order (where the other order shows, 90 % of the pixels nearer the right one)');
                 const okFood = !st.food || (!!r.foodNative && r.ink === 0);
                 if (st.food)
