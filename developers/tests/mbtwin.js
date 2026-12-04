@@ -947,6 +947,62 @@ for (const raw of [false, true])
     const eat = eatA > 0 && eatB > eatA ? src.slice(eatA, src.lastIndexOf('/*', eatB)) : '';
     check('kill check: LMEvents kill, the replay "k" bookmark and the death recap feed ask lmMbOwnUnitCell, the dead isPlayerCellMulti test is gone', /emit\('kill'/.test(eat) && /_lmRecEv\('k'/.test(eat) && (eat.match(/!lmMbOwnUnitCell\(victimID, victimRawID\)/g) || []).length === 3 && eat.indexOf('!victimID.isPlayerCellMulti') < 0);
 }
+/* #80 BH: a live profile look is refreshed when a player's profile index OR its skin URL changed
+ * (mb-players.js lmMbProfilesNow / lmMbProfileLooksAgain): an import that replaces the profiles under
+ * the same indices refreshes exactly the players whose skin changed, through their existing owners */
+{
+    const fnSrc = (n) => { const a = src.indexOf('\nfunction ' + n + '('); return a < 0 ? '' : src.slice(a + 1, src.indexOf('\n}\n', a) + 3); };
+    const names = ['lmMbSlotOf', 'lmMbProfileIdx', 'lmMbProfilesNow', 'lmMbProfileLooksAgain'];
+    const ok = names.every((n) => fnSrc(n));
+    check('BH: the profile look snapshot functions found', ok);
+    if (ok) {
+        const log = [];
+        const unit = (sl) => ({ slotId: sl, player: true, _lmRefreshProfileSkin() { log.push('P' + sl); } });
+        const LM = { playerCells: [{ id: 1 }] };
+        const app = { selectedProfile: 0, selectedOldProfile: 1, mbSlots: [0, 1, 2], _lmRefreshP1ProfileSkin() { log.push('P1'); } };
+        const reg = { slots: [null, null, unit(2), unit(3), null, null, null] };
+        const prof = (i, o) => Object.assign({ nick: 'n' + i, clanTag: '', color: '#00000' + i, skinURL: 'https://s/' + i + '.png' }, o);
+        const fresh = () => [0, 1, 2, 3].map((i) => prof(i));
+        const c = vm.createContext({ window: { legendmod: LM, application: app }, lmMbPlayers: reg, profiles: fresh() });
+        vm.runInContext('var LM_MB_MAX_PLAYERS = 6;\n' + names.map(fnSrc).join('\n'), c);
+        /* one step: snapshot, change, compare; the refreshed players in order */
+        const step = (change, was) => {
+            log.length = 0;
+            const w = was || c.lmMbProfilesNow([]);
+            change();
+            c.lmMbProfileLooksAgain(w);
+            return log.join();
+        };
+        const reset = () => { c.profiles = fresh(); app.mbSlots = [0, 1, 2]; LM.playerCells = [{ id: 1 }]; reg.slots[2] = unit(2); reg.slots[3] = unit(3); reg.slots[4] = null; };
+        reset();
+        check('BH: profiles replaced under the same indices with new skins: P1, P2 and P3 refreshed', step(() => { c.profiles = [0, 1, 2, 3].map((i) => prof(i, { skinURL: 'https://s/new' + i + '.png' })); }) === 'P1,P2,P3');
+        for (const sl of [1, 2, 3]) {
+            reset();
+            check('BH: only P' + sl + '\'s skin changed (same index): only P' + sl + ' refreshed', step(() => { const p = fresh(); p[sl - 1] = prof(sl - 1, { skinURL: 'https://s/other.png' }); c.profiles = p; }) === 'P' + sl);
+        }
+        reset();
+        check('BH: the snapshot keeps the URL string: a skin changed in place on the profile object still refreshes', step(() => { c.profiles[1].skinURL = 'https://s/inplace.png'; }) === 'P2');
+        reset();
+        check('BH: equal replacement objects (same skins) refresh nothing', step(() => { c.profiles = fresh(); }) === '');
+        reset();
+        check('BH: only nick, tag or colour changed: nothing refreshed (the server keeps nick and colour)', step(() => { c.profiles = [0, 1, 2, 3].map((i) => prof(i, { nick: 'x' + i, clanTag: 'T', color: '#ffffff' })); }) === '');
+        reset();
+        c.profiles[3].skinURL = c.profiles[1].skinURL;
+        check('BH: another index with the same skin still refreshes (as before)', step(() => { app.mbSlots = [0, 3, 2]; }) === 'P2');
+        reset();
+        const bare = [undefined, 0, 1, 2];
+        check('BH: an older bare index snapshot (no skinURLs) still compares indices only', step(() => { c.profiles = [0, 1, 2, 3].map((i) => prof(i, { skinURL: 'https://s/new' + i + '.png' })); }, bare) === '' &&
+            step(() => { app.mbSlots = [0, 3, 2]; }, [undefined, 0, 1, 2]) === 'P2');
+        reset();
+        check('BH: no live P1 and a removed unit: neither refreshed', step(() => { LM.playerCells = []; reg.slots[3] = null; c.profiles = [0, 1, 2, 3].map((i) => prof(i, { skinURL: 'https://s/new' + i + '.png' })); }) === 'P2');
+        reset();
+        app.mbSlots = [0, 1, 2, 3];
+        check('BH: a unit new since the snapshot is not taken as changed (its adoption sets its look)', step(() => { reg.slots[4] = unit(4); }) === '');
+        reset();
+        const w = c.lmMbProfilesNow([]);
+        check('BH: the snapshot is still an index array (numeric entries, JSON) with the URLs beside it', JSON.stringify(w) === '[null,0,1,2,null,null,null]' && w.length === 7 && !!w.skinURLs && w.skinURLs[2] === 'https://s/1.png' && w.skinURLs[4] === undefined);
+    }
+}
 /* "My custom colour" and the players' glow (multiBoxShadow), the rules both renderers use */
 {
     const fnSrc = (n) => { const a = src.indexOf('\nfunction ' + n + '('); return a < 0 ? '' : src.slice(a + 1, src.indexOf('\n}\n', a) + 3); };
