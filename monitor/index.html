@@ -304,6 +304,39 @@
         .ip-pop-list li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; color: #636e72; }
         .ip-pop-note { color: #e17055; font-size: 11px; margin: 4px 0; }
         .ip-pop-foot { margin-top: 8px; color: #b2bec3; font-size: 10px; }
+
+        /* Live country map. Natural Earth low-resolution land outline, public domain.
+           The numbered markers are country-level reference points, not player coordinates. */
+        .lm-monitor button.lm-monitor-icon {border:1px solid var(--lmweb-line);cursor:pointer;padding:7px;display:grid;place-items:center;}
+        .lm-monitor button.lm-monitor-icon svg {display:block;width:100%;height:100%;}
+        .lm-monitor button.lm-monitor-icon:hover,
+        .lm-monitor button.lm-monitor-icon[aria-expanded="true"] {border-color:var(--lmweb-link);background:var(--lmweb-panel);}
+        .lm-monitor .lm-world-map[hidden] {display:none;}
+        .lm-monitor .lm-world-map {margin:0 0 18px;padding:18px;border:1px solid var(--lmweb-line);border-radius:14px;background:var(--lmweb-panel);color:var(--lmweb-ink);}
+        .lm-world-map-head {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;}
+        .lm-world-map-head h2 {font-size:18px;line-height:1.35;}
+        .lm-world-map-head p,.lm-world-map-note {color:var(--lmweb-muted);font-size:12px;}
+        .lm-world-map-close,.lm-world-map select {font:inherit;color:var(--lmweb-ink);background:var(--lmweb-button);border:1px solid var(--lmweb-line);border-radius:8px;padding:7px 10px;}
+        .lm-world-map-close {cursor:pointer;}
+        .lm-world-map-layout {display:grid;grid-template-columns:minmax(0,2fr) minmax(210px,1fr);gap:16px;align-items:start;}
+        .lm-world-map-scroll {overflow:auto;padding:12px;border:1px solid var(--lmweb-line);border-radius:10px;background:var(--lmweb-bg);direction:ltr;}
+        .lm-world-map-canvas {position:relative;min-width:520px;aspect-ratio:720 / 290;}
+        .lm-world-map-canvas svg {display:block;width:100%;height:100%;}
+        .lm-world-map-land {fill:var(--lmweb-button);stroke:var(--lmweb-muted);stroke-width:1;stroke-opacity:.55;stroke-linejoin:round;}
+        #lm-world-map-markers {position:absolute;inset:0;pointer-events:none;}
+        .lm-world-marker {position:absolute;transform:translate(-50%,-50%);pointer-events:auto;min-width:23px;height:23px;padding:0 4px;display:grid;place-items:center;border:1px solid var(--lmweb-link);border-radius:999px;background:var(--lmweb-panel);color:var(--lmweb-ink);font:700 11px/1 var(--lmweb-font);cursor:pointer;box-shadow:0 1px 5px #0003;}
+        .lm-world-marker:hover,.lm-world-marker[aria-pressed="true"],.lm-world-marker:focus-visible {z-index:2;border:2px solid var(--lmweb-link);box-shadow:0 0 0 2px var(--lmweb-panel);}
+        .lm-world-marker[aria-pressed="true"] {color:var(--lmweb-link);font-weight:800;}
+        .lm-world-map :is(button,select):focus-visible,.lm-monitor button.lm-monitor-icon:focus-visible {outline:2px solid var(--lmweb-link);outline-offset:3px;}
+        .lm-world-map-side {min-width:0;display:grid;gap:8px;}
+        .lm-world-map-side label {font-size:12px;font-weight:600;color:var(--lmweb-muted);}
+        .lm-world-map-side select {width:100%;}
+        #lm-world-map-detail {font-size:13px;font-weight:600;}
+        #lm-world-map-players {list-style:none;overflow:auto;max-height:210px;}
+        #lm-world-map-players li {padding:6px 0;border-bottom:1px solid var(--lmweb-line);overflow-wrap:anywhere;}
+        .lm-world-player-status {font-size:11px;color:var(--lmweb-muted);}
+        .lm-world-map-note {margin-top:8px;}
+        @media (max-width:780px) {.lm-world-map-layout {grid-template-columns:minmax(0,1fr);}}
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
@@ -337,11 +370,35 @@
             <div data-i18n="site.monitor.servers" class="label">Servers</div>
             <div class="value purple" id="server-count">&mdash;</div>
         </div>
-        <div class="stat-card"><svg class="lm-monitor-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+        <div class="stat-card"><button type="button" class="lm-monitor-icon" id="lm-world-map-toggle" aria-label="Toggle world map" title="World map" aria-controls="lm-world-map" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></button>
             <div data-i18n="site.monitor.countries" class="label">Countries</div>
             <div class="value orange" id="country-count">&mdash;</div>
         </div>
     </div>
+
+
+    <section class="lm-world-map" id="lm-world-map" aria-labelledby="lm-world-map-title" hidden>
+        <div class="lm-world-map-head">
+            <div><h2 id="lm-world-map-title">World map</h2><p id="lm-world-map-status" role="status"></p></div>
+            <button type="button" class="lm-world-map-close" id="lm-world-map-close" data-i18n="site.close">Close</button>
+        </div>
+        <div class="lm-world-map-layout">
+            <div class="lm-world-map-scroll">
+                <div class="lm-world-map-canvas">
+                    <!-- Simplified Natural Earth public-domain land geometry; static country reference positions. -->
+                    <svg viewBox="0 0 720 290" aria-hidden="true"><path class="lm-world-map-land" d="M204,153 198,156 185,143 153,133 130,106 141,124 136,121 111,89 114,72 92,54 57,52 59,47 43,58 30,61 46,52 29,49 38,40 24,39 37,38 26,33 47,27 168,35 172,26 185,36 189,30 198,33 172,48 175,56 195,60 200,68 207,57 204,45 212,45 225,54 231,49 248,63 227,70 218,76 230,72 231,78 234,79 237,78 239,76 240,78 226,80 207,92 209,99 197,107 199,120 187,109 165,115 168,132 186,127 182,138 193,139 196,152 206,153 216,145 217,152 220,146 236,149 235,150 246,158 257,162 263,172 290,181 278,214 265,220 252,239 243,238 246,244 230,252 228,266 224,275 221,275 218,276 218,278 210,275 209,263 215,255 220,210 198,182 204,153ZM199,124 212,129 190,126 199,124ZM20,38 0,40 0,32 20,38ZM156,32 133,33 125,30 135,29 121,27 145,24 156,32ZM129,23 114,28 108,26 110,21 129,23ZM167,16 182,19 198,19 200,20 175,20 167,16ZM186,11 178,14 167,10 175,7 186,11ZM344,161 325,141 326,126 348,98 379,95 381,102 398,109 403,104 428,108 432,97 415,97 412,91 443,87 433,80 438,75 428,81 421,77 418,88 405,89 405,97 386,79 397,90 392,94 378,81 366,84 356,97 342,96 341,84 357,82 351,73 376,63 377,56 382,62 399,61 407,52 418,50 403,49 408,38 396,45 392,58 371,53 370,46 398,30 416,28 442,35 426,37 434,42 448,38 447,33 497,34 493,28 500,24 506,26 505,38 509,24 523,26 521,23 569,15 588,18 579,22 614,23 623,28 641,24 720,32 720,40 715,41 718,45 687,50 674,68 672,56 689,45 644,52 630,61 643,66 636,77 615,90 618,100 613,101 611,91 602,92 603,88 596,92 605,95 598,100 603,114 592,124 572,130 579,143 570,153 560,143 558,152 568,167 557,154 554,136 548,138 543,124 521,138 515,154 505,127 493,119 456,110 464,122 473,117 480,125 471,136 447,145 425,110 445,147 462,149 438,179 440,202 412,238 397,238 390,224 377,160 344,161ZM248,67 254,77 241,74 248,67ZM354,62 348,54 354,53 363,67 348,70 354,62ZM199,26 236,36 224,37 228,46 203,41 213,34 180,26 195,22 199,26ZM318,5 296,6 336,7 320,10 325,10 317,17 321,21 307,30 315,30 280,39 273,50 257,43 252,36 258,30 251,31 257,29 243,19 213,14 239,6 318,5ZM177,6 214,4 236,5 199,18 181,17 190,15 186,9 196,9 177,6ZM403,12 388,15 381,11 403,12ZM458,194 454,220 448,220 449,202 458,194ZM568,180 563,176 551,159 568,170 572,176 568,180ZM598,168 592,178 584,177 578,169 594,156 598,168ZM498,17 477,21 471,25 475,29 463,27 471,20 498,17ZM710,253 709,245 706,239 717,245 710,253ZM623,233 590,238 587,215 625,192 633,194 631,200 640,205 645,191 667,226 660,245 653,248 623,233ZM621,172 661,191 635,187 636,181 621,172ZM600,171 607,171 606,181 598,176 600,169 602,167 610,167 600,171ZM641,100 630,101 622,102 621,108 619,103 643,87 641,100ZM640,85 644,79 651,81 646,86 640,85Z"/></svg>
+                    <div id="lm-world-map-markers" data-centers="ae:468,122 af:490,104 ag:236,136 ai:234,134 al:400,88 am:450,90 ao:397,195 ar:232,238 as:20,199 at:387,75 au:626,224 aw:220,145 az:455,89 ba:396,82 bb:241,144 bd:540,122 be:368,68 bf:356,144 bg:410,84 bh:461,118 bi:420,177 bj:364,151 bm:230,105 bn:589,161 bo:230,204 br:250,190 bs:208,122 bt:541,115 bw:408,214 by:416,64 bz:182,136 ca:170,50 cc:554,195 cd:410,170 cf:402,156 cg:390,172 ch:376,76 ci:350,154 ck:40,212 cl:218,230 cm:384,158 cn:570,100 co:216,162 cr:192,150 cu:200,127 cv:312,138 cx:571,191 cy:426,100 cz:391,70 de:378,68 dj:446,147 dk:380,58 dm:237,139 do:219,132 dz:366,114 ec:205,174 ee:412,52 eg:420,116 eh:334,121 er:438,140 es:352,90 et:436,154 fi:412,42 fj:710,206 fk:242,274 fm:676,156 fo:346,46 fr:364,78 ga:384,172 gb:356,62 gd:237,146 ge:447,86 gf:254,162 gg:355,71 gh:356,154 gi:349,98 gl:280,26 gm:327,143 gn:340,148 gp:237,138 gq:380,166 gr:404,92 gs:286,279 gt:180,139 gu:650,143 gw:330,146 gy:242,160 hk:588,126 hm:505,276 hn:187,140 hr:391,80 ht:215,132 hu:400,76 id:600,180 ie:344,64 il:430,107 im:351,62 in:514,130 io:503,182 iq:448,104 ir:466,106 is:324,40 it:386,84 je:356,72 jm:205,134 jo:432,108 jp:636,98 ke:436,168 kg:510,88 kh:570,144 ki:706,167 km:448,194 kn:234,135 kp:614,90 kr:615,96 kw:452,111 ky:199,131 kz:496,74 la:570,134 lb:432,102 lc:238,142 li:379,75 lk:522,156 lr:341,157 ls:417,229 lt:408,58 lu:372,70 lv:410,56 ly:394,120 ma:350,106 mc:375,83 md:418,76 mg:454,210 mh:696,152 mk:404,86 ml:352,136 mn:570,78 mo:587,126 mp:652,140 mq:238,141 mr:336,130 ms:236,136 mt:389,98 mu:475,211 mv:506,164 mw:428,197 mx:156,124 my:585,165 mz:430,206 na:394,214 nc:691,213 ne:376,138 nf:696,228 ng:376,150 ni:190,144 nl:372,65 no:380,46 np:528,114 nr:694,171 nu:20,208 nz:708,252 om:474,128 pa:200,152 pe:208,190 pf:80,200 pg:654,182 ph:604,144 pk:500,110 pl:400,66 pm:247,76 pn:100,220 pr:227,134 pt:344,91 pw:629,155 py:244,216 qa:462,119 re:471,212 ro:410,78 rs:393,82 ru:560,50 rw:420,174 sa:450,120 sb:678,186 sc:471,179 sd:420,140 se:390,46 sg:568,167 sh:349,202 si:390,78 sj:400,14 sk:399,73 sl:337,153 sm:385,82 sn:332,142 so:458,150 sr:248,162 ss:420,156 st:374,168 sv:182,142 sy:436,100 sz:423,223 td:398,140 tf:498,268 tg:362,154 th:560,140 tj:502,92 tk:16,188 tl:612,188 tm:480,90 tn:378,102 to:10,210 tr:430,92 tt:238,148 tv:716,186 tw:602,123 tz:430,182 ua:424,72 ug:424,168 us:166,94 uy:248,236 uz:488,88 vc:238,144 ve:228,154 vn:576,138 vu:694,202 wf:8,197 ws:15,197 ye:456,140 yt:450,196 za:408,228 zm:420,200 zw:420,210 ad:363,85 ax:400,50 bl:234,134 bq:223,146 bv:367,279 cw:222,146 me:399,85 mf:234,134 mm:552,126 ps:431,106 sx:234,134 tc:217,127 um:5,132 va:385,86 vi:230,133 vg:231,133 xk:402,85"></div>
+                </div>
+            </div>
+            <div class="lm-world-map-side">
+                <label for="lm-world-map-country" data-i18n="site.monitor.country">Country</label>
+                <select id="lm-world-map-country" disabled></select>
+                <p id="lm-world-map-detail"></p>
+                <ul id="lm-world-map-players" aria-labelledby="lm-world-map-detail"></ul>
+            </div>
+        </div>
+        <p class="lm-world-map-note">Numbers show online players by approximate country, not individual locations. Hidden and unavailable countries are excluded. Scroll the map or select a country to view its players.</p>
+    </section>
 
     <section class="lm-activity" id="lm-monitor-activity" hidden>
         <div class="lm-activity-summary"><h2 data-i18n="site.monitor.activity">Activity</h2>
@@ -760,7 +817,12 @@
     let currentPage = 0;
     const monitorGate = LMMonitorCommon.createGate({
         kind: 'live', validationUrl: API_URL, expectedUsername: 'Jan',
-        onAuthorized: startApp
+        onAuthorized: startApp,
+        onUnauthorized: () => {
+            worldMapReady = false;
+            worldMapCountry = '';
+            closeWorldMap(false);
+        }
     });
     const monitorKey = monitorGate.monitorKey;
     const apiFetch = monitorGate.apiFetch;
@@ -773,6 +835,129 @@
     function timeAgo(unix) { return LMMonitorCommon.timeAgo(unix, 'live'); }
     function renderPagination(containerId, totalItems, current, onPageClick) {
         LMMonitorCommon.renderPagination(containerId, totalItems, current, onPageClick, 'live');
+    }
+    // Geographic view of the existing authorized live snapshot. Never request or
+    // infer a player's location; hidden and unmappable countries stay off-map.
+    let worldMapOpen = false;
+    let worldMapReady = false;
+    let worldMapStale = false;
+    let worldMapCountry = '';
+    const worldMapCenters = new Map();
+    function worldMapMarkup(node, html) {
+        if (node.innerHTML !== html)
+            node.innerHTML = html;
+    }
+    function renderWorldMap() {
+        if (!worldMapOpen || !monitorKey())
+            return;
+        const markers = required('lm-world-map-markers');
+        if (!worldMapCenters.size) {
+            for (const entry of (markers.dataset.centers || '').split(' ')) {
+                const [code, rawX, rawY] = entry.split(/[:,]/);
+                const x = Number(rawX), y = Number(rawY);
+                if (/^[a-z]{2}$/.test(code) && Number.isFinite(x) && Number.isFinite(y)) {
+                    worldMapCenters.set(code, [x, y]);
+                }
+            }
+        }
+        const groups = new Map();
+        const snapshot = worldMapReady ? players : [];
+        for (const row of snapshot) {
+            if (row.hidecountry)
+                continue;
+            const code = ccOf(row.country || row.extra?.ip_info?.country);
+            if (!worldMapCenters.has(code))
+                continue;
+            const group = groups.get(code);
+            if (group)
+                group.push(row);
+            else
+                groups.set(code, [row]);
+        }
+        const countries = [...groups].map(([code, rows]) => ({
+            code, rows, name: ipPopCountry(code), playing: rows.filter(row => row.isPlaying).length
+        })).sort((a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name) || a.code.localeCompare(b.code));
+        if (!groups.has(worldMapCountry))
+            worldMapCountry = countries[0]?.code || '';
+        const online = _lmMonT('site.monitor.online', 'Online');
+        const playing = _lmMonT('site.monitor.playing', 'Playing');
+        const idle = _lmMonT('site.monitor.idle', 'Not playing');
+        const mapped = countries.reduce((sum, item) => sum + item.rows.length, 0);
+        const status = required('lm-world-map-status');
+        status.textContent = !worldMapReady
+            ? (worldMapStale ? _lmMonT('site.monitor.error', 'Error') : _lmMonT('site.monitor.connecting', 'Connecting...'))
+            : (worldMapStale ? _lmMonT('site.monitor.error', 'Error') + ' · ' : '') +
+                mapped + '/' + snapshot.length + ' ' + online + ' · ' + countries.length + ' ' + _lmMonT('site.monitor.countries', 'Countries');
+        const select = required('lm-world-map-country');
+        worldMapMarkup(select, countries.map(item => '<option value="' + item.code + '">' + esc(item.name) + ' (' + item.rows.length + ')</option>').join(''));
+        select.disabled = countries.length === 0;
+        select.value = worldMapCountry;
+        const markerHtml = countries.map(item => {
+            const center = worldMapCenters.get(item.code);
+            if (!center)
+                return '';
+            const [x, y] = center;
+            const label = item.name + ': ' + item.rows.length + ' ' + online + ', ' + item.playing + ' ' + playing;
+            return '<button type="button" class="lm-world-marker" data-world-country="' + item.code + '" aria-pressed="' +
+                (item.code === worldMapCountry) + '" aria-label="' + esc(label) + '" title="' + esc(label) +
+                '" style="left:' + (x * 100 / 720).toFixed(3) + '%;top:' + (y * 100 / 290).toFixed(3) + '%">' + item.rows.length + '</button>';
+        }).join('');
+        const focusedCountry = document.activeElement?.getAttribute('data-world-country');
+        worldMapMarkup(markers, markerHtml);
+        if (focusedCountry && document.activeElement === document.body && groups.has(focusedCountry)) {
+            markers.querySelector('[data-world-country="' + focusedCountry + '"]')?.focus({ preventScroll: true });
+        }
+        const selected = countries.find(item => item.code === worldMapCountry);
+        required('lm-world-map-detail').textContent = selected
+            ? selected.name + ' · ' + online + ': ' + selected.rows.length + ' · ' + playing + ': ' + selected.playing + ' · ' + idle + ': ' + (selected.rows.length - selected.playing)
+            : worldMapReady ? _lmMonT('site.monitor.worldMap.noCountries', 'No visible country data') : '';
+        worldMapMarkup(required('lm-world-map-players'), selected ? selected.rows.slice().sort((a, b) => Number(b.isPlaying) - Number(a.isPlaying) || a.nickname.localeCompare(b.nickname)).map(row => '<li><span class="status-dot ' + (row.isPlaying ? 'playing' : 'idle') + '" aria-hidden="true"></span>' + esc(row.nickname || '—') +
+            ' <span class="lm-world-player-status">' + esc(row.isPlaying ? playing : idle) + '</span></li>').join('') : '');
+    }
+    function closeWorldMap(restoreFocus = true) {
+        if (!worldMapOpen)
+            return;
+        worldMapOpen = false;
+        required('lm-world-map').hidden = true;
+        const toggle = required('lm-world-map-toggle');
+        toggle.setAttribute('aria-expanded', 'false');
+        for (const id of ['lm-world-map-markers', 'lm-world-map-country', 'lm-world-map-players', 'lm-world-map-detail', 'lm-world-map-status']) {
+            required(id).textContent = '';
+        }
+        if (restoreFocus)
+            toggle.focus();
+    }
+    function bindWorldMap() {
+        const toggle = required('lm-world-map-toggle');
+        toggle.addEventListener('click', () => {
+            if (worldMapOpen) {
+                closeWorldMap();
+                return;
+            }
+            if (!monitorKey())
+                return;
+            worldMapOpen = true;
+            required('lm-world-map').hidden = false;
+            toggle.setAttribute('aria-expanded', 'true');
+            renderWorldMap();
+        });
+        required('lm-world-map-close').addEventListener('click', () => closeWorldMap());
+        const select = required('lm-world-map-country');
+        select.addEventListener('change', () => {
+            worldMapCountry = select.value;
+            renderWorldMap();
+        });
+        required('lm-world-map-markers').addEventListener('click', event => {
+            const target = event.target instanceof Element ? event.target.closest('[data-world-country]') : null;
+            if (!target?.dataset.worldCountry)
+                return;
+            worldMapCountry = target.dataset.worldCountry;
+            renderWorldMap();
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && worldMapOpen && !document.querySelector('.skin-lightbox') && !document.querySelector('.ip-pop'))
+                closeWorldMap();
+        }, true);
     }
     // --- Auto-refresh via HTTP ---
     async function fetchStats() {
@@ -789,10 +974,15 @@
             required('last-update').textContent = new Date().toLocaleTimeString();
             LMMonitorView.activity(players.length, players.filter(p => !!p.isPlaying).length);
             LMMonitorView.refreshError(false);
+            worldMapReady = true;
+            worldMapStale = false;
+            renderWorldMap();
         }
         catch (e) {
             LMMonitorView.refreshError(true);
             console.error('Stats fetch failed:', e);
+            worldMapStale = true;
+            renderWorldMap();
         }
     }
     // --- WebSocket live connection ---
@@ -1171,6 +1361,7 @@
     /* Logging in again after a 401 must not start a second timer and WebSocket. */
     let appStarted = false;
     function startApp() {
+        worldMapStale = false;
         fetchStats();
         if (appStarted)
             return;
@@ -1178,6 +1369,7 @@
         connectWS();
         setInterval(fetchStats, 5000);
     }
+    bindWorldMap();
     if (checkAuth())
         startApp();
 })();
