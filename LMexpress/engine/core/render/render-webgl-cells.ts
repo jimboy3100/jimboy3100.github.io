@@ -2947,9 +2947,10 @@
                  * ========================================================
                  */
                 else {
+                    /* no colour yet: grey and the avatar below, as Cell.draw (a null or ''
+                     * colour is the fallback there, not a grey colour) */
                     colorHex =
-                        cell.color ||
-                        '#808080';
+                        cell.color;
                     if (isPlaying) {
                         colorHex =
                             lmOwnBodyColor(cell) ||
@@ -2962,12 +2963,17 @@
                     strokeHex =
                         colorHex;
                 }
+                /* a missing, transparent or invalid colour: Cell.draw paints the gradient avatar
+                 * (_getFallbackGradient, owner decision D1), so the GPU body gets it as its skin
+                 * layer below (viruses and ejected mass keep the grey, as in Canvas2D) */
+                var _avatar = false;
                 if (
                     typeof colorHex !==
                     "string"
                 ) {
                     colorHex =
                         "#808080";
+                    _avatar = true;
                 }
                 // Same raw colour as last frame: reuse the validated value
                 // instead of re-running trim/lowercase/regex per frame.
@@ -2977,6 +2983,7 @@
                 ) {
                     colorHex =
                         cell._gpuColorValid;
+                    _avatar = cell._gpuColorFb === true;
                 }
                 else {
                     cell._gpuColorRaw =
@@ -3000,9 +3007,11 @@
                     ) {
                         colorHex =
                             "#808080";
+                        _avatar = true;
                     }
                     cell._gpuColorValid =
                         colorHex;
+                    cell._gpuColorFb = _avatar;
                 }
                 var cInt =
                     cell._colorInt;
@@ -3020,11 +3029,13 @@
                         _parsedColor >= 0
                             ? _parsedColor
                             : 0x808080;
+                    cell._colorBad = _parsedColor < 0;
                     cell._colorInt =
                         cInt;
                     cell._colorStr =
                         colorHex;
                 }
+                if (cell._colorBad === true) _avatar = true;
                 /*
                  * Virus stroke colour.
                  *
@@ -3204,6 +3215,28 @@
                  * already returned _lmAbortCellBatch() before this point. */
                 if (skinRequested && skinLayer < 0) {
                     skinRequested = false;
+                }
+                /* the gradient avatar of a cell without a valid colour (D1), as Cell.draw's
+                 * drawImage of _getFallbackGradient: one cached canvas per name, uploaded like a
+                 * skin (body-only grey until its layer is ready). A real skin keeps its layer. */
+                if (_avatar && skinLayer < 0 && !noSkins && !cell.isVirus && !cell.isEjected &&
+                    typeof _getFallbackGradient === 'function') {
+                    /* the same name as Cell.draw's (_getFallbackGradient keys it by String(name || 'cell')) */
+                    var _avName = cell.targetNick || cell.id;
+                    var _avKey = 'lm-avatar:' + String(_avName || 'cell');
+                    var _avLayer = this.glSkinMap ? this.glSkinMap[_avKey] : undefined;
+                    if (_avLayer === undefined) {
+                        _avLayer = this.uploadSkinTexture(_avKey, _getFallbackGradient(_avName), false);
+                        if (this.glSkinArray !== skinArrayAtStart) {
+                            return this._lmAbortCellBatch(cellsArray);
+                        }
+                    }
+                    if (typeof _avLayer === 'number' && _avLayer >= 0) {
+                        skinLayer = _avLayer;
+                        /* the picture replaces the body: the body's own opacity (transparentCells) */
+                        skinAlpha = bodyAlpha;
+                        this._lmSkinLayerUsed(_avLayer);
+                    }
                 }
                 var idx =
                     count *

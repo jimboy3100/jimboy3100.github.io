@@ -590,6 +590,11 @@ function cellMethod(name) {
     return block(src.indexOf('function', m.index));
 }
 const F = rendererFactory(src);
+/* the gradient avatar of a cell without a valid colour (runtime-globals: its cache, hash and painter) */
+const gradSrc = ['\nvar _fallbackGradientCache', '\nvar _FALLBACK_GRADIENT_MAX', '\nvar _FALLBACK_GRADIENT_SIZE'].map((k) => {
+    const a = src.indexOf(k);
+    return a < 0 ? '' : src.slice(a + 1, src.indexOf('\n', a + 1));
+}).join('\n') + '\n' + (block('\nfunction _djb2Hash(') || '').slice(1) + '\n' + (block('\nfunction _getFallbackGradient(') || '').slice(1) + '\n';
 /* the whole cell prototype (draw with its labels, skins and rings) and the text canvases, when found */
 /* the prototype block's head; its JSDoc (@this on the function, the doc of reset) may sit in it */
 const protoM = /\n    \((?:\/\*\*[^\n]*?\*\/ )?function \(\) \{\n(?: *\/\*\*[^]*?\*\/\n)? *this\.reset = function/.exec(src);
@@ -604,8 +609,7 @@ const protoSrc = '(function (env) {\n' +
     ['lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', '_lmMbOwnLive', 'lmMbUnitValid', 'lmLabelFamily'].map((n) => src.includes('\nfunction ' + n + '(') ? block('\nfunction ' + n + '(').slice(1) + '\n' : '').join('') +
     /* the world skin key, Dying Light off: the cell's own key, no virus picture (absent in older versions) */
     (src.includes('\nfunction lmWorldSkinKey(') ? block('\nfunction lmWorldSkinKey(').slice(1) + '\nvar _lmDl = false, _lmDlVirus = null;\n' : '') +
-    /* the gradient avatar of a cell without colour: stubbed to the plain grey under it */
-    'function _getFallbackGradient() { return null; }\n' +
+    /* the gradient avatar of a cell without colour: the real one (gradSrc), a page global as in the game */
     /* the multibox ring of the cell you control (unit 1 while multiboxPlayerEnabled is set) */
     'function checkVideos() { }\nfunction lmMultiboxControlledPlayer() { return window.multiboxPlayerEnabled ? 2 : 1; }\n' +
     ['LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_SIZE', '_lmMbRingOut'].map((n) => {
@@ -656,24 +660,25 @@ function pageLib() {
         x.fillRect(0, 0, 64, 64);
         return c;
     }
+    /* a ready skin is on the GPU already (its upload is asynchronous) */
+    function gpuLayer(R, key, cv, layer) {
+        var gl = R.gl, n = R.glSkinTexSize || 512;
+        if (!gl)
+            return;
+        var big = document.createElement('canvas');
+        big.width = big.height = n;
+        big.getContext('2d').drawImage(cv, 0, 0, n, n);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.glSkinArray);
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, n, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, big);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+        R.glSkinMap[key] = layer;
+    }
     /* the skin of every cell with a name, in one state of its life (the cache as loadSkin leaves it) */
     function setSkin(R, env, state) {
         var app = env.application, cache = app.customSkinsCache, video = state === 'video';
         var url = video ? 'https://skins.test/s.mp4' : 'https://skins.test/s.png';
         app.customSkinKey = function (nick) { return nick ? url : null; };
-        /* a ready skin is on the GPU already (its upload is asynchronous) */
-        var onGpu = function (key, cv, layer) {
-            var gl = R.gl, n = R.glSkinTexSize || 512;
-            if (!gl)
-                return;
-            var big = document.createElement('canvas');
-            big.width = big.height = n;
-            big.getContext('2d').drawImage(cv, 0, 0, n, n);
-            gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.glSkinArray);
-            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, n, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, big);
-            gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-            R.glSkinMap[key] = layer;
-        };
+        var onGpu = function (key, cv, layer) { gpuLayer(R, key, cv, layer); };
         if (state === 'ready') {
             cache[url] = skinCv('#0000ff');
             onGpu(url, cache[url], 0);
@@ -761,6 +766,8 @@ function pageLib() {
         R._skinHalf = false;
         if (cfg.skin)
             setSkin(R, env, cfg.skin);
+        if (cfg.avatar != null && window._getFallbackGradient)
+            gpuLayer(R, 'lm-avatar:' + String(cfg.avatar), window._getFallbackGradient(cfg.avatar), 2);
         var cells = cfg.cells.map(function (o) {
             var c = Object.create(proto);
             return Object.assign(c, { isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, alpha: 0, redrawed: 0, _eatPulseTime: 0,
@@ -918,7 +925,7 @@ async function chromePart() {
                 throw new Error((m.result.exceptionDetails.exception && m.result.exceptionDetails.exception.description) || m.result.exceptionDetails.text);
             return m.result?.result?.value;
         };
-        await evaluate('window.dyinglight1load = "no"; window.__cc = (' + pageLib.toString() + ')(); window.__ccF = ' + JSON.stringify(F.factory) + '; window.__ccP = ' + JSON.stringify(protoSrc) +
+        await evaluate('window.dyinglight1load = "no"; ' + gradSrc + 'window._getFallbackGradient = _getFallbackGradient; window.__cc = (' + pageLib.toString() + ')(); window.__ccF = ' + JSON.stringify(F.factory) + '; window.__ccP = ' + JSON.stringify(protoSrc) +
             '; window.__ccS = ' + JSON.stringify(skinAppSrc) + '; window.__ccD = ' + F.defaults + '; true');
         const draw = (cfg) => evaluate('__cc.render(__ccF, __ccP, __ccD, ' + JSON.stringify(cfg) + ', __ccS)');
         const near = (a, b) => !!a && !!b && Math.abs(a[0] - b[0]) <= 2 && Math.abs(a[1] - b[1]) <= 2 && Math.abs(a[2] - b[2]) <= 2;
@@ -927,10 +934,21 @@ async function chromePart() {
         for (const jelly of [false, true])
             for (const [name, col, want] of CASES) {
                 const cells = [{ id: 1, x: 0, y: 0, size: 60, color: col }];
-                const a = await draw({ jelly, gl: true, cells }), b = await draw({ jelly, gl: false, cells });
+                /* no valid colour on a round body (jelly off): the gradient avatar of the cell's name
+                 * (owner decision D1), drawn by Canvas2D and, as a skin layer, by the GPU; a jelly
+                 * body keeps the neutral grey in both */
+                const avatar = !jelly && want[0] === 128;
+                const a = await draw({ jelly, gl: true, cells, ...(avatar ? { avatar: 1 } : {}) }), b = await draw({ jelly, gl: false, cells });
                 const tag = (jelly ? 'jelly on, ' : 'jelly off, ') + name;
-                check(tag + ': WebGL ' + JSON.stringify(want), near(a.px, want), [a.px, a.gl, a.why]);
-                check(tag + ': Canvas2D the same', near(b.px, want), b.px);
+                if (avatar) {
+                    const close = !!a.px && !!b.px && a.px.every((v, k) => Math.abs(v - b.px[k]) <= 6);
+                    check(tag + ': Canvas2D draws the gradient avatar, not the grey under it', !near(b.px, want), b.px);
+                    check(tag + ': WebGL the same avatar', close && a.gl, [a.px, b.px, a.gl, a.why]);
+                }
+                else {
+                    check(tag + ': WebGL ' + JSON.stringify(want), near(a.px, want), [a.px, a.gl, a.why]);
+                    check(tag + ': Canvas2D the same', near(b.px, want), b.px);
+                }
                 check(tag + ': no disc cached for a string that is no colour', b.keys.every((k) => /^#[0-9a-f]{6}$/i.test(k)), b.keys);
             }
         /* own cell, "My custom colour": drawn in the custom colour by both, the cell keeps its own */
