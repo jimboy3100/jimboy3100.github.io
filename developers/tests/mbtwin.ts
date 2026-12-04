@@ -1819,6 +1819,65 @@ for (const mode of ['two-main', 'two-owners', 'three-owners', 'unique', 'account
     check('#95 trace releases real hide-step hook and exports no original names/URLs',
         w.lmMbFrameHide === ctxFns.lmMbFrameHide && !JSON.stringify(r).includes('TraceName') && !JSON.stringify(r).includes('trace-secret.png'));
 }
+/* 18. Cell source identity (#114 Batch Z). cell.spectator is false (the main parser), 0 (a pellet
+ * spect.js put back in its pool), undefined (a new or renewed cell) or the connection's number;
+ * cell._lmSrc is a connection number (0: the main one) or undefined. A positive check tests the type
+ * first and never turns false or undefined into 0: as an index they read the key "false" or
+ * "undefined", and the excluded connection of _lmMbNearest compares strictly. Part 1: the rewritten
+ * expressions against the coercing ones they replaced, over the sentinels and numeric edge values
+ * (plain JavaScript in a vm: the old forms do not type-check). Part 2: the real functions with
+ * sentinel cells. */
+{
+    const oracle = `(() => {
+        const values = [undefined, false, 0, 1, 2, 6, 7, 17, 128, -1, -0, NaN, Infinity, -Infinity];
+        const tables = [[], [true, false, true], Object.assign([false, true], { false: true, undefined: true, NaN: true, '-1': true })];
+        const numeric = [[], [true, false, true], [false, true, undefined, true]];
+        const bad = [];
+        let count = 0;
+        const eq = (what, a, b) => { count++; if (!Object.is(a, b)) bad.push(what + ': ' + String(a) + ' != ' + String(b)); };
+        const positive = (s) => typeof s === 'number' && s > 0;
+        for (const s of values) {
+            const k = String(s);
+            eq('positive ' + k, s > 0, positive(s));
+            eq('source ' + k, s > 0 ? s : 0, positive(s) ? s : 0);
+            eq('slot ' + k, s > 0 ? s | 0 : 0, positive(s) ? s | 0 : 0);
+            eq('collected ' + k, s > 0, Number(s) > 0);
+            eq('transform offset ' + k, s * 5, Number(s) * 5);
+            for (const p of values) eq('pellet source ' + k + '/' + String(p), p > 0 ? p : (s > 0 ? s : 0), positive(p) ? p : (positive(s) ? s : 0));
+            for (const t of tables) eq('feeds ' + k, !(s > 0) || t[s] === true, !positive(s) || t[s] === true);
+            /* a tile flag is written only at a connection's number (checked on the source below) */
+            for (const t of numeric) eq('tile ' + k, t[s] === true, typeof s === 'number' && t[s] === true);
+        }
+        return { count: count, bad: bad };
+    })()`;
+    const r = vm.runInNewContext(oracle) as { count: number; bad: string[] };
+    check('source identity: ' + r.count + ' sentinel and edge cases, the typed checks equal the coercing ones they replaced', r.count === 350 && r.bad.length === 0, r.bad.slice(0, 5).join('; '));
+    const tileWrites = src.match(/_lmMbTile\[[^\]]*\]\s*=(?!=)/g) || [];
+    check('source identity: the Full Map tile flags are written only at a connection number (a sentinel key is never set)',
+        tileWrites.length > 0 && tileWrites.every((w) => /^_lmMbTile\[sp\.number\]\s*=$/.test(w)), tileWrites.join(', '));
+
+    const ctx = env(2);
+    const R = (js: string): string => String(vm.runInContext('JSON.stringify(' + js + ')', ctx));
+    vm.runInContext('_lmMbFeed[1] = true; _lmMbTile[1] = true; _lmMbSrcGen[1] = 5; window.legendmod._connectSeq = 4;' +
+        '_lmMbXfVnrPrev = _lmMbXfVnrCur = 3; _lmMbXfPrev = [1, 0, 0, 0, 0]; _lmMbXfCur = [2, 0, 0, 0, 0];', ctx);
+    check('source identity: _lmMbFeeds: false, undefined and 0 are the main connection (always fed), 1 fed, 2 not',
+        R('[false, undefined, 0, 1, 2].map(function (s) { return _lmMbFeeds({ spectator: s }); })') === '[true,true,true,true,false]');
+    check('source identity: _lmMbGenCurrent: false, undefined and 0 read the main socket generation, 1 its own',
+        R('[false, undefined, 0, 1].map(function (s) { return [4, 5].map(function (g) { return _lmMbGenCurrent({ spectator: s, _lmGen: g }, window.legendmod); }); })') ===
+        '[[true,false],[true,false],[true,false],[false,true]]');
+    check('source identity: _lmMbXfChanged: false reads the main connection\'s transform as before, undefined none',
+        R('[_lmMbXfChanged(Number(false)), _lmMbXfChanged(0), _lmMbXfChanged(Number(undefined)), _lmMbXfChanged(1)]') === '[true,true,false,false]');
+    check('source identity: _lmMbCanonTileCurrent: only a positive connection number is a passive tile',
+        R('[false, undefined, 0, 1].map(function (s) { var c = { id: 900 + (s === 1 ? 1 : 0), spectator: s, _lmGen: 5, removed: false, isFood: false, _cellsIdx: 0 };' +
+            ' window.legendmod.indexedCells[c.id] = c; return _lmMbCanonTileCurrent(c, window.legendmod); })') === '[false,false,false,true]');
+
+    const fnSrc = (n: string): string => { const a = src.indexOf('\nfunction ' + n + '('); return a < 0 ? '' : src.slice(a + 1, src.indexOf('\n}\n', a) + 3); };
+    const food = vm.createContext({});
+    vm.runInContext(fnSrc('_lmFoodSrcOf'), food);
+    check('source identity: _lmFoodSrcOf: the recorded source first, else a positive spectator, else the main connection',
+        String(vm.runInContext('JSON.stringify([[undefined, false], [undefined, undefined], [0, 3], [5, false], [undefined, 0], [0, 0]].map(function (p) {' +
+            ' return _lmFoodSrcOf({ _lmSrc: p[0], spectator: p[1] }); }))', food)) === '[0,0,3,5,0,0]');
+}
 if (failed) {
     console.log(failed + ' check(s) failed');
     process.exit(1);
