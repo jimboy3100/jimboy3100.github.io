@@ -39,6 +39,7 @@ interface HkSetupApi {
     migrateMouseControls(): void;
     getPressedKey(ev: Record<string, unknown>): string;
     saveHotkeys(): boolean;
+    _lmCommitBindings(): boolean;
     _lmHotkeysLoadPending?: boolean;
     _lmHotkeysReadBlocked?: boolean;
     _lmPadDirty?: boolean;
@@ -481,6 +482,22 @@ check('restore confirmed: default pad buttons stored', !!(gp && JSON.stringify(g
     r.hs.migrateMouseControls();
     check('mouse migration whose settings save is refused: the switch back on and announced on again',
         r.w.defaultmapsettings.mouseSplit === true && JSON.stringify(announced) === JSON.stringify([{ mouseSplit: false }, { mouseSplit: true }]), announced);
+}
+
+/* #80 permanent fault: the stored hotkeys cannot be read at all (every read throws): the key
+ * saves stay refused for the whole session, the stored keys are never written over */
+{
+    const r = page({ store: { ogarioHotkeys: JSON.stringify({ F2: 'hk-feed' }) } });
+    const real = r.w.readLocalStorageJSON;
+    r.w.readLocalStorageJSON = (k: string, d: unknown) => { if (k === 'ogarioHotkeys') throw new Error('SecurityError'); return real(k, d); };
+    r.hs.loadHotkeys();
+    const before = r.store.ogarioHotkeys;
+    r.toasts.length = 0;
+    r.hs.setHotkey('F9', 'hk-feed'); r.run();
+    r.hs.setHotkey('F8', 'hk-split'); r.run();
+    check('unreadable hotkeys: the read latch holds, every later key save is refused and nothing is written',
+        r.hs._lmHotkeysReadBlocked === true && r.hs._lmCommitBindings() === false && r.store.ogarioHotkeys === before &&
+        r.toasts.length > 0 && r.toasts.every(t => t === 'error:game1.storage.hotkeysPaused'), r.toasts);
 }
 
 process.exit(fail ? 1 : 0);

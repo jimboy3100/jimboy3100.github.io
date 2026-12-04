@@ -504,5 +504,25 @@ check('workshop: every default it takes is kept exactly', Object.keys(TD).every(
         bgOf('#canvas') === '' && opOf('#canvas') === '' && pending.size === 0);
 }
 
+// -- #80 permanent fault: the stored theme cannot be read at all (every read throws): the theme
+// saves stay refused, the stored theme is never written over with the defaults
+{
+  const St = vm.runInContext('({\n' + cut('        loadThemeSettings() {', '        /* Hotkey (no default key)') + '\n})', ctx) as {
+    loadThemeSettings(): void; saveThemeSettings(): void; _lmThemeReadBlocked?: boolean;
+  };
+  const ls = ctx.localStorage, realGet = ls.getItem, warn = console.warn;
+  ls.setItem('ogarioThemeSettings', JSON.stringify(Object.assign({}, TD, { mainColor: '#654321' })));
+  const before = ls._map.get('ogarioThemeSettings');
+  ls.getItem = (k: string) => { if (k === 'ogarioThemeSettings') throw new Error('SecurityError'); return realGet(k); };
+  console.warn = () => { };
+  let refused = 0;
+  try {
+    St.loadThemeSettings();
+    for (let i = 0; i < 2; i++) { try { St.saveThemeSettings(); } catch { refused++; } }
+  } finally { console.warn = warn; ls.getItem = realGet; }
+  check('#80 permanent fault: unreadable theme: the read latch holds, every later save is refused, the stored theme is untouched',
+    St._lmThemeReadBlocked === true && refused === 2 && ls._map.get('ogarioThemeSettings') === before);
+}
+
 console.log(fail ? fail + ' theme settings check(s) FAILED' : 'all theme settings checks passed');
 process.exit(fail ? 1 : 0);

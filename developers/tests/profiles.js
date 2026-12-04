@@ -1490,6 +1490,26 @@ tplIds.forEach(id => {
     const setMenu = cut('        setMenu() {', "$('#stream-mode').before(");
     check('setMenu: the colour is set with .val(), not written into the skin row\'s HTML (no extra element)', html.indexOf('<img') < 0 && html.indexOf('onerror') < 0 && (html.match(/</g) || []).length === (html.replace(evil, '').match(/</g) || []).length &&
         /<input type="hidden" id="color" maxlength="7" \/>/.test(html) && setMenu.indexOf("$('#color').val(ogarcopythelb.color);") > 0, html);
+    /* #80 permanent fault: the stored profiles cannot be read at all (a storage that throws on
+     * every read): the profile writes pause and stay paused, nothing is written over them */
+    const realGet = store.getItem, realSetP = store.setItem, pWrites = [];
+    const warn = console.warn;
+    store.getItem = (k) => { if (k === 'ogarioPlayerProfiles' || k === 'ogarioPlayerProfilesExtra')
+        throw new Error('SecurityError'); return realGet(k); };
+    store.setItem = (k, v) => { pWrites.push(k); return realSetP(k, v); };
+    const pa = app;
+    console.warn = () => { };
+    try {
+        pa.loadProfiles();
+        const fit1 = pa._lmFitProfiles(10), fit2 = pa._lmFitProfiles(20);
+        check('#80 permanent fault: unreadable profiles pause the profile writes; every later fit is refused and nothing is written', pa._lmProfileWriteBlocked === true && fit1 === false && fit2 === false &&
+            pWrites.filter(k => k.indexOf('ogarioPlayerProfiles') === 0 || k === 'ogarioSelectedProfile' || k === 'ogarioSelectedOldProfile').length === 0, pWrites);
+    }
+    finally {
+        console.warn = warn;
+        store.getItem = realGet;
+        store.setItem = realSetP;
+    }
 }
 console.log(fail ? fail + ' failed' : 'all profiles checks passed');
 process.exit(fail ? 1 : 0);

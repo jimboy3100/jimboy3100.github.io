@@ -435,6 +435,38 @@ check('without listeners nothing is sent, and the change is not sent later eithe
     check('before the stored settings are read: the save is refused (false), nothing written or announced', r === false && ctx.localStorage.getItem('ogarioSettings') === storedNow && events.length === 0 && /_lmSettingsLoadPending: true,/.test(main));
     appPre._lmSettingsLoadPending = false;
     S.macroFeeding = 5;
+    /* #80 permanent fault: the stored settings cannot be read at all (every read throws): the
+     * gameplay saves stay refused for the session, the player is told once, the record is kept */
+    const ls = ctx.localStorage, realGet = ls.getItem, oldToastr = ctx.toastr, oldLmT = ctx.lmT, warn = console.warn, pausedToasts = [];
+    const appF = app;
+    ls.getItem = (k) => { if (k === 'ogarioSettings')
+        throw new Error('SecurityError'); return realGet(k); };
+    ctx.toastr = { info() { }, warning(t) { pausedToasts.push(t); } };
+    ctx.lmT = (k) => k;
+    console.warn = () => { };
+    let r1, r2;
+    try {
+        app.loadSettings();
+        S.macroFeeding = 8;
+        r1 = appF.saveSettings(S, 'ogarioSettings');
+        S.macroFeeding = 9;
+        r2 = appF.saveSettings(S, 'ogarioSettings');
+    }
+    finally {
+        ls.getItem = realGet;
+        ctx.toastr = oldToastr;
+        ctx.lmT = oldLmT;
+        console.warn = warn;
+    }
+    check('#80 permanent fault: unreadable settings: the read latch holds, every later save is refused (false), one warning, the record untouched', appF._lmSettingsReadBlocked === true && r1 === false && r2 === false && realGet('ogarioSettings') === storedNow &&
+        J(pausedToasts) === J(['game1.storage.settingsPaused']), pausedToasts);
+    /* a readable storage again (a reload): back to the stored settings */
+    appF._lmSettingsReadBlocked = false;
+    vm.runInContext("_lmSettingsUnsaved = false", ctx);
+    app.loadSettings();
+    S.macroFeeding = 5;
+    app.saveSettings(S, 'ogarioSettings');
+    events.length = 0;
 }
 const realSet = ctx.localStorage.setItem, toasts = [];
 ctx.toastr = { info() { }, warning(t) { toasts.push(t); } };
