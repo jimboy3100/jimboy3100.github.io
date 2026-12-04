@@ -553,6 +553,63 @@ function textMethods() {
     while (timers.length)
         timers.shift()();
     check('idle: armed on the first text frame with empty caches, a label made after it is freed once the pass stops', armed === 1 && r.glTextCache.size === 0 && r._lmTextBytes === 0 && calls.join() === 'del777' && !r._lmTextIdleTimer);
+    const recCtx = () => {
+        const saved = [];
+        const c = { depth: 0, tf: 'id', fault: '', paints: 0, width: 40 };
+        const op = (name, f) => (...a) => { if (c.fault === name)
+            throw Error('injected ' + name); if (f)
+            f(...a); };
+        Object.assign(c, {
+            measureText: () => ({ width: c.width }),
+            save: op('save', () => { saved.push(c.tf); c.depth++; }), restore: op('restore', () => { c.tf = saved.pop() || 'id'; c.depth--; }),
+            setTransform: op('setTransform', (_a, _b, _c, _d, e, f) => { c.tf = e || f ? 'moved' : 'id'; }),
+            beginPath: op('beginPath'), rect: op('rect'), clip: op('clip', () => { c.tf += '+clip'; }), clearRect: op('clearRect'),
+            scale: op('scale', () => { c.tf += '+scaled'; }), strokeText: op('strokeText', () => { c.paints++; }), fillText: op('fillText', () => { c.paints++; })
+        });
+        return c;
+    };
+    const rr = r;
+    let reserved = 0;
+    rr._lmTextStageAt = () => { reserved++; return [5, 7]; };
+    const rasterBad = [];
+    for (const staged of [true, false]) {
+        for (const fault of ['setTransform', 'clip', 'clearRect', 'scale', 'strokeText', 'fillText']) {
+            if (!staged && fault === 'clip')
+                continue;
+            const measure = recCtx(), stageCtx = staged ? recCtx() : measure;
+            /* wide text: the raster is scaled down (c.scale) before it is painted */
+            measure.width = 4000;
+            rr._textCtx = measure;
+            stageCtx.fault = fault;
+            let threw = false;
+            try {
+                rr._lmRasterText('Label', 'bold 20px Ubuntu', '#fff', '#000', 2, staged ? { stage: { ctx: stageCtx } } : undefined);
+            }
+            catch (e) {
+                threw = true;
+            }
+            if (!threw || stageCtx.depth !== 0 || stageCtx.tf !== 'id')
+                rasterBad.push((staged ? 'stage ' : 'direct ') + fault + ': depth ' + stageCtx.depth + ' ' + stageCtx.tf);
+        }
+    }
+    check('raster text: a transform, clip, clear, scale, stroke or fill that throws leaves no clip or transform (stage and direct)' + (rasterBad.length ? ': ' + rasterBad.join(', ') : ''), rasterBad.length === 0);
+    const okCtx = recCtx(), stCtx = recCtx();
+    rr._textCtx = okCtx;
+    reserved = 0;
+    const placed = rr._lmRasterText('Label', 'bold 20px Ubuntu', '#fff', '#000', 2, { stage: { ctx: stCtx } });
+    check('raster text: a staged label still returns its size and place, the stage restored', !!placed && placed.join() === '44,28,5,7' && stCtx.depth === 0 && stCtx.paints === 2 && reserved === 1);
+    const nonFinite = [];
+    for (const wv of [NaN, Infinity]) {
+        const nc = recCtx(), sc = recCtx();
+        nc.width = wv;
+        rr._textCtx = nc;
+        reserved = 0;
+        const got2 = rr._lmRasterText('Label', 'bold 20px Ubuntu', '#fff', '#000', 2, { stage: { ctx: sc } });
+        if (got2 !== null || reserved || sc.paints || nc.paints)
+            nonFinite.push(String(wv));
+    }
+    check('raster text: NaN or infinite metrics give null before any reservation or paint' + (nonFinite.length ? ': ' + nonFinite.join(', ') : ''), nonFinite.length === 0);
+    rr._textCtx = tctx;
 }
 skinMethods().then(() => {
     textMethods();

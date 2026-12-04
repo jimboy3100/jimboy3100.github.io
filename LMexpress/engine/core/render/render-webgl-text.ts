@@ -885,7 +885,8 @@
             var fontSizeMatch = font.match(/(\d+)\s*px/);
             var fontPx = fontSizeMatch ? parseInt(fontSizeMatch[1], 10) : 24;
             var h = Math.ceil(fontPx * 1.4);
-            if (w < 1 || h < 1) return null;
+            /* (NaN or infinite metrics: no reservation, nothing drawn) */
+            if (!(w >= 1 && h >= 1 && Number.isFinite(w) && Number.isFinite(h))) return null;
             /* Clamp to reasonable size to avoid huge textures. Scale the
              * drawing down uniformly instead of cropping it, so the whole
              * text fits and the w/h aspect used by the quad stays right. */
@@ -898,43 +899,46 @@
             var at = stage ? this._lmTextStageAt(stage, w, h) : null;
             /* at is set only with the stage it is on */
             var c = at ?  ((((stage) as LmTextAtlas).stage) as LmTextStage).ctx : tctx;
-            if (at) {
-                /* moved by whole pixels: the glyphs are rasterised as at (0, 0) */
-                c.save();
-                c.setTransform(1, 0, 0, 1, at[0], at[1]);
-                c.beginPath();
-                c.rect(0, 0, w, h);
-                c.clip();
-            } else {
-                tc.width = w;
-                tc.height = h;
-                c.setTransform(1, 0, 0, 1, 0, 0);
+            /* the shared staging canvas keeps no clip or transform of a paint that threw (save
+             * outside the try: a save that failed pops nothing); a failed reservation stays an
+             * unused hole until the next stage flush */
+            if (at) c.save();
+            try {
+                if (at) {
+                    /* moved by whole pixels: the glyphs are rasterised as at (0, 0) */
+                    c.setTransform(1, 0, 0, 1, at[0], at[1]);
+                    c.beginPath();
+                    c.rect(0, 0, w, h);
+                    c.clip();
+                } else {
+                    tc.width = w;
+                    tc.height = h;
+                    c.setTransform(1, 0, 0, 1, 0, 0);
+                }
+                c.clearRect(0, 0, w, h);
+                if (texScale < 1) c.scale(w / fullW, h / fullH);
+                c.font = font;
+                c.textAlign = 'center';
+                /* The baseline where Cell.draw's Canvas2D label has it (_lmLabelBase), below the middle.
+                 * 'middle' put the text about a tenth of the font size higher than Canvas2D: labels
+                 * jumped on every frame that changed renderer (glbatch.js --labels). */
+                c.textBaseline = 'alphabetic';
+                var baseY = fullH / 2 + this._lmLabelBase(fontPx);
+                /* none: undefined > 0 is false */
+                if (strokeStyle &&  ((strokeWidth) as number) > 0) {
+                    c.strokeStyle = strokeStyle;
+                    c.lineWidth =  ((strokeWidth) as number);
+                    c.lineJoin = 'round';
+                    c.miterLimit = 2;
+                    c.strokeText(text, fullW / 2, baseY);
+                }
+                c.fillStyle = fillStyle;
+                c.fillText(text, fullW / 2, baseY);
+                return at ? [w, h, at[0], at[1]] : [w, h];
+            } finally {
+                if (at) c.restore();
+                else c.setTransform(1, 0, 0, 1, 0, 0);
             }
-            c.clearRect(0, 0, w, h);
-            if (texScale < 1) c.scale(w / fullW, h / fullH);
-            c.font = font;
-            c.textAlign = 'center';
-            /* The baseline where Cell.draw's Canvas2D label has it (_lmLabelBase), below the middle.
-             * 'middle' put the text about a tenth of the font size higher than Canvas2D: labels
-             * jumped on every frame that changed renderer (glbatch.js --labels). */
-            c.textBaseline = 'alphabetic';
-            var baseY = fullH / 2 + this._lmLabelBase(fontPx);
-            /* none: undefined > 0 is false */
-            if (strokeStyle &&  ((strokeWidth) as number) > 0) {
-                c.strokeStyle = strokeStyle;
-                c.lineWidth =  ((strokeWidth) as number);
-                c.lineJoin = 'round';
-                c.miterLimit = 2;
-                c.strokeText(text, fullW / 2, baseY);
-            }
-            c.fillStyle = fillStyle;
-            c.fillText(text, fullW / 2, baseY);
-            if (at) {
-                c.restore();
-                return [w, h, at[0], at[1]];
-            }
-            c.setTransform(1, 0, 0, 1, 0, 0);
-            return [w, h];
         },
         /* Draws an image or canvas (a mark of _lmGlMarkQuad) on this._textCanvas at its own size
          * (scaled down only past the texture size limit); returns [w, h] or null */
