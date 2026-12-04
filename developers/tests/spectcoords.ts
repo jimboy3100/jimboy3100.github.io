@@ -1341,5 +1341,47 @@ for (const [d, vnr] of [[0, 0], [3, 2]] as Array<[number, number]>) {
         ep0 === n1 + 400 && seqOk && gridOk && S._lmTileGroupNow(n1 + 460).at === n1 + 440, JSON.stringify(g));
 }
 
+/* #80 A5: the coordinate contract is its own classic script (engine/spect/coords.js, loaded right
+ * before spect.js), run alone here with a main client. A validated snapshot round-trips through
+ * lmXfFwd / lmXfInv on both axes for the four orientations, asymmetric centres, per-axis scales,
+ * residuals and the main frame, with Rotate Map off and on, unrounded; an unvalidated one (T.ok
+ * false) is the raw value both ways, never flipped; T.same is the Rotate Map flip only. */
+{
+    type Xf = { ok: boolean; same: boolean; cx: number; cy: number; sx: number; sy: number; dx: number; dy: number; kx: number; ky: number; mx: number; my: number; mkx: number; mky: number };
+    type Fn = (v: number, axis: number, T: Xf) => number;
+    const main = { mapMinX: -7020, mapMaxX: 7120, mapMinY: -6990, mapMaxY: 7150, vector: [[0, 0], [1, 0], [0, 1], [1, 1]], vnr: 0 };
+    const cc = vm.createContext({ window: {}, Math, Number }) as vm.Context & { window: Record<string, unknown> };
+    let loadErr: unknown = null;
+    try { vm.runInContext(_lmReadSource('LMexpress/engine/spect/coords.js'), cc); } catch (e) { loadErr = e; }
+    check('coords.js alone: loads with no main client (window.legendmod read only when called)', loadErr === null, String(loadErr));
+    cc.window.legendmod = main;
+    const fwd = vm.runInContext('lmXfFwd', cc) as Fn, inv = vm.runInContext('lmXfInv', cc) as Fn;
+    const flip = vm.runInContext('lmDisplayFlip', cc) as (v: number, axis: number) => number;
+    const r2w = vm.runInContext('lmRawToWorld', cc) as (r: number, c: number, s: number, d: number, k: number) => number;
+    const w2r = vm.runInContext('lmWorldToRaw', cc) as (w: number, c: number, s: number, d: number, k: number) => number;
+    let worst = 0, bad = '';
+    for (let vnr = 0; vnr < 4; vnr++) {
+        main.vnr = vnr;
+        for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+            const T: Xf = { ok: true, same: false, cx: 1234.5, cy: -987.25, sx: sx!, sy: sy!, dx: 3.5, dy: -2.25, kx: 1.0031, ky: 0.9962, mx: 50, my: 75, mkx: 1.004, mky: 0.997 };
+            for (const v of [-7000, -1234.5, 0, 0.5, 4321.25, 7070]) {
+                for (const axis of [0, 1]) {
+                    const d = fwd(v, axis, T), back = inv(d, axis, T);
+                    const want = flip(r2w(v, axis ? T.cy : T.cx, axis ? T.sy : T.sx, axis ? T.dy : T.dx, axis ? T.ky : T.kx) / (axis ? T.mky : T.mkx) + (axis ? T.my : T.mx), axis);
+                    worst = Math.max(worst, Math.abs(back - v));
+                    if (Math.abs(d - want) > 1e-9 && !bad) bad = [vnr, sx, sy, v, axis, d, want].join(' ');
+                }
+            }
+        }
+    }
+    check('coords.js alone: lmXfFwd / lmXfInv round-trip, 4 orientations x Rotate Map off / on x both axes, unrounded', worst < 1e-7 && !bad, bad || worst);
+    main.vnr = 3;
+    const T0: Xf = { ok: true, same: false, cx: 10, cy: 20, sx: -1, sy: 1, dx: 1, dy: 2, kx: 1.01, ky: 0.99, mx: 5, my: 6, mkx: 1, mky: 1 };
+    const unv = Object.assign({}, T0, { ok: false }), same = Object.assign({}, T0, { same: true });
+    check('  ... an unvalidated snapshot (T.ok false): the raw value both ways, no Rotate Map flip', fwd(1234.5, 0, unv) === 1234.5 && inv(1234.5, 1, unv) === 1234.5);
+    check('  ... the same frame (T.same): the Rotate Map flip only, its own inverse', fwd(100, 0, same) === flip(100, 0) && fwd(100, 0, same) !== 100 && inv(flip(100, 0), 0, same) === 100);
+    check('  ... lmWorldToRaw undoes lmRawToWorld on a mirrored, scaled, offset axis', Math.abs(w2r(r2w(-3210.75, 41.5, -1, 2.5, 1.0047), 41.5, -1, 2.5, 1.0047) + 3210.75) < 1e-9);
+}
+
 console.log(failed ? 'FAILED ' + failed : 'all spectcoords checks passed');
 process.exit(failed ? 1 : 0);

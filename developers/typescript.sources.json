@@ -874,6 +874,18 @@
       "output": "LMexpress/engine/ogario.v4.static.js"
     },
     {
+      "source": "LMexpress/engine/spect/coords.ts",
+      "output": "LMexpress/engine/spect/coords.js"
+    },
+    {
+      "source": "LMexpress/engine/spect/orientation.ts",
+      "output": "LMexpress/engine/spect/orientation.js"
+    },
+    {
+      "source": "LMexpress/engine/spect/anchors.ts",
+      "output": "LMexpress/engine/spect/anchors.js"
+    },
+    {
       "source": "LMexpress/engine/spect/viewport-plan.ts",
       "output": "LMexpress/engine/spect/viewport-plan.js"
     },
