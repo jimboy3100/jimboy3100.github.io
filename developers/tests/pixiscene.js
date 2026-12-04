@@ -996,6 +996,48 @@ check('labels, PixiJS: a flushed batch becomes a label mesh of the frame (nothin
 T._lmPixi.lost = true;
 check('labels, PixiJS with its context lost: none', T._lmTextGl() === null && T._lmTextOk() === false);
 check('labels, PixiJS: own textures render cleanly or mark miss when unavailable; the pass resets PixiJS state after its raw uploads', /this\._lmPixiTextOwnQuad\(/.test(text) && /if \(this\._lmPixi\)\s+this\._lmPixiTextMiss = true;/.test(text) && /P\.renderer\.resetState\(\)/.test(ptext) && /if \(this\._lmPixiTextReady\(\) && !this\.drawPixiTextPass\(cellsArray(, ordJ)?\)\)/.test(pcells));
+/* the FX text offsets (_lmPixiTextOff): nothing cached while the 2D context or finite metrics are
+ * missing, the shared context back on center / alphabetic after a measure that throws */
+{
+    /* (the last method of its object: it ends without a comma) */
+    const offAt = pinit.indexOf('        _lmPixiTextOff('), offSrc = pinit.slice(offAt + 8, pinit.indexOf('\n        }', offAt) + 10);
+    const O = vm.runInNewContext('({' + offSrc + '})', { Map, Number });
+    let measures = 0, fault = 0, metrics = null;
+    const ctx = { font: '', textAlign: 'center', textBaseline: 'alphabetic',
+        measureText() {
+            if (++measures === fault)
+                throw Error('injected measure');
+            if (metrics)
+                return metrics;
+            return ctx.textAlign === 'center' ? { actualBoundingBoxLeft: 20, actualBoundingBoxAscent: 10 } : { actualBoundingBoxLeft: 32, actualBoundingBoxAscent: 16 };
+        } };
+    O._textCtx = null;
+    const noCtx = O._lmPixiTextOff('ab', '10px A', 'right', 'bottom');
+    O._textCtx = ctx;
+    const ready = O._lmPixiTextOff('ab', '10px A', 'right', 'bottom');
+    const n1 = measures, hit = O._lmPixiTextOff('ab', '10px A', 'right', 'bottom');
+    check('FX text offsets: no 2D context gives null and is not cached; once it exists the offsets are measured, then a cache hit', noCtx === null && !!ready && ready.join() === '-12,-6' && hit === ready && measures === n1 && n1 === 2);
+    metrics = { actualBoundingBoxLeft: NaN, actualBoundingBoxAscent: 3 };
+    const missing = O._lmPixiTextOff('cd', '10px A', 'right', 'bottom');
+    metrics = { actualBoundingBoxLeft: Infinity, actualBoundingBoxAscent: 3 };
+    const inf = O._lmPixiTextOff('cd', '10px A', 'right', 'bottom');
+    const cached = O._lmPxOff.size;
+    metrics = null;
+    const later = O._lmPixiTextOff('cd', '10px A', 'right', 'bottom');
+    check('FX text offsets: missing or infinite metrics give null, not cached; a later call measures again', missing === null && inf === null && !!later && later.join() === '-12,-6' && cached === 1);
+    fault = measures + 2;
+    let threw = false;
+    try {
+        O._lmPixiTextOff('ef', '10px A', 'right', 'bottom');
+    }
+    catch (e) {
+        threw = true;
+    }
+    check('FX text offsets: a second measure that throws leaves the shared context on center / alphabetic', threw && ctx.textAlign === 'center' && ctx.textBaseline === 'alphabetic' && O._lmPxOff.size === 2);
+    const ov = R('LMexpress/engine/core/render/render-2d-overlays.js');
+    check('FX text: both offset consumers miss on null metrics, non-finite positions miss before the quad', (ov.match(/if \(!off(U)?\)\s+return this\._miss\('text metrics'\);/g) || []).length === 2 &&
+        /if \(!\(Number\.isFinite\(wx\) && Number\.isFinite\(wy\) && Number\.isFinite\(ratio\) && ratio > 0\)\)\s+return this\._miss\('text geometry'\);/.test(ov));
+}
 /* ---- P5: the helper rings ---- */
 const shapes = R('LMexpress/engine/core/render/render-webgl-shapes.js');
 check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmRingsPack) for gridGl and PixiJS', /var ringGlsl = this\._lmGlslHelperRings\(\)/.test(shapes) && /this\._lmGlslHelperRings\(\)/.test(pworld) &&

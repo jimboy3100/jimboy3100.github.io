@@ -184,7 +184,9 @@
                 if (!e.slot && !e.pxSrc) return this._miss('text atlas full');
                 /* the raster's alphabetic baseline is lb below its middle (_lmRasterText draws the
                  * labels where Cell.draw's Canvas2D has them) */
-                var off = R._lmPixiTextOff(label, rfont, this.textAlign, this.textBaseline), lb = R._lmLabelBase(rp);
+                var off = R._lmPixiTextOff(label, rfont, this.textAlign, this.textBaseline);
+                if (!off) return this._miss('text metrics');
+                var lb = R._lmLabelBase(rp);
                 var wx = this._tx(x, y) + off[0] * ratio, wy = this._ty(x, y) + (off[1] - lb) * ratio;
                 /* device pixels per raster pixel */
                 var q = spx / rp;
@@ -194,9 +196,11 @@
                      * middle at h / 2) on it */
                     var H = R.canvasHeight || window.innerHeight, cy = R.camY;
                     var offU = R._lmPixiTextOff(label, this.font, this.textAlign, this.textBaseline);
+                    if (!offU) return this._miss('text metrics');
                     var yb = Math.round(((this._ty(x, y) - cy) * s + H / 2) * dpr + offU[1] * k * s * dpr), rb = Math.round(e.h / 2 + lb);
                     wy = cy + ((yb + (e.h / 2 - rb) * q) / dpr - H / 2) / s;
                 }
+                if (!(Number.isFinite(wx) && Number.isFinite(wy) && Number.isFinite(ratio) && ratio > 0)) return this._miss('text geometry');
                 var ga = this.globalAlpha;
                 if (this.b && this.b.kind === 'text' && this.tAlpha !== ga) this._close();
                 this._b('text', 0);

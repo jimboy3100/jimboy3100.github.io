@@ -1906,7 +1906,7 @@ interface DrawRender {
     _lmPixiFxTrim(b: LmPixiFxBatch, frame: number): void;
     _lmPixiFxSubmit(b: LmPixiFxBatch): void;
     _lmPxOff?: Map<string, number[]>;
-    _lmPixiTextOff(t: string, font: string, align: CanvasTextAlign, base: CanvasTextBaseline): number[];
+    _lmPixiTextOff(t: string, font: string, align: CanvasTextAlign, base: CanvasTextBaseline): number[] | null;
     _lmPixiFxClose(): void; _lmPixiMbRings(): void;
     _lmPixiTextBuild(P: LmPixiTextState): void;
     _lmPixiTextReset(): void;

@@ -1986,17 +1986,20 @@
         },
         /* where Canvas2D puts text of this align and baseline, from the centred text on the
          * alphabetic baseline the label rasterizer draws: the offset in raster pixels (text metrics
-         * of the font, cached) */
+         * of the font, cached); null (not cached) while there is no 2D context or the metrics are
+         * missing or not finite */
         _lmPixiTextOff(t, font, align, base) {
             var m = this._lmPxOff || (this._lmPxOff = new Map()), key = t + '\u0001' + font + '\u0001' + align + '\u0001' + base;
             var v = m.get(key);
             if (v)
                 return v;
-            /* [0]: from this align to the centred text, [1]: from this baseline down to the
-             * alphabetic one, in raster pixels */
-            v = [0, 0];
             var c = this._textCtx;
-            if (c) {
+            if (!c)
+                return null;
+            /* x: from this align to the centred text, y: from this baseline down to the alphabetic
+             * one, in raster pixels */
+            var x, y;
+            try {
                 c.font = font;
                 c.textAlign = 'center';
                 c.textBaseline = 'alphabetic';
@@ -2004,11 +2007,17 @@
                 c.textAlign = align;
                 c.textBaseline = base;
                 var b = c.measureText(t);
-                v[0] = a.actualBoundingBoxLeft - b.actualBoundingBoxLeft;
-                v[1] = a.actualBoundingBoxAscent - b.actualBoundingBoxAscent;
+                x = a.actualBoundingBoxLeft - b.actualBoundingBoxLeft;
+                y = a.actualBoundingBoxAscent - b.actualBoundingBoxAscent;
+            }
+            finally {
+                /* the shared label context stays centred on the alphabetic baseline */
                 c.textAlign = 'center';
                 c.textBaseline = 'alphabetic';
             }
+            if (!Number.isFinite(x) || !Number.isFinite(y))
+                return null;
+            v = [x, y];
             if (m.size > 1024)
                 m.clear();
             m.set(key, v);
