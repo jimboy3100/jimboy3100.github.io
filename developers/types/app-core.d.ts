@@ -69,7 +69,7 @@ interface LmCore {
 }
 /* boot/core-init.js thelegendmodproject: the mass graph of the life, one point per stride seconds
  * (the highest mass of the stride; Acc / AccN: the stride being summed). app-menu.js resets it at a
- * spawn, economy-handlers.js draws it on the Game Over card. */
+ * spawn, ui/match-results.js draws it on the Game Over card. */
 interface LmApplication {
     _lmMassHist?: number[];
     _lmMassStride?: number;
@@ -202,7 +202,7 @@ interface LmApplication {
     /* multibox: the unit opened (null: none), the players (P1 the main one, slot numbers) */
     _lmMbStart(): LmMbUnit | null;
     mbEnable(): LmMbUnit | null;
-    /* the number of units closed (LM._lmMbStop, economy-handlers.js) */
+    /* the number of units closed (LM._lmMbStop, world-session.js) */
     mbDisable(): number;
     mbAddPlayer(): LmMbUnit | null;
     /* true: the next slot has no profile, the user is asked first (application._lmMbAsk), nothing opened */

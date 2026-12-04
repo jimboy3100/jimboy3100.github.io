@@ -77,7 +77,7 @@ interface LmConnection {
     _lmProtoPurchaseWallet(pwu: LmProtoFields | null | undefined): void;
     _lmProtoOfferBundle(ob: LmProtoFields | null | undefined): void;
     /* Fields only the dispatcher writes, each with the connection (_connectSeq || 0) it belongs to.
-     * the last whole leaderboard (opcode 53 / 54): economy-handlers.js _lmFullMapCrowdCheck */
+     * the last whole leaderboard (opcode 53 / 54): spectator/spect-controller.js _lmFullMapCrowdCheck */
     _lmLbSeq?: ConnectionGeneration | 0;
     /* the connection the server called this client outdated on (opcode 128): ws-client.js onClose */
     _lmClientOutdated?: ConnectionGeneration | 0;

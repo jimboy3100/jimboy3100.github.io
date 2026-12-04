@@ -64,8 +64,10 @@ All tags are parser-blocking classic scripts, in this order:
    `app/video-skins.js`, `agar-config/config-*.js` (index, values, catalog, evaluators, party, challenges,
    products, events, economy), `settings/theme-presets.js`,
    `map-settings.js`, `settings-theme.js`, `app/*` (helpers, core, menu, skins, ppv7, chat-upload),
-   `world/*` (cell-model, world-state, ws-client, packet-dispatcher, economy-handlers,
-   world-cell-updates, profiler), `render/*` (el-map, webgl-init, shaders, land, shapes, text, cells,
+   `world/*` (cell-model, world-state, ws-client, packet-dispatcher, economy-handlers), `ui/match-results.js`,
+   `economy/*` (potions, boosts, quests), `account/*` (user-settings, user-info), `world/leaderboard.js`,
+   `spectator/follow-target.js`, `world/world-session.js`, `spectator/spect-controller.js`, `world/map-bounds.js`,
+   `world/*` (world-cell-updates, profiler), `render/*` (el-map, webgl-init, shaders, land, shapes, text, cells,
    pixi-init, pixi-cells, pixi-text, pixi-world, pixi-fx, frame, 2d-overlays; PixiJS itself lazily), `input/*`, `boot/core-init.js`, `ui/*`, `replay/replay-runtime.js`,
    `loader/feature-loaders.js` (starts the `L.load` features).
 6. `engine/ogario.v4.js` (bootloader), `hotkeysCommand.js`, `captcha.js`, `spect.js`, `autoplay.js`,
@@ -93,7 +95,7 @@ One owner per state domain; other code reads it or calls the owner. Files are un
 | World update | `core/world/world-cell-updates.js`: `_lmWorldWalk` with `_lmWuLay` (agar, legacy, garix, sigmally); `updateCells`, `garixUpdateCells`, `_handleSigmallyCellUpdate` | all or nothing: the packet is walked whole first, else nothing changes |
 | Coordinates | `spect.js`: `lmRawToWorld`, `lmWorldToRaw`, `Spect._lmXf`, `detectOrientation`, `_lmCalibrate`; Rotate Map: `LM.translateX/Y` (`world-cell-updates.js`), `lmDisplayFlip` | one transform per connection, `world = s*k*(raw - C) + d`; orientation `_lmOri` WAITING_BORDER -> PROVISIONAL -> VERIFIED (<-> CONFLICTED); raw and world values are never flipped or rounded, rounding only when sent |
 | Ghost identity | `core/multibox/mb-ghosts.js`: `lmGhost*` (`lmGhostOfRow`, `lmGhostOfName`, `lmGhostObsAtRow`, `lmGhostListExpired`), `lmCellIdentity` | one resolver for every consumer; an agar.io ghost list older than `LM_GHOST_LIST_MAX_AGE` (3 s) is unavailable |
-| Full Map coverage | `core/world/economy-handlers.js`: `LM._lmSpecReconcile`, `_lmSpecSetMode`; `spect.js`: `addFullSpectator`, `_lmTileStateNow`; `core/multibox/mb-food-dedup.js`: `lmSrcContributes` | tiles open only from the validated main border; tiles are `Spect` with `player` false (never slots); a source contributes from its first world update, not while stalled or dead |
+| Full Map coverage | `core/spectator/spect-controller.js`: `LM._lmSpecReconcile`, `_lmSpecSetMode`; `spect.js`: `addFullSpectator`, `_lmTileStateNow`; `core/multibox/mb-food-dedup.js`: `lmSrcContributes` | tiles open only from the validated main border; tiles are `Spect` with `player` false (never slots); a source contributes from its first world update, not while stalled or dead |
 | Keyboard bindings | `hotkeysCommand.js`: `hotkeysCommand`; `core/input/hotkeys-setup.js`: `hotkeysSetup.loadHotkeys` / `saveHotkeys` / `migrateMouseControls`; `core/input/input-handlers.js`: key dispatch | every binding is a `hotkeysCommand` entry, edited only in the Hotkeys window |
 | Settings values | `core/settings/map-settings.js`: `defaultmapsettings`, `LM_SETTINGS_SCHEMA`, `lmSettingValue`, `lmSettingsCommit` | [settings README](LMexpress/engine/core/settings/README.md) |
 | Textures | `core/app/app-skins.js`: `application.loadSkin`, `cacheSkin`, `customSkinsCache`; `skinresolver.js`: `window.LMSkinResolver`; `core/render/render-webgl-shaders.js`: `_lmScheduleSkinUploads`, `_lmSkinGpuPut` | [app README](LMexpress/engine/core/app/README.md) |
@@ -113,8 +115,8 @@ One owner per state domain; other code reads it or calls the owner. Files are un
   convention; only load-time dependencies (`loadorder.js`), duplicate names and bodies
   (`duplication.js`), helper owners (`helperowners.js`) and setting owners (`settings.js` S9) are checked.
 - **Native TypeScript build & strict checking (#82).** GitHub Pages still serves committed classic `.js` files with no on-site build or bundler. Maintained first-party browser scripts (engine, modules, loaders, userscripts, addons, extension runtime, mobile, website helpers) are written in native TypeScript, registered in `developers/typescript.sources.json` (plus `developers/loader/` for loader/extension entrypoints), and compiled locally to classic `.js` by `developers/tools/build-typescript.js` and `developers/loader/build.js`; Node tools, bots, and test suites compile cleanly via `developers/tools/build-node-typescript.js`. All five TypeScript configs enforce `strict: true`, `allowJs: false`, `checkJs: false`, and transitive JS exclusion (`developers/tools/typecheck.js` pinned to TypeScript `5.4.5`; `--contracts-only` prints SKIP). `developers/tests/unsafetypes.js` keeps checker directives at `0` and each file's `any` count at or below its reviewed baseline (`fixtures/unsafetypes-baseline.json`). Only third-party vendor bundles, obfuscated pre-source compatibility `LMtoAgartool.js`, upstream `agario/` client captures, generated `skinregistry.js`/`extension/texts.js`/i18n outputs, and `quarantine/` archives remain non-TS `.js`.
-- **Large files.** `engine/spect.js`, `core/world/ws-client.js`, `packet-dispatcher.js`,
-  `economy-handlers.js` and several render files are thousands of lines.
+- **Large files.** `engine/spect.js`, `core/world/ws-client.js`, `packet-dispatcher.js`
+  and several render files are thousands of lines.
 
 Migration plan (phases in order) and status:
 

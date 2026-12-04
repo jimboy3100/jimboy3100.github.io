@@ -1398,7 +1398,7 @@
                             var minY = data.getFloat64(9, true);
                             var maxX = data.getFloat64(17, true);
                             var maxY = data.getFloat64(25, true);
-                            /* the one border path of every server (economy-handlers.js): the connection's
+                            /* the one border path of every server (map-bounds.js): the connection's
                              * border snapshot (_lmServerBorder), setMapOffset's private-server map (bounds,
                              * mapOffsetX = -(min + max) / 2, mapSize / mapOffset) and LMEvents connectionReady.
                              * An invalid border changes nothing. */

@@ -17,7 +17,7 @@ var defaultmapsettings: LmSettingsValues = {
     onlineStatus: true,
     potionsDrinker: true,
     /* any login (agar.io Facebook/Google, Expanding Land Discord/Google/Facebook): brew an obtained potion as soon as no slot is brewing
-     * (economy-handlers.js newPotion / autobrew; opcode 122, free: only starts the slot's timer) */
+     * (economy/potions.js newPotion / autobrew; opcode 122, free: only starts the slot's timer) */
     autobrewing: false,
     //massBooster: false,
     quickResp: true,
@@ -308,7 +308,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu', 'render-webgl-cells', 'map-settings', 'cell-model', 'world-cell-updates'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'settings-theme'] },
     potionsDrinker: { owner: 'mass', consumers: ['runtime-globals'] },
-    autobrewing: { owner: 'mass', consumers: ['app-menu', 'economy-handlers'] },
+    autobrewing: { owner: 'mass', consumers: ['app-menu', 'potions'] },
     quickResp: { owner: 'respawn', consumers: ['app-core', 'gamepad', 'hotkeysCommand', 'LMmobile'] },
     autoResp: { owner: 'respawn', consumers: ['app-core', 'app-menu', 'packet-dispatcher', 'world-cell-updates', 'hotkeysCommand', 'auto-join'] },
     deathParticles: { owner: 'effects', consumers: ['theme-presets'] },
@@ -405,7 +405,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     hudEdgeTeammates: { owner: 'hud helpers (modules/hudhelpers)', consumers: ['discovery', 'hudhelpers'] },
     hudEdgeThreats: { owner: 'hud helpers (modules/hudhelpers)', consumers: ['discovery', 'hudhelpers'] },
     /* 0 ("as Short mass") of older versions is folded before the check (lmFoldLegacySettings) */
-    massFormat: { owner: 'mass', range: [1, 3, 1], from: ['shortMass'], consumers: ['app-menu', 'app-skins', 'render-webgl-init', 'render-webgl-text', 'map-settings', 'cell-model', 'economy-handlers', 'hudhelpers'] },
+    massFormat: { owner: 'mass', range: [1, 3, 1], from: ['shortMass'], consumers: ['app-menu', 'app-skins', 'render-webgl-init', 'render-webgl-text', 'map-settings', 'cell-model', 'match-results', 'hudhelpers'] },
     virusesRange: { owner: 'helpers', consumers: ['app-menu', 'render-frame', 'render-webgl-land', 'world-cell-updates', 'ws-client', 'spect', 'auto-join'] },
     namesStroke: { owner: 'names', consumers: ['render-2d-overlays', 'render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },
     massStroke: { owner: 'mass', consumers: ['render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-model'] },

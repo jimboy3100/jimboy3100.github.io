@@ -6,7 +6,7 @@
  * the same LM._lmWorldWalk. */
 
 /* the packet updateCells and _lmCellIdentityScan get: a Buffer of window.buffer (vendor buffer.js,
- * made by packet-dispatcher.js / economy-handlers.js / spect.js), a Uint8Array with the Node Buffer
+ * made by packet-dispatcher.js / spect.js), a Uint8Array with the Node Buffer
  * readers these parsers call */
 interface LmWuBuffer extends Uint8Array {
     readUInt8(offset: number): number;

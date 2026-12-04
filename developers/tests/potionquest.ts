@@ -1,4 +1,4 @@
-/* Potion autobrew timer and the active quest ticker (core/world/economy-handlers.js). The real
+/* Potion autobrew timer and the active quest ticker (core/economy/potions.js, core/economy/quests.js). The real
  * updatePotions / newPotion / autobrew / displayActiveQuests run in a vm with a fake clock and fake
  * timers (every timer fires 2 ms late, like a busy page):
  *  - a new potion while another slot brews keeps one timer armed for that brew: when it ends the slot
@@ -10,15 +10,15 @@
  *  - the 30 s quest repaint carries the exact expiry: 1 h and 24 h quests never drift;
  *  - once every quest has run out the repaint interval stops (no more empty updates) and starts again
  *    when quests come back.
- * node developers/tests/potionquest.js [economy-handlers.js path] */
+ * node developers/tests/potionquest.js [potions.js path quests.js path] */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
 import path = require('path');
 const { readSource } = sourcePaths;
 
-const file = process.argv[2] || path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'economy-handlers.js');
-const src = readSource(file);
+const files = process.argv.length > 2 ? process.argv.slice(2) : ['potions.js', 'quests.js'].map((f) => path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'economy', f));
+const srcs = files.map((f) => readSource(f));
 let fail = 0;
 const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 
@@ -99,7 +99,9 @@ ctx.window = ctx;
 vm.createContext(ctx);
 ctx.__now = () => clock;
 vm.runInContext('Date.now = function () { return __now(); };', ctx);
-vm.runInContext(src, ctx, { filename: 'economy-handlers.js' });
+/* the connection object exists before these owners load (world-state.js / economy-handlers.js create it) */
+ctx.legendmod = {} as NonNullable<EconomyCtx['legendmod']>;
+files.forEach((f, i) => vm.runInContext(srcs[i], ctx, { filename: path.basename(f) }));
 const LM = ctx.legendmod!;
 LM.user = {};
 const S = (k: string): PotionSlot => (LM.user.potionsStatus && LM.user.potionsStatus[k]) || ({} as PotionSlot);

@@ -16,7 +16,7 @@
    "allow": {},
    "debt": {
     "LMexpress/engine/core/world/cell-model.js": 1,
-    "LMexpress/engine/core/world/economy-handlers.js": 76,
+    "LMexpress/engine/core/world/economy-handlers.js": 6,
     "LMexpress/engine/core/world/packet-dispatcher.js": 21,
     "LMexpress/engine/core/world/profiler.js": 5,
     "LMexpress/engine/core/world/world-cell-updates.js": 15,

@@ -33,7 +33,7 @@
         var n = Number(v);
         return (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0).toLocaleString();
     }
-    /* seconds -> "1h 05m 09s", as the account stats of the profile (economy-handlers.js) */
+    /* seconds -> "1h 05m 09s", as the account stats of the profile (account/user-info.js) */
     /** @param {unknown} v */
     function fmtSeconds(v) {
         var s = Math.max(0, Math.floor(Number(v) || 0));

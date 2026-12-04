@@ -150,7 +150,7 @@ interface LmApplication {
     _targetRequestedSkin?: string;
     targetLbgpi?: number | undefined;
 }
-/* application.user: the agar.io account (economy-handlers.js keeps it on legendmod.user, server JSON
+/* application.user: the agar.io account (account/user-info.js keeps it on legendmod.user, server JSON
  * of which these are the fields the modules read; dna / coins from the wallet amounts) or the
  * stand-in of the user getter (app-chat-upload.js); every other field unknown */
 interface LmAppUser {
@@ -170,7 +170,7 @@ interface LmAppUser {
     /* 'potion1'..'potion3' -> the slot's state */
     potionsStatus?: Record<string, LmPotionSlot | null | undefined>;
 }
-/* a potion slot of potionsStatus (economy-handlers.js updatePotions / newPotion: status Number()ed,
+/* a potion slot of potionsStatus (economy/potions.js updatePotions / newPotion: status Number()ed,
  * type = productId as the server sent it) */
 interface LmPotionSlot extends LmPotionTiming { status?: number; productId?: string; type?: string }
 /* a wallet row of an account's userInfo (server JSON) */

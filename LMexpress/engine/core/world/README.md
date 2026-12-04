@@ -7,17 +7,25 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 ## Owner
 
 - `ws-client.js`: socket lifecycle, senders, `handleMessage`.
-- `packet-dispatcher.js`: opcode dispatch (`_lmHandlePacket`) and protobuf messages (`unpackageMessage`).
+- `packet-dispatcher.js`: opcode dispatch (`_lmHandlePacket`), protobuf messages (`unpackageMessage`) and
+  compressed sub messages (`handleSubmessage`).
 - `native-proto.js`: the agar.io protobuf envelope decoders (`decodeMobileData`, `decodeCompressedMobileData`,
   `mesega`), the pending opcode-130 league requests, `encodeProtoVarint` and the native ping (`ReqPing`,
   `lmNativePongRtt`); loaded with the early core scripts, right after `../agar-config/agar-actions.js`.
 - `world-cell-updates.js`: world updates of every protocol family, Rotate Map flip, death detection, `LM.init`.
-- `world-state.js` (base state, jelly preparation), `cell-model.js` (the `Cell` class and pool),
-  `economy-handlers.js` (wallet, session stats, potions, boosts, quests, account info),
-  `leaderboard.js` (`handleLeaderboard`, leaderboard ghosts and predicted ghosts),
-  `world-session.js` (world flush, Full Map / spectator mode and reconcile, map border, `addSpect`),
+- `world-state.js` (base state, jelly preparation, the viewport test `isInView`), `cell-model.js` (the `Cell`
+  class and pool), `economy-handlers.js` (wallet `updateWalletInfo`, timed events and free coin
+  `updateEvents`, `freeCoinTimeLeft`), `leaderboard.js` (`handleLeaderboard`, leaderboard ghosts and
+  predicted ghosts), `world-session.js` (world flush `flushCellsData`, `_lmMbStop`, `flushSpecsData`),
+  `map-bounds.js` (server and Full Map borders, `setMapOffset`),
   `profiler.js` (`lmCounters`, `lmProtocolAudit`, auto-reconnect helper).
-- The spectator follow target (`targetingLead`, `_lmSpecCellPick`, ...): `../spectator/follow-target.js`.
+- Spectators: `../spectator/follow-target.js` (follow target: `targetingLead`, `_lmSpecCellPick`, ...),
+  `../spectator/spect-controller.js` (spectator and Full Map mode: `_lmSpecSetMode`, `_lmSpecReconcile`,
+  `addSpect`, `_lmSpecEligible`).
+- Account and economy packets applied to `LM` (same object, merged in this load order right after
+  `economy-handlers.js`): `../ui/match-results.js` (Game Over card, `showSessionStats`),
+  `../economy/potions.js`, `../economy/boosts.js`, `../economy/quests.js`, `../account/user-settings.js`
+  (account settings and skin links), `../account/user-info.js` (profile and stats).
 - The agar.io reconnect after a drop: `master.onDisconnect` in `../../master/master-client.js`.
 
 ## Responsibilities
@@ -76,7 +84,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `reconnect.js` 4c/4d: every `_lmConnTo` call names a row, every flow walks it with no illegal step.
 - `world-cell-updates.js`: `_lmWorldWalk(view, offset, onRec, lay)`, `_lmWuLay`, `updateCells`,
   `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.
-- `world-session.js`: `flushCellsData`, `setMapOffset`, `_lmSpecSetMode`, `_lmSpecReconcile`, `addSpect`.
+- `world-session.js`: `flushCellsData`; `map-bounds.js`: `setMapOffset`; `../spectator/spect-controller.js`:
+  `_lmSpecSetMode`, `_lmSpecReconcile`, `addSpect`.
 - `leaderboard.js`: `handleLeaderboard`.
 - Diagnostics: `window.lmCounters.report()`; `window._lmProtocolAuditEnabled = true`, then
   `lmProtocolAudit.report()` (counts only, no payloads): also `breakdown` (102 type x role x mode: field
@@ -102,6 +111,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 
 `node developers/tests/<name>.js`: `packets.js`, `malformed.js`, `cellparsers.js`, `privatepackets.js`,
 `sendbounds.js`, `reconnect.js`, `mapborder.js`, `nativeproto.js`, `elidentity.js`, `cellindex.js`,
-`playgate.js`, `chatunnamed.js`, `teamscale.js`, `waves.js`, `potionquest.js`, `debugreport.js`;
+`playgate.js`, `chatunnamed.js`, `teamscale.js`, `waves.js`, `potionquest.js` (potions and quests),
+`debugreport.js`, `gameovershare.js` (Game Over card);
 leaderboard: `lbbots.js`, `teamskins.js`, `director.js`; world flush and Full Map mode: `mainflush.js`,
 `fullmaplifecycle.js`, `ingamespect.js`, `spectcoords.js`.

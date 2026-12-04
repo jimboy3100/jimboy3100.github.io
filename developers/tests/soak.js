@@ -152,7 +152,7 @@ const S = (() => {
     const m = (name, next) => { const b = cut(src, '        ' + name + '(', next); return b.slice(0, b.lastIndexOf('\n        }') + 10); };
     const methods = [
         m('_lmSpecSetMode', '        _lmFullMapCrowdCheck('), m('_lmFullMapModeOff', '        _lmSpecLocal('), m('_lmSpecLocal', '        _lmSpecReconcile('),
-        m('_lmSpecReconcile', '        flushSpecsData('), m('flushSpecsData', '        _lmBorderValid('), m('addSpect', '        isInView(')
+        m('_lmSpecReconcile', '        addSpect('), m('_lmMbStop', '        _lmSpecSetMode('), m('addSpect', '        _lmBorderValid(')
     ];
     vm.runInContext('Object.assign(legendmod, {\n' + methods.join(',\n') + '\n});', ctx);
     /* a spectator's handshake as the server sends it: protocol key (241; the ping interval starts
@@ -308,8 +308,8 @@ const M = (() => {
     const m = (name, next) => { const b = cut(src, '        ' + name + '(', next); return b.slice(0, b.lastIndexOf('\n        }') + 10); };
     const lmMethods = [
         m('_lmSpecSetMode', '        _lmFullMapCrowdCheck('), m('_lmFullMapModeOff', '        _lmSpecLocal('), m('_lmSpecLocal', '        _lmSpecReconcile('),
-        m('_lmSpecReconcile', '        _lmMbStop('), m('_lmMbStop', '        flushSpecsData('), m('flushSpecsData', '        _lmBorderValid('), m('addSpect', '        isInView('),
-        m('flushCellsData', '        /* Spectator toggles')
+        m('_lmSpecReconcile', '        addSpect('), m('_lmMbStop', '        flushSpecsData('), m('flushSpecsData', '        /* Spectator toggles'), m('addSpect', '        _lmBorderValid('),
+        m('flushCellsData', '        _lmMbStop(')
     ];
     const appMethods = [m('_lmMbStart', '        /* Multibox players, one implementation'), m('mbEnable', '        mbDisable('), m('mbDisable', '        mbAddPlayer('),
         m('mbAddPlayer', '        mbRemovePlayer('), m('mbRemovePlayer', '        mbSelectPlayer(')];

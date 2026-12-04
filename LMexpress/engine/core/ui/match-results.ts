@@ -1,0 +1,609 @@
+// @ts-check
+/* match-results.js: the Game Over session stats card, its share card and their timers (showSessionStats).
+ * Moved unchanged from LMexpress/engine/core/world/economy-handlers.js (#80 A3).
+ */
+(function () {
+    /** @typedef {HTMLElement & { _lmCardReady?: boolean, _lmBusy?: boolean }} LmShareBtn */
+    /** @typedef {{ playersEaten?: number, topPosition?: number, finalPosition?: number, highestMass?: number, finalMass?: number, timeTotal?: number, longestTimeAlive?: number, timeInLeaderboard?: number, massConsumed?: number, foodEaten?: number, normalCellsEaten?: number, virusesEaten?: number }} LmSessionStats */
+    type LmShareBtn = HTMLElement & { _lmCardReady?: boolean, _lmBusy?: boolean };
+    type LmSessionStats = { playersEaten?: number, topPosition?: number, finalPosition?: number, highestMass?: number, finalMass?: number, timeTotal?: number, longestTimeAlive?: number, timeInLeaderboard?: number, massConsumed?: number, foodEaten?: number, normalCellsEaten?: number, virusesEaten?: number };
+    var LM = /** @type {LmConnection} */ ((window.legendmod) as LmConnection);
+    var application = window.application;
+
+    window._lmMergeDescriptors(LM, {
+        /** @param {LmSessionStats | null | undefined} u */
+        showSessionStats(u: LmSessionStats | null | undefined) {
+            /* no Game Over card for a death Replay Studio handles again to rebuild (lmReplayChatCut) */
+            if (!u || window._lmReplayQuiet) return;
+            if (window.LMEvents._has('gameStats')) {
+                window.LMEvents.emit('gameStats', {
+                    time: Date.now(), playersEaten: ~~/** @type {number} */ ((u.playersEaten) as number), topPosition: ~~/** @type {number} */ ((u.topPosition) as number), highestMass: ~~/** @type {number} */ ((u.highestMass) as number),
+                    finalMass: ~~/** @type {number} */ ((u.finalMass) as number), secondsAlive: ~~/** @type {number} */ ((u.timeTotal || u.longestTimeAlive) as number)
+                });
+            }
+
+            /* On Expanding Land, #main-panel must remain visible when showing game-over stats */
+            if (
+                typeof legendmod !== 'undefined' &&
+                legendmod &&
+                legendmod.serverType === 'expandingland'
+            ) {
+                $('#main-panel').stop(true, true).show();
+            }
+
+            /* Remove any previous modal */
+            var old = document.getElementById('lm-gameover-modal');
+            if (old) old.remove();
+
+            /* Theme colors from user settings */
+            /* the colours shown (a theme Dying Light shows for a while included) */
+            var _ts = lmThemeEffective();
+            var mc = _ts.menuMainColor || '#01d9cc';
+            var pc = _ts.menuPanelColor || '#00243e';
+            var pc2 = _ts.menuPanelColor2 || '#002f52';
+            var tc = _ts.menuTextColor || '#ffffff';
+            var tc2 = _ts.menuTextColor2 || '#8096a7';
+
+            /* Format time helper */
+            /** @param {number | string | null | undefined} secs */
+            function fmtTime(secs: number | string | null | undefined) {
+                if (!secs && secs !== 0) return '—';
+                var s = parseInt(/** @type {string} */ ((secs) as string), 10);
+                if (s < 60) return s + 's';
+                var m = Math.floor(s / 60);
+                var r = s % 60;
+                return m + 'm ' + r + 's';
+            }
+
+            /* Format mass helper */
+            /** @param {number | string | null | undefined} m */
+            function fmtMass(m: number | string | null | undefined) {
+                if (!m && m !== 0) return '0';
+                m = parseInt(/** @type {string} */ ((m) as string), 10);
+                /* Settings > Mass > Mass format Exact: the whole number on the card and its image too */
+                if (defaultmapsettings.massFormat === 1) return m.toLocaleString();
+                if (m >= 1000000) return (m / 1000000).toFixed(1) + 'M';
+                if (m >= 10000) return (m / 1000).toFixed(1) + 'K';
+                return m.toLocaleString();
+            }
+
+            /* Stat rows data */
+            var stats = [
+                { icon: '💀', k: 'finalMass', label: _lmTH('finalMass', ''),       value: fmtMass(u.finalMass),        accent: true },
+                { icon: '👑', k: 'highestMass', label: _lmTH('highestMass', ''),     value: fmtMass(u.highestMass),       accent: true },
+                { icon: '🏆', k: 'topPosition', label: _lmTH('topPosition', ''),     value: u.topPosition ? '#' + u.topPosition : '—' },
+                { icon: '📍', k: 'finalPosition', label: _lmTH('finalPosition', ''),   value: u.finalPosition ? '#' + u.finalPosition : '—' },
+                { icon: '⏱️', k: 'timeAlive', label: _lmTH('timeAlive', ''),       value: fmtTime(u.timeTotal || u.longestTimeAlive) },
+                { icon: '📊', k: 'timeOnLb', label: _lmTH('timeOnLb', ''),       value: fmtTime(u.timeInLeaderboard) },
+                { icon: '🍽️', k: 'massConsumed', label: _lmTH('massConsumed', ''),    value: fmtMass(u.massConsumed) },
+                { icon: '🔵', k: 'foodEaten', label: _lmTH('foodEaten', ''),       value: (u.foodEaten || 0).toLocaleString() },
+                { icon: '⚔️', k: 'playersEaten', label: _lmTH('playersEaten', ''),    value: (u.playersEaten || 0).toLocaleString() },
+                { icon: '🟢', k: 'cellsEaten', label: _lmTH('cellsEaten', ''),      value: (u.normalCellsEaten || 0).toLocaleString() },
+                { icon: '🦠', k: 'virusesEaten', label: _lmTH('virusesEaten', ''),    value: (u.virusesEaten || 0).toLocaleString() }
+            ];
+
+            /* who ate me, when known (lmKillerShown: the death recap's rule while it records eats) */
+            var _lmK = this._lmKiller, _lmKS = lmKillerShown();
+            if (_lmKS) {
+                var _lmKName = _lmKS.virus ? _lmTH('game2.virus', '') : (_lmKS.nick ? application.escapeHTML(_lmKS.nick) : _lmTH('game2.unnamedCell', ''));
+                stats.unshift({ icon: '\ud83d\udde1\ufe0f', k: 'eatenBy', label: _lmTH('eatenBy', ''), value: _lmKName + (_lmKS.virus || _lmKS.mass == null ? '' : ' (' + fmtMass(_lmKS.mass) + ')'), accent: true });
+            }
+            /* "Watch killer": only when the server sent the eating cell's id (lmKiller field 5) */
+            var _lmKWatch = _lmK && Date.now() - _lmK.at < 15000 && _lmK.cellId && !_lmK.virus;
+            /* the mass graph of the life that just ended, when it has enough points */
+            var _lmGraph = window.application && application._lmMassHist && application._lmMassHist.length >= 3 ? application._lmMassHist.slice() : null;
+            /* Build HTML */
+            var rows = '';
+            for (var i = 0; i < stats.length; i++) {
+                var s = stats[i];
+                var valColor = s.accent ? mc : tc;
+                var delay = (i * 0.06).toFixed(2);
+                rows += '<div class="lm-go-row" style="animation-delay:' + delay + 's">' +
+                    '<span class="lm-go-icon">' + s.icon + '</span>' +
+                    /* data-i18n: the card follows a language change while it is open */
+                    '<span class="lm-go-label"' + (s.k ? ' data-i18n="' + s.k + '"' : '') + '>' + s.label + '</span>' +
+                    '<span class="lm-go-value" style="color:' + valColor + '">' + s.value + '</span>' +
+                    '</div>';
+            }
+
+            var html = '<div id="lm-gameover-modal" class="lm-modal-container" style="' +
+                'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);' +
+                'width:300px;max-width:calc(100vw - 16px);box-sizing:border-box;z-index:999990;pointer-events:auto;' +
+                'animation:lmGoSlideIn 0.4s cubic-bezier(.22,1,.36,1) forwards;' +
+                'opacity:0;font-family:inherit;">' +
+
+                /* Card */
+                '<div class="lm-go-card" style="' +
+                'background:' + pc + ';border:1px solid ' + pc2 + ';' +
+                'border-top:3px solid ' + mc + ';border-radius:var(--lm-radius,6px);' +
+                /* never taller than the screen (a 915x412 phone): the card scrolls instead */
+                'box-shadow:0 8px 32px rgba(0,0,0,0.5);overflow-x:hidden;overflow-y:auto;max-height:calc(100vh - 8px);box-sizing:border-box;">' +
+
+                /* Header with close button */
+                '<div style="' +
+                'padding:12px 16px 8px;text-align:center;position:relative;' +
+                'border-bottom:1px solid ' + pc2 + ';' +
+                'background:linear-gradient(180deg,' + pc2 + ' 0%,' + pc + ' 100%);">' +
+                '<div id="lm-go-close" style="' +
+                'position:absolute;top:8px;right:12px;cursor:pointer;' +
+                'font-size:18px;color:' + tc2 + ';line-height:1;' +
+                'transition:color 0.15s;width:24px;height:24px;' +
+                'display:flex;align-items:center;justify-content:center;' +
+                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);"' +
+                ' onmouseover="this.style.color=\'' + mc + '\';this.style.background=\'rgba(255,255,255,0.1)\'"' +
+                ' onmouseout="this.style.color=\'' + tc2 + '\';this.style.background=\'rgba(255,255,255,0.05)\'"' +
+                '>✕</div>' +
+                '<div id="lm-go-copy" data-i18n-title="copyStats" title="' + _lmTH('copyStats', '') + '" style="' +
+                'position:absolute;top:8px;left:12px;cursor:pointer;' +
+                'font-size:13px;color:' + tc2 + ';line-height:1;' +
+                'width:24px;height:24px;display:flex;align-items:center;justify-content:center;' +
+                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);">📋</div>' +
+                '<div id="lm-go-share" data-i18n-title="shareStats" title="' + _lmTH('shareStats', '') + '" style="' +
+                'position:absolute;top:8px;left:40px;cursor:pointer;' +
+                'font-size:13px;color:' + tc2 + ';line-height:1;' +
+                'width:24px;height:24px;display:flex;align-items:center;justify-content:center;' +
+                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);">\ud83d\udd17</div>' + // i18n-ok: an icon
+                '<div id="lm-go-dlcard" data-i18n-title="game2.downloadCard" title="' + _lmTH('game2.downloadCard', '') + '" style="' +
+                'position:absolute;top:8px;left:68px;cursor:pointer;' +
+                'font-size:13px;color:' + tc2 + ';line-height:1;' +
+                'width:24px;height:24px;display:flex;align-items:center;justify-content:center;' +
+                'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);">📸</div>' +
+                '<div style="font-size:18px;font-weight:700;color:' + mc + ';letter-spacing:1px;text-transform:uppercase;">' +
+                '☠️ ' + '<span data-i18n="gameOver">' + _lmTH('gameOver', '') + '</span></div>' +
+                '</div>' +
+
+                /* Stats */
+                '<div style="padding:8px 12px 12px;">' + rows + '</div>' +
+                (_lmKWatch ? '<div style="padding:0 12px 10px;text-align:center;"><button id="lm-go-watch" type="button" style="background:' + mc + ';color:var(--lm-btn-tc,#fff);border:0;border-radius:var(--lm-radius-s,4px);padding:5px 14px;font-size:12px;font-weight:700;cursor:pointer;">\ud83d\udc41\ufe0f <span data-i18n="watchKiller">' + _lmTH('watchKiller', '') + '</span></button></div>' : '') + // i18n-ok: an icon before the translated label
+                (_lmGraph ? '<div style="padding:0 12px 12px;"><canvas id="lm-go-graph" width="276" height="60" style="width:276px;height:60px;display:block;max-width:100%;border-radius:var(--lm-radius-s,4px);background:rgba(0,0,0,0.2);"></canvas></div>' : '') +
+
+                /* referral link (hidden on very small viewports to keep card compact); sharing the
+                 * match card is the share icon in the header */
+                '<div class="lm-go-extra">' +
+
+                /* Referral / invite link */
+                '<div style="padding:0 12px 10px;text-align:center;">' +
+                '<div id="lm-go-reflink" style="' +
+                'display:flex;align-items:center;gap:6px;background:rgba(0,0,0,0.2);' +
+                'border-radius:var(--lm-radius-s,6px);padding:4px 8px;cursor:pointer;' +
+                'transition:background 0.15s;" ' +
+                'onmouseover="this.style.background=\'rgba(0,0,0,0.35)\'" ' +
+                'onmouseout="this.style.background=\'rgba(0,0,0,0.2)\'">' +
+                '<span style="font-size:11px;">🔗</span>' +
+                '<input id="lm-go-refurl" readonly style="' +
+                'flex:1;background:transparent;border:0;color:' + tc2 + ';' +
+                'font-size:10px;font-family:monospace;cursor:pointer;outline:0;' +
+                'overflow:hidden;text-overflow:ellipsis;" value="">' +
+                '<span style="font-size:10px;color:' + mc + ';font-weight:700;white-space:nowrap;" data-i18n="game2.copy">' + _lmTH('game2.copy', '') + '</span>' +
+                '</div></div>' +
+                '</div>' + /* close .lm-go-extra */
+
+                '</div></div>';
+
+            /* Dismiss helper */
+            function dismissGameOver() {
+                var el = document.getElementById('lm-gameover-modal');
+                if (!el) return;
+                el.style.animation = 'lmGoSlideOut 0.3s ease forwards';
+                setTimeout(function () { if (el && el.parentNode) el.parentNode.removeChild(el); }, 350);
+            }
+
+            /* Inject keyframes if not yet */
+            if (!document.getElementById('lm-go-keyframes')) {
+                var style = document.createElement('style');
+                style.id = 'lm-go-keyframes';
+                style.textContent =
+                    '@keyframes lmGoSlideIn{from{opacity:0;transform:translate(-50%,-50%) scale(0.92)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}' +
+                    '@keyframes lmGoSlideOut{from{opacity:1;transform:translate(-50%,-50%) scale(1)}to{opacity:0;transform:translate(-50%,-50%) scale(0.92)}}' +
+                    '@keyframes lmGoRowIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}' +
+                    /* i18n-ok: CSS */ '.lm-go-row{display:flex;align-items:center;padding:4px 4px;border-radius:var(--lm-radius-s,4px);' +
+                    'animation:lmGoRowIn 0.35s ease forwards;opacity:0;transition:background 0.15s}' +
+                    '.lm-go-row:hover{background:rgba(255,255,255,0.05)}' +
+                    '.lm-go-icon{font-size:14px;width:24px;text-align:center;flex-shrink:0}' +
+                    /* i18n-ok: CSS */ '.lm-go-label{flex:1;font-size:11px;color:' + tc2 + ';padding-left:6px}' +
+                    '.lm-go-value{font-size:13px;font-weight:700;text-align:right;min-width:60px}' +
+                    '@media(max-height:500px){.lm-go-extra{display:none}.lm-go-row{padding:2px 4px}}';
+                document.head.appendChild(style);
+            }
+
+            /* Inject into DOM */
+            var container = document.createElement('div');
+            container.innerHTML = html;
+            var modal = /** @type {HTMLElement} */ ((container.firstChild) as HTMLElement);
+            document.body.appendChild(modal);
+            /* Death recap (LMexpress/modules/deathrecap.js): the last 20 s beside the card */
+            try { if (window.LMDeathRecap) LMDeathRecap.card(modal, { mc: mc, pc: pc, pc2: pc2, tc: tc, tc2: tc2 }); } catch (e) { }
+
+            if (_lmGraph) {
+                try {
+                    var gc = /** @type {HTMLCanvasElement} */ ((document.getElementById('lm-go-graph')) as HTMLCanvasElement), gx = /** @type {CanvasRenderingContext2D} */ ((gc.getContext('2d')) as CanvasRenderingContext2D);
+                    var gw = gc.width, gh = gc.height, gmax = 1;
+                    for (var gi = 0; gi < _lmGraph.length; gi++) if (_lmGraph[gi] > gmax) gmax = _lmGraph[gi];
+                    gx.beginPath();
+                    for (gi = 0; gi < _lmGraph.length; gi++) {
+                        var px = gi / (_lmGraph.length - 1) * (gw - 2) + 1, py = gh - 2 - _lmGraph[gi] / gmax * (gh - 14);
+                        if (gi) gx.lineTo(px, py); else gx.moveTo(px, py);
+                    }
+                    gx.strokeStyle = mc; gx.lineWidth = 1.5; gx.stroke();
+                    gx.lineTo(gw - 1, gh - 1); gx.lineTo(1, gh - 1); gx.closePath();
+                    gx.globalAlpha = 0.18; gx.fillStyle = mc; gx.fill(); gx.globalAlpha = 1;
+                    gx.fillStyle = tc2; gx.font = '10px sans-serif'; gx.textAlign = 'right';
+                    gx.fillText(fmtMass(gmax), gw - 4, 10);
+                } catch (e) { }
+            }
+            this._lmRefreshBestRow = function () {
+                var md = document.getElementById('lm-gameover-modal');
+                var card = md && md.querySelector('.lm-go-card');
+                if (!card) return;
+                var nb = window.application && application._lmNewBest;
+                var fresh = nb && Date.now() - (nb.at || 0) < 8000;
+                var b = (fresh && (/** @type {LmNewBest} */ (((nb)) as LmNewBest)).best) || _lmPersonalBests().best;
+                if (!b || !b.g) return;
+                var row = document.getElementById('lm-go-best');
+                if (!row) {
+                    row = document.createElement('div');
+                    row.id = 'lm-go-best';
+                    row.style.cssText = 'padding:0 12px 10px;font-size:11px;text-align:center;color:' + tc2 + ';';
+                    card.appendChild(row);
+                }
+                var rec = fresh && ((/** @type {LmNewBest} */ (((nb)) as LmNewBest)).mass || (/** @type {LmNewBest} */ (((nb)) as LmNewBest)).time);
+                row.textContent = (rec ? '\ud83c\udfc5 ' + ((/** @type {LmNewBest} */ (((nb)) as LmNewBest)).mass && (/** @type {LmNewBest} */ (((nb)) as LmNewBest)).time ? lmT('game2.newBestBoth') : ((/** @type {LmNewBest} */ (((nb)) as LmNewBest)).mass ? lmT('game2.newBestMass') : lmT('game2.newBestTime'))) + ' \u00b7 ' : '') +
+                    lmT('game2.allTime', [fmtMass(b.m), fmtTime(Math.round(b.t / 1000)), b.g]);
+                row.style.color = rec ? mc : tc2;
+            };
+            this._lmRefreshBestRow();
+            /* Attach close button click */
+            var closeBtn = document.getElementById('lm-go-close');
+            if (closeBtn) closeBtn.addEventListener('click', function(e) { e.stopPropagation(); dismissGameOver(); });
+            var watchBtn = document.getElementById('lm-go-watch'), _lmGoWatchSelf = this;
+            if (watchBtn) watchBtn.addEventListener('click', function (e) { e.stopPropagation(); if (_lmGoWatchSelf._lmWatchKiller()) dismissGameOver(); });
+            var copyBtn = document.getElementById('lm-go-copy');
+            if (copyBtn) copyBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var lines = [];
+                var rowsEl = modal.querySelectorAll('.lm-go-row');
+                for (var ri = 0; ri < rowsEl.length; ri++) {
+                    var lb = rowsEl[ri].querySelector('.lm-go-label'), vl = rowsEl[ri].querySelector('.lm-go-value');
+                    if (lb && vl) lines.push(lb.textContent + ': ' + vl.textContent);
+                }
+                var text = 'Legend Mod - ' + window.lmT('gameOver') + '\n' + lines.join('\n');
+                /** @param {boolean} ok */
+                var done = function (ok: boolean) { if (window.toastr) ok ? toastr.success(_lmTH('copyStats', '') + ' ✓') : toastr.warning(_lmTH('game2.copyFailed', '')); };
+                try {
+                    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+                    else done(false);
+                } catch (err) { done(false); }
+            });
+            /* Share (the one share button; there was also a "Share match card" button): the match card
+             * image with the text and your link through the phone/browser share sheet, the text and
+             * link alone where files cannot be shared, else a tweet in a new tab. Cancelling the sheet
+             * is no error. Saving the image is the camera icon. */
+            /** @type {LmShareBtn | null} */
+            var shareBtn: LmShareBtn | null = document.getElementById('lm-go-share');
+            /* The share sheet needs the tap itself (a browser refuses it a moment later, Safari at
+             * once), so the card is drawn before: while the Game Over card is shown, just after it
+             * has appeared (a tap before that waits for it). One share at a time: the button waits
+             * until the sheet is closed. When the sheet refuses (other than the player cancelling),
+             * nothing else opens by itself (a second sheet or a tweet without a tap is blocked):
+             * the next tap tries the text and the link, then a tweet. The card then stays until it
+             * is closed (no auto-dismiss after a tap on Share). */
+            var shareCard = /** @type {File | null} */ ((null) as File | null), shareStep = 0, cardState = 0, cardWait = /** @type {Array<() => void>} */ (([]) as Array<() => void>);
+            var canShareFile = !!((/** @type {Partial<Navigator>} */ (((navigator)) as Partial<Navigator>)).share && (/** @type {Partial<Navigator>} */ (((navigator)) as Partial<Navigator>)).canShare && typeof File === 'function');
+            /** @param {() => void} cb */
+            var drawCard = function (cb: () => void) {
+                if (cardState === 2) { cb(); return; }
+                cardWait.push(cb);
+                if (cardState === 1) return;
+                cardState = 1;
+                _lmRenderMatchCard(function (blob) {
+                    try { shareCard = blob ? new File([blob], 'legend-mod-match.png', { type: 'image/png' }) : null; } catch (err) { shareCard = null; }
+                    cardState = 2;
+                    /* readable flag only (the tests wait for it instead of a fixed delay) */
+                    if (shareBtn) shareBtn._lmCardReady = true;
+                    var w = cardWait;
+                    cardWait = [];
+                    w.forEach(function (f) { f(); });
+                });
+            };
+            if (shareBtn && canShareFile) setTimeout(function () { if ((/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn)).isConnected) drawCard(function () { }); }, 300);
+            if (shareBtn) shareBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                if ((/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn))._lmBusy) return;
+                /* no auto-dismiss while the card is drawn and the sheet is open */
+                if (goSelf && goSelf._gameOverDismissTimer) { clearTimeout(goSelf._gameOverDismissTimer); goSelf._gameOverDismissTimer = null; }
+                var where = '';
+                try { where = [$('#region').val() === 'Private' ? '' : $('#region option:selected').text(), $('#gamemode option:selected').text()].map(function (v) { return String(v || '').trim(); }).filter(Boolean).join(' '); } catch (err) { }
+                var text = (where ? lmT('game2.shareTextOn', [fmtMass(u.highestMass || u.finalMass), fmtTime(u.timeTotal || u.longestTimeAlive || 0), where.slice(0, 60)]) : lmT('game2.shareText', [fmtMass(u.highestMass || u.finalMass), fmtTime(u.timeTotal || u.longestTimeAlive || 0)])) + ' - Legend Mod';
+                var _sNick = '';
+                try { _sNick = String($('#nick').val() || '').trim().replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 30); } catch(e2) {}
+                var url = 'https://www.legendmod.ml/' + (_sNick ? '?ref=' + _sNick : '');
+                var tweet = function () { window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url), '_blank', 'noopener'); };
+                /* i18n-ok: Legend Mod is the name */ var data = { title: 'Legend Mod - ' + lmT('game2.matchCompleteTitle'), text: text, url: url };
+                /* tapped before the card is ready: it is finished first (the browser still counts
+                 * the tap for a moment; a refusal goes to the text and link on the next tap) */
+                if (shareStep === 0 && canShareFile && cardState !== 2) {
+                    (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn))._lmBusy = true;
+                    (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn)).style.opacity = '0.5';
+                    drawCard(function () { (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn))._lmBusy = false; openSheet(); });
+                    return;
+                }
+                openSheet();
+                function openSheet() {
+                var withFile = /** @type {ShareData | null} */ ((null) as ShareData | null);
+                if (shareStep === 0 && shareCard) {
+                    try { if (navigator.canShare({ files: [shareCard] })) withFile = { title: data.title, text: data.text, url: data.url, files: [shareCard] }; } catch (err) { withFile = null; }
+                }
+                var sheet = withFile || (shareStep <= 1 && (/** @type {Partial<Navigator>} */ (((navigator)) as Partial<Navigator>)).share ? data : null);
+                if (!sheet) { tweet(); return; }
+                var done = function () { (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn))._lmBusy = false; (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn)).style.opacity = ''; };
+                /** @param {unknown} err */
+                var refused = function (err: unknown) {
+                    done();
+                    /* i18n-ok: AbortError is an error name */ if (err && (/** @type {{ name?: unknown }} */ (((err)) as { name?: unknown })).name === 'AbortError') return;
+                    shareStep = withFile ? 1 : 2;
+                    if (window.toastr) toastr.info(lmT('pkg.hf.shareAgain'));
+                };
+                (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn))._lmBusy = true;
+                (/** @type {LmShareBtn} */ (((shareBtn)) as LmShareBtn)).style.opacity = '0.5';
+                try {
+                    var pr = navigator.share(sheet);
+                    if (pr && typeof pr.then === 'function') pr.then(done, refused);
+                    else done();
+                } catch (err) { refused(err); }
+                }
+            });
+
+            /* ═══ MATCH CARD RENDERER ═══ */
+            /* Generates a branded 1200×630 canvas image with player stats */
+            /** @param {(blob: Blob | null, canvas?: HTMLCanvasElement) => void} callback */
+            function _lmRenderMatchCard(callback: (blob: Blob | null, canvas?: HTMLCanvasElement) => void) {
+                var W = 1200, H = 630;
+                var c = document.createElement('canvas');
+                c.width = W; c.height = H;
+                var ctx = /** @type {CanvasRenderingContext2D} */ ((c.getContext('2d')) as CanvasRenderingContext2D);
+
+                /* Background gradient */
+                var bg = ctx.createLinearGradient(0, 0, W, H);
+                bg.addColorStop(0, '#0a1628');
+                bg.addColorStop(0.5, '#0d2137');
+                bg.addColorStop(1, '#0a1628');
+                ctx.fillStyle = bg;
+                ctx.fillRect(0, 0, W, H);
+
+                /* Subtle grid pattern */
+                ctx.strokeStyle = 'rgba(1,217,204,0.04)';
+                ctx.lineWidth = 1;
+                for (var gx = 0; gx < W; gx += 40) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+                for (var gy = 0; gy < H; gy += 40) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
+                /* Top accent bar */
+                var accent = ctx.createLinearGradient(0, 0, W, 0);
+                accent.addColorStop(0, mc);
+                accent.addColorStop(1, '#7c3aed');
+                ctx.fillStyle = accent;
+                ctx.fillRect(0, 0, W, 5);
+
+                /* "LEGEND MOD" header */
+                ctx.fillStyle = mc;
+                ctx.font = 'bold 18px "Segoe UI", Arial, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.letterSpacing = '4px';
+                ctx.fillText('☠ LEGEND MOD', W / 2, 50);
+
+                /* "MATCH COMPLETE" title */
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 42px "Segoe UI", Arial, sans-serif';
+                ctx.letterSpacing = '2px';
+                ctx.fillText(lmT('game2.matchComplete'), W / 2, 100);
+
+                /* Divider line */
+                var divGrad = ctx.createLinearGradient(200, 0, W - 200, 0);
+                divGrad.addColorStop(0, 'rgba(1,217,204,0)');
+                divGrad.addColorStop(0.5, mc);
+                divGrad.addColorStop(1, 'rgba(1,217,204,0)');
+                ctx.fillStyle = divGrad;
+                ctx.fillRect(200, 118, W - 400, 2);
+
+                /* Stat cards — 2×2 grid */
+                var cardStats = [
+                    { label: window.lmT('highestMass'), value: fmtMass((/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).highestMass || (/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).finalMass), icon: '👑' },
+                    { label: lmT('game2.bestRank'), value: (/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).topPosition ? '#' + (/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).topPosition : '—', icon: '🏆' },
+                    { label: lmT('game2.survival'), value: fmtTime((/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).timeTotal || (/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).longestTimeAlive || 0), icon: '⏱️' },
+                    { label: lmT('game2.eliminations'), value: String((/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).playersEaten || 0), icon: '⚔️' }
+                ];
+
+                var cardW = 240, cardH = 150, gapX = 40, gapY = 30;
+                var startX = (W - (cardW * 2 + gapX)) / 2;
+                var startY = 150;
+
+                for (var ci = 0; ci < 4; ci++) {
+                    var col = ci % 2, row = Math.floor(ci / 2);
+                    var cx = startX + col * (cardW + gapX);
+                    var cy = startY + row * (cardH + gapY);
+
+                    /* Card background */
+                    ctx.fillStyle = 'rgba(0,36,62,0.7)';
+                    _lmRoundRect(ctx, cx, cy, cardW, cardH, 10);
+                    ctx.fill();
+
+                    /* Card border */
+                    ctx.strokeStyle = 'rgba(1,217,204,0.2)';
+                    ctx.lineWidth = 1;
+                    _lmRoundRect(ctx, cx, cy, cardW, cardH, 10);
+                    ctx.stroke();
+
+                    /* Icon */
+                    ctx.font = '28px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(cardStats[ci].icon, cx + cardW / 2, cy + 40);
+
+                    /* Value */
+                    ctx.fillStyle = mc;
+                    ctx.font = 'bold 36px "Segoe UI", Arial, sans-serif';
+                    ctx.fillText(cardStats[ci].value, cx + cardW / 2, cy + 85);
+
+                    /* Label */
+                    ctx.fillStyle = '#8096a7';
+                    ctx.font = '14px "Segoe UI", Arial, sans-serif';
+                    ctx.fillText(cardStats[ci].label, cx + cardW / 2, cy + 115);
+                }
+
+                /* Additional stats row */
+                var extraStats = [
+                    { label: window.lmT('foodEaten'), value: String((/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).foodEaten || 0) },
+                    { label: window.lmT('massConsumed'), value: fmtMass((/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).massConsumed || 0) },
+                    { label: window.lmT('virusesEaten'), value: String((/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).virusesEaten || 0) }
+                ];
+                var extraY = startY + 2 * (cardH + gapY) + 10;
+                var extraW = (cardW * 2 + gapX) / 3 - 10;
+                for (var ei = 0; ei < 3; ei++) {
+                    var ex = startX + ei * (extraW + 15);
+                    ctx.fillStyle = 'rgba(0,36,62,0.5)';
+                    _lmRoundRect(ctx, ex, extraY, extraW, 50, 6);
+                    ctx.fill();
+                    ctx.fillStyle = '#8096a7';
+                    ctx.font = '11px "Segoe UI", Arial, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(extraStats[ei].label, ex + extraW / 2, extraY + 18);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 18px "Segoe UI", Arial, sans-serif';
+                    ctx.fillText(extraStats[ei].value, ex + extraW / 2, extraY + 40);
+                }
+
+                /* "Can you beat my score?" */
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'italic 22px "Segoe UI", Arial, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(lmT('game2.beatMyScore'), W / 2, H - 70);
+
+                /* Bottom bar with URL */
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                ctx.fillRect(0, H - 45, W, 45);
+                var urlGrad = ctx.createLinearGradient(0, 0, W, 0);
+                urlGrad.addColorStop(0, mc);
+                urlGrad.addColorStop(1, '#7c3aed');
+                ctx.fillStyle = urlGrad;
+                ctx.fillRect(0, H - 45, W, 2);
+
+                ctx.fillStyle = mc;
+                ctx.font = 'bold 16px "Segoe UI", Arial, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('www.legendmod.ml', W / 2, H - 16);
+
+                /* Convert to blob and callback */
+                try {
+                    c.toBlob(function (blob) {
+                        callback(blob, c);
+                    }, 'image/png');
+                } catch (err) {
+                    callback(null, c);
+                }
+            }
+
+            /* Rounded rect helper (no built-in roundRect in older Chrome) */
+            /**
+             * @param {CanvasRenderingContext2D} ctx
+             * @param {number} x
+             * @param {number} y
+             * @param {number} w
+             * @param {number} h
+             * @param {number} r
+             */
+            function _lmRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+                ctx.beginPath();
+                ctx.moveTo(x + r, y);
+                ctx.lineTo(x + w - r, y);
+                ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+                ctx.lineTo(x + w, y + h - r);
+                ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+                ctx.lineTo(x + r, y + h);
+                ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+                ctx.lineTo(x, y + r);
+                ctx.quadraticCurveTo(x, y, x + r, y);
+                ctx.closePath();
+            }
+
+            /* Download card button (📸 icon in header) */
+            /** @type {LmShareBtn | null} */
+            var dlCardBtn: LmShareBtn | null = document.getElementById('lm-go-dlcard');
+            if (dlCardBtn) dlCardBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                /* one save at a time, as Share: a quick second tap while the image is encoded saved it twice */
+                if ((/** @type {LmShareBtn} */ (((dlCardBtn)) as LmShareBtn))._lmBusy) return;
+                if (goSelf && goSelf._gameOverDismissTimer) { clearTimeout(goSelf._gameOverDismissTimer); goSelf._gameOverDismissTimer = null; }
+                (/** @type {LmShareBtn} */ (((dlCardBtn)) as LmShareBtn))._lmBusy = true;
+                (/** @type {LmShareBtn} */ (((dlCardBtn)) as LmShareBtn)).style.opacity = '0.5';
+                _lmRenderMatchCard(function (blob) {
+                    (/** @type {LmShareBtn} */ (((dlCardBtn)) as LmShareBtn))._lmBusy = false;
+                    (/** @type {LmShareBtn} */ (((dlCardBtn)) as LmShareBtn)).style.opacity = '';
+                    if (!blob) { if (window.toastr) toastr.warning(_lmTH('game2.cardFailed', '')); return; }
+                    var url = URL.createObjectURL(blob);
+                    var a = document.createElement('a');
+                    try {
+                        a.href = url;
+                        a.download = 'legend-mod-match-' + Date.now() + '.png';
+                        document.body.appendChild(a);
+                        a.click();
+                    } finally {
+                        a.remove();
+                        setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+                    }
+                    if (window.toastr) toastr.success(_lmTH('game2.cardDownloaded', '') + ' 📸');
+                });
+            });
+
+            /* Referral / invite link: populate and wire up */
+            var refLinkEl = document.getElementById('lm-go-reflink');
+            var refUrlEl = /** @type {HTMLInputElement | null} */ ((document.getElementById('lm-go-refurl')) as HTMLInputElement | null);
+            if (refLinkEl && refUrlEl) {
+                /* Build referral URL using player nick or a generated ID */
+                var _refNick = '';
+                try { _refNick = String($('#nick').val() || '').trim().replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 30); } catch(e) {}
+                if (!_refNick) _refNick = 'player' + Math.floor(Math.random() * 90000 + 10000);
+                var _refUrl = 'https://www.legendmod.ml/?ref=' + _refNick;
+                refUrlEl.value = _refUrl;
+                refLinkEl.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    try {
+                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                            navigator.clipboard.writeText(_refUrl).then(function() {
+                                if (window.toastr) toastr.success(_lmTH('game2.inviteCopiedShare', ''));
+                            }, function() {
+                                (/** @type {HTMLInputElement} */ (((refUrlEl)) as HTMLInputElement)).select();
+                                document.execCommand('copy');
+                                if (window.toastr) toastr.success(_lmTH('game2.inviteCopied', '') + ' 🔗');
+                            });
+                        } else {
+                            (/** @type {HTMLInputElement} */ (((refUrlEl)) as HTMLInputElement)).select();
+                            document.execCommand('copy');
+                            if (window.toastr) toastr.success(_lmTH('game2.inviteCopied', '') + ' 🔗');
+                        }
+                    } catch(err) {
+                        (/** @type {HTMLInputElement} */ (((refUrlEl)) as HTMLInputElement)).select();
+                        try { document.execCommand('copy'); } catch(e2) {}
+                    }
+                });
+            }
+
+            /* Auto-dismiss after 12 seconds. Cancel the previous modal's timer so it
+             * does not close this one early (dismissGameOver looks the modal up by id).
+             * Interaction with share/download buttons clears this timer. */
+            if (this._gameOverDismissTimer) clearTimeout(this._gameOverDismissTimer);
+            var goSelf = this;
+            /* The main player died while Multibox units still play: the card (screen centre, top
+             * z-index) sat over the unit being controlled and took its aim and clicks for 12 s.
+             * As after a respawn (app-menu.js spawn): the mouse goes through to the game, its close
+             * button stays clickable, and it closes after 3 s. */
+            var goUnits = typeof lmMbLiving === 'function' && lmMbLiving() - (lmMbAlive(window.legendmod) ? 1 : 0) > 0;
+            if (goUnits) {
+                modal.style.pointerEvents = 'none';
+                if (closeBtn) closeBtn.style.pointerEvents = 'auto';
+            }
+            this._gameOverDismissTimer = setTimeout(function () {
+                goSelf._gameOverDismissTimer = null;
+                dismissGameOver();
+            }, goUnits ? 3000 : 12000);
+        }
+    });
+    window._lmCore_match_results = true;
+})();

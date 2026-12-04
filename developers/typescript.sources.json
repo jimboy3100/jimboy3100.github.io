@@ -510,6 +510,38 @@
       "output": "LMexpress/engine/core/world/leaderboard.js"
     },
     {
+      "source": "LMexpress/engine/core/ui/match-results.ts",
+      "output": "LMexpress/engine/core/ui/match-results.js"
+    },
+    {
+      "source": "LMexpress/engine/core/economy/potions.ts",
+      "output": "LMexpress/engine/core/economy/potions.js"
+    },
+    {
+      "source": "LMexpress/engine/core/account/user-settings.ts",
+      "output": "LMexpress/engine/core/account/user-settings.js"
+    },
+    {
+      "source": "LMexpress/engine/core/economy/boosts.ts",
+      "output": "LMexpress/engine/core/economy/boosts.js"
+    },
+    {
+      "source": "LMexpress/engine/core/economy/quests.ts",
+      "output": "LMexpress/engine/core/economy/quests.js"
+    },
+    {
+      "source": "LMexpress/engine/core/account/user-info.ts",
+      "output": "LMexpress/engine/core/account/user-info.js"
+    },
+    {
+      "source": "LMexpress/engine/core/spectator/spect-controller.ts",
+      "output": "LMexpress/engine/core/spectator/spect-controller.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/map-bounds.ts",
+      "output": "LMexpress/engine/core/world/map-bounds.js"
+    },
+    {
       "source": "LMexpress/modules/admin/ban-system.ts",
       "output": "LMexpress/modules/admin/ban-system.js"
     },

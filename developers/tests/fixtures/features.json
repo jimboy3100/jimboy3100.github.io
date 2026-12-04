@@ -16,7 +16,7 @@
    "tests": ["mbswap", "mbdeath", "mbring", "mbtabtrace", "mbtwin", "linesplit", "mainflush", "ingamespect", "spectcoords", "playgate", "x16sound", "mboffscreen"]
   },
   "fullmap": {
-   "paths": ["LMexpress/engine/core/multibox/mb-ghosts.js", "LMexpress/engine/core/multibox/mb-food-dedup.js", "LMexpress/engine/core/render/render-el-map.js", "LMexpress/engine/spect.js", "developers/tests/lib/fullmap-*-live.json"],
+   "paths": ["LMexpress/engine/core/multibox/mb-ghosts.js", "LMexpress/engine/core/spectator/spect-controller.js", "LMexpress/engine/core/multibox/mb-food-dedup.js", "LMexpress/engine/core/render/render-el-map.js", "LMexpress/engine/spect.js", "developers/tests/lib/fullmap-*-live.json"],
    "tests": ["fullmapfood", "fullmaplifecycle", "fullmaptwin", "fullmapgpu", "debugviewports"]
   },
   "world": {
@@ -81,11 +81,11 @@
    "tests": ["plugins", "publicapi"]
   },
   "app": {
-   "paths": ["LMexpress/engine/core/app/**", "LMexpress/engine/core/stats/**", "LMexpress/engine/core/ui/team-panels.js", "LMexpress/engine/core/ui/gui-context-chat.js", "developers/tests/lib/skinres-env.js"],
+   "paths": ["LMexpress/engine/core/app/**", "LMexpress/engine/core/account/**", "LMexpress/engine/core/stats/**", "LMexpress/engine/core/ui/team-panels.js", "LMexpress/engine/core/ui/gui-context-chat.js", "developers/tests/lib/skinres-env.js"],
    "tests": ["playerkeys", "minimaptrail", "timealive", "massformat", "skinresolver", "skincache", "teamskins", "skintoggles", "videoskins", "specialskins", "animskins", "textskin"]
   },
   "hud": {
-   "paths": ["LMexpress/modules/hudhelpers.js", "LMexpress/engine/core/app/app-core.js", "LMexpress/engine/core/input/input-handlers.js", "LMexpress/engine/core/settings/settings-theme.js", "LMexpress/engine/core/world/economy-handlers.js", "LMexpress/engine/hotkeysCommand.js", "LMexpress/modules/smalltools.js", "LMexpress/modules/ui/copy-tools.js", "LMexpress/modules/utils/inject.js"],
+   "paths": ["LMexpress/modules/hudhelpers.js", "LMexpress/engine/core/app/app-core.js", "LMexpress/engine/core/input/input-handlers.js", "LMexpress/engine/core/settings/settings-theme.js", "LMexpress/engine/core/ui/match-results.js", "LMexpress/engine/hotkeysCommand.js", "LMexpress/modules/smalltools.js", "LMexpress/modules/ui/copy-tools.js", "LMexpress/modules/utils/inject.js"],
    "tests": ["hudhelpers", "hudscale", "hudhide", "massformat", "menufit", "gameovershare", "copytools", "mboffscreen"]
   },
   "director": {
@@ -125,8 +125,8 @@
    "tests": ["leagues"]
   },
   "economy": {
-   "paths": ["LMexpress/modules/economy/**"],
-   "tests": ["economypanel", "claimremind"]
+   "paths": ["LMexpress/modules/economy/**", "LMexpress/engine/core/economy/**"],
+   "tests": ["economypanel", "claimremind", "potionquest"]
   },
   "smalltools": {
    "paths": ["LMexpress/modules/smalltools.js"],

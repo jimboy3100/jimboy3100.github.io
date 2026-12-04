@@ -656,6 +656,23 @@
         viewScale: 1,
         clientX: 0,
         clientY: 0,
+        /**
+         * @param {number} x
+         * @param {number} y
+         * @param {number} size
+         */
+        isInView(x, y, size) {
+            var x2s = this.canvasWidth / 2 / this.scale;
+            var y2s = this.canvasHeight / 2 / this.scale;
+            //console.log("x:" + x + " y:" + y + " i:" + i  + " result:" + !(x + i < this.viewX - s || y + i < this.viewY - o || x - i > this.viewX + s || y - i > this.viewY + o));
+            if (x + size < this.viewX - x2s || y + size < this.viewY - y2s || x - size > this.viewX + x2s || y - size > this.viewY + y2s) {
+                return false;
+            }
+            else {
+                return true;
+            }
+            //return !(x + size < this.viewX - x2s || y + size < this.viewY - y2s || x - size > this.viewX + x2s || y - size > this.viewY + y2s);
+        },
         /*
          * Final movement cursor transmitted to the active connection.
          */

@@ -4713,6 +4713,62 @@
             } catch (obErr) {
                 console.warn("[LM] Error parsing offer bundle response:", obErr);
             }
+        },
+        /** @param {DataView | LmPacketBuffer} message */
+        handleSubmessage(message: DataView | LmPacketBuffer) {
+            var e = 0;
+
+            try {
+                message =
+                    this.decompressMessage(/** @type {DataView} */ ((message) as DataView));
+            } catch (error) {
+                console.warn(
+                    "[LM] Rejected invalid compressed packet:",
+                    error
+                );
+                /* not a valid packet (lastValidPacket stays) */
+                window.lmCounters && window.lmCounters.inc('invalidPackets');
+                this._lmWuBadN = (this._lmWuBadN || 0) + 1;
+                return;
+            }
+
+            if (!message || message.length < 1) {
+                console.warn(
+                    "[LM] Rejected empty decompressed packet"
+                );
+                window.lmCounters && window.lmCounters.inc('invalidPackets');
+                this._lmWuBadN = (this._lmWuBadN || 0) + 1;
+                return;
+            }
+
+            var innerOpcode = message.readUInt8(e++);
+            /* AP-23: protocol inventory of the inner opcodes (off: this one check) */
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'sub', innerOpcode, message.length);
+            switch (innerOpcode) {
+                case 16:
+                    /* Same as uncompressed opcode 16: agar.io sends most cell updates
+                     * here, so the dead main client's viewport must be dropped too. */
+                    var _lmMbHeldZ = !!(window.mainPlayerDeadMbActive && this._lmKeepMainSuppressed());
+                    if (this._lmND) this._lmWuRx();
+                    if (_lmMbHeldZ || this._spawnTransitGate) {
+                        if (this._lmCellIdentity) this._lmCellIdentityScan(message, e);
+                        break;
+                    }
+                    var _tPkt = performance.now();
+                    this.updateCells(message, e);
+                    this.countPps();
+                    if (window.clientProfiler) window.clientProfiler.recordPacket(performance.now() - _tPkt);
+                    /* the main role's world update in the role timing (profiler.js clientProfiler.net) */
+                    if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.apply(this, _tPkt);
+                    break;
+                case 64:
+                    /* a cut-short border is dropped whole instead of half-stored */
+                    if (message.length < e + 32) break;
+                    this._lmOnServerBorder(message.readDoubleLE(e), message.readDoubleLE(e + 8), message.readDoubleLE(e + 16), message.readDoubleLE(e + 24), 'compressed');
+                    break;
+                default:
+                    console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Unknown sub opcode:', message.readUInt8(0));
+            }
         }
     });
     window._lmCore_packet_dispatcher = true;

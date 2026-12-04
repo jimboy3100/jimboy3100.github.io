@@ -503,7 +503,7 @@ ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server
 {
     const rd = (f: string) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', ...f.split('/')), 'utf8');
     /* spect.js is type checked: a JSDoc cast of a name, /** @type {T} why *\/ (a.b), reads as a.b */
-    const sp = rd('spect.js').replace(/\/\*\* @type \{[^}]*\}[^*]*\*\/\s*\(([\w.]+)\)/g, '$1'), eh = rd('core/world/economy-handlers.js'), wc = rd('core/world/world-cell-updates.js');
+    const sp = rd('spect.js').replace(/\/\*\* @type \{[^}]*\}[^*]*\*\/\s*\(([\w.]+)\)/g, '$1'), eh = rd('core/world/packet-dispatcher.js'), wc = rd('core/world/world-cell-updates.js');
     const spNorm = sp.replace(/\s+/g, ' ');
     const on = 'window.clientProfiler && window.clientProfiler.netOn';
     ok(spNorm.split(on).length - 1 === 6 && spNorm.indexOf('window.clientProfiler.net.apply(this, tApply);') > 0 && spNorm.indexOf('if (net && me) net.sent(went === true);') > 0 &&
@@ -542,7 +542,7 @@ const src = (f: string) => fs.readFileSync(path.join(root, 'LMexpress', 'engine'
 const wsc = src('world/ws-client.js').replace(/\r\n/g, '\n'), pd = src('world/packet-dispatcher.js');
 const n = (s: string, name: string) => s.split("window.lmCounters && window.lmCounters.inc('" + name + "')").length - 1;
 ok(n(wsc, 'obsoleteSocketCallbacks') === 3 && n(wsc, 'invalidPackets') === 1, 'ws-client: three live guards and the one RangeError drop guard (_lmBadPacket) count');
-ok(n(pd, 'obsoleteAsyncProto') === 3 && (pd.split('!selfLM._lmProtoStillCurrent(').length - 1) === 2 && n(pd, 'invalidPackets') === 4 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops (_lmProtoStillCurrent x2) and the stale captcha 87 token, 102 decode failure + cut BR 180 results + cut 160 friend record + rejected opcode 50 pie layout (AP-14, AP-16, AP-17), opcode 53/54');
+ok(n(pd, 'obsoleteAsyncProto') === 3 && (pd.split('!selfLM._lmProtoStillCurrent(').length - 1) === 2 && n(pd, 'invalidPackets') === 6 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops (_lmProtoStillCurrent x2) and the stale captcha 87 token, 102 decode failure + cut BR 180 results + cut 160 friend record + rejected opcode 50 pie layout (AP-14, AP-16, AP-17) + invalid / empty compressed sub message (handleSubmessage), opcode 53/54');
 // multibox / Full Map work: one guarded line each (lmMbHandoff, _lmGhostMatch, Spect#_lmCalibrate)
 {
     const g = (s: string, name: string) => (s.match(new RegExp("if \\(window\\.lmCounters\\)(?:\\s*\\{)?\\s*window\\.lmCounters\\.inc\\('" + name + "'", 'g')) || []).length;
@@ -663,7 +663,7 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
         rp.overflow === 0 && rp.protoOverflow === 0, 'AP-23 reset clears every table');
     // handleSubmessage hooks: opcode read once into a local, one guarded line
     const hook = "if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'sub', innerOpcode, message.length);";
-    [['core/world/economy-handlers.js', '        handleSubmessage(message) {', 'switch (innerOpcode)'], ['spect.js', '    handleSubmessage(message) {', 'switch (innerOpcode)']].forEach(([f, start, sw]) => {
+    [['core/world/packet-dispatcher.js', '        handleSubmessage(message) {', 'switch (innerOpcode)'], ['spect.js', '    handleSubmessage(message) {', 'switch (innerOpcode)']].forEach(([f, start, sw]) => {
         const t = W(f), h0 = t.indexOf(start), h = t.slice(h0, t.indexOf(sw, h0) + sw.length).replace(/\s+/g, ' ');
         ok(h0 > 0 && h.split(hook).length === 2 && /innerOpcode = message\.readUInt8\((e|offset)\+\+\);/.test(h) && h.indexOf('switch (message.readUInt8') < 0, 'AP-23 ' + f + ': inner opcode hook');
     });

@@ -31,7 +31,7 @@ function cutHandlers(src) {
     /* the spawn's spectate reset, called by the handlers (older sources have none) */
     if (src.indexOf('\n        _lmSpawnEndsSpectate() {') >= 0)
         body += ',\n' + method(src, '_lmSpawnEndsSpectate() {', 'sendFreeSpectate() {');
-    /* the one map border path (economy-handlers.js), which the Senpa and Sigmally borders take */
+    /* the one map border path (map-bounds.js), which the Senpa and Sigmally borders take */
     if (src.indexOf('\n        _lmOnServerBorder(minX, minY, maxX, maxY, src) {') >= 0) {
         body += ',\n' + ['_lmBorderValid(minX, minY, maxX, maxY) {', '_lmOnServerBorder(minX, minY, maxX, maxY, src) {', 'setMapOffset(left, top, right, bottom) {']
             .map((h) => diffMod.block(src, '\n        ' + h)).join(',\n');
