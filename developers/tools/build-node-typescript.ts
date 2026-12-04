@@ -146,7 +146,8 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
             'fixtures/expanding-land-fixture.ts',
             'lib/expanding-land-browser-runner.ts',
             'lib/expanding-land-loopback.ts', 'lib/expanding-land-wire-codec.ts',
-            'lib/expanding-land-wire-runner.ts'
+            'lib/expanding-land-wire-runner.ts',
+            'lib/unsafe-inventory.ts'
         ]),
         extraTracked: Object.freeze(['tsconfig.tests.json'])
     }
