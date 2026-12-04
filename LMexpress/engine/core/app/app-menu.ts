@@ -503,7 +503,12 @@
                     applyImportedProfiles();
                     // Publish the validated settings only after the actual profile count is settled.
                     if (hasSettings) { try { this.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { } }
-                } else if (sel('ogarioSettings') && touched.indexOf('lmSkinCollections') !== -1) this._lmImportProfilesLive();
+                } else if (sel('ogarioSettings') && touched.indexOf('lmSkinCollections') !== -1) {
+                    // An older export's skin collections: a failed migration or a profile latch
+                    // keeps them for the next load and is reported, not claimed as done.
+                    try { if (this._lmImportProfilesLive() === false) fail('lmSkinCollections'); }
+                    catch (e) { app._lmProfileStorageFailed(); fail('lmSkinCollections'); }
+                }
             } finally {
                 app._lmImportProfilesPending = wasProfilesPending;
                 app._lmImportSlotsPending = wasSlotsPending;

@@ -828,5 +828,29 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         { keepTimerOnUnrelated, clearedOnHotkeys, clearedOnCommands, cleared });
 }
 
+/* #80 BB5: a legacy lmSkinCollections-only settings import reports a failed profile migration */
+{
+    const st: Record<string, string> = {};
+    const c = {
+        clearTimeout() { }, defaultmapsettings: {}, JSON, Object, Array,
+        window: { localStorage: { getItem: (k: string) => (k in st ? st[k] : null), setItem: (k: string, v: unknown) => { st[k] = String(v); }, removeItem: (k: string) => { delete st[k]; } } },
+        result: true as unknown, latched: 0, calls: 0,
+        app: {} as { _lmImportLive(v: Record<string, unknown>, sel: (k: string) => boolean, backup: Record<string, string | null>, touched: string[], failed: string[]): string[] }
+    };
+    vm.createContext(c);
+    vm.runInContext('this.app = { ' + liveMethod + ', saveSettings() { },' +
+        ' _lmImportProfilesLive() { calls++; if (result === "throw") throw new Error("x"); return result; }, _lmProfileStorageFailed() { latched++; } };', c);
+    const run = (result: unknown) => {
+        c.result = result; c.calls = 0; c.latched = 0;
+        const failed: string[] = [];
+        const need = c.app._lmImportLive({ ogarioSettings: {} }, (k) => k === 'ogarioSettings', { lmSkinCollections: null }, ['lmSkinCollections'], failed);
+        return { failed, need, calls: c.calls, latched: c.latched };
+    };
+    const okRun = run(true), blocked = run(false), thrown = run('throw');
+    check('#80 BB5: legacy skin collections import: success reports nothing, a false return or a throw names lmSkinCollections',
+        okRun.calls === 1 && !okRun.failed.length && blocked.calls === 1 && blocked.failed.join() === 'lmSkinCollections' && blocked.need.indexOf('lmSkinCollections') !== -1 &&
+        blocked.latched === 0 && thrown.failed.join() === 'lmSkinCollections' && thrown.latched === 1, { okRun, blocked, thrown });
+}
+
 console.log(fail ? fail + ' failed' : 'all import checks passed');
 process.exit(fail ? 1 : 0);
