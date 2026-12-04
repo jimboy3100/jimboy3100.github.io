@@ -1666,6 +1666,54 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
     (D7.drawPixiCellScene as (c: unknown[]) => boolean)(many.slice(0, 100));
     check('C7: a smaller scene after it keeps the grown buffer (no reallocation per frame)', P7.cellData === grown && packs[1] && packs[1].max === P7.cellMax);
 }
+/* C3 (PX-04a/B41): a cell whose skin only Canvas2D can draw (here a tainted one, glSkinMap -1) no
+ * longer sends the whole PixiJS frame to Canvas2D: in an ordered frame the real _lmCellPack leaves it
+ * out of the batch and marks it for a canvas of its own in its place (_lmFgLab); in another frame it
+ * asks for the ordered one (P.packSlot), and drawPixiCellScene checks the frame again as ordered;
+ * the WebGL batch keeps the atomic fallback */
+{
+    const pc = page('?renderer=pixi', makeStorage());
+    const app = { gameMode: ':ffa', customSkinsCache: { 'https://s.test/t.png': { width: 64, height: 64 } } as Record<string, unknown>,
+        customSkinKey: (nick: string) => (nick === 'Tainted' ? 'https://s.test/t.png' : null), loadSkin() { }, _lmTouchSkin() { } };
+    Object.assign(pc.win, { legendmod: { gameMode: ':ffa', hideSmallBots: false }, application: app });
+    Object.assign(pc.ctx, {
+        defaultSettings: { virusStrokeSize: 0, virusSpikesSize: 0, virusSpikesRatio: 0.46, cellsAlpha: 1, skinsAlpha: 1 },
+        defaultmapsettings: { virusGlow: false, transparentCells: false, cellContours: false, virusSpikes: false, videoSkins: false },
+        lmSkinsShown: () => true, lmOwnColorPlaying: () => false, lmOwnBodyColor: () => null, lmBodyColorOverride: () => null,
+        lmColorInt: (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 16) : -1), lmWorldSkinKey: (_c: unknown, k: unknown) => k,
+        _lmDlVirus: null, application: app, Date
+    });
+    vm.runInContext(R('LMexpress/engine/core/render/render-webgl-cells.js'), pc.ctx, { filename: 'render-webgl-cells.js' });
+    const D3 = pc.dr as DrawRenderMock & Record<string, unknown>;
+    Object.assign(D3, {
+        scale: 1, canvasWidth: 800, canvasHeight: 600, camX: 0, camY: 0, _glSkinFrame: 41, glSkinArray: { id: 'skins' },
+        glSkinMap: { 'https://s.test/t.png': -1 } as Record<string, number>,
+        parseWebGLOverlayColor: () => [0, 1, 0], getLegendWorldAttachedRenderPoint: (x: number, y: number) => ({ x, y }),
+        _lmSkinFades: () => false, _lmSkinLayerUsed() { }, uploadSkinTexture: () => -1
+    });
+    const mk = () => [{ id: 1, x: 0, y: 0, size: 60, color: '#ff0000', targetNick: 'Plain' }, { id: 2, x: 100, y: 0, size: 80, color: '#00ff00', targetNick: 'Tainted' }] as Array<Record<string, unknown>>;
+    const data = new Float32Array(100);
+    const pack = (cs: unknown[]) => (D3._lmCellPack as (c: unknown[], d: Float32Array, m: number, n: boolean) => number)(cs, data, 10, false);
+    D3.gl = null;
+    D3._lmPixi = { frameN: 1 } as unknown as PixiStateMock;
+    D3._lmPxOrd = true;
+    let cs = mk();
+    const nOrd = pack(cs);
+    const P3 = D3._lmPixi as unknown as { packSlot?: boolean };
+    check('C3: PixiJS ordered frame: a tainted skin\'s cell is left out of the batch with a canvas of its own in its place, the rest drawn',
+        nOrd === 1 && cs[0]._webglRendered === true && cs[1]._webglRendered !== true && cs[1]._lmFgLab === 41 && P3.packSlot === false, [nOrd, cs[1]._lmFgLab, P3.packSlot].join());
+    D3._lmPxOrd = false;
+    cs = mk();
+    const nPlain = pack(cs);
+    check('C3: PixiJS, not ordered: the pack asks for the ordered frame (packSlot) instead of a silent Canvas2D one',
+        nPlain === -1 && P3.packSlot === true && cs[1]._lmFgLab !== 41, [nPlain, P3.packSlot].join());
+    D3.gl = {};
+    D3._lmPixi = null;
+    cs = mk();
+    check('C3: the WebGL batch keeps its atomic fallback for that skin', pack(cs) === -1 && cs[1]._lmFgLab !== 41);
+    check('C3: drawPixiCellScene checks a packSlot frame again as an ordered one (both body packs)',
+        (pcells.match(/P\.packSlot === true && this\._lmPixiOrdOk\(\)\)/g) || []).length === 2);
+}
 /* C4 (PX-05): the slot of a cell with a chat line not drawn yet is bounded by the size its raster
  * will have (measured in the mass font before drawChat makes it), not the whole screen; a cell
  * whose layout is unknown (no nick height yet) keeps the full-screen slot */
@@ -2063,7 +2111,7 @@ check('JI-1: jelly index lists uploaded from fillFrom / strokeFrom to fillTo / s
     JP.jellyFill.geom.indexCount === 40 && JD._glJellyIdxCells === 4,
     ji1 + ' | ' + ji2 + ' | ' + jup.join(' '));
 check('JI-1: a jelly pack whose labels send the frame to Canvas2D (PIXI_TODO) is not submitted: every index list is built and uploaded again next frame',
-    /var jn = this\._lmJellyPack\(cellsArray\);[\s\S]{0,500}?this\._lmGlWhy = this\.GLW\.PIXI_TODO;\s+(?:\/\*[^*]*\*\/\s+)?this\._glJellyIdxCells = 0;\s+return false;\s+\}\s+if \(jn > 0\)\s+this\._lmPixiJellySubmit\(P, ordJ\);/.test(pcells));
+    /var jn = this\._lmJellyPack\(cellsArray\);[\s\S]{0,1200}?this\._lmGlWhy = this\.GLW\.PIXI_TODO;\s+(?:\/\*[^*]*\*\/\s+)?this\._glJellyIdxCells = 0;\s+return false;\s+\}\s+if \(jn > 0\)\s+this\._lmPixiJellySubmit\(P, ordJ\);/.test(pcells));
 /* the ordered mode (P7, render-pixi-cells.js): tried only for the reasons of the cell order */
 const OD = page('?renderer=pixi', makeStorage()).dr;
 OD.GLW = { ALPHA: 8, CONTOURS: 6, REPLAY: 9, SHADOWS: 27, COVERED: 14, COVER_TEAM: 22, COVER_LABELS: 26, MB_SHADOW: 11, MERGE: 13, CHAT_NEW: 15, OWN_LABEL: 16, CINEMATIC: 18 };

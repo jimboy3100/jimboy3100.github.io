@@ -1025,6 +1025,15 @@
                 /* ordered mode (P7): the jelly bodies go with the labels in the cell order too */
                 var ordJ = !!this._lmPxOrd;
                 var jn = this._lmJellyPack(cellsArray);
+                /* a cell only Canvas2D can draw (C3, _lmCellPack): the frame as an ordered one */
+                if (jn < 0 && !ordJ && P.packSlot === true && this._lmPixiOrdOk()) {
+                    /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
+                    this._lmPxOrd = true;
+                    if (this.canUseWebGLScene(cellsArray)) {
+                        ordJ = true;
+                        jn = this._lmJellyPack(cellsArray);
+                    } else this._lmPxOrd = false;
+                }
                 if (jn < 0) return false;
                 if (jn === 0 && !ordJ) return true;
                 if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray, ordJ)) {
@@ -1055,6 +1064,14 @@
             }
             /* skins only once the arrays are there (_lmPixiSkinsMake) */
             var n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
+            /* a cell whose skin or video only Canvas2D can draw (#74 PX-04a/B41 C3): this frame
+             * again as an ordered one, that cell on a canvas of its own in its place */
+            if (n < 0 && !this._lmPxOrd && P.packSlot === true && this._lmPixiOrdOk()) {
+                /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
+                this._lmPxOrd = true;
+                if (this.canUseWebGLScene(cellsArray)) n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
+                else this._lmPxOrd = false;
+            }
             if (n < 0) {
                 if (this._lmPackNoSkin) this._lmGlWhy = this.GLW.PIXI_TODO;
                 return false;

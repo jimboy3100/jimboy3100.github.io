@@ -1913,6 +1913,9 @@
          * draw count of the frame. 1, 0 when no body is drawn, -1 when the frame goes to Canvas2D (every
          * flag reset). Shared by the WebGL submit and the PixiJS jelly meshes. */
         _lmJellyPack(cellsArray) {
+                /* PixiJS (#74 C3): see _lmCellPack */
+                var _pxJPack = !this.gl ? this._lmPixi : null, _pxJSlotCell = !!(_pxJPack && this._lmPxOrd);
+                if (_pxJPack) _pxJPack.packSlot = false;
                 var showSkins =
                     lmSkinsShown();
                 var isParty =
@@ -2458,10 +2461,16 @@
                             0 &&
                         (skinRes.video || skinRes.canvasOnly)
                     ) {
+                        /* PixiJS (#74 C3): a canvas of its own in an ordered frame (_lmCellPack) */
+                        if (_pxJSlotCell) {
+                            cell._lmFgLab = this._glSkinFrame;
+                            continue;
+                        }
                         if (skinRes.video && this._lmPixiVideoCan && this._lmPixiVideoCan()) {
                             videoIncomplete = true;
                             continue;
                         }
+                        if (_pxJPack) _pxJPack.packSlot = true;
                         return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
                     }
                     var nativeVideo = !!(skinRes.video && skinRes.layer >= 0);
@@ -2705,6 +2714,7 @@
                         z;
                 }
                 if (videoIncomplete) {
+                    if (_pxJPack) _pxJPack.packSlot = true;
                     return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
                 }
                 /*
@@ -2745,6 +2755,15 @@
          * WebGL submit below and the PixiJS body mesh (drawPixiCellScene). */
         _lmCellPack(cellsArray, data, max, noSkins) {
             this._lmPackNoSkin = false;
+            /* PixiJS (#74 PX-04a/B41 C3): a cell whose skin or video only Canvas2D can draw (a
+             * tainted skin, skins before the arrays exist, a video PixiJS cannot take or still
+             * waiting for its first frame) is no reason for a whole Canvas2D frame. In an
+             * ordered frame it is left out of the batch and gets a canvas of its own in its place
+             * of the cell order (_lmFgLab: _lmPixiOrdPass, _lmPixiSlotAdd; Cell.draw paints it
+             * whole there); in another frame P.packSlot asks drawPixiCellScene for the ordered
+             * one. The WebGL batch keeps the atomic fallback. */
+            var _pxPack = !this.gl ? this._lmPixi : null, _pxSlotCell = !!(_pxPack && this._lmPxOrd);
+            if (_pxPack) _pxPack.packSlot = false;
             var count =
                 0;
             var viewScale =
@@ -3134,6 +3153,11 @@
                         application.customSkinKey(_lk.targetNick, _lk.color, _lk.skin, false, !!(_lk.isPlayerCell || _lk.isPlayerCellMulti)));
                     if (skinUrl && noSkins) {
                         /* the backend has no skin layers yet (PixiJS, before P2) */
+                        if (_pxSlotCell) {
+                            cell._lmFgLab = this._glSkinFrame;
+                            continue;
+                        }
+                        if (_pxPack) _pxPack.packSlot = true;
                         this._lmPackNoSkin = true;
                         return this._lmAbortCellBatch(cellsArray);
                     }
@@ -3146,6 +3170,11 @@
                                 mappedLayer = -1;
                             } else {
                                 if (!this._lmPixiVideoCan || !this._lmPixiVideoCan()) {
+                                    if (_pxSlotCell) {
+                                        cell._lmFgLab = this._glSkinFrame;
+                                        continue;
+                                    }
+                                    if (_pxPack) _pxPack.packSlot = true;
                                     return this._lmAbortCellBatch(cellsArray);
                                 }
                                 mappedLayer = this._lmPixiVideoLayer(skinUrl, cell, false);
@@ -3153,6 +3182,10 @@
                                     return this._lmAbortCellBatch(cellsArray);
                                 }
                                 if (mappedLayer < 0) {
+                                    if (_pxSlotCell) {
+                                        cell._lmFgLab = this._glSkinFrame;
+                                        continue;
+                                    }
                                     videoIncomplete = true;
                                     continue;
                                 }
@@ -3182,6 +3215,11 @@
                             }
                             /* a loaded skin that cannot be uploaded (tainted, -1) is drawn by Canvas2D */
                             if (!(mappedLayer >= 0) && this.glSkinMap[activeKey] === -1) {
+                                if (_pxSlotCell) {
+                                    cell._lmFgLab = this._glSkinFrame;
+                                    continue;
+                                }
+                                if (_pxPack) _pxPack.packSlot = true;
                                 return this._lmAbortCellBatch(cellsArray);
                             }
                         }
@@ -3292,6 +3330,11 @@
                 /* a virus with the Dying Light picture: -3 - its layer (still < -1.5) */
                 var _dlVirusLayer = -1;
                 if (cell.isVirus && _lmDlVirus && noSkins) {
+                    if (_pxSlotCell) {
+                        cell._lmFgLab = this._glSkinFrame;
+                        continue;
+                    }
+                    if (_pxPack) _pxPack.packSlot = true;
                     this._lmPackNoSkin = true;
                     return this._lmAbortCellBatch(cellsArray);
                 }
@@ -3350,6 +3393,7 @@
                     true;
             }
             if (videoIncomplete) {
+                if (_pxPack) _pxPack.packSlot = true;
                 return this._lmAbortCellBatch(cellsArray);
             }
             var _contourHW = defaultmapsettings.cellContours ? 10 : 0;
