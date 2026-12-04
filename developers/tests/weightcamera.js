@@ -841,11 +841,12 @@ check('spectating: the camera follows the view centre as before', near(R.camX, 3
     LM.play = false;
     const d = typeof ctx.lmPlayerPoint === 'function' ? ctx.lmPlayerPoint(true, false, { x: 0, y: 0, mass: 0 }) : { x: LM.playerX, y: LM.playerY };
     check('P1 dies: its own place (0, 0), not the camera (' + Math.round(LM.playerX) + ')', near(d.x, 0) && near(d.y, 0));
-    const am = appMenuSrc, pp = _lmReadSource('LMexpress/engine/core/app/app-ppv7.js');
+    /* Play (app-play-entry.js) and the life events (app-life-events.js) came out of app-menu.js (#80 A9) */
+    const am = [appMenuSrc, _lmReadSource('LMexpress/engine/core/app/app-play-entry.js'), _lmReadSource('LMexpress/engine/core/app/app-life-events.js')].join('\n'), pp = _lmReadSource('LMexpress/engine/core/app/app-ppv7.js');
     check('onPlayerDeath records the death where P1 died (lmPlayerPoint(true)), not at the camera', /lmPlayerPoint\(true[^\n]*\n\s*this\.updateDeathLocations\(_lmDp\.x, _lmDp\.y\)/.test(am) && am.indexOf('this.updateDeathLocations(ogario.playerX, ogario.playerY)') < 0);
     check('the quadrant sent to teammates (hidden tab) is the one of the player you control, not the camera', /calculateMapSector\(_lmQp\.x, _lmQp\.y, true\)/.test(pp));
     check('Play: the position sent to teammates (Socket3) is the player you control (lmMyPosition), not the camera', /x: _lmMe \? _lmMe\.x \+ ogario\.mapOffsetX : application\.getPlayerX\(\)/.test(am) && am.indexOf('x: application.getPlayerX(),\n') < 0 && am.indexOf('x: application.getPlayerX(),\r\n') < 0);
-    /* the Expanding Land spawn burst (onPlayerSpawn, the real block of app-menu.js) is at P1's own
+    /* the Expanding Land spawn burst (onPlayerSpawn, the real block of app-life-events.js) is at P1's own
      * centre, not at getPlayerX/Y (the camera, between P1 and P2); getPlayerX/Y keep their meaning */
     {
         const amN = am.replace(/\r\n/g, '\n'), bA = amN.indexOf('            /* Expanding Land: trigger spawn burst animation'), bB = amN.indexOf('            // Force re-register skins', bA);

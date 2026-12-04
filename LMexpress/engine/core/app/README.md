@@ -7,7 +7,12 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 ## Owner
 
 - `app-core.js`: base state, targeting getters, stats and top-5 overlays, `saveSettings`, `_lmMbFocus`.
-- `app-menu.js`: menu and UI setup, settings, import and export, spawn and death hooks.
+- `app-menu.js`: menu and UI setup, settings, import and export (the menu's state).
+- The menu's user actions, loaded right after `app-menu.js` (#80 A9, moved unchanged): `app-play-entry.js`
+  (Play, Spectate, Join, Create: `play`, `onPlay`, `onSpectate`, `join`, `onJoin`, `create`, `onCreate`),
+  `app-life-events.js` (the main player's spawn and death: `onPlayerSpawn`, `onPlayerDeath`, the input a
+  life ends: `_lmLifeInputEnd`, `_lmFocusInputEnd`) and `app-profile-identity.js` (the identity sent from
+  the selected profile: `findOwnedVanillaSkin`, `saveProfileFields`, `sendElClanTag`, `setPlayerSettings`).
 - `app-profiles.js`: player profiles: the list (`loadProfiles`, `setProfileCount`, hidden profiles and
   their storage), switching, glow and badges, the multibox slot profile allocator `ensureMbSlots`.
 - `app-skins.js`: skin loading, CPU skin cache, skin lookup, minimap drawing, server tokens.

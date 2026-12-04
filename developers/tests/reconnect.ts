@@ -1884,10 +1884,11 @@ pending.push((async () => {
             sn2OffEdited.flushed === 0 && sn2PrivEdited.flushed === 0 && sn2RealEl.flushed === 1,
             JSON.stringify({ snSpoof, snOffEdited, snPrivEdited, snRealEl, snBeaconEl, sn2OffEdited, sn2PrivEdited, sn2RealEl }));
 
-        /* app-menu.js setMainButtons + updateWorldSpecButton + onPlay() host checks */
+        /* app-menu.js setMainButtons + updateWorldSpecButton + onPlay() host checks (onPlay: app-play-entry.js) */
         const menuSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-menu.js'), 'utf8').replace(/\r\n/g, '\n');
-        const smbSrc = cut(menuSrc, '        setMainButtons() {', '        /* ─── §4.8 Game Flow ─── */');
-        const onPlaySrc = cut(menuSrc, '        onPlay() {', '        onSpectate() {');
+        const playSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-play-entry.js'), 'utf8').replace(/\r\n/g, '\n');
+        const smbSrc = cut(menuSrc, '        setMainButtons() {', '\n    });\n    window._lmCore_app_menu = true;');
+        const onPlaySrc = cut(playSrc, '        onPlay() {', '        onSpectate() {');
         const testMenu = (wsUrl: string, typedWs: string, typedTok: string) => {
             const handlers: Record<string, () => void> = {}; let hidMenu = 0, played = 0, worldSpecShown = false, wsCalls = 0, btnCreated = false, statsToggled = 0;
             const lm: Record<string, unknown> = { serverType: 'agario', isLegendWorld: false, play: true, ws: wsUrl, cells: [], indexedCells: {}, removedCells: [], food: [], viruses: [], playerCells: [], isSocketOpen: () => false, _lmConnIs: () => false, connectionOpened: false, sendAction() {}, flushCellsData() {} };

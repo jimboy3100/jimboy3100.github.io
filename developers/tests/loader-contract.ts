@@ -1276,7 +1276,7 @@ async function verifyBootHardening(): Promise<void> {
     /* AU3: loader.d.ts type + ogario.v4.js L.coreBatchPending batch ownership and error isolation */
     assert(/coreBatchPending\?:\s*boolean/.test(loaderDts), 'AU3: loader.d.ts declares coreBatchPending');
     const coreFlags = [...engSrc.matchAll(/\['(_lmCore_[a-z0-9_]+)', '([a-z0-9_-]+\/[a-z0-9_-]+\.js)'\]/g)].map((m) => [m[1], m[2]]);
-    assert.equal(coreFlags.length, 91, 'AU3: parsed 91 core flags');
+    assert.equal(coreFlags.length, 94, 'AU3: parsed 94 core flags');
 
     function makeTagFactory(tags: HardeningTag[], throwOnSrc?: unknown) {
         return function makeTag(): HardeningTag {
@@ -1314,23 +1314,23 @@ async function verifyBootHardening(): Promise<void> {
         } as unknown as HardeningCtx;
         ctx.window = ctx;
         vm.runInNewContext(engSrc, ctx);
-        assert.equal(tags.length, 92, 'AU3: first call schedules skinresolver + 91 core tags');
+        assert.equal(tags.length, coreFlags.length + 1, 'AU3: first call schedules skinresolver + one tag per core module');
         assert.equal(ctx._lmLoader!.coreBatchPending, true, 'AU3: coreBatchPending claimed while batch pending');
         vm.runInNewContext(engSrc, ctx);
-        assert.equal(tags.length, 92, 'AU3: overlapping core invocation schedules 0 duplicate tags');
+        assert.equal(tags.length, coreFlags.length + 1, 'AU3: overlapping core invocation schedules 0 duplicate tags');
         assert.equal(ctx._lmLoader!.coreBatchPending, true);
 
         const coreTags = tags.filter((t) => /\/core\//.test(t.src));
-        assert.equal(coreTags.length, 91);
-        for (let i = 0; i < 90; i++) {
+        assert.equal(coreTags.length, coreFlags.length);
+        for (let i = 0; i < coreFlags.length - 1; i++) {
             ctx[coreFlags[i][0]] = true;
             coreTags[i].fire('load');
         }
         coreTags[0].fire('load'); /* duplicate settlement on already-settled tag must not decrement remaining again */
         assert.equal(ctx._lmLoader!.coreBatchPending, true, 'AU3: batch stays pending until final tag settles');
-        ctx[coreFlags[90][0]] = true;
-        coreTags[90].fire('load');
-        assert.equal(ctx._lmLoader!.coreBatchPending, false, 'AU3: coreBatchPending clears after all 91 tags settle');
+        ctx[coreFlags[coreFlags.length - 1][0]] = true;
+        coreTags[coreFlags.length - 1].fire('load');
+        assert.equal(ctx._lmLoader!.coreBatchPending, false, 'AU3: coreBatchPending clears after all core tags settle');
         assert.equal(coreTags.every((t) => t.listenerCount('load') === 0 && t.listenerCount('error') === 0), true, 'AU3: all core listeners detached');
 
         /* Mid-batch append failure marks requiredFailed, releases coreBatchPending, and blocks replay */
@@ -1384,7 +1384,7 @@ async function verifyBootHardening(): Promise<void> {
         optCtx.window = optCtx;
         vm.runInNewContext(engSrc, optCtx);
         assert.equal(optWarns.length, 1);
-        assert.equal(optTags.length, 91, 'AU3: skinresolver scheduling throw still schedules 91 core modules');
+        assert.equal(optTags.length, coreFlags.length, 'AU3: skinresolver scheduling throw still schedules every core module');
         assert.equal(optCtx.LM && optCtx.LM.boot && optCtx.LM.boot.requiredFailed, undefined);
     }
 

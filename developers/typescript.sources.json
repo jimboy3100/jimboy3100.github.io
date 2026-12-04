@@ -1030,6 +1030,18 @@
       "output": "LMexpress/engine/core/app/app-menu.js"
     },
     {
+      "source": "LMexpress/engine/core/app/app-play-entry.ts",
+      "output": "LMexpress/engine/core/app/app-play-entry.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-life-events.ts",
+      "output": "LMexpress/engine/core/app/app-life-events.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-profile-identity.ts",
+      "output": "LMexpress/engine/core/app/app-profile-identity.js"
+    },
+    {
       "source": "LMexpress/engine/core/render/render-pixi-init.ts",
       "output": "LMexpress/engine/core/render/render-pixi-init.js"
     },
