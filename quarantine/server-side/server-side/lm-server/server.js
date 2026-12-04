@@ -169,6 +169,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_profiles_last_seen ON player_profiles(last_seen);
   CREATE INDEX IF NOT EXISTS idx_sessions_player ON player_sessions(player_id);
   CREATE INDEX IF NOT EXISTS idx_sessions_connected ON player_sessions(connected_at);
+  CREATE INDEX IF NOT EXISTS idx_sessions_disconnected ON player_sessions(disconnected_at);
   CREATE INDEX IF NOT EXISTS idx_events_player ON player_events(player_id);
   CREATE INDEX IF NOT EXISTS idx_events_timestamp ON player_events(timestamp);
   CREATE INDEX IF NOT EXISTS idx_events_nickname ON player_events(nickname);
@@ -345,6 +346,92 @@ const stmtHistoryStats = db.prepare(`
     (SELECT COUNT(*) FROM player_events) as total_events,
     (SELECT SUM(total_play_secs) FROM player_profiles) as total_play_secs
 `);
+
+function buildPopulationAnalytics(rows, from, to, earliest, excludedOpen) {
+    const coverage = Number.isSafeInteger(earliest) ? Math.min(to, Math.max(from, earliest)) : to;
+    const deltas = new Map(), identities = new Set(), daily = new Map();
+    let sessions = 0;
+    for (const row of rows) {
+        if (!Number.isSafeInteger(row.connected_at) || !Number.isSafeInteger(row.disconnected_at) ||
+            row.disconnected_at <= row.connected_at) continue;
+        const start = Math.max(coverage, row.connected_at), end = Math.min(to, row.disconnected_at);
+        if (end <= start) continue;
+        ++sessions;
+        deltas.set(start, (deltas.get(start) || 0) + 1);
+        deltas.set(end, (deltas.get(end) || 0) - 1);
+        if (typeof row.player_id === 'string' && row.player_id) {
+            identities.add(row.player_id);
+            for (let day = Math.floor(start / 86400) * 86400; day < end; day += 86400) {
+                let ids = daily.get(day);
+                if (!ids) { ids = new Set(); daily.set(day, ids); }
+                ids.add(row.player_id);
+            }
+        }
+    }
+    const events = [...deltas].sort((a,b) => a[0]-b[0]);
+    const hours = [], heat = Array.from({length:168}, () => ({seconds:0, connectionSeconds:0}));
+    let cursor = coverage, eventIndex = 0, concurrent = 0, peak = 0, connectionSeconds = 0;
+    for (let hour = Math.floor(from / 3600) * 3600; hour < to; hour += 3600) {
+        const start = Math.max(hour, coverage), end = Math.min(hour + 3600, to);
+        if (end <= start) { hours.push({start:hour, seconds:0, peak:null, connectionSeconds:0}); continue; }
+        let hourPeak = 0, integral = 0;
+        cursor = start;
+        while (eventIndex < events.length && events[eventIndex][0] <= start)
+            concurrent += events[eventIndex++][1];
+        while (eventIndex < events.length && events[eventIndex][0] < end) {
+            const [at, delta] = events[eventIndex++];
+            if (at > cursor) { integral += concurrent * (at - cursor); hourPeak = Math.max(hourPeak, concurrent); }
+            concurrent += delta;
+            cursor = at;
+        }
+        if (end > cursor) { integral += concurrent * (end - cursor); hourPeak = Math.max(hourPeak, concurrent); }
+        peak = Math.max(peak, hourPeak);
+        connectionSeconds += integral;
+        const d = new Date(hour * 1000), index = ((d.getUTCDay()+6)%7)*24+d.getUTCHours();
+        heat[index].seconds += end-start; heat[index].connectionSeconds += integral;
+        hours.push({start:hour,seconds:end-start,peak:hourPeak,connectionSeconds:integral});
+    }
+    const days = [];
+    for (let day = Math.floor(from / 86400)*86400; day < to; day += 86400) {
+        const covered = Math.max(0, Math.min(day+86400,to)-Math.max(day,coverage));
+        days.push({start:day,seconds:covered,unique:covered ? (daily.get(day)?.size || 0) : null});
+    }
+    return {schema:1,from,to,coverageFrom:coverage,sessions,unique:identities.size,peak:coverage<to?peak:null,
+        connectionSeconds,excludedOpen,hours,days,heat};
+}
+
+// Aggregate history only; never use the capped /timeline event listing as a population sample.
+const stmtPopulationClosed = db.prepare(
+  'SELECT player_id, connected_at, disconnected_at FROM player_sessions WHERE connected_at < @to AND disconnected_at > @from AND disconnected_at > connected_at LIMIT 50001'
+);
+const stmtPopulationOpen = db.prepare(
+  'SELECT player_id, connected_at FROM player_sessions WHERE id = ? AND disconnected_at IS NULL'
+);
+const stmtPopulationFirst = db.prepare('SELECT MIN(connected_at) AS first FROM player_sessions');
+const stmtPopulationOpenCount = db.prepare('SELECT COUNT(*) AS count FROM player_sessions WHERE disconnected_at IS NULL AND connected_at < ?');
+const populationCache = new Map();
+function readPopulationAnalytics(days) {
+  const now = Math.floor(Date.now()/1000);
+  const cached = populationCache.get(days);
+  if (cached && now >= cached.to && now - cached.to < 60) return cached;
+  const from = now-days*86400;
+  const rows = stmtPopulationClosed.all({from,to:now});
+  if (rows.length > 50000) return {schema:1,error:'range_too_large'};
+  const active = new Set();
+  for (const [ws, info] of clients) {
+    if (ws.readyState !== 1 || !info.historySessionId || active.has(info.historySessionId)) continue;
+    const row = stmtPopulationOpen.get(info.historySessionId);
+    if (!row || row.connected_at >= now) continue;
+    active.add(info.historySessionId);
+    rows.push({...row,disconnected_at:now});
+    if (rows.length > 50000) return {schema:1,error:'range_too_large'};
+  }
+  const first = stmtPopulationFirst.get().first;
+  const excluded = Math.max(0,stmtPopulationOpenCount.get(now).count-active.size);
+  const result = buildPopulationAnalytics(rows,from,now,first,excluded);
+  populationCache.set(days,result);
+  return result;
+}
 
 // Helper: parse server string to extract region and mode
 function parseServerString(raw) {
@@ -753,6 +840,15 @@ const httpServer = http.createServer((req, res) => {
           `).all(pid);
         }
 
+      } else if (histPath === '/population' || histPath === '/population/') {
+        const days = Number(params.get('days') || '7');
+        if (![1,7,30].includes(days)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Supported windows: 1, 7 or 30 days' }));
+          return;
+        }
+        result = readPopulationAnalytics(days);
+
       } else if (histPath === '/stats' || histPath === '/stats/') {
         // Aggregate stats
         result = stmtHistoryStats.get();
@@ -769,6 +865,7 @@ const httpServer = http.createServer((req, res) => {
             'GET /history/timeline?from=UNIX&to=UNIX&region=EU&playing=1',
             'GET /history/profiles?q=SEARCH',
             'GET /history/ip-info?ip=IP&player=PLAYER_ID&session=SESSION_ID',
+            'GET /history/population?days=7',
             'GET /history/stats'
           ]
         };

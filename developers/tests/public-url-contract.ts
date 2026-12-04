@@ -861,7 +861,7 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     const NOW = Date.UTC(2026, 5, 1, 12, 0, 0);
     interface Call { url: string; key: string; d: Deferred<FakeResponse> }
     const start = (authorized: boolean, lmT?: (k: string) => string) => {
-        const box = monitorSandbox({ inputs: ['search-q', 'search-from', 'search-to'], selects: ['search-region'], now: NOW });
+        const box = monitorSandbox({ inputs: ['search-q', 'search-from', 'search-to'], selects: ['search-region', 'lm-pop-window'], now: NOW });
         if (authorized) box.storage.items.set('lm_monitor_key', 'k1');
         const calls: Call[] = [];
         const durations: unknown[] = [];
@@ -903,6 +903,32 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     stats.d.resolve(fakeResponse(200, { total_players: 3, total_sessions: 4, total_events: 5, total_play_secs: 400 }));
     await flush();
     assert.deepEqual(['stat-players', 'stat-sessions', 'stat-events', 'stat-avgsession', 'stat-playtime'].map(id => t.box.el(id).textContent), ['3', '4', '5', '1m 40s', '6m 40s']);
+
+    // Population analytics uses aggregate data, with no background requests or per-player payload.
+    t.box.el('lm-pop-window').value = '7';
+    t.box.el('lm-pop-load').fire('click');
+    const oldPopulation = t.take('/history/population?days=7');
+    t.box.el('lm-pop-window').value = '1';
+    t.box.el('lm-pop-window').fire('change');
+    const currentPopulation = t.take('/history/population?days=1');
+    const hour = NOW / 1000 - 3600;
+    const aggregate = { schema: 1, from: hour, to: hour + 3600, coverageFrom: hour, unique: 2, sessions: 3,
+        peak: 2, connectionSeconds: 5400, excludedOpen: 1, hours: [{ start: hour, seconds: 3600, peak: 2 }],
+        days: [{ start: Math.floor(hour / 86400) * 86400, seconds: 3600, unique: 2 }],
+        heat: Array.from({ length: 168 }, () => ({ seconds: 0, connectionSeconds: 0 })) };
+    currentPopulation.d.resolve(fakeResponse(200, aggregate));
+    await flush();
+    assert.equal(t.box.el('lm-pop-peak').textContent, '2');
+    assert.equal(t.box.el('lm-pop-hours').textContent, '1.5');
+    assert(t.box.el('lm-pop-status').textContent.includes('1 unclosed'));
+    oldPopulation.d.resolve(fakeResponse(200, { ...aggregate, unique: 999 }));
+    await flush();
+    assert.equal(t.box.el('lm-pop-unique').textContent, '2', 'old range response does not overwrite new range');
+    t.box.el('lm-pop-load').fire('click');
+    t.take('/history/population?days=1').d.resolve(fakeResponse(200, { endpoints: [] }));
+    await flush();
+    assert(t.box.el('lm-pop-status').textContent.includes('unavailable on this API version'));
+    assert.equal(t.box.el('lm-pop-peak').textContent, '–');
 
     // Search A then B; B answers first, A's late answer is never published; stable first-occurrence merge
     t.search('alpha');
