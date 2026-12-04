@@ -139,6 +139,80 @@ async function main() {
         await p.dr._lmPixiStart();
         check('B1: the per-backend check refuses ' + name + ' for the WebGL2 candidate (disposed, one note)', W.state === 'failed' && !W.backend && made[0].destroyed === 1 && p.notes.length === 1 && /PixiJS gave no WebGL2 renderer/.test(p.notes[0]), p.notes.join(' | '));
     }
+    /* ---- B2: the failure chain ---- */
+    {
+        /* a backend that fails: made again once on a fresh canvas _lmPixiRetryMs of frames later, then
+         * (the default chain has no other PixiJS backend) the custom WebGL renderer for the page */
+        const p = page('');
+        const made = [];
+        p.win.PIXI = fakePixi({}, made);
+        p.dr.gl = {};
+        p.dr._lmPixiTick(0);
+        const W1 = p.dr._lmPixiWait;
+        await W1.promise;
+        p.dr._lmPixiFail(new Error('draw failed'));
+        const first = { off: p.dr._lmPixiOff, wait: !!p.dr._lmPixiWait, gone: !W1.canvas.parentNode, notes: p.notes.slice(), toasts: p.toasts.length };
+        check('B2: a failure: its candidate let go, one console note (made again once), no toast yet', first.off === true && !first.wait && first.gone && W1.state === 'failed' && first.notes.length === 1 &&
+            /not available, the WebGL renderer draws: draw failed \(made again once\)/.test(first.notes[0]) && first.toasts === 0, JSON.stringify(first));
+        p.dr._lmPixiTick(1000);
+        p.dr._lmPixiTick(2900);
+        const waited = !p.dr._lmPixiWait;
+        p.dr._lmPixiTick(3000);
+        const W2 = p.dr._lmPixiWait;
+        check('B2: made again ' + String(p.dr._lmPixiRetryMs) + ' ms of frames after the failure (not before), the same backend on a fresh canvas', waited && !!W2 && W2 !== W1 && W2.canvas !== W1.canvas && W2.kind === 'webgl' && !!W2.canvas.parentNode && W2.state === 'loading');
+        await W2.promise;
+        check('B2: the rebuilt candidate is made (state made, backend webgl)', W2.state === 'made' && W2.backend === 'webgl' && made.length === 2);
+        p.dr._lmPixiFail(new Error('draw failed again'));
+        for (let t = 4000; t <= 20000; t += 1000)
+            p.dr._lmPixiTick(t);
+        check('B2: the second failure of the last backend: the custom WebGL renderer for the rest of the page (not tried again)', !p.dr._lmPixiWait && !p.dr._lmPixi && p.dr._lmPixiOff === true && p.dr._lmPixiKind() === '' && made.length === 2 && p.notes.length === 2 && !/\(made again once\)/.test(p.notes[1]));
+        check('B2: the change of renderer told once, in a toast naming the one drawing now', p.toasts.length === 1 && /pkg\.pixibackend\.changed/.test(p.toasts[0]) && /pkg\.pixibackend\.webgl/.test(p.toasts[0]), p.toasts.join(' | '));
+        p.dr._lmPixiSettingChanged();
+        p.dr._lmPixiTick(21000);
+        check('B2: the Settings switch changed: the chain starts again (PixiJS WebGL2 tried at the next frame)', !!p.dr._lmPixiWait && p.dr._lmPixiWait.kind === 'webgl' && p.dr._lmPixiStep === 0);
+    }
+    {
+        /* the library itself did not load (blocked, offline, 15 s): no backend can run, nothing made again */
+        const p = page('');
+        p.win._lmLoader = { load: () => Promise.reject(new Error('script load failed')) };
+        p.dr.gl = {};
+        p.dr._lmPixiTick(0);
+        const W = p.dr._lmPixiWait;
+        await W.promise;
+        for (let t = 1000; t <= 10000; t += 1000)
+            p.dr._lmPixiTick(t);
+        check('B2: the PixiJS library did not load: not made again, the WebGL renderer stays, one note and one toast', W.state === 'failed' && !p.dr._lmPixiWait && p.dr._lmPixiKind() === '' && p.notes.length === 1 && /script load failed$/.test(p.notes[0]) &&
+            p.toasts.length === 1 && /pkg\.pixibackend\.webgl/.test(p.toasts[0]), p.notes.join(' | ') + ' / ' + p.toasts.join(' | '));
+    }
+    {
+        /* PixiJS drawing (adopted) fails: dropped, WebGL set up again as before, then made again once */
+        const p = page('');
+        const made = [];
+        p.win.PIXI = fakePixi({}, made);
+        p.dr.gl = {};
+        p.dr._lmPixiTick(0);
+        const W = p.dr._lmPixiWait;
+        await W.promise;
+        p.dr._lmPixiWait = null;
+        p.dr._lmPixi = W;
+        W.state = 'ready';
+        p.dr.gl = null;
+        p.dr._lmPixiFail(new Error('present failed'));
+        const setup = p.dr._lmTestSetup.join();
+        p.dr.gl = {};
+        p.dr._lmPixiTick(100);
+        p.dr._lmPixiTick(2100);
+        const W2 = p.dr._lmPixiWait;
+        check('B2: an adopted PixiJS that fails: dropped, the WebGL renderer set up, then PixiJS made again once on a fresh canvas', W.state === 'failed' && !p.dr._lmPixi && setup === 'initWebGL,initGridWebGL,initOverlayCanvas,resizeCanvas' && W.renderer === null &&
+            !!W2 && W2.canvas !== W.canvas && p.toasts.length === 0, setup);
+    }
+    {
+        /* the label of what draws */
+        const p = page('');
+        check('B2: the backend label: the custom WebGL renderer, Canvas2D, a PixiJS backend asked by name', ((p.dr.gl = {}), p.dr._lmPixiBackendLabel()) === 'pkg.pixibackend.webgl' &&
+            ((p.dr.gl = null), p.dr._lmPixiBackendLabel()) === 'pkg.pixibackend.canvas' &&
+            p.dr._lmPixiBackendLabel('pixi-webgpu') === 'pkg.pixibackend.pixiWebgpu');
+    }
     console.log(failed ? failed + ' check(s) failed' : 'pixibackend ok');
     process.exit(failed ? 1 : 0);
 }

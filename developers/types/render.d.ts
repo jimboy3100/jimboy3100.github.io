@@ -1208,6 +1208,8 @@ interface LmPixiInitState extends LmPixiState {
     renderer: LmPixiInitRenderer | null;
     /* the backend this candidate was made for (_lmPixiSetCanvas), and its renderer's name once made */
     kind?: LmPixiBackendKind; backend?: string;
+    /* the PixiJS library loaded and is ours: a later failure is the backend's (_lmPixiFailStep) */
+    libOk?: boolean;
     initCandidate?: LmPixiInitRenderer | null;
     promise: Promise<LmPixiInitRenderer | null | void> | null;
     stage: LmPixiInitContainer | null; layers: Record<LmPixiInitLayer, LmPixiInitContainer> | null;
@@ -1830,6 +1832,17 @@ interface DrawRender {
     _lmPixiInitBegin(P: LmPixiInitState, R: LmPixiInitRenderer): void;
     _lmPixiBackendBad(P: LmPixiInitState, R: LmPixiInitRenderer): string;
     _lmPixiCtxGone(P: LmPixiInitState): boolean;
+    /* the failure chain (_lmPixiFail): the current backend made again once (_lmPixiRebuilt), then the
+     * next; _lmPixiRetryAt: -1 armed, then the frame time of the next candidate, 0 none */
+    _lmPixiFailStep(P: LmPixiInitState): 'rebuild' | 'next' | '';
+    _lmPixiRebuilt?: boolean;
+    _lmPixiRetryAt?: number;
+    _lmPixiRetryMs: number;
+    /* 'pixi-webgl', 'pixi-webgpu', 'webgl' or 'canvas' as its text (the one drawing now without kind) */
+    _lmPixiBackendLabel(kind?: string): string;
+    /* one toast per page when another backend draws from now on (_lmPixiNoticed) */
+    _lmPixiNotice(kind: string): void;
+    _lmPixiNoticed?: boolean;
     /* WebGL2 here (this.gl or a lost one, else one test of a scratch canvas: _lmGl2Has) */
     _lmGl2Ok(): boolean;
     _lmGl2Has: boolean | undefined;

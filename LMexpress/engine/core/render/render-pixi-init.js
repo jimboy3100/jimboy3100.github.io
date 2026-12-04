@@ -105,6 +105,8 @@
             this._lmPixiPick = null;
             this._lmPixiOff = false;
             this._lmPixiStep = 0;
+            this._lmPixiRebuilt = false;
+            this._lmPixiRetryAt = 0;
         },
         /* WebGL2 here (the LM shaders need it): the WebGL renderer made a context (this.gl, or one
          * lost since: _lmGlLost), else a scratch canvas is asked once per page and let go at once */
@@ -167,6 +169,17 @@
                 return;
             }
             var W = this._lmPixiWait;
+            /* a failed backend is made again (or the next one tried) _lmPixiRetryMs of frames after
+             * its failure (_lmPixiFail); the WebGL renderer draws meanwhile */
+            if (this._lmPixiOff && this._lmPixiRetryAt && !W) {
+                if (this._lmPixiRetryAt < 0)
+                    this._lmPixiRetryAt = now + this._lmPixiRetryMs;
+                else if (now >= this._lmPixiRetryAt) {
+                    this._lmPixiRetryAt = 0;
+                    if (this._lmPixiKind())
+                        this._lmPixiOff = false;
+                }
+            }
             if (!this._lmPixiWanted() || this._lmPixiOff || this._lmGlOff()) {
                 if (W)
                     this._lmPixiWaitEnd(W);
@@ -240,6 +253,8 @@
                     throw new Error('PIXI ' + String(X.VERSION).slice(0, 24) + ' on the page, not ' + ver);
                 if (!X || typeof X.WebGLRenderer !== 'function')
                     throw new Error('PIXI has no WebGLRenderer');
+                /* the library is there: a failure from here on is the backend's (_lmPixiFailStep) */
+                P.libOk = true;
                 return self._lmPixiCreate(P, X, aa, stale);
             }).then(function (R) {
                 clearT('initTimer');
@@ -840,24 +855,30 @@
                 console.error('[LM PixiJS] WebGL renderer setup failed:', e3);
             }
         },
-        /* PixiJS cannot run here: the WebGL renderer (else Canvas2D) for the rest of the page, one
-         * console note */
+        /* PixiJS cannot run on this backend: the WebGL renderer (else Canvas2D) draws, one console
+         * note. Then the failure chain (_lmPixiFailStep): the same backend is made once more on a
+         * fresh canvas (its skins and label atlas uploaded again: the caches dropped with it), then
+         * the next backend of _lmPixiChain, each _lmPixiRetryMs of frames later (_lmPixiTick); after
+         * the last one the WebGL renderer stays for the rest of the page. A change of backend is told
+         * once per page (_lmPixiNotice). */
         _lmPixiFail(e) {
             var P = this._lmPixi || this._lmPixiWait;
             this._lmPixiOff = true;
             if (!P)
                 return;
             P.err = String((e && e.message) || e).slice(0, 200);
-            console.warn('[LM PixiJS] not available, the WebGL renderer draws:', P.err);
-            if (this._lmPixiWait !== P) {
+            var step = this._lmPixiFailStep(P), next = this._lmPixiKind();
+            this._lmPixiRetryAt = step ? -1 : 0;
+            console.warn('[LM PixiJS] not available, the WebGL renderer draws:', P.err +
+                (step === 'rebuild' ? ' (made again once)' : step === 'next' ? ' (next: ' + next + ')' : ''));
+            var was = this._lmPixiWait !== P;
+            if (was)
                 this._lmPixiDrop();
-                P.state = 'failed';
-                return;
-            }
-            this._lmPixiWaitEnd(P);
+            else
+                this._lmPixiWaitEnd(P);
             P.state = 'failed';
             /* no WebGL renderer either (none could be made, or a test page): it is set up now */
-            if (!this.gl && this.canvas && this.canvas.parentNode) {
+            if (!was && !this.gl && this.canvas && this.canvas.parentNode) {
                 try {
                     this.initWebGL();
                     this.initGridWebGL();
@@ -868,6 +889,50 @@
                     console.error('[LM PixiJS] WebGL renderer setup failed:', e3);
                 }
             }
+            if (step !== 'rebuild')
+                this._lmPixiNotice(step === 'next' ? 'pixi-' + next : '');
+        },
+        /* the failure chain after P failed: 'rebuild' (its backend once more), 'next' (_lmPixiStep
+         * moved to the next backend) or '' (none left: the library did not load, or the chain is used
+         * up) */
+        _lmPixiFailStep(P) {
+            var C = this._lmPixiChain(), at = this._lmPixiStep || 0;
+            if (!P.libOk) {
+                this._lmPixiStep = C.length;
+                return '';
+            }
+            if (!this._lmPixiRebuilt && at < C.length) {
+                this._lmPixiRebuilt = true;
+                return 'rebuild';
+            }
+            this._lmPixiStep = at + 1;
+            this._lmPixiRebuilt = false;
+            return at + 1 < C.length ? 'next' : '';
+        },
+        /* frames between a failure and the next PixiJS candidate (the GPU process settles; the
+         * WebGL renderer draws meanwhile) */
+        _lmPixiRetryMs: 2000,
+        /* what draws the game: 'pixi-webgl', 'pixi-webgpu', 'webgl' (the custom WebGL renderer) or
+         * 'canvas' (Canvas2D); kind: that one, else the one drawing now */
+        _lmPixiBackendLabel(kind) {
+            var P = this._lmPixi;
+            var k = kind || (P && this._lmPixiActive() ? 'pixi-' + this._lmPixiBackendOf(P) : this.gl && !this._lmGlOff() ? 'webgl' : 'canvas');
+            var key = k === 'pixi-webgpu' ? 'pkg.pixibackend.pixiWebgpu' : k === 'pixi-webgl' ? 'pkg.pixibackend.pixiWebgl' : k === 'webgl' ? 'pkg.pixibackend.webgl' : 'pkg.pixibackend.canvas';
+            return typeof lmT === 'function' ? lmT(key) : k;
+        },
+        /* the game is drawn by another backend from now on: one toast per page naming it (kind: as
+         * _lmPixiBackendLabel; '' the custom WebGL renderer, else Canvas2D) */
+        _lmPixiNotice(kind) {
+            if (this._lmPixiNoticed)
+                return;
+            this._lmPixiNoticed = true;
+            try {
+                if (typeof toastr === 'undefined' || !toastr || typeof toastr.warning !== 'function' || typeof lmT !== 'function')
+                    return;
+                var name = this._lmPixiBackendLabel(kind || (this.gl && !this._lmGlOff() ? 'webgl' : 'canvas'));
+                toastr.warning(lmT('pkg.pixibackend.changed', { name: name }));
+            }
+            catch (e) { }
         },
         /* the stage: layers in today's z order, the #canvas bridge, the meshes of the ported parts */
         _lmPixiBuild(P) {
