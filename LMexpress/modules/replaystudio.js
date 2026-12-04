@@ -938,7 +938,9 @@
     /* ------------------------------------------------------------------ */
     /* Text                                                                */
     /* ------------------------------------------------------------------ */
-    /* texts come from the language packs (developers/i18n/src/modules*.json) */
+    /* texts come from the language packs (developers/i18n/src/modules*.json);
+     * the text direction is window.LMi18n.dir() (languages/lm-i18n.js, required before feature-loaders.js
+     * on every page, so no local fallback) */
     var TK = 'modules.replaystudio.';
     /* the backwards play, colour filter and ?replay= link texts (developers/i18n/src/pkg-rp.json) */
     /** @type {Record<string, number>} */
@@ -954,7 +956,6 @@
     /* a text by its full key (the Match history, Dashboard and Heatmaps view names) */
     /** @param {string} k @returns {string} */
     function TF(k) { return typeof window.lmT === 'function' ? window.lmT(k) : k; }
-    function dirNow() { return window.LMi18n && window.LMi18n.dir ? window.LMi18n.dir() : 'ltr'; }
     /** @type {LmUiLocalizedControls | null} */
     var ctl = null;
     /* register a label updater for window elements built once, run again on language change */
@@ -989,14 +990,11 @@
     }
     /** @param {'success' | 'info' | 'warning' | 'error'} kind @param {unknown} text */
     function toast(kind, text) {
+        /* the one plain-text toast, LM.ui.toast (theme/ui-kit.js: escaped, fails closed); this window
+         * is built with LM.ui (el, LocalizedControls), so it keeps no copy of the toastr fallback */
         var u = /** @type {LmUi | undefined} */ (window.LM && window.LM.ui);
-        if (u && typeof u.toast === 'function') {
+        if (u && typeof u.toast === 'function')
             u.toast(kind, text);
-            return;
-        }
-        var esc = window.LM && window.LM.utils && typeof window.LM.utils.escapeBasic === 'function' ? window.LM.utils.escapeBasic : null;
-        if (window.toastr && esc)
-            toastr[kind](esc(String(text)));
     }
     /* ------------------------------------------------------------------ */
     /* Recordings in memory                                                */
@@ -2816,7 +2814,7 @@
         /* the window: its parts are added to it below (RsWin) */
         W = /** @type {RsWin} */ (el('div', '', null, { id: 'lm-rs', role: 'dialog' }));
         W.classList.add('lm-modal-container', 'lm-w');
-        L(function () { /** @type {RsWin} */ (W).setAttribute('aria-label', T('title')); /** @type {RsWin} */ /** @type {RsWin} */ (W).dir = dirNow(); });
+        L(function () { /** @type {RsWin} */ (W).setAttribute('aria-label', T('title')); /** @type {RsWin} */ /** @type {RsWin} */ (W).dir = window.LMi18n.dir(); });
         /* clicks, wheel and typing inside fields on the window stay out of game input */
         /** @type {NonNullable<LmUi['shield']>} */ ( /** @type {LmUi} */(window.LM && window.LM.ui).shield)(/** @type {RsWin} */ (W));
         /* P0 fix: block game-action keys (split, feed, spawn, spectate) from reaching

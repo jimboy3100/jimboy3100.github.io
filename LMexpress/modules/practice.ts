@@ -74,14 +74,15 @@
     /* ------------------------------------------------------------------ */
     /* Text                                                                */
     /* ------------------------------------------------------------------ */
-    /* texts come from the language packs (developers/i18n/src/modules*.json) */
+    /* texts come from the language packs (developers/i18n/src/modules*.json);
+     * the text direction is window.LMi18n.dir() (languages/lm-i18n.js, required before feature-loaders.js
+     * on every page, so no local fallback) */
     var TK = 'modules.practice.';
     /** @param {string} k @param {unknown[]} [v] */
     function T(k: string, v?: unknown[]) { return typeof window.lmT === 'function' ? window.lmT(TK + k, v) : k; }
     /* K('stop'): a label read again after a language change (see relabels) */
     /** @param {string} k */
     function K(k: string) { return function () { return T(k); }; }
-    function dirNow() { return window.LMi18n && window.LMi18n.dir ? window.LMi18n.dir() : 'ltr'; }
     /** @type {LmUiLocalizedControls | null} */
     var ctl: LmUiLocalizedControls | null = null;
     /* register a label updater (see ctl) and apply it immediately */
@@ -92,10 +93,10 @@
     }
     /** @param {'success' | 'info' | 'warning' | 'error'} kind @param {unknown} text */
     function toast(kind: 'success' | 'info' | 'warning' | 'error', text: unknown) {
+        /* the one plain-text toast, LM.ui.toast (theme/ui-kit.js: escaped, fails closed); this window
+         * is built with LM.ui (el, LocalizedControls), so it keeps no copy of the toastr fallback */
         var u = /** @type {LmUi | undefined} */ ((window.LM && window.LM.ui) as LmUi | undefined);
-        if (u && typeof u.toast === 'function') { u.toast(kind, text); return; }
-        var esc = window.LM && window.LM.utils && typeof window.LM.utils.escapeBasic === 'function' ? window.LM.utils.escapeBasic : null;
-        if (window.toastr && esc) toastr[kind](esc(String(text)));
+        if (u && typeof u.toast === 'function') u.toast(kind, text);
     }
     function LM() { return window.legendmod || null; }
     /* the theme as shown (an expansion's colours while it is on), not only the saved one */
@@ -532,7 +533,7 @@
         css();
         if (!H) {
             H = /** @type {PrHud} */ ((el('div', '', null, { id: 'lm-pr-hud' })) as PrHud);
-            L(function () { /** @type {PrHud} */ ((H) as PrHud).dir = dirNow(); });
+            L(function () { /** @type {PrHud} */ ((H) as PrHud).dir = window.LMi18n.dir(); });
             H.style.setProperty('--lm-pr-a', 'var(--lm-hud-mc,' + accent() + ')');
             /** @type {NonNullable<LmUi['shield']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).shield) as NonNullable<LmUi['shield']>)(H);
             var t = H.txt = el('div', '', null, { 'class': 'lm-pr-t' });
@@ -655,7 +656,7 @@
         css();
         Wn = /** @type {PrWin} */ ((el('div', '', null, { id: 'lm-pr', role: 'dialog' })) as PrWin);
         Wn.classList.add('lm-modal-container', 'lm-w');
-        L(function () { /** @type {PrWin} */ ((Wn) as PrWin).setAttribute('aria-label', T('title')); /** @type {PrWin} */ ((Wn) as PrWin).dir = dirNow(); });
+        L(function () { /** @type {PrWin} */ ((Wn) as PrWin).setAttribute('aria-label', T('title')); /** @type {PrWin} */ ((Wn) as PrWin).dir = window.LMi18n.dir(); });
         Wn.style.setProperty('--lm-pr-a', 'var(--lm-mc,' + accent() + ')');
         /** @type {NonNullable<LmUi['shield']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).shield) as NonNullable<LmUi['shield']>)(Wn);
         /* the header stays left-to-right in Arabic too (close button on the right) */

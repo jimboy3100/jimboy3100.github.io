@@ -179,13 +179,8 @@
    "LMexpress/proto.decoder.js"
   ],
   "dir": [
-   "LMexpress/modules/deathrecap.js",
    "LMexpress/modules/hudeditor-ui.js",
    "LMexpress/modules/themeworkshop.js"
-  ],
-  "dirNow": [
-   "LMexpress/modules/practice.js",
-   "LMexpress/modules/replaystudio.js"
   ],
   "disable": [
    "LMexpress/modules/director.js",

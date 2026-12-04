@@ -772,14 +772,19 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
     check('core: LM.ui.LocalizedControls isolates instances, static buttons and failing updaters',
         btnA.attrs!.class === 'cls-a' && btnA.attrs!.type === 'button' && btnA.attrs!.title === 'A2!' && btnA.textContent === 'A2' &&
         btnStatic.attrs!.class === 'cls-b' && b.labels.length === 0 && a.labels.length === 2);
-    /* #78 Item F: practice/replaystudio/director fail-closed fallback source contract & runtime check */
-    const modToastsFailClosed = ['practice.js', 'replaystudio.js', 'director.js'].every((mf) => {
+    /* #78 Item F: director's fail-closed fallback source contract; #80 F6: practice and replaystudio
+     * (their windows are built with LM.ui) keep no copy of the toastr fallback, only LM.ui.toast */
+    const modToastsFailClosed = ['director.js'].every((mf) => {
         const ms = rd('LMexpress/modules/' + mf);
         return /if\s*\([^)]*&&\s*esc\)/.test(ms) && !/\besc\s*\?\s*esc\(String\(/.test(ms);
     });
+    const modToastsOwnerOnly = ['practice.js', 'replaystudio.js'].every((mf) => {
+        const ms = rd('LMexpress/modules/' + mf);
+        return /u\.toast\(kind, text\)/.test(ms) && !/\btoastr\s*\[\s*kind\s*\]/.test(ms) && !/escapeBasic/.test(ms);
+    });
     const uiKitFailClosed = /if\s*\(!esc\)\s*return\s*;/.test(rd('LMexpress/modules/theme/ui-kit.js'));
-    check('modules: ui-kit / practice / replaystudio / director plain-text toast fails closed without escaper',
-        modToastsFailClosed && uiKitFailClosed);
+    check('modules: ui-kit / director plain-text toast fails closed without escaper; practice / replaystudio take LM.ui.toast only',
+        modToastsFailClosed && modToastsOwnerOnly && uiKitFailClosed);
 }
 
 /* No new local HTML escaper: a line with an '&amp;' literal is an escaper, and so is one that escapes

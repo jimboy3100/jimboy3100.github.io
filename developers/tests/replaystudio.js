@@ -656,6 +656,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         g.RecordedProtocolArenas = [];
         vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), g);
         vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/html-escape.js')), g);
+        /* the UI owner the module's toasts go through (LM.ui.toast), loaded before it as on the page */
+        vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/theme/ui-kit.js')), g);
         vm.runInContext(_lmReadSource(o.module || process.argv[2] || _lmResolvePath('ogario/modules/' + ('replaystudio.js'))), g);
         env.RS = g.LMReplayStudio;
         const take = g.playReplayLM;

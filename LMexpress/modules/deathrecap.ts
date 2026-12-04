@@ -192,11 +192,12 @@
         return steps;
     }
 
-    /* texts come from the language packs (developers/i18n/src/modules*.json): {0} {1} are filled in by lmT */
+    /* texts come from the language packs (developers/i18n/src/modules*.json): {0} {1} are filled in by lmT;
+     * the text direction is window.LMi18n.dir() (languages/lm-i18n.js, required before feature-loaders.js
+     * on every page, so no local fallback) */
     var TK = 'modules.deathrecap.';
     /** @param {string} key @param {unknown[]} [args] */
     function tr(key: string, args?: unknown[]) { return typeof window.lmT === 'function' ? window.lmT(TK + key, args) : key; }
-    function dir() { return window.LMi18n && window.LMi18n.dir ? window.LMi18n.dir() : 'ltr'; }
     /** @param {string | null | undefined} nick @param {boolean | undefined} virus */
     function who(nick: string | null | undefined, virus: boolean | undefined) {
         if (virus) return tr('virusCell');
@@ -501,7 +502,7 @@
         var rc = again && recap ? recap : live ? buildRecap() : recapKey === lmKey ? recap : null;
         if (live) recap = rc || recap;
         var th = /** @type {DrTheme} */ ((cardTheme) as DrTheme); /* card() sets it before recapEl */
-        recapEl.dir = dir();
+        recapEl.dir = window.LMi18n.dir();
         while (recapEl.firstChild) recapEl.removeChild(recapEl.firstChild);
         var title = document.createElement('div');
         title.style.cssText = 'font-size:12px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:' + th.v.mc + ';margin-bottom:4px;';
