@@ -2,8 +2,8 @@
  * these types name the space a pair is in where a checked function takes or returns one.
  *
  * RawServerPosition: as one connection's packet carries it (int32 in updateCells), in that
- *   connection's own frame: cell._lmRawX / _lmRawY (world-cell-updates.js, spect.js rawX/rawY).
- *   Outgoing positions are made raw again only when they are sent (ws-client.js sendPosition:
+ *   connection's own frame: cell._lmRawX / _lmRawY (agar-world-updates.js, spect.js rawX/rawY).
+ *   Outgoing positions are made raw again only when they are sent (ws-aim-auth.js sendPosition:
  *   the same Rotate Map mirror LM.translateX/Y, its own inverse; spect.js lmWorldToRaw).
  * WorldPosition: the frame the main client draws in: cell.x / cell.y, LM.viewX / viewY (camera),
  *   LM.cursorX / cursorY ("client space" in world-state.js): the main connection's raw frame with the

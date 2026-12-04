@@ -55,7 +55,7 @@ interface LmCell extends ogarbasicassembly {
     _specialEffectNick: string | undefined;
     _specialEffectRaw: unknown;
     [key: string]: any;
-    /* multibox/mb-food-dedup.js lmObsVelocity: when its speed (_lmVX / _lmVY) was last recomputed (the packets'
+    /* multibox/mb-observations.js lmObsVelocity: when its speed (_lmVX / _lmVY) was last recomputed (the packets'
      * Date.now() clock, as updateTime; 0: no speed the motion-aware threat may use) and the authoritative
      * size (targetSize) that speed starts from (lmObsMotionConf's size-jump test) */
     _lmVelocityAt: number;

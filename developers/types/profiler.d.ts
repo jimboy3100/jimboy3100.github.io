@@ -8,7 +8,7 @@ interface Console {
     profileEnd(label?: string): void;
 }
 
-/* window.lmConnState(): a read-only copy of the main connection's state (ws-client.js _lmConnTable):
+/* window.lmConnState(): a read-only copy of the main connection's state (ws-lifecycle.js _lmConnTable):
  * the state ('idle' before the first), the event that set it, for how long (ms, null: no time) and
  * the last steps joined with ' > ' */
 interface LmConnStateInfo {

@@ -101,7 +101,7 @@ interface LmModules {
     /* a stand-in account (the real one: application.user / legendmod.user); product id -> count */
     user?: { potionsStatus?: Record<string, LmPotionSlot | null | undefined>; boosts?: Record<string, number>; rushBoosts?: Record<string, unknown> };
     gameMode?: string;                            /* read by config-evaluators.js before legendmod.gameMode */
-    safeAreaRing?: { x: number; y: number; radius: number }; /* app-skins.js minimap ring */
+    safeAreaRing?: { x: number; y: number; radius: number }; /* app-minimap.js minimap ring */
     lastGameOver?: unknown;                       /* challenges.js, before window._lmLastGameOverField */
     playerCells?: LmCell[];                       /* LMmobile.js, after legendmod.playerCells */
 }
@@ -115,7 +115,7 @@ interface Window {
     multiboxPlayerEnabled: number | null;
     lmCounters?: LmCounters;                      /* engine/core/world/profiler.js (absent before it loads) */
     _lmCountersStrict?: boolean;
-    /* escape of the connection state machine (ws-client.js _lmConnTo): true applies a step that is
+    /* escape of the connection state machine (ws-lifecycle.js _lmConnTo): true applies a step that is
      * not in _lmConnTable (counted), as before enforcement; unset: it is refused */
     _lmConnLenient?: boolean;
     /* escape of the unit state machine (mb-players.js lmMbPlayers.unitTo): true applies a step that

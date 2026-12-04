@@ -57,7 +57,7 @@ interface LmProtoEnvelope extends LmProtoFields {
 interface LmConnection {
     /* opcode 178 read into a new record; null when the packet is cut inside a part its flags announce */
     _lmParseBr178(data: DataView): LmBr178 | null;
-    /* one binary packet of the main connection (ws-client.js handleMessage, after the cipher) */
+    /* one binary packet of the main connection (ws-packet-guard.js handleMessage, after the cipher) */
     _lmHandlePacket(data: DataView): void;
     /* the packets per second counter (pps, totalPackets) */
     countPps(): void;

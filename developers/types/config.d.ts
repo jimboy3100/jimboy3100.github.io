@@ -243,7 +243,7 @@ interface LmMaster {
 }
 declare var master: LmMaster;
 
-/* config-economy.js evaluateAgarChallenges / getAgarChallengeMetric: what the game-over screen knows
+/* config-challenges.js evaluateAgarChallenges / getAgarChallengeMetric: what the game-over screen knows
  * besides the server's stats */
 interface LmChallengeContext { gameEnded?: boolean; finalLevel?: unknown; [key: string]: unknown; }
 /* agar-config/agar-actions.js (checked): a GameConfiguration section by name (server JSON) */

@@ -1,5 +1,5 @@
 /* The main connection's socket lifecycle fields on window.legendmod (initial values: world-state.js;
- * written by ws-client.js connect / _finishConnect / closeConnection, packet-dispatcher.js for the
+ * written by ws-client.js connect / _finishConnect, ws-close.js closeConnection, packet-dispatcher.js for the
  * keys). Only these are typed: every other property of the object stays `any` (LmConnection's index
  * signature, the page's compatibility boundary). A spect.js unit is another object (its own
  * socket, number, connectionGeneration). */
@@ -97,7 +97,7 @@ interface LmConnection {
     /* a world update was received (callers check _lmND first) */
     _lmWuRx(): void;
     _lmConnPhase(): LmConnPhase;
-    /* the connection state machine (ws-client.js above _lmConnTable): the one writer of _lmConnState;
+    /* the connection state machine (ws-lifecycle.js above _lmConnTable): the one writer of _lmConnState;
      * onlyFrom: apply only from that state; whether it was applied */
     _lmConnTable: LmConnRow[];
     _lmConnTo(next: LmConnState, why: LmConnWhy, onlyFrom?: LmConnState): boolean;

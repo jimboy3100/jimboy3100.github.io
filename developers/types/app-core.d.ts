@@ -160,7 +160,7 @@ interface LmApplication {
     skinsModeMsg(modeChanged?: boolean): string;
     _lmSkinsToast?: { length: number };
     syncHotkeyOption(key: LmSettingKey): void;
-    /* engine/core/app/app-menu.js setUI: closes the multibox slot menu */
+    /* engine/core/app/app-ui-bindings.js setUI: closes the multibox slot menu */
     _lmCloseMbSlotMenu?: () => void;
     /* info + 'A' / 'B': the textLanguage key of the on / off toast */
     displayChatInfo(on: boolean, info: string): void;
@@ -239,7 +239,7 @@ interface LmApplication {
     _lmRainbowApplied?: boolean;
     blockPopups(): void;
     unblockPopups(): void;
-    /* the HUD elements (app-menu.js setUI finds them; null before it, read only after it ran) */
+    /* the HUD elements (app-ui-bindings.js setUI finds them; null before it, read only after it ran) */
     statsHUD: HTMLElement;
     timeHUD: HTMLElement;
     activeParties: HTMLElement;

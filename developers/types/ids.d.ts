@@ -4,7 +4,7 @@
 type LmBrand<T, Name extends string> = T & { readonly __lmBrand: Name };
 
 /* cell.id (cell-model.js): on the main connection the u32 the server sent
- * (world-cell-updates.js updateCells); on a spect.js connection that id + number * 2^32
+ * (agar-world-updates.js updateCells); on a spect.js connection that id + number * 2^32
  * (Spect.newID = lmUnitCellId, mb-ghosts.js; lmRawCellId undoes it). The id exactly as the
  * connection sent it is cell._lmRawId. */
 type CellId = LmBrand<number, 'CellId'>;

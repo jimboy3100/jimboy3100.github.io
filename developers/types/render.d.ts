@@ -1457,7 +1457,7 @@ interface DrawRender {
     isLegendWorldMapDeformationServer(): boolean;
     isLegendWorldMapDeformationVisible(): boolean;
     resetLegendWorldMapDeformation(): void;
-    /* opcode 200 (packet-dispatcher.js handleMapEvent); eventType 1..5, see _elMapDeform.phase */
+    /* opcode 200 (map-event.js handleMapEvent); eventType 1..5, see _elMapDeform.phase */
     onLegendWorldMapEvent(eventType: number, currentSize: number, targetSize: number, centerX: number, centerY: number): void;
     /* the LW beacon; mapEventSnapshot: LM.mapEvent as the dispatcher saw it (null: read LM.mapEvent) */
     onLegendWorldConnected(mapEventSnapshot?: LmElMapEvent | null): boolean;

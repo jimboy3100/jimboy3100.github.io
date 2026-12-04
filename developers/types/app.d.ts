@@ -183,7 +183,7 @@ interface LmApplication {
     protocolMode: boolean;
     /* the pause key's state (setPause) */
     pause: boolean;
-    /* the canvas size factor (app-menu.js setCanvasScale: a positive number; 1 by default) */
+    /* the canvas size factor (app-menu-panels.js setCanvasScale: a positive number; 1 by default) */
     canvasScale: number;
     /* the menu shown / hidden; value: the fade in ms (none: at once) */
     showMenu(value?: number): void;
@@ -404,7 +404,7 @@ interface LmApplication {
  * _lmMbTrails): a unit's minimap trail of one slot (pts: drawn coordinates; p / epoch: the unit and
  * its slotEpoch, map: the map size, t: the time of the last point) */
 interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown; epoch: number; map: number; t: number }
-/* lmFoodReplaceAll (engine/core/multibox/mb-food-dedup.js): checked, typed by its JSDoc */
+/* lmFoodReplaceAll (engine/core/multibox/mb-food-store.js): checked, typed by its JSDoc */
 
 /* engine/core/app/app-skins.js */
 /* a picture of customSkinsCache: the downloaded image (_failed: this candidate was rejected, _lmBlob:
@@ -751,7 +751,7 @@ type LmEventData = { [key: string]: unknown } | string | number | boolean | null
 type LmEventListener = ((data: LmEventData) => unknown) & { _lmOrig?: LmEventListener };
 
 /* globals of other areas' files these files call by their bare name */
-/* lmObsResetAll: engine/core/multibox/mb-food-dedup.js (checked), typed by its JSDoc */
+/* lmObsResetAll: engine/core/multibox/mb-food-store.js (checked), typed by its JSDoc */
 
 /* app-helpers.js: skin layers, skin jobs, the WebGL text atlas */
 /* LmSkinLayers, LmSkinLayerOwner, LmSkinJob (the GPU upload job) and the label atlas shapes
