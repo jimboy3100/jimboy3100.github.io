@@ -322,14 +322,6 @@
       "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; LIFECYCLE.md row \"Server deployment source\"; git log shows relay fixes on 2026-12-01."
     },
     {
-      "path": "quarantine/server-side/server-side/lmsettings-master/example/example.js",
-      "blob": "d095939e6a0a33e2983ece81b0f1ed56b6024ff8",
-      "kind": "historical",
-      "owner": "server-side",
-      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
-      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
-    },
-    {
       "path": "skins/jquery.lazyload.min.js",
       "blob": "54961065e16683b180b80b896b66e1e493ccffc3",
       "kind": "vendor",
