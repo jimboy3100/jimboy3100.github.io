@@ -3753,6 +3753,49 @@ b = adopted();
     check('CPU decode: current job publishes once and releases reservation',
         cache[url] === current.obj && made.join() === url && !A._pendingSkinLoads.has(url) && !A._lmSkinJobMap.has(url));
 }
+/* PX-CPU-SKIN-IDENTITY: an obsolete waiting job takes no decode slot, a decode completion starts the next one even when
+ * scheduling throws, and the animated circle ('_cached' + the cache object) is counted and dropped with its URL */
+{
+    const appSource = R('LMexpress/engine/core/app/app-skins.js');
+    type CJob = { url: string; obj: { decode(): unknown } };
+    const settle: Array<() => void> = [], decoded: string[] = [], bytesSeen: string[] = [];
+    const job = (u: string, n: string): CJob => ({ url: u, obj: { decode() { decoded.push(n); return new Promise<void>((r) => settle.push(r)); } } });
+    const A = vm.runInNewContext('({' + ['_lmSkinDecodeNext', '_lmTrimSkinCache'].map(n => method(appSource, n)).join(',') + '})', {
+        lmSkinJobPick: () => 0, Date, window: { navigator: {} },
+        lmSkinBytes: (o: Array<{ width: number }>) => o.reduce((s, x) => s + x.width, 0), lmSkinByteBudget: () => 1e12,
+        lmSkinCachePickEvict: (held: Array<[string, number, number]>) => {
+            held.forEach((h) => bytesSeen.push(h[0] + ':' + h[2]));
+            return held.filter((h) => h[0] === 'gone').map((h) => h[0]);
+        }
+    }) as {
+        _lmSkinDecodeWait: CJob[]; _lmSkinJobs: CJob[]; _lmSkinJobMap: Map<string, CJob>; _lmSkinDecoding: number; _lmSkinDecodeMax: number;
+        _lmSkinJobsSchedule(): void; _lmSkinDecodeNext(): void; _lmTrimSkinCache(): void; customSkinsCache: Record<string, unknown>; _lmSkinUse: Map<string, number>;
+    };
+    const stale = job('a', 'stale'), cur = job('a', 'current'), next = job('b', 'next');
+    let scheduleFail = true;
+    Object.assign(A, { _lmSkinDecodeWait: [stale, cur, next], _lmSkinJobs: [], _lmSkinJobMap: new Map([['a', cur], ['b', next]]), _lmSkinDecoding: 0, _lmSkinDecodeMax: 1,
+        _lmSkinJobsSchedule() { if (scheduleFail) { scheduleFail = false; throw new Error('schedule'); } } });
+    A._lmSkinDecodeNext();
+    const firstOnly = decoded.join() === 'current' && A._lmSkinDecoding === 1 && A._lmSkinDecodeWait.length === 1;
+    asyncChecks.push((async () => {
+        /* the scheduling error still leaves the completion (an unhandled rejection in a page): seen here, not fatal */
+        const rejected: string[] = [], onRej = (e: unknown) => { rejected.push(String((e as Error).message)); };
+        process.on('unhandledRejection', onRej);
+        settle[0]();
+        await new Promise<void>((r) => setTimeout(r, 0));
+        process.removeListener('unhandledRejection', onRej);
+        check('PX-CPU-SKIN-IDENTITY: an obsolete waiting job is skipped without a decode slot; a completion whose scheduling throws still starts the next decode',
+            firstOnly && A._lmSkinJobs[0] === cur && decoded.join() === 'current,next' && A._lmSkinDecoding === 1 && rejected.join() === 'schedule', decoded.join() + ' / ' + rejected.join());
+    })());
+    const anim = '_cached' + String({}), pic = (w: number) => ({ width: w });
+    Object.assign(A, { _lmSkinCacheMax: 10, _lmSkinTrimAt: 0, _lmActiveSkinKeys: () => [], _lmSkinUse: new Map([['gone', 1], ['kept', 1]]),
+        customSkinsCache: { gone: pic(1), ['gone' + anim]: pic(10), ['kept' + anim]: pic(100) } });
+    A._lmTrimSkinCache();
+    const held = Object.keys(A.customSkinsCache).join();
+    check('PX-CPU-SKIN-IDENTITY: the animated circle key counts in the bytes of its URL and is dropped with that URL, kept with one that stays (also when it is all the URL holds)',
+        anim === '_cached[object Object]' && bytesSeen.join() === 'gone:11,kept:100' && held === 'kept' + anim && A._lmSkinUse.has('kept') && !A._lmSkinUse.has('gone'),
+        held + ' / ' + bytesSeen.join());
+}
 /* Memory pressure must affect only cold, privately owned resources. */
 {
     const D = page('', makeStorage()).dr;

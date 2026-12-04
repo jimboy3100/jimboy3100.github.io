@@ -1114,6 +1114,8 @@
             var self = this;
             while (wait && wait.length && (this._lmSkinDecoding || 0) < this._lmSkinDecodeMax) {
                 var job = wait.splice(lmSkinJobPick(wait, Date.now(), 1000), 1)[0];
+                /* a waiting job its URL no longer owns (#74 PX-CPU-SKIN-IDENTITY): skipped, no decode slot */
+                if (!this._lmSkinJobMap || this._lmSkinJobMap.get(job.url) !== job) continue;
                 var p = null;
                 try {
                     p = job.obj.decode();
@@ -1127,12 +1129,16 @@
                 (function (j) {
                     var done = function () {
                         self._lmSkinDecoding--;
-                        /* still wanted (not dropped meanwhile) */
-                        if (self._lmSkinJobMap.get(j.url) === j) {
-                            self._lmSkinJobs.push(j);
-                            self._lmSkinJobsSchedule();
+                        try {
+                            /* still wanted (not dropped meanwhile) */
+                            if (self._lmSkinJobMap && self._lmSkinJobMap.get(j.url) === j) {
+                                self._lmSkinJobs.push(j);
+                                self._lmSkinJobsSchedule();
+                            }
+                        } finally {
+                            /* the next waiting decode starts even when scheduling threw */
+                            self._lmSkinDecodeNext();
                         }
-                        self._lmSkinDecodeNext();
                     };
                     p.then(done, done);
                 })(job);
@@ -1476,7 +1482,9 @@
             for (var a = 0; a < act.length; a++) {
                 if (cache[act[a]]) use.set(act[a], now);
             }
-            var suffixes = ['', '_cached', '_cached2', '_cached3', '_cached4'];
+            /* '_cached[object Object]': the key cacheSkinAnimated writes ('_cached' + the cache
+             * object), counted and dropped with its URL (#74 PX-CPU-SKIN-IDENTITY) */
+            var suffixes = ['', '_cached', '_cached2', '_cached3', '_cached4', '_cached[object Object]'];
             var /** @type {[string, number, number][]} */ held: [string, number, number][] = [];
             /* one scratch array for the whole scan, emptied for each URL and after it */
             var /** @type {LmSkinPic[]} */ objs: LmSkinPic[] = [];
