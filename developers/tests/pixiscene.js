@@ -1793,7 +1793,7 @@ check('ordered mode: a body reaching a box of the run starts a new run, one betw
         /vec2 glowLocal = v_localWorld - u_glowShift;/.test(G1.fs.replace(/\s+/g, ' ')) &&
         /smoothstep\( halfStroke, halfStroke \+ u_virusGlowSize, glowDistance \)/.test(G1.fs.replace(/\s+/g, ' ')));
     check('C1: PixiJS gives the body meshes u_glowShift and sets it each frame from the shadow offsets (canvas pixels to world)', /u_glowShift: \{ value: new Float32Array\(2\), type: 'vec2<f32>' \}/.test(pcells) &&
-        /virusGlowShift\(u\.u_glowShift, s \* \(P\.canvas\.width \/ \(this\.canvasWidth \|\| P\.canvas\.width\)\)\);/.test(pcells) &&
+        /this\._lmPixiVirusGlowShift\(u\.u_glowShift, s \* \(P\.canvas\.width \/ \(this\.canvasWidth \|\| P\.canvas\.width\)\)\);/.test(pcells) &&
         /ms\.showCellShadows && ms\.virusGlow && px > 0/.test(pcells));
     check('C1: canUseWebGLScene keeps a shifted virus glow on Canvas2D only outside the PixiJS ordered circle mode', /\(_glShadowVir && cell\.isVirus && !\(_ord && !defaultmapsettings\.jellyPhisycs\)\)/.test(init));
 }

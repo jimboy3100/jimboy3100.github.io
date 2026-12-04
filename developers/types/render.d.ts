@@ -1933,6 +1933,11 @@ interface DrawRender {
     _lmPixiOrdShRun(P: LmPixiCellState): LmPixiCellRun;
     _lmPixiReplayMatrix(): number[] | null; _lmPixiReplay(P: LmPixiCellState): void;
     _lmPixiSlotBounds(c: LmCell, P: LmPixiCellState, O: LmPixiOrderedState, out: Float64Array): boolean;
+    /* C1: the virus glow's shift by the cell shadow offsets (world units at px canvas pixels per unit),
+     * its scratch pair (_lmPixiOrdAdd); C4: the 2D context measuring a chat line not drawn yet */
+    _lmPixiVirusGlowShift(out: number[] | Float32Array, px: number): void;
+    _lmPixiGlowAt?: number[];
+    _lmPixiChatCtx?: CanvasRenderingContext2D | null;
     _lmPixiSlotShouldResize(S: LmPixiRasterSlot, bw: number, bh: number, nw: number, nh: number, f: number, prevBytes: number): boolean;
     _lmPixiFrameEffectBudget(): LmLiveEffectBudget | null;
     _lmPixiLiveBudgetFits(b: LmLiveEffectBudget, n: number, pixels: number, glows?: number, glowPixels?: number, polySlots?: number, polyPixels?: number): boolean;

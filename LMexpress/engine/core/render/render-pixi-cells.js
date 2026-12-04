@@ -508,8 +508,9 @@
                 R = r + (vir ? U.virusExtraRadius : Math.max(0, U.contour[1]));
                 /* the glow moved by the shadow offsets reaches that much further (C1) */
                 if (vir) {
-                    virusGlowShift(glowShiftAt, O.px);
-                    R += Math.sqrt(glowShiftAt[0] * glowShiftAt[0] + glowShiftAt[1] * glowShiftAt[1]);
+                    var gs = this._lmPixiGlowAt || (this._lmPixiGlowAt = [0, 0]);
+                    this._lmPixiVirusGlowShift(gs, O.px);
+                    R += Math.sqrt(gs[0] * gs[0] + gs[1] * gs[1]);
                 }
             }
             /* jelly: also every vertex it is packed with (spikes, contour, glow reach past R) */
@@ -854,12 +855,12 @@
                     if (cs > 0 && fs > 0 && Number.isFinite(cs) && Number.isFinite(fs) && typeof ce.message === 'string' &&
                         typeof nh === 'number' && nh >= 0 && typeof document !== 'undefined') {
                         try {
-                            if (!chatMeasureCtx)
-                                chatMeasureCtx = document.createElement('canvas').getContext('2d');
-                            if (chatMeasureCtx) {
+                            /* (the 2D context that measures a chat line before its first draw, made once) */
+                            var mctx = this._lmPixiChatCtx || (this._lmPixiChatCtx = document.createElement('canvas').getContext('2d'));
+                            if (mctx) {
                                 var dsc = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
-                                chatMeasureCtx.font = (dsc ? dsc.massFontWeight : 'normal') + ' 10px ' + lmLabelFamily(dsc ? dsc.massFontFamily : null);
-                                m10 = chatMeasureCtx.measureText(ce.message).width;
+                                mctx.font = (dsc ? dsc.massFontWeight : 'normal') + ' 10px ' + lmLabelFamily(dsc ? dsc.massFontFamily : null);
+                                m10 = mctx.measureText(ce.message).width;
                             }
                         }
                         catch (measureError) {
@@ -1345,7 +1346,7 @@
             u.u_virusGlowColor[1] = U.virusGlowRGB[1];
             u.u_virusGlowColor[2] = U.virusGlowRGB[2];
             /* (u_glowShift: _lmPixiCellsBuild's uniform group, the C1 glow shift of _lmGlslCell) */
-            virusGlowShift(u.u_glowShift, s * (P.canvas.width / (this.canvasWidth || P.canvas.width)));
+            this._lmPixiVirusGlowShift(u.u_glowShift, s * (P.canvas.width / (this.canvasWidth || P.canvas.width)));
             P.cellU.update();
             /* the skin arrays as the two samplers of both meshes (a placeholder while there is none) */
             var ss = this._lmSkinSrc, s0 = (ss && ss[0]) || P.skinNone, s1 = (ss && ss[1]) || s0;
@@ -4178,25 +4179,22 @@
                 if (!recorded)
                     this._lmPixiSuffixBarrier(cell);
             }
+        },
+        /* The virus glow's shift (#74 B40.6/B40.7 C1): Cell.draw strokes a virus with the glow as the
+         * stroke's shadow, so with Cell shadows on it is moved by the cell shadow offsets (canvas
+         * pixels; a non-finite one counts 0, as on a canvas). In world units at px canvas pixels per
+         * world unit (the ordered shadows' O.px), into out; 0 0 otherwise. */
+        _lmPixiVirusGlowShift(out, px) {
+            var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
+            var ds = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
+            var ox = 0, oy = 0;
+            if (ms && ds && ms.showCellShadows && ms.virusGlow && px > 0 && Number.isFinite(px)) {
+                ox = +(ds.cellShadowOffsetX || 0) / px;
+                oy = +(ds.cellShadowOffsetY || 0) / px;
+            }
+            out[0] = Number.isFinite(ox) ? ox : 0;
+            out[1] = Number.isFinite(oy) ? oy : 0;
         }
     });
-    /* the 2D context that measures a chat line before its first draw (_lmPixiSlotBounds) */
-    var chatMeasureCtx = null;
-    /* The virus glow's shift (#74 B40.6/B40.7 C1): Cell.draw strokes a virus with the glow as the
-     * stroke's shadow, so with Cell shadows on it is moved by the cell shadow offsets (canvas
-     * pixels; a non-finite one counts 0, as on a canvas). In world units at px canvas pixels per
-     * world unit (the ordered shadows' O.px), into out; 0 0 otherwise. */
-    var glowShiftAt = [0, 0];
-    function virusGlowShift(out, px) {
-        var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
-        var ds = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
-        var ox = 0, oy = 0;
-        if (ms && ds && ms.showCellShadows && ms.virusGlow && px > 0 && Number.isFinite(px)) {
-            ox = +(ds.cellShadowOffsetX || 0) / px;
-            oy = +(ds.cellShadowOffsetY || 0) / px;
-        }
-        out[0] = Number.isFinite(ox) ? ox : 0;
-        out[1] = Number.isFinite(oy) ? oy : 0;
-    }
     window._lmCore_render_pixi_cells = true;
 })();
