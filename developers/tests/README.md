@@ -278,8 +278,9 @@ labels and packets.
 `--eval FILE` (an expression evaluated in the page after each scene), `--vsync`, `--no-capture`,
 `--size WxH` / `--dpr N` (a phone in landscape: `--size 915x412 --dpr 2`), `--settings JSON` (game
 settings stored before the page starts, for those read only at start: `'{"glAntialias":false}'` is
-anti-aliasing off; the run's anti-aliasing is in `meta.aa`) and `--high-performance-gpu` (Chrome on the
-discrete GPU of a two-GPU laptop; the default is the one Windows gives Chrome, usually the iGPU).
+anti-aliasing off; the run's anti-aliasing is in `meta.aa`), `--high-performance-gpu` (Chrome on the
+discrete GPU of a two-GPU laptop; the default is the one Windows gives Chrome, usually the iGPU) and
+`--disable-webgl` (Chrome without WebGL: a device that has none).
 
 `--compare-renderers --backends pixi,pixi-webgpu,canvas` runs the same scenes once per `?renderer=`
 value (`--rotate N` starts the order at another backend, `--repeat N` as above; without `--scenes` the
@@ -303,6 +304,36 @@ headless Chrome tests) still slow every timing down: run it, and store a baselin
 machine. Store a new baseline with `--update-baseline` when a change is meant to alter these
 numbers, and say why in the commit. Without Chrome it is skipped.
 The same scenes run from the browser console of the game page: see the top of `lib/bench-scene.js`.
+
+### PixiJS canvas backend against direct Canvas2D (#74 B6a)
+
+```
+node developers/tests/bench.js --compare-renderers --backends pixi-canvas,canvas --disable-webgl --repeat 3   --scenes b100-f2000-s1,b1000-f10000-s2,b400-f10000-s16-fullmap-ids,b150-f2000-s1-bots0.004 [--rotate 1]
+```
+
+Measured 2026-12-05 on 4d46ca903 plus the B6a change (Chrome 158, headless, `--disable-webgl`, 1600x900 at
+DPR 1, a shared Windows machine under other load). Four compare runs, two in each order (`--rotate 0` and
+`1`): whichever backend ran second was faster by up to 2x, so the ratio is the geometric mean of the four
+per-run ratios of frame p95 (pixi-canvas / canvas). Pass condition (D3): p95 at most 1.10x and the world
+frame at most 2 apart. Every run: backend `pixi-canvas` / `canvas2d`, every frame `off`, 0 failed presents.
+The compare table marks the rows INVALID only because Chrome without WebGL logs `WebGL2 unavailable`
+(a page error) for both backends.
+
+| scene | frame p95 ms pixi-canvas / canvas | p95 ratio | p99 ratio | per-run p95 ratios | frame diff max |
+|---|---|---|---|---|---|
+| b100-f2000-s1 | 49.9 / 50.2 | 0.99 | 1.02 | 1.24 0.93 1.14 0.74 | 0 |
+| b1000-f10000-s2 | 209.4 / 215.8 | 0.97 | 0.97 | 1.14 1.01 1.10 0.70 | 0 |
+| b400-f10000-s16-fullmap-ids | 46.7 / 44.2 | 1.06 | 1.01 | 1.04 0.99 1.22 0.98 | 0 |
+| b150-f2000-s1-bots0.004 (skins, labels) | 88.9 / 118.2 | 0.75 | 0.77 | 0.75 0.88 0.99 0.49 | 0 |
+| phone 915x412 DPR 2, b100-f2000-s1 (one run, canvas first) | 37.9 / 37.2 | 1.02 | 1.11 | 1.02 | |
+| phone 915x412 DPR 2, b1000-f10000-s2 (one run, canvas first) | 172.0 / 165.9 | 1.04 | 1.00 | 1.04 | |
+
+The spike passes: the canvas backend is PixiJS's CanvasRenderer showing the Canvas2D frame as the bridge
+sprite (render README, PixiJS). Its render p50 (renderFrame plus present) is higher, 19-246 ms against
+4-39 ms, because the bridge `drawImage` flushes the commands recorded on `#canvas` inside the present; with
+direct Canvas2D the browser rasterises them after the task, so frame time does not grow. Anti-aliasing
+does not apply to Canvas2D and was not varied. Single runs on this machine spread from 0.49x to 1.24x:
+measure again on an idle machine before using these numbers for anything finer than the 10% gate.
 
 ## WebGL batching check and benchmark
 

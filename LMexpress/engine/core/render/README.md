@@ -66,9 +66,10 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
 
 PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`) draws the GPU scene for every player unless the
 Settings switch "Renderer: PixiJS" (`pixiRenderer`, with Anti-aliasing) is off: then WebGL2 as before.
-`?renderer=pixi`, `=pixi-webgpu`, `=webgl` or `=canvas` chooses over the setting for that page only (not
+`?renderer=pixi`, `=pixi-webgpu`, `=pixi-canvas`, `=webgl` or `=canvas` chooses over the setting for that page only (not
 stored; the Settings switch changed on the page decides again). `pixi-webgpu` is the opt-in WebGPU
-backend (WebGPU stays opt-in until it measurably wins, #74): PixiJS on WebGPU first, then PixiJS WebGL2. `canvas` is a Canvas2D page: WebGL acceleration off
+backend (WebGPU stays opt-in until it measurably wins, #74): PixiJS on WebGPU first, then PixiJS WebGL2 (without
+WebGL2: the canvas backend). `pixi-canvas` is the PixiJS canvas backend (below). `canvas` is a Canvas2D page: WebGL acceleration off
 for it (`_lmGlOff`, which every "acceleration off" test asks; the saved `webgl2Acceleration` is not
 changed), so neither WebGL frames nor PixiJS. A choice
 an older version stored in `localStorage.lmRenderer` counts once, for the next page without a query,
@@ -76,8 +77,9 @@ and is removed.
 
 - Start and fallback (`render-pixi-init.js`, `_lmPixiTick` at every frame start): `setCanvas` always
   sets up WebGL, which draws until PixiJS is ready. PixiJS is loaded through the feature loader
-  (`L.load('pixi')`, never at boot, only with WebGL acceleration on and WebGL2, `_lmGl2Ok`: else the
-  bundle is not downloaded and no PixiJS canvas added) on a hidden canvas beside it;
+  (`L.load('pixi')`, never at boot, only with WebGL acceleration on: else the bundle is not downloaded
+  and no PixiJS canvas added; a device without WebGL2, `_lmGl2Ok`, gets the canvas backend instead of
+  PixiJS WebGL2, `_lmPixiChain`) on a hidden canvas beside it;
   once its async init is done, the start of the next frame hands over (`_lmPixiAdopt`: the WebGL
   contexts lost and their canvases removed, their GL objects and skin / label caches dropped; the
   PixiJS context and canvas are checked first, a cleanup step that throws does not stop the others,
@@ -100,6 +102,21 @@ and is removed.
   (`_lmPixiExtras`). Tests: `node developers/tests/pixibackend.js` (quick). The switch changed applies at the next frame,
   both ways, without a reload (`_lmPixiDrop` sets WebGL up as `setCanvas` does). Frames PixiJS cannot
   draw yet are Canvas2D, as WebGL's are.
+- The canvas backend (#74 B6; `?renderer=pixi-canvas`, and every device without WebGL2: WebGL1 only or
+  none): PixiJS's `CanvasRenderer` on a 2D context of its own canvas at glCanvas's place (`P.kind` and
+  `P.backend` `canvas`). The Canvas2D painters draw the whole frame on `#canvas` in the Canvas2D order
+  (`_lmPixiCan` declines every cell scene as `off`), and the stage shows it as the bridge sprite every
+  frame (no draw call counted or wrapped, `P.ink`), the overlays modules put at `#canvas`'s place above
+  it (`_lmPixiExtras`). No GLSL part, mesh or raw-GL builder is made (`_lmPixiBuild` stops after the
+  bridge), and the stage has no filter and no mask: the painters keep their own `ctx.filter` and clips,
+  so no PixiJS `Filter` subclass is needed. A 2D context is never lost (`_lmPixiCtxGone`). A failure goes
+  down the chain as on the other backends (after it, the custom WebGL renderer, without WebGL Canvas2D).
+  The WebGL2 context of PixiJS WebGL2 keeps `failIfMajorPerformanceCaveat` unset (false): a software GL
+  still runs PixiJS WebGL2. Measured against direct Canvas2D (B6a, `bench.js --compare-renderers
+  --backends pixi-canvas,canvas --disable-webgl`): frame p95 0.75x to 1.06x, pixel difference 0
+  ([developers/tests/README.md](../../../../developers/tests/README.md#pixijs-canvas-backend-against-direct-canvas2d-74-b6a)).
+  The present costs the main thread what the browser otherwise rasterises later (the bridge
+  `drawImage` flushes `#canvas`'s recorded commands: render p50 rises, frame time does not).
 - A `window.PIXI` already on the page (a userscript's): used as it is only when its `VERSION` is ours
   (`_lmPixiVer`, 8.23.0). Any other version is left alone and the WebGL renderer draws (one console
   note): loading ours would replace `window.PIXI` under that script, and keeping ours privately while
