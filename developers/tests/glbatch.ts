@@ -75,6 +75,7 @@ interface GlCanvas2D {
     strokeStyle: string;
     lineWidth: number;
     lineCap: string;
+    lineJoin?: string;
     globalAlpha: number;
     globalCompositeOperation: string;
     font: string;
@@ -2515,6 +2516,8 @@ function pageLib() {
                 var P = R._lmPixi;
                 if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
                 if (cfg.kind === 'shadow') scene = scene.filter(function (s) { return !s.isVirus; });
+                /* virus (V1-3, V1-4): the viruses alone, their cell shadow and glow */
+                else if (cfg.kind === 'virus') scene = scene.filter(function (s) { return s.isVirus; });
                 makeCells(env, scene);
                 var gl2 = P.renderer.gl;
                 var slotC: GlPageCell[] | null = null;
@@ -2599,6 +2602,70 @@ function pageLib() {
                         mask = new Uint8Array(W * H);
                         for (var jy = 0; jy < H; jy++) for (var jxx = 0; jxx < W; jxx++) mask[(H - 1 - jy) * W + jxx] = jd[(jy * W + jxx) * 4 + 3] ? 1 : 0;
                     }
+                }
+                else if (cfg.kind === 'virus') {
+                    /* V1-3 / V1-4: the viruses as Cell.draw paints a virus without a jelly perimeter: the static
+                     * 120-point body (lmStaticVirusBodyPath) filled with the cell shadow, then stroked (the spike
+                     * outline of lmVirusSpikePath with virusSpikes) with the glow, which keeps the shadow's
+                     * offsets; only what lies outside the bodies and their strokes is compared */
+                    var vds = env.defaultSettings, vdm = env.defaultmapsettings, vs = cfg.scale;
+                    var bodyPath = function (g: GlCanvas2D, c: GlPageCell): void {
+                        g.moveTo(c.x, c.y + c.size + 3);
+                        for (var bi = 1; bi < 120; bi++) {
+                            var ba = bi * (Math.PI * 2 / 120), bd = c.size - 3 + ((bi & 1) ? 0 : 6);
+                            g.lineTo(c.x + bd * Math.fround(Math.sin(ba)), c.y + bd * Math.fround(Math.cos(ba)));
+                        }
+                        g.lineTo(c.x, c.y + c.size + 3);
+                        g.closePath();
+                    };
+                    var spikePath = function (g: GlCanvas2D, c: GlPageCell): void {
+                        var zr = c.size - 2, sp = vds.virusSpikesSize as number, n = Math.max(3, ~~(zr * (vds.virusSpikesRatio as number)) || 0);
+                        var G = Math.PI * 2 / n, rx = zr - sp, th = rx + sp, end = Math.PI * 2 + G;
+                        for (var si2 = 0, sj = G / 2; si2 <= end; sj = (si2 = si2 + G) + G / 2) {
+                            g.lineTo(~~(c.x + rx * Math.sin(si2)), ~~(c.y + rx * Math.cos(si2)));
+                            g.lineTo(~~(c.x + th * Math.sin(sj)), ~~(c.y + th * Math.cos(sj)));
+                        }
+                    };
+                    var vc = document.createElement('canvas');
+                    vc.width = W; vc.height = H;
+                    var vx = vc.getContext('2d');
+                    vx.setTransform(vs, 0, 0, vs, W / 2 - R.camX * vs, H / 2 - R.camY * vs);
+                    env.LM.cells.forEach(function (c) {
+                        vx.save();
+                        if (vdm.showCellShadows) {
+                            vx.shadowColor = vds.cellShadowColor as string; vx.shadowBlur = vds.cellShadowBlur as number;
+                            vx.shadowOffsetX = vds.cellShadowOffsetX as number; vx.shadowOffsetY = vds.cellShadowOffsetY as number;
+                        }
+                        vx.lineJoin = 'miter';
+                        vx.beginPath(); bodyPath(vx, c);
+                        vx.fillStyle = vds.virusColor as string; vx.fill();
+                        vx.lineWidth = vds.virusStrokeSize as number; vx.strokeStyle = vds.virusStrokeColor as string;
+                        if (vdm.virusGlow) { vx.shadowBlur = vds.virusGlowSize as number; vx.shadowColor = vds.virusGlowColor as string; }
+                        if (vdm.virusSpikes) { vx.beginPath(); spikePath(vx, c); }
+                        vx.stroke();
+                        vx.restore();
+                    });
+                    var vid = vx.getImageData(0, 0, W, H).data, vref = new Uint8Array(W * H * 4);
+                    for (var vy = 0; vy < H; vy++) for (var vxx = 0; vxx < W; vxx++) {
+                        var vsi = (vy * W + vxx) * 4, vdi = ((H - 1 - vy) * W + vxx) * 4, va = vid[vsi + 3];
+                        vref[vdi] = Math.round(vid[vsi] * va / 255); vref[vdi + 1] = Math.round(vid[vsi + 1] * va / 255);
+                        vref[vdi + 2] = Math.round(vid[vsi + 2] * va / 255); vref[vdi + 3] = va;
+                    }
+                    a = { ok: true, px: vref, runs: 0 };
+                    /* the bodies and their strokes, 3 px wider (each renderer's own edges) left out */
+                    var vm = document.createElement('canvas');
+                    vm.width = W; vm.height = H;
+                    var vmx = vm.getContext('2d');
+                    vmx.setTransform(vs, 0, 0, vs, W / 2 - R.camX * vs, H / 2 - R.camY * vs);
+                    vmx.lineJoin = 'miter';
+                    vmx.lineWidth = (vds.virusStrokeSize as number) + 6 / vs;
+                    env.LM.cells.forEach(function (c) {
+                        vmx.beginPath(); bodyPath(vmx, c); vmx.fill(); vmx.stroke();
+                        if (vdm.virusSpikes) { vmx.beginPath(); spikePath(vmx, c); vmx.stroke(); }
+                    });
+                    var vmd = vmx.getImageData(0, 0, W, H).data;
+                    mask = new Uint8Array(W * H);
+                    for (var vmy = 0; vmy < H; vmy++) for (var vmxx = 0; vmxx < W; vmxx++) mask[(H - 1 - vmy) * W + vmxx] = vmd[(vmy * W + vmxx) * 4 + 3] ? 1 : 0;
                 }
                 else {
                     /* Canvas2D: each disc in the cell order with Cell.draw's shadow, premultiplied, rows as readPixels
@@ -4455,7 +4522,17 @@ async function main(): Promise<void> {
                 { name: 'ordered cell shadows = Canvas2D shadows (zoomed in, hard shadow)', kind: 'shadow', maxDiff: 40, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false, showCellShadows: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 0, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 { name: 'ordered cell shadows = Canvas2D shadows (cell contours, zoomed in, hard shadow)', kind: 'shadow', scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false, showCellShadows: true, cellContours: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 0, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 { name: 'ordered cell shadows = Canvas2D shadows (jelly, cell contours)', kind: 'shadow', jelly: true, map: { noNames: true, showMass: false, showCellShadows: true, cellContours: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
-                { name: 'ordered runs = one run per cell (cell shadows, cell contours, labels)', kind: 'strict', labels: true, map: { showCellShadows: true, cellContours: true }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } }
+                { name: 'ordered runs = one run per cell (cell shadows, cell contours, labels)', kind: 'strict', labels: true, map: { showCellShadows: true, cellContours: true }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                /* V1-3: the virus glow keeps the cell shadow's offsets (_glShadowVir refused the whole frame, C1);
+                 * V1-4: the virus shadow follows the virus outline, not a disc (C1); against Canvas2D */
+                { name: 'V1-3 ordered virus glow with the cell shadow offsets = Canvas2D (spikes)', kind: 'virus', maxDiff: 40, map: { noNames: true, showMass: false, showCellShadows: true, virusGlow: true, virusSpikes: true, transparentViruses: false, mbRingsP1: false, mbRingsP2: false },
+                    settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8, virusGlowSize: 14, virusGlowColor: 'rgba(30,220,90,0.8)' } },
+                { name: 'V1-3 ordered virus glow with the cell shadow offsets = Canvas2D (no spikes, zoomed in)', kind: 'virus', maxDiff: 40, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false, showCellShadows: true, virusGlow: true, virusSpikes: false, transparentViruses: false, mbRingsP1: false, mbRingsP2: false },
+                    settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8, virusGlowSize: 14, virusGlowColor: 'rgba(30,220,90,0.8)' } },
+                { name: 'V1-4 ordered virus shadow along the spiked outline = Canvas2D', kind: 'virus', maxDiff: 40, map: { noNames: true, showMass: false, showCellShadows: true, virusGlow: false, virusSpikes: true, transparentViruses: false, mbRingsP1: false, mbRingsP2: false },
+                    settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                { name: 'V1-4 ordered virus shadow along the outline = Canvas2D (hard shadow, zoomed in)', kind: 'virus', maxDiff: 40, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false, showCellShadows: true, virusGlow: false, virusSpikes: true, transparentViruses: false, mbRingsP1: false, mbRingsP2: false },
+                    settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 0, cellShadowOffsetX: 12, cellShadowOffsetY: 10 } }
             ];
             for (const c of ocases) {
                 if (ONLY && c.name.indexOf(ONLY) < 0) continue;
@@ -4475,11 +4552,12 @@ async function main(): Promise<void> {
                     if (!okS) pf2++;
                     continue;
                 }
-                const lim = c.kind === 'shadow' ? 1920 * 1080 * 4 * 0.01 : 1920 * 1080 * 4 * 0.0005;
+                const shadowKind = c.kind === 'shadow' || c.kind === 'virus';
+                const lim = shadowKind ? 1920 * 1080 * 4 * 0.01 : 1920 * 1080 * 4 * 0.0005;
                 console.log('     ' + c.name + ': runs ' + r.runsB + ' (reference ' + r.runsA + '), max diff ' + r.max + ', channels > 8: ' + r.over8 + ', lit pixels ' + r.litPixels);
                 const okO = r.okA && r.okB && r.pixiGlError === 0 && (r.litPixels || 0) > 0 && (r.ordFrames || 0) > 0 &&
-                    (c.kind === 'shadow' ? (r.max || 0) <= (c.maxDiff || 24) && (r.over8 || 0) < (r.litPixels || 0) * 4 * 0.005 : (r.max || 0) <= 8 || (r.over8 || 0) < lim);
-                console.log((okO ? 'ok   ' : 'FAIL ') + c.name + (c.kind === 'shadow' ? ' (outside the bodies: max channel diff <= ' + (c.maxDiff || 24) + ', under 0.5 % of the shadow channels differ by more than 8)' : ' (max channel diff <= 8, < 0.05% channels over 8)'));
+                    (shadowKind ? (r.max || 0) <= (c.maxDiff || 24) && (r.over8 || 0) < (r.litPixels || 0) * 4 * 0.005 : (r.max || 0) <= 8 || (r.over8 || 0) < lim);
+                console.log((okO ? 'ok   ' : 'FAIL ') + c.name + (shadowKind ? ' (outside the bodies: max channel diff <= ' + (c.maxDiff || 24) + ', under 0.5 % of the shadow channels differ by more than 8)' : ' (max channel diff <= 8, < 0.05% channels over 8)'));
                 if (!okO) pf2++;
             }
             for (const ls of [
