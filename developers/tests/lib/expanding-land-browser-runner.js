@@ -9,6 +9,7 @@ const os = require("node:os");
 const http = require("node:http");
 const cp = require("node:child_process");
 const local = require("./expanding-land-loopback");
+const supervision = require("./process-supervision");
 const SCENARIOS = Object.freeze({
     base: { tier: 1, limit: 75 },
     dense: { tier: 3, limit: 100 },
@@ -96,12 +97,6 @@ function staticServer(root) {
     });
 }
 exports.staticServer = staticServer;
-function exited(child) {
-    return new Promise((resolve, reject) => {
-        child.once('error', reject);
-        child.once('exit', resolve);
-    });
-}
 // Probe: the generated native expression of the target checkout (fails closed when missing or invalid).
 async function run(mode, repoArg, exeArg) {
     const selected = scenario(mode), repo = fs.realpathSync(repoArg), exe = fs.realpathSync(exeArg);
@@ -109,8 +104,8 @@ async function run(mode, repoArg, exeArg) {
         throw Error('Invalid candidate paths');
     const out = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-browser-local-'));
     const web = staticServer(repo);
-    let server;
-    let serverError;
+    const children = [];
+    let primary;
     try {
         const webPort = await local.listen(web), port = await local.freePort();
         const world = path.join(out, 'world');
@@ -118,29 +113,33 @@ async function run(mode, repoArg, exeArg) {
         const probeSource = prepareNativeProbe(fs.readFileSync(path.join(repo, 'developers/tests/probes/expanding-land-local.js'), 'utf8'), mode, port);
         fs.writeFileSync(path.join(out, 'probe.js'), probeSource);
         const log = fs.openSync(path.join(out, 'server.log'), 'w');
+        let fixture;
         try {
-            server = cp.spawn(exe, ['--bind', '127.0.0.1', '--port', String(port), '--bots', '0', '--ephemeral', '--tier', String(selected.tier)], {
+            const server = cp.spawn(exe, ['--bind', '127.0.0.1', '--port', String(port), '--bots', '0', '--ephemeral', '--tier', String(selected.tier)], {
                 cwd: world, env: { ...process.env, DATA_DIR: world, OMP_NUM_THREADS: '1', ADMIN_PASSWORD: '', DISCORD_CLIENT_SECRET: '' },
                 stdio: ['ignore', log, log], windowsHide: true
             });
-            server.on('error', error => { serverError = error; });
+            fixture = supervision.watchChild(server);
+            children.push(fixture);
         }
         finally {
             fs.closeSync(log);
         }
-        console.log('OUT=' + out + ' PORT=' + port + ' SERVER=' + server.pid);
-        await local.sleep(1500);
-        if (serverError)
-            throw serverError;
-        if (server.exitCode !== null || server.signalCode !== null || !server.pid)
-            throw Error('Fixture server stopped during startup');
+        console.log('OUT=' + out + ' PORT=' + port + ' SERVER=' + fixture.child.pid);
+        // A fixture exit (even code 0) or a process error during startup fails the run.
+        await supervision.whileServerAlive(fixture, local.sleep(1500), 5000);
         const env = { ...process.env,
             SMOKE_BLOCK: 'fonts.googleapis.com,fonts.gstatic.com,cdnjs.cloudflare.com,cdn.jsdelivr.net',
             SMOKE_PROBE_LIMIT: String(selected.limit) };
         delete env.LM_TEST_ONLINE;
         const child = cp.spawn(process.execPath, ['developers/tests/smoke.js', repo, out, '10',
             'http://127.0.0.1:' + webPort + '/play.html'], { cwd: repo, env, stdio: 'inherit' });
-        const code = await exited(child);
+        const smoke = supervision.watchChild(child);
+        children.push(smoke);
+        const exit = await supervision.whileServerAlive(fixture, smoke.done, 300000);
+        if (exit.error)
+            throw exit.error;
+        const code = exit.code;
         console.log('SMOKE EXIT', code);
         const resultFile = path.join(out, 'result.json');
         if (!fs.existsSync(resultFile))
@@ -149,13 +148,38 @@ async function run(mode, repoArg, exeArg) {
         const result = record(value);
         if (result)
             console.log('RESULT', JSON.stringify({ probe: result.probe, errors: result.errors, served: result.served, offline: result.offline }));
-        return !serverError && passed(code, value) ? 0 : 1;
+        fixture.assertAlive('Fixture server stopped before result acceptance');
+        return passed(code, value) ? 0 : 1;
+    }
+    catch (error) {
+        primary = { error };
+        throw error;
     }
     finally {
-        if (server && server.exitCode === null && server.signalCode === null)
-            server.kill();
-        if (web.listening)
-            web.close();
+        // Both children and the HTTP server are always stopped; a cleanup failure never hides the run's own error.
+        const problems = [];
+        try {
+            await supervision.stopChildren(children);
+        }
+        catch (error) {
+            problems.push(error);
+        }
+        if (web.listening) {
+            try {
+                await supervision.deadline(new Promise((resolve, reject) => {
+                    web.close(error => { if (error)
+                        reject(error);
+                    else
+                        resolve(); });
+                    web.closeAllConnections();
+                }), 5000, 'local HTTP server shutdown');
+            }
+            catch (error) {
+                problems.push(error);
+            }
+        }
+        if (problems.length)
+            throw new AggregateError(primary ? [primary.error, ...problems] : problems, 'Fixture cleanup failed');
     }
 }
 exports.run = run;
