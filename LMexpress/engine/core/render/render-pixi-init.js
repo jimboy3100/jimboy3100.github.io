@@ -318,6 +318,9 @@
             this._lmGridForget();
             this._lmGridLostCanvas = null;
             this._lmPixiGlDrop();
+            /* the state caches and the legacy completed / lost stamps name the retired contexts */
+            this._lmGlStMain = this._lmGlStGrid = null;
+            this._lmLegacyMainReady = this._lmLegacyLostCanvas = null;
             this.gl = null;
             this.gridGl = null;
             this.gridCanvas = null;

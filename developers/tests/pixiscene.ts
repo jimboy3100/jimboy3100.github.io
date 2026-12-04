@@ -5536,6 +5536,75 @@ b = adopted();
     check('PX-59: grid layer placement straight <-> render texture recovers after a throw at any of its 8 moves (flag unknown until done, then right parents and order)',
         good === total && total === 18, good + '/' + total);
 }
+/* PX-LEGACY-FALLBACK / PHASE3: the real main WebGL initializer and its canvas listeners, GL calls and the optional
+ * builders stubbed: a completed context allocates nothing again, one loss is one generation, optional link failures
+ * keep no stale handle, a failed mandatory program detaches and releases only the main context; the grid stays */
+{
+    const pl = page('?renderer=webgl', makeStorage()), D = pl.dr;
+    D.canvas = pl.main;
+    D.resizeCanvas = () => { /* sizes not checked here */ };
+    const grid = D.gridGl = {}, gridProgram = D.gridGlProgram = {};
+    let links = 0, buffers = 0, lost = false, release = 0, fail = 'none';
+    const lgl = new Proxy({
+        isContextLost: () => lost,
+        getContextAttributes: () => ({ antialias: true }),
+        getExtension: () => ({ loseContext() { release++; lost = true; } }),
+        createBuffer: () => ({ id: ++buffers }),
+        createVertexArray: () => ({}), getUniformLocation: () => ({}), getAttribLocation: () => 0
+    } as Record<string, unknown>, { get(t, k: string) { return k in t ? t[k] : (k === k.toUpperCase() ? 1 : () => undefined); } });
+    pl.ctx.document.createElement = (tag: string) => {
+        const c = el(tag);
+        if (tag === 'canvas') (c as unknown as { getContext(k: string): unknown }).getContext = (k: string) => k === 'webgl2' ? lgl : {};
+        return c;
+    };
+    D._lmGlLinkProgram = () => {
+        links++;
+        if (fail === 'all' || (fail === 'optional' && links > 1)) return null;
+        return { generation: D._lmGlGen };
+    };
+    D._lmGlStReset = () => undefined;
+    D._lmGlVao = () => undefined;
+    D._lmGlslCell = D._lmGlslBubble = D._lmGlslLine = () => ({ vs: '', fs: '' });
+    D._lmGlSkinArrayMake = () => undefined;
+    D.initWebGLSkinPut = D.initWebGLJellyRenderer = D.initWebGLMultiboxRings = () => undefined;
+    D.initWebGLTextAtlas = () => { D.glTextAtlasProgram = { generation: D._lmGlGen }; };
+    D.initWebGL!();
+    const cv = D.glCanvas as ElNode, n = links, b0 = buffers;
+    check('PX-LEGACY-FALLBACK: initial main pipeline built, optional programs present',
+        D.gl === lgl && D._lmLegacyMainReady === lgl && !!D.glTextAtlasProgram && !!D.glBubbleProgram && !!D.glLineProgram,
+        JSON.stringify({ links, buffers, notes: pl.notes }));
+    D.initWebGL!();
+    check('PX-LEGACY-FALLBACK: a repeated initWebGL on the completed context allocates nothing', links === n && buffers === b0);
+    D.glSkinArray2 = {};
+    lost = true;
+    fire(cv, 'webglcontextlost');
+    const g = D._lmGlGen as number;
+    fire(cv, 'webglcontextlost');
+    check('PX-LEGACY-FALLBACK: a duplicate loss event invalidates the main generation once; the grid stays',
+        D._lmGlGen === g && D.gl === null && !!D._lmGlLost && D.glTextProgram === null && D.glSkinArray2 === null &&
+        !!D._lmSkinBankNo && D.gridGl === grid && D.gridGlProgram === gridProgram);
+    lost = false; fail = 'optional'; links = 0;
+    fire(cv, 'webglcontextrestored');
+    check('PX-LEGACY-FALLBACK: optional link failures after a restore keep no stale program / VAO handle',
+        D.gl === lgl && D._lmLegacyMainReady === lgl && !D._lmGlLost && D._lmGlGen === g + 1 &&
+        D.glTextProgram === null && D.glTextAtlasProgram === null && D.glBubbleProgram === null &&
+        D.glLineProgram === null && D.glBubbleVAO === null && D.gridGl === grid && D.gridGlProgram === gridProgram,
+        JSON.stringify({ links, notes: pl.notes }));
+    const r0 = links;
+    fire(cv, 'webglcontextrestored');
+    check('PX-LEGACY-FALLBACK: a duplicate restore does not rebuild the healthy pipeline', links === r0);
+    D.gl = null;
+    D.initWebGL!();
+    check('PX-LEGACY-FALLBACK: the completed generation survives a redundant initWebGL after gl was set to null', D.gl === lgl && links === r0);
+    lost = true; fire(cv, 'webglcontextlost'); lost = false; fail = 'all'; links = 0;
+    fire(cv, 'webglcontextrestored');
+    check('PX-LEGACY-FALLBACK: a failed mandatory program detaches the main canvas and releases only its context',
+        !D.gl && !D.glCanvas && !D._lmLegacyMainReady && !cv.parentNode && release === 1 &&
+        D.gridGl === grid && D.gridGlProgram === gridProgram);
+    const g2 = D._lmGlGen;
+    fire(cv, 'webglcontextlost'); fire(cv, 'webglcontextrestored');
+    check('PX-LEGACY-FALLBACK: the retired canvas\'s callbacks change nothing', D._lmGlGen === g2 && release === 1);
+}
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e: unknown) => { check('async checks ran', false, String((e as { stack?: string })?.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

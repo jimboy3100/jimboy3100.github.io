@@ -2063,7 +2063,59 @@
                 }`
             };
         },
+        /* #74 PHASE3 / PX-LEGACY-FALLBACK: forgets the handles and the raw skin / text caches of a
+         * retired MAIN WebGL generation (lost, failed, or about to be built again), so none of them
+         * is used with the next context. Nothing is deleted (a lost or replaced context's objects);
+         * never for a live pipeline. The grid context (gridGl and its members) is not touched, and
+         * a context that had the second skin array keeps it off (it may have been the 128 MB too many). */
+        _lmLegacyMainReset() {
+            var names = [
+                'glCellProgram', 'glCellVAO', 'glCellInstanceVBO',
+                'glTextProgram', 'glTextVAO', 'glTextAtlasProgram', 'glTextAtlasVAO', 'glTextAtlasVBO',
+                'glBubbleProgram', 'glBubbleVAO', 'glBubbleInstanceVBO',
+                'glLineProgram', 'glLineVAO', 'glLineInstanceVBO',
+                'glMbRingProgram', 'glMbRingVAO', 'glMbRingInstanceVBO',
+                'glJellyProgram', 'glJellyVAO', 'glJellyVBO', 'glJellyIBO',
+                'glJellyStrokeProgram', 'glJellyStrokeVAO', 'glJellyStrokeVBO', 'glJellyStrokeIBO'
+            ];
+            /* members chosen by name (each holds a GL object or null), as _lmGlDispose */
+            var self = /** @type {Record<string, unknown>} */ ((/** @type {unknown} */ (((this)) as unknown)) as Record<string, unknown>);
+            for (var i = 0; i < names.length; i++) self[names[i]] = null;
+            if (this.glSkinArray2) this._lmSkinBankNo = true;
+            this.glSkinArray = this.glSkinArray2 = null;
+            this._lmSkinSrc = null;
+            this.glSkinMap = {};
+            this.glSkinNodeMap = new WeakMap();
+            this._glSkinLayers = null;
+            this._lmSkinPut = null;
+            this._lmSkinPutGl = null;
+            this.glTextCache = new Map();
+            this._lmTextBytes = 0;
+            this._lmMassTex = null;
+            this._lmMassBytes = 0;
+            this._lmTextAtlas = null;
+            /* a bank out of memory in the lost context turned the atlas off; the new one gets it again */
+            this._lmTextAtlasOff = false;
+            this._lmGlStMain = null;
+            this._glJellyIdxCells = 0;
+            this._gpuSceneActive = false;
+            this._lmLegacyMainReady = null;
+        },
+        /* the loss of the current legacy canvas, once per loss (not PixiJS's, not a canvas let go) */
+        _lmLegacyMainLost(cv) {
+            if (this._lmPixi || cv !== this.glCanvas || this._lmLegacyLostCanvas === cv) return;
+            this._lmLegacyLostCanvas = cv;
+            this.gl = null;
+            /* counted as "contextLost" until a context is back */
+            this._lmGlLost = true;
+            this._lmGlGen = (this._lmGlGen || 0) + 1;
+            if (this._lmSkinReady) this._lmSkinPurge(this._lmSkinReady);
+            this._lmLegacyMainReset();
+        },
         initWebGL() {
+            /* PixiJS owns glCanvas and the shared raw skin / text caches while it draws */
+            if (this._lmPixi) return;
+            var /** @type {WebGL2RenderingContext | null} */ gl: WebGL2RenderingContext | null = null;
             try {
                 /* (removed: unused Worker + 16 MB WebAssembly.Memory "fake WASM" block; nothing called it) */
 
@@ -2105,42 +2157,49 @@
                     var _self = this, _cv = this.glCanvas;
                     this.glCanvas.addEventListener('webglcontextlost', function (e) {
                         /* a canvas let go for PixiJS (_lmPixiAdopt): nothing to do */
-                        if (_cv !== _self.glCanvas) return;
+                        if (_cv !== _self.glCanvas || _self._lmPixi) return;
                         e.preventDefault();
+                        /* a second event of the same loss: already handled */
+                        if (_self._lmLegacyLostCanvas === _cv) return;
                         console.warn('[LegendMod WebGL] Context lost — falling back to Canvas2D');
-                        _self.gl = null;
-                        /* counted as "contextLost" until a context is back */
-                        _self._lmGlLost = true;
-                        _self._lmGlGen = (_self._lmGlGen || 0) + 1;
-                        if (_self._lmSkinReady) _self._lmSkinPurge(_self._lmSkinReady);
+                        _self._lmLegacyMainLost(_cv);
                     }, false);
                     this.glCanvas.addEventListener('webglcontextrestored', function () {
-                        if (_cv !== _self.glCanvas) return;
-                        console.log('[LegendMod WebGL] Context restored — re-initializing');
-                        _self._lmGlGen = (_self._lmGlGen || 0) + 1;
-                        if (_self._lmSkinReady) _self._lmSkinPurge(_self._lmSkinReady);
-                        _self.gl = null;
-                        _self.glSkinMap = {};
-                        _self._glSkinLayers = null;
-                        _self.glTextCache = new Map();
-                        _self._lmTextBytes = 0;
-                        _self._lmMassTex = null;
-                        _self._lmMassBytes = 0;
-                        _self._lmTextAtlas = null;
-                        /* a bank out of memory in the lost context turned the atlas off; the new one gets it again */
-                        _self._lmTextAtlasOff = false;
-                        if (_self.glCanvas) _self.glCanvas.style.display = '';
-                        /* hidden again by _lmGlFrameStart while WebGL acceleration is off */
-                        _self._lmGlHidden = false;
+                        /* rebuilt only after a loss of this canvas (a duplicate restore of a healthy one does nothing) */
+                        if (_cv !== _self.glCanvas || _self._lmPixi || _self._lmLegacyLostCanvas !== _cv) return;
                         _self.initWebGL();
+                        if (_self.gl && _self._lmLegacyMainReady === _self.gl) {
+                            console.log('[LegendMod WebGL] Context restored — re-initialized');
+                            _cv.style.display = '';
+                            /* hidden again by _lmGlFrameStart while WebGL acceleration is off */
+                            _self._lmGlHidden = false;
+                        }
                         _self.resizeCanvas();
                     }, false);
                 }
                 /* antialias follows the "Anti-aliasing" setting (MSAA is costly on integrated GPUs) */
                 /* premultipliedAlpha + blendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA):
                  * translucent pixels (virus body, edges, text) were faded twice by the page compositor */
-                var gl = this.glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: defaultmapsettings.glAntialias !== false, depth: true });
+                gl = this.glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: defaultmapsettings.glAntialias !== false, depth: true });
                 if (!gl) return;
+                /* lost already: Canvas2D until it is restored, nothing is built on it */
+                if (gl.isContextLost && gl.isContextLost()) {
+                    this._lmLegacyMainLost(this.glCanvas);
+                    return;
+                }
+                /* this context's pipeline was completed and not lost since (a caller asked again,
+                 * maybe after setting gl to null): it stays, nothing new is allocated */
+                if (this._lmLegacyMainReady === gl && this._lmLegacyLostCanvas !== this.glCanvas) {
+                    this.gl = gl;
+                    return;
+                }
+                /* a restored context: its jobs queued before were of the lost one */
+                if (this._lmLegacyLostCanvas === this.glCanvas) {
+                    this._lmGlGen = (this._lmGlGen || 0) + 1;
+                    if (this._lmSkinReady) this._lmSkinPurge(this._lmSkinReady);
+                }
+                /* no handle of an earlier generation survives an optional builder that fails now */
+                this._lmLegacyMainReset();
                 this.gl = gl;
                 /* a restored context is the same object, with the default state */
                 this._lmGlStReset(gl);
@@ -2511,9 +2570,7 @@
 
                 // Skin TEXTURE_2D_ARRAY (512×512, 128 layers, ~128 MB VRAM)
                 /* the second skin array is made again only when needed; never again once a
-                 * context that had one was lost (it may have been the 128 MB too many) */
-                if (this.glSkinArray2) this._lmSkinBankNo = true;
-                this.glSkinArray2 = null;
+                 * context that had one was lost (_lmLegacyMainReset above) */
                 this._lmGlSkinArrayMake(gl);
                 this.glSkinAlphaMode = new WeakMap();
                 /* new skins go into their layer on the GPU (_lmSkinGpuPut) */
@@ -2858,13 +2915,36 @@
                         self._gpuSceneActive = false;
                     }, false);
                 }
+                if (!this.glCellProgram || !this.glCellVAO || !this.glCellInstanceVBO ||
+                    (gl.isContextLost && gl.isContextLost())) throw new Error('Main WebGL pipeline incomplete');
+                /* completed: a repeated initWebGL on this context allocates nothing */
+                this._lmLegacyMainReady = gl;
+                this._lmLegacyLostCanvas = null;
+                this._lmGlLost = false;
             } catch (e) {
                 console.warn('[WebGL2 Instanced Renderer] Initialization failed, falling back to 2D Canvas:', e);
+                /* the owner is forgotten first (callbacks of the failed canvas do nothing), then the
+                 * canvas is detached (also one without a parent) and only its own main context let go;
+                 * the grid context stays */
+                var failed = this.glCanvas, failedGl = gl || this.gl;
                 this.gl = null;
-                if (this.glCanvas && this.glCanvas.parentNode) {
-                    this.glCanvas.parentNode.removeChild(this.glCanvas);
-                    this.glCanvas = null;
-                }
+                this.glCanvas = null;
+                this._lmGlGen = (this._lmGlGen || 0) + 1;
+                this._lmLegacyMainReset();
+                this._lmLegacyLostCanvas = null;
+                if (this._glCooldownCanvas === failed) this._glCooldownCanvas = null;
+                try {
+                    if (failed) {
+                        failed.style.display = 'none';
+                        if (failed.parentNode) failed.parentNode.removeChild(failed);
+                    }
+                } catch (removeError) { }
+                try {
+                    if (failedGl && !(failedGl.isContextLost && failedGl.isContextLost())) {
+                        var ext = failedGl.getExtension('WEBGL_lose_context');
+                        if (ext) ext.loseContext();
+                    }
+                } catch (releaseError) { }
             }
         },
 

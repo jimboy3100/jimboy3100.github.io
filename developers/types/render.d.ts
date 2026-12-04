@@ -2146,6 +2146,13 @@ interface DrawRender {
     _lmGlLinkProgram: LmGlLinkProgram;
     _lmGlslCell(): LmGlslPair;
     initWebGL(): void;
+    /* a retired MAIN WebGL generation: its handles and raw skin / text caches forgotten (grid untouched) */
+    _lmLegacyMainReset(): void;
+    /* the loss of the current legacy canvas, once per loss */
+    _lmLegacyMainLost(cv: HTMLCanvasElement): void;
+    /* the context whose main pipeline initWebGL completed; the canvas whose context is lost */
+    _lmLegacyMainReady?: WebGL2RenderingContext | null;
+    _lmLegacyLostCanvas?: HTMLCanvasElement | null;
     /* the skin layer of a node (sourceNode: the node, or its URL with keyNode the node), -1: not
      * (yet) uploaded; own: a skin of one of our players (uploaded first) */
     uploadSkinTexture(sourceNode: LmSkinNode | string, keyNode?: LmSkinNode | null, own?: boolean): number;
