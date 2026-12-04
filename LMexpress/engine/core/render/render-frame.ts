@@ -2174,60 +2174,66 @@
                  * whose only #canvas draws land outside it does not upload the bridge (_lmPixiPresent). Only
                  * these cells are tested: the test reads the 2D transform, ~1 us a call. */
                 var _pxInk = _dcCull && this._lmPixi && this._lmPixi.bridge ? this._lmPixi : null;
-                for (
-                    var cellDrawIndex = 0;
-                    cellDrawIndex <
-                        LM.cells.length;
-                    cellDrawIndex++
-                ) {
-                    var drawCell =
-                        LM.cells[
-                            cellDrawIndex
-                        ];
-                    if (
-                        !drawCell ||
-                        drawCell.removed
+                /* the slot context and inkClip are put back however the loop ends: a cell paint
+                 * that throws leaves neither set for what follows (PX-FRAME-STATE-BOUNDARY) */
+                try {
+                    for (
+                        var cellDrawIndex = 0;
+                        cellDrawIndex <
+                            LM.cells.length;
+                        cellDrawIndex++
                     ) {
-                        continue;
+                        var drawCell =
+                            LM.cells[
+                                cellDrawIndex
+                            ];
+                        if (
+                            !drawCell ||
+                            drawCell.removed
+                        ) {
+                            continue;
+                        }
+                        if (_dcCull && !drawCell._webglRendered && this._lmCellOffScreen(drawCell, _dcSt)) {
+                            /* counted as drawn when draw() would have counted it (its removal still fades) */
+                            if (drawCell.invisible !== true && !(LM.hideSmallBots && drawCell.size <= 36)) drawCell.redrawed++;
+                            continue;
+                        }
+                        /* EXPANDING LAND — deform Canvas2D cell position (jelly ON = no-op) */
+                        /* PixiJS ordered mode: what this cell draws over the cells goes on
+                         * the canvas of its place in the PixiJS cell order (_lmPixiSlotOf; null: none) */
+                        var _pxSl = _pxSlots ? this._lmPixiSlotOf(drawCell) : null;
+                        if (_pxSlots) this._foregroundCtx = _pxSl;
+                        if (_pxInk) _pxInk.inkClip = !drawCell._webglRendered &&
+                            (drawCell.x < _dcSt.minX || drawCell.x > _dcSt.maxX || drawCell.y < _dcSt.minY || drawCell.y > _dcSt.maxY);
+                        this.drawLegendWorldDeformedCanvasCell(
+                            drawCell,
+                            _pxSl && !drawCell._webglRendered ? _pxSl :
+                            /* A cell whose body the GL batch left out (outside the view) but whose FB
+                             * badge, effect, teammate indicator or chat bubble canUseWebGLScene
+                             * checked: what reaches the screen of it (marks, labels) lies above the GL
+                             * cells drawn before it, as in Canvas2D, so it goes on the overlay (on
+                             * this.ctx it was under them). */
+                            _lmFgOn && !drawCell._webglRendered && this._lmLabelsOnFg(drawCell) ? _lmFxCtx : this.ctx
+                        );
+                        if (_pxInk) _pxInk.inkClip = false;
+                        if (
+                            drawRender.LMB &&
+                            this.pointInCircle(
+                                LM.cursorX,
+                                LM.cursorY,
+                                drawCell.x,
+                                drawCell.y,
+                                drawCell.size
+                            )
+                        ) {
+                            LM.selected =
+                                drawCell.id;
+                        }
                     }
-                    if (_dcCull && !drawCell._webglRendered && this._lmCellOffScreen(drawCell, _dcSt)) {
-                        /* counted as drawn when draw() would have counted it (its removal still fades) */
-                        if (drawCell.invisible !== true && !(LM.hideSmallBots && drawCell.size <= 36)) drawCell.redrawed++;
-                        continue;
-                    }
-                    /* EXPANDING LAND — deform Canvas2D cell position (jelly ON = no-op) */
-                    /* PixiJS ordered mode: what this cell draws over the cells goes on
-                     * the canvas of its place in the PixiJS cell order (_lmPixiSlotOf; null: none) */
-                    var _pxSl = _pxSlots ? this._lmPixiSlotOf(drawCell) : null;
-                    if (_pxSlots) this._foregroundCtx = _pxSl;
-                    if (_pxInk) _pxInk.inkClip = !drawCell._webglRendered &&
-                        (drawCell.x < _dcSt.minX || drawCell.x > _dcSt.maxX || drawCell.y < _dcSt.minY || drawCell.y > _dcSt.maxY);
-                    this.drawLegendWorldDeformedCanvasCell(
-                        drawCell,
-                        _pxSl && !drawCell._webglRendered ? _pxSl :
-                        /* A cell whose body the GL batch left out (outside the view) but whose FB
-                         * badge, effect, teammate indicator or chat bubble canUseWebGLScene
-                         * checked: what reaches the screen of it (marks, labels) lies above the GL
-                         * cells drawn before it, as in Canvas2D, so it goes on the overlay (on
-                         * this.ctx it was under them). */
-                        _lmFgOn && !drawCell._webglRendered && this._lmLabelsOnFg(drawCell) ? _lmFxCtx : this.ctx
-                    );
+                } finally {
                     if (_pxInk) _pxInk.inkClip = false;
-                    if (
-                        drawRender.LMB &&
-                        this.pointInCircle(
-                            LM.cursorX,
-                            LM.cursorY,
-                            drawCell.x,
-                            drawCell.y,
-                            drawCell.size
-                        )
-                    ) {
-                        LM.selected =
-                            drawCell.id;
-                    }
+                    if (_pxSlots) this._foregroundCtx = _pxFg0;
                 }
-                if (_pxSlots) this._foregroundCtx = _pxFg0;
                 /* PixiJS: from here on what goes over the cells is drawn in the PixiJS
                  * layer over them (_pxO), the spawn burst too (its flash: a radial gradient of the soft disc) */
                 var _lmFxReal = _lmFxCtx;
@@ -2249,16 +2255,24 @@
                     this.drawSpawnEffect(_pxO || _lmFxReal);
                 }
                 /* ── Death particle burst rendering ──
-                 * Tick physics and draw all active particles. Dead ones are pruned. */
+                 * Dead ones are pruned first, in one stable pass, so a draw that throws neither
+                 * duplicates particles nor leaves the list at its old length (PX-64); then the
+                 * live ones are drawn, each in its own save/restore. */
                 if (_deathParticles.length > 0) {
                     var _dpNow = Date.now();
                     var _dpAlive = 0;
                     var _dpCtx = _lmFxCtx;
-                    for (var _pi = 0; _pi < _deathParticles.length; _pi++) {
-                        var _dp = _deathParticles[_pi];
+                    var _pi = 0;
+                    for (_pi = 0; _pi < _deathParticles.length; _pi++) {
+                        var _p = _deathParticles[_pi];
                         /* born: set on every particle of _deathParticles (_spawnDeathBurst) */
-                        var _dpAge = _dpNow -  ((_dp.born) as number);
-                        if (_dpAge >= _dp.duration) continue; /* dead — will be pruned below */
+                        if (_dpNow - ((_p.born) as number) >= _p.duration) continue;
+                        _deathParticles[_dpAlive++] = _p;
+                    }
+                    _deathParticles.length = _dpAlive;
+                    for (_pi = 0; _pi < _dpAlive; _pi++) {
+                        var _dp = _deathParticles[_pi];
+                        var _dpAge = _dpNow - ((_dp.born) as number);
                         /* Normalised progress 0→1 */
                         var _dpT = _dpAge / _dp.duration;
                         /* Quadratic ease-out position: fast start, slow end */
@@ -2272,15 +2286,14 @@
                         var _dpScale = 1.0 - _dpT * 0.4;
                         var _dpR = _dp.r * _dpScale;
                         _dpCtx.save();
-                        _dpCtx.globalAlpha *= _dpAlpha;
-                        var _blob = _getParticleBlob(_dp.color);
-                        _dpCtx.drawImage(_blob, _dpX - _dpR, _dpY - _dpR, _dpR * 2, _dpR * 2);
-                        _dpCtx.restore();
-                        /* Keep alive particles packed to front */
-                        if (_dpAlive !== _pi) _deathParticles[_dpAlive] = _dp;
-                        _dpAlive++;
+                        try {
+                            _dpCtx.globalAlpha *= _dpAlpha;
+                            var _blob = _getParticleBlob(_dp.color);
+                            _dpCtx.drawImage(_blob, _dpX - _dpR, _dpY - _dpR, _dpR * 2, _dpR * 2);
+                        } finally {
+                            _dpCtx.restore();
+                        }
                     }
-                    _deathParticles.length = _dpAlive;
                 }
                 var _tMini =
                     performance.now();

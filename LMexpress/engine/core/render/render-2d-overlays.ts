@@ -3088,32 +3088,44 @@
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {CanvasRenderingContext2D} fxCtx */
         drawLmPings(this: DrawRender2D, fxCtx: CanvasRenderingContext2D) {
             var list = LM._lmPings;
-            var ctx = fxCtx || this.ctx, now = Date.now(), k = 0;
-            var sc = this.scale > 0 ? this.scale : 1;
-            var fs = 18 / sc;
-            ctx.save();
-            ctx.font = 'bold ' + fs + 'px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'bottom';
-            ctx.lineWidth = 4 / sc;
-            ctx.strokeStyle = '#000000';
-            for (var i = 0; i < list.length; i++) {
-                var p = list[i];
+            if (!list || !list.length) return;
+            var now = Date.now(), k = 0, i, p, age;
+            /* expire once, before any paint can throw (PX-63): a failed paint neither
+             * duplicates pings nor leaves the list at its old length */
+            for (i = 0; i < list.length; i++) {
+                p = list[i];
                 if (!p) continue;
-                var age = now - p.time;
+                age = now - p.time;
                 if (age > 4000 || age < 0) continue;
-                var pt = this.deformWorldPoint(p.x, p.y, this._elMapScratch);
-                ctx.globalAlpha = age < 3000 ? 1 : (4000 - age) / 1000;
-                ctx.fillStyle = p.color;
-                ctx.beginPath();
-                ctx.arc(pt.x, pt.y, 6 / sc, 0, this.pi2, false);
-                ctx.fill();
-                ctx.strokeText(p.label, pt.x, pt.y - 10 / sc);
-                ctx.fillText(p.label, pt.x, pt.y - 10 / sc);
                 list[k++] = p;
             }
             list.length = k;
-            ctx.restore();
+            if (!k) return;
+            var ctx = fxCtx || this.ctx;
+            var sc = this.scale > 0 ? this.scale : 1;
+            var fs = 18 / sc;
+            ctx.save();
+            try {
+                ctx.font = 'bold ' + fs + 'px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                ctx.lineWidth = 4 / sc;
+                ctx.strokeStyle = '#000000';
+                for (i = 0; i < k; i++) {
+                    p = list[i];
+                    age = now - p.time;
+                    var pt = this.deformWorldPoint(p.x, p.y, this._elMapScratch);
+                    ctx.globalAlpha = age < 3000 ? 1 : (4000 - age) / 1000;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, 6 / sc, 0, this.pi2, false);
+                    ctx.fill();
+                    ctx.strokeText(p.label, pt.x, pt.y - 10 / sc);
+                    ctx.fillText(p.label, pt.x, pt.y - 10 / sc);
+                }
+            } finally {
+                ctx.restore();
+            }
         },
         drawFBTracking(ctx, players, x, y) { //Yahnych
             var fbColor = defaultSettings.splitRangeColor;

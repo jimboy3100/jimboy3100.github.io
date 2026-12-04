@@ -523,6 +523,50 @@ const countSrc = frameLines('/* frames by renderer and Canvas2D reason', '/* whe
 const runWhy = whySrc ? new Function('defaultmapsettings', whySrc) : null;
 const runCount = countSrc ? new Function('unifiedWebGLWorldOK', 'unifiedWebGLAllowed', countSrc) : null;
 const runLatePass = new Function('LM', 'window', '_lmPieOnOverlay', '_elDeathVisual', '_getParticleBlob', '_drawExpandingLandDeathSnapshotCell', '_lmPieX', lateSrc);
+/* PX-63 / PX-64: the team pings (drawLmPings) and the death particles of renderFrame expire
+ * before they paint, so a paint that throws (the second live one here) neither duplicates
+ * entries nor leaves the list at its old length, and the save stack and alpha are restored */
+{
+    const now = 10000;
+    const fakeDate = { now: () => now };
+    const faultCtx = (failAt) => {
+        let alpha = 0.75, depth = 0, draws = 0;
+        const stack = [];
+        const paint = () => { if (++draws === failAt)
+            throw new Error('injected paint'); };
+        return {
+            get globalAlpha() { return alpha; },
+            set globalAlpha(v) { if (v >= 0 && v <= 1)
+                alpha = v; },
+            get depth() { return depth; },
+            save() { stack.push(alpha); depth++; },
+            restore() { alpha = stack.pop(); depth--; },
+            beginPath() { }, arc() { }, strokeText() { }, fillText() { },
+            fill: paint, drawImage: paint
+        };
+    };
+    const thrown = (f) => { try {
+        f();
+    }
+    catch (e) {
+        return e.message === 'injected paint';
+    } return false; };
+    const p0 = src.indexOf('drawLmPings(fxCtx) {');
+    const ping = p0 < 0 ? null : new Function('LM', 'Date', 'return ({' + block(src, p0) + '}).drawLmPings;');
+    const pings = [5000, 100, 3500, 5000, 200].map((age, i) => ({ x: i + 1, y: 0, time: now - age, label: 'x', color: '#ffffff' }));
+    const a = faultCtx(2);
+    const pingThrew = !!ping && thrown(() => ping({ _lmPings: pings }, fakeDate).call({
+        ctx: a, scale: 1, pi2: Math.PI * 2, _elMapScratch: {},
+        deformWorldPoint(x, y, out) { out.x = x; out.y = y; return out; }
+    }));
+    check('PX-63: a ping paint that throws keeps the pruned list (2,3,5), no duplicate, save depth 0 and alpha .75', pingThrew && pings.map((p) => p.x).join(',') === '2,3,5' && a.depth === 0 && a.globalAlpha === 0.75, pings.map((p) => p.x).join(',') + ' depth ' + a.depth + ' alpha ' + a.globalAlpha);
+    const partSrc = frameLines('if (_deathParticles.length > 0) {', 'var _tMini =');
+    const particle = partSrc ? new Function('_deathParticles', '_lmFxCtx', '_getParticleBlob', 'Date', partSrc) : null;
+    const parts = [500, 100, 250, 500, 30].map((age, i) => ({ x: i + 1, y: 0, vx: 3, vy: -2, r: 20, born: now - age, duration: 350, color: '#ffffff' }));
+    const b = faultCtx(2);
+    const partThrew = !!particle && thrown(() => particle(parts, b, () => ({}), fakeDate));
+    check('PX-64: a death particle draw that throws keeps the pruned list (2,3,5), no duplicate, save depth 0 and alpha .75', partThrew && parts.map((p) => p.x).join(',') === '2,3,5' && b.depth === 0 && b.globalAlpha === 0.75, parts.map((p) => p.x).join(',') + ' depth ' + b.depth + ' alpha ' + b.globalAlpha);
+}
 function frame(s) {
     oplog.length = 0;
     const pw = Math.round(s.W * s.dpr), ph = Math.round(s.H * s.dpr);
