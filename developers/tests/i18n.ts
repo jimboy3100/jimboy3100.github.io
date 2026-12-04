@@ -387,6 +387,127 @@ function page(opts: PageOpts): vm.Context & PageCtx {
 }
 const tick = () => new Promise<void>((r) => setTimeout(r, 5));
 
+/* ---------- on-device chat translation (LMexpress/modules/i18n/chat-translation.js) in a vm: fake
+ * Translator / LanguageDetector browser APIs, #chat-box, jQuery and MutationObserver ---------- */
+interface ChatFixtureOpts {
+    langs?: string[]; dst?: string; disabled?: boolean; missingBox?: boolean; command?: boolean;
+    far?: boolean; animated?: boolean; noJquery?: boolean; scrollError?: boolean;
+    noAPI?: boolean; preexisting?: boolean; nullResult?: boolean; confidence?: number; source?: string;
+    detectorFail?: boolean; detectFail?: boolean; translatorFail?: boolean; translateFail?: boolean;
+    same?: boolean; empty?: boolean;
+}
+type ChatLogEntry = string | Array<string | boolean>;
+interface ChatTranslationApi {
+    findUserLang: () => void;
+    startTranslating: (tries?: number) => void;
+    translateMessage: (box: object, text: string, msg: object) => void;
+}
+interface ChatCtx {
+    [k: string]: unknown;
+    window?: ChatCtx;
+    self?: ChatCtx;
+    Translator?: object;
+    LanguageDetector?: object;
+    userLanguage?: string;
+    startTranslating?: (tries?: number) => void;
+    findUserLang?: () => void;
+    doMainTranslation?: (box: object, text: string, msg: object) => void;
+    LM?: { i18n: ChatTranslationApi };
+}
+interface ChatResult {
+    log: ChatLogEntry[]; attrs: Record<string, string>; appended: string[];
+    scrollTop: number; timers: number[]; lang: string | undefined;
+}
+const chatScript = new vm.Script(fs.readFileSync(path.join(repo, 'LMexpress', 'modules', 'i18n', 'chat-translation.js'), 'utf8'),
+    { filename: 'LMexpress/modules/i18n/chat-translation.js' });
+const chatTick = () => new Promise<void>((r) => setImmediate(r));
+async function chatTranslationRun(o: ChatFixtureOpts, mode: string): Promise<ChatResult> {
+    const log: ChatLogEntry[] = [];
+    const timers: Array<{ fn: () => void; ms: number }> = [];
+    const attrs: Record<string, string> = {};
+    const appended: string[] = [];
+    const host = { firstChild: { textContent: 'bonjour' }, appendChild(n: { textContent: string }) { appended.push(n.textContent); } };
+    const msg = {
+        nodeType: 1, lastChild: host,
+        classList: { contains: (k: string) => k === 'message' || (k === 'command' && !!o.command) },
+        getAttribute: (k: string) => attrs[k], setAttribute(k: string, v: string) { attrs[k] = v; }
+    };
+    const box = { nodeType: 1, lastChild: msg, scrollHeight: 100, clientHeight: 50, scrollTop: o.far ? 0 : 30 };
+    let observer: ((list: Array<{ addedNodes: object[] }>) => void) | null = null;
+    let detectorCalls = 0;
+    let translatorCalls = 0;
+    let available = !o.missingBox;
+    const translator = {
+        create(this: unknown, options: { sourceLanguage: string; targetLanguage: string }) {
+            log.push(['translator', this === translator, options.sourceLanguage, options.targetLanguage]);
+            translatorCalls++;
+            if (o.translatorFail && translatorCalls === 1) return Promise.reject(new Error('translator'));
+            return Promise.resolve({
+                translate(text: string) {
+                    log.push(['translate', text]);
+                    return o.translateFail ? Promise.reject(new Error('translate')) : Promise.resolve(o.same ? text : o.empty ? '' : 'hallo');
+                }
+            });
+        }
+    };
+    const detector = {
+        create(this: unknown) {
+            log.push(['detector', this === detector]);
+            detectorCalls++;
+            if (o.detectorFail && detectorCalls === 1) return Promise.reject(new Error('detector'));
+            return Promise.resolve({
+                detect(text: string) {
+                    log.push(['detect', text]);
+                    return o.detectFail ? Promise.reject(new Error('detect'))
+                        : Promise.resolve(o.nullResult ? null : [{ confidence: o.confidence ?? 0.9, detectedLanguage: o.source ?? 'fr-FR' }]);
+                }
+            });
+        }
+    };
+    const ctx: ChatCtx = {
+        navigator: { languages: o.langs || ['en-US', 'de-DE'] },
+        userLanguage: o.dst === undefined ? 'de-DE' : o.dst,
+        defaultmapsettings: { showChatTranslation: !o.disabled },
+        document: { querySelector: () => (available ? box : null), createElement: () => ({ style: {} }) },
+        setTimeout: (fn: () => void, ms: number) => { timers.push({ fn, ms }); },
+        MutationObserver: class {
+            constructor(fn: (list: Array<{ addedNodes: object[] }>) => void) { observer = fn; log.push('observer'); }
+            observe(target: object, options: { childList: boolean; attributes: boolean; subtree: boolean }) {
+                log.push(['observe', target === box, options.childList, options.attributes, options.subtree]);
+            }
+        },
+        jQuery: o.noJquery ? undefined : () => ({
+            is: () => !!o.animated,
+            stop: (x: boolean) => { log.push(['stop', x]); },
+            perfectScrollbar: (k: string) => { log.push(k); if (o.scrollError) throw new Error('scroll'); }
+        }),
+        Translator: translator,
+        LanguageDetector: detector
+    };
+    if (o.noAPI) delete ctx.Translator;
+    if (o.preexisting) ctx.startTranslating = () => { log.push('existing'); };
+    ctx.window = ctx;
+    ctx.self = ctx;
+    vm.createContext(ctx);
+    chatScript.runInContext(ctx);
+    const api = ctx.LM && ctx.LM.i18n;
+    if (!api || !ctx.startTranslating || !ctx.doMainTranslation || !ctx.findUserLang) throw new Error('chat translation API missing');
+    const translate = ctx.doMainTranslation;
+    const notify = () => { if (observer) observer([{ addedNodes: [msg] }]); };
+    if (mode === 'observe') { ctx.startTranslating(); ctx.startTranslating(); notify(); notify(); }
+    else if (mode === 'timer') { ctx.startTranslating(); ctx.startTranslating(120); available = true; const t = timers[0]; if (t) t.fn(); }
+    else if (mode === 'alias') { ctx.startTranslating(); api.startTranslating(); }
+    else if (mode === 'lang') ctx.findUserLang();
+    else if (mode === 'duplicate') { const before = api.translateMessage; chatScript.runInContext(ctx); log.push(['sameFunction', before === api.translateMessage]); }
+    else {
+        translate(box, 'bonjour', msg);
+        await chatTick();
+        if (mode === 'retry' || mode === 'twice') translate(box, 'bonjour', msg);
+    }
+    await chatTick();
+    return { log, attrs, appended, scrollTop: box.scrollTop, timers: timers.map((t) => t.ms), lang: ctx.userLanguage };
+}
+
 (async () => {
     /* ---------- 3. the mod: Greek chosen ---------- */
     {
@@ -921,6 +1042,41 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 5));
         await new Promise<void>(resolve => w.LMi18n.setLang(1, resolve));
         ok(button.textContent === tx(all.discord['discord.post'], 'en'), 'existing Discord button English');
         ok(w.lmT('shop.activated', ['Example']) === tx(all.shop['shop.activated'], 'en').replace('{0}', 'Example'), 'shop notification substitution');
+    }
+    /* ---------- 5b. on-device chat translation: detection threshold, failures, retries, cache, observer,
+     * public aliases (the browser API objects are typed at their boundary only: no runtime wrapper) ---------- */
+    {
+        const cases: Array<[string, ChatFixtureOpts, string]> = [
+            ['normal', {}, 'translate'], ['same language', { source: 'de-AT' }, 'skip'], ['low confidence', { confidence: 0.49 }, 'skip'],
+            ['threshold', { confidence: 0.5 }, 'translate'], ['und', { source: 'und' }, 'skip'], ['missing API', { noAPI: true }, 'skip'],
+            ['empty destination', { dst: '' }, 'skip'], ['null detection', { nullResult: true }, 'skip'], ['detect reject', { detectFail: true }, 'skip'],
+            ['translate reject', { translateFail: true }, 'skip'], ['same output', { same: true }, 'skip'], ['empty output', { empty: true }, 'skip'],
+            ['no jquery', { noJquery: true }, 'translate'], ['far scroll', { far: true }, 'translate'],
+            ['animated scroll', { far: true, animated: true }, 'translate'], ['scroll update error', { scrollError: true }, 'translate'],
+            ['detector retry', { detectorFail: true }, 'retry'], ['translator retry', { translatorFail: true }, 'retry'], ['cache reuse', {}, 'twice'],
+            ['observer', {}, 'observe'], ['disabled observer', { disabled: true }, 'observe'], ['command observer', { command: true }, 'observe'],
+            ['retry on missing box', { missingBox: true }, 'timer'], ['preexisting public alias', { preexisting: true }, 'alias'],
+            ['language preference', { langs: ['en-US', 'fr-CA', 'de'] }, 'lang'], ['duplicate script', {}, 'duplicate']
+        ];
+        for (const [name, o, mode] of cases) {
+            const r = await chatTranslationRun(o, mode);
+            const n = 'chat translation ' + name + ': ';
+            const count = (k: string) => r.log.filter((x) => (Array.isArray(x) ? x[0] : x) === k).length;
+            if (mode === 'translate' || mode === 'retry') ok(r.appended.join('|') === ' [hallo]', n + 'translation appended once: ' + JSON.stringify(r.appended));
+            if (mode === 'translate') {
+                ok(r.scrollTop === (o.far && !o.animated ? 0 : 100), n + 'scroll follows only near the bottom or while animating: ' + r.scrollTop);
+                ok(JSON.stringify(r.log.filter((x) => Array.isArray(x) && (x[0] === 'detector' || x[0] === 'translator')))
+                    === JSON.stringify([['detector', true], ['translator', true, 'fr', 'de']]), n + 'browser factories called on their own object: ' + JSON.stringify(r.log));
+            } else if (mode === 'skip') ok(r.appended.length === 0, n + 'nothing appended: ' + JSON.stringify(r.appended));
+            else if (mode === 'twice') ok(r.appended.length === 2 && count('translator') === 1, n + 'one translator per language pair: ' + JSON.stringify(r.log));
+            else if (mode === 'observe') {
+                ok(count('observer') === 1, n + 'one observer per chat box');
+                ok(r.appended.length === (o.disabled || o.command ? 0 : 1), n + 'translated ' + r.appended.length + ' time(s)');
+            } else if (mode === 'timer') ok(r.timers.join() === '1000' && count('observer') === 1, n + 'one retry after 1 s, none after 120 tries: ' + r.timers.join());
+            else if (mode === 'alias') ok(r.log[0] === 'existing' && r.log[1] === 'observer', n + 'an existing window.startTranslating is kept: ' + JSON.stringify(r.log));
+            else if (mode === 'lang') ok(r.lang === 'fr-CA', n + 'first non-English tag: ' + r.lang);
+            else if (mode === 'duplicate') ok(JSON.stringify(r.log) === '[["sameFunction",true]]', n + 'a second load changes nothing: ' + JSON.stringify(r.log));
+        }
     }
     /* ---------- 6. the scanner ---------- */
     {
