@@ -1473,8 +1473,10 @@
             }
             var suffixes = ['', '_cached', '_cached2', '_cached3', '_cached4'];
             var /** @type {[string, number, number][]} */ held: [string, number, number][] = [];
+            /* one scratch array for the whole scan, emptied for each URL and after it */
+            var /** @type {LmSkinPic[]} */ objs: LmSkinPic[] = [];
             use.forEach(function (t, u) {
-                var objs = [];
+                objs.length = 0;
                 for (var s = 0; s < suffixes.length; s++) {
                     var o = cache[u + suffixes[s]];
                     if (o) objs.push(o);
@@ -1482,6 +1484,7 @@
                 if (objs.length) held.push([u, t, lmSkinBytes(objs)]);
                 else if (now - t > 60000) /** @type {Map<string, number>} */ ((use) as Map<string, number>).delete(u); /* checked at the top */
             });
+            objs.length = 0;
             var budget = this._lmSkinBudget || (this._lmSkinBudget = lmSkinByteBudget(window.navigator && Number(window.navigator.deviceMemory)));
             var drop = lmSkinCachePickEvict(held, now, this._lmSkinCacheMax, budget, 1000);
             for (var i = 0; i < drop.length; i++) {

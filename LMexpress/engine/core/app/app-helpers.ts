@@ -141,11 +141,11 @@
     /* decoded size of the images/canvases of one URL (an object stored under two keys counts once) */
     /** @param {(HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | ImageBitmap | null | undefined)[]} objs */
     function lmSkinBytes(objs: (HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | ImageBitmap | null | undefined)[]) {
-        var /** @type {object[]} */ seen: object[] = [], bytes = 0;
+        var bytes = 0;
         for (var i = 0; i < objs.length; i++) {
             var o = objs[i];
-            if (!o || seen.indexOf(o) >= 0) continue;
-            seen.push(o);
+            /* the first place of an object counts it; a later duplicate is skipped (no scratch array) */
+            if (!o || objs.indexOf(o) !== i) continue;
             /* each kind has only some of these sizes: the missing ones are undefined, as the || chain expects */
             var w = /** @type {{ naturalWidth?: number }} */ ((o) as { naturalWidth?: number }).naturalWidth || /** @type {{ videoWidth?: number }} */ ((o) as { videoWidth?: number }).videoWidth || o.width || 0;
             var h = /** @type {{ naturalHeight?: number }} */ ((o) as { naturalHeight?: number }).naturalHeight || /** @type {{ videoHeight?: number }} */ ((o) as { videoHeight?: number }).videoHeight || o.height || 0;

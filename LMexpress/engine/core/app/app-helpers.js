@@ -154,12 +154,12 @@ function lmSkinCachePickEvict(entries, now, maxCount, maxBytes, minIdle) {
 /* decoded size of the images/canvases of one URL (an object stored under two keys counts once) */
 /** @param {(HTMLImageElement | HTMLCanvasElement | HTMLVideoElement | ImageBitmap | null | undefined)[]} objs */
 function lmSkinBytes(objs) {
-    var /** @type {object[]} */ seen = [], bytes = 0;
+    var bytes = 0;
     for (var i = 0; i < objs.length; i++) {
         var o = objs[i];
-        if (!o || seen.indexOf(o) >= 0)
+        /* the first place of an object counts it; a later duplicate is skipped (no scratch array) */
+        if (!o || objs.indexOf(o) !== i)
             continue;
-        seen.push(o);
         /* each kind has only some of these sizes: the missing ones are undefined, as the || chain expects */
         var w = /** @type {{ naturalWidth?: number }} */ (o).naturalWidth || /** @type {{ videoWidth?: number }} */ (o).videoWidth || o.width || 0;
         var h = /** @type {{ naturalHeight?: number }} */ (o).naturalHeight || /** @type {{ videoHeight?: number }} */ (o).videoHeight || o.height || 0;
