@@ -2035,7 +2035,7 @@ function fmLookProvenance(mode) {
         vm.runInContext('lmMbFrameHide()', c);
     };
     const drawn = (cs) => cs.filter((o) => !o.invisible).map((o) => o.color);
-    const r = { q1: [], q2: [], counts, q1Look: '', q2Look: '' };
+    const r = { q1: [], q2: [], counts, q1Look: '', q2Look: '', split: [] };
     if (mode === 'converge') {
         /* q2: the drawn colours of A and B per frame (A then B), q1: of C */
         const a = mk(1, 1, -6000, '#aa0001', 7, false, 'P');
@@ -2061,14 +2061,22 @@ function fmLookProvenance(mode) {
         r.q2.push(...drawn([q2a, q2b]));
     }
     const qx = mode === 'near' ? -1850 : 2000;
-    const q1b = mk(2, 2, qx, '#bb0002', mode === 'late' ? undefined : 501, false);
+    const late = mode === 'late' || mode === 'lateSplit';
+    const q1b = mk(2, 2, qx, '#bb0002', late ? undefined : 501, false);
     const q1c = mk(3, 1, qx, '#cc0003', 501, false);
     for (let f = 0; f < 20; f++) {
-        if (mode === 'late' && f === 1)
+        if (late && f === 1)
             q1b.accID = 501;
         frame();
         r.q1.push(...drawn([q1b, q1c]));
         r.q2.push(...drawn([q2a, q2b]));
+    }
+    if (mode === 'lateSplit') {
+        const q1s = mk(2, 3, qx + 150, '#bb0002', 501, false);
+        for (let f = 0; f < 10; f++) {
+            frame();
+            r.split.push(...drawn([q1b, q1s]));
+        }
     }
     r.q1Look = q1b._lmMbLookE ? q1b._lmMbLookE.k.replace(/[\u0001-\u0003]/g, '~') : '';
     r.q2Look = q2b._lmMbLookE ? q2b._lmMbLookE.k.replace(/[\u0001-\u0003]/g, '~') : '';
@@ -2082,6 +2090,8 @@ function fmLookProvenance(mode) {
     const near = fmLookProvenance('near');
     check('FM-C01 provenance near: a piece of another account in split reach of the look\'s player stays on it (no evidence which player), reported', near.counts.mbLookKept === 1 && !near.counts.mbLookApart && changes(near.q1) === 0 && near.q2.every((x) => x === '#aa0001'), JSON.stringify(near));
     const late = fmLookProvenance('late');
+    const lateSplit = fmLookProvenance('lateSplit');
+    check('FM-C01 provenance late account then a split: the new piece in reach of a piece of its own account left on the look takes its colour (no second colour of one player)', lateSplit.split.length === 20 && lateSplit.split.every((x) => x === lateSplit.split[0]) && lateSplit.counts.mbLookApart === undefined && !lateSplit.counts.mbLookKept, JSON.stringify(lateSplit));
     check('FM-C01 provenance late account: a piece already drawn is not recoloured by its account', !late.counts.mbLookApart && changes(late.q1) === 0 && late.q2.every((x) => x === '#aa0001'), JSON.stringify(late));
     const noInt = fmLookProvenance('noIntegrity');
     check('FM-C01 provenance without account comparison (not agar.io integrity): unchanged behaviour, no split', !noInt.counts.mbLookApart && !noInt.counts.mbLookKept && noInt.q1Look === noInt.q2Look, JSON.stringify(noInt));

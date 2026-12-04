@@ -1933,11 +1933,12 @@ function fmAdversarial(o: { pieces: number; tiles: number; players: number; fram
  * spectator parser does, its first record finds the plain look of that colour and name (Q2's,
  * already in tile 1's colour) and the account comes at the end of the record. modes: far (its own
  * look before it is first drawn), near (in split reach of Q2's piece: no evidence, kept), late (the
- * account comes a packet later: a drawn piece is not recoloured), noIntegrity (accounts not
+ * account comes a packet later: a drawn piece is not recoloured), lateSplit (late, then Q1 splits a
+ * piece next to that one: it takes its player's colour there, split), noIntegrity (accounts not
  * compared), team (a team colour look: by name on purpose). converge: one player P, piece A seen by
  * tile 1 only, piece B by tile 2 only (each drawn in its tile's look), then piece C seen by both:
  * the two shown looks meet once (reported once), B or A changes colour once and never back. */
-interface ProvSnap { q1: string[]; q2: string[]; counts: Record<string, number>; q1Look: string; q2Look: string }
+interface ProvSnap { q1: string[]; q2: string[]; counts: Record<string, number>; q1Look: string; q2Look: string; split: string[] }
 function fmLookProvenance(mode: string): ProvSnap {
     const c = fresh(3);
     const LM = c.window.legendmod as TwinLm & { integrity?: boolean; serverType?: string };
@@ -1979,7 +1980,7 @@ function fmLookProvenance(mode: string): ProvSnap {
         vm.runInContext('lmMbFrameHide()', c);
     };
     const drawn = (cs: PCell[]): string[] => cs.filter((o) => !o.invisible).map((o) => o.color);
-    const r: ProvSnap = { q1: [], q2: [], counts, q1Look: '', q2Look: '' };
+    const r: ProvSnap = { q1: [], q2: [], counts, q1Look: '', q2Look: '', split: [] };
     if (mode === 'converge') {
         /* q2: the drawn colours of A and B per frame (A then B), q1: of C */
         const a = mk(1, 1, -6000, '#aa0001', 7, false, 'P');
@@ -1998,13 +1999,21 @@ function fmLookProvenance(mode: string): ProvSnap {
         r.q2.push(...drawn([q2a, q2b]));
     }
     const qx = mode === 'near' ? -1850 : 2000;
-    const q1b = mk(2, 2, qx, '#bb0002', mode === 'late' ? undefined : 501, false);
+    const late = mode === 'late' || mode === 'lateSplit';
+    const q1b = mk(2, 2, qx, '#bb0002', late ? undefined : 501, false);
     const q1c = mk(3, 1, qx, '#cc0003', 501, false);
     for (let f = 0; f < 20; f++) {
-        if (mode === 'late' && f === 1) q1b.accID = 501;
+        if (late && f === 1) q1b.accID = 501;
         frame();
         r.q1.push(...drawn([q1b, q1c]));
         r.q2.push(...drawn([q2a, q2b]));
+    }
+    if (mode === 'lateSplit') {
+        const q1s = mk(2, 3, qx + 150, '#bb0002', 501, false);
+        for (let f = 0; f < 10; f++) {
+            frame();
+            r.split.push(...drawn([q1b, q1s]));
+        }
     }
     r.q1Look = q1b._lmMbLookE ? q1b._lmMbLookE.k.replace(/[\u0001-\u0003]/g, '~') : '';
     r.q2Look = q2b._lmMbLookE ? q2b._lmMbLookE.k.replace(/[\u0001-\u0003]/g, '~') : '';
@@ -2020,6 +2029,9 @@ function fmLookProvenance(mode: string): ProvSnap {
     check('FM-C01 provenance near: a piece of another account in split reach of the look\'s player stays on it (no evidence which player), reported',
         near.counts.mbLookKept === 1 && !near.counts.mbLookApart && changes(near.q1) === 0 && near.q2.every((x) => x === '#aa0001'), JSON.stringify(near));
     const late = fmLookProvenance('late');
+    const lateSplit = fmLookProvenance('lateSplit');
+    check('FM-C01 provenance late account then a split: the new piece in reach of a piece of its own account left on the look takes its colour (no second colour of one player)',
+        lateSplit.split.length === 20 && lateSplit.split.every((x) => x === lateSplit.split[0]) && lateSplit.counts.mbLookApart === undefined && !lateSplit.counts.mbLookKept, JSON.stringify(lateSplit));
     check('FM-C01 provenance late account: a piece already drawn is not recoloured by its account',
         !late.counts.mbLookApart && changes(late.q1) === 0 && late.q2.every((x) => x === '#aa0001'), JSON.stringify(late));
     const noInt = fmLookProvenance('noIntegrity');

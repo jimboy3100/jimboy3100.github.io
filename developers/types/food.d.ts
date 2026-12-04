@@ -67,7 +67,7 @@ interface LmMbEase {
  * pieces (each with _lmMbLookE / _lmMbLookI) and ln the length that list is cleaned at, k its key,
  * n the player's server name ('' none); ks / kg / kr / kn the parts of a named look's key (ks -1:
  * not noted), nk the nick key of those parts (lmMbNickOwns); a the account of its first piece with
- * one (0 none), ka the account of an account look (key + '' + account; 0 a plain look:
+ * one (0 none), ka the account of an account look (key + '\u0003' + account; 0 a plain look:
  * _lmMbLookAccount, #112 FM-C01). */
 interface LmMbLook {
     c: string;

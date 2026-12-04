@@ -193,8 +193,10 @@ function lmMbLookLeave(cell) {
  * _lmMbNearPiece's reach of each of its pieces of that account or of none) gets a look of its own
  * under its account on that connection (key + '\u0003' + account, ka), in its own server colour:
  * it neither takes nor passes on the other player's colour (counted: lmCounters mbLookApart). A
- * piece in reach stays (no evidence which player it is: mbLookKept), and a piece already drawn
- * keeps its look (a late account recolours nothing). Not a look set by a team or profile colour
+ * piece in reach stays (no evidence which player it is: mbLookKept), so does one in reach of a
+ * piece of its own account left on the look (a late account: a split piece takes its player's
+ * colour there, not one of its own), and a piece already drawn keeps its look (a late account
+ * recolours nothing). Not a look set by a team or profile colour
  * (given by name on purpose), and only where accounts are compared (agar.io with integrity, as
  * _lmMbAccountConflict). The pieces of the account look keep it (lmMbLookPut and _lmMbLookSet
  * find it by its parts); it never merges back. Called by the hide step for each piece. */
@@ -215,12 +217,12 @@ function _lmMbLookAccount(c, first) {
     var l = e.l, px = Number.isFinite(c.targetX) ? c.targetX : c.x, py = Number.isFinite(c.targetY) ? c.targetY : c.y, pr = _lmMbCellRadius(c);
     for (var i = 0; l && i < l.length; i++) {
         var x = l[i];
-        if (x === c || x._lmMbLookE !== e || x.removed || (x.accID && x.accID !== e.a))
+        if (x === c || x._lmMbLookE !== e || x.removed || (x.accID && x.accID !== e.a && x.accID !== acc))
             continue;
         var cx = Number.isFinite(x.targetX) ? x.targetX : x.x, cy = Number.isFinite(x.targetY) ? x.targetY : x.y;
         var dx = cx - px, dy = cy - py, reach = 2 * (_lmMbCellRadius(x) + pr) + LM_MB_SPLIT_NEAR;
         if (!(dx * dx + dy * dy > reach * reach)) {
-            if (window.lmCounters)
+            if (x.accID !== acc && window.lmCounters)
                 window.lmCounters.inc('mbLookKept');
             return;
         }
