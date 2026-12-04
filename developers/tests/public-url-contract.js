@@ -1603,12 +1603,20 @@ function miniSnapshot(el) {
     return [el.tag, [...el.attrs].sort(), JSON.parse(JSON.stringify(fields)), el.children.map(miniSnapshot)];
 }
 check('homepage regions behave like the pinned index.html scripts (synthetic DOM, clock, storage, media and poller)', () => {
-    // The oracle: the ten inline scripts of the pinned page object, in page order
-    const pinned = childProcess.execFileSync('git', ['cat-file', 'blob', '79fa12e043b7d83fc19e229b5f2973f4da121bcb'], { cwd: redirectRoot, encoding: 'utf8' });
-    const { scanHtmlExecution } = require('../audit/html-execution.js');
-    const blocks = scanHtmlExecution(pinned).filter(r => r.kind === 'inline-script').map(r => pinned.slice(r.start, r.end));
+    // The oracle: the ten inline scripts of the pinned page object, in page order. They are kept in a
+    // fixture, because a shallow clone (the Tests workflow checks out two commits) has no old Git objects;
+    // where the pinned blob is present, the fixture must still equal its inline scripts.
     const names = ['manifest', 'embed', 'theme-body', 'presentation', 'motion', 'replay', 'analytics-compat', 'navigation', 'status', 'referral'];
-    assert.equal(blocks.length, names.length, 'ten pinned inline scripts');
+    const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/home-inline-pinned.json'), 'utf8'));
+    const blocks = names.map(name => fixture.scripts[name]);
+    assert.ok(blocks.every(b => typeof b === 'string' && b.length > 0), 'ten pinned inline scripts');
+    assert.deepEqual(Object.keys(fixture.scripts), names, 'pinned inline scripts in page order');
+    const object = childProcess.spawnSync('git', ['cat-file', 'blob', fixture.blob], { cwd: redirectRoot, encoding: 'utf8', maxBuffer: 1 << 24 });
+    if (object.status === 0) {
+        const pinned = object.stdout;
+        const { scanHtmlExecution } = require('../audit/html-execution.js');
+        assert.deepEqual(blocks, scanHtmlExecution(pinned).filter(r => r.kind === 'inline-script').map(r => pinned.slice(r.start, r.end)), 'fixture equals the pinned page object');
+    }
     const oldOf = (name) => blocks[names.indexOf(name)];
     const newOf = (name) => fs.readFileSync(path.join(redirectRoot, 'lib/home/lm-home-' + name + '.js'), 'utf8');
     const env = (opts) => {
