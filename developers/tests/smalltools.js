@@ -169,7 +169,7 @@ function shotPage() {
             addEventListener() { }, removeEventListener() { }, click() { },
             querySelector: () => null, querySelectorAll: () => [],
             getBoundingClientRect: () => ({ left: 0, top: 0, width: n.width, height: n.height }),
-            getContext() { const x = { filter: 'none', fillStyle: '', drawn: [], fillRect() { }, save() { }, restore() { }, drawImage(c) { x.drawn.push(c.id); } }; return x; }
+            getContext() { const x = n.ctx2 || { filter: 'none', fillStyle: '', drawn: [], fillRect() { }, save() { }, restore() { }, drawImage(c) { x.drawn.push(c.id); } }; n.ctx2 = x; return x; }
         };
         return n;
     };
@@ -209,6 +209,35 @@ function shotPage() {
     check('HUD hide: PixiJS adopted under it is visible', !S.hidden(S.pixi));
     S.T.shotOff();
     check('HUD hide left: nothing stays hidden', !S.hidden(S.hud) && !S.hidden(S.pixi));
+}
+{
+    /* the capture (#74 M2): the layers drawn, in order */
+    const S = shotPage();
+    const drawn = () => { const c = S.T.compose(); return c && c.ctx2 ? c.ctx2.drawn.join(',') : 'none'; };
+    /* WebGL: its canvas above #canvas; a Replay Studio overlay put after #canvas at its z-index */
+    const gl = S.game.appendChild(S.node('canvas', 'gl'));
+    gl.style.zIndex = '2';
+    S.dr.glCanvas = gl;
+    const ov = S.game.appendChild(S.node('canvas', 'rs-ov'));
+    ov.style.zIndex = '1';
+    const other = S.game.appendChild(S.node('canvas', 'other'));
+    other.style.zIndex = '5';
+    check('capture without PixiJS: #canvas, the module overlay right above it, then the WebGL cells', drawn() === 'canvas,rs-ov,gl');
+    S.T.shotOn();
+    check('capture under the HUD hide: the overlay hidden with the HUD is left out', drawn() === 'canvas,gl');
+    S.T.shotOff();
+    /* PixiJS adopted and presenting: #canvas (filter opacity(0)) and the overlays are in its stage */
+    S.pixi.style.display = '';
+    S.main.style.filter = 'opacity(0)';
+    ov.style.filter = 'opacity(0)';
+    S.dr.glCanvas = S.pixi;
+    S.dr._lmPixi = { canvas: S.pixi, state: 'ready' };
+    check('capture with PixiJS shown: only its canvas, #canvas and the overlay not composed again', drawn() === 'legendmod-pixi');
+    /* a frame PixiJS did not present (context lost): its canvas hidden, #canvas shown again */
+    S.pixi.style.display = 'none';
+    S.main.style.filter = '';
+    ov.style.filter = '';
+    check('capture with PixiJS not presenting: #canvas and the overlay', drawn() === 'canvas,rs-ov');
 }
 /* ── accessibility ── */
 check('a11y: text scale clamped', A.cleanScale(2) === 1.6 && A.cleanScale(0.5) === 1 && A.cleanScale('x') === 1 && A.cleanScale(1.234) === 1.23);

@@ -733,12 +733,37 @@
             } catch (e) { fail(e); }
         });
     }
-    /* All game layers in their stacking order onto one canvas of the main canvas' pixel size. */
+    /* The canvases modules put right after #canvas at its z-index (Practice, Replay Studio overlays,
+     * as render-pixi-init.ts _lmPixiExtras finds them), shown and not under the HUD hide. */
+    /** @param {HTMLCanvasElement} main @param {HTMLCanvasElement[]} known @returns {HTMLCanvasElement[]} */
+    function overlaysAfter(main: HTMLCanvasElement, known: HTMLCanvasElement[]): HTMLCanvasElement[] {
+        var out: HTMLCanvasElement[] = [], z = main.style.zIndex;
+        if (!z) return out;
+        for (var n = main.nextElementSibling; n; n = n.nextElementSibling) {
+            if (n.tagName !== 'CANVAS' || known.indexOf(n as HTMLCanvasElement) >= 0) continue;
+            var c = n as HTMLCanvasElement;
+            if (c.style.zIndex !== z || !(c.width > 0 && c.height > 0) || !shown(c) || W.getComputedStyle(c).visibility === 'hidden') continue;
+            out.push(c);
+        }
+        return out;
+    }
+    /* All game layers in their stacking order onto one canvas of the main canvas' pixel size.
+     * PixiJS draws #canvas (its bridge) and the module overlays in its own canvas: while that canvas is
+     * shown, #canvas (filter opacity(0)) is left out, not hidden by a ctx.filter some browsers lack.
+     * The other renderers add the overlays right above #canvas: every renderer saves what is seen. */
     /** @param {StShotOpts} opts @returns {HTMLCanvasElement | null} */
     function composeShot(opts: StShotOpts): HTMLCanvasElement | null {
-        var layers = gameCanvases().filter(shown);
+        var dr = W.drawRender, all = gameCanvases(), shownAll = all.filter(shown);
+        if (!shownAll.length) return null;
+        var main = (dr && dr.canvas) || shownAll[0];
+        var px = dr && dr._lmPixi, pxOn = !!(px && px.canvas && shownAll.indexOf(px.canvas) >= 0);
+        if (px && px.canvas && all.indexOf(px.canvas) < 0) all.push(px.canvas);
+        var layers: HTMLCanvasElement[] = [];
+        shownAll.forEach(function (c) {
+            if (c !== main) layers.push(c);
+            else if (!pxOn) layers = layers.concat([c], overlaysAfter(c, all));
+        });
         if (!layers.length) return null;
-        var main = (W.drawRender && W.drawRender.canvas) || layers[0];
         var base = main.getBoundingClientRect();
         var w = main.width || Math.round(base.width), h = main.height || Math.round(base.height);
         if (!(w > 0 && h > 0)) return null;
