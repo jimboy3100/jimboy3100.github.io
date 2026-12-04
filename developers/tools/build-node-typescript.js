@@ -68,7 +68,7 @@ const PROJECTS = Object.freeze([
         types: Object.freeze(['node']),
         sources: Object.freeze([
             'a11ypoll.ts', 'agarloader.ts', 'anpoll.ts',
-            'bot-update-check.test.cts', 'boundaries.ts', 'ccremoved.ts', 'change-inventory.ts', 'index-evidence.ts',
+            'bot-update-check.test.cts', 'boundaries.ts', 'ccremoved.ts', 'change-inventory.ts', 'index-evidence.ts', 'process-supervision.ts',
             'crlf.ts', 'duplication.ts', 'generated.ts',
             'globals.ts', 'loadernotice.ts', 'loadorder.ts',
             'nopresence.ts', 'notifpoll.ts', 'public-media.test.cts',
@@ -123,7 +123,7 @@ const PROJECTS = Object.freeze([
             'fixtures/expanding-land-fixture.ts',
             'lib/expanding-land-browser-runner.ts',
             'lib/expanding-land-loopback.ts', 'lib/expanding-land-wire-codec.ts',
-            'lib/expanding-land-wire-runner.ts',
+            'lib/expanding-land-wire-runner.ts', 'lib/process-supervision.ts',
             'lib/unsafe-inventory.ts', 'lib/generated-plan.ts', 'lib/inline-owner.ts', 'lib/inline-fixture.ts',
             'lib/test-entrypoints.ts'
         ]),

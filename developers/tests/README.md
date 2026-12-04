@@ -123,7 +123,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   file by its basename, and a changed test itself (its `.ts`/`.cts` source or `.js`/`.cjs` output; a file more than 15 tests name, like
   `lib/source-paths.js`, keeps to its feature's set). Being checked by a `tsconfig` alone does not cover a
   file: changed files no feature path and no test name covers are listed. Features: one per area and per feature module, plus `types`, `app`,
-  `hud`, `director`, `public-site` (the public page scripts of the site's `lib/`), and `sourcepaths`, `differential`,
+  `hud`, `director`, `public-site` (the public page scripts of the site's `lib/`), `expanding-land-tools` (the opt-in
+  Expanding Land runners and their process supervision), and `sourcepaths`, `differential`,
   `i18nenv` for the shared helpers of `lib/`.
 - `node developers/tools/typecheck.js` (JSDoc type check, see `developers/tools/README.md`) fails when the
   TypeScript pinned in `developers/package.json` is not found; `--contracts-only` prints SKIP.
@@ -195,7 +196,11 @@ temporary directory and hands the page to `smoke.js` with its offline guard and 
 no script errors and no non-local socket. `generated.js` checks their pure helpers.
 The wire runner opens raw loopback WebSockets (Node 22+) for six players and a native passive view and checks
 them with its own codec (`lib/expanding-land-wire-codec.js`), independent of the game parser; smoke and gameplay keep
-the optional `LW_WIRE_TIER`, combat always runs tier 1. Both runners share `lib/expanding-land-loopback.js`.
+the optional `LW_WIRE_TIER`, combat always runs tier 1. Both runners share `lib/expanding-land-loopback.js` and
+`lib/process-supervision.js`, the one owner of their direct child processes: a fixture server exit fails the run even
+at code 0, before and after the browser or wire checks; cleanup awaits the actual exit and escalates to `SIGKILL` (it
+does not stop descendants of a child). `process-supervision.js` checks it with harmless Node subprocesses only (18
+cases on Windows, 19 elsewhere: the `SIGTERM`-resistant case needs POSIX signals).
 
 ## Dense-scene jelly benchmark
 
