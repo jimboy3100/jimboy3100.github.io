@@ -43,6 +43,7 @@ function _initGameConfigSections(gc) {
 }
 /** @param {LmGameConfiguration} gc */
 function _initGameConfigSectionsBody(gc) {
+    const sections = Object(gc.gameConfig);
     /* Set canonical references (never overwrite shop-owned GameConfiguration while shop load/view differs) */
     window.LMAgarGameConfiguration = gc;
     var _lmSh = window.LM && window.LM.shop;
@@ -55,16 +56,20 @@ function _initGameConfigSectionsBody(gc) {
     window._agarConfigIndex = null;
     /* ── Equippable Skins ── */
     window.EquippableSkins =
-        gc.gameConfig["Gameplay - Equippable Skins"];
+        sections["Gameplay - Equippable Skins"];
     /* ── Spine Animations Map ── */
     window.SpineSkinMap = {};
     try {
-        var spineAnims = gc.gameConfig["Visual - Prod. Spine Animations"];
+        const spineAnims = sections["Visual - Prod. Spine Animations"];
         if (spineAnims) {
-            for (var s = 0; s < spineAnims.length; s++) {
-                if (spineAnims[s].productId &&
-                    spineAnims[s].spineFileName) {
-                    window.SpineSkinMap[spineAnims[s].productId] = spineAnims[s].spineFileName;
+            const spineRows = Object(spineAnims);
+            for (var s = 0; s < Number(spineRows.length); s++) {
+                const rawRow = spineRows[s];
+                if (rawRow == null)
+                    throw new TypeError('Invalid spine animation row');
+                const row = Object(rawRow);
+                if (row.productId && row.spineFileName) {
+                    window.SpineSkinMap[String(row.productId)] = row.spineFileName;
                 }
             }
         }
@@ -74,11 +79,17 @@ function _initGameConfigSectionsBody(gc) {
     _lmBuildVanillaSkinUrlMap();
     /* ── Free Skins ── */
     window.FreskinsMap = [];
-    window.FreeSkins =
-        gc.gameConfig["Gameplay - Free Skins"];
-    for (var player = 0; player < window.FreeSkins.length; player++) {
-        window.FreskinsMap[player] =
-            window.FreeSkins[player].id;
+    const freeSkins = sections["Gameplay - Free Skins"];
+    window.FreeSkins = freeSkins;
+    if (freeSkins == null)
+        throw new TypeError('GameConfiguration Free Skins section is missing');
+    const freeRows = Object(freeSkins);
+    for (var player = 0; player < Number(freeRows.length); player++) {
+        const rawRow = freeRows[player];
+        if (rawRow == null)
+            throw new TypeError('Invalid Free Skins row');
+        const row = Object(rawRow);
+        window.FreskinsMap[player] = row.id;
     }
     /*
      * ── Section globals (thin wrappers) ──
@@ -207,7 +218,7 @@ function _initGameConfigSectionsBody(gc) {
     }
     catch (ignore) { }
     console.log("[LM] GameConfiguration initialized (" +
-        Object.keys(gc.gameConfig).length +
+        Object.keys(sections).length +
         " sections, " +
         boostCount +
         " boosts)");

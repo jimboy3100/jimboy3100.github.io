@@ -338,7 +338,7 @@
             url: targetUrl,
             type: 'GET',
             timeout: 8000,
-            success: /** @param {LmGameConfiguration | string | null | undefined} info the reply (server JSON or text, checked below) */ function (info) {
+            success: function (info) {
                 if (!isCurrent())
                     return;
                 if (typeof info === 'string') {
@@ -351,7 +351,8 @@
                 }
                 /* Accept only a real GameConfiguration: anything else (an HTML page, another
                  * JSON shape) used to be stored and re-requested in an endless loop. */
-                if (!info || typeof info !== 'object' || !info.gameConfig) {
+                const envelope = info && typeof info === 'object' ? Object(info) : null;
+                if (!envelope || !envelope.gameConfig) {
                     if (LM.shop && typeof LM.shop._lmFailConfigLoad === 'function' && owner) {
                         LM.shop._lmFailConfigLoad(owner);
                     }
@@ -366,9 +367,9 @@
                     return;
                 }
                 if (LM.shop && typeof LM.shop._lmTagConfigProvenance === 'function') {
-                    LM.shop._lmTagConfigProvenance(info, targetUrl, true);
+                    LM.shop._lmTagConfigProvenance(envelope, targetUrl, true);
                 }
-                window.GameConfiguration = info;
+                window.GameConfiguration = envelope;
                 callback(owner);
             },
             error: /** @param {unknown} err */ function (err) {

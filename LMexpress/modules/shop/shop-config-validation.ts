@@ -54,7 +54,7 @@
 
     /** @param {unknown} config @param {string} targetUrl @returns {boolean} */
     function _lmIsConfigVerifiedForUrl(config: unknown, targetUrl: string): boolean {
-        var gc = /** @type {LmGameConfiguration | null | undefined} */ ((config) as LmGameConfiguration | null | undefined);
+        const gc: LmGameConfiguration | null = config && typeof config === 'object' ? Object(config) : null;
         if (!gc || !gc.gameConfig || !targetUrl) return false;
         var prov = _lmGetConfigProvenance(gc);
         return !!(prov && prov.verified && prov.url === String(targetUrl));
@@ -97,13 +97,20 @@
     function _lmIAPBundleMap(config: LmGameConfiguration | null | undefined): Record<string, string> | null {
         /** @type {Record<string, string>} */
         var map: Record<string, string> = {};
-        var rows = config && config.gameConfig && config.gameConfig['Wallet - In-App Purchases'];
-        if (!rows || !rows.length) return null;
-        for (var i = 0; i < rows.length; i++) {
-            var row = rows[i];
-            if (!row) continue;
-            var id = (row.id && row.id._value) || row.id;
-            var bundle = (row.bundleId && row.bundleId._value) || row.bundleId;
+        if (!config || !config.gameConfig) return null;
+        const sections: Record<string, unknown> = Object(config.gameConfig);
+        const rows = sections['Wallet - In-App Purchases'];
+        if (!rows) return null;
+        const rowList: Record<string, unknown> = Object(rows);
+        if (!rowList.length) return null;
+        for (var i = 0; i < Number(rowList.length); i++) {
+            const rawRow = rowList[i];
+            if (!rawRow) continue;
+            const row: Record<string, unknown> = Object(rawRow);
+            const idView: Record<string, unknown> = Object(row.id);
+            const bundleView: Record<string, unknown> = Object(row.bundleId);
+            const id = (row.id && idView._value) || row.id;
+            const bundle = (row.bundleId && bundleView._value) || row.bundleId;
             if (id) map[String(id)] = String(bundle || '');
         }
         return map;

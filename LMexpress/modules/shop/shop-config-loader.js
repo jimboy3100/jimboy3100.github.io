@@ -42,7 +42,7 @@
     }
     /** @param {unknown} cfg @param {string} targetUrl @returns {boolean} */
     function _canReuseConfig(cfg, targetUrl) {
-        var gc = /** @type {LmGameConfiguration | null | undefined} */ (cfg);
+        const gc = cfg && typeof cfg === 'object' ? Object(cfg) : null;
         if (!gc || !gc.gameConfig || !targetUrl)
             return false;
         if (LM.shop && typeof LM.shop._lmIsConfigVerifiedForUrl === 'function') {
@@ -179,24 +179,25 @@
             sharedReady &&
             typeof sharedReady.then === 'function' &&
             !(_rejectedPromises && _rejectedPromises.has(sharedReady))) {
-            var promiseMeta = /** @type {Promise<LmGameConfiguration | null> & { _lmRequestedUrl?: string, _lmResolvedUrl?: string }} */ (sharedReady);
+            var promiseMeta = sharedReady;
             var boundUrl = String(promiseMeta._lmResolvedUrl || promiseMeta._lmRequestedUrl || (_sharedPromiseUrls && _sharedPromiseUrls.get(sharedReady)) || '');
             if (!boundUrl || boundUrl === targetUrl) {
                 if (!boundUrl && _sharedPromiseUrls && targetUrl) {
                     _sharedPromiseUrls.set(sharedReady, targetUrl);
                 }
                 sharedReady
-                    .then(/** @param {LmGameConfiguration | null | undefined} config */ function (config) {
+                    .then(function (config) {
                     if (!_lmIsConfigLoadOwner(reqOwner))
                         return;
+                    const envelope = config && typeof config === 'object' ? Object(config) : null;
                     var cfgProv = (LM.shop && typeof LM.shop._lmGetConfigProvenance === 'function'
                         ? LM.shop._lmGetConfigProvenance(config)
-                        : (config && /** @type {{ _lmConfigMeta?: { url?: unknown, verified?: unknown } }} */ (config)._lmConfigMeta)) || null;
-                    if (config &&
-                        config.gameConfig &&
+                        : (config ? /** @type {{ _lmConfigMeta?: { url?: unknown, verified?: unknown } }} */ (config)._lmConfigMeta : null)) || null;
+                    if (envelope &&
+                        envelope.gameConfig &&
                         (!cfgProv || (cfgProv.verified !== false && cfgProv.url === reqOwner.url))) {
-                        _tagConfig(config, reqOwner.url);
-                        window.GameConfiguration = config;
+                        _tagConfig(envelope, reqOwner.url);
+                        window.GameConfiguration = envelope;
                         _onConfigReady(reqOwner);
                     }
                     else {

@@ -65,7 +65,7 @@ type LmShopModules = LmModules & {
 /* ---- the agar.io GameConfiguration (window.GameConfiguration, shop-config-loader.js) ----
  * Server JSON. A row field is the value itself or { _value: value } (the code reads
  * (f && f._value) || f), so a field the code reads that way is LmGcField: any, the server boundary.
- * Only the rows and fields the area reads are typed (the sheets themselves stay any, config.d.ts). */
+ * Only the rows and fields the area reads are typed (the envelope and its sheets are unknown: LmGameConfiguration, config.d.ts). */
 type LmGcField = any;
 /* 'Wallet - In-App Purchases' */
 interface LmGcIapRow {

@@ -114,9 +114,13 @@ interface LmAgarHeaders {
     client_version_string: string;
     protocolVersion: number;
 }
-/* GameConfiguration.json as the CDN sent it (window.LMGameConfiguration). JSON boundary: the
- * readers check each field (config-index.js, config-economy.js) */
-type LmGameConfiguration = Record<string, any>;
+/* Raw GameConfiguration envelope (window.LMGameConfiguration, window.GameConfiguration). A truthy
+ * gameConfig is the historical acceptance criterion, not proof of a section-map schema: every raw
+ * section and metadata field stays unknown (config-index.js, config-economy.js check what they read). */
+interface LmGameConfiguration {
+    [key: string]: unknown;
+    gameConfig?: unknown;
+}
 /* master-config.ts getInfo: the /info JSON response (regions and totals) */
 interface LmMasterInfoRegion { numPlayers: number; numRealms: number; avgPlayersPerRealm: number; }
 interface LmMasterInfo { regions: Record<string, LmMasterInfoRegion>; totals: { numPlayers: number }; }

@@ -43,6 +43,7 @@ function _initGameConfigSections(gc: LmGameConfiguration | null | undefined) {
 
 /** @param {LmGameConfiguration} gc */
 function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
+    const sections: Record<string, unknown> = Object(gc.gameConfig);
 
     /* Set canonical references (never overwrite shop-owned GameConfiguration while shop load/view differs) */
     window.LMAgarGameConfiguration = gc;
@@ -59,28 +60,20 @@ function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
 
     /* ── Equippable Skins ── */
     window.EquippableSkins =
-        gc.gameConfig["Gameplay - Equippable Skins"];
+        sections["Gameplay - Equippable Skins"];
 
     /* ── Spine Animations Map ── */
     window.SpineSkinMap = {};
     try {
-        var spineAnims =
-            gc.gameConfig[
-                "Visual - Prod. Spine Animations"
-            ];
+        const spineAnims = sections["Visual - Prod. Spine Animations"];
         if (spineAnims) {
-            for (
-                var s = 0;
-                s < spineAnims.length;
-                s++
-            ) {
-                if (
-                    spineAnims[s].productId &&
-                    spineAnims[s].spineFileName
-                ) {
-                    window.SpineSkinMap[
-                        spineAnims[s].productId
-                    ] = spineAnims[s].spineFileName;
+            const spineRows: Record<string, unknown> = Object(spineAnims);
+            for (var s = 0; s < Number(spineRows.length); s++) {
+                const rawRow = spineRows[s];
+                if (rawRow == null) throw new TypeError('Invalid spine animation row');
+                const row: Record<string, unknown> = Object(rawRow);
+                if (row.productId && row.spineFileName) {
+                    window.SpineSkinMap[String(row.productId)] = row.spineFileName;
                 }
             }
         }
@@ -92,15 +85,15 @@ function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
 
     /* ── Free Skins ── */
     window.FreskinsMap = [];
-    window.FreeSkins =
-        gc.gameConfig["Gameplay - Free Skins"];
-    for (
-        var player = 0;
-        player < window.FreeSkins.length;
-        player++
-    ) {
-        window.FreskinsMap[player] =
-            window.FreeSkins[player].id;
+    const freeSkins = sections["Gameplay - Free Skins"];
+    window.FreeSkins = freeSkins;
+    if (freeSkins == null) throw new TypeError('GameConfiguration Free Skins section is missing');
+    const freeRows: Record<string, unknown> = Object(freeSkins);
+    for (var player = 0; player < Number(freeRows.length); player++) {
+        const rawRow = freeRows[player];
+        if (rawRow == null) throw new TypeError('Invalid Free Skins row');
+        const row: Record<string, unknown> = Object(rawRow);
+        window.FreskinsMap[player] = row.id;
     }
 
     /*
@@ -307,7 +300,7 @@ function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
 
     console.log(
         "[LM] GameConfiguration initialized (" +
-        Object.keys(gc.gameConfig).length +
+        Object.keys(sections).length +
         " sections, " +
         boostCount +
         " boosts)"

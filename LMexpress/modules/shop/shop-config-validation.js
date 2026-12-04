@@ -56,7 +56,7 @@
     }
     /** @param {unknown} config @param {string} targetUrl @returns {boolean} */
     function _lmIsConfigVerifiedForUrl(config, targetUrl) {
-        var gc = /** @type {LmGameConfiguration | null | undefined} */ (config);
+        const gc = config && typeof config === 'object' ? Object(config) : null;
         if (!gc || !gc.gameConfig || !targetUrl)
             return false;
         var prov = _lmGetConfigProvenance(gc);
@@ -101,15 +101,24 @@
     function _lmIAPBundleMap(config) {
         /** @type {Record<string, string>} */
         var map = {};
-        var rows = config && config.gameConfig && config.gameConfig['Wallet - In-App Purchases'];
-        if (!rows || !rows.length)
+        if (!config || !config.gameConfig)
             return null;
-        for (var i = 0; i < rows.length; i++) {
-            var row = rows[i];
-            if (!row)
+        const sections = Object(config.gameConfig);
+        const rows = sections['Wallet - In-App Purchases'];
+        if (!rows)
+            return null;
+        const rowList = Object(rows);
+        if (!rowList.length)
+            return null;
+        for (var i = 0; i < Number(rowList.length); i++) {
+            const rawRow = rowList[i];
+            if (!rawRow)
                 continue;
-            var id = (row.id && row.id._value) || row.id;
-            var bundle = (row.bundleId && row.bundleId._value) || row.bundleId;
+            const row = Object(rawRow);
+            const idView = Object(row.id);
+            const bundleView = Object(row.bundleId);
+            const id = (row.id && idView._value) || row.id;
+            const bundle = (row.bundleId && bundleView._value) || row.bundleId;
             if (id)
                 map[String(id)] = String(bundle || '');
         }

@@ -273,7 +273,7 @@ window.LMGameConfigurationReady = (function() {
     var fallbackUrl = window.LM_CONFIG_URL();
     var settled = false;
     var ready = new Promise(function(resolve) {
-        function finish(configuration?: LmGameConfiguration | null, sourceUrl?: string) {
+        function finish(configuration?: unknown, sourceUrl?: string) {
             if (settled) return;
             settled = true;
             var cfg = configuration || null;
@@ -310,10 +310,10 @@ window.LMGameConfigurationReady = (function() {
             fallbackUrl = "https://www.legendmod.ml/agario/live/GameConfiguration.json";
         }
         $.ajax({ type: "GET", url: primaryUrl, dataType: "json", timeout: 20000 })
-            .done(function(cfg: LmGameConfiguration) { finish(cfg, primaryUrl); })
+            .done(function(cfg: unknown) { finish(cfg, primaryUrl); })
             .fail(function() {
                 $.ajax({ type: "GET", url: fallbackUrl, dataType: "json", timeout: 20000 })
-                    .done(function(cfg: LmGameConfiguration) { finish(cfg, fallbackUrl); })
+                    .done(function(cfg: unknown) { finish(cfg, fallbackUrl); })
                     .fail(function() { finish(null, ''); });
             });
     });
