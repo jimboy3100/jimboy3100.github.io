@@ -242,8 +242,10 @@ and is removed.
   renderer-owned CSS hue filter with straight-RGB clamping before premultiplication,
   refreshed once per frame and detached before sprite reuse. Admission limits: 64 special
   pictures, 2048 physical pixels per drawn side, 4 Mi physical filter pixels shared with virus strokes, existing
-  1024px source dimensions / 32 MiB extra shared texture budget. Missing/tainted assets,
-  PanicAtDisco gameplay actions and WhiteArrow startup retain whole-list fallback.
+  1024px source dimensions / 32 MiB extra shared texture budget. Missing/tainted assets
+  retain whole-list fallback. PanicAtDisco is native: the preview names its picture only,
+  and the paint runs its dancer (skin map, waves) once. The WhiteArrow startup ring goes
+  through lmDrawSpecialArrow; its preview reads the clock but sets nothing (#74 O3).
   Multibox glow on removed cells uses the original lmMbShadowColor ownership rule, only
   after the body shadow has been cleared. It renders actual image alpha with the same
   separable Gaussian function as the ghost mask, at half physical resolution (sigma 10
