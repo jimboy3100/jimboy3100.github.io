@@ -1116,6 +1116,56 @@ check('skins, PixiJS: the first array a PixiJS texture array source (its GL text
 S2._lmGlSkinRelease();
 check('skins, PixiJS: released by PixiJS (the source destroyed), the maps emptied', destroyed.join() === '128' && S2.glSkinArray === null && S2._lmSkinSrc === null);
 check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmCellPack, both samplers bound to the sources)', /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, !this\.glSkinArray\)/.test(pcells) && /res\.u_skinArray = s0/.test(pcells) && /res\.u_skinArray2 = s1/.test(pcells));
+/* PX-LINK-UPLOAD B: the shared linker deletes its temporary shaders and a failed program whatever throws,
+ * null for an optional program, an Error for a mandatory one */
+{
+    const LK = vm.runInNewContext('({' + method(shaders, '_lmGlLinkProgram') + '})', { console: { warn() { } } });
+    const linkRun = (opt) => {
+        let made = 0, nulls = 0;
+        const live = new Set(), seen = {};
+        const hit = (k) => { seen[k] = (seen[k] || 0) + 1; return opt.at === k && seen[k] === (opt.nth || 1); };
+        const gl = {
+            VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4,
+            createShader() { if (opt.at === 'createShader' && ++nulls === (opt.nth || 1))
+                return null; const id = ++made; live.add(id); return { id }; },
+            createProgram() { if (opt.at === 'createProgram')
+                return null; const id = ++made; live.add(id); return { id }; },
+            deleteShader(o) { live.delete(o.id); },
+            deleteProgram(o) { live.delete(o.id); },
+            isContextLost() { return !!opt.lost; },
+            getShaderParameter() { if (hit('getShaderParameter'))
+                throw new Error('status threw'); return opt.bad !== 'compile'; },
+            getProgramParameter() { if (hit('getProgramParameter'))
+                throw new Error('status threw'); return opt.bad !== 'link'; }
+        };
+        for (const k of ['shaderSource', 'compileShader', 'getShaderInfoLog', 'attachShader', 'linkProgram', 'detachShader', 'getProgramInfoLog']) {
+            gl[k] = () => { if (hit(k))
+                throw new Error(k + ' threw'); return 'log'; };
+        }
+        let out, thrown = null;
+        try {
+            out = LK._lmGlLinkProgram(gl, 'vs', 'fs', 'T', opt.throws);
+        }
+        catch (e) {
+            thrown = e;
+        }
+        const outId = out ? out.id : -1;
+        return { out, thrown, made, left: Array.from(live).filter((id) => id !== outId).length };
+    };
+    const ok1 = linkRun({});
+    const cases = [
+        ['fragment compile throws', { at: 'compileShader', nth: 2 }], ['vertex source throws', { at: 'shaderSource' }],
+        ['null fragment shader', { at: 'createShader', nth: 2 }], ['compile log lookup throws', { bad: 'compile', at: 'getShaderInfoLog' }],
+        ['compile status false', { bad: 'compile' }], ['null program', { at: 'createProgram' }],
+        ['second attach throws', { at: 'attachShader', nth: 2 }], ['link throws', { at: 'linkProgram' }],
+        ['link status false', { bad: 'link' }], ['second detach throws', { at: 'detachShader', nth: 2 }],
+        ['context lost during link', { lost: true }]
+    ];
+    const bad = cases.filter(([, o]) => { const r = linkRun(o); return r.out !== null || r.thrown !== null || r.left !== 0 || r.made === 0; }).map(([k]) => k);
+    const mand = linkRun({ at: 'linkProgram', throws: true });
+    check('PX-LINK-UPLOAD B: the linker keeps only a linked program (3 made, both shaders deleted); a throw, null object, failed status or loss deletes all it made and returns null', ok1.made === 3 && ok1.left === 0 && !!ok1.out && ok1.thrown === null && bad.length === 0, bad.join(', '));
+    check('PX-LINK-UPLOAD B: a mandatory program throws one Error after the same cleanup', mand.out === undefined && mand.left === 0 && mand.made === 3 && /linkProgram threw/.test(String(mand.thrown?.message)));
+}
 /* ---- P4: jelly ---- */
 check('jelly: one GLSL (_lmGlslJelly) and one vertex/index writer (_lmJellyPack) for the WebGL submit and the PixiJS meshes', /var jellyVS = this\._lmGlslJelly\(\)\.fillVs;/.test(cells) && /var jellyN = this\._lmJellyPack\(cellsArray\);/.test(cells) &&
     /this\._lmGlslJelly\(\)/.test(pcells) && /var jn = this\._lmJellyPack\(cellsArray\);/.test(pcells) && !/#version 300 es/.test(pcells));

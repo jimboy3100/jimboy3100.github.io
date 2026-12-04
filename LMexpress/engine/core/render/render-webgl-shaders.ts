@@ -922,51 +922,65 @@
          * not compile or the program does not link; nothing it made is left behind
          * then, and the shader objects are always deleted after the link. label
          * names it in the message; throws: throw an Error instead of returning null.
+         * Exception-safe (#74 PX-LINK-UPLOAD B): each object is held by this function as soon as it
+         * is created, so a throw of shaderSource, compile, attach, link, detach or a log lookup
+         * still deletes the temporary shaders and the failed program (a delete that throws does not
+         * stop the others); it becomes the same null / Error as a failed compile. Only a program that
+         * linked is returned and kept.
          * Does not use this, so it can be handed to the builders as a function.
          */
         _lmGlLinkProgram(gl, vsSource, fsSource, label, throws) {
-            var error = null;
-            /** @param {number} type @param {string} source */
-            function compile(type: number, source: string) {
-                var shader = gl.createShader(type);
+            var name = label || 'WebGL';
+            var /** @type {unknown} */ error: unknown = null;
+            var /** @type {WebGLShader | null} */ vs: WebGLShader | null = null;
+            var /** @type {WebGLShader | null} */ fs: WebGLShader | null = null;
+            var /** @type {WebGLProgram | null} */ prog: WebGLProgram | null = null;
+            var ok = false;
+            /** @param {WebGLShader | null} shader @param {string} source */
+            function compile(shader: WebGLShader | null, source: string) {
                 /* null on a lost context: no shader, the same failure as a compile error */
-                if (!shader) {
-                    error = (label || 'WebGL') + ' shader create failed (context lost)';
-                    return null;
-                }
+                if (!shader) throw new Error(name + ' shader create failed (context lost)');
                 gl.shaderSource(shader, source);
                 gl.compileShader(shader);
-                if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
-                error = (label || 'WebGL') + ' shader compile failed: ' + gl.getShaderInfoLog(shader);
-                gl.deleteShader(shader);
-                return null;
+                if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+                    throw new Error(name + ' shader compile failed: ' + gl.getShaderInfoLog(shader));
             }
-            var prog = null;
-            var vs = compile(gl.VERTEX_SHADER, vsSource);
-            var fs = vs ? compile(gl.FRAGMENT_SHADER, fsSource) : null;
-            if (vs && fs) {
+            /** @param {WebGLShader | null} shader */
+            function freeShader(shader: WebGLShader | null) {
+                if (!shader) return;
+                try { gl.deleteShader(shader); } catch (e) { /* the other objects are still deleted */ }
+            }
+            try {
+                vs = gl.createShader(gl.VERTEX_SHADER);
+                compile(vs, vsSource);
+                fs = gl.createShader(gl.FRAGMENT_SHADER);
+                compile(fs, fsSource);
                 prog = gl.createProgram();
                 /* null on a lost context: the shaders are deleted below, null or the Error is returned */
-                if (!prog) error = (label || 'WebGL') + ' program create failed (context lost)';
-            }
-            if (vs && fs && prog) {
-                gl.attachShader(prog, vs);
-                gl.attachShader(prog, fs);
+                if (!prog) throw new Error(name + ' program create failed (context lost)');
+                gl.attachShader(prog, /** @type {WebGLShader} */ ((vs) as WebGLShader));
+                gl.attachShader(prog, /** @type {WebGLShader} */ ((fs) as WebGLShader));
                 gl.linkProgram(prog);
-                gl.detachShader(prog, vs);
-                gl.detachShader(prog, fs);
-                if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-                    error = (label || 'WebGL') + ' program link failed: ' + gl.getProgramInfoLog(prog);
-                    gl.deleteProgram(prog);
-                    prog = null;
+                if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
+                    throw new Error(name + ' program link failed: ' + gl.getProgramInfoLog(prog));
+                gl.detachShader(prog, /** @type {WebGLShader} */ ((vs) as WebGLShader));
+                gl.detachShader(prog, /** @type {WebGLShader} */ ((fs) as WebGLShader));
+                if (gl.isContextLost && gl.isContextLost()) throw new Error(name + ' context lost during link');
+                ok = true;
+            } catch (e) {
+                error = e;
+            } finally {
+                /* the failed program first, so it holds no shader when they are deleted */
+                if (!ok && prog) {
+                    try { gl.deleteProgram(prog); } catch (e) { /* the shaders are still deleted */ }
                 }
+                freeShader(vs);
+                freeShader(fs);
             }
-            if (vs) gl.deleteShader(vs);
-            if (fs) gl.deleteShader(fs);
-            if (prog) return prog;
-            /* prog is null only after a failure that set error */
-            if (throws) throw new Error(/** @type {string} */ ((error) as string));
-            console.warn('[LegendMod WebGL] ' + error);
+            if (ok) return prog;
+            var message = String((error instanceof Error && error.message) || error || name + ' program build failed');
+            if (throws) throw new Error(message);
+            console.warn('[LegendMod WebGL] ' + message);
             return null;
         },
         /* GLSL of the cursor bubble program (glBubbleProgram, drawWebGLBubbleBatchCursor): shared by
