@@ -218,6 +218,32 @@ vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles')
 vm.runInContext('var profiles = [];', ctx);
 const D = ctx.LM_SETTINGS_DEFAULTS, SCH = ctx.LM_SETTINGS_SCHEMA, V = ctx.lmSettingValue;
 
+// ── #80 AY / BD1 the one JSON reader (agar-identity.js readLocalStorageJSON): a refused read is never
+//    taken as missing or broken data, so it deletes nothing; only strict callers see the read error
+{
+    const savedLs = ctx.localStorage, savedConsole = ctx.console;
+    const removed: string[] = [];
+    const readErr = new Error('SecurityError');
+    const raw: Record<string, string> = { ok: '{"a":1}', nul: 'null', bad: '{nope' };
+    ctx.localStorage = {
+        getItem: (k: string) => { if (k === 'blocked') throw readErr; return Object.prototype.hasOwnProperty.call(raw, k) ? raw[k] : null; },
+        setItem() { }, removeItem: (k: string) => { removed.push(k); }, _map: new Map<string, string>()
+    };
+    ctx.console = { warn() { }, log() { }, error() { } };
+    const R = (ctx as unknown as { readLocalStorageJSON(k: string, fb: unknown, strict?: boolean): unknown }).readLocalStorageJSON;
+    const fb = { fallback: true };
+    let thrown: unknown = null;
+    try { R('blocked', fb, true); } catch (e) { thrown = e; }
+    check('AY reader: a refused read gives the fallback and deletes nothing (two-argument callers)', R('blocked', fb) === fb && removed.length === 0);
+    check('AY reader: a strict caller gets the read error itself, nothing deleted', thrown === readErr && removed.length === 0);
+    check('AY reader: strict is no schema check: missing and null still give the fallback, valid JSON is parsed',
+        R('missing', fb, true) === fb && R('nul', fb, true) === fb && (R('ok', fb, true) as { a: number }).a === 1 && removed.length === 0);
+    check('AY reader: malformed JSON that was read is still removed (the old cleanup), strict or not',
+        R('bad', fb) === fb && R('bad', fb, true) === fb && removed.join() === 'bad,bad');
+    ctx.localStorage = savedLs;
+    ctx.console = savedConsole;
+}
+
 // ── S1 the schema
 check('every default is a valid value (nothing a player has by default changes)', Object.keys(D).every((k) => V(k, D[k]) === D[k]));
 const numKeys = Object.keys(D).filter((k) => typeof D[k] === 'number');
