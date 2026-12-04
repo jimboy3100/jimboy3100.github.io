@@ -295,6 +295,11 @@
             var own = function (o: unknown, k: string) { return !!o && Object.prototype.hasOwnProperty.call(o, k); };
             clearTimeout(this._lmSettingsSaveT);
             this._lmSettingsSaveT = null;
+            var _impHs = window.legendmod6;
+            if (_impHs && _impHs._lmSaveT != null && (sel('ogarioHotkeys') || sel('ogarioCommands'))) {
+                clearTimeout(/** @type {number | undefined} */ ((_impHs._lmSaveT) as number | undefined));
+                _impHs._lmSaveT = null;
+            }
             // Imported records already belong to this transaction. Never overwrite them
             // with the device's old profile partition or slots just to restore them later.
             var importedProfiles = sel('ogarioPlayerProfiles');

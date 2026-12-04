@@ -795,5 +795,38 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         { liveCalled, toasts, st });
 }
 
+/* #80 BJ7: pending hotkeys queueSave timer cancelled when importing hotkeys or commands */
+{
+    const liveSrc = liveMethod;
+    const cleared: unknown[] = [];
+    const hs = { _lmSaveT: 77, _lmCommitBindings: () => true, migrateBrowserSpecificHotkeys() { }, syncMessageKey() { }, migrateMouseControls() { }, refreshHotkeysMenu() { } };
+    const st: Record<string, string> = {};
+    const c = {
+        clearTimeout: (id: unknown) => { if (id != null) cleared.push(id); },
+        defaultmapsettings: {}, JSON, Object, Array,
+        readLocalStorageJSON: () => null,
+        lmRenameOldHotkeys: () => { },
+        window: {
+            legendmod6: hs,
+            hotkeys: {},
+            hotkeysCommand: {},
+            localStorage: { getItem: (k: string) => (k in st ? st[k] : null), setItem: (k: string, v: unknown) => { st[k] = String(v); }, removeItem: (k: string) => { delete st[k]; } }
+        },
+        app: {} as { _lmImportLive(v: Record<string, unknown>, sel: (k: string) => boolean, backup: Record<string, string | null>, touched: string[], failed: string[]): string[] }
+    };
+    vm.createContext(c);
+    vm.runInContext('this.app = { ' + liveSrc + ', saveSettings() { }, _lmImportCommandsLive() { } };', c);
+    c.app._lmImportLive({ ogarioThemeSettings: {} }, (k) => k === 'ogarioThemeSettings', {}, [], []);
+    const keepTimerOnUnrelated = cleared.length === 0 && hs._lmSaveT === 77;
+    c.app._lmImportLive({ ogarioHotkeys: {} }, (k) => k === 'ogarioHotkeys', {}, [], []);
+    const clearedOnHotkeys = cleared.length === 1 && cleared[0] === 77 && hs._lmSaveT === null;
+    hs._lmSaveT = 88;
+    c.app._lmImportLive({ ogarioCommands: {} }, (k) => k === 'ogarioCommands', {}, [], []);
+    const clearedOnCommands = cleared.length === 2 && cleared[1] === 88 && hs._lmSaveT === null;
+    check('#80 BJ7: _lmImportLive cancels pending hotkeys queueSave timer on hotkey/command import',
+        keepTimerOnUnrelated && clearedOnHotkeys && clearedOnCommands,
+        { keepTimerOnUnrelated, clearedOnHotkeys, clearedOnCommands, cleared });
+}
+
 console.log(fail ? fail + ' failed' : 'all import checks passed');
 process.exit(fail ? 1 : 0);
