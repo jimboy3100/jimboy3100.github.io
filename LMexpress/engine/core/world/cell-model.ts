@@ -482,14 +482,14 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     /* Compatibility boundary fields shared with world, multibox, and spectator consumers. */
     spectator: any;
     _lmSrc: any;
-    _lmGen: any;
-    _lmRawId: any;
+    _lmGen: ConnectionGeneration | 0 | undefined;
+    _lmRawId: number | undefined;
     _lmRawColor: string | null | undefined;
     rawServerColor: string | null | undefined;
     _lmServerColor: string | null | undefined;
     _lmSrvName: string | null | undefined;
-    _lmRawX: any;
-    _lmRawY: any;
+    _lmRawX: number | undefined;
+    _lmRawY: number | undefined;
     _lmVX: any;
     _lmVY: any;
     startX: any;
@@ -501,7 +501,7 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     isEjected: boolean | undefined;
     invisible: boolean | undefined;
     isPlayerCellMulti: boolean | undefined;
-    _lmAnchored: any;
+    _lmAnchored: LmFoodAnchor | true | undefined;
     _lmMbSeenF: number | undefined;
     _lmMbLookT: number | undefined;
     _lmMbSticky: number | undefined;

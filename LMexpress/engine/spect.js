@@ -5943,7 +5943,7 @@ class Spect {
         if (gone && cell._removedIdx >= 0 && gone[cell._removedIdx] === cell)
             return;
         const a = cell._lmAnchored;
-        if (a && a.cell === cell) {
+        if (a && a !== true && a.cell === cell) {
             a.alive = false;
             a.cell = null;
         }

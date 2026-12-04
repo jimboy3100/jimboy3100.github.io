@@ -399,8 +399,8 @@ function lmFoodReference(now: number): LmFoodRefBuilt {
         var f = food[i];
         if (!f || f.spectator || f.removed) continue;
         /* its raw position (an older core: the drawn target, Rotate Map undone) */
-        var x = Number.isFinite(f._lmRawX) ? f._lmRawX : lmDisplayFlip(Number.isFinite(f.targetX) ? f.targetX : f.x, 0);
-        var y = Number.isFinite(f._lmRawY) ? f._lmRawY : lmDisplayFlip(Number.isFinite(f.targetY) ? f.targetY : f.y, 1);
+        var x = Number.isFinite(f._lmRawX) ? f._lmRawX! : lmDisplayFlip(Number.isFinite(f.targetX) ? f.targetX : f.x, 0);
+        var y = Number.isFinite(f._lmRawY) ? f._lmRawY! : lmDisplayFlip(Number.isFinite(f.targetY) ? f.targetY : f.y, 1);
         var size = Number.isFinite(f.targetSize) ? f.targetSize : f.size;
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
         lmAnchorPut(grid, (x - cmx) * mkx, (y - cmy) * mky, size, 0, null, null, f);
@@ -3804,9 +3804,9 @@ class Spect {
             if (Number.isFinite(cell.startY)) cell.startY = mapY(cell.startY);
             if (Number.isFinite(cell.oldX)) cell.oldX = mapX(cell.oldX);
             if (Number.isFinite(cell.oldY)) cell.oldY = mapY(cell.oldY);
-            if (live && Number.isFinite(cell._lmRawX)) cell.targetX = lmXfFwd(cell._lmRawX, 0, newT);
+            if (live && Number.isFinite(cell._lmRawX)) cell.targetX = lmXfFwd(cell._lmRawX!, 0, newT);
             else if (Number.isFinite(cell.targetX)) cell.targetX = mapX(cell.targetX);
-            if (live && Number.isFinite(cell._lmRawY)) cell.targetY = lmXfFwd(cell._lmRawY, 1, newT);
+            if (live && Number.isFinite(cell._lmRawY)) cell.targetY = lmXfFwd(cell._lmRawY!, 1, newT);
             else if (Number.isFinite(cell.targetY)) cell.targetY = mapY(cell.targetY);
         });
         /* the unit's centre (the mean of its own cells, drawn under the old transform) moves with
@@ -5356,7 +5356,7 @@ class Spect {
         const gone = legendmod.removedCells;
         if (gone && cell._removedIdx >= 0 && gone[cell._removedIdx] === cell) return;
         const a = cell._lmAnchored;
-        if (a && a.cell === cell) {
+        if (a && a !== true && a.cell === cell) {
             a.alive = false;
             a.cell = null;
         }

@@ -73,7 +73,7 @@ interface LmOriPoint { x: number; y: number; mass: number; }
 interface LmSpectGhost { x: number; y: number; size: number; mass: number; }
 /* a food anchor: one pellet as one connection saw it (Spect#_lmAnchorPush, lmAnchorLive) */
 interface LmFoodAnchor {
-    sourceId: ConnectionId; generation: ConnectionGeneration; rawId: number | null;
+    sourceId: ConnectionId; generation: ConnectionGeneration; rawId: number | null | undefined;
     rawX: number; rawY: number; size: number; observedAt: number; alive: boolean; cell: LmCell | null; voted: boolean;
 }
 /* the food anchors' spatial index (lmAnchorGrid): flat arrays per record, a the anchor and u the
