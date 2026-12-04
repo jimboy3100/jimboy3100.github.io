@@ -335,6 +335,12 @@ direct Canvas2D the browser rasterises them after the task, so frame time does n
 does not apply to Canvas2D and was not varied. Single runs on this machine spread from 0.49x to 1.24x:
 measure again on an idle machine before using these numbers for anything finer than the 10% gate.
 
+Re-checked 2026-12-05 on 2cb5e8c8d (same machine and flags, `--repeat 3`, one run in each order) with
+b100-f2000-s1 and b150-f2000-s1-bots0.004: frame p95 pixi-canvas / canvas 52.98 / 54.02 and 72.64 / 71.16 ms
+(ratio 1.00), 118.9 / 111.57 and 144.7 / 138.42 ms (ratio 1.06, not the 0.75 above: that one was noise);
+the captured world frames (`legendmod-pixi` against `#canvas`, each over the background canvas) are
+identical (max difference 0). The gate still passes, with less margin in the skins-and-labels scene.
+
 ## WebGL batching check and benchmark
 
 ```
