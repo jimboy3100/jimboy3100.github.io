@@ -874,6 +874,10 @@
       "output": "LMexpress/engine/ogario.v4.static.js"
     },
     {
+      "source": "LMexpress/engine/spect/viewport-plan.ts",
+      "output": "LMexpress/engine/spect/viewport-plan.js"
+    },
+    {
       "source": "LMexpress/engine/spect.ts",
       "output": "LMexpress/engine/spect.js"
     },

@@ -10,6 +10,14 @@ const sourceAst = require("./lib/source-ast");
 const inlineFixture = require("./lib/inline-fixture");
 const { compileClassic } = require('../tools/build-typescript.js');
 const root = path.resolve(__dirname, '../..');
+/* the scripts of the Spect unit in their page order, relative to engine/: 'spect/viewport-plan.js',
+ * 'spect.js', ...; asserts that no other script sits between them */
+function spectUnit(html) {
+    const srcs = [...html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*?\bsrc\s*=\s*(['"])(.*?)\1/gi)].map(m => m[2].split(/[?#]/)[0]);
+    const hits = srcs.map((s, i) => (/\/LMexpress\/engine\/spect(?:\/[\w.-]+)?\.js$/.test(s) ? i : -1)).filter(i => i >= 0);
+    assert(hits.length > 0 && hits.every((x, i) => i === 0 || x === hits[i - 1] + 1), 'the Spect unit (engine/spect.js, engine/spect/*.js) is one block of scripts');
+    return hits.map(i => srcs[i].split('/LMexpress/engine/')[1]);
+}
 /* name: the page path in the repository (its generated regions are registered by it) */
 function verify(html, name) {
     const originalHtml = html;
@@ -26,6 +34,14 @@ function verify(html, name) {
     assert(order.every((x, i) => i === 0 || x > order[i - 1]), name + ': mandatory script order');
     for (const i of order)
         assert(!/\s(?:async|defer)(?:\s|=|>)/i.test(tags[i].attrs), name + ': ordered script became async');
+    /* #80: the Spect unit (engine/spect.js and the engine/spect/*.js split out of it) is one ordered
+     * block after captcha.js and before LMexpress.js, the same in every page */
+    const unit = spectUnit(html);
+    const at = tags.findIndex(t => t.src.split('?')[0].endsWith('/LMexpress/engine/' + unit[0]));
+    assert(unit.indexOf('spect.js') >= 0 && at > order[3] && at + unit.length - 1 < order[4], name + ': Spect unit after captcha.js, before LMexpress.js');
+    for (let i = 0; i < unit.length; i++)
+        assert(!/\s(?:async|defer)(?:\s|=|>)/i.test(tags[at + i].attrs), name + ': Spect unit script became async');
+    assert.deepEqual(unit, spectUnit(fs.readFileSync(path.join(root, 'play.html'), 'utf8')), name + ': the Spect unit of play.html');
     const api = tags.filter(t => t.src.startsWith('https://www.google.com/recaptcha/api.js?'));
     assert.equal(api.length, 1, name + ': single captcha API request');
     assert(api[0].src.includes('onload=onloadRecaptcha'), name + ': combined callback');

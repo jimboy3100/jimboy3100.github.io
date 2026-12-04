@@ -12,11 +12,11 @@
    "tests": ["tools/typecheck", "generated", "unsafetypes"]
   },
   "multibox": {
-   "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/core/spectator/**", "LMexpress/engine/spect.js", "LMexpress/engine/core/input/**", "developers/tests/lib/mbplayers.js", "developers/tests/lib/lifecycle-cover.js"],
+   "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/core/spectator/**", "LMexpress/engine/spect.js", "LMexpress/engine/spect/**", "LMexpress/engine/core/input/**", "developers/tests/lib/mbplayers.js", "developers/tests/lib/lifecycle-cover.js"],
    "tests": ["mbswap", "mbdeath", "mbring", "mbtabtrace", "mbtwin", "linesplit", "mainflush", "ingamespect", "spectcoords", "playgate", "x16sound", "mboffscreen"]
   },
   "fullmap": {
-   "paths": ["LMexpress/engine/core/multibox/mb-ghosts.js", "LMexpress/engine/core/spectator/spect-controller.js", "LMexpress/engine/core/multibox/mb-food-dedup.js", "LMexpress/engine/core/render/render-el-map.js", "LMexpress/engine/spect.js", "developers/tests/lib/fullmap-*-live.json"],
+   "paths": ["LMexpress/engine/core/multibox/mb-ghosts.js", "LMexpress/engine/core/spectator/spect-controller.js", "LMexpress/engine/core/multibox/mb-food-dedup.js", "LMexpress/engine/core/render/render-el-map.js", "LMexpress/engine/spect.js", "LMexpress/engine/spect/**", "developers/tests/lib/fullmap-*-live.json"],
    "tests": ["fullmapfood", "fullmaplifecycle", "fullmaptwin", "fullmapgpu", "debugviewports"]
   },
   "world": {

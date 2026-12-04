@@ -329,10 +329,32 @@ function resolvePath(relPath: string, root: string = ROOT): string {
     return path.join(root, norm);
 }
 
+/* The Spect source unit (#80): LMexpress/engine/spect.js with the classic scripts of
+ * LMexpress/engine/spect/ that play.html loads right before it (its shared helpers, coordinate,
+ * orientation, anchor and viewport plan helpers) and right after it (its login helpers, unit
+ * factories and Full Map health), in their load order. readSource of spect.js is this unit, each
+ * file once, so a test that slices or runs "spect.js" finds the moved helpers where the page runs
+ * them. Not engine core modules: readEngineCore never holds them. */
+function spectUnitFiles(root: string = ROOT): string[] {
+    const html = fs.readFileSync(path.join(root, 'play.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    const srcs = [...html.matchAll(/<script\b[^>]*?\bsrc\s*=\s*(['"])(.*?)\1/gi)].map((m) => m[2].split(/[?#]/)[0]);
+    const at = srcs.findIndex((s) => /\/LMexpress\/engine\/spect\.js$/.test(s));
+    if (at < 0) throw new Error('source-paths.js spectUnitFiles: play.html no longer loads LMexpress/engine/spect.js');
+    const helper = (s: string | undefined): boolean => !!s && /\/LMexpress\/engine\/spect\/[\w.-]+\.js$/.test(s);
+    let a = at, b = at + 1;
+    while (a > 0 && helper(srcs[a - 1])) a--;
+    while (b < srcs.length && helper(srcs[b])) b++;
+    return srcs.slice(a, b).map((s) => path.join(root, s.replace(/^(?:https?:)?\/\/[^/]+\//, '').replace(/^\//, '')));
+}
+function readSpectUnit(root: string = ROOT): string {
+    return spectUnitFiles(root).map((p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')).join('\n');
+}
+
 function readSource(target: string, root: string = ROOT): string {
     const str = String(target);
     const rel = path.isAbsolute(str) ? path.relative(root, str) : str;
     const norm = rel.replace(/\\/g, '/').replace(/^\//, '');
+    if (norm === 'ogario/spect.js' || norm === 'LMexpress/engine/spect.js') return readSpectUnit(root);
     if (norm === 'ogario/ogario.v4.js' || norm === 'LMexpress/engine/ogario.v4.js') return readEngineCore(root);
     if (norm === 'ogario/ogario.v4.master.js' || norm === 'LMexpress/engine/ogario.v4.master.js') return readMasterBundle(root);
     if (norm === 'LMexpress/LMexpress.js' || norm === 'LMexpress/lm_extended_ui.js' || norm === 'LMexpress/skinsAndDeals.js') {
@@ -358,6 +380,8 @@ const api = {
     readModulesBundle,
     readLoaderModules,
     readEveryModule,
+    spectUnitFiles,
+    readSpectUnit,
     resolvePath,
     readSource,
     parseBootModules

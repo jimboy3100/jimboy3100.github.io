@@ -111,6 +111,7 @@
     "../LMexpress/engine/quadtree.ts",
     "./skins/generated/skinregistry.ts",
     "../LMexpress/engine/skinresolver.ts",
+    "../LMexpress/engine/spect/viewport-plan.ts",
     "../LMexpress/engine/spect.ts",
     "../LMexpress/engine/wasm_cells.ts",
     "../LMexpress/engine/wasm_quadtree.ts",

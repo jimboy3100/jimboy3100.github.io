@@ -292,6 +292,20 @@ const covers = (plan, vw, vh, half) => {
     const slightly = e.c.lmFullMapPlan(14700, 14700, view[0], view[1], 15);
     check('a slightly bigger map than 14142 still gets 15 (seams >= 0 inside the budget)', (slightly ? slightly.tiles.length : 0) === 15);
     check('a map that needs more than 15 connections is refused', e.c.lmFullMapPlan(14142, 14142, 3000, 2000, 15) === null);
+    /* #80 B3: the planner is its own classic script (engine/spect/viewport-plan.js, loaded right
+     * before spect.js): run alone, with no Spect and no main client, it gives the same plan */
+    const vp = vm.createContext({ window: {}, Math });
+    vm.runInContext(_lmReadSource('LMexpress/engine/spect/viewport-plan.js'), vp);
+    const vSize = vm.runInContext('lmServerViewSize', vp);
+    const vPlan = vm.runInContext('lmFullMapPlan', vp);
+    const size = vSize(0.4), alone = vPlan(14142.135623730952, 14142.135623730952, size[0], size[1], 15);
+    check('viewport-plan.js alone: scale 0.4 plans 3 x 5 = 15 tiles with overlapping seams, 8 past the edges', !!alone && alone.cols === 3 && alone.rows === 5 && alone.tiles.length === 15 && alone.seamX > 0 && alone.seamY > 0 &&
+        (alone.marginX || 0) >= 8 && (alone.marginY || 0) >= 8, alone && [alone.cols, alone.rows, alone.seamX, alone.seamY, alone.marginX, alone.marginY]);
+    check('viewport-plan.js alone: the same plan as in the page', JSON.stringify(alone) === JSON.stringify(plan));
+    check('viewport-plan.js alone: budget 1 and an empty map give no plan', vPlan(14142, 14142, size[0], size[1], 1) === null && vPlan(0, 14142, size[0], size[1], 15) === null);
+    const scratch = [0, 0];
+    check('viewport-plan.js alone: lmServerViewSize fills the array it is given (no new one per frame)', vSize(0.4, scratch) === scratch && scratch[0] === size[0] && scratch[1] === size[1]);
+    check('viewport-plan.js alone: window.lmServerViewSize / lmPlayerViewScale / lmFullMapPlan are its functions', vp.window.lmServerViewSize === vSize && vp.window.lmFullMapPlan === vPlan && vp.window.lmPlayerViewScale === vm.runInContext('lmPlayerViewScale', vp));
 }
 /* 7. tile target -> this connection's raw frame -> back, for all 4 orientations, Rotate Map on/off */
 {

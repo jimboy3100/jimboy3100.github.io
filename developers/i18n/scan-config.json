@@ -216,6 +216,7 @@
     "nicks/nicknamechars.js",
     "LMexpress/utils/LanguagePackHandler.js",
     "LMexpress/engine/hotkeysCommand.js",
+    "LMexpress/engine/spect/viewport-plan.js",
     "LMexpress/engine/spect.js",
     "LMexpress/engine/gamepad.js",
     "LMexpress/engine/mergetimer.js",
@@ -352,7 +353,8 @@
       "LMexpress/engine/ogario.v4.js",
       "LMexpress/engine/core/**/*.js",
       "LMexpress/engine/hotkeysCommand.js",
-      "LMexpress/engine/spect.js"
+      "LMexpress/engine/spect.js",
+      "LMexpress/engine/spect/*.js"
     ],
     "d: LMmobile + play.html + ogario.v4.master.js + extras (scripts) + languages": [
       "LMmobile/*.js",
