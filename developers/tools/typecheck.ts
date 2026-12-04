@@ -5,6 +5,10 @@
  *     the page's globals and domain contracts in developers/types/ (lm-globals.d.ts references one
  *     .d.ts per domain). Native .ts files are built locally to sibling classic .js scripts via
  *     developers/tools/build-typescript.js; GitHub Pages serves those .js files as committed.
+ *   developers/tsconfig.probes.json  the browser probe sources (developers/tests/probes/).
+ *   Both projects are mandatory (a missing one fails), and before each is compiled its effective
+ *   options (tsc --showConfig) are audited: strict flags not weakened one by one, browser target,
+ *   libraries and no ambient types, explicit roots equal to the resolved ones, required declarations.
  *
  * Before the checker (command line only), two quick checks that need no TypeScript:
  *   - developers/types/settings.generated.d.ts is up to date with LM_SETTINGS_SCHEMA / DEFAULTS
@@ -188,16 +192,141 @@ function findTsc(): { tsc: TscSpec | null; want: string; found: string[] } {
     return { tsc: null, want, found };
 }
 
-/* the files a project checks: the .js and non-declaration .ts entries of its "files" */
+/* the files a project checks: the JS and non-declaration TS entries of its "files" */
 function countFiles(config: string): number {
     const cfg = JSON.parse(fs.readFileSync(config, 'utf8')) as { files: string[] };
-    return cfg.files.filter((f) => /\.(?:js|ts)$/.test(f) && !/\.d\.ts$/.test(f)).length;
+    return cfg.files.filter((f) => /\.(?:[cm]?ts|tsx|[cm]?js|jsx)$/i.test(f) && !/\.d\.[cm]?ts$/i.test(f)).length;
 }
 
-/* one project: { ok, out, ms, files, errors, failed } (failed: why the checker did not run to its end) */
+/* Fail-closed audit of the EFFECTIVE options of the two browser projects (tsconfig.check.json and
+ * tsconfig.probes.json), read from tsc --showConfig: strict=true alone still lets a config turn single
+ * strict flags off, and a successful compile is no proof of strictness. Only for these two projects: the
+ * Node, bot and test CommonJS projects have other reviewed libraries and ambient types. */
+type JsonObject = Record<string, unknown>;
+type CompilerCommand = Pick<TscSpec, 'cmd' | 'pre' | 'shell'>;
+const NATIVE_ROOT = /\.(?:[cm]?ts|tsx)$/i;
+const DECLARATION_ROOT = /\.d\.[cm]?ts$/i;
+const STRICT_FLAGS = ['noImplicitAny', 'strictNullChecks', 'strictFunctionTypes',
+    'strictBindCallApply', 'strictPropertyInitialization', 'noImplicitThis',
+    'useUnknownInCatchVariables', 'alwaysStrict'] as const;
+const REQUIRED_TRUE = ['strict', 'noEmit', 'noImplicitReturns', 'noImplicitOverride',
+    'noFallthroughCasesInSwitch', 'exactOptionalPropertyTypes'] as const;
+const REQUIRED_FALSE = ['allowJs', 'checkJs', 'skipLibCheck'] as const;
+const FORBIDDEN_TRUE = ['noCheck', 'noResolve', 'noLib', 'skipDefaultLibCheck'] as const;
+
+function configObject(value: unknown, label: string): JsonObject {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error(label + ': expected object');
+    return value as JsonObject;
+}
+function configStrings(value: unknown, label: string): string[] {
+    if (!Array.isArray(value) || !value.every((item: unknown) => typeof item === 'string')) {
+        throw new Error(label + ': expected string array');
+    }
+    return value as string[];
+}
+function insideRoot(root: string, file: string): boolean {
+    const rel = path.relative(root, file);
+    return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+}
+function rootKey(file: string): string {
+    const normalized = path.normalize(file);
+    return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+/* the compiler roots of a "files" list: native TS only, relative, inside the repository, existing files,
+ * no duplicate by path or by physical identity, at least one implementation root */
+function compilerRoots(value: unknown, config: string, root: string): Set<string> {
+    const list = configStrings(value, config + ' files');
+    if (!list.length) throw new Error(config + ': empty files list');
+    const result = new Set<string>();
+    const identities = new Set<string>();
+    for (const name of list) {
+        if (!name || !NATIVE_ROOT.test(name) || path.isAbsolute(name)) {
+            throw new Error(config + ': non-native or absolute compiler root: ' + name);
+        }
+        const absolute = path.resolve(path.dirname(config), name);
+        if (!insideRoot(root, absolute)) throw new Error(config + ': root outside repository: ' + name);
+        if (!fs.existsSync(absolute)) throw new Error(config + ': invalid compiler root: ' + name);
+        const physical = fs.realpathSync(absolute);
+        if (!insideRoot(fs.realpathSync(root), physical) || !fs.statSync(physical).isFile()) {
+            throw new Error(config + ': invalid compiler root: ' + name);
+        }
+        if (result.has(rootKey(absolute)) || identities.has(rootKey(physical))) {
+            throw new Error(config + ': duplicate compiler root: ' + name);
+        }
+        result.add(rootKey(absolute));
+        identities.add(rootKey(physical));
+    }
+    if (![...result].some(name => !DECLARATION_ROOT.test(name))) throw new Error(config + ': no implementation roots');
+    return result;
+}
+/* raw: the config file as written; shown: its tsc --showConfig. Returns the implementation root count. */
+function validateBrowserConfig(raw: unknown, shown: unknown, config: string, root: string): number {
+    const direct = configObject(raw, config);
+    const effective = configObject(shown, config + ' --showConfig');
+    const opts = configObject(effective.compilerOptions, config + ' compilerOptions');
+    for (const flag of REQUIRED_TRUE) if (opts[flag] !== true) throw new Error(config + ': expected ' + flag + '=true');
+    for (const flag of REQUIRED_FALSE) if (opts[flag] !== false) throw new Error(config + ': expected ' + flag + '=false');
+    for (const flag of STRICT_FLAGS) {
+        if (opts[flag] !== undefined && opts[flag] !== true) throw new Error(config + ': weakened strict option ' + flag);
+    }
+    for (const flag of FORBIDDEN_TRUE) if (opts[flag] === true) throw new Error(config + ': forbidden ' + flag);
+    if (typeof opts.target !== 'string' || opts.target.toLowerCase() !== 'es2020') {
+        throw new Error(config + ': unexpected compiler target');
+    }
+    const libs = configStrings(opts.lib, config + ' lib').map(s => s.toLowerCase()).sort();
+    if (JSON.stringify(libs) !== JSON.stringify(['dom', 'dom.iterable', 'es2022'])) {
+        throw new Error(config + ': unexpected browser libraries');
+    }
+    if (configStrings(opts.types, config + ' types').length) throw new Error(config + ': ambient package types must be empty');
+    if (effective.references !== undefined && (!Array.isArray(effective.references) || effective.references.length)) {
+        throw new Error(config + ': unexpected project references');
+    }
+    const explicit = compilerRoots(direct.files, config, root);
+    const resolved = compilerRoots(effective.files, config, root);
+    if (explicit.size !== resolved.size || [...explicit].some(p => !resolved.has(p))) {
+        throw new Error(config + ': effective roots differ from explicit inventory');
+    }
+    const required = ['types/lm-globals.d.ts', ...(path.basename(config) === 'tsconfig.probes.json' ? ['tests/probes/probes.d.ts'] : [])];
+    for (const name of required) {
+        if (!explicit.has(rootKey(path.resolve(path.dirname(config), name)))) {
+            throw new Error(config + ': missing required declaration: ' + name);
+        }
+    }
+    return [...explicit].filter(name => !DECLARATION_ROOT.test(name)).length;
+}
+function auditBrowserConfig(tsc: CompilerCommand, config: string, root: string): number {
+    const raw: unknown = JSON.parse(fs.readFileSync(config, 'utf8').replace(/^﻿/, ''));
+    const result = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--showConfig', '--pretty', 'false']), {
+        encoding: 'utf8', shell: !!tsc.shell, timeout: 30000, maxBuffer: 8 * 1024 * 1024
+    });
+    if (result.error || result.status !== 0 || result.signal) {
+        throw new Error(config + ': compiler configuration audit failed: ' +
+            (result.error ? result.error.message : result.stderr || result.stdout || String(result.status)));
+    }
+    const shown: unknown = JSON.parse(result.stdout);
+    return validateBrowserConfig(raw, shown, config, root);
+}
+/* both browser projects are required: a missing probes project fails instead of being skipped */
+function mandatoryBrowserProjects(app: string, probes: string): string[] {
+    for (const file of [app, probes]) {
+        const stat = fs.statSync(file, { throwIfNoEntry: false });
+        if (!stat || !stat.isFile()) throw new Error('Required compiler configuration is not a file: ' + file);
+    }
+    return [app, probes];
+}
+
+/* one project: { ok, out, ms, files, errors, failed } (failed: why the checker did not run to its end).
+ * The two browser projects first pass the effective configuration audit above. */
 function check(tsc: TscSpec, config: string): CheckResult {
     const t0 = Date.now();
-    const r = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--pretty', 'false']), { encoding: 'utf8', shell: !!tsc.shell });
+    let files: number;
+    try {
+        const isBrowser = [CONFIG, PROBES_CONFIG].some(p => rootKey(path.resolve(p)) === rootKey(path.resolve(config)));
+        files = isBrowser ? auditBrowserConfig(tsc, config, ROOT) : countFiles(config);
+    } catch (e: unknown) {
+        return { ok: false, out: '', ms: Date.now() - t0, files: 0, errors: 0, failed: e instanceof Error ? e.message : String(e) };
+    }
+    const r =cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--pretty', 'false']), { encoding: 'utf8', shell: !!tsc.shell });
     const out = ((r.stdout || '') + (r.stderr || '')).trim();
     const errors = (out.match(/error TS\d+/g) || []).length;
     let failed = r.error ? 'could not start the checker: ' + r.error.message
@@ -216,7 +345,7 @@ function check(tsc: TscSpec, config: string): CheckResult {
             }
         }
     }
-    return { ok: r.status === 0 && !failed, out: finalOut, ms: Date.now() - t0, files: countFiles(config), errors, failed };
+    return { ok: r.status === 0 && !failed, out: finalOut, ms: Date.now() - t0, files, errors, failed };
 }
 
 /* the checker's version line (findTsc knows it without starting tsc) */
@@ -224,7 +353,8 @@ function version(tsc: TscSpec): string {
     return tsc.version || cp.spawnSync(tsc.cmd, tsc.pre.concat(['--version']), { encoding: 'utf8', shell: !!tsc.shell }).stdout.trim();
 }
 
-const api = { findTsc, pinned, check, version, contracts, CONFIG, PROBES_CONFIG };
+const api = { findTsc, pinned, check, version, contracts, CONFIG, PROBES_CONFIG,
+    validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects };
 Object.assign(module.exports, api);
 
 if (require.main === module) {
@@ -251,8 +381,13 @@ if (require.main === module) {
         process.exit(1);
     }
     const v = version(tsc);
-    const configs = [CONFIG];
-    if (fs.existsSync(PROBES_CONFIG)) configs.push(PROBES_CONFIG);
+    let configs: string[];
+    try {
+        configs = mandatoryBrowserProjects(CONFIG, PROBES_CONFIG);
+    } catch (e: unknown) {
+        console.log('typecheck FAILED: ' + (e instanceof Error ? e.message : String(e)));
+        process.exit(1);
+    }
     let totalFiles = 0, totalMs = 0;
     for (const cfg of configs) {
         const r = check(tsc, cfg);

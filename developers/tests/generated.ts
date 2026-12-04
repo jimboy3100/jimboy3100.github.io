@@ -658,6 +658,120 @@ try {
 } catch (err: unknown) {
     check('shared publication snapshot contracts pass', false, err instanceof Error ? err.message : String(err));
 }
+/* the fail-closed audit of the two browser compiler projects (#114 AB), on synthetic fixtures in a temporary
+ * directory: effective (--showConfig) options, explicit against resolved roots, required declarations,
+ * mandatory probes project */
+function assertBrowserConfigContracts(): void {
+    interface Command { cmd: string; pre: string[]; shell?: boolean | undefined }
+    const tc = require('../tools/typecheck.js') as {
+        findTsc(): { tsc: (Command & { version: string }) | null; want: string };
+        validateBrowserConfig(raw: unknown, shown: unknown, config: string, root: string): number;
+        auditBrowserConfig(tsc: Command, config: string, root: string): number;
+        mandatoryBrowserProjects(app: string, probes: string): string[];
+    };
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-tsconfig-'));
+    const dev = path.join(root, 'developers');
+    const put = (rel: string, text: string): void => {
+        fs.mkdirSync(path.dirname(path.join(dev, rel)), { recursive: true });
+        fs.writeFileSync(path.join(dev, rel), text);
+    };
+    try {
+        for (const rel of ['types/lm-globals.d.ts', 'tests/probes/probes.d.ts', 'decl.d.cts'])
+            put(rel, 'declare var lmFixture: number;\n');
+        for (const rel of ['a.ts', 'b.mts', 'c.cts', 'd.tsx', 'tests/probes/p.ts']) put(rel, 'export {};\n');
+        put('x.js', 'var x = 1;\n');
+        const app = path.join(dev, 'tsconfig.check.json'), probes = path.join(dev, 'tsconfig.probes.json');
+        const options = (): Record<string, unknown> => ({
+            target: 'es2020', lib: ['es2022', 'dom', 'dom.iterable'], types: [], noEmit: true, strict: true,
+            exactOptionalPropertyTypes: true, noImplicitReturns: true, noImplicitOverride: true,
+            noFallthroughCasesInSwitch: true, skipLibCheck: false, allowJs: false, checkJs: false,
+            noImplicitAny: true, strictNullChecks: true, alwaysStrict: true
+        });
+        const appFiles = ['types/lm-globals.d.ts', 'a.ts'];
+        const config = (files: string[], opts: Record<string, unknown> = options()): Record<string, unknown> =>
+            ({ compilerOptions: opts, files });
+        const shown = (files: string[], opts: Record<string, unknown> = options()): Record<string, unknown> =>
+            ({ compilerOptions: opts, files: files.map(f => './' + f) });
+        const valid = (files: string[], cfg = app, opts = options()): number =>
+            tc.validateBrowserConfig(config(files, opts), shown(files, opts), cfg, root);
+        const rejects = (files: string[], opts: Record<string, unknown>, re: RegExp, cfg = app): void => {
+            assert.throws(() => tc.validateBrowserConfig(config(files, opts), shown(files, opts), cfg, root), re,
+                JSON.stringify(opts) + ' ' + files.join(','));
+        };
+        assert.equal(valid(appFiles), 1);
+        assert.equal(valid(['types/lm-globals.d.ts', 'tests/probes/probes.d.ts', 'tests/probes/p.ts'], probes), 1);
+        assert.equal(valid([...appFiles, 'b.mts', 'c.cts', 'd.tsx', 'decl.d.cts']), 4, 'implementation roots only');
+        const flip = (key: string, value: unknown): Record<string, unknown> => ({ ...options(), [key]: value });
+        const without = (key: string): Record<string, unknown> => { const o = options(); delete o[key]; return o; };
+        for (const key of ['strict', 'noEmit', 'noImplicitReturns', 'noImplicitOverride', 'noFallthroughCasesInSwitch',
+            'exactOptionalPropertyTypes']) {
+            rejects(appFiles, flip(key, false), new RegExp('expected ' + key + '=true'));
+            rejects(appFiles, without(key), new RegExp('expected ' + key + '=true'));
+        }
+        for (const key of ['allowJs', 'checkJs', 'skipLibCheck']) rejects(appFiles, flip(key, true), new RegExp('expected ' + key + '=false'));
+        for (const key of ['noImplicitAny', 'strictNullChecks', 'strictFunctionTypes', 'strictBindCallApply',
+            'strictPropertyInitialization', 'noImplicitThis', 'useUnknownInCatchVariables', 'alwaysStrict'])
+            rejects(appFiles, flip(key, false), new RegExp('weakened strict option ' + key));
+        for (const key of ['noCheck', 'noResolve', 'noLib', 'skipDefaultLibCheck']) rejects(appFiles, flip(key, true), /forbidden/);
+        rejects(appFiles, flip('target', 'es2022'), /unexpected compiler target/);
+        rejects(appFiles, flip('lib', ['es2022', 'dom']), /unexpected browser libraries/);
+        rejects(appFiles, flip('types', ['node']), /ambient package types/);
+        for (const [files, re] of [
+            [['a.ts'], /missing required declaration: types\/lm-globals\.d\.ts/],
+            [['types/lm-globals.d.ts'], /no implementation roots/],
+            [[], /empty files list/],
+            [[...appFiles, 'missing.ts'], /invalid compiler root/],
+            [[...appFiles, './a.ts'], /duplicate compiler root/],
+            [[...appFiles, 'x.js'], /non-native or absolute/],
+            [[...appFiles, path.join(dev, 'b.mts')], /non-native or absolute/],
+            [[...appFiles, '../../outside.ts'], /outside repository/]
+        ] as Array<[string[], RegExp]>) rejects(files, options(), re);
+        rejects([...appFiles, 'tests/probes/p.ts'], options(), /missing required declaration: tests\/probes\/probes\.d\.ts/, probes);
+        assert.throws(() => tc.validateBrowserConfig(config(appFiles), shown([...appFiles, 'b.mts']), app, root),
+            /effective roots differ/, 'include expansion');
+        assert.throws(() => tc.validateBrowserConfig(config(appFiles), { ...shown(appFiles), references: [{ path: 'x' }] }, app, root),
+            /project references/);
+        // mandatory projects: a missing or non-file probes project fails, never skipped
+        put('tsconfig.check.json', '{}');
+        assert.throws(() => tc.mandatoryBrowserProjects(app, probes), /not a file/);
+        fs.mkdirSync(probes);
+        assert.throws(() => tc.mandatoryBrowserProjects(app, probes), /not a file/);
+        fs.rmdirSync(probes);
+        put('tsconfig.probes.json', '{}');
+        assert.deepEqual(tc.mandatoryBrowserProjects(app, probes), [app, probes]);
+        // the configuration read through the pinned compiler: an inherited strict override is caught
+        const { tsc, want } = tc.findTsc();
+        if (!tsc) throw new Error('pinned TypeScript ' + want + ' required');
+        const compilerOptions = { target: 'ES2020', lib: ['ES2022', 'DOM', 'DOM.Iterable'], types: [], noEmit: true,
+            strict: true, exactOptionalPropertyTypes: true, noImplicitReturns: true, noImplicitOverride: true,
+            noFallthroughCasesInSwitch: true, skipLibCheck: false, allowJs: false, checkJs: false };
+        const writeApp = (cfg: Record<string, unknown>): void => put('tsconfig.check.json', JSON.stringify(cfg));
+        writeApp({ compilerOptions, files: appFiles });
+        assert.equal(tc.auditBrowserConfig(tsc, app, root), 1);
+        writeApp({ compilerOptions: { ...compilerOptions, noImplicitAny: false }, files: appFiles });
+        assert.throws(() => tc.auditBrowserConfig(tsc, app, root), /weakened strict option noImplicitAny/);
+        put('base.json', JSON.stringify({ compilerOptions: { strictNullChecks: false } }));
+        writeApp({ extends: './base.json', compilerOptions, files: appFiles });
+        assert.throws(() => tc.auditBrowserConfig(tsc, app, root), /weakened strict option strictNullChecks/, 'inherited override');
+        writeApp({ compilerOptions, files: appFiles, include: ['**/p.ts'] });
+        assert.throws(() => tc.auditBrowserConfig(tsc, app, root), /effective roots differ/, 'include expansion');
+        writeApp({ compilerOptions, files: appFiles });
+        assert.throws(() => tc.auditBrowserConfig({ cmd: process.execPath, pre: ['-e', 'process.exit(3)'] }, app, root),
+            /configuration audit failed/);
+        put('tsconfig.check.json', '{ "files": [');
+        assert.throws(() => tc.auditBrowserConfig(tsc, app, root), SyntaxError);
+        writeApp({ compilerOptions, files: appFiles });
+        assert.equal(tc.auditBrowserConfig(tsc, app, root), 1, 'recovery');
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+}
+try {
+    assertBrowserConfigContracts();
+    check('browser compiler configuration audit contracts pass', true);
+} catch (err: unknown) {
+    check('browser compiler configuration audit contracts pass', false, err instanceof Error ? err.message : String(err));
+}
 try {
     assertInlineCompositionContracts();
     check('inline classic region composer contracts pass', true);

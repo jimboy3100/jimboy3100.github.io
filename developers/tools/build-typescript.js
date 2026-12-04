@@ -242,10 +242,9 @@ function checkSourceConfig(rows) {
     const config = JSON.parse(fs.readFileSync(path.join(DEV, 'tsconfig.check.json'), 'utf8'));
     const files = config.files;
     const probesConfigPath = path.join(DEV, 'tsconfig.probes.json');
-    const probesConfig = fs.existsSync(probesConfigPath)
-        ? JSON.parse(fs.readFileSync(probesConfigPath, 'utf8'))
-        : null;
-    const probesFiles = probesConfig ? probesConfig.files : [];
+    // Both browser projects are mandatory (#114 AB): a missing probes project fails, it is never skipped.
+    const probesConfig = JSON.parse(fs.readFileSync(probesConfigPath, 'utf8'));
+    const probesFiles = probesConfig.files;
     const checkOpts = (cfg, name) => {
         if (!Array.isArray(cfg.files) || new Set(cfg.files).size !== cfg.files.length ||
             !cfg.compilerOptions.strict || !cfg.compilerOptions.noEmit ||
@@ -255,18 +254,14 @@ function checkSourceConfig(rows) {
         }
     };
     checkOpts(config, 'tsconfig.check.json');
-    if (probesConfig) {
-        checkOpts(probesConfig, 'tsconfig.probes.json');
-        if (!probesFiles.includes('types/lm-globals.d.ts') || !probesFiles.includes('tests/probes/probes.d.ts')) {
-            throw new Error('tsconfig.probes.json must include types/lm-globals.d.ts and tests/probes/probes.d.ts');
-        }
+    checkOpts(probesConfig, 'tsconfig.probes.json');
+    if (!probesFiles.includes('types/lm-globals.d.ts') || !probesFiles.includes('tests/probes/probes.d.ts')) {
+        throw new Error('tsconfig.probes.json must include types/lm-globals.d.ts and tests/probes/probes.d.ts');
     }
     const sourceSet = new Set(rows.map(r => path.relative(DEV, path.join(ROOT, r.source)).split(path.sep).join('/')));
     const outputSet = new Set(rows.map(r => path.relative(DEV, path.join(ROOT, r.output)).split(path.sep).join('/')));
     for (const source of sourceSet) {
         if (classicSourceProject(path.posix.normalize('developers/' + source)) === 'browser-probes') {
-            if (!probesConfig)
-                throw new Error('tsconfig.probes.json required for probe source: ' + source);
             if (!probesFiles.includes(source))
                 throw new Error('unchecked probe source: ' + source);
             if (files.includes(source))
@@ -860,9 +855,7 @@ function main(argv) {
         if (!tsc) {
             throw new Error('Pinned TypeScript ' + want + ' required for build' + (found.length ? '; found ' + found.join(', ') : ''));
         }
-        const configs = [tc.CONFIG];
-        if (tc.PROBES_CONFIG && fs.existsSync(tc.PROBES_CONFIG))
-            configs.push(tc.PROBES_CONFIG);
+        const configs = tc.mandatoryBrowserProjects(tc.CONFIG, tc.PROBES_CONFIG);
         let totalFiles = 0;
         for (const cfg of configs) {
             const sem = tc.check(tsc, cfg);
