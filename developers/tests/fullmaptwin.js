@@ -1315,6 +1315,90 @@ function fmDurableFixture(mode, age, copies) {
         check('FM-C04-C durable proof: ' + mode + ' between the proof and the stall, the pair proven again after it: eased', g.eased === 1 && g.x[0] === 0, JSON.stringify(g));
     }
 }
+/* FM-C07 T04 (#112): nameless pieces, a late name, one name and one server colour on other players,
+ * through the parsers' look calls (lmMbLookName, lmMbRawName, lmMbLookPut, lmMbRawNote with nameless
+ * split pieces as a private server sends them) and the hide step over two tiles. Labelled truth: A
+ * (named "A", x 0) and its split piece (nameless, x 150) on both tiles, whose named piece comes to
+ * tile 2 nameless for 3 packets first (a late name); B a nameless player 4000 units away with A's
+ * server colour on tile 1; C another player named "A" (x -4000) in other colours. No speculative
+ * merge: B and C never take A's look or colour; A's pieces end in one colour that then never
+ * changes and never turns back. */
+function fmNamelessT04() {
+    const c = fresh(2);
+    const LM = c.window.legendmod;
+    Object.assign(LM, { integrity: false, time: 1000 });
+    for (const sp of c.window.spects) {
+        sp.player = false;
+        sp.connectionGeneration = 1;
+        sp._lmFeedOk = () => true;
+        sp._lmWorldStamp = () => Date.now();
+        sp._lmCoverageOk = () => true;
+        sp._lmServerViewDisplay = (out) => { out[0] = out[1] = -10000; out[2] = out[3] = 10000; return out; };
+    }
+    vm.runInContext(`function _fmRec(src, c, isNew, name, raw, x) {
+        var known = isNew ? null : c;
+        var colName = name || (known ? lmMbLookName(known, src, 1, raw) : '');
+        if (!colName) colName = lmMbRawName(src, 1, raw, x, 0, 40);
+        var look = lmMbLookPut(src, 1, raw, colName, raw, false, known, x, 0, 40);
+        if (look && name) lmMbRawNote(src, 1, raw, name, look, true, x, 0, 40);
+        if (look) lmMbApplyLook(c, look);
+        if (name) c._lmSrvName = name;
+    }`, c);
+    /* truth: 0 A named, 1 A's split piece, 2 B, 3 C; the server colour of each on tile 1 / 2 */
+    const X = [0, 150, 4000, -4000];
+    const RAW = [['#a10000', '#a20000'], ['#a10000', '#a20000'], ['#a10000', '#b20000'], ['#c10000', '#c20000']];
+    const copies = [];
+    const out = { a: [[], []], b: [], c: [], bLookIsA: 0, cLookIsA: 0 };
+    for (let f = 0; f < 24; f++) {
+        LM.time += 16;
+        for (let s = 1; s <= 2; s++) {
+            for (let t = 0; t < 4; t++) {
+                const key = s * 10 + t;
+                let o = copies.find((x) => x.id === s * 4294967296 + key);
+                const isNew = !o;
+                if (!o) {
+                    o = {
+                        id: s * 4294967296 + key, _t: t, spectator: s, _lmGen: 1, x: X[t], y: 0, startX: X[t], startY: 0, targetX: X[t], targetY: 0, size: 40, startSize: 40, targetSize: 40,
+                        updateTime: LM.time, _lmVX: 0, _lmVY: 0, color: RAW[t][s - 1], _lmRawColor: RAW[t][s - 1], _lmServerColor: RAW[t][s - 1], removed: false, invisible: false,
+                        isFood: false, isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false, _cellsIdx: LM.cells.length
+                    };
+                    copies.push(o);
+                    LM.cells.push(o);
+                    LM.indexedCells[o.id] = o;
+                }
+                o.updateTime = LM.time;
+                const name = t === 0 ? (s === 2 && f < 3 ? '' : 'A') : t === 3 ? 'A' : '';
+                c._fmN = o;
+                vm.runInContext('_fmRec(' + s + ', _fmN, ' + isNew + ', "' + name + '", "' + RAW[t][s - 1] + '", ' + X[t] + ')', c);
+            }
+        }
+        vm.runInContext('lmMbFrameHide()', c);
+        const drawn = copies.filter((o) => !o.invisible);
+        const lookA = copies.filter((o) => o._t === 0).map((o) => o._lmMbLookE);
+        for (const o of drawn) {
+            if (o._t < 2)
+                out.a[o._t].push(o.color);
+            else if (o._t === 2)
+                out.b.push(o.color);
+            else
+                out.c.push(o.color);
+            if (o._t === 2 && lookA.indexOf(o._lmMbLookE) >= 0)
+                out.bLookIsA++;
+            if (o._t === 3 && lookA.indexOf(o._lmMbLookE) >= 0)
+                out.cLookIsA++;
+        }
+    }
+    return out;
+}
+{
+    const r = fmNamelessT04();
+    const all = r.a[0].concat(r.a[1]), last = all[all.length - 1];
+    const tail = r.a[0].slice(8).concat(r.a[1].slice(8));
+    const back = r.a.some((h) => h.some((x, i) => i > 0 && x !== h[i - 1] && h.slice(0, i).indexOf(x) >= 0));
+    check('FM-C07 T04 nameless pieces and a late name over two tiles: A\'s pieces end in one colour, unchanged after the name came, never back; B (nameless, A\'s server colour on tile 1) and C (also named A) never take A\'s look or colour', tail.length > 0 && tail.every((x) => x === last) && !back &&
+        r.b.every((x) => x === '#a10000' || x === '#b20000') && r.bLookIsA === 0 &&
+        r.c.every((x) => x === '#c10000' || x === '#c20000') && r.cLookIsA === 0, JSON.stringify({ a0: r.a[0].slice(0, 6), a1: r.a[1].slice(0, 6), last, b: [...new Set(r.b)], c: [...new Set(r.c)], bLookIsA: r.bLookIsA, cLookIsA: r.cLookIsA }));
+}
 function fmCanonicalRematchFixture(mode) {
     const ctx = fresh(3);
     const LM = ctx.window.legendmod;
