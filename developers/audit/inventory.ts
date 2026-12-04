@@ -205,22 +205,44 @@ function readJson<T = unknown>(file: string, fallback?: T): T {
     }
 }
 
-/* the files changed since the branch left base (default origin/master): committed since the merge
- * base, changed in the working tree, and new files that are not ignored. Without a merge base (no
- * such ref, a shallow clone) only the working tree counts from HEAD: it says so on stderr. The
- * returned list carries from (the commit compared with) and fallback (true when that is HEAD). */
-function changedFiles(repo: string, base?: string): string[] & { from: string; fallback: boolean } {
+/* the files changed since the branch left base (default origin/master): the union of the paths that
+ * differ between the merge base and HEAD (committed), HEAD and the index (staged), the index and the
+ * working tree (unstaged), plus new files that are not ignored. Each boundary is compared on its own,
+ * so a change that a later stage reverses (staged then restored in the working tree, committed then
+ * restored or reversed in the index) still counts: a conservative union of endpoint diffs, not every
+ * commit in between, and the index and working tree are not frozen between the git calls. Without a
+ * merge base (no such ref, a shallow clone) the committed part is left out and it says so on stderr.
+ * The returned list carries from (the merge base, or 'HEAD') and fallback (true without a merge base);
+ * it throws when HEAD moves while the paths are listed. */
+type ChangedPaths = string[] & { from: string; fallback: boolean };
+function changedFiles(repo: string, base?: string): ChangedPaths {
     const baseRef = base || 'origin/master';
+    const head = git(repo, ['rev-parse', '--verify', 'HEAD^{commit}']).trim();
     let from = '', why = '';
-    try { from = git(repo, ['merge-base', baseRef, 'HEAD']).trim(); } catch (e: unknown) { why = String((e instanceof Error ? e.message : e) || '').split('\n')[0]; }
+    try {
+        const baseCommit = git(repo, ['rev-parse', '--verify', '--end-of-options', baseRef + '^{commit}']).trim();
+        from = git(repo, ['merge-base', baseCommit, head]).trim();
+    } catch (e: unknown) {
+        why = (e instanceof Error ? e.message : String(e)).split('\n')[0];
+    }
     const fallback = !from;
     if (fallback) {
-        from = 'HEAD';
-        console.error('warning: no merge base of ' + baseRef + ' and HEAD' + (why ? ' (' + why + ')' : '') + ': the changed files are counted from HEAD, so the commits of this branch are left out (git fetch origin, or --base <ref>)');
+        from = head;
+        console.error('warning: no merge base of ' + baseRef + ' and HEAD' + (why ? ' (' + why + ')' : '') +
+            ': committed branch changes are unavailable; reporting staged, unstaged and untracked paths only (git fetch origin, or --base <ref>)');
     }
-    const out = new Set(git(repo, ['diff', '--name-only', '--no-renames', '-z', from, '--']).split('\0').filter(Boolean));
-    for (const p of git(repo, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0')) if (p) out.add(p);
-    return Object.assign([...out].sort(), { from: from, fallback: fallback });
+    const out = new Set<string>();
+    const add = (args: string[]): void => {
+        for (const p of git(repo, args).split('\0')) if (p) out.add(p);
+    };
+    const diff = ['diff', '--name-only', '--no-renames', '--no-ext-diff', '-z'];
+    if (!fallback) add([...diff, from, head, '--']);
+    add([...diff, '--cached', head, '--']);
+    add([...diff, '--']);
+    add(['ls-files', '--others', '--exclude-standard', '-z']);
+    if (git(repo, ['rev-parse', '--verify', 'HEAD^{commit}']).trim() !== head)
+        throw new Error('HEAD changed during change inventory; rerun verification');
+    return Object.assign([...out].sort(), { from: fallback ? 'HEAD' : from, fallback });
 }
 
 const api = { inventory, textFiles, readTexts, readBatchTexts, requireCompleteTextScan, otherRepoTexts, globToRegex, globMatcher, readJson, git, ext, TEXT_EXT, changedFiles };
