@@ -1064,6 +1064,20 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
                 check('#106 5. stale Quick Respawn request cancelled across alive, new-life, new-socket, same-URL new-gen, spectate, quickResp=false, practice, replay',
                     okAll, whyBad.join());
             }
+            /* s5 test 8: Full Map on (a tile: a spectator unit), P1 dead on its healthy socket: Play once on
+             * that socket, no reconnect (the connection-level flush that closed the tiles), the tile stays */
+            {
+                const s = makeSched({ mainAlive: false, seq: 2, life: 1 });
+                const tile = { number: 16, player: false, active: true };
+                s.ctx.spects.push(tile);
+                s.ctx.__onClick = () => { s.ctx.legendmod._lmLastSpawnDispatch = { kind: 'sent' }; };
+                s.ctx.application.quickResp();
+                s.ctx.legendmod.play = true; s.ctx.legendmod._lmLife = 2;
+                s.ctx.application._lmQuickNotifySpawn(s.ctx.legendmod);
+                check('#106 s5 8. Full Map on, P1 dead on the same socket: one Play, no reconnect, the Full Map tile stays',
+                    s.ctx.clicks === 1 && !s.log.some((x) => x.startsWith('reconnect')) && s.ctx.spects.length === 1 && s.ctx.spects[0] === tile && s.counters.quickRespSpawned === 1,
+                    JSON.stringify({ clicks: s.ctx.clicks, log: s.log, spects: s.ctx.spects.length }));
+            }
             /* 6. 15s deadline recovery unlocks buttons & shows menu, with the reason (s2.3) translated */
             type ToastEnv = SchedCtx & { toastr: { warning?: (t: string) => void }; lmT?: (k: string) => string; lmMbUnits?: () => unknown[]; lmMbLiving?: () => boolean };
             const toasts = (c: SchedCtx): string[] => {
@@ -1161,6 +1175,70 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
                 const masterOk = c3.clicks === 0 && nicks === 1 && plays === 1;
                 check('#106 QR-05. one real enabled Play button only: a disabled one is never pressed (failed, menu back), the play gate holds Play until it opens, no menu button: master.setNick and onPlay once each',
                     disabledOk && gateOk && masterOk, JSON.stringify({ disabledOk, heldOk, gateOk, masterOk, nicks, plays, l1: s1.log }));
+            }
+            /* s5 test 7: the real Play handlers behind the one button press: master-client's direct
+             * .btn-play / .btn-play-guest click handler (master.setNick: login, the nick cut to 15,
+             * core.sendNick) and app-menu's delegated .btn-play-guest handler (application.onPlay) run
+             * once each; a toast reusing the class is never pressed; a captcha after it (auth-pending)
+             * presses nothing again, also when Quick Respawn is pressed again */
+            {
+                const mSrc = read(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'master', 'master-client.js'));
+                const cfgSrc = read(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'master', 'master-config.js'));
+                /* setNick up to its end (a commented-out line in it holds a '{', so not block()) */
+                const nickAt = mSrc.indexOf('        setNick() {'), nickEnd = nickAt < 0 ? -1 : mSrc.indexOf('\n        },\n', nickAt);
+                const setNickSrc = nickEnd < 0 ? null : mSrc.slice(nickAt, nickEnd + 10), loginSrc = block(mSrc, '        login() {'), fancySrc = block(cfgSrc, 'function fancyCount2(');
+                const masterBind = block(mSrc, '$(".btn-play, .btn-play-guest").on("click", function (result) {');
+                const appAt = v4.indexOf('$(document).on("click", ".btn-play-guest", ');
+                const appFn = appAt < 0 ? null : block(v4.slice(v4.indexOf('function () {', appAt)), 'function () {');
+                const appBind = appFn && '$(document).on("click", ".btn-play-guest", ' + appFn;
+                if (!setNickSrc || !loginSrc || !fancySrc || !masterBind || !appBind) check('#106 s5 7. the real Play handlers found', false);
+                else {
+                    let clock = 10000;
+                    const timers = new Map<number, { f: () => void; at: number }>();
+                    let tid = 1;
+                    interface PlayCtx extends vm.Context {
+                        window: PlayCtx; __log: string[]; __nick: string;
+                        setTimeout(f: () => void, ms?: number): number; clearTimeout(id: number): void;
+                        legendmod: { play: boolean; _connectSeq: number; _lmLife: number; socket: { readyState: number; OPEN: number }; _lmLastSpawnDispatch?: { kind: string } | null; _lmSpawnReady(): boolean };
+                        application: { quickResp(): void; _lmQuickReq?: unknown; _lmQuickAuthPending(c: unknown): ((ok: boolean) => void) | null };
+                    }
+                    const pc = { console, Date: { now: () => clock }, __log: [], __nick: 'ABCDEFGHIJKLMNOPQRST' } as unknown as PlayCtx;
+                    pc.window = pc;
+                    pc.setTimeout = (f: () => void, ms?: number) => { const id = tid++; timers.set(id, { f, at: clock + (ms || 0) }); return id; };
+                    pc.clearTimeout = (id: number) => { timers.delete(id); };
+                    vm.createContext(pc);
+                    vm.runInContext(fns.join('\n') + '\n' + fancySrc + '\n' +
+                        'var spects = window.spects = [], defaultmapsettings = { quickResp: true }, self = window, __direct = [], __deleg = [];\n' +
+                        'function _lmAddrHostIs() { return false; }\n' +
+                        'function __is(el, sel) { return sel.split(",").some(function (s) { s = s.trim(); return s.charAt(0) === "." && el.className.split(" ").indexOf(s.slice(1)) !== -1; }); }\n' +
+                        'function $(x) { return { length: 1,\n' +
+                        '  on: function (ev, a, b) { if (typeof a === "function") __direct.push({ sel: x, fn: a }); else __deleg.push({ sel: a, fn: b }); return this; },\n' +
+                        '  click: function () { var e = { preventDefault: function () { } }; window.__log.push("click " + x.name);\n' +
+                        '    __direct.forEach(function (h) { if (typeof h.sel === "string" && __is(x, h.sel)) h.fn.call(x, e); });\n' +
+                        '    if (!x.disabled) __deleg.forEach(function (h) { if (__is(x, h.sel)) h.fn.call(x, e); }); return this; },\n' +
+                        '  closest: function () { return { length: x && x.inToast ? 1 : 0 }; }, val: function () { return x === "#nick" ? window.__nick : ""; } }; }\n' +
+                        'function __btn(name, inToast) { return { name: name, className: "btn btn-play-guest", disabled: false, inToast: inToast, style: {}, classList: { contains: function () { return false; } }, closest: function () { return inToast ? {} : null; } }; }\n' +
+                        'var __toast = __btn("toast", true), __menu = __btn("menu", false);\n' +
+                        'var document = window.document = { getElementById: function () { return null; }, querySelectorAll: function (s) { return s === ".btn-play-guest" ? [__toast, __menu] : []; } };\n' +
+                        'var core = window.core = { sendNick: function (n) { window.__log.push("sendNick " + n); legendmod._lmLastSpawnDispatch = { kind: "sent" }; return true; } };\n' +
+                        'var chat = window.master = { _lmPlayReconnect: function () { }, ' + setNickSrc + ',\n' + loginSrc + ' };\n' +
+                        'var ogario, legendmod;\n' +
+                        'var application = window.application = { ws: "wss://arena-a", hideMenu: function () { }, showMenu: function (m) { window.__log.push("showMenu " + m); }, unlockButtons: function () { }, onPlay: function () { window.__log.push("onPlay"); },\n' +
+                        meths.join(',\n') + '};\nvar app = application;\n' +
+                        masterBind + ');\n' + appBind + ');', pc);
+                    pc.legendmod = { play: false, _connectSeq: 1, _lmLife: 1, socket: { readyState: 1, OPEN: 1 }, _lmSpawnReady() { return true; } };
+                    vm.runInContext('ogario = legendmod = window.legendmod;', pc);
+                    const advance = (ms: number): void => { clock += ms; for (const [id, t] of [...timers.entries()]) if (t.at <= clock && timers.has(id)) { timers.delete(id); t.f(); } };
+                    pc.application.quickResp();
+                    const once = pc.__log.join() === 'click menu,sendNick ABCDEFGHIJKLMNO,onPlay';
+                    const done = pc.application._lmQuickAuthPending(pc.legendmod);
+                    advance(20000);
+                    pc.application.quickResp();
+                    advance(2000);
+                    const noRetry = !!done && pc.__log.join() === 'click menu,sendNick ABCDEFGHIJKLMNO,onPlay' && !!pc.application._lmQuickReq;
+                    check('#106 s5 7. the real master Play handler (setNick: nick cut to 15, sendNick) and the app handler (onPlay) run once each from the one menu button, never the toast; auth-pending presses nothing again',
+                        once && noRetry, pc.__log.join());
+                }
             }
             /* 8 & 10. transport:'none' guard & background autoResp mbAutoRespawn !== true fail-closed */
             {

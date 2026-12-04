@@ -2919,6 +2919,66 @@ pending.push((async () => {
         JSON.stringify({ waitKeyOk, readyOk, ackCancelOk, fallbackOnceOk, bgOk }));
     check('#106 s2.2 ws-client: a captcha holding the request stops the 1800 ms fallback spawn; its token answers the request once',
         heldOk && tokenOk, JSON.stringify({ heldOk, tokenOk, answers }));
+    /* #106 s5 test 3: the real send chain (sendMessage -> lmSendCipherSequence -> sendBuffer ->
+     * lmSendViewBytes, the real cipher): a socket whose send throws makes the spawn refused with no
+     * sent marker, no client key step and no 1800 ms fallback; the next Play on a working socket
+     * sends once and steps the key once */
+    const realFns = [cutBlk(rgSrc, 'function lmShiftKey('), cutBlk(rgSrc, 'function lmShiftMessage('), cutBlk(rgSrc, 'function lmSendCipherSequence(')];
+    const realMeths = [cutBlk(modSrc, '        sendBuffer(data) {'), cutBlk(modSrc, '        sendMessage(message) {'), cutBlk(modSrc, '        "shiftKey": function (key) {'), cutBlk(modSrc, '        "shiftMessage": function (view, key, write) {')];
+    if (realFns.concat(realMeths).some((s) => !s)) check('#106 s5 3. the real send chain found', false);
+    else {
+        ctx.multiboxPlayerEnabled = null;
+        delete ctx.application;
+        vm.runInContext(realFns.join('\n') + '\nObject.assign(legendmod, {' + realMeths.join(',\n') + '});', ctx);
+        const lr = lm as unknown as { clientKey: number; connectionOpened: boolean; connectionIntegrity: boolean; socket: { readyState: number; OPEN: number; send(d: ArrayBuffer): void } };
+        const wire: ArrayBuffer[] = [];
+        lm.play = false; lr.clientKey = 0x1234567; lr.connectionOpened = true; lr.connectionIntegrity = true;
+        lr.socket = { readyState: 1, OPEN: 1, send() { throw new Error('tx fail'); } };
+        timers.length = 0;
+        const seq0 = lm._lmSpawnRetrySeq;
+        const thrown = lm.sendNick('Nick4');
+        const d0 = lm._lmLastSpawnDispatch as { kind: string; reason?: string } | undefined;
+        const throwOk = thrown === false && !!d0 && d0.kind === 'refused' && d0.reason === 'send-failed' &&
+            lr.clientKey === 0x1234567 && timers.length === 0 && lm._lmSpawnRetrySeq === seq0;
+        lr.socket.send = (d: ArrayBuffer) => { wire.push(d); };
+        const nextKey = (ctx as unknown as { lmShiftKey(k: number): number }).lmShiftKey(0x1234567);
+        const sentOk = lm.sendNick('Nick4') === true && wire.length === 1 && lr.clientKey === nextKey &&
+            !!lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'sent' && timers.length === 1;
+        check('#106 s5 3. ws-client: a send that throws: refused, no sent marker, no key step, no fallback timer; then one real send steps the key once',
+            throwOk && sentOk, JSON.stringify({ throwOk, sentOk, d0, key: lr.clientKey, wire: wire.length, timers: timers.length }));
+        /* #106 s5 test 8: each protocol's own spawn (Garix, Sigmally, Senpa, Imsolo) is waiting-ready
+         * before its handshake / socket is ready (nothing on the wire, no fallback timer), then sent
+         * once on the real send path */
+        const senpaFn = cutBlk(modSrc, '        _senpaCanSend() {');
+        const realNick2 = (vm.runInContext('({' + nick2Fn + '})', ctx) as { sendNick2(n: string): boolean }).sendNick2;
+        const lp = lm as unknown as { serverType: string; garixHandshakeDone?: boolean; sigOpcodeMap?: number[] | null; sigHandshakeDone?: boolean; sendNick2(n: string): boolean; _senpaCanSend?: () => boolean };
+        const mockNick2 = lp.sendNick2;
+        (ctx as unknown as { $: () => { length: number; val(): string } }).$ = () => ({ length: 0, val: () => '' });
+        lp._senpaCanSend = (vm.runInContext('({' + senpaFn + '})', ctx) as { _senpaCanSend(): boolean })._senpaCanSend;
+        lp.sendNick2 = realNick2;
+        const sendTo = (d: ArrayBuffer) => { wire.push(d); };
+        const tryProto = (type: string, notReady: () => void, ready: () => void): string => {
+            lm.play = false; timers.length = 0; wire.length = 0; lp.serverType = type;
+            lr.socket = { readyState: 1, OPEN: 1, send: sendTo };
+            notReady();
+            const r1 = lm.sendNick('Nick'), k1 = lm._lmLastSpawnDispatch ? lm._lmLastSpawnDispatch.kind : '', w1 = wire.length;
+            ready();
+            const r2 = lm.sendNick('Nick'), k2 = lm._lmLastSpawnDispatch ? lm._lmLastSpawnDispatch.kind : '', w2 = wire.length;
+            return r1 === false && k1 === 'waiting-ready' && w1 === 0 && r2 === true && k2 === 'sent' && w2 > 0 && timers.length === 0 ? '' : type + ':' + [r1, k1, w1, r2, k2, w2, timers.length].join('/');
+        };
+        const loud = ctx.console;
+        ctx.console = Object.assign(Object.create(console) as Console, { log() { }, warn() { } });
+        const bad = [
+            tryProto('garix', () => { lp.garixHandshakeDone = false; }, () => { lp.garixHandshakeDone = true; }),
+            tryProto('sigmally', () => { lp.sigOpcodeMap = null; lp.sigHandshakeDone = false; }, () => { lp.sigOpcodeMap = [9, 8, 7]; lp.sigHandshakeDone = true; }),
+            tryProto('senpa', () => { (lr as unknown as { socket: unknown }).socket = null; }, () => { lr.socket = { readyState: 1, OPEN: 1, send: sendTo }; }),
+            tryProto('imsolo', () => { lr.socket.readyState = 0; }, () => { lr.socket.readyState = 1; })
+        ].filter(Boolean);
+        ctx.console = loud;
+        lp.sendNick2 = mockNick2; lp.serverType = 'official';
+        check('#106 s5 8. ws-client: Garix, Sigmally, Senpa and Imsolo spawns wait for their own readiness (nothing sent, no fallback timer), then send once',
+            bad.length === 0, bad.join(' '));
+    }
 })();
 
 Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))).then(() => {
