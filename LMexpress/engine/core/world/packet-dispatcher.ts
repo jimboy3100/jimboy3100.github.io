@@ -743,6 +743,17 @@
                     var _lmCaptchaSeq = this._connectSeq || 0, _lmCaptchaSock = this.socket;
                     /* a pending Quick Respawn of this connection waits for the token (auth-pending) */
                     var _lmAuth87 = this === window.legendmod && window.application && typeof window.application._lmQuickAuthPending === 'function' ? window.application._lmQuickAuthPending(this) : null;
+                    /* until it is answered it holds the request, as the 85 captcha does: the 1800 ms
+                     * fallback sends no second spawn under it */
+                    if (_lmAuth87) {
+                        var _lmAuth87Req = _lmAuth87;
+                        var _lmAuth87Done = function (ok: boolean) {
+                            if (_lmCaptchaSelf._lmQuickAuthDone === _lmAuth87Done) _lmCaptchaSelf._lmQuickAuthDone = null;
+                            _lmAuth87Req(ok);
+                        };
+                        _lmAuth87 = _lmAuth87Done;
+                        this._lmQuickAuthDone = _lmAuth87Done;
+                    }
                     window.agarCaptcha.requestCaptchaV3("play", /** @param {string} a the token */ function (a: string) {
                         if ((_lmCaptchaSelf._connectSeq || 0) !== _lmCaptchaSeq || _lmCaptchaSelf.socket !== _lmCaptchaSock) { window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto'); return; }
                         if (!a) {
