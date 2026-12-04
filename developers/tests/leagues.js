@@ -273,5 +273,50 @@ check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league 
     ids.forEach(fire);
     check('league reset: already-delivered obsolete callbacks are inert', sent.join(',') === '1');
 }
+/* ---- LG-4: the official MiniclipAPI is an optional capability surface (#114 AF) ---- */
+{
+    const savedUid = ctx.agarioUID;
+    const prizes = [{ price: 10, currency: 'dna' }];
+    const calls = [];
+    const sdk = (label, user, cache, reply) => {
+        const api = {
+            getUserInfo() { calls.push(label + ':user:' + (this === api)); return user; },
+            getCachedDataLeague() { calls.push(label + ':cache:' + (this === api)); return cache; },
+            getLeaguesPrizes(league, total) { calls.push(label + ':prizes:' + (this === api) + ':' + league + ':' + total); return reply; }
+        };
+        return api;
+    };
+    const resolve = (agarApp, mc, tab, rows) => {
+        calls.length = 0;
+        ctx.agarApp = agarApp;
+        ctx.MC = mc;
+        return ctx._resolveOfficialLeaguePrizeData(tab, { leagueRequestType: tab, league: rows, country: [{ id: 'a' }, { id: 'b' }], world: [], friends: [] });
+    };
+    ctx.agarioUID = '42';
+    const app = sdk('app', { id: '42' }, null, prizes), mc = sdk('MC', { id: '42' }, null, prizes);
+    let r = resolve({ API: app }, mc, 1, [{ userId: '42', leagueName: 'Gold League' }]);
+    check('LG-4: agarApp.API wins over MC, its methods keep their receiver', r.api === app && calls.every((c) => c.indexOf('app:') === 0 && c.indexOf(':true') > 0), calls.join());
+    check('LG-4: the weekly tier comes from the own row and the exact prize array is kept', r.ok && r.userTier === 'Gold League' && r.prizes === prizes && r.total === 1, JSON.stringify(r));
+    r = resolve(null, sdk('MC', 'legacy', { leagueName: 'Silver League' }, prizes), 1, []);
+    check('LG-4: MC alone resolves; a non-object user reply and the cached row give the tier, total falls back to 100', r.ok && r.userTier === 'Silver League' && r.total === 100 && calls.join() === 'MC:user:true,MC:cache:true,MC:prizes:true:Silver League:100', calls.join());
+    r = resolve({ API: { getUserInfo: () => ({ id: 'ignored' }) } }, mc, 2, []);
+    check('LG-4: a partial agarApp.API without getLeaguesPrizes falls through to MC', r.api === mc && r.league === 'country' && r.total === 2 && r.prizes === prizes, JSON.stringify(r));
+    for (const reply of [{}, null, 'x', []]) {
+        r = resolve(null, sdk('MC', { userId: '42' }, null, reply), 3, []);
+        check('LG-4: a malformed or empty prize reply (' + JSON.stringify(reply) + ') gives the empty result', !r.ok && r.reason === 'empty' && Array.isArray(r.prizes) && r.prizes.length === 0, JSON.stringify(r));
+    }
+    r = resolve(null, { getUserInfo: () => null }, 1, []);
+    check('LG-4: an MC without getLeaguesPrizes is not the prize API', r.reason === 'api-unavailable' && r.api === null);
+    r = resolve(null, sdk('MC', null, null, prizes), 1, [{ id: 'other', isUser: true, leagueName: 'Wrong' }]);
+    check('LG-4: no tier without the own row or a cached row', r.reason === 'tier-unavailable');
+    check('LG-4: the entry identity reads userId / uid / id of any row, "" for none or a primitive', ctx._getLeagueEntryIdentityId({ uid: 'U7' }) === ctx._getLeagueEntryIdentityId({ userId: 'U7' }) && ctx._getLeagueEntryIdentityId({ uid: 'U7' }) !== '' &&
+        ctx._getLeagueEntryIdentityId(null) === '' && ctx._getLeagueEntryIdentityId('legacy') === '');
+    delete ctx.agarApp;
+    delete ctx.MC;
+    if (savedUid === undefined)
+        delete ctx.agarioUID;
+    else
+        ctx.agarioUID = savedUid;
+}
 console.log(fail ? fail + ' failed' : 'all ok');
 process.exit(fail ? 1 : 0);

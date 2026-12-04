@@ -2762,6 +2762,67 @@ pending.push((async () => {
     fire(final);
     check('Discord poll: current popup-close final check completes only once', failures === 1 && state.discordFinalCheck === null);
 })();
+/* #114 AF MiniclipAPI: the Discord login keeps the legacy official-client path (doLoginWithGPlus with
+ * its receiver) when the observed SDK offers it, sends opcode 102 directly otherwise (absent SDK, or a
+ * modern one without doLoginWithGPlus: never doLoginWithGoogle), and a partial legacy SDK without a
+ * required setter still fails with TypeError. Synthetic SDK objects only, no provider or network. */
+(() => {
+    const auth = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
+    const start = auth.indexOf('    window._lw_applyDiscordLogin = function (discordUser) {');
+    const end = auth.indexOf('\n    };', start);
+    if (start < 0 || end < 0)
+        throw new Error('Discord login source not found');
+    const code = auth.slice(start, end + '\n    };'.length);
+    const run = (mode, avatar, current, relogin) => {
+        const events = [], errors = [];
+        const user = { id: '123', token: 'fixture-token', username: 'player', globalName: 'name', avatar: avatar ? 'https://example.test/avatar.png' : null };
+        const sdk = {};
+        if (mode !== 'none' && mode !== 'modern') {
+            sdk.doLoginWithGPlus = function (v) { events.push(['login', this === sdk, JSON.stringify(v)]); };
+            if (mode !== 'missing-picture')
+                sdk.setProfilePicture = function (v) { events.push(['pic', this === sdk, v]); };
+            if (mode !== 'missing-social')
+                sdk.setSocialId = function (v) { events.push(['id', this === sdk, v]); };
+        }
+        if (mode === 'modern')
+            sdk.doLoginWithGoogle = () => { events.push(['google']); };
+        const w = {
+            _lwAuth: { discordAttemptId: 8, state: 'authenticating', provider: 'discord' },
+            _lwIsCurrentAuthAttempt: (id, p) => current && id === w._lwAuth.discordAttemptId && p === 'discord',
+            _lwArmLoginTimeout: (id) => { events.push(['arm', id]); },
+            _lwBeginLogin: (p, r) => { events.push(['begin', p, r]); return 9; },
+            MC: mode === 'none' ? undefined : sdk
+        };
+        const doc = { querySelectorAll: () => [], getElementById: () => null, querySelector: () => null };
+        new Function('window', 'document', 'localStorage', 'sessionStorage', '$', 'console', '_lw_sendLogin102', '_lw_sendDiscordProfile', code)(w, doc, { setItem() { } }, { getItem() { return null; } }, () => ({ text() { } }), { log() { } }, (...a) => { events.push(['direct', ...a]); }, (_u, id) => { events.push(['profile', id]); });
+        try {
+            w._lw_applyDiscordLogin(user);
+            if (relogin && w.gplusRelogin)
+                w.gplusRelogin((ok) => { events.push(['callback', ok]); });
+        }
+        catch (e) {
+            errors.push(e.name);
+        }
+        return { events, errors, state: w._lwAuth.state, pic: w.googlePic };
+    };
+    const count = (r, k) => r.events.filter((e) => e[0] === k).length;
+    let r = run('legacy', true, true, true);
+    check('AF: a legacy MiniclipAPI gets picture, social id and doLoginWithGPlus on the SDK itself, with the exact payload', r.errors.length === 0 && JSON.stringify(r.events.slice(0, 3)) === JSON.stringify([['pic', true, 'https://example.test/avatar.png'], ['id', true, '123'], ['login', true, '{"access_token":"fixture-token","expires_in":604800}']]) &&
+        count(r, 'direct') === 0 && r.pic === 'https://example.test/avatar.png', JSON.stringify(r));
+    check('AF: the relogin of a legacy MiniclipAPI logs in through it again (attempt 9) and reports the attempt', count(r, 'login') === 2 && r.events.some((e) => e[0] === 'profile' && e[1] === 9) && r.events.some((e) => e[0] === 'callback' && e[1] === true) && r.state === 'waiting_server', JSON.stringify(r.events));
+    for (const mode of ['none', 'modern']) {
+        r = run(mode, true, true, true);
+        check('AF: ' + (mode === 'none' ? 'without MiniclipAPI' : 'a modern MiniclipAPI (no doLoginWithGPlus)') + ' login and relogin send opcode 102 directly, never doLoginWithGoogle', r.errors.length === 0 && count(r, 'direct') === 2 && count(r, 'login') === 0 && count(r, 'google') === 0, JSON.stringify(r.events));
+    }
+    r = run('missing-picture', false, true, false);
+    check('AF: a legacy MiniclipAPI without setProfilePicture still logs in when there is no avatar', r.errors.length === 0 && count(r, 'login') === 1, JSON.stringify(r));
+    r = run('missing-picture', true, true, false);
+    check('AF: ...with an avatar it fails with TypeError before any login (no silent transport switch)', r.errors.join() === 'TypeError' && count(r, 'login') === 0 && count(r, 'direct') === 0, JSON.stringify(r));
+    r = run('missing-social', false, true, false);
+    check('AF: a legacy MiniclipAPI without setSocialId fails with TypeError before any login', r.errors.join() === 'TypeError' && count(r, 'login') === 0 && count(r, 'direct') === 0, JSON.stringify(r));
+    r = run('legacy', true, false, true);
+    check('AF: a stale Discord attempt touches no MiniclipAPI and sends nothing', r.events.length === 0 && r.errors.length === 0, JSON.stringify(r));
+})();
 /* #106 ws-client spawn readiness, 1800ms fallback guards, EL pre-flush, and background MB P1 play */
 (() => {
     const modSrc = wsClientSrc().replace(/\r\n/g, '\n');

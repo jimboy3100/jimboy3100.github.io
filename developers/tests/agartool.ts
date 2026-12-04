@@ -314,5 +314,54 @@ const emoFiles = emoTable ? Object.values(vm.runInNewContext('(' + emoTable + ')
 const emoMissing = emoFiles.filter((f) => !fs.existsSync(path.join(repo, 'LMexpress/assets/icons/emoticons', f)));
 check('LMAgartool.js: emoticons from Legend Mod (every file of its table exists), not cdn.ogario.ovh', lmat[0].indexOf('cdn.ogario.ovh') < 0 && lmat[0].indexOf("'<img src=\"" + emoBase + "' + my.chatParse_emoticon[match]") > 0 && emoFiles.length > 20 && emoMissing.length === 0, emoMissing);
 
+/* #114 AF MiniclipAPI: the add-on hooks of the official object (window.MC) do nothing while it is
+ * absent or lacks the method, and keep their composition when it is ready. Synthetic SDK objects. */
+{
+    const src = lmat[0].replace(/\r\n/g, '\n');
+    const i = src.indexOf('MC.onConnect2 = MC.onConnect;');
+    const a = src.lastIndexOf('setTimeout(function () {\n', i), e = src.indexOf('\n    }, 1500);', i);
+    if (i < 0 || a < 0 || e < 0) throw new Error('LMAgartool.js MC.onConnect hook not found');
+    const body = src.slice(a + 'setTimeout(function () {\n'.length, e);
+    const hook = (mc: Record<string, unknown> | undefined) => {
+        const events: string[] = [];
+        let error = '';
+        const joint = (list: unknown[]) => { events.push(list[0] === (mc && mc.onConnect2) ? 'joint-original' : 'joint-other'); return function combined() { }; };
+        const $ = () => ({ blur() { events.push('blur'); } });
+        try { (new Function('MC', 'joint', 'Universalchatfix', '$', body) as (...x: unknown[]) => void)(mc, joint, () => { }, $); } catch (err) { error = (err as Error).name; }
+        return { events, error };
+    };
+    let h = hook(undefined);
+    check('LMAgartool.js: without the official MC the connect hook does nothing (no TypeError)', h.error === '' && h.events.length === 0, h);
+    const partial: Record<string, unknown> = {};
+    h = hook(partial);
+    check('LMAgartool.js: an MC without onConnect is left untouched', h.error === '' && h.events.length === 0 && !('onConnect2' in partial) && !('onConnect' in partial), h);
+    const original = () => { };
+    const ready: Record<string, unknown> = { onConnect: original };
+    h = hook(ready);
+    check('LMAgartool.js: a ready MC keeps its handler as onConnect2 and gets the joint handler, the tag blur is bound',
+        h.error === '' && ready.onConnect2 === original && typeof ready.onConnect === 'function' && (ready.onConnect as () => void).name === 'combined' && h.events.join() === 'joint-original,blur', h);
+}
+{
+    const tiny = fs.readFileSync(path.join(repo, 'LMexpress/addons/LMTiny.user.js'), 'utf8').replace(/\r\n/g, '\n');
+    const cutFn = (start: string, next: string): string => { const x = tiny.indexOf(start), y = tiny.indexOf(next, x); if (x < 0 || y < 0) throw new Error('LMTiny.user.js: ' + start + ' not found'); return tiny.slice(x, y); };
+    const fns = cutFn('    function respawnPlayer() {', '    function onGameLoad() {') + cutFn('    function onRoomLoad() {', '    function updateProfileTitle(');
+    const run = (mc: unknown) => {
+        const calls: unknown[] = [];
+        let error = '';
+        const $ = (sel: string) => ({ val: () => 'nick-' + sel, click: () => { calls.push('click ' + sel); } });
+        const env = (new Function('MC', 'window', '$', 'profileOptions', 'topPlayers', 'allPlayers', fns + '\nreturn { respawnPlayer: respawnPlayer, onRoomLoad: onRoomLoad };') as (...x: unknown[]) => { respawnPlayer(): void; onRoomLoad(): void })(
+            mc, { MC: mc }, $, { optnOnJoin: 'spawn' }, [], []);
+        try { env.respawnPlayer(); env.onRoomLoad(); } catch (err) { error = (err as Error).name; }
+        return { calls, error };
+    };
+    check('LMTiny.user.js: without the official MC respawn and room load do nothing (no TypeError)', JSON.stringify(run(undefined)) === '{"calls":[],"error":""}');
+    check('LMTiny.user.js: an MC without setNick or _server does nothing', JSON.stringify(run({})) === '{"calls":[],"error":""}');
+    const nicks: unknown[] = [];
+    const sdk = { setNick(this: unknown, n: unknown) { nicks.push([this === sdk, n]); }, _server: { status: 'CONNECTED' } };
+    const r = run(sdk);
+    check('LMTiny.user.js: a ready MC gets setNick on itself and a CONNECTED room load spawns', r.error === '' && JSON.stringify(nicks) === '[[true,"nick-#nick"]]' && r.calls.join() === 'click button[data-itr="page_play"]', JSON.stringify({ r, nicks }));
+    check('LMTiny.user.js: a room load while CONNECTING does not spawn', run({ _server: { status: 'CONNECTING' } }).calls.length === 0);
+}
+
 console.log(fail ? fail + ' failed' : 'all agartool checks passed');
 process.exit(fail ? 1 : 0);
