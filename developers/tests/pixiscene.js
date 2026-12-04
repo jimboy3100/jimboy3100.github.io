@@ -299,19 +299,28 @@ let W = w.D._lmPixiWait;
 w.D._lmPixiTick(1040);
 check('acceleration on: the PixiJS canvas added hidden (taps pass) and loaded once (the WebGL renderer still draws meanwhile)', W && w.starts.length === 1 && W.state === 'loading' && /display:none/.test(W.canvas.style.cssText) && /pointer-events:none/.test(W.canvas.style.cssText) &&
     w.D.glCanvas !== W.canvas && !w.D._lmPixi && !!w.D.gl);
-/* PM-5: no WebGL2 (old iOS / Android): the WebGL renderer made no context; a scratch canvas asked once */
+/* PM-5: no WebGL2 (old iOS / Android, WebGL1 only or none): the WebGL renderer made no context; a
+ * scratch canvas asked once; the PixiJS canvas backend is given instead (#74 B6) */
 {
     const pn = page('', makeStorage()), Dn = pn.dr, probes = [];
     let starts = 0;
     pn.ctx.document.createElement = (tag) => { const e = el(tag); e.getContext = (k) => { probes.push(k); return null; }; return e; };
     Dn.canvas = pn.main;
-    Dn._lmPixiStart = () => { starts++; };
+    Dn._lmPixiStart = function () { starts++; this._lmPixiWait.state = 'loading'; };
     for (let t = 0; t < 5; t++)
         Dn._lmPixiTick(t * 16);
-    check('PM-5: no WebGL2: PixiJS not loaded, no PixiJS canvas added; WebGL2 asked of a scratch canvas once per page', starts === 0 && !Dn._lmPixiWait && pn.parent.children.length === 1 && probes.join() === 'webgl2', probes.join());
+    check('PM-5: no WebGL2: the PixiJS canvas backend loaded once on a canvas of its own (no WebGL2 backend tried); WebGL2 asked of a scratch canvas once per page', starts === 1 && !!Dn._lmPixiWait && Dn._lmPixiWait.kind === 'canvas' && pn.parent.children.length === 2 && probes.join() === 'webgl2' &&
+        JSON.stringify(Dn._lmPixiChain()) === '["canvas"]', probes.join());
+}
+{
+    const pn = page('', makeStorage()), Dn = pn.dr, probes = [];
+    let starts = 0;
+    pn.ctx.document.createElement = (tag) => { const e = el(tag); e.getContext = (k) => { probes.push(k); return null; }; return e; };
+    Dn.canvas = pn.main;
+    Dn._lmPixiStart = function () { starts++; this._lmPixiWait.state = 'loading'; };
     Dn.gl = {};
     Dn._lmPixiTick(100);
-    check('PM-5: a WebGL2 context made by the WebGL renderer: PixiJS loads (no scratch canvas asked)', starts === 1 && !!Dn._lmPixiWait && probes.length === 1);
+    check('PM-5: a WebGL2 context made by the WebGL renderer: PixiJS WebGL2 loads (no scratch canvas asked)', starts === 1 && !!Dn._lmPixiWait && Dn._lmPixiWait.kind === 'webgl' && probes.length === 0);
 }
 /* its init done: the next frame start adopts it */
 const oldGl = w.D.glCanvas, oldGrid = w.D.gridCanvas;
@@ -960,8 +969,10 @@ b = adopted();
     fire9('webglcontextrestored');
     check('W-4: PixiJS context restored: the label atlas banks and skin arrays of the lost context destroyed (not left in PixiJS\'s texture list), caches empty', dead.sort().join() === 'bank0,bank1,skin0,skin1' && b.D._lmTextAtlas === null && b.D._lmSkinSrc === null, dead.join());
 }
-/* W-6: no WebGL2: PixiJS builds no renderer at all (autoDetectRenderer made a WebGL1 / WebGPU / canvas one
- * and it was destroyed); with WebGL2 the WebGLRenderer gets that context (async: checked at the end) */
+/* W-6: a WebGL2 candidate whose canvas gives no WebGL2 context: PixiJS builds no renderer at all
+ * (autoDetectRenderer made a WebGL1 / WebGPU / canvas one and it was destroyed); a device without WebGL2
+ * is given the canvas backend instead (PM-5, #74 B6). With WebGL2 the WebGLRenderer gets that context,
+ * failIfMajorPerformanceCaveat left false (a software GL still runs PixiJS WebGL2) (async: checked at the end) */
 const asyncChecks = [];
 {
     const p11 = page('', makeStorage()), D11 = p11.dr;
@@ -993,7 +1004,8 @@ const asyncChecks = [];
         const W12 = D11._lmPixiWait;
         W12.canvas.getContext = (k, a) => { attrs = [k || '', a]; return ctx2; };
         return D11._lmPixiStart().then(() => {
-            check('W-6: WebGL2: the PixiJS WebGLRenderer made on a webgl2 context (alpha, premultiplied, stencil, antialias as set)', built === 1 && W12.state === 'made' && inits[0].context === ctx2 && attrs[0] === 'webgl2' && attrs[1].stencil === true && attrs[1].antialias === true && attrs[1].premultipliedAlpha === true);
+            check('W-6: WebGL2: the PixiJS WebGLRenderer made on a webgl2 context (alpha, premultiplied, stencil, antialias as set)', built === 1 && W12.state === 'made' && inits[0].context === ctx2 && attrs[0] === 'webgl2' && attrs[1].stencil === true && attrs[1].antialias === true && attrs[1].premultipliedAlpha === true &&
+                !attrs[1].failIfMajorPerformanceCaveat);
         });
     }));
 }

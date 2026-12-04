@@ -25,8 +25,9 @@
          *
          * setCanvas always sets up the WebGL renderer: it draws until PixiJS is ready. PixiJS
          * (LMexpress/vendor/pixi-8.23.0.min.js) is loaded by the feature loader (L.load('pixi')) on the
-         * first frame with WebGL acceleration on and WebGL2 (_lmGl2Ok), beside it, on a hidden canvas of
-         * its own (_lmPixiTick); without them nothing is downloaded and no canvas added. Once its async init is done, the start of the next frame hands over
+         * first frame with WebGL acceleration on, beside it, on a hidden canvas of its own (_lmPixiTick):
+         * PixiJS WebGL2, or on a device without WebGL2 (_lmGl2Ok) the canvas backend (#74 B6,
+         * _lmPixiChain); with acceleration off nothing is downloaded and no canvas added. Once its async init is done, the start of the next frame hands over
          * (_lmPixiAdopt): the WebGL contexts are let go, and that frame is already drawn and shown by
          * PixiJS, so no frame is blank. The PixiJS canvas takes the place of glCanvas (base z + 3,
          * pointer-events none, so taps still reach #canvas; it is also this.glCanvas, so the shake, join
@@ -69,11 +70,15 @@
         /* The PixiJS backends this page tries, in order (render README, PixiJS): PixiJS WebGL2 by
          * default; ?renderer=pixi-webgpu (opt-in until WebGPU measurably wins, this page only, never
          * stored) tries WebGPU first; ?renderer=pixi-canvas (this page only) the CanvasRenderer backend
-         * (#74 B6: the Canvas2D painters draw the frame on #canvas, PixiJS shows it). After the last one
-         * the custom WebGL renderer draws (_lmPixiFail). */
+         * (#74 B6: the Canvas2D painters draw the frame on #canvas, PixiJS shows it). A device without
+         * WebGL2 (WebGL1 only, or none: _lmGl2Ok, asked only while PixiJS is wanted) has the canvas
+         * backend in the place of PixiJS WebGL2. After the last one the custom WebGL renderer draws
+         * (_lmPixiFail; without WebGL: Canvas2D). */
         _lmPixiChain(): LmPixiBackendKind[] {
-            var q = this._lmPixiWanted() && this._lmPixiPick === true ? this._lmRendererQuery() : '';
-            return q === 'pixi-webgpu' ? ['webgpu', 'webgl'] : q === 'pixi-canvas' ? ['canvas'] : ['webgl'];
+            var wanted = this._lmPixiWanted(), q = wanted && this._lmPixiPick === true ? this._lmRendererQuery() : '';
+            if (q === 'pixi-canvas') return ['canvas'];
+            var gl: LmPixiBackendKind = wanted && !this._lmGl2Ok() ? 'canvas' : 'webgl';
+            return q === 'pixi-webgpu' ? ['webgpu', gl] : [gl];
         },
         /* the backend of the next PixiJS candidate ('' once the chain is used up) */
         _lmPixiKind(): LmPixiBackendKind | '' {
@@ -110,9 +115,10 @@
             this._lmPixiRetryAt = 0;
         },
         /* WebGL2 here (the LM shaders need it): the WebGL renderer made a context (this.gl, or one
-         * lost since: _lmGlLost), else a scratch canvas is asked once per page and let go at once */
+         * lost since: _lmGlLost; remembered, so the backend chain stays the same once PixiJS took gl's
+         * place), else a scratch canvas is asked once per page and let go at once */
         _lmGl2Ok() {
-            if (this.gl || this._lmGlLost) return true;
+            if (this.gl || this._lmGlLost) return (this._lmGl2Has = true);
             if (this._lmGl2Has === undefined) {
                 var ok = false;
                 try {
@@ -176,9 +182,9 @@
                 return;
             }
             if (!W) {
-                /* WebGL acceleration off (or a Canvas2D page), or no WebGL2 (old iOS / Android) for the
-                 * WebGL2 backend: the bundle is not downloaded and no PixiJS canvas is added (WebGPU and
-                 * the canvas backend need no WebGL2) */
+                /* WebGL acceleration off (or a Canvas2D page): the bundle is not downloaded and no PixiJS
+                 * canvas is added. No WebGL2 (old iOS / Android): the chain has the canvas backend instead
+                 * of the WebGL2 one (_lmPixiChain); WebGPU and the canvas backend need no WebGL2 */
                 var nk = this._lmPixiKind();
                 if (this._lmGlOff() || (nk !== 'webgpu' && nk !== 'canvas' && !this._lmGl2Ok())) return;
                 if (this._lmPixiInitFlight) return;

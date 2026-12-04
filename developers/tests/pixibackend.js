@@ -411,6 +411,14 @@ async function main() {
         check('B6: the backend label of the canvas backend', p.dr._lmPixiBackendLabel('pixi-canvas') === 'pkg.pixibackend.pixiCanvas');
     }
     {
+        /* a device without WebGL2 (WebGL1 only, or none): the canvas backend is its PixiJS backend */
+        const p = page(''), q = page('?renderer=pixi-webgpu'), r = page('');
+        p.dr.gl = q.dr.gl = null;
+        p.dr._lmGl2Has = q.dr._lmGl2Has = false;
+        r.dr.gl = {};
+        check('B6: no WebGL2: the default chain is the canvas backend; ?renderer=pixi-webgpu tries WebGPU, then the canvas backend; with WebGL2: PixiJS WebGL2', JSON.stringify(p.dr._lmPixiChain()) === '["canvas"]' && JSON.stringify(q.dr._lmPixiChain()) === '["webgpu","canvas"]' && JSON.stringify(r.dr._lmPixiChain()) === '["webgl"]', JSON.stringify([p.dr._lmPixiChain(), q.dr._lmPixiChain(), r.dr._lmPixiChain()]));
+    }
+    {
         const p = page('?renderer=pixi-canvas');
         const made = [];
         p.win.PIXI = fakePixi({ no2d: true }, made);
