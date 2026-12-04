@@ -777,7 +777,7 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
 
 /* ---- QA-01 differential (DUP-07) ---- */
 {
-    const helpers = ['_lmGridRingsBatch', '_lmRingsPack', '_lmGridGlBlend', '_lmGridGlView', '_lmGlSt', '_lmGlStReset', '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlDepthMask', '_lmGlPass']
+    const helpers = ['_lmGridRingsBatch', '_lmRingsPack', '_lmOverlayAlpha', '_lmOverlayPositive', '_lmGridGlBlend', '_lmGridGlView', '_lmGlSt', '_lmGlStReset', '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlDepthMask', '_lmGlPass']
         .filter((n) => src.indexOf('        ' + n + '(') >= 0);
     const proto = (new Function('return {' + ['drawWebGLRingsBatch', 'drawWebGLDashedRingsBatch'].concat(helpers)
         .map((n) => diff.method(src, n)).join(',\n') + '};') as () => {
@@ -795,7 +795,7 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
 
 /* ---- Idea 05: opponent rings urgency ---- */
 {
-    const names = ['drawWebGLRingsBatch', '_lmThreatAlpha', '_drawCanvasRingsFallback', '_lmGridRingsBatch', '_lmRingsPack', '_lmGridGlView', '_lmGlSt', '_lmGlStReset',
+    const names = ['drawWebGLRingsBatch', '_lmThreatAlpha', '_drawCanvasRingsFallback', '_lmGridRingsBatch', '_lmRingsPack', '_lmOverlayAlpha', '_lmOverlayPositive', '_lmGridGlView', '_lmGlSt', '_lmGlStReset',
         '_lmGlProgram', '_lmGlVao', '_lmGlCap', '_lmGlViewport', '_lmGlBlend', '_lmGlDepthMask', '_lmGlPass'].filter((n) => src.indexOf('        ' + n + '(') >= 0);
     const proto = (new Function('return {' + names.map((n) => diff.method(src, n)).join(',\n') + '};') as () => {
         drawWebGLRingsBatch: (...args: unknown[]) => unknown;
@@ -862,6 +862,20 @@ const A = (new Function('env', F.factory.replace(/^function \(env\) \{/, '').rep
         run(still, 0.75, true, false).filter((c) => c[1] === 'stroke').length === 1);
     check('not urgent (split ranges and others): records with motion change nothing', same(glRings(run(rings, 0.75, false, true)), want.map((w) => [w[0], 0.75])) &&
         same(cvRings(run(rings, 0.75, false, false)), want.map((w) => [w[0], 0.75])));
+    /* #80 J: the one overlay alpha / positive parameter policy of the ring, line and Canvas2D fallback paths */
+    const R = proto as unknown as { _lmOverlayAlpha(v: unknown): number; _lmOverlayPositive(v: unknown, fallback: number): number };
+    check('overlay alpha policy: missing 0.75, numeric conversion clamped to 0..1, not finite 0.75',
+        R._lmOverlayAlpha(undefined) === 0.75 && R._lmOverlayAlpha(null) === 0.75 && R._lmOverlayAlpha(0) === 0 && R._lmOverlayAlpha('0') === 0 &&
+        R._lmOverlayAlpha(' ') === 0 && R._lmOverlayAlpha(-1) === 0 && R._lmOverlayAlpha(2) === 1 && R._lmOverlayAlpha(NaN) === 0.75);
+    check('overlay positive policy: the caller default unless a finite number above 0',
+        R._lmOverlayPositive(null, 4) === 4 && R._lmOverlayPositive(0, 4) === 4 && R._lmOverlayPositive(-1, 8) === 8 &&
+        R._lmOverlayPositive('2.5', 4) === 2.5 && R._lmOverlayPositive('invalid', 4) === 4);
+    check('overlay policies: the ring, line and Canvas2D fallback paths call the shared helpers (no inline copies)',
+        ['_lmRingsPack', '_lmLinePack'].every((n) => /this\._lmOverlayAlpha\(alphaVal\)/.test(diff.method(src, n))) &&
+        ['_lmRingsPack', '_drawCanvasRingsFallback'].every((n) => /this\._lmOverlayPositive\(sizeMultiplier, 1\.0\)/.test(diff.method(src, n))) &&
+        /this\._lmOverlayPositive\(lineWidth, 4\)/.test(diff.method(src, 'drawWebGLLineBatch')) &&
+        /this\._lmOverlayPositive\(lineWidth, 4\)/.test(diff.method(src, 'drawPixiLines')) &&
+        /alphaVal \|\| 0\.75/.test(diff.method(src, '_lmBubblePack')));
 }
 
 /* ---- RD-3: gridGl composes like Canvas2D ---- */

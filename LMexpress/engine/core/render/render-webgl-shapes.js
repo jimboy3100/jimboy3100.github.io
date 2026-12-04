@@ -282,12 +282,8 @@
             if (!ctx || !players || !players.length)
                 return false;
             this._lmFoodUnder = true;
-            var mult = Number(sizeMultiplier);
-            if (!Number.isFinite(mult) || mult <= 0)
-                mult = 1.0;
-            var lw = Number(canvasLineWidth);
-            if (!Number.isFinite(lw) || lw <= 0)
-                lw = 4.0;
+            var mult = this._lmOverlayPositive(sizeMultiplier, 1.0);
+            var lw = this._lmOverlayPositive(canvasLineWidth, 4.0);
             var alpha = alphaVal == null ? 0.75 : Number(alphaVal);
             if (!Number.isFinite(alpha))
                 alpha = 0.75;
@@ -639,41 +635,33 @@
             gl.bindBuffer(gl.ARRAY_BUFFER, null);
             return true;
         },
+        /* The line/ring overlay alpha policy (not a generic colour or skin alpha): null, missing
+         * or not finite gives 0.75, otherwise the number clamped to 0..1. */
+        _lmOverlayAlpha(value) {
+            var n = value == null ? 0.75 : Number(value);
+            if (!Number.isFinite(n))
+                n = 0.75;
+            return Math.max(0, Math.min(1, n));
+        },
+        /* The positive overlay geometry parameter policy (ring size multiplier, line width): the
+         * number when finite and above 0, else the caller's own strictly positive default. */
+        _lmOverlayPositive(value, fallback) {
+            var n = value == null ? fallback : Number(value);
+            return Number.isFinite(n) && n > 0 ? n : fallback;
+        },
         /* The instance writer of the helper ring batch (8 floats per ring: centre, outer radius,
          * colour and alpha, thickness / outer radius) into data, at most max: the count, -1 without a
          * usable view. Shared by _lmGridRingsBatch (gridGl) and drawPixiRings (PixiJS). */
         _lmRingsPack(data, max, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent, dashed) {
             var count = 0;
-            var sizeMultiplierValue = sizeMultiplier == null
-                ? 1.0
-                : Number(sizeMultiplier);
-            if (!Number.isFinite(sizeMultiplierValue) ||
-                sizeMultiplierValue <= 0) {
-                sizeMultiplierValue =
-                    1.0;
-            }
+            var sizeMultiplierValue = this._lmOverlayPositive(sizeMultiplier, 1.0);
             /*
              * Old draw2Circles (dashed) used lineWidth = 2 * width;
              * width was normally 4, therefore 8.
              */
             var defaultLineWidth = dashed ? 8.0 : 4.0;
-            var lineWidth = canvasLineWidth == null
-                ? defaultLineWidth
-                : Number(canvasLineWidth);
-            if (!Number.isFinite(lineWidth) ||
-                lineWidth <= 0) {
-                lineWidth =
-                    defaultLineWidth;
-            }
-            var alpha = alphaVal == null
-                ? 0.75
-                : Number(alphaVal);
-            if (!Number.isFinite(alpha)) {
-                alpha =
-                    0.75;
-            }
-            alpha =
-                Math.max(0, Math.min(1, alpha));
+            var lineWidth = this._lmOverlayPositive(canvasLineWidth, defaultLineWidth);
+            var alpha = this._lmOverlayAlpha(alphaVal);
             var color = this.parseWebGLOverlayColor(colorHex, '#ffffff');
             var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
             if (!this._lmGridGlView(viewScale, width, height)) {
@@ -841,14 +829,7 @@
         _lmLinePack(players, cursorX, cursorY, colorHex, alphaVal, data, max) {
             var count = 0;
             var color = this.parseWebGLOverlayColor(colorHex, "#ffffff");
-            var alpha = alphaVal == null
-                ? 0.75
-                : Number(alphaVal);
-            if (!isFinite(alpha)) {
-                alpha = 0.75;
-            }
-            alpha =
-                Math.max(0, Math.min(1, alpha));
+            var alpha = this._lmOverlayAlpha(alphaVal);
             for (var i = 0; i < players.length; i++) {
                 var player = players[i];
                 if (!player) {
@@ -894,13 +875,7 @@
             }
             var gl = this.gl;
             var data = this.glLineData;
-            var width = lineWidth == null
-                ? 4
-                : Number(lineWidth);
-            if (!isFinite(width) ||
-                width <= 0) {
-                width = 4;
-            }
+            var width = this._lmOverlayPositive(lineWidth, 4);
             var count = this._lmLinePack(players, cursorX, cursorY, colorHex, alphaVal, data, 200);
             if (count < 0) {
                 return false;

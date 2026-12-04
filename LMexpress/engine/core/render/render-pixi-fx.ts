@@ -464,8 +464,7 @@
             var c = this._lmPixiCtxFor(4) as unknown as LmFxRuntimeContext | null;
             if (!c) return false;
             c._close();
-            var width = lineWidth == null ? 4 : Number(lineWidth);
-            if (!isFinite(width) || width <= 0) width = 4;
+            var width = this._lmOverlayPositive(lineWidth, 4);
             var b = c._b('gline', width * 0.5);
             c._room(b, 200);
             var n = this._lmLinePack(players, cursorX, cursorY, colorHex, alphaVal, b.data, 200);

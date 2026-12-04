@@ -1466,6 +1466,9 @@ interface DrawRender {
     _lmGridRingsBatch(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     /* the instance writer of the helper ring batch: the count, -1 without a usable view */
     _lmRingsPack(data: Float32Array, max: number, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean, dashed?: boolean): number;
+    /* the overlay alpha (missing 0.75, clamped 0..1) and positive parameter policies of the ring and line paths */
+    _lmOverlayAlpha(value: unknown): number;
+    _lmOverlayPositive(value: unknown, fallback: number): number;
     /* PixiJS (render-pixi-world.js) */
     drawPixiRings(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     drawWebGLBubbleBatchCursor(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
