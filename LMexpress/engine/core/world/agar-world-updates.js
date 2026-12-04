@@ -847,7 +847,7 @@
                 /* the observation as the main connection sent it (spect.js does the same for
                  * its connections): source 0, socket generation, raw id and raw position,
                  * never Rotate Map'd; world = raw - LM._lmBorderCX/CY */
-                cellUpdateCells._lmSrc = 0;
+                cellUpdateCells._lmSrc = /** @type {ConnectionId} the main connection */ (0);
                 cellUpdateCells._lmGen = this._connectSeq || 0;
                 cellUpdateCells._lmRawId = id;
                 cellUpdateCells._lmRawX = _lmRawX;

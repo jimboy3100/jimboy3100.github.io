@@ -150,7 +150,7 @@
                 /* it left this connection's view (not eaten) while other connections are open: the
                  * next hide step drops its fade when another connection has the cell (it came
                  * into that view between two frames, with no copy hidden behind this one) */
-                if (!eaten && !this._deathSlowMo && !this.isFood && !(this.spectator > 0 ? this.isPlayerCellMulti : this.isPlayerCell) &&
+                if (!eaten && !this._deathSlowMo && !this.isFood && !(typeof this.spectator === 'number' && this.spectator > 0 ? this.isPlayerCellMulti : this.isPlayerCell) &&
                     window.spects && window.spects.length) {
                     this._lmMbGoneT = _lmMbGoneT = LM.time || 1;
                 }

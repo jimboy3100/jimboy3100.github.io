@@ -120,7 +120,7 @@
                         /* which observation it hid behind (connection, socket generation, raw
                          * id): a recycled or reconnected cell object gives no shape later */
                         if (jellyTo) {
-                            cell._lmJellyFromSrc = jellyTo.spectator > 0 ? jellyTo.spectator : 0;
+                            cell._lmJellyFromSrc = typeof jellyTo.spectator === 'number' && jellyTo.spectator > 0 ? jellyTo.spectator : 0;
                             cell._lmJellyFromGen = jellyTo._lmGen;
                             cell._lmJellyFromRaw = jellyTo._lmRawId;
                         }
@@ -258,7 +258,7 @@
         /** @param {LmCell} cell @param {LmCell | null | undefined} from @returns {boolean} */
         jellyFromOk: function (cell: LmCell, from: LmCell | null | undefined): boolean {
             if (!from || from === cell) return false;
-            if ((from.spectator > 0 ? from.spectator : 0) !== cell._lmJellyFromSrc ||
+            if ((typeof from.spectator === 'number' && from.spectator > 0 ? from.spectator : 0) !== cell._lmJellyFromSrc ||
                 from._lmGen !== cell._lmJellyFromGen || from._lmRawId !== cell._lmJellyFromRaw) {
                 return false;
             }

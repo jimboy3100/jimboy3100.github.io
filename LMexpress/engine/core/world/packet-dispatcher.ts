@@ -267,7 +267,7 @@
                      * a clean world with proper color/skin/name ADDs. */
                     if (this._spawnTransitGate) {
                         /* Multibox/spectator unit cells (spectator > 0) belong to other sockets: keep them. */
-                        this.cells = lmIdxFilter(this.cells, '_cellsIdx', function (c) { return c && c.spectator > 0; });
+                        this.cells = lmIdxFilter(this.cells, '_cellsIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
                         /** @type {Record<string, LmCell>} */
                         var _lmKept32: Record<string, LmCell> = {};
                         for (var _lmK32 in this.indexedCells) {
@@ -278,7 +278,7 @@
                         this.food = lmIdxClear(this.food, '_foodIdx');
                         if (typeof lmFoodRebuild === 'function') lmFoodRebuild();
                         /* the units' viruses stay listed (spect.js lists a virus once, when it is added) */
-                        this.viruses = lmIdxFilter(this.viruses, '_virusIdx', function (c) { return c && c.spectator > 0; });
+                        this.viruses = lmIdxFilter(this.viruses, '_virusIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
                         this.playerCells = lmIdxClear(this.playerCells, '_playerIdx');
                         if (this._cellsDirty !== undefined) this._cellsDirty = true;
                         this._spawnTransitGate = false;

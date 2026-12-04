@@ -75,7 +75,7 @@
              * Dropped here, a static Full Map tile showed no food, viruses or names again. */
             var _lmKeepSp = !_connectionLevelFlush && this === window.legendmod;
             /** @param {LmCell | null | undefined} c */
-            var _lmIsSp = function (c: LmCell | null | undefined) { return c && c.spectator > 0; };
+            var _lmIsSp = function (c: LmCell | null | undefined) { return c && typeof c.spectator === 'number' && c.spectator > 0; };
             if (_lmKeepSp) {
                 var _lmKeptIdx = /** @type {Record<string, LmCell>} */ (({}) as Record<string, LmCell>);
                 for (var _lmKi in this.indexedCells) {
