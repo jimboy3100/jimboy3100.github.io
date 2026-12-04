@@ -480,6 +480,10 @@ interface LmTextEntry {
     pxW?: number;
     pxH?: number;
     pxPinned?: number;
+    /* the last adoption that found no slot (_lmTextAdopt): its atlas, its free serial, the size
+     * and the page limit then; not tried again while all are the same */
+    _lmAdoptFailAtlas?: LmTextAtlas | null; _lmAdoptFailFreed?: number;
+    _lmAdoptFailW?: number; _lmAdoptFailH?: number; _lmAdoptFailMax?: number;
 }
 /* a mass label texture (_lmMassTex, by cell) */
 interface LmMassEntry extends LmTextEntry {
@@ -505,7 +509,7 @@ interface LmTextAtlas {
     code: number[];
     layers: number; w: number; h: number;
     alloc: LmAtlasAlloc;
-    reclaimFrame: number; adoptFreed: number; adoptFrame: number; adoptN: number;
+    reclaimFrame: number; adoptFrame: number; adoptN: number;
     unsure?: boolean;
     walkFrame?: number; walkLeftC?: number; walkLeftM?: number;
     /* the map each walk belongs to (glTextCache / _lmMassTex), compared by identity only */

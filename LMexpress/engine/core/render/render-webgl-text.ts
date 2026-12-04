@@ -165,7 +165,7 @@
              * biggest budget) */
             var pages = lmTextAtlasBankCap(lmTextAtlasMaxPages(budget, W, H, maxLayers), this.glTextAtlasBanks || 1);
             /* banks: { tex, start, n, idle }; code: per page, bank * 4096 + page in the bank (a_layer) */
-            a = this._lmTextAtlas = { gl: gl, banks: [], code: [], layers: 0, w: W, h: H, alloc: lmTextAtlasNew(W, H, pages), reclaimFrame: -1, adoptFreed: -1, adoptFrame: -1, adoptN: 0 };
+            a = this._lmTextAtlas = { gl: gl, banks: [], code: [], layers: 0, w: W, h: H, alloc: lmTextAtlasNew(W, H, pages), reclaimFrame: -1, adoptFrame: -1, adoptN: 0 };
             return a;
         },
         /*
@@ -384,6 +384,9 @@
         /* a slot for a w x h label (a new bank when it opens a page past the banks), or
          * null; with reclaim, a full atlas first gives up the slots of labels not drawn lately */
         _lmTextAtlasSlot(a, w, h, reclaim) {
+            /* whole pixels that fit a page only: NaN, 0 or negative sizes would make the reclaim
+             * below free labels for a request no slot can take */
+            if (!Number.isInteger(w) || !Number.isInteger(h) || w <= 0 || h <= 0 || w > a.w || h > a.h) return null;
             var slot = lmTextAtlasAlloc(a.alloc, w, h);
             if (!slot && reclaim) slot = this._lmTextAtlasReclaim(a, w, h);
             if (slot && a.alloc.pages.length > a.layers) {
@@ -411,7 +414,7 @@
          */
         _lmTextAtlasReclaim(a, w, h) {
             var frame = this._lmTextFrame || 0;
-            if (a.reclaimFrame === frame || w > a.w || h > a.h) return null;
+            if (a.reclaimFrame === frame || !Number.isInteger(w) || !Number.isInteger(h) || w <= 0 || h <= 0 || w > a.w || h > a.h) return null;
             if (a.walkFrame !== frame) {
                 a.walkFrame = frame;
                 a.walkLeftC = a.walkLeftM = 128;
@@ -467,10 +470,13 @@
         },
         /* A label drawn with its own texture (the atlas was full when it was made) goes into the
          * atlas once slots have been freed: copied there on the GPU (the same texels) and its own
-         * texture deleted. Up to 8 a frame; none is tried again until another slot is freed. */
+         * texture deleted. Up to 8 a frame; a label that found no slot is not tried again at the
+         * same size until another slot is freed (a smaller one may still fit: its own stamp) */
         _lmTextAdopt(e) {
             var a = this._lmTextAtlas, gl = this._lmTextGl(), frame = this._lmTextFrame || 0;
-            if (!a || a.gl !== gl || !a.layers || !e.tex || e.slot || a.adoptFreed === a.alloc.freed || this._lmTextAtlasOff) return;
+            if (!a || a.gl !== gl || !a.layers || !e.tex || e.slot || this._lmTextAtlasOff) return;
+            if (e._lmAdoptFailAtlas === a && e._lmAdoptFailFreed === a.alloc.freed && e._lmAdoptFailW === e.w &&
+                e._lmAdoptFailH === e.h && e._lmAdoptFailMax === a.alloc.maxPages) return;
             if (a.adoptFrame !== frame) {
                 a.adoptFrame = frame;
                 a.adoptN = 0;
@@ -479,7 +485,12 @@
             a.adoptN++;
             var slot = this._lmTextAtlasSlot(a, e.w, e.h, false);
             if (!slot) {
-                a.adoptFreed = a.alloc.freed;
+                /* (after the attempt: a bank that could not be made frees its slot again) */
+                e._lmAdoptFailAtlas = a;
+                e._lmAdoptFailFreed = a.alloc.freed;
+                e._lmAdoptFailW = e.w;
+                e._lmAdoptFailH = e.h;
+                e._lmAdoptFailMax = a.alloc.maxPages;
                 return;
             }
             var bank = this._lmTextAtlasBankOf(a, slot.page);
@@ -518,6 +529,7 @@
             }
             e.slot = slot;
             e.atlas = a;
+            e._lmAdoptFailAtlas = null;
         },
         /*
          * Copies the text on _textCanvas (w x h) into its atlas slot: the canvas goes into a scratch

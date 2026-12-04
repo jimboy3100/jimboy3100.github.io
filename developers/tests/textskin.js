@@ -276,7 +276,11 @@ function textMethods() {
     const gl = {
         TEXTURE_2D: 1, RGBA: 2, UNSIGNED_BYTE: 3, TEXTURE_MIN_FILTER: 4, TEXTURE_MAG_FILTER: 5, LINEAR: 6, TEXTURE_WRAP_S: 7, TEXTURE_WRAP_T: 8, CLAMP_TO_EDGE: 9,
         createTexture: () => ({ id: ++texId }), deleteTexture: (t) => calls.push('del' + t.id), bindTexture: () => { },
-        texImage2D: () => calls.push('img'), texSubImage2D: () => calls.push('sub'), texParameteri: () => { }, isContextLost: () => false
+        texImage2D: () => calls.push('img'), texSubImage2D: () => calls.push('sub'), texParameteri: () => { }, isContextLost: () => false,
+        /* the GPU copy of an adopted label (_lmTextAdopt) */
+        READ_FRAMEBUFFER: 10, COLOR_ATTACHMENT0: 11, TEXTURE0: 12, TEXTURE1: 13, TEXTURE_2D_ARRAY: 14,
+        createFramebuffer: () => ({ fb: true }), bindFramebuffer: () => { }, framebufferTexture2D: () => { }, activeTexture: () => { },
+        copyTexSubImage3D: () => calls.push('copy')
     };
     const canvas = { width: 0, height: 0 };
     let now = 0, rasterCost = 0, rnd = 0;
@@ -293,7 +297,7 @@ function textMethods() {
             t.dead = true; } };
     vm.createContext(sb);
     vm.runInContext(['lmClockMs', 'lmTextTexBudget', 'lmTextCacheEvict', 'lmMassTexDue', 'lmMassDue', 'lmMassLag', 'lmMassPoolTrim', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages'].map(grab).join('\n'), sb);
-    vm.runInContext('r = {' + ['getOrCreateTextTexture', '_lmTextCached', '_lmRasterImage', '_lmRasterText', '_lmLabelBase', '_lmMassTexture', '_lmTextFrameBegin', '_lmTextIdle', '_lmTextStore', '_lmTextRelease', '_lmTextAtlasGet', '_lmTextAtlasSlot', '_lmTextAtlasReclaim', '_lmTextAdopt', '_lmTextGl', '_lmTextOk', '_lmTextBankFree'].map(method).join(',\n') + '};', sb);
+    vm.runInContext('r = {' + ['getOrCreateTextTexture', '_lmTextCached', '_lmRasterImage', '_lmRasterText', '_lmLabelBase', '_lmMassTexture', '_lmTextFrameBegin', '_lmTextIdle', '_lmTextStore', '_lmTextRelease', '_lmTextAtlasGet', '_lmTextAtlasSlot', '_lmTextAtlasReclaim', '_lmTextAdopt', '_lmTextAtlasBankOf', '_lmTextGl', '_lmTextOk', '_lmTextBankFree'].map(method).join(',\n') + '};', sb);
     const r = sb.r;
     const reset = () => Object.assign(r, { gl, glTextProgram: {}, glTextCache: new Map(), glTextCacheMaxSize: 500, _lmTextBytes: 0, _lmMassTex: null, _lmMassBytes: 0,
         _textCanvas: canvas, _textCtx: tctx, _lmTextBudget: 0, _lmTextFrame: 0, _lmTextIdleTimer: 0 });
@@ -486,6 +490,55 @@ function textMethods() {
     r.getOrCreateTextTexture('new1', F, '#fff', '#000', 10);
     r._lmTextFrameBegin();
     check('backoff: a new texture (the set changed) is trimmed at once', countText.scans >= 1);
+    const sbA = sb;
+    const ra = r;
+    const newAtlas = () => ({ gl, banks: [{ tex: { id: 900 }, start: 0, n: 1, idle: 0, sync: null, due: 0 }], code: [0], layers: 1, w: 64, h: 32,
+        alloc: sbA.lmTextAtlasNew(64, 32, 1), reclaimFrame: -1, adoptFrame: -1, adoptN: 0 });
+    /* eight 16 x 16 nick labels fill the page, none drawn lately */
+    const fullAtlas = () => {
+        reset();
+        const at = ra._lmTextAtlas = newAtlas();
+        ra._lmTextFrame = 10;
+        for (let i = 0; i < 8; i++) {
+            ra.glTextCache.set('L' + i, { tex: null, slot: sbA.lmTextAtlasAlloc(at.alloc, 16, 16), atlas: at, w: 16, h: 16, bytes: 1024, frame: 1 });
+            ra._lmTextBytes += 1024;
+        }
+        return at;
+    };
+    const invalid = [];
+    for (const [w, h] of [[NaN, 16], [16, NaN], [0, 16], [-1, 16], [16, 0], [16, 1.5], [65, 16]]) {
+        const at = fullAtlas();
+        const slot = ra._lmTextAtlasSlot(at, w, h, true);
+        if (slot || ra.glTextCache.size !== 8 || ra._lmTextBytes !== 8192)
+            invalid.push(w + 'x' + h + ': ' + ra.glTextCache.size + ' kept');
+    }
+    check('atlas slot: NaN, 0, negative, fractional or oversized requests free no label (8192 bytes kept)' + (invalid.length ? ': ' + invalid.join(', ') : ''), invalid.length === 0);
+    let at = fullAtlas();
+    let got = ra._lmTextAtlasSlot(at, 16, 16, true);
+    check('atlas slot: a valid 16 x 16 request on the full page frees one old label and gets its place (0, 0)', !!got && got.x === 0 && got.y === 0 && ra.glTextCache.size === 7 && ra._lmTextBytes === 7168);
+    at = fullAtlas();
+    got = ra._lmTextAtlasSlot(at, 32, 16, true);
+    check('atlas slot: a valid 32 x 16 request frees two', !!got && ra.glTextCache.size === 6 && ra._lmTextBytes === 6144);
+    /* adoption: a label that found no slot does not stop a smaller one from moving in */
+    reset();
+    calls.length = 0;
+    at = ra._lmTextAtlas = newAtlas();
+    ra._lmTextFrame = 1;
+    const wide = sbA.lmTextAtlasAlloc(at.alloc, 48, 16), gap = sbA.lmTextAtlasAlloc(at.alloc, 16, 16);
+    sbA.lmTextAtlasAlloc(at.alloc, 64, 16);
+    sbA.lmTextAtlasFree(at.alloc, gap);
+    const big = { tex: { id: 501 }, slot: null, w: 32, h: 16, bytes: 2048, frame: 1 };
+    const small = { tex: { id: 502 }, slot: null, w: 16, h: 16, bytes: 1024, frame: 1 };
+    ra._lmTextAdopt(big);
+    ra._lmTextAdopt(small);
+    check('adopt: a failed 32 x 16 adoption does not block a 16 x 16 one (moved into the free gap, own texture deleted)', !big.slot && !!big.tex && !!small.slot && small.slot.x === 48 && small.tex === null && small.atlas === at && calls.join() === 'copy,del502');
+    const n0 = at.adoptN;
+    ra._lmTextAdopt(big);
+    check('adopt: the same size is not tried again until a slot is freed', at.adoptN === n0 && !big.slot);
+    sbA.lmTextAtlasFree(at.alloc, wide);
+    ra._lmTextFrame = 2;
+    ra._lmTextAdopt(big);
+    check('adopt: after a slot is freed the larger label moves in', !!big.slot && big.slot.x === 0 && big.tex === null);
 }
 skinMethods().then(() => {
     textMethods();
