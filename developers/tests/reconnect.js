@@ -1485,10 +1485,12 @@ pending.push((async () => {
     /* 19. AUTH-R02: End-to-end packet-dispatcher type-20 (reason 11) + master.onDisconnect notification deduplication */
     {
         const pdSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n');
-        const case20Body = cut(pdSrc, '                case 20:\n                    var u = r.uncompressedData.disconnectField;', '                case 22:\n                    /* No proper response:');
+        /* case 20 calls _lmProtoDisconnect (#80 C4): the real case and the real method */
+        const case20Body = cut(pdSrc, '                case 20:\n                    this._lmProtoDisconnect(', '                case 22:\n');
+        const disconnectSrc = cut(pdSrc, '        _lmProtoDisconnect(u) {', '        /* #80 C4: no proper response');
         const discMsgSrc = cut(pdSrc, '        disconnectMessage(type) {', '        updateProducts(prod) {');
         function makePd(h) {
-            const code = 'return { handle20(r) { switch (20) {\n' + case20Body + '\n} }, ' + discMsgSrc + ' };';
+            const code = 'return { handle20(r) { switch (20) {\n' + case20Body + '\n} }, ' + disconnectSrc + ', ' + discMsgSrc + ' };';
             return new Function('window', 'LM', 'toastr', 'Premadeletter123', 'lmT', 'Date', 'console', code)(h.s, h.s.legendmod, h.s.toastr, 'Server', (k, args) => k + (args ? ':' + args.join(',') : ''), h.s.Date, h.s.console);
         }
         /* 19a: Authenticated: 1st packet-20 + onDisconnect + 2nd packet-20 + onDisconnect -> 1 actionable toast with realmAuth */

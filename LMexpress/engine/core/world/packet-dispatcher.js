@@ -3006,78 +3006,17 @@
                     }
                     break;
                 case 20:
-                    var u = r.uncompressedData.disconnectField;
-                    /* Read by master.onDisconnect() to avoid reconnect loops on fatal reasons.
-                     * Record it first: a missing sub-message must not throw before this. */
-                    var _lmDcRecord = {
-                        reason: u && u.reason,
-                        time: Date.now(),
-                        ws: LM.ws,
-                        socket: LM.socket,
-                        connectSeq: LM._connectSeq
-                    };
-                    LM._lmLastDisconnect = _lmDcRecord;
-                    window._lmLastDisconnect = _lmDcRecord;
-                    if (!u) {
-                        console.warn('[LM] Disconnect (type 20) without disconnectField');
-                        break;
-                    }
-                    console.warn('[LM] Server sent disconnect (type 20), reason:', u.reason);
-                    this.disconnectMessage(u.reason);
-                    //window.loggedIn = false;
-                    //window.logout && window.logout();
+                    this._lmProtoDisconnect(r.uncompressedData.disconnectField);
                     break;
                 case 22:
-                    /* No proper response: the server could not answer a request (__for
-                     * = its type). The official client fails a pending leagues request
-                     * (130) on it ("no_proper_leagues_response"). */
-                    try {
-                        var npr = r.uncompressedData.noProperResponseField;
-                        var nprFor = npr ? Number(npr.__for) || 0 : 0;
-                        console.log("[LM] No proper response" + (nprFor ? " for request type " + nprFor : ""));
-                        /* __for is a reason code, not the request type (it arrives as 1 for a
-                         * leagues request). Like the official LeaguesModel, any 22 while a
-                         * leagues request is pending answers that request with "no data". */
-                        var nprLeagueType = window._lmTakePendingLeagueRequest();
-                        document.dispatchEvent(new CustomEvent('noProperResponse', {
-                            detail: { forType: nprFor, leagueRequestType: nprLeagueType }
-                        }));
-                    }
-                    catch (nprErr) { }
+                    this._lmProtoNoProperResponse(r.uncompressedData.noProperResponseField);
                     break;
                 case 31:
-                    /* a replay's recorded pong: not a ping of this page, the live value stays */
-                    if (this === window.legendmod && !(LM.ws && String(LM.ws).indexOf('replay') !== -1)) {
-                        /* the pong names its ping: the time of that ping, not of the last one sent.
-                         * AP-03: a pong without an id counts only with one ping waiting, then it is
-                         * approximate (the stats line shows ~); pingAt: when the value was measured */
-                        var pongNow = performance.now();
-                        var pongRtt = typeof window.lmNativePongRtt === 'function'
-                            ? window.lmNativePongRtt(this, r.uncompressedData.pongField, pongNow) : null;
-                        if (pongRtt !== null) {
-                            drawRender.ping = Math.round(pongRtt);
-                            drawRender.pingApprox = this._lmPingApprox === true;
-                            drawRender.pingAt = pongNow;
-                        }
-                    }
+                    this._lmProtoPong(r.uncompressedData.pongField);
                     break;
                 //ping 30 pong 31
                 case 33:
-                    // Configuration change (live config update from server)
-                    try {
-                        var cc = r.uncompressedData.configurationChangeField;
-                        if (cc) {
-                            console.log("[LM] Configuration Change received");
-                            // Reload GameConfiguration if the server pushes a config change
-                            if (typeof window.LoadGameConfiguration === 'function') {
-                                console.log("[LM] Reloading GameConfiguration due to server config change...");
-                                setTimeout(window.LoadGameConfiguration, 1000);
-                            }
-                        }
-                    }
-                    catch (ccErr) {
-                        console.warn("[LM] Error parsing configuration change:", ccErr);
-                    }
+                    this._lmProtoConfigChange(r.uncompressedData.configurationChangeField);
                     break;
                 case 62:
                     /*
@@ -4733,6 +4672,80 @@
                     break;
                 default:
                     console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Unknown sub opcode:', message.readUInt8(0));
+            }
+        },
+        /* #80 C4: server disconnect, recorded for master.onDisconnect (unpackageMessage case 20) */
+        _lmProtoDisconnect(u) {
+            /* Read by master.onDisconnect() to avoid reconnect loops on fatal reasons.
+             * Record it first: a missing sub-message must not throw before this. */
+            var _lmDcRecord = {
+                reason: u && u.reason,
+                time: Date.now(),
+                ws: LM.ws,
+                socket: LM.socket,
+                connectSeq: LM._connectSeq
+            };
+            LM._lmLastDisconnect = _lmDcRecord;
+            window._lmLastDisconnect = _lmDcRecord;
+            if (!u) {
+                console.warn('[LM] Disconnect (type 20) without disconnectField');
+                return;
+            }
+            console.warn('[LM] Server sent disconnect (type 20), reason:', u.reason);
+            this.disconnectMessage(u.reason);
+            //window.loggedIn = false;
+            //window.logout && window.logout();
+        },
+        /* #80 C4: no proper response, answers a pending leagues request (unpackageMessage case 22) */
+        _lmProtoNoProperResponse(npr) {
+            /* No proper response: the server could not answer a request (__for
+             * = its type). The official client fails a pending leagues request
+             * (130) on it ("no_proper_leagues_response"). */
+            try {
+                var nprFor = npr ? Number(npr.__for) || 0 : 0;
+                console.log("[LM] No proper response" + (nprFor ? " for request type " + nprFor : ""));
+                /* __for is a reason code, not the request type (it arrives as 1 for a
+                 * leagues request). Like the official LeaguesModel, any 22 while a
+                 * leagues request is pending answers that request with "no data". */
+                var nprLeagueType = window._lmTakePendingLeagueRequest();
+                document.dispatchEvent(new CustomEvent('noProperResponse', {
+                    detail: { forType: nprFor, leagueRequestType: nprLeagueType }
+                }));
+            }
+            catch (nprErr) { }
+        },
+        /* #80 C4: pong of a native ping (unpackageMessage case 31) */
+        _lmProtoPong(pong) {
+            /* a replay's recorded pong: not a ping of this page, the live value stays */
+            if (this === window.legendmod && !(LM.ws && String(LM.ws).indexOf('replay') !== -1)) {
+                /* the pong names its ping: the time of that ping, not of the last one sent.
+                 * AP-03: a pong without an id counts only with one ping waiting, then it is
+                 * approximate (the stats line shows ~); pingAt: when the value was measured */
+                var pongNow = performance.now();
+                var pongRtt = typeof window.lmNativePongRtt === 'function'
+                    ? window.lmNativePongRtt(this, pong, pongNow) : null;
+                if (pongRtt !== null) {
+                    drawRender.ping = Math.round(pongRtt);
+                    drawRender.pingApprox = this._lmPingApprox === true;
+                    drawRender.pingAt = pongNow;
+                }
+            }
+        },
+        /* #80 C4: live configuration change (unpackageMessage case 33) */
+        _lmProtoConfigChange(cc) {
+            // Configuration change (live config update from server)
+            try {
+                if (cc) {
+                    console.log("[LM] Configuration Change received");
+                    // Reload GameConfiguration if the server pushes a config change
+                    if (typeof window.LoadGameConfiguration === 'function') {
+                        console.log("[LM] Reloading GameConfiguration due to server config change...");
+                        setTimeout(window.LoadGameConfiguration, 1000);
+                    }
+                }
+            }
+            catch (ccErr) {
+                console.warn("[LM] Error parsing configuration change:", ccErr);
             }
         }
     });

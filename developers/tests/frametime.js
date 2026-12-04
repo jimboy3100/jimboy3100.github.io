@@ -93,7 +93,9 @@ check('stats line: no PING before the first pong', ping({}, 0) === 'FPS: 60');
 check('ping jitter: no default and no Settings > Stats switch', !('showStatsJitter' in defs) && !/showStatsJitter/.test(main));
 r = load({ showStatsJitter: true, showMass: true });
 check('ping jitter: an old saved value loads quietly and is not kept', !('showStatsJitter' in r.ms) && r.ms.showMass === true);
-const pong = cut("                case 31:\n                    /* a replay's recorded pong", '                    break;');
+/* case 31 calls _lmProtoPong (#80 C4) with its pongField: the real case and the real method */
+const pongCase = cut('                case 31:\n                    this._lmProtoPong(', '                    break;');
+const pong = cut('        _lmProtoPong(pong) {', '        /* #80 C4: live configuration change');
 /* the handler runs as a method of the main connection (unpackageMessage), with the real ping
  * table of world/native-proto.js. AP-03: a pong with a pingId is matched to its ping; one without is
  * taken only while exactly one ping waits, marked approximate (~ on the stats line) */
@@ -107,7 +109,7 @@ const runPong = (pongField, waiting) => {
     vm.runInContext(tbl + ';window.lmNativePongRtt = lmNativePongRtt;', c);
     const now = performance.now();
     waiting.forEach((id, i) => c.lmNativePingSent(lm, id, now - 40 - i));
-    vm.runInContext('(function (r) {' + pong.replace('case 31:', '') + '}).call(LM, R)', c);
+    vm.runInContext('LM._lmProtoPong = ({' + pong.replace(/,\s*$/, '') + '})._lmProtoPong; (function (r) {' + pongCase.replace('case 31:', '') + '}).call(LM, R)', c);
     return dr;
 };
 const dr = runPong({ pingId: 7 }, [7]);
