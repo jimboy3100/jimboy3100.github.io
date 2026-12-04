@@ -374,16 +374,17 @@
     }
 
     /** @param {LmLeagueEntry | null | undefined} entry @returns {string} */
-    function _getLeagueEntryIdentityId(entry: LmLeagueEntry | null | undefined): string {
+    function _getLeagueEntryIdentityId(entry: unknown): string {
         if (!entry) {
             return '';
         }
 
+        const row: Record<string, unknown> = Object(entry);
         return window
             ._normalizeLeagueIdentityId(
-                entry.userId ||
-                entry.uid ||
-                entry.id ||
+                row.userId ||
+                row.uid ||
+                row.id ||
                 ''
             );
     }
@@ -634,8 +635,7 @@
          * 2. Use Agar.io's cached My League row, if available.
          */
         if (!selectedRow) {
-            var cachedLeagueRow =
-                null;
+            var cachedLeagueRow: unknown = null;
 
             try {
                 if (
@@ -1172,7 +1172,7 @@
             prizes: []
         };
 
-        var api = null;
+        var api: LmMiniclipApi | null = null;
 
         if (
             window.agarApp &&
@@ -1230,10 +1230,11 @@
         var officialUserId = '';
 
         if (result.user) {
+            const officialUserView: Record<string, unknown> = Object(result.user);
             officialUserId =
                 String(
-                    result.user.id ||
-                    result.user.userId ||
+                    officialUserView.id ||
+                    officialUserView.userId ||
                     ''
                 ).trim();
         }
@@ -1254,7 +1255,7 @@
          * Do not derive it from current account level because the weekly
          * tier can remain fixed while the account level changes.
          */
-        var userLeagueEntry = null;
+        var userLeagueEntry: unknown = null;
 
         if (Array.isArray(response.league)) {
             for (
@@ -1326,9 +1327,10 @@
             }
         }
 
+        const weeklyRow: Record<string, unknown> | null = userLeagueEntry ? Object(userLeagueEntry) : null;
         if (
-            userLeagueEntry &&
-            userLeagueEntry.leagueName
+            weeklyRow &&
+            weeklyRow.leagueName
         ) {
             /*
              * Preserve the exact official value.
@@ -1336,7 +1338,7 @@
              */
             result.userTier =
                 String(
-                    userLeagueEntry.leagueName
+                    weeklyRow.leagueName
                 ).trim();
         }
 
@@ -1411,11 +1413,11 @@
                 : 100;
 
         try {
-            result.prizes =
-                api.getLeaguesPrizes(
-                    result.league,
-                    result.total
-                );
+            if (typeof api.getLeaguesPrizes !== 'function') throw new TypeError('MC.getLeaguesPrizes is not a function');
+            const rawPrizes: unknown = api.getLeaguesPrizes(result.league, result.total);
+            /* The existing consumer validates row fields when rendering. Keep the array
+             * itself, including order and identity, and retain the old empty result. */
+            result.prizes = Array.isArray(rawPrizes) ? rawPrizes : [];
         } catch (prizeError) {
             result.reason =
                 'lookup-failed';

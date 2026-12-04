@@ -856,6 +856,7 @@ console.group('%cAgar Tool⇒Legend Mod%c  %chttp://www.jimboy3100.github.io',st
 console.groupEnd();
 }, 8000);
 setTimeout(function() {
+if (typeof MC === 'undefined' || !MC || typeof MC.onConnect !== 'function') return;
 MC.onConnect2 = MC.onConnect;
 MC.onConnect = joint([ MC.onConnect2, Universalchatfix ]);
 $('#tag').blur(function() {

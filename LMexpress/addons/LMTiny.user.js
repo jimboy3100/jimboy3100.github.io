@@ -236,7 +236,8 @@
         });
         observer.observe(document.getElementById('helloContainer'), { attributes: true, attributeFilter: ['style'] });
     }
-    function respawnPlayer() { MC.setNick($('#nick').val()); }
+    function respawnPlayer() { if (typeof MC !== 'undefined' && MC && typeof MC.setNick === 'function')
+        MC.setNick($('#nick').val()); }
     function onGameLoad() {
         if (localStorage.getItem('loginType') && $('#helloContainer').attr('data-logged-in') == '0') {
             if (localStorage.getItem('loginType') == 'facebook') {
@@ -257,7 +258,7 @@
         updateProfileTitle();
     }
     function onRoomLoad() {
-        if (window.MC._server === null || window.MC._server.status.indexOf('CONNECTED') == -1)
+        if (!window.MC || !window.MC._server || window.MC._server.status.indexOf('CONNECTED') == -1)
             return;
         if (profileOptions.optnOnJoin == 'spawn')
             $('button[data-itr="page_play"]').click();

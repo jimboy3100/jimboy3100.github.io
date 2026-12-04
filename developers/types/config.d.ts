@@ -255,12 +255,35 @@ declare let TweenMax: { to(target: unknown, duration: number, vars: { rotationY?
 declare let Expo: { easeOut?: unknown };
 interface LmAgarApp {
     storageInfo?: { userInfo?: { xpNeeded?: unknown } | null } | null;
-    API?: { getPriceForPotionSkip?: (secs: number, productId: string, slot: number) => unknown } | null;
+    API?: LmMiniclipApi | null;
 }
 declare let agarApp: LmAgarApp;
 
-/* agario.core.js MiniclipAPI (the official client's own object, agar.io only): compatibility boundary */
-declare var MC: any;
+/* Observed MiniclipAPI capability surface; the official SDK is external, may
+ * load late, and varies by version. Do not equate this with the Legend Mod master.
+ * Returns remain unknown until their owning consumer interprets them. */
+interface LmMiniclipLegacyLogin { access_token: string; expires_in: number; }
+interface LmMiniclipApi {
+    showNickDialog?: (duration: number) => unknown;
+    openShop?: () => unknown;
+    showFreeCoins?: () => unknown;
+    showGifting?: () => unknown;
+    showQuests?: () => unknown;
+    setRegion?: (region: string) => unknown;
+    setNick?: (nick: string) => unknown;
+    reconnect?: () => unknown;
+    setProfilePicture?: (url: string) => unknown;
+    setSocialId?: (id: string) => unknown;
+    doLoginWithGPlus?: (payload: LmMiniclipLegacyLogin) => unknown;
+    getCachedDataLeague?: () => unknown;
+    getLeaguesPrizes?: (league: string, total: number) => unknown;
+    getUserInfo?: () => unknown;
+    getPriceForPotionSkip?: (secs: number, productId: string, slot: number) => unknown;
+    _server?: { status: string } | null;
+    onConnect?: () => void;
+    onConnect2?: () => void;
+}
+declare var MC: LmMiniclipApi | null | undefined;
 /* agar-auth.js: a Discord login result (the Expanding Land callback relays it; acceptDiscordUser checks
  * id, token and the nonce before it is used) */
 interface LmDiscordUser { id: string; token: string; username: string; globalName?: string | null; avatar?: string | null; nonce?: unknown; }

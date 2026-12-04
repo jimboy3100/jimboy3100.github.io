@@ -383,14 +383,20 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         window.legendmod_discordUser = discordUser;
         /* The current official MiniclipAPI has no doLoginWithGPlus (only doLoginWithGoogle,
          * which expects a Google id_token): without it, send opcode 102 directly. */
-        if (window.MC && typeof window.MC.doLoginWithGPlus === 'function') {
-            /* agar.io path: use the engine's built-in login */
+        const miniclip = window.MC;
+        if (miniclip && typeof miniclip.doLoginWithGPlus === 'function') {
+            /* Keep the legacy official-client path and receiver. A partial SDK
+             * lacking a setter failed before; do not silently switch transports. */
             if (discordUser.avatar) {
-                MC.setProfilePicture(discordUser.avatar);
+                if (typeof miniclip.setProfilePicture !== 'function')
+                    throw new TypeError('MC.setProfilePicture is not a function');
+                miniclip.setProfilePicture(discordUser.avatar);
                 window.googlePic = discordUser.avatar;
             }
-            MC.setSocialId(discordUser.id);
-            MC.doLoginWithGPlus({
+            if (typeof miniclip.setSocialId !== 'function')
+                throw new TypeError('MC.setSocialId is not a function');
+            miniclip.setSocialId(discordUser.id);
+            miniclip.doLoginWithGPlus({
                 access_token: discordUser.token,
                 expires_in: 604800
             });
@@ -467,8 +473,9 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             if (user && user.token && auth && (auth.provider === 'discord' || !auth.provider)) {
                 var newAttemptId = window._lwBeginLogin('discord', true);
                 window._lwAuth.discordAttemptId = newAttemptId;
-                if (window.MC && typeof window.MC.doLoginWithGPlus === 'function') {
-                    MC.doLoginWithGPlus({ access_token: user.token, expires_in: 604800 });
+                const miniclip = window.MC;
+                if (miniclip && typeof miniclip.doLoginWithGPlus === 'function') {
+                    miniclip.doLoginWithGPlus({ access_token: user.token, expires_in: 604800 });
                 }
                 else {
                     _lw_sendLogin102(user.token, user.id, user.globalName || user.username, newAttemptId, 'discord');

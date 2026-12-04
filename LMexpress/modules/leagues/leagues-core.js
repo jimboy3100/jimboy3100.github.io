@@ -258,10 +258,11 @@
         if (!entry) {
             return '';
         }
+        const row = Object(entry);
         return window
-            ._normalizeLeagueIdentityId(entry.userId ||
-            entry.uid ||
-            entry.id ||
+            ._normalizeLeagueIdentityId(row.userId ||
+            row.uid ||
+            row.id ||
             '');
     }
     /** @param {LmLeagueEntry | null | undefined} entry @returns {string} */
@@ -735,9 +736,10 @@
             {});
         var officialUserId = '';
         if (result.user) {
+            const officialUserView = Object(result.user);
             officialUserId =
-                String(result.user.id ||
-                    result.user.userId ||
+                String(officialUserView.id ||
+                    officialUserView.userId ||
                     '').trim();
         }
         if (!officialUserId &&
@@ -796,14 +798,15 @@
                 console.warn('[LM LEAGUES] Official cached league lookup failed:', cachedLeagueError);
             }
         }
-        if (userLeagueEntry &&
-            userLeagueEntry.leagueName) {
+        const weeklyRow = userLeagueEntry ? Object(userLeagueEntry) : null;
+        if (weeklyRow &&
+            weeklyRow.leagueName) {
             /*
              * Preserve the exact official value.
              * Do not lowercase it or strip "League".
              */
             result.userTier =
-                String(userLeagueEntry.leagueName).trim();
+                String(weeklyRow.leagueName).trim();
         }
         var currentTab = Number(tabType) || 1;
         switch (currentTab) {
@@ -855,8 +858,12 @@
                 ? result.entries.length
                 : 100;
         try {
-            result.prizes =
-                api.getLeaguesPrizes(result.league, result.total);
+            if (typeof api.getLeaguesPrizes !== 'function')
+                throw new TypeError('MC.getLeaguesPrizes is not a function');
+            const rawPrizes = api.getLeaguesPrizes(result.league, result.total);
+            /* The existing consumer validates row fields when rendering. Keep the array
+             * itself, including order and identity, and retain the old empty result. */
+            result.prizes = Array.isArray(rawPrizes) ? rawPrizes : [];
         }
         catch (prizeError) {
             result.reason =

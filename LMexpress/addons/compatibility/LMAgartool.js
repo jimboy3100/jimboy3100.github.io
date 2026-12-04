@@ -749,6 +749,8 @@
         console.groupEnd();
     }, 8000);
     setTimeout(function () {
+        if (typeof MC === 'undefined' || !MC || typeof MC.onConnect !== 'function')
+            return;
         MC.onConnect2 = MC.onConnect;
         MC.onConnect = joint([MC.onConnect2, Universalchatfix]);
         $('#tag').blur(function () {

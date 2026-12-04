@@ -250,7 +250,7 @@
 		observer.observe(document.getElementById('helloContainer')!, { attributes: true, attributeFilter: ['style'] });
 	}
 
-	function respawnPlayer(): void { MC.setNick($('#nick').val()); }
+	function respawnPlayer(): void { if (typeof MC !== 'undefined' && MC && typeof MC.setNick === 'function') MC.setNick($('#nick').val()); }
 	function onGameLoad(): void {
 		if(localStorage.getItem('loginType') && $('#helloContainer').attr('data-logged-in') == '0') {
 			if(localStorage.getItem('loginType') == 'facebook') { $('span[data-itr="page_menu_login_facebook"]').parent().click(); $('span[data-itr="page_menu_login_facebook"]').parent().click(); }
@@ -264,7 +264,7 @@
 		updateProfileTitle();
 	}
 	function onRoomLoad(): void {
-		if(window.MC._server === null || window.MC._server.status.indexOf('CONNECTED') == -1) return;
+		if(!window.MC || !window.MC._server || window.MC._server.status.indexOf('CONNECTED') == -1) return;
 		if(profileOptions.optnOnJoin == 'spawn') $('button[data-itr="page_play"]').click();
 		else if(profileOptions.optnOnJoin == 'spec') $('button[data-itr="page_spectate"]').click();
 		topPlayers = [];
