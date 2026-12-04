@@ -1141,7 +1141,9 @@ window.ogarbasicassembly = ogarbasicassembly;
          * old logical cell) and goes back to the bounded pool. */
         /** @this {LmCell} @param {LmJellyView | null | undefined} p */
         this.jellyRetire = function (p) {
-            if (!p)
+            /* only a record bound to this cell: a detached (already pooled) or another cell's
+             * record is never pushed into the pool a second time */
+            if (!p || p._c !== this)
                 return;
             var c = p._c;
             if (c && c._lmJp) {

@@ -727,6 +727,30 @@ function maxDiff(a: number[], b: number[]): number {
             J.window._lmJellyPointPool.every(p => p.parent === null));
     }
 
+    /* PX-ALLOCATION-EXACT-WORK A: a record retired twice, or by another cell, goes into the
+     * pool once; two cells binding afterwards get distinct records with their own values */
+    {
+        const J = loadJ();
+        type PoolCell = TestCell & { jellyCap(n: number): number[]; jellyBind(i: number): TestPoint; jellyRetire(p: TestPoint | null): void };
+        const A = new J.Cell() as unknown as PoolCell, Bc = new J.Cell() as unknown as PoolCell;
+        const pool: TestPoint[] = J.window._lmJellyPointPool = [];
+        A.jellyCap(1); Bc.jellyCap(1);
+        const p = A.jellyBind(0);
+        p.x = 1; p.y = 2; p.rl = 3;
+        A.jellyRetire(p);
+        A.jellyRetire(p);
+        Bc.jellyRetire(p);
+        const once = pool.length === 1 && p.parent === null && p.x === 1 && p.y === 2 && p.rl === 3;
+        const pa = A.jellyBind(0), pb = Bc.jellyBind(0);
+        pa.x = 1; pa.y = 2; pa.rl = 3;
+        pb.x = 7; pb.y = 8; pb.rl = 9;
+        const distinct = pa !== pb && pa.x === 1 && pa.y === 2 && pa.rl === 3 && pb.x === 7 && pb.y === 8 && pb.rl === 9;
+        Bc.jellyRetire(pa);
+        const foreign = pool.length === 0 && pa.parent === A && pa.x === 1;
+        check('point pool: a record retired twice or by another cell is pooled once, later binds get distinct records', once && distinct && foreign,
+            pool.length + '/' + distinct + '/' + foreign);
+    }
+
     /* PERF-JELLY differential: the packed point storage gives exactly the perimeters the
      * point-object code gave (fixtures/diff-jelly.json, recorded from 0e2bc9166) */
     {
