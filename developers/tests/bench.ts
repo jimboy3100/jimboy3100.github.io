@@ -53,6 +53,10 @@ interface BenchSceneMod {
     createScopes(nowFn: () => number, names: string[]): BenchScope;
     bufferPayloadBytes(k: string, args: unknown[]): number | null;
     rgba8TexturePayload(k: string, args: unknown[]): number | null;
+    gpuWriteBufferBytes(args: unknown[]): number | null;
+    gpuExtent(size: unknown): [number, number, number] | null;
+    gpuTextureBytes(format: unknown, size: unknown): number | null;
+    instrumentGPU(device: unknown, st: Record<string, number>): () => void;
     detectBackend(dr: Record<string, unknown>): string;
 }
 const B = require('./lib/bench-scene.js') as BenchSceneMod;
@@ -60,10 +64,12 @@ const B = require('./lib/bench-scene.js') as BenchSceneMod;
 const BASELINE = path.join(__dirname, 'bench-baseline.json');
 const QUICK = { warm: 2500, measure: 3000 };
 
+/* null: not measurable on the run's backend (n/a), never read as 0 */
 interface BenchCounts {
-    draws?: number; pointsSubmitted?: number; pointsIndexed?: number;
-    uploadMs?: number; uploadBytes?: number; bufferAllocBytes?: number;
-    unknownUploadRanges?: number; unknownTexUploads?: number; textRasters?: number;
+    draws?: number | null; pointsSubmitted?: number | null; pointsIndexed?: number | null;
+    uploadMs?: number | null; uploadBytes?: number | null; bufferAllocBytes?: number | null;
+    unknownUploadRanges?: number | null; unknownTexUploads?: number | null; textRasters?: number | null;
+    submits?: number | null; gpuMs?: number | null; gpuDrainMs?: number | null;
 }
 interface BenchMs { p50: number; p95?: number; p99?: number }
 interface BenchSceneResult {
@@ -77,12 +83,16 @@ interface BenchSceneResult {
     errors?: number; missingStages?: string[];
     present?: { presentFailures?: number };
     heapMB?: { after?: number };
+    sockets?: { requested?: number | undefined; actual?: number | undefined };
+    attempts?: Array<{ renderP50: number; frameP95: number | undefined; chosen: boolean }>;
 }
+interface AdapterIdentity { vendor?: string; architecture?: string; device?: string; description?: string; fallback?: boolean; source?: string }
 interface BenchMeta {
     gpu?: string | null; browser?: string | null; backend?: string; version?: number;
     canvas?: string; dpr?: number; vsync?: boolean; errors?: string[];
     calibrationMs?: number; calibrationGpuMs?: number;
     head?: string; date?: string; warm?: number; measure?: number; query?: string;
+    adapter?: AdapterIdentity | null;
 }
 interface BenchRun { meta: BenchMeta; results: BenchSceneResult[] }
 
@@ -113,7 +123,7 @@ function slim(r: BenchSceneResult) {
             draws: c.draws, pointsSubmitted: c.pointsSubmitted, pointsIndexed: c.pointsIndexed,
             uploadMs: c.uploadMs, uploadBytes: c.uploadBytes, bufferAllocBytes: c.bufferAllocBytes,
             unknownUploadRanges: c.unknownUploadRanges, unknownTexUploads: c.unknownTexUploads,
-            textRasters: c.textRasters
+            textRasters: c.textRasters, submits: c.submits
         },
         whyCounts: r.whyCounts,
         world: { cells: r.world!.cells, food: r.world!.food },
@@ -126,11 +136,26 @@ function isRealGpu(g: string | null | undefined): boolean {
     return !!(g && g !== '?' && g !== 'no WebGL');
 }
 
+/* WebGPU adapter identity (adapter.info); runs that both name one must name the same */
+function adapterKey(a: AdapterIdentity | null | undefined): string {
+    return a ? [a.vendor || '', a.architecture || '', a.device || '', a.description || '', a.fallback ? 'fallback' : ''].join('|') : '';
+}
+function sameAdapter(a: BenchMeta | undefined, b: BenchMeta | undefined): boolean {
+    const ka = adapterKey(a && a.adapter), kb = adapterKey(b && b.adapter);
+    return !ka || !kb || ka === kb;
+}
+/* the view the frames were drawn at: canvas, DPR and vsync, where both runs recorded them */
+function sameView(a: BenchMeta, b: BenchMeta): boolean {
+    return (a.canvas === undefined || b.canvas === undefined || a.canvas === b.canvas) &&
+        (a.dpr === undefined || b.dpr === undefined || a.dpr === b.dpr) && !!a.vsync === !!b.vsync;
+}
+
 function sameMachine(a: BenchMeta | undefined, b: BenchMeta | undefined): boolean {
     const major = (v: string | null | undefined) => String(v || '').split('.')[0];
     const be = (m: BenchMeta | undefined) => (m && m.backend) || 'webgl2';
     const ver = (m: BenchMeta | undefined) => (m && m.version) || 1;
-    return !!(a && b && isRealGpu(a.gpu) && a.gpu === b.gpu && major(a.browser) === major(b.browser) && be(a) === be(b) && ver(a) === ver(b));
+    return !!(a && b && isRealGpu(a.gpu) && a.gpu === b.gpu && major(a.browser) === major(b.browser) && be(a) === be(b) && ver(a) === ver(b) &&
+        sameView(a, b) && sameAdapter(a, b));
 }
 
 /* Compares a run with the baseline: { fail: [...], info: [...] } */
@@ -143,21 +168,30 @@ function gate(base: BenchRun, cur: BenchRun): { fail: string[]; info: string[] }
     const slower = (k: 'calibrationMs' | 'calibrationGpuMs') => (base.meta[k] || 0) > 0 && (cur.meta[k] || 0) > base.meta[k]! * LIMITS.busy;
     const busy = same && (slower('calibrationMs') || slower('calibrationGpuMs'));
     const timed = same && !busy;
-    if (!same) info.push('baseline from another GPU, Chrome, backend or schema (' + (base.meta.gpu || '?') + ', ' + (base.meta.browser || '?') + ', ' + ((base.meta && base.meta.backend) || 'webgl2') + ', v' + ((base.meta && base.meta.version) || 1) + '): timings not gated');
+    if (!same) info.push('baseline from another GPU, adapter, Chrome, backend, view or schema (' + (base.meta.gpu || '?') + ', ' + (base.meta.browser || '?') + ', ' + ((base.meta && base.meta.backend) || 'webgl2') + ', ' + (base.meta.canvas || '?') + ' at DPR ' + (base.meta.dpr || '?') + ', v' + ((base.meta && base.meta.version) || 1) + '): timings not gated');
     if (busy) info.push('machine busy (speed check CPU ' + cur.meta.calibrationMs + ' / GPU ' + cur.meta.calibrationGpuMs + ' ms, baseline ' + base.meta.calibrationMs + ' / ' + base.meta.calibrationGpuMs + ' ms): timings not gated, re-run when it is idle');
     const byName: Record<string, BenchSceneResult> = {};
     base.results.forEach((r) => (byName[r.name] = r));
+    /* a scene of the baseline the run lacks did not run (boot, setup or scene failure): never a pass */
+    base.results.forEach((b) => { if (!cur.results.some((r) => r.name === b.name)) fail.push(b.name + ': scene missing from the run'); });
     cur.results.forEach((r) => {
         const b = byName[r.name], n = r.name;
         if (r.errors) fail.push(n + ': ' + r.errors + ' packet errors');
         if (r.missingStages && r.missingStages.length) fail.push(n + ': methods not found (stage timing lost): ' + r.missingStages.join(', '));
+        /* less work than asked for is not a faster client */
+        const so = r.sockets;
+        if (so && typeof so.requested === 'number' && typeof so.actual === 'number' && so.actual !== so.requested) fail.push(n + ': ' + so.actual + ' of ' + so.requested + ' sockets made (workload mismatch)');
+        if (r.present && r.present.presentFailures) fail.push(n + ': ' + r.present.presentFailures + ' failed presents');
+        /* the renderer fell back during the run: this scene measured another backend */
+        if (r.backend && cur.meta.backend && r.backend !== cur.meta.backend) fail.push(n + ': backend ' + r.backend + ', the run\'s ' + cur.meta.backend + ' (mixed fallback)');
         if (!b) { info.push(n + ': not in the baseline'); return; }
         const t = (cond: boolean, msg: string) => { if (cond) (timed ? fail : info).push(n + ': ' + msg); };
         const c = (cond: boolean, msg: string) => { if (cond) fail.push(n + ': ' + msg); };
         const rc = r.counts!, bc = b.counts!;
         t(r.renderMs!.p50 > LIMITS.renderP50(b.renderMs!.p50), 'render p50 ' + r.renderMs!.p50 + ' ms, baseline ' + b.renderMs!.p50 + ' ms');
         t((r.frameMs!.p95 || 0) > LIMITS.frameP95(b.frameMs!.p95 || 0), 'frame p95 ' + r.frameMs!.p95 + ' ms, baseline ' + b.frameMs!.p95 + ' ms');
-        c((rc.draws || 0) > LIMITS.draws(bc.draws || 0), 'GL draws ' + rc.draws + ', baseline ' + bc.draws);
+        /* a count either side cannot measure (null: n/a) is not compared */
+        c(rc.draws !== null && bc.draws !== null && (rc.draws || 0) > LIMITS.draws(bc.draws || 0), 'GL draws ' + rc.draws + ', baseline ' + bc.draws);
         c((bc.pointsSubmitted || 0) > 0 && (rc.pointsSubmitted || 0) < LIMITS.pointsLow(bc.pointsSubmitted!), 'jelly points ' + rc.pointsSubmitted + ', baseline ' + bc.pointsSubmitted + ' (fewer points: less jelly detail)');
         c((rc.pointsSubmitted || 0) > LIMITS.pointsHigh(bc.pointsSubmitted || 0), 'jelly points ' + rc.pointsSubmitted + ', baseline ' + bc.pointsSubmitted);
         c(r.glShare < b.glShare - LIMITS.glShareDrop, 'WebGL frames ' + r.glShare + ', baseline ' + b.glShare + ' (more Canvas2D fallback)');
@@ -180,7 +214,8 @@ function gate(base: BenchRun, cur: BenchRun): { fail: string[]; info: string[] }
 }
 
 const COMPARE_DEFAULTS = ['b100-f2000-s1', 'b1000-f10000-s2', 'b400-f10000-s16-fullmap-ids'];
-const EXPECTED_BACKEND: Record<string, string> = { webgl: 'webgl2', pixi: 'pixi', canvas: 'canvas2d' };
+/* --backends key (?renderer= value) -> the backend bench-scene.js detectBackend must report */
+const EXPECTED_BACKEND: Record<string, string> = { webgl: 'webgl2', pixi: 'pixi', 'pixi-webgpu': 'pixi-webgpu', 'pixi-canvas': 'pixi-canvas', canvas: 'canvas2d' };
 
 function sameCompareEnv(list: BenchRun[]): boolean {
     if (!list.length) return false;
@@ -189,7 +224,8 @@ function sameCompareEnv(list: BenchRun[]): boolean {
     return list.every((run) => {
         const m = run.meta || {};
         return isRealGpu(m.gpu) && m.gpu === ref.gpu && major(m.browser) === major(ref.browser) && m.canvas === ref.canvas &&
-            m.dpr === ref.dpr && !!m.vsync === !!ref.vsync && (m.version || 1) === (ref.version || 1);
+            m.dpr === ref.dpr && !!m.vsync === !!ref.vsync && (m.version || 1) === (ref.version || 1) &&
+            list.every((o) => sameAdapter(m, o.meta || {}));
     });
 }
 
@@ -203,8 +239,14 @@ interface CompareRowEntry {
     frameP50?: number | undefined; frameP95?: number | undefined; frameP99?: number | undefined;
     renderP50?: number | undefined; renderP95?: number | undefined;
     glShare?: number | undefined; longTasksMsS?: number | undefined;
-    draws?: number | undefined; uploadKB?: number | null | undefined; heapMB?: number | undefined;
+    draws?: number | null | undefined; uploadKB?: number | null | undefined; heapMB?: number | undefined;
+    gpuMs?: number | null | undefined;
     deltaFrameP95Pct?: number | null; deltaRenderP50Pct?: number | null; deltaFpsPct?: number | null;
+}
+
+/* null: n/a (the backend cannot measure it); missing: '-' */
+function naCell(v: number | null | undefined): string | number {
+    return v === null ? 'n/a' : v === undefined ? '-' : v;
 }
 
 function compareSummary(runsByBackend: Record<string, BenchRun>, opts?: { backends?: string[]; label?: string }) {
@@ -215,7 +257,8 @@ function compareSummary(runsByBackend: Record<string, BenchRun>, opts?: { backen
     const sceneOrder: string[] = [];
     runs.forEach(({ run }) => run.results.forEach((r) => { if (sceneOrder.indexOf(r.name) < 0) sceneOrder.push(r.name); }));
     const notes: string[] = [];
-    if (!comparable) notes.push('INCOMPARABLE: GPU, browser major, canvas, DPR, vsync or schema version differs across runs');
+    if (!comparable) notes.push('INCOMPARABLE: GPU, WebGPU adapter, browser major, canvas, DPR, vsync or schema version differs across runs');
+    notes.push('GPU ms is information only: never ranked or gated; n/a: the backend cannot measure the count');
 
     const scenes = sceneOrder.map((name) => {
         const rows: Record<string, CompareRowEntry> = {};
@@ -233,6 +276,8 @@ function compareSummary(runsByBackend: Record<string, BenchRun>, opts?: { backen
             if (r.missingStages && r.missingStages.length) reasons.push('missing-stages');
             if (presentFails) reasons.push('present-failures:' + presentFails);
             if (r.backend && r.backend !== want) reasons.push('backend=' + r.backend + '!=expected:' + want);
+            const so = r.sockets;
+            if (so && typeof so.requested === 'number' && typeof so.actual === 'number' && so.actual !== so.requested) reasons.push('sockets:' + so.actual + '/' + so.requested);
             if (refCells === null && r.world && typeof r.world.cells === 'number') refCells = r.world.cells;
             else if (refCells !== null && r.world && Math.abs(r.world.cells - refCells) > refCells * LIMITS.cellsTolerance + 2) reasons.push('workload-mismatch');
             const valid = comparable && reasons.length === 0;
@@ -242,8 +287,9 @@ function compareSummary(runsByBackend: Record<string, BenchRun>, opts?: { backen
                 frameP50: r.frameMs && r.frameMs.p50, frameP95: r.frameMs && r.frameMs.p95, frameP99: r.frameMs && r.frameMs.p99,
                 renderP50: r.renderMs && r.renderMs.p50, renderP95: r.renderMs && r.renderMs.p95,
                 glShare: r.glShare, longTasksMsS: r.longTasks && r.longTasks.msPerSec,
-                draws: r.counts && r.counts.draws, uploadKB: r.counts && typeof r.counts.uploadBytes === 'number' ? Math.round(r.counts.uploadBytes / 102.4) / 10 : null,
-                heapMB: r.heapMB && r.heapMB.after
+                draws: r.counts ? r.counts.draws : undefined,
+                uploadKB: r.counts && typeof r.counts.uploadBytes === 'number' ? Math.round(r.counts.uploadBytes / 102.4) / 10 : r.counts && r.counts.uploadBytes === null ? null : undefined,
+                heapMB: r.heapMB && r.heapMB.after, gpuMs: r.counts ? r.counts.gpuMs : undefined
             };
             rows[key] = entry;
             if (valid && typeof entry.frameP95 === 'number') validEntries.push({ key, entry });
@@ -267,24 +313,25 @@ function compareSummary(runsByBackend: Record<string, BenchRun>, opts?: { backen
     lines.push('- order: ' + order.join(' -> ') + (comparable ? '' : ' (INCOMPARABLE)'));
     if (refMeta.gpu) lines.push('- browser/GPU: ' + refMeta.browser + ', ' + refMeta.gpu + ', ' + refMeta.canvas + ' at DPR ' + refMeta.dpr);
     notes.forEach((n) => lines.push('- ' + n));
-    lines.push('', '| scene | backend | status | FPS | frame p50/p95/p99 ms | render p50/p95 ms | delta vs webgl p95 / render | GL share | draws / upload KB | long tasks ms/s | heap MB |',
-        '|---|---|---|---|---|---|---|---|---|---|---|');
+    lines.push('', '| scene | backend | status | FPS | frame p50/p95/p99 ms | render p50/p95 ms | delta vs webgl p95 / render | GL share | draws / upload KB | GPU ms (info) | long tasks ms/s | heap MB |',
+        '|---|---|---|---|---|---|---|---|---|---|---|---|');
     scenes.forEach((sc) => {
         order.forEach((k) => {
             const e = sc.rows[k];
-            if (!e || e.status === 'MISSING') { lines.push('| ' + [sc.scene, k, 'MISSING', '', '', '', '', '', '', '', ''].join(' | ') + ' |'); return; }
+            if (!e || e.status === 'MISSING') { lines.push('| ' + [sc.scene, k, 'MISSING', '', '', '', '', '', '', '', '', ''].join(' | ') + ' |'); return; }
             const dStr = (e.deltaFrameP95Pct != null || e.deltaRenderP50Pct != null)
                 ? ((e.deltaFrameP95Pct! > 0 ? '+' : '') + e.deltaFrameP95Pct + '% / ' + (e.deltaRenderP50Pct! > 0 ? '+' : '') + e.deltaRenderP50Pct + '%')
                 : (k === 'webgl' ? 'baseline' : '');
             const tag = sc.winners.indexOf(k) >= 0 ? e.status + ' *' : e.status;
             lines.push('| ' + [sc.scene, k, tag, e.fps, e.frameP50 + '/' + e.frameP95 + '/' + e.frameP99,
-                e.renderP50 + '/' + e.renderP95, dStr, e.glShare, (e.draws != null ? e.draws : '-') + ' / ' + (e.uploadKB != null ? e.uploadKB : '-'),
+                e.renderP50 + '/' + e.renderP95, dStr, e.glShare, naCell(e.draws) + ' / ' + naCell(e.uploadKB), naCell(e.gpuMs),
                 e.longTasksMsS != null ? e.longTasksMsS : '-', e.heapMB != null ? e.heapMB : '-'].join(' | ') + ' |');
         });
     });
     lines.push('', '*Raw reports:* ' + order.map((k) => '`bench-' + label + '-' + k + '.md`').join(', '));
     return {
-        meta: { label, date: new Date().toISOString(), order, comparable, version: B.VERSION, gpu: refMeta.gpu || null, browser: refMeta.browser || null },
+        meta: { label, date: new Date().toISOString(), order, comparable, version: B.VERSION, gpu: refMeta.gpu || null, browser: refMeta.browser || null,
+            adapters: runs.reduce((o, x) => { if (x.run.meta && x.run.meta.adapter) o[x.key] = x.run.meta.adapter; return o; }, {} as Record<string, AdapterIdentity>) },
         scenes, notes, md: lines.join('\n') + '\n'
     };
 }
@@ -487,6 +534,85 @@ function selfCheck(): number {
     const noGpuA = mkBe('canvas2d', 'renderer=canvas', 40, 25, 50); noGpuA.meta.gpu = 'no WebGL';
     const noGpuB = mkBe('canvas2d', 'renderer=canvas', 42, 26, 48); noGpuB.meta.gpu = 'no WebGL';
     ok(!compareSummary({ canvasA: noGpuA, canvasB: noGpuB }, { backends: ['canvasA', 'canvasB'], label: 'nogpu' }).meta.comparable, 'compareSummary marks no-WebGL runs as incomparable');
+    /* V2: benchmark identity of the PixiJS backends (renderer.name) */
+    const pxDr = (name: string, extra?: Record<string, unknown>) => Object.assign({ _lmGlOff: () => false, _lmPixiActive: () => true, _lmPixi: { renderer: { name } }, gl: null }, extra || {});
+    ok(B.detectBackend(pxDr('webgl')) === 'pixi', 'detectBackend: PixiJS WebGL2 is pixi');
+    ok(B.detectBackend(pxDr('webgpu')) === 'pixi-webgpu', 'detectBackend: PixiJS WebGPU is pixi-webgpu');
+    ok(B.detectBackend(pxDr('canvas', { _lmGlOff: () => true })) === 'pixi-canvas', 'detectBackend: PixiJS canvas is pixi-canvas, also with WebGL off');
+    ok(B.detectBackend(pxDr('webgpu', { _lmGlOff: () => true })) === 'canvas2d', 'detectBackend: WebGL off is canvas2d unless PixiJS canvas draws');
+    ok(B.detectBackend({ _lmGlOff: () => false, _lmPixiActive: () => true, _lmPixi: { backend: 'webgpu' }, gl: null }) === 'pixi-webgpu', 'detectBackend falls back to P.backend');
+    ok(B.detectBackend(pxDr('webgpu', { _lmPixiActive: () => false, gl: { isContextLost: () => false } })) === 'webgl2', 'detectBackend: an inactive PixiJS is not the backend');
+    ok(EXPECTED_BACKEND['pixi-webgpu'] === 'pixi-webgpu' && EXPECTED_BACKEND['pixi-canvas'] === 'pixi-canvas', 'EXPECTED_BACKEND knows pixi-webgpu and pixi-canvas');
+    const cmpGpu = compareSummary({ pixi: mkBe('pixi', 'renderer=pixi', 15, 8, 120), 'pixi-webgpu': mkBe('pixi', 'renderer=pixi-webgpu', 12, 6, 150) }, { backends: ['pixi', 'pixi-webgpu'], label: 'gpu' });
+    ok(!cmpGpu.scenes[0].rows['pixi-webgpu'].valid && /expected:pixi-webgpu/.test(cmpGpu.scenes[0].rows['pixi-webgpu'].status), 'compareSummary rejects a WebGPU run that fell back to PixiJS WebGL');
+    /* WebGPU byte accounting (queue.writeBuffer / writeTexture / copyExternalImageToTexture) */
+    const f32 = new Float32Array(64);
+    const wbCases: Array<[unknown[], number | null]> = [
+        [[0, 0, f32], 256], [[0, 0, f32, 8], 224], [[0, 0, f32, 8, 4], 16], [[0, 0, new ArrayBuffer(40), 8, 16], 16],
+        [[0, 0, new DataView(new ArrayBuffer(32), 4, 20)], 20], [[0, 0, f32, 60, 8], null], [[0, 0, f32, -1], null], [[0, 0, 64], null]
+    ];
+    wbCases.forEach(([args, want]) => ok(B.gpuWriteBufferBytes(args) === want, 'writeBuffer bytes ' + JSON.stringify(args.slice(3)) + ' -> ' + B.gpuWriteBufferBytes(args)));
+    ok(B.gpuTextureBytes('rgba8unorm', [16, 8]) === 512 && B.gpuTextureBytes('bgra8unorm', { width: 4, height: 4, depthOrArrayLayers: 3 }) === 192 &&
+        B.gpuTextureBytes('r8unorm', [10]) === 10 && B.gpuTextureBytes('rgba16float', [2, 2]) === 32, 'WebGPU texture bytes per format and extent');
+    ok(B.gpuTextureBytes('bc1-rgba-unorm', [16, 16]) === null && B.gpuTextureBytes('rgba8unorm', [1.5, 2]) === null && B.gpuTextureBytes(undefined, [4, 4]) === null, 'WebGPU texture bytes unknown for compressed or bad sizes');
+    /* the WebGPU twin of instrumentGL on a stand-in device: draws, uploads, submits, allocations, copies */
+    const calls: string[] = [];
+    const pass = { draw: (n: number) => calls.push('draw' + n), drawIndexed: (n: number) => calls.push('drawIndexed' + n), drawIndirect: () => calls.push('drawIndirect') };
+    const enc = { beginRenderPass: () => pass, copyTextureToTexture: () => calls.push('copy'), finish: () => 'cmd' };
+    const queue = { writeBuffer: () => calls.push('wb'), writeTexture: () => calls.push('wt'), copyExternalImageToTexture: () => calls.push('cx'), submit: () => calls.push('submit') };
+    const dev = { queue, createBuffer: () => ({}), createCommandEncoder: () => enc };
+    const gst: Record<string, number> = { draws: 0, vertices: 0, instances: 0, uploadBytes: 0, bufferAllocBytes: 0, unknownUploadRanges: 0, unknownTexUploads: 0, copyTexPixels: 0, uploads: 0, uploadMs: 0, submits: 0 };
+    const unGpu = B.instrumentGPU(dev, gst);
+    dev.createBuffer.call(dev);
+    (dev.createBuffer as (d: unknown) => unknown)({ size: 4096 });
+    const e1 = (dev.createCommandEncoder as () => typeof enc)();
+    const p1 = e1.beginRenderPass();
+    p1.draw(6); (p1.draw as (n: number, i: number) => number)(6, 100); p1.drawIndexed(12); p1.drawIndirect();
+    (e1.copyTextureToTexture as (a: unknown, b: unknown, c: unknown) => number)({}, {}, [8, 4]);
+    (queue.writeBuffer as (...a: unknown[]) => number)({}, 0, new Float32Array(16), 4);
+    (queue.writeTexture as (...a: unknown[]) => number)({ texture: { format: 'rgba8unorm' } }, new Uint8Array(64), {}, [4, 4]);
+    (queue.writeTexture as (...a: unknown[]) => number)({ texture: { format: 'astc-4x4-unorm' } }, new Uint8Array(16), {}, [4, 4]);
+    (queue.copyExternalImageToTexture as (...a: unknown[]) => number)({}, { texture: { format: 'bgra8unorm' } }, { width: 10, height: 10 });
+    queue.submit();
+    unGpu();
+    queue.submit(); queue.writeBuffer(); (dev.createCommandEncoder as () => typeof enc)().beginRenderPass().draw(3);
+    ok(gst.draws === 4 && gst.vertices === 6 + 600 + 12 && gst.instances === 100 && gst.submits === 1, 'instrumentGPU draws ' + gst.draws + ', vertices ' + gst.vertices + ', instances ' + gst.instances + ', submits ' + gst.submits);
+    ok(gst.uploadBytes === 48 + 64 + 400 && gst.unknownTexUploads === 1 && gst.uploads === 4 && gst.bufferAllocBytes === 4096 && gst.copyTexPixels === 32, 'instrumentGPU uploads ' + JSON.stringify(gst));
+    ok(calls.join() === 'draw6,draw6,drawIndexed12,drawIndirect,copy,wb,wt,wt,cx,submit,submit,wb,draw3', 'instrumentGPU calls through to the device and lets go: ' + calls.join());
+    ok(!Object.prototype.hasOwnProperty.call(queue, 'nothing') && typeof queue.submit === 'function' && dev.createCommandEncoder() === enc, 'instrumentGPU restores the device');
+    /* n/a counts: not compared as 0, shown as n/a */
+    const naBase: BenchRun = { meta: Object.assign({}, meta, { backend: 'pixi-webgpu', version: B.VERSION }), results: [Object.assign({}, r, { counts: { draws: null, pointsSubmitted: 1000 } })] };
+    const naCur = mod((x) => { x.counts!.draws = 400; }); naCur.meta.backend = 'pixi-webgpu'; naCur.meta.version = B.VERSION;
+    ok(gate(naBase, naCur).fail.length === 0, 'gate compares no draw count the baseline could not measure');
+    const naRun = mkBe('pixi-webgpu', 'renderer=pixi-webgpu', 12, 6, 150);
+    naRun.results[0].counts = { draws: null, uploadBytes: null, gpuMs: null };
+    const cmpNa = compareSummary({ 'pixi-webgpu': naRun }, { backends: ['pixi-webgpu'], label: 'na' });
+    ok(cmpNa.scenes[0].rows['pixi-webgpu'].draws === null && /\| n\/a \/ n\/a \| n\/a \|/.test(cmpNa.md), 'compareSummary shows unmeasured counts as n/a, not 0');
+    /* adapters: different WebGPU adapters are not the same machine */
+    const adA = { vendor: 'intel', architecture: 'gen-12lp', device: '', description: '' }, adB = { vendor: 'nvidia', architecture: 'ampere', device: '', description: '' };
+    ok(!sameMachine(Object.assign({}, meta, { adapter: adA }), Object.assign({}, meta, { adapter: adB })) && sameMachine(Object.assign({}, meta, { adapter: adA }), Object.assign({}, meta, { adapter: adA })), 'sameMachine keys WebGPU adapters');
+    const gA = mkBe('pixi-webgpu', 'renderer=pixi-webgpu', 12, 6, 150); gA.meta.adapter = adA;
+    const gB = mkBe('pixi-webgpu', 'renderer=pixi-webgpu', 12, 6, 150); gB.meta.adapter = adB;
+    ok(!compareSummary({ a: gA, b: gB }, { backends: ['a', 'b'], label: 'ad' }).meta.comparable, 'compareSummary marks runs on two adapters incomparable');
+    ok(!sameMachine(Object.assign({}, meta, { canvas: '1600x900', dpr: 1 }), Object.assign({}, meta, { canvas: '915x412', dpr: 2 })), 'sameMachine keys canvas and DPR');
+    /* B1: a missing scene, fewer sockets, failed presents or a mid-run fallback are never a pass */
+    const twoBase: BenchRun = { meta, results: [r, Object.assign({}, r, { name: 's2' })] };
+    ok(gate(twoBase, mod(() => { })).fail.some((m) => /s2: scene missing/.test(m)), 'gate fails a scene missing from the run');
+    ok(gate(base, mod((x) => { x.sockets = { requested: 16, actual: 3 }; })).fail.some((m) => /workload mismatch/.test(m)), 'gate fails fewer sockets than the scene asks for');
+    ok(gate(base, mod((x) => { x.present = { presentFailures: 2 }; })).fail.length === 1, 'gate fails failed presents');
+    const mixed = mod((x) => { x.backend = 'webgl2'; }); mixed.meta.backend = 'pixi';
+    ok(gate(base, mixed).fail.some((m) => /mixed fallback/.test(m)), 'gate fails a scene that fell back to another backend');
+    const sockRun = mkBe('pixi', 'renderer=pixi', 15, 8, 120); sockRun.results[0].sockets = { requested: 16, actual: 1 };
+    ok(/sockets:1\/16/.test(compareSummary({ webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100), pixi: sockRun }, { backends: ['webgl', 'pixi'], label: 'so' }).scenes[0].rows.pixi.status), 'compareSummary marks fewer sockets invalid');
+    /* Chrome flags and repeats of the driver (lib/bench-client.js) */
+    const cl = require('./lib/bench-client.js') as typeof BenchClientMod;
+    ok(cl.queryBackend('renderer=pixi-webgpu') === 'pixi-webgpu' && cl.queryBackend('a=1&renderer=canvas') === 'canvas2d' && cl.queryBackend('') === 'webgl2' && cl.queryBackend('renderer=pixi') === 'pixi', 'queryBackend names the backend a query asks for');
+    ok(cl.webgpuFlags(false, 'linux').length === 0 && cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi', false), 'win32').length === 0, 'no WebGPU Chrome flags unless WebGPU is wanted');
+    ok(cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi-webgpu', false), 'win32').join() === '--enable-unsafe-webgpu' &&
+        cl.webgpuFlags(cl.wantsWebGPU('', true), 'linux').join() === '--enable-unsafe-webgpu,--enable-features=Vulkan,--use-angle=vulkan', 'WebGPU Chrome flags (Vulkan on Linux)');
+    const rep = (p50: number, be: string, fails: number) => ({ name: 's', fps: 1, frameMs: { p50: 1, p95: 2, p99: 3 }, renderMs: { p50, p95: p50 }, glShare: 1, packetMsPerSec: 0, world: { cells: 1, food: 1 }, heapMB: { after: null }, gpu: 'G', canvas: [1, 1], dpr: 1, frames: 10, backend: be, errors: 0, present: { presentFailures: fails } });
+    const reps = [rep(1, 'pixi', 1), rep(5, 'pixi', 0), rep(9, 'pixi', 0), rep(2, 'webgl2', 0)];
+    ok(cl.pickRepeat(reps) === reps[1] && !cl.repeatValid(reps[0], reps) && !cl.repeatValid(reps[3], reps) && cl.repeatValid(reps[2], reps), 'repeats: the median of the valid ones, a failed present or another backend not chosen');
     if (fs.existsSync(BASELINE)) {
         try {
             const bl = JSON.parse(fs.readFileSync(BASELINE, 'utf8')) as BenchRun;
@@ -561,7 +687,11 @@ async function main(argv: string[]): Promise<number> {
         const cur2 = JSON.parse(fs.readFileSync(path.join(__dirname, 'out', 'bench-' + label + '-again.json'), 'utf8')) as BenchRun;
         cur.results = cur.results.map((r) => {
             const r2 = cur2.results.find((x) => x.name === r.name);
-            return r2 && r2.renderMs!.p50 + r2.frameMs!.p95! < r.renderMs!.p50 + r.frameMs!.p95! ? r2 : r;
+            if (!r2) return r;
+            /* both attempts stay in the result (attempts), with the one the gate judges marked */
+            const better = r2.renderMs!.p50 + r2.frameMs!.p95! < r.renderMs!.p50 + r.frameMs!.p95! ? r2 : r;
+            better.attempts = [r, r2].map((x) => ({ renderP50: x.renderMs!.p50, frameP95: x.frameMs!.p95, chosen: x === better }));
+            return better;
         });
         cur.meta.errors = [...new Set((cur.meta.errors || []).concat(cur2.meta.errors || []))];
         for (const k of ['calibrationMs', 'calibrationGpuMs'] as const) {
@@ -573,7 +703,7 @@ async function main(argv: string[]): Promise<number> {
         await again(cur.results.map((r) => r.name));
         if (cur.meta.errors!.length) { console.log('bench: page errors, baseline not written: ' + cur.meta.errors!.slice(0, 5).join(' / ')); return 1; }
         const m = cur.meta;
-        const bl = { meta: { version: m.version || B.VERSION, backend: m.backend || 'webgl2', gpu: m.gpu, browser: m.browser, head: m.head, date: m.date, canvas: m.canvas, dpr: m.dpr, warm: m.warm, measure: m.measure, calibrationMs: m.calibrationMs, calibrationGpuMs: m.calibrationGpuMs, errors: [] }, results: cur.results.map(slim) };
+        const bl = { meta: { version: m.version || B.VERSION, backend: m.backend || 'webgl2', gpu: m.gpu, browser: m.browser, head: m.head, date: m.date, canvas: m.canvas, dpr: m.dpr, vsync: !!m.vsync, adapter: m.adapter || null, warm: m.warm, measure: m.measure, calibrationMs: m.calibrationMs, calibrationGpuMs: m.calibrationGpuMs, errors: [] }, results: cur.results.map(slim) };
         fs.writeFileSync(BASELINE, JSON.stringify(bl, null, 1) + '\n');
         console.log('bench: baseline written to ' + BASELINE + ' (the better of two runs per scene)');
         return 0;
@@ -581,18 +711,22 @@ async function main(argv: string[]): Promise<number> {
     if (!has('--quick')) return 0;
     if (!fs.existsSync(BASELINE)) { console.log('bench: no baseline (' + BASELINE + '); store one with --quick --update-baseline'); return 0; }
     const base = JSON.parse(fs.readFileSync(BASELINE, 'utf8')) as BenchRun;
+    /* --scenes: only those scenes of the baseline are expected */
+    const only = (() => { const i = args.indexOf('--scenes'); return i >= 0 && i + 1 < args.length ? args[i + 1].split(',') : null; })();
+    if (only) base.results = base.results.filter((b) => only.indexOf(b.name) >= 0);
     let g = gate(base, cur);
     const failed = [...new Set(g.fail.map((x) => x.split(':')[0]).filter((n) => cur.results.some((r) => r.name === n)))];
     if (failed.length) {
         await again(failed);
         g = gate(base, cur);
     }
+    cur.results.forEach((r) => { if (r.attempts) g.info.push(r.name + ': measured twice, render p50 / frame p95 ' + r.attempts.map((a) => a.renderP50 + ' / ' + a.frameP95 + (a.chosen ? ' (judged)' : '')).join(', ')); });
     g.info.forEach((m) => console.log('  info: ' + m));
     g.fail.forEach((m) => console.log('  FAIL: ' + m));
     console.log('bench gate: ' + (g.fail.length ? 'FAILED (' + g.fail.length + ')' : 'PASS'));
     return g.fail.length ? 1 : 0;
 }
 
-const api = { gate, slim, decodeUpdate, compareSummary, LIMITS };
+const api = { gate, slim, decodeUpdate, compareSummary, sameMachine, EXPECTED_BACKEND, LIMITS };
 if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c || 0), (e) => { console.error(e); process.exit(1); });
 export = api;
