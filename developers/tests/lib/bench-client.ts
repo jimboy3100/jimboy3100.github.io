@@ -37,6 +37,12 @@
  *   --boot MS                     wait after the game started, before the first scene (default 5000)
  *   --size WxH / --dpr N          window size in CSS pixels and device pixel ratio (default 1600x900 at 1;
  *                                 a phone in landscape: --size 915x412 --dpr 2)
+ *   --settings JSON               game settings merged into the stored ones (localStorage ogarioSettings)
+ *                                 before the page's scripts run, for settings read only at start: for
+ *                                 example '{"glAntialias":false}', anti-aliasing off (fixed when the GPU
+ *                                 context is made); the anti-aliasing the run had is in meta.aa
+ *   --high-performance-gpu        Chrome on the high-performance GPU of a machine with two
+ *                                 (--force_high_performance_gpu: WebGL and WebGPU on the discrete GPU)
  * Needs Node 22+ and Chrome (CHROME_PATH, or the usual install locations). */
 'use strict';
 import cp = require('child_process');
@@ -131,7 +137,12 @@ interface BenchMeta {
     calibrationBeforeMs: number;
     calibrationAfterMs: number;
     adapter: AdapterIdentity | null;
+    settings: Record<string, unknown> | null;
+    aa: AaIdentity | null;
 }
+/* the anti-aliasing of the context that drew (asked for: the setting when it was made; got: what the
+ * browser gave, null where it is not known, as on WebGPU); null: no GPU context (Canvas2D) */
+interface AaIdentity { asked: boolean; got: boolean | null }
 /* the WebGPU adapter of the run (bench-scene.js adapterInfo) */
 interface AdapterIdentity { vendor: string; architecture: string; device: string; description: string; fallback: boolean; source: string }
 interface BenchSceneMod {
@@ -234,6 +245,8 @@ function summaryMd(meta: BenchMeta, results: readonly BenchResultRow[], prevByNa
     L.push('- Chrome ' + meta.browser + ', GPU: ' + meta.gpu + ', canvas ' + meta.canvas + ' at DPR ' + meta.dpr + ', zoom ' + meta.scale + (meta.vsync ? ', vsync' : ', unthrottled frames'));
     L.push('- ' + meta.warm + ' ms warm-up, ' + meta.measure + ' ms measured per scene' + (meta.repeat > 1 ? ', median of ' + meta.repeat + ' runs' : '') + (meta.compare ? '; deltas against ' + meta.compare : ''));
     L.push('- machine speed check: CPU ' + meta.calibrationMs + ' ms, GPU ' + meta.calibrationGpuMs + ' ms (fixed workloads in the page; higher while other programs keep the machine busy)');
+    if (meta.settings) L.push('- settings: ' + JSON.stringify(meta.settings));
+    L.push('- anti-aliasing: ' + aaText(meta.aa));
     if (meta.adapter) L.push('- WebGPU adapter: ' + [meta.adapter.vendor, meta.adapter.architecture, meta.adapter.device, meta.adapter.description].filter(Boolean).join(' / ') + (meta.adapter.fallback ? ' (fallback adapter: numbers void)' : '') + ' (' + meta.adapter.source + ')');
     L.push('- page errors: ' + meta.errors.length, '');
     L.push('| scene | FPS | frame p50/p95/p99 ms | render p50/p95 ms | GL share | packets ms/s | jelly prep/build/move ms | food ms | text ms | GL upload ms / label rasters | GL draws | GPU ms (info) | jelly points sub/idx | cells/food | long tasks n / ms/s / max ms | food seen / drawn / unique | heap MB | frame diff max / px |');
@@ -278,6 +291,22 @@ function webgpuFlags(webgpu: boolean, platform: string): string[] {
     if (!webgpu) return [];
     return platform === 'linux' ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan'] : ['--enable-unsafe-webgpu'];
 }
+/* --settings: the script that merges them into the stored settings before the page's scripts run */
+function settingsScript(settings: Record<string, unknown>): string {
+    return 'try { var s = {}; try { s = JSON.parse(localStorage.getItem("ogarioSettings") || "{}") || {}; } catch (e) { } var o = ' + JSON.stringify(settings) +
+        '; for (var k in o) s[k] = o[k]; localStorage.setItem("ogarioSettings", JSON.stringify(s)); } catch (e) { }';
+}
+/* --high-performance-gpu: Chrome's switch for the discrete GPU of a two-GPU machine */
+function gpuFlags(highPerformance: boolean): string[] {
+    return highPerformance ? ['--force_high_performance_gpu'] : [];
+}
+function aaText(aa: AaIdentity | null | undefined): string {
+    if (!aa) return 'n/a (no GPU context)';
+    return (aa.asked ? 'on' : 'off') + (aa.got === null ? '' : aa.got === aa.asked ? '' : ' (browser gave ' + (aa.got ? 'on' : 'off') + ')');
+}
+/* the page expression for meta.aa: PixiJS's context (P.aa, P.aaGot), else the WebGL renderer's */
+const AA_EXPR = '(function () { var d = window.drawRender, P = d && d._lmPixi; if (P && P.renderer && typeof P.aa === "boolean") return JSON.stringify({ asked: P.aa, got: typeof P.aaGot === "boolean" ? P.aaGot : null });' +
+    ' if (d && d.gl && typeof d._lmGlAA === "boolean") return JSON.stringify({ asked: d._lmGlAA, got: typeof d._lmGlAAGot === "boolean" ? d._lmGlAAGot : null }); return "null"; })()';
 /* a repeat that counts: no packet errors, no failed present, the backend most repeats had */
 function repeatValid(x: BenchResultRow, runs: readonly BenchResultRow[]): boolean {
     const n = new Map<string, number>();
@@ -305,6 +334,11 @@ async function main(argv: readonly string[]): Promise<number> {
     const warm = +opt('--warm', '2000'), measure = +opt('--measure', '4000'), repeat = Math.max(1, +opt('--repeat', '1') | 0);
     const capture = !has('--no-capture'), visible = has('--visible'), vsync = has('--vsync') || visible;
     const query = opt('--query', '').replace(/^\?/, '');
+    let settings: Record<string, unknown> | null = null;
+    if (has('--settings')) {
+        try { settings = JSON.parse(opt('--settings', '')) as Record<string, unknown>; } catch (_e) { settings = null; }
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) { console.log('bench: --settings needs a JSON object, for example {"glAntialias":false}'); return 1; }
+    }
     const benchSrc = fs.readFileSync(path.join(__dirname, 'bench-scene.js'), 'utf8');
     const extraJs = opt('--eval', '') ? fs.readFileSync(opt('--eval', ''), 'utf8') : '';
     const setupJs = opt('--setup', '') ? fs.readFileSync(opt('--setup', ''), 'utf8') : '';
@@ -349,7 +383,7 @@ async function main(argv: readonly string[]): Promise<number> {
     if (process.platform === 'linux') flags.push('--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader');
     /* WebGPU only when it is wanted (its flags change how Chrome starts the GPU process) */
     const webgpu = wantsWebGPU(query, has('--webgpu'));
-    flags.push(...webgpuFlags(webgpu, process.platform));
+    flags.push(...webgpuFlags(webgpu, process.platform), ...gpuFlags(has('--high-performance-gpu')));
     /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
     const guard = offline.guard('bench');
     flags.push(...guard.args, 'about:blank');
@@ -396,6 +430,7 @@ async function main(argv: readonly string[]): Promise<number> {
             await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
         }
         await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!localStorage.getItem('lmLangAsked')) localStorage.setItem('lmLangAsked', '1'); } catch (e) { }" });
+        if (settings) await send('Page.addScriptToEvaluateOnNewDocument', { source: settingsScript(settings) });
         /* no Player Monitor entry for this test browser (lib/nopresence.js) */
         await send('Page.addScriptToEvaluateOnNewDocument', { source: (require('./nopresence') as typeof NopresenceMod).source });
         await guard.install(send, { sessions: true });
@@ -485,6 +520,8 @@ async function main(argv: readonly string[]): Promise<number> {
         }
         let adapter: AdapterIdentity | null = null;
         try { adapter = JSON.parse(await evalJs<string>('(LMBenchDense.adapterInfo ? LMBenchDense.adapterInfo(' + webgpu + ') : Promise.resolve(null)).then(function (a) { return JSON.stringify(a); })')) as AdapterIdentity | null; } catch (_e) { adapter = null; }
+        let aa: AaIdentity | null = null;
+        try { aa = JSON.parse(await evalJs<string>(AA_EXPR)) as AaIdentity | null; } catch (_e) { aa = null; }
         await evalJs('LMBenchDense.stop(), true');
         calib.push(await evalJs<[number, number]>(speed));
         /* CPU: the slower of before and after, how busy the machine was during the run; GPU: after
@@ -493,7 +530,7 @@ async function main(argv: readonly string[]): Promise<number> {
         console.log('bench: machine speed check CPU ' + calib[0][0] + ' / ' + calib[1][0] + ' ms, GPU ' + calib[0][1] + ' / ' + calib[1][1] + ' ms (fixed workloads before / after; lower is faster)');
         const backends = results.map((r) => r && r.backend).filter((b): b is string => !!b);
         const backend = backends.length ? backends[0] : queryBackend(query);
-        const meta: BenchMeta = { label, repo, head, version: B.VERSION, backend, query: query || null, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs, calibrationBeforeMs: calib[0][0], calibrationAfterMs: calib[1][0], adapter };
+        const meta: BenchMeta = { label, repo, head, version: B.VERSION, backend, query: query || null, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs, calibrationBeforeMs: calib[0][0], calibrationAfterMs: calib[1][0], adapter, settings, aa };
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.json'), JSON.stringify({ meta, results }, null, 1));
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.md'), summaryMd(meta, results, prev ? prevByName : null));
         console.log('bench: wrote ' + path.join(outRoot, 'bench-' + label + '.json') + ' and .md');
@@ -503,7 +540,7 @@ async function main(argv: readonly string[]): Promise<number> {
     } finally { cleanup(); }
 }
 
-const api = { main, summaryMd, fmtRow, findChrome, queryBackend, wantsWebGPU, webgpuFlags, repeatValid, pickRepeat };
+const api = { main, summaryMd, fmtRow, findChrome, queryBackend, wantsWebGPU, webgpuFlags, gpuFlags, settingsScript, aaText, repeatValid, pickRepeat };
 Object.assign(module.exports, api);
 
 if (require.main === module) {

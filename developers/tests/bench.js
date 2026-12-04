@@ -167,8 +167,12 @@ function sameCompareEnv(list) {
         const m = run.meta || {};
         return isRealGpu(m.gpu) && m.gpu === ref.gpu && major(m.browser) === major(ref.browser) && m.canvas === ref.canvas &&
             m.dpr === ref.dpr && !!m.vsync === !!ref.vsync && (m.version || 1) === (ref.version || 1) &&
-            list.every((o) => sameAdapter(m, o.meta || {}));
+            list.every((o) => sameAdapter(m, o.meta || {}) && sameAa(m, o.meta || {}));
     });
+}
+/* the anti-aliasing asked for, where both GPU runs recorded it (Canvas2D has none: not compared) */
+function sameAa(a, b) {
+    return !a.aa || !b.aa || a.aa.asked === b.aa.asked;
 }
 function pctDelta(cur, base) {
     if (!(base > 0) || !(cur >= 0))
@@ -189,7 +193,7 @@ function compareSummary(runsByBackend, opts) {
         sceneOrder.push(r.name); }));
     const notes = [];
     if (!comparable)
-        notes.push('INCOMPARABLE: GPU, WebGPU adapter, browser major, canvas, DPR, vsync or schema version differs across runs');
+        notes.push('INCOMPARABLE: GPU, WebGPU adapter, anti-aliasing, browser major, canvas, DPR, vsync or schema version differs across runs');
     notes.push('GPU ms is information only: never ranked or gated; n/a: the backend cannot measure the count');
     const scenes = sceneOrder.map((name) => {
         const rows = {};
@@ -256,6 +260,9 @@ function compareSummary(runsByBackend, opts) {
     lines.push('- order: ' + order.join(' -> ') + (comparable ? '' : ' (INCOMPARABLE)'));
     if (refMeta.gpu)
         lines.push('- browser/GPU: ' + refMeta.browser + ', ' + refMeta.gpu + ', ' + refMeta.canvas + ' at DPR ' + refMeta.dpr);
+    const aaOf = runs.filter((x) => x.run.meta && x.run.meta.aa !== undefined).map((x) => x.key + ' ' + (x.run.meta.aa ? (x.run.meta.aa.asked ? 'on' : 'off') : 'n/a'));
+    if (aaOf.length)
+        lines.push('- anti-aliasing: ' + aaOf.join(', '));
     notes.forEach((n) => lines.push('- ' + n));
     lines.push('', '| scene | backend | status | FPS | frame p50/p95/p99 ms | render p50/p95 ms | delta vs webgl p95 / render | GL share | draws / upload KB | GPU ms (info) | long tasks ms/s | heap MB |', '|---|---|---|---|---|---|---|---|---|---|---|---|');
     scenes.forEach((sc) => {
@@ -278,7 +285,9 @@ function compareSummary(runsByBackend, opts) {
     return {
         meta: { label, date: new Date().toISOString(), order, comparable, version: B.VERSION, gpu: refMeta.gpu || null, browser: refMeta.browser || null,
             adapters: runs.reduce((o, x) => { if (x.run.meta && x.run.meta.adapter)
-                o[x.key] = x.run.meta.adapter; return o; }, {}) },
+                o[x.key] = x.run.meta.adapter; return o; }, {}),
+            aa: runs.reduce((o, x) => { if (x.run.meta && x.run.meta.aa !== undefined)
+                o[x.key] = x.run.meta.aa; return o; }, {}) },
         scenes, notes, md: lines.join('\n') + '\n'
     };
 }
@@ -585,6 +594,14 @@ function selfCheck() {
     const gB = mkBe('pixi-webgpu', 'renderer=pixi-webgpu', 12, 6, 150);
     gB.meta.adapter = adB;
     ok(!compareSummary({ a: gA, b: gB }, { backends: ['a', 'b'], label: 'ad' }).meta.comparable, 'compareSummary marks runs on two adapters incomparable');
+    const aaOn = mkBe('pixi', 'renderer=pixi', 15, 8, 120), aaOff = mkBe('pixi-webgpu', 'renderer=pixi-webgpu', 12, 6, 150), aaCv = mkBe('canvas2d', 'renderer=canvas', 20, 9, 90);
+    aaOn.meta.aa = { asked: true, got: true };
+    aaOff.meta.aa = { asked: false, got: null };
+    aaCv.meta.aa = null;
+    ok(!compareSummary({ pixi: aaOn, 'pixi-webgpu': aaOff }, { backends: ['pixi', 'pixi-webgpu'], label: 'aa' }).meta.comparable, 'compareSummary marks runs with different anti-aliasing incomparable');
+    aaOff.meta.aa = { asked: true, got: null };
+    const cmpAa = compareSummary({ pixi: aaOn, 'pixi-webgpu': aaOff, canvas: aaCv }, { backends: ['pixi', 'pixi-webgpu', 'canvas'], label: 'aa2' });
+    ok(cmpAa.meta.comparable && /anti-aliasing: pixi on, pixi-webgpu on, canvas n\/a/.test(cmpAa.md), 'compareSummary: the same anti-aliasing (Canvas2D none) is comparable and listed');
     ok(!sameMachine(Object.assign({}, meta, { canvas: '1600x900', dpr: 1 }), Object.assign({}, meta, { canvas: '915x412', dpr: 2 })), 'sameMachine keys canvas and DPR');
     /* B1: a missing scene, fewer sockets, failed presents or a mid-run fallback are never a pass */
     const twoBase = { meta, results: [r, Object.assign({}, r, { name: 's2' })] };
@@ -606,6 +623,17 @@ function selfCheck() {
     ok(cl.webgpuFlags(false, 'linux').length === 0 && cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi', false), 'win32').length === 0, 'no WebGPU Chrome flags unless WebGPU is wanted');
     ok(cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi-webgpu', false), 'win32').join() === '--enable-unsafe-webgpu' &&
         cl.webgpuFlags(cl.wantsWebGPU('', true), 'linux').join() === '--enable-unsafe-webgpu,--enable-features=Vulkan,--use-angle=vulkan', 'WebGPU Chrome flags (Vulkan on Linux)');
+    ok(cl.gpuFlags(false).length === 0 && cl.gpuFlags(true).join() === '--force_high_performance_gpu', '--high-performance-gpu: Chrome on the discrete GPU');
+    {
+        const store = { ogarioSettings: '{"glAntialias":true,"jellyPhisycs":false}' };
+        const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+        new Function('localStorage', cl.settingsScript({ glAntialias: false }))(localStorage);
+        const merged = JSON.parse(store.ogarioSettings);
+        delete store.ogarioSettings;
+        new Function('localStorage', cl.settingsScript({ glAntialias: false }))(localStorage);
+        ok(merged.glAntialias === false && merged.jellyPhisycs === false && store.ogarioSettings === '{"glAntialias":false}', '--settings: merged into the stored settings before the page starts');
+        ok(cl.aaText(null) === 'n/a (no GPU context)' && cl.aaText({ asked: false, got: null }) === 'off' && cl.aaText({ asked: true, got: false }) === 'on (browser gave off)', 'meta.aa in the report');
+    }
     const rep = (p50, be, fails) => ({ name: 's', fps: 1, frameMs: { p50: 1, p95: 2, p99: 3 }, renderMs: { p50, p95: p50 }, glShare: 1, packetMsPerSec: 0, world: { cells: 1, food: 1 }, heapMB: { after: null }, gpu: 'G', canvas: [1, 1], dpr: 1, frames: 10, backend: be, errors: 0, present: { presentFailures: fails } });
     const reps = [rep(1, 'pixi', 1), rep(5, 'pixi', 0), rep(9, 'pixi', 0), rep(2, 'webgl2', 0)];
     ok(cl.pickRepeat(reps) === reps[1] && !cl.repeatValid(reps[0], reps) && !cl.repeatValid(reps[3], reps) && cl.repeatValid(reps[2], reps), 'repeats: the median of the valid ones, a failed present or another backend not chosen');
