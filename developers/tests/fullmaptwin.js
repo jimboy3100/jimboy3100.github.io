@@ -998,6 +998,114 @@ for (const mode of ['same', 'later', 'none']) {
     check('FM-C04-B packet revision ' + mode, r.immediate === 10 && Math.abs(r.drawn - r.expected) < 1e-9 &&
         r.target === (mode === 'none' ? 0 : 20) && r.easing === (mode === 'none' ? 1 : 0), JSON.stringify(r));
 }
+/* FM-C04-B extra (FM-PATCH-02): the hand-over easing with the real Cell.moveCell (cut from the
+ * cell model) instead of a simulated interpolation, and the real lmObsVelocity at each packet:
+ * same-ms / later / no packet, x and y and size together, a same-ms size change, an active ease with
+ * a same-ms packet and another hand-over before the next frame, two hand-overs in one frame,
+ * animation 0 / default / 60, "Suck animation" on, a stale record not reprojected, and the ease
+ * never changes packet targets or velocity */
+const _mvStart = src.indexOf('this.moveCell = function (');
+const _mvEnd = src.indexOf('this._lmDropRemoved = function', _mvStart);
+if (_mvStart < 0 || _mvEnd < 0)
+    throw new Error('Cell.moveCell not found in ogario.v4.js');
+const _moveCellCode = src.slice(_mvStart + 'this.moveCell = '.length, _mvEnd).trim().replace(/;$/, '');
+const c04bx = (body, anim, suck) => {
+    const c = fresh(3);
+    vm.runInContext(_lmObsVelCode + '\nvar _DEATH_SLOWMO_ANIM = 600;\nvar _fmMove = (function (LM) { return ' + _moveCellCode + '; })(window.legendmod);', c);
+    return vm.runInContext(`(() => {
+        const LM = window.legendmod;
+        LM.time = 1000;
+        globalThis.defaultmapsettings = Object.assign({}, typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : {}, { animation: ${anim}, suckAnimation: ${suck} });
+        function mk(x, y, size, source) {
+            return { x, y, startX: x, startY: y, targetX: x, targetY: y, size, startSize: size, targetSize: size, spectator: source,
+                updateTime: 1000, time: 1000, _lmVX: 0.01, _lmVY: -0.02, _lmVelocityAt: 0, removed: false, isFood: false, isPlayerCell: false, isPlayerCellMulti: false };
+        }
+        function packet(c, x, y, size, at) {
+            lmObsVelocity(c, x, y, at);
+            c.startX = c.x; c.startY = c.y; c.startSize = c.size; c.targetX = x; c.targetY = y; c.targetSize = size; c.updateTime = at;
+        }
+        let mutated = false;
+        function frame(t, cells) {
+            LM.time = t;
+            for (const c of cells) _fmMove.call(c);
+            const before = cells.map((c) => [c.targetX, c.targetY, c.targetSize, c._lmVX, c._lmVY, c.updateTime].join());
+            _lmMbEase.on(t);
+            cells.forEach((c, i) => { if ([c.targetX, c.targetY, c.targetSize, c._lmVX, c._lmVY, c.updateTime].join() !== before[i]) mutated = true; });
+        }
+        const r = (() => { ${body} })();
+        r.mutated = mutated;
+        r.easing = _lmMbEase.n;
+        return r;
+    })()`, c);
+};
+const near = (a, b) => typeof a === 'number' && Math.abs(a - b) < 1e-9;
+for (const mode of ['same', 'later', 'none']) {
+    const r = c04bx(`const a = mk(10, 0, 40, 1), b = mk(0, 0, 40, 2);
+        const ok = lmMbHandoff(a, b);
+        ${mode === 'none' ? '' : 'packet(b, 20, 0, 40, ' + (mode === 'same' ? 1000 : 1001) + ');'}
+        frame(1030, [b]);
+        return { ok, x: b.x, target: b.targetX };`, 120, false);
+    const want = mode === 'none' ? 7.5 : mode === 'same' ? 12.5 : 10 + 10 * 29 / 120;
+    check('FM-C04-B moveCell ' + mode + ': drawn ' + want.toFixed(3) + ', ' + (mode === 'none' ? 'one ease' : 'the ease ended by the packet'), r.ok === true && near(r.x, want) && r.easing === (mode === 'none' ? 1 : 0) && !r.mutated, JSON.stringify(r));
+}
+{
+    const r = c04bx(`const a = mk(10, 6, 44, 1), b = mk(0, 0, 40, 2);
+        lmMbHandoff(a, b);
+        const at = [b.x, b.y, b.size];
+        frame(1030, [b]);
+        const eased = [b.x, b.y, b.size];
+        packet(b, 20, 10, 50, 1030);
+        frame(1060, [b]);
+        return { at: at.join(), eased: eased.join(), x: b.x, y: b.y, size: b.size };`, 120, false);
+    check('FM-C04-B x, y and size together, then a packet with a new size: eased (7.5, 4.5, 43), then from there to the packet with no second ease', r.at === '10,6,44' && r.eased === '7.5,4.5,43' && near(r.x, 7.5 + 12.5 * 0.25) && near(r.y, 4.5 + 5.5 * 0.25) && near(r.size, 43 + 7 * 0.25) && r.easing === 0 && !r.mutated, JSON.stringify(r));
+}
+{
+    const r = c04bx(`const a = mk(10, 0, 44, 1), b = mk(0, 0, 40, 2);
+        lmMbHandoff(a, b);
+        packet(b, 0, 0, 48, 1000);
+        frame(1030, [b]);
+        return { x: b.x, size: b.size };`, 120, false);
+    check('FM-C04-B same-ms size change: the packet starts from the drawn size, the old size gap is not added again', near(r.x, 7.5) && near(r.size, 44 + 4 * 0.25) && r.easing === 0 && !r.mutated, JSON.stringify(r));
+}
+{
+    const r = c04bx(`const a = mk(10, 0, 40, 1), b = mk(0, 0, 40, 2), c = mk(14, 0, 40, 3);
+        lmMbHandoff(a, b);
+        packet(b, 20, 0, 40, 1000);
+        const second = lmMbHandoff(c, b);
+        frame(1030, [b]);
+        return { second, x: b.x, rec: _lmMbEase.at[0].x };`, 120, false);
+    check('FM-C04-B active ease + same-ms packet + another hand-over before the next frame: only the new gap eases (12.5 + 4 x 0.75)', r.second === true && near(r.x, 12.5 + 3) && r.easing === 1 && near(r.rec, 4) && !r.mutated, JSON.stringify(r));
+}
+{
+    const r = c04bx(`const a = mk(10, 0, 40, 1), b = mk(0, 0, 40, 2), c = mk(500, 0, 40, 1), d = mk(494, 0, 40, 3);
+        lmMbHandoff(a, b); lmMbHandoff(c, d);
+        frame(1030, [b, d]);
+        return { b: b.x, d: d.x };`, 120, false);
+    check('FM-C04-B two hand-overs in one frame: each eased by its own record', near(r.b, 7.5) && near(r.d, 494 + 4.5) && r.easing === 2 && !r.mutated, JSON.stringify(r));
+}
+for (const [anim, want] of [[0, 7.5], [120, 7.5], [60, 5]]) {
+    const r = c04bx(`const a = mk(10, 0, 40, 1), b = mk(0, 0, 40, 2);
+        lmMbHandoff(a, b);
+        frame(1030, [b]);
+        return { x: b.x };`, anim, false);
+    check('FM-C04-B animation ' + anim + (anim ? '' : ' (default 120)') + ': drawn ' + want, near(r.x, want) && r.easing === 1 && !r.mutated, JSON.stringify(r));
+}
+{
+    const r = c04bx(`const a = mk(10, 0, 44, 1), b = mk(0, 0, 40, 2);
+        lmMbHandoff(a, b);
+        const at = b.size;
+        frame(1030, [b]);
+        return { at, x: b.x, size: b.size, s: _lmMbEase.at[0].s };`, 120, true);
+    check('FM-C04-B "Suck animation" on: the drawn size taken once, moveCell eases it (no size record), the place eased', r.at === 44 && r.s === 0 && near(r.x, 7.5) && near(r.size, 44 - 4 * 30 / 800) && !r.mutated, JSON.stringify(r));
+}
+for (const stale of [false, true]) {
+    const r = c04bx(`const a = mk(10, 0, 40, 1), b = mk(0, 0, 40, 2);
+        lmMbHandoff(a, b);
+        ${stale ? 'packet(b, 20, 0, 40, 1001);' : ''}
+        _lmMbEase.reproject(-1, 1, function () { return true; });
+        return { rec: _lmMbEase.at[0].x };`, 120, false);
+    check('FM-C04-B reprojection: ' + (stale ? 'a record a packet ended is not reprojected' : 'an active record flips with its source'), near(r.rec, stale ? 10 : -10), JSON.stringify(r));
+}
 function fmPhysicalFixture(mode, loss) {
     const c = fresh(2);
     const LM = c.window.legendmod;
