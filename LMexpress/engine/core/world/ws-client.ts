@@ -1123,78 +1123,10 @@
                 }, 5000);
                 console.log('%c[Senpa]%c Connected, waiting for server init', 'color:#fa3', 'color:inherit');
             }
-            // ===== Garix Handshake: opcode 171 instead of 254/255 =====
-            else if (this.serverType === 'garix') {
-                this.garixProtocol = 1;
-                this.garixClientTime = Math.floor(Date.now() / 1000);
-                var gView = this.createView(9);
-                gView.setUint8(0, 171); // 0xAB
-                gView.setUint32(1, this.garixProtocol, true);
-                gView.setUint32(5, this.garixClientTime, true);
-                this.sendBuffer(gView);
-                this.connectionOpened = true;
-                /* Keepalive from onOpen, as Delta does: waiting for DualInfo (161)
-                 * let the server drop the client after 8 s when 161 was late. */
-                this._startGarixPing();
-                console.log('%c[Garix]%c Handshake step 1: sent opcode 171 (proto=' + this.garixProtocol + ' time=' + this.garixClientTime + ')', 'color:#f8a', 'color:inherit');
-            } else {
-                // ===== Standard Handshake: 0xFE + 0xFF =====
-                var view = this.createView(5);
-                view.setUint8(0, 254);
-                if (!this.connectionIntegrity) {
-                    view.setUint32(1, window.customProtol, true);
-                    window.gameBots.protocolVersion = window.customProtol
-                } else {
-                    /* master.protocolVersion is the one source (setProtocolVersion changes only it;
-                     * spect.js reads it too): the player's copy follows it at every handshake, and
-                     * the in-page bots get the version the player sent */
-                    if (window.master && window.master.protocolVersion != null) this.protocolVersion = window.master.protocolVersion;
-                    view.setUint32(1, this.protocolVersion, true);
-                    window.gameBots.protocolVersion = this.protocolVersion;
-                }
-                //			
-                //if (LM.ws.includes("imsolo.pro") || window.protocol6){ view.setUint32(1, 6, true); } //protocol 6 and 5
-                //else if (window.protocol5){ view.setUint32(1, 5, true); } // Protocol 5
-
-
-                var _ok254 = this.sendMessage(view);
-                if (this._lmND && (!this._lmND.seq || this._lmND.seq === (this._connectSeq || 0))) {
-                    this._lmND.sent254 = _ok254 === true;
-                }
-                view = this.createView(5);
-                view.setUint8(0, 255);
-                var _sent255Before80 = false;
-                if (!this.connectionIntegrity) {
-                    view.setUint32(1, window.customClient, true);
-                    window.gameBots.clientVersion = window.customClient
-
-                    if (/** @type {string} */ ((LM.ws) as string).includes("cellz.io")) { /* set by connect() */
-                        _sent255Before80 = this.sendMessage(view) === true;
-                        view.setUint8(0, 80);
-                    }
-                } //protocol 6 and 5
-                else {
-                    /* delt.io: version 0 disables Delta's cipher (no 241 key), and
-                     * sendMessage waits for that key, so always send a real version. */
-                    this._deltioClientVersion = this.clientVersion || 31200;
-                    view.setUint32(1, this.serverType === 'deltio' ? this._deltioClientVersion : this.clientVersion, true);
-                    window.gameBots.clientVersion = this.clientVersion;
-                    //new
-                    /* 3s, the same cadence Delta uses on official servers */
-                    if (!this.pingInterval) this.pingInterval = setInterval(ReqPing, 3000);
-                    //this.sendPong();				
-                }
-
-                //
-                //if (LM.ws.includes("imsolo.pro") || window.protocol6){ view.setUint32(1, 1, true); } //protocol 6 and 5
-                //else if (window.protocol5){ view.setUint32(1, 1332175218, true); } // Protocol 5
-
-                var _okTail = this.sendMessage(view) === true;
-                this.connectionOpened = true;
-                if (this._lmND && (!this._lmND.seq || this._lmND.seq === (this._connectSeq || 0))) {
-                    this._lmND.sent255 = _sent255Before80 || (!(!this.connectionIntegrity && /** @type {string} */ ((LM.ws) as string).includes("cellz.io")) && _okTail);
-                }
-            } // end of non-garix handshake
+            // ===== Garix (opcode 171) and the agar.io family (254 / 255): their adapters (#80 A6, ../protocols/) =====
+            else {
+                window.lmProtocolAdapterFor(this).onOpen(this);
+            }
 
             /* Private server login: trigger Google/Facebook OAuth.
              * On real agar.io this is called from opcode 241 handler.

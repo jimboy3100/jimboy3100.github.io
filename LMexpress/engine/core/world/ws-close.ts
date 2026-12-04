@@ -80,14 +80,16 @@
             ogario.elBotCount = null;
             ogario.serverHz = 0;
         },
-        /* Clear socket-scoped keepalive timers (never reconnect retry timers). */
+        /* Clear socket-scoped keepalive timers (never reconnect retry timers): every protocol family's
+         * (its adapter's onClose, ../protocols/), whatever the server type is now (connect() may already
+         * have set the next server's). */
         _clearKeepalives() {
-            if (this.pingInterval) { clearInterval(this.pingInterval); this.pingInterval = null; }
-            if (this.garixPingInterval) { clearInterval(this.garixPingInterval); this.garixPingInterval = null; }
+            var adapters = window.lmProtocolAdapters;
+            adapters.agario.onClose(this);
+            adapters.legacy.onClose(this);
+            adapters.garix.onClose(this);
             if (this.sigPingInterval) { clearInterval(this.sigPingInterval); this.sigPingInterval = null; }
             if (this._senpaPingInterval) { clearInterval(this._senpaPingInterval); this._senpaPingInterval = null; }
-            if (this.imsoloHeartbeatInterval) { clearInterval(this.imsoloHeartbeatInterval); this.imsoloHeartbeatInterval = null; }
-            if (this._deltioHeartbeatInterval) { clearInterval(this._deltioHeartbeatInterval); this._deltioHeartbeatInterval = null; }
         },
         isSocketOpen() {
             return this.socket !== null && this.socket.readyState === this.socket.OPEN;

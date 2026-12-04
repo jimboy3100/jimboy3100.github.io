@@ -528,7 +528,10 @@
         "developers/tests/probes/zzz-practice.js",
         "developers/tests/probes/zzz-rotate.js",
         "developers/tests/probes/zzzz-i18n.js",
-        "LMexpress/engine/core/protocols/world-reader.js"
+        "LMexpress/engine/core/protocols/world-reader.js",
+        "LMexpress/engine/core/protocols/registry.js",
+        "LMexpress/engine/core/protocols/agario.js",
+        "LMexpress/engine/core/protocols/garix.js"
       ],
       "inputs": [
         "LMexpress/engine/anti.ts",
@@ -987,7 +990,10 @@
         "developers/tests/probes/zzz-practice.ts",
         "developers/tests/probes/zzz-rotate.ts",
         "developers/tests/probes/zzzz-i18n.ts",
-        "LMexpress/engine/core/protocols/world-reader.ts"
+        "LMexpress/engine/core/protocols/world-reader.ts",
+        "LMexpress/engine/core/protocols/registry.ts",
+        "LMexpress/engine/core/protocols/agario.ts",
+        "LMexpress/engine/core/protocols/garix.ts"
       ],
       "check": [
         "developers/tools/build-typescript.js",

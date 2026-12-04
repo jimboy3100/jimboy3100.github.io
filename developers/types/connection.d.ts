@@ -53,6 +53,25 @@ interface LmConnection {
     _lmNetTick?: number;
     STE?: number; MTE?: number; BMTE?: number; BSTE?: number; TTE?: number; PTE?: number;
 }
+/* The protocol adapters of the main connection (#80 A6, engine/core/protocols/registry.js): one stable
+ * object per family, each step given the original connection (no connection, cipher or timer state of
+ * its own). onOpen: the handshake and keepalive (LM.onOpen); onMessage: one socket message (LM.onMessage);
+ * onClose: stops the family's socket keepalives (LM._clearKeepalives). */
+type LmProtocolFamily = 'agario' | 'legacy' | 'garix' | 'sigmally' | 'senpa';
+interface LmProtocolAdapter {
+    readonly name: LmProtocolFamily;
+    onOpen(conn: LmConnection): void;
+    onMessage(conn: LmConnection, message: LmSocketMessage): void;
+    onClose(conn: LmConnection): void;
+}
+type LmProtocolAdapters = Record<LmProtocolFamily, LmProtocolAdapter>;
+interface Window {
+    lmProtocolAdapters: LmProtocolAdapters;
+    /* the adapter of the connection's serverType (and connectionIntegrity: agario or legacy), at each call */
+    lmProtocolAdapterFor(conn: LmConnection): LmProtocolAdapter;
+    /* the stream families' message step: the agar.io cipher when keyed, then handleMessage */
+    lmProtocolStreamMessage(conn: LmConnection, message: LmSocketMessage): void;
+}
 /* The members ws-client.js defines (its _lmMergeDescriptors block: the methods take these parameter
  * types) and the fields only it writes; its records: ws-client.d.ts. */
 interface LmConnection {

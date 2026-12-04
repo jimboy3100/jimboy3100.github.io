@@ -19,6 +19,12 @@ import hostHelpers = require('./lib/host-helpers');
 import differential = require('./lib/differential');
 
 const _lmReadSource = sourcePaths.readSource;
+/* the protocol adapters (#80 A6, engine/core/protocols/): LM.onOpen / onMessage / _clearKeepalives call them
+ * through window; each stubbed scope below runs them once, so its window has them */
+const protocolAdapters = sourcePaths.readProtocolAdapters();
+/* the same on a plain window object (no scope): returns it */
+const adaptersOn = <T extends object>(win: T): T => { (new Function('window', protocolAdapters) as (w: T) => void)(win); return win; };
+const installAdapters = (scope: unknown): void => { (new Function('scope', 'with (scope) {' + protocolAdapters + '}') as (sc: unknown) => void)(scope); };
 /* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js):
  * global for the code cut into new Function(), in the scope of the stubbed ones */
 const HOST = hostHelpers.hostHelpers();
@@ -207,6 +213,8 @@ function world(opts: { loggedIn?: boolean }): WorldResult {
         _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+    win.lmProtocolAdapters = undefined; /* own, not the stub of a missing key: the adapters make their own */
+    installAdapters(scope);
     const noop = (): void => { };
     const makeMethods = new Function('scope', 'with (scope) { return ({' + methods + '}); }') as (sc: unknown) => Record<string, unknown>;
     LM = Object.assign(makeMethods(scope), {
@@ -1476,7 +1484,7 @@ pending.push((async () => {
             _lmResetFreezeDetector() { },
             _lmNetDiagEnd() { }
         }, (new Function('window', 'clearInterval', 'clearTimeout', 'return {' + closeSrc + '};') as (...a: unknown[]) => { closeConnection(): void })(
-            { _lmRecLive: true },
+            adaptersOn({ _lmRecLive: true }),
             () => { },
             (id: number) => cleared.push(id)
         ));
@@ -2037,6 +2045,7 @@ pending.push((async () => {
             unescape, encodeURIComponent, ArrayBuffer, Uint8Array, DataView, TextEncoder, JSON, String, Object, Array, undefined
         };
         const scope = new Proxy(base as Record<string, unknown>, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+        installAdapters(scope); /* closeConnection > _clearKeepalives: every family's adapter (onClose) */
         const lm = Object.assign((new Function('scope', 'with (scope) { return ({' + parts.join(',\n') + '}); }') as (s: unknown) => Record<string, unknown>)(scope), {
             createView: (n: number) => new DataView(new ArrayBuffer(n)), sendMessage: (v: DataView) => sent.push(v), sendBuffer: (v: DataView) => sent.push(v),
             flushCellsData() { }, _lmResetFreezeDetector() { }, _lmNetDiagEnd() { }
@@ -2602,6 +2611,8 @@ pending.push((async () => {
         lmT: (k: string) => k
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+    win.lmProtocolAdapters = undefined; /* own key: the adapters make their own (onClose: the cleared keepalives) */
+    installAdapters(scope);
     const noop = (): void => { };
     lm = Object.assign((new Function('scope', 'with (scope) { return ({' + methods + '}); }') as (s: unknown) => Record<string, unknown>)(scope), {
         ws: 'wss://old.legendmod.ml:8080',
@@ -2668,6 +2679,8 @@ pending.push((async () => {
         ReqPing() { }, celltimerstop() { }, _lmHostOnly: () => '', _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+    win.lmProtocolAdapters = undefined; /* own key: the adapters make their own (onOpen: the agar.io handshake) */
+    installAdapters(scope);
     const parts = [
         cut(src, '        onOpen() {\n', '        onError(t) {'),
         block(src, '        _lmNetDiagStart() {'),

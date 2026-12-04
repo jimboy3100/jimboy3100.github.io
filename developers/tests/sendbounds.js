@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const differential = require("./lib/differential");
-const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath, readProtocolAdapters: _lmReadProtocolAdapters } = sourcePaths;
 const { block, sendSteps, runSendSteps, fixture } = differential;
 const root = path.join(__dirname, '..', '..');
 const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
@@ -42,10 +42,18 @@ const lmParts = ['        isSocketOpen() {', '        createView(t) {', '       
     .map((m) => get(src, m, m === '        isSocketOpen() {' ? src.indexOf('        _startGarixPing() {') - 400 : 0));
 lmParts.push(get(src, '        "shiftMessage": function (view, key, write) {'), get(src, '        "shiftKey": function (key) {'));
 const cipherSrc = [get(src, '\nfunction lmShiftKey('), get(src, '\nfunction lmGenerateClientKey('), get(src, '\nfunction lmShiftMessage('), get(src, '\nfunction lmSendViewBytes('), get(src, '\nfunction lmSendCipherSequence(')].join('\n');
-const hsStd = between(src, '                // ===== Standard Handshake: 0xFE + 0xFF =====', '            } // end of non-garix handshake');
-const hsGarixAt = src.indexOf("            else if (this.serverType === 'garix') {\n                this.garixProtocol = 1;");
-const hsGarix = hsGarixAt < 0 ? (need.push('garix handshake'), '{}') : block(src, '{', hsGarixAt);
-lmParts.push('_hsStandard() {' + hsStd + '}', '_hsGarix() ' + hsGarix);
+/* the handshakes: since #80 A6 the protocol adapters' onOpen (engine/core/protocols/, run in the
+ * context below, chosen as LM.onOpen chooses them); a source from before keeps them in LM.onOpen */
+const adapterSrc = src.indexOf('window.lmProtocolAdapterFor = function') >= 0 ? _lmReadProtocolAdapters() : '';
+if (adapterSrc) {
+    lmParts.push('_hsStandard() { window.lmProtocolAdapterFor(this).onOpen(this); }', '_hsGarix() { window.lmProtocolAdapterFor(this).onOpen(this); }');
+}
+else {
+    const hsStd = between(src, '                // ===== Standard Handshake: 0xFE + 0xFF =====', '            } // end of non-garix handshake');
+    const hsGarixAt = src.indexOf("            else if (this.serverType === 'garix') {\n                this.garixProtocol = 1;");
+    const hsGarix = hsGarixAt < 0 ? (need.push('garix handshake'), '{}') : block(src, '{', hsGarixAt);
+    lmParts.push('_hsStandard() {' + hsStd + '}', '_hsGarix() ' + hsGarix);
+}
 const appParts = ['        isSocketOpen() {', '        writeUint32(data, value) {', '        createView(value) {', '        strToBuff(offset, str) {', '        sendBuffer(value) {', '        buildChat99View(text) {']
     .map((m) => get(src, m));
 const coreParts = ['        proxyMobileData(arr = []) {', '        proxy(data) {'].map((m) => get(src, m));
@@ -103,6 +111,8 @@ function lmEnv() {
     ctx.legendmod = ctx.LM;
     vm.createContext(ctx);
     vm.runInContext(cipherSrc, ctx);
+    if (adapterSrc)
+        vm.runInContext(adapterSrc, ctx);
     const lm = vm.runInContext('({' + lmParts.join(',\n') + '})', ctx);
     Object.assign(lm, {
         socket: fakeSocket(), serverType: '', connectionOpened: false, _lmConnState: 'open', connectionIntegrity: true, clientKey: 0, protocolKey: 0x11223344,

@@ -21,6 +21,12 @@ const sourcePaths = require("./lib/source-paths");
 const hostHelpers = require("./lib/host-helpers");
 const differential = require("./lib/differential");
 const _lmReadSource = sourcePaths.readSource;
+/* the protocol adapters (#80 A6, engine/core/protocols/): LM.onOpen / onMessage / _clearKeepalives call them
+ * through window; each stubbed scope below runs them once, so its window has them */
+const protocolAdapters = sourcePaths.readProtocolAdapters();
+/* the same on a plain window object (no scope): returns it */
+const adaptersOn = (win) => { new Function('window', protocolAdapters)(win); return win; };
+const installAdapters = (scope) => { new Function('scope', 'with (scope) {' + protocolAdapters + '}')(scope); };
 /* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js):
  * global for the code cut into new Function(), in the scope of the stubbed ones */
 const HOST = hostHelpers.hostHelpers();
@@ -125,6 +131,8 @@ function world(opts) {
         _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+    win.lmProtocolAdapters = undefined; /* own, not the stub of a missing key: the adapters make their own */
+    installAdapters(scope);
     const noop = () => { };
     const makeMethods = new Function('scope', 'with (scope) { return ({' + methods + '}); }');
     LM = Object.assign(makeMethods(scope), {
@@ -1384,7 +1392,7 @@ pending.push((async () => {
             socket: null,
             _lmResetFreezeDetector() { },
             _lmNetDiagEnd() { }
-        }, new Function('window', 'clearInterval', 'clearTimeout', 'return {' + closeSrc + '};')({ _lmRecLive: true }, () => { }, (id) => cleared.push(id)));
+        }, new Function('window', 'clearInterval', 'clearTimeout', 'return {' + closeSrc + '};')(adaptersOn({ _lmRecLive: true }), () => { }, (id) => cleared.push(id)));
         wsObj.closeConnection();
         check('ws-client closeConnection() clears pending _reconnStabilityTimer', wsObj._reconnStabilityTimer === null && cleared.includes(987));
         /* EL -> direct agar.io switch preserves _lmDirectGen & _lmDirectWs across window.logout() */
@@ -1883,6 +1891,7 @@ pending.push((async () => {
             unescape, encodeURIComponent, ArrayBuffer, Uint8Array, DataView, TextEncoder, JSON, String, Object, Array, undefined
         };
         const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+        installAdapters(scope); /* closeConnection > _clearKeepalives: every family's adapter (onClose) */
         const lm = Object.assign(new Function('scope', 'with (scope) { return ({' + parts.join(',\n') + '}); }')(scope), {
             createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (v) => sent.push(v), sendBuffer: (v) => sent.push(v),
             flushCellsData() { }, _lmResetFreezeDetector() { }, _lmNetDiagEnd() { }
@@ -2453,6 +2462,8 @@ pending.push((async () => {
         lmT: (k) => k
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+    win.lmProtocolAdapters = undefined; /* own key: the adapters make their own (onClose: the cleared keepalives) */
+    installAdapters(scope);
     const noop = () => { };
     lm = Object.assign(new Function('scope', 'with (scope) { return ({' + methods + '}); }')(scope), {
         ws: 'wss://old.legendmod.ml:8080',
@@ -2516,6 +2527,8 @@ pending.push((async () => {
         ReqPing() { }, celltimerstop() { }, _lmHostOnly: () => '', _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+    win.lmProtocolAdapters = undefined; /* own key: the adapters make their own (onOpen: the agar.io handshake) */
+    installAdapters(scope);
     const parts = [
         cut(src, '        onOpen() {\n', '        onError(t) {'),
         block(src, '        _lmNetDiagStart() {'),

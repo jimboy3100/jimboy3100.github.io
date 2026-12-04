@@ -704,11 +704,8 @@
                 }
                 return;
             }
-            message = new DataView(/** @type {LmSocketMessage} */ (message).data);
-            if (this.protocolKey) {
-                message = this.shiftMessage(message, this.protocolKey ^ (this.serverType === 'deltio' ? this._deltioClientVersion : this.clientVersion));
-            }
-            this.handleMessage(message);
+            // ===== Garix and the agar.io family: the stream (cipher, handleMessage), their adapters (#80 A6, ../protocols/) =====
+            window.lmProtocolAdapterFor(this).onMessage(this, /** @type {LmSocketMessage} */ (message));
         },
         /* The one walk over a Senpa world update (onMessage opcode 20, raw: the whole packet with
          * its opcode; Delta ProtocolSenpa). Its own layout, not _lmWorldWalk's (counted records, a

@@ -444,9 +444,21 @@ function readSource(target: string, root: string = ROOT): string {
     return text;
 }
 
+/* The protocol adapters of the main connection (#80 A6: engine/core/protocols/ registry.js and one file
+ * per family, in boot order; not world-reader.js): their classic scripts as they are, for a test that
+ * runs cut LM methods in its own scope or context and gives them window.lmProtocolAdapters there. */
+function readProtocolAdapters(root: string = ROOT): string {
+    const loader = path.join(root, 'LMexpress', 'engine', 'ogario.v4.js');
+    return parseBootModules(loader, 'core')
+        .filter((p) => /[\\/]protocols[\\/]/.test(p) && !/world-reader\.js$/.test(p))
+        .map((p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n'))
+        .join('\n');
+}
+
 const api = {
     ROOT,
     readEngineCore,
+    readProtocolAdapters,
     readMasterBundle,
     readModulesBundle,
     readLoaderModules,
