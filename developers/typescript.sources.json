@@ -898,6 +898,18 @@
       "output": "LMexpress/engine/spect.js"
     },
     {
+      "source": "LMexpress/engine/spect/mb-login.ts",
+      "output": "LMexpress/engine/spect/mb-login.js"
+    },
+    {
+      "source": "LMexpress/engine/spect/factories.ts",
+      "output": "LMexpress/engine/spect/factories.js"
+    },
+    {
+      "source": "LMexpress/engine/spect/fullmap-health.ts",
+      "output": "LMexpress/engine/spect/fullmap-health.js"
+    },
+    {
       "source": "LMexpress/modules/deathrecap.ts",
       "output": "LMexpress/modules/deathrecap.js"
     },

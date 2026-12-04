@@ -46,6 +46,12 @@ function verify(html: string, name: string): void {
     assert(unit.indexOf('spect.js') >= 0 && at > order[3] && at + unit.length - 1 < order[4], name + ': Spect unit after captcha.js, before LMexpress.js');
     for (let i = 0; i < unit.length; i++) assert(!/\s(?:async|defer)(?:\s|=|>)/i.test(tags[at + i].attrs), name + ': Spect unit script became async');
     assert.deepEqual(unit, spectUnit(fs.readFileSync(path.join(root, 'play.html'), 'utf8')), name + ': the Spect unit of play.html');
+    /* readiness: what makes a unit or a tile (factories.js: addBox, lmFullMapTilePlan with
+     * addFullSpectator) and what reads them (fullmap-health.js) come after Spect and its static
+     * state; the login helpers a unit calls (mb-login.js: MultiTokenReady) before the factories */
+    const pos = (f: string): number => unit.indexOf(f);
+    assert(pos('spect.js') < pos('spect/mb-login.js') && pos('spect/mb-login.js') < pos('spect/factories.js') && pos('spect/factories.js') < pos('spect/fullmap-health.js'),
+        name + ': spect.js, then mb-login.js, factories.js, fullmap-health.js');
     const api = tags.filter(t => t.src.startsWith('https://www.google.com/recaptcha/api.js?'));
     assert.equal(api.length, 1, name + ': single captcha API request');
     assert(api[0].src.includes('onload=onloadRecaptcha'), name + ': combined callback');

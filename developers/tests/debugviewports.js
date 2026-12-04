@@ -81,10 +81,19 @@ const spectMethods = [
 ].map((m) => [m, block(m, 0, spectSrc)]);
 /* the tile renewal's constants and group health (Spect.LM_TILE_RENEW_MS ... Spect._lmTileGroup), after the class */
 const grp0 = spectSrc.indexOf('/* Full Map tile renewal (Spect._lmTileTick'), grp1 = spectSrc.indexOf('window.sendAction', grp0);
-/* the coordinate contract (lmRawToWorld ... lmXfInv), top of spect.js, which those methods use */
-const xf0 = spectSrc.indexOf('var LM_WORLD_SIZE'), xf1 = spectSrc.indexOf('/* orientation candidates');
-/* the server view estimate and the planner: top of spect.js, up to addFullSpectator */
-const head0 = spectSrc.indexOf('var LM_VIEW_BASE_W'), head1 = spectSrc.indexOf('function addFullSpectator(');
+/* a part of an owner file of the Spect unit (#80: engine/spect/*.js): from a to b ('' the end), null when gone */
+const cut = (text, a, b) => {
+    const i = text.indexOf(a), j = b ? text.indexOf(b, i) : text.length;
+    return i >= 0 && j > i ? text.slice(i, j) + '\n' : null;
+};
+const unitSrc = (f) => _lmReadSource('LMexpress/engine/spect/' + f).replace(/\r\n/g, '\n');
+/* the coordinate contract (lmRawToWorld ... lmXfInv, engine/spect/coords.js), which those methods use */
+const xfSrc = cut(unitSrc('coords.js'), 'var LM_WORLD_SIZE', '');
+/* the server view estimate and the planner (engine/spect/viewport-plan.js), the scratch arrays and the tile
+ * constants of spect.js and the plan cache lmFullMapTilePlan (engine/spect/factories.js) */
+const headParts = [cut(unitSrc('viewport-plan.js'), 'var LM_VIEW_BASE_W', ''), cut(spectSrc, '/* scratch of Spect._lmServerViewWorld', '\nif (!window.spects)'),
+    cut(unitSrc('factories.js'), '/** @returns {LmFullMapPlan | null} */', '/** @param {number} index')];
+const headSrc = headParts.every((p) => p) ? headParts.join('') : null;
 const dv = block('        drawViewport: function (ctx, text');
 /* the per-connection observation index (lmObsTrack, lmObsOfSource) the test pellets are tracked in */
 const obs0 = src.indexOf('var _lmSrcObs = new Map();'), obs1 = src.indexOf('/* Speed of a cell', obs0);
@@ -96,8 +105,8 @@ const slotOf = block('function lmMbSlotOf(p) {'), slotCol = slotCol0 >= 0 && slo
 const contribSrc = [/var LM_MB_STALL_MS = \d+;/, /var LM_SRC_STALE_MS = \d+;/].map((re) => (src.match(re) || [''])[0])
     .concat(['function lmSrcMainFresh(', 'function lmSrcStale(', 'function lmSrcFeeds(', 'function _lmMbStalled(', 'function lmSrcContributes('].map((m) => block(m) || '')).join('\n');
 const missing = methods.concat(spectMethods).filter((m) => !m[1]).map((m) => m[0].trim()).concat(dv ? [] : ['drawViewport'])
-    .concat(head0 >= 0 && head1 > head0 ? [] : ['spect.js lmServerViewSize / lmFullMapPlan'])
-    .concat(xf0 >= 0 && xf1 > xf0 ? [] : ['spect.js coordinate contract'])
+    .concat(headSrc ? [] : ['spect unit lmServerViewSize / lmFullMapPlan / lmFullMapTilePlan'])
+    .concat(xfSrc ? [] : ['spect unit coordinate contract (coords.js)'])
     .concat(grp0 >= 0 && grp1 > grp0 ? [] : ['spect.js tile renewal constants'])
     .concat(obs0 >= 0 && obs1 > obs0 ? [] : ['lmObsTrack / lmObsOfSource'])
     .concat(slotOf ? [] : ['lmMbSlotOf']).concat(slotCol ? [] : ['LM_MB_RING_DEFAULT_COLORS']);
@@ -133,7 +142,7 @@ function env(o) {
         defaultmapsettings: { multiboxAmount: 3 }, Math, Number, String, console, document: { hidden: false }, Date: FDate
     };
     vm.createContext(c);
-    vm.runInContext(src.slice(obs0, obs1) + slotCol + '\n' + slotOf + '\n' + contribSrc + '\n' + spectSrc.slice(xf0, xf1) + spectSrc.slice(head0, head1) +
+    vm.runInContext(src.slice(obs0, obs1) + slotCol + '\n' + slotOf + '\n' + contribSrc + '\n' + xfSrc + headSrc +
         'var drawRender = {' + methods.map((m) => m[1]).concat([dv]).join(',\n') + '};' +
         /* a spectator connection with spect.js's own coordinate and tile code */
         'var SpectXY = class { constructor(p) { this.sent = []; this.socket = null; Object.assign(this, p); }\n' +

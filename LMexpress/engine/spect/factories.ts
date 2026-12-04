@@ -1,0 +1,100 @@
+// @ts-check
+/* factories.js — the Spect factories: a multibox unit in the lowest free player slot (addBox), the
+ * in-game spectator (addSpectator) and a Full Map tile of the plan (addFullSpectator, with the plan
+ * cache lmFullMapTilePlan / window.lmFullMapLastPlan it opens from), moved unchanged from
+ * LMexpress/engine/spect.js (#80). play.html and LMexpress.html load it right after spect.js and
+ * engine/spect/mb-login.js: window.addBox, lmFullMapTilePlan and addFullSpectator, which callers test
+ * before they open a unit or a tile (app-core, world-session), exist only once Spect and its static
+ * state are complete.
+ */
+
+/** @returns {Spect | null} */
+/* Opens one multibox unit (a playing connection) in the lowest free player slot and returns it;
+ * null when Settings "Maximum Multibox players" is reached (lmMbCapacity, P1 and the slots taken
+ * or being opened count, Full Map tiles never; checked before a slot is held or a socket made,
+ * so a lower maximum closes no open player, it only refuses the next one; the same check as
+ * application.mbAddPlayer, for direct callers), when six players are there or another one is
+ * being made. Its number is the lowest free one (Spect._lmFreeNumber: Full Map tiles included), so callers take
+ * unit.number from the object returned, never a guessed 1. The slot is held before the unit is
+ * made and freed again when making it fails. */
+function addBox(): Spect | null {
+    /* no unit where its socket cannot play (Spect._lmNoUnitServer: a private room's single-use
+     * ticket, a replay, Practice, Sigmally / Senpa): refused before a slot is held, the player is
+     * told why (the server's own text for Sigmally / Senpa) */
+    const noUnit = typeof Spect._lmNoUnitServer === 'function' ? Spect._lmNoUnitServer() : '';
+    if (noUnit) {
+        if (typeof toastr !== 'undefined') toastr.warning('<b>[' + lmT('game2.tag.multibox') + ']:</b> ' + lmT(noUnit === 'server' ? 'game2.spMbNoServer' : 'game2.spMbNoRoom'));
+        return null;
+    }
+    const reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
+    if (reg && typeof lmMbCapacity === 'function' && reg.count() >= lmMbCapacity()) return null;
+    const r = reg ? reg.reserve() : null;
+    if (reg && !r) return null;
+    /* MB-R10: the slot just held gets its own profile before the unit can spawn (ensureMbSlots,
+     * the one allocator; an import, a load or the profile count may have left it none) */
+    if (typeof application !== 'undefined' && application && typeof application.ensureMbSlots === 'function') {
+        try { application.ensureMbSlots(); } catch (e) { }
+    }
+    let spect;
+    if (reg) reg._busy = true;
+    try {
+        spect = new Spect({ player: true, slotId: r ? r.slotId : 0, slotEpoch: r ? r.slotEpoch : 0 });
+    } catch (e) {
+        if (reg) { reg._busy = false; reg.release(/** @type {NonNullable<typeof r>} reserved (reg && !r returned) */ ((r) as NonNullable<typeof r>).slotId, /** @type {NonNullable<typeof r>} */ ((r) as NonNullable<typeof r>).slotEpoch); }
+        throw e;
+    }
+    if (reg) reg._busy = false;
+    spects.push(spect);
+    if (reg && !reg.attach(spect)) {
+        /* a slot or source taken twice: never two units in one */
+        spect._lmRemoved = true;
+        spect.closeConnection();
+        const i = spects.indexOf(spect);
+        if (i !== -1) spects.splice(i, 1);
+        reg.release(/** @type {NonNullable<typeof r>} reserved (reg && !r returned) */ ((r) as NonNullable<typeof r>).slotId, /** @type {NonNullable<typeof r>} */ ((r) as NonNullable<typeof r>).slotEpoch);
+        return null;
+    }
+    if (typeof lmMbSyncExists === 'function') lmMbSyncExists();
+    else legendmod.multiBoxPlayerExists = true;
+    if (typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerAdded', spect);
+    return spect;
+}
+window.addBox = addBox;
+
+/** the in-game spectator */
+function addSpectator() {
+    let spect = new Spect();
+    spects.push(spect);
+}
+window.addSpectator = addSpectator;
+
+/** @returns {LmFullMapPlan | null} */
+/* The Full Map plan (null: the map needs more than LM_FULLMAP_MAX views). Tiles are world
+ * coordinates (lmRawToWorld): the full agar.io map is LM_WORLD_SIZE wide and high in them,
+ * whatever the main connection's own scale (its border is 14073..14211 wide), so the plan never
+ * changes and is made once (LM.addSpect asks for it on every border packet). */
+function lmFullMapTilePlan(): LmFullMapPlan | null {
+    if (window.lmFullMapLastPlan) return window.lmFullMapLastPlan;
+    var view = lmServerViewSize(LM_SPECT_FREE_SCALE);
+    var plan = lmFullMapPlan(LM_WORLD_SIZE, LM_WORLD_SIZE, view[0], view[1], LM_FULLMAP_MAX);
+    if (plan) window.lmFullMapLastPlan = plan;
+    return plan;
+}
+
+/** @param {number} index @returns {Spect | null} */
+/*
+ * Opens Full Map tile `index` of the plan: one free spectator held on that tile. Which tiles open,
+ * and when, is decided by LM._lmSpecReconcile (ogario.v4.js): only from the validated main border
+ * (mapOffsetFixed), only the planned tiles that have no spectator yet. It used a fixed 2400 / 1000
+ * start, 1024 x 600 x 4.95 steps that only touched (no overlap) and left the grid off centre.
+ */
+function addFullSpectator(index: number): Spect | null {
+    var plan = lmFullMapTilePlan(), t = plan && plan.tiles[index];
+    if (!t) return null;
+    /* OP-R09: the first tile of a grid (none open) starts a new grid (Spect._lmGridEpoch); a tile
+     * opened beside open ones (a missing index) is of the same grid */
+    if (!spects.some(function (s) { return s && !s.player && s.tile != null && !s.closedByUser; })) Spect._lmGridEpoch++;
+    var spect = new Spect({ staticX: t.x, staticY: t.y, tile: t.index });
+    spects.push(spect);
+    return spect;
+}

@@ -1381,6 +1381,22 @@ for (const [d, vnr] of [[0, 0], [3, 2]] as Array<[number, number]>) {
     check('  ... an unvalidated snapshot (T.ok false): the raw value both ways, no Rotate Map flip', fwd(1234.5, 0, unv) === 1234.5 && inv(1234.5, 1, unv) === 1234.5);
     check('  ... the same frame (T.same): the Rotate Map flip only, its own inverse', fwd(100, 0, same) === flip(100, 0) && fwd(100, 0, same) !== 100 && inv(flip(100, 0), 0, same) === 100);
     check('  ... lmWorldToRaw undoes lmRawToWorld on a mirrored, scaled, offset axis', Math.abs(w2r(r2w(-3210.75, 41.5, -1, 2.5, 1.0047), 41.5, -1, 2.5, 1.0047) + 3210.75) < 1e-9);
+    /* every script of the Spect unit split out of spect.js only defines at load time: alone, with no
+     * Spect, main client, application or connections, it runs and defines its window exports */
+    const alone: string[] = [];
+    const exportsOf: Record<string, string[]> = {
+        'unit-profile.js': [], 'coords.js': [], 'orientation.js': [], 'anchors.js': [], 'viewport-plan.js': ['lmServerViewSize', 'lmPlayerViewScale', 'lmFullMapPlan'],
+        'mb-login.js': ['lmMbLoginReq', 'lmMbLoginDone', 'lmMbLoginCancelled'], 'factories.js': ['addBox', 'addSpectator'], 'fullmap-health.js': ['lmFullMapHealth', 'lmFullMapRetry']
+    };
+    for (const f of Object.keys(exportsOf)) {
+        const c1 = vm.createContext({ window: {} }) as vm.Context & { window: Record<string, unknown> };
+        try {
+            vm.runInContext(_lmReadSource('LMexpress/engine/spect/' + f), c1);
+            const miss = exportsOf[f]!.filter((k) => typeof c1.window[k] !== 'function');
+            if (miss.length) alone.push(f + ': no window.' + miss.join(', window.'));
+        } catch (e) { alone.push(f + ': ' + String(e)); }
+    }
+    check('engine/spect/*.js: each loads alone (nothing but definitions at load time) with its window exports', !alone.length, alone.join(' | '));
 }
 
 console.log(failed ? 'FAILED ' + failed : 'all spectcoords checks passed');
