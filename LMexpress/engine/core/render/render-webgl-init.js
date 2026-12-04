@@ -1422,8 +1422,11 @@
                 !this.overlayCtx) {
                 return this._lmNoGL(this.GLW.NOT_READY);
             }
+            /* PixiJS (#74 C11): a frame without cells, or without a body to draw, is still a
+             * PixiJS frame (its world layers and marks; drawPixiCellScene draws no body), not
+             * a whole Canvas2D one. The WebGL batch keeps these reasons. */
             if (!cellsArray ||
-                !cellsArray.length) {
+                (!cellsArray.length && !_pixi)) {
                 return this._lmNoGL(this.GLW.NO_CELLS);
             }
             /*
@@ -1743,7 +1746,8 @@
                 visibleBodyCount++;
             }
             if (visibleBodyCount ===
-                0) {
+                0 &&
+                !_pixi) {
                 return this._lmNoGL(this.GLW.NO_BODIES);
             }
             /* the rings need the overlay too (the join entrance can keep it for itself,

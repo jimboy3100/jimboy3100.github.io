@@ -1013,7 +1013,8 @@
          * the whole frame goes to Canvas2D (flags reset; GLW.PIXI_TODO for a skin). */
         drawPixiCellScene(cellsArray) {
             var P = this._lmPixi as LmPixiCellState;
-            if (!P || !P.cells || !this._lmPixiActive() || !cellsArray || !cellsArray.length) return false;
+            /* (no cells: still a PixiJS frame, nothing packed, #74 C11) */
+            if (!P || !P.cells || !this._lmPixiActive() || !cellsArray) return false;
             var t0 = performance.now();
             /* what the stand-in contexts drew under the cells is complete (its labels are queued in
              * the same label batch the cell pass uses) */

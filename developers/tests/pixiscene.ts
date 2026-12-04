@@ -639,6 +639,40 @@ check('setCanvas: the WebGL renderer always (it draws until PixiJS is ready), no
         }));
 }
 
+/* C11: a PixiJS frame without cells, or with no body to draw (pellets only), is a PixiJS frame
+ * (world layers and marks drawn by PixiJS), not a whole Canvas2D frame seen through the bridge;
+ * the WebGL batch keeps NO_CELLS / NO_BODIES */
+{
+    const ast = sourceAstMod, ts = ast.loadCompiler();
+    const sfInit = ast.sourceAst(ts, init, 'render-webgl-init.js');
+    const canUseSrc = ast.slice(sfInit, ast.unique(ast.all(ts, sfInit, n => ts.isMethodDeclaration(n) && ast.ident(ts, n.name, 'canUseWebGLScene')), 'canUseWebGLScene'));
+    const glwIds = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})');
+    const gatePage = (pixi: boolean) => {
+        const pg = page(pixi ? '?renderer=pixi' : '?renderer=webgl', makeStorage());
+        const D11 = pg.dr as DrawRenderMock & Record<string, unknown>;
+        Object.defineProperties(D11, Object.getOwnPropertyDescriptors(vm.runInContext('({' + canUseSrc + '})', pg.ctx) as Record<string, unknown>));
+        Object.assign(pg.ctx, { defaultSettings: {}, LM: { indexedCells: {} }, lmMbShadowOn: () => false, application: {} });
+        Object.assign(D11, {
+            GLW: glwIds.GLW, _lmNoGL(this: DrawRenderMock, why: number) { this._lmGlWhy = why; return false; },
+            glCanvas: el('canvas'), overlayCtx: {}, overlayCanvas: el('canvas'), ctx: { getTransform() { return {}; } },
+            _lmPixiTextReady: () => true, _lmFgHeld: () => false, _isCellInsideFrame: () => true, _lmGlOff: () => false
+        });
+        if (pixi) D11._lmPixi = { state: 'ready', cells: {}, fxOk: true, jelly: true } as unknown as PixiStateMock;
+        else Object.assign(D11, { gl: {}, glTextProgram: {}, glCellProgram: {} });
+        return D11;
+    };
+    const run = (D11: Record<string, unknown>, cells: unknown[]): string => {
+        try { return (D11.canUseWebGLScene as (c: unknown[]) => boolean)(cells) + ' ' + D11._lmGlWhy; } catch (e) { return 'threw ' + (e as Error).message; }
+    };
+    const pellets = [{ isFood: true, size: 10, x: 0, y: 0 }];
+    const px = gatePage(true), wg = gatePage(false);
+    check('C11: PixiJS, no cells: a PixiJS frame (not NO_CELLS)', run(px, []) === 'true ' + glwIds.GLW.WEBGL, run(px, []));
+    check('C11: PixiJS, pellets only (no body): a PixiJS frame (not NO_BODIES)', run(px, pellets) === 'true ' + glwIds.GLW.WEBGL, run(px, pellets));
+    check('C11: the WebGL batch keeps NO_CELLS and NO_BODIES', run(wg, []) === 'false ' + glwIds.GLW.NO_CELLS && run(wg, pellets) === 'false ' + glwIds.GLW.NO_BODIES,
+        run(wg, []) + ' / ' + run(wg, pellets));
+    check('C11: drawPixiCellScene draws a frame without cells (no early false for an empty list)',
+        /if \(!P \|\| !P\.cells \|\| !this\._lmPixiActive\(\) \|\| !cellsArray\)\s*return false;/.test(R('LMexpress/engine/core/render/render-pixi-cells.js')));
+}
 /* the context-loss cooldown listener of initWebGL (render-webgl-shaders.js), run alone on a page:
  * (cooldown(pg)).call(D) registers it as initWebGL does for D.glCanvas */
 const shadersSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js');
