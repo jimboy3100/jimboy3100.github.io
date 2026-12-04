@@ -373,6 +373,8 @@ interface PlayBootContext extends vm.Context {
         failed: number;
         reason?: string;
     };
+    _lmBootRecover?: (path: string) => boolean;
+    _lmBootLang?: number;
     document: {
         scripts: PlayBootScriptTag[];
         documentElement: { appendChild(): void };
@@ -424,8 +426,9 @@ function verifyBootBarrier(): void {
     const html = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
     /* the generated translation table and the controller, run in one realm as the page runs them */
     const bootCode = inlineFixture.bootFixtures(inlineFixture.readInlineFixtures(root, 'play.html', html));
-    function runPlayBoot(opts?: { mainMenu?: boolean; detached?: boolean; disconnected?: boolean; notContained?: boolean }) {
+    function runPlayBoot(opts?: { mainMenu?: boolean; detached?: boolean; disconnected?: boolean; notContained?: boolean; lang?: string; browserLang?: string }) {
         opts = opts || {};
+        const savedLang = opts.lang;
         let gone = false;
         const mainMenu = !!opts.mainMenu;
         const intervals: Array<{ fn: (() => void) | null }> = [];
@@ -438,7 +441,7 @@ function verifyBootBarrier(): void {
         const windowListeners: Record<string, ((ev: { filename: string }) => void) | undefined> = {};
         let clock = 0;
         const listeners: Record<string, Array<(ev?: { type: string; target: unknown }) => void>> = {};
-        const textEl = { textContent: '' };
+        const textEl: { textContent: string; dir?: string } = { textContent: '' };
         const barEl = { style: {} as Record<string, string> };
         const fileEl = {
             textContent: '',
@@ -454,8 +457,8 @@ function verifyBootBarrier(): void {
         };
         const pctx = {
             URL, Math, JSON, String, Number,
-            localStorage: { getItem: () => null, setItem() { } },
-            navigator: { language: 'en-US' },
+            localStorage: { getItem: (k: string) => (k === 'languagemod' && savedLang !== undefined ? savedLang : null), setItem() { } },
+            navigator: { language: opts.browserLang || 'en-US' },
             location: { href: 'https://www.legendmod.ml/play.html', reload() { reloads++; } },
             sessionStorage: {
                 setItem(k: string, v: string) { session[k] = v; },
@@ -599,6 +602,46 @@ function verifyBootBarrier(): void {
     const detached = runPlayBoot({ mainMenu: false, detached: true });
     detached.tickTimeout();
     assert.equal(detached.appended(), 0, 'detached host guard avoids null appendChild throw');
+    /* a recovered required language file counts once, an execution failure is never recovered,
+     * an error of an ambiguous duplicate URL is not attributed */
+    const recovery = runPlayBoot();
+    const lang = recovery.add('https://www.legendmod.ml/languages/lm-en.js?v=fixture');
+    recovery.fire('error', lang);
+    assert.equal(recovery.pctx._lmBootStatus!.failed, 1);
+    assert.equal(recovery.pctx._lmBootRecover!('/languages/lm-en.js'), true, 'recovered language file acknowledged');
+    assert.equal(recovery.pctx._lmBootStatus!.failed, 0);
+    assert.equal(recovery.pctx._lmBootStatus!.loaded, 1);
+    assert.equal(recovery.pctx._lmBootRecover!('/languages/lm-en.js'), false, 'second acknowledgement changes nothing');
+    const execution = runPlayBoot();
+    const bad = execution.add('https://www.legendmod.ml/languages/lm-en.js?v=fixture');
+    execution.executionError(bad.src);
+    assert.equal(execution.pctx._lmBootRecover!('/languages/lm-en.js'), false, 'execution failure is not recovered');
+    assert.equal(execution.pctx._lmBootStatus!.executionFailed, 1);
+    const dup = runPlayBoot();
+    const du = dup.add('https://www.legendmod.ml/LMexpress/a.js');
+    dup.add(du.src);
+    dup.executionError(du.src);
+    dup.tickInterval();
+    assert.equal(dup.pctx._lmBootStatus!.executionFailed, 0, 'ambiguous duplicate URL not attributed');
+    assert.equal(dup.pctx._lmBootStatus!.pending, 2);
+    /* the loading text in the saved language (1-16, the Choose Language list), else the browser's, else English;
+     * the texts are the generated table the page serves */
+    const textCtx = vm.createContext({});
+    vm.runInContext(bootCode[0].code, textCtx);
+    const texts = vm.runInContext('_lmBootLoadingTexts', textCtx) as string[];
+    assert.equal(texts.length, 16);
+    for (let n = 1; n <= 16; n++) {
+        const saved = runPlayBoot({ lang: String(n), browserLang: 'el-GR' });
+        assert.equal(saved.textEl.textContent, texts[n - 1], 'saved language ' + n);
+        assert.equal(saved.pctx._lmBootLang, n);
+        assert.equal(saved.textEl.dir, n === 6 ? 'rtl' : undefined, 'text direction of language ' + n);
+    }
+    const invalid = runPlayBoot({ lang: '17', browserLang: 'el-GR' });
+    assert.equal(invalid.pctx._lmBootLang, 2, 'invalid saved language: the browser language');
+    assert.equal(invalid.textEl.textContent, texts[1]);
+    const unknown = runPlayBoot({ browserLang: 'xx-YY' });
+    assert.equal(unknown.pctx._lmBootLang, 1, 'unknown browser language: English');
+    assert.equal(unknown.textEl.textContent, texts[0]);
     console.log('ok boot: required-module barrier and play.html giveUp/DOM guards');
 }
 
