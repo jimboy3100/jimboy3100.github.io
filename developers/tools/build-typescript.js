@@ -7,6 +7,7 @@ const path = require("node:path");
 const cp = require("node:child_process");
 const vm = require("node:vm");
 const crypto = require("node:crypto");
+const publication = require("./publish-snapshot");
 const DEV = path.resolve(__dirname, '..');
 const ROOT = path.resolve(DEV, '..');
 const MANIFEST = path.join(DEV, 'typescript.sources.json');
@@ -358,6 +359,8 @@ function buildSnapshot(rows) {
         path.join(DEV, 'tools/gen-settings-types.ts'),
         path.join(DEV, 'tools/build-typescript.js'),
         path.join(DEV, 'tools/build-typescript.ts'),
+        path.join(DEV, 'tools/publish-snapshot.js'),
+        path.join(DEV, 'tools/publish-snapshot.ts'),
         path.join(DEV, 'tests/lib/source-ast.js'),
         path.join(DEV, 'tests/fixtures/generated.json'),
         path.join(ROOT, '.gitattributes'),
@@ -693,61 +696,9 @@ function assertSameSnapshot(before, after) {
             changed.slice(0, 20).map(p => path.relative(ROOT, p)).join('\n'));
     }
 }
+/* one publisher for the classic and Node generators: developers/tools/publish-snapshot.ts */
 function publishProducts(products, before) {
-    const changed = [];
-    const prepared = [];
-    try {
-        // No real output replaced until every temporary file has been prepared.
-        for (const p of products) {
-            const out = path.join(ROOT, p.output);
-            const bytes = Buffer.from(p.bytes, 'utf8');
-            const old = fs.existsSync(out) ? fs.readFileSync(out) : null;
-            const prior = old === null ? null : crypto.createHash('sha256').update(old).digest('hex');
-            if (!before.has(out) || before.get(out) !== prior) {
-                throw new Error('Output changed since snapshot: ' + p.output);
-            }
-            if (old && old.equals(bytes))
-                continue;
-            const tmp = out + '.lm-ts-tmp-' + process.pid;
-            const fd = fs.openSync(tmp, 'wx');
-            // Track the temporary immediately so any write/close failure is cleaned.
-            prepared.push({ out, tmp, rel: p.output, prior });
-            try {
-                fs.writeFileSync(fd, bytes);
-            }
-            finally {
-                fs.closeSync(fd);
-            }
-        }
-        // Last protection against overwriting a file another process changed during preparation.
-        for (const p of prepared) {
-            if (fingerprint(p.out) !== p.prior) {
-                throw new Error('Output changed while preparing: ' + p.rel);
-            }
-        }
-        for (const p of prepared) {
-            fs.renameSync(p.tmp, p.out);
-            changed.push(p.rel);
-            console.log('generated:', p.rel);
-        }
-    }
-    catch (e) {
-        if (changed.length)
-            console.error('Partially replaced outputs (do not release): ' + changed.join(', '));
-        throw e;
-    }
-    finally {
-        for (const p of prepared) {
-            try {
-                fs.unlinkSync(p.tmp);
-            }
-            catch (e) {
-                if (e.code !== 'ENOENT')
-                    console.error('Temporary cleanup failed: ' + p.tmp + ': ' + (e instanceof Error ? e.message : String(e)));
-            }
-        }
-    }
-    return changed.length;
+    return publication.publishSnapshot(ROOT, products, before);
 }
 function main(argv) {
     const mode = argv[0];
@@ -758,7 +709,7 @@ function main(argv) {
     const ts = loadCompiler();
     const rows = manifest();
     checkSourceConfig(rows);
-    const before = mode === '--write' ? buildSnapshot(rows) : null;
+    const before = mode === '--parity' ? null : buildSnapshot(rows);
     const tc = require('./typecheck.js');
     const rawProducts = rows.map(row => {
         const source = fs.readFileSync(path.join(ROOT, row.source), 'utf8');
@@ -834,6 +785,8 @@ function main(argv) {
     }
     if (stale)
         throw new Error(stale + ' stale TypeScript output(s); run --write');
+    if (before)
+        assertSameSnapshot(before, buildSnapshot(rows));
     console.log('TypeScript check ok: ' + products.length + ' classic scripts');
 }
 const api = {

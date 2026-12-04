@@ -25,7 +25,7 @@ const PROJECTS = Object.freeze([
             'i18n/build.ts', 'i18n/add.ts', 'i18n/todo.ts', 'i18n/merge.ts',
             'i18n/convert.ts', 'i18n/html-extract.ts', 'i18n/scan.ts',
             'bots-zip.ts', 'extension-zip.ts', 'knowledge-mcp.cts',
-            'tools/build-node-typescript.ts', 'tools/build-typescript.ts',
+            'tools/build-node-typescript.ts', 'tools/build-typescript.ts', 'tools/publish-snapshot.ts',
             'tools/changelog-releases.ts', 'tools/concat_mod.ts',
             'tools/gen-settings-types.ts', 'tools/mb-tab-trace.ts', 'tools/typecheck.ts', 'tools/verify.ts',
             'tools/engineering-coverage.cts',
@@ -221,6 +221,7 @@ function buildProject(ts, proj) {
     };
     for (const rel of ['tsconfig.node.json', 'package.json', 'package-lock.json',
         'tools/build-node-typescript.js', 'tools/build-typescript.js',
+        'tools/publish-snapshot.ts', 'tools/publish-snapshot.js',
         'audit/inventory.js', 'tests/fixtures/generated.json', ...proj.extraTracked])
         observe(path.join(DEV, rel));
     for (const rel of proj.sources) {

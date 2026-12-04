@@ -43,6 +43,7 @@
     "knowledge-mcp.cts",
     "tools/build-node-typescript.ts",
     "tools/build-typescript.ts",
+    "tools/publish-snapshot.ts",
     "tools/changelog-releases.ts",
     "tools/concat_mod.ts",
     "tools/gen-settings-types.ts",

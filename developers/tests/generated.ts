@@ -14,7 +14,9 @@
 'use strict';
 import assert = require('node:assert/strict');
 import cp = require('child_process');
+import crypto = require('crypto');
 import fs = require('fs');
+import os = require('os');
 import path = require('path');
 import vm = require('node:vm');
 import generatedPlan = require('./lib/generated-plan');
@@ -531,6 +533,57 @@ function assertInlineCompositionContracts(): void {
     assert.throws(() => inline.composeInlinePages([a], [...products, products[0]], () => block(a)), /Duplicate classic output/);
     assert.throws(() => inline.composeInlinePages([a], [{ ...products[0], source: 'wrong.ts' }], () => block(a)), /missing exact inline source/);
     assert(inline.INLINE_CLASSIC_REGIONS.length > 0);
+}
+/* the shared publisher on a temporary directory: staging, snapshot revalidation, unsafe and duplicate targets */
+function assertPublicationContracts(): void {
+    const { publishSnapshot } = require('../tools/publish-snapshot.js') as {
+        publishSnapshot(root: string, products: readonly { output: string; bytes: string }[],
+            before: ReadonlyMap<string, string | null>): number;
+    };
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-publish-'));
+    const abs = (rel: string): string => path.join(root, rel);
+    const put = (rel: string, bytes: string): void => fs.writeFileSync(abs(rel), bytes);
+    const get = (rel: string): string => fs.readFileSync(abs(rel), 'utf8');
+    const hash = (rel: string): string => crypto.createHash('sha256').update(fs.readFileSync(abs(rel))).digest('hex');
+    const snap = (...paths: string[]): Map<string, string | null> =>
+        new Map(paths.map(rel => [abs(rel), fs.existsSync(abs(rel)) ? hash(rel) : null] as const));
+    const tmp = (rel: string): string => rel + '.lm-ts-tmp-' + process.pid;
+    const product = (output: string, bytes: string): { output: string; bytes: string } => ({ output, bytes });
+    const quiet = console.log;
+    console.log = (): void => undefined;
+    try {
+        put('source.ts', 'old source');
+        put('a.js', 'old');
+        put('b.js', 'same');
+        assert.equal(publishSnapshot(root, [product('a.js', 'new'), product('b.js', 'same'), product('c.js', 'created')],
+            snap('source.ts', 'a.js', 'b.js', 'c.js')), 2);
+        assert.equal(get('a.js'), 'new');
+        assert.equal(get('c.js'), 'created');
+        assert.equal(publishSnapshot(root, [product('a.js', 'new')], snap('a.js')), 0);
+        const before = snap('source.ts', 'a.js');
+        put('source.ts', 'changed');
+        assert.throws(() => publishSnapshot(root, [product('a.js', 'other')], before), /Snapshot changed/);
+        assert.equal(get('a.js'), 'new');
+        assert(!fs.existsSync(abs(tmp('a.js'))));
+        assert.throws(() => publishSnapshot(root, [product('a.js', 'other')], snap('source.ts')), /Missing output snapshot/);
+        assert.throws(() => publishSnapshot(root, [product('a.js', 'one'), product('A.js', 'two')], snap('a.js', 'A.js')),
+            /Duplicate publication target/);
+        for (const rel of ['../outside.js', 'a\\b.js', 'C:bad.js', 'x/../a.js', 'NUL.js'])
+            assert.throws(() => publishSnapshot(root, [product(rel, 'bad')], snap('a.js')), /Unsafe publication path/);
+        put(tmp('a.js'), 'not our file');
+        assert.throws(() => publishSnapshot(root, [product('a.js', 'other')], snap('a.js')), /EEXIST/);
+        assert.equal(get(tmp('a.js')), 'not our file');
+        assert.equal(get('a.js'), 'new');
+    } finally {
+        console.log = quiet;
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+}
+try {
+    assertPublicationContracts();
+    check('shared publication snapshot contracts pass', true);
+} catch (err: unknown) {
+    check('shared publication snapshot contracts pass', false, err instanceof Error ? err.message : String(err));
 }
 try {
     assertInlineCompositionContracts();
