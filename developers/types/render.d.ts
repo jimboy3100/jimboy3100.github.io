@@ -2158,6 +2158,10 @@ interface DrawRender {
     /* true: queued (or waiting for room); false: upload it now */
     _lmQueueSkinUpload(node: LmSkinNode, key: string | null, own?: boolean): boolean;
     _lmDropSkinJob(job: LmSkinJob): void;
+    /* a static job's pending identity only (no bytes, decode count or bitmap) */
+    _lmUnlinkSkinJob(job: LmSkinJob): void;
+    /* a static job of the current context that is still the pending job of its node */
+    _lmStaticSkinJobCurrent(job: LmSkinJob): boolean;
     _lmSkinStale(job: LmSkinJob): boolean;
     _lmSkinPurge(q: LmSkinJob[]): void;
     _lmScheduleSkinUploads(): void;

@@ -2729,11 +2729,20 @@
             /* already being decoded for the GPU (see _lmQueueSkinUpload): body only until then */
             var pend = this._lmSkinPend;
             if (pend) {
-                var pendJob = pend.nodes.get(node) || (typeof sourceNode === 'string' ? pend.keys[sourceNode] : null);
-                if (pendJob && pendJob.gen !== this._lmGlGen) {
-                    this._lmDropSkinJob(pendJob);
-                    pendJob = null;
+                /* the node's job and the key's job are looked up apart: a job of an earlier
+                 * context under either loses only its pending identity (#74 PX-SKIN-PENDING-EPOCH);
+                 * its decode keeps its bytes until it settles or the ready queue drops it */
+                var byNode = pend.nodes.get(node);
+                var byKey = typeof sourceNode === 'string' ? pend.keys[sourceNode] : null;
+                if (byNode && byNode.gen !== this._lmGlGen) {
+                    this._lmUnlinkSkinJob(byNode);
+                    byNode = undefined;
                 }
+                if (byKey && byKey.gen !== this._lmGlGen) {
+                    this._lmUnlinkSkinJob(byKey);
+                    byKey = null;
+                }
+                var pendJob = byNode || byKey;
                 if (pendJob) {
                     /* still wanted: a draw asked for it in this frame (_lmSkinPurge) */
                     pendJob.seen = this._glSkinFrame || 0;
@@ -2764,11 +2773,14 @@
                 this._lmGlForgetDrawArrays(gl);
             try {
                 var srcCanvas = this._lmSkinSized(node, size);
+                /* reserve before the first write (#74 PX-STATIC-SKIN-OWNERSHIP): the skin that had
+                 * this layer loses its keys now, so a throw from here on leaves no old key pointing at
+                 * pixels that may be overwritten (a failed source above keeps the old skin) */
+                this._lmSkinLayerStore(layer, node, typeof sourceNode === 'string' ? [sourceNode] : []);
                 gl.bindTexture(gl.TEXTURE_2D_ARRAY, this._lmSkinArrayOf(layer));
                 gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer % (this.glSkinMaxLayers || 128), size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, srcCanvas);
                 gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-                /* first: forgets the keys of the skin that had this layer before */
-                this._lmSkinLayerStore(layer, node, typeof sourceNode === 'string' ? [sourceNode] : []);
+                /* published only after the upload and the unbind */
                 this.glSkinNodeMap.set(node, layer);
                 if (typeof sourceNode === 'string' && this.glSkinMap) {
                     this.glSkinMap[sourceNode] = layer;
@@ -2924,6 +2936,11 @@
                 this._lmSkinQBytes -= job.bytes;
                 job.bytes = 0;
             }
+            this._lmUnlinkSkinJob(job);
+        },
+        /* a static job's pending identity only (its node and keys, where they still name it): no
+         * byte, decode count or bitmap change, those stay with its decode callback or the ready queue */
+        _lmUnlinkSkinJob(job) {
             var pend = this._lmSkinPend;
             if (!pend)
                 return;
@@ -2933,6 +2950,11 @@
                 if (pend.keys[job.keys[i]] === job)
                     delete pend.keys[job.keys[i]];
             }
+        },
+        /* a static job of the current context that is still the pending job of its node */
+        _lmStaticSkinJobCurrent(job) {
+            var p = this._lmSkinPend;
+            return job.gen === this._lmGlGen && !!p && p.nodes.get(job.node) === job;
         },
         /* no draw asked for this skin in the last 60 frames (off screen, a disconnect, dropped
          * from the skin cache): it would take a layer another skin may still need */
@@ -2945,8 +2967,8 @@
             var k = 0;
             for (var i = 0; i < q.length; i++) {
                 var job = q[i];
-                if (job.gen === this._lmGlGen && !this._lmSkinStale(job) &&
-                    (!job.video || (job.e && job.e.pending === job && this._lmVideoJobCurrent(job)))) {
+                if (!this._lmSkinStale(job) && (job.video ? job.gen === this._lmGlGen && !!job.e && job.e.pending === job && this._lmVideoJobCurrent(job) :
+                    this._lmStaticSkinJobCurrent(job))) {
                     q[k++] = job;
                     continue;
                 }
@@ -2985,28 +3007,36 @@
             var tick = this._lmSkinUpTick || (this._lmSkinUpTick = function (stamp) {
                 self._lmSkinRaf = 0;
                 var q = self._lmSkinReady || [];
-                self._lmSkinPurge(q);
-                var lane = self._lmSkinLane || (self._lmSkinLane = { starved: false, lastVideo: false });
-                var hasVideo = false;
-                for (var qi = 0; qi < q.length; qi++) {
-                    if (q[qi] && q[qi].video) {
-                        hasVideo = true;
-                        break;
+                /* a throw of the purge or the run still asks for the next frame while jobs wait
+                 * (#74 PX-SKIN-SCHEDULER); the error itself is not caught */
+                try {
+                    self._lmSkinPurge(q);
+                    var lane = self._lmSkinLane || (self._lmSkinLane = { starved: false, lastVideo: false });
+                    var hasVideo = false;
+                    for (var qi = 0; qi < q.length; qi++) {
+                        if (q[qi] && q[qi].video) {
+                            hasVideo = true;
+                            break;
+                        }
                     }
+                    self._lmSkinJobMs = lmSkinJobsRun(q, 4, self._lmSkinJobMs || 0, lmClockMs, self._glSkinFrame || 0, 2, run, lmSkinSlack(), stamp, lane, hasVideo ? pick : undefined);
                 }
-                self._lmSkinJobMs = lmSkinJobsRun(q, 4, self._lmSkinJobMs || 0, lmClockMs, self._glSkinFrame || 0, 2, run, lmSkinSlack(), stamp, lane, hasVideo ? pick : undefined);
-                if (q.length)
-                    self._lmScheduleSkinUploads();
+                finally {
+                    /* the queue read again: its owner may have replaced it */
+                    if ((self._lmSkinReady || []).length)
+                        self._lmScheduleSkinUploads();
+                }
             });
             this._lmSkinRaf = requestAnimationFrame(tick);
         },
         _lmUploadSkinJob(job, bmp) {
-            this._lmDropSkinJob(job);
-            var gl = this._lmSkinGl();
-            var node = /** @type {LmSkinNode} */ (job.node);
-            var keys = job.keys;
-            var i;
+            /* from here on the finally closes the handed-over bitmap whatever throws */
             try {
+                this._lmDropSkinJob(job);
+                var gl = this._lmSkinGl();
+                var node = /** @type {LmSkinNode} */ (job.node);
+                var keys = job.keys;
+                var i;
                 /* a job queued before a context loss (or loss and restore): dropped, the next draw asks again */
                 if (!gl || gl.isContextLost() || !this.glSkinArray || job.gen !== this._lmGlGen)
                     return;
@@ -3057,6 +3087,9 @@
                         /* a canvas without an image: the canvas itself, at the layer size (as the synchronous upload) */
                         if (!bmp)
                             cv = this._lmSkinSized(node, size);
+                        /* the source is ready: reserve the layer before the GPU write (as the
+                         * synchronous upload); the new skin's keys are published after it */
+                        this._lmSkinLayerStore(layer, node, keys);
                         /* job.sync: any other picture, uploaded from itself exactly as the synchronous path did */
                         window.lmCounters && window.lmCounters.inc('textureUploads');
                         /* cv is set: the scratch above with bmp, _lmSkinSized without */
@@ -3085,7 +3118,6 @@
                         }
                         return;
                     }
-                    this._lmSkinLayerStore(layer, node, keys);
                     this.glSkinNodeMap.set(node, layer);
                     known = layer;
                 }
@@ -3531,8 +3563,10 @@
             this._lmSkinLayerUsed(layer);
             return layer;
         },
-        /* after an upload: the layer now holds node (looked up by keys); the skin that held it
-         * before loses only its own mappings and is uploaded again when next drawn */
+        /* reserve a layer for a new owner before writing into it: the layer now belongs to node
+         * (looked up by keys); the skin that held it before loses only its own mappings (and is
+         * uploaded again when next drawn). Callers publish the new URL / node mappings only after
+         * the upload succeeded */
         _lmSkinLayerStore(layer, node, keys) {
             var owner = { node: typeof WeakRef === 'function' ? new WeakRef(node) : node, keys: keys.slice() };
             var old = lmSkinLayerTake(this._lmSkinLayers(), layer, owner, this._glSkinFrame || 0);

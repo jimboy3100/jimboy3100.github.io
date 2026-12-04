@@ -3541,7 +3541,7 @@ b = adopted();
     const c = { HTMLImageElement: ImageFixture, WeakMap, createImageBitmap(from: unknown) {
         return new Promise((resolve, reject) => requests.push({ from, resolve, reject }));
     } };
-    const D = vm.runInNewContext('({' + ['_lmQueueSkinUpload', '_lmDropSkinJob', '_lmSkinStale', '_lmSkinPurge'].map(n => method(shaders, n)).join(',') + '})', c) as DrawRenderMock & {
+    const D = vm.runInNewContext('({' + ['_lmQueueSkinUpload', '_lmDropSkinJob', '_lmUnlinkSkinJob', '_lmStaticSkinJobCurrent', '_lmSkinStale', '_lmSkinPurge'].map(n => method(shaders, n)).join(',') + '})', c) as DrawRenderMock & {
         _lmSkinPend: { nodes: WeakMap<object, unknown> };
         _lmSkinReady: unknown[];
         _lmSkinQBytes: number;
@@ -3606,6 +3606,126 @@ b = adopted();
     callbacks[1]();
     check('text idle: lost context still releases Pixi sources, one failure cannot prevent other bank cleanup',
         count === 1 && D._lmTextAtlas === null && D._lmTextIdleTimer === 0);
+}
+/* PX-STATIC-SKIN-OWNERSHIP, PX-SKIN-PENDING-EPOCH, PX-SKIN-SCHEDULER: the static skin upload reserves its layer
+ * before the first write and publishes after it, pending identity per node and key, and the upload queues
+ * keep their next frame and close every handed-over bitmap when something throws */
+{
+    type Job = { node: object; keys: string[]; gen: number; sync: boolean; bmp: unknown; seen: number; bytes: number; clip?: boolean; decoding?: boolean };
+    interface SkinUp {
+        glSkinMap: Record<string, number>; glSkinNodeMap: WeakMap<object, number>; _lmSkinPend: { nodes: WeakMap<object, Job>; keys: Record<string, Job> } | null;
+        _lmSkinReady: Job[]; _lmSkinRaf: number; _lmSkinQBytes: number; _lmGlGen: number;
+        uploadSkinTexture(u: string, node: object): number; _lmUploadSkinJob(job: Job, bmp: unknown): void;
+        _lmSkinPurge(q: Job[]): void; _lmScheduleSkinUploads(): void; _lmDropSkinJob(job: Job): void; _lmSkinGl(peek?: boolean): unknown;
+        _lmSkinSized(n: object): object; _lmSkinGpuPut(): boolean; _lmUploadSkinTick?: unknown; _lmSkinUpTick?: (s: number) => void;
+    }
+    const raf: Array<(s: number) => void> = [];
+    let failAt = '';
+    const gl = new Proxy({} as Record<string, unknown>, { get: (t, k: string) => k in t ? t[k] : (...a: unknown[]) => {
+        if (k === failAt || k === 'bindTexture' && failAt === 'unbind' && a[1] === null) { failAt = ''; throw new Error(k + ' threw'); }
+        return k === 'isContextLost' ? false : undefined;
+    } });
+    const owners: Record<number, unknown> = {};
+    const make = (): SkinUp => {
+        const S = vm.runInNewContext('({' + ['uploadSkinTexture', '_lmUploadSkinJob', '_lmSkinLayerStore', '_lmDropSkinJob', '_lmUnlinkSkinJob',
+            '_lmStaticSkinJobCurrent', '_lmSkinStale', '_lmSkinPurge', '_lmScheduleSkinUploads'].map((n) => method(shaders, n)).join(',') + '})', {
+            WeakMap, WeakRef, window: {}, requestAnimationFrame: (f: (s: number) => void) => raf.push(f),
+            lmSkinLayerTake: (_st: unknown, layer: number, owner: unknown) => { const old = owners[layer]; owners[layer] = owner; return old; },
+            lmSkinJobsRun: (q: Job[], _b: number, ms: number, _c: unknown, _n: number, _s: number, run: (j: Job) => void) => { while (q.length) run(q.shift()!); return ms; },
+            lmClockMs: () => 0, lmSkinSlack: () => 0, lmSkinJobPick: () => 0
+        }) as SkinUp;
+        return Object.assign(S, { glSkinArray: {}, glSkinMap: {}, glSkinNodeMap: new WeakMap(), _lmSkinPend: { nodes: new WeakMap(), keys: {} }, _lmGlGen: 1,
+            _glSkinFrame: 1, _lmSkinQBytes: 0, _lmSkinRaf: 0, _lmSkinReady: [], _lmSkinGl: () => gl, _lmSkinLayers: () => ({}), _lmSkinLayerFree: () => 0,
+            _lmQueueSkinUpload: () => false, _lmSkinArrayOf: () => ({}), _lmSkinSized: (n: object) => n, _lmSkinGpuPut: () => false, _lmSkinLayerKey() {} });
+    };
+    /* the skin on layer 0 before: URL 'old' and its alias 'alias', node oldNode; an unrelated skin on layer 1 */
+    const seed = (S: SkinUp) => {
+        const oldNode = {}, other = {};
+        delete owners[0]; delete owners[1];
+        (S as unknown as { _lmSkinLayerStore(l: number, n: object, k: string[]): void })._lmSkinLayerStore(0, oldNode, ['old', 'alias']);
+        (S as unknown as { _lmSkinLayerStore(l: number, n: object, k: string[]): void })._lmSkinLayerStore(1, other, ['other']);
+        Object.assign(S.glSkinMap, { old: 0, alias: 0, other: 1 }); S.glSkinNodeMap.set(oldNode, 0); S.glSkinNodeMap.set(other, 1);
+        return { oldNode, other };
+    };
+    const own: string[] = [];
+    const ownCase = (name: string, asyncPath: boolean, fail: string, kept: boolean) => {
+        const S = make(), { oldNode, other } = seed(S), node = { width: 512, height: 512 };
+        if (fail === 'prep') S._lmSkinSized = () => { throw new Error('prep'); };
+        if (fail === 'gpuPut') S._lmSkinGpuPut = () => { throw new Error('gpu put after a write'); };
+        failAt = fail === 'write' ? 'texSubImage3D' : fail === 'unbind' ? 'unbind' : '';
+        let r = -2;
+        if (asyncPath) S._lmUploadSkinJob({ node, keys: ['new'], gen: 1, sync: fail !== 'gpuPut', bmp: null, seen: 1, bytes: 0 }, null);
+        else r = S.uploadSkinTexture('new', node);
+        failAt = '';
+        const oldKept = S.glSkinMap.old === 0 && S.glSkinMap.alias === 0 && S.glSkinNodeMap.get(oldNode) === 0;
+        const oldGone = S.glSkinMap.old === undefined && S.glSkinMap.alias === undefined && S.glSkinNodeMap.get(oldNode) === undefined;
+        const ok = (fail ? S.glSkinMap.new === -1 && S.glSkinNodeMap.get(node) === undefined && (asyncPath || r === -1) && (kept ? oldKept : oldGone)
+            : S.glSkinMap.new === 0 && S.glSkinNodeMap.get(node) === 0 && (asyncPath || r === 0) && oldGone) &&
+            S.glSkinMap.other === 1 && S.glSkinNodeMap.get(other) === 1;
+        if (!ok) own.push(name);
+    };
+    ownCase('sync source failure', false, 'prep', true); ownCase('sync write throws', false, 'write', false);
+    ownCase('sync unbind throws', false, 'unbind', false); ownCase('sync success', false, '', false);
+    ownCase('async source failure', true, 'prep', true); ownCase('async write throws', true, 'write', false);
+    ownCase('async unbind throws', true, 'unbind', false); ownCase('async GPU put throws', true, 'gpuPut', false); ownCase('async success', true, '', false);
+    check('PX-STATIC-SKIN-OWNERSHIP: a failed source keeps the old skin; a throw from the write on drops the old URL, alias and node and does not advertise the new owner; success publishes it (sync and queued)',
+        own.length === 0, own.join(', '));
+
+    /* pending identity: an obsolete key owner under the current node's job loses only its identity */
+    const P = make(), node = { width: 512, height: 512 }, cur: Job = { node, keys: [], gen: 1, sync: false, bmp: null, seen: 1, bytes: 0 };
+    const stale: Job = { node: {}, keys: ['u'], gen: 0, sync: false, bmp: null, seen: 1, bytes: 1048576, decoding: true };
+    P._lmSkinQBytes = 1048576; P._lmSkinPend!.nodes.set(node, cur); P._lmSkinPend!.nodes.set(stale.node, stale); P._lmSkinPend!.keys.u = stale;
+    const pr = P.uploadSkinTexture('u', node);
+    const closed: string[] = [];
+    const ready = (n: string, j: Job) => Object.assign(j, { bmp: { close() { closed.push(n); } } });
+    const replaced: Job = ready('replaced', { node: {}, keys: [], gen: 1, sync: false, bmp: null, seen: 1, bytes: 0 });
+    P._lmSkinPend!.nodes.set(replaced.node, { ...replaced });
+    const q = [ready('current', cur), replaced];
+    P._lmSkinPurge(q);
+    check('PX-SKIN-PENDING-EPOCH: an obsolete key job under a current node job is unlinked (its bytes kept) and the key aliases the current job; the purge keeps only jobs that still own their pending node',
+        pr === -1 && P._lmSkinPend!.keys.u === cur && cur.keys.join() === 'u' && !P._lmSkinPend!.nodes.get(stale.node) && P._lmSkinQBytes === 1048576 && stale.bytes === 1048576 &&
+        q.length === 1 && q[0] === cur && closed.join() === 'replaced');
+
+    /* the bitmap consumer closes what it was handed even when the pending cleanup or the context lookup throws */
+    const closes: number[] = [];
+    for (const k of ['drop', 'gl', 'none']) {
+        const U = make(), bmp = { n: 0, close() { this.n++; } };
+        if (k === 'drop') U._lmDropSkinJob = () => { throw new Error('drop'); };
+        if (k === 'gl') U._lmSkinGl = () => { throw new Error('gl'); };
+        if (k === 'none') U._lmSkinGl = () => null;
+        let threw = false;
+        try { U._lmUploadSkinJob({ node: {}, keys: [], gen: 1, sync: false, bmp: null, seen: 1, bytes: 0 }, bmp); } catch (e) { threw = true; }
+        closes.push(threw ? -1 : bmp.n);
+    }
+    /* the GPU tick: a purge that throws once still asks for the next frame, which drains the queue */
+    const G = make(), job: Job = { node: {}, keys: [], gen: 1, sync: true, bmp: null, seen: 1, bytes: 0 };
+    G._lmSkinPend!.nodes.set(job.node, job); G._lmSkinReady = [job];
+    let purgeFail = true, uploaded = 0, tickThrew = false;
+    const purge = G._lmSkinPurge.bind(G);
+    G._lmSkinPurge = (qq: Job[]) => { if (purgeFail) { purgeFail = false; throw new Error('purge'); } purge(qq); };
+    G._lmUploadSkinJob = () => { uploaded++; };
+    raf.length = 0; G._lmScheduleSkinUploads();
+    try { raf.shift()!(1); } catch (e) { tickThrew = true; }
+    const rearmed = raf.length === 1 && G._lmSkinRaf === 1;
+    raf.shift()!(2);
+    check('PX-SKIN-SCHEDULER: _lmUploadSkinJob closes the handed-over bitmap once when the pending cleanup or the context lookup throws, or there is no context',
+        closes.join() === '1,1,1', closes.join());
+    check('PX-SKIN-SCHEDULER: a GPU tick whose purge throws lets the error out but asks for the next frame, which uploads the waiting job (no frame once empty)',
+        tickThrew && rearmed && uploaded === 1 && G._lmSkinReady.length === 0 && raf.length === 0);
+    /* the CPU tick: a trim that throws once still asks for the next frame (or timer) */
+    const appSrc = R('LMexpress/engine/core/app/app-skins.js'), cpuRaf: Array<(s: number) => void> = [];
+    const C = vm.runInNewContext('({' + method(appSrc, '_lmSkinJobsSchedule') + '})', {
+        document: { hidden: false, addEventListener() { /* no visibility change here */ } }, requestAnimationFrame: (f: (s: number) => void) => cpuRaf.push(f),
+        lmSkinJobsRun: (q: unknown[], _b: number, ms: number) => { q.length = 0; return ms; }, lmClockMs: () => 0, lmSkinSlack: () => 0
+    }) as { _lmSkinJobs: unknown[]; _lmSkinJobRaf: number; _lmSkinJobTrim(): void; _lmSkinJobRun(): void; _lmSkinJobsSchedule(): void };
+    let trimFail = true, cpuThrew = false;
+    Object.assign(C, { _lmSkinJobs: [{}], _lmSkinJobRaf: 0, _lmSkinJobTrim() { if (trimFail) { trimFail = false; throw new Error('trim'); } }, _lmSkinJobRun() {} });
+    C._lmSkinJobsSchedule();
+    try { cpuRaf.shift()!(1); } catch (e) { cpuThrew = true; }
+    const cpuRearmed = cpuRaf.length === 1;
+    cpuRaf.shift()!(2);
+    check('PX-SKIN-SCHEDULER: a CPU tick whose trim throws lets the error out but asks for the next frame, which runs the waiting job (no frame once empty)',
+        cpuThrew && cpuRearmed && C._lmSkinJobs.length === 0 && cpuRaf.length === 0);
 }
 /* CPU decode results may outlive their URL reservation as well. */
 {

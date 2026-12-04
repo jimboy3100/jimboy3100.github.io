@@ -1148,12 +1148,17 @@
             });
             var tick = this._lmSkinJobTick || (this._lmSkinJobTick = function (stamp) {
                 self._lmSkinJobRaf = 0;
-                /* jobs age while they wait: the cap is applied again here, not only on new jobs */
-                self._lmSkinJobTrim();
-                var jobs = self._lmSkinJobs || [];
-                var lane = self._lmSkinJobLane || (self._lmSkinJobLane = { starved: false });
-                self._lmSkinJobMs = lmSkinJobsRun(jobs, 4, self._lmSkinJobMs || 0, lmClockMs, Date.now(), 1000, run, lmSkinSlack(), stamp, lane);
-                if (jobs.length) self._lmSkinJobsSchedule();
+                /* a throw of the trim or the run still asks for the next frame (or timer) while
+                 * jobs wait (#74 PX-SKIN-SCHEDULER); the error itself is not caught */
+                try {
+                    /* jobs age while they wait: the cap is applied again here, not only on new jobs */
+                    self._lmSkinJobTrim();
+                    var jobs = self._lmSkinJobs || [];
+                    var lane = self._lmSkinJobLane || (self._lmSkinJobLane = { starved: false });
+                    self._lmSkinJobMs = lmSkinJobsRun(jobs, 4, self._lmSkinJobMs || 0, lmClockMs, Date.now(), 1000, run, lmSkinSlack(), stamp, lane);
+                } finally {
+                    if ((self._lmSkinJobs || []).length) self._lmSkinJobsSchedule();
+                }
             });
             /* a hidden tab gets no animation frames: skins still finish there (timers). A frame
              * asked for just before the tab was hidden is swapped for a timer (visibilitychange). */
