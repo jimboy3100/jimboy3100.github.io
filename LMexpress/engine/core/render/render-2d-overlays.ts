@@ -81,16 +81,32 @@
             /* O2: text larger than the label atlas takes (256 px rasters): a raster of its own drawn as
              * _lmRasterText draws a label (its box, centre and baseline), up to 2048 px (or the GPU's
              * texture size) a side, scaled down uniformly past it; shown as a picture sprite. LRU of 24
-             * rasters and 32 MiB. */
-            const bigTexts = new Map<string, { cv: HTMLCanvasElement; w: number; h: number; bytes: number }>();
+             * rasters and 32 MiB, the rasters drawn in this frame kept up to 128 MiB (the 25 sector
+             * labels, all drawn in every frame, were made again in every frame past 24). */
+            const bigTexts = new Map<string, { cv: HTMLCanvasElement; w: number; h: number; bytes: number; at: number }>();
             let bigTextBytes = 0;
+            /* text a raster of its own is made for only if it can be on the canvas: Canvas2D draws the
+             * rest off it (all the sector labels are drawn). The circle around the view (any rotation),
+             * the text's extent from its anchor (any align / baseline) around it. */
+            function lmTextOffView(R: DrawRender, cx: number, cy: number, label: string, font: string, px: number, sw: number, ratio: number): boolean {
+                const m = R._textCtx;
+                if (!m) return false;
+                m.font = font;
+                const ext = (m.measureText(label).width + 2 * Math.max(1, Math.ceil(sw || 0)) + px * 1.4) * ratio;
+                const s = R.scale || 1, W = R.canvasWidth || window.innerWidth, H = R.canvasHeight || window.innerHeight;
+                if (!(ext >= 0 && Number.isFinite(ext) && W > 0 && H > 0 && s > 0 && Number.isFinite(cx) && Number.isFinite(cy))) return false;
+                const reach = Math.sqrt(W * W + H * H) / 2 / s + ext, dx = cx - (R.camX || 0), dy = cy - (R.camY || 0);
+                return dx * dx + dy * dy > reach * reach;
+            }
             function lmBigTextLimit(R: DrawRender): number {
                 const P = R._lmPixi, n = P && P.specialMaxTextureSize;
                 return Math.min(2048, typeof n === 'number' && n > 0 ? n : 2048);
             }
             function lmBigText(R: DrawRender, key: string, label: string, font: string, px: number, fill: string, sc: string | null, sw: number): { cv: HTMLCanvasElement; w: number; h: number } | null {
+                const frame = (R._lmPixi && R._lmPixi.frameN) || 0;
                 const hit = bigTexts.get(key);
                 if (hit) {
+                    hit.at = frame;
                     bigTexts.delete(key);
                     bigTexts.set(key, hit);
                     return hit;
@@ -121,13 +137,15 @@
                 }
                 o.fillStyle = fill;
                 o.fillText(label, w / 2, by);
-                const e = { cv: cv, w: w, h: h, bytes: cv.width * cv.height * 4 };
+                const e = { cv: cv, w: w, h: h, bytes: cv.width * cv.height * 4, at: frame };
                 bigTextBytes += e.bytes;
                 bigTexts.set(key, e);
                 while (bigTexts.size > 24 || bigTextBytes > 33554432) {
                     const first = bigTexts.keys().next().value;
                     if (first === undefined || first === key) break;
                     const old = bigTexts.get(first);
+                    /* the least recent one drawn in this frame: so are all after it */
+                    if (old && old.at === frame && bigTextBytes <= 134217728) break;
                     if (old) bigTextBytes -= old.bytes;
                     bigTexts.delete(first);
                 }
@@ -247,6 +265,7 @@
                     if (e && !e.slot && !e.pxSrc) e = null;
                 }
                 if (!e) {
+                    if (lmTextOffView(R, this._tx(x, y), this._ty(x, y), label, rfont, rp, sw, ratio)) return;
                     bt = lmBigText(R, key, label, rfont, rp, fill, sc, sw);
                     if (!bt) return this._miss(big ? 'text raster' : 'text atlas full');
                 }

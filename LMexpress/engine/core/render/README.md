@@ -155,7 +155,8 @@ and is removed.
   above the overlay marks and the PixiJS canvas (z + 3): master's order (the move into the PixiJS layer
   fixed nothing; it put them under those marks). Text over 256 raster pixels, and a label the atlas
   cannot take (the text pass unavailable, the atlas full), is drawn from a raster of its own (up to
-  2048 px, in the atlas quad's box) as a picture sprite, not scaled up or dropped (#74 O1/O2); the ghost
+  2048 px, in the atlas quad's box; only text that can be on the canvas; the rasters of the frame stay
+  cached) as a picture sprite, not scaled up or dropped (#74 O1/O2); the ghost
   arc-label raster cap is 1024 CSS pixels times the DPR within the texture size (O5). What it cannot
   draw (rotated text, other gradients and clips) is counted (`P.fxMiss`, the last reason `P.fxMissWhy`; each reason in `P.fxMissBy` only
   while a diagnostic sets it to `{}`: `glbatch.js --pixi` lists them). Waves and Battle Royale have native routes when their preflight

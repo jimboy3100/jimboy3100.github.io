@@ -3875,6 +3875,28 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     check('O2: a 3000 px label: its raster at most 2048 px high (1462 px font), shown at the full size', huge.sprites.length === 1 && h0.img.height === Math.ceil(1462 * 1.4) && Math.abs(h0.height - Math.ceil(1462 * 1.4) * 3000 / 1462) < 1e-6, JSON.stringify({ h: h0 && h0.img.height, sh: h0 && h0.height }));
     const again = run('bold 600px Ubuntu', 'ab');
     check('O2: the same large label again reuses its raster', again.sprites.length === 1 && again.sprites[0].img === b0.img);
+    /* 25 large labels drawn in every frame (the 5 x 5 sector labels): the second frame makes no raster
+     * (past the LRU's 24, the rasters of the frame stay); a large label off the view makes none */
+    const sectorFrame = () => {
+        const n0 = made.length;
+        for (let i = 0; i < 25; i++)
+            run('bold 600px Ubuntu', String.fromCharCode(65 + (i / 5 | 0)) + (i % 5 + 1));
+        return made.length - n0;
+    };
+    P.frameN = 1;
+    const sf1 = sectorFrame();
+    P.frameN = 2;
+    const sf2 = sectorFrame();
+    check('O2: 25 large labels in every frame: made once, not again in the next frame', sf1 === 25 && sf2 === 0, JSON.stringify([sf1, sf2]));
+    const nOff = made.length;
+    quads.length = 0;
+    sprites.length = 0;
+    const mOff = P.fxMiss;
+    cx.font = 'bold 600px Ubuntu';
+    cx.fillText('far', 100000, 50);
+    cx._close();
+    check('O2: a large label off the view: no raster, nothing drawn, nothing counted', made.length === nOff && sprites.length === 0 && quads.length === 0 && P.fxMiss === mOff);
+    delete P.frameN;
     /* O5: the ghost arc-label raster: 1024 px a side at DPR 1, twice that at DPR 2 (within the texture size) */
     const arcCtx = new Ctor(R, 3);
     Object.assign(arcCtx, { font: '20px Ubuntu', fillStyle: '#ffffff', strokeStyle: '#000000', lineWidth: 2, drawImage() { } });
