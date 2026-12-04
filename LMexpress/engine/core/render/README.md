@@ -153,8 +153,11 @@ and is removed.
   (`_lmPixiDiscImg`, the death cinematic's skins). The spawn burst is in the layer over the cells. The
   team pie and the Expanding Land death cinematic stay on `overlayCanvas` (base z + 4) as with WebGL,
   above the overlay marks and the PixiJS canvas (z + 3): master's order (the move into the PixiJS layer
-  fixed nothing; it put them under those marks). What it cannot draw (rotated text, other gradients and
-  clips) is counted (`P.fxMiss`, the last reason `P.fxMissWhy`; each reason in `P.fxMissBy` only
+  fixed nothing; it put them under those marks). Text over 256 raster pixels, and a label the atlas
+  cannot take (the text pass unavailable, the atlas full), is drawn from a raster of its own (up to
+  2048 px, in the atlas quad's box) as a picture sprite, not scaled up or dropped (#74 O1/O2); the ghost
+  arc-label raster cap is 1024 CSS pixels times the DPR within the texture size (O5). What it cannot
+  draw (rotated text, other gradients and clips) is counted (`P.fxMiss`, the last reason `P.fxMissWhy`; each reason in `P.fxMissBy` only
   while a diagnostic sets it to `{}`: `glbatch.js --pixi` lists them). Waves and Battle Royale have native routes when their preflight
   succeeds. Standard rectangular and undeformed circular border glow (blur up to 40, the theme slider maximum) is native;
   wider or deformed glow retains the original Canvas2D path. Overlapping ghost discs use one GPU
@@ -212,7 +215,7 @@ and is removed.
   render-webgl-shaders.ts; typed admission policy lives in render-2d-overlays.ts. No new
   script path or loader ordering. The original renderer owns all pulse animation and expiry:
   preflight conservatively reserves the maximum visual radius, without calling the mutating
-  _lmEatPulseK helper. Nonfinite pulse timestamps and replay/Expanding Land still fall back. Circular contours preserve the stroke and its annular shadow;
+  _lmEatPulseK helper. Nonfinite pulse timestamps, a replay colour filter and Expanding Land's jelly deformation still fall back (#74 O3: replays, Expanding Land, opponent-colour virus bands and the Dying Light picture of a circle virus are native). Circular contours preserve the stroke and its annular shadow;
   opponent colours retain the filled disc behind the body and its inherited shadow.
   Own and unit fades (including slow-motion shrink) share the renderer-owned paint colour rules,
   without changing network colour or ownership. Food/ejects do not get cell shadows.
