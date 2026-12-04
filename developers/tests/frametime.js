@@ -86,7 +86,9 @@ check('frame time before the first second is counted: -- ms', stats(true, 0) ===
 }
 /* the removed ping jitter option: the ping after the FPS is the plain value, an old saved
  * showStatsJitter is ignored, and the pong handler keeps no ping history any more */
-const pingLine = cut('                    var activeSpect', '                    /* [MB slot/players]');
+/* #74 INV31-B: the ping reads the unit you control, resolved once per stats refresh (the real
+ * controlledUnit line) before the stats line is built */
+const pingLine = cut('                var controlledUnit = ', '\n') + '\n' + cut('                    var activeSpect', '                    /* [MB slot/players]');
 const ping = (ms, p, ws) => vm.runInNewContext('var t = "FPS: 60"; ' + pingLine + '; t', { defaultmapsettings: ms, drawRender: { ping: p, _lmPingHist: [10, 90, 10, 90] }, window: {}, getActiveSpect: () => null, LM: { ws: ws || 'wss://live-arena-1.agar.io:443' } });
 check('stats line: PING after the FPS, no +/- even with an old saved showStatsJitter', ping({ showStatsJitter: true }, 45) === 'FPS: 60 | PING: 45');
 check('stats line: no PING before the first pong', ping({}, 0) === 'FPS: 60');
@@ -96,6 +98,8 @@ check('ping jitter: an old saved value loads quietly and is not kept', !('showSt
 /* case 31 calls _lmProtoPong (#80 C4) with its pongField: the real case and the real method */
 const pongCase = cut('                case 31:\n                    this._lmProtoPong(', '                    break;');
 const pong = cut('        _lmProtoPong(pong) {', '        /* #80 C4: live configuration change');
+/* the real method on LM, then the real case 31 called on LM with the packet R */
+const pongRun = 'LM._lmProtoPong = ({' + pong.replace(/,\s*$/, '') + '})._lmProtoPong; (function (r) {' + pongCase.replace('case 31:', '') + '}).call(LM, R)';
 /* the handler runs as a method of the main connection (unpackageMessage), with the real ping
  * table of world/native-proto.js. AP-03: a pong with a pingId is matched to its ping; one without is
  * taken only while exactly one ping waits, marked approximate (~ on the stats line) */
@@ -109,7 +113,7 @@ const runPong = (pongField, waiting) => {
     vm.runInContext(tbl + ';window.lmNativePongRtt = lmNativePongRtt;', c);
     const now = performance.now();
     waiting.forEach((id, i) => c.lmNativePingSent(lm, id, now - 40 - i));
-    vm.runInContext('LM._lmProtoPong = ({' + pong.replace(/,\s*$/, '') + '})._lmProtoPong; (function (r) {' + pongCase.replace('case 31:', '') + '}).call(LM, R)', c);
+    vm.runInContext(pongRun, c);
     return dr;
 };
 const dr = runPong({ pingId: 7 }, [7]);
@@ -119,12 +123,13 @@ check('pong without id, one ping waiting: approximate ping', !!drA.ping && drA.p
 check('pong without id, two pings waiting: no ping', !('ping' in runPong({}, [7, 8])));
 check('pong without id, no ping waiting: no ping (no estimate from the last ping time)', !('ping' in runPong({}, [])));
 check('stats line: ~ before an approximate ping', vm.runInNewContext('var t = "FPS: 60"; ' + pingLine + '; t', { defaultmapsettings: {}, drawRender: { ping: 45, pingApprox: true }, window: {}, getActiveSpect: () => null, LM: { ws: 'wss://live-arena-1.agar.io:443' } }) === 'FPS: 60 | PING: ~45');
-/* a stale ping: ReqPing goes out every 3000 ms (ws-client pingInterval), so a value measured
- * (pingAt) more than 9000 ms ago, three pongs missed in a row, gets a ? */
+/* a stale ping: ReqPing goes out every 3000 ms (the agar.io adapter's pingInterval,
+ * core/protocols/agario.js), so a value measured (pingAt) more than 9000 ms ago, three pongs
+ * missed in a row, gets a ? */
 const NOW = 600000; /* the page clock 10 minutes after load (the test process just started) */
 const pingAt = (d, spect) => vm.runInNewContext('var t = "FPS: 60"; ' + pingLine + '; t', { defaultmapsettings: {}, drawRender: d, window: { multiboxPlayerEnabled: spect ? 2 : 0 }, spects: [], getActiveSpect: () => spect || null, performance: { now: () => NOW }, LM: { ws: 'wss://live-arena-1.agar.io:443' } });
-const wsSrc = _lmReadSource('LMexpress/engine/core/world/ws-client.js');
-check('stale ping threshold: three ReqPing intervals', /this\.pingInterval = setInterval\(ReqPing, 3000\)/.test(wsSrc) && /performance\.now\(\) - drawRender\.pingAt > 9000/.test(pingLine));
+const agarioSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'protocols', 'agario.js'), 'utf8');
+check('stale ping threshold: three ReqPing intervals', /conn\.pingInterval = setInterval\(ReqPing, 3000\)/.test(agarioSrc) && /performance\.now\(\) - drawRender\.pingAt > 9000/.test(pingLine));
 check('stats line: a fresh ping as it is', pingAt({ ping: 45, pingAt: NOW - 2000 }) === 'FPS: 60 | PING: 45');
 check('stats line: a ping just under the threshold as it is', pingAt({ ping: 45, pingAt: NOW - 8500 }) === 'FPS: 60 | PING: 45');
 check('stats line: a ping older than 9 s gets ?', pingAt({ ping: 45, pingAt: NOW - 9500 }) === 'FPS: 60 | PING: 45?');
@@ -137,8 +142,12 @@ check('stats line: a multibox unit own ping is not marked by the main ping time'
  * live ping as it was */
 check('replay playing: no PING on the stats line', ping({}, 31349, 'wss://imsolo.pro.replay:2000') === 'FPS: 60');
 check('live server again: the PING is back', ping({}, 45, 'wss://live-arena-1.agar.io:443') === 'FPS: 60 | PING: 45');
-const dr2 = { ping: 45 };
-vm.runInNewContext(pong.replace('case 31:', ''), { window: { agarpingstarted: Date.now() - 31349 }, drawRender: dr2, Date, LM: { ws: 'wss://imsolo.pro.replay:2000' } });
-check('replay playing: a recorded pong keeps the live ping', dr2.ping === 45);
+/* the main connection (window.legendmod) with a round trip of 31349 ms: kept on the replay socket only */
+const recordedPong = (ws) => {
+    const d = { ping: 45 }, lm = { ws };
+    vm.runInNewContext(pongRun, { window: { legendmod: lm, lmNativePongRtt: () => 31349 }, drawRender: d, performance, Math, LM: lm, R: { uncompressedData: { pongField: {} } } });
+    return d;
+};
+check('replay playing: a recorded pong keeps the live ping', recordedPong('wss://imsolo.pro.replay:2000').ping === 45 && recordedPong('wss://live-arena-1.agar.io:443').ping === 31349);
 console.log(fail ? fail + ' FAILED' : 'all frame time checks passed');
 process.exit(fail ? 1 : 0);
