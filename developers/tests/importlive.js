@@ -614,7 +614,8 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         const m = new Map();
         return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
     };
-    const runImp = (settings, impProfiles, impSlots, fault, sel0, readFault) => {
+    /* the real profile owners over 15 device profiles (one hidden) and the selected pair sel0 */
+    const mkCtx = (sel0) => {
         const ls = mem();
         const c = { console: { log() { }, warn() { }, error: console.error }, lmT: (k) => k, Math, Date, JSON, Object, Array, Number, Map, Set, parseInt, isFinite, localStorage: ls, setTimeout() { }, clearTimeout() { } };
         c.window = c;
@@ -638,6 +639,10 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         ls.setItem('ogarioSelectedProfile', J(a.selectedProfile));
         ls.setItem('ogarioSelectedOldProfile', J(a.selectedOldProfile));
         a.setProfile();
+        return { ls, c, a };
+    };
+    const runImp = (settings, impProfiles, impSlots, fault, sel0, readFault) => {
+        const { ls, c, a } = mkCtx(sel0);
         const impObj = { ogarioSettings: settings };
         const touched = [], backup = {};
         const put = (k, t) => { if (!(k in backup)) {
@@ -704,6 +709,85 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
     check('#80 BJ7.1: ...with the players\' profiles imported: the partition follows the count, the imported slots and pair are the import\'s (adopted, not overwritten)', J(r7.live) === '[10,10]' && !!r7.visible && r7.visible.length === 10 && r7.slots === '{"v":1,"slots":[5,6,7,8]}' && J(r7.sel) === '[5,6]' && !r7.failed.length, r7);
     const r9 = runImp({ profileNumber: 10, multiboxAmount: 4 }, null, { v: 1, slots: [5, 6, 7, 8] }, undefined, undefined, 'ogarioSettings');
     check('#80 BJ7.1: ...with imported player slots and the settings record unreadable: the count stays 15, is reported, and the settings saves are latched', J(r9.live) === '[15,15]' && !!r9.visible && r9.visible.length === 15 && r9.failed.indexOf('profileNumber') !== -1 && r9.readLatched && r9.slots === '{"v":1,"slots":[5,6,7,8]}', r9);
+    /* #80 BJ6: the ordinary profile count change (slider, setProfileCount) is one transaction of the six
+     * records: the receiving list first, the source list, the selected pair, the players' profiles and
+     * the stored count last. A refused read changes nothing; a refused write puts every written record
+     * back and the live count, list, pair and slots too; the profile writes then pause. */
+    {
+        const KEYS = ['ogarioPlayerProfiles', 'ogarioPlayerProfilesExtra', 'ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots', 'ogarioSettings'];
+        const mkCount = (settingsRaw) => {
+            const { ls, c } = mkCtx([13, 14]);
+            const a = c.application;
+            const dm = c.defaultmapsettings;
+            const pack = c.lmMbSlotsPack;
+            a.mbSlots = [13, 14, 12];
+            ls.setItem('lmMbProfileSlots', J(pack([13, 14, 12])));
+            ls.setItem('ogarioSettings', settingsRaw === undefined ? J({ profileNumber: 15, keepMe: 'x' }) : settingsRaw);
+            let refuse = () => false;
+            const writes = [];
+            const get = ls.getItem, set = ls.setItem;
+            ls.getItem = (k) => { if (refuse('get', k, writes))
+                throw new Error('SecurityError'); return get(k); };
+            ls.setItem = (k, v) => { if (refuse('set', k, writes))
+                throw new Error('QuotaExceededError'); writes.push(k); return set(k, v); };
+            const raw = () => J(KEYS.map((k) => get(k)));
+            const names = (k) => { const t = get(k); return t === null ? [] : JSON.parse(t).map((p) => p.nick); };
+            const state = () => J([dm.profileNumber, c.profiles.length, a.selectedProfile, a.selectedOldProfile, a.mbSlots]);
+            return {
+                a, c, writes, raw, names, state,
+                count(n, r) {
+                    writes.length = 0;
+                    refuse = r || (() => false);
+                    dm.profileNumber = n;
+                    try {
+                        a.setProfileCount();
+                    }
+                    finally {
+                        refuse = () => false;
+                    }
+                }
+            };
+        };
+        let e = mkCount();
+        const raw0 = e.raw(), state0 = e.state();
+        e.count(10);
+        const stored = JSON.parse(e.raw());
+        check('#80 BJ6: 15 -> 10 with the pair 13 / 14 and P3 on 12: all six records written, receiving list first, the count last; the pair 0 / 1; other settings kept', J(e.writes.slice(0, 6)) === J(['ogarioPlayerProfilesExtra', 'ogarioPlayerProfiles', 'ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots', 'ogarioSettings']) &&
+            e.names('ogarioPlayerProfiles').length === 10 && e.names('ogarioPlayerProfilesExtra').length === 6 && stored[2] === '0' && stored[3] === '1' &&
+            J(JSON.parse(stored[5])) === J({ profileNumber: 10, keepMe: 'x' }) && e.a.selectedProfile === 0 && e.a.selectedOldProfile === 1 && !e.a._lmProfileWriteBlocked, { writes: e.writes, stored });
+        e.count(15);
+        check('#80 BJ6: ...10 -> 15 again: the hidden pair 13 / 14 and the hidden profiles come back', e.a.selectedProfile === 13 && e.a.selectedOldProfile === 14 && J(e.names('ogarioPlayerProfiles')) === J(Array.from({ length: 15 }, (_, i) => 'device' + i)) &&
+            J(e.names('ogarioPlayerProfilesExtra')) === '["deviceHidden"]', e.state());
+        for (const k of KEYS) {
+            e = mkCount();
+            e.count(10, (op, key) => op === 'get' && key === k);
+            check('#80 BJ6: the read of ' + k + ' refused: nothing written, the count, list, pair and slots as before', e.writes.length === 0 && e.raw() === raw0 && e.state() === state0, { writes: e.writes, state: e.state() });
+            e = mkCount();
+            e.count(10, (op, key) => op === 'set' && key === k);
+            check('#80 BJ6: the write of ' + k + ' refused: every record put back, the count, list, pair and slots as before, profile writes paused', e.raw() === raw0 && e.state() === state0 && e.a._lmProfileWriteBlocked === true, { writes: e.writes, state: e.state() });
+        }
+        /* the count refused, then the source list cannot be put back: the receiving copy stays */
+        const allNames = Array.from({ length: 15 }, (_, i) => 'device' + i).concat('deviceHidden').sort();
+        const union = (x) => J(x.names('ogarioPlayerProfiles').concat(x.names('ogarioPlayerProfilesExtra')).filter((n, i, l) => l.indexOf(n) === i).sort());
+        e = mkCount();
+        e.count(10, (op, k, w) => op === 'set' && (k === 'ogarioSettings' || (k === 'ogarioPlayerProfiles' && w.indexOf(k) >= 0)));
+        check('#80 BJ6: shrink, the source list not put back: the receiving hidden list kept, every profile still stored, the count 15 live, writes paused', union(e) === J(allNames) && e.names('ogarioPlayerProfilesExtra').length === 6 && JSON.parse(e.state())[0] === 15 && e.a._lmProfileWriteBlocked === true, e.state());
+        e = mkCount();
+        e.count(10);
+        e.count(15, (op, k, w) => op === 'set' && (k === 'ogarioSettings' || (k === 'ogarioPlayerProfilesExtra' && w.indexOf(k) >= 0)));
+        check('#80 BJ6: expand, the source hidden list not put back: the receiving list kept with all 15, every profile still stored, the count 10 live, writes paused', e.names('ogarioPlayerProfiles').length === 15 && union(e) === J(allNames) && JSON.parse(e.state())[0] === 10 && e.a._lmProfileWriteBlocked === true, e.state());
+        e = mkCount();
+        e.count(10, (op, k) => op === 'get' && k === 'ogarioSettings');
+        const latched = e.a._lmSettingsReadBlocked === true;
+        e.count(10);
+        check('#80 BJ6: the settings record unreadable: the settings saves latched; after the read works again a later change is still refused, nothing written', latched && e.writes.length === 0 && e.raw() === raw0 && e.state() === state0, { latched, writes: e.writes });
+        for (const bad of ['{nope', '[1,2]']) {
+            const e2 = mkCount(bad);
+            const before = e2.raw(), st0 = e2.state();
+            e2.count(10);
+            check('#80 BJ6: a stored settings record that is no settings object (' + bad + '): not overwritten, the count back to 15, the settings saves latched', e2.writes.length === 0 && e2.raw() === before && e2.state() === st0 && e2.a._lmSettingsReadBlocked === true, { writes: e2.writes });
+        }
+    }
 }
 /* M9 */
 {
