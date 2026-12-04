@@ -114,6 +114,9 @@ function afterHeader(txt, rel) {
 /* mb-food-dedup.js (its text given, \n line ends) with the bodies of the family files before it */
 function joinMbFoodFamily(root, owner) {
     const dir = path.join(root, 'LMexpress', 'engine', 'core', 'multibox');
+    /* a revision from before the split (glbatch --pixi's frozen reference): mb-food-dedup.js holds them */
+    if (MB_FOOD_FAMILY.every((name) => !fs.existsSync(path.join(dir, name + '.js'))))
+        return owner;
     let bodies = '';
     for (const name of MB_FOOD_FAMILY) {
         const rel = 'multibox/' + name + '.js';
@@ -135,6 +138,9 @@ const CELL_PROTO_END = '\n    }).call(ogarbasicassembly.prototype);';
 /* cell-model.js (its text given, \n line ends) with the cell files put back */
 function joinCellFamily(root, owner) {
     const dir = path.join(root, 'LMexpress', 'engine', 'core', 'world');
+    /* a revision from before the split (glbatch --pixi's frozen reference): cell-model.js holds them */
+    if (CELL_FAMILY.every((name) => !fs.existsSync(path.join(dir, name + '.js'))))
+        return owner;
     const tops = {};
     let protos = '';
     for (const name of CELL_FAMILY) {
