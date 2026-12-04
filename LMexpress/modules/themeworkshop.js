@@ -834,13 +834,18 @@
         });
         return changed;
     }
+    /* true when the gameplay settings with the sounds were saved: a refused save (a full
+     * storage throws, unreadable stored settings return false) is not taken as saved */
     function saveSounds() {
         var app = W.application;
+        if (!app || typeof app.saveSettings !== 'function')
+            return false;
         try {
-            if (app && app.saveSettings)
-                app.saveSettings(S(), 'ogarioSettings');
+            return app.saveSettings(S(), 'ogarioSettings') !== false;
         }
-        catch (e) { }
+        catch (e) {
+            return false;
+        }
     }
     /* ═══ Preview ═══ */
     /** @type {TwPreview | null} */
@@ -934,8 +939,8 @@
             catch (e) {
                 ok = false;
             }
-            if (p.sounds.length)
-                saveSounds();
+            if (p.sounds.length && !saveSounds())
+                ok = false;
             if (!quiet)
                 toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', p.name) : tx('saveFailed')));
         }

@@ -263,5 +263,20 @@ check('My themes store: every theme, its sound and its version show in the works
         /class="btn btn-block btn-info lm-tw-open" data-i18n="modules\.themeworkshop\.title"><\/button>'\)[\s\S]{0,120}\.prependTo\('#theme-main'\)[\s\S]{0,400}window\.LMThemeWorkshop\.open\(\)/.test(main) &&
         mod.indexOf('lm-tw-open') < 0);
 }
+// ── #80 BD9.2: the previewed sounds' save is reported (a throw or a refused save is no "kept")
+{
+    const fs0 = mod.indexOf('    function saveSounds() {'), fe0 = mod.indexOf('\n    }', fs0);
+    const sctx = { W: {}, S: () => ({}) };
+    vm.createContext(sctx);
+    vm.runInContext(mod.slice(fs0, fe0 + 6) + ';this.saveSounds = saveSounds;', sctx);
+    const res = [undefined, false, 'throw'].map((r) => {
+        sctx.W.application = { saveSettings() { if (r === 'throw')
+                throw new Error('QuotaExceededError'); return r; } };
+        return sctx.saveSounds();
+    });
+    delete sctx.W.application;
+    res.push(sctx.saveSounds());
+    check('Theme Workshop sounds: saved only when the save neither throws nor returns false; Keep reports it', fs0 > 0 && J(res) === J([true, false, false, false]) && /if \(p\.sounds\.length && !saveSounds\(\)\)\s*ok = false;/.test(mod));
+}
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

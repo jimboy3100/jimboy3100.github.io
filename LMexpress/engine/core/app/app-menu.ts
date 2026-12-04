@@ -1993,6 +1993,14 @@
                 var undoSnap: Record<string, unknown> | null = null;
                 try { undoSnap = JSON.parse(window.localStorage.getItem(undoKey) || 'null'); } catch (e) { }
                 if (!undoSnap || typeof undoSnap !== 'object') undoSnap = null;
+                /* the stored copy: never created or overwritten while the stored gameplay settings
+                 * could not be read (_lmSettingsReadBlocked; their saves are refused too): Undo
+                 * then works from this session's copy and the stored one stays as it was */
+                /** @param {Record<string, unknown>} s */
+                var writeUndo = function (s: Record<string, unknown>) {
+                    if (application._lmSettingsReadBlocked) return;
+                    try { window.localStorage.setItem(undoKey, JSON.stringify(s)); } catch (e) { }
+                };
                 var row = $('<div class="lm-presets-row"></div>');
                 /* data-i18n: the row follows a language change */
                 row.append($('<span class="lm-presets-title"></span>').append($('<span data-i18n="lmPresets"></span>').text(_lmTx('lmPresets', 'Presets')), ':'));
@@ -2029,7 +2037,7 @@
                     var snap = undoSnap || {};
                     keys.forEach(function (k) { if (!snap.hasOwnProperty(k)) snap[k] = /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[k]; });
                     undoSnap = snap;
-                    try { window.localStorage.setItem(undoKey, JSON.stringify(snap)); } catch (e) { }
+                    writeUndo(snap);
                     /* every setting as it was: a preset key can change another one (the merge rings
                      * turn the seconds merge timer off), which Undo puts back too */
                     /** @type {Record<string, unknown>} */
@@ -2050,7 +2058,7 @@
                             snap[k] = pBefore[k];
                             pMore = true;
                         });
-                        if (pMore) { try { window.localStorage.setItem(undoKey, JSON.stringify(snap)); } catch (e) { } }
+                        if (pMore) writeUndo(snap);
                         application._lmBatchSave = wasB;
                         undoBtn.show();
                         try { application.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (e) { }
@@ -2081,7 +2089,7 @@
                     }
                     if (nFailed) {
                         undoSnap = failed;
-                        try { window.localStorage.setItem(undoKey, JSON.stringify(failed)); } catch (e) { }
+                        writeUndo(failed);
                         if (window.toastr) toastr.warning(lmT('pkg.hor9w.notApplied', [lmSettingNames(Object.keys(failed))]));
                         return false;
                     }

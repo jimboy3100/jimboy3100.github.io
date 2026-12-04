@@ -158,8 +158,11 @@
          * flag still there (a second turn-off would remove it unkept) */
         if (s.dyingLight !== on || W._lmSettingsUnsaved === true || flag !== null) {
             s.dyingLight = on;
-            try { W.application.saveSettings(s, 'ogarioSettings'); } catch (e) { ok = false; }
+            try { if (W.application.saveSettings(s, 'ogarioSettings') === false) ok = false; } catch (e) { ok = false; }
         }
+        /* stored settings that could not be read are not overwritten (the save returns false):
+         * nothing is kept then, also when the value did not change */
+        if (ok && W.application._lmSettingsReadBlocked) ok = false;
         if (ok) {
             /* the old flag goes only once the setting is kept */
             try { W.localStorage.removeItem('dyinglight1load'); } catch (e) { }

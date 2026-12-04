@@ -759,6 +759,28 @@ check('setSettings on and off: two events, the new value each time', J(events) =
         Object.assign(S, keep);
         delete ctx.drawRender;
     }
+    {
+        /* #80 BD9.2: stored gameplay settings that could not be read: a preset and its Undo
+         * work for the session, the stored Undo copy is neither created nor overwritten */
+        const oldLmT = ctx.lmT;
+        ctx.lmT = (k: string) => k;
+        S.showGrid = g0; S.macroFeeding = m0;
+        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+        app2._lmSettingsReadBlocked = true;
+        row.handlers[0].call({ _preset: 't' });
+        const created = ctx.localStorage.getItem('lmPresetUndo'), applied = S.showGrid === !g0 && undo.shown === true;
+        undo.handlers[0].call({});
+        const afterUndo = ctx.localStorage.getItem('lmPresetUndo'), undoLive = S.showGrid === g0 && undo.shown === true;
+        const kept = JSON.stringify({ showGrid: g0, other: 1 });
+        ctx.localStorage.setItem('lmPresetUndo', kept); app2._lmPresetUndoSync();
+        row.handlers[0].call({ _preset: 't' });
+        undo.handlers[0].call({});
+        const overwritten = ctx.localStorage.getItem('lmPresetUndo');
+        app2._lmSettingsReadBlocked = false; ctx.lmT = oldLmT;
+        check('preset with unreadable stored settings: applied for the session, no stored Undo copy created or overwritten (also by a refused Undo)',
+            created === null && applied && afterUndo === null && undoLive && overwritten === kept, { created, afterUndo, overwritten });
+        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+    }
     S.showGrid = g0; S.macroFeeding = m0; app2.saveSettings = realSave; realSave.call(app2, S, 'ogarioSettings');
     ctx.$ = old$; ctx.document = oldDoc; delete app2.lmPresets.t;
 }

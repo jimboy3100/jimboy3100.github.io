@@ -408,6 +408,24 @@ async function dyingLightLifecycle() {
         toasts.indexOf('pkg.dlv4life.notSaved') >= 0);
     ctx.application.saveSettings(D, 'ogarioSettings');
     check('...a later save keeps it off', JSON.parse(store.ogarioSettings).dyingLight === false);
+    {
+        /* #80 BD9.2: stored settings that could not be read (the save returns false, nothing
+         * thrown): the turn-off is not taken as kept, it goes into the small old flag */
+        const realSave = ctx.application.saveSettings;
+        await loaded(L.enable());
+        ctx.application.saveSettings = () => false;
+        ctx.application._lmSettingsReadBlocked = true;
+        try {
+            await L.disable();
+        }
+        catch { }
+        const blocked = L.state === 'off' && L.saved() === 'flag' && store.dyinglight1load === 'no';
+        ctx.application.saveSettings = realSave;
+        delete ctx.application._lmSettingsReadBlocked;
+        delete store.dyinglight1load;
+        ctx.application.saveSettings(D, 'ogarioSettings');
+        check('settings unreadable: the turn-off is not claimed kept, it goes into the old flag', blocked && JSON.parse(store.ogarioSettings).dyingLight === false);
+    }
     /* only the settings refused (the large value): the turn-off is kept in the small old flag and a
      * reload with the old settings (switch on) stays off */
     await loaded(L.enable());
