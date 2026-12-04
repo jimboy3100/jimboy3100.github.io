@@ -2339,5 +2339,92 @@ reset();
     check('whole-world reset: the same raw id again is a new pellet (the orphan is not revived or reused)', !!n90 && n90 !== p90 && !n90.removed && p90.removed && sp._lmFoodPool.indexOf(p90) < 0);
 }
 
+/* #112 FM-C04-B extra: the hand-over easing (the real lmMbHandoff and _lmMbEase, cut here after the
+ * other sections) through the real spectator parser (Spect.updateCells: lmObsVelocity, then the
+ * interpolation start from the drawn place, the packet's target and time) and the real Cell.moveCell:
+ * a Full Map queue burst (three packets of one tile handled in one millisecond: each starts from the
+ * drawn place, no old gap added again), a later packet, and a socket generation replacement (the
+ * eased copy removed by the flush, the same raw id on the new socket a new cell that takes no old
+ * gap). The ease never changes a packet target or a speed. */
+{
+    const fnOf = (name: string): string => {
+        const a = src.indexOf('\nfunction ' + name + '(');
+        if (a < 0) throw new Error(name + ' not found in ogario.v4.js');
+        return src.slice(a + 1, src.indexOf('\n}\n', a) + 3);
+    };
+    const lineOf = (head: string): string => {
+        const a = src.indexOf(head);
+        if (a < 0) throw new Error(head + ' not found in ogario.v4.js');
+        return src.slice(a, src.indexOf('\n', a));
+    };
+    const easeAt = src.indexOf('var _lmMbEase = {');
+    vm.runInContext([lineOf('var LM_MB_SPEED_MS = '), lineOf('var LM_MB_NEW_SPEED = '), fnOf('_lmMbSpeed'), fnOf('_lmMbTwinTol'), fnOf('lmMbHandoff'),
+        src.slice(easeAt, src.indexOf('\n};\n', easeAt) + 4)].join('\n'), g);
+    type EaseG = { lmMbHandoff(a: FmCell, b: FmCell): boolean; _lmMbEase: { n: number; on(t: number): void; at: Array<{ c: FmCell | null }> } };
+    const eg = g as unknown as EaseG;
+    const run = (mode: 'burst' | 'later' | 'none' | 'socket') => {
+        reset();
+        vm.runInContext('_lmMbEase.n = 0;', g);
+        g.defaultmapsettings.animation = 120;
+        g.defaultmapsettings.suckAnimation = false;
+        const s1 = spect(1), s2 = spect(2);
+        /* the parser's packet clock (Spect.updateCells: this.time = Date.now()) */
+        clock = LM.time = 1000;
+        s1.updateCells(packet([], [{ id: 5, x: 1010, y: 500, size: 40, food: false, color: 0x2060a0 }], []), 0);
+        s2.updateCells(packet([], [{ id: 6, x: 1000, y: 500, size: 40, food: false, color: 0x2060a0 }], []), 0);
+        const from = LM.indexedCells[g.lmUnitCellId(5, 1)], to = LM.indexedCells[g.lmUnitCellId(6, 2)];
+        const x0 = to.x, ok = eg.lmMbHandoff(from, to), gap = to.x - x0;
+        const frame = (t: number, cells: FmCell[]): boolean => {
+            LM.time = t;
+            for (const c of cells) (c as FmCell & { moveCell(): void }).moveCell();
+            const before = cells.map((c) => [c.targetX, c.targetY, c.targetSize, c._lmVX, c._lmVY].join());
+            eg._lmMbEase.on(t);
+            return cells.some((c, i) => [c.targetX, c.targetY, c.targetSize, c._lmVX, c._lmVY].join() !== before[i]);
+        };
+        /* (a burst: the tile's queue hands the next packets over in the same millisecond as the
+         * hand-over, before the next frame) */
+        let mutated = mode === 'burst' ? false : frame(1010, [to]);
+        const drawn = to.x;
+        let cell = to, base = NaN;
+        if (mode === 'burst' || mode === 'later') {
+            /* the tile's queue hands three packets over in one slice, in the millisecond of the
+             * packet the hand-over eased (burst), or one packet later (later) */
+            const xs = mode === 'burst' ? [1004, 1008, 1012] : [1012];
+            clock = mode === 'burst' ? 1000 : 1011;
+            for (const x of xs) s2.updateCells(packet([], [{ id: 6, x, y: 500, size: 40, food: false, color: 0x2060a0 }], []), 0);
+            /* the drawn place each packet started from: the last one's interpolation start */
+            base = to.startX! + (to.targetX - to.startX!) * Math.min(1, (1040 - (to as FmCell & { updateTime: number }).updateTime) / 120);
+        } else if (mode === 'socket') {
+            /* a new socket (generation 2): the old socket's cells go with the flush, the same raw id is a new cell */
+            s2.connectionGeneration = 2;
+            s2.flushCellsData();
+            clock = 1010;
+            s2.updateCells(packet([], [{ id: 6, x: 1000, y: 500, size: 40, food: false, color: 0x2060a0 }], []), 0);
+            cell = LM.indexedCells[g.lmUnitCellId(6, 2)];
+            base = cell.x;
+        }
+        mutated = frame(1040, [cell]) || mutated;
+        return { ok, gap, drawn, x: cell.x, base, start: cell.startX, easing: eg._lmMbEase.n, mutated, removed: to.removed, same: cell === to, x0 };
+    };
+    let clock = 0;
+    const realDate = g.Date as DateConstructor;
+    g.Date = Object.assign(Object.create(realDate) as DateConstructor, { now: () => clock });
+    let rs;
+    try {
+        rs = { burst: run('burst'), later: run('later'), none: run('none'), socket: run('socket') };
+    } finally {
+        g.Date = realDate;
+    }
+    const txt = JSON.stringify(rs);
+    const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
+    check('FM-C04-B parser: a hand-over through the spectator parser eases its gap, and with no packet since the ease goes on (' + rs.none.gap.toFixed(1) + ')',
+        rs.none.ok && rs.none.gap !== 0 && rs.none.easing === 1 && !rs.none.mutated && rs.none.x !== rs.none.x0, txt);
+    check('FM-C04-B parser: a Full Map queue burst (three packets in one ms) and a later packet start from the drawn place; the old gap is not added again, the targets and speeds untouched',
+        rs.burst.ok && rs.burst.easing === 0 && near(rs.burst.x, rs.burst.base) && !rs.burst.mutated &&
+        rs.later.ok && rs.later.easing === 0 && near(rs.later.x, rs.later.base) && !rs.later.mutated, txt);
+    check('FM-C04-B parser: a socket generation replacement removes the eased copy; the same raw id on the new socket is a new cell drawn at its packet place, no old gap',
+        rs.socket.ok && rs.socket.removed && !rs.socket.same && rs.socket.easing === 0 && near(rs.socket.x, rs.socket.base) && !rs.socket.mutated, txt);
+}
+
 console.log(fail ? fail + ' check(s) failed' : 'all fullmapfood checks passed');
 process.exit(fail ? 1 : 0);

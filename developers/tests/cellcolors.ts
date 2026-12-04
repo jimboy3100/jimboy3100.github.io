@@ -1860,6 +1860,67 @@ function ccRecheckNode(): void {
     check('CC-16: relay colours on three connections end on the latest (any order and direction, also at one time), unchanged after, then a profile change', !bad16.length, bad16.slice(0, 3));
 }
 try { ccRecheckNode(); } catch (e: unknown) { const err = e as { stack?: unknown }; check('CC-12..16: the node checks ran', false, String((err && err.stack) || e)); }
+/* #112 FM-C04-B extra: the hand-over easing through the real main packet parser (updateCells:
+ * lmObsVelocity, then the interpolation start from the drawn place, the packet's target and time),
+ * with the real lmMbHandoff, _lmMbEase, lmObsVelocity and Cell.moveCell (cut from the source, the
+ * velocity owner set only for this section): packets in the millisecond of the packet the hand-over
+ * eased start from the drawn place and end the ease; with no packet the ease goes on; the ease never
+ * changes a packet target or a speed. */
+function ccMainEase(): void {
+    const fnOf = (name: string): string => {
+        const a = src.indexOf('\nfunction ' + name + '(');
+        if (a < 0) throw new Error(name + ' not found in ogario.v4.js');
+        return src.slice(a + 1, src.indexOf('\n}\n', a) + 3);
+    };
+    const lineOf = (head: string): string => {
+        const a = src.indexOf(head);
+        if (a < 0) throw new Error(head + ' not found in ogario.v4.js');
+        return src.slice(a, src.indexOf('\n', a));
+    };
+    const easeAt = src.indexOf('var _lmMbEase = {'), mvAt = src.indexOf('this.moveCell = function (');
+    const move = src.slice(mvAt + 'this.moveCell = '.length, src.indexOf('this._lmDropRemoved = function', mvAt)).trim().replace(/;$/, '');
+    type Own = { lmObsVelocity: unknown; lmMbHandoff(a: SimCell, b: SimCell): boolean; ease: { n: number; on(t: number): void }; move(this: SimCell): void };
+    const own = vm.runInContext('(function () {\n' + [lineOf('var LM_MB_SPEED_MS = '), lineOf('var LM_MB_NEW_SPEED = '), lineOf('var LM_MB_SIZE_LAG_MS = '), lineOf('var LM_THR_HORIZON = '),
+        lineOf('var LM_THR_AGE_MS = '), 'var _DEATH_SLOWMO_ANIM = 600;', fnOf('_lmMbSpeed'), fnOf('_lmMbTwinTol'), fnOf('lmObsVelocity'), fnOf('lmMbHandoff'),
+        src.slice(easeAt, src.indexOf('\n};\n', easeAt) + 4)].join('\n') +
+        '\nreturn { lmObsVelocity: lmObsVelocity, lmMbHandoff: lmMbHandoff, ease: _lmMbEase, move: (function (LM) { return ' + move + '; })(legendmod) };\n})()', g) as Own;
+    const gx = g as unknown as Record<string, unknown>, realDate = g.Date as DateConstructor;
+    let clock = 1000;
+    gx.lmObsVelocity = own.lmObsVelocity;
+    g.Date = Object.assign(Object.create(realDate) as DateConstructor, { now: () => clock });
+    try {
+        const run = (mode: 'same' | 'later' | 'none') => {
+            reset();
+            own.ease.n = 0;
+            clock = L.time = 1000;
+            feed([{ id: 41, x: 1000, y: 1000, size: 100, color: [20, 60, 160] }]);
+            const to = L.indexedCells[41] as SimCell & { startX?: number; _lmVX?: number; _lmVY?: number };
+            const from = { x: 1010, y: 1000, size: 100, targetX: 1010, targetY: 1000, startX: 1010, startY: 1000, targetSize: 100, startSize: 100, spectator: 3, updateTime: 1000,
+                _lmVX: 0, _lmVY: 0, removed: false, isFood: false, isPlayerCell: false, isPlayerCellMulti: false } as unknown as SimCell;
+            const ok = own.lmMbHandoff(from, to), gap = to.x - 1000;
+            if (mode !== 'none') {
+                clock = mode === 'same' ? 1000 : 1001;
+                for (const x of mode === 'same' ? [1004, 1008, 1012] : [1012]) feed([{ id: 41, x, y: 1000, size: 100 }]);
+            }
+            L.time = 1030;
+            own.move.call(to);
+            const base = to.x, before = [to.targetX, to.targetY, to.targetSize, to._lmVX, to._lmVY].join();
+            own.ease.on(1030);
+            return { ok, gap, base, x: to.x, start: to.startX, easing: own.ease.n, mutated: [to.targetX, to.targetY, to.targetSize, to._lmVX, to._lmVY].join() !== before };
+        };
+        const rs = { same: run('same'), later: run('later'), none: run('none') };
+        const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
+        check('FM-C04-B main parser: a hand-over eased (' + rs.none.gap + '); packets in its millisecond (three) or a later one start from the drawn place and end the ease, no packet: the ease goes on; targets and speeds untouched',
+            rs.same.ok && rs.same.gap === 10 && rs.same.start === 1010 && rs.same.easing === 0 && near(rs.same.x, rs.same.base) && !rs.same.mutated &&
+            rs.later.ok && rs.later.start === 1010 && rs.later.easing === 0 && near(rs.later.x, rs.later.base) && !rs.later.mutated &&
+            rs.none.ok && rs.none.easing === 1 && near(rs.none.x, 1000 + 10 * (1 - 30 / 120)) && !rs.none.mutated, JSON.stringify(rs));
+    } finally {
+        g.Date = realDate;
+        delete gx.lmObsVelocity;
+        reset();
+    }
+}
+try { ccMainEase(); } catch (e: unknown) { const err = e as { stack?: unknown }; check('FM-C04-B main parser: the node checks ran', false, String((err && err.stack) || e)); }
 if (ccKnownSkipped) console.log('CC-guard: ' + ccKnownSkipped + ' check(s) that fail on master not run (--cc-known runs them)');
 /* Canvas2D and WebGL draw the colours the parsers gave as the same base colour, and neither
  * changes the cell's colour */
