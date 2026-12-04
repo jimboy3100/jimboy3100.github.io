@@ -515,6 +515,11 @@ const COMPATIBILITY_MIRRORS: readonly { from: string; to: string }[] = [
     { from: 'LMexpress/addons/compatibility/libLM.user.js', to: 'ExampleScripts/libLM.user.js' }
 ];
 
+// COMPATIBILITY_MIRRORS stays the sole mapping authority; coverage and tests get a read-only copy.
+function compatibilityMirrorMappings(): ReadonlyArray<Readonly<{ from: string; to: string }>> {
+    return Object.freeze(COMPATIBILITY_MIRRORS.map(m => Object.freeze({ from: m.from, to: m.to })));
+}
+
 function buildMirrorProducts(products: BuiltProduct[]): BuiltProduct[] {
     const byOutput = new Map(products.map(p => [p.output, p]));
     return COMPATIBILITY_MIRRORS.map(m => {
@@ -827,7 +832,7 @@ function main(argv: string[]): void {
 const api = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
     userHeader, emitArtifact, artifactReader, replaceInlineClassicRegion, composeInlinePages, INLINE_CLASSIC_REGIONS,
-    manifest, classicSourceProject, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
+    manifest, classicSourceProject, compatibilityMirrorMappings, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
 };
 Object.assign(module.exports, api);
 if (require.main === module) {

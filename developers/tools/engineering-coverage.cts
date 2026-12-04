@@ -43,6 +43,15 @@ interface GeneratedFileEvidence {
     source: string;
     current: boolean;
 }
+interface MirrorMapping {
+    from: string;
+    to: string;
+}
+interface MirrorEvidence {
+    from: string;
+    to: string;
+    equal: boolean;
+}
 interface CoverageResult {
     total: number;
     counts: Record<string, number>;
@@ -193,6 +202,78 @@ function claimLanguageProducts(
     }
 }
 
+function validateMirrorRegistry(
+    mappings: readonly MirrorMapping[],
+    fixture: Generator | undefined,
+    errors: string[]
+): boolean {
+    if (!fixture) {
+        if (mappings.length) errors.push('Missing compatibility-mirrors generator');
+        return mappings.length === 0;
+    }
+    const before = errors.length;
+    const sourceSet = new Set<string>(), targetSet = new Set<string>();
+    for (const m of mappings) {
+        if (m.from === m.to || sourceSet.has(m.from) || targetSet.has(m.to))
+            errors.push('Duplicate or self mirror mapping: ' + m.from + ' -> ' + m.to);
+        sourceSet.add(m.from); targetSet.add(m.to);
+    }
+    function exact(values: readonly string[], expected: ReadonlySet<string>, label: string): void {
+        const actual = new Set(values);
+        if (actual.size !== values.length || actual.size !== expected.size ||
+            [...actual].some(p => !expected.has(p)))
+            errors.push('Mirror fixture ' + label + ' differ from canonical mappings');
+    }
+    exact(fixture.inputs, sourceSet, 'inputs');
+    exact(fixture.outputs, targetSet, 'outputs');
+    return errors.length === before;
+}
+
+// Byte equality of the current files; the canonical classic emitter still checks source/output.
+function mirrorEvidence(root: string, mappings: readonly MirrorMapping[]): MirrorEvidence[] {
+    return mappings.map(m => {
+        const from = repoPath(m.from), to = repoPath(m.to);
+        let equal = false;
+        try {
+            equal = fs.readFileSync(path.join(root, from)).equals(fs.readFileSync(path.join(root, to)));
+        } catch (e: unknown) {
+            if (!(e instanceof Error) || !('code' in e) || (e as { code?: unknown }).code !== 'ENOENT')
+                throw e;
+        }
+        return { from, to, equal };
+    });
+}
+
+function claimMirrorProducts(
+    mappings: readonly MirrorMapping[],
+    fixture: Generator | undefined,
+    evidence: readonly MirrorEvidence[],
+    owned: ReadonlyMap<string, Ownership>,
+    claim: (p: string, value: Ownership) => void,
+    errors: string[]
+): void {
+    if (!validateMirrorRegistry(mappings, fixture, errors)) return;
+    const byTarget = new Map<string, MirrorEvidence>();
+    for (const e of evidence) {
+        if (byTarget.has(e.to)) errors.push('Duplicate mirror evidence: ' + e.to);
+        byTarget.set(e.to, e);
+    }
+    const targets = new Set(mappings.map(m => m.to));
+    for (const e of evidence)
+        if (!targets.has(e.to)) errors.push('Unexpected mirror evidence: ' + e.to);
+    for (const m of mappings) {
+        const origin = owned.get(m.from);
+        const e = byTarget.get(m.to);
+        if (!origin || origin.kind !== 'registered-generated-js') {
+            errors.push('Unowned mirror input: ' + m.from); continue;
+        }
+        if (!e || e.from !== m.from || !e.equal) {
+            errors.push('Mirror missing, stale or not verified: ' + m.to); continue;
+        }
+        claim(m.to, { kind: 'generated-artifact', owner: 'compatibility-mirrors', source: m.from });
+    }
+}
+
 function changedAgainstHead(root: string, original: ReadonlySet<string>): Set<string> {
     const dirty = new Set(original);
     const changed = inv.git(root, ['diff', '--name-only', '--no-renames', '-z', 'HEAD', '--']);
@@ -235,7 +316,9 @@ function coverage(
     reviews: readonly Review[] = [],
     blobs: ReadonlyMap<string, string> = new Map(),
     dirty: ReadonlySet<string> = new Set(),
-    generatedEvidence: readonly GeneratedFileEvidence[] = []
+    generatedEvidence: readonly GeneratedFileEvidence[] = [],
+    mirrorMappings: readonly MirrorMapping[] = [],
+    mirrorsVerified: readonly MirrorEvidence[] = []
 ): CoverageResult {
     const all = new Set(paths), errors: string[] = [];
     const checkedProjects = indexCheckedRoots(roots, errors);
@@ -327,18 +410,8 @@ function coverage(
         if (checkedProduct)
             claim(checkedProduct, { kind: 'generated-template-ts', owner, source });
     }
-    const mirrors = generatorsById.get('compatibility-mirrors');
-    if (mirrors) {
-        if (mirrors.inputs.length !== mirrors.outputs.length)
-            errors.push('Compatibility mirror inventory mismatch');
-        else for (let i = 0; i < mirrors.outputs.length; i++) {
-            const source = mirrors.inputs[i], target = mirrors.outputs[i];
-            const origin = owned.get(source);
-            if (!origin || origin.kind !== 'registered-generated-js')
-                errors.push('Unowned mirror input: ' + source);
-            else claim(target, { kind: 'generated-artifact', owner: mirrors.id, source });
-        }
-    }
+    claimMirrorProducts(mirrorMappings, generatorsById.get('compatibility-mirrors'),
+        mirrorsVerified, owned, claim, errors);
     claimLanguageProducts(generatedEvidence, claim, errors);
     const ledgerOwnership = all.has(LEDGER_PATH) ? policyKind(LEDGER_PATH) : null;
     if (ledgerOwnership) claim(LEDGER_PATH, ledgerOwnership);
@@ -400,6 +473,7 @@ function main(): void {
     if (obj(rawLedger, 'review ledger').version !== 1)
         throw new Error('Review ledger requires version: 1');
     const dirty = changedAgainstHead(ROOT, snapshot.changed || new Set());
+    const mirrors = classic.compatibilityMirrorMappings();
     const result = coverage(
         snapshot.exist,
         parseManifest(read('developers/typescript.sources.json')),
@@ -408,7 +482,9 @@ function main(): void {
         parseReviews(rawLedger),
         new Map(snapshot.files.map(f => [f.path, f.blob])),
         dirty,
-        languageProducts(ROOT)
+        languageProducts(ROOT),
+        mirrors,
+        mirrorEvidence(ROOT, mirrors)
     );
     try {
         classic.checkSourceConfig(classic.manifest());
@@ -430,6 +506,9 @@ function main(): void {
         process.exitCode = 1;
 }
 
-const api = { coverage, parseManifest, parseGenerators, parseReviews, repoPath, languageProducts, claimLanguageProducts, changedAgainstHead, policyKind };
+const api = {
+    coverage, parseManifest, parseGenerators, parseReviews, repoPath, languageProducts, claimLanguageProducts,
+    validateMirrorRegistry, mirrorEvidence, claimMirrorProducts, changedAgainstHead, policyKind
+};
 export = api;
 if (require.main === module) main();

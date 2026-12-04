@@ -16,6 +16,23 @@ const cp = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const vm = require("node:vm");
+function assertMirrorRegistryContracts(api) {
+    const pairs = [{ from: 'a.js', to: 'copy/a.js' }, { from: 'b.js', to: 'copy/b.js' }];
+    const valid = { id: 'compatibility-mirrors', inputs: ['b.js', 'a.js'], outputs: ['copy/a.js', 'copy/b.js'] };
+    const scenarios = [
+        { m: pairs, g: valid, ok: true },
+        { m: pairs, g: { ...valid, inputs: ['a.js', 'a.js'] }, ok: false },
+        { m: pairs, g: { ...valid, outputs: ['copy/a.js', 'copy/c.js'] }, ok: false },
+        { m: pairs, g: undefined, ok: false },
+        { m: [...pairs, pairs[0]], g: valid, ok: false },
+        { m: [{ from: 'a.js', to: 'a.js' }], g: { ...valid, inputs: ['a.js'], outputs: ['a.js'] }, ok: false }
+    ];
+    for (const t of scenarios) {
+        const errors = [];
+        assert.equal(api.validateMirrorRegistry(t.m, t.g, errors), t.ok);
+        assert.equal(errors.length === 0, t.ok);
+    }
+}
 function assertCoverageContracts(coverageApi) {
     const repoFiles = [
         'LMexpress/demo.ts', 'LMexpress/demo.js',
@@ -129,6 +146,46 @@ function assertCoverageContracts(coverageApi) {
     const missingProduct = coverageApi.coverage(repoFiles, mappings, roots, generators.map(g => g.id === 'i18n-extension' ?
         { ...g, outputs: g.outputs.filter(p => p !== template) } : g), reviews, blobs);
     assert(missingProduct.errors.some(e => e.includes('Template has no checked native product')));
+    // Compatibility mirrors: canonical pairs plus byte-equality evidence, never fixture index order.
+    assertMirrorRegistryContracts(coverageApi);
+    const mirrorFiles = [...repoFiles, 'LMexpress/demo2.ts', 'LMexpress/demo2.js', 'copy/demo.js', 'copy/demo2.js'];
+    const mirrorSources = [...mappings, { source: 'LMexpress/demo2.ts', output: 'LMexpress/demo2.js' }];
+    const mirrorRoots = [...roots, { project: app, path: 'LMexpress/demo2.ts' }];
+    const pairs = [{ from: 'LMexpress/demo.js', to: 'copy/demo.js' }, { from: 'LMexpress/demo2.js', to: 'copy/demo2.js' }];
+    const mirrorGenerator = { id: 'compatibility-mirrors', inputs: pairs.map(m => m.from), outputs: pairs.map(m => m.to) };
+    const mirrorGenerators = (g = mirrorGenerator) => [
+        ...generators.map(x => x.id === app ? {
+            ...x, inputs: [...x.inputs, 'LMexpress/demo2.ts'], outputs: [...x.outputs, 'LMexpress/demo2.js']
+        } : x), g
+    ];
+    const equalEvidence = pairs.map(m => ({ ...m, equal: true }));
+    const mirrorRun = (evidence, g = mirrorGenerator, sourcesUsed = mirrorSources) => coverageApi.coverage(mirrorFiles, sourcesUsed, mirrorRoots, mirrorGenerators(g), reviews, blobs, new Set(), [], pairs, evidence);
+    const mirrored = mirrorRun(equalEvidence);
+    assert.deepEqual(mirrored.errors, []);
+    assert.equal(kind(mirrored, 'copy/demo.js'), 'generated-artifact');
+    assert.equal(kind(mirrored, 'copy/demo2.js'), 'generated-artifact');
+    const reordered = mirrorRun(equalEvidence, { ...mirrorGenerator, inputs: [...mirrorGenerator.inputs].reverse() });
+    assert.deepEqual(reordered.errors, []);
+    assert.equal(reordered.files.find(row => row.path === 'copy/demo.js')?.kind, 'generated-artifact');
+    for (const evidence of [
+        [{ ...equalEvidence[0], equal: false }, equalEvidence[1]],
+        [equalEvidence[1]],
+        [{ ...equalEvidence[0], from: 'LMexpress/demo2.js' }, equalEvidence[1]]
+    ]) {
+        const bad = mirrorRun(evidence);
+        assert(bad.errors.some(e => e.includes('Mirror missing, stale or not verified: copy/demo.js')));
+        assert.equal(kind(bad, 'copy/demo.js'), 'unclassified-js-review');
+        assert.equal(kind(bad, 'copy/demo2.js'), 'generated-artifact');
+    }
+    assert(mirrorRun([...equalEvidence, equalEvidence[0]]).errors.some(e => e.includes('Duplicate mirror evidence')));
+    assert(mirrorRun([...equalEvidence, { from: 'x.js', to: 'copy/x.js', equal: true }]).errors
+        .some(e => e.includes('Unexpected mirror evidence')));
+    const unownedMirror = mirrorRun(equalEvidence, mirrorGenerator, mappings);
+    assert(unownedMirror.errors.some(e => e.includes('Unowned mirror input: LMexpress/demo2.js')));
+    assert.equal(kind(unownedMirror, 'copy/demo2.js'), 'unclassified-js-review');
+    const unregistered = mirrorRun(equalEvidence, { ...mirrorGenerator, outputs: ['copy/demo.js'] });
+    assert(unregistered.errors.some(e => e.includes('Mirror fixture outputs differ')));
+    assert.equal(kind(unregistered, 'copy/demo.js'), 'unclassified-js-review');
     assert.throws(() => coverageApi.repoPath('../escape.js'));
     assert.throws(() => coverageApi.repoPath('C:\\outside.js'));
     assert.throws(() => coverageApi.parseReviews({ reviews: [{ kind: 'unknown' }] }));

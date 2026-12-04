@@ -498,6 +498,10 @@ const COMPATIBILITY_MIRRORS = [
     { from: 'LMexpress/addons/compatibility/LMtoAgartool.user.js', to: 'ExampleScripts/LMtoAgartool.user.js' },
     { from: 'LMexpress/addons/compatibility/libLM.user.js', to: 'ExampleScripts/libLM.user.js' }
 ];
+// COMPATIBILITY_MIRRORS stays the sole mapping authority; coverage and tests get a read-only copy.
+function compatibilityMirrorMappings() {
+    return Object.freeze(COMPATIBILITY_MIRRORS.map(m => Object.freeze({ from: m.from, to: m.to })));
+}
 function buildMirrorProducts(products) {
     const byOutput = new Map(products.map(p => [p.output, p]));
     return COMPATIBILITY_MIRRORS.map(m => {
@@ -834,7 +838,7 @@ function main(argv) {
 const api = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
     userHeader, emitArtifact, artifactReader, replaceInlineClassicRegion, composeInlinePages, INLINE_CLASSIC_REGIONS,
-    manifest, classicSourceProject, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
+    manifest, classicSourceProject, compatibilityMirrorMappings, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
 };
 Object.assign(module.exports, api);
 if (require.main === module) {
