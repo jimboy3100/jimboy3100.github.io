@@ -982,6 +982,10 @@
       "output": "lib/lm-monitor-common.js"
     },
     {
+      "source": "lib/lm-monitor-history.ts",
+      "output": "lib/lm-monitor-history.js"
+    },
+    {
       "source": "lib/lm-news-changelog.ts",
       "output": "lib/lm-news-changelog.js"
     },

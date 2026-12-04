@@ -269,6 +269,7 @@
     "../lib/home/lm-home-theme-body.ts",
     "../lib/lm-knowledge-assistant.ts",
     "../lib/lm-monitor-common.ts",
+    "../lib/lm-monitor-history.ts",
     "../lib/lm-news-changelog.ts",
     "../lib/lm-public-galleries.ts",
     "../lib/lm-public-media.ts",

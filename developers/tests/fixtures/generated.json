@@ -344,6 +344,7 @@
         "lib/lm-clan-quote.js",
         "lib/lm-knowledge-assistant.js",
         "lib/lm-monitor-common.js",
+        "lib/lm-monitor-history.js",
         "lib/lm-news-changelog.js",
         "lib/lm-public-galleries.js",
         "lib/lm-public-media.js",
@@ -703,6 +704,7 @@
         "lib/lm-clan-quote.ts",
         "lib/lm-knowledge-assistant.ts",
         "lib/lm-monitor-common.ts",
+        "lib/lm-monitor-history.ts",
         "lib/lm-news-changelog.ts",
         "lib/lm-public-galleries.ts",
         "lib/lm-public-media.ts",
@@ -1456,6 +1458,7 @@
       "id": "native-typescript-monitor-regions",
       "inputs": [
         "lib/lm-monitor-common.ts",
+        "lib/lm-monitor-history.ts",
         "developers/tools/build-typescript.ts",
         "developers/tools/build-typescript.js",
         "developers/typescript.sources.json",
@@ -1469,7 +1472,7 @@
         "developers/tools/build-typescript.js",
         "--check"
       ],
-      "fix": "edit lib/lm-monitor-common.ts then run node developers/tools/build-typescript.js --write"
+      "fix": "edit lib/lm-monitor-common.ts or the page controllers lib/lm-monitor-history.ts then run node developers/tools/build-typescript.js --write"
     },
     {
       "id": "native-typescript-home-regions",

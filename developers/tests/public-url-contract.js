@@ -306,6 +306,8 @@ class MonitorFakeEl {
         this.listeners = {};
         this.html = '';
         this.focused = 0;
+        this.offsetWidth = 100;
+        this.offsetHeight = 50;
         this.id = id;
         this.tagName = tag;
     }
@@ -322,6 +324,9 @@ class MonitorFakeEl {
     replaceChildren(...nodes) { this.children = nodes.flatMap(n => n.tagName === '#fragment' ? n.children : [n]); this.html = ''; }
     remove() { }
     setAttribute(k, v) { this.dataset['attr:' + k] = v; }
+    closest(sel) { return sel.startsWith('.') && this.className.split(' ').includes(sel.slice(1)) ? this : null; }
+    contains(node) { return node === this || this.children.includes(node); }
+    getBoundingClientRect() { return { left: 10, top: 20, bottom: 30 }; }
 }
 class MonitorFakeInput extends MonitorFakeEl {
 }
@@ -354,6 +359,20 @@ function monitorSandbox(options = {}) {
     };
     const storage = monitorStorage(options.denied);
     const docListeners = {};
+    const body = new MonitorFakeEl('body');
+    /* rows rendered as markup: the clickable result rows a page binds after rendering */
+    const clickable = [];
+    const queryAll = (sel) => {
+        if (sel !== 'tr.clickable')
+            return [];
+        clickable.length = 0;
+        for (const m of el('results-body').innerHTML.matchAll(/<tr class="clickable" data-pid="([^"]*)">/g)) {
+            const row = new MonitorFakeEl('', 'tr');
+            row.dataset.pid = m[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+            clickable.push(row);
+        }
+        return [...clickable];
+    };
     const fixedNow = options.now ?? 0;
     const FakeDate = options.now === undefined ? Date : class extends Date {
         constructor(value) { super(value === undefined ? fixedNow : value); }
@@ -369,15 +388,18 @@ function monitorSandbox(options = {}) {
             getElementById: (id) => el(id),
             createElement: (tag) => new MonitorFakeEl('', tag),
             createDocumentFragment: () => new MonitorFakeEl('', '#fragment'),
-            querySelectorAll: () => [],
+            querySelectorAll: queryAll,
             addEventListener: (type, fn) => { (docListeners[type] || (docListeners[type] = [])).push(fn); },
-            documentElement: { lang: 'en', clientWidth: 1000 }, body: new MonitorFakeEl('body')
-        }
+            documentElement: { lang: 'en', clientWidth: 1000 }, body
+        },
+        scrollX: 0, scrollY: 0, innerHeight: 800
     };
     context.window = context;
     vm.createContext(context);
     return {
-        els, storage, context, el,
+        els, storage, context, el, body, clickable,
+        fireDocument(type, ev) { for (const fn of docListeners[type] || [])
+            fn(ev); },
         run(file) { vm.runInContext(fs.readFileSync(path.join(redirectRoot, file), 'utf8'), context, { filename: file, timeout: 2000 }); }
     };
 }
@@ -573,6 +595,208 @@ checkAsync('monitor gate fake transport: validation, superseded logins, stale 40
     await flush();
     assert.deepEqual(t.events, ['authorized']);
     assert.equal(t.gate.monitorKey(), '');
+});
+check('history monitor generated source ownership and ordering', () => {
+    const page = 'monitor/history.html';
+    const html = fs.readFileSync(path.join(redirectRoot, page), 'utf8');
+    const start = '<!-- lm-monitor-history:start -->';
+    const end = '<!-- lm-monitor-history:end -->';
+    const a = html.indexOf(start), b = html.indexOf(end);
+    assert(a >= 0 && b > a, page);
+    assert.equal(html.lastIndexOf(start), a, page);
+    assert.equal(html.lastIndexOf(end), b, page);
+    const common = html.indexOf('<!-- lm-monitor-common:end -->');
+    assert(common >= 0 && common < a, 'common before history');
+    const block = html.slice(a + start.length, b).trim();
+    assert(block.startsWith('<script>') && block.endsWith('</script>'));
+    const js = fs.readFileSync(path.join(redirectRoot, 'lib/lm-monitor-history.js'), 'utf8');
+    const norm = (x) => x.replace(/\r\n/g, '\n').trim();
+    assert.equal(norm(block.slice(8, -9)), norm(js));
+    assert.doesNotThrow(() => new vm.Script(js, { filename: 'lm-monitor-history.js' }));
+    // the page controller is the last script: no other handwritten inline script follows the shared helpers
+    assert.equal(html.slice(b + end.length).replace(/\s+/g, ''), '</body></html>');
+});
+checkAsync('history monitor rejects stale search, detail and session commits (synthetic deferred responses)', async () => {
+    const NOW = Date.UTC(2026, 5, 1, 12, 0, 0);
+    const start = (authorized, lmT) => {
+        const box = monitorSandbox({ inputs: ['search-q', 'search-from', 'search-to'], selects: ['search-region'], now: NOW });
+        if (authorized)
+            box.storage.items.set('lm_monitor_key', 'k1');
+        const calls = [];
+        const durations = [];
+        box.context.fetch = (url, init) => {
+            const d = deferred();
+            calls.push({ url, key: init.headers['x-monitor-key'], d });
+            return d.promise;
+        };
+        box.context.LMMonitorView = { durations: (rows) => durations.push(rows), activity: () => undefined, refreshError: () => undefined };
+        if (lmT)
+            box.context.lmT = lmT;
+        box.run('lib/lm-monitor-common.js');
+        box.run('lib/lm-monitor-history.js');
+        const take = (part) => {
+            const hit = calls.find(c => c.url.includes(part));
+            assert(hit, 'request ' + part);
+            calls.splice(calls.indexOf(hit), 1);
+            return hit;
+        };
+        const search = (q) => { box.el('search-q').value = q; box.el('btn-search').fire('click'); };
+        const body = () => box.el('results-body').innerHTML;
+        return { box, calls, durations, take, search, body };
+    };
+    const player = (id, nick) => ({ player_id: id, nickname: nick, country: 'GR', total_play_secs: 61, total_sessions: 2, last_seen: NOW / 1000 - 120 });
+    const session = (i, extra = {}) => ({
+        player_id: 'p' + i, session_id: 's' + i, nickname: 'N' + i, started_at: NOW / 1000 - 600, ended_at: NOW / 1000 - 60,
+        duration_secs: 540, server: 'live-arena-x' + i + '.agar.io&r=EU&m=:ffa', region: 'EU', mode: 'ffa', country: 'gr', ...extra
+    });
+    // Initial stored session: stats plus the default local date window (24 h back, 1 h ahead)
+    let t = start(true);
+    const stats = t.take('/history/stats');
+    assert.equal(stats.key, 'k1');
+    const iso = (ms) => {
+        const d = new Date(ms), pad = (v) => String(v).padStart(2, '0');
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    };
+    assert.equal(t.box.el('search-from').value, iso(NOW - 86400000));
+    assert.equal(t.box.el('search-to').value, iso(NOW + 3600000));
+    stats.d.resolve(fakeResponse(200, { total_players: 3, total_sessions: 4, total_events: 5, total_play_secs: 400 }));
+    await flush();
+    assert.deepEqual(['stat-players', 'stat-sessions', 'stat-events', 'stat-avgsession', 'stat-playtime'].map(id => t.box.el(id).textContent), ['3', '4', '5', '1m 40s', '6m 40s']);
+    // Search A then B; B answers first, A's late answer is never published; stable first-occurrence merge
+    t.search('alpha');
+    const aNick = t.take('/history/search?q=alpha'), aProf = t.take('/history/profiles?q=alpha');
+    t.search('beta');
+    const bNick = t.take('/history/search?q=beta'), bProf = t.take('/history/profiles?q=beta');
+    bNick.d.resolve(fakeResponse(200, [player('p1', 'First'), player('p2', 'Second')]));
+    bProf.d.resolve(fakeResponse(200, [player('p1', 'Duplicate'), player(7, 'Numeric')]));
+    await flush();
+    assert.deepEqual([...t.body().matchAll(/<td class="nick">([^<]*)<\/td>/g)].map(m => m[1]), ['First', 'Second', 'Numeric']);
+    aNick.d.resolve(fakeResponse(200, [player('old', 'Stale')]));
+    aProf.d.resolve(fakeResponse(200, []));
+    await flush();
+    assert(!t.body().includes('Stale'), 'superseded search is not published');
+    // Row click loads details; Back during the pending detail drops its answer
+    assert.deepEqual(t.box.clickable.map(r => r.dataset.pid), ['p1', 'p2', '7']);
+    t.box.clickable[2].fire('click');
+    const prof = t.take('/history/player?id=7'), sess = t.take('/history/play-sessions?player=7');
+    assert.equal(t.box.el('player-detail').className, 'player-detail active');
+    t.box.el('btn-back').fire('click');
+    prof.d.resolve(fakeResponse(200, { profile: player(7, 'Numeric'), nicknames: ['Numeric'] }));
+    sess.d.resolve(fakeResponse(200, [session(1)]));
+    await flush();
+    assert.equal(t.box.el('events-body').innerHTML, '', 'detail after Back is not published');
+    assert.equal(t.box.el('player-detail').className, 'player-detail');
+    // A detail answer publishes when it is still current; a new search during a detail drops it
+    t.box.clickable[0].fire('click');
+    let p1 = t.take('/history/player?id=p1'), s1 = t.take('/history/play-sessions?player=p1');
+    p1.d.resolve(fakeResponse(200, { profile: { ...player('p1', 'First'), first_nickname: 'First', first_name: 'A', last_name: 'B' }, nicknames: ['First', '<b>x</b>', 3] }));
+    s1.d.resolve(fakeResponse(200, [session(1, { ongoing: true, ended_at: null }), session(2, { incomplete: true, ended_at: null }), session(3)]));
+    await flush();
+    assert(t.box.el('detail-header').innerHTML.includes('First') && t.box.el('detail-header').innerHTML.includes('&lt;b&gt;x&lt;/b&gt;'));
+    const events = t.box.el('events-body').innerHTML;
+    assert(events.includes('Playing now') && events.includes('▶ 9m 0s') && events.includes('Unknown'), 'ongoing, incomplete and ended sessions');
+    t.search('gamma');
+    t.box.clickable.length = 0;
+    const gNick = t.take('/history/search?q=gamma'), gProf = t.take('/history/profiles?q=gamma');
+    gNick.d.resolve(fakeResponse(200, [player(null, 'NoId')]));
+    gProf.d.resolve(fakeResponse(200, []));
+    await flush();
+    assert.deepEqual(t.box.clickable.map(r => r.dataset.pid), ['']);
+    t.box.clickable[0].fire('click');
+    assert.equal(t.calls.length, 0, 'a row without an ID loads nothing');
+    // Clear during a pending search: the idle view stays
+    t.search('delta');
+    const dNick = t.take('/history/search?q=delta'), dProf = t.take('/history/profiles?q=delta');
+    t.box.el('btn-clear').fire('click');
+    dNick.d.resolve(fakeResponse(200, [player('d', 'Late')]));
+    dProf.d.resolve(fakeResponse(200, []));
+    await flush();
+    assert(!t.body().includes('Late') && t.body().includes('Search by nickname'), 'clear wins over a pending search');
+    assert.deepEqual(['search-q', 'search-from', 'search-to', 'search-region'].map(id => t.box.el(id).value), ['', '', '', '']);
+    // Non-OK, malformed and failed answers show the error row
+    t.search('err');
+    t.take('/history/search?q=err').d.resolve(fakeResponse(500, []));
+    t.take('/history/profiles?q=err').d.resolve(fakeResponse(200, []));
+    await flush();
+    assert(t.body().includes('History request failed (500)'));
+    t.search('bad');
+    t.take('/history/search?q=bad').d.resolve(fakeResponse(200, { not: 'a list' }));
+    t.take('/history/profiles?q=bad').d.resolve(fakeResponse(200, []));
+    await flush();
+    assert(t.body().includes('Invalid history response list'));
+    t.search('net');
+    t.take('/history/search?q=net').d.reject(Error('offline'));
+    t.take('/history/profiles?q=net').d.resolve(fakeResponse(200, []));
+    await flush();
+    assert(t.body().includes('Error: offline'));
+    // Session list sizes and pagination (50 rows per page), the filters kept in the request
+    for (const [count, rows, pages] of [[0, 0, 0], [1, 1, 0], [50, 50, 0], [51, 50, 2], [100, 50, 2]]) {
+        t.box.el('search-q').value = '';
+        t.box.el('search-from').value = '2026-05-01T10:00';
+        t.box.el('search-region').value = 'EU-London';
+        t.box.el('btn-search').fire('click');
+        const call = t.take('/history/play-sessions?');
+        const params = new URL(call.url).searchParams;
+        assert.equal(params.get('region'), 'EU-London');
+        assert.equal(params.get('from'), String(Math.floor(new Date('2026-05-01T10:00').getTime() / 1000)));
+        call.d.resolve(fakeResponse(200, Array.from({ length: count }, (_, i) => session(i))));
+        await flush();
+        assert.equal((t.body().match(/<tr class="clickable"/g) || []).length, rows, 'rows ' + count);
+        if (!count)
+            assert(t.body().includes('No play sessions found'));
+        const pager = t.box.el('results-pagination').children.filter(c => c.tagName === 'button' && /^\d+$/.test(c.textContent));
+        assert.equal(pager.length, pages, 'pages ' + count);
+        const last = t.durations[t.durations.length - 1];
+        assert(Array.isArray(last) && last.length === count, 'session durations ' + count);
+    }
+    // An accepted 401 clears rendered results, statistics and dialogs; filters stay; pending answers are dropped
+    t.box.el('search-q').value = 'eps';
+    t.box.el('btn-search').fire('click');
+    const eNick = t.take('/history/search?q=eps'), eProf = t.take('/history/profiles?q=eps');
+    // the IP popover opened before authorization loss
+    const flag = new MonitorFakeEl('', 'button');
+    flag.className = 'country-cell flag-btn';
+    flag.dataset.pid = 'p1';
+    flag.dataset.cc = 'gr';
+    t.box.fireDocument('click', { target: flag, preventDefault: () => undefined, stopPropagation: () => undefined });
+    const info = t.take('/history/ip-info?player=p1');
+    eNick.d.resolve(fakeResponse(401));
+    await flush();
+    assert.equal(t.box.el('login-overlay').style.display, 'flex');
+    assert(t.body().includes('Search by nickname') && t.box.el('stat-players').textContent === '—');
+    assert.equal(t.box.el('search-q').value, 'eps', 'filters are kept');
+    eProf.d.resolve(fakeResponse(200, [player('x', 'AfterLogout')]));
+    info.d.resolve(fakeResponse(200, { geo: { country: 'GR', city: 'Synthetic' } }));
+    await flush();
+    assert(!t.body().includes('AfterLogout'));
+    assert(!t.box.body.children.some(c => c.innerHTML.includes('Synthetic')), 'closed popover is not rendered');
+    // An older answer after a new validated login is not published
+    t.search('zeta');
+    const zNick = t.take('/history/search?q=zeta'), zProf = t.take('/history/profiles?q=zeta');
+    t.box.el('login-user').value = 'Jan';
+    t.box.el('login-pass').value = 'k2';
+    t.box.el('login-btn').fire('click');
+    t.take('/history/stats').d.resolve(fakeResponse(200));
+    await flush();
+    const freshStats = t.take('/history/stats');
+    assert.equal(freshStats.key, 'k2');
+    zNick.d.resolve(fakeResponse(200, [player('z', 'OldSession')]));
+    zProf.d.resolve(fakeResponse(200, []));
+    await flush();
+    assert(!t.body().includes('OldSession'), 'response of the previous session is not published');
+    assert.equal(t.box.el('main-content').style.display, '');
+    // Translation fallback: page texts use lmT when it knows the key, English otherwise
+    t = start(true, (k) => k === 'site.monitor.history.noPlayersFound' ? 'Keine Spieler' : k);
+    t.take('/history/stats').d.resolve(fakeResponse(200, {}));
+    t.search('none');
+    t.take('/history/search?q=none').d.resolve(fakeResponse(200, []));
+    t.take('/history/profiles?q=none').d.resolve(fakeResponse(200, []));
+    await flush();
+    assert(t.body().includes('Keine Spieler'));
+    assert(t.box.el('results-header').innerHTML.includes('Play Time'));
+    // No stored key: nothing is requested until a validated login
+    t = start(false);
+    assert.equal(t.calls.length, 0);
 });
 check('home manifest and embed preserve existing startup contract', () => {
     const read = (name) => fs.readFileSync(path.join(redirectRoot, 'lib/home/lm-home-' + name + '.js'), 'utf8');
