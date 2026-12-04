@@ -891,7 +891,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     function renderPagination(containerId, totalItems, current, onPageClick) {
         LMMonitorCommon.renderPagination(containerId, totalItems, current, onPageClick, 'live');
     }
-    // Single geographic projection and viewport; city data remains aggregate-only.
     let worldMapCities = null;
     let worldMapOpen = false;
     let worldMapReady = false;
@@ -1014,7 +1013,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         const statusText = !worldMapReady ? (worldMapStale ? 'Refresh failed' : 'Waiting for live data')
             : (worldMapStale ? 'Refresh failed · ' : '') + visible + '/' + snapshot.length + ' ' + online +
                 ' · ' + countries.length + ' countries' + (worldMapCityMode ? worldMapCities === null
-                    ? ' · Country fallback (city feed unavailable)' : ' · ' + cities.length + ' city areas' : '');
+                ? ' · Country fallback (city feed unavailable)' : ' · ' + cities.length + ' city areas' : '');
         if (status.textContent !== statusText)
             status.textContent = statusText;
         const select = required('lm-world-map-country');
@@ -1032,18 +1031,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             if (!center)
                 return '';
             const [x, y] = center;
-            return worldMapMarker(x / 720, y / 290, item.name + ': ' + item.rows.length + ' online (country total)',
-                String(item.rows.length), 'data-world-country="' + item.code + '"', !selectedCity && item.code === worldMapCountry, false);
+            return worldMapMarker(x / 720, y / 290, item.name + ': ' + item.rows.length + ' online (country total)', String(item.rows.length), 'data-world-country="' + item.code + '"', !selectedCity && item.code === worldMapCountry, false);
         }).join('');
         const cityMarkers = clusters.map(cluster => {
             const first = cluster.rows[0];
             const index = cities.indexOf(first);
             const label = cluster.rows.length === 1 ? cityName(first) + ': ' + first.count + ' players (approximate area)'
                 : cluster.rows.length + ' nearby city areas; zoom in to separate';
-            return worldMapMarker(cluster.x, cluster.y, label,
-                String(cluster.rows.length === 1 ? first.count : cluster.rows.length) + (cluster.rows.length > 1 ? ' cities' : ''),
-                'data-world-city="' + index + '" data-world-cluster="' + cluster.rows.length + '"',
-                cluster.rows.some(row => cityKey(row) === worldMapCityKey), true);
+            return worldMapMarker(cluster.x, cluster.y, label, String(cluster.rows.length === 1 ? first.count : cluster.rows.length) + (cluster.rows.length > 1 ? ' cities' : ''), 'data-world-city="' + index + '" data-world-cluster="' + cluster.rows.length + '"', cluster.rows.some(row => cityKey(row) === worldMapCityKey), true);
         }).join('');
         const focused = document.activeElement;
         const focusedCountry = focused?.getAttribute('data-world-country');
@@ -1060,8 +1055,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         worldMapMarkup(required('lm-world-map-players'), !worldMapCityMode && selected ? selected.rows.slice()
             .sort((a, b) => Number(b.isPlaying) - Number(a.isPlaying) || a.nickname.localeCompare(b.nickname))
             .map(row => '<li><span class="status-dot ' + (row.isPlaying ? 'playing' : 'idle') +
-                '" aria-hidden="true"></span>' + esc(row.nickname || '—') + ' <span class="lm-world-player-status">' +
-                esc(row.isPlaying ? playing : idle) + '</span></li>').join('') : '');
+            '" aria-hidden="true"></span>' + esc(row.nickname || '—') + ' <span class="lm-world-player-status">' +
+            esc(row.isPlaying ? playing : idle) + '</span></li>').join('') : '');
     }
     function setWorldMapMode(cityMode) {
         worldMapCityMode = cityMode;
@@ -1168,7 +1163,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             viewport.scrollLeft = drag.left + drag.x - event.clientX;
             viewport.scrollTop = drag.top + drag.y - event.clientY;
         });
-        const endDrag = event => {
+        const endDrag = (event) => {
             if (worldMapDrag?.id === event.pointerId) {
                 worldMapDrag = null;
                 viewport.classList.remove('is-dragging');
@@ -1200,7 +1195,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 closeWorldMap();
         }, true);
     }
-
     // --- Auto-refresh via HTTP ---
     async function fetchStats() {
         const key = monitorKey();
