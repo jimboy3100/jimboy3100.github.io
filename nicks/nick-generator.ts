@@ -1805,7 +1805,7 @@
         const key = 'site.nicknamechars.failedToGenerate';
         const translated = window.lmT && lmT(key);
         status.textContent = translated && translated !== key
-            ? translated : 'Failed to generate name';
+            ? translated : 'Failed to generate name'; /* i18n-ok: English when the language files did not load */
     }
     async function legacyUrban(): Promise<void> {
         const randomWord = await fetchRandomWord();
