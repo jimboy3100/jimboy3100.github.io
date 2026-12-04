@@ -166,6 +166,8 @@ type HeCore = {
     cssFor(sel: string, e: HeEntry | null | undefined, editing?: boolean): string;
     frameLayers(rects: Array<{ width: number; height: number } | null>): number[];
     labelSpots(items: Array<{ f: HeRect; w: number; h: number } | null>, obstacles: HeRect[] | null | undefined, view: HeView): Array<{ left: number; top: number } | null>;
+    /* a deep copy of JSON data (the one copy helper of the HUD editor; hudeditor-ui.js uses it too) */
+    clone<T>(o: T): T;
 };
 /* window.LMHudEditorUI (hudeditor-ui.js) */
 type HeUi = {

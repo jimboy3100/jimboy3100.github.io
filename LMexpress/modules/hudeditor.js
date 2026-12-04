@@ -375,7 +375,7 @@
         COMPONENTS: COMPONENTS, KEY: KEY, MAX_LAYOUTS: MAX_LAYOUTS, NAME_MAX: NAME_MAX, S_MIN: S_MIN, S_MAX: S_MAX, GRIDS: GRIDS,
         cleanName: cleanName, cleanEntry: cleanEntry, cleanComps: cleanComps, cleanStore: cleanStore, findIndex: findIndex,
         visualPos: visualPos, entryFromRect: entryFromRect, clampEntry: clampEntry, rectIn: rectIn, snapRect: snapRect, cssFor: cssFor,
-        frameLayers: frameLayers, labelSpots: labelSpots
+        frameLayers: frameLayers, labelSpots: labelSpots, clone: clone
     };
     /* the rest of the API is added below */
     var api = W.LMHudEditor = /** @type {HeApi} */ ({ core: core, components: COMPONENTS });

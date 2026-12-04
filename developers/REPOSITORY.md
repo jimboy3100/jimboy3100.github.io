@@ -208,6 +208,25 @@ window first opens.
 })();
 ```
 
+**Same-name helpers that are not clones (#80 A9 audit).** `developers/tests/duplication.js` lists these
+names in several modules; compared by behaviour, they stay separate (merging them would change a contract):
+
+- Practice and Replay Studio `overlayOn` / `overlayClear` / `drawOverlay`: only the canvas setup is shared
+  (`LM.ui.ensureOverlayCanvas` / `prepareOverlayCanvas`, `theme/ui-kit.js`). Practice starts its frame loop
+  without option gates, retries while the game canvas is missing and clears without removing (`overlayRemove`
+  removes); Replay draws only while driving with the cursor or split option on and removes the canvas in
+  `overlayClear`. Their canvas ids, loops and drawing stay their own.
+- `loadStore` / `saveStore` (Practice, Theme workshop), `cleanEntry` / `cleanStore` (HUD editor, Theme
+  workshop, phone control editor) and `cleanLayout` (Theme workshop, phone control editor): each reads its own
+  storage key and schema (HUD boxes, theme packages, touch control positions; Practice validates through
+  `practice-sim.js`). Storage keys and validation are never merged.
+- `snapRect`: the HUD editor snaps to the other boxes, the screen centre and an optional grid in its view
+  coordinates; the phone editor snaps to a grid and the screen edges with a margin in viewport pixels.
+- `clone`: the HUD editor's window (`hudeditor-ui.js`) takes `LMHudEditor.core.clone`; the Theme workshop's
+  keeps `null` / `undefined` as they are (the HUD editor's throws on `undefined`), so it stays separate.
+- `isObj` (smalltools, Theme workshop, phone control editor): the test of `LM.utils.isObject`, kept where the
+  file can run before or without `utils/object.js` (`helperowners.js` keeps them equal).
+
 ### Development layout
 
 Packaging implementations are now under developers/tools/packaging/, the bootstrap generator

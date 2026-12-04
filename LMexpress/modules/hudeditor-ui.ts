@@ -50,8 +50,8 @@
         try { return W.toastr ? W.toastr[kind](String(text).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }), '', opts) : null; } catch (e) { return null; }
     }
     function view() { return HE._internal.view(); }
-    /** @template T @param {T} o @returns {T} */
-    function clone<T>(o: T): T { return JSON.parse(JSON.stringify(o)); }
+    /* a deep copy of JSON data: hudeditor.js's own (this file runs only after it, see HE.core above) */
+    var clone = core.clone;
 
     function injectStyle() {
         /* the shared window look (LMexpress.js) */

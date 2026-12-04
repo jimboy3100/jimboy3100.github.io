@@ -301,6 +301,13 @@ const J = (o) => JSON.parse(JSON.stringify(o));
         const e = f([{ width: 10, height: 10 }, { width: 10, height: 10 }]);
         check('equal sizes: the later one on top (as before)', e[1] > e[0]);
     }
+    /* #80 A9: one deep-copy helper for the HUD editor and its window (hudeditor-ui.js takes core.clone) */
+    {
+        const orig = { a: { b: [1, 2] }, s: 'x' }, copy = typeof core.clone === 'function' ? core.clone(orig) : null;
+        const ui = _lmReadSource(_lmResolvePath('ogario/modules/' + ('hudeditor-ui.js')));
+        check('core.clone: a deep copy; hudeditor-ui.js takes it and has no copy of its own', !!copy && copy !== orig && copy.a !== orig.a && JSON.stringify(copy) === JSON.stringify(orig) &&
+            /var clone = core\.clone;/.test(ui) && !/function clone\(/.test(ui));
+    }
     /* frame names: boxes that share the top left corner (phone) no longer draw their labels at one spot */
     const ls = core.labelSpots;
     check('labelSpots exists', typeof ls === 'function');

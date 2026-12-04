@@ -149,7 +149,6 @@
    "LMexpress/engine/wasm_quadtree.js"
   ],
   "clone": [
-   "LMexpress/modules/hudeditor-ui.js",
    "LMexpress/modules/hudeditor.js",
    "LMexpress/modules/themeworkshop.js"
   ],
