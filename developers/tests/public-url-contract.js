@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const childProcess = require("node:child_process");
 const R = require('../audit/references');
 const cfg = { own: new Set(['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io']), mirror: new Set(['jimboy3000.github.io']), ownRepo: 'jimboy3100/jimboy3100.github.io' };
 const targetPath = 'LMexpress/mobileApp/ExpandingLand-v2.apk';
@@ -1100,19 +1101,39 @@ check('emoji inline product is the exact canonical output and keeps the pinned p
 /* A small element tree for page controllers: compound selectors (tag, #id, .class, [attr], [attr^="v"],
  * comma lists), closest, listeners with bubbling to the document, dialogs and data-* datasets. */
 class MiniEl {
+    get textContent() { return this.text; }
+    set textContent(v) { this.text = String(v); for (const c of this.children)
+        c.parent = null; this.children = []; }
+    set id(v) { this.attrs.set('id', v); }
+    get className() { return this.attrs.get('class') || ''; }
+    set className(v) { this.attrs.set('class', v); }
+    set hidden(v) { if (v)
+        this.attrs.set('hidden', '');
+    else
+        this.attrs.delete('hidden'); }
+    get tagName() { return this.tag.toUpperCase(); }
+    get target() { return this.attrs.get('target') || ''; }
+    get firstChild() { return this.children[0] || null; }
+    get parentNode() { return this.parent; }
+    appendChild(node) { node.remove(); node.parent = this; this.children.push(node); return node; }
+    remove() { if (this.parent)
+        this.parent.children = this.parent.children.filter(c => c !== this); this.parent = null; }
+    scrollIntoView() { this.scrolledIntoView++; }
     constructor(tag, attrs = {}, children = []) {
         this.attrs = new Map();
         this.children = [];
         this.parent = null;
         this.listeners = {};
         this.style = {};
-        this.textContent = '';
+        this.text = '';
         this.inert = false;
         this.open = false;
         this.focused = 0;
         this.title = '';
         this.naturalWidth = 1;
         this.rects = 1;
+        this.innerHTML = '';
+        this.scrolledIntoView = 0;
         this.tag = tag;
         for (const [k, v] of Object.entries(attrs))
             this.attrs.set(k, v);
@@ -1121,11 +1142,11 @@ class MiniEl {
             this.children.push(c);
         }
     }
-    get id() { return this.attrs.get('id') || ''; }
     get name() { return this.attrs.get('name') || ''; }
     get href() { return this.attrs.get('href') || ''; }
     get hash() { const h = this.href; return h.startsWith('#') ? h : ''; }
     get hidden() { return this.attrs.has('hidden'); }
+    get id() { return this.attrs.get('id') || ''; }
     get src() { return this.attrs.get('src') || ''; }
     set src(v) { this.attrs.set('src', v); }
     get isConnected() { return true; }
@@ -1568,6 +1589,193 @@ check('FFA status badge, Clan Party timer and video skins media keep the pinned 
     vm.createContext(ctx);
     vm.runInContext(read('lib/lm-videoskins-page.js'), ctx, { timeout: 1000 });
     assert(seen.length === 1 && seen[0][0] === ctx.document && seen[0][1] === vm.runInContext('globalThis', ctx));
+});
+class MiniDetails extends MiniEl {
+}
+/* An element state snapshot for old/new comparisons: attributes, styles and plain fields, depth first */
+function miniSnapshot(el) {
+    const fields = {};
+    for (const [k, v] of Object.entries(el)) {
+        if (['parent', 'children', 'listeners', 'attrs', 'tag'].includes(k) || typeof v === 'function')
+            continue;
+        fields[k] = v;
+    }
+    return [el.tag, [...el.attrs].sort(), JSON.parse(JSON.stringify(fields)), el.children.map(miniSnapshot)];
+}
+check('homepage regions behave like the pinned index.html scripts (synthetic DOM, clock, storage, media and poller)', () => {
+    // The oracle: the ten inline scripts of the pinned page object, in page order
+    const pinned = childProcess.execFileSync('git', ['cat-file', 'blob', '79fa12e043b7d83fc19e229b5f2973f4da121bcb'], { cwd: redirectRoot, encoding: 'utf8' });
+    const { scanHtmlExecution } = require('../audit/html-execution.js');
+    const blocks = scanHtmlExecution(pinned).filter(r => r.kind === 'inline-script').map(r => pinned.slice(r.start, r.end));
+    const names = ['manifest', 'embed', 'theme-body', 'presentation', 'motion', 'replay', 'analytics-compat', 'navigation', 'status', 'referral'];
+    assert.equal(blocks.length, names.length, 'ten pinned inline scripts');
+    const oldOf = (name) => blocks[names.indexOf(name)];
+    const newOf = (name) => fs.readFileSync(path.join(redirectRoot, 'lib/home/lm-home-' + name + '.js'), 'utf8');
+    const env = (opts) => {
+        const u = new URL(opts.href || 'https://www.legendmod.ml/');
+        const trace = [];
+        const tab = (name) => mini('a', { name, href: '#' + name });
+        const nav = mini('div', { id: 'nav' }, ...['Scripts', 'About', 'Features', 'Changelog', 'FPS', 'Developers', 'LMmobile'].map(tab), mini('button', { id: 'theme-toggle' }));
+        const panel = (id, ...children) => mini('div', { id, class: 'skins-wrapper' }, ...children);
+        const details = (attrs) => { const d = new MiniDetails('details', attrs); return d; };
+        const archiveOpen = details({ class: 'lm-deferred-frame' });
+        archiveOpen.open = true;
+        const body = mini('body', {}, nav, panel('Scripts', mini('div', { id: 'lm-install' }), mini('div', { id: 'el-status-badge' }), mini('span', { id: 'el-status-text' }), mini('span', { id: 'el-alive' }), mini('span', { id: 'el-spectators' }), mini('span', { id: 'el-uptime' }), mini('span', { id: 'el-map' })), panel('About', details({ id: 'lm-faq-setup' }), details({ id: 'lm-faq-performance' }), mini('div', { id: 'lm-faq-plain' })), panel('Features'), panel('FPS'), panel('Developers'), panel('LMmobile'), panel('Changelog', mini('button', { id: 'LMiframeBtn' }), mini('button', { id: 'LMCloseiframeBtn', hidden: '' }), mini('div', { id: 'lm-replay-host' }), archiveOpen, details({ class: 'lm-deferred-frame' })), mini('div', { class: 'lm-brand-motion' }), mini('div', { id: 'expanding-land-promo' }), mini('a', { id: 'same', href: '#lm-faq-setup' }), mini('a', { id: 'blank', href: '#lm-faq-setup', target: '_blank' }), mini('a', { id: 'other', href: 'https://other.example/#lm-faq-setup' }));
+        const head = mini('head');
+        const root = mini('html', {}, head, body);
+        const winListeners = {};
+        const docListeners = {};
+        const timers = [];
+        const store = new Map();
+        const hooks = {};
+        const doc = {
+            documentElement: root, body, head, hidden: false, readyState: opts.loading ? 'loading' : 'complete',
+            getElementById: (id) => root.getElementById(id),
+            querySelector: (s) => root.querySelector(s), querySelectorAll: (s) => root.querySelectorAll(s),
+            createElement: (tag) => tag === 'details' ? new MiniDetails(tag) : mini(tag),
+            addEventListener: (type, fn) => {
+                if (type === 'click')
+                    root.addEventListener(type, fn);
+                else
+                    (docListeners[type] || (docListeners[type] = [])).push(fn);
+            },
+            location: { get search() { return u.search; } }
+        };
+        const ctx = {
+            document: doc, Element: MiniEl, HTMLDetailsElement: MiniDetails, URL, URLSearchParams, Date: { now: () => 1750000000000 },
+            location: { get hash() { return u.hash; }, get search() { return u.search; }, get href() { return u.href; }, get origin() { return u.origin; }, get pathname() { return u.pathname; }, get hostname() { return u.hostname; } },
+            scrollTo: () => trace.push('scrollTo'), requestAnimationFrame: (fn) => { trace.push('raf'); fn(); },
+            setTimeout: (fn, ms) => timers.push([fn, ms]),
+            addEventListener: (type, fn) => { (winListeners[type] || (winListeners[type] = [])).push(fn); },
+            open: (url) => trace.push('open ' + url),
+            // Storage keeps strings, as a browser's does (String(Date.now()) makes that conversion explicit)
+            localStorage: { setItem: (k, v) => { if (opts.denied)
+                    throw Error('denied'); store.set(k, String(v)); } },
+            MutationObserver: class {
+                constructor(fn) { hooks.mutation = fn; }
+                observe(_n, o) { trace.push('mutation ' + JSON.stringify(o)); }
+            },
+            LMPublicMedia: { watch: (d, w, o) => { trace.push('watch ' + (d === doc) + ' ' + (o.roots[0] === root.getElementById('Changelog'))); hooks.watch = o; } },
+            LMPublicTheme: { subscribe: (fn) => { trace.push('subscribe'); fn(true); }, toggle: () => trace.push('toggle') },
+            LMi18n: { apply: (n) => trace.push('apply ' + n.tag), ready: (fn) => { trace.push('ready'); fn(); }, onChange: () => trace.push('onChange') },
+            LMServerStatus: {
+                createPoller: (o) => { hooks.render = o.render; return { start: () => trace.push('start'), stop: () => trace.push('stop'), repaint: () => trace.push('repaint') }; },
+                formatUptime: (v) => 'up:' + String(v), formatScale: (v) => 'scale:' + String(v)
+            },
+            lmT: opts.lmT || ((k, v) => k + (v === undefined ? '' : JSON.stringify(v)))
+        };
+        if (opts.observer)
+            ctx.IntersectionObserver = class {
+                constructor(fn) { hooks.intersect = fn; }
+                observe(n) { trace.push('observe ' + (n.id || n.className)); }
+            };
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        const fire = (list, ev) => { for (const fn of list || [])
+            fn(ev); };
+        return {
+            u, trace, root, body, timers, store, hooks, ctx,
+            run: (src) => vm.runInContext(src, ctx, { timeout: 1000 }),
+            click: (el, init = {}) => { const ev = new MiniEvent('click', el, init); el.dispatch(ev); trace.push('prevented ' + ev.defaultPrevented); },
+            hash: (h) => { u.hash = h; fire(winListeners.hashchange); },
+            doc: (type) => fire(docListeners[type]),
+            state: () => ({ trace: [...trace], dom: miniSnapshot(root), store: [...store], timers: timers.map(t => t[1]) })
+        };
+    };
+    const compare = (name, opts, act) => {
+        const run = (src) => { const e = env(opts); e.run(src); act(e); return e; };
+        const fresh = run(newOf(name)), old = run(oldOf(name));
+        assert.deepEqual(fresh.state(), old.state(), name + ' ' + JSON.stringify(opts));
+        return fresh;
+    };
+    const el = (e, id) => { const n = e.root.getElementById(id); assert(n, id); return n; };
+    const shown = (e) => e.root.querySelectorAll('.skins-wrapper[id]').filter(p => p.style.display === 'block').map(p => p.id);
+    // Navigation: initial hash, FAQ aliases, nested details, unknown hashes, ?nav fallback, loading state
+    for (const href of ['', '#Features', '#lm-faq-whyIsLegendMod', '#lm-faq-howDoIFix', '#Changelog&lm=abc', '#bogus', '#lm-install',
+        '#lm-faq-missing', '#lm-faq-plain', '?nav=About', '?nav=Bogus#bogus', '?nav=#Developers', '?nav=FPS#lm-faq-setup']) {
+        const e = compare('navigation', { href: 'https://www.legendmod.ml/' + href }, () => undefined);
+        assert.equal(shown(e).length, 1, href);
+    }
+    const faq = compare('navigation', { href: 'https://www.legendmod.ml/#lm-faq-whyIsLegendMod' }, () => undefined);
+    assert.deepEqual(shown(faq), ['About']);
+    assert(el(faq, 'lm-faq-setup').open && el(faq, 'lm-faq-setup').scrolledIntoView === 1);
+    const loading = compare('navigation', { href: 'https://www.legendmod.ml/?nav=FPS', loading: true }, e => { assert.deepEqual(shown(e), []); e.doc('DOMContentLoaded'); });
+    assert.deepEqual(shown(loading), ['FPS']);
+    // Clicks: plain, modifier and middle button, same tab again, same-hash link, _blank, other page, hashchange
+    const clicks = compare('navigation', { href: 'https://www.legendmod.ml/#lm-faq-setup' }, e => {
+        const tabOf = (n) => { const a = e.root.querySelector('a[name="' + n + '"]'); assert(a); return a; };
+        e.click(tabOf('Features'));
+        e.click(tabOf('FPS'), { ctrlKey: true });
+        e.click(tabOf('FPS'), { button: 1 });
+        e.click(tabOf('Features'));
+        el(e, 'lm-faq-setup').open = false;
+        e.click(el(e, 'same'));
+        e.click(el(e, 'blank'));
+        e.click(el(e, 'other'));
+        e.hash('#Developers');
+        e.hash('#nope');
+        assert.equal(typeof e.ctx.lmOpenHashTab, 'function');
+    });
+    assert.deepEqual(shown(clicks), ['Developers']);
+    assert.equal(clicks.root.querySelectorAll('a[aria-current="page"]').map(a => a.name).join(), 'Developers');
+    // Replay: start, repeated start, close with focus, suspension, hidden panel, archives, the party-mode and theme helpers
+    const replay = compare('replay', {}, e => {
+        e.click(el(e, 'LMiframeBtn'));
+        e.click(el(e, 'LMiframeBtn'));
+        e.click(el(e, 'LMCloseiframeBtn'));
+        e.click(el(e, 'LMiframeBtn'));
+        e.hooks.watch?.onSync(false, () => true);
+        e.hooks.watch?.onSync(false, () => false);
+        e.click(el(e, 'LMiframeBtn'));
+        e.hooks.watch?.onSync(true, () => true);
+        e.ctx.JoinLcPartyMode();
+        e.click(el(e, 'theme-toggle'));
+    });
+    assert(replay.trace.includes('open https://www.legendmod.ml/LMexpress/LMexpress.user.js') && el(replay, 'LMiframeBtn').focused === 1);
+    assert.equal(el(replay, 'lm-replay-host').children.length, 0);
+    // Status: polls only while the Scripts panel is visible, language repaint, labels and values
+    for (const lmT of [undefined, (k) => k, (k) => 'T:' + k]) {
+        const status = compare('status', lmT ? { lmT } : {}, e => {
+            for (const s of [{ state: 'checking' }, { state: 'online', alive: 4, spectators: 0, uptime: 61, mapScale: 2 }, { state: 'online', alive: 4, spectators: 0, uptime: 61, mapScale: 2 }, { state: 'offline', alive: null }, { state: 'unavailable' }])
+                e.hooks.render?.(s);
+            el(e, 'Scripts').rects = 0;
+            e.hooks.mutation?.();
+            el(e, 'Scripts').rects = 1;
+            e.hooks.mutation?.();
+        });
+        assert(status.trace.includes('start') && status.trace.includes('stop'));
+    }
+    compare('status', { loading: true }, e => e.doc('DOMContentLoaded'));
+    // Motion: document visibility, with and without IntersectionObserver
+    for (const observer of [false, true]) {
+        compare('motion', { observer }, e => {
+            e.ctx.document.hidden = true;
+            e.doc('visibilitychange');
+            e.hooks.intersect?.([{ target: e.root.querySelector('.lm-brand-motion'), isIntersecting: true }, { target: el(e, 'expanding-land-promo'), isIntersecting: false }]);
+        });
+        compare('motion', { observer, loading: true }, e => e.doc('DOMContentLoaded'));
+    }
+    // Referral: valid and invalid tokens, denied storage, the 8 s timer and dismissal
+    for (const ref of ['?ref=abc_DEF-1', '?ref=bad<x>', '?ref=' + 'a'.repeat(41), '', '?ref=' + 'a'.repeat(40)])
+        for (const denied of [false, true]) {
+            const e = compare('referral', { href: 'https://www.legendmod.ml/' + ref, denied }, x => {
+                x.timers[0]?.[0]();
+                x.timers[1]?.[0]();
+            });
+            if (ref === '?ref=abc_DEF-1' && !denied) {
+                assert.deepEqual(e.state().timers, [8000, 600]);
+                assert.equal(e.root.getElementById('lm-ref-banner'), null, 'banner removed after the fade');
+            }
+        }
+    compare('referral', { href: 'https://www.legendmod.ml/?ref=abc' }, e => {
+        const banner = e.root.getElementById('lm-ref-banner');
+        assert(banner);
+        banner.onclick();
+    });
+    // The pinned manifest script leaked a global m; the native one keeps it local, and nothing reads it
+    const leaks = (src) => { const ctx = { location: { hostname: 'www.legendmod.ml' }, document: { createElement: () => ({}), head: { appendChild: () => undefined } } }; vm.runInNewContext(src, ctx); return 'm' in ctx; };
+    assert.equal(leaks(oldOf('manifest')), true);
+    assert.equal(leaks(newOf('manifest')), false);
 });
 check('home manifest and embed preserve existing startup contract', () => {
     const read = (name) => fs.readFileSync(path.join(redirectRoot, 'lib/home/lm-home-' + name + '.js'), 'utf8');
