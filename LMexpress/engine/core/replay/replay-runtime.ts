@@ -272,6 +272,25 @@ setInterval(function () { try { lmReplayBarTick(); } catch (e) { } }, 250);
 function findOcc(arr: Record<string, unknown>[], key: string) {
     /** @type {Record<string, unknown>[]} key value and its "occurrence" count (any: the count is ++'d) */
     let arr2: Record<string, unknown>[] = [];
+    /* the leaderboard's nicknames (handleLeaderboard): one Map lookup a row instead of a scan of
+     * the groups so far (a long board of a private server: quadratic). The same groups in the same
+     * order, each with the first row's value; NaN never equals itself, so each NaN is its own group
+     * (as the === below), which a Map would merge. */
+    if (key === 'nick') {
+        const counts = new Map<unknown, Record<string, unknown>>();
+        arr.forEach((x) => {
+            const nick = x.nick;
+            if (nick !== nick) { arr2.push({ nick: nick, occurrence: 1 }); return; }
+            const row = counts.get(nick);
+            if (row) (row["occurrence"] as number)++;
+            else {
+                const entry: Record<string, unknown> = { nick: nick, occurrence: 1 };
+                counts.set(nick, entry);
+                arr2.push(entry);
+            }
+        });
+        return arr2 as (Record<string, unknown> & {occurrence: number})[];
+    }
 
     arr.forEach((x) => {
 

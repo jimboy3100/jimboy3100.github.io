@@ -1024,5 +1024,67 @@ check('on: the own row and a name seen twice stay', on.indexOf('<span class="me"
     check('LB-R18: an instance that is not window.legendmod arms no timer', timers.size === 0, timers.size);
     g.Date = realDate;
 }
+/* INV31-A: findOcc (replay-runtime.js), the nickname counts of handleLeaderboard's bot groups: its
+ * 'nick' branch (one Map lookup a row) gives what the scan of every group so far gave: the same
+ * groups in the same order, the first row's value (signed zero, NaN each its own group, objects by
+ * identity), the same counts, holes of a sparse list skipped; the other keys keep the scan */
+{
+    const rr = _lmReadSource('LMexpress/engine/core/replay/replay-runtime.js').replace(/\r\n/g, '\n');
+    const f0 = rr.indexOf('function findOcc(arr, key) {'), f1 = rr.indexOf('\n}\n', f0) + 2;
+    const fctx = vm.createContext({});
+    vm.runInContext(rr.slice(f0, f1) + '\nthis.findOcc = findOcc;', fctx);
+    const findOcc = fctx.findOcc;
+    /* the scan as it was before the 'nick' branch */
+    const scan = (arr, key) => {
+        const arr2 = [];
+        arr.forEach((x) => {
+            if (arr2.some((val) => val[key] === x[key]))
+                arr2.forEach((k) => { if (k[key] === x[key])
+                    k['occurrence']++; });
+            else {
+                const a = {};
+                a[key] = x[key];
+                a['occurrence'] = 1;
+                arr2.push(a);
+            }
+        });
+        return arr2;
+    };
+    const objA = {}, objB = {}, sym = Symbol('s');
+    const pool = ['bot', 'bot', 'Bot', 'agar.io', '', ' ', '♥', 'naïve', 'constructor', '__proto__', 'toString',
+        undefined, null, NaN, 0, -0, 1, '0', objA, objB, sym, true];
+    let seed = 7;
+    const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+    let same = 0, cases = 0, bad = '';
+    for (let c = 0; c < 1200; c++) {
+        const len = rnd(c < 1100 ? 25 : 400);
+        const arr = [];
+        for (let i = 0; i < len; i++) {
+            if (rnd(17) === 0) {
+                arr.length = i + 1;
+                continue;
+            } /* a hole */
+            const row = { id: i };
+            if (rnd(13) !== 0)
+                row.nick = c >= 1100 ? 'n' + rnd(60) : pool[rnd(pool.length)];
+            arr[i] = row;
+        }
+        for (const key of ['nick', 'id']) {
+            cases++;
+            const a = findOcc(arr, key), b = scan(arr, key);
+            const ok = a.length === b.length && a.every((r, i) => {
+                const o = b[i];
+                return Object.keys(r).join() === Object.keys(o).join() && Object.is(r[key], o[key]) && r.occurrence === o.occurrence;
+            });
+            if (ok)
+                same++;
+            else if (!bad)
+                bad = key + ' #' + c;
+        }
+    }
+    check('INV31-A: findOcc counts nicknames as the group scan did (order, first value, NaN, -0, objects, holes; 1200 lists x 2 keys)', same === cases, bad || same + '/' + cases);
+    const counted = findOcc([{ nick: 'a' }, { nick: 'b' }, { nick: 'a' }, { nick: NaN }, { nick: NaN }, { nick: -0 }, { nick: 0 }, { nick: 'a' }], 'nick');
+    check('INV31-A: ... e.g. a x3, b x1, two NaN rows apart, -0 and 0 one group with -0 kept', JSON.stringify(counted.map((r) => r.occurrence)) === '[3,1,1,1,2]' && Object.is(counted[4].nick, -0), JSON.stringify(counted));
+}
 console.log(fail ? fail + ' check(s) failed' : 'all leaderboard bot checks passed');
 process.exit(fail ? 1 : 0);
