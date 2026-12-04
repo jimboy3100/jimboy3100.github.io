@@ -59,15 +59,16 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
 
 `node developers/tests/<name>.js`: `renderbatch.js`, `overlayfx.js`, `gltextstate.js`, `textskin.js`,
 `viewbounds.js`, `hotpaths.js`, `jelly.js`, `jellycadence.js`, `gridclear.js`, `spawnburst.js`,
-`frametime.js`, `weightcamera.js`, `skincache.js`, `fullmapgpu.js`, `cellcolors.js --no-chrome`, `pixiscene.js`. Headless Chrome checks (`glbatch.js`, `glbatch.js --pixi`,
+`frametime.js`, `weightcamera.js`, `skincache.js`, `fullmapgpu.js`, `cellcolors.js --no-chrome`, `pixiscene.js`, `pixibackend.js`. Headless Chrome checks (`glbatch.js`, `glbatch.js --pixi`,
 `skinbanks.js`, `skinqueue.js`, `bench.js`) are for releases only.
 
 ## PixiJS (the default renderer)
 
 PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`) draws the GPU scene for every player unless the
 Settings switch "Renderer: PixiJS" (`pixiRenderer`, with Anti-aliasing) is off: then WebGL2 as before.
-`?renderer=pixi`, `=webgl` or `=canvas` chooses over the setting for that page only (not stored; the
-Settings switch changed on the page decides again). `canvas` is a Canvas2D page: WebGL acceleration off
+`?renderer=pixi`, `=pixi-webgpu`, `=webgl` or `=canvas` chooses over the setting for that page only (not
+stored; the Settings switch changed on the page decides again). `pixi-webgpu` is the opt-in WebGPU
+backend (WebGPU stays opt-in until it measurably wins, #74): PixiJS on WebGPU first, then PixiJS WebGL2. `canvas` is a Canvas2D page: WebGL acceleration off
 for it (`_lmGlOff`, which every "acceleration off" test asks; the saved `webgl2Acceleration` is not
 changed), so neither WebGL frames nor PixiJS. A choice
 an older version stored in `localStorage.lmRenderer` counts once, for the next page without a query,
@@ -84,8 +85,19 @@ and is removed.
   that frame is drawn by PixiJS: no blank frame. If the library does not load (or not within 15 s),
   its init throws, the GPU gives no WebGL2, a shader does not link (`_lmPixiLinkWatch`), a frame
   throws (`_lmPixiPresent`), or its context is lost and not restored within 5 s of frames (time with a
-  phone app or tab in the background is not counted), the WebGL renderer draws for the rest of the
-  page (`_lmPixiFail`, one console note, no toast). The switch changed applies at the next frame,
+  phone app or tab in the background is not counted), the WebGL renderer draws (`_lmPixiFail`, one
+  console note). Then the failure chain (`_lmPixiFailStep`, 2 s of frames later, `_lmPixiRetryMs`): the
+  failed backend is made once more on a fresh canvas (skins and label atlas uploaded again), then the
+  next backend of `_lmPixiChain`; after the last one (or when the library itself did not load) the
+  WebGL renderer stays for the rest of the page. A change of backend is told once per page in a toast
+  naming what draws now (`_lmPixiNotice`, `_lmPixiBackendLabel`). Each candidate has its own hidden
+  canvas and backend (`P.kind`; `P.backend` is the made renderer's name, checked per backend by
+  `_lmPixiBackendBad`). On WebGPU (`?renderer=pixi-webgpu`, `isWebGPUSupported` asked first; no
+  adapter: the next backend at once) a lost device is never restored (it fails into the chain) and an
+  uncaptured error fails the next present; the LM programs are GLSL on raw WebGL2, so none is built
+  there and `_lmPixiCan` declines every cell scene (Canvas2D through the bridge) until WebGPU programs
+  exist. Overlay canvases whose computed visibility is hidden (HUD hide) are left out of the stage
+  (`_lmPixiExtras`). Tests: `node developers/tests/pixibackend.js` (quick). The switch changed applies at the next frame,
   both ways, without a reload (`_lmPixiDrop` sets WebGL up as `setCanvas` does). Frames PixiJS cannot
   draw yet are Canvas2D, as WebGL's are.
 - A `window.PIXI` already on the page (a userscript's): used as it is only when its `VERSION` is ours
