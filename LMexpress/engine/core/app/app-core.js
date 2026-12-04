@@ -850,6 +850,11 @@
                         this.unlockButtons();
                     if (typeof this.showMenu === 'function')
                         this.showMenu(0);
+                    /* why, in the player's language: no spawn in time, no connection, or not sent */
+                    var failKey = why === 'deadline' ? 'game1.qresp.timeout' :
+                        why === 'gave-up' || why === 'outdated' || why === 'idle' ? 'game1.qresp.noConnection' : 'game1.qresp.refused';
+                    if (typeof toastr !== 'undefined' && toastr && typeof toastr.warning === 'function')
+                        toastr.warning(lmT(failKey));
                 }
             }
         },

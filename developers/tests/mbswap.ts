@@ -935,7 +935,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
                     ws: string;
                     _connectSeq: number;
                     _lmLife: number;
-                    _lmConnState: number;
+                    _lmConnState: number | string;
                     connectionIntegrity: boolean;
                     clientKey: number;
                     socket: { readyState: number; OPEN: number };
@@ -957,7 +957,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
                     _lmQuickNotifySpawn(lm: unknown): void;
                 };
             }
-            const makeSched = (o?: { mainAlive?: boolean; seq?: number; life?: number; connState?: number; integrity?: boolean; clientKey?: number; socket?: { readyState: number; OPEN: number } }) => {
+            const makeSched = (o?: { mainAlive?: boolean; seq?: number; life?: number; connState?: number | string; integrity?: boolean; clientKey?: number; socket?: { readyState: number; OPEN: number } }) => {
                 o = o || {};
                 const log: string[] = [], counters: Record<string, number> = {};
                 let clock = 10000, tid = 1;
@@ -1063,15 +1063,37 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
                 check('#106 5. stale Quick Respawn request cancelled across alive, new-life, new-socket, same-URL new-gen, spectate, quickResp=false, practice, replay',
                     okAll, whyBad.join());
             }
-            /* 6. 15s deadline recovery unlocks buttons & shows menu */
+            /* 6. 15s deadline recovery unlocks buttons & shows menu, with the reason (s2.3) translated */
+            type ToastEnv = SchedCtx & { toastr: { warning?: (t: string) => void }; lmT?: (k: string) => string; lmMbUnits?: () => unknown[]; lmMbLiving?: () => boolean };
+            const toasts = (c: SchedCtx): string[] => {
+                const t: string[] = [], tc = c as ToastEnv;
+                tc.toastr.warning = (x: string) => { t.push(x); };
+                tc.lmT = (k: string) => 'T:' + k;
+                return t;
+            };
             {
                 const s = makeSched({ mainAlive: false, seq: 1, socket: { readyState: 0, OPEN: 1 } });
+                const shown = toasts(s.ctx);
                 s.ctx.application.quickResp();
                 s.advance(16000);
                 check('#106 6. 15s Quick Respawn timeout finishes failed, unlocks buttons, and restores menu',
                     s.ctx.clicks === 0 && s.counters.quickRespFailed === 1 && !s.ctx.application._lmQuickReq &&
                     s.log.includes('unlock') && s.log.includes('showMenu 0'),
                     JSON.stringify({ clicks: s.ctx.clicks, cnt: s.counters, log: s.log }));
+                check('#106 s2.3. the failed Quick Respawn says why in the player language (no spawn in time)', shown.join() === 'T:game1.qresp.timeout', shown.join());
+                const s2 = makeSched({ mainAlive: false, seq: 1, connState: 'gave-up', socket: { readyState: 0, OPEN: 1 } });
+                const shown2 = toasts(s2.ctx);
+                s2.ctx.application.quickResp();
+                s2.ctx.legendmod.socket.readyState = 3;
+                s2.advance(200);
+                check('#106 s2.3. ... the connection gave up: "not connected", the menu back', shown2.join() === 'T:game1.qresp.noConnection' && s2.log.includes('showMenu 0'), shown2.join() + ' ' + s2.log.join());
+                const s3 = makeSched({ mainAlive: false, seq: 1, socket: { readyState: 0, OPEN: 1 } });
+                const shown3 = toasts(s3.ctx);
+                s3.ctx.application.quickResp();
+                (s3.ctx as ToastEnv).lmMbUnits = () => [{}];
+                (s3.ctx as ToastEnv).lmMbLiving = () => true;
+                s3.advance(16000);
+                check('#106 s2.3. ... a multibox unit alive meanwhile: no menu and no message over it', s3.counters.quickRespFailed === 1 && shown3.length === 0 && !s3.log.includes('showMenu 0'), shown3.join() + ' ' + s3.log.join());
             }
             /* QR-05 / s2.1: Play goes through one real, enabled menu button only: a disabled one is never
              * pressed (no jQuery click on every match chosen by :visible), the play gate is waited for,
