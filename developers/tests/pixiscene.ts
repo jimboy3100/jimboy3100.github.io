@@ -5138,13 +5138,13 @@ b = adopted();
             const b39dCk = (ok: boolean): void => { b39dChecks++; if (!ok) b39dBad++; };
             const mirrorKinds = ['jelly', 'jellySkin', 'ring', 'nick', 'mass', 'chat'] as const;
             const prevAppCert = (globalThis as unknown as { window?: { application?: unknown } }).window;
-            const runMirrorCase = (ks: readonly string[], mode: string, index: number, restoreFailSameOwner = false): void => {
-                b39dCases++;
+            /* the fixture: the mirror finish of one cell (ops ks, fault mode at commit index), its state after */
+            const mirrorFixture = (ks: readonly string[], mode: string, index: number, restoreFailSameOwner = false) => {
                 interface MN { parent: unknown; visible: boolean; mask: unknown; filters: unknown[] | null }
                 const pool = { children: [] as MN[], _lmPxN: 3 };
                 const before: MN = { parent: pool, visible: true, mask: null, filters: null };
                 const after: MN = { parent: pool, visible: true, mask: null, filters: null };
-                let vis = true, hiddenOnce = false;
+                let vis = true, hiddenOnce = false, restoreAttempts = 0, rollbackWrites = 0;
                 const mP: Record<string, unknown> = {
                     slots: [] as unknown[], frameN: 4,
                     liveJellyRasterProbe: true, liveJellyNativeProbe: true,
@@ -5160,6 +5160,10 @@ b = adopted();
                             if (mode === 'hideThrow') throw Error('hide');
                             if (mode === 'hideNoop') return;
                         }
+                        if (v === true && hiddenOnce) {
+                            restoreAttempts++;
+                            if (mode === 'sameOwnerRestoreThrow') throw Error('restore');
+                        }
                         if (v === true && mode === 'restoreThrow' && hiddenOnce) throw Error('restore');
                         vis = v;
                         if (v === false && (mode === 'hideMutate' || (mode === 'restoreThrow' && !restoreFailSameOwner))) {
@@ -5167,6 +5171,14 @@ b = adopted();
                         }
                         if (v === false && mode === 'restoreThrow' && restoreFailSameOwner) {
                             picOp.img.cert = false;
+                        }
+                        /* B39-E: admission lost while the placeholder is hidden (same frame, same slot) */
+                        if (!v) {
+                            if (mode === 'hideDisable' || mode === 'sameOwnerRestoreThrow') mP.liveJellyNativeProbe = false;
+                            if (mode === 'hideSource') picOp.img.cert = false;
+                            if (mode === 'hideBarrier') S.suffixBarrierF = 9;
+                            if (mode === 'hideOps') ops.push({ kind: 'chat', state: { a: 1 }, img: { cert: true }, r: 40, width: 5 });
+                            if (mode === 'hidePrefix') pool.children[0] = after;
                         }
                     }
                 };
@@ -5197,7 +5209,7 @@ b = adopted();
                     const node = {
                         parent: pool,
                         get visible() { return nv; },
-                        set visible(v: boolean) { if (mode === 'nodeHideThrow' && n === 0 && !v) throw Error('hide node'); nv = v; },
+                        set visible(v: boolean) { if (!v) rollbackWrites++; if (mode === 'nodeHideThrow' && n === 0 && !v) throw Error('hide node'); nv = v; },
                         get mask() { return nm; },
                         set mask(v: unknown) { if (mode === 'maskThrow' && n === 0 && v === null) throw Error('mask'); nm = v; },
                         get filters() { return nf; },
@@ -5219,7 +5231,9 @@ b = adopted();
                         if (mode === 'replaceSprite') S.sprite = { visible: true };
                         if (mode === 'mutateSource') picOp.img.cert = false;
                         if (mode === 'mutateOps') ops.push({ kind: 'chat', state: { a: 1 }, img: { cert: true }, r: 40, width: 5 });
-                        if (mode === 'prefix') pool.children[0] = after;
+                        if (mode === 'prefix' || mode === 'prefixReject' || mode === 'prefixThrow') pool.children[0] = after;
+                        if (mode === 'prefixReject') return false;
+                        if (mode === 'prefixThrow') throw Error('prefix throw');
                         if (mode === 'nodeHideThrow' || mode === 'maskThrow' || mode === 'filterThrow') return false;
                     }
                     return true;
@@ -5246,6 +5260,11 @@ b = adopted();
                 if (mode === 'invalidPrefix') pool._lmPxN = 99;
                 if (mode === 'badOwner') S.lastF = 8;
                 (R39d._lmPixiSuffixFinish as (c: unknown) => void)(mCell);
+                return { S, sprite, nodes, mP, replacement, calls, replays, restoreAttempts, rollbackWrites };
+            };
+            const runMirrorCase = (ks: readonly string[], mode: string, index: number, restoreFailSameOwner = false): void => {
+                b39dCases++;
+                const { S, sprite, nodes, mP, replacement, calls, replays } = mirrorFixture(ks, mode, index, restoreFailSameOwner);
                 const good = mode === 'success';
                 b39dCk(replays === 0);
                 b39dCk(good ? S.nativeBodyF === 4 : S.nativeBodyF !== 4);
@@ -5284,6 +5303,37 @@ b = adopted();
             check('PX-B39DE: integrated mirror finish and rollback matrix across 1089 scenarios',
                 b39dCases === 1089 && b39dChecks >= 7300 && b39dBad === 0,
                 JSON.stringify({ b39dCases, b39dChecks, b39dBad }));
+            /* B39-E supplemental differential (432 cases, 2672 checks): admission lost while the placeholder
+             * is hidden, a same-owner restore setter that throws (really called once), the prefix corrupted
+             * before a rejected or throwing commit, a stale frame (no rollback writes), a replaced journal
+             * or slot sprite; every optional ring / nick / mass / chat combination */
+            let b39eCases = 0, b39eChecks = 0;
+            const b39eBad: string[] = [];
+            const b39eCk = (ok: boolean, tag: string): void => { b39eChecks++; if (!ok) b39eBad.push(tag); };
+            for (let bits = 0; bits < 16; bits++) {
+                const ks = mirrorKinds.filter((_, idx) => idx < 2 || (bits & (1 << (idx - 2))) !== 0);
+                const tests: [string, number][] = ['success', 'hideDisable', 'hideSource', 'hideBarrier', 'hideOps', 'hidePrefix',
+                    'sameOwnerRestoreThrow'].map((m) => [m, -1]);
+                for (let idx = 0; idx < ks.length; idx++) {
+                    for (const m of ['prefixReject', 'prefixThrow', 'staleFrame', 'replaceJournal', 'replaceSprite']) tests.push([m, idx]);
+                }
+                for (const [mode, index] of tests) {
+                    b39eCases++;
+                    const f = mirrorFixture(ks, mode, index), good = mode === 'success', tag = bits + '/' + mode + '/' + index;
+                    const journal = f.mP.liveSuffixJournal as Map<unknown, unknown>;
+                    b39eCk(f.replays === 0, tag + '/replay');
+                    b39eCk(good ? f.S.nativeBodyF === 4 : f.S.nativeBodyF !== 4, tag + '/flag');
+                    b39eCk(good ? !f.sprite.visible : (f.sprite.visible || Boolean(f.mP.linkFail)), tag + '/raster');
+                    b39eCk(good ? f.nodes.every((n) => n.visible) : (f.nodes.every((n) => !n.visible) || Boolean(f.mP.linkFail)), tag + '/nodes');
+                    b39eCk(good ? !f.mP.linkFail : Boolean(f.mP.linkFail), tag + '/retirement');
+                    b39eCk(mode === 'replaceJournal' ? journal.get(f.S) === f.replacement : !journal.has(f.S), tag + '/journal');
+                    if (mode === 'sameOwnerRestoreThrow') b39eCk(f.restoreAttempts === 1, tag + '/restore actually invoked');
+                    if (mode === 'staleFrame') b39eCk(f.rollbackWrites === 0, tag + '/no stale writes');
+                }
+            }
+            check('PX-B39E: supplemental mirror differential: 432 cases, 2672 checks, 0 failures',
+                b39eCases === 432 && b39eChecks === 2672 && b39eBad.length === 0,
+                JSON.stringify({ b39eCases, b39eChecks, failed: b39eBad.length, examples: b39eBad.slice(0, 10) }));
 
             // 3. PX-B40: B40 virus fill/stroke + B40c-1 open spike path + B40c-2 shared 121-vertex static fallback path
             let b40Checks = 0, b40Bad = 0;
