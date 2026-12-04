@@ -67,7 +67,8 @@
             /* a Private link's m= is a Private list entry: the mode that entry plays (runtime-globals.js) */
             if (window.legendmod) window.legendmod.gameMode = window.region === 'Private' && typeof window._lmPrivateGameMode === 'function' ? window._lmPrivateGameMode(window.realmode) : window.realmode;
         }
-        $('#server-join').click();
+        /* an automatic start: it keeps a pending private room request (app-menu.js supersedeRoomRequest) */
+        $('#server-join').trigger('click', ['lm-launch']);
     }
     function joinSIPonstart() {
         if (launchFailed() || sipCancel) return;
@@ -188,7 +189,7 @@
                     "<font color='yellow'>" + esc(record.nickname) + '</font>',
                     "<font color='yellow'>" + esc(window.searchedplayer) + '</font>'
                 ]));
-                if (typeof window.connectto === 'function') window.connectto(record.token);
+                if (typeof window.connectto === 'function') window.connectto(record.token, 'lm-launch');
                 if (record.region && typeof window.connectto2 === 'function') window.connectto2(record.region);
                 if (record.mode && typeof window.connectto3 === 'function') window.connectto3(record.mode);
             };

@@ -882,6 +882,8 @@ interface LmRoomModal extends HTMLDivElement {
     /* (an Event when shop.d.ts's HTMLElement._lmClose form calls it) */
     _lmClose?: (replaced?: boolean | Event) => void;
     _lmEsc?: boolean;
+    /* cancel the window's pending create / join / rejoin (a Join or Connect of another server); the window stays */
+    _lmCancelJoin?: () => void;
 }
 /* the room window's sliders: _lmRoomOpen sets min, max, step and value as numbers (the DOM converts them) */
 interface LmRoomRangeInput extends HTMLInputElement {

@@ -3255,8 +3255,21 @@
             $(document).on("click", ".btn-server-info", function () {
                 $("#server-info").toggle();
             });
-            $(document).on("click", "#server-connect", function () {
-                app.gameServerConnect($("#server-ws").val());
+            /* a Join or Connect of a server (not empty) is a new choice: it cancels the pending connection
+             * request of an open private room window (private-rooms.js), which stays open. The automatic
+             * starts (a ?sip= link, the player search: auto-join.js) pass the origin 'lm-launch' and keep it */
+            /** @param {unknown} origin @param {unknown} destination */
+            function supersedeRoomRequest(origin, destination) {
+                if (origin === "lm-launch" || typeof destination !== "string" || !destination.trim())
+                    return;
+                var modal = /** @type {LmRoomModal | null} */ (document.getElementById("lm-room-modal"));
+                if (modal && modal._lmCancelJoin)
+                    modal._lmCancelJoin();
+            }
+            $(document).on("click", "#server-connect", /** @param {LmJqEvent} event @param {unknown} [origin] */ function (event, origin) {
+                var destination = $("#server-ws").val();
+                supersedeRoomRequest(origin, destination);
+                app.gameServerConnect(destination);
             });
             $(document).on("click", "#server-reconnect", function () {
                 app.gameServerReconnect();
@@ -3275,8 +3288,10 @@
                 e.preventDefault();
                 $(this.id === "server-token" ? "#server-join" : "#join-party-btn-2").first().trigger("click");
             });
-            $(document).on("click", "#server-join", function () {
-                app.gameServerJoin($("#server-token").val());
+            $(document).on("click", "#server-join", /** @param {LmJqEvent} event @param {unknown} [origin] */ function (event, origin) {
+                var destination = $("#server-token").val();
+                supersedeRoomRequest(origin, destination);
+                app.gameServerJoin(destination);
             });
             /* Profile edits were written to the profile only by setPlayerSettings (Play),
              * which returns while alive: a reload or a profile switch lost them. Store

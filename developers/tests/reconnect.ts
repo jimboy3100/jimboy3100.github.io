@@ -2452,7 +2452,14 @@ pending.push((async () => {
         const $ = Object.assign((sel: unknown) => {
             if (sel === '#region') return { val: (v?: string) => v === undefined ? dom.region : (dom.region = String(v)) };
             if (sel === '#server-token') return { val: (v?: string) => v === undefined ? dom.token : (dom.token = String(v)) };
-            if (sel === '#server-join') return { click: () => ctx.core.connect(dom.token) };
+            /* the automatic ?sip= start passes the origin 'lm-launch' (auto-join.js, #80 AT); the menu's Join handler reads it */
+            if (sel === '#server-join') return {
+                click: () => ctx.core.connect(dom.token),
+                trigger: (ev: string, args?: unknown[]) => {
+                    if (ev !== 'click' || !args || args[0] !== 'lm-launch') throw new Error('unexpected launch dispatch');
+                    ctx.core.connect(dom.token);
+                }
+            };
             if (sel === ctx.document || sel === 'DOC') return { one() { }, off() { } };
             if (sel === '#gamemode') {
                 const o = {

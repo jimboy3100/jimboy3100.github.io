@@ -511,10 +511,15 @@
             window.legendmod.gameMode = ':party';
         return (window.realmode = ':party');
     }
-    /** @param {string} message2 */
-    function connectto(message2) {
+    /* origin 'lm-launch': an automatic start (auto-join.js player search), passed to the Join handler
+     * (app-menu.js) so it keeps a pending private room request; other callers: a new choice */
+    /** @param {string} message2 @param {'lm-launch'} [origin] */
+    function connectto(message2, origin) {
         $('#server-token').val(message2);
-        $('#server-join').click();
+        if (origin === 'lm-launch')
+            $('#server-join').trigger('click', [origin]);
+        else
+            $('#server-join').click();
         setTimeout(function () {
             if ($('#server-token').val() != message2)
                 toastr.error(xT('lmx.ex.serverNotAvailable'));

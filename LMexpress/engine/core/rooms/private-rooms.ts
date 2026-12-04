@@ -475,6 +475,22 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
             document.getElementById('lm-room-modal') === md &&
             !(boot && (boot.requiredFailed || boot.initState === 'failed'));
     };
+    /* the one pending connection request (create, join, public join or rejoin) of this window: its
+     * own function, so a cancelled or older request never owns a reply, also when replies come in
+     * reverse order. md._lmCancelJoin (a Join or Connect of another server, app-menu.js) cancels it
+     * and keeps the window open; the list and Close room are not connection requests */
+    var connectionRequest: (() => boolean) | null = null;
+    var beginConnectionRequest = function (): () => boolean {
+        var ownsRequest = function (): boolean { return connectionRequest === ownsRequest && ownsModal(); };
+        connectionRequest = ownsRequest;
+        return ownsRequest;
+    };
+    md._lmCancelJoin = function () {
+        if (!connectionRequest) return;
+        connectionRequest = null;
+        setBusy(false);
+        say('');
+    };
     var actions = [bCreate, bJoin, bRefresh, bRejoin, bCloseRoom, bCloseYes];
     var setBusy = function (on: boolean) {
         busy = on;
@@ -560,7 +576,8 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
                     if (busy) return;
                     setBusy(true);
                     say(_lmMhT('roomConnecting', 'Connecting…'), false);
-                    _lmRoomJoin({ id: id }, pw, function (err) { setBusy(false); if (err) say(err, true); else connected(); }, ownsModal);
+                    var ownsRequest = beginConnectionRequest();
+                    _lmRoomJoin({ id: id }, pw, function (err) { connectionRequest = null; setBusy(false); if (err) say(err, true); else connected(); }, ownsRequest);
                 };
                 if (r.hasPassword) {
                     var pwRow = el('div', 'display:none;gap:6px;margin-top:6px;');
@@ -594,15 +611,17 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
         if (name) body.name = name;
         setBusy(true);
         say(_lmMhT('roomConnecting', 'Connecting…'), false);
+        var ownsRequest = beginConnectionRequest();
         _lmRoomFetch('create', body).then(function (res) {
             var d = res.data, c = d && _lmRoomCode(d.code);
             var created = res.status === 200 && !!c && _lmRoomUrlOk(d.url);
             /* creation can succeed on the broker after the window is gone: keep its owner key (the
              * room can be closed from the next room window), but never connect with an abandoned ticket */
-            if (!ownsModal()) {
+            if (!ownsRequest()) {
                 if (created && c) _lmRoomKeepKey(c, d.ownerKey);
                 return;
             }
+            connectionRequest = null;
             setBusy(false);
             if (created && c) {
                 _lmRoomGo(d.url, c, pass, { mode: d.mode, name: name });
@@ -622,11 +641,13 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
         setBusy(true);
         say(_lmMhT('roomConnecting', 'Connecting…'), false);
         var pw = String(jPass.value || '').slice(0, 32);
+        var ownsRequest = beginConnectionRequest();
         _lmRoomJoin({ code: c }, pw, function (err) {
+            connectionRequest = null;
             setBusy(false);
             if (err) { say(err, true); return; }
             connected();
-        }, ownsModal);
+        }, ownsRequest);
     };
     bJoin.addEventListener('click', function (e) { e.stopPropagation(); joinCode(); });
     [jCode, jPass].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); joinCode(); } }); });
@@ -636,12 +657,14 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
         if (busy || !_lmRoomState.code) return;
         setBusy(true);
         say(_lmMhT('roomConnecting', 'Connecting…'), false);
+        var ownsRequest = beginConnectionRequest();
         _lmRoomJoin({ code: _lmRoomState.code }, _lmRoomState.pass, function (err, st) {
+            connectionRequest = null;
             setBusy(false);
             /* the broker counts players from a status read every 15 s: the dropped player may still count */
             if (err) say(st === 409 ? _lmMhT('roomErrFullRetry', 'The room is full right now. Try again in a few seconds.') : err, true);
             else connected('join');
-        }, ownsModal);
+        }, ownsRequest);
     });
     /* close room: 204 room closed (leave it), 404 already gone (leave it), 403 key refused; the key is dropped on all three */
     bCloseRoom.addEventListener('click', function (e) { e.stopPropagation(); if (busy) return; ask.style.display = ''; paint(); });
@@ -694,6 +717,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     /* true: another window replaces it (an Event when called as HTMLElement._lmClose) */
     var close = function (replaced?: boolean | Event) {
         modalClosed = true;
+        connectionRequest = null;
         window.removeEventListener('keydown', onKey, true);
         if (md.parentNode) md.parentNode.removeChild(md);
         if (replaced === true || typeof $ !== 'function') return;

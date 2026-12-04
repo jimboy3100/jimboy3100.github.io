@@ -402,10 +402,16 @@ function roomEnv() {
         p.forEach((f) => f.go());
         await tick();
     } };
-    /* answer only the first waiting request of that path (requests made meanwhile stay waiting) */
-    const release = async (path) => { const i = pending.findIndex((p) => p.path === path); if (i >= 0)
-        pending.splice(i, 1)[0].go(); for (let k = 0; k < 4; k++)
-        await tick(); };
+    /* answer only the first (last: the newest) waiting request of that path (requests made meanwhile stay waiting) */
+    const release = async (path, last) => {
+        let i = -1;
+        pending.forEach((p, k) => { if (p.path === path && (i < 0 || last))
+            i = k; });
+        if (i >= 0)
+            pending.splice(i, 1)[0].go();
+        for (let k = 0; k < 4; k++)
+            await tick();
+    };
     const byId = (id) => D.getElementById(id);
     const byClass = (c) => all.filter((e) => e.className === c && attached(e));
     return { W, D, body, all, store, closed, connects, status, flush, release, byId, byClass, S: W._lmRoomState, waiting: () => pending.length };
@@ -545,6 +551,141 @@ const roomsDone = (async () => {
                     errs.push('late ' + op + ' ' + st);
             }
         check('AS: broker errors 403/409/503/504 (create, join; live and late): no connection or key, a live window shows the error' + (errs.length ? ': ' + errs.join(', ') : ''), errs.length === 0);
+    }
+    /* ── #80 AT: a Join or Connect of another server (not empty) cancels the room window's pending
+     * connection request and keeps the window; the automatic starts (origin 'lm-launch': auto-join.js
+     * joinSIPonstart1, connectto(token, 'lm-launch')) keep it. The real Join / Connect handlers of
+     * app-menu.js, connectto of server-search.js and joinSIPonstart1 of auto-join.js run on a small jQuery. ── */
+    const cut = (file, re) => { const m = re.exec(_lmReadSource(_lmResolvePath(file)).replace(/\r\n/g, '\n')); return m ? m[0] : ''; };
+    const menuSrc = ['supersedeRoomRequest', 'connect', 'join'].map((n) => n === 'supersedeRoomRequest'
+        ? cut('LMexpress/engine/core/app/app-menu.js', /\n( *)function supersedeRoomRequest\([\s\S]*?\n\1\}\n/)
+        : cut('LMexpress/engine/core/app/app-menu.js', new RegExp('\\n( *)\\$\\(document\\)\\.on\\("click", "#server-' + n + '"[\\s\\S]*?\\n\\1\\}\\);'))).join('\n');
+    const launchSrc = cut('LMexpress/modules/server/server-search.js', /\n( *)function connectto\(message2, origin\) \{[\s\S]*?\n\1\}\n/) +
+        cut('LMexpress/modules/server/auto-join.js', /\n( *)function joinSIPonstart1\(\) \{[\s\S]*?\n\1\}\n/);
+    check('AT: the Join / Connect handlers, connectto and joinSIPonstart1 found', /supersedeRoomRequest/.test(menuSrc) && /#server-connect/.test(menuSrc) && /#server-join/.test(menuSrc) && /lm-launch/.test(launchSrc));
+    /* the page's menu: the real handlers on a jQuery with .on / .val / .click / .trigger(type, extra args) */
+    const menu = (e) => {
+        const h = {};
+        const dom = { '#server-token': '', '#server-ws': '' };
+        const app = { joins: [], conns: [], gameServerJoin(v) { this.joins.push(v); }, gameServerConnect(v) { this.conns.push(v); } };
+        const ev = { type: 'click', preventDefault() { }, stopPropagation() { } };
+        e.W.$ = (sel) => ({
+            on: (_t, s, f) => { h[s] = f; },
+            val: (v) => { if (v === undefined)
+                return dom[String(sel)]; dom[String(sel)] = v; return undefined; },
+            click: () => { if (h[String(sel)])
+                h[String(sel)](ev); },
+            trigger: (t, args) => { if (t === 'click' && h[String(sel)])
+                h[String(sel)](ev, ...(args || [])); }
+        });
+        e.W.app = app;
+        e.W.toastr = { error() { } };
+        e.W.xT = String;
+        e.W.getParameterByName = () => 'live-arena-sip1.agar.io';
+        vm.runInContext(menuSrc + '\n' + launchSrc + '\nwindow._atConnectto = connectto; window._atSip = joinSIPonstart1;', e.W);
+        const press = (which, value, origin) => {
+            dom[which === 'join' ? '#server-token' : '#server-ws'] = value;
+            const f = h['#server-' + which];
+            if (origin)
+                f(ev, origin);
+            else
+                f(ev);
+        };
+        return { app, press, connectto: e.W._atConnectto, sip: e.W._atSip };
+    };
+    {
+        const bad = [];
+        const acts = {
+            manualJoin: (m) => m.press('join', 'live-arena-x'), manualConnect: (m) => m.press('connect', 'wss://x.example'),
+            launchJoin: (m) => m.press('join', 'live-arena-x', 'lm-launch'), launchConnect: (m) => m.press('connect', 'wss://x.example', 'lm-launch')
+        };
+        for (const op of Object.keys(start))
+            for (const a of Object.keys(acts)) {
+                const e = roomEnv(), m = menu(e);
+                start[op](e);
+                const md = e.byId('lm-room-modal');
+                acts[a](m);
+                const manual = /^manual/.test(a);
+                const busyAfter = e.byId(op === 'create' ? 'lm-room-create' : op === 'join' ? 'lm-room-join' : 'lm-room-rejoin').disabled;
+                await e.flush();
+                const calls = m.app.joins.length + m.app.conns.length;
+                let ok = calls === 1 && e.byId('lm-room-modal') === md && e.connects.length === (manual ? 0 : 1);
+                if (manual)
+                    ok = ok && !busyAfter && e.byId('lm-room-msg').textContent === '' && e.store.lmLastRoom === undefined;
+                if (op === 'create')
+                    ok = ok && e.W._lmRoomOwnedCode() === 'AAAAAA';
+                if (!ok)
+                    bad.push(op + '/' + a + ' (' + e.connects.length + ' room connects, ' + calls + ' menu calls)');
+            }
+        check('AT: create, join, rejoin x manual / launch Join and Connect: a manual one cancels the pending room request (window kept, buttons back), a launch keeps it; the menu action runs once' + (bad.length ? ': ' + bad.join(', ') : ''), bad.length === 0);
+    }
+    {
+        /* the same window asks again after a cancel: only the newer request connects, also when the old reply comes last */
+        for (const first of ['join', 'create']) {
+            const e = roomEnv(), m = menu(e);
+            start[first](e);
+            m.press('join', 'live-arena-x');
+            if (first === 'create')
+                e.byId('lm-room-tab-join').fire('click');
+            e.byId('lm-room-code').value = 'EEEEEE';
+            e.byId('lm-room-join').fire('click');
+            await e.release('join', true);
+            const busyNewDone = e.byId('lm-room-join').disabled;
+            await e.flush();
+            check('AT: ' + first + ', manual Join, then a newer join in the same window (old reply last): one connect, to EEEEEE' + (first === 'create' ? '; the late create keeps its owner key' : ''), e.connects.length === 1 && e.S.code === 'EEEEEE' && !busyNewDone && !e.byId('lm-room-join').disabled && (first !== 'create' || e.W._lmRoomOwnedCode() === 'AAAAAA'));
+        }
+    }
+    {
+        /* the public list and Close room are not connection requests: a manual choice leaves them running */
+        const e = roomEnv(), m = menu(e);
+        e.W._lmRoomOpen('list');
+        m.press('join', 'live-arena-x');
+        const listBusy = e.byId('lm-room-refresh').disabled;
+        await e.flush();
+        const bj = e.byClass('lm-room-ljoin')[0];
+        if (bj)
+            bj.fire('click');
+        m.press('connect', 'wss://x.example');
+        await e.flush();
+        check('AT: a manual choice leaves the public list loading; a later public join is cancelled by a manual Connect', listBusy && !!bj && e.connects.length === 0 && !e.byId('lm-room-refresh').disabled);
+        const g = roomEnv(), mg = menu(g);
+        start.create(g);
+        await g.flush();
+        g.W._lmRoomOpen('create');
+        g.byId('lm-room-closeroom').fire('click');
+        g.byId('lm-room-closeyes').fire('click');
+        mg.press('join', 'live-arena-x');
+        const closeBusy = g.byId('lm-room-closeyes').disabled;
+        await g.flush();
+        check('AT: a manual choice while Close room runs: the close goes on and its reply drops the owner key', closeBusy && g.closed.length === 1 && g.W._lmRoomOwnedCode() === '' && !g.store.lmRoomOwnerKeys);
+    }
+    {
+        /* the real launch paths and connectto; empty destinations cancel nothing */
+        const e = roomEnv(), m = menu(e);
+        start.join(e);
+        m.sip();
+        await e.flush();
+        check('AT: joinSIPonstart1 passes lm-launch to the Join handler: the pending room request stays and connects', m.app.joins.length === 1 && m.app.joins[0] === 'sip1' && e.connects.length === 1);
+        const g = roomEnv(), mg = menu(g);
+        start.join(g);
+        mg.connectto('live-arena-y');
+        await g.flush();
+        const k = roomEnv(), mk = menu(k);
+        start.join(k);
+        mk.connectto('live-arena-y', 'lm-launch');
+        await k.flush();
+        check('AT: connectto (a search result) cancels the pending room request; connectto(token, \'lm-launch\') keeps it', mg.app.joins.length === 1 && g.connects.length === 0 && mk.app.joins.length === 1 && k.connects.length === 1);
+        const empties = [];
+        for (const which of ['join', 'connect'])
+            for (const v of ['', '   ']) {
+                const x = roomEnv(), mx = menu(x);
+                start.join(x);
+                mx.press(which, v);
+                await x.flush();
+                if (!(mx.app.joins.length + mx.app.conns.length === 1 && x.connects.length === 1))
+                    empties.push(which + ' "' + v + '"');
+            }
+        check('AT: an empty Join / Connect still calls the menu action and cancels nothing' + (empties.length ? ': ' + empties.join(', ') : ''), empties.length === 0);
     }
 })().catch((e) => { check('the room window checks ran to the end', false); console.log(e && e.stack); });
 roomsDone.then(() => {
