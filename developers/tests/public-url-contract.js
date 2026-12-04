@@ -1785,6 +1785,419 @@ check('homepage regions behave like the pinned index.html scripts (synthetic DOM
     assert.equal(leaks(oldOf('manifest')), true);
     assert.equal(leaks(newOf('manifest')), false);
 });
+/* MiniEl for pages whose scripts write markup as HTML strings: innerHTML and outerHTML parse a small HTML fragment
+ * (text nodes are '#text' elements), style is reflected in the style attribute, dataset is live, value is a string
+ * and click() runs an inline onclick attribute through MiniHtml.inline before the listeners. */
+const MINI_VOID = new Set(['img', 'br', 'input', 'hr', 'meta', 'link']);
+const miniDecode = (s) => s.replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[e] ?? ''));
+const miniText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function miniSerialize(nodes) {
+    return nodes.map(n => n.tag === '#text' ? miniText(n.text) : '<' + n.tag + [...n.attrs].map(([k, v]) => ' ' + k + '="' + v.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"').join('') + '>' +
+        (MINI_VOID.has(n.tag) ? '' : miniText(n.text) + miniSerialize(n.children) + '</' + n.tag + '>')).join('');
+}
+function miniParse(html) {
+    const top = new MiniHtml('#fragment');
+    const stack = [top];
+    for (const m of html.matchAll(/<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:\s+[^\s=>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>|[^<]+|</g)) {
+        const parent = stack[stack.length - 1];
+        if (m[1]) {
+            const at = stack.map(e => e.tag).lastIndexOf(m[1].toLowerCase());
+            if (at > 0)
+                stack.length = at;
+        }
+        else if (m[2]) {
+            const attrs = {};
+            for (const a of (m[3] || '').matchAll(/([^\s=>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g))
+                attrs[a[1].toLowerCase()] = miniDecode(a[2] ?? a[3] ?? a[4] ?? '');
+            const el = new MiniHtml(m[2].toLowerCase(), attrs);
+            parent.appendChild(el);
+            if (!MINI_VOID.has(el.tag))
+                stack.push(el);
+        }
+        else {
+            const text = new MiniHtml('#text');
+            text.text = miniDecode(m[0]);
+            parent.appendChild(text);
+        }
+    }
+    const nodes = top.children.filter((n) => n instanceof MiniHtml);
+    for (const n of nodes)
+        n.parent = null;
+    return nodes;
+}
+class MiniHtml extends MiniEl {
+    constructor(tag, attrs = {}, children = []) {
+        super(tag, attrs, children);
+        this.disabled = false;
+        this.dir = '';
+        this.type = '';
+        this.tabIndex = -1;
+        this.selectedIndex = -1;
+        this.options = [];
+        this.clicked = 0;
+        this.selected = 0;
+        this.selectionStart = 0;
+        this.selectionEnd = 0;
+        this.complete = true;
+        this.naturalHeight = 1;
+        let value = null;
+        const css = (p) => p.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+        const styles = () => new Map((this.attrs.get('style') || '').split(';').map(d => d.split(':'))
+            .filter(d => d.length > 1).map(([k, ...v]) => [k.trim(), v.join(':').trim()]));
+        this.style = new Proxy({}, {
+            get: (_t, p) => typeof p === 'string' && p !== 'toJSON' ? styles().get(css(p)) ?? '' : undefined,
+            set: (_t, p, v) => {
+                if (typeof p === 'string') {
+                    const s = styles();
+                    s.set(css(p), String(v));
+                    this.attrs.set('style', [...s].map(([k, x]) => k + ': ' + x).join('; '));
+                }
+                return true;
+            }
+        });
+        Object.defineProperties(this, {
+            innerHTML: {
+                configurable: true, enumerable: false,
+                get: () => this.tag === 'textarea' ? this.text : miniText(this.text) + miniSerialize(this.children),
+                set: (v) => {
+                    this.textContent = this.tag === 'textarea' ? String(v) : '';
+                    if (this.tag !== 'textarea')
+                        for (const n of miniParse(String(v)))
+                            this.appendChild(n);
+                }
+            },
+            outerHTML: {
+                configurable: true, enumerable: false,
+                get: () => miniSerialize([this]),
+                set: (v) => {
+                    const parent = this.parent;
+                    if (!parent)
+                        return;
+                    const nodes = miniParse(String(v));
+                    for (const n of nodes)
+                        n.parent = parent;
+                    parent.children.splice(parent.children.indexOf(this), 1, ...nodes);
+                    this.parent = null;
+                }
+            },
+            value: {
+                configurable: true, enumerable: true,
+                get: () => value ?? (this.tag === 'textarea' ? this.text : this.attrs.get('value') ?? ''),
+                set: (v) => { value = v == null ? '' : String(v); }
+            }
+        });
+    }
+    get dataset() {
+        const key = (p) => 'data-' + p.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+        return new Proxy({}, {
+            get: (_t, p) => typeof p === 'string' ? this.attrs.get(key(p)) : undefined,
+            set: (_t, p, v) => { if (typeof p === 'string')
+                this.attrs.set(key(p), String(v)); return true; }
+        });
+    }
+    click() {
+        this.clicked++;
+        const code = this.attrs.get('onclick');
+        if (code)
+            MiniHtml.inline?.(code, this);
+        this.dispatch(new MiniEvent('click', this));
+    }
+    select() { this.selected++; }
+    append(...nodes) { for (const n of nodes)
+        this.appendChild(n); }
+    replaceChildren(...nodes) { this.textContent = ''; this.append(...nodes); }
+    dispatchEvent(ev) { ev.target = this; this.dispatch(ev); return true; }
+}
+MiniHtml.inline = null;
+/* An HTMLxxxElement for instanceof checks of native scripts: any MiniHtml element of that tag (any tag for '') */
+const miniTagClass = (tag) => class {
+    static [Symbol.hasInstance](x) { return x instanceof MiniHtml && x.tag !== '#text' && (!tag || x.tag === tag); }
+};
+/* querySelectorAll with the descendant combinator */
+function miniQuery(root, selector) {
+    const parts = selector.trim().split(/\s+/);
+    const last = parts.pop() ?? '';
+    return root.querySelectorAll(last).filter(el => {
+        let n = el.parent;
+        for (let i = parts.length - 1; i >= 0; i--) {
+            while (n && !n.matches(parts[i]))
+                n = n.parent;
+            if (!n)
+                return false;
+            n = n.parent;
+        }
+        return true;
+    });
+}
+class MiniDomEvent {
+    constructor(type, init = {}) {
+        this.target = null;
+        this.type = type;
+        this.bubbles = !!init.bubbles;
+    }
+}
+/* A pinned page object, when this clone has it (a shallow clone has no old Git objects) */
+function pinnedBlob(blob) {
+    const object = childProcess.spawnSync('git', ['cat-file', 'blob', blob], { cwd: redirectRoot, encoding: 'utf8', maxBuffer: 1 << 26 });
+    return object.status === 0 ? object.stdout : null;
+}
+const pageScan = (html) => require('../audit/html-execution.js').scanHtmlExecution(html);
+const inlineScripts = (html) => pageScan(html).filter(r => r.kind === 'inline-script').map(r => html.slice(r.start, r.end));
+const scriptOrder = (html) => pageScan(html).filter(r => ['script-src', 'inline-script', 'handler'].includes(r.kind))
+    .map(r => r.kind === 'inline-script' ? r.kind : r.kind + ' ' + html.slice(r.start, r.end));
+/* Repository text with LF line ends (a checkout may convert them) */
+const readRepo = (file) => fs.readFileSync(path.join(redirectRoot, file), 'utf8').replace(/\r\n/g, '\n');
+const nickPinned = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/nick-generator-pinned.json'), 'utf8'));
+const nickModes = ['modern', 'legacy'];
+check('nickname generator keeps the pinned catalogue, page script order, one generator body and its i18n keys', () => {
+    for (const mode of nickModes) {
+        const blob = pinnedBlob(nickPinned.blobs[mode]);
+        if (blob === null)
+            continue;
+        assert.equal(nickPinned.scripts[mode], inlineScripts(blob).reduce((a, b) => b.length > a.length ? b : a), mode + ': fixture equals the pinned page object');
+        assert.deepEqual(nickPinned.order[mode], scriptOrder(blob), mode + ': pinned script order');
+    }
+    assert.deepEqual([nickPinned.scripts.modern.length, nickPinned.scripts.legacy.length], [31304, 30416], 'pinned UTF-16 sizes');
+    // Raw catalogue: every glyph list, font slot and first name with its whitespace, in source order
+    const literal = (src, start, end, keep) => {
+        const a = src.indexOf(start), b = src.indexOf(end, a + start.length);
+        assert(a >= 0 && b > a, start);
+        return JSON.stringify(vm.runInNewContext('(' + src.slice(a + start.length, b + keep) + ')'));
+    };
+    const native = readRepo('nicks/nick-generator.js');
+    const catalogue = (src, pinned) => pinned
+        ? [literal(src, 'var t = ', ',\n            n = [', 0), literal(src, '            n = ', ',\n            r = function', 0), literal(src, 'const firstNames = ', '\n]', 2)]
+        : [literal(src, 'const randomGlyphs = ', ';\n    const fonts = ', 0), literal(src, 'const fonts = ', ';\n    const firstNames = ', 0), literal(src, 'const firstNames = ', '];', 1)];
+    const modernData = catalogue(nickPinned.scripts.modern, true);
+    assert.deepEqual(catalogue(nickPinned.scripts.legacy, true), modernData, 'both pinned pages had one catalogue');
+    assert.deepEqual(catalogue(native, false), modernData, 'native catalogue equals the pinned one');
+    const names = JSON.parse(modernData[2]);
+    assert(names.length > 1000 && names.every(s => s.includes('\t')), 'first names keep their tabs');
+    // Script order of both pages (only cache versions may change), one generator body in its region, Axios only on the legacy page
+    const areas = { modern: 'site-nicks', legacy: 'site-nicknamechars' };
+    const keys = { modern: ['site.nicks.copy', 'site.nicks.failedToGenerateName'], legacy: ['site.nicknamechars.failedToGenerate'] };
+    for (const [file, mode] of [['nicks/index.html', 'modern'], ['nicks/nicknamechars.html', 'legacy']]) {
+        const html = readRepo(file);
+        const version = (list) => list.map(s => s.replace(/\?v=[0-9a-f]+/, '?v='));
+        assert.deepEqual(version(scriptOrder(html)), version(nickPinned.order[mode]), file + ' script order');
+        const a = html.indexOf('<!-- lm-nick-generator:start -->'), b = html.indexOf('<!-- lm-nick-generator:end -->');
+        const outside = html.slice(0, a) + html.slice(b);
+        assert(a > 0 && b > a && !/Zyunko|getRandomInt|firstNames/.test(outside), file + ': generator body only in its region');
+        assert.equal(html.split('Zyunko').length, 2, file);
+        assert.equal(/<script src="[^"]*axios[^"]*">/.test(html), mode === 'legacy', file + ': Axios is loaded only by the legacy page');
+        if (mode === 'legacy')
+            assert(html.indexOf('axios.min.js') < a, file + ': Axios before the generator');
+        else
+            for (const deferred of ['symbols', 'nick-ui'])
+                assert(new RegExp('<script src="/nicks/' + deferred + '\\.js\\?v=[0-9a-f]+" defer>').test(html), file + ' ' + deferred);
+        assert(html.includes('data-areas="' + areas[mode] + '"'), file + ' i18n area');
+        const area = JSON.parse(readRepo('developers/i18n/src/' + areas[mode] + '.json'));
+        for (const key of keys[mode]) {
+            assert(native.includes("'" + key + "'"), key + ' used by the generator');
+            assert(area[key]?.en, key + ' has English text in ' + areas[mode]);
+        }
+    }
+});
+const nickTick = async () => { for (let i = 0; i < 8; i++)
+    await flush(); };
+function nickEnv(mode, src, opts = {}) {
+    const input = new MiniHtml('input', { id: 'nick_generator', type: 'text' });
+    const buttons = [new MiniHtml('button'), new MiniHtml('button')];
+    const result = new MiniHtml('div', { id: 'nick_generator_result' });
+    const body = new MiniHtml('body', {}, [input, new MiniHtml('div', { class: 'lm-nick-actions' }, buttons), result, new MiniHtml('a', { id: 'link_install_script' })]);
+    if (opts.status)
+        body.appendChild(new MiniHtml('span', { id: 'gamerName' }));
+    const root = new MiniHtml('html', {}, [body]);
+    let seed = 20261204, draws = 0;
+    const timers = [];
+    const requests = [];
+    const outcomes = [];
+    const marks = [];
+    const request = (url, signal) => {
+        const reply = deferred();
+        requests.push({ url, reply, answered: false });
+        signal?.addEventListener('abort', () => reply.reject(signal.reason));
+        return reply.promise;
+    };
+    const ctx = {
+        document: {
+            currentScript: { getAttribute: (k) => k === 'data-lm-nick-mode' ? mode : null }, referrer: opts.referrer ?? '',
+            getElementById: (id) => root.getElementById(id), querySelector: (s) => miniQuery(root, s)[0] ?? null,
+            querySelectorAll: (s) => miniQuery(root, s), createElement: (tag) => new MiniHtml(tag)
+        },
+        HTMLInputElement: miniTagClass('input'), Event: MiniDomEvent, AbortController, DOMException: globalThis.DOMException,
+        // A seeded Math.random that counts its draws
+        Math: Object.assign(Object.create(Math), { random: () => { draws++; seed = seed * 16807 % 2147483647; return (seed - 1) / 2147483646; } }),
+        setTimeout: (fn, ms) => timers.push({ fn, ms, state: 'pending' }),
+        clearTimeout: (id) => { const t = timers[id - 1]; if (t && t.state === 'pending')
+            t.state = 'cleared'; },
+        fetch: (url, init) => request(url, init?.signal),
+        console: { error: () => undefined, log: () => undefined }
+    };
+    if (opts.axios !== false)
+        ctx.axios = { get: (url) => request(url) };
+    if (opts.lmT !== null)
+        ctx.lmT = opts.lmT ?? ((k) => '[' + k + ']');
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(src, ctx, { timeout: 2000 });
+    const generator = () => ctx.nickGenerator;
+    const state = () => ({
+        dom: miniSnapshot(root), draws, outcomes: [...outcomes], timers: timers.map(t => t.ms + ' ' + t.state),
+        requests: requests.map(r => r.url + (r.answered ? ' answered' : '')),
+        generator: [generator().selStart, generator().selEnd, generator().maxLength, generator().input === input]
+    });
+    const payload = (body) => mode === 'modern' ? fakeResponse(200, body) : { data: body };
+    return {
+        ctx, input, buttons, result, root, marks,
+        draws: () => draws,
+        mark: () => { marks.push(state()); },
+        call: (name, ...args) => {
+            const out = ctx[name](...args);
+            if (typeof out?.then === 'function')
+                out.then(() => outcomes.push(name + ' resolved'), () => outcomes.push(name + ' rejected'));
+        },
+        // keydown with the caret at the end, then the new value and an input event, as typing does
+        type: (value) => {
+            input.selectionStart = input.selectionEnd = input.value.length;
+            input.dispatch(new MiniEvent('keydown', input));
+            input.value = value;
+            input.selectionStart = input.selectionEnd = value.length;
+            input.dispatch(new MiniEvent('input', input));
+        },
+        payload,
+        word: (word) => payload({ list: [{ word }] }),
+        fire: (ms) => { for (const t of [...timers])
+            if (t.ms === ms && t.state === 'pending') {
+                t.state = 'fired';
+                t.fn();
+            } },
+        tick: nickTick,
+        // Answers every open request (an Error rejects it) until no new request comes
+        answer: async (reply) => {
+            for (let round = 0; round < 12; round++) {
+                await nickTick();
+                const open = requests.filter(r => !r.answered);
+                if (!open.length)
+                    break;
+                for (const r of open) {
+                    r.answered = true;
+                    const value = reply(requests.indexOf(r));
+                    if (value instanceof Error)
+                        r.reply.reject(value);
+                    else
+                        r.reply.resolve(value);
+                }
+            }
+            await nickTick();
+        }
+    };
+}
+async function compareNick(mode, label, opts, act, ignore = []) {
+    const run = async (src) => { const e = nickEnv(mode, src, opts); e.mark(); await act(e); await nickTick(); e.mark(); return e; };
+    const old = await run(nickPinned.scripts[mode]), fresh = await run(readRepo('nicks/nick-generator.js'));
+    const strip = (m) => { const c = { ...m }; for (const k of ignore)
+        delete c[k]; return c; };
+    assert.equal(fresh.marks.length, old.marks.length, mode + ' ' + label);
+    fresh.marks.forEach((m, i) => assert.deepEqual(strip(m), strip(old.marks[i]), mode + ' ' + label + ' step ' + i));
+    return [old, fresh];
+}
+checkAsync('nickname generator rows, draws, input limits and random names behave like the pinned page scripts (seeded Math.random, fake fetch and Axios)', async () => {
+    const values = ['Abc', 'hello World', 'Привет', 'Abв-Ж!', '.,!?_-', '𝓐a😀', '', 'abcdefghijklmno', 'abcdefghijklmnop', '😀abc', 'ДЁё', 'Zz9 ', 'ab'];
+    for (const mode of nickModes) {
+        await compareNick(mode, 'typing', {}, e => { for (const v of values) {
+            e.type(v);
+            e.mark();
+        } });
+        await compareNick(mode, 'generateNick', {}, e => { for (const v of values) {
+            e.call('generateNick', v);
+            e.mark();
+        } });
+        await compareNick(mode, '15 and 16 code points', {}, e => {
+            for (const v of ['abcdefghijklmno', 'abcdefghijklmnoX', '😀'.repeat(16), 'ab']) {
+                e.type(v);
+                e.mark();
+            }
+        });
+        await compareNick(mode, '16 emoji without a stored value', {}, e => e.type('😀'.repeat(16)));
+    }
+    // Legacy shows every row, blank ones too; modern shows only nonempty rows, each with a copy button
+    const [, modern] = await compareNick('modern', 'Cyrillic rows', {}, e => e.call('generateNick', 'Привет'));
+    const [, legacy] = await compareNick('legacy', 'Cyrillic rows', {}, e => e.call('generateNick', 'Привет'));
+    assert.equal(modern.draws(), 30, 'one draw for each mapped character of each of the five random rows');
+    assert(modern.result.children.length === legacy.result.children.length && modern.result.children.every(p => p.children.length === 2 && p.children[0].text !== '' &&
+        p.children[1].getAttribute('data-copy') === '' && p.children[1].getAttribute('data-i18n') === 'site.nicks.copy' && p.children[1].text === '[site.nicks.copy]'));
+    assert(legacy.result.children.length > 5 && legacy.result.children.filter(p => p.text === '').length === legacy.result.children.length - 5);
+    assert(legacy.result.children.every(p => p.children.length === 0));
+    const [limitOld, limitNew] = await compareNick('legacy', 'pinned global n', {}, e => e.type('Abc'));
+    assert.deepEqual(['n' in limitOld.ctx, 'n' in limitNew.ctx], [true, false], 'the pinned legacy page leaked a global n; nothing reads it');
+    // Modern random names: fetch, four attempts, code-point limit, abort on a new request or an edit, the 8 s timer
+    const failure = '[site.nicks.failedToGenerateName]';
+    const modernFlows = [
+        ['urban word', async (e) => {
+                e.call('generateNameWithUrbanWord');
+                e.mark();
+                assert(e.buttons.every(b => b.disabled), 'buttons disabled while a name is fetched');
+                await e.answer(() => e.word('Big Cat'));
+            }],
+        ['combo', async (e) => { e.call('generateWordComboName'); await e.answer(i => e.word(i ? 'cd' : 'ab')); }],
+        ['combo too long, then first names', async (e) => { e.call('generateWordComboName'); await e.answer(i => e.word(i < 2 ? 'abcdefghij' : 'Zed')); }],
+        ['code points, not UTF-16', async (e) => { e.call('generateWordComboName'); await e.answer(() => e.word('𝓐𝓑𝓒𝓓')); }],
+        ['four names too long', async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.word('x'.repeat(16))); }],
+        ['malformed JSON', async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => ({ ok: true, status: 200, json: () => Promise.reject(new SyntaxError('bad')) })); }],
+        ['HTTP error', async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => fakeResponse(503)); }],
+        ['network failure', async (e) => { e.call('generateWordComboName'); await e.answer(() => new TypeError('offline')); }],
+        ['no list', async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.payload({})); }],
+        ['empty list', async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.payload({ list: [] })); }],
+        ['word not text', async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.word(5)); }],
+        ['null payload', async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.payload(null)); }],
+        ['superseded', async (e) => { e.call('generateNameWithUrbanWord'); e.mark(); e.call('generateWordComboName'); e.mark(); await e.tick(); e.mark(); await e.answer(() => e.word('Ab')); }],
+        ['manual edit', async (e) => { e.call('generateNameWithUrbanWord'); e.mark(); e.type('Q'); await e.tick(); }],
+        ['8 s timer', async (e) => { e.call('generateNameWithUrbanWord'); e.mark(); e.fire(8000); await e.tick(); }],
+        ['timer after success', async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.word('Ab')); e.fire(8000); }]
+    ];
+    const flows = {};
+    for (const [label, act] of modernFlows)
+        flows[label] = (await compareNick('modern', label, {}, act))[1];
+    const enabled = (e) => e.buttons.every(b => !b.disabled);
+    assert(enabled(flows['urban word']) && flows['urban word'].input.value !== '' && flows['urban word'].result.children.length > 0);
+    assert.deepEqual(JSON.parse(JSON.stringify(flows['urban word'].marks.at(-1))).timers, ['8000 cleared']);
+    assert.equal(flows['code points, not UTF-16'].input.value.startsWith('𝓐𝓑𝓒𝓓𝓐𝓑𝓒𝓓'), true, 'a combo of 8 code points (16 UTF-16 units) is accepted');
+    for (const label of ['four names too long', 'malformed JSON', 'HTTP error', 'network failure', 'no list', '8 s timer'])
+        assert(flows[label].result.text === failure && enabled(flows[label]), label);
+    for (const label of ['superseded', 'manual edit'])
+        assert(flows[label].result.text !== failure && enabled(flows[label]), label);
+    // Legacy random names: Axios, UTF-16 length below 16, the retry order, the failure text in #gamerName
+    const status = (e) => e.root.getElementById('gamerName')?.text ?? '';
+    const legacyFlows = [
+        ['urban word', { status: true }, async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.word('Cat')); }],
+        ['combo', { status: true }, async (e) => { e.call('generateWordComboName'); await e.answer(i => e.word(i ? 'cd' : 'ab')); }],
+        ['combo too long, then urban', { status: true }, async (e) => { e.call('generateWordComboName'); await e.answer(i => e.word(i < 2 ? 'abcdefghij' : 'Cat')); }],
+        ['urban retried while too long', { status: true }, async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(i => e.word(i === 0 ? 'abcdefghijklmnop' : 'Cat')); }],
+        ['UTF-16 length', { status: true }, async (e) => { e.call('generateWordComboName'); await e.answer(i => e.word(i < 2 ? '𝓐𝓑𝓒𝓓' : 'Cat')); }],
+        ['request failure', { status: true }, async (e) => { e.call('generateWordComboName'); await e.answer(() => new Error('offline')); }],
+        ['no list', { status: true }, async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.payload({})); }],
+        ['empty list', { status: true }, async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.payload({ list: [] })); }],
+        ['word not text', { status: true }, async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => e.word(7)); }],
+        ['untranslated failure', { status: true, lmT: (k) => k }, async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => new Error('offline')); }],
+        ['no translations', { status: true, lmT: null }, async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => new Error('offline')); }],
+        ['no Axios', { status: true, axios: false }, async (e) => { e.call('generateWordComboName'); await e.tick(); }],
+        ['agar.io referrer', { referrer: 'http://agar.io/' }, async () => undefined]
+    ];
+    const legacyRuns = {};
+    for (const [label, opts, act] of legacyFlows)
+        legacyRuns[label] = (await compareNick('legacy', label, opts, act))[1];
+    assert.equal(legacyRuns['UTF-16 length'].marks.length, 2);
+    assert.deepEqual(JSON.parse(JSON.stringify(legacyRuns['UTF-16 length'].marks[1])).requests.length, 3, 'a combo of 16 UTF-16 units falls back to an urban name');
+    assert.equal(status(legacyRuns['request failure']), '[site.nicknamechars.failedToGenerate]');
+    for (const label of ['untranslated failure', 'no translations', 'no Axios'])
+        assert(status(legacyRuns[label]) !== '' && status(legacyRuns[label]) !== 'site.nicknamechars.failedToGenerate', label);
+    assert(legacyRuns['agar.io referrer'].root.getElementById('link_install_script')?.children.length === 1);
+    // The pinned legacy page has no #gamerName: its failure threw (a rejected promise); the native one returns
+    const [noStatusOld, noStatusNew] = await compareNick('legacy', 'failure without #gamerName', {}, async (e) => { e.call('generateNameWithUrbanWord'); await e.answer(() => new Error('offline')); }, ['outcomes']);
+    const outcomes = (e) => JSON.parse(JSON.stringify(e.marks.at(-1))).outcomes;
+    assert.deepEqual([outcomes(noStatusOld), outcomes(noStatusNew)], [['generateNameWithUrbanWord rejected'], ['generateNameWithUrbanWord resolved']]);
+});
 check('home manifest and embed preserve existing startup contract', () => {
     const read = (name) => fs.readFileSync(path.join(redirectRoot, 'lib/home/lm-home-' + name + '.js'), 'utf8');
     for (const hostname of ['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io', 'localhost']) {
