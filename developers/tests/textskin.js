@@ -539,6 +539,20 @@ function textMethods() {
     ra._lmTextFrame = 2;
     ra._lmTextAdopt(big);
     check('adopt: after a slot is freed the larger label moves in', !!big.slot && big.slot.x === 0 && big.tex === null);
+    /* idle: the first text frame arms the check even with empty caches (its labels are made after
+     * the maintenance); the pass then stops: they are freed */
+    reset();
+    ra._lmTextAtlas = null;
+    timers.length = 0;
+    calls.length = 0;
+    r._lmTextFrameBegin();
+    const armed = timers.length;
+    r.glTextCache.set('late', { w: 10, h: 10, bytes: 400, frame: r._lmTextFrame, tex: { id: 777 } });
+    r._lmTextBytes = 400;
+    later(2100);
+    while (timers.length)
+        timers.shift()();
+    check('idle: armed on the first text frame with empty caches, a label made after it is freed once the pass stops', armed === 1 && r.glTextCache.size === 0 && r._lmTextBytes === 0 && calls.join() === 'del777' && !r._lmTextIdleTimer);
 }
 skinMethods().then(() => {
     textMethods();

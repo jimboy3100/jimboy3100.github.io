@@ -1370,7 +1370,9 @@
                 this._lmTextIdleTimer = 0;
                 this._lmTextIdleDraining = false;
             }
-            if (!this._lmTextIdleTimer && ((pool && pool.size) || (cache && cache.size))) {
+            /* armed also while nothing is held yet: the labels this frame makes after this
+             * maintenance are freed if the pass then stops (one timer, it exits when nothing is held) */
+            if (!this._lmTextIdleTimer) {
                 var self = this;
                 var timer = setTimeout(function () {
                     if (self._lmTextIdleTimer === timer)
@@ -1388,7 +1390,8 @@
             var pool = this._lmMassTex, cache = this.glTextCache;
             if (lmClockMs() - (this._lmTextPassAt || 0) < 2000) {
                 this._lmTextIdleDraining = false;
-                if ((pool && pool.size) || (cache && cache.size)) {
+                /* (an atlas holds GPU memory also with no label in it) */
+                if ((pool && pool.size) || (cache && cache.size) || this._lmTextAtlas) {
                     var timer = setTimeout(function () {
                         if (self._lmTextIdleTimer === timer)
                             self._lmTextIdle();
