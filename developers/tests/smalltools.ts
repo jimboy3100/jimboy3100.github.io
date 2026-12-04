@@ -192,6 +192,74 @@ check('debug info: skin file and nick gone', dbg.indexOf('AbCdEf1') < 0 && dbg.i
 
 check('screenshot options: only true counts', J(C.cleanShotOpts({ lb: true, map: 'yes' })) === J({ lb: true, map: false }) && J(C.cleanShotOpts(null)) === J({ lb: false, map: false }));
 
+/* ── HUD hide and the capture with the game canvases on a small page (#74 M1, M2) ── */
+interface ShotNode {
+    tagName: string; id: string; nodeType: number; textContent: string; title: string; width: number; height: number;
+    style: Record<string, string>; parentNode: ShotNode | null; children: ShotNode[]; cls: Set<string>;
+    classList: { add(c: string): void; remove(c: string): void; contains(c: string): boolean };
+    readonly firstElementChild: ShotNode | null; readonly nextElementSibling: ShotNode | null;
+    appendChild(c: ShotNode): ShotNode; removeChild(c: ShotNode): ShotNode; remove(): void;
+    addEventListener(): void; removeEventListener(): void; click(): void;
+    querySelector(): null; querySelectorAll(): ShotNode[];
+    getBoundingClientRect(): { left: number; top: number; width: number; height: number };
+    getContext(): ShotCtx;
+}
+interface ShotCtx { filter: string; fillStyle: string; drawn: string[]; fillRect(): void; save(): void; restore(): void; drawImage(c: ShotNode): void }
+function shotPage() {
+    const ids = new Map<string, ShotNode>();
+    const node = (tag: string, id?: string): ShotNode => {
+        const n: ShotNode = {
+            tagName: tag.toUpperCase(), id: id || '', nodeType: 1, textContent: '', title: '', width: tag === 'canvas' ? 100 : 0, height: tag === 'canvas' ? 50 : 0,
+            style: {}, parentNode: null, children: [], cls: new Set<string>(),
+            classList: { add: c => { n.cls.add(c); }, remove: c => { n.cls.delete(c); }, contains: c => n.cls.has(c) },
+            get firstElementChild() { return n.children[0] || null; },
+            get nextElementSibling() { const p = n.parentNode; return p ? p.children[p.children.indexOf(n) + 1] || null : null; },
+            appendChild(c) { if (c.parentNode) c.parentNode.removeChild(c); c.parentNode = n; n.children.push(c); if (c.id) ids.set(c.id, c); return c; },
+            removeChild(c) { n.children.splice(n.children.indexOf(c), 1); c.parentNode = null; if (ids.get(c.id) === c) ids.delete(c.id); return c; },
+            remove() { if (n.parentNode) n.parentNode.removeChild(n); },
+            addEventListener() { }, removeEventListener() { }, click() { },
+            querySelector: () => null, querySelectorAll: () => [],
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: n.width, height: n.height }),
+            getContext() { const x: ShotCtx = { filter: 'none', fillStyle: '', drawn: [], fillRect() { }, save() { }, restore() { }, drawImage(c) { x.drawn.push(c.id); } }; return x; }
+        };
+        return n;
+    };
+    const html = node('html'), body = html.appendChild(node('body')), head = html.appendChild(node('head'));
+    const doc = { documentElement: html, body, head, createElement: (t: string) => node(t), getElementById: (id: string) => ids.get(id) || null };
+    const hidden = (n: ShotNode): boolean => { for (let p: ShotNode | null = n; p; p = p.parentNode) if (p.cls.has('lm-shot-hide')) return true; return false; };
+    const ctx: Record<string, unknown> = {
+        console, document: doc, localStorage: { getItem: () => null, setItem() { }, removeItem() { } },
+        addEventListener() { }, removeEventListener() { }, setTimeout: () => 0, clearTimeout() { },
+        getComputedStyle: (n: ShotNode) => ({ display: n.style.display || 'block', visibility: hidden(n) ? 'hidden' : 'visible', opacity: '1', filter: n.style.filter || 'none', backgroundColor: '' })
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    i18n(ctx as unknown as Parameters<typeof i18n>[0]);
+    vm.runInContext(fs.readFileSync(path.join(dir, 'smalltools.js'), 'utf8'), ctx);
+    /* the game: #canvas, the HUD beside it, PixiJS's canvas appended next to #canvas (hidden while it waits) */
+    const game = body.appendChild(node('div', 'game')), hud = body.appendChild(node('div', 'hud'));
+    const main = game.appendChild(node('canvas', 'canvas'));
+    main.style.zIndex = '1';
+    const pixi = game.appendChild(node('canvas', 'legendmod-pixi'));
+    pixi.style.display = 'none';
+    const dr: { canvas: ShotNode; glCanvas: ShotNode | null; _lmPixi: { canvas: ShotNode; state: string } | null } = { canvas: main, glCanvas: null, _lmPixi: null };
+    ctx.drawRender = dr;
+    return { T: ctx.LMSmallTools as SmallToolsApi & { shotOn(): void; shotOff(): void; compose(): ShotNode | null }, node, game, hud, main, pixi, dr, hidden };
+}
+{
+    const S = shotPage();
+    S.T.shotOn();
+    check('HUD hide: the HUD is hidden, the game canvas is not', S.hidden(S.hud) && !S.hidden(S.main));
+    check('HUD hide started while PixiJS loads: its waiting canvas is not marked hidden (#74 M1)', !S.hidden(S.pixi));
+    /* the adoption only shows the canvas again: the GPU scene is seen under the hide */
+    S.pixi.style.display = '';
+    S.dr.glCanvas = S.pixi;
+    S.dr._lmPixi = { canvas: S.pixi, state: 'ready' };
+    check('HUD hide: PixiJS adopted under it is visible', !S.hidden(S.pixi));
+    S.T.shotOff();
+    check('HUD hide left: nothing stays hidden', !S.hidden(S.hud) && !S.hidden(S.pixi));
+}
+
 /* ── accessibility ── */
 check('a11y: text scale clamped', A.cleanScale(2) === 1.6 && A.cleanScale(0.5) === 1 && A.cleanScale('x') === 1 && A.cleanScale(1.234) === 1.23);
 check('a11y: scale rule keeps the ratio to the parent', A.scaleRule('#x', 0.8, 1.25) === '#x{font-size:100% !important;}' && A.scaleRule('#x', 0, 2) === '');

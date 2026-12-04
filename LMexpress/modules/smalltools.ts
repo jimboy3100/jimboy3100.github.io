@@ -509,8 +509,12 @@
         }
         return list;
     }
+    /* PixiJS's canvas (#legendmod-pixi, render-pixi-init.ts _lmPixiSetCanvas) is kept too while it
+     * waits hidden for its adoption: marked hidden, the GPU scene would stay invisible after it */
     /** @param {Element[]} keep @returns {StHide} */
     function hideAround(keep: Element[]): StHide {
+        var px = D.getElementById('legendmod-pixi');
+        if (px && keep.indexOf(px) < 0) keep = keep.concat([px]);
         var hidden = /** @type {Element[]} */ (([]) as Element[]), path = /** @type {Node[]} */ (([]) as Node[]);
         keep.forEach(function (n) { for (var p = /** @type {Node | null} */ ((n) as Node | null); p && p !== D.body && p !== D.documentElement; p = p.parentNode) if (path.indexOf(p) < 0) path.push(p); });
         path.forEach(function (n) {
