@@ -24,10 +24,12 @@ const hm = cut('        handleMessage(data) {\n', '        countPps() {');
 const uc = cut('        _lmCellIdentityScan(view, offset) {\n', '        sortCells() {');
 const fl = cut('        flushCellsData(preserveMapGeometry) {\n', '        /* Spectator toggles');
 const helpers = cut('    function quickSwapDelete(arr, index, idxProp) {\n', '    var ogarCellPool');
+/* the world update reader _lmWorldWalk wraps (protocols/world-reader.js, #80 C3) */
+const reader = cut('function lmWalkWorldLayout(view, offset, onRec, lay) {\n', '\nwindow._lmCore_world_reader');
 /* the wipe of application.onPlayerDeath when it switches to a living unit */
 const Q = String.fromCharCode(39);
 const wipe = cut("// Flush main client's cells (spectator=0 or undefined)", '// Flag to suppress main client adding spectator cells');
-if (!hm || !uc || !fl || !helpers || !wipe) {
+if (!hm || !uc || !fl || !helpers || !wipe || !reader) {
     console.log('FAIL game handler not found in ogario.v4.js');
     process.exit(1);
 }
@@ -90,6 +92,7 @@ function client() {
     g.window = g;
     vm.createContext(g);
     vm.runInContext(helpersSrc + '\n' + [...helpersSrc.matchAll(/^ {4}function (\w+)\(/gm)].map(m => 'this.' + m[1] + ' = ' + m[1] + ';').join(' '), g);
+    vm.runInContext(reader, g);
     g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g), get: (t, k) => k in t ? t[k] : noop });
     vm.runInContext('with (__env) { __h = ({' + hm + ',\n' + uc + ',\n' + fl + '}); }', g);
     const L = g.__h;
