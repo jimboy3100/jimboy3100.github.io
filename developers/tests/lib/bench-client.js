@@ -84,6 +84,11 @@ const TYPES = { '.js': 'application/javascript', '.css': 'text/css', '.html': 't
     '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.woff': 'font/woff', '.woff2': 'font/woff2',
     '.ttf': 'font/ttf', '.ico': 'image/x-icon', '.wasm': 'application/wasm' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* p, or undefined when it has not settled within ms (a CDP call Chrome never answers) */
+function within(p, ms) {
+    let t;
+    return Promise.race([p, new Promise((r) => { t = setTimeout(() => r(undefined), ms); })]).finally(() => clearTimeout(t));
+}
 function stamp() {
     const d = new Date(), p = (n) => String(n).padStart(2, '0');
     return String(d.getFullYear()) + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
@@ -175,8 +180,10 @@ function aaText(aa) {
         return 'n/a (no GPU context)';
     return (aa.asked ? 'on' : 'off') + (aa.got === null ? '' : aa.got === aa.asked ? '' : ' (browser gave ' + (aa.got ? 'on' : 'off') + ')');
 }
-/* the page expression for meta.aa: PixiJS's context (P.aa, P.aaGot), else the WebGL renderer's */
-const AA_EXPR = '(function () { var d = window.drawRender, P = d && d._lmPixi; if (P && P.renderer && typeof P.aa === "boolean") return JSON.stringify({ asked: P.aa, got: typeof P.aaGot === "boolean" ? P.aaGot : null });' +
+/* the page expression for meta.aa: PixiJS's context (P.aa, P.aaGot), else the WebGL renderer's;
+ * none when Canvas2D draws (bench-scene.js detectBackend; the WebGL context may still exist then) */
+const AA_EXPR = '(function () { var d = window.drawRender, P = d && d._lmPixi, B = window.LMBenchDense;' +
+    ' if (B && typeof B.detectBackend === "function" && B.detectBackend(d) === "canvas2d") return "null"; if (P && P.renderer && typeof P.aa === "boolean") return JSON.stringify({ asked: P.aa, got: typeof P.aaGot === "boolean" ? P.aaGot : null });' +
     ' if (d && d.gl && typeof d._lmGlAA === "boolean") return JSON.stringify({ asked: d._lmGlAA, got: typeof d._lmGlAAGot === "boolean" ? d._lmGlAAGot : null }); return "null"; })()';
 /* a repeat that counts: no packet errors, no failed present, the backend most repeats had */
 function repeatValid(x, runs) {
@@ -470,7 +477,11 @@ async function main(argv) {
                 const png = path.join(outDir, spec.name + '.png');
                 fs.writeFileSync(png, Buffer.from(cap.png.split(',')[1], 'base64'));
                 r.capture = { file: path.relative(outRoot, png).replace(/\\/g, '/'), gl: cap.gl, layers: cap.layers, world: cap.world };
-                const shot = await send('Page.captureScreenshot', { format: 'png' });
+                /* the page shot is extra: headless Chrome on WebGPU may never answer it (a run stopped for
+                 * good after a scene); without an answer in 20 s the scene has no -page.png */
+                const shot = await within(send('Page.captureScreenshot', { format: 'png' }), 20000);
+                if (!shot)
+                    console.log('    page screenshot: no answer in 20 s, skipped');
                 if (shot && shot.data)
                     fs.writeFileSync(path.join(outDir, spec.name + '-page.png'), Buffer.from(shot.data, 'base64'));
                 const prevPng = prevDir ? path.join(prevDir, spec.name + '.png') : null;
@@ -518,7 +529,7 @@ async function main(argv) {
         cleanup();
     }
 }
-const api = { main, summaryMd, fmtRow, findChrome, queryBackend, wantsWebGPU, webgpuFlags, gpuFlags, settingsScript, aaText, repeatValid, pickRepeat };
+const api = { main, summaryMd, fmtRow, findChrome, queryBackend, wantsWebGPU, webgpuFlags, gpuFlags, settingsScript, aaText, within, repeatValid, pickRepeat };
 Object.assign(module.exports, api);
 if (require.main === module) {
     main(process.argv.slice(2)).then((c) => process.exit(c || 0), (e) => { console.error(e); process.exit(1); });

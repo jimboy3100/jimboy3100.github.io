@@ -210,6 +210,11 @@ const TYPES: Record<string, string> = { '.js': 'application/javascript', '.css':
     '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.woff': 'font/woff', '.woff2': 'font/woff2',
     '.ttf': 'font/ttf', '.ico': 'image/x-icon', '.wasm': 'application/wasm' };
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/* p, or undefined when it has not settled within ms (a CDP call Chrome never answers) */
+function within<T>(p: Promise<T>, ms: number): Promise<T | undefined> {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    return Promise.race([p, new Promise<undefined>((r) => { t = setTimeout(() => r(undefined), ms); })]).finally(() => clearTimeout(t));
+}
 
 function stamp(): string {
     const d = new Date(), p = (n: number): string => String(n).padStart(2, '0');
@@ -304,8 +309,10 @@ function aaText(aa: AaIdentity | null | undefined): string {
     if (!aa) return 'n/a (no GPU context)';
     return (aa.asked ? 'on' : 'off') + (aa.got === null ? '' : aa.got === aa.asked ? '' : ' (browser gave ' + (aa.got ? 'on' : 'off') + ')');
 }
-/* the page expression for meta.aa: PixiJS's context (P.aa, P.aaGot), else the WebGL renderer's */
-const AA_EXPR = '(function () { var d = window.drawRender, P = d && d._lmPixi; if (P && P.renderer && typeof P.aa === "boolean") return JSON.stringify({ asked: P.aa, got: typeof P.aaGot === "boolean" ? P.aaGot : null });' +
+/* the page expression for meta.aa: PixiJS's context (P.aa, P.aaGot), else the WebGL renderer's;
+ * none when Canvas2D draws (bench-scene.js detectBackend; the WebGL context may still exist then) */
+const AA_EXPR = '(function () { var d = window.drawRender, P = d && d._lmPixi, B = window.LMBenchDense;' +
+    ' if (B && typeof B.detectBackend === "function" && B.detectBackend(d) === "canvas2d") return "null"; if (P && P.renderer && typeof P.aa === "boolean") return JSON.stringify({ asked: P.aa, got: typeof P.aaGot === "boolean" ? P.aaGot : null });' +
     ' if (d && d.gl && typeof d._lmGlAA === "boolean") return JSON.stringify({ asked: d._lmGlAA, got: typeof d._lmGlAAGot === "boolean" ? d._lmGlAAGot : null }); return "null"; })()';
 /* a repeat that counts: no packet errors, no failed present, the backend most repeats had */
 function repeatValid(x: BenchResultRow, runs: readonly BenchResultRow[]): boolean {
@@ -508,7 +515,10 @@ async function main(argv: readonly string[]): Promise<number> {
                 const png = path.join(outDir, spec.name + '.png');
                 fs.writeFileSync(png, Buffer.from(cap.png.split(',')[1], 'base64'));
                 r.capture = { file: path.relative(outRoot, png).replace(/\\/g, '/'), gl: cap.gl, layers: cap.layers, world: cap.world };
-                const shot = await send('Page.captureScreenshot', { format: 'png' }) as { data?: string } | undefined;
+                /* the page shot is extra: headless Chrome on WebGPU may never answer it (a run stopped for
+                 * good after a scene); without an answer in 20 s the scene has no -page.png */
+                const shot = await within(send('Page.captureScreenshot', { format: 'png' }), 20000) as { data?: string } | undefined;
+                if (!shot) console.log('    page screenshot: no answer in 20 s, skipped');
                 if (shot && shot.data) fs.writeFileSync(path.join(outDir, spec.name + '-page.png'), Buffer.from(shot.data, 'base64'));
                 const prevPng = prevDir ? path.join(prevDir, spec.name + '.png') : null;
                 if (prevPng && fs.existsSync(prevPng)) {
@@ -540,7 +550,7 @@ async function main(argv: readonly string[]): Promise<number> {
     } finally { cleanup(); }
 }
 
-const api = { main, summaryMd, fmtRow, findChrome, queryBackend, wantsWebGPU, webgpuFlags, gpuFlags, settingsScript, aaText, repeatValid, pickRepeat };
+const api = { main, summaryMd, fmtRow, findChrome, queryBackend, wantsWebGPU, webgpuFlags, gpuFlags, settingsScript, aaText, within, repeatValid, pickRepeat };
 Object.assign(module.exports, api);
 
 if (require.main === module) {

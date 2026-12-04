@@ -335,7 +335,7 @@ function decodeUpdate(buf, main) {
         throw new Error('packet length ' + buf.byteLength + ', read ' + o);
     return out;
 }
-function selfCheck() {
+async function selfCheck() {
     const fails = [];
     const ok = (cond, msg) => { if (!cond)
         fails.push(msg); };
@@ -634,6 +634,9 @@ function selfCheck() {
         ok(merged.glAntialias === false && merged.jellyPhisycs === false && store.ogarioSettings === '{"glAntialias":false}', '--settings: merged into the stored settings before the page starts');
         ok(cl.aaText(null) === 'n/a (no GPU context)' && cl.aaText({ asked: false, got: null }) === 'off' && cl.aaText({ asked: true, got: false }) === 'on (browser gave off)', 'meta.aa in the report');
     }
+    const pendingNever = new Promise(() => { });
+    const raced = await Promise.all([cl.within(pendingNever, 10), cl.within(Promise.resolve(7), 1000)]);
+    ok(raced[0] === undefined && raced[1] === 7, 'a CDP call without an answer (the page screenshot on WebGPU) does not stop the run');
     const rep = (p50, be, fails) => ({ name: 's', fps: 1, frameMs: { p50: 1, p95: 2, p99: 3 }, renderMs: { p50, p95: p50 }, glShare: 1, packetMsPerSec: 0, world: { cells: 1, food: 1 }, heapMB: { after: null }, gpu: 'G', canvas: [1, 1], dpr: 1, frames: 10, backend: be, errors: 0, present: { presentFailures: fails } });
     const reps = [rep(1, 'pixi', 1), rep(5, 'pixi', 0), rep(9, 'pixi', 0), rep(2, 'webgl2', 0)];
     ok(cl.pickRepeat(reps) === reps[1] && !cl.repeatValid(reps[0], reps) && !cl.repeatValid(reps[3], reps) && cl.repeatValid(reps[2], reps), 'repeats: the median of the valid ones, a failed present or another backend not chosen');
