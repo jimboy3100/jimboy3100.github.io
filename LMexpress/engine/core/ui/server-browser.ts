@@ -572,8 +572,10 @@
             }
             sbScan.attempt++;
             sbRender();
-            m.makeMasterRequest(endpointVersion + '/findServer', m.setRequestMsg(list.region, list.mode), /** @param {{ status?: unknown, endpoints?: { https?: unknown } | null } | null | undefined} response the findServer answer (server JSON) */ function (response: { status?: unknown, endpoints?: { https?: unknown } | null } | null | undefined) {
+            m.makeMasterRequest(endpointVersion + '/findServer', m.setRequestMsg(list.region, list.mode), /** @param {unknown} reply the findServer answer (server JSON) */ function (reply: unknown) {
                 if (token !== sbScan.token) return;
+                /* server JSON: each field is checked below */
+                var response = reply as { status?: unknown, endpoints?: { https?: unknown } | null } | null | undefined;
                 if (response && response.status === 'invalid_client') {
                     finish(lmT('game2.sbRefused'));
                     return;

@@ -45,7 +45,7 @@
                 if (parsedStoredVersion != null && parsedStoredVersion < this.clientVersion) {
                     console.log("[Master] Saved client version " + storedVersionString + " is older than " + this.clientVersionString + ", using the newer one");
                 }
-                else if (parsedStoredVersion != null) {
+                else if (storedVersionString !== null && parsedStoredVersion != null) {
                     this.clientVersionString =
                         storedVersionString;
                     this.clientVersion =
@@ -106,14 +106,12 @@
                 console.warn("[Master] Rejected invalid client version:", clientVersion, serverVersion);
                 return;
             }
-            clientVersion =
-                parsedClientVersion;
-            if (this.clientVersion != clientVersion) {
+            if (this.clientVersion != parsedClientVersion) {
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Changing client version...");
-                this.clientVersion = clientVersion;
+                this.clientVersion = parsedClientVersion;
                 this.clientVersionString = serverVersion;
                 if (self.core) {
-                    self.core.setClientVersion(clientVersion, serverVersion);
+                    self.core.setClientVersion(parsedClientVersion, serverVersion);
                 }
                 self.localStorage.setItem("ogarioClientVersionString", serverVersion);
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " setClientVersion called, reconnecting");
@@ -130,7 +128,7 @@
             }
         },
         setProtocolVersion(serverVersion) {
-            if (this.protocolVersion != serverVersion) {
+            if (this.protocolVersion != Number(serverVersion)) {
                 console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Changing protocol version...");
                 /* a number, as the saved value is read back at load (the handshake and the bots send it) */
                 this.protocolVersion = Number(serverVersion);
@@ -422,7 +420,7 @@
                 this._lmFindGen = generation;
                 this._lmFindAttempts = 0;
             }
-            this._lmFindAttempts++;
+            this._lmFindAttempts = Number(this._lmFindAttempts) + 1;
             this._lmFindGaveUp = false;
             var picKey = "findServer";
             var source2;
@@ -437,9 +435,9 @@
                     requestGeneration !== options.connectionGeneration) {
                     return;
                 }
-                var endpoint = response &&
+                var endpoint = response ?
                     response.endpoints &&
-                    response.endpoints.https;
+                        response.endpoints.https : undefined;
                 /* The bouncer rejects an outdated x-client-version with status
                  * "invalid_client" (agario.js findServer stops there). Read the current
                  * version from agario.js once; setClientVersion() reconnects. */
@@ -482,7 +480,7 @@
         },
         /* true (and stops) after the 3rd failed findServer of this connection attempt */
         _lmFindGiveUp(generation) {
-            if (this._lmFindGen !== generation || this._lmFindAttempts < 3)
+            if (this._lmFindGen !== generation || Number(this._lmFindAttempts) < 3)
                 return false;
             clearTimeout(this.findServerTimer);
             this.findServerTimer = null;
@@ -1166,7 +1164,7 @@
                  * if that arena is gone, later retries search for a new one. */
                 var lmNow = self.legendmod;
                 var onAgario = !lmNow || !lmNow.serverType || lmNow.serverType === "agario";
-                var sameServer = onAgario && master._unexpectedFails <= 2 &&
+                var sameServer = onAgario && Number(master._unexpectedFails) <= 2 &&
                     (!!master.serverIP || master._lmDirectGen === master.connectionGeneration);
                 master.reconnect(sameServer, sameServer ? "unexpected-disconnect-same-server" : "unexpected-disconnect");
             };

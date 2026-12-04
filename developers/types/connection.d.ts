@@ -146,7 +146,7 @@ interface LmConnection {
     sendQuadSplit(): void;
     sendPlayerFreeze(): void;
     /* opcode 5: the Facebook friends (data: the friends list; nothing without it) */
-    sendFBIDS(data: ArrayLike<{ id: string | number }> | null | undefined): void;
+    sendFBIDS(data: ArrayLike<{ id: unknown }> | null | undefined): void;
     /* protocol readiness for main-connection spawn, and last dispatch outcome */
     _lmSpawnReady(): boolean;
     _lmLastSpawnDispatch?: LmSpawnDispatch | null;

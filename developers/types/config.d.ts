@@ -127,15 +127,119 @@ interface LmMasterInfo { regions: Record<string, LmMasterInfoRegion>; totals: { 
 /* master-config.js _lmRememberMonitorProfile: the logged-in social profile for the Player Monitor
  * (in memory only) */
 interface LmMonitorProfile { provider: string; id: string; token?: string; first?: string; last?: string; }
-/* window.master (master-client.ts): the agar.io master REST client. Only the fields external callers
- * read with typed contracts are listed here; dynamic compatibility keys remain any. */
+/* window.master (master-client.ts): the agar.io master REST client. Required fields are initialized
+ * by master-client.ts; optional fields are genuinely lazy or written by other owners (do not
+ * initialize them just for the types). The disconnect context carries the socket identity only. */
+interface LmMasterPendingConnection { ws: string; generation: number; }
+interface LmMasterDisconnectContext {
+    ws?: string | null;
+    connectSeq?: number | null | undefined;
+    socket?: unknown; /* identity comparison only */
+    clientOutdated?: boolean;
+}
 interface LmMaster {
-    [key: string]: any;
-    master_url_http: string;
+    ws: string | null;
+    serverIP: string | null;
+    endpoint: string | null;
+    region: string;
+    gameMode: string;
+    partyToken: string;
+    findingServer: number;
+    curValidFindServer: number;
+    backoffPeriod: number;
+    intentionalDisconnect: boolean;
+    connectionActive: boolean;
+    pendingConnection: LmMasterPendingConnection | null;
+    findServerTimer: number | null;
+    connectionGeneration: number;
+    authGeneration: number;
+    _lmDirectGen: number | null;
+    _lmDirectWs: string | null;
+    _lmRealmTries: number;
+    _lmRealmToasted: boolean;
+    _lmRealmTimer: number | null;
+    regionNames: Record<string, string>;
     context: string | null;
     accessToken: string | null;
-    setNick(): boolean;
+    clientVersion: number;
+    clientVersionString: string;
+    xsupportprotoversion: string;
+    protocolVersion: number;
+    master_url_http: string;
+    _lmFindGen?: number | null;
+    _lmFindAttempts?: number;
+    _lmFindGaveUp?: boolean;
+    _lmVersionRefetched?: boolean;
+    _lmPartyRejoinTries?: number;
+    _lastConnectAt?: number;
+    _unexpectedFails?: number;
+    _reason3Retried?: boolean;
+    _lwReconnectingTimer?: number | null;
+    reconnectReason?: string;
+    _tokenTime?: number;
+    _tokenRefreshTimer?: number | null;
     _lmMonitorProfile?: LmMonitorProfile | null;
+    accessTokenFB?: string | null;
+    accessTokenGPlus?: string | null;
+    accessTokenFBAt?: number;
+    accessTokenGPlusAt?: number;
+    fbUsers?: LmFbFriend[];
+    token?: string | null;
+    GameConfiguration?: LmGameConfiguration | null;
+    getClientVersion(): void;
+    setClientVersion(clientVersion: unknown, serverVersion: string): void;
+    setxsupportprotoversion(serverVersion: string): void;
+    setProtocolVersion(serverVersion: string): void;
+    parseClientVersion(value: unknown): number | null;
+    getRegionCode(): void;
+    setRegionCode(segment: string): void;
+    setRegion(region: string, reconnect?: boolean): void;
+    checkRegion(): void;
+    refreshRegionInfo(): void;
+    getRegionNames(): void;
+    setGameMode(mode: string, reconnect?: boolean): void;
+    applyGameMode(mode: string): void;
+    handleChangeMode(): void;
+    findServer(region?: string | null, mode?: string | null, generation?: number | null): void;
+    _lmFindGiveUp(generation: unknown): boolean;
+    setRequestMsg(region: unknown, mode: unknown, token?: unknown, friends?: unknown): Uint8Array;
+    makeMasterRequest(path: string, data: unknown, callback: (reply: unknown) => void,
+        onError?: (xhr: unknown, status: string, errorThrown: string) => void, type?: string | null): void;
+    makeMasterSimpleRequest(key: string, dataType: string, success: (reply: unknown) => void, error?: () => void): void;
+    createParty(): void;
+    joinParty(token?: string | null, options?: LmPartyJoinOptions): boolean | void;
+    _lmPartyJoinFailed(previousMode?: string): void;
+    setPartyState(value: string): void;
+    connect(endpoint: unknown, generation?: number | null): void;
+    reconnect(sameServer?: boolean, reason?: string): boolean;
+    _lmNextAuthGen(): number;
+    _lmResetRealmRecovery(clearGiveUp?: boolean): void;
+    _lmSupersede(url?: string): void;
+    _lmShowRealmStopToast(hasAuth?: boolean): void;
+    onConnect(): void;
+    onDisconnect(info?: LmMasterDisconnectContext | null): void;
+    recaptchaRequested(): void;
+    sendRecaptchaResponse(token: string): void;
+    notifyToken(token: string): void;
+    _lmPlayReconnect(reason: string): void;
+    setNick(): boolean;
+    spectate(): void;
+    updatePartyToken(): void;
+    checkHash(): void;
+    checkPartyHash(): '' | boolean;
+    replaceHistoryState(name: string): void;
+    facebookLogin(): void;
+    doLoginWithFB(token: string): void;
+    doLoginWithGPlus(token: string): void;
+    _lmEndDiscordLogin(prevContext: string | null): string | null;
+    _reloginOnProviderSwitch(prevContext: string | null): void;
+    _startTokenRefresh(): void;
+    refreshSocialToken(force?: boolean, onDone?: (ok: boolean) => void): void;
+    login(): void;
+    logout(): void;
+    setUI(): void;
+    init(): void;
+    findFacebookFriends(): void;
 }
 declare var master: LmMaster;
 
