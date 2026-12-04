@@ -150,6 +150,7 @@ interface SettingsCtx extends vm.Context {
     ogario: Record<string, unknown>;
     _onEmit?: ((d: { key: string; value: unknown }) => void) | null | undefined;
     _f?: Record<string, unknown>;
+    _v?: unknown;
     toastr?: { info(t: string): void; warning(t: string): void; success?(): void } | undefined;
     lmT?: ((k: string, v?: unknown[]) => string) | undefined;
     _lmSettingsUnsaved?: boolean;
@@ -332,12 +333,34 @@ check('fold: level x old video volume, stepped', J(fold({ videoSkinSoundLevel: 0
 check('fold: no level stored = the default level x old volume', J(fold({ volVideo: '0.25' })) === J({ videoSkinSoundLevel: 0.25 }));
 check('fold: 1, invalid or missing old volume leaves the level', J(fold({ videoSkinSoundLevel: 0.7, volVideo: 1 })) === J({ videoSkinSoundLevel: 0.7 }) && J(fold({ videoSkinSoundLevel: 0.7, volVideo: 'x' })) === J({ videoSkinSoundLevel: 0.7 }) && J(fold({ videoSkinSoundLevel: 0.7 })) === J({ videoSkinSoundLevel: 0.7 }));
 check('fold: 0 mutes, as before', J(fold({ videoSkinSoundLevel: 0.7, volVideo: 0 })) === J({ videoSkinSoundLevel: 0 }));
+/* #114 AC: stored / imported settings are unknown values until a check reads them. The object
+ * view only says "a non-null object" (arrays included; the callers refuse arrays where they must) */
+const objView = (v: unknown) => { ctx._v = v; return vm.runInContext('lmStoredObjectView(_v)', ctx) as boolean; };
+check('stored settings view: objects and arrays pass, null, false, 0, empty text, text and true do not',
+    objView({}) && objView([]) && objView(Object.create(null)) && [null, undefined, false, 0, '', 'x', true, 1].every((v) => objView(v) === false));
+check('fold: an old video volume of another type (true, null, empty or blank text, object, array) leaves the level and goes; other keys are kept',
+    [true, null, '', ' ', {}, [0.5]].every((v) => J(fold({ videoSkinSoundLevel: 0.7, volVideo: v, keepMe: { a: 1 } })) === J({ videoSkinSoundLevel: 0.7, keepMe: { a: 1 } })) &&
+    J(fold({ volVideo: ' 0.5 ', keepMe: false })) === J({ keepMe: false, videoSkinSoundLevel: 0.5 }));
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { videoSkinSoundLevel: 0.6, volVideo: 0.5 })));
 app.loadSettings();
 const reSaved = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
 check('load: the old video volume folded into the level and the save rewritten without it', S.videoSkinSoundLevel === 0.3 && !('volVideo' in S) && reSaved.videoSkinSoundLevel === 0.3 && !('volVideo' in reSaved));
 app.loadSettings();
 check('load: folded only once (the next load keeps 0.3)', S.videoSkinSoundLevel === 0.3);
+{
+    /* #114 AC: a stored root that is no object (an array, text, a number, false, null) loads
+     * nothing: the settings stay, the stored text is not rewritten and the save is not paused */
+    const roots = ['[{"showMass":' + J(!S.showMass) + '}]', '"x"', '0', '7', 'false', 'null', '[]'];
+    const kept = roots.every((raw) => {
+        ctx.localStorage.setItem('ogarioSettings', raw);
+        const before = J(S);
+        app.loadSettings();
+        return J(S) === before && ctx.localStorage.getItem('ogarioSettings') === raw && !(app as unknown as { _lmSettingsReadBlocked?: boolean })._lmSettingsReadBlocked;
+    });
+    check('load: a stored root that is no object (array, text, number, false, null) loads nothing and rewrites nothing', kept);
+    ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { videoSkinSoundLevel: 0.3 })));
+    app.loadSettings();
+}
 {
     const keepMb = (v: unknown) => {
         const o = Object.assign({}, saved) as Record<string, unknown>;

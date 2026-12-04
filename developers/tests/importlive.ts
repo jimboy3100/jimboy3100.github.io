@@ -955,6 +955,7 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         Object, Array, JSON, Error, String, clearTimeout() { }, setTimeout() { }, localStorage: ls,
         toastr: { error: (m: string) => toasts.push(m) },
         _lmG1tag: (_t: unknown, k: string) => k, _lmG1e: (s: string) => s, _lmHudAdoptOld() { }, lmImportExtras() { }, lmFoldLegacySettings() { },
+        lmSettingValue: () => undefined, lmThemeValue: () => undefined, _live: () => { liveCalled++; },
         $: (sel: string) => sel === '#import-settings'
             ? Object.assign([impEl], { blur() { }, val(v?: string) { if (v !== undefined) impEl.value = v; return impEl.value; }, prop: () => false })
             : { blur() { }, val() { return ''; }, prop: () => sel === '#import-ogarioCommands' || sel === '#import-ogarioHotkeys' },
@@ -962,11 +963,35 @@ const mapSettingsBase = mapSettingsSrc.slice(0, mapSettingsSrc.indexOf('\nvar pr
         app: {} as { importSettings(): void }
     };
     vm.createContext(c);
-    vm.runInContext(storedViewSrc + '\nvar _lmIo = window.LM && window.LM.settings; this.app = { ' + impSrc + ', _lmImportLive() { liveCalled++; return []; }, _lmImportDone() {} };', c);
+    vm.runInContext(storedViewSrc + '\nvar _lmIo = window.LM && window.LM.settings; this.app = { ' + impSrc + ', _lmImportLive() { _live(); return []; }, _lmImportDone() {} };', c);
     c.app.importSettings();
     check('#80 AN4: array ogarioHotkeys rejected in importSettings, rolls back transaction with badFormat',
         liveCalled === 0 && toasts.join() === 'game1.import.badFormat' && st.ogarioHotkeys === '{"W":"hk-feed"}' && st.ogarioCommands === '{"comm1":"old"}',
         { liveCalled, toasts, st });
+    /* #114 AC: the parsed import is an unknown value until the root and the selected sections are
+     * checked; the unselected sections keep their old leniency */
+    const stBefore = JSON.stringify(st);
+    const runText = (text: string) => {
+        Object.keys(st).forEach((k) => { delete st[k]; });
+        Object.assign(st, JSON.parse(stBefore) as Record<string, string>);
+        toasts.length = 0; liveCalled = 0; impEl.value = text;
+        c.app.importSettings();
+        return { toasts: toasts.join(), liveCalled, same: JSON.stringify(st) === stBefore, st: Object.assign({}, st) };
+    };
+    const refused = (text: string, toast: string) => { const r = runText(text); return r.toasts === toast && r.liveCalled === 0 && r.same; };
+    check('#114 AC: a malformed import (bad JSON) is refused with badJson, nothing written',
+        refused('{bad', 'game1.import.badJson'));
+    check('#114 AC: an import whose root is no object (null, false, 0, text, an array) is refused with badFormat, nothing written',
+        ['null', 'false', '0', '"x"', '[]', '[{"ogarioCommands":{"comm1":"new"}}]'].every((t) => refused(t, 'game1.import.badFormat')));
+    check('#114 AC: an empty import text does nothing', (() => { const r = runText(''); return r.toasts === '' && r.liveCalled === 0 && r.same; })());
+    check('#114 AC: a selected section that is no object (text, null, an array) is refused with badFormat, nothing written',
+        [{ ogarioCommands: 'x' }, { ogarioCommands: null }, { ogarioCommands: ['a'] }].every((v) => refused(JSON.stringify(v), 'game1.import.badFormat')));
+    {
+        const r = runText('{"ogarioCommands":{"comm1":"new","":"","__proto__":"x","constructor":"x","toString":"x","prototype":"x","bad":0},' +
+            '"ogarioHotkeys":{"W":"hk-feed","Q":false},"ogarioSettings":[1],"ogarioThemeSettings":"x","legendSettings":5}');
+        check('#114 AC: unselected sections of any shape do not block; command and key dictionaries keep strings (also empty) and drop object-method names',
+            r.toasts === '' && r.liveCalled === 1 && r.st.ogarioCommands === '{"comm1":"new","":""}' && r.st.ogarioHotkeys === '{"W":"hk-feed"}', r);
+    }
 }
 
 /* #80 BJ7: pending hotkeys queueSave timer cancelled when importing hotkeys or commands */
