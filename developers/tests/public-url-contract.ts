@@ -2110,6 +2110,200 @@ checkAsync('nickname generator rows, draws, input limits and random names behave
     assert.deepEqual([outcomes(noStatusOld), outcomes(noStatusNew)], [['generateNameWithUrbanWord rejected'], ['generateNameWithUrbanWord resolved']]);
 });
 
+/* Skin Rotator oracle: the two pinned inline scripts of skinrotator.html (fixture, checked against the Git object when present) */
+interface RotatorPinned { blob: string; scripts: { main: string; year: string } }
+const rotatorPinned = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/skinrotator-pinned.json'), 'utf8')) as RotatorPinned;
+interface RotatorOptions { storage?: Record<string, string>; cookie?: string }
+interface RotatorXhr {
+    url: string; readyState: number; status: number; response: string; responseText: string;
+    onreadystatechange: (() => void) | null; onload: (() => void) | null; onerror: (() => void) | null;
+}
+function rotatorEnv(sources: readonly string[], opts: RotatorOptions = {}) {
+    const el = (tag: string, attrs: Record<string, string> = {}, ...children: MiniEl[]): MiniHtml => new MiniHtml(tag, attrs, children);
+    const body = el('body', { class: 'lm-public-utility lm-rotator' },
+        el('img', { class: 'img', id: 'preview', src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }),
+        el('input', { style: 'width:250px', value: '500', id: 'speed', type: 'range' }),
+        el('select', { id: 'ss-select-agarVersionDestinations', onchange: 'changeFunction()' }),
+        el('a', { class: 'tabActive', id: 'wc', href: 'javascript:void(0);' }), el('a', { class: 'tab', id: 'tm', href: 'javascript:void(0);' }),
+        el('button', { type: 'button', id: 'copy' }), el('button', { type: 'button', id: 'clear' }), el('textarea', { id: 'textarea', onclick: "sA('textarea')" }),
+        el('div', { class: 'page' }), el('div', { id: 'result' }, el('a', { href: 'https://www.legendmod.ml/' })), el('div', { class: 'page' }),
+        el('div', { id: 'knownIssues2' }, el('br')), el('year'));
+    const root = el('html', {}, el('head'), body);
+    const xhrs: RotatorXhr[] = [], log: string[] = [], errors: string[] = [], cookies: string[] = [], observers: Array<() => void> = [], marks: unknown[] = [];
+    const timers: Array<{ fn: () => void; ms: number; repeat: boolean; state: string }> = [];
+    const store = new Map(Object.entries(opts.storage ?? {}));
+    let language: Record<string, string> = {};
+    const guard = (what: string, fn: () => void): void => { try { fn(); } catch (error) { errors.push(what + ': ' + String(error)); } };
+    class Xhr implements RotatorXhr {
+        static DONE = 4;
+        url = ''; readyState = 0; status = 0; response = ''; responseText = '';
+        onreadystatechange: (() => void) | null = null; onload: (() => void) | null = null; onerror: (() => void) | null = null;
+        constructor() { xhrs.push(this); }
+        open(method: string, url: string): void { this.url = url; this.readyState = 1; log.push(method + ' ' + url); }
+        setRequestHeader(k: string, v: string): void { log.push('header ' + k + ': ' + v); }
+        send(): void { log.push('send ' + this.url); }
+    }
+    const timer = (repeat: boolean) => (fn: () => void, ms: number): number => timers.push({ fn, ms: Number(ms), repeat, state: 'pending' });
+    const clear = (id?: number): void => { const t = id === undefined ? undefined : timers[id - 1]; if (t && t.state === 'pending') t.state = 'cleared'; };
+    const ctx: Record<string, unknown> = {
+        document: {
+            get cookie(): string { return opts.cookie ?? ''; },
+            set cookie(v: string) { cookies.push(v); },
+            body, readyState: 'complete', addEventListener: (): void => undefined,
+            getElementById: (id: unknown) => root.getElementById(String(id)),
+            getElementsByClassName: (name: string) => root.querySelectorAll('.' + name),
+            getElementsByTagName: (tag: string) => root.querySelectorAll(tag),
+            querySelector: (s: string) => miniQuery(root, s)[0] ?? null,
+            createElement: (tag: string) => new MiniHtml(tag),
+            execCommand: (command: string): boolean => { log.push('execCommand ' + command); return true; }
+        },
+        XMLHttpRequest: Xhr, Storage: class {}, Date: class extends Date { constructor() { super(1_750_000_000_000); } },
+        HTMLElement: miniTagClass(''), HTMLImageElement: miniTagClass('img'), HTMLInputElement: miniTagClass('input'),
+        HTMLTextAreaElement: miniTagClass('textarea'), HTMLSelectElement: miniTagClass('select'),
+        Option: function (text: unknown): MiniHtml { const o = new MiniHtml('option'); o.text = String(text); return o; },
+        localStorage: { getItem: (k: string): string | null => store.get(k) ?? null, setItem: (k: string, v: unknown): void => { store.set(k, String(v)); } },
+        setTimeout: timer(false), setInterval: timer(true), clearTimeout: clear, clearInterval: clear,
+        MutationObserver: class { constructor(fn: () => void) { observers.push(fn); } observe(): void { /* the steps call the observers */ } },
+        lmT: (k: string): string => language[k] ?? k,
+        console: { log: (...args: unknown[]): void => { log.push('console ' + args.join(' ')); } }
+    };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    // One step: inline handlers run in the page context; the mutation observers see the step's changes
+    const step = (fn: () => void): void => {
+        MiniHtml.inline = (code: string): void => guard('inline ' + code, () => vm.runInContext(code, ctx));
+        guard('step', fn);
+        for (const o of observers) o();
+    };
+    for (const src of sources) step(() => vm.runInContext(src, ctx, { timeout: 5000 }));
+    const state = (): unknown => ({
+        dom: miniSnapshot(root), store: [...store], cookies: [...cookies], log: [...log],
+        timers: timers.map(t => t.ms + (t.repeat ? ' every ' : ' once ') + t.state),
+        versions: JSON.stringify(ctx.agarversionDestinations), started: ctx.started, url: ctx.urlVersion
+    });
+    return {
+        root, errors, marks,
+        global: (name: string): string => JSON.stringify(ctx[name]),
+        el: (id: string | number): MiniHtml => { const n = root.getElementById(String(id)); assert(n instanceof MiniHtml, String(id)); return n; },
+        mark: (): void => { marks.push(state()); },
+        // An answer to the last request of that URL; status 0 is a network error
+        reply: (url: string, status: number, text: string): void => {
+            const x = [...xhrs].reverse().find(r => r.url === url);
+            assert(x, 'request ' + url);
+            step(() => {
+                x.readyState = 4; x.status = status; x.response = x.responseText = text;
+                guard('readystatechange ' + url, () => x.onreadystatechange?.call(x));
+                guard((status ? 'load ' : 'error ') + url, () => (status ? x.onload : x.onerror)?.call(x));
+            });
+        },
+        fire: (ms: number): void => step(() => {
+            for (const t of [...timers]) if (t.ms === ms && t.state === 'pending') { if (!t.repeat) t.state = 'fired'; guard('timer ' + ms, t.fn); }
+        }),
+        click: (n: MiniEl): void => step(() => { assert(n instanceof MiniHtml); n.click(); }),
+        inline: (code: string): void => step(() => vm.runInContext(code, ctx)),
+        key: (n: MiniEl, key: string): void => step(() => n.dispatch(new MiniEvent('keydown', n, { key }))),
+        input: (n: MiniHtml, value: string): void => step(() => { n.value = value; n.dispatch(new MiniEvent('input', n)); }),
+        language: (table: Record<string, string>): void => { language = table; }
+    };
+}
+type RotatorEnv = ReturnType<typeof rotatorEnv>;
+function compareRotator(label: string, opts: RotatorOptions, steps: (e: RotatorEnv) => void): [RotatorEnv, RotatorEnv] {
+    // lm-public-utilities.js (deferred on the page) adds keyboard activation of the catalogue tiles
+    const run = (main: string, year: string): RotatorEnv => {
+        const e = rotatorEnv([main, year, readRepo('lib/lm-public-utilities.js')], opts);
+        e.mark(); steps(e); e.mark();
+        return e;
+    };
+    const old = run(rotatorPinned.scripts.main, rotatorPinned.scripts.year);
+    const fresh = run(readRepo('skins/skinrotator-page.js'), readRepo('skins/skinrotator-year.js'));
+    assert.equal(fresh.marks.length, old.marks.length, label);
+    fresh.marks.forEach((m, i) => assert.deepEqual(m, old.marks[i], label + ' step ' + i));
+    return [old, fresh];
+}
+
+check('Skin Rotator page behaves like the pinned skinrotator.html scripts (fake XHR, timers, storage, clipboard, Date and keyboard)', () => {
+    const blob = pinnedBlob(rotatorPinned.blob);
+    if (blob !== null) assert.deepEqual([rotatorPinned.scripts.main, rotatorPinned.scripts.year], inlineScripts(blob), 'fixture equals the pinned page object');
+    assert.deepEqual([rotatorPinned.scripts.main.length, rotatorPinned.scripts.year.length], [19736, 169], 'pinned UTF-16 sizes');
+    const server = 'https://api.legendmod.ml/lm-settings', repo = 'agario/live/versions.json';
+    const config = (v: string): string => 'https://configs-web.agario.miniclippt.com/live/' + v + '/GameConfiguration.json';
+    // Equippable skins by name (one uses spine, one has characters the name filter drops) and the old bracket-index shape
+    const skins = (count: number): string => JSON.stringify({ gameConfig: {
+        'Gameplay - Equippable Skins': Array.from({ length: count }, (_, i) => ({ productId: i === 3 ? 'skin_A b<c>d' : 'skin_rot_' + i, image: 'rot/' + i + (i === 7 ? '_uses_spine' : '') + '.png' })),
+        'Gameplay - Free Skins': [{ id: 'free_1', image: 'free1.png' }]
+    } });
+    const brackets = '[0]'.repeat(25) + JSON.stringify(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map(n => ({ productId: 'skin_' + n, image: n + '.png' }))) + '[{"id":"f","image":"f.png"}]';
+    const errorsOf = (pair: [RotatorEnv, RotatorEnv]): string[][] => pair.map(e => e.errors);
+
+    const main = compareRotator('versions, catalogue, selections, exports, pagination, keyboard and version change', { cookie: 'a=1; lm=2' }, e => {
+        const tile = (i: number): MiniHtml => e.el('div' + i);
+        const code = (): string => e.el('textarea').value;
+        e.reply(server, 200, JSON.stringify({ a: 'v15/3032/', b: 'v16/100/', c: 'bad', d: 'v15/3032/', e: 5 })); e.mark();
+        e.reply(repo, 200, JSON.stringify(['v14/1/', 'v16/100/', 'v16/99/', 7])); e.mark();
+        assert.equal(e.global('agarversionDestinations'), JSON.stringify({ 0: 'v14/1/', 1: 'v15/3032/', 2: 'v16/99/', 3: 'v16/100/' }), 'merged, deduplicated and sorted versions');
+        e.reply(config('v16/100'), 200, skins(130)); e.mark();
+        e.click(tile(128)); e.mark();
+        assert(code().startsWith('var version="v16/100";var skin="rot_') && !code().includes('var skins=['), 'one skin');
+        e.click(tile(127)); e.click(tile(126)); e.mark();
+        assert(code().includes('var skins=[') && e.el('speed').style.display === 'block', 'many skins');
+        for (let i = 0; i < 4; i++) e.fire(500);
+        e.mark();
+        e.input(e.el('speed'), '200'); e.fire(200); e.fire(200); e.mark();
+        e.click(e.el('tm')); e.mark();
+        assert(code().startsWith('// ==UserScript=='), 'userscript export');
+        e.language({ 'site.skinrotator.codeOutdated': 'Old "code"\\ \nupdate', 'site.skinrotator.destination': 'Ziel' });
+        e.click(e.el('wc')); e.mark();
+        assert(code().startsWith('var version=') && code().includes('var errorMsg="Old  code    update"'), 'console export in the chosen language, quotes taken out');
+        e.click(e.el('copy')); e.fire(500); e.mark();
+        e.click(e.el('textarea')); e.mark();
+        e.click(e.root.querySelectorAll('.page')[0].querySelectorAll('a.pagenum')[0]); e.mark();
+        e.click(e.root.querySelectorAll('.page')[1].querySelectorAll('a.pagenum')[0]); e.mark();
+        e.key(tile(120), 'Enter'); e.key(tile(119), ' '); e.key(tile(118), 'a'); e.mark();
+        assert.deepEqual([120, 119, 118].map(i => tile(i).getAttribute('aria-pressed')), ['true', 'true', 'false'], 'keyboard activation');
+        e.click(tile(128)); e.mark();
+        e.inline(e.el(125).getAttribute('onerror') ?? ''); e.fire(10); e.mark();
+        e.click(e.el('clear')); e.mark();
+        assert.equal(code(), '', 'no selected skin');
+        e.el('ss-select-agarVersionDestinations').selectedIndex = 0;
+        e.inline(e.el('ss-select-agarVersionDestinations').getAttribute('onchange') ?? ''); e.mark();
+        e.reply(config('v14/1'), 200, brackets); e.mark();
+        e.fire(5000); e.mark();
+    });
+    assert.deepEqual(errorsOf(main), [[], []]);
+
+    const saved = compareRotator('saved selection, server failure and the repository list', { storage: { ss: '5,6', speed: '250', si: 'x', sa: 'y' } }, e => {
+        e.reply(server, 0, ''); e.reply(repo, 200, JSON.stringify(['v16/100/'])); e.mark();
+        e.reply(config('v16/100'), 200, skins(20)); e.mark();
+        e.fire(250); e.fire(250); e.mark();
+        e.click(e.el('tm')); e.mark();
+    });
+    assert.deepEqual(errorsOf(saved), [[], []]);
+    assert.equal(saved[1].el('speed').value, '250', 'saved speed restored');
+    assert.deepEqual(errorsOf(compareRotator('malformed version lists, then the 5 s fallback', {}, e => {
+        e.reply(server, 200, 'not json'); e.reply(repo, 200, '{"v":"v16/1/"}'); e.mark();
+        e.fire(5000); e.mark();
+        e.reply(config('v15/3032'), 200, skins(12)); e.mark();
+    })), [[], []]);
+    assert.deepEqual(errorsOf(compareRotator('no answers before the 5 s fallback, late answers ignored', {}, e => {
+        e.fire(5000); e.mark();
+        e.reply(server, 200, '{"a":"v16/1/"}'); e.reply(repo, 200, '["v16/2/"]'); e.mark();
+    })), [[], []]);
+    assert.deepEqual(errorsOf(compareRotator('repository list only: the 5 s timer merges it', {}, e => {
+        e.reply(repo, 200, '["v16/2/","v16/1/","v16/2/"]'); e.mark();
+        e.fire(5000); e.mark();
+        e.reply(server, 200, '{"a":"v17/1/"}'); e.mark();
+    })), [[], []]);
+    // Malformed configuration: the pinned page threw and kept the page; the native one returns before any change
+    const malformed = compareRotator('malformed configuration payloads keep the page', {}, e => {
+        e.reply(repo, 200, '["v16/1/"]'); e.reply(server, 404, ''); e.mark();
+        e.reply(config('v16/1'), 200, 'not json'); e.mark();
+        e.reply(config('v16/1'), 200, JSON.stringify({ gameConfig: { 'Gameplay - Equippable Skins': [{ x: 1 }], 'Gameplay - Free Skins': [] } })); e.mark();
+        e.reply(config('v16/1'), 200, brackets); e.mark();
+    });
+    assert.equal(malformed[0].errors.filter(x => x.startsWith('readystatechange')).length, 2, 'the pinned page threw on both payloads');
+    assert.deepEqual(malformed[1].errors, []);
+});
+
 check('home manifest and embed preserve existing startup contract', () => {
     const read = (name: string): string => fs.readFileSync(path.join(redirectRoot, 'lib/home/lm-home-' + name + '.js'), 'utf8');
     for (const hostname of ['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io', 'localhost']) {
