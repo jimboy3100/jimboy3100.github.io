@@ -37,6 +37,11 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   (`node developers/skins/build-registry.js`, `--check` to verify).
 - A player without a name shows no skin.
 - A job dropped from the queue keeps its image in memory: asking again needs no download.
+- In-memory skin state lives for the page (#91): `customSkinsCache` with the derived `_cached` /
+  `_cached2` canvases and a `glSkinMap` `-1` marker left by a tainted upload are not replaced inside a
+  running page. An official custom skin tainted by an older no-CORS load becomes clean on the next page
+  load: the CORS fetch of `isOfficialCustomUrl` recovers a warm no-CORS HTTP cache entry with one
+  `cache: 'no-store'` retry in the same queue slot (`loadSkin`).
 
 ## Entry points
 

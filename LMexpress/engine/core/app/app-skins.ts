@@ -639,8 +639,15 @@
                  * no Referer. jimboy3100.github.io answers with a 301 to www.legendmod.ml
                  * that has no CORS header, which made every CORS load of it fail: request the
                  * same file on www.legendmod.ml directly. The cache key and the mirror
-                 * fallback still use the original url. agar.io's CDN stays as before (could
-                 * not be verified).
+                 * fallback still use the original url. The validated official custom_skins
+                 * path (isOfficialCustomUrl) sends Access-Control-Allow-Origin too (#91 CV-05):
+                 * it loads with a CORS fetch, and a warm HTTP cache entry stored by an older
+                 * no-CORS load is recovered by one cache:'no-store' retry below. Other paths
+                 * of agar.io's CDN stay no-CORS as before.
+                 * In-memory skin state (customSkinsCache, the derived _cached/_cached2 canvases
+                 * and a glSkinMap -1 marker of a tainted upload) lives for the page: a tainted
+                 * official image left by an older version is replaced by a clean one on the
+                 * next page load, not inside the running page (#91).
                  */
                 /* this attempt's place (netCands[netIdx]); the cache key stays url */
                 var netUrl = netCands[netIdx] || url;
