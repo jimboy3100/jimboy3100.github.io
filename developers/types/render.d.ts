@@ -512,6 +512,8 @@ interface LmTextAtlas {
     reclaimFrame: number; adoptFrame: number; adoptN: number;
     unsure?: boolean;
     walkFrame?: number; walkLeftC?: number; walkLeftM?: number;
+    /* the size and alloc.freed of the reclaim that found nothing in frame reclaimFrame */
+    reclaimW?: number; reclaimH?: number; reclaimFreed?: number;
     /* the map each walk belongs to (glTextCache / _lmMassTex), compared by identity only */
     walkCache?: Iterator<[unknown, LmTextEntry]> | null; walkCacheMap?: Map<unknown, LmTextEntry>;
     walkMass?: Iterator<[unknown, LmTextEntry]> | null; walkMassMap?: Map<unknown, LmTextEntry>;

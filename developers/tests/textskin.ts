@@ -563,6 +563,29 @@ function textMethods(): void {
     got = ra._lmTextAtlasSlot(at, 32, 16, true);
     check('atlas slot: a valid 32 x 16 request frees two', !!got && ra.glTextCache.size === 6 && ra._lmTextBytes === 6144);
 
+    /* reclaim (PX-80): a search that found nothing blocks only the same size in the frame; another
+     * size searches with what is left of the frame's 128 entries a map, which never go below 0 */
+    interface WalkAtlas extends Atlas { walkLeftC?: number; walkLeftM?: number }
+    let wa = fullAtlas() as WalkAtlas;
+    const big1 = ra._lmTextAtlasSlot(wa, 32, 32, true), left1 = wa.walkLeftC;
+    const big2 = ra._lmTextAtlasSlot(wa, 32, 32, true), left2 = wa.walkLeftC;
+    const small1 = ra._lmTextAtlasSlot(wa, 16, 16, true);
+    check('reclaim: a failed 32 x 32 search (9 steps, nothing freed) is not repeated for the same size; a 16 x 16 one then frees one label',
+        !big1 && !big2 && left1 === 119 && left2 === 119 && !!small1 && small1.x === 0 && small1.y === 0 && ra.glTextCache.size === 7 && ra._lmTextBytes === 7168 && wa.walkLeftC === 118);
+    /* 200 own-texture labels first: the walk uses the whole budget before the atlas ones */
+    reset();
+    wa = ra._lmTextAtlas = newAtlas() as WalkAtlas;
+    ra._lmTextFrame = 10;
+    for (let i = 0; i < 200; i++) ra.glTextCache.set('S' + i, { tex: { id: 2000 + i }, slot: null, w: 16, h: 16, bytes: 1024, frame: 1 });
+    for (let i = 0; i < 8; i++) ra.glTextCache.set('L' + i, { tex: null, slot: sbA.lmTextAtlasAlloc(wa.alloc, 16, 16), atlas: wa, w: 16, h: 16, bytes: 1024, frame: 1 });
+    const spent = ra._lmTextAtlasSlot(wa, 16, 16, true), leftSpent = wa.walkLeftC;
+    const other = ra._lmTextAtlasSlot(wa, 16, 8, true);
+    check('reclaim: the 128-entry budget of a frame stops at 0 (not -1) and another size finds nothing more to walk',
+        !spent && !other && leftSpent === 0 && wa.walkLeftC === 0 && ra.glTextCache.size === 208);
+    ra._lmTextFrame = 11;
+    const nextFrame = ra._lmTextAtlasSlot(wa, 16, 16, true);
+    check('reclaim: the next frame goes on where the walk stopped and frees an atlas label', !!nextFrame && ra.glTextCache.size === 207);
+
     /* adoption: a label that found no slot does not stop a smaller one from moving in */
     reset();
     calls.length = 0;

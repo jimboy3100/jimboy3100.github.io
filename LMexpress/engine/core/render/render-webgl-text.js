@@ -496,22 +496,36 @@
          * 128 entries a frame (the whole mass pool was walked in every frame while every label
          * was on screen); its walk goes on where it stopped, also in the next frames, and starts
          * again once it has seen every entry, so every label not drawn lately is reached. A
-         * search that found nothing is not repeated in the same frame. The slot, or null (the
-         * label then keeps its own texture).
+         * search that found nothing is not repeated in the same frame for the same size while no
+         * slot was freed; another size searches again with what is left of the two budgets of
+         * the frame (never more than 128 entries a map). The slot, or null (the label then keeps
+         * its own texture).
          */
         _lmTextAtlasReclaim(a, w, h) {
             var frame = this._lmTextFrame || 0;
-            if (a.reclaimFrame === frame || !Number.isInteger(w) || !Number.isInteger(h) || w <= 0 || h <= 0 || w > a.w || h > a.h)
+            if (!Number.isInteger(w) || !Number.isInteger(h) || w <= 0 || h <= 0 || w > a.w || h > a.h)
                 return null;
             if (a.walkFrame !== frame) {
                 a.walkFrame = frame;
                 a.walkLeftC = a.walkLeftM = 128;
             }
+            /* both set above in this frame (walkFrame) */
+            var leftC = (a.walkLeftC), leftM = (a.walkLeftM);
+            if ((leftC <= 0 || !this.glTextCache || !this.glTextCache.size) && (leftM <= 0 || !this._lmMassTex || !this._lmMassTex.size))
+                return null;
+            if (a.reclaimFrame === frame) {
+                /* the same size found nothing in this frame and no slot was freed since */
+                if (a.reclaimW === w && a.reclaimH === h && a.reclaimFreed === a.alloc.freed)
+                    return null;
+                /* another size: the walks start again, with what is left of the frame's budgets */
+                a.walkCache = a.walkMass = null;
+                a.reclaimFrame = -1;
+            }
             var keep = frame - 1, maxH = h + (h >> 3) + 2, slot = null, n = 0;
             for (var m = 0; m < 2 && !slot && n < 16; m++) {
                 /* the mass pool or the nick cache: both hold text entries */
                 var map = (m ? this._lmMassTex : this.glTextCache);
-                if (!map || !map.size)
+                if (!map || !map.size || (m ? a.walkLeftM : a.walkLeftC) <= 0)
                     continue;
                 var it = m ? a.walkMass : a.walkCache;
                 /* a walk of this map, made when the last one ended (or the map was made again) */
@@ -527,9 +541,13 @@
                     }
                 }
                 for (;;) {
-                    /* both set above in this frame (walkFrame) */
-                    if (m ? (a.walkLeftM)-- <= 0 : (a.walkLeftC)-- <= 0)
+                    /* both set above in this frame (walkFrame); they stop at 0 */
+                    if ((m ? a.walkLeftM : a.walkLeftC) <= 0)
                         break;
+                    if (m)
+                        (a.walkLeftM)--;
+                    else
+                        (a.walkLeftC)--;
                     var r = it.next();
                     if (r.done) {
                         if (m)
@@ -562,8 +580,12 @@
                         break;
                 }
             }
-            if (!slot)
+            if (!slot) {
                 a.reclaimFrame = frame;
+                a.reclaimW = w;
+                a.reclaimH = h;
+                a.reclaimFreed = a.alloc.freed;
+            }
             return slot;
         },
         /* A label drawn with its own texture (the atlas was full when it was made) goes into the
