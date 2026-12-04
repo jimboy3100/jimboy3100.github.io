@@ -207,7 +207,7 @@
                 var fill = stroke ? 'rgba(0,0,0,0)' : style, sc = stroke ? style : null, sw = stroke ? (+this.lineWidth || 1) * k / ratio : 0;
                 if (typeof R._lmPixiTextBeginOnce === 'function' && !R._lmPixiTextBeginOnce())
                     return this._miss('text unavailable');
-                var e = R._lmTextOk() ? R._lmTextCached('\u0002' + t + '|' + rfont + '|' + fill + '|' + (sc || '') + '|' + sw, null, label, rfont, fill, sc, sw, true) : null;
+                var e = R._lmTextOk() ? R._lmTextCached((window._lmFontRev ? window._lmFontRev + '\u0000' : '') + '\u0002' + t + '|' + rfont + '|' + fill + '|' + (sc || '') + '|' + sw, null, label, rfont, fill, sc, sw, true) : null;
                 if (!e)
                     return this._miss('text raster');
                 if (!e.slot && !e.pxSrc)

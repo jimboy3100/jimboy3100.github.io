@@ -1226,13 +1226,17 @@
                 return null;
             var pool = this._lmMassTex || (this._lmMassTex = new Map());
             /* the style string is the same for every cell: made again only when a part changed */
-            var sm = this._lmMassStyleMemo || (this._lmMassStyleMemo = { font: null, fill: null, stroke: null, sw: 0, style: '' });
-            if (sm.font !== font || sm.fill !== fillStyle || sm.stroke !== strokeStyle || sm.sw !== strokeWidth) {
+            var sm = this._lmMassStyleMemo || (this._lmMassStyleMemo = { font: null, fill: null, stroke: null, sw: 0, fontRev: 0, style: '' });
+            /* the font revision (runtime-globals.js) is part of the style: once fonts load, every
+             * mass text is due again (lmMassTexDue), within the usual per-frame budget */
+            var fontRev = window._lmFontRev || 0;
+            if (sm.font !== font || sm.fill !== fillStyle || sm.stroke !== strokeStyle || sm.sw !== strokeWidth || sm.fontRev !== fontRev) {
                 sm.font = font;
                 sm.fill = fillStyle;
                 sm.stroke = strokeStyle;
                 sm.sw = strokeWidth;
-                sm.style = font + '|' + fillStyle + '|' + (strokeStyle || '') + '|' + (strokeWidth || 0);
+                sm.fontRev = fontRev;
+                sm.style = (fontRev ? fontRev + '\u0000' : '') + font + '|' + fillStyle + '|' + (strokeStyle || '') + '|' + (strokeWidth || 0);
             }
             var style = sm.style;
             var entry = pool.get(cell);

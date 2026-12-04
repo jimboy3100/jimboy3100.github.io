@@ -1679,6 +1679,13 @@
          * missing or not finite */
         _lmPixiTextOff(t, font, align, base) {
             var m = this._lmPxOff || (this._lmPxOff = new Map()), key = t + '\u0001' + font + '\u0001' + align + '\u0001' + base;
+            /* offsets measured with an older font revision (a fallback font, runtime-globals.js)
+             * are dropped once: only offsets, no texture */
+            var rev = window._lmFontRev || 0;
+            if (this._lmPxOffRev !== rev) {
+                m.clear();
+                this._lmPxOffRev = rev;
+            }
             var v = m.get(key);
             if (v) return v;
             var c = this._textCtx;

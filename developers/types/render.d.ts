@@ -21,6 +21,10 @@ type LmMergeSource<T> = 0 extends (1 & T) ? any : Partial<T> & ThisType<T>;
 interface Window {
     /* engine/core/boot/lib-guard.js: Object.defineProperties(target, getOwnPropertyDescriptors(source)) */
     _lmMergeDescriptors<T>(target: T, source: NoInfer<LmMergeSource<T>>): T;
+    /* runtime-globals.js (#74 PX-70): one more each time the document's fonts finish loading,
+     * and the FontFaceSet whose loadingdone listener counts it (added once per page) */
+    _lmFontRev?: number;
+    _lmFontWatch?: FontFaceSet;
 }
 
 type LmSpecialSkinPreview = (name: string | null, source: LmSkinPic | null | undefined, width: number, height: number, filter: string) => void;
@@ -457,6 +461,8 @@ interface LmMbRing {
 /* the last key of getOrCreateTextTexture, kept by the caller */
 interface LmTextMemo {
     text: string; font: string; fill: string; stroke: string | null; sw: number; key: string;
+    /* the font revision of key (window._lmFontRev) */
+    rev?: number;
 }
 /* an image or canvas drawn as a mark (_lmGlMarkQuad): the mod keeps its cache keys on it */
 type LmMarkSource = (HTMLImageElement | (HTMLCanvasElement & { naturalWidth?: undefined; naturalHeight?: undefined; src?: undefined; crossOrigin?: undefined })) & {
@@ -1683,7 +1689,7 @@ interface DrawRender {
     _lmMassForced: number;
     _lmMassLag: number;
     _lmMassSpent: number;
-    _lmMassStyleMemo: { font: string | null; fill: string | null; stroke: string | null; sw: number; style: string };
+    _lmMassStyleMemo: { font: string | null; fill: string | null; stroke: string | null; sw: number; fontRev: number; style: string };
     _lmMassTex: Map<LmCell, LmMassEntry> | null;
     _lmMassTouched: number;
     _lmMassTrimSize: number;
@@ -1929,6 +1935,8 @@ interface DrawRender {
     _lmPixiFxTrim(b: LmPixiFxBatch, frame: number): void;
     _lmPixiFxSubmit(b: LmPixiFxBatch): void;
     _lmPxOff?: Map<string, number[]>;
+    /* the font revision (window._lmFontRev) the offsets of _lmPxOff were measured with */
+    _lmPxOffRev?: number;
     _lmPixiTextOff(t: string, font: string, align: CanvasTextAlign, base: CanvasTextBaseline): number[] | null;
     _lmPixiFxClose(): void; _lmPixiMbRings(): void;
     _lmPixiTextBuild(P: LmPixiTextState): void;
@@ -2094,6 +2102,8 @@ interface DrawRender {
     _lmEmFont: string;
     _lmEmFrame: number;
     _lmEmFs: string;
+    /* the font revision (window._lmFontRev) of the measured widths */
+    _lmEmFontRev: number;
     _lmEmGen: number;
     _lmEmMFam: string;
     _lmEmMWt: string | number;

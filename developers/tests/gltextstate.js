@@ -159,6 +159,22 @@ function labelFontsCheck() {
             bad.push('mass GPU "' + massF + '" / Canvas2D "' + m2 + '"');
     }
     check(bad.length === 0, 'label fonts: the GPU nick and mass font strings equal the Canvas2D ones (fallbacks included) for ' + cases.length + ' family settings' + (bad.length ? ': ' + bad.join(' ; ') : ''));
+    /* PX-70: the font revision (runtime-globals.js): one loadingdone listener for the page, also
+     * when the classic script loads again; loadingerror is not counted; no FontFaceSet: none */
+    const watchAt = src.indexOf('window._lmFontWatch === fs'), iifeAt = src.lastIndexOf('(function () {', watchAt), iifeEnd = src.indexOf('})();', watchAt) + 5;
+    const watch = new Function('document', 'window', src.slice(iifeAt, iifeEnd));
+    const heard = {};
+    const fontSet = { addEventListener: (type, f) => { (heard[type] = heard[type] || []).push(f); } };
+    const fwin = {};
+    watch({ fonts: fontSet }, fwin);
+    watch({ fonts: fontSet }, fwin);
+    const before = fwin._lmFontRev;
+    (heard.loadingdone || []).forEach((f) => f());
+    (heard.loadingdone || []).forEach((f) => f());
+    const noFonts = {};
+    watch({}, noFonts);
+    check(watchAt > 0 && iifeAt > 0 && (heard.loadingdone || []).length === 1 && !heard.loadingerror && before === undefined && fwin._lmFontRev === 2 && fwin._lmFontWatch === fontSet &&
+        noFonts._lmFontWatch === undefined && noFonts._lmFontRev === undefined, 'font revision: one loadingdone listener when runtime-globals loads twice, one more per completion (loadingerror not counted), none without FontFaceSet');
 }
 /* Heap sampling of the label pass, synchronous (the in-thread inspector session answers inside
  * post), so the allocations of the other parts cannot fall into it (with an await after

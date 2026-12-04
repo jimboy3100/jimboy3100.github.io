@@ -324,7 +324,7 @@ function textMethods(): void {
     }
     const sb: {
         r: TextRenderer | null; Map: MapConstructor; Date: { now(): number }; Math: Math; parseInt: typeof parseInt; Infinity: number;
-        window: { navigator: Record<string, unknown> }; performance: { now(): number };
+        window: { navigator: Record<string, unknown>; _lmFontRev?: number }; performance: { now(): number };
         setTimeout(f: () => void): TimerFn; clearTimeout(t: TimerFn | null | undefined): void;
     } = { r: null, Map, Date: { now: () => dnow }, Math: fakeMath, parseInt, Infinity, window: { navigator: {} }, performance: { now: () => now },
         setTimeout: (f) => { const t: TimerFn = () => { if (!t.dead) f(); }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
@@ -363,6 +363,23 @@ function textMethods(): void {
     r.glTextCache.forEach((v) => { sum += v.bytes; });
     check('text: byte total always equals the cache contents', sum === r._lmTextBytes);
 
+    /* PX-70: fonts finished loading (window._lmFontRev, runtime-globals.js): a label cached with the
+     * fallback font is made again under the new revision (memo too); the old entry stays for the
+     * cache's own trimming, the new one hits in that revision */
+    reset();
+    calls.length = 0;
+    r._lmTextFrameBegin();
+    interface RevMemo { text: string; font: string; fill: string; stroke: string | null; sw: number; key: string; rev?: number }
+    const memo = {} as RevMemo;
+    const gt = r.getOrCreateTextTexture as (t: string, f: string, fg: string, bg: string, lw: number, m?: RevMemo) => TextCacheEntry | null;
+    const rv0 = gt.call(r, 'nick', F, '#fff', '#000', 10, memo), rv0hit = gt.call(r, 'nick', F, '#fff', '#000', 10, memo);
+    sb.window._lmFontRev = 1;
+    const rv1 = gt.call(r, 'nick', F, '#fff', '#000', 10, memo), rv1hit = gt.call(r, 'nick', F, '#fff', '#000', 10);
+    delete sb.window._lmFontRev;
+    check('text: a new font revision rasters the label again (memo or not), then hits; the old revision kept for trimming',
+        !!rv0 && rv0hit === rv0 && !!rv1 && rv1 !== rv0 && rv1hit === rv1 && memo.rev === 1 && r.glTextCache.size === 2 && calls.join() === 'img,img' &&
+        r.glTextCache.has('nick|' + F + '|#fff|#000|10') && r.glTextCache.has('1 nick|' + F + '|#fff|#000|10'));
+
     /* mass */
     reset();
     calls.length = 0;
@@ -393,6 +410,30 @@ function textMethods(): void {
         r._lmMassTexture(cell2, '99', F, '#fff', '#000', 10);
     }
     check('mass: textures of cells no longer drawn are deleted, drawn ones kept, bytes follow', !r._lmMassTex.has(cell) && r._lmMassTex.has(cell2) && calls.join() === 'del' + m1Tex!.id && r._lmMassBytes === 120 * 140 * 4);
+
+    /* PX-71: fonts finished loading: every mass text is due again (the revision is part of its
+     * style), within the frame budget (2 ms) and the 6 urgent ones a frame, not all in one frame */
+    reset();
+    calls.length = 0;
+    rasterCost = 0.5;
+    const revCells = Array.from({ length: 20 }, () => ({}));
+    const revFrames: number[] = [];
+    const revFrame = (): void => {
+        r._lmTextFrameBegin();
+        const n0 = calls.length;
+        for (const c of revCells) r._lmMassTexture(c, '1000', F, '#fff', '#000', 10);
+        revFrames.push(calls.length - n0);
+        now += 16;
+    };
+    for (let f = 0; f < 6; f++) revFrame();
+    const settled = revFrames[revFrames.length - 1];
+    revFrames.length = 0;
+    sb.window._lmFontRev = 1;
+    for (let f = 0; f < 4; f++) revFrame();
+    delete sb.window._lmFontRev;
+    check('mass: a new font revision redraws every mass text within the frame budget (' + revFrames.join(',') + ' a frame, was 0)',
+        settled === 0 && revFrames.reduce((x, y) => x + y, 0) === 20 && Math.max.apply(null, revFrames) <= 11 && revFrames[revFrames.length - 1] === 0);
+    rasterCost = 0;
 
     /* stress: 400 fresh cells at once (spawn, zoom out, reconnect), 0.25 ms per raster */
     reset();

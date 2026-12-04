@@ -919,18 +919,21 @@
                 return null;
             /* memo (an object kept by the caller, e.g. per cell) holds the last key: the key is
              * built only when one of its parts changed, not on every frame */
-            var cacheKey;
-            if (memo && memo.text === text && memo.font === font && memo.fill === fillStyle && memo.stroke === strokeStyle && memo.sw === strokeWidth) {
+            var cacheKey, rev = window._lmFontRev || 0;
+            if (memo && memo.text === text && memo.font === font && memo.fill === fillStyle && memo.stroke === strokeStyle && memo.sw === strokeWidth && memo.rev === rev) {
                 cacheKey = memo.key;
             }
             else {
-                cacheKey = text + '|' + font + '|' + fillStyle + '|' + (strokeStyle || '') + '|' + (strokeWidth || 0);
+                /* a raster of an older font revision (a fallback font, runtime-globals.js) is not
+                 * taken for a newer one: the revision leads the key once fonts have loaded */
+                cacheKey = (rev ? rev + '\u0000' : '') + text + '|' + font + '|' + fillStyle + '|' + (strokeStyle || '') + '|' + (strokeWidth || 0);
                 if (memo) {
                     memo.text = text;
                     memo.font = font;
                     memo.fill = fillStyle;
                     memo.stroke = strokeStyle;
                     memo.sw = strokeWidth;
+                    memo.rev = rev;
                     memo.key = cacheKey;
                 }
             }

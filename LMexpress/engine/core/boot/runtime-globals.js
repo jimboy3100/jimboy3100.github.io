@@ -1462,6 +1462,22 @@ function lmLabelFamily(family) {
     var f = family || 'Ubuntu';
     return f.includes('sans-serif') ? f : f + ', sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji"';
 }
+/* The font revision (#74 PX-70): one more each time the document's fonts finish loading
+ * (FontFaceSet loadingdone, fired also when some of them failed: loadingerror follows it and is
+ * not counted). A label raster cached under an older revision may show a fallback font: the text
+ * cache keys (getOrCreateTextTexture, the native FX text), the mass style, the measured label
+ * widths (_lmEmCheck) and the PixiJS text offsets (_lmPixiTextOff) carry it, so the next frame
+ * makes them again; old entries leave by the caches' own trimming. One listener for the page
+ * (_lmFontWatch: a second load of this script adds none); no FontFaceSet: stays 0. */
+(function () {
+    var fs = typeof document !== 'undefined' && document ? document.fonts : null;
+    if (!fs || typeof fs.addEventListener !== 'function' || window._lmFontWatch === fs)
+        return;
+    fs.addEventListener('loadingdone', function () {
+        window._lmFontRev = (window._lmFontRev || 0) + 1;
+    });
+    window._lmFontWatch = fs;
+})();
 /* A picture that is (almost) fully transparent or a solid black disc is no skin: placeholder
  * and broken skin links (a chat teammate without a skin) drew black cells and black avatars in
  * the team list. Checked once per URL on a 24x24 copy; a picture the browser will not let us

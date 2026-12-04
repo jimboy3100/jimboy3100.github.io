@@ -1140,7 +1140,8 @@ check('labels, PixiJS: own textures render cleanly or mark miss when unavailable
 {
     /* (the last method of its object: it ends without a comma) */
     const offAt = pinit.indexOf('        _lmPixiTextOff('), offSrc = pinit.slice(offAt + 8, pinit.indexOf('\n        }', offAt) + 10);
-    const O = vm.runInNewContext('({' + offSrc + '})', { Map, Number });
+    const offWin = {};
+    const O = vm.runInNewContext('({' + offSrc + '})', { Map, Number, window: offWin });
     let measures = 0, fault = 0, metrics = null;
     const ctx = { font: '', textAlign: 'center', textBaseline: 'alphabetic',
         measureText() {
@@ -1173,6 +1174,15 @@ check('labels, PixiJS: own textures render cleanly or mark miss when unavailable
         threw = true;
     }
     check('FX text offsets: a second measure that throws leaves the shared context on center / alphabetic', threw && ctx.textAlign === 'center' && ctx.textBaseline === 'alphabetic' && O._lmPxOff.size === 2);
+    /* PX-71: fonts finished loading (window._lmFontRev, runtime-globals.js): the offsets measured
+     * with the fallback font are dropped once and measured again, then hit in that revision */
+    const nRev = measures, before = O._lmPixiTextOff('ab', '10px A', 'right', 'bottom'), nBefore = measures;
+    offWin._lmFontRev = 1;
+    metrics = { actualBoundingBoxLeft: 5, actualBoundingBoxAscent: 2 };
+    const after = O._lmPixiTextOff('ab', '10px A', 'right', 'bottom'), nAfter = measures;
+    const again = O._lmPixiTextOff('ab', '10px A', 'right', 'bottom');
+    metrics = null;
+    check('FX text offsets: a new font revision measures the cached offsets again, once (same revision: a hit)', nBefore === nRev && before.join() === '-12,-6' && nAfter === nBefore + 2 && after.join() === '0,0' && again === after && measures === nAfter && O._lmPxOff.size === 1);
     const ov = R('LMexpress/engine/core/render/render-2d-overlays.js');
     check('FX text: both offset consumers miss on null metrics, non-finite positions miss before the quad', (ov.match(/if \(!off(U)?\)\s+return this\._miss\('text metrics'\);/g) || []).length === 2 &&
         /if \(!\(Number\.isFinite\(wx\) && Number\.isFinite\(wy\) && Number\.isFinite\(ratio\) && ratio > 0\)\)\s+return this\._miss\('text geometry'\);/.test(ov));

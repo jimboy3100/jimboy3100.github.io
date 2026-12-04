@@ -474,6 +474,8 @@ interface AppObj {
     [k: string]: unknown;
 }
 interface WinObj {
+    /* the font revision (runtime-globals.js, PX-70) */
+    _lmFontRev?: number;
     teammatenicks: string[];
     _lmTeammateNickSet: Set<string>;
     LM_DPR: number;
@@ -1494,14 +1496,21 @@ reset();
         fntSt.st = 'loaded';
         g = frame(S1);
         check('  web fonts loaded in a later frame: measured again', R._lmEmGen === gen0 + 1);
+        /* PX-70: more fonts finished loading between two frames, the status 'loaded' in both */
+        windowObj._lmFontRev = 1;
+        g = frame(S1);
+        const genRev = R._lmEmGen;
+        g = frame(S1);
+        check('  fonts loaded between two frames with the same status (the font revision): measured again, once', genRev === gen0 + 2 && R._lmEmGen === gen0 + 2);
         ds.namesFontFamily = 'Arial';
         g = frame(S1);
-        check('  a nick font change in a later frame: measured again (new font)', R._lmEmGen === gen0 + 2 && /* (the family with the labels' fallbacks, lmLabelFamily) */
+        check('  a nick font change in a later frame: measured again (new font)', R._lmEmGen === gen0 + 3 && /* (the family with the labels' fallbacks, lmLabelFamily) */
             String(R._lmEmFont).startsWith((ds.namesFontWeight || 'bold') + ' 100px Arial'));
         check('  still equal', g.gl && g.d.n === 0, 'gl ' + g.gl + ' ' + g.d.n + ' px');
     } finally {
         G.document = saved;
         R._textCtx = savedTc;
+        delete windowObj._lmFontRev;
         setSettings();
     }
 }

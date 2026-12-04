@@ -105,6 +105,10 @@ and is removed.
 - `render-pixi-text.js`: nicks, mass, merge timer and the per-cell marks: the WebGL text pass
   (`_lmTextPassCells`), its rasterizer and label atlas (pages as PixiJS texture array sources,
   `_lmTextGl`), each batch one Mesh with the atlas GLSL (`_lmGlslTextAtlas`), depth LEQUAL.
+  Fonts that finish loading (`window._lmFontRev`, one `loadingdone` listener in `runtime-globals.js`)
+  give the nick and FX text keys, the mass style, the measured label widths (`_lmEmCheck`) and the FX
+  text offsets (`_lmPixiTextOff`) a new revision: labels rastered with a fallback font are made again,
+  the old entries leave by the caches' own trimming.
 - `render-pixi-world.js`: grid (`_lmGlslGrid`, `_lmGridUniforms`), helper rings (`_lmGlslHelperRings`,
   `_lmRingsPack`) and food (`_lmGlslFood`, `_lmFoodPrep` / `_lmFoodFill`) under the bridge. The layers of
   `gridGl` (grid, rings, food, debris) are drawn with its blend (premultiplied `gridGl`, `_lmGlBlend` 1:

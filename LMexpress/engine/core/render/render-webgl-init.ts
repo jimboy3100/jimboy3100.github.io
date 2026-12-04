@@ -2762,7 +2762,10 @@
             /* the families as the labels get them (lmLabelFamily, Ubuntu when empty) */
             var mfam = ds.massFontFamily || 'Ubuntu', mwt = ds.massFontWeight || wt;
             var fst = typeof document !== 'undefined' && document && document.fonts ? document.fonts.status : '';
-            if (this._lmEmFam !== fam || this._lmEmWt !== wt || this._lmEmMFam !== mfam || this._lmEmMWt !== mwt || this._lmEmFs !== fst) {
+            /* fonts that finished loading between two frames leave the status the same: the font
+             * revision (runtime-globals.js) still counts them */
+            var frev = window._lmFontRev || 0;
+            if (this._lmEmFam !== fam || this._lmEmWt !== wt || this._lmEmMFam !== mfam || this._lmEmMWt !== mwt || this._lmEmFs !== fst || this._lmEmFontRev !== frev) {
                 if (this._lmEmFam !== fam || this._lmEmWt !== wt) this._lmEmFont = wt + ' 100px ' + lmLabelFamily(fam);
                 if (this._lmEmMFam !== mfam || this._lmEmMWt !== mwt) this._lmMassEmFont = mwt + ' 100px ' + lmLabelFamily(mfam);
                 this._lmEmFam = fam;
@@ -2770,6 +2773,7 @@
                 this._lmEmMFam = mfam;
                 this._lmEmMWt = mwt;
                 this._lmEmFs = fst;
+                this._lmEmFontRev = frev;
                 this._lmEmGen = (this._lmEmGen || 0) + 1;
             }
         },

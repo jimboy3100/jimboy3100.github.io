@@ -112,7 +112,9 @@
   "_lmCore_render_pixi_world": "the loaded flag of engine/core/render/render-pixi-world.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
   "_lmCore_render_pixi_fx": "the loaded flag of engine/core/render/render-pixi-fx.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
   "_lmCore_render_pixi_text": "the loaded flag of engine/core/render/render-pixi-text.js, read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
-  "lmSpecialStaticReady": "B43 settings/theme-presets.js: producer-owned static PNG certificate check for shipped special effect icons read by render-pixi-cells.js and render-webgl-shaders.js"
+  "lmSpecialStaticReady": "B43 settings/theme-presets.js: producer-owned static PNG certificate check for shipped special effect icons read by render-pixi-cells.js and render-webgl-shaders.js",
+  "_lmFontRev": "runtime-globals.js (#74 PX-70): the font revision, one more on each FontFaceSet loadingdone; read by the label caches of other files (render-webgl-shapes.js text keys, render-webgl-text.js mass style, render-webgl-init.js _lmEmCheck, render-pixi-init.js _lmPixiTextOff, render-2d-overlays.js FX text keys), so a raster made with a fallback font is made again",
+  "_lmFontWatch": "runtime-globals.js (#74 PX-70): the FontFaceSet the loadingdone listener of _lmFontRev was added to, so a second load of that classic script adds no second listener"
  },
  "baseline": [
   "AddAgarBannedUIDs",
