@@ -4780,6 +4780,30 @@ b = adopted();
     const mkPic = (w: number, h: number, circle: boolean) => ({ width: w, height: h, naturalWidth: w, naturalHeight: h, src: 'data:image/png;base64,' + w + 'x' + h + (circle ? 'c' : ''), _lmDrawn: 1, _lmCircle: !!circle, getContext() { return null; } });
     const bodyPic = mkPic(256, 256, false);
     D.cellsColored = { '#ff4400': bodyPic };
+    /* C5 (#74 B44): replay, Expanding Land and the 'The Dying Light' nick reach the live suffix; a
+     * replay colour filter on the slot context (Cell.draw's style.filter) is still refused */
+    {
+        const lmC5 = win.legendmod as Record<string, unknown>, fc = fakeCtx as unknown as { filter?: string | undefined };
+        const tgt = () => !!(D._lmPixiSuffixTarget as (c: unknown, s: unknown, a: boolean, j: boolean) => unknown)(cell, fakeCtx, true, true);
+        const prevFilter = fc.filter;
+        lmC5._isReplay = true;
+        const rp = tgt();
+        fc.filter = 'grayscale(100%)';
+        const rpFilter = tgt();
+        fc.filter = 'hue-rotate(90deg)';
+        const rpHue = tgt();
+        fc.filter = prevFilter;
+        lmC5._isReplay = false; lmC5.isLegendWorld = true;
+        const el = tgt();
+        lmC5.isLegendWorld = false;
+        const nick0 = cell.targetNick;
+        cell.targetNick = 'The Dying Light';
+        const dl = tgt();
+        cell.targetNick = nick0;
+        if (P.liveSuffixJournal) (P.liveSuffixJournal as Map<unknown, unknown>).clear();
+        check('C5: replay, Expanding Land and the \'The Dying Light\' nick reach the PixiJS live suffix (not a raster slot)', rp && el && dl, [rp, el, dl].join());
+        check('C5: a replay colour filter on the slot context still keeps the cell a raster slot', !rpFilter && !rpHue, [rpFilter, rpHue].join());
+    }
     const tBand = D._lmPixiSuffixBand(cell, fakeCtx, 0, 0, 90, '#112233');
     const tBody = D._lmPixiSuffixBody(cell, fakeCtx, bodyPic, 0, 0, 80, '#ff4400', true);
     const tSkin = D._lmPixiSuffixSkin(cell, fakeCtx, mkPic(128, 128, true), -80, -80, 160, 160);
@@ -5940,9 +5964,17 @@ b = adopted();
                 b40Ck((D._lmPixiVirusSlotSafe as (c: unknown) => boolean)(virSlotCell) === false); // static spikes vetoed until GPU parity
                 ctx.defaultmapsettings.virusSpikes = false;
                 b40Ck((D._lmPixiVirusSlotSafe as (c: unknown) => boolean)(virSlotCell) === true);
+                /* #74 C5 (B44): the 'The Dying Light' nick, replay and Expanding Land are no exclusion */
                 virSlotCell.targetNick = 'The Dying Light';
-                b40Ck((D._lmPixiVirusSlotSafe as (c: unknown) => boolean)(virSlotCell) === false);
+                b40Ck((D._lmPixiVirusSlotSafe as (c: unknown) => boolean)(virSlotCell) === true);
                 virSlotCell.targetNick = '';
+                const lmB40 = ctx.window.legendmod as Record<string, unknown>;
+                const prevRpB40 = lmB40._isReplay, prevElB40 = lmB40.isLegendWorld;
+                lmB40._isReplay = true;
+                b40Ck((D._lmPixiVirusSlotSafe as (c: unknown) => boolean)(virSlotCell) === true);
+                lmB40._isReplay = prevRpB40; lmB40.isLegendWorld = true;
+                b40Ck((D._lmPixiVirusSlotSafe as (c: unknown) => boolean)(virSlotCell) === true);
+                lmB40.isLegendWorld = prevElB40;
 
                 // _lmPixiSlotBounds covers shifted virus glow + stroke miter reach when _lmGlowFg === f
                 const bOut = new Float64Array(4);

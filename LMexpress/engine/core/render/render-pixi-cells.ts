@@ -1285,10 +1285,10 @@
         _lmPixiVirusSlotSafe(cell: LmCell): boolean {
             var P = this._lmPixi;
             var LM = window.legendmod;
+            /* replay, Expanding Land and the 'The Dying Light' nick are no exclusion (#74 C5 B44):
+             * see _lmPixiSuffixTarget */
             if (!P || !P.fxOk || !this._lmPxOrd || !this._lmPixiTextReady() ||
-                !LM || LM._isReplay || LM.isLegendWorld ||
-                !cell.isVirus || cell.removed) return false;
-            if (cell.targetNick && cell.targetNick.indexOf('The Dying Light') !== -1) return false;
+                !LM || !cell.isVirus || cell.removed) return false;
             if (!Number.isFinite(cell.x) || !Number.isFinite(cell.y) ||
                 !Number.isFinite(cell.size) || cell.size < 12 || cell.size > 256) return false;
             var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
@@ -1329,8 +1329,12 @@
             var P = this._lmPixi as LmPixiCellState | null | undefined, O = this._lmPxO, LM = window.legendmod;
             var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
             if (!P || P.linkFail || !P.fxOk || !P.renderer || !P.canvas || !P.textPool || !O || !LM || !this._lmPixiActive()) return null;
-            if (LM._isReplay || LM.isLegendWorld || cell.removed || !ms) return null;
-            if (cell.targetNick && cell.targetNick.indexOf('The Dying Light') !== -1) return null;
+            /* #74 C5 (B44): replay, Expanding Land and the 'The Dying Light' nick take this route too.
+             * A replay colour filter is the slot context's filter (Cell.draw), refused below; the
+             * Expanding Land deformation moves cell.x/y or translates the slot context while
+             * Cell.draw runs, and every op takes both as it is recorded; the nick's commander
+             * picture (lmDrawSpecialArrow, as RedArrow) puts a barrier before its raster ink. */
+            if (cell.removed || !ms) return null;
             var fxList = P.fx as LmFxDrawLayer[] | null | undefined;
             var layer = fxList && fxList[3];
             if (!layer || !layer.c) return null;
