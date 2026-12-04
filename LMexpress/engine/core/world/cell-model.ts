@@ -510,6 +510,8 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lmMbPosDup: boolean | undefined;
     _lmMbEaseRev: number | undefined;
     _lmMbPhysicalF: number | undefined;
+    _lmMbKeepF: number | undefined;
+    _lmMbKeepT: number | undefined;
     _lmMbLook: string | null | undefined;
     _lmMbLookSC: string | undefined;
     _lmMbLookST: number | undefined;
@@ -792,7 +794,7 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
         this._lmVelocityAt = this._lmVelSize = 0;
         this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = (undefined);
         this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = (undefined);
-        this._lmMbEaseRev = this._lmMbPhysicalF = (undefined);
+        this._lmMbEaseRev = this._lmMbPhysicalF = this._lmMbKeepF = this._lmMbKeepT = (undefined);
         this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = (undefined);
         /* _lmMbLookE: the player's look this piece has, _lmMbLookI: its place on that look's list
          * (mb-food-dedup.js lmMbApplyLook) */
@@ -973,7 +975,7 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
             this._lmVelocityAt = this._lmVelSize = 0;
             this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
             this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
-            this._lmMbEaseRev = this._lmMbPhysicalF = undefined;
+            this._lmMbEaseRev = this._lmMbPhysicalF = this._lmMbKeepF = this._lmMbKeepT = undefined;
             this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = undefined;
             if (this._lmMbLookE && typeof lmMbLookLeave === 'function') lmMbLookLeave(this);
             this._lmMbLookSS = this._lmMbLookSG = this._lmMbLookE = this._lmMbLookI = undefined;

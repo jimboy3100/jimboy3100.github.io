@@ -440,7 +440,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this._lmVelocityAt = this._lmVelSize = 0;
     this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = (undefined);
     this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = (undefined);
-    this._lmMbEaseRev = this._lmMbPhysicalF = (undefined);
+    this._lmMbEaseRev = this._lmMbPhysicalF = this._lmMbKeepF = this._lmMbKeepT = (undefined);
     this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = (undefined);
     /* _lmMbLookE: the player's look this piece has, _lmMbLookI: its place on that look's list
      * (mb-food-dedup.js lmMbApplyLook) */
@@ -597,7 +597,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             this._lmVelocityAt = this._lmVelSize = 0;
             this.isEjected = this.invisible = this.isPlayerCellMulti = this._lmAnchored = undefined;
             this._lmMbSeenF = this._lmMbLookT = this._lmMbSticky = this._lmMbTwin = this._lmMbAmb = this._lmMbPosDup = undefined;
-            this._lmMbEaseRev = this._lmMbPhysicalF = undefined;
+            this._lmMbEaseRev = this._lmMbPhysicalF = this._lmMbKeepF = this._lmMbKeepT = undefined;
             this._lmMbLook = this._lmMbLookSC = this._lmMbLookST = this._lmMbLookSR = this._lmMbLookSN = this._lmMbLookSE = this._lmMbLookSK = undefined;
             if (this._lmMbLookE && typeof lmMbLookLeave === 'function')
                 lmMbLookLeave(this);

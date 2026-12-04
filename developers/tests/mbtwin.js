@@ -1590,6 +1590,63 @@ for (const raw of [false, true])
          * (an own cell, a death animation, a gap past twice the twin tolerance: drawn where it is) */
         check('FM-C04-A hand-over outcome: prepared / prepared (place only) / own cell / death / real move / nothing to ease = ' + JSON.stringify(res.map((r) => r[2])), JSON.stringify(res.map((r) => r[2])) === '[true,true,false,false,false,true]' && res[4][0] === 3600, JSON.stringify(res));
     }
+    {
+        /* #112 FM-C04-A: the presentation is decided before the switch. The drawn copy would switch
+         * (tile 1 to the controlled unit 2) at 400 ms while unit 2's copy (matched: its packets 20
+         * off) is drawn 120 from tile 1's (its interpolation from where it was drawn, 3120, to its
+         * packet's place 3020 over 120 ms starts then), past what a hand-over eases. Tile 1's verified copy stays drawn until the hand-over
+         * can ease the switch; the controls: the old behaviour (switch drawn as it is), a transform
+         * change at the switch (never kept) and a clock that does not move (kept a bounded number of
+         * frames, then the switch drawn as it is and counted). */
+        const keepRun = (mode) => {
+            const ctx = envOf([[1, false, live(0)], [2, true, live(0, { active: true })]]), LM = ctx.window.legendmod;
+            LM._lmLastWorldUpdate = now();
+            if (mode === 'plain')
+                vm.runInContext('_lmMbKeepDrawn = function () { return false; };', ctx);
+            const counts = {};
+            ctx.window.lmCounters = { inc: (n) => { counts[n] = (counts[n] || 0) + 1; } };
+            const a = cell({ spectator: 1, x: 3000, y: 0, startX: 3000, startY: 0, targetX: 3000, targetY: 0, size: 200, startSize: 200, targetSize: 200, updateTime: 300, _lmSrvName: 'K' });
+            const b = cell({ spectator: 2, x: 3020, y: 0, startX: 3020, startY: 0, targetX: 3020, targetY: 0, size: 200, startSize: 200, targetSize: 200, updateTime: 300, _lmSrvName: 'K' });
+            const mv = (c, t) => { const d = Math.max(0, Math.min(1, (t - c.updateTime) / 120)); c.x = c.startX + (c.targetX - c.startX) * d; };
+            LM.cells = [a, b];
+            LM.vnr = 1;
+            const out = { x: [], by: [] };
+            for (let i = 0, t = 352; i < 30; i++, t += mode === 'frozen' && t >= 400 ? 0 : 16) {
+                /* unit 2's packet at 400 ms: its place 20 from tile 1's (matched), drawn from 3120 */
+                if (t === 400 && b.updateTime === 300) {
+                    b.startX = b.x = 3120;
+                    b.updateTime = 400;
+                }
+                if (mode !== 'frozen' || t < 400) {
+                    mv(a, t);
+                    mv(b, t);
+                }
+                ctx.window.multiboxPlayerEnabled = t >= 400 ? 2 : null;
+                if (mode === 'xf' && t === 400)
+                    LM.vnr = 2;
+                ctx.window.spects.forEach((sp) => { sp.time = now(); });
+                LM.time = t;
+                ctx._frame();
+                const d = [a, b].filter((c) => !c.invisible);
+                out.x.push(d.length === 1 ? d[0].x : NaN);
+                out.by.push(d.length === 1 ? d[0] : null);
+            }
+            const at = (400 - 352) / 16;
+            let step = 0, kept = 0;
+            for (let i = at; i < out.x.length; i++) {
+                step = Math.max(step, Math.abs(out.x[i] - out.x[i - 1]));
+                if (out.by[i] === a)
+                    kept++;
+            }
+            return { once: out.x.every(Number.isFinite), last: out.by[out.by.length - 1] === b, step, kept, gaps: counts.mbHandoffGaps || 0 };
+        };
+        const r = { keep: keepRun('keep'), plain: keepRun('plain'), xf: keepRun('xf'), frozen: keepRun('frozen') };
+        const txt = JSON.stringify(r);
+        check('FM-C04-A a switch the hand-over cannot ease yet keeps the verified old copy drawn (' + r.keep.kept + ' frames), then eases it: drawn once every frame, no step over 30 (' +
+            r.keep.step.toFixed(1) + ', ' + r.plain.step.toFixed(1) + ' drawn as before), nothing counted', r.keep.once && r.keep.last && r.keep.kept >= 1 && r.keep.kept <= 120 / 16 && r.keep.step <= 30 && !r.keep.gaps &&
+            r.plain.once && r.plain.last && !r.plain.kept && r.plain.step >= 100 && r.plain.gaps === 1, txt);
+        check('FM-C04-A  never kept after a transform change (switched at once, counted); with a clock that does not move kept at most 15 frames, then switched and counted', r.xf.once && r.xf.last && !r.xf.kept && r.xf.gaps === 1 && r.frozen.once && r.frozen.last && r.frozen.kept >= 1 && r.frozen.kept <= 15 && r.frozen.gaps === 1, txt);
+    }
 }
 /* #95: a retained owned twin at the latest packet time, but the two velocity
  * estimates diverge when extrapolated to a later render frame. */

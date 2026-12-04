@@ -322,7 +322,9 @@ and is not split. Input of the player in control: `cursorLate`, `inputToSend`, `
 start of handling, ms), `tileQDepth` (messages queued at a slice's start), `tileQSlice` (a slice's ms),
 `tileQSlices` (slices per frame) and `tileQOverdue` (messages handled past a slice's budget).
 `lmCounters.report()` adds `mbHandoffs` (`lmMbHandoff`), `mbHandoffGaps` (a change of the drawn copy the
-hand-over could not smooth), `mbTransferRefused` (a change of the drawn copy that carried no identity or
+hand-over could not smooth; while the drawn places are only further apart than it eases, a verified old
+copy whose source still feeds in step with its transform stays drawn first, at most the animation time,
+`_lmMbKeepDrawn`), `mbTransferRefused` (a change of the drawn copy that carried no identity or
 motion: the pair was not proven one physical cell, #112 C04-A), `ghostRejudged` / `ghostHeld` (the ghost
 verdict cache per frame), `calibChecks` (`_lmCalibrate`), `tileQOverdue`, `tileQRenewals` and
 `tileQShed` (tiles the queue renewed and their messages not handled).

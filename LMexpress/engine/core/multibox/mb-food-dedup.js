@@ -1921,9 +1921,65 @@ function _lmMbNoteHide(tw, cell) {
     }
     _lmCanonCarry(tw, cell);
     /* the drawn copy of this cell changes from cell (drawn last frame) to tw (not drawn then); a
-     * switch the hand-over cannot smooth is counted as an unavoidable jump (C04-A) */
-    if (!cell._lmMbAmb && switching && !lmMbHandoff(cell, tw) && window.lmCounters)
-        window.lmCounters.inc('mbHandoffGaps');
+     * switch the hand-over cannot smooth keeps the verified old copy drawn while it may
+     * (_lmMbKeepDrawn), else it is counted as an unavoidable jump (C04-A) */
+    if (!cell._lmMbAmb && switching) {
+        if (lmMbHandoff(cell, tw))
+            cell._lmMbKeepF = cell._lmMbKeepT = undefined;
+        else if (!_lmMbKeepDrawn(tw, cell) && window.lmCounters)
+            window.lmCounters.inc('mbHandoffGaps');
+    }
+}
+/* FM-C04-A: the presentation is decided before the switch. The drawn copy would change from `cell`
+ * (drawn last frame) to `tw` and the hand-over cannot smooth it (their drawn places are further
+ * apart than it eases, twice the twin tolerance: one copy is still far in its interpolation).
+ * While `cell` is a verified copy of the same physical cell (the hide step proved the pair this
+ * frame, _lmMbPhysicalF) whose source still feeds, is in step (not _lmMbSrcQ.low) and kept its
+ * transform (and so did tw's), and neither copy is dying, `cell` stays drawn and `tw` is hidden
+ * behind it, for at most moveCell's animation time (and animation / 8 frames) from the first frame
+ * it was kept: both copies' drawn places reach their packets' places (which matched), and a later
+ * frame's hand-over eases the switch. Never an ineligible old copy (stale authority is not kept
+ * for smoothness), and only when no other copy was hidden behind `tw` this frame. Returns true
+ * when it kept `cell` drawn (the pair the other way round). */
+/** @param {LmCell} tw
+ * @param {LmCell} cell
+ * @returns {boolean} */
+function _lmMbKeepDrawn(tw, cell) {
+    var LM = window.legendmod, sc = cell.spectator > 0 ? cell.spectator : 0, st = tw.spectator > 0 ? tw.spectator : 0;
+    /* (lmMbHandoff's own limit: only a gap it refused for its width is waited out) */
+    var dx = cell.x - tw.x, dy = cell.y - tw.y, tol = 2 * _lmMbTwinTol(_lmMbCellRadius(tw), cell, tw);
+    var keep = !!LM && cell._lmMbPhysicalF === _lmMbFrame && tw._lmMbHidN === 1 && tw._lmMbHides === cell &&
+        !cell.removed && !tw.removed && !tw.isFood && !cell._deathSlowMo && !tw._deathSlowMo && !cell._lmMbAmb && !tw._lmMbAmb &&
+        tw.startX != null && tw.targetX != null && Number.isFinite(dx) && Number.isFinite(dy) && Number.isFinite(tol) && dx * dx + dy * dy > tol * tol &&
+        _lmMbFeeds(cell) && _lmMbSrcQ.low[sc] !== true && !_lmMbXfChanged(sc) && !_lmMbXfChanged(st);
+    if (keep) {
+        /* (the episode: from the first frame kept; kept last frame: tw was hidden behind cell) */
+        var dms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null, anim = (dms && dms.animation) || 120;
+        var on = cell._lmMbHidF === _lmMbFrame - 1 && cell._lmMbHides === tw && cell._lmMbKeepT !== undefined && cell._lmMbKeepF !== undefined;
+        var t0 = on ? cell._lmMbKeepT : LM.time, f0 = on ? cell._lmMbKeepF : _lmMbFrame;
+        cell._lmMbKeepT = t0;
+        cell._lmMbKeepF = f0;
+        keep = LM.time - t0 <= anim && _lmMbFrame - f0 < Math.ceil(anim / 8);
+    }
+    if (!keep) {
+        cell._lmMbKeepF = cell._lmMbKeepT = undefined;
+        return false;
+    }
+    tw._lmMbHidN = 0;
+    tw._lmMbHides = null;
+    tw._lmMbPosDup = true;
+    tw.invisible = true;
+    tw._lmMbTwin = cell;
+    cell._lmMbPosDup = false;
+    cell.invisible = false;
+    cell._lmMbTwin = null;
+    if (cell._lmMbHidF !== _lmMbFrame) {
+        cell._lmMbHidF = _lmMbFrame;
+        cell._lmMbHidN = 0;
+    }
+    cell._lmMbHidN = cell._lmMbHidN + 1;
+    cell._lmMbHides = tw;
+    return true;
 }
 /* GP-03: the drawn copy of one matched cell changes from `from` to `to` (the hide step's order
  * changed, or `from` left its view and removeCell shows `to` in its place). Each copy moves by its
