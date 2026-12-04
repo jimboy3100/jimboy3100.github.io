@@ -397,6 +397,7 @@
     "../LMexpress/addons/gamepad.user.ts",
     "../LMexpress/addons/compatibility/LMAgartool.ts",
     "../LMexpress/addons/compatibility/LMAgartool.user.ts",
+    "../LMexpress/addons/compatibility/LMtoAgartool.ts",
     "../LMexpress/addons/compatibility/LMtoAgartool.user.ts",
     "../LMexpress/addons/compatibility/libLM.user.ts",
     "../LMexpress/standby-server.ts",

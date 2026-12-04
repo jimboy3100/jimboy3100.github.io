@@ -284,14 +284,16 @@ check('off again: socket closed, timer stopped, AgarTool teammates removed', !!w
 const addonCopies = (name: string): string[] => ['LMexpress/addons/compatibility/', 'ExampleScripts/'].map((d) => fs.readFileSync(path.join(repo, d + name), 'utf8'));
 const lmto = addonCopies('LMtoAgartool.js');
 check('LMtoAgartool.js: both copies equal', lmto[0] === lmto[1]);
-const lmtoMatch = /var _0xbccd=(\[[^\]]*\]);/.exec(lmto[0]);
+/* the code without white space: LMtoAgartool.ts formats the file (the 2018 one was minified) */
+const lmtoCode = lmto[0].replace(/\s+/g, '');
+const lmtoMatch = /var _0xbccd\s*=\s*(\[[^\]]*\])/.exec(lmto[0]);
 const lmtoStr = vm.runInNewContext(lmtoMatch ? lmtoMatch[1] : '[]') as string[];
-const lmtoUses = (str: string): boolean => lmtoStr.indexOf(str) >= 0 && lmto[0].indexOf('_0xbccd[' + lmtoStr.indexOf(str) + ']') >= 0;
+const lmtoUses = (str: string): boolean => lmtoStr.indexOf(str) >= 0 && lmtoCode.indexOf('_0xbccd[' + lmtoStr.indexOf(str) + ']') >= 0;
 check('LMtoAgartool.js: no Play-click handler (the geobytes report to the missing AN page threw on every Play)', lmtoStr.length > 400 && !lmtoUses('*[data-itr="page_play"]') && !lmtoUses('geobytesipaddress'), lmtoStr.length);
 const lmtoCapture = '$(_0xbccd[' + lmtoStr.indexOf('#ao2t-capture') + '])[_0xbccd[' + lmtoStr.indexOf('click') + ']](';
-check('LMtoAgartool.js: capture (socket.io to minimap.agartool.io) starts only on the player\'s click, no timer clicks it', lmto[0].indexOf(lmtoCapture + 'function(') > 0 && lmto[0].indexOf('setTimeout(function(){' + lmtoCapture + ')') < 0);
+check('LMtoAgartool.js: capture (socket.io to minimap.agartool.io) starts only on the player\'s click, no timer clicks it', lmtoCode.indexOf(lmtoCapture + 'function(') > 0 && lmtoCode.indexOf('setTimeout(function(){' + lmtoCapture + ')') < 0);
 /* my.log puts its text into a toastr toast as HTML: AgarTool names and lines go through the file's escaper */
-const lmtoLogs = lmto[0].split('_0x897ex7[_0xbccd[' + lmtoStr.indexOf('log') + ']](').slice(1).map((s) => s.split(';')[0]).filter((s) => s.indexOf('_0x897ex1d[') >= 0);
+const lmtoLogs = lmtoCode.split('_0x897ex7[_0xbccd[' + lmtoStr.indexOf('log') + ']](').slice(1).map((s) => s.split(';')[0]).filter((s) => s.indexOf('_0x897ex1d[') >= 0);
 const lmtoRaw = lmtoLogs.filter((s) => ['playerName', 'message', 'name'].some((key) => {
     const field = '_0x897ex1d[_0xbccd[' + lmtoStr.indexOf(key) + ']]';
     return s.split(field).length !== s.split('_0x897ex44(String(' + field + '))').length;

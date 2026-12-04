@@ -137,7 +137,7 @@
    "tests": ["themeworkshop", "themepreview"]
   },
   "agartool": {
-   "paths": ["LMexpress/modules/agartool.js"],
+   "paths": ["LMexpress/modules/agartool.js", "LMexpress/addons/compatibility/LMtoAgartool.ts", "LMexpress/addons/compatibility/LMtoAgartool.js", "ExampleScripts/LMtoAgartool.js"],
    "tests": ["agartool"]
   },
   "accessibility": {

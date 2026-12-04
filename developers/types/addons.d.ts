@@ -354,3 +354,19 @@ interface Window {
     unsafeWindow?: LmDeltaAddonWindow;
     stat?: LibLmApi;
 }
+
+/* LMexpress/addons/compatibility/LMtoAgartool.ts (the Legend Mod to AgarTool bridge, ExampleScripts/LMtoAgartool.js
+ * is its copy): the page globals it uses by their bare names. */
+/* socket.io client (LMexpress/addons/compatibility/socket-io.min.js, vendor; the bridge loads it when io is missing):
+ * the calls the bridge makes */
+interface LmSocketIoClient {
+    connected: boolean;
+    on<T>(event: string, callback: (data: T) => void): void;
+    emit(event: string, data: unknown): void;
+    disconnect(): void;
+}
+declare var io: { connect(url: string, options: { query: string; reconnection?: boolean }): LmSocketIoClient };
+/* modules/chat/chat-embeds.js (window.isLegendExpress): 'True' on Legend Express, else 'False' */
+declare function isLegendExpress(): string;
+/* the Facebook /me reply (first_name, last_name, gender in key order) the bridge keeps as an implicit global */
+declare var fbresponse: Record<string, string>;

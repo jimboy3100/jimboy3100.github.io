@@ -1494,6 +1494,10 @@
       "output": "LMexpress/addons/compatibility/LMAgartool.user.js"
     },
     {
+      "source": "LMexpress/addons/compatibility/LMtoAgartool.ts",
+      "output": "LMexpress/addons/compatibility/LMtoAgartool.js"
+    },
+    {
       "source": "LMexpress/addons/compatibility/LMtoAgartool.user.ts",
       "output": "LMexpress/addons/compatibility/LMtoAgartool.user.js"
     },

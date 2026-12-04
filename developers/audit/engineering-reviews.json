@@ -42,14 +42,6 @@
       "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
     },
     {
-      "path": "ExampleScripts/LMtoAgartool.js",
-      "blob": "3c989bcbf31c81edb0727c7ae41673f1a9990977",
-      "kind": "external-compatibility",
-      "owner": "compatibility-copies",
-      "reason": "Kept copy at the script.src address of installed LMtoAgartool.user.js 1.1; obfuscated pre-source compatibility script with no source to convert. Byte-pinned for installed userscripts and old addresses: not converted or modified.",
-      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
-    },
-    {
       "path": "ExampleScripts/Neoprivate.js",
       "blob": "4bf87c020bb1568444451db872303afba9d3af0e",
       "kind": "external-compatibility",
@@ -63,14 +55,6 @@
       "kind": "external-compatibility",
       "owner": "compatibility-copies",
       "reason": "Kept copy at the socketIoURL address of the pre-bd316285e AgarTool bridge (socket.io client bundle). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
-      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
-    },
-    {
-      "path": "LMexpress/addons/compatibility/LMtoAgartool.js",
-      "blob": "3c989bcbf31c81edb0727c7ae41673f1a9990977",
-      "kind": "external-compatibility",
-      "owner": "compatibility-copies",
-      "reason": "Canonical copy of the obfuscated pre-source AgarTool compatibility script; developers/tests/agartool.js checks it equals ExampleScripts/LMtoAgartool.js. Byte-pinned for installed userscripts and old addresses: not converted or modified.",
       "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
     },
     {

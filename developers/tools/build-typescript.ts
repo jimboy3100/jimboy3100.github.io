@@ -510,6 +510,7 @@ const COMPATIBILITY_MIRRORS: readonly { from: string; to: string }[] = [
     { from: 'LMexpress/addons/LmAddonForDelta.user.js', to: 'ExampleScripts/LmAddonForDelta.user.js' },
     { from: 'LMexpress/addons/compatibility/LMAgartool.js', to: 'ExampleScripts/LMAgartool.js' },
     { from: 'LMexpress/addons/compatibility/LMAgartool.user.js', to: 'ExampleScripts/LMAgartool.user.js' },
+    { from: 'LMexpress/addons/compatibility/LMtoAgartool.js', to: 'ExampleScripts/LMtoAgartool.js' },
     { from: 'LMexpress/addons/compatibility/LMtoAgartool.user.js', to: 'ExampleScripts/LMtoAgartool.user.js' },
     { from: 'LMexpress/addons/compatibility/libLM.user.js', to: 'ExampleScripts/libLM.user.js' }
 ];
