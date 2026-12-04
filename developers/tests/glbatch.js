@@ -2853,6 +2853,90 @@ function pageLib() {
                 window.__glbSkinned = keep;
             }
         },
+        /* --pixi (PX-B39): the deferred replay of a solid stroke (contour, ring, jelly contour) at a
+         * barrier where a later Canvas2D painter left a dash on the context: the real
+         * _lmPixiSuffixReplay on a real Canvas2D, every RGBA channel against the same stroke made
+         * with a Path2D and no dash (antialiased edges included), and the caller's dash and offset
+         * back afterwards. Needs no PixiJS context: the replay is the Canvas fallback */
+        pixiStrokeReplay: function (newSrc, defaults) {
+            var env = makeEnv(defaults, { scale: 1 });
+            var owner = (0, eval)('(' + newSrc + ')')(env);
+            var rows = [];
+            var make = function () {
+                var c = document.createElement('canvas');
+                c.width = 384;
+                c.height = 256;
+                return c;
+            };
+            var points = [72.25, 50.5, 145.75, 39.25, 207.5, 71.75, 226.25, 131.5, 183.5, 189.25, 94.75, 171.5];
+            var kinds = ['contour', 'ring', 'jelly'], dprs = [1, 1.5, 2], dashes = [[2, 3], [0, 7, 4, 3], []];
+            for (var ki = 0; ki < kinds.length; ki++) {
+                for (var di = 0; di < dprs.length; di++) {
+                    for (var si = 0; si < dashes.length; si++) {
+                        var kind = kinds[ki], dpr = dprs[di], dash = dashes[si];
+                        var expected = make(), actual = make();
+                        var ec = expected.getContext('2d'), ac = actual.getContext('2d');
+                        if (!ec || !ac)
+                            return { cases: 0, rows: rows, ok: false, why: 'no Canvas2D' };
+                        var s = {
+                            a: dpr * 0.75, b: 0, c: 0, d: dpr * 0.75, e: 0.25, f: 0.5,
+                            globalAlpha: 0.73, shadowBlur: 0, shadowColor: 'transparent', shadowOffsetX: 0, shadowOffsetY: 0,
+                            globalCompositeOperation: 'source-over', filter: 'none', lineWidth: 5.25,
+                            lineCap: 'butt', lineJoin: 'miter', miterLimit: 10, imageSmoothingEnabled: true, imageSmoothingQuality: 'low'
+                        };
+                        var op = {
+                            kind: kind, state: s, x: 125.25, y: 100.75, r: 49.5, width: 5.25, color: 'rgba(25,193,240,.79)',
+                            pts: new Float64Array(points), count: points.length / 2, isContour: kind === 'jelly'
+                        };
+                        /* the oracle: the same stroke, solid, made directly */
+                        ec.setTransform(s.a, s.b, s.c, s.d, s.e, s.f);
+                        ec.globalAlpha = s.globalAlpha;
+                        ec.lineWidth = s.lineWidth;
+                        ec.strokeStyle = op.color;
+                        var p = new Path2D();
+                        if (kind === 'jelly') {
+                            p.moveTo(points[0], points[1]);
+                            for (var k = 2; k < points.length; k += 2)
+                                p.lineTo(points[k], points[k + 1]);
+                            p.closePath();
+                        }
+                        else {
+                            p.arc(op.x, op.y, kind === 'ring' ? op.r - op.width * 0.5 : op.r, 0, Math.PI * 2);
+                        }
+                        ec.stroke(p);
+                        /* the replay at a later fallback barrier: a dash and its offset left on the context */
+                        ac.setTransform(s.a, s.b, s.c, s.d, s.e, s.f);
+                        ac.setLineDash(dash);
+                        ac.lineDashOffset = 11;
+                        var before = ac.getLineDash(), err = '';
+                        try {
+                            owner._lmPixiSuffixReplay({ S: { ctx: ac, sprite: {} }, ops: [op] });
+                        }
+                        catch (e) {
+                            err = String(e && e.message || e);
+                        }
+                        var a = ac.getImageData(0, 0, actual.width, actual.height).data;
+                        var ed = ec.getImageData(0, 0, expected.width, expected.height).data;
+                        var diff = 0, ink = 0, max = 0;
+                        for (var q = 0; q < a.length; q++) {
+                            var dq = Math.abs(a[q] - ed[q]);
+                            if (dq)
+                                diff++;
+                            if (dq > max)
+                                max = dq;
+                            if ((q & 3) === 3 && ed[q])
+                                ink++;
+                        }
+                        var restored = ac.lineDashOffset === 11 && JSON.stringify(ac.getLineDash()) === JSON.stringify(before);
+                        var row = { kind: kind, dpr: dpr, dash: dash, diff: diff, max: max, ink: ink, restored: restored, ok: !err && diff === 0 && ink > 0 && restored };
+                        if (err)
+                            row.err = err;
+                        rows.push(row);
+                    }
+                }
+            }
+            return { cases: rows.length, rows: rows, ok: rows.length === 27 && rows.every(function (x) { return x.ok; }) };
+        },
         /* --pixi (P9, the Chrome counterpart of fullmapgpu.js): Full Map on and off in rounds on the PixiJS
          * scene: on, 1500 new cells over the whole map (600 nicks and 300 skins never seen before, mass
          * texts changing) and 10000 food for 30 frames, every other round in the ordered mode (transparent
@@ -4153,6 +4237,18 @@ async function main() {
                     ', nativeBodyMatch ' + r.nativeBodyMatch + ', placeholderVisible ' + r.placeholderVisible + ', slotUploads ' + r.slotUploads + ', 2D ink ' + r.ink + (r.linkFail ? ', linkFail ' + r.linkFail : ''));
                 console.log((okLs ? 'ok   ' : 'FAIL ') + ls.name);
                 if (!okLs)
+                    pf2++;
+            }
+            if (!ONLY || 'stroke replay'.indexOf(ONLY) >= 0) {
+                const sr = await evaluate('__glb.pixiStrokeReplay(__glbNew, __glbDefaults)');
+                for (const row of sr.rows || []) {
+                    if (!row.ok)
+                        console.log('     stroke replay ' + row.kind + ' dpr ' + row.dpr + ' dash ' + JSON.stringify(row.dash) + ': ' + row.diff + ' channels differ (max ' + row.max + '), ink ' + row.ink +
+                            ', dash restored ' + row.restored + (row.err ? ', threw ' + row.err : ''));
+                }
+                const okSr = !!sr.ok && sr.cases === 27;
+                console.log((okSr ? 'ok   ' : 'FAIL ') + 'stroke replay (PX-B39): ' + sr.cases + ' contour / ring / jelly strokes replayed over a left dash at DPR 1, 1.5 and 2 equal a solid Path2D stroke in every channel, the caller\'s dash and offset restored' + (sr.why ? ': ' + sr.why : ''));
+                if (!okSr)
                     pf2++;
             }
             for (const wc of [
