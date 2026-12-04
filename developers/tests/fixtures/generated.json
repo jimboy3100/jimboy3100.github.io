@@ -1129,7 +1129,8 @@
         "developers/tests/lib/expanding-land-loopback.js",
         "developers/tests/lib/expanding-land-wire-codec.js",
         "developers/tests/lib/expanding-land-wire-runner.js",
-        "developers/tests/lib/unsafe-inventory.js"
+        "developers/tests/lib/unsafe-inventory.js",
+        "developers/tests/lib/generated-plan.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1323,7 +1324,8 @@
         "developers/tests/lib/expanding-land-loopback.ts",
         "developers/tests/lib/expanding-land-wire-codec.ts",
         "developers/tests/lib/expanding-land-wire-runner.ts",
-        "developers/tests/lib/unsafe-inventory.ts"
+        "developers/tests/lib/unsafe-inventory.ts",
+        "developers/tests/lib/generated-plan.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

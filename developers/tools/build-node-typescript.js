@@ -121,7 +121,7 @@ const PROJECTS = Object.freeze([
             'lib/expanding-land-browser-runner.ts',
             'lib/expanding-land-loopback.ts', 'lib/expanding-land-wire-codec.ts',
             'lib/expanding-land-wire-runner.ts',
-            'lib/unsafe-inventory.ts'
+            'lib/unsafe-inventory.ts', 'lib/generated-plan.ts'
         ]),
         extraTracked: Object.freeze(['tsconfig.tests.json'])
     }
@@ -293,14 +293,28 @@ function buildProject(ts, proj) {
         before
     };
 }
+/* A path observed by several projects keeps one hash: a change between projects stops before publication. */
+function mergeSnapshots(target, incoming) {
+    for (const [k, v] of incoming) {
+        if (target.has(k) && !Object.is(target.get(k), v))
+            throw Error('Input changed between generator projects: ' + String(k));
+    }
+    for (const [k, v] of incoming)
+        target.set(k, v);
+}
 function build(ts) {
     const products = [];
     const before = new Map();
+    const outputs = new Set();
     for (const proj of PROJECTS) {
         const res = buildProject(ts, proj);
-        products.push(...res.products);
-        for (const [k, v] of res.before)
-            before.set(k, v);
+        mergeSnapshots(before, res.before);
+        for (const product of res.products) {
+            if (outputs.has(product.output))
+                throw Error('Duplicate Node publication output: ' + product.output);
+            outputs.add(product.output);
+            products.push(product);
+        }
     }
     return { products, before };
 }
@@ -320,10 +334,11 @@ function main(argv) {
         });
         if (stale.length)
             throw new Error('Stale Node outputs: ' + stale.map(p => p.output).join(', '));
+        classic.assertSameSnapshot(before, new Map([...before.keys()].map(p => [p, hash(p)])));
     }
     console.log('Node TypeScript ' + argv[0] + ' ok: ' + products.length + ' CommonJS scripts');
 }
-const api = { PROJECTS, build, buildProject, validateConfig, validateOwners, sameSet, marker, SOURCES, OUTPUTS, main };
+const api = { PROJECTS, build, buildProject, mergeSnapshots, validateConfig, validateOwners, sameSet, marker, SOURCES, OUTPUTS, main };
 Object.assign(module.exports, api);
 if (require.main === module) {
     try {

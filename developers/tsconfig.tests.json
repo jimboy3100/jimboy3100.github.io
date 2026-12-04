@@ -202,6 +202,7 @@
     "tests/lib/expanding-land-loopback.ts",
     "tests/lib/expanding-land-wire-codec.ts",
     "tests/lib/expanding-land-wire-runner.ts",
-    "tests/lib/unsafe-inventory.ts"
+    "tests/lib/unsafe-inventory.ts",
+    "tests/lib/generated-plan.ts"
   ]
 }

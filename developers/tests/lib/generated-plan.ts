@@ -1,0 +1,91 @@
+/* Pure planning for the generated-artifact guard (developers/tests/generated.ts): which generators'
+ * compare-only commands run, and the ownership errors of the registry against the files present.
+ * Exact outputs must exist even when unchanged, a glob output must match a present file, one output has
+ * one owner (only the shared userscript has two), and a file marked as generated must be an output of
+ * a generator: a header naming a generator is no ownership evidence. */
+'use strict';
+
+interface GeneratorSpec {
+    id: string;
+    outputs: string[];
+    inputs: string[];
+    check?: string[];
+    needs?: string;
+    fix: string;
+}
+interface PlannedCheck {
+    owner: GeneratorSpec;
+    hit: string[];
+    reason: 'all' | 'changed' | 'missing';
+}
+interface GeneratedPlan {
+    errors: string[];
+    checks: PlannedCheck[];
+    owners: Map<string, string[]>;
+}
+type Matcher = (patterns: string[]) => (p: string) => unknown;
+
+const SHARED_OUTPUT = 'LMexpress/LMexpress.user.js';
+const SHARED_OWNERS = ['i18n-extension', 'loader-shared'];
+function isShared(p: string, ids: readonly string[]): boolean {
+    return p === SHARED_OUTPUT && ids.length === SHARED_OWNERS.length &&
+        SHARED_OWNERS.every(id => ids.includes(id));
+}
+function exact(p: string): boolean { return !/[*?]/.test(p); }
+
+function planGeneratedChecks(
+    generators: readonly GeneratorSpec[],
+    present: ReadonlySet<string>,
+    marked: readonly string[],
+    changed: readonly string[] | null,
+    match: Matcher
+): GeneratedPlan {
+    const errors: string[] = [], checks: PlannedCheck[] = [];
+    const owners = new Map<string, string[]>();
+    const ids = new Set<string>();
+    const candidates = new Set(present);
+    for (const g of generators) {
+        if (ids.has(g.id)) errors.push('Duplicate generator: ' + g.id);
+        ids.add(g.id);
+        if (!g.outputs.length) errors.push('Empty outputs: ' + g.id);
+        if (new Set(g.outputs).size !== g.outputs.length)
+            errors.push('Duplicate output pattern: ' + g.id);
+        if (!g.check?.length || g.check.some(x => !x.trim()))
+            errors.push('Missing compare-only command: ' + g.id);
+        for (const p of g.outputs) if (exact(p)) candidates.add(p);
+    }
+    for (const g of generators) {
+        const outputMatch = match(g.outputs), touch = match([...g.inputs, ...g.outputs]);
+        for (const p of candidates) if (outputMatch(p)) {
+            const previous = owners.get(p) || [];
+            previous.push(g.id); owners.set(p, previous);
+        }
+        let missing = false;
+        for (const p of g.outputs) {
+            if (exact(p)) {
+                if (!present.has(p)) { missing = true; errors.push(g.id + ': missing output ' + p); }
+            } else {
+                const one = match([p]);
+                if (![...present].some(x => !!one(x))) { missing = true; errors.push(g.id + ': empty output pattern ' + p); }
+            }
+        }
+        const hit = changed === null ? [] : changed.filter(p => !!touch(p));
+        if (missing || changed === null || hit.length)
+            checks.push({ owner: g, hit, reason: missing ? 'missing' : changed === null ? 'all' : 'changed' });
+    }
+    for (const [p, claims] of owners)
+        if (claims.length > 1 && !isShared(p, claims))
+            errors.push('Conflicting generated owners: ' + p + ' / ' + claims.join(', '));
+    for (const p of marked) if (!owners.has(p))
+        errors.push('Unowned generated marker: ' + p);
+    return { errors, checks, owners };
+}
+
+/* one compare-only command per guard invocation: identical argument vectors share one run */
+function commandKey(argv: readonly string[]): string {
+    if (!argv.length || argv.some(x => !x.trim())) throw Error('Invalid compare command');
+    return JSON.stringify(argv);
+}
+
+const api = { planGeneratedChecks, commandKey };
+export = api;
