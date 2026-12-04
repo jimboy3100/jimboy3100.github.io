@@ -5565,6 +5565,143 @@ b = adopted();
             b43Ck(wsOwner._lmPixiRemovedReserve(bLy, boss1Img, undefined, 'iconSpecialSkinEffectsBabyBoss1') === null);
             // Non-certified image of same dimensions stays blocked by 4 MiB guard
             b43Ck(wsOwner._lmPixiRemovedReserve(bLy, forgedImg) === null);
+            // B43b.5: large-reserve probe matrix on the real _lmPixiLargeSpecialBytes / _lmPixiLargeSpecialReserve /
+            // _lmPixiRemovedReserve / _lmPixiBigTexSweep with a fake _lmPixiFxSprite (the cache publication of the source)
+            const b43bBad = [];
+            const b43bCk = (ok, tag) => { if (!ok)
+                b43bBad.push(tag); };
+            const HERO = 'iconSpecialSkinEffectsHero1', BOSS = 'iconSpecialSkinEffectsBabyBoss1', HB = 4078080, BB = 9146976, MIB32 = 32 * 1024 * 1024;
+            const probeEntry = (img, at = 0) => {
+                const src = { destroyed: false, destroy() { this.destroyed = true; } };
+                return { tex: { destroyed: false, destroy(all) { this.destroyed = true; if (all)
+                            src.destroy(); } }, src, w: img.naturalWidth, h: img.naturalHeight, u: img.currentSrc || img.src, tile: false, v: 0, at };
+            };
+            const largeProbe = (cap) => {
+                const o = new Function('lmSpecialStaticReady', 'return ({' +
+                    ['_lmPixiLargeSpecialBytes', '_lmPixiLargeSpecialReserve', '_lmPixiRemovedReserve', '_lmPixiBigTexSweep'].map(name => sliceMethod(wsSf, name)).join(',\n') + '});')(spLoaderBox.lmSpecialStaticReady);
+                const P = { lost: false, specialMaxTextureSize: cap, bigTex: new Map(), removedTex: new Map(), removedTexBytes: 0, bigTexAt: 0 };
+                const Ly = { sprites: [], tiles: [], spriteN: 0, tileN: 0 };
+                const st = { mode: 'ok', calls: 0, allocs: 0 };
+                Object.assign(o, { _lmPixi: P, _lmMkClean: () => true, _glSkinFrame: 0 });
+                o._lmPixiFxSprite = (_ly, src, tile, ver) => {
+                    st.calls++;
+                    if (tile || ver !== undefined)
+                        throw Error('wrong large-special route');
+                    if (st.mode === 'texFail')
+                        return null;
+                    if (!P.bigTex.has(src)) {
+                        st.allocs++;
+                        P.bigTex.set(src, probeEntry(src, o._glSkinFrame));
+                    }
+                    if (st.mode === 'sprFail')
+                        return null;
+                    Ly.spriteN++;
+                    return { visible: true };
+                };
+                const reserve = (img, name) => o._lmPixiRemovedReserve(Ly, img, undefined, name);
+                const sweep = (f) => { o._glSkinFrame = f; o._lmPixiBigTexSweep(P); };
+                return { o, P, Ly, st, reserve, sweep };
+            };
+            {
+                const a = largeProbe(2048);
+                b43bCk(a.reserve(heroImg, HERO) !== null && a.P.removedTexBytes === HB && a.P.removedTex.get(heroImg) === HB && a.st.allocs === 1, 'hero 2048');
+                b43bCk(a.reserve(boss1Img, BOSS) !== null && a.P.removedTexBytes === HB + BB && a.P.removedTex.get(boss1Img) === BB && a.st.allocs === 2, 'both: 13,225,056 bytes, two textures');
+                const b = largeProbe(2048);
+                b43bCk(b.reserve(boss1Img, BOSS) !== null && b.P.removedTexBytes === BB, 'boss 2048');
+                for (const cap of [1024, 0, undefined, NaN]) {
+                    const c = largeProbe(cap);
+                    b43bCk(c.reserve(boss1Img, BOSS) === null && c.reserve(heroImg, HERO) === null && c.st.calls === 0 && c.P.removedTexBytes === 0 && !c.P.bigTex.size, 'capability ' + String(cap));
+                }
+                const d = largeProbe(2048);
+                let got = 0;
+                for (let k = 0; k < 50; k++)
+                    if (d.reserve(heroImg, HERO))
+                        got++;
+                b43bCk(got === 50 && d.Ly.spriteN === 50 && d.st.allocs === 1 && d.P.bigTex.size === 1 && d.P.removedTexBytes === HB && d.P.removedTex.size === 1, '50 draws: one texture, one charge');
+                const e = largeProbe(2048);
+                e.st.mode = 'texFail';
+                b43bCk(e.reserve(heroImg, HERO) === null && e.P.removedTexBytes === 0 && !e.P.removedTex.size, 'texture failure: no charge');
+                e.st.mode = 'sprFail';
+                b43bCk(e.reserve(heroImg, HERO) === null && e.P.removedTexBytes === HB && e.Ly.spriteN === 0, 'sprite failure after cache commit: charged once');
+                e.st.mode = 'ok';
+                b43bCk(e.reserve(heroImg, HERO) !== null && e.P.removedTexBytes === HB && e.st.allocs === 1, 'prior charged exact entry: charge kept');
+                const g = largeProbe(2048);
+                g.P.bigTex.set(heroImg, probeEntry(heroImg));
+                b43bCk(g.reserve(heroImg, HERO) !== null && g.P.removedTexBytes === 0 && !g.P.removedTex.size && g.st.allocs === 0, 'exact FX-owned entry: shared, no charge');
+                const conflicts = [['tile', (x) => { x.tile = true; }], ['url', (x) => { x.u = 'other.png'; }],
+                    ['width', (x) => { x.w = 943; }], ['version', (x) => { x.v = 1; }], ['video', (x) => { x.vc = 3; }]];
+                for (const [tag, mut] of conflicts) {
+                    const h = largeProbe(2048), old = probeEntry(heroImg);
+                    mut(old);
+                    const snap = JSON.stringify(old);
+                    h.P.bigTex.set(heroImg, old);
+                    b43bCk(h.reserve(heroImg, HERO) === null && h.st.calls === 0 && h.P.bigTex.get(heroImg) === old && JSON.stringify(old) === snap &&
+                        !old.tex.destroyed && h.P.removedTexBytes === 0, 'conflict ' + tag);
+                }
+                b43bCk(largeProbe(2048).reserve(forgedImg, HERO) === null && largeProbe(2048).reserve(boss1Img, HERO) === null, 'not certified or wrong name: refused');
+                const edge = (head) => {
+                    const x = largeProbe(2048), other = {};
+                    x.P.removedTex.set(other, MIB32 - HB + 1 - head);
+                    x.P.removedTexBytes = MIB32 - HB + 1 - head;
+                    return { ok: x.reserve(heroImg, HERO) !== null, x };
+                };
+                const at = edge(1), over = edge(0);
+                b43bCk(at.ok && at.x.P.removedTexBytes === MIB32 && !over.ok && over.x.st.calls === 0 && over.x.P.removedTexBytes === MIB32 - HB + 1, '32 MiB exact boundary');
+                const full = largeProbe(2048);
+                for (let k = 0; k < 64; k++)
+                    full.P.removedTex.set({ k }, 1);
+                full.P.removedTexBytes = 64;
+                const reuse = largeProbe(2048);
+                for (let k = 0; k < 63; k++)
+                    reuse.P.removedTex.set({ k }, 1);
+                reuse.P.removedTex.set(heroImg, HB);
+                reuse.P.removedTexBytes = 63 + HB;
+                reuse.P.bigTex.set(heroImg, probeEntry(heroImg));
+                b43bCk(full.reserve(heroImg, HERO) === null && full.st.calls === 0 && reuse.reserve(heroImg, HERO) !== null && reuse.P.removedTexBytes === 63 + HB && reuse.st.allocs === 0, '64-entry boundary: no new entry, an exact charged entry still reused');
+                const sw = largeProbe(2048);
+                sw.reserve(heroImg, HERO);
+                sw.reserve(boss1Img, BOSS);
+                const heroEntry = sw.P.bigTex.get(heroImg);
+                sw.P.bigTex.get(boss1Img).at = 150;
+                sw.sweep(200);
+                const once = sw.P.removedTexBytes;
+                sw.sweep(230);
+                b43bCk(once === BB && sw.P.removedTexBytes === BB && !sw.P.removedTex.has(heroImg) && heroEntry.tex.destroyed && sw.P.bigTex.has(boss1Img), 'sweep removes the charge once');
+            }
+            {
+                const pt = page('?renderer=pixi', makeStorage()), Dt = pt.dr;
+                Dt.canvas = pt.main;
+                const ct = pt.parent.appendChild(el('canvas'));
+                ['initWebGL', 'initGridWebGL', 'initOverlayCanvas', 'resizeCanvas'].forEach((k) => { Dt[k] = () => { }; });
+                const Pt = { state: 'ready', canvas: ct, parts: [], renderer: { render() { }, resize() { }, destroy() { } }, specialMaxTextureSize: 2048,
+                    removedTex: new Map([[heroImg, HB]]), removedTexBytes: HB };
+                Dt._lmPixi = Pt;
+                Dt._lmPixiDrop();
+                b43bCk(Pt.removedTex === null && Pt.removedTexBytes === 0 && Pt.specialMaxTextureSize === 0, 'teardown clears the map, the total and the capability');
+                const pr = page('?renderer=pixi', makeStorage()), Dq = pr.dr;
+                const cq = el('canvas');
+                let cap = 2048, queries = 0, glLost = false;
+                const gq = { MAX_TEXTURE_SIZE: 3379, isContextLost: () => glLost, getParameter(k) { queries++; if (cap === 'throw')
+                        throw Error('param'); return k === 3379 ? cap : 0; } };
+                const Pq = { state: 'ready', canvas: cq, parts: [], lost: true, gl: gq, specialMaxTextureSize: 2048 };
+                Dq._lmPixi = Pq;
+                Dq._lmPixiLossWatch(Pq);
+                cap = 4096;
+                fire(cq, 'webglcontextrestored');
+                const restored = Pq.specialMaxTextureSize === 4096 && queries === 1 && Pq.lost === false;
+                const refresh = Dq._lmPixiRefreshSpecialMaxTextureSize;
+                glLost = true;
+                refresh(Pq);
+                const lostZero = Pq.specialMaxTextureSize === 0 && queries === 1;
+                glLost = false;
+                cap = 'throw';
+                refresh(Pq);
+                const throwZero = Pq.specialMaxTextureSize === 0;
+                cap = 16384.5;
+                refresh(Pq);
+                b43bCk(restored && lostZero && throwZero && Pq.specialMaxTextureSize === 0, 'context restore queries the capability again; lost, throwing or invalid: 0');
+            }
+            check('PX-B43b.5: large special reserve probes (capability, sharing, failures, conflicts, 32 MiB / 64-entry boundaries, sweep, teardown, restore)', b43bBad.length === 0, b43bBad.join(' | '));
             // Real cell-model.js drawSpecialSkin multi-effect extraction (B43c 4-group priority, alpha restore, PanicAtDisco dancer once, WhiteArrow startup)
             const spDispStart = cmSrcAll.indexOf('this.drawSpecialSkin = function');
             const spDispEnd = cmSrcAll.indexOf('this.drawCircle =', spDispStart);
