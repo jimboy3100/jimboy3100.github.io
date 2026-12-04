@@ -97,7 +97,7 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
         types: Object.freeze(['node']),
         sources: Object.freeze([
             'a11ypoll.ts', 'agarloader.ts', 'anpoll.ts',
-            'bot-update-check.test.cts', 'boundaries.ts', 'ccremoved.ts', 'change-inventory.ts',
+            'bot-update-check.test.cts', 'boundaries.ts', 'ccremoved.ts', 'change-inventory.ts', 'index-evidence.ts',
             'crlf.ts', 'duplication.ts', 'generated.ts',
             'globals.ts', 'loadernotice.ts', 'loadorder.ts',
             'nopresence.ts', 'notifpoll.ts', 'public-media.test.cts',

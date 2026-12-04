@@ -26,6 +26,7 @@
     "tests/boundaries.ts",
     "tests/ccremoved.ts",
     "tests/change-inventory.ts",
+    "tests/index-evidence.ts",
     "tests/crlf.ts",
     "tests/duplication.ts",
     "tests/generated.ts",
