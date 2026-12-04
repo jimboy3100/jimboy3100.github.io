@@ -18,6 +18,9 @@ interface ReferencesMod {
     classifyUrl(host: string, pathname: string, cfg: unknown): ClassifiedUrl | null;
     extract(file: string, content: string, opts: { cfg: unknown; inv: unknown; external: boolean }): ExtractResult;
 }
+interface HtmlExecutionMod {
+    scanHtmlExecution(source: string): Array<{ kind: string; start: number; end: number; line: number; context: string }>;
+}
 const R = require('../audit/references') as ReferencesMod;
 const cfg = { own: new Set(['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io']), mirror: new Set(['jimboy3000.github.io']), ownRepo: 'jimboy3100/jimboy3100.github.io' };
 const targetPath = 'LMexpress/mobileApp/ExpandingLand-v2.apk';
@@ -354,6 +357,39 @@ check('homepage retains all ten generated regions in original order', () => {
     before('/lib/lm-public-site.js', 'theme-body');
     before('/lib/lm-public-media.js', 'replay');
     before('/lib/lm-server-status.js', 'status');
+});
+
+check('conservative HTML execution source inventory', () => {
+    const { scanHtmlExecution } = require('../audit/html-execution.js') as HtmlExecutionMod;
+    const cases: ReadonlyArray<readonly [string, readonly string[]]> = [
+        ['<!-- <script>x()</script> --><script type="application/ld+json">{"x":1}</script><script>start()</script>', ['inline-script']],
+        ['<script src="/lib/a.js?v=1"></script><button onclick="go(\'x>y\')">a</button>', ['script-src', 'handler']],
+        ['<textarea><script>x()</script></textarea><style>.x{content:"<button onclick=x()>"}</style>', []],
+        ['<a href="java&#x73;cript&#58;go()">x</a><iframe srcdoc="&lt;script&gt;x()&lt;/script&gt;"></iframe>', ['script-url', 'srcdoc']],
+        ['<script type="application/custom">x()</script>', ['review', 'inline-script']],
+        ['<template><button onclick=go()>x</button></template>', ['handler']],
+        ['<script src="a.js">ignored()</script>', ['script-src', 'inline-script']],
+        ['<script>var x="<script>";</script>', ['inline-script', 'review']],
+        ['<script>x()', ['inline-script', 'review']],
+        ['<!-- x', ['review']],
+        ['<button onclick="x()" onclick="y()">', ['handler', 'review', 'handler']],
+        ['<a href="java&Tab;script:go()">x</a>', ['script-url']],
+        ['<iframe src="data:text/html,test"></iframe>', ['review']],
+        ['<script type=module>export {};</script>', ['inline-script']],
+        ['<script type="importmap">{}</script>', []],
+        ['<script type="text/javascript1.5">x()</script>', ['inline-script']],
+        ['<noscript><button onclick=x()>X</button></noscript>', ['handler']],
+        ['<button onclick="unfinished', ['review']],
+        ['<script>  </script>', []],
+        ['<a href="/normal">a</a>', []]
+    ];
+    for (const [html, expected] of cases)
+        assert.deepEqual(scanHtmlExecution(html).map(r => r.kind), expected, html);
+    assert.equal(scanHtmlExecution('\n\n<button onclick=x()>')[0].line, 3);
+    assert.equal(scanHtmlExecution('<template><button onclick=x()>')[0].context, 'template-or-noscript');
+    const page = '<p>a</p><script>\nrun();\n</script>';
+    const body = scanHtmlExecution(page)[0];
+    assert.equal(page.slice(body.start, body.end), '\nrun();\n');
 });
 
 console.log(n + ' URL checks passed');

@@ -595,6 +595,20 @@ function replaceInlineClassicRegion(html, region, js) {
     const body = js.replace(/\r\n/g, '\n').trimEnd().replace(/\n/g, nl);
     return html.slice(0, a) + region.start + nl + region.opening + nl + body + nl + closing + nl + html.slice(b);
 }
+/* The exact script body range of a region in the composed form replaceInlineClassicRegion writes
+ * (from the end of its opening tag to its closing tag): engineering coverage takes ownership spans from here. */
+function inlineRegionBodySpan(html, region) {
+    const a = redirectMarker(html, region.start, region.output);
+    const b = redirectMarker(html, region.end, region.output);
+    const nl = html.includes('\r\n') ? '\r\n' : '\n';
+    const closing = '</script>' + nl;
+    const start = a + region.start.length + nl.length + region.opening.length;
+    const end = b - closing.length;
+    if (end < start || html.slice(a + region.start.length, start) !== nl + region.opening || html.slice(end, b) !== closing) {
+        throw new Error(region.output + ': inline region is not in composed form: ' + region.start);
+    }
+    return { start, end };
+}
 /* readHtml defaults to the checkout; the tests pass pages in memory */
 function composeInlinePages(regions, products, readHtml = output => fs.readFileSync(path.join(ROOT, output), 'utf8')) {
     if (!regions.length)
@@ -791,7 +805,7 @@ function main(argv) {
 }
 const api = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
-    userHeader, emitArtifact, artifactReader, replaceInlineClassicRegion, composeInlinePages, INLINE_CLASSIC_REGIONS,
+    userHeader, emitArtifact, artifactReader, replaceInlineClassicRegion, composeInlinePages, inlineRegionBodySpan, activeInlineRegions, INLINE_CLASSIC_REGIONS,
     manifest, classicSourceProject, compatibilityMirrorMappings, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
 };
 Object.assign(module.exports, api);

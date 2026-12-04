@@ -62,6 +62,7 @@
     "audit/audit.ts",
     "audit/deletion-guard.ts",
     "audit/duplicates.ts",
+    "audit/html-execution.ts",
     "audit/inventory.ts",
     "audit/network.ts",
     "audit/perceptual.ts",

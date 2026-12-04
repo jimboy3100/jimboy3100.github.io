@@ -1,12 +1,19 @@
 #!/usr/bin/env node
 'use strict';
 // Repository-wide engineering migration inventory; read-only. Uses the existing inventory and i18n build owners.
-// Usage: node developers/tools/engineering-coverage.cjs [--json] [--require-reviewed]
+// Executable HTML sites (developers/audit/html-execution.ts) are listed per page with offsets and sha256:
+// an inline script is generated only where it is the exact body of a registered inline region whose page
+// the classic composer reproduces from classic outputs that a same-snapshot build-typescript.js --check
+// verified (--verify-generated); a site review matches page blob, kind, start, end and sha256 exactly.
+// Usage: node developers/tools/engineering-coverage.cjs [--json] [--require-reviewed] [--verify-generated]
+import cp = require('node:child_process');
+import crypto = require('node:crypto');
 import fs = require('node:fs');
 import path = require('node:path');
 import inv = require('../audit/inventory');
 import languageBuild = require('../i18n/build');
 import classic = require('./build-typescript');
+import htmlExecution = require('../audit/html-execution');
 
 type Mapping = { source: string; output: string };
 type Project = { id: string; config: string };
@@ -52,6 +59,35 @@ interface MirrorEvidence {
     to: string;
     equal: boolean;
 }
+type ExecutionSite = ReturnType<typeof htmlExecution.scanHtmlExecution>[number];
+type InlineRegion = typeof classic.INLINE_CLASSIC_REGIONS[number];
+type HtmlReviewKind = 'historical-execution' | 'external-compatibility' | 'nonexecuting-data' | 'syntax-review';
+interface HtmlSiteReview {
+    path: string;
+    pageBlob: string;
+    kind: ExecutionSite['kind'];
+    start: number;
+    end: number;
+    sha256: string;
+    decision: HtmlReviewKind;
+    owner: string;
+    reason: string;
+    evidence: string;
+}
+interface HtmlExecutionRow extends ExecutionSite {
+    path: string;
+    sha256: string;
+    ownership: 'generated' | 'dependency-review' | 'reviewed' | 'unresolved';
+    owner: string | null;
+    review: HtmlSiteReview | null;
+}
+interface HtmlExecutionInventory {
+    pages: number;
+    sites: HtmlExecutionRow[];
+    errors: string[];
+    unresolved: number;
+    dependencies: number;
+}
 interface CoverageResult {
     total: number;
     counts: Record<string, number>;
@@ -81,6 +117,9 @@ const DECL = /\.d\.(?:ts|cts|mts)$/;
 const REVIEW_KINDS = new Set<string>([
     'vendor', 'external-compatibility', 'historical', 'data-or-asset', 'other-language'
 ]);
+const HTML_REVIEW_KINDS = new Set<string>(['historical-execution', 'external-compatibility', 'nonexecuting-data', 'syntax-review']);
+const EXECUTION_KINDS = new Set<string>(['inline-script', 'script-src', 'handler', 'script-url', 'srcdoc', 'review']);
+const HTML = /\.html?$/i;
 
 function obj(x: unknown, where: string): Record<string, unknown> {
     if (typeof x !== 'object' || x === null || Array.isArray(x))
@@ -161,6 +200,120 @@ function parseReviews(raw: unknown): Review[] {
         };
     });
 }
+/* Exact executable HTML site reviews (ledger "htmlSites"): no path pattern, no wildcard. */
+function parseHtmlReviews(raw: unknown): HtmlSiteReview[] {
+    const ledger = obj(raw, 'review ledger');
+    if (ledger.htmlSites === undefined) return [];
+    const seen = new Set<string>();
+    return list(ledger.htmlSites, 'htmlSites').map(item => {
+        const r = obj(item, 'HTML site review');
+        const kind = str(r.kind, 'HTML site kind'), decision = str(r.decision, 'HTML review decision');
+        if (!EXECUTION_KINDS.has(kind)) throw new Error('Unknown HTML site kind: ' + kind);
+        if (!HTML_REVIEW_KINDS.has(decision)) throw new Error('Unknown HTML review decision: ' + decision);
+        const pageBlob = str(r.pageBlob, 'HTML page blob'), sha256 = str(r.sha256, 'HTML site sha256');
+        if (!/^[0-9a-f]{40}$/.test(pageBlob)) throw new Error('Invalid reviewed page blob: ' + pageBlob);
+        if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error('Invalid reviewed site sha256: ' + sha256);
+        const start = r.start, end = r.end;
+        if (typeof start !== 'number' || typeof end !== 'number' || !Number.isSafeInteger(start) ||
+            !Number.isSafeInteger(end) || start < 0 || end < start)
+            throw new Error('Invalid reviewed HTML site range');
+        const path = repoPath(str(r.path, 'HTML review path'));
+        if (!HTML.test(path) || /[*?]/.test(path)) throw new Error('HTML site review needs one exact HTML page: ' + path);
+        const key = [path, kind, start, end].join('\0');
+        if (seen.has(key)) throw new Error('Duplicate HTML site review: ' + path + ' ' + kind + ' ' + start);
+        seen.add(key);
+        return {
+            path, pageBlob, kind: kind as ExecutionSite['kind'], start, end, sha256,
+            decision: decision as HtmlReviewKind,
+            owner: str(r.owner, 'HTML review owner'),
+            reason: str(r.reason, 'HTML review reason'),
+            evidence: str(r.evidence, 'HTML review evidence')
+        };
+    });
+}
+
+/* The exact composed body spans of a page's inline regions. Ownership is claimed only when the classic
+   composer reproduces the page from verified classic outputs; otherwise the spans are structure only. */
+function inlineRegionSpans(
+    html: string,
+    regions: readonly InlineRegion[],
+    readVerifiedJs: ((output: string) => string) | null
+): { spans: { start: number; end: number; owner: string }[]; verified: boolean } {
+    const spans = regions.map(r => ({ ...classic.inlineRegionBodySpan(html, r), owner: r.source }))
+        .sort((a, b) => a.start - b.start);
+    for (let i = 1; i < spans.length; i++)
+        if (spans[i - 1].end > spans[i].start) throw new Error('overlapping inline regions');
+    if (!readVerifiedJs || !regions.length) return { spans, verified: false };
+    const products = new Map<string, { source: string; output: string; bytes: string }>();
+    for (const r of regions) products.set(r.scriptOutput, { source: r.source, output: r.scriptOutput, bytes: readVerifiedJs(r.scriptOutput) });
+    const composed = classic.composeInlinePages(regions, [...products.values()], () => html);
+    if (composed.length !== 1 || composed[0].bytes !== html) throw new Error('inline HTML products differ from canonical output');
+    return { spans, verified: true };
+}
+
+function htmlExecutionInventory(
+    pages: ReadonlyMap<string, string>,
+    regions: readonly InlineRegion[],
+    readVerifiedJs: ((output: string) => string) | null,
+    reviews: readonly HtmlSiteReview[] = [],
+    blobs: ReadonlyMap<string, string> = new Map(),
+    dirty: ReadonlySet<string> = new Set()
+): HtmlExecutionInventory {
+    const sites: HtmlExecutionRow[] = [], errors: string[] = [];
+    const byPage = new Map<string, InlineRegion[]>();
+    for (const r of regions) {
+        const group = byPage.get(r.output);
+        if (group) group.push(r); else byPage.set(r.output, [r]);
+        if (!pages.has(r.output)) errors.push('Missing inline region page: ' + r.output);
+    }
+    const reviewKey = (p: string, kind: string, start: number, end: number): string => [p, kind, start, end].join('\0');
+    const pending = new Map(reviews.map(r => [reviewKey(r.path, r.kind, r.start, r.end), r] as const));
+    for (const [p, raw] of [...pages].sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)) {
+        const html = raw.replace(/\r\n/g, '\n');
+        let spans: { start: number; end: number; owner: string }[] = [], verified = false;
+        const pageRegions = byPage.get(p) || [];
+        if (pageRegions.length) {
+            try { ({ spans, verified } = inlineRegionSpans(html, pageRegions, readVerifiedJs)); }
+            catch (e: unknown) { errors.push(p + ': ' + (e instanceof Error ? e.message : String(e))); }
+        }
+        for (const site of htmlExecution.scanHtmlExecution(html)) {
+            const sha256 = crypto.createHash('sha256').update(html.slice(site.start, site.end)).digest('hex');
+            const region = site.kind === 'inline-script' ? spans.find(s => s.start === site.start && s.end === site.end) : undefined;
+            const key = reviewKey(p, site.kind, site.start, site.end);
+            const review = pending.get(key) || null;
+            if (review) pending.delete(key);
+            let ownership: HtmlExecutionRow['ownership'] = 'unresolved', owner: string | null = null, accepted: HtmlSiteReview | null = null;
+            if (region && verified) {
+                ownership = 'generated'; owner = region.owner;
+                if (review) errors.push('HTML review shadows a generated region: ' + p + ' ' + site.start);
+            } else if (review) {
+                if (dirty.has(p) || blobs.get(p) !== review.pageBlob || review.sha256 !== sha256)
+                    errors.push('HTML site review requires revalidation: ' + p + ' ' + site.kind + ' ' + site.start);
+                else { ownership = 'reviewed'; owner = review.owner; accepted = review; }
+            } else if (site.kind === 'script-src') ownership = 'dependency-review';
+            sites.push({ ...site, path: p, sha256, ownership, owner, review: accepted });
+        }
+    }
+    for (const r of pending.values()) errors.push('Stale HTML site review: ' + r.path + ' ' + r.kind + ' ' + r.start);
+    return {
+        pages: pages.size, sites, errors,
+        unresolved: sites.filter(s => s.ownership === 'unresolved').length,
+        dependencies: sites.filter(s => s.ownership === 'dependency-review').length
+    };
+}
+
+/* Classic outputs a same-snapshot build-typescript.js --check verified (opt-in: --verify-generated). */
+function verifiedClassicOutputs(root: string, outputs: readonly string[]): Set<string> {
+    const hash = (rel: string): string => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, repoPath(rel)))).digest('hex');
+    const before = outputs.map(hash);
+    const r = cp.spawnSync(process.execPath, [path.join(root, 'developers/tools/build-typescript.js'), '--check'],
+        { cwd: root, encoding: 'utf8', timeout: 300000 });
+    if (r.error || r.status !== 0)
+        throw new Error('build-typescript.js --check failed: ' + ((r.stdout || '') + (r.stderr || '')).trim().split('\n').slice(-3).join(' / '));
+    if (outputs.some((p, i) => hash(p) !== before[i])) throw new Error('classic outputs changed during verification');
+    return new Set(outputs);
+}
+
 function nodeOutput(source: string): string {
     return source.replace(/\.([cm]?)ts$/, '.$1js');
 }
@@ -491,7 +644,28 @@ function main(): void {
     } catch (e: unknown) {
         result.errors.push('Classic owner contract: ' + (e instanceof Error ? e.message : String(e)));
     }
-    if (process.argv.includes('--json')) console.log(JSON.stringify(result, null, 2));
+    const snapshotTexts = inv.readTexts(snapshot, [...snapshot.exist].filter(p => HTML.test(p)).sort());
+    const regions = classic.activeInlineRegions(classic.manifest());
+    let verified: Set<string> | null = null;
+    if (process.argv.includes('--verify-generated')) {
+        try { verified = verifiedClassicOutputs(ROOT, [...new Set(regions.map(r => r.scriptOutput))].sort()); }
+        catch (e: unknown) { result.errors.push('Generated region verification: ' + (e instanceof Error ? e.message : String(e))); }
+    }
+    const readVerified = verified ? (rel: string): string => {
+        if (!verified?.has(rel)) throw new Error('Unchecked classic output ' + rel);
+        return fs.readFileSync(path.join(ROOT, repoPath(rel)), 'utf8').replace(/\r\n/g, '\n');
+    } : null;
+    let html: HtmlExecutionInventory = { pages: 0, sites: [], errors: [], unresolved: 0, dependencies: 0 };
+    try {
+        inv.requireCompleteTextScan([...snapshot.exist].filter(p => HTML.test(p)).sort(), snapshotTexts, 'HTML execution inventory');
+        html = htmlExecutionInventory(snapshotTexts, regions, readVerified, parseHtmlReviews(rawLedger),
+            new Map(snapshot.files.map(f => [f.path, f.blob])), dirty);
+    } catch (e: unknown) {
+        html.errors.push(e instanceof Error ? e.message : String(e));
+    }
+    result.errors.push(...html.errors.map(e => 'HTML execution: ' + e));
+    const report = { ...result, html };
+    if (process.argv.includes('--json')) console.log(JSON.stringify(report, null, 2));
     else {
         console.log('Engineering inventory: ' + result.total + ' files');
         for (const k of Object.keys(result.counts).sort())
@@ -499,16 +673,21 @@ function main(): void {
         console.log('Registered TS sources in expected exclusive roots: ' +
             result.registeredSourcesInExplicitRoots + '/' + result.registeredSources);
         console.log('Unresolved classification: ' + result.unresolved);
+        const by = (k: string): number => html.sites.filter(s => s.ownership === k).length;
+        console.log('Executable HTML sites: ' + html.sites.length + ' in ' + html.pages + ' pages (generated ' + by('generated') +
+            ', reviewed ' + by('reviewed') + ', script dependencies to review ' + html.dependencies + ', unresolved ' + html.unresolved + ')' +
+            (verified ? '' : '; inline regions are claimed only with --verify-generated'));
         console.log('Classification only; successful compilation, ownership approval and runtime parity require separate evidence.');
         for (const e of result.errors) console.error(e);
     }
-    if (result.errors.length || (process.argv.includes('--require-reviewed') && result.unresolved))
+    if (result.errors.length || (process.argv.includes('--require-reviewed') && (result.unresolved || html.unresolved || html.dependencies)))
         process.exitCode = 1;
 }
 
 const api = {
     coverage, parseManifest, parseGenerators, parseReviews, repoPath, languageProducts, claimLanguageProducts,
-    validateMirrorRegistry, mirrorEvidence, claimMirrorProducts, changedAgainstHead, policyKind
+    validateMirrorRegistry, mirrorEvidence, claimMirrorProducts, parseHtmlReviews, inlineRegionSpans, htmlExecutionInventory,
+    changedAgainstHead, policyKind
 };
 export = api;
 if (require.main === module) main();

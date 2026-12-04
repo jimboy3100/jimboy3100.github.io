@@ -34,7 +34,7 @@ const PROJECTS = Object.freeze([
             'tools/site/editorial-news.ts',
             'website/build-hotkey-knowledge.cts', 'website/build-public-icons.cts',
             'website/build-public-versions.cts', 'website/build-setting-knowledge.cts',
-            'audit/audit.ts', 'audit/deletion-guard.ts', 'audit/duplicates.ts',
+            'audit/audit.ts', 'audit/deletion-guard.ts', 'audit/duplicates.ts', 'audit/html-execution.ts',
             'audit/inventory.ts', 'audit/network.ts', 'audit/perceptual.ts',
             'audit/reachability.ts', 'audit/references.ts',
             'bench/calibbench.ts', 'bench/mbframe.ts', 'bench/netbench.ts',
