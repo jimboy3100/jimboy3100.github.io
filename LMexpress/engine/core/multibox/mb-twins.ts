@@ -1352,15 +1352,16 @@ function lmMultiboxPositionTwin(cell: LmCell | null | undefined): LmCell | null 
     var kept = false, bd = -1;
     /* not for a copy whose player was not known (searched again, so it is one to one once the
      * two players' cells are apart) */
-    if (cell._lmMbTwin && !cell._lmMbAmb && (_lmMbTwinTest(cell, cell._lmMbTwin, false, true) ||
+    if (cell._lmMbTwin && !cell._lmMbAmb && (_lmMbTwinTest(cell, cell._lmMbTwin, false, true, radius) ||
         _lmMbKeepOwnMotion(cell, cell._lmMbTwin, radius))) {
         best = cell._lmMbTwin;
         kept = true;
         bd = _lmMbD2[0];
     }
     cell._lmMbTwin = null;
-    var p = _lmMbPosOf(cell, _lmMbPosC), amb = false;
+    var amb = false;
     if (!best) {
+        var p = _lmMbPosOf(cell, _lmMbPosC);
         /* main-connection cell: only units' own cells can match (see _lmMbOwn), unless the
          * controlled unit's copies or, with the main socket behind, any in step come first */
         _lmMbQ[0] = p.x;
