@@ -909,8 +909,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     let worldMapRequest = 0;
     let worldMapApplied = 0;
     let worldMapDrag = null;
-    // The existing authorized flag endpoint returns city names, not coordinates.
-    // Resolve only public city reference points; never send IPs to a geocoder.
     let worldMapPlaces = null;
     let worldMapPlacesLoading = null;
     const worldMapNameCache = new Map();
@@ -936,7 +934,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 longitude < -180 || longitude > 180 || !Array.isArray(aliases))
                 continue;
             const place = { country, name, region, latitude, longitude };
-            for (const alias of new Set([name, ...aliases.filter(a => typeof a === 'string')])) {
+            for (const alias of new Set([name, ...aliases.filter((a) => typeof a === 'string')])) {
                 const key = country + ':' + worldMapNormalizeName(alias);
                 const list = index.get(key);
                 if (list)
@@ -955,14 +953,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         if (!worldMapPlacesLoading) {
             worldMapPlacesLoading = fetch('/monitor/geo-cities.json?v=1', { credentials: 'same-origin', cache: 'force-cache' })
                 .then(response => {
-                    if (!response.ok)
-                        throw Error('Public city reference data unavailable');
-                    return response.json();
-                })
-                .then(value => {
-                    worldMapPlaces = worldMapPlaceIndex(value);
-                    return worldMapPlaces;
-                })
+                if (!response.ok)
+                    throw Error('Public city reference data unavailable');
+                return response.json();
+            })
+                .then((value) => {
+                worldMapPlaces = worldMapPlaceIndex(value);
+                return worldMapPlaces;
+            })
                 .finally(() => { worldMapPlacesLoading = null; });
         }
         return worldMapPlacesLoading;
@@ -1277,10 +1275,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             const index = cities.indexOf(first);
             const label = cluster.rows.length === 1 ? cityName(first) + ': ' + first.count + ' online (' + (first.reference ? 'city reference point' : 'approximate GeoIP area') + ')'
                 : cluster.rows.length + ' nearby city areas; zoom in to separate';
-            return worldMapMarker(cluster.x, cluster.y, label,
-                String(cluster.rows.length === 1 ? first.count : cluster.rows.length) + (cluster.rows.length > 1 ? ' cities' : ''),
-                'data-world-city="' + index + '" data-world-cluster="' + cluster.rows.length + '"',
-                cluster.rows.some(row => cityKey(row) === worldMapCityKey), true);
+            return worldMapMarker(cluster.x, cluster.y, label, String(cluster.rows.length === 1 ? first.count : cluster.rows.length) + (cluster.rows.length > 1 ? ' cities' : ''), 'data-world-city="' + index + '" data-world-cluster="' + cluster.rows.length + '"', cluster.rows.some(row => cityKey(row) === worldMapCityKey), true);
         }).join('');
         const centers = worldMapCountryCenters(markers);
         const fallbackMarkers = fallbacks.map(row => {
@@ -1288,17 +1283,16 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             if (!center)
                 return '';
             const [x, y] = center;
-            return worldMapMarker(x / 720, y / 290, row.name + ': ' + row.count + ' online (country only; generic reference point)',
-                String(row.count), 'data-world-country="' + row.code + '"', row.code === worldMapCountryKey, false);
+            return worldMapMarker(x / 720, y / 290, row.name + ': ' + row.count + ' online (country only; generic reference point)', String(row.count), 'data-world-country="' + row.code + '"', row.code === worldMapCountryKey, false);
         }).join('');
         worldMapMarkup(markers, fallbackMarkers + cityMarkers);
         required('lm-world-map-detail').textContent = selectedCity
             ? cityName(selectedCity) + ' · ' + selectedCity.count + ' online · ' + (selectedCity.reference ? 'Public city reference point' : 'Approximate GeoIP area')
             : selectedCountry ? selectedCountry.name + ' · ' + selectedCountry.count + ' online · Country only (generic reference point)'
                 : !worldMapReady ? 'Waiting for live data'
-                : cities.length || fallbacks.length ? 'Select a city or country-only marker.'
-                    : cityView.pending ? 'Resolving city names from the existing authenticated GeoIP service.'
-                        : 'No matching city references available; shading indicates country presence.';
+                    : cities.length || fallbacks.length ? 'Select a city or country-only marker.'
+                        : cityView.pending ? 'Resolving city names from the existing authenticated GeoIP service.'
+                            : 'No matching city references available; shading indicates country presence.';
         const cityList = cities.map((row, i) => '<li><button type="button" class="lm-world-location-row" data-world-city="' + i +
             '" aria-pressed="' + (cityKey(row) === worldMapCityKey) + '"><span>' + esc(cityName(row)) +
             '</span><strong>' + row.count + '</strong></button></li>').join('');
@@ -1308,8 +1302,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         const countryList = fallbacks.map(row => '<li><button type="button" class="lm-world-location-row" data-world-country="' +
             row.code + '" aria-pressed="' + (row.code === worldMapCountryKey) + '"><span>' + esc(row.name) +
             ' (country only)</span><strong>' + row.count + '</strong></button></li>').join('');
-        worldMapMarkup(required('lm-world-map-players'),
-            (cityList ? '<li class="lm-world-list-heading">Approximate city areas</li>' + cityList : '') +
+        worldMapMarkup(required('lm-world-map-players'), (cityList ? '<li class="lm-world-list-heading">Approximate city areas</li>' + cityList : '') +
             unmatchedList + (countryList ? '<li class="lm-world-list-heading">Country-only locations</li>' + countryList : ''));
     }
     function selectWorldMapLocation(value) {
