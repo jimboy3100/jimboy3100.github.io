@@ -465,6 +465,13 @@ interface GlRenderer {
     _lmPixiRemovedCtx(cells: GlPageCell[]): GlCanvas2D | null;
     isLegendWorldMapDeformationVisible?: () => boolean;
     drawTeammatesInd(ctx: GlCanvas2D, x: number, y: number, size: number, c: GlPageCell): void;
+    drawFBTracking(ctx: GlCanvas2D, players: Array<{ x: number; y: number; size: number }>, x: number, y: number): void;
+    drawBubbleCircles(ctx: GlCanvas2D, players: unknown[], scale: number, width: number, alpha: number, stroke: string): void;
+    drawViewPorts(ctx: GlCanvas2D | null): void;
+    _lmPixiWith(k: number, name: string, a?: unknown, b?: unknown): boolean;
+    _lmFoodGpuOk(): boolean;
+    _lmFoodUnder?: boolean;
+    _lmGridGlClear?: boolean;
 }
 interface GlEnv {
     window: GlWindow;
@@ -494,6 +501,11 @@ interface GlEnv {
         _lmPings?: unknown[];
         Waves?: unknown[];
         battleRoyale?: Record<string, unknown>;
+        srvViewMinX?: number;
+        srvViewMinY?: number;
+        srvViewMaxX?: number;
+        srvViewMaxY?: number;
+        showFood?: boolean;
     };
     application: {
         gameMode: string;
@@ -630,6 +642,10 @@ interface GlCfg {
     skin?: string | undefined;
     ring?: boolean | undefined;
     foodColors?: string[] | undefined;
+    overSrc?: string | undefined;
+    overAfter?: boolean | undefined;
+    food?: boolean | undefined;
+    cells?: Array<[number, number, number, string]> | undefined;
 }
 interface GlCompareStats {
     max: number;
@@ -3262,10 +3278,19 @@ function pageLib() {
                     if (fixture!.currentTime === old) throw Error('video frame did not advance');
                 }
                 if (cfg.videoRefresh) await changeFixture('#d020b0');
-                /* twice: the label atlas uploads of the first frame are in place for the second */
-                draw();
-                if (cfg.videoRefresh) await changeFixture('#d4a521');
-                var ok = draw(), g2 = P.renderer.gl, pb = new Uint8Array(pw * ph * 4);
+                /* twice: the label atlas uploads of the first frame are in place for the second
+                 * (a scene that throws on the stand-in, as one rejected there, fails its case) */
+                var ok = false;
+                try {
+                    draw();
+                    if (cfg.videoRefresh) await changeFixture('#d4a521');
+                    ok = draw();
+                } catch (e: unknown) {
+                    try { P.renderer.destroy(); } catch (_e) { }
+                    B.host.remove();
+                    return { why: 'the scene threw on PixiJS: ' + (e instanceof Error ? e.message : String(e)) };
+                }
+                var g2 = P.renderer.gl, pb = new Uint8Array(pw * ph * 4);
                 g2.readPixels(0, 0, pw, ph, g2.RGBA, g2.UNSIGNED_BYTE, pb);
                 var n = 0, bad8 = 0, bad32 = 0, max = 0, sum = 0;
                 var lit = cfg.litMin || 32;
@@ -3304,6 +3329,141 @@ function pageLib() {
                 B.host.remove();
                 return res;
             } finally { if (fixtureStream) fixtureStream.getTracks().forEach(t => t.stop()); if (fixture) fixture.srcObject = null; }
+        },
+        /* --pixi (V1-2, V1-5, V1-7, V1-15, V1-16): overlays, food and cells over each other, the working
+         * copy's PixiJS frame against Canvas2D in renderFrame's painter order (the map and help layers,
+         * the food, the cells, then what Canvas2D draws over the cells). cfg.overSrc: the source of a
+         * function (ctx, R, LM, kind, layer) that draws the overlays (PixiJS: on the stand-in of
+         * cfg.layer); cfg.overAfter: Canvas2D draws them after the cells; cfg.food: the pellets through
+         * drawFood's gate (gridGl cleared, nothing under the food, _lmFoodGpuOk: drawFoodWebGL, else
+         * drawCachedFood on the bridge, as drawFood does); cfg.cells: [x, y, r, colour] bodies. A second
+         * Canvas2D picture in the wrong order (the overlays on the other side of the food or cells) tells
+         * where the order shows: there PixiJS must be nearer the right one. */
+        pixiStackCompare: async function (newSrc: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
+            var over = cfg.overSrc ? (0, eval)('(' + cfg.overSrc + ')') as (ctx: GlCanvas2D, R: GlRenderer, LM: GlEnv['LM'], kind: string, layer: number) => void : null;
+            var seed = 4242, rnd = function (): number { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+            var cols = cfg.foodColors || ['#ff3b3b', '#33ff66', '#3388ff', '#ffcc00', '#cc33ff', '#00e5ff'], food: Array<Record<string, unknown>> = [];
+            if (cfg.food) for (var i = 0; i < 2500; i++) food.push({ id: i + 1, x: (rnd() - 0.5) * 6000, y: (rnd() - 0.5) * 3400, size: 10 + rnd() * 3, color: cols[i % cols.length], invisible: false, isFood: true });
+            var keep = window.__glbSkinned, keepLm = window.legendmod;
+            window.__glbSkinned = {};
+            var mk = function () {
+                var env = makeEnv(defaults, Object.assign({}, cfg, { map: Object.assign({ showGrid: false, noNames: true, showMass: false, mbRingsP1: false, mbRingsP2: false, rainbowFood: true }, cfg.map || {}) }));
+                env.window.PIXI = window.PIXI;
+                env.LM.mapMinX = -7071; env.LM.mapMinY = -7071; env.LM.mapMaxX = 7071; env.LM.mapMaxY = 7071; env.LM.mapOffsetFixed = true;
+                env.LM.showFood = true;
+                var R = ((0, eval)('(' + newSrc + ')') as (e: GlEnv) => GlRenderer)(env);
+                var host = document.createElement('div');
+                document.body.appendChild(host);
+                var mainCanvas = document.createElement('canvas');
+                mainCanvas.width = W; mainCanvas.height = H;
+                host.appendChild(mainCanvas);
+                R.canvas = mainCanvas;
+                R.canvasWidth = W; R.canvasHeight = H; R.dpr = 1;
+                R.scale = cfg.scale; R.camX = cfg.camX || 0; R.camY = cfg.camY || 0;
+                R._skinHalf = false; R.cellsColored = {};
+                R._elMapPointA = { x: 0, y: 0 }; R._elMapPointB = { x: 0, y: 0 }; R._elMapScratch = { x: 0, y: 0 };
+                /* (a page global some overlays read, as the game's window.legendmod) */
+                window.legendmod = env.LM;
+                var sc: SceneCell[] = (cfg.cells || []).map(function (d, k): SceneCell { return { id: k + 1, x: d[0] as number, y: d[1] as number, size: d[2] as number, isVirus: false, maxPointRad: d[2] as number, pts: [], color: d[3] as string }; });
+                makeCells(env, sc);
+                return { R: R, env: env, host: host };
+            };
+            var s = cfg.scale, layer = cfg.layer || 1;
+            var premul = function (c: GlCanvas): Uint8Array {
+                var id = c.getContext('2d').getImageData(0, 0, W, H).data, o = new Uint8Array(W * H * 4);
+                for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
+                    var si = (yy * W + xx) * 4, di = ((H - 1 - yy) * W + xx) * 4, a2 = id[si + 3];
+                    o[di] = Math.round(id[si] * a2 / 255); o[di + 1] = Math.round(id[si + 1] * a2 / 255); o[di + 2] = Math.round(id[si + 2] * a2 / 255); o[di + 3] = a2;
+                }
+                return o;
+            };
+            try {
+                /* Canvas2D: right (renderFrame's order) and wrong (the overlays on the other side) */
+                var ref2d = function (wrong: boolean): Uint8Array {
+                    var C = mk(), Rc = C.R, c2 = document.createElement('canvas');
+                    c2.width = W; c2.height = H;
+                    var x2 = c2.getContext('2d');
+                    var tf = function (): void { x2.setTransform(s, 0, 0, s, W / 2 - Rc.camX * s, H / 2 - Rc.camY * s); };
+                    Rc.ctx = x2;
+                    var doOver = function (): void { if (over) { tf(); x2.save(); over(x2, Rc, C.env.LM, '2d', layer); x2.restore(); } };
+                    var doFood = function (): void { if (cfg.food) { tf(); Rc.drawCachedFood(x2, food, s); } };
+                    var doCells = function (): void {
+                        tf();
+                        C.env.LM.cells.forEach(function (c) {
+                            if (!Rc.cellsColored[c.color]) Rc.preDrawCellsColors(c.color);
+                            x2.drawImage(Rc.cellsColored[c.color], c.x - c.size, c.y - c.size, c.size * 2, c.size * 2);
+                        });
+                    };
+                    if (!cfg.overAfter) { if (!wrong) { doOver(); doFood(); } else { doFood(); doOver(); } doCells(); }
+                    else { doFood(); if (!wrong) { doCells(); doOver(); } else { doOver(); doCells(); } }
+                    var o = premul(c2);
+                    C.host.remove();
+                    return o;
+                };
+                var pc = ref2d(false), pw = over ? ref2d(true) : null;
+                /* PixiJS, as renderFrame: the grid pass, the map / help overlays, drawFood's gate, the cells */
+                var B = mk(), Rb = B.R;
+                if (!Rb._lmPixiSetCanvas!()) return { why: 'no PixiJS canvas' };
+                await Rb._lmPixiStart();
+                var P = Rb._lmPixi;
+                if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
+                var bridge = Rb.canvas!.getContext('2d');
+                var gate = false, native = false, foodUnder = false, okCells = true;
+                var draw = function (): void {
+                    Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
+                    Rb._lmPixiFrameStart();
+                    bridge.setTransform(1, 0, 0, 1, 0, 0); bridge.clearRect(0, 0, W, H);
+                    bridge.setTransform(s, 0, 0, s, W / 2 - Rb.camX * s, H / 2 - Rb.camY * s);
+                    Rb.ctx = bridge;
+                    Rb.clearWebGLGrid();
+                    if (over) {
+                        var c = Rb._lmPixiCtxFor(layer);
+                        if (!c) throw new Error('no stand-in context for layer ' + layer);
+                        c.save(); over(c, Rb, B.env.LM, 'pixi', layer); c.restore();
+                    }
+                    if (cfg.food) {
+                        foodUnder = !!Rb._lmFoodUnder;
+                        gate = !!Rb._lmGridGlClear && !foodUnder && Rb._lmFoodGpuOk();
+                        Rb._lmGridGlClear = Rb._lmFoodUnder = false;
+                        native = gate && Rb.drawFoodWebGL(food);
+                        if (!native) Rb.drawCachedFood(bridge, food, s);
+                    }
+                    if (B.env.LM.cells.length) okCells = Rb.drawPixiCellScene(B.env.LM.cells);
+                    Rb._lmPixiFxClose();
+                    if (P!.rawGl) { P!.renderer.resetState(); P!.rawGl = false; }
+                    Rb._lmPixiPresent();
+                };
+                try { draw(); draw(); } catch (e: unknown) {
+                    try { P.renderer.destroy(); } catch (_e) { }
+                    B.host.remove();
+                    return { why: 'the frame threw on PixiJS: ' + (e instanceof Error ? e.message : String(e)) };
+                }
+                var g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
+                g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);
+                var lit = cfg.litMin || 32, n = 0, bad8 = 0, bad32 = 0, max = 0, ink = [0, 0], ordN = 0, ordOk = 0;
+                var dist = function (u: Uint8Array, v: Uint8Array, q: number): number { return Math.max(Math.abs(u[q] - v[q]), Math.abs(u[q + 1] - v[q + 1]), Math.abs(u[q + 2] - v[q + 2]), Math.abs(u[q + 3] - v[q + 3])); };
+                for (var q = 0; q < pb.length; q += 4) {
+                    ink[0] += pc[q + 3]; ink[1] += pb[q + 3];
+                    if (pw && dist(pc, pw, q) > 16) { ordN++; if (dist(pb, pc, q) < dist(pb, pw, q)) ordOk++; }
+                    if (pb[q + 3] <= lit && pc[q + 3] <= lit) continue;
+                    n++;
+                    var d = dist(pb, pc, q);
+                    if (d > max) max = d;
+                    if (d > 8) bad8++;
+                    if (d > 32) bad32++;
+                }
+                var res: PixiStackRes = {
+                    ok: okCells, n: n, bad8: bad8, bad32: bad32, max: max, inkRatio: ink[0] ? ink[1] / ink[0] : 0, ordN: ordN, ordOk: ordOk,
+                    foodGate: gate, foodNative: native, foodUnder: foodUnder, ink: P.ink || 0, miss: P.fxMiss || 0, pixiGlError: g2.getError()
+                };
+                if (cfg.dump) { res.pngGl = png(pc); res.pngPixi = png(pb); }
+                try { P.renderer.destroy(); } catch (_e) { }
+                B.host.remove();
+                return res;
+            } finally {
+                window.__glbSkinned = keep;
+                if (keepLm) window.legendmod = keepLm; else delete window.legendmod;
+            }
         },
         /* --pixi (P6): the Expanding Land map material (deformed grid, sectors, border) and debris on
          * gridGl (ensureLegendWorldMapMaterialWebGL, _flushLegendWorldMapTriangleBatch) and on the
@@ -3525,6 +3685,26 @@ interface PixiWorldRes {
     rtFrames?: number;
     msaa?: boolean;
     ringViaRT?: boolean;
+    pngGl?: string;
+    pngPixi?: string;
+}
+/* __glb.pixiStackCompare (V1-2, V1-5, V1-7, V1-15, V1-16) */
+interface PixiStackRes {
+    why?: string;
+    ok?: boolean;
+    n?: number;
+    bad8?: number;
+    bad32?: number;
+    max?: number;
+    inkRatio?: number;
+    ordN?: number;
+    ordOk?: number;
+    foodGate?: boolean;
+    foodNative?: boolean;
+    foodUnder?: boolean;
+    ink?: number;
+    miss?: number;
+    pixiGlError?: number;
     pngGl?: string;
     pngPixi?: string;
 }
@@ -4814,14 +4994,62 @@ async function main(): Promise<void> {
                 { name: 'map border corner with glow (_lmGlslBorderShadow vs Canvas2D)', scale: 0.6, camX: 6600, camY: 6700, layer: 1, litMin: 8, map: { borderGlow: true }, scene: function (ctx, R, _LM, kind) {
                     var bCtx = kind === 'pixi' ? R._lmPixiBorderCtx(-7081, -7081, 7081, 7081, '#ff3030', 20)! : ctx;
                     R.drawMapBorders(bCtx, true, -7081, -7081, 7081, 7081, '#ff3030', 20);
-                } }
+                } },
+                /* ---- the gate scenes of the PixiJS-only plan (#74 V1-x) on the stand-in context ---- */
+                /* V1-6: the sector labels where their raster is larger than at the usual zoom (the text
+                 * raster cap of the stand-in, O2) */
+                { name: 'V1-6 sector labels at scale 0.6', text: true, scale: 0.6, layer: 1, scene: function (ctx, R) {
+                    R.drawSectors(ctx, true, 5, 5, -7071, -7071, 7071, 7071, 'rgba(0,0,0,0)', '#e6e6e6', 6, true);
+                } },
+                { name: 'V1-6 sector labels and lines at scale 0.6, off centre', text: true, scale: 0.6, camX: 2828, camY: -1414, layer: 1, scene: function (ctx, R) {
+                    R.drawSectors(ctx, true, 5, 5, -7071, -7071, 7071, 7071, '#6a6a6a', '#e6e6e6', 6, true);
+                } },
+                /* V1-8: drawFBTracking itself (the rotated gradient arrows round the own cells, layer 4 as
+                 * drawMiscRings puts them over the cells) */
+                { name: 'V1-8 drawFBTracking: gradient arrows round two own cells', scale: 0.35, layer: 4, scene: function (ctx, R) {
+                    R.drawFBTracking(ctx, [{ x: -900, y: 300, size: 420 }, { x: 700, y: -250, size: 260 }, { x: 1800, y: 900, size: 150 }], 2600, -1400);
+                } },
+                { name: 'V1-8 drawFBTracking, dark theme, zoomed in', scale: 1, layer: 4, settings: { darkTheme: true, splitRangeColor: 'rgba(255,60,200,0.9)' }, scene: function (ctx, R) {
+                    R.drawFBTracking(ctx, [{ x: -200, y: 80, size: 230 }, { x: 260, y: -120, size: 140 }], -900, -700);
+                } },
+                /* V1-17: removed-cell fades in a replay and in Expanding Land: the native removed path (O3)
+                 * as in any other game, nothing through the bridge */
+                ...([{ name: 'replay', replay: true, scale: 1 }, { name: 'replay, zoom 0.35', replay: true, scale: 0.35 }, { name: 'Expanding Land', el: true, scale: 1 },
+                    { name: 'Expanding Land, zoom 2', el: true, scale: 2 }] as Array<{ name: string; scale: number; replay?: boolean; el?: boolean }>).map((q): FxSpec => ({
+                    name: 'V1-17 native removed fades in ' + q.name, scale: q.scale, layer: 3, litMin: 8, route: true,
+                    map: { customSkins: false, vanillaSkins: false, ownVanillaSkin: false, showCellShadows: false, multiBoxShadow: false, cellContours: false, teammatesInd: false, oppColors: false },
+                    sceneSrc: 'function(ctx,R,LM,kind){return (' + function (ctx: GlCanvas2D, R: GlRenderer, LM: GlEnv['LM'], kind: string, qo: typeof q) {
+                        if (qo.replay) LM._isReplay = true;
+                        if (qo.el) { LM.isLegendWorld = true; LM.serverType = 'expandingland'; R.isLegendWorldMapDeformationVisible = function () { return false; }; }
+                        R.cellsColored = {};
+                        var s = R.scale, rows: Array<[number, number, number, number, string]> = [[-45, -20, 110, .75, '#ff3030'], [25, 10, 75, .5, '#00bbff'], [55, 30, 30, .25, '#ff3030']];
+                        var cells = rows.map(function (d): GlPageCell { return { x: d[0] / s, y: d[1] / s, size: d[2] / s, targetSize: 0, removed: true, nick: '', targetNick: 'Enemy', color: d[4], mass: 0 }; });
+                        var target = kind === 'pixi' ? R._lmPixiRemovedCtx(cells) : ctx;
+                        if (!target) throw new Error('fades ' + (qo.replay ? 'in a replay' : 'in Expanding Land') + ' rejected by _lmPixiRemovedCtx (O3)');
+                        for (var i = cells.length - 1; i >= 0; i--) {
+                            var c = cells[i];
+                            target.globalAlpha = rows[i][3];
+                            if (kind === 'pixi') {
+                                if (!target._lmRemovedBody!(c.x, c.y, c.size, c.color, false)) throw new Error('native body veto');
+                            } else {
+                                if (!R.cellsColored[c.color]) R.preDrawCellsColors(c.color);
+                                target.drawImage(R.cellsColored[c.color], c.x - c.size, c.y - c.size, c.size * 2, c.size * 2);
+                            }
+                        }
+                        target.globalAlpha = 1;
+                        if (kind === 'pixi') target._lmRemovedDone!();
+                    }.toString() + ')(ctx,R,LM,kind,' + JSON.stringify(q) + ');}'
+                }))
             ];
             for (const fc of FXS) {
                 if (ONLY && fc.name.indexOf(ONLY) < 0) continue;
                 const dumpDir = opt('--dump', null);
                 const cfg = Object.assign({ dump: !!dumpDir }, fc);
                 delete cfg.scene;
-                const r = await evaluate<PixiFxRes>('__glb.pixiFxCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(fc.sceneSrc || fc.scene!.toString()) + ')');
+                /* (a scene that throws, as one the stand-in rejects: that case fails, the others still run) */
+                let r: PixiFxRes;
+                try { r = await evaluate<PixiFxRes>('__glb.pixiFxCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(fc.sceneSrc || fc.scene!.toString()) + ')'); }
+                catch (e: unknown) { console.log('FAIL ' + fc.name + ': ' + (e instanceof Error ? e.message : String(e)).split(/\r?\n/)[0]); pf2++; continue; }
                 if (r.pngGl && dumpDir) {
                     for (const k of ['pngGl', 'pngPixi'] as const) fs.writeFileSync(path.join(dumpDir, 'pixifx' + FXS.indexOf(fc) + '-' + (k === 'pngGl' ? '2d' : 'pixi') + '.png'), Buffer.from(r[k]!.split(',')[1], 'base64'));
                     delete r.pngGl; delete r.pngPixi;
@@ -4836,6 +5064,58 @@ async function main(): Promise<void> {
                 console.log((okF ? 'ok   ' : 'FAIL ') + fc.name + ': PixiJS stand-in = Canvas2D (' + (fc.text ? 'labels: ink within 8 %, under 2 % of the 4x4 blocks differ by more than 24' :
                     'alpha > ' + (fc.litMin || 32) + ': under 5 % of the pixels differ by more than 32, ink within 5 %') + '), nothing left out, ' + (fc.fallback ? 'original Canvas fallback' : 'no 2D call'));
                 if (!okF) pf2++;
+            }
+            /* V1-2, V1-5, V1-7, V1-15, V1-16: food, overlays and cells over each other against Canvas2D, in
+             * renderFrame's painter order; the food through drawFood's gate (it must stay on PixiJS) */
+            const vpAt = /_lmPixiWith\((\d), 'drawViewPorts'/.exec(fxSource);
+            const vpLayer = vpAt ? +vpAt[1] : 0;
+            const STACK: Array<{ name: string; scale: number; camX?: number; camY?: number; food?: boolean; foodColors?: string[]; layer?: number; overAfter?: boolean;
+                cells?: Array<[number, number, number, string]>; map?: Record<string, unknown>; settings?: Record<string, unknown>; over?: (ctx: GlCanvas2D, R: GlRenderer, LM: GlEnv['LM'], kind: string, layer: number) => void }> = [
+                { name: 'V1-2 single-colour food (rainbowFood off) = Canvas2D', scale: 0.35, food: true, map: { rainbowFood: false } },
+                { name: 'V1-2 single-colour food (rainbowFood off, foodColor and foodSize set), zoomed in', scale: 1.2, camX: 200, camY: 100, food: true, map: { rainbowFood: false }, settings: { foodColor: '#33ccff', foodSize: 4 } },
+                { name: 'V1-15 food colours other than #rgb / #rrggbb (rgb(), names, hsl(), alpha) = Canvas2D, on PixiJS', scale: 0.35, food: true,
+                    foodColors: ['rgb(255, 59, 59)', 'orange', 'hsl(200, 80%, 55%)', 'rgba(51, 255, 102, 0.6)', '#cc33ff80', 'rebeccapurple'] },
+                { name: 'V1-5 sectors, virus ranges and food over each other = Canvas2D (food over the map layer)', scale: 0.35, food: true, layer: 1,
+                    map: { virusColor: '#33ff33' }, over: function (ctx, R) {
+                        R.drawSectors(ctx, true, 5, 5, -7071, -7071, 7071, 7071, '#6a6a6a', 'rgba(0,0,0,0)', 90, true);
+                        R.drawVirusesRange(ctx, [{ x: -1500, y: -500, size: 100 }, { x: -700, y: -300, size: 110 }, { x: 900, y: 600, size: 130 }, { x: 2200, y: -900, size: 100 }]);
+                    } },
+                { name: 'V1-16 food with oppRings on: the opponent bubbles of the help layer under the food, the food still on PixiJS', scale: 0.35, food: true, layer: 2,
+                    map: { oppRings: true, bubbleInd: true }, over: function (ctx, R) {
+                        R.drawBubbleCircles(ctx, [{ x: -900, y: 200, size: 520, targetX: -400, targetY: 400, threatLevel: 2, motionConfidence: 1 },
+                            { x: 1100, y: -300, size: 380, targetX: 1300, targetY: -900, threatLevel: 1, motionConfidence: 0.6 }], R.scale, 4, 0.75, '#ff4040');
+                    } },
+                { name: 'V1-7 debug viewport on its production layer (layer ' + vpLayer + ') = Canvas2D: over the cells (D4)', scale: 0.35, layer: vpLayer, overAfter: true,
+                    cells: [[1500, 0, 420, '#3388ff'], [-1500, 500, 380, '#ff3b3b'], [200, 900, 300, '#ffcc00'], [-300, -900, 260, '#cc33ff']], over: function (ctx, R, LM) {
+                        LM.srvViewMinX = -1500; LM.srvViewMinY = -900; LM.srvViewMaxX = 1500; LM.srvViewMaxY = 900;
+                        var real = R.ctx;
+                        R.ctx = ctx;
+                        try { R.drawViewPorts(ctx); } finally { R.ctx = real; }
+                    } }
+            ];
+            for (const st of STACK) {
+                if (ONLY && st.name.indexOf(ONLY) < 0) continue;
+                if (st.layer === 0) { console.log('FAIL ' + st.name + ": no _lmPixiWith(k, 'drawViewPorts') in renderFrame"); pf2++; continue; }
+                const dumpDir = opt('--dump', null);
+                const cfg = Object.assign({ dump: !!dumpDir, overSrc: st.over ? st.over.toString() : undefined }, st);
+                delete cfg.over;
+                const r = await evaluate<PixiStackRes>('__glb.pixiStackCompare(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
+                if (r.pngGl && dumpDir) {
+                    for (const k of ['pngGl', 'pngPixi'] as const) fs.writeFileSync(path.join(dumpDir, 'pixistack' + STACK.indexOf(st) + '-' + (k === 'pngGl' ? '2d' : 'pixi') + '.png'), Buffer.from(r[k]!.split(',')[1], 'base64'));
+                    delete r.pngGl; delete r.pngPixi;
+                }
+                if (r.why) { console.log('FAIL ' + st.name + ': ' + r.why); pf2++; continue; }
+                const n = r.n || 0, ordN = r.ordN || 0, ordOk = r.ordOk || 0;
+                console.log('     ' + st.name + ': ' + n + ' px with alpha > 32, ' + r.bad8 + ' differ by more than 8, ' + r.bad32 + ' by more than 32 (' + (100 * (r.bad32 || 0) / Math.max(1, n)).toFixed(2) + '%), max ' + r.max +
+                    ', ink ' + (r.inkRatio || 0).toFixed(3) + 'x' + (st.over ? '; where the order shows: ' + ordOk + ' / ' + ordN + ' px nearer the right order' : '') +
+                    (st.food ? '; food gate ' + r.foodGate + ' (under ' + r.foodUnder + '), drawn on PixiJS ' + r.foodNative : '') + '; 2D calls on #canvas ' + r.ink + ', left out ' + r.miss);
+                const okPic = !!r.ok && r.pixiGlError === 0 && n > 0 && r.miss === 0 && (r.bad32 || 0) < n * 0.05 && Math.abs((r.inkRatio || 0) - 1) < 0.05;
+                console.log((okPic ? 'ok   ' : 'FAIL ') + st.name + ': PixiJS picture = Canvas2D (alpha > 32: under 5 % of the pixels differ by more than 32, ink within 5 %), nothing left out');
+                const okOrd = !st.over || ordN < 50 || ordOk >= ordN * 0.9;
+                if (st.over) console.log((okOrd ? 'ok   ' : 'FAIL ') + st.name + ': in Canvas2D\'s order (where the other order shows, 90 % of the pixels nearer the right one)');
+                const okFood = !st.food || (!!r.foodNative && r.ink === 0);
+                if (st.food) console.log((okFood ? 'ok   ' : 'FAIL ') + st.name + ': the food drawn on PixiJS, nothing through the bridge');
+                if (!okPic || !okOrd || !okFood) pf2++;
             }
             /* P6: the Expanding Land land on gridGl and on the PixiJS land meshes */
             /* (no MSAA on either: gridGl has none, PixiJS's one context follows the Anti-aliasing setting) */
