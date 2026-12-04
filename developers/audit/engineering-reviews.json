@@ -1,4 +1,21 @@
 {
   "version": 1,
-  "reviews": []
+  "reviews": [
+    {
+      "path": "LMexpress/engine/senpa_module.js",
+      "blob": "c08942d4102b70f351d8494df8744c7c13a83ba8",
+      "kind": "vendor",
+      "owner": "LMexpress/engine/core/world (ws-client.ts loads it lazily for senpa.io servers)",
+      "reason": "Third-party Emscripten runtime glue of senpa.io's own bundle.wasm (anti-cheat WebSocket layer), copied in 45704877b; its imports, exports, heap views and call order are fixed by Senpa's wasm binary, not by Legend Mod. Legend Mod changed only the IIFE wrapper, the wasm URL (aa78a6496) and the window._SenpaModule export. ARCHITECTURE.md (TypeScript row) lists it as a vendor bundle that stays non-TS; AGENTS.md forbids Senpa-specific work, and a TypeScript rewrite of the glue would be such work with no owner of the wasm contract to verify it against.",
+      "evidence": "git log --follow: 45704877b (added as ogario/senpa_module.js, 1903 lines in one commit), aa78a6496 (wasm path only), 0d53d0c86 (move). Consumer: LMexpress/engine/core/world/ws-client.ts loads https://www.legendmod.ml/LMexpress/engine/senpa_module.js by URL and reads window._SenpaModule.create; developers/types/engine.d.ts already leaves it unchecked as Emscripten glue; developers/tests/fixtures/boundaries.json keeps it under the parsers-ui rule (debt 3), which still applies to the .js. Public URL unchanged."
+    },
+    {
+      "path": "LMexpress/utils/buffer.js",
+      "blob": "f6f50e516474b5e816f271d665559cb9e13195a4",
+      "kind": "vendor",
+      "owner": "LMexpress/engine/core/world (packet parsing uses window.buffer.Buffer)",
+      "reason": "Unmodified minified browserify standalone bundle of the npm buffer package with base64-js and ieee754 (sets window.buffer through its UMD header); committed once in 5e1450cc1 (2020) and only moved since. It has no first-party source to convert; ARCHITECTURE.md (TypeScript row) lists buffer.js as a third-party vendor bundle that stays non-TS.",
+      "evidence": "git log --follow: 5e1450cc1 'Create buffer.js', 367fc0a2a and 0d53d0c86 (moves only). Single 23569-byte line, UMD header assigns .buffer, contains base64-js and ieee754 modules. Loaded by URL from play.html and LMexpress/LMexpress.html; developers/tests/malformed.ts and fullmapfood.ts run it as the Buffer implementation; developers/types/world.d.ts documents window.buffer as this vendor bundle. Public URL unchanged."
+    }
+  ]
 }
