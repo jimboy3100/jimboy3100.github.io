@@ -225,7 +225,11 @@ async function runNodeTests(n) {
     summary.push('syntax: ' + checked + ' files checked' + (failed ? ', FAILED' : ', ok'));
     // 2. smoke + probes
     const probeDir = path.join(here, 'probes');
-    const all = fs.readdirSync(probeDir).filter(f => f.endsWith('.js') && (!pick.length || pick.includes(f.replace(/\.js$/, '')))).sort();
+    // Local live-server integration is only invoked through the explicit runner.
+    const explicitLocalProbe = 'expanding-land-local.js';
+    const all = fs.readdirSync(probeDir).filter(f => f.endsWith('.js') &&
+        f !== explicitLocalProbe &&
+        (!pick.length || pick.includes(f.replace(/\.js$/, '')))).sort();
     const unknown = pick.filter(n => !all.includes(n + '.js'));
     if (unknown.length) {
         console.log('no such probe: ' + unknown.join(', '));

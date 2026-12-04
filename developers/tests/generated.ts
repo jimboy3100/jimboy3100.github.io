@@ -13,6 +13,7 @@ import assert = require('node:assert/strict');
 import cp = require('child_process');
 import fs = require('fs');
 import path = require('path');
+import vm = require('node:vm');
 
 interface CoverageReview {
     path: string;
@@ -210,7 +211,7 @@ for (const g of cfg.generators) {
     check(g.id + ': generated files equal what ' + g.check.join(' ') + ' writes (' + (reused ? 'reused ' : '') + res.ms + ' ms' + (hit ? ', changed: ' + hit.slice(0, 3).join(', ') + (hit.length > 3 ? ', ...' : '') : '') + ')',
         res.status === 0, res.said + '\n       Do not edit generated files by hand: ' + g.fix);
 }
-/* Opt-in Expanding Land local integration tools (#114 P, R): pure helpers only, no server, socket or
+/* Opt-in Expanding Land local integration tools (#114 P, Q, R): pure helpers only, no server, socket or
  * Chrome. The dated temp/ originals they consolidate stay byte for byte (exact Git blobs). */
 const EXPANDING_LAND_ORIGINALS: Readonly<Record<string, string>> = {
     'combat-fixture-generator': 'e8e61229cd1f59e92b5d3ed34519283efe47c5fc',
@@ -222,7 +223,11 @@ const EXPANDING_LAND_ORIGINALS: Readonly<Record<string, string>> = {
     'browser-combat-runner': 'bda909752a71ea429445a0a05ad1cf17905b1388',
     'wire-smoke': '0cdec03ed1ee70a5f523c83b306ea670834c3a4f',
     'wire-gameplay': '996e9e76bb136acf70c96f381c63e584ea268c71',
-    'wire-combat': 'aee71d3c75affb39496a2865f3a660147996eafe'
+    'wire-combat': 'aee71d3c75affb39496a2865f3a660147996eafe',
+    'browser-probe': '52f30ad123df8417866a8e5dd4367cbed584ce10',
+    'browser-dense-probe': '3d8a2bba89085149750af4895785cfd82e77b0b3',
+    'browser-motion-probe': 'b7b8831dd40287204a782e68c3c3d27c82d1173e',
+    'browser-combat-probe': '39e1af4e6872623c77a74cd69c32882c2cb035ba'
 };
 function assertExpandingLandContracts(): void {
     const fixture = require('./fixtures/expanding-land-fixture') as typeof import('./fixtures/expanding-land-fixture');
@@ -264,6 +269,33 @@ function assertExpandingLandContracts(): void {
     assert.throws(() => codec.gameOver(Buffer.from([102, 8, 1, 18, 1, 8, 62])));
     assert.equal(wire.tierFor('combat', '3'), '1');
     assert.equal(wire.tierFor('gameplay', '3'), '3');
+    // Native local probe (#114 Q): one scenario marker, inert unless the runner configured it and the page is
+    // the loopback HTTP origin, and never selected by run.js.
+    const probe = fs.readFileSync(path.join(ROOT, 'developers/tests/probes/expanding-land-local.js'), 'utf8');
+    assert.equal(probe.split('"__LM_LOCAL_SCENARIO__"').length, 2);
+    assert.equal(probe.split('ws://127.0.0.1:12345').length, 2);
+    const evaluate = (source: string, location: { hostname: string; protocol: string }): unknown => {
+        // Only location exists in this realm: any game, window or timer access rejects the promise.
+        const ctx = vm.createContext({ location }, { microtaskMode: 'afterEvaluate' }) as { result?: unknown };
+        vm.runInContext('(' + source.trim().replace(/;\s*$/, '') + ').then(function (v) { result = JSON.stringify(v); });', ctx);
+        return typeof ctx.result === 'string' ? JSON.parse(ctx.result) : ctx.result;
+    };
+    const refused = { ok: false, error: 'Explicit loopback integration runner required' };
+    assert.deepEqual(evaluate(probe, { hostname: '127.0.0.1', protocol: 'http:' }), refused);
+    for (const mode of ['base', 'dense', 'motion', 'combat'] as const) {
+        const prepared = browser.prepareNativeProbe(probe, mode, 40000);
+        assert(prepared.includes('const selection = "' + mode + '";') && prepared.includes('ws://127.0.0.1:40000') &&
+            !prepared.includes('__LM_LOCAL_SCENARIO__') && !prepared.includes('ws://127.0.0.1:12345'));
+        assert.deepEqual(evaluate(prepared, { hostname: 'www.legendmod.ml', protocol: 'http:' }), refused);
+        assert.deepEqual(evaluate(prepared, { hostname: '127.0.0.1', protocol: 'https:' }), refused);
+    }
+    assert.throws(() => browser.prepareNativeProbe(probe.replace('"__LM_LOCAL_SCENARIO__"', '"base"'), 'base', 40000), /scenario marker/);
+    assert.throws(() => browser.prepareNativeProbe(probe + '"__LM_LOCAL_SCENARIO__"', 'base', 40000), /scenario marker/);
+    assert.throws(() => browser.prepareNativeProbe(probe.replace('ws://127.0.0.1:12345', 'ws://127.0.0.1:1'), 'base', 40000), /loopback marker/);
+    assert.throws(() => browser.prepareNativeProbe(probe, 'base', 0), /Invalid loopback port/);
+    const runner = fs.readFileSync(path.join(__dirname, 'run.js'), 'utf8');
+    assert(runner.includes("const explicitLocalProbe = 'expanding-land-local.js';") && runner.includes('f !== explicitLocalProbe &&'),
+        'run.js must leave expanding-land-local.js out of every probe selection');
 }
 try {
     assertExpandingLandContracts();

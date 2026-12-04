@@ -30,6 +30,7 @@
     "tests/probes/director.ts",
     "tests/probes/discovery.ts",
     "tests/probes/dropdown-options.ts",
+    "tests/probes/expanding-land-local.ts",
     "tests/probes/feed-phone-key.ts",
     "tests/probes/gamepad-ui.ts",
     "tests/probes/hotkeys-del-key.ts",

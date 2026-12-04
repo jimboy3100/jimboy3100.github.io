@@ -1094,6 +1094,10 @@
       "output": "developers/tests/probes/dropdown-options.js"
     },
     {
+      "source": "developers/tests/probes/expanding-land-local.ts",
+      "output": "developers/tests/probes/expanding-land-local.js"
+    },
+    {
       "source": "developers/tests/probes/feed-phone-key.ts",
       "output": "developers/tests/probes/feed-phone-key.js"
     },

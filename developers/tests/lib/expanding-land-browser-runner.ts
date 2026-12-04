@@ -27,6 +27,17 @@ export function prepareProbe(source: string, port: number): string {
         .replace("if(typeof window.play==='function')window.play();else LM.sendNick('LM_BROWSER?');",
             "if(typeof window.play==='function')window.play();else if(typeof A.onPlay==='function')A.onPlay();else LM.sendNick('LM_BROWSER?');");
 }
+export function prepareNativeProbe(source: string, mode: BrowserScenario, port: number): string {
+    if (!isBrowserScenario(mode)) throw Error('Unknown browser scenario');
+    const marker = '"__LM_LOCAL_SCENARIO__"';
+    if (source.split(marker).length !== 2) throw Error('Missing or duplicate native probe scenario marker');
+    const old = 'ws://127.0.0.1:12345';
+    if (source.split(old).length !== 2) throw Error('Missing or duplicate native probe loopback marker');
+    const prepared = prepareProbe(source.replace(marker, JSON.stringify(mode)), port);
+    if (prepared.includes('__LM_LOCAL_SCENARIO__') ||
+        (port !== 12345 && prepared.includes(old))) throw Error('Unresolved native probe marker');
+    return prepared;
+}
 function record(value: unknown): Record<string, unknown> | null {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
         ? value as Record<string, unknown> : null;
@@ -68,7 +79,9 @@ function exited(child: cp.ChildProcess): Promise<number | null> {
         child.once('exit', resolve);
     });
 }
-export async function run(mode: BrowserScenario, repoArg: string, exeArg: string, probeDir: string): Promise<number> {
+// Default probe: the generated native expression of the target checkout (fails closed when missing or
+// invalid); archiveProbeDir explicitly selects the dated original probe of the scenario instead.
+export async function run(mode: BrowserScenario, repoArg: string, exeArg: string, archiveProbeDir?: string): Promise<number> {
     const selected = scenario(mode), repo = fs.realpathSync(repoArg), exe = fs.realpathSync(exeArg);
     if (!fs.existsSync(path.join(repo, 'developers/tests/smoke.js')) || !fs.statSync(exe).isFile())
         throw Error('Invalid candidate paths');
@@ -80,7 +93,10 @@ export async function run(mode: BrowserScenario, repoArg: string, exeArg: string
         const webPort = await local.listen(web), port = await local.freePort();
         const world = path.join(out, 'world');
         fs.mkdirSync(world);
-        fs.writeFileSync(path.join(out, 'probe.js'), prepareProbe(fs.readFileSync(path.join(probeDir, selected.probe), 'utf8'), port));
+        const probeSource = archiveProbeDir === undefined
+            ? prepareNativeProbe(fs.readFileSync(path.join(repo, 'developers/tests/probes/expanding-land-local.js'), 'utf8'), mode, port)
+            : prepareProbe(fs.readFileSync(path.join(archiveProbeDir, selected.probe), 'utf8'), port);
+        fs.writeFileSync(path.join(out, 'probe.js'), probeSource);
         const log = fs.openSync(path.join(out, 'server.log'), 'w');
         try {
             server = cp.spawn(exe, ['--bind', '127.0.0.1', '--port', String(port), '--bots', '0', '--ephemeral', '--tier', String(selected.tier)], {
@@ -118,7 +134,7 @@ if (require.main === module) {
         console.error('Usage: node expanding-land-browser-runner.js base|dense|motion|combat LM_REPO ABSOLUTE_SERVER_EXE');
         process.exitCode = 1;
     } else {
-        void run(mode, repo, exe, path.resolve(__dirname, '../../../temp')).then(code => { process.exitCode = code; }, error => {
+        void run(mode, repo, exe).then(code => { process.exitCode = code; }, error => {
             console.error(error); process.exitCode = 1;
         });
     }
