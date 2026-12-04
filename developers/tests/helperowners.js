@@ -834,4 +834,82 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
     walk(path.join(root, 'LMmobile'));
     check('one object test: no new local isObj (take LM.utils.isObject)' + (others.length ? ': ' + others.join(', ') : ''), others.length === 0);
 }
+/* LM.utils.joint (utils/object.js, #114 AI1): typed without `any`, it keeps the legacy behaviour:
+ * it consumes its input array, the result is callable and constructible, constructors run before
+ * the receivers' apply (custom apply kept, no forwarded arguments), a too-short array fails only
+ * when the result is called, and a page's own window.joint is not replaced. */
+{
+    const oc = {};
+    oc.window = oc;
+    vm.createContext(oc);
+    vm.runInContext('window.joint = function own() {};', oc);
+    vm.runInContext(rd('LMexpress/modules/utils/object.js'), oc);
+    vm.runInContext(rd('LMexpress/modules/utils/object.js'), oc);
+    const r = JSON.parse(vm.runInContext(`(function () {
+        var trace = [], fns = [], joint = window.LM.utils.joint;
+        for (var i = 0; i < 3; i++) (function (k) {
+            var f = function () { trace.push(['new', k, arguments.length]); this.k = k; };
+            if (k) f.apply = function (receiver) { trace.push(['apply', k, receiver.k, arguments.length]); };
+            fns.push(f);
+        })(i);
+        var j = joint(fns);
+        j(); var made = new j();
+        var short = [joint([]), joint([function () {}])].map(function (g) { try { g(); return 'none'; } catch (e) { return e.name; } });
+        return JSON.stringify({ trace: trace, left: fns.length, length: j.length, made: typeof made, short: short,
+            own: window.joint.name, ok: window.LM.utils.isEquivalent({ x: 1 }, { x: 1 }) && !window.LM.utils.isEquivalent({ x: 1 }, { x: 2 }) });
+    })()`, oc));
+    const once = [['new', 0, 0], ['apply', 1, 0, 1], ['apply', 2, null, 1]];
+    check('joint: the legacy order (new, then apply on the receiver, no arguments), consumed input, callable and constructible', JSON.stringify(r.trace) === JSON.stringify(once.concat(once)) && r.left === 1 && r.length === 0 && r.made === 'object');
+    check('joint: a too-short array fails only when called; the page\'s own window.joint stays; isEquivalent unchanged', r.short.join() === 'TypeError,TypeError' && r.own === 'own' && r.ok);
+}
+/* Hook 2 of store/promo-capture.js (#114 AI2): typed without `any`, the showPromoBadge wrapper keeps
+ * its schedule (3000 ms, then 2000 ms, 30 attempts), wraps once, passes its receiver, arguments,
+ * result and exception through, captures the offer, and its callback looks executeCallback up late. */
+{
+    const promo = (arrival, setup) => {
+        const queue = [], delays = [];
+        const pc = {
+            setTimeout: (fn, ms) => { queue.push([fn, ms]); delays.push(ms); },
+            console: { log() { }, warn() { } }, Date: { now: () => 1700000000000 }
+        };
+        pc.window = pc;
+        vm.createContext(pc);
+        vm.runInContext(`var trace = [], result = { r: 1 }, receiver = { me: 1 }, badge = null, mode = '';
+            var mainUI = { showPromoBadge: function () { trace.push(['original', this === receiver, arguments[0] === badge, arguments.length]);
+                if (mode === 'throws') throw new RangeError('original'); return result; } };` + setup, pc);
+        vm.runInContext(rd('LMexpress/modules/store/promo-capture.js'), pc);
+        vm.runInContext(rd('LMexpress/modules/store/promo-capture.js'), pc);
+        for (let n = 1; queue.length; n++) {
+            if (n === arrival)
+                vm.runInContext('var Core = { ui: { mainUI: mainUI } };', pc);
+            queue.shift()[0]();
+        }
+        const out = JSON.parse(vm.runInContext(`(function () {
+            var o = { hooked: !!mainUI._lmShowPromoBadgeHooked, length: mainUI.showPromoBadge.length };
+            if (typeof Core === 'undefined') return JSON.stringify(o);
+            badge = { get_offerId: function () { return 'offer'; }, getBadgeConfiguration: function () { return { badgeConfiguration: { n: 1 } }; },
+                executeCallback: function () { trace.push(['callback', this === badge]); }, system: { s: 1 } };
+            o.same = mainUI.showPromoBadge.call(receiver, badge, 42) === result;
+            var p = window._lmOfficialPromotion;
+            o.promo = p && [p.offerId, p.config, p.delegate, p.system, typeof p.callback, p.receivedAt];
+            if (p && p.callback) { p.callback(); badge.executeCallback = function () { trace.push(['late', this === badge]); }; p.callback(); }
+            badge = { get get_offerId() { throw new TypeError('getter'); } }; mode = 'throws';
+            try { mainUI.showPromoBadge.call(receiver, badge); o.thrown = 'none'; } catch (e) { o.thrown = e.name; }
+            o.trace = trace;
+            return JSON.stringify(o);
+        })()`, pc));
+        return { delays, out };
+    };
+    const never = promo(999, '');
+    check('promo hook: 3000 ms, then 2000 ms retries, 30 attempts in all, nothing wrapped without Core', never.delays.length === 30 && never.delays[0] === 3000 && never.delays.slice(1).every((d) => d === 2000) && never.out.hooked === false && never.out.length === 0);
+    const late = promo(30, '');
+    const t = JSON.stringify(late.out.trace);
+    check('promo hook: wrapped once at the last attempt, one-argument wrapper, receiver/arguments/result kept', late.delays.length === 30 && late.out.hooked === true && late.out.length === 1 && late.out.same === true &&
+        t.indexOf('[["original",true,true,2]') === 0);
+    check('promo hook: the offer is captured (config, system, callback, time) and the callback looks executeCallback up when it runs', JSON.stringify(late.out.promo) === JSON.stringify(['offer', { n: 1 }, null, { s: 1 }, 'function', 1700000000000]) &&
+        t.indexOf('["callback",true],["late",true]') !== -1);
+    check('promo hook: a failing badge does not stop the original, whose exception passes through', late.out.thrown === 'RangeError' && t.indexOf('["original",true,true,1]') !== -1);
+    const pre = promo(1, 'mainUI._lmShowPromoBadgeHooked = true;');
+    check('promo hook: an already hooked showPromoBadge is not wrapped again', pre.delays.length === 1 && pre.out.length === 0);
+}
 process.exit(fail ? 1 : 0);
