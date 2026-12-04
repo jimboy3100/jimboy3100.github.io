@@ -102,6 +102,28 @@ function need(at, rel, what) {
         throw new Error('source-paths.js readEngineCore: ' + rel + ' no longer has ' + what + ' (update the rebuild for its new text)');
     return at;
 }
+/* #80 D2: the multibox reconciliation family split out of multibox/mb-food-dedup.js, loaded in this
+ * order just before it (mb-food-dedup.js last, with its flag). The rebuild and readSource of
+ * mb-food-dedup.js join their bodies back in that order, so a slicer finds the moved code where it was. */
+const MB_FOOD_FAMILY = ['mb-feed-match', 'mb-looks', 'mb-twins', 'mb-observations', 'mb-motion-conf', 'mb-food-store', 'mb-food-frame'];
+/* where a family file's code starts: after its header comment (the one after // @ts-check) */
+function afterHeader(txt, rel) {
+    const at = need(txt.indexOf('// @ts-check\n'), rel, '// @ts-check');
+    return need(txt.indexOf('*/\n', at), rel, 'its header comment') + 3;
+}
+/* mb-food-dedup.js (its text given, \n line ends) with the bodies of the family files before it */
+function joinMbFoodFamily(root, owner) {
+    const dir = path.join(root, 'LMexpress', 'engine', 'core', 'multibox');
+    let bodies = '';
+    for (const name of MB_FOOD_FAMILY) {
+        const rel = 'multibox/' + name + '.js';
+        const txt = fs.readFileSync(path.join(dir, name + '.js'), 'utf8').replace(/\r\n/g, '\n');
+        const flagAt = need(txt.lastIndexOf('\nwindow._lmCore_' + name.replace(/-/g, '_') + ' = true;'), rel, 'its window._lmCore_ flag');
+        bodies += txt.slice(afterHeader(txt, rel), flagAt).replace(/\s+$/, '') + '\n';
+    }
+    const at = afterHeader(owner, 'multibox/mb-food-dedup.js');
+    return owner.slice(0, at) + bodies + owner.slice(at);
+}
 /* The rebuild below is read once per process and root (a test and the libraries it loads read
  * ogario.v4.js several times, ~0.2 s each) and built again when one of its files changed (size or
  * modification time), so a test that edits one still reads the new text. */
@@ -203,7 +225,14 @@ function buildEngineCore(root) {
             continue;
         }
         flushObj();
-        if (rel.endsWith('/boot/lib-guard.js')) {
+        if (MB_FOOD_FAMILY.some((name) => rel.endsWith('/multibox/' + name + '.js'))) {
+            /* joined into mb-food-dedup.js, loaded after them */
+            continue;
+        }
+        else if (rel.endsWith('/multibox/mb-food-dedup.js')) {
+            txt = joinMbFoodFamily(root, txt);
+        }
+        else if (rel.endsWith('/boot/lib-guard.js')) {
             /* Keep window.ogario unbound inside the LMEvents slice so harness contexts can mock ogario separately before core-init/input-handlers aliases it. */
             const ogAliasAt = need(txt.indexOf('if (window.ogario && window.ogario !== legendmod)'), rel, 'the window.ogario alias');
             const ogSetAt = need(txt.indexOf('var application = window.application =', ogAliasAt), rel, 'var application = window.application = after the window.ogario alias');
@@ -415,7 +444,11 @@ function readSource(target, root = ROOT) {
     if (abs === path.resolve(root, 'LMexpress', 'LMexpress.js')) {
         return readModulesBundle(root);
     }
-    return fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n');
+    const text = fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n');
+    /* mb-food-dedup.js with the family split out of it (#80 D2), as one text */
+    if (abs === path.resolve(root, 'LMexpress', 'engine', 'core', 'multibox', 'mb-food-dedup.js'))
+        return joinMbFoodFamily(root, text);
+    return text;
 }
 const api = {
     ROOT,

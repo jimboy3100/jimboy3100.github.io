@@ -470,6 +470,34 @@
       "output": "LMexpress/modules/ui/promo.js"
     },
     {
+      "source": "LMexpress/engine/core/multibox/mb-feed-match.ts",
+      "output": "LMexpress/engine/core/multibox/mb-feed-match.js"
+    },
+    {
+      "source": "LMexpress/engine/core/multibox/mb-looks.ts",
+      "output": "LMexpress/engine/core/multibox/mb-looks.js"
+    },
+    {
+      "source": "LMexpress/engine/core/multibox/mb-twins.ts",
+      "output": "LMexpress/engine/core/multibox/mb-twins.js"
+    },
+    {
+      "source": "LMexpress/engine/core/multibox/mb-observations.ts",
+      "output": "LMexpress/engine/core/multibox/mb-observations.js"
+    },
+    {
+      "source": "LMexpress/engine/core/multibox/mb-motion-conf.ts",
+      "output": "LMexpress/engine/core/multibox/mb-motion-conf.js"
+    },
+    {
+      "source": "LMexpress/engine/core/multibox/mb-food-store.ts",
+      "output": "LMexpress/engine/core/multibox/mb-food-store.js"
+    },
+    {
+      "source": "LMexpress/engine/core/multibox/mb-food-frame.ts",
+      "output": "LMexpress/engine/core/multibox/mb-food-frame.js"
+    },
+    {
       "source": "LMexpress/engine/core/multibox/mb-food-dedup.ts",
       "output": "LMexpress/engine/core/multibox/mb-food-dedup.js"
     },

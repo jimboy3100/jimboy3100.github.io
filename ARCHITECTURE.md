@@ -59,7 +59,8 @@ All tags are parser-blocking classic scripts, in this order:
 4. Emoji and animation vendors, `utils/buffer.js`, `modules/boot/launch-params.js`, `engine/quadtree.js`,
    `engine/wasm_quadtree.js`, `engine/skinregistry.js`, `engine/skinresolver.js`.
 5. Engine core: `boot/lib-guard.js`, `multibox/mb-players.js`, `stats/`, `rooms/`, `multibox/mb-ghosts.js`,
-   `mb-food-dedup.js`, `mb-camera-hud.js`, `agar-config/agar-identity.js`, `agar-auth.js`,
+   the reconciliation family `mb-feed-match.js` .. `mb-food-dedup.js` (see the multibox README),
+   `mb-camera-hud.js`, `agar-config/agar-identity.js`, `agar-auth.js`,
    `boot/runtime-globals.js`, `agar-config/agar-actions.js`, `world/native-proto.js`, `app/xp-panel.js`,
    `app/video-skins.js`, `agar-config/config-*.js` (index, values, catalog, evaluators, party, challenges,
    products, events, economy), `settings/theme-presets.js`,
@@ -98,7 +99,7 @@ One owner per state domain; other code reads it or calls the owner. Files are un
 | World update | `core/world/agar-world-updates.js`: `_lmWorldWalk` with `_lmWuLay` (agar, legacy, garix, sigmally), the wrapper of the one reader `lmWalkWorldLayout` (`core/protocols/world-reader.js`); `updateCells`; `private-world-updates.js`: `garixUpdateCells`, `_handleSigmallyCellUpdate` | all or nothing: the packet is walked whole first, else nothing changes |
 | Coordinates | `spect/coords.js`: `lmRawToWorld`, `lmWorldToRaw`; `spect.js`: `Spect._lmXf`, `detectOrientation`, `_lmCalibrate`; Rotate Map: `LM.translateX/Y` (`world-cell-updates.js`), `lmDisplayFlip` | one transform per connection, `world = s*k*(raw - C) + d`; orientation `_lmOri` WAITING_BORDER -> PROVISIONAL -> VERIFIED (<-> CONFLICTED); raw and world values are never flipped or rounded, rounding only when sent |
 | Ghost identity | `core/multibox/mb-ghosts.js`: `lmGhost*` (`lmGhostOfRow`, `lmGhostOfName`, `lmGhostObsAtRow`, `lmGhostListExpired`), `lmCellIdentity` | one resolver for every consumer; an agar.io ghost list older than `LM_GHOST_LIST_MAX_AGE` (3 s) is unavailable |
-| Full Map coverage | `core/spectator/spect-controller.js`: `LM._lmSpecReconcile`, `_lmSpecSetMode`; `spect/factories.js`: `addFullSpectator`; `spect.js`: `_lmTileStateNow`; `core/multibox/mb-food-dedup.js`: `lmSrcContributes` | tiles open only from the validated main border; tiles are `Spect` with `player` false (never slots); a source contributes from its first world update, not while stalled or dead |
+| Full Map coverage | `core/spectator/spect-controller.js`: `LM._lmSpecReconcile`, `_lmSpecSetMode`; `spect/factories.js`: `addFullSpectator`; `spect.js`: `_lmTileStateNow`; `core/multibox/mb-feed-match.js`: `lmSrcContributes` | tiles open only from the validated main border; tiles are `Spect` with `player` false (never slots); a source contributes from its first world update, not while stalled or dead |
 | Keyboard bindings | `hotkeysCommand.js`: `hotkeysCommand`; `core/input/hotkeys-setup.js`: `hotkeysSetup.loadHotkeys` / `saveHotkeys` / `migrateMouseControls`; `core/input/input-handlers.js`: key dispatch | every binding is a `hotkeysCommand` entry, edited only in the Hotkeys window |
 | Settings values | `core/settings/map-settings.js`: `defaultmapsettings`, `LM_SETTINGS_SCHEMA`, `lmSettingValue`, `lmSettingsCommit` | [settings README](LMexpress/engine/core/settings/README.md) |
 | Textures | `core/app/app-skins.js`: `application.loadSkin`; `core/app/app-skin-jobs.js`: `cacheSkin`; `core/app/app-core.js`: `customSkinsCache`; `skinresolver.js`: `window.LMSkinResolver`; `core/render/render-webgl-shaders.js`: `_lmScheduleSkinUploads`, `_lmSkinGpuPut` | [app README](LMexpress/engine/core/app/README.md) |

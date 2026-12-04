@@ -10,9 +10,19 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
   (`unitState`, `unitTo`, `unitTable`), death scope, status, the profile index (`lmMbProfileIdx`).
 - `../app/app-multibox.js` `application._lmMbFocus` (the user branch of `selectPlayer`) and
   `../app/app-profiles.js` `application.ensureMbSlots` (profile allocator).
-- `mb-ghosts.js` (cell identity, source staleness, ghost cells), `mb-food-dedup.js` (frame hide step,
-  food deduplication across connections, `lmSrcContributes`), `mb-camera-hud.js` (rings, play gate,
+- `mb-ghosts.js` (cell identity, source staleness, ghost cells), `mb-camera-hud.js` (rings, play gate,
   camera boxes, `lmActiveUnit`).
+- The reconciliation family (one classic script each, loaded in this order before `mb-camera-hud.js`;
+  split unchanged out of `mb-food-dedup.js`, #80 D2): `mb-feed-match.js` (the frame's feed, draw-only
+  and unplaced lists, the retained grids, `lmSrcContributes`, source quality, the twin test, the look
+  share), `mb-looks.js` (the one look store `_lmMbLooks`, split-piece groups, raw names),
+  `mb-twins.js` (candidate search, the frame hide step `lmMbFrameHide`, the hand-over `lmMbHandoff`,
+  canonical repair, `lmMultiboxPositionTwin`), `mb-observations.js` (the per-connection index
+  `_lmSrcObs`, `lmObsVelocity`), `mb-motion-conf.js` (`lmObsMotionConf`, `lmThrOwnConf`),
+  `mb-food-store.js` (the one food store `_lmFood`, `lmFoodAdd` / `lmFoodRemove`, the world reset
+  `lmObsResetAll`), `mb-food-frame.js` (food freshness and sweep, `lmFoodFrame`, `lmFoodDrawList`) and
+  `mb-food-dedup.js` (draw-only food, `lmFoodStats`; last, its `_lmCore_mb_food_dedup` flag marks the
+  family loaded). Tests read the family as one text through `developers/tests/lib/source-paths.js`.
 - Units and tiles themselves: `Spect` in `../../spect.js`, with its helpers in `../../spect/` (#80), loaded
   around it in this order: `unit-profile.js` (`lmUnitProfileIdx`), `coords.js` (the coordinate contract),
   `orientation.js` (orientation vote), `anchors.js` (food anchors, reference food), `viewport-plan.js`
@@ -130,7 +140,7 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 - Each unit's lifecycle state (`_lmUnitState`) has one writer, `lmMbPlayers.unitTo` (see
   "Lifecycle" below); do not write it anywhere else.
 - The physical-cell key (`lmCellIdentity`, `cell._lmCanonId`; owner mb-ghosts.js) is written only by
-  its owner and carriers: `_lmCanonCarry`, the hide step of mb-food-dedup.js (`_lmMbNoteHide`,
+  its owner and carriers: `_lmCanonCarry`, the hide step of mb-twins.js (`_lmMbNoteHide`,
   `_lmMbDetachRematch`, `_lmMbCanonRepair`, the own-proxy copy) and cell-model.js (reset, the removeCell
   hand-over gated by `_lmMbHandSafe`). Its one reader is Dying Light's design cache (utils/dyinglight.js
   `byCell`, one design per key); the developer trace `developers/tools/mb-tab-trace.js` only prints it. No renderer (PixiJS, WebGL2, Canvas2D), body colour, position, skin

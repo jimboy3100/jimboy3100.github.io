@@ -680,7 +680,7 @@ tplIds.forEach(id => {
              * no frame-time code (renderers, the frame's hide step, the camera / HUD, the profile reader) calls it */
             const eng = path.join(root, 'LMexpress', 'engine', 'core');
             const frameFiles = fs.readdirSync(path.join(eng, 'render')).map((f) => path.join(eng, 'render', f))
-                .concat(['mb-food-dedup.js', 'mb-camera-hud.js', 'mb-ghosts.js'].map((f) => path.join(eng, 'multibox', f)));
+                .concat(['mb-feed-match.js', 'mb-looks.js', 'mb-twins.js', 'mb-observations.js', 'mb-motion-conf.js', 'mb-food-store.js', 'mb-food-frame.js', 'mb-food-dedup.js', 'mb-camera-hud.js', 'mb-ghosts.js'].map((f) => path.join(eng, 'multibox', f)));
             const callers = frameFiles.filter((f) => /\.js$/.test(f) && fs.readFileSync(f, 'utf8').indexOf('ensureMbSlots(') >= 0);
             const reader = src.slice(src.indexOf('function lmMbProfileIdx('), src.indexOf('window.lmMbProfileIdx = lmMbProfileIdx;'));
             check('MB-02: no frame-time code calls ensureMbSlots, lmMbProfileIdx only reads (' + callers.map((f) => path.basename(f)).join() + ')', callers.length === 0 && reader.length > 0 && reader.indexOf('ensureMbSlots') < 0 && !/mbSlots\s*=[^=]/.test(reader));

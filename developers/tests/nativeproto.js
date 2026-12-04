@@ -416,7 +416,8 @@ ok(n(pd, 'obsoleteAsyncProto') === 3 && (pd.split('!selfLM._lmProtoStillCurrent(
 // multibox / Full Map work: one guarded line each (lmMbHandoff, _lmGhostMatch, Spect#_lmCalibrate)
 {
     const g = (s, name) => (s.match(new RegExp("if \\(window\\.lmCounters\\)(?:\\s*\\{)?\\s*window\\.lmCounters\\.inc\\('" + name + "'", 'g')) || []).length;
-    const mbf = src('multibox/mb-food-dedup.js'), mbg = src('multibox/mb-ghosts.js'), spc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8');
+    /* lmMbHandoff: multibox/mb-twins.js since the split of mb-food-dedup.js (#80 D2) */
+    const mbf = src('multibox/mb-twins.js'), mbg = src('multibox/mb-ghosts.js'), spc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8');
     ok(g(mbf, 'mbHandoffs') === 1 && g(mbg, 'ghostRejudged') === 1 && mbg.indexOf("window.lmCounters.inc('ghostHeld', n - nd)") > 0 && g(spc, 'calibChecks') === 1, 'handoffs, ghost verdict cache hits / re-judged, calibration checks count');
 }
 ok(n(src('render/render-webgl-shaders.js'), 'textureUploads') === 1 && n(src('loader/feature-loaders.js'), 'duplicateLoadRequests') === 1, 'skin upload and loader dedupe count');
