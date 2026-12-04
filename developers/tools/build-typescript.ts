@@ -612,7 +612,9 @@ function replaceInlineClassicRegion(html: string, region: InlineClassicRegion, j
     return html.slice(0, a) + region.start + nl + region.opening + nl + body + nl + closing + nl + html.slice(b);
 }
 
-function composeInlinePages(regions: readonly InlineClassicRegion[], products: readonly BuiltProduct[]): BuiltProduct[] {
+/* readHtml defaults to the checkout; the tests pass pages in memory */
+function composeInlinePages(regions: readonly InlineClassicRegion[], products: readonly BuiltProduct[],
+    readHtml: (output: string) => string = output => fs.readFileSync(path.join(ROOT, output), 'utf8')): BuiltProduct[] {
     if (!regions.length) return [];
     const byOutput = new Map<string, BuiltProduct>();
     for (const product of products) {
@@ -627,7 +629,7 @@ function composeInlinePages(regions: readonly InlineClassicRegion[], products: r
     }
     const result: BuiltProduct[] = [];
     for (const [output, group] of groups) {
-        let html = fs.readFileSync(path.join(ROOT, output), 'utf8');
+        let html = readHtml(output);
         const spans = group.map(region => ({
             region,
             a: redirectMarker(html, region.start, output),

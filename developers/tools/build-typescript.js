@@ -592,7 +592,8 @@ function replaceInlineClassicRegion(html, region, js) {
     const body = js.replace(/\r\n/g, '\n').trimEnd().replace(/\n/g, nl);
     return html.slice(0, a) + region.start + nl + region.opening + nl + body + nl + closing + nl + html.slice(b);
 }
-function composeInlinePages(regions, products) {
+/* readHtml defaults to the checkout; the tests pass pages in memory */
+function composeInlinePages(regions, products, readHtml = output => fs.readFileSync(path.join(ROOT, output), 'utf8')) {
     if (!regions.length)
         return [];
     const byOutput = new Map();
@@ -611,7 +612,7 @@ function composeInlinePages(regions, products) {
     }
     const result = [];
     for (const [output, group] of groups) {
-        let html = fs.readFileSync(path.join(ROOT, output), 'utf8');
+        let html = readHtml(output);
         const spans = group.map(region => ({
             region,
             a: redirectMarker(html, region.start, output),

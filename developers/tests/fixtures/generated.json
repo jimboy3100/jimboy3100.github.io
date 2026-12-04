@@ -1130,7 +1130,8 @@
         "developers/tests/lib/expanding-land-wire-codec.js",
         "developers/tests/lib/expanding-land-wire-runner.js",
         "developers/tests/lib/unsafe-inventory.js",
-        "developers/tests/lib/generated-plan.js"
+        "developers/tests/lib/generated-plan.js",
+        "developers/tests/lib/inline-owner.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1325,7 +1326,8 @@
         "developers/tests/lib/expanding-land-wire-codec.ts",
         "developers/tests/lib/expanding-land-wire-runner.ts",
         "developers/tests/lib/unsafe-inventory.ts",
-        "developers/tests/lib/generated-plan.ts"
+        "developers/tests/lib/generated-plan.ts",
+        "developers/tests/lib/inline-owner.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
