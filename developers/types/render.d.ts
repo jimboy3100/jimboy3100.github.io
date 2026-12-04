@@ -561,12 +561,12 @@ interface LmFoodFlat {
     visibleOnly?: boolean;
     bx0?: number; by0?: number; bx1?: number; by1?: number;
 }
-/* the instance buffer of one food list in the cull box x0..x1, y0..y1 (_lmFoodSlot / _lmFoodInst) */
 /* one helper-ring pipeline of ensureGridHelperRings while it is made (null: not made yet) */
 interface LmGridRingPipe {
     program: WebGLProgram | null; vao: WebGLVertexArrayObject | null; instanceVBO: WebGLBuffer | null;
     viewCenter: WebGLUniformLocation | null; viewScale: WebGLUniformLocation | null;
 }
+/* the instance buffer of one food list in the cull box x0..x1, y0..y1 (_lmFoodSlot / _lmFoodInst) */
 interface LmFoodSlot {
     vbo: WebGLBuffer | null; vao: WebGLVertexArrayObject | null;
     bytes: number; ver: number; n: number;
