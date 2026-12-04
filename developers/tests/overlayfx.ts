@@ -3468,6 +3468,9 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
                         for (const id of ['12345', '67890']) application.customSkinsCache['https://graph.facebook.com/' + id + '/picture?type=square&width=720&height=720_cached4'] = badge8;
                         const run8 = (mode: string): void => {
                             const pending = mode === 'missing', dancer = mode === 'dancer', dirty = mode === 'tainted', glow = mode.startsWith('glow'), hue = mode === 'hue' || mode === 'glow-hue';
+                            /* O3: the WhiteArrow startup (one second in): its cimg5 picture through lmDrawSpecialArrow */
+                            const arrow = mode === 'arrow', arrowPic = img('cimg5', 64, 64), arrowStart = Date.now() / 1000 - 1, oldAnimat = windowObj.testAnimatCells;
+                            if (arrow) { G.cimg5 = arrowPic; delete windowObj.testAnimatCells; windowObj.abam = arrowStart; windowObj.abah = 7; (R as unknown as Record<string, unknown>)._frameHours = 7; }
                             setSettings({ map: { customSkins: true, vanillaSkins: false, ownVanillaSkin: false,
                                 FBTracking: true, videoSkins: false, cellContours: false, showCellShadows: false, multiBoxShadow: glow,
                                 transparentCells: true, transparentSkins: true, myTransparentSkin: glow, teammatesInd: true, oppColors: false, animation: 120, suckAnimation: false },
@@ -3475,7 +3478,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
                             team(['Enemy', 'Enemy2']);
                             R._frameSeconds = 12;
                             if (glow) { G.profiles = [{ color: '#ff00ff' }]; application.selectedProfile = 0; LM.playerCellsMulti = [{}]; }
-                            SEP.Enemy = pending ? 'Coffee' : dancer ? 'PanicAtDisco' : hue ? 'Hat;Gladiator' : 'Hat;Hero1';
+                            SEP.Enemy = pending ? 'Coffee' : dancer ? 'PanicAtDisco' : arrow ? 'WhiteArrow' : hue ? 'Hat;Gladiator' : 'Hat;Hero1';
                             SEP.Enemy2 = 'King;Mask';
                             const oldCoffee = windowObj.iconSpecialSkinEffectsCoffee;
                             if (pending) delete windowObj.iconSpecialSkinEffectsCoffee;
@@ -3498,23 +3501,28 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
                             runRemoved.call(R, LM);
                             const state = list.every((c) => c._moves === 1 && c.redrawed === 1 && c.alpha === 0.5 && !c._webglRendered && !c._lmDrawNoText && c._specialEffectRaw === SEP[c.targetNick]);
                             const e0 = order[9], e1 = order[10], heroName = hue ? 'iconSpecialSkinEffectsGladiator' : 'iconSpecialSkinEffectsHero1';
+                            /* O3: PanicAtDisco is native: its picture prepared, the dancer run once by the paint */
                             const expected = ['body', 'skin', 'badge', 'iconSpecialSkinEffectsCrown', 'iconSpecialSkinEffectsMask', 'mark',
-                                'body', 'skin', 'badge', 'iconSpecialSkinEffectsHat3', heroName, 'mark'];
+                                'body', 'skin', 'badge'].concat(dancer ? ['iconSpecialSkinEffectsPanicAtDisco'] : arrow ? ['cimg5'] : ['iconSpecialSkinEffectsHat3', heroName], ['mark']);
                             if (glow) expected.pop();
                             const glowOrder = !glow || (order.slice(0, 6).every((e) => !e.glow) && [7, 8, 9, 10].every((i) => order[i] && order[i].glow && order[i].shadow === 40) && order[6].shadow === 0);
-                            const ordered = glowOrder && order.map((e) => e.kind).join() === expected.join() &&
-                                Math.abs(e0.a - 0.5) < 1e-9 && Math.abs(e1.a - (hue ? 0.5 : 0.2)) < 1e-9 &&
-                                e0.x === list[0].x - 0.5 * list[0].size && e0.y === list[0].y - 1.5 * list[0].size &&
-                                e1.filter === (hue ? 'hue-rotate(-0.2turn)' : 'none') && (glow || order[11].filter === 'none');
-                            const fallback = pending || dirty || dancer;
+                            const ordered = glowOrder && order.map((e) => e.kind).join() === expected.join() && Math.abs(e0.a - 0.5) < 1e-9 &&
+                                (dancer ? e0.x === list[0].x - list[0].size && e0.y === list[0].y - list[0].size && e0.w === list[0].size && e0.h === list[0].size / 4 :
+                                    arrow ? e0.node === arrowPic && Math.abs(e0.w! - 7 * list[0].size) < 0.5 * list[0].size && e0.w === e0.h &&
+                                        Math.abs(e0.x! + e0.w! / 2 - list[0].x) < 1e-6 && windowObj.testAnimatCells === undefined && windowObj.abam === arrowStart :
+                                    Math.abs(e1.a - (hue ? 0.5 : 0.2)) < 1e-9 &&
+                                    e0.x === list[0].x - 0.5 * list[0].size && e0.y === list[0].y - 1.5 * list[0].size &&
+                                    e1.filter === (hue ? 'hue-rotate(-0.2turn)' : 'none') && (glow || order[11].filter === 'none'));
+                            const fallback = pending || dirty;
                             check('removed F8 actual pass: ' + mode + ' preview is read-only and paint keeps effect priority/alpha/order',
                                 readOnly && state && (fallback ? route === null && order.length === 0 && bc.calls.length > 0 && f8St.loads.length === (pending ? 1 : 0) && f8St.dancerCalls === (dancer ? 1 : 0) :
-                                    route === native && ordered && bc.calls.length === 0 && native.calls.length === 0 && f8St.loads.length === 0 && f8St.dancerCalls === 0) &&
+                                    route === native && ordered && bc.calls.length === 0 && native.calls.length === 0 && f8St.loads.length === 0 && f8St.dancerCalls === (dancer ? 1 : 0)) &&
                                 (!native._removedLooks || native._removedLooks.size === 0),
                                 JSON.stringify({ readOnly, state, ordered, fallback, route: !!route, loads: f8St.loads, dancerCalls: f8St.dancerCalls, order: order.map((e) => [e.kind, e.a, e.filter]), legacy: bc.calls.length }));
                             windowObj.iconSpecialSkinEffectsCoffee = oldCoffee; delete windowObj.iconSpecialSkinEffectsHat3!.tainted;
+                            if (arrow) { delete G.cimg5; delete windowObj.abam; delete windowObj.abah; if (oldAnimat === undefined) delete windowObj.testAnimatCells; else windowObj.testAnimatCells = oldAnimat; }
                         };
-                        for (const mode of ['static', 'hue', 'missing', 'tainted', 'dancer', 'glow', 'glow-hue']) run8(mode);
+                        for (const mode of ['static', 'hue', 'missing', 'tainted', 'dancer', 'arrow', 'glow', 'glow-hue']) run8(mode);
                         const bad = makeCell({ removed: true });
                         const shared = windowObj.iconSpecialSkinEffectsHat3!;
                         let thrown = false; try { bad.drawImageSpecialSkin('iconSpecialSkinEffectsHat3', 0, 0, 10, 10, { _lmRemovedSpecialDraw() { throw Error('GPU'); } }); } catch (_e) { thrown = true; }

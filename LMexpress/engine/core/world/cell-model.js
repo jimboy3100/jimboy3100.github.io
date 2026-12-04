@@ -587,8 +587,9 @@ window.ogarbasicassembly = ogarbasicassembly;
                     //style.drawImage(iconSpecialSkinEffectsTiger, this.x - 1.1 * y, this.y - 1.3 * y, y / 1.5, y / 1.5);
                 }
                 else if (first === "PanicAtDisco" || second === "PanicAtDisco") {
+                    /* O3: the preview names the picture only; the dancer (skin map, waves) runs in the paint, once */
                     if (preview) {
-                        preview(null, null, 0, 0, style.filter);
+                        this.drawImageSpecialSkin("iconSpecialSkinEffectsPanicAtDisco", this.x - 1 * y, this.y - 1 * y, y / 1, y / 4, style, preview);
                         return;
                     }
                     this.drawImageSpecialSkin("iconSpecialSkinEffectsPanicAtDisco", this.x - 1 * y, this.y - 1 * y, y / 1, y / 4, style);
@@ -634,11 +635,18 @@ window.ogarbasicassembly = ogarbasicassembly;
                 else if (first === "WhiteArrow" || second === "WhiteArrow") {
                     if (preview) {
                         /* The startup branch mutates shared clock/animation state. Do
-                         * not run it twice or pre-resolve the transition for later cells. */
+                         * not run it twice or pre-resolve the transition for later cells.
+                         * O3: the startup picture the paint draws in this frame, read only (the
+                         * paint sets abam / abah and ends the startup) */
                         if (window.testAnimatCells)
                             this.lmDrawSpecialArrow('cimg2', cimg2, this.x - 2 * y, this.y - 2 * y, 4 * y, 4 * y, style, preview);
-                        else
-                            preview(null, null, 0, 0, style.filter);
+                        else if (!window.testAnimCell) {
+                            var pvNow = Date.now() / 1000, pvAb = pvNow - (window.abam || pvNow);
+                            if (drawRender._frameHours === (window.abah || drawRender._frameHours) && pvAb < 5 &&
+                                cimg5 && cimg5.complete && cimg5.naturalWidth > 0) {
+                                this.lmDrawSpecialArrow('cimg5', cimg5, this.x - (1.5 + 2 * pvAb) * y, this.y - (1.5 + 2 * pvAb) * y, (1.5 + 2 * pvAb) * 2 * y, (1.5 + 2 * pvAb) * 2 * y, style, preview);
+                            }
+                        }
                         return;
                     }
                     //style.drawImage(cimg2, this.x - y * 2, this.y - 2 * y, 2 * 2 * y, 2 * 2 * y);
@@ -658,11 +666,9 @@ window.ogarbasicassembly = ogarbasicassembly;
                                 ab = ab - window.abam;
                                 if (drawRender._frameHours === window.abah && ab < 5) {
                                     if (cimg5 && cimg5.complete && cimg5.naturalWidth > 0) {
+                                        /* O3: through lmDrawSpecialArrow (its suffix barrier, the removed-fade picture) */
                                         try {
-                                            if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
-                                                drawRender._lmPixiSuffixBarrier(this);
-                                            }
-                                            style.drawImage(cimg5, this.x - (1.5 + 2 * ab) * y, this.y - (1.5 + 2 * ab) * y, (1.5 + 2 * ab) * 2 * y, (1.5 + 2 * ab) * 2 * y);
+                                            this.lmDrawSpecialArrow('cimg5', cimg5, this.x - (1.5 + 2 * ab) * y, this.y - (1.5 + 2 * ab) * y, (1.5 + 2 * ab) * 2 * y, (1.5 + 2 * ab) * 2 * y, style);
                                         }
                                         catch (e) { }
                                     }

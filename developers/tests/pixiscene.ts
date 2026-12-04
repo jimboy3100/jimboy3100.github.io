@@ -6127,7 +6127,7 @@ b = adopted();
                 const cell: Record<string, unknown> = {
                     x: 100, y: 200, mass: o.mass === undefined ? 3000 : o.mass, targetNick: o.nick || 'X',
                     drawImageSpecialSkin(name: string, x: number, y: number, w: number, h: number, s: SpStyle) { recs.push([name.replace('iconSpecialSkinEffects', ''), x, y, w, h, s.globalAlpha, s.filter]); },
-                    lmDrawSpecialArrow(name: string) { recs.push([name]); },
+                    lmDrawSpecialArrow(name: string, _i: unknown, x: number, y: number, w: number, h: number) { recs.push([name, x, y, w, h]); },
                     drawSpecialSkinDancer() { recs.push(['dancer']); }
                 };
                 if (o.realImage) {
@@ -6161,25 +6161,26 @@ b = adopted();
             const wa = (win: Record<string, unknown>, sec: number, hour: number) => {
                 let nows = 0;
                 const r = spRun('WhiteArrow', { win, hour, now: () => { nows++; return sec * 1000; } });
-                return { r, nows, w: r.recs.length && r.recs[0][0] === 'direct' ? r.recs[0][3] as number : NaN };
+                return { r, nows, w: r.recs.length && r.recs[0][0] === 'cimg5' ? r.recs[0][3] as number : NaN };
             };
             const w1 = wa({}, 100, 10);
-            b43cCk(w1.r.win.abam === 100 && w1.r.win.abah === 10 && w1.r.names === 'direct' && w1.w === 300 && w1.r.recs[0][1] === -50 && w1.r.barriers === 2 && w1.r.win.testAnimatCells === undefined, 'WhiteArrow: abam / abah set, startup ring drawn');
+            // O3: the startup ring through lmDrawSpecialArrow (its own suffix barrier, the removed-fade picture)
+            b43cCk(w1.r.win.abam === 100 && w1.r.win.abah === 10 && w1.r.names === 'cimg5' && w1.w === 300 && w1.r.recs[0][1] === -50 && w1.r.barriers === 1 && w1.r.win.testAnimatCells === undefined, 'WhiteArrow: abam / abah set, startup ring drawn');
             const w2 = wa({ abam: 100, abah: 10 }, 104.9, 10);
-            b43cCk(w2.r.names === 'direct' && Math.abs(w2.w - (1.5 + 2 * (104.9 - 100)) * 200) < 1e-6 && w2.r.win.testAnimatCells === undefined, 'WhiteArrow: t = 104.9 still grows');
+            b43cCk(w2.r.names === 'cimg5' && Math.abs(w2.w - (1.5 + 2 * (104.9 - 100)) * 200) < 1e-6 && w2.r.win.testAnimatCells === undefined, 'WhiteArrow: t = 104.9 still grows');
             const w3 = wa({ abam: 100, abah: 10 }, 105, 10);
             b43cCk(w3.r.names === '' && w3.r.win.testAnimatCells === true, 'WhiteArrow: t = 105 ends the startup');
             const w4 = wa({ abam: 100, abah: 10 }, 101, 11);
             b43cCk(w4.r.names === '' && w4.r.win.testAnimatCells === true, 'WhiteArrow: an hour change ends the startup');
             const w5 = wa({ abam: 100, abah: 10 }, 90, 10);
-            b43cCk(w5.r.names === 'direct' && w5.w === (1.5 + 2 * -10) * 200 && w5.r.win.testAnimatCells === undefined, 'WhiteArrow: a clock going back draws the negative size as before');
+            b43cCk(w5.r.names === 'cimg5' && w5.w === (1.5 + 2 * -10) * 200 && w5.r.win.testAnimatCells === undefined, 'WhiteArrow: a clock going back draws the negative size as before');
             const w6 = wa({ testAnimCell: true }, 100, 10);
             b43cCk(w6.r.names === '' && w6.nows === 0 && w6.r.win.testAnimatCells === undefined && w6.r.win.abam === undefined, 'WhiteArrow: testAnimCell set: nothing');
             const w7 = wa({ testAnimatCells: true }, 100, 10);
             b43cCk(w7.r.names === 'cimg2' && w7.nows === 0, 'WhiteArrow: after the startup the cimg2 arrow');
             const w8win: Record<string, unknown> = {};
             const w8a = wa(w8win, 100, 0), w8b = wa(w8win, 101, 1);
-            b43cCk(w8a.r.names === 'direct' && w8b.r.names === 'direct' && w8win.abah === 1 && w8win.testAnimatCells === undefined, 'WhiteArrow: hour 0 (abah falsy) taken again, as before');
+            b43cCk(w8a.r.names === 'cimg5' && w8b.r.names === 'cimg5' && w8win.abah === 1 && w8win.testAnimatCells === undefined, 'WhiteArrow: hour 0 (abah falsy) taken again, as before');
             // preview: no loader, no effect cache, no clock, no dancer / waves; a real draw loads a missing icon once
             {
                 const loads: string[] = [], pv: unknown[][] = [];
@@ -6190,8 +6191,9 @@ b = adopted();
                 const pv2: unknown[][] = [];
                 const p2 = spRun('Hat;PanicAtDisco', { realImage: true, loads, win: {}, preview: (...a: unknown[]) => { pv2.push(a); } });
                 const p3 = spRun('WhiteArrow', { win: {}, now: () => { nows++; return 1000; }, preview: (...a: unknown[]) => { pv2.push(a); } });
-                b43cCk(p2.recs.length === 0 && p3.recs.length === 0 && pv2.length === 3 && pv2[0][0] === 'iconSpecialSkinEffectsHat3' && pv2[1][0] === null && pv2[2][0] === null &&
-                    nows === 0 && loads.length === 0 && p3.win.abam === undefined && p3.barriers === 0, 'preview: PanicAtDisco (no dancer) and WhiteArrow startup without action');
+                // O3: PanicAtDisco names its picture, the WhiteArrow startup its cimg5 ring (the clock read, nothing set)
+                b43cCk(p2.recs.length === 0 && p3.names === 'cimg5' && p3.recs[0][3] === 300 && pv2.length === 2 && pv2[0][0] === 'iconSpecialSkinEffectsHat3' && pv2[1][0] === 'iconSpecialSkinEffectsPanicAtDisco' &&
+                    nows === 1 && loads.length === 0 && p3.win.abam === undefined && p3.win.abah === undefined && p3.win.testAnimatCells === undefined && p3.barriers === 0, 'preview: PanicAtDisco (no dancer) and WhiteArrow startup without action');
                 const d1 = spRun('Hat', { realImage: true, loads, win: {} });
                 b43cCk(loads.join() === 'iconSpecialSkinEffectsHat3' && d1.recs.length === 0 && d1.cell.SpecialEffect === 'Hat', 'a missing icon: loaded once by the draw');
                 const arr = spRun('', { effects: [] as unknown, win: {} });
