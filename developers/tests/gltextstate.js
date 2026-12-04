@@ -320,7 +320,8 @@ function stagedLabelsCheck(pixi) {
 stagedLabelsCheck(true);
 // -- 3d. the Canvas2D label raster (irenderfromagario.drawTxt) is published only once it is complete:
 //        a measure, stroke or fill that throws leaves it dirty and is tried again; a device pixel
-//        ratio change, a new custom value (merge timer, chat line) or its baseline mode repaints it
+//        ratio change, a new custom value (merge timer, chat line), its baseline mode or a font
+//        revision (window._lmFontRev, #74 PX-70) repaints it
 function labelRasterCheck() {
     const cut = (at) => {
         if (at < 0)
@@ -335,12 +336,12 @@ function labelRasterCheck() {
     };
     const win = { LM_DPR: 1 };
     const fills = [];
-    let fault = '', measured = 0;
+    let fault = '', measured = 0, glyph = 6;
     const ctx = {
         font: '', globalAlpha: 1, lineWidth: 0, strokeStyle: '', fillStyle: '',
         scale() { },
         measureText(t) { measured++; if (fault === 'measure')
-            throw Error('injected measure'); return { width: String(t).length * 6 }; },
+            throw Error('injected measure'); return { width: String(t).length * glyph }; },
         strokeText() { if (fault === 'stroke')
             throw Error('injected stroke'); },
         fillText(t, _x, y) { if (fault === 'fill')
@@ -407,6 +408,39 @@ function labelRasterCheck() {
     const vF = cv._lmDrawn || 0;
     merge.drawTxt(11);
     check(cv._lmDrawn === vF + 1 && last()[0] === '11' && !merge.redraw, 'label raster: a custom value whose fill threw is painted on the next call');
+    /* #74 PX-69/PX-70: a raster drawn in a fallback font is measured and painted again once fonts
+     * finish loading (window._lmFontRev), for a normal and a custom label, with redraw false */
+    const fontLabel = new Txt();
+    fontLabel.setTxt('wide');
+    fontLabel.drawTxt();
+    const empty = new Txt();
+    empty.drawTxt();
+    const vR = cv._lmDrawn || 0, mR = measured, wR = cv.width, fR = fills.length;
+    fontLabel.drawTxt();
+    check(cv._lmDrawn === vR && measured === mR, 'label raster: same font revision is a cache hit');
+    glyph = 12;
+    win._lmFontRev = 1;
+    fontLabel.drawTxt();
+    const wRev = cv.width;
+    check(cv._lmDrawn === vR + 1 && measured === mR + 1 && wRev > wR && last()[0] === 'wide' && !fontLabel.redraw && !fontLabel.remeasure, 'label raster: a new font revision remeasures and repaints a label drawn before it (width ' + wR + ' -> ' + wRev + ')');
+    fontLabel.drawTxt();
+    check(cv._lmDrawn === vR + 1 && measured === mR + 1, 'label raster: the next call at that revision is a cache hit');
+    merge.drawTxt(11);
+    const vMr = cv._lmDrawn || 0;
+    check(vMr === vR + 2 && last()[0] === '11' && !merge.redraw, 'label raster: a custom label (merge timer) is painted again at the new font revision');
+    const fE = fills.length;
+    empty.drawTxt();
+    check(fE === fR + 2 && fills.length === fE && cv._lmDrawn === vMr, 'label raster: an initially empty label is still not painted after a font revision');
+    win._lmFontRev = 2;
+    fault = 'fill';
+    try {
+        fontLabel.drawTxt();
+    }
+    catch (e) { /* injected */ }
+    fault = '';
+    fontLabel.drawTxt();
+    check(cv._lmDrawn === vMr + 1 && last()[0] === 'wide' && !fontLabel.redraw, 'label raster: a repaint for a font revision whose fill threw is done on the next call');
+    delete win._lmFontRev;
 }
 /* ==================================================================================================
  * The custom WebGL renderer only (its context gl and gridGl, the main-context state cache, the

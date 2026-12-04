@@ -28,9 +28,10 @@ interface irenderfromagario {
     font: string; fontFamily: string; fontWeight: number; fontSize: number;
     margin: number; scale: number; quality: number; measuredWidth: number;
     redraw: boolean; remeasure: boolean;
-    /* what the last complete raster drew (drawTxt): its device pixel ratio, its text and its
-     * baseline mode (custom: the merge timer / chat line baseline); undefined until the first */
-    _lmRasterDpr?: number; _lmRasterValue?: string; _lmRasterCustom?: boolean;
+    /* what the last complete raster drew (drawTxt): its device pixel ratio, its text, its
+     * baseline mode (custom: the merge timer / chat line baseline) and the font revision
+     * (window._lmFontRev) it was drawn at; undefined until the first */
+    _lmRasterDpr?: number; _lmRasterValue?: string; _lmRasterCustom?: boolean; _lmRasterRev?: number;
     setTxt(ogariosettxtsetter: LmLabelText): void;
     setColor(ogariocolorsetter: string): void;
     setStroke(ogariostrokesetter: boolean): void;
@@ -209,8 +210,11 @@ interface irenderfromagario {
             },
             //
             this.drawTxt = /** @this {irenderfromagario} @param {LmLabelText} [customTxt] @returns {LmTxtCanvas} */ function (this: irenderfromagario, customTxt?: LmLabelText): LmTxtCanvas {
-                var _dpr = window.LM_DPR || 1;
+                var _dpr = window.LM_DPR || 1, _rev = window._lmFontRev || 0;
                 this.createCanvas();
+                /* fonts finished loading since the raster was drawn (#74 PX-70, window._lmFontRev): it
+                 * may show a fallback font, so it is measured and painted again */
+                if (this._lmRasterRev !== undefined && this._lmRasterRev !== _rev) this.redraw = this.remeasure = true;
                 /* the raster's identity: the text it shows and its baseline mode (a truthy custom
                  * text: the merge timer / chat line baseline). A new custom value repaints without
                  * setTxt; a first non-empty custom request paints; an initially empty label does not */
@@ -249,6 +253,7 @@ interface irenderfromagario {
                  * bubble is made again (_lmGlMarkQuad) */
                 cv._lmDrawn = (cv._lmDrawn || 0) + 1;
                 this._lmRasterDpr = _dpr;
+                this._lmRasterRev = _rev;
                 this._lmRasterValue = value;
                 this._lmRasterCustom = custom;
                 this.redraw = false;

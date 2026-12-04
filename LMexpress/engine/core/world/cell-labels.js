@@ -147,8 +147,12 @@ function irenderfromagario() {
         },
         //
         this.drawTxt = /** @this {irenderfromagario} @param {LmLabelText} [customTxt] @returns {LmTxtCanvas} */ function (customTxt) {
-            var _dpr = window.LM_DPR || 1;
+            var _dpr = window.LM_DPR || 1, _rev = window._lmFontRev || 0;
             this.createCanvas();
+            /* fonts finished loading since the raster was drawn (#74 PX-70, window._lmFontRev): it
+             * may show a fallback font, so it is measured and painted again */
+            if (this._lmRasterRev !== undefined && this._lmRasterRev !== _rev)
+                this.redraw = this.remeasure = true;
             /* the raster's identity: the text it shows and its baseline mode (a truthy custom
              * text: the merge timer / chat line baseline). A new custom value repaints without
              * setTxt; a first non-empty custom request paints; an initially empty label does not */
@@ -190,6 +194,7 @@ function irenderfromagario() {
              * bubble is made again (_lmGlMarkQuad) */
             cv._lmDrawn = (cv._lmDrawn || 0) + 1;
             this._lmRasterDpr = _dpr;
+            this._lmRasterRev = _rev;
             this._lmRasterValue = value;
             this._lmRasterCustom = custom;
             this.redraw = false;
