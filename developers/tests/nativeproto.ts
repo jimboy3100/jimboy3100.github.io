@@ -195,7 +195,8 @@ ok(lm._lmPingWait!.count <= 8, 'unanswered pings: table stays bounded');
 // proxyMobileData returns whether the socket took the message, with the integrity cipher on or off.
 const rqa = act.indexOf('function encodeProtoVarint(');
 const rqCini = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'core-init.js'), 'utf8');
-const rqWsc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8');
+/* sendBuffer .. sendAction: ws-actions.js (#80 C1 slice of ws-client.js) */
+const rqWsc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-actions.js'), 'utf8');
 const pma = rqCini.indexOf('        proxyMobileData(arr = []) {'), pmb = rqCini.indexOf('        registerSkin(', pma);
 const sba = rqWsc.indexOf('        sendBuffer(data) {'), sbb = rqWsc.indexOf('        sendAction(action) {', sba);
 ok(rqa > 0 && pma > 0 && pmb > pma && sba > 0 && sbb > sba, 'ReqPing, proxyMobileData and sendBuffer / sendMessage found');
@@ -505,7 +506,9 @@ ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server
 {
     const rd = (f: string) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', ...f.split('/')), 'utf8');
     /* spect.js is type checked: a JSDoc cast of a name, /** @type {T} why *\/ (a.b), reads as a.b */
-    const sp = rd('spect.js').replace(/\/\*\* @type \{[^}]*\}[^*]*\*\/\s*\(([\w.]+)\)/g, '$1'), eh = rd('core/world/packet-dispatcher.js'), wc = rd('core/world/world-cell-updates.js');
+    const sp = rd('spect.js').replace(/\/\*\* @type \{[^}]*\}[^*]*\*\/\s*\(([\w.]+)\)/g, '$1'), eh = rd('core/world/packet-dispatcher.js'),
+        /* world-cell-updates.js and its #80 C1 slices */
+        wc = ['world-cell-updates', 'private-world-updates', 'cell-identity-scan', 'agar-world-updates', 'own-cell-lifecycle', 'player-metrics', 'aim-controller', 'world-init'].map((f) => rd('core/world/' + f + '.js')).join('\n');
     const spNorm = sp.replace(/\s+/g, ' ');
     const on = 'window.clientProfiler && window.clientProfiler.netOn';
     ok(spNorm.split(on).length - 1 === 6 && spNorm.indexOf('window.clientProfiler.net.apply(this, tApply);') > 0 && spNorm.indexOf('if (net && me) net.sent(went === true);') > 0 &&
@@ -541,7 +544,8 @@ ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server
 }
 // the increments are one guarded line at each point
 const src = (f: string) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', ...f.split('/')), 'utf8');
-const wsc = src('world/ws-client.js').replace(/\r\n/g, '\n'), pd = src('world/packet-dispatcher.js');
+/* ws-client.js and its #80 C1 slices */
+const wsc = ['ws-client', 'ws-receive', 'ws-lifecycle', 'ws-replay', 'ws-close', 'ws-actions', 'ws-spawn', 'ws-aim-auth', 'ws-codec', 'map-event', 'ws-packet-guard'].map((f) => src('world/' + f + '.js')).join('\n').replace(/\r\n/g, '\n'), pd = src('world/packet-dispatcher.js');
 const n = (s: string, name: string) => s.split("window.lmCounters && window.lmCounters.inc('" + name + "')").length - 1;
 ok(n(wsc, 'obsoleteSocketCallbacks') === 3 && n(wsc, 'invalidPackets') === 1, 'ws-client: three live guards and the one RangeError drop guard (_lmBadPacket) count');
 ok(n(pd, 'obsoleteAsyncProto') === 3 && (pd.split('!selfLM._lmProtoStillCurrent(').length - 1) === 2 && n(pd, 'invalidPackets') === 6 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops (_lmProtoStillCurrent x2) and the stale captcha 87 token, 102 decode failure + cut BR 180 results + cut 160 friend record + rejected opcode 50 pie layout (AP-14, AP-16, AP-17) + invalid / empty compressed sub message (handleSubmessage), opcode 53/54');
@@ -594,7 +598,8 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
     try { P.add(trap, 'sub', 16, 9); P.protoFields(trap, 61, trap); } catch { touched = true; }
     ok(!touched && P.report().rows.length === 0 && Object.keys(P.report().proto).length === 0, 'AP-23 off: the flag check only, nothing read or counted');
     // ws-client sendMessage: off is the plain send; on counts the plaintext first byte once, only when sent
-    const wsc2 = W('core/world/ws-client.js'), s0 = wsc2.indexOf('        sendMessage(message) {'), s1 = wsc2.indexOf('        sendAction(action) {', s0);
+    /* sendMessage / sendAction: ws-actions.js; shiftKey / shiftMessage: ws-codec.js (#80 C1 slices of ws-client.js) */
+    const wsc2 = W('core/world/ws-actions.js') + '\n' + W('core/world/ws-codec.js'), s0 = wsc2.indexOf('        sendMessage(message) {'), s1 = wsc2.indexOf('        sendAction(action) {', s0);
     const smSrc = wsc2.slice(s0, s1);
     const fn = (start: string) => { const i = wsc2.indexOf(start); return wsc2.slice(i, wsc2.indexOf('\n        },', i) + 11); };
     const rgSrc = W('core/boot/runtime-globals.js'), topFn = (start: string) => { const i = rgSrc.indexOf(start); return rgSrc.slice(i, rgSrc.indexOf('\n}', i) + 2); };

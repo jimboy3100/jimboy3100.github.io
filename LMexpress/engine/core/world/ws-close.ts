@@ -1,0 +1,123 @@
+// @ts-check
+/* ws-close.js — Closing the connection, keepalives and socket checks.
+ * Moved unchanged out of ws-client.js (#80 C1): one of its consecutive slices, merged into
+ * LM right after ws-replay.js (the same property order and descriptors).
+ */
+(function () {
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ (({}) as LmConnection);
+    var application = window.application;
+    var Settings = window.Settings;
+    var drawRender = window.drawRender;
+    var hotkeysSetup = window.hotkeysSetup;
+    var core = window.core;
+    var ogario = window.ogario;
+
+    window._lmMergeDescriptors(LM, {
+        closeConnection() {
+            /* P1 fix: clear _lmRecLive on disconnect so the Replay Studio's Live
+             * indicator goes away. Without this, _lmRecLive stays true after a
+             * disconnect and liveKey() returns a stale key. */
+            window._lmRecLive = false;
+            /* A deliberate close must not be undone by the retry timer, an online
+             * event or Play's lost-connection recovery. Do not reset the attempt
+             * counters here: connect() owns those when reusing the backoff. */
+            if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
+            this._lmReconnWs = null;
+            this._lmReconnGaveUpWs = null;
+            /* no connection watchdog for a connection that is closed on purpose (Practice, disconnect) */
+            if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
+            // Clear all socket-owned keepalive intervals (imsolo, Garix, agar.io, Senpa, delt.io, Sigmally)
+            this._clearKeepalives();
+            /* the Sigmally handshake belongs to the socket dropped below (connect() clears it the same
+             * way): a Play after core.disconnect stops at sendNick's handshake check, not at a null socket */
+            this._lmResetSigHandshake();
+            if (this._reconnStabilityTimer) {
+                clearTimeout(this._reconnStabilityTimer);
+                this._reconnStabilityTimer = null;
+            }
+            if (this._lmConnFxTimer) {
+                clearTimeout(this._lmConnFxTimer);
+                this._lmConnFxTimer = null;
+            }
+            if (this._lmLoginTimer) {
+                clearTimeout(this._lmLoginTimer);
+                this._lmLoginTimer = null;
+            }
+            if (this.socket) {
+                /* no close event comes (handlers dropped below): the freeze detector starts again here */
+                if (this === window.legendmod) this._lmResetFreezeDetector();
+                /* and the play gate's view of it ends here (nothing the second time, e.g. after onClose) */
+                if (this === window.legendmod && this._lmND) this._lmNetDiagEnd();
+                this.socket.onopen = null;
+                this.socket.onmessage = null;
+                this.socket.onerror = null;
+                this.socket.onclose = null;
+                try {
+                    this.socket.close();
+                } catch (error) { }
+                this.socket = null;
+                this.ws = null;
+            }
+
+            this._lmClearWorldSpectatePending();
+        },
+        /** Reset Sigmally opcode tables and handshake state for the closed socket. */
+        _lmResetSigHandshake() {
+            this.sigOpcodeMap = null;        // qe - 256-byte outgoing opcode mapping
+            this.sigOpcodeMapInverse = null; // Re - 256-byte incoming opcode decode
+            this.sigHandshakeDone = false;   // true after hello echo + mapping received
+        },
+        /** Discard only deferred World Spectate request state. */
+        _lmClearWorldSpectatePending() {
+            this._worldSpectatePending = false;
+            this._worldSpectatePendingUrl = null;
+        },
+        /** Clear current-server count/HUD metadata before notifying listeners. */
+        _lmClearServerCounts() {
+            this.elPlayerCount = null;
+            this.elBotCount = null;
+            ogario.elPlayerCount = null;
+            ogario.elBotCount = null;
+            ogario.serverHz = 0;
+        },
+        /* Clear socket-scoped keepalive timers (never reconnect retry timers). */
+        _clearKeepalives() {
+            if (this.pingInterval) { clearInterval(this.pingInterval); this.pingInterval = null; }
+            if (this.garixPingInterval) { clearInterval(this.garixPingInterval); this.garixPingInterval = null; }
+            if (this.sigPingInterval) { clearInterval(this.sigPingInterval); this.sigPingInterval = null; }
+            if (this._senpaPingInterval) { clearInterval(this._senpaPingInterval); this._senpaPingInterval = null; }
+            if (this.imsoloHeartbeatInterval) { clearInterval(this.imsoloHeartbeatInterval); this.imsoloHeartbeatInterval = null; }
+            if (this._deltioHeartbeatInterval) { clearInterval(this._deltioHeartbeatInterval); this._deltioHeartbeatInterval = null; }
+        },
+        isSocketOpen() {
+            return this.socket !== null && this.socket.readyState === this.socket.OPEN;
+        },
+        _startGarixPing() {
+            /* Garix keepalive (Delta GarixProtocol.sendPing): [254] stats request
+             * plus [200][time u32] every 2 s. */
+            var self = this;
+            if (this.garixPingInterval) clearInterval(this.garixPingInterval);
+            this.garixPingInterval = setInterval(function () {
+                if (self.isSocketOpen() && self.serverType === 'garix') {
+                    self.garixPingCounter++;
+                    var sv = self.createView(1);
+                    sv.setUint8(0, 254); // 0xFE stats request
+                    self.sendBuffer(sv);
+                    var pv = self.createView(5);
+                    pv.setUint8(0, 200); // 0xC8
+                    pv.setUint32(1, Date.now() >>> 0, true);
+                    self.sendBuffer(pv);
+                } else {
+                    clearInterval(self.garixPingInterval);
+                    self.garixPingInterval = null;
+                }
+            }, 2000);
+        },
+        _senpaCanSend() {
+            /* Senpa send paths call socket.send directly; the WASM socket may not expose readyState. */
+            var s = this.socket;
+            return !!(s && typeof s.send === 'function' && (s.readyState === undefined || s.readyState === 1));
+        },
+    });
+    window._lmCore_ws_close = true;
+})();

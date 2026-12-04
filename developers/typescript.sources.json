@@ -862,12 +862,80 @@
       "output": "LMexpress/engine/core/world/world-cell-updates.js"
     },
     {
+      "source": "LMexpress/engine/core/world/private-world-updates.ts",
+      "output": "LMexpress/engine/core/world/private-world-updates.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/cell-identity-scan.ts",
+      "output": "LMexpress/engine/core/world/cell-identity-scan.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/agar-world-updates.ts",
+      "output": "LMexpress/engine/core/world/agar-world-updates.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/own-cell-lifecycle.ts",
+      "output": "LMexpress/engine/core/world/own-cell-lifecycle.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/player-metrics.ts",
+      "output": "LMexpress/engine/core/world/player-metrics.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/aim-controller.ts",
+      "output": "LMexpress/engine/core/world/aim-controller.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/world-init.ts",
+      "output": "LMexpress/engine/core/world/world-init.js"
+    },
+    {
       "source": "LMexpress/engine/core/protocols/world-reader.ts",
       "output": "LMexpress/engine/core/protocols/world-reader.js"
     },
     {
       "source": "LMexpress/engine/core/world/ws-client.ts",
       "output": "LMexpress/engine/core/world/ws-client.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/ws-receive.ts",
+      "output": "LMexpress/engine/core/world/ws-receive.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/ws-lifecycle.ts",
+      "output": "LMexpress/engine/core/world/ws-lifecycle.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/ws-replay.ts",
+      "output": "LMexpress/engine/core/world/ws-replay.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/ws-close.ts",
+      "output": "LMexpress/engine/core/world/ws-close.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/ws-actions.ts",
+      "output": "LMexpress/engine/core/world/ws-actions.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/ws-spawn.ts",
+      "output": "LMexpress/engine/core/world/ws-spawn.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/ws-aim-auth.ts",
+      "output": "LMexpress/engine/core/world/ws-aim-auth.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/ws-codec.ts",
+      "output": "LMexpress/engine/core/world/ws-codec.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/map-event.ts",
+      "output": "LMexpress/engine/core/world/map-event.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/ws-packet-guard.ts",
+      "output": "LMexpress/engine/core/world/ws-packet-guard.js"
     },
     {
       "source": "LMexpress/engine/master/master-oauth.ts",

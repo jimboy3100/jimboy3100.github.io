@@ -1,0 +1,433 @@
+// @ts-check
+/* ws-lifecycle.js — Socket error and close, freeze detector, network diagnostics and the connection state table.
+ * Moved unchanged out of ws-client.js (#80 C1): one of its consecutive slices, merged into
+ * LM right after ws-receive.js (the same property order and descriptors).
+ */
+(function () {
+    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ (({}) as LmConnection);
+    var application = window.application;
+    var Settings = window.Settings;
+    var drawRender = window.drawRender;
+    var hotkeysSetup = window.hotkeysSetup;
+    var core = window.core;
+    var ogario = window.ogario;
+
+    window._lmMergeDescriptors(LM, {
+        onError(t) {
+            console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Game server socket error');
+            this.flushCellsData();
+        },
+        /* Freeze detector (drawRender.render): a new connection or a closed one starts it again,
+         * so the last world update and the latches of the previous server do not carry over */
+        _lmResetFreezeDetector() {
+            this._lmLastWorldUpdate = 0;
+            this.lastPacketReceived = this.lastValidPacket = 0;
+            if (window.drawRender) {
+                drawRender._lmStallLogged = 0;
+                drawRender._lmFreezeLogged = 0;
+            }
+        },
+        /* Connection timing (Date.now(), 0 before the first one of this connection):
+         * lastPacketReceived - any packet reached handleMessage (a ping reply or a broken one too);
+         * lastValidPacket - a packet handled without a parse error (not a cut-short world update);
+         * lastSuccessfulWorldUpdate - a world update (16, or 255 holding 16) read whole: the same
+         * time as _lmLastWorldUpdate (freeze detector, Full Map freshness), only another name. */
+        get lastSuccessfulWorldUpdate() {
+            return this._lmLastWorldUpdate || 0;
+        },
+        /* What the play gate (lmPlayBlockReason) knows of the main connection (_lmND): whether one
+         * is open (live) and since when (t0), when the page handled its last message (msgAt) and
+         * its last world update (wMsgAt), and whether the tab is hidden or was shown again (visAt).
+         * One object for the page, nothing is allocated per packet. A callback time is when the
+         * page handled a message, not when it arrived. Started in onOpen, ended in onClose /
+         * closeConnection (which detaches onclose) or by the next start, once per connection. */
+        _lmNetDiagStart() {
+            var d = this._lmND;
+            if (!d) {
+                d = this._lmND = {
+                    live: false, t0: 0, hidden: false, visAt: 0, msgAt: 0, wMsgAt: 0,
+                    seq: 0, openAt: 0, sent254: false, sent255: false, rx241: false, keyFailed: false, keyReady: false, worldApplied: false
+                };
+                try {
+                    d.hidden = !!document.hidden;
+                    /* d: the record made above */
+                    document.addEventListener('visibilitychange', function () { /** @type {LmNetDiag} */ ((d) as LmNetDiag).hidden = !!document.hidden; /** @type {LmNetDiag} */ ((d) as LmNetDiag).visAt = performance.now(); });
+                } catch (e) { }
+            }
+            d.msgAt = 0;
+            d.wMsgAt = 0;
+            d.seq = this._connectSeq || 0;
+            d.sent254 = false;
+            d.sent255 = false;
+            d.rx241 = false;
+            d.keyFailed = false;
+            d.keyReady = false;
+            d.worldApplied = false;
+            d.live = true;
+            d.openAt = d.t0 = performance.now();
+        },
+        /* the connection ended (once: a second end before the next start does nothing) */
+        _lmNetDiagEnd() {
+            var d = this._lmND;
+            if (!d || !d.live) return;
+            d.live = false;
+            d.msgAt = 0;
+            d.wMsgAt = 0;
+            d.t0 = performance.now(); /* no connection open since then (a replay or Practice may still count) */
+        },
+        /* a world update packet (opcode 16, Senpa 20) was received */
+        _lmWuRx() {
+            var d = /** @type {LmNetDiag} */ ((this._lmND) as LmNetDiag); /* the callers check it */
+            d.wMsgAt = d.msgAt;
+            if (d.live && (!d.seq || d.seq === (this._connectSeq || 0))) {
+                d.worldApplied = true;
+            }
+            /* Complete deferred stability retry reset if world traffic arrives after delay elapsed. */
+            if ((this._reconnAttempts || 0) > 0 && !this._reconnStabilityTimer && this._connOpenTime) {
+                var _wuDelay = this.serverType === 'deltio' ? 30000 : 5000;
+                if (Date.now() - this._connOpenTime >= _wuDelay && (typeof this.isSocketOpen !== 'function' || this.isSocketOpen())) {
+                    this._reconnAttempts = 0;
+                    this._reconnStartTime = 0;
+                }
+            }
+        },
+        /* Non-secret phase classification for diagnostics (never inspect tokens, keys, or URLs). */
+        _lmConnPhase() {
+            var d = this._lmND;
+            var seq = this._connectSeq || 0;
+            if (!this._connOpenTime && (!d || d.seq !== seq || !d.openAt)) return 'connecting';
+            if (d && d.seq === seq) {
+                if (d.worldApplied) return 'active';
+                if (this.connectionIntegrity && this.serverType !== 'deltio') {
+                    if (!d.sent254 && !d.sent255) return 'handshake-sends-failed';
+                    if (d.keyFailed) return 'key-generation-failed';
+                    if (!d.rx241) return 'pre-241';
+                } else if (this.serverType === 'deltio') {
+                    if (d.keyFailed) return 'key-generation-failed';
+                    if (!d.rx241 && !this.clientKey) return 'pre-241';
+                }
+                return 'pre-world';
+            }
+            if (this._lmLastWorldUpdate && (!this._connOpenTime || this._lmLastWorldUpdate >= this._connOpenTime)) return 'active';
+            if (this.connectionIntegrity && !this.clientKey) return 'pre-241';
+            return 'pre-world';
+        },
+        onClose(t) {
+            var _closeSeqNow = this._connectSeq || 0;
+            var _closePhase = typeof this._lmConnPhase === 'function'
+                ? this._lmConnPhase()
+                : (!this._connOpenTime ? 'connecting' : (this.connectionIntegrity && !this.clientKey ? 'pre-241' : 'pre-world'));
+            var _closeD = this._lmND;
+            var _closeDiag = (_closeD && _closeD.seq === _closeSeqNow)
+                ? ('phase=' + _closePhase + ' seq=' + _closeSeqNow + ' tx254=' + !!_closeD.sent254 + ' tx255=' + !!_closeD.sent255 + ' rx241=' + !!_closeD.rx241 + ' key=' + !!_closeD.keyReady + ' world=' + !!_closeD.worldApplied)
+                : ('phase=' + _closePhase + ' seq=' + _closeSeqNow);
+            console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Game server socket close',
+                /* why: close code/reason, how long it was open, handshake/login state */
+                t ? ('code ' + t.code + (t.reason ? ' reason "' + t.reason + '"' : '') + (t.wasClean === false ? ' (not clean)' : '')) : '',
+                this._connOpenTime ? ('after ' + (Date.now() - this._connOpenTime) + ' ms open') : 'before open',
+                _closeDiag,
+                this.clientKey ? '(241 key ok)' : '(no 241 key)', LM.loginConfirmed ? '(logged in)' : '(not logged in)');
+            /* the closed connection, read before the LMEvents 'disconnect' below: a script's handler
+             * may connect elsewhere inside it (a new ws and _connectSeq) */
+            var lastWs = this.ws;
+            var closeSeq = this._connectSeq;
+            this._lmConnCloseStart();
+            if (this === window.legendmod) this._lmResetFreezeDetector();
+            if (this === window.legendmod && this._lmND) this._lmNetDiagEnd();
+            this.flushCellsData();
+            if (typeof celltimerstop === 'function') celltimerstop();
+            if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();
+            /* the closed socket's border must not outlive it (beacon / tab-return restore) */
+            this._lmServerBorder = null;
+            /* A dropped connection ends the life (the server forgets the player): the menu comes
+             * back with Play, as after a death. It stayed hidden over the reconnected world, with
+             * the player no longer in the game, until Esc. The multibox units end with it:
+             * flushCellsData() above closed them all (flushSpecsData), so none lives on here. */
+            var _lmClosedAlive = !!this.play;
+            if (this === window.legendmod && this.play && !window._lmReplayQuiet) {
+                this.play = false;
+                if (window.application && typeof application.showMenu === 'function') application.showMenu(300);
+            }
+            /* C08: clear the closing socket's metadata, keepalives and stability timer BEFORE
+             * LMEvents 'disconnect' so a synchronous connect() inside a subscriber never has its
+             * replacement timers or metadata cleared afterwards. */
+            this.isLegendWorld = false;
+            LM.isLegendWorld = false;
+            this._lmClearServerCounts();
+            this._clearKeepalives();
+            /* Stop the closing socket's delayed UI and login work before subscribers
+             * can replace it; a queued callback also checks its own timer identity. */
+            if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
+            if (this._lmConnFxTimer) { clearTimeout(this._lmConnFxTimer); this._lmConnFxTimer = null; }
+            if (this._lmLoginTimer) { clearTimeout(this._lmLoginTimer); this._lmLoginTimer = null; }
+            /* Cancel the stability timer — connection wasn't stable */
+            if (this._reconnStabilityTimer) { clearTimeout(this._reconnStabilityTimer); this._reconnStabilityTimer = null; }
+            /* LMEvents 'disconnect': the game server closed the main connection (or it failed to
+             * open). Not sent for a server switch or a closed replay: those drop onclose first */
+            if (this === window.legendmod && window.LMEvents._has('disconnect')) {
+                window.LMEvents.emit('disconnect', {
+                    time: Date.now(),
+                    server: typeof _lmHostOnly === 'function' ? _lmHostOnly(lastWs) : '',
+                    code: t && +t.code || 0,
+                    clean: !!(t && t.wasClean),
+                    playing: _lmClosedAlive
+                });
+            }
+            /* ── Reconnect with mutual exclusion ──
+             * Two reconnect systems exist:
+             *   1. master.onDisconnect() — for agar.io official servers (integrity)
+             *   2. Private server auto-reconnect — for expanding.land, legendmod, etc.
+             *
+             * Only ONE should fire per disconnect. For Expanding Land with integrity,
+             * prefer the private server path since master.onDisconnect() would try
+             * to find a new agar.io server instead of reconnecting to the same one.
+             *
+             * A connect made inside this onClose (a 'disconnect' handler) owns the connection:
+             * neither reconnect runs for the closed one.
+             */
+            var _lmSuperseded = (this._connectSeq || 0) !== (closeSeq || 0);
+            var _lastAddr = _lmAddrParts(lastWs), _lastHost = _lastAddr.host;
+            var _lmRoomWs = _lastAddr.path.indexOf('/el-room/') !== -1;
+            var _lmCloseProxyTail = !_lmAddrHostIs(lastWs, ['agar.io', 'miniclippt.com'])
+                ? String(lastWs || '').replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '') : '';
+            /* serverType: an Expanding Land server reached through another host name (the beacon) */
+            var _isPrivateServer = Boolean(lastWs && (this.serverType === 'expandingland' ||
+                _lmAddrHostIs(lastWs, ['legendmod.ml', 'expanding.land', 'agar2.com', 'imsolo.pro', 'sigmally.com', 'delt.io', 'senpa.io', 'mi.com', 'garix.io']) ||
+                /* Legacy text-addressed Senpa/Garix proxies: bounded tokens in non-official tail only */
+                /(?:^|[^a-z0-9.-])(?:senpa\.io|mi\.com|garix\.io)(?:$|[^a-z0-9.-])/i.test(_lmCloseProxyTail)) &&
+                /* the replay URL never connects: reconnecting to it only wiped the replayed cells */
+                _lastHost !== 'imsolo.pro.replay' &&
+                /* a private room URL holds a used single-use ticket: the room window offers Rejoin (new ticket) */
+                !_lmRoomWs);
+            /* AP-18: the server rejected this client version on this connection (opcode 128,
+             * _lmClientOutdated = its _connectSeq): no automatic reconnect or server hop, and no
+             * generic connection-lost message (the "Incompatible client" toast told why). A new
+             * connection the user starts has another _connectSeq and works as usual. */
+            var _lmOutdated = this._lmClientOutdated !== undefined && this._lmClientOutdated === (closeSeq || 0);
+            if (_lmOutdated && !_lmSuperseded) {
+                console.log(consoleMsgLM + ' Not reconnecting: the server rejected this client version');
+                if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
+                this._reconnAttempts = 0;
+                this._reconnStartTime = 0;
+                this._lmReconnWs = null;
+                this._lmReconnGaveUpWs = null;
+            }
+            if (_lmRoomWs && typeof window._lmRoomOnClose === 'function') {
+                try { window._lmRoomOnClose(lastWs); } catch (e) { }
+            }
+
+            /* Master reconnect — only for official agar.io, NOT private servers */
+            if (this.integrity && window.master && window.master.onDisconnect && !_isPrivateServer && !_lmRoomWs && !_lmSuperseded) {
+                window.master.onDisconnect({
+                    ws: lastWs,
+                    connectSeq: closeSeq,
+                    socket: (t && (t.currentTarget || t.target)) || this.socket || null,
+                    clientOutdated: _lmOutdated
+                });
+            }
+
+            /* ── Private server auto-reconnect with proper backoff ── */
+            if (_isPrivateServer && !_lmOutdated && !_lmSuperseded) {
+                /* Cancel any pending reconnect timer to prevent parallel chains */
+                if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
+
+                if (!this._reconnAttempts) this._reconnAttempts = 0;
+                if (!this._reconnStartTime) this._reconnStartTime = Date.now();
+
+                /* Total duration cap: give up after N minutes of continuous reconnecting */
+                var _reconnElapsed = Date.now() - this._reconnStartTime;
+                var _isDeltioReconn = this.serverType === 'deltio';
+                var _RECONN_MAX_DURATION = _isDeltioReconn ? 300000 : 120000; /* delt.io: 5 min, others: 2 min */
+                /* 8 retries (1+2+4+8+16+30+30+30 s) reach the 2-minute cap; 5 gave up after about 31 s */
+                var maxAttempts = _isDeltioReconn ? 10 : 8;
+
+                if (_reconnElapsed > _RECONN_MAX_DURATION) {
+                    console.log(consoleMsgLM + ' Auto-reconnect timed out after ' + Math.round(_reconnElapsed / 1000) + 's — server appears offline');
+                    this._reconnAttempts = 0;
+                    this._reconnStartTime = 0;
+                    this._lmReconnWs = null;
+                    /* the network coming back ('online') still reopens this server */
+                    this._lmReconnGaveUpWs = lastWs;
+                    if (window.toastr) toastr.warning(lmT('game1.conn.lost'));
+                    this._lmConnTo('gave-up', 'retries over');
+                    return;
+                }
+
+                if (this._reconnAttempts < maxAttempts) {
+                    this._reconnAttempts++;
+                    /* first retry after ~1 s (was 3 s), doubling up to 30 s; +-20% jitter so a
+                     * server restart is not hit by every player in the same instant */
+                    var delay = Math.round(Math.min(1000 * Math.pow(2, this._reconnAttempts - 1), 30000) * (0.8 + Math.random() * 0.4));
+                    var attempt = this._reconnAttempts;
+                    console.log(consoleMsgLM + ' Auto-reconnect attempt ' + attempt + '/' + maxAttempts + ' in ' + (delay / 1000) + 's');
+                    var self = this;
+                    /* kept for the 'online' listener (lastWs is local here) */
+                    this._lmReconnWs = lastWs;
+                    /* the connection this retry is for: a connect made meanwhile owns the connection
+                     * now, and the retry must not take it back to the old server */
+                    var retrySeq = closeSeq;
+                    var retryTimer = setTimeout(function () {
+                        /* Only the current timer may release its handle. */
+                        if (self._reconnTimer !== retryTimer) return;
+                        self._reconnTimer = null;
+                        if (self._connectSeq !== retrySeq) return;
+                        console.log(consoleMsgLM + ' Reconnecting to ' + lastWs);
+                        if (window.core && window.core.connect) {
+                            self._lmAutoReconnect = true;
+                            try { window.core.connect(lastWs); }
+                            finally { self._lmAutoReconnect = false; }
+                        }
+                    }, delay);
+                    this._reconnTimer = retryTimer;
+                    this._lmConnTo('reconnect-wait', 'retry timer');
+                } else {
+                    console.log(consoleMsgLM + ' Auto-reconnect exhausted (' + maxAttempts + ' attempts)');
+                    this._reconnAttempts = 0;
+                    this._reconnStartTime = 0;
+                    this._lmReconnWs = null;
+                    this._lmReconnGaveUpWs = lastWs;
+                    if (window.toastr) toastr.warning(lmT('game1.conn.lost'));
+                    this._lmConnTo('gave-up', 'retries over');
+                }
+            }
+            this._lmConnCloseEnd();
+            if (window.application && typeof window.application._lmQuickWake === 'function') window.application._lmQuickWake(this);
+        },
+        /* ── Main connection state (window.legendmod; a multibox unit or spectator is a Spect with its
+         * own socket and does not use these). One value, LM._lmConnState, next to the flags that
+         * together described the connection; only _lmConnTo writes it, one line at each point below.
+         *
+         * from            event (where)                                   to
+         * *               connect (connect, after the _connectSeq bump)   connecting
+         * connecting      replay url (_finishConnect, imsolo.pro.replay)  replay
+         * connecting      socket open (onOpen, before the hello)          handshaking
+         * handshaking     server data (onMessage, 241 key in or no key    open
+         *                 needed; Sigmally after its hello echo)
+         * connecting /    socket close (onClose, first line; the          closing
+         * handshaking /   _lmConnWatch timeouts call onClose too: not
+         * open            open after 10 s, delt.io 8 s; no data 15 s)
+         * closing         retry timer (onClose, private-server backoff)   reconnect-wait
+         * closing         master recovery (end of onClose: onDisconnect   reconnect-wait
+         *                 bumped connectionGeneration / _unexpectedFails or armed _lmRealmTimer)
+         * closing         retries over (onClose, 2-minute cap or          gave-up
+         *                 attempts used up)
+         * closing /       master gave up (master._lmFindGaveUp set:       gave-up
+         * reconnect-wait  8 drops, realm 11 twice, findServer 3x, 45 s realm watchdog, party rejoin)
+         * closing         client outdated (end of onClose: opcode 128     outdated
+         *                 on this connection, _lmClientOutdated === _connectSeq)
+         * closing         no reconnect (end of onClose: replay, private   idle
+         *                 room, unknown private host, reason 3/5/10)
+         * *               disconnect (core.disconnect)                    idle
+         * *               practice start (modules/practice.js)            practice
+         * practice        practice end (practice teardown)                idle
+         * Besides the * rows, gave-up, outdated, replay and idle have no way out (reconnect-wait:
+         * master gave up); the retry timer, 'online' and Play after a give-up (_lmReopenLost) reach connecting through connect.
+         *
+         * An illegal step is refused (the state stays where it was), counted (lmCounters
+         * illegalConnTransitions) and warned once per pair. Escape: window._lmConnLenient = true
+         * counts and applies it, as before enforcement (developers/tests/reconnect.js 4c/4d walk
+         * every flow with no illegal step). Read it with lmConnState() (also in lmCounters.report()).
+         *
+         * Flags it can replace later (one reader at a time, each with its test):
+         * - connectionOpened (onOpen sets, connect clears): state is handshaking or open (or practice);
+         *   moved: sendPosition, the World Spectate request in onOpen and app-menu.js's World Spectate
+         *   button read _lmConnIs('live') next to isSocketOpen(). sendMessage keeps connectionOpened:
+         *   the handshake 254/255 goes out in handshaking before it is set, unencrypted.
+         * - socket.readyState checks in isSocketOpen callers: state handshaking / open.
+         * - clientKey || !connectionIntegrity in sendMessage / sendPosition: state open (the
+         *   handshake opcodes 254/255 go out in handshaking and keep their own path).
+         * - _reconnTimer / _lmReconnWs truthiness: state reconnect-wait (the timer id stays for
+         *   clearTimeout); _lmReconnGaveUpWs truthiness (_lmReopenLost): state gave-up.
+         * - _lmAutoReconnect (connect keeps the backoff): from === reconnect-wait or gave-up.
+         * - master._lmFindGaveUp / window._lwReconnecting for the main socket: gave-up /
+         *   reconnect-wait (master keeps its own counters: _unexpectedFails, _lmRealmTries).
+         * - _lmClientOutdated === _connectSeq in onClose / master.onDisconnect: state outdated.
+         * - ws.indexOf('imsolo.pro.replay') tests: state replay; practice's socket._lmPractice: practice.
+         * _connectSeq and the socket identity stay: they guard callbacks of replaced sockets. */
+        _lmConnTable: [
+            ['*', 'connect', 'connecting'], ['connecting', 'replay url', 'replay'], ['connecting', 'socket open', 'handshaking'],
+            ['handshaking', 'server data', 'open'], ['connecting', 'socket close', 'closing'], ['handshaking', 'socket close', 'closing'],
+            ['open', 'socket close', 'closing'], ['closing', 'retry timer', 'reconnect-wait'], ['closing', 'master recovery', 'reconnect-wait'],
+            ['closing', 'retries over', 'gave-up'], ['closing', 'master gave up', 'gave-up'], ['reconnect-wait', 'master gave up', 'gave-up'],
+            ['closing', 'client outdated', 'outdated'], ['closing', 'no reconnect', 'idle'], ['*', 'disconnect', 'idle'],
+            ['*', 'practice start', 'practice'], ['practice', 'practice end', 'idle']
+        ],
+        /* the one writer of _lmConnState; onlyFrom: apply only when the state is that one (master's
+         * late give-ups); returns whether it was applied. A step not in the table is refused
+         * (the state stays), counted and warned once per pair; window._lmConnLenient = true (the
+         * escape, set from the console or a userscript) applies it again as before enforcement */
+        _lmConnTo(next, why, onlyFrom) {
+            var from = this._lmConnState || 'idle', rows = this._lmConnTable, ok = false;
+            if (onlyFrom && from !== onlyFrom) return false;
+            for (var i = 0; i < rows.length && !ok; i++) ok = rows[i][2] === next && (rows[i][0] === '*' || rows[i][0] === from) && rows[i][1] === why;
+            if (!ok) {
+                window.lmCounters && window.lmCounters.inc('illegalConnTransitions');
+                var lenient = window._lmConnLenient === true;
+                var seen = this._lmConnWarned || (this._lmConnWarned = {}), pair = from + ' > ' + next;
+                if (!seen[pair]) {
+                    seen[pair] = true;
+                    console.warn('[LM] connection state ' + pair + ' (' + why + ') is not in _lmConnTable: ' + (lenient ? 'applied (window._lmConnLenient)' : 'refused'));
+                }
+                if (!lenient) return false;
+            }
+            this._lmConnState = next;
+            this._lmConnWhy = why;
+            this._lmConnAt = Date.now();
+            var log = this._lmConnLog || (this._lmConnLog = []);
+            log.push(next);
+            if (log.length > 8) log.shift();
+            if (this === window.legendmod && (next === 'practice' || next === 'replay' || (next === 'idle' && why === 'disconnect')) &&
+                window.application && typeof window.application._lmQuickCancel === 'function') {
+                window.application._lmQuickCancel(why);
+            }
+            return true;
+        },
+        /* onClose begins: master's recovery counters before master.onDisconnect runs */
+        _lmConnCloseStart() {
+            var m = window.master;
+            this._lmConnMs = m ? { g: m.connectionGeneration, f: m._unexpectedFails, rt: m._lmRealmTimer, gu: !!m._lmFindGaveUp } : null;
+            this._lmConnTo('closing', 'socket close');
+        },
+        /* onClose ends: still closing when no private retry, give-up or new connect() decided */
+        _lmConnCloseEnd() {
+            if (this._lmConnState !== 'closing') return;
+            var m = window.master, s = this._lmConnMs;
+            if (m && s && m._lmFindGaveUp && !s.gu) this._lmConnTo('gave-up', 'master gave up');
+            else if (m && s && (m.connectionGeneration !== s.g || m._unexpectedFails !== s.f || (m._lmRealmTimer && m._lmRealmTimer !== s.rt))) this._lmConnTo('reconnect-wait', 'master recovery');
+            else if (this._lmClientOutdated !== undefined && this._lmClientOutdated === (this._connectSeq || 0)) this._lmConnTo('outdated', 'client outdated');
+            else this._lmConnTo('idle', 'no reconnect');
+        },
+        /* Reopens the private server whose retries are waiting (connect now instead of sitting out the
+         * backoff) or gave up (still the current one): the network coming back ('online', profiler.js)
+         * and Play / Spectate after the give-up (master._lmPlayReconnect; the toast says "Press Play to
+         * reconnect"). Never when a socket is already connecting or open (no second socket: Practice's
+         * stand-in, a replay), nor for a server the player has left. Whether it connected. */
+        _lmReopenLost() {
+            var ws = this._reconnTimer ? this._lmReconnWs : this._lmReconnGaveUpWs;
+            if (!ws) return false;
+            if (this.socket && this.socket.readyState <= 1) return false;
+            if (!this._reconnTimer && this.ws !== ws) return false;
+            if (this._reconnTimer) clearTimeout(this._reconnTimer);
+            this._reconnTimer = null;
+            this._lmReconnGaveUpWs = null;
+            if (!window.core || !window.core.connect) return false;
+            this._lmAutoReconnect = true;
+            try { window.core.connect(ws); }
+            finally { this._lmAutoReconnect = false; }
+            return true;
+        },
+        /* the one reader of the state for decisions (no flag re-derived): 'live' = handshaking, open
+         * or practice, a socket of this connection went open (onOpen; Practice's stand-in): what
+         * connectionOpened said next to isSocketOpen() (it stays true after a close until the next
+         * connect, so it is only equal together with isSocketOpen()) */
+        _lmConnIs(kind) {
+            var s = this._lmConnState || 'idle';
+            return kind === 'live' && (s === 'handshaking' || s === 'open' || s === 'practice');
+        },
+        /* a server packet in handshaking: open once no 241 key is missing (Sigmally: after its hello) */
+        _lmConnRx() {
+            if ((this.clientKey || !this.connectionIntegrity) && (this.serverType !== 'sigmally' || this.sigHandshakeDone)) this._lmConnTo('open', 'server data');
+        },
+    });
+    window._lmCore_ws_lifecycle = true;
+})();

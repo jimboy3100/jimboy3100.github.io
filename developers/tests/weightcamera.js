@@ -28,7 +28,8 @@ const mbCameraHudSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-camera-h
 const mbGhostsSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-ghosts.js');
 const mbFoodDedupSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-food-dedup.js');
 const mbPlayersSrc = _lmReadSource('LMexpress/engine/core/multibox/mb-players.js');
-const worldCellUpdatesSrc = _lmReadSource('LMexpress/engine/core/world/world-cell-updates.js');
+/* world-cell-updates.js and its #80 C1 slices (player-metrics.js, aim-controller.js, world-init.js, ...) */
+const worldCellUpdatesSrc = ['world-cell-updates', 'private-world-updates', 'cell-identity-scan', 'agar-world-updates', 'own-cell-lifecycle', 'player-metrics', 'aim-controller', 'world-init'].map((f) => _lmReadSource('LMexpress/engine/core/world/' + f + '.js')).join('\n');
 const renderFrameSrc = _lmReadSource('LMexpress/engine/core/render/render-frame.js');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
@@ -763,7 +764,8 @@ check('spectating: the camera follows the view centre as before', near(R.camX, 3
  * lmPlayerPoint (mb-camera-hud.js): Pause (resetTargetPosition) holds P1 on its own cells, Limit
  * position (sendPosition) runs from P1's own centre, the death place is P1's. */
 {
-    const wc = _lmReadSource('LMexpress/engine/core/world/ws-client.js');
+    /* sendPosition: ws-aim-auth.js (#80 C1 slice of ws-client.js) */
+    const wc = _lmReadSource('LMexpress/engine/core/world/ws-aim-auth.js');
     Object.assign(LM, vm.runInContext('({\n' + [extractMethod(wc, 'sendPosition'), extractMethod(worldCellUpdatesSrc, 'resetTargetPosition')].join(',\n') + '\n})', ctx));
     const sent = [];
     Object.assign(LM, {

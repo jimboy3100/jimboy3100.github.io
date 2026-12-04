@@ -15,13 +15,18 @@
    "fix": "Keep world state and packet handling free of the page: call the owner in engine/core/ui/ or modules/ (or emit an LMEvents event / a hook the UI registers) instead of reading or changing elements here.",
    "allow": {},
    "debt": {
+    "LMexpress/engine/core/world/aim-controller.js": 3,
     "LMexpress/engine/core/world/cell-model.js": 1,
     "LMexpress/engine/core/world/economy-handlers.js": 6,
+    "LMexpress/engine/core/world/own-cell-lifecycle.js": 8,
     "LMexpress/engine/core/world/packet-dispatcher.js": 21,
     "LMexpress/engine/core/world/profiler.js": 5,
-    "LMexpress/engine/core/world/world-cell-updates.js": 15,
+    "LMexpress/engine/core/world/world-init.js": 4,
     "LMexpress/engine/core/world/world-state.js": 3,
-    "LMexpress/engine/core/world/ws-client.js": 22
+    "LMexpress/engine/core/world/ws-client.js": 15,
+    "LMexpress/engine/core/world/ws-lifecycle.js": 3,
+    "LMexpress/engine/core/world/ws-replay.js": 1,
+    "LMexpress/engine/core/world/ws-spawn.js": 3
    }
   },
   {
@@ -45,6 +50,13 @@
    "from": [
     "LMexpress/engine/core/world/packet-dispatcher.js",
     "LMexpress/engine/core/world/world-cell-updates.js",
+    "LMexpress/engine/core/world/private-world-updates.js",
+    "LMexpress/engine/core/world/cell-identity-scan.js",
+    "LMexpress/engine/core/world/agar-world-updates.js",
+    "LMexpress/engine/core/world/own-cell-lifecycle.js",
+    "LMexpress/engine/core/world/player-metrics.js",
+    "LMexpress/engine/core/world/aim-controller.js",
+    "LMexpress/engine/core/world/world-init.js",
     "LMexpress/engine/core/world/cell-model.js",
     "LMexpress/engine/senpa_module.js",
     "LMexpress/engine/core/protocols/"
@@ -59,9 +71,11 @@
    "fix": "A parser decodes and updates state only: record what happened (a field, a counter, an LMEvents event) and show it from the UI side (engine/core/ui/, engine/core/app/ or modules/).",
    "allow": {},
    "debt": {
+    "LMexpress/engine/core/world/aim-controller.js": 3,
     "LMexpress/engine/core/world/cell-model.js": 1,
+    "LMexpress/engine/core/world/own-cell-lifecycle.js": 8,
     "LMexpress/engine/core/world/packet-dispatcher.js": 95,
-    "LMexpress/engine/core/world/world-cell-updates.js": 15,
+    "LMexpress/engine/core/world/world-init.js": 4,
     "LMexpress/engine/senpa_module.js": 3
    }
   },

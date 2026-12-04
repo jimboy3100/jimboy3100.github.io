@@ -24,6 +24,9 @@ const _lmReadSource = sourcePaths.readSource;
 const HOST = hostHelpers.hostHelpers();
 Object.assign(global, HOST);
 const root = path.join(__dirname, '..', '..');
+/* ws-client.js and its #80 C1 slices, in load order */
+const wsClientSrc = (): string => ['ws-client', 'ws-receive', 'ws-lifecycle', 'ws-replay', 'ws-close', 'ws-actions', 'ws-spawn', 'ws-aim-auth', 'ws-codec', 'map-event', 'ws-packet-guard']
+    .map((f) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', f + '.js'), 'utf8')).join('\n');
 const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 const msrc = _lmReadSource('ogario/ogario.v4.master.js').replace(/\r\n/g, '\n');
 let fail = 0;
@@ -1403,7 +1406,7 @@ pending.push((async () => {
     /* 17. Discord _lwBeginLogin, ws-client closeConnection timer cleanup, and EL -> direct agar.io switch */
     {
         const authSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
-        const wsSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8').replace(/\r\n/g, '\n');
+        const wsSrc = wsClientSrc().replace(/\r\n/g, '\n');
 
         /* Discord _lwBeginLogin bumps master.authGeneration */
         const beginFnSrc = cut(authSrc, '    window._lwBeginLogin = function (provider, relogin) {', '    /* Accept one OAuth result');
@@ -1525,7 +1528,7 @@ pending.push((async () => {
 
     /* 18. AUTH-R01: 5s open socket without world update (guest) or loginConfirmed (account) must NOT reset realm recovery */
     {
-        const wsSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8').replace(/\r\n/g, '\n');
+        const wsSrc = wsClientSrc().replace(/\r\n/g, '\n');
         const onOpenPrefix = cut(wsSrc, '        onOpen() {', '            this.time = Date.now();') + '\n        }\n';
         const h = createMasterHarness();
         h.m.region = 'EU-London';
@@ -1660,7 +1663,7 @@ pending.push((async () => {
 
     /* 20. SEC-1 / SEC-2: server type by host name; login tokens only to agar.io or Expanding Land hosts */
     {
-        const wsSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8').replace(/\r\n/g, '\n');
+        const wsSrc = wsClientSrc().replace(/\r\n/g, '\n');
         const authSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
         const pdSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n');
         const clsBody = cut(wsSrc, '            var _lmHost = _lmAddrParts(t).host;', '            /*\n             * Keep a pending World Spectate request');
@@ -1840,7 +1843,8 @@ pending.push((async () => {
             txt.senpa && txt.mi && txt.garix && !txt.ami && !txt.ffaBare && txt.ffa && !txt.elQuery, JSON.stringify(txt));
 
         /* ws-client sendNick / sendNick2 accepted-connection identity (#72: never read #server-token box) */
-        const nickFull = cut(wsSrc, '        sendNick(nick) {', '        sendPosition(');
+        /* sendNick and sendNick2, the end of ws-spawn.js (#80 C1 slice of ws-client.js) */
+        const nickFull = cut(wsSrc, '        sendNick(nick) {', '\n    });\n    window._lmCore_ws_spawn');
         const testSendNick = (tokenVal: string, viaNick2: boolean, opts?: Record<string, unknown>) => {
             let flushed = 0; const sent: string[] = [];
             const base: Record<string, unknown> = {
@@ -2827,7 +2831,7 @@ pending.push((async () => {
 
 /* #106 ws-client spawn readiness, 1800ms fallback guards, EL pre-flush, and background MB P1 play */
 (() => {
-    const modSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8').replace(/\r\n/g, '\n');
+    const modSrc = wsClientSrc().replace(/\r\n/g, '\n');
     const rgSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8').replace(/\r\n/g, '\n');
     const cutBlk = (s: string, start: string): string => { const i = s.indexOf(start); if (i < 0) return ''; let d = 0; for (let k = s.indexOf('{', i); k < s.length; k++) { if (s[k] === '{') d++; else if (s[k] === '}' && !--d) return s.slice(i, k + 1); } return ''; };
     const readyFn = cutBlk(modSrc, '        _lmSpawnReady() {');

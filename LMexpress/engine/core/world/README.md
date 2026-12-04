@@ -6,7 +6,14 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 
 ## Owner
 
-- `ws-client.js`: socket lifecycle, senders, `handleMessage`.
+- `ws-client.js`: socket lifecycle, senders, `handleMessage`. Classic-script slices loaded one after the
+  other (#80 C1), each merging its methods into `LM` in the original order: `ws-client.js` (`connect`,
+  `_finishConnect`, `onOpen`), `ws-receive.js` (`onMessage`, `_lmSenpaWorldWalk`), `ws-lifecycle.js`
+  (`onError`, `onClose`, connection state `_lmConnTo` / `_lmConnIs`), `ws-replay.js`, `ws-close.js`
+  (`closeConnection`, `isSocketOpen`), `ws-actions.js` (`sendBuffer`, `sendMessage`, `sendAction`, the
+  split and eject senders), `ws-spawn.js` (`sendNick`), `ws-aim-auth.js` (`sendPosition`, login tokens),
+  `ws-codec.js` (`decompressMessage`, client key), `map-event.js` (`handleMapEvent`), `ws-packet-guard.js`
+  (`handleMessage`, `_lmBadPacket`).
 - `packet-dispatcher.js`: opcode dispatch (`_lmHandlePacket`), protobuf messages (`unpackageMessage`: one
   switch over the message type that hands each message's field to its handler method, `_lmProto*`, e.g.
   `_lmProtoLogin` (11), `_lmProtoDisconnect` (20), `_lmProtoGameOver` (62), `_lmProtoLeaguesInfo` (131)) and
@@ -15,6 +22,10 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `mesega`), the pending opcode-130 league requests, `encodeProtoVarint` and the native ping (`ReqPing`,
   `lmNativePongRtt`); loaded with the early core scripts, right after `../agar-config/agar-actions.js`.
 - `world-cell-updates.js`: world updates of every protocol family, Rotate Map flip, death detection, `LM.init`.
+  Slices in load order (#80 C1): `world-cell-updates.js` (Rotate Map `translateX/Y`, waves),
+  `private-world-updates.js` (Garix / Sigmally), `cell-identity-scan.js`, `agar-world-updates.js`
+  (`_lmWorldWalk`, `updateCells`), `own-cell-lifecycle.js` (death check), `player-metrics.js` (mass,
+  position, cell order), `aim-controller.js` (Scan Trick, line split), `world-init.js` (`setZoom`, `LM.init`).
 - `../protocols/world-reader.js`: `lmWalkWorldLayout(view, offset, onRec, lay)`, the binary walk of a world
   update in one `_lmWuLay` layout (bytes only: no connection, world or page state); `_lmWorldWalk` wraps it.
 - `world-state.js` (base state, jelly preparation, the viewport test `isInView`), `cell-model.js` (the `Cell`
@@ -75,12 +86,13 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 
 ## Entry points
 
-- `ws-client.js`: `connect`, `_finishConnect`, `onOpen`, `onMessage`, `onClose`, `closeConnection`,
-  `isSocketOpen`, `sendMessage`, `sendBuffer`, `sendNick`, `sendSpectate`, `handleMessage`, `_lmBadPacket`,
-  `_lmSenpaWorldWalk`.
+- `ws-client.js` and its slices: `connect`, `_finishConnect`, `onOpen` (ws-client.js), `onMessage`,
+  `_lmSenpaWorldWalk` (ws-receive.js), `onClose` (ws-lifecycle.js), `closeConnection`, `isSocketOpen`
+  (ws-close.js), `sendMessage`, `sendBuffer`, `sendSpectate` (ws-actions.js), `sendNick` (ws-spawn.js),
+  `handleMessage`, `_lmBadPacket` (ws-packet-guard.js).
 - `packet-dispatcher.js`: `_lmHandlePacket(data)`, `unpackageMessage(r)`.
 - Connection state (<a id="connection-state"></a>): `LM._lmConnState`, one writer `_lmConnTo(next, why,
-  onlyFrom)` with the table `_lmConnTable` (ws-client.js, the comment above it lists every row). A step
+  onlyFrom)` with the table `_lmConnTable` (ws-lifecycle.js, the comment above it lists every row). A step
   not in the table is refused (the state stays), counted (`lmCounters` `illegalConnTransitions`) and
   warned once per pair. Escape: `window._lmConnLenient = true` (console or a userscript) counts and
   applies it, as before enforcement. Read it with `_lmConnIs('live')` (handshaking, open, Practice):
@@ -88,8 +100,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   next to `isSocketOpen()` instead of `connectionOpened`; `lmConnState()` is the diagnostics copy.
   `reconnect.js` 4c/4d: every `_lmConnTo` call names a row, every flow walks it with no illegal step.
 - `../protocols/world-reader.js`: `lmWalkWorldLayout(view, offset, onRec, lay)` (layout required).
-- `world-cell-updates.js`: `_lmWorldWalk(view, offset, onRec, lay)`, `_lmWuLay`, `updateCells`,
-  `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.
+- `agar-world-updates.js`: `_lmWorldWalk(view, offset, onRec, lay)`, `updateCells`;
+  `private-world-updates.js`: `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.
 - `world-session.js`: `flushCellsData`; `map-bounds.js`: `setMapOffset`; `../spectator/spect-controller.js`:
   `_lmSpecSetMode`, `_lmSpecReconcile`, `addSpect`.
 - `leaderboard.js`: `handleLeaderboard`.

@@ -870,7 +870,7 @@ const ringBody = (() => {
      * connection change: world-session.js flushCellsData), ClearOwned (packet-dispatcher.js 20)
      * and replay world reset (replay-runtime.js lmReplayResetWorld) */
     const lines = (core.match(/if\s*\([^)]*MergeTimerController\.reset\b[^)]*\)\s*(?:window\.)?MergeTimerController\.reset\(\);/g) || []).map((l) => l.replace(/\s+/g, ' ').trim());
-    const resetFiles = ['core/app/app-menu.js', 'core/world/ws-client.js', 'core/world/world-session.js', 'core/world/packet-dispatcher.js', 'core/replay/replay-runtime.js'];
+    const resetFiles = ['core/app/app-menu.js', 'core/world/ws-lifecycle.js', 'core/world/world-session.js', 'core/world/packet-dispatcher.js', 'core/replay/replay-runtime.js'];
     const resetIn = resetFiles.filter((f) => _lmReadSource('LMexpress/engine/' + f).split(/\r?\n/).some((l) => /MergeTimerController\.reset\(\)/.test(l)));
     check('death, close, flush, ClearOwned and replay reset each reset the merge timer (' + lines.length + ' lines)', lines.length === 5 && resetIn.length === 5, resetIn.join());
     for (const line of lines) {
@@ -884,7 +884,8 @@ const ringBody = (() => {
 
 /* ── the call sites: accepted updates only, the split sends that went out ── */
 {
-    const wu = _lmReadSource('LMexpress/engine/core/world/world-cell-updates.js');
+    /* the Garix / Sigmally and the agar.io parsers: #80 C1 slices of world-cell-updates.js */
+    const wu = _lmReadSource('LMexpress/engine/core/world/private-world-updates.js') + '\n' + _lmReadSource('LMexpress/engine/core/world/agar-world-updates.js');
     const sites = wu.split(/\r?\n/).map((l, i, a) => /onWorldCommit\(/.test(l) ? (/if\s*\(window\.MergeTimerController\)\s*$/.test(a[i - 1]) ? a[i - 2] : a[i - 1]) : null).filter((x): x is string => x !== null);
     check('main: the 3 parsers commit right after an accepted update (_lmLastWorldUpdate), never elsewhere', sites.length === 3 && sites.every((l) => /this\._lmLastWorldUpdate = Date\.now\(\)/.test(l)));
     check('virus pop evidence: an own cell eating a virus in the eat records (main: this update\'s own id set; Spect: its own cell)',
