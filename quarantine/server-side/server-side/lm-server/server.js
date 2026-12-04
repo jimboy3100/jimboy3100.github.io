@@ -834,7 +834,7 @@ const stmtVersionSampleRead=db.prepare('SELECT captured_at,payload FROM monitor_
 let lastVersionSampleBucket=-1;
 const recordVersionSample=db.transaction(now=>{
   const bucket=Math.floor(now/900)*900;
-  stmtVersionSampleInsert.run(bucket,now,JSON.stringify(readVersionAnalytics(now)));
+  stmtVersionSampleInsert.run(bucket,now,JSON.stringify({...readVersionAnalytics(now),operations:readOperationalSample()}));
   stmtVersionSamplePrune.run(bucket-90*86400);
 });
 function sampleVersions(){
@@ -845,8 +845,54 @@ function sampleVersions(){
     lastVersionSampleBucket=bucket;
   }catch(err){console.error('[Version samples] error:',err.message);}
 }
+function summarizeOperationalSamples(rows,from,to) {
+  const keys=['statsOk','statsFailed','processingMicros','heartbeatTimeouts','dbWriteErrors','pressureRejects'];
+  const days=new Map(), samples=new Map();
+  const whole=v=>Number.isSafeInteger(v)&&v>=0;
+  for(const row of rows){
+    if(!whole(row.captured_at)||row.captured_at>=to||row.captured_at<from-1800)continue;
+    let data;
+    try{data=JSON.parse(row.payload)?.operations}catch(_){continue}
+    if(!data||data.schema!==1||typeof data.run!=='string'||!data.run||data.run.length>64||
+      !whole(data.sockets)||!whole(data.uptime)||!keys.every(k=>whole(data[k])))continue;
+    const bucket=Math.floor(row.captured_at/900)*900;
+    if(!samples.has(bucket))samples.set(bucket,{at:row.captured_at,bucket,...data});
+  }
+  const getDay=start=>{
+    if(!days.has(start))days.set(start,{start,samples:0,expected:0,socketSum:0,peakSockets:null,intervals:0,observedSeconds:0,statsOk:0,statsFailed:0,processingMicros:0,heartbeatTimeouts:0,dbWriteErrors:0,pressureRejects:0,restarts:0});
+    return days.get(start);
+  };
+  let previous=null;
+  for(const curr of [...samples.values()].sort((a,b)=>a.at-b.at)){
+    const start=Math.floor(curr.at/86400)*86400;
+    if(curr.at>=from){
+      const day=getDay(start);
+      ++day.samples;day.socketSum+=curr.sockets;day.peakSockets=Math.max(day.peakSockets??0,curr.sockets);
+      // Attribute only fully contained, adjacent observations to a UTC day. Never
+      // subtract counters across process generations, missing buckets or clock jumps.
+      if(previous&&previous.at>=from){
+        if(previous.run!==curr.run)++day.restarts;
+        const elapsed=curr.at-previous.at, up=curr.uptime-previous.uptime;
+        if(previous.run===curr.run&&curr.bucket-previous.bucket===900&&elapsed>0&&elapsed<=1200&&
+          up>=0&&Math.abs(up-elapsed)<=5&&Math.floor(previous.at/86400)*86400===start&&keys.every(k=>curr[k]>=previous[k])){
+          ++day.intervals;day.observedSeconds+=elapsed;
+          for(const k of keys)day[k]+=curr[k]-previous[k];
+        }
+      }
+    }
+    previous=curr;
+  }
+  const result=[];
+  for(let start=Math.floor(from/86400)*86400;start<to;start+=86400){
+    const d=getDay(start);
+    d.expected=Math.max(0,Math.ceil(Math.min(start+86400,to)/900)-Math.floor(Math.max(start,from)/900));
+    result.push(d);
+  }
+  return {schema:1,from,to,interval:900,days:result};
+}
 function readVersionHistory(from,to){
-  return summarizeVersionSamples(stmtVersionSampleRead.all({first:Math.floor(from/900)*900,last:Math.floor(to/900)*900,from,to}),from,to);
+  const rows=stmtVersionSampleRead.all({first:Math.floor(from/900)*900,last:Math.floor(to/900)*900,from,to});
+  return {...summarizeVersionSamples(rows,from,to),operations:summarizeOperationalSamples(rows,from,to)};
 }
 
 function historyInteger(value, fallback, min, max) {
@@ -856,7 +902,17 @@ function historyInteger(value, fallback, min, max) {
 }
 
 // Process-local operational counters; no identity or network-address logging.
-const monitorHealth = {statsOk:0,statsFailed:0,accepted:0,closed:0,capacityRejected:0,heartbeatTimeouts:0,dbWriteErrors:0,lastHeartbeatUptime:null,budgetRejected:0,globalSearchRejected:0,queueRejected:0,sendErrors:0,socketErrors:0};
+const monitorHealth = {statsOk:0,statsFailed:0,processingMicros:0,accepted:0,closed:0,capacityRejected:0,heartbeatTimeouts:0,dbWriteErrors:0,lastHeartbeatUptime:null,budgetRejected:0,globalSearchRejected:0,queueRejected:0,sendErrors:0,socketErrors:0};
+// Process-only random generation marker. It is not a player identifier and is
+// used solely to prevent invalid subtraction of counters across server restarts.
+const monitorProcessRun=crypto.randomUUID();
+function readOperationalSample(){
+  const m=monitorHealth;
+  return {schema:1,run:monitorProcessRun,uptime:Math.floor(process.uptime()),sockets:clients.size,
+    statsOk:m.statsOk,statsFailed:m.statsFailed,processingMicros:m.processingMicros,
+    heartbeatTimeouts:m.heartbeatTimeouts,dbWriteErrors:m.dbWriteErrors,
+    pressureRejects:m.capacityRejected+m.budgetRejected+m.globalSearchRejected+m.queueRejected};
+}
 let monitorStorageSample=null;
 function readMonitorStorage(uptime) {
   if (monitorStorageSample && uptime-monitorStorageSample.sampledAt<60) return monitorStorageSample;
@@ -935,6 +991,7 @@ const httpServer = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(body);
       ++monitorHealth.statsOk;
+      monitorHealth.processingMicros += Math.round(health.processingMs*1000);
     } catch (err) {
       ++monitorHealth.statsFailed;
       console.error('[Stats] error:', err.message);

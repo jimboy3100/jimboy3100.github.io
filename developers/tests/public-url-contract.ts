@@ -950,6 +950,8 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     assert.equal(t.box.el('lm-ret-d1').textContent, '50.0%');
     assert.equal(t.box.el('lm-ret-d7').textContent, '–');
     assert(t.box.el('lm-vh-status').textContent.includes('unavailable on this API version'));
+    assert(t.box.el('lm-oh-status').textContent.includes('unavailable on this API version'));
+    assert.equal(t.box.el('lm-oh-latency').textContent, '–');
     assert(t.box.el('lm-pop-status').textContent.includes('1 unclosed'));
     oldPopulation.d.resolve(fakeResponse(200, { ...aggregate, unique: 999 }));
     await flush();
