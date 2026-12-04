@@ -2675,7 +2675,8 @@ function checkVideos(a, b, slot) {
     _lmVideoSkins.draw(a, b, slot);
     return true;
 }
-/* Settings > Sounds: a volume setting is a number 0..1; anything else counts as 1 (unchanged) */
+/* Settings > Sounds: a volume setting is a number 0..1; anything else counts as 1 (unchanged). The one
+ * owner of this normalization: the notification mixer's vol (modules/notifications.js) is this function */
 /** @param {unknown} v @returns {number} */
 function _lmVol01(v) {
     var n = typeof v === 'number' ? v : (typeof v === 'string' && v !== '' ? Number(v) : NaN);

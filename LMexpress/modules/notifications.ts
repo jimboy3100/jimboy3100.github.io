@@ -225,13 +225,11 @@
         return out; /* newest first */
     }
 
-    /* a volume setting: a number 0..1, anything else counts as 1 (unchanged) */
-    /** @param {unknown} v */
-    function vol(v: unknown) {
-        var n = typeof v === 'number' ? v : (typeof v === 'string' && v !== '' ? Number(v) : NaN);
-        if (!Number.isFinite(n)) return 1;
-        return n < 0 ? 0 : n > 1 ? 1 : n;
-    }
+    /* a volume setting: a number 0..1, anything else counts as 1 (unchanged). One owner: _lmVol01
+     * (engine/core/agar-config/agar-actions.js, a static core script that every page runs before
+     * engine/core/loader/feature-loaders.js loads this file) */
+    /** @type {(v: unknown) => number} */
+    var vol: (v: unknown) => number = root._lmVol01;
 
     /* base volume x channel x master x ducking, kept inside 0..1 (media elements throw outside) */
     /** @param {unknown} base @param {unknown} channel @param {unknown} master @param {unknown} [duck] */

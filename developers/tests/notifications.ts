@@ -9,6 +9,9 @@ import fakedom = require('./lib/fakedom');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { makeEnv } = fakedom;
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + 'notifications.js'));
+/* the mixer's vol is the core's _lmVol01 (engine/core/agar-config/agar-actions.js, loaded before
+ * feature-loaders.js on every page): the test loads the owner's own function, not a copy */
+const volOwner = (/\nfunction _lmVol01\(v\) \{[\s\S]*?\n\}/.exec(_lmReadSource(_lmResolvePath('LMexpress/engine/core/agar-config/agar-actions.js'))) || [''])[0];
 
 let fail = 0;
 const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -50,6 +53,7 @@ interface NotifCore {
     sanitizeItems(items: unknown[]): unknown[];
     filterItems(items: unknown[], cat: string, type: string): Array<{ m: string }>;
     mixVolume(base: number, ch: unknown, master: unknown, duck?: number): number;
+    vol(v: unknown): number;
 }
 interface NotifApi {
     _core: NotifCore;
@@ -132,6 +136,7 @@ function boot(opts?: BootOpts) {
     ctx.window = ctx;
     vm.createContext(ctx);
     i18n(ctx);
+    vm.runInContext(volOwner, ctx);
     vm.runInContext(src, ctx);
     const flush = (): void => { const q = timers.splice(0); q.forEach(f => f()); };
     const api = ctx.LMNotifications!;
@@ -416,6 +421,13 @@ function boot(opts?: BootOpts) {
     check('mix: clamped to 0..1', core.mixVolume(3, 1, 1) === 1 && core.mixVolume(-1, 1, 1) === 0 && core.mixVolume(1, 7, 1) === 1 && core.mixVolume(1, -2, 1) === 0);
     check('mix: NaN base -> 0, bad setting -> 1', core.mixVolume(NaN, 1, 1) === 0 && core.mixVolume(0.5, 'x', null) === 0.5);
     check('mix: numeric strings', Math.abs(core.mixVolume(1, '0.5', '1') - 0.5) < 1e-12);
+    /* one sound-setting normalization (#80 F3): vol is the core's _lmVol01, same boundaries */
+    const b = boot();
+    check('vol: one owner (LMNotifications._core.vol === the core _lmVol01)', volOwner !== '' && typeof b.ctx._lmVol01 === 'function' && b.ctx._lmVol01 === b.core.vol);
+    const cases: Array<[unknown, number]> = [[0, 0], [1, 1], [0.25, 0.25], [-1, 0], [3, 1], ['', 1], [' ', 0], ['0', 0], ['0.25', 0.25], ['bad', 1],
+        [null, 1], [undefined, 1], [NaN, 1], [Infinity, 1], [-Infinity, 1], [false, 1], [true, 1], [{}, 1], [[], 1]];
+    const badVol = cases.filter(([v, want]) => !Object.is(core.vol(v), want) && !(want === 0 && core.vol(v) === 0));
+    check('vol: empty text 1, a space 0, NaN 1, -1 0, 3 1 and the other boundaries' + (badVol.length ? ': ' + badVol.map(c => String(c[0])).join(',') : ''), badVol.length === 0);
 }
 
 /* 10. mixer API with settings, ducking: only for sounds that really play and can be heard */
