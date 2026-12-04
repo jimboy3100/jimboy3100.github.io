@@ -1538,6 +1538,15 @@ function _lmMbCanonFork(c: LmCell): void {
     lmCellIdentity(c);
     _lmMbCanonForks.set(c, old);
 }
+/** Is the observation of its source's current generation (the hide step's _lmMbSrcGen; the main
+ * socket's _connectSeq)? An unknown generation on either side is no contradiction.
+ * @param {LmCell} c @param {LmConnection} LM @returns {boolean} */
+function _lmMbGenCurrent(c: LmCell, LM: LmConnection): boolean {
+    var s = c.spectator > 0 ? c.spectator : 0;
+    if (c._lmGen === undefined) return true;
+    return s > 0 ? _lmMbSrcGen[s] === undefined || c._lmGen === _lmMbSrcGen[s]
+        : LM._connectSeq === undefined || c._lmGen === LM._connectSeq;
+}
 /** Independent physical-transfer gate for irreversible ordinary canonical carry and motion handoff.
  * @param {LmCell} a @param {LmCell} b @returns {boolean} */
 function _lmMbPhysicalClear(a: LmCell, b: LmCell): boolean {
@@ -1546,10 +1555,7 @@ function _lmMbPhysicalClear(a: LmCell, b: LmCell): boolean {
         !_lmMbFeeds(a) || !_lmMbFeeds(b) || !_lmMbSameCell(a, b) || !_lmMbTwinTest(a, b, true, false)) return false;
     var sa = a.spectator > 0 ? a.spectator : 0, sb = b.spectator > 0 ? b.spectator : 0;
     if (sa === sb || !_lmMbAll.n) return false;
-    if (sa > 0 ? (a._lmGen !== undefined && _lmMbSrcGen[sa] !== undefined && a._lmGen !== _lmMbSrcGen[sa])
-        : (a._lmGen !== undefined && LM._connectSeq !== undefined && a._lmGen !== LM._connectSeq)) return false;
-    if (sb > 0 ? (b._lmGen !== undefined && _lmMbSrcGen[sb] !== undefined && b._lmGen !== _lmMbSrcGen[sb])
-        : (b._lmGen !== undefined && LM._connectSeq !== undefined && b._lmGen !== LM._connectSeq)) return false;
+    if (!_lmMbGenCurrent(a, LM) || !_lmMbGenCurrent(b, LM)) return false;
     if (LM.indexedCells && ((a._cellsIdx >= 0 && LM.indexedCells[a.id] !== a) || (b._cellsIdx >= 0 && LM.indexedCells[b.id] !== b))) return false;
     var p = _lmMbPosOf(a, _lmMbPosC), ax = p.x, ay = p.y;
     var q = _lmMbPosOf(b, _lmMbPosC), bx = q.x, by = q.y;
@@ -1559,6 +1565,26 @@ function _lmMbPhysicalClear(a: LmCell, b: LmCell): boolean {
     if (_lmMbNearest(_lmMbAll, a, sb, -1, 2, false, b)) return false;
     _lmMbQ[0] = bx; _lmMbQ[1] = by; _lmMbQ[2] = reach;
     return !_lmMbNearest(_lmMbAll, b, sa, -1, 2, true, a);
+}
+/** removeCell's hand-over (cell-model.ts, #112 FM-C05-B): the copy shown in place of a drawn copy
+ * that left takes its physical identity (canonical key, drawn motion; _lmMbHandProven) only when the
+ * hide step hid it behind that copy this frame, neither is ambiguous, no account or server-name
+ * contradiction came up (also one after the hide step), both observations are of their source's
+ * current generation (not an old object after a reconnect), the shown copy is the live indexed
+ * object, and the hide step did not refuse the pair: two different established keys mean it kept
+ * them apart (_lmMbNoteHide carries the key of every pair it accepts), unless it proved the pair
+ * this frame (_lmMbPhysicalF). The visual hand-over (count, fade routing) does not depend on it.
+ * @param {LmCell} from @param {LmCell} to @returns {boolean} */
+function _lmMbHandSafe(from: LmCell, to: LmCell): boolean {
+    var LM = window.legendmod;
+    if (!LM || from === to || to.removed || from._lmMbHidF !== _lmMbFrame || from._lmMbAmb || to._lmMbAmb ||
+        _lmMbAccountConflict(from, to)) return false;
+    var na = from._lmSrvName, nb = to._lmSrvName;
+    if (na && nb && na !== nb) return false;
+    if (!_lmMbGenCurrent(from, LM) || !_lmMbGenCurrent(to, LM)) return false;
+    if (LM.indexedCells && to._cellsIdx >= 0 && LM.indexedCells[to.id] !== to) return false;
+    var ka = from._lmCanonId, kb = to._lmCanonId;
+    return !ka || !kb || ka === kb || to._lmMbPhysicalF === _lmMbFrame;
 }
 /** Fork visibly colliding same-source canonical keys before rendering consumes them.
  * @param {LmConnection} LM */

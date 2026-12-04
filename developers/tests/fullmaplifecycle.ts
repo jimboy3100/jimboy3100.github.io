@@ -71,6 +71,7 @@ interface LcCell {
     _lmMbHidN?: number | undefined;
     _lmMbAmb?: boolean | undefined;
     _lmCanonId?: number | undefined;
+    _lmMbPhysicalF?: number | undefined;
     accID?: number | undefined;
     _lmEaten?: boolean | undefined;
     _lmEatenT?: number | undefined;
@@ -549,7 +550,8 @@ check('eaten on one connection only: shown again after the animation', backF >= 
                 isPlayerCellMulti: false, updateTime: now, _lmVX: v, _lmVY: 0, _cellsIdx: LM.cells.length, _lmSrvName: 'S',
                 removeCell: g._removeCell
             };
-            LM.cells.push(c);
+            /* listed and indexed, as every live cell (the hand-over checks the shown copy is the indexed one) */
+            LM.cells.push(c); LM.indexedCells[c.id] = c;
             return c;
         };
         const A = mk(1);
@@ -1970,7 +1972,8 @@ now = load(); G = groups();
         Object.assign(LM, { integrity: true, serverType: 'agario', time: 1000 });
         const f = g._lmMbFrame || 0;
         const a = mkIso(1, 10, { _lmCanonId: 10, _lmMbHidF: mode === 'stale' ? f - 1 : f, _lmMbHidN: 1, _lmMbAmb: mode === 'ambA', accID: 1, redrawed: 5 });
-        const b = mkIso(2, 0, { spectator: 2, _lmCanonId: 20, _lmMbTwin: a, _lmMbPosDup: true, invisible: true, removed: mode === 'removed', _lmMbAmb: mode === 'ambB', accID: mode === 'account' ? 2 : 1, redrawed: 1 });
+        /* valid: the hide step proved the pair this frame (_lmMbPhysicalF), the evidence that lets two different keys meet */
+        const b = mkIso(2, 0, { spectator: 2, _lmCanonId: 20, _lmMbTwin: a, _lmMbPosDup: true, invisible: true, removed: mode === 'removed', _lmMbAmb: mode === 'ambB', accID: mode === 'account' ? 2 : 1, redrawed: 1, _lmMbPhysicalF: mode === 'valid' ? f : undefined });
         a._lmMbHides = b;
         LM.cells.push(a); if (!b.removed) LM.cells.push(b);
         const origHandoff = g.lmMbHandoff!;
@@ -2015,6 +2018,113 @@ now = load(); G = groups();
         g.window.spects = saved;
     }
     LM.cells = []; LM.removedCells = []; LM.indexedCells = {};
+
+    /* FM-C05-B3 labelled removal chains (the hidden state each case starts from is the one the hide
+     * step leaves: the drawn copy's count of copies hidden behind it this frame, the last one hidden,
+     * each hidden copy's twin) */
+    const counted = (fn: () => void): number => {
+        const origHandoff = g.lmMbHandoff!;
+        let calls = 0;
+        g.lmMbHandoff = (from: LcCell, to: LcCell) => { calls++; return origHandoff(from, to); };
+        try { fn(); } finally { g.lmMbHandoff = origHandoff; }
+        return calls;
+    };
+    const chainStart = (): number => {
+        LM.cells = []; LM.removedCells = []; LM.indexedCells = {};
+        Object.assign(LM, { integrity: true, serverType: 'agario', time: 1000 });
+        return vm.runInContext('_lmMbFrame = (_lmMbFrame || 0) + 1; _lmMbFrame', g) as number;
+    };
+    /* (1) A leaves, B is shown and takes the count, C stays hidden; B leaves in the same task: no
+     * fade while C still draws the cell, C (the last copy) fades once when it leaves too */
+    {
+        const f = chainStart();
+        const a = mkIso(1, 0, { redrawed: 5, _lmMbHidF: f, _lmMbHidN: 2 });
+        const b = mkIso(2, 0, { spectator: 2, _lmMbTwin: a, _lmMbPosDup: true, invisible: true });
+        const c = mkIso(3, 0, { spectator: 3, _lmMbTwin: a, _lmMbPosDup: true, invisible: true });
+        a._lmMbHides = b;
+        LM.cells.push(a, b, c);
+        a.removeCell(false);
+        const afterA = !b.invisible && b._lmMbHidN === 1 && a._lmMbHandTo === b && LM.removedCells.length === 0;
+        b.removeCell(false);
+        const afterB = LM.removedCells.length === 0 && !c.removed && c.invisible;
+        c.removeCell(false);
+        check('FM-C05-B3 (1) A leaves, B takes, C hidden, B leaves in the same task: no fade while C draws the cell, then one fade (C, shown)',
+            afterA && afterB && LM.removedCells.length === 1 && LM.removedCells[0] === c && !c.invisible,
+            JSON.stringify({ afterA, afterB, fades: LM.removedCells.map((x) => x.id) }));
+    }
+    /* (4) a nonzero account contradiction that comes between the hide step and the removal: B is
+     * shown, but takes neither the identity nor the motion (control: the same pair without it) */
+    for (const late of [false, true]) {
+        const f = chainStart();
+        const a = mkIso(1, 10, { _lmCanonId: 10, _lmMbHidF: f, _lmMbHidN: 1, redrawed: 5 });
+        const b = mkIso(2, 0, { spectator: 2, _lmCanonId: 10, _lmMbTwin: a, _lmMbPosDup: true, invisible: true });
+        a._lmMbHides = b;
+        LM.cells.push(a, b);
+        if (late) { a.accID = 1; b.accID = 2; }
+        const calls = counted(() => a.removeCell(false));
+        check('FM-C05-B3 (4) ' + (late ? 'late account contradiction between hide and removal: shown, no identity/motion' : 'control, no contradiction: shown with the hand-over'),
+            !b.invisible && a._lmMbHandTo === b && (late ? calls === 0 && a._lmMbHandProven === false && b.x === 0 : calls === 1 && a._lmMbHandProven === true && b.x === 10),
+            JSON.stringify({ calls, proven: a._lmMbHandProven, x: b.x }));
+    }
+    /* (5) the shown copy is an old-generation object (its source reconnected after it was hidden):
+     * no motion or identity from it, still shown (control: its generation current) */
+    for (const old of [false, true]) {
+        const f = chainStart();
+        const a = mkIso(1, 10, { _lmGen: 1, _lmCanonId: 10, _lmMbHidF: f, _lmMbHidN: 1, redrawed: 5 });
+        const b = mkIso(2, 0, { spectator: 2, _lmGen: 1, _lmCanonId: 20, _lmMbPhysicalF: f, _lmMbTwin: a, _lmMbPosDup: true, invisible: true });
+        a._lmMbHides = b;
+        LM.cells.push(a, b);
+        vm.runInContext('_lmMbSrcGen.length = 0; _lmMbSrcGen[1] = 1; _lmMbSrcGen[2] = ' + (old ? 2 : 1), g);
+        const calls = counted(() => a.removeCell(false));
+        vm.runInContext('_lmMbSrcGen.length = 0', g);
+        check('FM-C05-B3 (5) ' + (old ? 'old-generation destination after a reconnect: shown, no identity/motion' : 'control, current generation: hand-over'),
+            !b.invisible && a._lmMbHandTo === b && (old ? calls === 0 && b._lmCanonId === 20 && b.x === 0 && a._lmMbHandProven === false
+                : calls === 1 && b._lmCanonId === 10 && a._lmMbHandProven === true),
+            JSON.stringify({ calls, canon: b._lmCanonId, x: b.x, proven: a._lmMbHandProven }));
+    }
+    /* (6) the last copy hidden behind A (B) left first; another hidden copy (C) is live: A plays no
+     * fade (C draws the cell), nothing is handed to the removed B, and C fades once when it leaves */
+    {
+        const f = chainStart();
+        const a = mkIso(1, 0, { redrawed: 5, _lmMbHidF: f, _lmMbHidN: 2 });
+        const b = mkIso(2, 0, { spectator: 2, _lmMbTwin: a, _lmMbPosDup: true, invisible: true });
+        const c = mkIso(3, 0, { spectator: 3, _lmMbTwin: a, _lmMbPosDup: true, invisible: true });
+        a._lmMbHides = b;
+        LM.cells.push(a, b, c);
+        b.removeCell(false);
+        a.removeCell(false);
+        const mid = LM.removedCells.length === 0 && a._lmMbHandTo !== b && !c.removed && a._lmMbHidN === 1;
+        c.removeCell(false);
+        check('FM-C05-B3 (6) removed last candidate, another hidden copy live: no disappearance or double fade',
+            mid && LM.removedCells.length === 1 && LM.removedCells[0] === c && !c.invisible,
+            JSON.stringify({ mid, fades: LM.removedCells.map((x) => x.id) }));
+    }
+    /* (7) equal-radius sibling pieces of one account and one player look: the hide step hides B
+     * behind A but keeps their keys apart (a sibling of A as near: no physical proof); when A leaves
+     * B is shown without A's key or motion */
+    {
+        const saved = g.window.spects;
+        const wall = Date.now();
+        g.window.spects = [1, 2].map((n) => ({ number: n, player: false, connectionGeneration: 1, _lmFeedOk: () => true, _lmWorldStamp: () => wall,
+            _lmCoverageOk: () => true, _lmServerViewDisplay: (out: number[]) => { out[0] = out[1] = -10000; out[2] = out[3] = 10000; return out; } }));
+        chainStart();
+        const mkS = (s: number, raw: number, x: number, canon?: number): LcCell => {
+            const c = mkIso(s * 4294967296 + raw, x, { spectator: s, _lmSrc: s, _lmGen: 1, _lmSrvName: 'same', accID: 1, _cellsIdx: LM.cells.length, _lmCanonId: canon });
+            LM.cells.push(c); LM.indexedCells[c.id] = c;
+            return c;
+        };
+        const a = mkS(1, 1, 0, 10), sibling = mkS(1, 2, 7), b = mkS(2, 7, 3, 20);
+        (g as unknown as Record<string, unknown>)._fmA = a; (g as unknown as Record<string, unknown>)._fmSibling = sibling;
+        vm.runInContext('var _fmE = lmMbLookPut(1, 1, "#112233", "same", "#112233", false, _fmA, 0, 0, 40); lmMbApplyLook(_fmA, _fmE); lmMbApplyLook(_fmSibling, _fmE);', g);
+        vm.runInContext('lmMbFrameHide()', g);
+        const hid = b.invisible && b._lmMbTwin === a && a._lmMbHides === b && b._lmCanonId === 20;
+        const calls = counted(() => a.removeCell(false));
+        check('FM-C05-B3 (7) equal-radius siblings of one account and look: no physical identity transfer at the removal',
+            hid && !b.invisible && calls === 0 && b._lmCanonId === 20 && b.x === 3 && a._lmMbHandProven === false && sibling._lmCanonId !== 10,
+            JSON.stringify({ hid, calls, canon: b._lmCanonId, x: b.x, proven: a._lmMbHandProven }));
+        g.window.spects = saved;
+        LM.cells = []; LM.removedCells = []; LM.indexedCells = {};
+    }
 }
 console.log(failed ? failed + ' FAILED' : 'all passed');
 process.exit(failed ? 1 : 0);

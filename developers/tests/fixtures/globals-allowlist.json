@@ -80,6 +80,8 @@
   "_lmMbCanonKeeper": "mb-food-dedup.ts (#112): top-level classic deterministic keeper comparator for _lmMbCanonRepair",
   "_lmMbCanonFork": "mb-food-dedup.ts (#112): top-level classic representative fork helper allocating a new lmCellIdentity",
   "_lmMbPhysicalClear": "mb-food-dedup.ts (#112): top-level classic physical-transfer gate cut with lmMbFrameHide and _lmMbNoteHide",
+  "_lmMbGenCurrent": "mb-food-dedup.ts (#112): top-level classic source-generation check shared by _lmMbPhysicalClear and _lmMbHandSafe; cut with lmMbFrameHide",
+  "_lmMbHandSafe": "mb-food-dedup.ts (#112 FM-C05-B): removal-time identity gate called by cell-model.js removeCell (typeof-guarded: an older cached script grants no identity)",
   "_lmMbCanonRepair": "mb-food-dedup.ts (#112): top-level classic same-source canonical collision repair pass cut with lmMbFrameHide",
   "_lmMbPassiveStillPlaced": "mb-food-dedup.ts (#112): top-level classic source-stall classification helper for _lmMbLossHandoff",
   "_lmMbLossHandoff": "mb-food-dedup.ts (#112): top-level classic bounded source-loss promotion helper cut with lmMbFrameHide",

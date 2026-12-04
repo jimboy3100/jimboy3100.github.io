@@ -1740,8 +1740,9 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
              * depend on which copy was hidden last; not after an eat (the cell is gone). */
             var _mbTakes = !eaten && this._lmMbHidF === _lmMbFrame && this._lmMbHidN! > 0;
             if (!eaten && _mbPosHidden && !_mbPosHidden.removed && _mbPosHidden._lmMbPosDup && _mbPosHidden._lmMbTwin === this) {
-                var _mbIdSafe = this._lmMbHidF === _lmMbFrame && !this._lmMbAmb && !_mbPosHidden._lmMbAmb &&
-                    typeof _lmMbAccountConflict === 'function' && !_lmMbAccountConflict(this, _mbPosHidden);
+                /* the hide step's evidence, read before the bookkeeping below changes it (an older
+                 * cached mb-food-dedup.js without the helper grants no identity) */
+                var _mbIdSafe = typeof _lmMbHandSafe === 'function' && _lmMbHandSafe(this, _mbPosHidden);
                 _mbPosHidden._lmMbPosDup = false;
                 _mbPosHidden._lmMbTwin = null;
                 _mbPosHidden.invisible = false;
