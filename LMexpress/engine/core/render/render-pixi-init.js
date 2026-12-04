@@ -1496,12 +1496,16 @@
             var on = !lost && this._lmPixiActive(), failed = lost && (!wasLost || preparedGPU), failure = null;
             if (on) {
                 try {
+                    if (P.linkFail)
+                        throw new Error(P.linkFail);
                     /* the stand-in contexts' last batches (render-pixi-fx.js, may trigger _lmTextStageFlush) */
                     if (P.fx)
                         this._lmPixiFxClose();
                     /* the canvases of the ordered mode's cells (render-pixi-cells.js) */
                     if (P.slots)
                         this._lmPixiSlotsSync(P);
+                    if (P.linkFail)
+                        throw new Error(P.linkFail);
                     /* all raw GL calls (label atlas, _lmTextGl, FX/slot flushes) must reset before Pixi renders */
                     if (P.rawGl) {
                         P.renderer.resetState();
@@ -1523,6 +1527,8 @@
                     this._lmPixiExtras(P, true);
                     if (P.textBadFrame === P.frameN)
                         throw new Error('Pixi staged text upload failed');
+                    if (P.linkFail)
+                        throw new Error(P.linkFail);
                     P.renderer.render({ container: P.stage, clear: true });
                     if (this._lmPixiPollLost(P))
                         throw new Error('Pixi context lost during presentation');

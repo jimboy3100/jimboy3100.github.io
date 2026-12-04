@@ -1783,12 +1783,13 @@ interface DrawRender {
     _lmPixiSlotBounds(c: LmCell, P: LmPixiCellState, O: LmPixiOrderedState, out: Float64Array): boolean;
     _lmPixiSlotShouldResize(S: LmPixiRasterSlot, bw: number, bh: number, nw: number, nh: number, f: number, prevBytes: number): boolean;
     _lmPixiFrameEffectBudget(): LmLiveEffectBudget | null;
+    _lmPixiLiveBudgetFits(b: LmLiveEffectBudget, n: number, pixels: number, glows?: number, glowPixels?: number, polySlots?: number, polyPixels?: number): boolean;
     _lmPixiPublishRemovedEffectBudget(specialBudget: LmFxEffectBudget | null, polygonPixels: number, polySlots?: number, polyPixels?: number): void;
     _lmPixiIsRasterPinned(src: object | null | undefined): boolean;
     _lmPixiPinRaster(src: object): boolean;
     _lmPixiUnpinRaster(src: object): void;
     _lmPixiCowCanvas(src: LmTxtCanvas | null | undefined): { canvas: LmTxtCanvas; ctx: LmLabelTextContext } | null;
-    _lmPixiLiveRectPlacement(P: LmPixiCellState, S: LmPixiRasterSlot, style: CanvasRenderingContext2D, wx: number, wy: number, ww: number, wh: number): LmLiveRectPlacement | null;
+    _lmPixiLiveRectPlacement(P: LmPixiCellState, S: LmPixiRasterSlot, style: CanvasRenderingContext2D | LmLiveSuffixState, wx: number, wy: number, ww: number, wh: number): LmLiveRectPlacement | null;
     _lmPixiLiveSkinPlacement(P: LmPixiCellState, S: LmPixiRasterSlot, style: CanvasRenderingContext2D, x: number, y: number, r: number): boolean;
     _lmPixiJellySnapshot(cell: LmCell): { pts: Float64Array; count: number; minEdgeDist: number; maxR: number } | null;
     _lmPixiSuffixState(style: CanvasRenderingContext2D): LmLiveSuffixState;

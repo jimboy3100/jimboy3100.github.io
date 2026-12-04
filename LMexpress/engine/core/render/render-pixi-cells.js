@@ -1261,7 +1261,7 @@
             var dpr = W / cw, ydpr = H / ch;
             if (!(dpr >= 0.5 && dpr <= 3 && ydpr >= 0.5 && ydpr <= 3 && Math.abs(dpr - ydpr) <= 1e-3))
                 return null;
-            var m = style.getTransform();
+            var m = 'getTransform' in style ? style.getTransform() : style;
             if (!m || !Number.isFinite(m.a) || !Number.isFinite(m.b) || !Number.isFinite(m.c) ||
                 !Number.isFinite(m.d) || !Number.isFinite(m.e) || !Number.isFinite(m.f))
                 return null;
@@ -1354,7 +1354,7 @@
         _lmPixiSuffixTarget(cell, style, allowShadow, allowJelly) {
             var P = this._lmPixi, O = this._lmPxO, LM = window.legendmod;
             var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
-            if (!P || !P.fxOk || !P.renderer || !P.canvas || !P.textPool || !O || !LM || !this._lmPixiActive())
+            if (!P || P.linkFail || !P.fxOk || !P.renderer || !P.canvas || !P.textPool || !O || !LM || !this._lmPixiActive())
                 return null;
             if (LM._isReplay || LM.isLegendWorld || cell.removed || !ms)
                 return null;
@@ -1438,8 +1438,36 @@
             return true;
         },
         _lmPixiLiveTailInsert(t, nodes, configure) {
-            var pool = t.pool, ch = pool.children, activeN = pool._lmPxN || 0;
-            if (!nodes.length)
+            var pool = t.pool, ch = pool.children, activeN = pool._lmPxN ?? 0;
+            if (t.P.linkFail || !nodes.length)
+                return 'failed';
+            if (!Number.isSafeInteger(activeN) || activeN < 0 || activeN > ch.length) {
+                t.P.linkFail = 'B36 invalid active prefix length';
+                return 'failed';
+            }
+            var anchorIdx = ch.indexOf(t.anchor);
+            var prefix = ch.slice(0, activeN);
+            var valid = (added, count) => {
+                if ((pool._lmPxN ?? 0) !== count || pool.children.length < activeN + added.length)
+                    return false;
+                var k = 0;
+                for (var i = 0; i < prefix.length; i++) {
+                    var p = prefix[i];
+                    if (pool.children[k++] !== p || p.parent !== pool)
+                        return false;
+                    if (i === anchorIdx)
+                        for (var n of added) {
+                            if (pool.children[k++] !== n || n.parent !== pool)
+                                return false;
+                        }
+                }
+                return true;
+            };
+            if (new Set(prefix).size !== activeN || !valid([], activeN)) {
+                t.P.linkFail = 'B36 invalid original active prefix';
+                return 'failed';
+            }
+            if (anchorIdx < 0 || anchorIdx >= activeN)
                 return 'failed';
             for (var i = 0; i < nodes.length; i++) {
                 var nd = nodes[i];
@@ -1448,72 +1476,129 @@
                 for (var j = 0; j < i; j++)
                     if (nodes[j] === nd)
                         return 'failed';
+                // Borrow only unattached nodes or inactive children of this pool.
+                // The allocator must not detach a child from an unrelated owner.
+                var parent = nd.parent;
+                if (parent && parent !== pool)
+                    return 'failed';
+                if ((parent === pool) !== ch.includes(nd)) {
+                    t.P.linkFail = 'B36 inconsistent borrowed node parent';
+                    return 'failed';
+                }
             }
-            var anchorIdx = ch.indexOf(t.anchor);
-            if (anchorIdx < 0 || anchorIdx >= activeN)
-                return 'failed';
-            var inserted = [];
+            var committed = false;
             try {
-                for (var i = 0; i < nodes.length; i++) {
-                    var node = nodes[i];
-                    if (node.parent) {
-                        var par = node.parent;
-                        par.removeChild(node);
-                    }
+                for (var n of nodes) {
+                    var node = n;
                     node.visible = false;
+                    if (node.visible)
+                        throw new Error('B36 staging failed');
+                    if (node.parent)
+                        node.parent.removeChild(node);
+                    if (node.parent || pool.children.includes(node))
+                        throw new Error('B36 staging detach failed');
+                    // Reserve helpers may reuse filtered nodes. Drop references before
+                    // configuration; filter ownership remains with the existing pool.
+                    if ('filters' in node)
+                        node.filters = null;
+                    if ('mask' in node && node.mask != null)
+                        throw new Error('B36 unexpected mask on borrowed node');
                 }
                 configure();
-                for (var i = 0; i < nodes.length; i++) {
-                    var n2 = nodes[i];
-                    pool.addChildAt(n2, anchorIdx + 1 + i);
-                    inserted.push(n2);
-                }
-                pool._lmPxN = (pool._lmPxN || 0) + nodes.length;
-                for (var i = 0; i < nodes.length; i++) {
-                    nodes[i].visible = true;
-                    if (!nodes[i].visible || nodes[i].parent !== pool) {
-                        throw new Error('live suffix node visibility/parent mismatch');
-                    }
-                }
+                if (!valid([], activeN))
+                    throw new Error('B36 configuration changed prefix');
                 for (var i = 0; i < nodes.length; i++)
-                    t.committed.push(nodes[i]);
+                    pool.addChildAt(nodes[i], anchorIdx + 1 + i);
+                // addChildAt may throw AFTER mutation. Do not rely on an inserted list.
+                if (!valid(nodes, activeN))
+                    throw new Error('B36 insertion changed prefix');
+                pool._lmPxN = activeN + nodes.length;
+                for (var n of nodes) {
+                    n.visible = true;
+                    if (!n.visible)
+                        throw new Error('B36 publication failed');
+                }
+                if (!valid(nodes, activeN + nodes.length))
+                    throw new Error('B36 publication changed prefix');
+                t.committed.push(...nodes);
                 t.anchor = nodes[nodes.length - 1];
+                committed = true;
                 return 'committed';
             }
             catch (e) {
-                for (var r = inserted.length - 1; r >= 0; r--) {
-                    var rem = inserted[r];
-                    try {
-                        rem.visible = false;
-                    }
-                    catch (ev) { }
-                    try {
-                        if (rem.parent === pool) {
-                            pool.removeChild(rem);
-                            pool._lmPxN = Math.max(0, (pool._lmPxN || 0) - 1);
-                        }
-                    }
-                    catch (er) {
-                        (t.P.liveSuffixQuarantine || (t.P.liveSuffixQuarantine = new Set())).add(rem);
-                        t.P.linkFail = 'live suffix node remove failed';
-                    }
-                }
                 return 'failed';
             }
+            finally {
+                if (!committed) {
+                    var unsafe = false;
+                    // Hide every staged candidate before removing any of them.
+                    for (var n of nodes)
+                        try {
+                            n.visible = false;
+                        }
+                        catch (e) { /* verify below */ }
+                    for (var n of nodes) {
+                        var node = n;
+                        try {
+                            if ('filters' in node)
+                                node.filters = null;
+                        }
+                        catch (e) { /* verify below */ }
+                        try {
+                            if (node.parent === pool || pool.children.includes(node))
+                                pool.removeChild(node);
+                        }
+                        catch (e) { /* verify below */ }
+                        var clean = false;
+                        try {
+                            clean = !node.parent && !pool.children.includes(node) && !node.visible && !node.filters?.length && node.mask == null;
+                        }
+                        catch (e) { /* cannot prove clean */ }
+                        if (!clean) {
+                            unsafe = true;
+                            (t.P.liveSuffixQuarantine || (t.P.liveSuffixQuarantine = new Set())).add(n);
+                        }
+                    }
+                    // Restore count only if the original active order is exactly intact.
+                    var count = pool._lmPxN ?? 0;
+                    if (!valid([], count))
+                        unsafe = true;
+                    if (unsafe)
+                        t.P.linkFail = 'B36 live suffix rollback could not prove original prefix';
+                    else
+                        pool._lmPxN = activeN;
+                }
+            }
+        },
+        _lmPixiLiveBudgetFits(b, n, pixels, glows = 0, glowPixels = 0, polySlots = 0, polyPixels = 0) {
+            const limits = [64, 4194304, 8, 1048576, 8, 1048576];
+            const used = [b.n, b.pixels, b.glows, b.glowPixels, b.polySlots, b.polyPixels];
+            const add = [n, pixels, glows, glowPixels, polySlots, polyPixels];
+            for (let i = 0; i < limits.length; i++) {
+                if (!Number.isFinite(used[i]) || used[i] < 0 || !Number.isFinite(add[i]) || add[i] < 0 ||
+                    used[i] + add[i] > limits[i])
+                    return false;
+                if ((i === 0 || i === 2 || i === 4) &&
+                    (!Number.isSafeInteger(used[i]) || !Number.isSafeInteger(add[i])))
+                    return false;
+            }
+            return true;
         },
         _lmPixiLiveBodyCommit(t, op, shadowPlan) {
             var { P, S, layer, budget } = t, st = op.state;
             if (op.kind !== 'body' || !this._lmPixiLiveSourceValid(op) ||
                 !st.imageSmoothingEnabled || st.imageSmoothingQuality !== 'low')
                 return false;
-            var oldT = S.ctx.getTransform();
-            S.ctx.setTransform(st.a, st.b, st.c, st.d, st.e, st.f);
-            var pos = this._lmPixiLiveRectPlacement(P, S, S.ctx, op.x, op.y, op.w, op.h);
-            S.ctx.setTransform(oldT);
+            var pos = this._lmPixiLiveRectPlacement(P, S, st, op.x, op.y, op.w, op.h);
             if (!pos)
                 return false;
             var cost = Math.ceil(pos.w * pos.dpr) * Math.ceil(pos.h * pos.dpr);
-            if (!Number.isFinite(cost) || cost <= 0 || budget.n >= 64 || budget.pixels + cost > 4194304)
+            if (!Number.isFinite(cost) || cost <= 0)
+                return false;
+            var shadowCost = shadowPlan ? shadowPlan.cost : 0;
+            if (shadowPlan && !(shadowCost > 0))
+                return false;
+            if (!this._lmPixiLiveBudgetFits(budget, shadowPlan ? 2 : 1, cost + shadowCost, shadowPlan ? 1 : 0, 0, shadowPlan ? 1 : 0, shadowCost))
                 return false;
             var before = layer.spriteN;
             if (!this._lmPixiLiveTailBorrowable(P, t.pool, layer.sprites[before]))
@@ -1530,7 +1615,8 @@
                     var shSp = this._lmPixiRemovedReserve(layer, op.img);
                     var bodySp = this._lmPixiRemovedReserve(layer, op.img);
                     if (!shSp || !bodySp || shSp === bodySp || shSp.destroyed || bodySp.destroyed) {
-                        this._lmPixiPolygonShadowRollback(P, shMark);
+                        if (!P.linkFail)
+                            this._lmPixiPolygonShadowRollback(P, shMark);
                         return false;
                     }
                     if (this._lmPixiLiveTailInsert(t, [shSp, bodySp], function () {
@@ -1557,7 +1643,8 @@
                         bodySp.alpha = st.globalAlpha;
                         bodySp.filters = null;
                     }) !== 'committed') {
-                        this._lmPixiPolygonShadowRollback(P, shMark);
+                        if (!P.linkFail)
+                            this._lmPixiPolygonShadowRollback(P, shMark);
                         return false;
                     }
                     (layer.removedFiltered || (layer.removedFiltered = [])).push(shSp);
@@ -1587,7 +1674,7 @@
                 return true;
             }
             finally {
-                if (!ok && t.pool._lmPxN === t.beforeN)
+                if (!ok && !P.linkFail && t.pool._lmPxN === t.beforeN)
                     layer.spriteN = before;
             }
         },
@@ -1595,19 +1682,22 @@
             var { P, S, layer, budget } = t, st = op.state;
             if (!this._lmPixiLiveSourceValid(op))
                 return false;
-            var oldT = S.ctx.getTransform();
-            S.ctx.setTransform(st.a, st.b, st.c, st.d, st.e, st.f);
-            var pos = this._lmPixiLiveRectPlacement(P, S, S.ctx, op.x, op.y, op.w, op.h);
-            S.ctx.setTransform(oldT);
+            var pos = this._lmPixiLiveRectPlacement(P, S, st, op.x, op.y, op.w, op.h);
             if (!pos)
                 return false;
             var pw = Math.ceil(pos.w * pos.dpr), ph = Math.ceil(pos.h * pos.dpr), cost = pw * ph;
-            if (!Number.isFinite(cost) || cost <= 0 || budget.n >= 64 || budget.pixels + cost > 4194304)
+            if (!Number.isFinite(cost) || cost <= 0)
                 return false;
             var hasBlur = st.shadowBlur > 0;
             var glowColor = hasBlur ? this._lmPixiRgba(st.shadowColor) : null;
             var wantGlow = !!(hasBlur && glowColor && glowColor[3] > 0);
             if (hasBlur && (!wantGlow || st.shadowBlur !== 40 || st.shadowOffsetX || st.shadowOffsetY || pw > 1024 || ph > 1024))
+                return false;
+            // pos.w/h are CSS pixels. _lmPixiRemovedGlowReserve expects its
+            // size argument multiplied by the supplied physical-pixel scale.
+            // Here that scale is DPR, not physical pixels per world unit.
+            var glowCost = wantGlow ? (pw + 128) * (ph + 128) : 0;
+            if (!this._lmPixiLiveBudgetFits(budget, wantGlow ? 2 : 1, cost + glowCost, wantGlow ? 1 : 0, glowCost))
                 return false;
             var before = layer.spriteN;
             if (!this._lmPixiLiveTailBorrowable(P, t.pool, layer.sprites[before]))
@@ -1617,7 +1707,7 @@
                 if (wantGlow) {
                     if (!this._lmPixiLiveTailBorrowable(P, t.pool, layer.sprites[before + 1]))
                         return false;
-                    var glow = this._lmPixiRemovedGlowReserve(layer, op.img, pos.w, pos.h, glowColor, budget, pos.px);
+                    var glow = this._lmPixiRemovedGlowReserve(layer, op.img, pos.w, pos.h, glowColor, budget, pos.dpr);
                     var sp = this._lmPixiRemovedReserve(layer, op.img);
                     if (!glow || !sp || glow.sp === sp || glow.sp.destroyed || sp.destroyed)
                         return false;
@@ -1660,7 +1750,7 @@
                 return true;
             }
             finally {
-                if (!ok && t.pool._lmPxN === t.beforeN)
+                if (!ok && !P.linkFail && t.pool._lmPxN === t.beforeN)
                     layer.spriteN = before;
             }
         },
@@ -1798,9 +1888,10 @@
             }
             finally {
                 if (!ok) {
-                    if (t.pool._lmPxN === t.beforeN)
+                    if (!P.linkFail && t.pool._lmPxN === t.beforeN)
                         layer.virusGraphicN = gBefore;
-                    this._lmPixiPolygonShadowRollback(P, shMark);
+                    if (!P.linkFail)
+                        this._lmPixiPolygonShadowRollback(P, shMark);
                 }
             }
         },
@@ -1846,7 +1937,11 @@
                 var op = tx.ops[i], st = op.state;
                 ctx.save();
                 try {
-                    ctx.setTransform(st.a, st.b, st.c, st.d, st.e, st.f);
+                    var current = ctx.getTransform();
+                    if (current.a !== st.a || current.b !== st.b || current.c !== st.c ||
+                        current.d !== st.d || current.e !== st.e || current.f !== st.f) {
+                        ctx.setTransform(st.a, st.b, st.c, st.d, st.e, st.f);
+                    }
                     ctx.globalAlpha = st.globalAlpha;
                     ctx.shadowBlur = st.shadowBlur;
                     ctx.shadowColor = st.shadowColor;
@@ -1943,6 +2038,11 @@
             try {
                 if (tx.bailed || !tx.ops.length)
                     return;
+                if (P.linkFail) {
+                    tx.bailed = true;
+                    this._lmPixiSuffixReplay(tx);
+                    return;
+                }
                 var fxList = P.fx, layer = fxList && fxList[3];
                 var budget = this._lmPixiFrameEffectBudget();
                 var cw = this.canvasWidth || P.canvas.width, ch = this.canvasHeight || P.canvas.height;
@@ -1958,28 +2058,34 @@
                     anchor: S.sprite, beforeN: pool._lmPxN || 0, committed: []
                 };
                 var ok = true;
-                for (var i = 0; i < tx.ops.length; i++) {
-                    var op = tx.ops[i], opOk = false;
-                    if (op.kind === 'body') {
-                        var bSh = this._lmPixiPlanOpShadow(op, op.state.a, t.dpr, budget);
-                        opOk = bSh.valid && this._lmPixiLiveBodyCommit(t, op, bSh.plan);
+                try {
+                    for (var i = 0; i < tx.ops.length; i++) {
+                        var op = tx.ops[i], opOk = false;
+                        if (op.kind === 'body') {
+                            var bSh = this._lmPixiPlanOpShadow(op, op.state.a, t.dpr, budget);
+                            opOk = bSh.valid && this._lmPixiLiveBodyCommit(t, op, bSh.plan);
+                        }
+                        else if (op.kind === 'band' || op.kind === 'contour' || op.kind === 'ring') {
+                            var cSh = this._lmPixiPlanOpShadow(op, op.state.a, t.dpr, budget);
+                            var rad = op.kind === 'ring' ? op.r - op.width * 0.5 : op.r;
+                            opOk = cSh.valid && this._lmPixiLiveCircleCommit(t, op.x, op.y, rad, op.width, op.rgba, op.state, op.kind === 'band', cSh.plan);
+                        }
+                        else if (op.kind === 'jelly') {
+                            var jSh = this._lmPixiPlanOpShadow(op, op.state.a, t.dpr, budget);
+                            opOk = jSh.valid && this._lmPixiLiveCircleCommit(t, 0, 0, 0, op.width, op.rgba, op.state, !op.isContour, jSh.plan, op);
+                        }
+                        else if (op.kind === 'skin' || op.kind === 'nick' || op.kind === 'mass' || op.kind === 'chat') {
+                            opOk = this._lmPixiLivePictureCommit(t, op);
+                        }
+                        if (!opOk || P.linkFail) {
+                            ok = false;
+                            break;
+                        }
                     }
-                    else if (op.kind === 'band' || op.kind === 'contour' || op.kind === 'ring') {
-                        var cSh = this._lmPixiPlanOpShadow(op, op.state.a, t.dpr, budget);
-                        var rad = op.kind === 'ring' ? op.r - op.width * 0.5 : op.r;
-                        opOk = cSh.valid && this._lmPixiLiveCircleCommit(t, op.x, op.y, rad, op.width, op.rgba, op.state, op.kind === 'band', cSh.plan);
-                    }
-                    else if (op.kind === 'jelly') {
-                        var jSh = this._lmPixiPlanOpShadow(op, op.state.a, t.dpr, budget);
-                        opOk = jSh.valid && this._lmPixiLiveCircleCommit(t, 0, 0, 0, op.width, op.rgba, op.state, !op.isContour, jSh.plan, op);
-                    }
-                    else if (op.kind === 'skin' || op.kind === 'nick' || op.kind === 'mass' || op.kind === 'chat') {
-                        opOk = this._lmPixiLivePictureCommit(t, op);
-                    }
-                    if (!opOk) {
-                        ok = false;
-                        break;
-                    }
+                }
+                catch (nativeErr) {
+                    ok = false;
+                    P.linkFail = 'B36 unexpected live suffix native commit failure';
                 }
                 if (ok && this._lmPixiSuffixHasBody(tx)) {
                     if (S.bodyAcquireF !== tx.frame || S.nativeBodyF === tx.frame) {
@@ -2014,8 +2120,15 @@
                             P.linkFail = 'live suffix hide failed';
                         }
                     }
+                    tx.bailed = true;
                     this._lmPixiSuffixReplay(tx);
                 }
+            }
+            catch (replayErr) {
+                // A failed replay may have painted a partial raster. Never retry
+                // it in this frame or submit the incomplete GPU stage.
+                tx.bailed = true;
+                P.linkFail = 'B36 live suffix finalization/replay failed';
             }
             finally {
                 journal.delete(S);

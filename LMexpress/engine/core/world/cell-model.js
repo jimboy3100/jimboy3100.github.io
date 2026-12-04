@@ -3545,12 +3545,20 @@ window.ogarbasicassembly = ogarbasicassembly;
                     console.error('[OGARIO CELL DRAW ERROR] Failed drawing cell ID ' + this.id + ' (nick: "' + (this.targetNick || '') + '", skin: "' + (this.skin || '') + '"):', eCellDraw);
                 }
                 finally {
-                    if (!this.removed && typeof drawRender._lmPixiSuffixFinish === 'function')
-                        drawRender._lmPixiSuffixFinish(this);
-                    /* the overlay state of the WebGL text above */
-                    if (_fgN)
-                        _fgN.restore();
-                    style.restore();
+                    try {
+                        if (!this.removed && typeof drawRender._lmPixiSuffixFinish === 'function')
+                            drawRender._lmPixiSuffixFinish(this);
+                    }
+                    finally {
+                        /* Restore both contexts even if the native finalizer or overlay restore throws. */
+                        try {
+                            if (_fgN)
+                                _fgN.restore();
+                        }
+                        finally {
+                            style.restore();
+                        }
+                    }
                 }
             };
     }).call(ogarbasicassembly.prototype);

@@ -202,7 +202,7 @@ interface PixiStateMock {
     fxViewF?: number;
     gl?: Record<string, unknown> | null;
     rawGl?: Record<string, unknown> | null;
-    linkFail?: number | boolean;
+    linkFail?: number | boolean | string;
     unwatchLink?: (() => void) | null;
     unwatchLoss?: (() => void) | null;
     resolve?: unknown;
@@ -345,14 +345,19 @@ interface DrawRenderMock {
     _lmPixiSlotFree(...a: unknown[]): unknown;
     _lmPixiSlotOf(...a: unknown[]): unknown;
     _lmPixiSlotsSync(...a: unknown[]): unknown;
+    _lmPixiLiveBudgetFits(...a: unknown[]): boolean;
+    _lmPixiLivePictureCommit(...a: unknown[]): boolean;
+    _lmPixiLiveTailInsert(...a: unknown[]): unknown;
     _lmPixiSuffixBand(...a: unknown[]): unknown;
     _lmPixiSuffixBarrier(...a: unknown[]): unknown;
     _lmPixiSuffixBody(...a: unknown[]): unknown;
     _lmPixiSuffixFinish(...a: unknown[]): unknown;
     _lmPixiSuffixJelly(...a: unknown[]): unknown;
     _lmPixiSuffixLabel(...a: unknown[]): unknown;
+    _lmPixiSuffixReplay(...a: unknown[]): unknown;
     _lmPixiSuffixRing(...a: unknown[]): unknown;
     _lmPixiSuffixSkin(...a: unknown[]): unknown;
+    _lmPixiSuffixTarget(...a: unknown[]): unknown;
     _lmPixiTexArray(...a: unknown[]): unknown;
     _lmPixiTextBeginOnce(...a: unknown[]): boolean;
     _lmPixiVideoLayer(...a: unknown[]): unknown;
@@ -3791,7 +3796,7 @@ b = adopted();
     ctx.defaultmapsettings.jellyPhisycs = true;
     D._jellyFrameId = 77;
     P.frameN = 11; D._glSkinFrame = 11; cell._lmPxSlotF = 11;
-    P.textPool!.children = [anchor]; P.textPool!._lmPxN = 1; anchor.parent = P.textPool;
+    P.textPool!.children.slice().forEach((ch) => P.textPool!.removeChild!(ch)); P.textPool!.addChildAt!(anchor, 0); P.textPool!._lmPxN = 1;
     layer3.spriteN = 0; layer3.tileN = 0; layer3.virusGraphicN = 0;
     S.used = true; S.lastF = 11; S.paintF = 11; S.bodyAcquireF = 11; S.nativeBodyF = 0; anchor.visible = true;
     cell.points = [];
@@ -3819,7 +3824,7 @@ b = adopted();
     D._lmPixiSlotsSync(P);
     const fallbackUploadOk = slotSrc.updates === 1 && !P.linkFail;
     P.frameN = 12; D._glSkinFrame = 12; cell._lmPxSlotF = 12;
-    P.textPool!.children = [anchor]; P.textPool!._lmPxN = 1; anchor.parent = P.textPool;
+    P.textPool!.children.slice().forEach((ch) => P.textPool!.removeChild!(ch)); P.textPool!.addChildAt!(anchor, 0); P.textPool!._lmPxN = 1;
     layer3.spriteN = 0; layer3.tileN = 0; layer3.virusGraphicN = 0;
     S.used = true; S.lastF = 12; S.paintF = 12; S.bodyAcquireF = 12; S.nativeBodyF = 0; anchor.visible = true;
     const j2Jelly = D._lmPixiSuffixJelly(cell, fakeCtx, 0, '#ff5500', false, true);
@@ -3833,6 +3838,237 @@ b = adopted();
     check('PX-B26-B31: budget publication, COW raster pins, 7-op ordered suffix commit, zero slot upload, jelly radial check, and barrier Path2D replay',
         budgetOk && overSlotReject && firstDrawn && cowRotatedOk && cowFailPreserveOk && nativeHideOk && zeroUploadOk && radialOk && crossedRejectOk && barrierReplayOk && fallbackUploadOk && jellyCommitOk && jellyZeroUploadOk,
         JSON.stringify({ budgetOk, overSlotReject, firstDrawn, cowRotatedOk, cowFailPreserveOk, nativeHideOk, zeroUploadOk, radialOk, crossedRejectOk, barrierReplayOk, jJelly, jNick, strokes: fakeCtx.strokes, draws: fakeCtx.draws, fallbackUploadOk, jellyCommitOk, j2Jelly, j2Ring, pxN: P.textPool!._lmPxN, nativeBodyF: S.nativeBodyF, jellyZeroUploadOk, linkFail: P.linkFail || '' }));
+
+    // 5. B36 (Comments #158-#161): 352 fault scenarios on real _lmPixiLiveTailInsert, zero Canvas setTransform during native placement,
+    // linkFail gating, rewind gating, unexpected native commit/replay throw containment, cell-model finally restore boundary, and B37 budget/zoom!=DPR
+    {
+        interface TailNodeMock {
+            label: string;
+            parent: { removeChild(n: TailNodeMock): void; children?: TailNodeMock[] } | null;
+            visible: boolean;
+            filters: unknown[] | null;
+            mask: unknown;
+            destroyed?: boolean;
+        }
+        interface TailPoolMock {
+            children: TailNodeMock[];
+            _lmPxN: number;
+            addChildAt(n: TailNodeMock, k: number): TailNodeMock;
+            removeChild(n: TailNodeMock): TailNodeMock;
+        }
+        let b36Scenarios = 0, b36Bad = 0;
+        const tailInsertFn = D._lmPixiLiveTailInsert as (t: { P: PixiPartMock & { linkFail?: string; liveSuffixQuarantine?: Set<unknown> }; pool: TailPoolMock; anchor: TailNodeMock; committed: TailNodeMock[] }, nodes: TailNodeMock[], cfg: () => void) => 'committed' | 'failed';
+        for (const size of [2, 3, 7, 32]) {
+            for (const anchorIdx of [0, size - 1]) {
+                for (const borrowed of [false, true]) {
+                    for (const mode of ['ok', 'throwBefore1', 'throwBefore2', 'throwAfter1', 'throwAfter2', 'removeBefore', 'removeAfter', 'filterClearFails', 'swap', 'replace', 'wrongParent', 'wrongCount', 'configureThrow', 'configureSwap', 'publishSwap', 'publishThrow', 'invalidOriginal', 'duplicateOriginal', 'foreign', 'active', 'duplicate', 'retired'] as const) {
+                        const P0: { linkFail?: string; liveSuffixQuarantine?: Set<unknown> } = {};
+                        const createNode = (label: string, parent: TailPoolMock | null = null): TailNodeMock => ({ label, parent, visible: true, filters: null, mask: null });
+                        const pool: TailPoolMock = {
+                            children: [],
+                            _lmPxN: size,
+                            removeChild(n) {
+                                const k = this.children.indexOf(n);
+                                if (k < 0) throw Error('missing');
+                                this.children.splice(k, 1);
+                                n.parent = null;
+                                return n;
+                            },
+                            addChildAt(n, k) {
+                                if (n.parent) n.parent.removeChild(n);
+                                this.children.splice(k, 0, n);
+                                n.parent = this;
+                                return n;
+                            }
+                        };
+                        for (let i = 0; i < size + 2; i++) pool.children.push(createNode('old' + i, pool));
+                        const old = pool.children.slice(0, size), tail = pool.children.slice(size), nodes = [createNode('a'), createNode('b')];
+                        if (borrowed) { pool.children.push(nodes[0]); nodes[0].parent = pool; }
+                        const t = { P: P0 as PixiPartMock, pool, anchor: old[anchorIdx], committed: [] as TailNodeMock[] };
+                        let calls = 0;
+                        const origAdd = pool.addChildAt.bind(pool), origRem = pool.removeChild.bind(pool);
+                        const swap = (): void => {
+                            const ia = pool.children.indexOf(old[0]), ib = pool.children.indexOf(old[size - 1]);
+                            [pool.children[ia], pool.children[ib]] = [pool.children[ib], pool.children[ia]];
+                        };
+                        pool.addChildAt = (n, k) => {
+                            calls++;
+                            if (mode === 'throwBefore' + calls) throw Error('before');
+                            origAdd(n, k);
+                            if (mode === 'throwAfter' + calls || mode === 'removeBefore' || mode === 'removeAfter' || mode === 'filterClearFails') throw Error('after');
+                            if (calls === 1) {
+                                if (mode === 'swap') swap();
+                                if (mode === 'wrongParent') n.parent = null;
+                                if (mode === 'wrongCount') pool._lmPxN = 999;
+                                if (mode === 'replace') {
+                                    const j = pool.children.indexOf(old[size - 1]);
+                                    pool.children[j] = createNode('stranger', pool);
+                                    old[size - 1].parent = null;
+                                }
+                            }
+                            return n;
+                        };
+                        pool.removeChild = (n) => {
+                            if (n === nodes[0] && calls > 0 && mode === 'removeBefore') throw Error('before remove');
+                            const r = origRem(n);
+                            if (n === nodes[0] && calls > 0 && mode === 'removeAfter') throw Error('after remove');
+                            return r;
+                        };
+                        if (mode === 'publishSwap') {
+                            let v = true;
+                            Object.defineProperty(nodes[0], 'visible', { get: () => v, set: (nv: boolean) => { v = nv; if (nv && calls > 0) swap(); } });
+                        }
+                        if (mode === 'publishThrow') {
+                            let v = true;
+                            Object.defineProperty(nodes[0], 'visible', { get: () => v, set: (nv: boolean) => { v = nv; if (nv && calls > 0) throw Error('publish after mutation'); } });
+                        }
+                        if (mode === 'invalidOriginal') old[size - 1].parent = null;
+                        if (mode === 'duplicateOriginal') pool.children[size - 1] = old[0];
+                        if (mode === 'foreign') nodes[1].parent = { removeChild() { throw Error('must not touch'); } };
+                        if (mode === 'active') nodes[1] = old[0];
+                        if (mode === 'duplicate') nodes[1] = nodes[0];
+                        if (mode === 'retired') P0.linkFail = 'earlier failure';
+                        if (mode === 'filterClearFails') {
+                            let filters: unknown[] | null = null;
+                            Object.defineProperty(nodes[0], 'filters', { get: () => filters, set: (nv: unknown[] | null) => { if (nv === null && calls > 0) throw Error('cannot clear'); filters = nv; } });
+                        }
+                        const out = tailInsertFn.call(D, t, nodes, () => {
+                            nodes[0].filters = [{}];
+                            if (mode === 'configureThrow') throw Error('configure');
+                            if (mode === 'configureSwap') swap();
+                        });
+                        const fatal = (['swap', 'replace', 'removeBefore', 'configureSwap', 'publishSwap', 'invalidOriginal', 'duplicateOriginal', 'filterClearFails', 'retired'] as readonly string[]).includes(mode);
+                        const pre = (['foreign', 'active', 'duplicate', 'retired', 'invalidOriginal', 'duplicateOriginal'] as readonly string[]).includes(mode);
+                        const good = mode === 'ok';
+                        b36Scenarios++;
+                        if (out !== (good ? 'committed' : 'failed')) b36Bad++;
+                        if (Boolean(P0.linkFail) !== fatal) b36Bad++;
+                        if (good) {
+                            const expectArr = old.slice(); expectArr.splice(anchorIdx + 1, 0, ...nodes);
+                            if (pool._lmPxN !== size + 2 || !expectArr.every((v, i) => pool.children[i] === v) || t.committed.length !== 2 || t.anchor !== nodes[1]) b36Bad++;
+                        } else {
+                            if (t.committed.length !== 0 || t.anchor !== old[anchorIdx]) b36Bad++;
+                            if (!fatal && (pool._lmPxN !== size || !old.every((v, i) => pool.children[i] === v) || (!pre && !nodes.every((n) => !n.parent && !n.visible && !n.filters)))) b36Bad++;
+                        }
+                        if (!tail.every((n) => pool.children.includes(n))) b36Bad++;
+                    }
+                }
+            }
+        }
+        check('PX-B36: real _lmPixiLiveTailInsert passes all 352 fault-matrix scenarios', b36Scenarios === 352 && b36Bad === 0, JSON.stringify({ b36Scenarios, b36Bad }));
+
+        // Companion #159/#160: zero Canvas setTransform mutations during native commit, linkFail gating, and native/replay exception boundaries
+        const noSetCtx = mkMock2d();
+        let setXformCalls = 0;
+        const origSetTf = noSetCtx.setTransform.bind(noSetCtx);
+        noSetCtx.setTransform = function (...args: Parameters<typeof origSetTf>) { setXformCalls++; return origSetTf(...args); };
+        P.linkFail = '';
+        P.frameN = 13; D._glSkinFrame = 13; cell._lmPxSlotF = 13;
+        P.textPool!.children.slice().forEach((ch) => P.textPool!.removeChild!(ch)); P.textPool!.addChildAt!(anchor, 0); P.textPool!._lmPxN = 1;
+        layer3.spriteN = 0; layer3.tileN = 0; layer3.virusGraphicN = 0;
+        S.used = true; S.lastF = 13; S.paintF = 13; S.bodyAcquireF = 13; S.nativeBodyF = 0; S.ctx = noSetCtx; anchor.visible = true;
+        ctx.defaultmapsettings.jellyPhisycs = false;
+        const cBand = D._lmPixiSuffixBand(cell, noSetCtx, 0, 0, 90, '#112233');
+        const cBody = D._lmPixiSuffixBody(cell, noSetCtx, bodyPic, 0, 0, 80, '#ff4400', true);
+        const cSkin = D._lmPixiSuffixSkin(cell, noSetCtx, mkPic(128, 128, true), -80, -80, 160, 160);
+        const cNick = D._lmPixiSuffixLabel(cell, noSetCtx, 'nick', mkPic(80, 24, false), -40, -12, 80, 24);
+        D._lmPixiSuffixFinish(cell);
+        const zeroCanvasXformOk = cBand && cBody && cSkin && cNick && setXformCalls === 0 && S.nativeBodyF === 13 && !P.linkFail;
+
+        // Native commit exception after first op + replay exception containment
+        P.frameN = 14; D._glSkinFrame = 14; cell._lmPxSlotF = 14;
+        P.textPool!.children.slice().forEach((ch) => P.textPool!.removeChild!(ch)); P.textPool!.addChildAt!(anchor, 0); P.textPool!._lmPxN = 1;
+        layer3.spriteN = 0; S.used = true; S.lastF = 14; S.paintF = 14; S.bodyAcquireF = 14; S.nativeBodyF = 0; anchor.visible = true;
+        noSetCtx.draws = 0; setXformCalls = 0;
+        D._lmPixiSuffixBand(cell, noSetCtx, 0, 0, 90, '#112233');
+        D._lmPixiSuffixLabel(cell, noSetCtx, 'nick', mkPic(80, 24, false), -40, -12, 80, 24);
+        const origLivePicCommit = D._lmPixiLivePictureCommit;
+        D._lmPixiLivePictureCommit = () => { throw Error('unexpected commit crash'); };
+        D._lmPixiSuffixFinish(cell);
+        D._lmPixiLivePictureCommit = origLivePicCommit;
+        const nativeThrowCaughtOk = /unexpected live suffix native commit failure/.test(String(P.linkFail || '')) && noSetCtx.draws === 1 && (P.liveSuffixJournal as Map<unknown, unknown>).size === 0 && anchor.visible === true && setXformCalls === 0;
+        const gatedAfterFailOk = D._lmPixiSuffixTarget(cell, noSetCtx, true, false) === null;
+
+        // Replay throw inside _lmPixiSuffixFinish is contained cleanly
+        P.linkFail = '';
+        P.frameN = 15; D._glSkinFrame = 15; cell._lmPxSlotF = 15;
+        S.used = true; S.lastF = 15; S.paintF = 15; S.bodyAcquireF = 15; S.nativeBodyF = 0;
+        D._lmPixiSuffixBand(cell, noSetCtx, 0, 0, 90, '#112233');
+        D._lmPixiSuffixLabel(cell, noSetCtx, 'nick', mkPic(80, 24, false), -40, -12, 80, 24);
+        P.linkFail = 'preexisting failure';
+        const origReplay = D._lmPixiSuffixReplay;
+        D._lmPixiSuffixReplay = () => { throw Error('replay crash'); };
+        D._lmPixiSuffixFinish(cell);
+        D._lmPixiSuffixReplay = origReplay;
+        const replayThrowCaughtOk = /finalization\/replay failed/.test(String(P.linkFail || '')) && (P.liveSuffixJournal as Map<unknown, unknown>).size === 0;
+
+        // cell-model.js finally restore boundary guarantees style.restore() when finish or _fgN.restore() throws
+        const cellSrc = R('LMexpress/engine/core/world/cell-model.js');
+        const finIdx = cellSrc.indexOf('Restore both contexts even if the native finalizer or overlay restore throws');
+        const outerFinIdx = cellSrc.lastIndexOf('finally {', finIdx - 60);
+        const finStart = cellSrc.indexOf('try {', outerFinIdx), finEnd = cellSrc.indexOf('style.restore();', finIdx);
+        const cellFinallySnippet = cellSrc.slice(finStart, finEnd) + 'style.restore(); } }';
+        const runRestoreBoundary = (failFinish: boolean, failFg: boolean): number[] => {
+            let fgRest = 0, stRest = 0;
+            const bCtx = vm.createContext({
+                drawRender: { _lmPixiSuffixFinish: () => { if (failFinish) throw Error('finish boom'); } },
+                _fgN: { restore: () => { fgRest++; if (failFg) throw Error('fg boom'); } },
+                style: { restore: () => { stRest++; } },
+                removed: false
+            });
+            try { vm.runInContext(cellFinallySnippet.replace(/!this\.removed/, '!removed').replace(/_lmPixiSuffixFinish\(this\)/, '_lmPixiSuffixFinish(null)'), bCtx); } catch (_e) { }
+            return [fgRest, stRest];
+        };
+        const [fg0, st0] = runRestoreBoundary(false, false);
+        const [fg1, st1] = runRestoreBoundary(true, false);
+        const [fg2, st2] = runRestoreBoundary(false, true);
+        const restoreBoundaryOk = finIdx > 0 && fg0 === 1 && st0 === 1 && fg1 === 1 && st1 === 1 && fg2 === 1 && st2 === 1;
+
+        check('PX-B36: zero Canvas setTransform on native commit, linkFail gating, native/replay throw containment & cell-model restore boundary',
+            zeroCanvasXformOk && nativeThrowCaughtOk && gatedAfterFailOk && replayThrowCaughtOk && restoreBoundaryOk,
+            JSON.stringify({ zeroCanvasXformOk, setXformCalls, nativeThrowCaughtOk, gatedAfterFailOk, replayThrowCaughtOk, restoreBoundaryOk, fg0, st0, fg1, st1, fg2, st2 }));
+
+        // B37 (Comment #162): combined budget preflight + zoom!=DPR glow scale fix
+        P.linkFail = '';
+        const bFits = D._lmPixiLiveBudgetFits as (b: Record<string, number>, n: number, px: number, glows?: number, glowPx?: number, polySlots?: number, polyPx?: number) => boolean;
+        const freshBudget = { n: 0, pixels: 0, glows: 0, glowPixels: 0, polySlots: 0, polyPixels: 0 };
+        const n63Reject = !bFits({ ...freshBudget, n: 63 }, 2, 100, 1, 0, 1, 100);
+        const glow8Reject = !bFits({ ...freshBudget, glows: 8 }, 2, 100, 1, 100);
+        const bodyCombinedReject = !bFits({ ...freshBudget, pixels: 4194304 - 100 }, 2, 240, 1, 0, 1, 120);
+        const picCombinedReject = !bFits({ ...freshBudget, pixels: 4194304 - 100 }, 2, 240, 1, 120);
+        let reserveCalls = 0, glowScaleSeen = -1;
+        const origPicRes = D._lmPixiRemovedReserve, origGlowRes = D._lmPixiRemovedGlowReserve;
+        D._lmPixiRemovedReserve = () => { reserveCalls++; return origPicRes.call(D, layer3, bodyPic); };
+        D._lmPixiRemovedGlowReserve = (ly: unknown, im: unknown, w: number, h: number, col: unknown, bud: unknown, sc: number) => {
+            reserveCalls++; glowScaleSeen = sc; return origGlowRes.call(D, ly, im, w, h, col, bud, sc);
+        };
+        const overTarget = {
+            P, S, layer: layer3, pool: P.textPool!, frame: 16, W: 1600, H: 1200, dpr: 2, px: 0.5, anchor, beforeN: 1, committed: [] as unknown[],
+            budget: { n: 63, pixels: 4194304 - 100, glows: 0, glowPixels: 0, polySlots: 0, polyPixels: 0 }
+        };
+        P.canvas = { width: 1600, height: 1200 } as ElNode; D.canvasWidth = 800; D.canvasHeight = 600;
+        const zoomState = { ...stSh, a: 0.5, d: 0.5, shadowBlur: 40, shadowColor: 'rgba(0,255,0,1)', shadowOffsetX: 0, shadowOffsetY: 0 };
+        const picRef = mkPic(150, 150, false);
+        const picRejectedNoReserve = !D._lmPixiLivePictureCommit(overTarget, { kind: 'nick', img: picRef, x: 0, y: 0, w: 300, h: 300, sourceW: 150, sourceH: 150, revision: 1, sourceURL: picRef.src, state: zoomState }) && reserveCalls === 0;
+        const zoomTarget = {
+            ...overTarget,
+            budget: { frame: 16, n: 0, pixels: 0, glows: 0, glowPixels: 0, polySlots: 0, polyPixels: 0 }
+        };
+        D._lmPixiRemovedGlowReserve = (_ly: unknown, _im: unknown, _w: number, _h: number, _col: unknown, _bud: unknown, sc: number) => {
+            reserveCalls++; glowScaleSeen = sc; return { sp: { x: 0, y: 0, width: 0, height: 0, alpha: 1, filters: null, visible: false, parent: null }, filters: [] };
+        };
+        layer3.sprites = [{}, {}] as unknown[]; layer3.spriteN = 0;
+        P.textPool!.children.slice().forEach((ch) => P.textPool!.removeChild!(ch)); P.textPool!.addChildAt!(anchor, 0); P.textPool!._lmPxN = 1;
+        const origTailInsert = D._lmPixiLiveTailInsert;
+        D._lmPixiLiveTailInsert = (_t: unknown, ns: Array<{ visible: boolean; filters: unknown[] | null }>, cfg: () => void) => { cfg(); return 'committed'; };
+        const zoomGlowOk = D._lmPixiLivePictureCommit(zoomTarget, { kind: 'nick', img: picRef, x: 0, y: 0, w: 300, h: 300, sourceW: 150, sourceH: 150, revision: 1, sourceURL: picRef.src, state: zoomState });
+        D._lmPixiLiveTailInsert = origTailInsert;
+        D._lmPixiRemovedReserve = origPicRes; D._lmPixiRemovedGlowReserve = origGlowRes;
+        P.canvas = { width: 800, height: 600 } as ElNode;
+        check('PX-B37: combined live effect budget preflight and DPR scale on zoomed glow reserve',
+            n63Reject && glow8Reject && bodyCombinedReject && picCombinedReject && picRejectedNoReserve && zoomGlowOk && glowScaleSeen === 2,
+            JSON.stringify({ n63Reject, glow8Reject, bodyCombinedReject, picCombinedReject, picRejectedNoReserve, reserveCalls, zoomGlowOk, glowScaleSeen }));
+    }
 }
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e: unknown) => { check('async checks ran', false, String((e as { stack?: string })?.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
