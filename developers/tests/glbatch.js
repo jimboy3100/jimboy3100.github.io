@@ -477,21 +477,36 @@ function pageLib() {
         var skinned = window.__glbSkinned;
         Object.keys(skinned).forEach(function (n) { env.application.customSkinsMap[n] = urls[skinned[n]]; });
     }
-    /* WebGL context lost and given back: what the webglcontextrestored handler of initWebGL does,
-     * then the skins again (the game uploads them again as they are drawn) */
+    /* WebGL context lost and given back: what the webglcontextlost and webglcontextrestored
+     * handlers of initWebGL do (they are added only to the canvas initWebGL makes; this page gives
+     * it its own), then the skins again (the game uploads them again as they are drawn). The
+     * working copy's loss handler is _lmLegacyMainLost: it marks the canvas lost, so initWebGL on
+     * the restored context (the same object) rebuilds the pipeline instead of keeping the
+     * completed one of the lost context (PX-LEGACY-FALLBACK), and drops the GL objects, skin and
+     * label caches itself; older references set gl to null and the restore dropped the caches. */
     function loseAndRestore(o) {
         var R = o.R, gl = R.gl, ext = gl.getExtension('WEBGL_lose_context');
+        var lost = typeof R._lmLegacyMainLost === 'function' ? R._lmLegacyMainLost : null;
         return new Promise(function (done) {
-            R.glCanvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); R.gl = null; setTimeout(function () { ext.restoreContext(); }, 0); }, { once: true });
+            R.glCanvas.addEventListener('webglcontextlost', function (e) {
+                e.preventDefault();
+                if (lost)
+                    lost.call(R, R.glCanvas);
+                else
+                    R.gl = null;
+                setTimeout(function () { ext.restoreContext(); }, 0);
+            }, { once: true });
             R.glCanvas.addEventListener('webglcontextrestored', function () {
-                R.gl = null;
-                R.glSkinMap = {};
-                R._glSkinLayers = null;
-                R.glTextCache = new Map();
-                R._lmTextBytes = 0;
-                R._lmMassTex = null;
-                R._lmMassBytes = 0;
-                R._lmTextAtlas = null;
+                if (!lost) {
+                    R.gl = null;
+                    R.glSkinMap = {};
+                    R._glSkinLayers = null;
+                    R.glTextCache = new Map();
+                    R._lmTextBytes = 0;
+                    R._lmMassTex = null;
+                    R._lmMassBytes = 0;
+                    R._lmTextAtlas = null;
+                }
                 R.initWebGL();
                 R.gl.viewport(0, 0, W, H);
                 uploadSkins(R, o.env);
