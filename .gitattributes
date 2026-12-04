@@ -1097,3 +1097,8 @@ developers/tests/pixiscene.ts text eol=lf
 developers/tests/pixiscene.js text eol=lf
 developers/tests/ingamespect.ts text eol=lf
 developers/tests/ingamespect.js text eol=lf
+# Historical Socket.IO public compatibility distributions: preserve exact bytes.
+ExampleScripts/socket-io.min.js -text
+LMexpress/addons/compatibility/socket-io.min.js -text
+ExampleScripts/AgarPacketSniffer/socket.io_agar.js -text
+LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js -text

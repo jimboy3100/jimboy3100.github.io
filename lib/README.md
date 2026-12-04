@@ -16,7 +16,7 @@ LegendWorld, deltav4) and record the removal in `developers/audit/manifest.json`
 | rangeslider.js | `rangeslider.min.js` / `rangeslider.css` | 2.2.1 | play.html, LMexpress/LMexpress.html, library guard |
 | Switchery | `switchery.min.js` / `.css` | | play.html, LMexpress/LMexpress.html |
 | toastr | `toastr.min.js` / `.css` | 2.1.2 | play.html, LMexpress/LMexpress.html |
-| protobuf.js | `protobuf.min.js` | 6.8.8 | play.html, LMexpress/LMexpress.html |
+| protobuf.js | `LMexpress/vendor/protobuf.min.js` (notice: `LMexpress/vendor/protobuf.LICENSE.txt`) | 7.6.5 | play.html, LMexpress/LMexpress.html |
 | GSAP TweenMax | `TweenMax.min.js` | 1.20.2 | play.html, LMexpress/LMexpress.html (HUD tilt effect) |
 | context-menu | `context-menu.min.js` / `.css` | | play.html, LMexpress/LMexpress.html |
 | YouTube iframe API | `Youtubeiframe_api.js` | | play.html, LMexpress/LMexpress.html |

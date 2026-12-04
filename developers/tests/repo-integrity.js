@@ -10,15 +10,152 @@
 //   Land, its help site, LegendWorld, Delta), when they are there: deleting a file they load fails here;
 // - known old broken references are listed, with the reason, in developers/audit/exceptions.json
 //   "missingAllowed" (a listed path that is found again is reported, so the entry can go);
-// - developers/audit/manifest.json (deleted / moved files) is well formed.
+// - developers/audit/manifest.json (deleted / moved files) is well formed;
+// - the two historical Socket.IO compatibility families keep their pinned bytes, Git index objects,
+//   public URL and deletion manifest entries (old installed userscripts load the legacy addresses).
 // Usage: node developers/tests/repo-integrity.js [--no-cross] [--list] [--comments]
 //   --list      print every reference to a missing file as JSON (for exceptions.json)
 //   --comments  also print references to missing files found inside comments (not failures)
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
+const assert = require("node:assert/strict");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const sourcePaths = require("./lib/source-paths");
+/* Pinned historical distributions (#114 W): an intentional upgrade revises this evidence, both paths and
+ * the protocol parity explicitly; equal new bytes in both places are not accepted silently. */
+const SOCKET_COMPATIBILITY = [
+    { legacy: 'ExampleScripts/socket-io.min.js',
+        canonical: 'LMexpress/addons/compatibility/socket-io.min.js',
+        blob: 'dcd947638ea60697b93dc66302b732dd4b7f1219', bytes: 130692 },
+    { legacy: 'ExampleScripts/AgarPacketSniffer/socket.io_agar.js',
+        canonical: 'LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js',
+        blob: '2d4b617935f67454be914fc836152a6df1bb6dbf', bytes: 97689 }
+];
+function record(value) {
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+        ? value : null;
+}
+function recordsOf(value, key) {
+    const a = record(value)?.[key];
+    return Array.isArray(a) ? a : null;
+}
+function validPath(value) {
+    return value.length > 0 && value.split('/').every(part => part !== '' && part !== '.' && part !== '..' && !/[\\:\0]/.test(part));
+}
+function gitBlobHash(bytes) {
+    return crypto.createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
+}
+function validateCompatibilityContracts(contracts, manifest, publicUrls, trackedPaths, read) {
+    const errors = [];
+    const manifestRows = recordsOf(manifest, 'records');
+    const urlRows = recordsOf(publicUrls, 'compatibility');
+    if (!manifestRows)
+        errors.push('manifest.records must be an array');
+    if (!urlRows)
+        errors.push('public-urls.compatibility must be an array');
+    if (!contracts.length)
+        errors.push('No protected compatibility contracts');
+    const paths = new Set();
+    for (const c of contracts) {
+        const prefix = c.legacy + ': ';
+        if (!validPath(c.legacy) || !validPath(c.canonical) || c.legacy === c.canonical ||
+            !/^[0-9a-f]{40}$/.test(c.blob) || !Number.isSafeInteger(c.bytes) || c.bytes <= 0) {
+            errors.push(prefix + 'invalid compatibility contract');
+            continue;
+        }
+        if (paths.has(c.legacy) || paths.has(c.canonical)) {
+            errors.push(prefix + 'overlapping protected path');
+            continue;
+        }
+        paths.add(c.legacy);
+        paths.add(c.canonical);
+        const m = (manifestRows ?? []).map(record).filter(r => r?.oldPath === c.legacy);
+        const row = m[0];
+        if (m.length !== 1 || !row || row.canonicalPath !== c.canonical ||
+            row.externalUrlNeeded !== true || row.externalUrlSupported !== true ||
+            row.internalReferencesMigrated !== true || row.approvedForDeletion !== false) {
+            errors.push(prefix + 'missing, ambiguous or changed preservation manifest record');
+        }
+        const u = (urlRows ?? []).map(record).filter(r => r?.path === c.legacy);
+        const why = u[0]?.why;
+        if (u.length !== 1 || typeof why !== 'string' || !why.trim()) {
+            errors.push(prefix + 'missing, ambiguous or undocumented public compatibility URL');
+        }
+        let local;
+        let canonical;
+        for (const p of [c.legacy, c.canonical]) {
+            if (!trackedPaths.has(p)) {
+                errors.push(prefix + 'path absent from exact inventory: ' + p);
+                continue;
+            }
+            try {
+                const bytes = read(p);
+                if (bytes.length !== c.bytes || gitBlobHash(bytes) !== c.blob)
+                    errors.push(prefix + 'pinned distribution changed: ' + p);
+                if (p === c.legacy)
+                    local = bytes;
+                else
+                    canonical = bytes;
+            }
+            catch (e) {
+                errors.push(prefix + 'cannot read ' + p + ': ' + (e instanceof Error ? e.message : String(e)));
+            }
+        }
+        if (local && canonical && !local.equals(canonical))
+            errors.push(prefix + 'public and canonical bytes differ');
+    }
+    return errors;
+}
+/* Trusted checkout root: checks every path component without following symlinks.
+ * A local audit check, not a TOCTOU-proof sandbox. */
+function readCompatibilityFile(root, rel) {
+    if (!validPath(rel))
+        throw new Error('Invalid repository-relative path: ' + rel);
+    const parts = rel.split('/');
+    let target = root;
+    parts.forEach((part, i) => {
+        target = path.join(target, part);
+        const st = fs.lstatSync(target);
+        if (st.isSymbolicLink() || (i === parts.length - 1 ? !st.isFile() : !st.isDirectory()))
+            throw new Error('Not a regular checkout path: ' + rel);
+    });
+    return fs.readFileSync(target);
+}
+/* The existing Git index snapshot (no git run per file), checked independently of the worktree bytes. */
+function validateCompatibilityIndex(contracts, byPath, exist) {
+    const errors = [];
+    for (const c of contracts)
+        for (const p of [c.legacy, c.canonical]) {
+            if (!exist.has(p) || byPath.get(p)?.blob !== c.blob)
+                errors.push('Protected compatibility index object missing or changed: ' + p);
+        }
+    return errors;
+}
+function assertCompatibilityGuard() {
+    const bytes = Buffer.from('pinned original bytes\n');
+    const c = { legacy: 'old/x.js', canonical: 'new/x.js',
+        blob: gitBlobHash(bytes), bytes: bytes.length };
+    const row = { oldPath: c.legacy, canonicalPath: c.canonical, externalUrlNeeded: true,
+        externalUrlSupported: true, internalReferencesMigrated: true, approvedForDeletion: false };
+    const urls = { compatibility: [{ path: c.legacy, why: 'installed clients' }] };
+    const paths = new Set([c.legacy, c.canonical]);
+    const goodIndex = new Map([...paths].map(p => [p, { blob: c.blob }]));
+    assert.deepEqual(validateCompatibilityIndex([c], goodIndex, paths), []);
+    assert.deepEqual(validateCompatibilityContracts([c], { records: [row] }, urls, paths, () => bytes), []);
+    assert(validateCompatibilityContracts([c], { records: [{ ...row, approvedForDeletion: true }] }, urls, paths, () => bytes).length);
+    assert(validateCompatibilityContracts([c], { records: [row, row] }, urls, paths, () => bytes).length);
+    assert(validateCompatibilityContracts([c], { records: [row] }, { compatibility: [] }, paths, () => bytes).length);
+    assert(validateCompatibilityContracts([c], { records: [row] }, urls, new Set([c.canonical]), () => bytes).length);
+    assert(validateCompatibilityContracts([c], { records: [row] }, urls, paths, () => Buffer.alloc(bytes.length)).length);
+    assert(validateCompatibilityContracts([c, c], { records: [row] }, urls, paths, () => bytes).length);
+    assert.throws(() => readCompatibilityFile(repo, '../outside.js'));
+    const staged = new Map(goodIndex);
+    staged.set(c.legacy, { blob: '0'.repeat(40) });
+    assert.equal(validateCompatibilityIndex([c], staged, paths).length, 1);
+    assert.equal(validateCompatibilityIndex([c], goodIndex, new Set([c.canonical])).length, 1);
+}
 const A = require('../audit/audit');
 const R = require('../audit/references');
 const { readJson } = require('../audit/inventory');
@@ -114,6 +251,27 @@ records.forEach((r, i) => {
             fail(id + ': canonicalPath ' + r.canonicalPath + ' is not in the repository');
     }
 });
+/* Pinned Socket.IO compatibility families: worktree bytes and Git index objects separately. */
+{
+    try {
+        assertCompatibilityGuard();
+    }
+    catch (e) {
+        fail('compatibility guard contracts: ' + (e instanceof Error ? e.message : String(e)));
+    }
+    let publicUrls = null;
+    try {
+        publicUrls = readJson(path.join(repo, 'developers', 'audit', 'public-urls.json'));
+    }
+    catch (e) {
+        fail('public-urls.json: ' + (e instanceof Error ? e.message : String(e)));
+    }
+    const tracked = new Set([...ctx.inv.byPath.keys()].filter(p => ctx.inv.exist.has(p)));
+    for (const e of validateCompatibilityIndex(SOCKET_COMPATIBILITY, ctx.inv.byPath, ctx.inv.exist))
+        fail(e);
+    for (const e of validateCompatibilityContracts(SOCKET_COMPATIBILITY, man, publicUrls, tracked, p => readCompatibilityFile(repo, p)))
+        fail(e);
+}
 /* Deleted for good by the owner's order (never bring it back): the Command Centre. Its module, its
  * loader, its button under User Scripts in the Tools tab and its hotkey must not exist again. */
 {
