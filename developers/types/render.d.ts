@@ -965,7 +965,7 @@ interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
 interface LmLiveEffectBudget {
     frame: number; glows: number; glowPixels: number; n: number; pixels: number; polySlots: number; polyPixels: number;
 }
-type LmLiveSuffixKind = 'band' | 'body' | 'contour' | 'jelly' | 'skin' | 'ring' | 'nick' | 'mass' | 'chat';
+type LmLiveSuffixKind = 'band' | 'body' | 'contour' | 'jelly' | 'skin' | 'badge' | 'ring' | 'indicator' | 'nick' | 'mass' | 'merge' | 'chat';
 interface LmLiveSuffixState {
     a: number; b: number; c: number; d: number; e: number; f: number;
     globalAlpha: number;
@@ -975,7 +975,7 @@ interface LmLiveSuffixState {
     imageSmoothingEnabled: boolean; imageSmoothingQuality: ImageSmoothingQuality;
 }
 interface LmLiveSuffixPicture {
-    kind: 'body' | 'skin' | 'nick' | 'mass' | 'chat';
+    kind: 'body' | 'skin' | 'badge' | 'indicator' | 'nick' | 'mass' | 'merge' | 'chat';
     img: LmFxPicture;
     x: number; y: number; w: number; h: number;
     sourceW: number; sourceH: number; revision: number | undefined; sourceURL: string;
@@ -1813,7 +1813,8 @@ interface DrawRender {
     _lmPixiSuffixJelly(cell: LmCell, style: CanvasRenderingContext2D, width: number, color: string, isContour: boolean, eligible: boolean): boolean;
     _lmPixiSuffixSkin(cell: LmCell, style: CanvasRenderingContext2D, img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
     _lmPixiSuffixRing(cell: LmCell, style: CanvasRenderingContext2D, x: number, y: number, r: number, ring: LmMbRing): boolean;
-    _lmPixiSuffixLabel(cell: LmCell, style: CanvasRenderingContext2D, kind: 'nick' | 'mass' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
+    _lmPixiSuffixMark(cell: LmCell, style: CanvasRenderingContext2D, kind: 'badge' | 'indicator', img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
+    _lmPixiSuffixLabel(cell: LmCell, style: CanvasRenderingContext2D, kind: 'nick' | 'mass' | 'merge' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
     _lmPixiSlotAdd(c: LmCell): void; _lmPixiSlotsSync(P: LmPixiCellState): void;
     _lmPxStride: Record<LmPixiFxKind, number>;
     _lmPixiFxMesh(P: LmPixiFxBatchState, kind: LmPixiFxKind, depth: boolean): LmPixiFxBatch;

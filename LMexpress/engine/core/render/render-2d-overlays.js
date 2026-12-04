@@ -4783,6 +4783,15 @@
             if (img && cell && cell.removed && px._lmRemovedPictureDraw &&
                 px._lmRemovedPictureDraw(cell, img, x, y, img.naturalWidth || img.width, img.naturalHeight || img.height, 'mark'))
                 return;
+            if (cell && !cell.removed) {
+                if (img && typeof CanvasRenderingContext2D === 'function' &&
+                    ctx instanceof CanvasRenderingContext2D &&
+                    typeof this._lmPixiSuffixMark === 'function' &&
+                    this._lmPixiSuffixMark(cell, ctx, 'indicator', img, x, y, img.naturalWidth || img.width, img.naturalHeight || img.height))
+                    return;
+                if (typeof this._lmPixiSuffixBarrier === 'function')
+                    this._lmPixiSuffixBarrier(cell);
+            }
             /* The existing drawImage path also retains its original missing-resource behaviour. */
             ctx.drawImage(img, x, y);
         },

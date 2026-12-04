@@ -1149,7 +1149,7 @@
             };
         },
         _lmPixiSuffixRecord(tx: LmLiveSuffixTx, order: number, op: LmLiveSuffixOp): boolean {
-            if (tx.bailed || order <= tx.lastOrder || tx.ops.length >= 7) return false;
+            if (tx.bailed || !Number.isFinite(order) || order <= tx.lastOrder || tx.ops.length >= 10) return false;
             tx.lastOrder = order;
             tx.ops.push(op);
             return true;
@@ -1157,6 +1157,9 @@
         _lmPixiLiveSourceValid(op: LmLiveSuffixPicture): boolean {
             var img = op.img;
             if (!img || img._failed || img.readyState !== undefined) return false;
+            if ((op.kind === 'badge' || op.kind === 'indicator') &&
+                (typeof HTMLImageElement !== 'function' ||
+                    !(img instanceof HTMLImageElement) || !img.complete)) return false;
             var w = img.naturalWidth || img.width || 0, h = img.naturalHeight || img.height || 0;
             if (w !== op.sourceW || h !== op.sourceH || !(w > 0 && h > 0)) return false;
             if ((img.currentSrc || img.src || '') !== op.sourceURL) return false;
@@ -1351,7 +1354,9 @@
         },
         _lmPixiLivePictureCommit(t: LmLiveTailTarget, op: LmLiveSuffixPicture): boolean {
             var { P, S, layer, budget } = t, st = op.state;
-            if (!this._lmPixiLiveSourceValid(op)) return false;
+            // Do not change the texture sampler of a shared picture.
+            if (!st.imageSmoothingEnabled || st.imageSmoothingQuality !== 'low' ||
+                !this._lmPixiLiveSourceValid(op)) return false;
             var pos = this._lmPixiLiveRectPlacement(P, S, st, op.x, op.y, op.w, op.h);
             if (!pos) return false;
             var pw = Math.ceil(pos.w * pos.dpr), ph = Math.ceil(pos.h * pos.dpr), cost = pw * ph;
@@ -1566,6 +1571,13 @@
                     ctx.miterLimit = st.miterLimit;
                     ctx.imageSmoothingEnabled = st.imageSmoothingEnabled;
                     ctx.imageSmoothingQuality = st.imageSmoothingQuality;
+                    // Every admitted stroke was solid. A later Canvas painter
+                    // may have changed the dash before the deferred replay.
+                    if (op.kind === 'contour' || op.kind === 'ring' ||
+                        (op.kind === 'jelly' && op.isContour)) {
+                        if (ctx.getLineDash().length) ctx.setLineDash([]);
+                        if (ctx.lineDashOffset !== 0) ctx.lineDashOffset = 0;
+                    }
                     if (op.kind === 'band') {
                         var bp = new Path2D();
                         bp.arc(op.x, op.y, op.r, 0, Math.PI * 2);
@@ -1595,13 +1607,21 @@
                             ctx.fillStyle = op.color;
                             ctx.fill(jp);
                         }
-                    } else if (op.kind === 'body' || op.kind === 'skin' || op.kind === 'nick' || op.kind === 'mass' || op.kind === 'chat') {
+                    } else if (op.kind === 'body' || op.kind === 'skin' ||
+                        op.kind === 'badge' || op.kind === 'indicator' ||
+                        op.kind === 'nick' || op.kind === 'mass' ||
+                        op.kind === 'merge' || op.kind === 'chat') {
                         if (!this._lmPixiLiveSourceValid(op)) {
                             var P = this._lmPixi as LmPixiCellState | null | undefined;
                             if (P) P.linkFail = 'live suffix raster source mutated before replay';
                             throw new Error('live suffix raster source mutated');
                         }
-                        ctx.drawImage(op.img as unknown as CanvasImageSource, op.x, op.y, op.w, op.h);
+                        // Preserve the original 3-argument Canvas call for indicators.
+                        if (op.kind === 'indicator') {
+                            ctx.drawImage(op.img as unknown as CanvasImageSource, op.x, op.y);
+                        } else {
+                            ctx.drawImage(op.img as unknown as CanvasImageSource, op.x, op.y, op.w, op.h);
+                        }
                     }
                 } finally {
                     ctx.restore();
@@ -1682,7 +1702,10 @@
                         } else if (op.kind === 'jelly') {
                             var jSh = this._lmPixiPlanOpShadow(op, op.state.a, t.dpr, budget);
                             opOk = jSh.valid && this._lmPixiLiveCircleCommit(t, 0, 0, 0, op.width, op.rgba, op.state, !op.isContour, jSh.plan, op);
-                        } else if (op.kind === 'skin' || op.kind === 'nick' || op.kind === 'mass' || op.kind === 'chat') {
+                        } else if (op.kind === 'skin' || op.kind === 'badge' ||
+                            op.kind === 'indicator' || op.kind === 'nick' ||
+                            op.kind === 'mass' || op.kind === 'merge' ||
+                            op.kind === 'chat') {
                             opOk = this._lmPixiLivePictureCommit(t, op);
                         }
                         if (!opOk || P.linkFail) { ok = false; break; }
@@ -1878,7 +1901,66 @@
                 if (!recorded) this._lmPixiSuffixBarrier(cell);
             }
         },
-        _lmPixiSuffixLabel(cell: LmCell, style: CanvasRenderingContext2D, kind: 'nick' | 'mass' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number): boolean {
+        _lmPixiSuffixMark(
+            cell: LmCell, style: CanvasRenderingContext2D,
+            kind: 'badge' | 'indicator', img: LmFxPicture,
+            x: number, y: number, w: number, h: number
+        ): boolean {
+            var recorded = false;
+            try {
+                if (kind !== 'badge' && kind !== 'indicator') return false;
+                if (typeof HTMLImageElement !== 'function' ||
+                    !(img instanceof HTMLImageElement) ||
+                    !img.complete || img._failed || !this._lmMkClean(img)) return false;
+                var sw = img.naturalWidth, sh = img.naturalHeight;
+                if (!(sw > 0 && sh > 0 && sw <= 1024 && sh <= 1024) ||
+                    !Number.isFinite(w) || !Number.isFinite(h) ||
+                    !(w > 0 && h > 0)) return false;
+                var url = img.currentSrc || img.src || '';
+                if (kind === 'indicator') {
+                    // All three current producers allocate a new Image and assign
+                    // canvas.toDataURL() without a format argument (PNG).
+                    if (!url.startsWith('data:image/png;base64,') ||
+                        img !== this._lmTeammatesIndImage() ||
+                        w !== sw || h !== sh) return false;
+                    var dimsOK =
+                        (img === this.indicator && sw === 90 && sh === 50) ||
+                        (img === this.heartIndicator && sw === 50 && sh === 50) ||
+                        (img === this.smileIndicator && sw === 150 && sh === 150);
+                    if (!dimsOK) return false;
+                } else {
+                    // Existing remote badge loader is not proven single-frame;
+                    // retain Canvas compatibility fallback until proven static.
+                    return false;
+                }
+                if (!style.imageSmoothingEnabled ||
+                    style.imageSmoothingQuality !== 'low') return false;
+                var st = this._lmPixiSuffixState(style);
+                var shadow = this._lmPixiRgba(st.shadowColor);
+                if (!shadow || shadow[3] !== 0 ||
+                    st.shadowBlur !== 0 || st.shadowOffsetX || st.shadowOffsetY) return false;
+                if (!(st.globalAlpha > 0 && st.globalAlpha <= 1) ||
+                    !Number.isFinite(st.globalAlpha)) return false;
+                var res = this._lmPixiSuffixTarget(cell, style, false, true);
+                if (!res) return false;
+                var pos = this._lmPixiLiveRectPlacement(res.target.P, res.target.S, style, x, y, w, h);
+                if (!pos) return false;
+                var pw = Math.ceil(pos.w * pos.dpr), ph = Math.ceil(pos.h * pos.dpr);
+                if (!(pw > 0 && ph > 0 && pw <= 1024 && ph <= 1024)) return false;
+                if (!this._lmPixiLiveBudgetFits(res.target.budget, 1, pw * ph)) return false;
+                recorded = this._lmPixiSuffixRecord(res.tx, 3.5, {
+                        kind: kind, img: img, x: x, y: y, w: w, h: h,
+                        sourceW: sw, sourceH: sh, revision: img._lmDrawn,
+                        sourceURL: url, state: st
+                    });
+                return recorded;
+            } catch (e) {
+                return false;
+            } finally {
+                if (!recorded) this._lmPixiSuffixBarrier(cell);
+            }
+        },
+        _lmPixiSuffixLabel(cell: LmCell, style: CanvasRenderingContext2D, kind: 'nick' | 'mass' | 'merge' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number): boolean {
             var recorded = false;
             try {
                 if (!img || img._failed || img.readyState !== undefined || !(w > 0 && h > 0) ||
@@ -1894,7 +1976,7 @@
                     var shC = this._lmPixiRgba(st.shadowColor);
                     if (!shC || !(shC[3] > 0)) return false;
                 }
-                var order = kind === 'nick' ? 4 : kind === 'mass' ? 5 : 6;
+                var order = kind === 'nick' ? 4 : kind === 'mass' ? 5 : kind === 'merge' ? 5.5 : 6;
                 var pinnedNow = this._lmPixiPinRaster(img);
                 recorded = this._lmPixiSuffixRecord(res.tx, order, {
                     kind: kind, img: img, x: x, y: y, w: w, h: h,

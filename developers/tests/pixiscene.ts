@@ -347,13 +347,17 @@ interface DrawRenderMock {
     _lmPixiSlotsSync(...a: unknown[]): unknown;
     _lmPixiLiveBudgetFits(...a: unknown[]): boolean;
     _lmPixiLivePictureCommit(...a: unknown[]): boolean;
+    _lmPixiLiveRectPlacement(...a: unknown[]): unknown;
+    _lmPixiLiveSourceValid(...a: unknown[]): boolean;
     _lmPixiLiveTailInsert(...a: unknown[]): unknown;
     _lmPixiSuffixBand(...a: unknown[]): unknown;
     _lmPixiSuffixBarrier(...a: unknown[]): unknown;
     _lmPixiSuffixBody(...a: unknown[]): unknown;
     _lmPixiSuffixFinish(...a: unknown[]): unknown;
     _lmPixiSuffixJelly(...a: unknown[]): unknown;
+    _lmPixiSuffixMark(...a: unknown[]): boolean;
     _lmPixiSuffixLabel(...a: unknown[]): unknown;
+    _lmPixiSuffixRecord(...a: unknown[]): boolean;
     _lmPixiSuffixReplay(...a: unknown[]): unknown;
     _lmPixiSuffixRing(...a: unknown[]): unknown;
     _lmPixiSuffixSkin(...a: unknown[]): unknown;
@@ -383,6 +387,8 @@ interface DrawRenderMock {
     _lmLabelBase?: ((...a: unknown[]) => unknown) | undefined;
     _lmMkClean?: (...a: unknown[]) => boolean;
     _lmTeammatesIndImage?: ((...a: unknown[]) => unknown) | undefined;
+    heartIndicator?: unknown;
+    smileIndicator?: unknown;
     drawBattleArea(...a: unknown[]): unknown;
     drawPixiFood(...a: unknown[]): unknown;
     drawPixiTextPass(...a: unknown[]): unknown;
@@ -4176,6 +4182,252 @@ b = adopted();
         check('PX-B38: irreversible ordered-slot barrier and failed replay retirement matrix',
             b38OrdinaryOk && b38Cases === 126 && b38Checks === 630 && b38Bad === 0,
             JSON.stringify({ b38OrdinaryOk, b38Cases, b38Checks, b38Bad }));
+
+        // B39 / B39a (Comments #167, #168, #171, #172): deterministic solid-dash replay,
+        // conservative picture sampler admission, 10-slot order, generated PNG indicator marks,
+        // and native merge label / no-paint merge barrier elimination
+        let b39Cases = 0, b39Checks = 0, b39Bad = 0;
+        const b39Ck = (ok: boolean): void => { b39Checks++; if (!ok) b39Bad++; };
+        const ctxAny = ctx as unknown as Record<string, unknown>;
+        const prevHtmlImg = ctxAny.HTMLImageElement;
+        const prevCanvas2d = ctxAny.CanvasRenderingContext2D;
+        class FakeHtmlImg {
+            complete = true;
+            naturalWidth = 90;
+            naturalHeight = 50;
+            width = 90;
+            height = 50;
+            src = 'data:image/png;base64,iVBORw0KGgo=';
+            currentSrc = 'data:image/png;base64,iVBORw0KGgo=';
+            _failed = false;
+            tainted = false;
+            _lmDrawn: number | undefined = undefined;
+            readyState: number | undefined = undefined;
+        }
+        const savedInd = D.indicator;
+        const savedHeart = D.heartIndicator;
+        const savedSmile = D.smileIndicator;
+        const savedGetInd = D._lmTeammatesIndImage;
+        const prevDs = ctx.defaultSettings;
+        const ds = prevDs || (ctx.defaultSettings = {});
+        const savedIndMode = ds.indicators;
+        const origValid = D._lmPixiLiveSourceValid;
+        const origPlace = D._lmPixiLiveRectPlacement;
+        const origReserve = D._lmPixiRemovedReserve;
+        try {
+            ctxAny.HTMLImageElement = FakeHtmlImg;
+            // 1. Replay solid-dash restoration + drawImage arg arity across kinds
+            const baseState = {
+                a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, globalAlpha: 0.7,
+                shadowBlur: 0, shadowColor: 'transparent', shadowOffsetX: 0, shadowOffsetY: 0,
+                globalCompositeOperation: 'source-over', filter: 'none',
+                lineWidth: 3, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10,
+                imageSmoothingEnabled: true, imageSmoothingQuality: 'low'
+            };
+            D._lmPixiLiveSourceValid = () => true;
+            for (const kind of ['contour', 'ring', 'jelly', 'band', 'skin', 'mass', 'indicator', 'badge', 'merge'] as const) {
+                for (const dash of [[], [2, 3], [0, 2, 4, 6]]) {
+                    for (const offset of [-9, 0, 7]) {
+                        for (const fail of [false, true]) {
+                            b39Cases++;
+                            let liveDash = dash.slice();
+                            const stack: Array<[number[], number]> = [];
+                            const calls: Array<{ op: string; argc?: number }> = [];
+                            const strokeBox: { v: { dash: number[]; offset: number } | null } = { v: null };
+                            const rCtx = {
+                                lineDashOffset: offset,
+                                getTransform: () => baseState,
+                                save() { stack.push([liveDash.slice(), this.lineDashOffset]); },
+                                restore() { const sv = stack.pop()!; liveDash = sv[0]; this.lineDashOffset = sv[1]; },
+                                getLineDash: () => liveDash.slice(),
+                                setLineDash(v: number[]) { liveDash = v.slice(); calls.push({ op: 'set' }); },
+                                stroke() {
+                                    strokeBox.v = { dash: liveDash.slice(), offset: this.lineDashOffset };
+                                    if (fail) throw new Error('injected stroke failure');
+                                },
+                                fill() { calls.push({ op: 'fill' }); },
+                                drawImage(...a: unknown[]) { calls.push({ op: 'draw', argc: a.length }); }
+                            };
+                            const sp = { visible: false };
+                            const op = {
+                                kind, state: baseState, x: 10, y: 20, r: 24, width: 3, color: '#ff0000',
+                                pts: new Float64Array([0, 0, 10, 0, 0, 10]), count: 3, isContour: kind === 'jelly',
+                                img: new FakeHtmlImg(), w: 40, h: 40
+                            };
+                            let threw = false;
+                            try {
+                                D._lmPixiSuffixReplay({ S: { ctx: rCtx, sprite: sp }, ops: [op] });
+                            } catch (_e) {
+                                threw = true;
+                            }
+                            const strokeState = strokeBox.v;
+                            const isStroke = kind === 'contour' || kind === 'ring' || kind === 'jelly';
+                            const isPic = kind === 'skin' || kind === 'mass' || kind === 'indicator' || kind === 'badge' || kind === 'merge';
+                            b39Ck(JSON.stringify(liveDash) === JSON.stringify(dash));
+                            b39Ck(rCtx.lineDashOffset === offset && stack.length === 0 && sp.visible === true);
+                            b39Ck(threw === (isStroke && fail));
+                            b39Ck(isStroke ? (strokeState !== null && strokeState.dash.length === 0 && strokeState.offset === 0) : strokeState === null);
+                            b39Ck(calls.filter(c0 => c0.op === 'set').length === (isStroke && dash.length ? 1 : 0));
+                            if (isPic) {
+                                const drawCalls = calls.filter(c0 => c0.op === 'draw');
+                                b39Ck(drawCalls.length === 1 && drawCalls[0].argc === (kind === 'indicator' ? 3 : 5));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Conservative picture smoothing check in _lmPixiLivePictureCommit
+            for (const enabled of [false, true]) {
+                for (const quality of ['low', 'medium', 'high'] as const) {
+                    for (const srcValid of [false, true]) {
+                        b39Cases++;
+                        let srcCalls = 0, placeCalls = 0, reserveCalls39 = 0;
+                        D._lmPixiLiveSourceValid = () => { srcCalls++; return srcValid; };
+                        D._lmPixiLiveRectPlacement = () => { placeCalls++; return null; };
+                        D._lmPixiRemovedReserve = () => { reserveCalls39++; return {}; };
+                        const ok = D._lmPixiLivePictureCommit(
+                            { P: {}, S: {}, layer: {}, budget: {} },
+                            { kind: 'nick', state: { ...baseState, imageSmoothingEnabled: enabled, imageSmoothingQuality: quality } }
+                        );
+                        const allowed = enabled && quality === 'low';
+                        b39Ck(ok === false && reserveCalls39 === 0);
+                        b39Ck(srcCalls === Number(allowed) && placeCalls === Number(allowed && srcValid));
+                    }
+                }
+            }
+            D._lmPixiLiveSourceValid = origValid;
+            D._lmPixiLiveRectPlacement = origPlace;
+            D._lmPixiRemovedReserve = origReserve;
+
+            // 3. 10-slot ordering [0, 1, 2, 2.5, 3, 3.5, 4, 5, 5.5, 6], capacity cap, and NaN/non-increasing rejection
+            const tx10 = { cell: null, S: null, frame: 10, bailed: false, ops: [] as unknown[], lastOrder: -1, pins: [] };
+            const expectedOrder = [0, 1, 2, 2.5, 3, 3.5, 4, 5, 5.5, 6];
+            for (let oi = 0; oi < expectedOrder.length; oi++) {
+                b39Ck(D._lmPixiSuffixRecord(tx10, expectedOrder[oi], { kind: 'nick' }) === true);
+            }
+            b39Ck(tx10.ops.length === 10 && D._lmPixiSuffixRecord(tx10, 7, { kind: 'chat' }) === false && tx10.ops.length === 10);
+            const txBad = { cell: null, S: null, frame: 10, bailed: false, ops: [] as unknown[], lastOrder: -1, pins: [] };
+            b39Ck(D._lmPixiSuffixRecord(txBad, 3.5, { kind: 'indicator' }) === true);
+            b39Ck(D._lmPixiSuffixRecord(txBad, 3, { kind: 'ring' }) === false);
+            b39Ck(D._lmPixiSuffixRecord(txBad, 3.5, { kind: 'indicator' }) === false);
+            b39Ck(D._lmPixiSuffixRecord(txBad, NaN, { kind: 'indicator' }) === false);
+            b39Ck(txBad.ops.length === 1);
+
+            // 4. _lmPixiSuffixMark + _lmPixiLiveSourceValid + B39a generated PNG contract + merge label & no-paint barrier
+            P.linkFail = '';
+            P.frameN = 25;
+            D._glSkinFrame = 25;
+            P.canvas = { width: 800, height: 600 } as ElNode;
+            D.canvasWidth = 800; D.canvasHeight = 600;
+            const indCtx = mkMock2d();
+            const indNormal = new FakeHtmlImg(); indNormal.naturalWidth = indNormal.width = 90; indNormal.naturalHeight = indNormal.height = 50;
+            const indHeart = new FakeHtmlImg(); indHeart.naturalWidth = indHeart.width = 50; indHeart.naturalHeight = indHeart.height = 50;
+            const indSmile = new FakeHtmlImg(); indSmile.naturalWidth = indSmile.width = 150; indSmile.naturalHeight = indSmile.height = 150;
+            D.indicator = indNormal;
+            D.heartIndicator = indHeart;
+            D.smileIndicator = indSmile;
+            D._lmTeammatesIndImage = () => (ds.indicators === 'heart' ? D.heartIndicator : ds.indicators === 'smile' ? D.smileIndicator : D.indicator);
+            const mkIndSlot = (id: number) => {
+                const c = { id, x: 0, y: 0, size: 80, _lmPxSlotF: 25, _lmPxSlotK: 0, targetNick: '', removed: false, points: [] };
+                const s: Record<string, unknown> = { ctx: indCtx, sprite: anchor, src: slotSrc, used: true, lastF: 25, paintF: 25, bodyAcquireF: 25, nativeBodyF: 0 };
+                return { c, s };
+            };
+            const pMap = P as unknown as { liveSuffixJournal?: Map<unknown, { ops: Array<{ kind: string; img?: unknown }> }> | undefined };
+            for (const [mName, imgObj, w39, h39] of [
+                ['normal', indNormal, 90, 50],
+                ['heart', indHeart, 50, 50],
+                ['smile', indSmile, 150, 150]
+            ] as const) {
+                b39Cases++;
+                ds.indicators = mName;
+                const { c, s } = mkIndSlot(201);
+                P.slots = [s as unknown as PixiSlotMock];
+                pMap.liveSuffixJournal = new Map();
+                const accepted = D._lmPixiSuffixMark(c, indCtx, 'indicator', imgObj, 10, 20, w39, h39);
+                const txInd = pMap.liveSuffixJournal.get(s);
+                b39Ck(accepted === true && s.suffixBarrierF !== 25 && !!txInd && txInd.ops.length === 1 && txInd.ops[0].kind === 'indicator');
+                b39Ck(D._lmPixiLiveSourceValid(txInd!.ops[0]) === true);
+                imgObj.complete = false;
+                b39Ck(D._lmPixiLiveSourceValid(txInd!.ops[0]) === false);
+                imgObj.complete = true;
+                // Merge label immediately after indicator at order 5.5
+                const mAccepted = D._lmPixiSuffixLabel(c, indCtx, 'merge', mkPic(48, 20, false), 15, 25, 48, 20);
+                b39Ck(mAccepted === true && txInd!.ops.length === 2 && txInd!.ops[1].kind === 'merge');
+            }
+            // Reject remote badge (compatibility fallback), wrong PNG URL, wrong dims, shadow, bad smoothing
+            const badBadgeCell = mkIndSlot(202);
+            P.slots = [badBadgeCell.s as unknown as PixiSlotMock];
+            pMap.liveSuffixJournal = new Map();
+            ds.indicators = 'normal';
+            b39Ck(D._lmPixiSuffixMark(badBadgeCell.c, indCtx, 'badge', indNormal, 0, 0, 90, 50) === false && badBadgeCell.s.suffixBarrierF === 25);
+
+            const fakeUrlImg = new FakeHtmlImg();
+            fakeUrlImg.src = fakeUrlImg.currentSrc = 'https://example.com/ind.png';
+            D.indicator = fakeUrlImg;
+            const badUrlCell = mkIndSlot(203);
+            P.slots = [badUrlCell.s as unknown as PixiSlotMock];
+            pMap.liveSuffixJournal = new Map();
+            b39Ck(D._lmPixiSuffixMark(badUrlCell.c, indCtx, 'indicator', fakeUrlImg, 0, 0, 90, 50) === false && badUrlCell.s.suffixBarrierF === 25);
+
+            // Real drawMerge extracted check: no barrier when merge timer absent; uses _lmPixiSuffixLabel when active
+            const cmSrc = R('LMexpress/engine/core/world/cell-model.js');
+            const dmStart = cmSrc.indexOf('this.drawMerge = function');
+            const dmEnd = cmSrc.indexOf('this.drawMass = function', dmStart);
+            b39Ck(dmStart >= 0 && dmEnd > dmStart);
+            const dmBody = cmSrc.slice(dmStart, dmEnd);
+            let dmBarriers = 0, dmLabels = 0, dmDraws = 0, dmSec: number | null = null;
+            const dmCtx = { drawImage() { dmDraws++; } };
+            const fakeMergeCell: Record<string, unknown> = {
+                id: 77, x: 100, y: 120, size: 80, mass: 120, margin: 10, scale: 1,
+                massSize: 20, strokeMass: true, massStrokeSize: 3, isPlayerCell: true, isVirus: false,
+                removed: false, redrawMerge: true,
+                mergeCanvas: {
+                    setDrawing() {}, setFontSize() {}, setScale() {}, setTxt() {},
+                    drawTxt() { return { width: 40, height: 20 }; }
+                }
+            };
+            const dmFn = new Function('defaultSettings', 'defaultmapsettings', 'drawRender', 'CellTimerTrigger', 'window',
+                'const o = {}; o' + dmBody.slice(dmBody.indexOf('.drawMerge')) + ' return o.drawMerge;') as (
+                    ds: unknown, dms: unknown, dr: unknown, ctt: unknown, w: unknown) => (this: unknown, ctx: unknown) => void;
+            const mergeHandler = dmFn(
+                { massColor: '#fff', massFontFamily: 'sans', massFontWeight: 700, massStrokeColor: '#000' },
+                { mergeTimer: true },
+                {
+                    scale: 1, _glSkinFrame: 25,
+                    _lmPixiSuffixBarrier() { dmBarriers++; },
+                    _lmPixiSuffixLabel(_c: unknown, _ctx: unknown, kind: unknown) { dmLabels++; return kind === 'merge'; }
+                },
+                () => {},
+                {
+                    ExternalScripts: true,
+                    playerCellsId: {},
+                    LM_DPR: 1,
+                    MergeTimerController: { seconds: () => dmSec }
+                }
+            );
+            mergeHandler.call(fakeMergeCell, dmCtx);
+            b39Ck(dmBarriers === 0 && dmLabels === 0 && dmDraws === 0);
+            dmSec = 12;
+            mergeHandler.call(fakeMergeCell, dmCtx);
+            b39Ck(dmBarriers === 0 && dmLabels === 1 && dmDraws === 0);
+        } finally {
+            ctxAny.HTMLImageElement = prevHtmlImg;
+            ctxAny.CanvasRenderingContext2D = prevCanvas2d;
+            D.indicator = savedInd;
+            D.heartIndicator = savedHeart;
+            D.smileIndicator = savedSmile;
+            D._lmTeammatesIndImage = savedGetInd;
+            if (!prevDs) delete ctx.defaultSettings;
+            else ds.indicators = savedIndMode;
+            D._lmPixiLiveSourceValid = origValid;
+            D._lmPixiLiveRectPlacement = origPlace;
+            D._lmPixiRemovedReserve = origReserve;
+            P.linkFail = '';
+        }
+        check('PX-B39: deterministic solid-dash replay, sampler guard, 10-op order, generated PNG indicator marks, and native merge label',
+            b39Cases === 177 && b39Checks >= 900 && b39Bad === 0,
+            JSON.stringify({ b39Cases, b39Checks, b39Bad }));
     }
 }
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e: unknown) => { check('async checks ran', false, String((e as { stack?: string })?.stack || e)); }).then(() => {

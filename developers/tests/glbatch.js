@@ -26,6 +26,7 @@
  *   node developers/tests/glbatch.js --pixi [FILE] PixiJS: only the PixiJS cell bodies against the WebGL batch
  *                                                 (no skins, labels or rings; FILE: the PixiJS bundle, default the vendored one)
  *   node developers/tests/glbatch.js --pixi --labels  only the nick and mass of the PixiJS scene against Cell.draw's Canvas2D ones
+ *   node developers/tests/glbatch.js --pixi --jelly-mask-gate  opt-in vendored PixiJS 8.23.0 clipped jelly-skin parity gate
  *     --ref REF      git revision of the reference version (default c677d1ba = 3.608)
  *     --old FILE     reference ogario.v4.js from a file instead of git
  *     --bodies a,b   body counts for --bench (default 100,500,1000,2000)
@@ -3661,6 +3662,304 @@ async function main() {
             const pf = (args[pixiIdx + 1] && !args[pixiIdx + 1].startsWith('--')) ? args[pixiIdx + 1] :
                 path.join(root, 'LMexpress', 'vendor', 'pixi-8.23.0.min.js');
             await evaluate(fs.readFileSync(pf, 'utf8') + '\n;typeof PIXI');
+            if (args.includes('--jelly-mask-gate')) {
+                const payload = String.raw `
+(async function () {
+    'use strict';
+    const X = globalThis.PIXI;
+    if (!X || X.VERSION !== '8.23.0') {
+        throw Error('B39 expected the pinned PixiJS 8.23.0 vendor');
+    }
+    const W = 272, H = 248;
+    const cases = [
+        { name:'opaque-convex', dpr:1, scale:1, ox:0, oy:0, world:0, alpha:1, transparent:false, concave:false, aa:true },
+        { name:'alpha-convex', dpr:1, scale:1, ox:.25, oy:.625, world:0, alpha:.48, transparent:true, concave:false, aa:true },
+        { name:'alpha-concave', dpr:1, scale:.83, ox:.375, oy:.125, world:0, alpha:.63, transparent:true, concave:true, aa:true },
+        { name:'fractional-world', dpr:1, scale:.677, ox:.31, oy:.73, world:98765.125, alpha:.52, transparent:true, concave:true, aa:true },
+        { name:'dpr2', dpr:2, scale:.87, ox:.23, oy:.71, world:-86431.25, alpha:.55, transparent:true, concave:true, aa:true },
+        { name:'dpr2-opaque', dpr:2, scale:1.04, ox:.5, oy:.25, world:0, alpha:1, transparent:false, concave:true, aa:true },
+        { name:'no-msaa', dpr:1, scale:.92, ox:.37, oy:.19, world:0, alpha:.61, transparent:true, concave:true, aa:false }
+    ];
+    function surface(w,h) {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const g = c.getContext('2d', {willReadFrequently:true});
+        if (!g) throw Error('2D context unavailable');
+        return { c, g };
+    }
+    function makeSkin(transparent) {
+        const {c,g} = surface(96,96);
+        g.fillStyle = transparent ? 'rgba(242,71,20,.62)' : '#f24714';
+        g.fillRect(0,0,96,96);
+        g.fillStyle = transparent ? 'rgba(21,190,245,.47)' : '#15bef5';
+        g.fillRect(0,0,47,96);
+        g.fillStyle = '#27db69';
+        g.fillRect(49,4,43,38);
+        if (transparent) {
+            g.clearRect(18,19,17,28);
+            g.clearRect(57,58,25,24);
+        }
+        g.fillStyle = 'rgba(245,245,30,.8)';
+        g.beginPath(); g.arc(48,48,13,0,2*Math.PI); g.fill();
+        return c;
+    }
+    function fixture(q) {
+        const x = q.world + 17.125, y = -q.world + 33.375;
+        const scale = q.scale;
+        const tx = W/2 + q.ox - x*scale;
+        const ty = H/2 + q.oy - y*scale;
+        const pts = [], css = [];
+        let maxR = 0;
+        for (let i=0;i<24;i++) {
+            const a = i * 2*Math.PI / 24;
+            const r = q.concave
+                ? (i%2 ? 63 : 92) + 2.5*Math.sin(3*a)
+                : 81 + 3.25*Math.sin(3*a);
+            const wx = x + r*Math.cos(a), wy = y + r*Math.sin(a);
+            pts.push(wx,wy); css.push(wx*scale+tx,wy*scale+ty);
+            maxR = Math.max(maxR,Math.hypot(wx-x,wy-y));
+        }
+        const lw = Math.max(Math.trunc(80/50),10), half = maxR+lw;
+        return {x,y,pts,css,scale,tx,ty,lw,half};
+    }
+    function path(g,p) {
+        g.beginPath(); g.moveTo(p[0],p[1]);
+        for(let i=2;i<p.length;i+=2) g.lineTo(p[i],p[i+1]);
+        g.closePath();
+    }
+    function reference(q,f,skin) {
+        const {c,g} = surface(W*q.dpr,H*q.dpr);
+        const s=q.dpr*f.scale;
+        g.setTransform(s,0,0,s,q.dpr*f.tx,q.dpr*f.ty);
+        g.globalAlpha=.72; g.fillStyle='#7554e5';
+        path(g,f.pts); g.fill();
+        g.globalAlpha=q.alpha; g.imageSmoothingEnabled=true;
+        g.imageSmoothingQuality='low';
+        g.save();
+        try {
+            g.clip();
+            g.drawImage(skin,f.x-f.half,f.y-f.half,2*f.half,2*f.half);
+            g.globalCompositeOperation='source-over';
+            g.strokeStyle='#ff375f'; g.lineWidth=f.lw;
+            g.lineCap='butt'; g.lineJoin='miter'; g.miterLimit=10;
+            g.stroke();
+        } finally { g.restore(); }
+        g.setTransform(q.dpr,0,0,q.dpr,0,0);
+        g.globalAlpha=1;
+        g.fillStyle='#eeeedd'; g.fillRect(W/2-13,H/2-4,26,8);
+        g.fillStyle='#06cf8d'; g.fillRect(5,7,9,7);
+        return g.getImageData(0,0,c.width,c.height).data;
+    }
+    function poly(points) {
+        return new X.Graphics().poly(points,true);
+    }
+    function build(renderer,q,f,skin,variant) {
+        const stage = new X.Container(), resources = [];
+        let tex = null;
+        const own = n => { resources.push(n); return n; };
+        try {
+            const body = own(poly(f.css).fill({color:0x7554e5,alpha:.72}));
+            stage.addChild(body);
+            tex = X.Texture.from(skin);
+            const sp = own(new X.Sprite(tex));
+            sp.x = (f.x-f.half)*f.scale+f.tx;
+            sp.y = (f.y-f.half)*f.scale+f.ty;
+            sp.width = sp.height = 2*f.half*f.scale;
+            sp.alpha = q.alpha;
+            const outline = own(poly(f.css).stroke({
+                width:f.lw*f.scale, color:0xff375f, alpha:q.alpha,
+                alignment:.5, cap:'butt', join:'miter', miterLimit:10
+            }));
+            function addMasked(node,parent) {
+                const m = own(poly(f.css).fill({color:0xffffff}));
+                parent.addChild(m,node);
+                node.mask = m;
+            }
+            if (variant==='group') {
+                const group=own(new X.Container());
+                group.addChild(sp,outline);
+                addMasked(group,stage);
+            } else if (variant==='per-op') {
+                addMasked(sp,stage); addMasked(outline,stage);
+            } else if (variant==='deliberate-unclipped') {
+                stage.addChild(sp,outline);
+            } else throw Error('unknown variant');
+            const tail=own(new X.Graphics()
+                .rect(W/2-13,H/2-4,26,8).fill({color:0xeeeedd})
+                .rect(5,7,9,7).fill({color:0x06cf8d}));
+            stage.addChild(tail);
+            renderer.render({container:stage,clear:true});
+            const b=surface(W*q.dpr,H*q.dpr);
+            if (renderer.canvas.width!==b.c.width ||
+                renderer.canvas.height!==b.c.height) {
+                throw Error('B39 wrong framebuffer dimensions');
+            }
+            b.g.drawImage(renderer.canvas,0,0);
+            return b.g.getImageData(0,0,b.c.width,b.c.height).data;
+        } finally {
+            for(const n of resources) if(n.mask) n.mask=null;
+            for(let i=resources.length-1;i>=0;i--) {
+                const n=resources[i];
+                if(n.parent) n.parent.removeChild(n);
+                if(!n.destroyed) n.destroy({children:false,texture:false,textureSource:false});
+            }
+            stage.destroy({children:false});
+            if(tex && !tex.destroyed) tex.destroy(true);
+        }
+    }
+    function distance2(px,py,ax,ay,bx,by) {
+        const dx=bx-ax,dy=by-ay,d=dx*dx+dy*dy;
+        const t=d>0?Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/d)):0;
+        return (px-ax-t*dx)**2+(py-ay-t*dy)**2;
+    }
+    function region(p,x,y,dpr,strokeCss) {
+        let inside=false, dist=Infinity;
+        for(let i=0,j=p.length-2;i<p.length;j=i,i+=2) {
+            const ax=p[j],ay=p[j+1],bx=p[i],by=p[i+1];
+            if((ay>y)!==(by>y) && x<(bx-ax)*(y-ay)/(by-ay)+ax) inside=!inside;
+            dist=Math.min(dist,distance2(x,y,ax,ay,bx,by));
+        }
+        if(Math.sqrt(dist)*dpr <= strokeCss*dpr/2+2) return 'edge';
+        return inside?'interior':'exterior';
+    }
+    function delta(a,b,i) {
+        const aa=a[i+3]/255,ba=b[i+3]/255;
+        return Math.max(Math.abs(a[i+3]-b[i+3]),
+            Math.abs(a[i]*aa-b[i]*ba),
+            Math.abs(a[i+1]*aa-b[i+1]*ba),
+            Math.abs(a[i+2]*aa-b[i+2]*ba));
+    }
+    function compare(q,f,variant,a,b) {
+        const w=W*q.dpr,h=H*q.dpr;
+        if(a.length!==w*h*4 || b.length!==a.length) throw Error('B39 invalid readback');
+        const row={caseName:q.name,variant,interior:0,interiorBad:0,
+            exterior:0,exteriorBad:0,edge:0,edgeBad:0,totalBad:0,
+            max:0,mean:0,inkRef:0,inkNative:0,worst:[0,0,0]};
+        let sum=0;
+        for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+            const i=(y*w+x)*4;
+            if(a[i+3]>16) row.inkRef++;
+            if(b[i+3]>16) row.inkNative++;
+            const v=delta(a,b,i), k=region(f.css,(x+.5)/q.dpr,
+                (y+.5)/q.dpr,q.dpr,f.lw*f.scale);
+            row[k]++; sum+=v;
+            if(v>8){row[k+'Bad']++;row.totalBad++;}
+            if(v>row.max){row.max=v;row.worst=[x,y,v];}
+        }
+        row.mean=sum/(w*h);
+        return row;
+    }
+    const rows=[];
+    const adapters=[];
+    for(const aa of [true,false]) {
+        const active=cases.filter(q=>q.aa===aa);
+        for(const dpr of [1,2]) {
+            const group=active.filter(q=>q.dpr===dpr);
+            if(!group.length) continue;
+            const renderer=await X.autoDetectRenderer({
+                preference:'webgl',preferWebGLVersion:2,width:W,height:H,
+                resolution:dpr,autoDensity:false,antialias:aa,
+                backgroundAlpha:0,clearBeforeRender:true,
+                preserveDrawingBuffer:true
+            });
+            try {
+                const gl=renderer.gl;
+                if(!gl || typeof gl.drawArraysInstanced!=='function')
+                    throw Error('B39 expected actual WebGL2 renderer');
+                const ext=gl.getExtension('WEBGL_debug_renderer_info');
+                adapters.push(ext?String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)):'unavailable');
+                for(const q of group) {
+                    const f=fixture(q), refSkin=makeSkin(q.transparent);
+                    const ref=reference(q,f,refSkin);
+                    if(!ref.some(v=>v!==0)) throw Error('empty Canvas oracle');
+                    for(const variant of ['group','per-op','deliberate-unclipped']){
+                        const pixels=build(renderer,q,f,makeSkin(q.transparent),variant);
+                        const row=compare(q,f,variant,ref,pixels);
+                        if(row.inkNative<100 || row.inkRef<100) throw Error('empty native/reference draw');
+                        if(variant==='deliberate-unclipped' && row.exteriorBad<50)
+                            throw Error('B39 negative control did not detect leaked skin');
+                        rows.push(row);
+                    }
+                }
+            } finally { renderer.destroy(true); }
+        }
+    }
+    const adapter=adapters[adapters.length-1] || 'unavailable';
+    const softwareOrUnknown=adapters.length===0 || adapters.some(a=>/swiftshader|llvmpipe|software|unavailable/i.test(a));
+    return {version:X.VERSION,adapter,adapters,softwareOrUnknown,rows};
+})()
+`;
+                const report = await evaluate(payload);
+                console.log('B39 vendor', report.version, 'adapters', JSON.stringify(report.adapters));
+                const expected = new Set([
+                    'opaque-convex', 'alpha-convex', 'alpha-concave',
+                    'fractional-world', 'dpr2', 'dpr2-opaque', 'no-msaa'
+                ]);
+                const verdicts = new Map(['group', 'per-op', 'deliberate-unclipped'].map(name => [name, {
+                        seen: new Set(), mismatches: 0,
+                        edgePixels: 0, maxError: 0
+                    }]));
+                let invalid = report.version !== '8.23.0' || errors.length > 0;
+                for (const r of report.rows) {
+                    console.log(JSON.stringify(r));
+                    const v = verdicts.get(r.variant);
+                    if (!v || !expected.has(r.caseName) || v.seen.has(r.caseName)) {
+                        invalid = true;
+                        continue;
+                    }
+                    v.seen.add(r.caseName);
+                    const counts = [
+                        r.interior, r.interiorBad, r.exterior, r.exteriorBad,
+                        r.edge, r.edgeBad, r.totalBad, r.inkRef, r.inkNative
+                    ];
+                    if (counts.some(n => !Number.isSafeInteger(n) || n < 0) ||
+                        r.interiorBad > r.interior || r.exteriorBad > r.exterior ||
+                        r.edgeBad > r.edge ||
+                        r.totalBad !== r.interiorBad + r.exteriorBad + r.edgeBad ||
+                        r.inkRef < 100 || r.inkNative < 100 ||
+                        !Number.isFinite(r.max) || r.max < 0 || r.max > 255 ||
+                        !Number.isFinite(r.mean) || r.mean < 0 || r.mean > 255) {
+                        invalid = true;
+                        continue;
+                    }
+                    v.edgePixels += r.edgeBad;
+                    v.maxError = Math.max(v.maxError, r.max);
+                    if (r.variant === 'deliberate-unclipped') {
+                        if (r.exteriorBad < 50)
+                            invalid = true;
+                    }
+                    else if (r.exteriorBad > 0 || r.interiorBad > 0 ||
+                        r.edgeBad > 0 || r.max > 8) {
+                        v.mismatches++;
+                    }
+                }
+                for (const v of verdicts.values()) {
+                    if (v.seen.size !== expected.size)
+                        invalid = true;
+                }
+                if (report.rows.length !== expected.size * verdicts.size)
+                    invalid = true;
+                const perOp = verdicts.get('per-op');
+                const group = verdicts.get('group');
+                console.log('B39 group:', group.mismatches, 'mismatched fixtures,', group.edgePixels, 'edge pixels >8, max', group.maxError);
+                console.log('B39 per-op:', perOp.mismatches, 'mismatched fixtures,', perOp.edgePixels, 'edge pixels >8, max', perOp.maxError);
+                if (errors.length)
+                    console.log('page errors:\n  ' + errors.join('\n  '));
+                if (invalid) {
+                    console.log('B39 INVALID: incomplete fixture, invalid oracle or page errors');
+                    return done(1);
+                }
+                if (perOp.mismatches) {
+                    console.log('B39 MISMATCH: individually clipped candidate remains raster');
+                    return done(1);
+                }
+                if (report.softwareOrUnknown) {
+                    console.log('B39 SOFTWARE/UNKNOWN: preliminary pixels only, hardware not verified');
+                    return done(1);
+                }
+                console.log('B39 provisional unshadowed vendor test passed; not production parity');
+                return done(0);
+            }
             let pf2 = 0;
             /* the PixiJS labels where Cell.draw's Canvas2D has them (--pixi --labels: only these) */
             const pixiLabels = async () => {

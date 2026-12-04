@@ -2425,9 +2425,6 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
         /** @this {LmCell} @param {LmCellMarkContext} context */
         this.drawMerge = function (this: LmCell, context: LmCellMarkContext): void {
             if (this.mergeCanvas && !(this.size <= 40)) {
-                if (!this.removed && typeof drawRender !== 'undefined' && typeof drawRender._lmPixiSuffixBarrier === 'function') {
-                    drawRender._lmPixiSuffixBarrier(this);
-                }
                 var mergeCanvas = this.mergeCanvas;
                 mergeCanvas.setDrawing(defaultSettings.massColor, defaultSettings.massFontFamily, defaultSettings.massFontWeight, this.strokeMass, this.massStrokeSize, defaultSettings.massStrokeColor);
                 mergeCanvas.setFontSize(this.massSize);
@@ -2463,7 +2460,16 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                         var textureY = this.margin === 0 ? ~~(this.y + height * 2) : ~~this.y - 4 * this.margin;
                         if (width > 1 && height > 1) {
                             try {
-                                context.drawImage(data, ~~(this.x - width / 2), textureY, width, height);
+                                var mx = ~~(this.x - width / 2);
+                                if (this.removed || typeof drawRender === 'undefined' ||
+                                    typeof drawRender._lmPixiSuffixLabel !== 'function' ||
+                                    !drawRender._lmPixiSuffixLabel(this, context, 'merge', data, mx, textureY, width, height)) {
+                                    if (!this.removed && typeof drawRender !== 'undefined' &&
+                                        typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                                        drawRender._lmPixiSuffixBarrier(this);
+                                    }
+                                    context.drawImage(data, mx, textureY, width, height);
+                                }
                             } catch (e) { }
                         }
                         /* where it went, for canUseWebGLScene (_lmCellMerge) */
@@ -4192,10 +4198,15 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                                     if (nodeFB) {
                                         try {
                                             var pxBadge: LmPixiCtx2D = (style);
+                                            var badgeX = this.x - 1 / 2 * y;
+                                            var badgeY = this.y - y;
                                             if (!(this.removed && pxBadge._lmRemovedPictureDraw &&
-                                                pxBadge._lmRemovedPictureDraw(this, nodeFB, this.x - 1 / 2 * y, this.y - y, y, y, 'badge'))) {
-                                                if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') drawRender._lmPixiSuffixBarrier(this);
-                                                style.drawImage(nodeFB, this.x - 1 / 2 * y, this.y - y, y, y);
+                                                pxBadge._lmRemovedPictureDraw(this, nodeFB, badgeX, badgeY, y, y, 'badge'))) {
+                                                if (this.removed || typeof drawRender._lmPixiSuffixMark !== 'function' ||
+                                                    !drawRender._lmPixiSuffixMark(this, style, 'badge', nodeFB, badgeX, badgeY, y, y)) {
+                                                    if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') drawRender._lmPixiSuffixBarrier(this);
+                                                    style.drawImage(nodeFB, badgeX, badgeY, y, y);
+                                                }
                                             }
                                         }
                                         catch (e) {
@@ -4276,7 +4287,6 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
                          * below it), with this cell's transform and alpha */
                         var _fgT = _wasWebGL ? drawRender._lmFgFor(style) : null;
                         try {
-                            if (!this.removed && !_wasWebGL && typeof drawRender._lmPixiSuffixBarrier === 'function') drawRender._lmPixiSuffixBarrier(this);
                             drawRender.drawTeammatesInd(_fgT || style, this.x, this.y, y, this);
                         } finally {
                             if (_fgT) _fgT.restore();
