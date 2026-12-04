@@ -22,6 +22,8 @@ interface NodeTsProject {
     readonly types: readonly string[];
     readonly sources: readonly string[];
     readonly extraTracked: readonly string[];
+    /* Classic browser scripts: every source must stay a script (no import/export), emitted without a module wrapper. */
+    readonly classicScripts?: true;
 }
 interface GeneratedProduct {
     source: string;
@@ -167,6 +169,20 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
         types: Object.freeze(['node']),
         sources: Object.freeze(['modules/players.ts']),
         extraTracked: Object.freeze(['tsconfig.lc-node.json'])
+    },
+    {
+        /* Archived Legend Clan classic scripts (Manifest V2 extension background page); isolated from the
+           live extension and engine globals: DOM and ES2020 only, no Node types. */
+        owner: 'native-typescript-lc-classic',
+        config: path.join(DEV, 'tsconfig.lc-classic.json'),
+        baseDir: path.join(ROOT, 'quarantine/server-side/server-side/lc'),
+        cacheDir: path.join(DEV, 'node_modules/.cache/lm-lc-classic-emit'),
+        outPrefix: 'quarantine/server-side/server-side/lc/',
+        lib: Object.freeze(['lib.es2020.d.ts', 'lib.dom.d.ts']),
+        types: Object.freeze([]),
+        sources: Object.freeze(['chrome/background.ts']),
+        extraTracked: Object.freeze(['tsconfig.lc-classic.json']),
+        classicScripts: true
     }
 ]);
 const SOURCES = PROJECTS[0].sources;
@@ -295,6 +311,8 @@ function buildProject(ts: TsCompiler, proj: NodeTsProject): { products: Generate
         }
         if (!sf.isDeclarationFile && !proj.sources.includes(slash(path.relative(proj.baseDir, sf.fileName))))
             throw new Error('Unexpected non-declaration compiler input: ' + sf.fileName);
+        if (proj.classicScripts && !sf.isDeclarationFile && ts.isExternalModule(sf))
+            throw new Error('Classic script source must not be a module: ' + sf.fileName);
     }
     const products = new Map<string, GeneratedProduct>();
     const emitted = program.emit(undefined, (name, code, bom, _onError, sourceFiles) => {

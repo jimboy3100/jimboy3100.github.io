@@ -1,5 +1,5 @@
 /* Unsafe types guard (owner architecture plan, typed contracts). In the files the type checks read
- * (the "files" of the six developers/tsconfig.*.json), the two separately built native templates,
+ * (the "files" of the seven developers/tsconfig.*.json), the two separately built native templates,
  * the loader sources and every developers/types declaration (developers/tests/lib/unsafe-inventory.ts:
  * a missing one fails, a native source outside them is scanned and fails as unregistered) it counts:
  *   - checker directives (ts-ignore, ts-expect-error, ts-nocheck with '@'): there are none and there
@@ -38,7 +38,7 @@ const args = new Set(process.argv.slice(2));
 const t0 = Date.now();
 const rel = (p: string): string => path.relative(ROOT, p).split(path.sep).join('/');
 
-/* the files: the explicit roots of the six configs, the templates, loader sources and declarations */
+/* the files: the explicit roots of the seven configs, the templates, loader sources and declarations */
 const snapshot = (require('../audit/inventory.js') as InventoryApi).inventory(ROOT, { sizes: false });
 const plan = planUnsafeScan(CONFIGS.map((name) => ({
     name, data: JSON.parse(fs.readFileSync(path.join(DEV, name), 'utf8')) as unknown

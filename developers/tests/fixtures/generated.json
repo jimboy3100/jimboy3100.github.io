@@ -1602,6 +1602,28 @@
       "fix": "edit the archived Legend Clan server TypeScript source, then run node developers/tools/build-node-typescript.js --write"
     },
     {
+      "id": "native-typescript-lc-classic",
+      "outputs": [
+        "quarantine/server-side/server-side/lc/chrome/background.js"
+      ],
+      "inputs": [
+        "developers/tsconfig.lc-classic.json",
+        "developers/tsconfig.node.json",
+        "developers/package.json",
+        "developers/package-lock.json",
+        "developers/tools/build-node-typescript.js",
+        "developers/tools/build-typescript.js",
+        "developers/audit/inventory.js",
+        "developers/tests/fixtures/generated.json",
+        "quarantine/server-side/server-side/lc/chrome/background.ts"
+      ],
+      "check": [
+        "developers/tools/build-node-typescript.js",
+        "--check"
+      ],
+      "fix": "edit the archived Legend Clan classic TypeScript sources, then run node developers/tools/build-node-typescript.js --write"
+    },
+    {
       "id": "native-typescript-redirect-regions",
       "inputs": [
         "lib/lm-public-redirects.ts",

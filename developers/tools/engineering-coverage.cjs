@@ -23,11 +23,12 @@ const PROJECTS = [
     { id: 'native-typescript-node', config: 'tsconfig.node.json' },
     { id: 'native-typescript-bots', config: 'tsconfig.bots.json' },
     { id: 'native-typescript-tests', config: 'tsconfig.tests.json' },
-    { id: 'native-typescript-lc-node', config: 'tsconfig.lc-node.json' }
+    { id: 'native-typescript-lc-node', config: 'tsconfig.lc-node.json' },
+    { id: 'native-typescript-lc-classic', config: 'tsconfig.lc-classic.json' }
 ];
 const NODE_IDS = new Set([
     'native-typescript-node', 'native-typescript-bots', 'native-typescript-tests',
-    'native-typescript-lc-node'
+    'native-typescript-lc-node', 'native-typescript-lc-classic'
 ]);
 const JS = /\.(?:jsx?|cjs|mjs)$/;
 const TS = /\.(?:tsx?|cts|mts)$/;
