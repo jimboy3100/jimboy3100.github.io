@@ -3367,8 +3367,12 @@
             this._lmGlDepthMask(gl, true);
             gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         },
+        /* the skin upload program (_lmSkinPut) of gl: published only when every handle was made;
+         * a failure deletes what this call made (#74 PX-30), and skins are uploaded from their canvas */
         initWebGLSkinPut(gl, createAndLinkProgram) {
             this._lmSkinPut = null;
+            /* each handle is stored here as soon as it is made, so a throw loses none of them */
+            var /** @type {{ prog: WebGLProgram | null, vao: WebGLVertexArrayObject | null, fb: WebGLFramebuffer | null, src: WebGLTexture | null, lut: WebGLTexture | null }} */ g: { prog: WebGLProgram | null, vao: WebGLVertexArrayObject | null, fb: WebGLFramebuffer | null, src: WebGLTexture | null, lut: WebGLTexture | null } = { prog: null, vao: null, fb: null, src: null, lut: null };
             try {
                 var vs = '#version 300 es\n' +
                     'void main() { gl_Position = vec4(float((gl_VertexID & 1) << 2) - 1.0, float((gl_VertexID & 2) << 1) - 1.0, 0.0, 1.0); }';
@@ -3380,7 +3384,13 @@
                     '}';
                 var prog = createAndLinkProgram(gl, vs, fs);
                 if (!prog) return;
-                var g = { prog: prog, vao: gl.createVertexArray(), fb: gl.createFramebuffer(), src: gl.createTexture(), lut: gl.createTexture() };
+                g.prog = prog;
+                g.vao = gl.createVertexArray();
+                g.fb = gl.createFramebuffer();
+                g.src = gl.createTexture();
+                g.lut = gl.createTexture();
+                /* null on a lost context: nothing is published */
+                if (!g.vao || !g.fb || !g.src || !g.lut) throw new Error('skin upload objects not created');
                 this._lmGlProgram(gl, prog);
                 gl.uniform1i(gl.getUniformLocation(prog, 'u_src'), 2);
                 gl.uniform1i(gl.getUniformLocation(prog, 'u_lut'), 3);
@@ -3395,10 +3405,18 @@
                 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
                 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
                 gl.activeTexture(gl.TEXTURE0);
-                this._lmSkinPut = g;
+                this._lmSkinPut = { prog: prog, vao: g.vao, fb: g.fb, src: g.src, lut: g.lut };
             } catch (e) {
                 console.warn('[LegendMod WebGL] GPU skin upload unavailable; skins are uploaded from their canvas:', e);
                 try { gl.activeTexture(gl.TEXTURE0); } catch (e2) { }
+                /* the program state owner forgets the failed program before it is deleted */
+                try { this._lmGlProgram(gl, null); } catch (e2) { }
+                /* each delete on its own: one that throws does not keep the others */
+                try { if (g.vao) gl.deleteVertexArray(g.vao); } catch (e2) { }
+                try { if (g.fb) gl.deleteFramebuffer(g.fb); } catch (e2) { }
+                try { if (g.src) gl.deleteTexture(g.src); } catch (e2) { }
+                try { if (g.lut) gl.deleteTexture(g.lut); } catch (e2) { }
+                try { if (g.prog) gl.deleteProgram(g.prog); } catch (e2) { }
                 this._lmSkinPut = null;
             }
         },

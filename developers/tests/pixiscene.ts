@@ -1560,6 +1560,26 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
     check('PX-LINK-UPLOAD B: a mandatory program throws one Error after the same cleanup',
         mand.out === undefined && mand.left === 0 && mand.made === 3 && /linkProgram threw/.test(String((mand.thrown as Error | null)?.message)));
 }
+/* PX-30: the skin upload program is published only whole; a failure deletes the program, VAO, FBO and textures it made */
+{
+    const putRun = (failAt: string) => {
+        const live = new Set<string>(), used: unknown[] = [];
+        let n = 0;
+        const make = (k: string) => () => { if (k === failAt) throw new Error(k + ' threw'); const id = k + (++n); live.add(id); return { id }; };
+        const gl = new Proxy({ TEXTURE0: 0, TEXTURE2: 2, TEXTURE3: 3 } as Record<string, unknown>, { get: (t, k: string) => k in t ? t[k] :
+            /^create/.test(k) ? make(k) : /^delete/.test(k) ? (o: { id: string }) => { live.delete(o.id); } : () => { if (k === failAt) throw new Error(k + ' threw'); } });
+        const P = vm.runInNewContext('({' + method(shaders, 'initWebGLSkinPut') + '})', { console: { warn() { /* expected */ } }, lmSkinUnpremulLut: () => new Uint8Array(1) }) as
+            { initWebGLSkinPut(gl: unknown, link: unknown): void; _lmSkinPut: { prog: { id: string }; lut: { id: string } } | null; _lmGlProgram(gl: unknown, p: unknown): void };
+        P._lmGlProgram = (_g: unknown, p: unknown) => { used.push(p); };
+        P.initWebGLSkinPut(gl, () => { if (failAt === 'link') return null; const id = 'prog' + (++n); live.add(id); return { id }; });
+        return { put: P._lmSkinPut, live: live.size, last: used[used.length - 1] };
+    };
+    const okPut = putRun('');
+    const fails = ['createVertexArray', 'createTexture', 'texImage2D', 'uniform1i', 'link'].map((k) => [k, putRun(k)] as const)
+        .filter(([, r]) => r.put !== null || r.live !== 0 || r.last !== undefined && r.last !== null).map(([k]) => k);
+    check('PX-30: initWebGLSkinPut publishes the whole upload program; a throw part way deletes every handle it made and leaves _lmSkinPut null',
+        !!okPut.put && okPut.live === 5 && !!okPut.put.prog && !!okPut.put.lut && fails.length === 0, fails.join(', '));
+}
 /* ---- P4: jelly ---- */
 check('jelly: one GLSL (_lmGlslJelly) and one vertex/index writer (_lmJellyPack) for the WebGL submit and the PixiJS meshes',
     /var jellyVS = this\._lmGlslJelly\(\)\.fillVs;/.test(cells) && /var jellyN = this\._lmJellyPack\(cellsArray\);/.test(cells) &&
