@@ -301,6 +301,17 @@ check('restore confirmed: default pad buttons stored', !!(gp && JSON.stringify(g
     check('    ... Backquote honors Ctrl/Alt modifiers and Meta still blocks it', k({ code: 'Backquote', keyCode: 192, ctrlKey: true }) === 'CTRL+TILDE' &&
         k({ code: 'Backquote', keyCode: 223, altKey: true }) === 'ALT+TILDE' &&
         k({ code: 'Backquote', keyCode: 192, metaKey: true }) === '');
+    /* the name the keyCode gives set on another action (a binding made with that physical key before
+     * Backquote became TILDE): it stays that key, with or without Ctrl; other layouts unaffected */
+    r.hs.setHotkey('\\', 'hk-feed');
+    r.hs.setHotkey('CTRL+/', 'hk-split');
+    check('#106 QR-07: the physical Backquote key keeps a binding set under its keyCode name (\\, CTRL+/), never stolen for TILDE', k({ code: 'Backquote', keyCode: 220 }) === '\\' && k({ code: 'Backquote', keyCode: 191, ctrlKey: true }) === 'CTRL+/' &&
+        k({ code: 'Backquote', keyCode: 191 }) === 'TILDE' && k({ code: 'Backquote', keyCode: 223 }) === 'TILDE' &&
+        k({ code: 'Backslash', keyCode: 220 }) === '\\' && k({ code: 'Backquote', keyCode: 192 }) === 'TILDE');
+    const chatKey = r.w.hotkeys['spec-messageKey'];
+    r.w.hotkeys['spec-messageKey'] = "'";
+    check('    ... nor the chat row key', k({ code: 'Backquote', keyCode: 222 }) === "'");
+    r.w.hotkeys['spec-messageKey'] = chatKey;
     r.hs.setHotkey('F6', 'hk-quickResp');
     check('    ... Quick Respawn remap to F6 updates binding and drops TILDE ownership', r.w.hotkeys['F6'] === 'hk-quickResp' && r.w.hotkeys['TILDE'] !== 'hk-quickResp');
 }

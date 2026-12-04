@@ -406,10 +406,7 @@
             } else if (key.altKey || key.keyCode === 18) {
                 specialKey = 'ALT';
             }
-            if (key.code === 'Backquote') {
-                normalKey = 'TILDE';
-            } else {
-                switch (key.keyCode) {
+            switch (key.keyCode) {
                 //switch (key['ctrlKey'] || 17 == key.keyCode ? specialKey = 'CTRL' : (key.altKey || 18 == key.keyCode) && (specialKey = 'ALT'), key.keyCode) {
                 case 9:
                     normalKey = 'TAB';
@@ -548,7 +545,17 @@
                     } else {
                         normalKey = String.fromCharCode(key.keyCode);
                     }
-                }
+            }
+            /* the physical key left of 1 (code Backquote) is TILDE, the default Quick Respawn key, on
+             * every layout (its keyCode is 192 on US keyboards, 220, 191, 223 or 226 on others), unless
+             * the name its keyCode gives is a key set on another action (or the chat / free spectate
+             * row): that binding stays */
+            if (key.code === 'Backquote' && normalKey !== 'TILDE') {
+                var legacyKey = specialKey !== '' ? specialKey + (normalKey !== '' ? '+' + normalKey : '') : normalKey;
+                var hk = typeof hotkeys !== 'undefined' && hotkeys ? hotkeys : null;
+                var taken = !!legacyKey && !!hk && ((Object.prototype.hasOwnProperty.call(hk, legacyKey) && !!hk[legacyKey]) ||
+                    hk['spec-messageKey'] === legacyKey || hk['spec-freeSpectate'] === legacyKey);
+                if (!taken) normalKey = 'TILDE';
             }
             if (specialKey !== '') {
                 if (normalKey !== '') {
