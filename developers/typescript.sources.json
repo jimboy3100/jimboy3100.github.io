@@ -982,6 +982,10 @@
       "output": "lib/lm-clan-page.js"
     },
     {
+      "source": "lib/lm-clan-party-page.ts",
+      "output": "lib/lm-clan-party-page.js"
+    },
+    {
       "source": "lib/lm-knowledge-assistant.ts",
       "output": "lib/lm-knowledge-assistant.js"
     },
@@ -1004,6 +1008,14 @@
     {
       "source": "lib/lm-public-galleries.ts",
       "output": "lib/lm-public-galleries.js"
+    },
+    {
+      "source": "lib/lm-public-console-compat.ts",
+      "output": "lib/lm-public-console-compat.js"
+    },
+    {
+      "source": "lib/lm-public-ffa-status.ts",
+      "output": "lib/lm-public-ffa-status.js"
     },
     {
       "source": "lib/lm-public-media.ts",
@@ -1032,6 +1044,10 @@
     {
       "source": "lib/lm-theme-bridge.ts",
       "output": "lib/lm-theme-bridge.js"
+    },
+    {
+      "source": "lib/lm-videoskins-page.ts",
+      "output": "lib/lm-videoskins-page.js"
     },
     {
       "source": "nicks/nick-generator.ts",

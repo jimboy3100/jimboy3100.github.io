@@ -584,6 +584,25 @@ const HOME_REGIONS: readonly InlineClassicRegion[] = [
     end: '<!-- lm-home-' + name + ':end -->',
     opening: '<script>'
 }));
+/* Six public pages: the console fallback (data-lm-console-arity="0" keeps the zero-argument form of
+ * extras/legendffa.html), the embed resize message and analytics stubs shared with index.html, the Clan
+ * Party title timer, the FFA status badge and the video skins media registration, each at its old place */
+const publicRegion = (output: string, id: string, source: string, opening = '<script>'): InlineClassicRegion => ({
+    output, source, scriptOutput: source.replace(/\.ts$/, '.js'),
+    start: '<!-- ' + id + ':start -->', end: '<!-- ' + id + ':end -->', opening
+});
+const PUBLIC_PAGE_REGIONS: readonly InlineClassicRegion[] = [
+    publicRegion('Lc/members.html', 'lm-members-console', 'lib/lm-public-console-compat.ts'),
+    publicRegion('Lc/members.html', 'lm-members-embed', 'lib/home/lm-home-embed.ts'),
+    publicRegion('Lc/rules.html', 'lm-rules-console', 'lib/lm-public-console-compat.ts'),
+    publicRegion('Lc/rules.html', 'lm-rules-embed', 'lib/home/lm-home-embed.ts'),
+    publicRegion('Lc/LcPartyMode.html', 'lm-clan-party', 'lib/lm-clan-party-page.ts'),
+    publicRegion('extras/legendffa.html', 'lm-ffa-console', 'lib/lm-public-console-compat.ts', '<script data-lm-console-arity="0">'),
+    publicRegion('extras/legendffa.html', 'lm-ffa-embed', 'lib/home/lm-home-embed.ts'),
+    publicRegion('extras/legendffa.html', 'lm-ffa-status', 'lib/lm-public-ffa-status.ts'),
+    publicRegion('developers/videoskins.html', 'lm-videoskins-media', 'lib/lm-videoskins-page.ts'),
+    publicRegion('skins/index.html', 'lm-skins-analytics', 'lib/home/lm-home-analytics-compat.ts')
+];
 /* play.html's loading screen: the generated translation table (its source is written by
  * developers/i18n/build.js) and then the controller that reads it, two consecutive classic scripts */
 const BOOT_SCREEN_REGIONS: readonly InlineClassicRegion[] = [
@@ -633,6 +652,7 @@ const INLINE_REGION_GROUPS: readonly InlineRegionGroup[] = [
     { id: 'native-typescript-monitor-regions', regions: MONITOR_COMMON_REGIONS },
     { id: 'native-typescript-clan-regions', regions: CLAN_REGIONS },
     { id: 'native-typescript-home-regions', regions: HOME_REGIONS },
+    { id: 'native-typescript-public-page-regions', regions: PUBLIC_PAGE_REGIONS },
     { id: 'native-typescript-game-page-regions', regions: GAME_PAGE_REGIONS }
 ];
 const INLINE_CLASSIC_REGIONS: readonly InlineClassicRegion[] = INLINE_REGION_GROUPS.flatMap(g => g.regions);

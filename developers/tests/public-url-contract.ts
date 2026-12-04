@@ -1375,6 +1375,161 @@ check('Clan page controller: routing, frames, slideshow and dialogs (synthetic D
     assert.deepEqual(t.calls.slice(-2), ['unload video', 'unload video']);
 });
 
+check('shared public inline scripts preserve legacy entrypoint ownership', () => {
+    const read = (rel: string): string => fs.readFileSync(path.join(redirectRoot, rel), 'utf8');
+    const norm = (s: string): string => s.replace(/\r\n/g, '\n').trim();
+    const groups = [
+        ['Lc/members.html', 'lm-members-console', 'lib/lm-public-console-compat.js', '<script>'],
+        ['Lc/members.html', 'lm-members-embed', 'lib/home/lm-home-embed.js', '<script>'],
+        ['Lc/rules.html', 'lm-rules-console', 'lib/lm-public-console-compat.js', '<script>'],
+        ['Lc/rules.html', 'lm-rules-embed', 'lib/home/lm-home-embed.js', '<script>'],
+        ['Lc/LcPartyMode.html', 'lm-clan-party', 'lib/lm-clan-party-page.js', '<script>'],
+        ['extras/legendffa.html', 'lm-ffa-console', 'lib/lm-public-console-compat.js', '<script data-lm-console-arity="0">'],
+        ['extras/legendffa.html', 'lm-ffa-embed', 'lib/home/lm-home-embed.js', '<script>'],
+        ['extras/legendffa.html', 'lm-ffa-status', 'lib/lm-public-ffa-status.js', '<script>'],
+        ['developers/videoskins.html', 'lm-videoskins-media', 'lib/lm-videoskins-page.js', '<script>'],
+        ['skins/index.html', 'lm-skins-analytics', 'lib/home/lm-home-analytics-compat.js', '<script>']
+    ] as const;
+    const ends = new Map<string, number>();
+    for (const [page, id, source, opening] of groups) {
+        const html = read(page), start = '<!-- ' + id + ':start -->', end = '<!-- ' + id + ':end -->';
+        const a = html.indexOf(start), b = html.indexOf(end);
+        assert(a > (ends.get(page) ?? -1) && b > a, id);
+        assert.equal(html.lastIndexOf(start), a);
+        assert.equal(html.lastIndexOf(end), b);
+        const block = html.slice(a + start.length, b).trim();
+        assert(block.startsWith(opening) && block.endsWith('</script>'), id);
+        assert.equal(norm(block.slice(opening.length, -9)), norm(read(source)), id);
+        ends.set(page, b + end.length);
+    }
+    // the dependencies load first: LMServerStatus before the badge, LMPublicMedia before the media registration
+    for (const [page, dep, id] of [['extras/legendffa.html', '/lib/lm-server-status.js', 'lm-ffa-status'], ['developers/videoskins.html', '/lib/lm-public-media.js', 'lm-videoskins-media']] as const) {
+        const html = read(page), d = html.indexOf(dep);
+        assert(d >= 0 && d < html.indexOf('<!-- ' + id + ':start -->'), dep + ' before ' + id);
+    }
+});
+
+check('shared console fallback retains existing console and both arities', () => {
+    const js = fs.readFileSync(path.join(redirectRoot, 'lib/lm-public-console-compat.js'), 'utf8');
+    for (const arity of [0, 1]) {
+        const previous = { log(): void { /* existing console */ } };
+        const document = { currentScript: { getAttribute: (name: string): string | null =>
+            name === 'data-lm-console-arity' && arity === 0 ? '0' : null } };
+        for (const initial of [undefined, null, false, 0, '', previous]) {
+            const window: { console?: unknown } = { console: initial };
+            vm.runInNewContext(js, { window, document });
+            if (initial) assert.equal(window.console, initial);
+            else {
+                const fallback = window.console;
+                assert(typeof fallback === 'function');
+                assert.equal(fallback.length, arity);
+                assert.equal(Reflect.apply(fallback, undefined, ['unused']), undefined);
+            }
+        }
+    }
+    // no current script (a copy run elsewhere): the one-argument form of the Clan pages
+    const window: { console?: unknown } = {};
+    vm.runInNewContext(js, { window, document: { currentScript: null } });
+    assert(typeof window.console === 'function' && window.console.length === 1);
+});
+
+check('FFA status badge, Clan Party timer and video skins media keep the pinned page behaviour', () => {
+    const read = (rel: string): string => fs.readFileSync(path.join(redirectRoot, rel), 'utf8');
+    // extras/legendffa.html's pinned inline badge script
+    const pinnedBadge = String.raw`(function(){
+    const badge=document.getElementById('hs-status'),txt=document.getElementById('hs-text'),info=document.getElementById('hs-info');
+    if(!badge||!txt||!info||!window.LMServerStatus)return;
+    const labels={checking:['site.help.checking','Checking'],online:['site.help.live','LIVE'],offline:['site.help.offline','OFFLINE'],unavailable:['site.help.unavailable','Status unavailable']};
+    function t(key,fallback,vars){
+        const value=window.lmT?.(key,vars);
+        return value&&value!==key?value:fallback.replace(/\{(\w+)\}/g,(_,k)=>String(vars?.[k]??''));
+    }
+    function render(s){
+        badge.dataset.state=s.state;
+        const [key,fallback]=labels[s.state];
+        const text=t(key,fallback);
+        if(txt.textContent!==text)txt.textContent=text;
+        const description=s.state==='online'?t('site.help.playersSpectators','· {0} playing, {1} spectating',{0:s.alive,1:s.spectators}):'';
+        if(info.textContent!==description)info.textContent=description;
+    }
+    const poller=LMServerStatus.createPoller({render});
+    window.LMi18n?.ready(poller.repaint);
+    window.LMi18n?.onChange(poller.repaint);
+    poller.start();
+})();`;
+    type Translate = ((key: string, vars?: Record<string, unknown>) => string) | undefined;
+    const runBadge = (src: string, lmT: Translate, withI18n: boolean, missing: string | null): string[] => {
+        const trace: string[] = [];
+        const el = (id: string): Record<string, unknown> | null => {
+            if (id === missing) return null;
+            let text = '';
+            return {
+                dataset: new Proxy({}, { set: (_t, k, v) => { trace.push(id + '.' + String(k) + '=' + String(v)); return true; } }),
+                get textContent(): string { return text; },
+                set textContent(v: string) { text = v; trace.push(id + '=' + v); }
+            };
+        };
+        const els = new Map<string, Record<string, unknown> | null>(['hs-status', 'hs-text', 'hs-info'].map(id => [id, el(id)]));
+        let render: ((s: Record<string, unknown>) => void) | undefined;
+        const poller = { repaint: (): void => { trace.push('repaint'); }, start: (): void => { trace.push('start'); } };
+        const LMServerStatus = { createPoller: (o: { render: (s: Record<string, unknown>) => void }) => { render = o.render; trace.push('createPoller'); return poller; } };
+        const ctx: Record<string, unknown> = { document: { getElementById: (id: string) => els.get(id) ?? null }, LMServerStatus, lmT };
+        if (withI18n) ctx.LMi18n = { ready: (fn: unknown) => trace.push('ready ' + (fn === poller.repaint)), onChange: (fn: unknown) => trace.push('onChange ' + (fn === poller.repaint)) };
+        ctx.window = ctx;
+        vm.runInNewContext(src, ctx, { timeout: 1000 });
+        const states: Array<Record<string, unknown>> = [
+            { state: 'checking' }, { state: 'online', alive: 3, spectators: 0 }, { state: 'online', alive: 3, spectators: 0 },
+            { state: 'online', alive: 0, spectators: null }, { state: 'offline' }, { state: 'unavailable' }, { state: 'unavailable' }
+        ];
+        if (render) for (const s of states) render(s);
+        return trace;
+    };
+    const newBadge = read('lib/lm-public-ffa-status.js');
+    const translations: Translate[] = [undefined, (k: string) => k, () => '',
+        (k: string, v?: Record<string, unknown>) => k === 'site.help.playersSpectators' ? '{0} / {1} ' + JSON.stringify(v) : 'T:' + k];
+    for (const lmT of translations)
+        for (const withI18n of [true, false])
+            for (const missing of [null, 'hs-info'])
+                assert.deepEqual(runBadge(newBadge, lmT, withI18n, missing), runBadge(pinnedBadge, lmT, withI18n, missing), String(lmT) + withI18n + missing);
+    assert(runBadge(newBadge, undefined, true, null).includes('hs-info=· 3 playing, 0 spectating'));
+    // Clan Party: the title and icon after 2 s, reusing an existing icon link
+    const pinnedParty = String.raw`setTimeout(function(){
+	document.title = "Legend ℄ Clan";
+	(function() {
+    var link = document.querySelector("link[rel*='icon']") || document.createElement('link');
+    link.type = 'image/x-icon';
+    link.rel = 'shortcut icon';
+    link.href = 'https://jimboy3100.github.io/LMexpress/assets/icons/iconLc32.png';
+    document.getElementsByTagName('head')[0].appendChild(link);
+	})();
+	}, 2000);`;
+    const runParty = (src: string, existing: boolean): unknown => {
+        const timers: Array<[() => void, number]> = [];
+        const head: unknown[] = [];
+        const icon = { type: '', rel: 'icon', href: 'old' };
+        const doc = {
+            title: 'before',
+            querySelector: (s: string) => s === "link[rel*='icon']" && existing ? icon : null,
+            createElement: (tag: string) => ({ tag, type: '', rel: '', href: '' }),
+            getElementsByTagName: (tag: string) => tag === 'head' ? [{ appendChild: (n: unknown) => head.push(n) }] : []
+        };
+        vm.runInNewContext(src, { document: doc, setTimeout: (fn: () => void, ms: number) => timers.push([fn, ms]) }, { timeout: 1000 });
+        const before = doc.title;
+        timers.forEach(([fn]) => fn());
+        return JSON.parse(JSON.stringify({ before, ms: timers.map(([, ms]) => ms), title: doc.title, head, reused: head[0] === icon }));
+    };
+    for (const existing of [true, false])
+        assert.deepEqual(runParty(read('lib/lm-clan-party-page.js'), existing), runParty(pinnedParty, existing));
+    // Video skins: one synchronous registration with the page's own document and window
+    const seen: unknown[][] = [];
+    const ctx: Record<string, unknown> = { document: { id: 'doc' } };
+    ctx.window = ctx;
+    ctx.LMPublicMedia = { watch: (...args: unknown[]) => seen.push(args) };
+    vm.createContext(ctx);
+    vm.runInContext(read('lib/lm-videoskins-page.js'), ctx, { timeout: 1000 });
+    assert(seen.length === 1 && seen[0][0] === ctx.document && seen[0][1] === vm.runInContext('globalThis', ctx));
+});
+
 check('home manifest and embed preserve existing startup contract', () => {
     const read = (name: string): string => fs.readFileSync(path.join(redirectRoot, 'lib/home/lm-home-' + name + '.js'), 'utf8');
     for (const hostname of ['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io', 'localhost']) {
