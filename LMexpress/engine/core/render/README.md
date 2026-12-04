@@ -41,7 +41,7 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
   (a restored context is the same object, so `gl` alone cannot tell).
 - Fallback rule: `canUseWebGLScene` is a capability and safety gate, not a second renderer choice. A
   frame it refuses is drawn whole by Canvas2D; the reason is left in `_lmGlWhy` (`GLW`, names in
-  `GLW_IDS`, e.g. `off` when the setting `webgl2Acceleration` is false, `contextLost`) and counted by
+  `GLW_IDS`, e.g. `off` when the renderer is `canvas` (`_lmGlOff`), `contextLost`) and counted by
   `renderFrame` in `_lmGlWhyN`.
 - Parity: a frame drawn by WebGL plus the overlay must equal the same scene drawn in Canvas2D order
   (`overlayfx.js` checks it pixel by pixel). A visual change goes into both paths.
@@ -65,15 +65,20 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
 ## PixiJS (the default renderer)
 
 PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`) draws the GPU scene for every player unless the
-Settings switch "Renderer: PixiJS" (`pixiRenderer`, with Anti-aliasing) is off: then WebGL2 as before.
-`?renderer=pixi`, `=pixi-webgpu`, `=pixi-canvas`, `=webgl` or `=canvas` chooses over the setting for that page only (not
-stored; the Settings switch changed on the page decides again). `pixi-webgpu` is the opt-in WebGPU
-backend (WebGPU stays opt-in until it measurably wins, #74): PixiJS on WebGPU first, then PixiJS WebGL2 (without
-WebGL2: the canvas backend). `pixi-canvas` is the PixiJS canvas backend (below). `canvas` is a Canvas2D page: WebGL acceleration off
-for it (`_lmGlOff`, which every "acceleration off" test asks; the saved `webgl2Acceleration` is not
-changed), so neither WebGL frames nor PixiJS. A choice
-an older version stored in `localStorage.lmRenderer` counts once, for the next page without a query,
-and is removed.
+setting `renderBackend` (Settings > Animation "Renderer": Automatic, WebGL, Canvas 2D) says otherwise.
+The renderer files ask it only through `lmRenderBackendPref()` (`map-settings.js`): `auto` (the default)
+and `webgpu` are PixiJS (`_lmPixiWanted`), `webgl` the WebGL2 renderer, `canvas` a Canvas2D page: WebGL
+acceleration off (`_lmGlOff`, which every "acceleration off" test asks), so neither WebGL frames nor
+PixiJS. Until retirement package R, `webgl` and `canvas` keep selecting those custom renderers; R only
+retargets these two values. `?renderer=pixi` (auto), `=pixi-canvas` (auto with the PixiJS canvas
+backend alone, below), `=webgl`, `=canvas`, `=webgpu` or `=pixi-webgpu` (webgpu) chooses over the
+setting for that page only (not stored; the setting changed on the page decides again; an unknown value
+is ignored). `webgpu` is the opt-in WebGPU backend (WebGPU stays opt-in until it measurably wins, #74, so
+the menu does not offer it): PixiJS on WebGPU first, then PixiJS WebGL2 (without WebGL2: the canvas
+backend). A choice an older version stored in `localStorage.lmRenderer` (same values) counts once, for
+the next page without a query, and is removed. The old switches `pixiRenderer` and `webgl2Acceleration`
+are read-only copies of `renderBackend` (aliases): an older save or export folds into it once
+(`lmFoldLegacySettings`: acceleration off is `canvas`, PixiJS off is `auto` with a one-time notice).
 
 - Start and fallback (`render-pixi-init.js`, `_lmPixiTick` at every frame start): PixiJS is loaded
   through the feature loader (`L.load('pixi')`, only with WebGL acceleration on: else the bundle is not

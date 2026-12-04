@@ -38,6 +38,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 - Every change path (switch, slider, text box, select, hotkey toggle, preset, gamepad, import) saves
   through `application.saveSettings(defaultmapsettings, 'ogarioSettings')`; `lmSettingsCommit` compares
   with the last save and emits `settingsChange` only for changed keys.
+- The renderer is one choice, `renderBackend` (`auto`, `webgl`, `webgpu`, `canvas`; the menu offers
+  no `webgpu` while WebGPU stays opt-in). The old `pixiRenderer` and `webgl2Acceleration` are read-only
+  aliases written from it; the renderer reads the choice only through `lmRenderBackendPref()`, which
+  puts `?renderer=` (this page only) and an older `localStorage.lmRenderer` (once) over it.
 - Control bindings are not settings: they live in the Hotkeys window only.
 - Theme values follow the same pattern with `LM_THEME_SCHEMA` and `lmThemeValue`. `lmThemeValue` also
   maps old picture addresses of stored and imported themes: `cursors/`, `banners/` and
@@ -46,7 +50,7 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 
 ## Entry points
 
-`lmSettingValue(key, value)`, `lmFoldLegacySettings(s)`, `lmSettingsCommit(view)`,
+`lmSettingValue(key, value)`, `lmFoldLegacySettings(s)`, `lmRenderBackendPref()`, `lmSettingsCommit(view)`,
 `application.saveSettings(option, name)`, `lmThemeValue(key, value)`, `Settings.init()`.
 
 ## Verification
