@@ -137,7 +137,8 @@ check('then let go: the real cursor', !LM.scanTrickActive && near(LM.cursorX, 70
   const msrc = main.replace(/\r/g, '');
   const cutN = (a: string, b: string): string => { const i = msrc.indexOf(a), j = msrc.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return msrc.slice(i, j); };
   const winSrc = cutN("window.addEventListener('mousemove',", "window.addEventListener('mousedown',");
-  const canSrc = cutN('this.canvas.onmousemove =', '        initGridWebGL() {').replace(/\}\s*,?\s*$/, '');
+  /* to the close of the setCanvas method that sets it (grid recovery helpers follow it) */
+  const canSrc = cutN('this.canvas.onmousemove =', '\n        },');
   type MoveFn = (ev: { clientX: number; clientY: number; isTrusted: boolean; sourceCapabilities?: { firesTouchEvents: boolean } }) => void;
   const mctx: {
     window: { addEventListener?: (t: string, fn: MoveFn) => void; lmIsEmulatedMouse?: ((ev: { isTrusted: boolean; sourceCapabilities?: { firesTouchEvents: boolean } }) => boolean) | undefined; LM_IS_MOBILE?: boolean };
