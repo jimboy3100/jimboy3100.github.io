@@ -11,7 +11,7 @@ compatibility   LMexpress.user.js, extension/content.js, LMexpress.js window.ini
                 legend.sniff2.js, lm_extended_ui.js, skinsAndDeals.js, window.* APIs, LMEvents
 features        LMexpress/modules/* (domain modules and lazy features)
 engine core     engine/core/{world, render, multibox, app, settings, agar-config, input, ui, replay,
-                rooms, stats}, engine/master/, engine/spect.js, engine/hotkeysCommand.js
+                rooms, stats}, engine/master/, engine/spect.js (+ engine/spect/), engine/hotkeysCommand.js
 boot, loaders   play.html, engine/core/boot/*, engine/core/loader/feature-loaders.js,
                 engine/ogario.v4.js, ogario.v4.master.js, ogario.v4.static.js
 ```
@@ -70,7 +70,9 @@ All tags are parser-blocking classic scripts, in this order:
    `world/*` (world-cell-updates, profiler), `render/*` (el-map, webgl-init, shaders, land, shapes, text, cells,
    pixi-init, pixi-cells, pixi-text, pixi-world, pixi-fx, frame, 2d-overlays; PixiJS itself lazily), `input/*`, `boot/core-init.js`, `ui/*`, `replay/replay-runtime.js`,
    `loader/feature-loaders.js` (starts the `L.load` features).
-6. `engine/ogario.v4.js` (bootloader), `hotkeysCommand.js`, `captcha.js`, `spect.js`, `autoplay.js`,
+6. `engine/ogario.v4.js` (bootloader), `hotkeysCommand.js`, `captcha.js`, the Spect unit (`spect/unit-profile.js`,
+   `coords.js`, `orientation.js`, `anchors.js`, `viewport-plan.js`, `spect.js`, `spect/mb-login.js`, `factories.js`,
+   `fullmap-health.js`), `autoplay.js`,
    `mergetimer.js`, `anti.js`, `ogario.v4.static.js` (runs `thelegendmodproject()`).
 7. `LMexpress/LMexpress.js` (queues the domain modules in order), `modules/voice/voice-chat.js`,
    `modules/boot/post-boot.js`, reCAPTCHA.
@@ -93,9 +95,9 @@ One owner per state domain; other code reads it or calls the owner. Files are un
 | Socket lifecycle | `core/world/ws-client.js`: `connect`, `_finishConnect`, `onOpen`, `onClose`, `closeConnection`; units/tiles: `spect.js` `Spect.connect` / `closeConnection` | each `connect` bumps `_connectSeq`; callbacks of a replaced socket or older connect are dropped (counter `obsoleteSocketCallbacks`); one reconnect path per disconnect (`master.onDisconnect` in `master/master-client.js` or the private-server reconnect in `onClose`); the main connection's state `LM._lmConnState` has one writer `_lmConnTo`, which refuses a step not in `_lmConnTable` (escape `window._lmConnLenient = true`), read with `_lmConnIs('live')` ([world README](LMexpress/engine/core/world/README.md#connection-state)) |
 | Protocol adapters | `ws-client.js`: `handleMessage`, `_lmBadPacket`; `core/world/packet-dispatcher.js`: `_lmHandlePacket`, `unpackageMessage` | a packet read past its end throws a RangeError that `_lmBadPacket` counts (`invalidPackets`) and drops; protocol families stay separate |
 | World update | `core/world/world-cell-updates.js`: `_lmWorldWalk` with `_lmWuLay` (agar, legacy, garix, sigmally); `updateCells`, `garixUpdateCells`, `_handleSigmallyCellUpdate` | all or nothing: the packet is walked whole first, else nothing changes |
-| Coordinates | `spect.js`: `lmRawToWorld`, `lmWorldToRaw`, `Spect._lmXf`, `detectOrientation`, `_lmCalibrate`; Rotate Map: `LM.translateX/Y` (`world-cell-updates.js`), `lmDisplayFlip` | one transform per connection, `world = s*k*(raw - C) + d`; orientation `_lmOri` WAITING_BORDER -> PROVISIONAL -> VERIFIED (<-> CONFLICTED); raw and world values are never flipped or rounded, rounding only when sent |
+| Coordinates | `spect/coords.js`: `lmRawToWorld`, `lmWorldToRaw`; `spect.js`: `Spect._lmXf`, `detectOrientation`, `_lmCalibrate`; Rotate Map: `LM.translateX/Y` (`world-cell-updates.js`), `lmDisplayFlip` | one transform per connection, `world = s*k*(raw - C) + d`; orientation `_lmOri` WAITING_BORDER -> PROVISIONAL -> VERIFIED (<-> CONFLICTED); raw and world values are never flipped or rounded, rounding only when sent |
 | Ghost identity | `core/multibox/mb-ghosts.js`: `lmGhost*` (`lmGhostOfRow`, `lmGhostOfName`, `lmGhostObsAtRow`, `lmGhostListExpired`), `lmCellIdentity` | one resolver for every consumer; an agar.io ghost list older than `LM_GHOST_LIST_MAX_AGE` (3 s) is unavailable |
-| Full Map coverage | `core/spectator/spect-controller.js`: `LM._lmSpecReconcile`, `_lmSpecSetMode`; `spect.js`: `addFullSpectator`, `_lmTileStateNow`; `core/multibox/mb-food-dedup.js`: `lmSrcContributes` | tiles open only from the validated main border; tiles are `Spect` with `player` false (never slots); a source contributes from its first world update, not while stalled or dead |
+| Full Map coverage | `core/spectator/spect-controller.js`: `LM._lmSpecReconcile`, `_lmSpecSetMode`; `spect/factories.js`: `addFullSpectator`; `spect.js`: `_lmTileStateNow`; `core/multibox/mb-food-dedup.js`: `lmSrcContributes` | tiles open only from the validated main border; tiles are `Spect` with `player` false (never slots); a source contributes from its first world update, not while stalled or dead |
 | Keyboard bindings | `hotkeysCommand.js`: `hotkeysCommand`; `core/input/hotkeys-setup.js`: `hotkeysSetup.loadHotkeys` / `saveHotkeys` / `migrateMouseControls`; `core/input/input-handlers.js`: key dispatch | every binding is a `hotkeysCommand` entry, edited only in the Hotkeys window |
 | Settings values | `core/settings/map-settings.js`: `defaultmapsettings`, `LM_SETTINGS_SCHEMA`, `lmSettingValue`, `lmSettingsCommit` | [settings README](LMexpress/engine/core/settings/README.md) |
 | Textures | `core/app/app-skins.js`: `application.loadSkin`, `cacheSkin`, `customSkinsCache`; `skinresolver.js`: `window.LMSkinResolver`; `core/render/render-webgl-shaders.js`: `_lmScheduleSkinUploads`, `_lmSkinGpuPut` | [app README](LMexpress/engine/core/app/README.md) |

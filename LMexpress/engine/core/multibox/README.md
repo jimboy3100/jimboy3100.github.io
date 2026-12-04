@@ -13,7 +13,14 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 - `mb-ghosts.js` (cell identity, source staleness, ghost cells), `mb-food-dedup.js` (frame hide step,
   food deduplication across connections, `lmSrcContributes`), `mb-camera-hud.js` (rings, play gate,
   camera boxes, `lmActiveUnit`).
-- Units and tiles themselves: `Spect` in `../../spect.js` (`addBox` adds a player).
+- Units and tiles themselves: `Spect` in `../../spect.js`, with its helpers in `../../spect/` (#80), loaded
+  around it in this order: `unit-profile.js` (`lmUnitProfileIdx`), `coords.js` (the coordinate contract),
+  `orientation.js` (orientation vote), `anchors.js` (food anchors, reference food), `viewport-plan.js`
+  (server view, Full Map plan), then `spect.js` (the class and its static state), `mb-login.js` (login
+  popup ownership, `MultiTokenReady`), `factories.js` (`addBox` adds a player, `addSpectator`,
+  `lmFullMapTilePlan`, `addFullSpectator`) and `fullmap-health.js` (`lmFullMapHealth`, `lmFullMapRetry`).
+  The factories come after the class, so no unit or tile exists before Spect is complete. Tests read the
+  whole unit as `readSource('ogario/spect.js')` (`developers/tests/lib/source-paths.js`).
 
 ## Responsibilities
 
@@ -67,7 +74,7 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 - At most `LM_MB_MAX_PLAYERS` (6) players; the setting `multiboxAmount` (default 2, range 2-6, read by
   `lmMbCapacity`) limits Add Player and assigns nothing. A unit keeps its slot for its whole life, reconnects included;
   no slot is renumbered. `lmMbPlayers.attach` refuses a unit that is not `player === true`.
-- Each connection has its own coordinate transform (`spect.js` "Coordinates" comment); a Full Map source
+- Each connection has its own coordinate transform (`spect/coords.js` "Coordinates" comment); a Full Map source
   contributes only from its first world update and not while stalled or dead (`lmSrcContributes`).
 - Which copy of a matched cell is drawn is decided apart from the matching (`_lmMbOutranks`, the hide
   step's ranks `_lmMbSrcQ.rank`): own cells always; then, of the sources whose world update is not
