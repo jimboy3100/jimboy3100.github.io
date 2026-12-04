@@ -4514,6 +4514,25 @@ b = adopted();
         D._lmPixiLiveTailInsert = (_t, ns, cfg) => { cfg(); return 'committed'; };
         const zoomGlowOk = D._lmPixiLivePictureCommit(zoomTarget, { kind: 'nick', img: picRef, x: 0, y: 0, w: 300, h: 300, sourceW: 150, sourceH: 150, revision: 1, sourceURL: picRef.src, state: zoomState });
         D._lmPixiLiveTailInsert = origTailInsert;
+        /* B39-C.1: a pooled FX sprite still attached to another owner is refused before any reservation */
+        const borrowFn = D._lmPixiLiveTailBorrowable;
+        const otherOwner = { children: [], removeChild() { throw Error('must not touch'); } };
+        const fxAttached = { parent: otherOwner, visible: false, texture: 'old' };
+        const borrowOk = borrowFn.call(D, P, P.textPool, { parent: null }) && !borrowFn.call(D, P, P.textPool, fxAttached) &&
+            borrowFn.call(D, P, P.textPool, null) && !borrowFn.call(D, P, P.textPool, anchor);
+        layer3.sprites = [fxAttached, {}];
+        layer3.spriteN = 0;
+        const reserveBefore = reserveCalls, linkBefore = P.linkFail;
+        const foreignRejected = !D._lmPixiLivePictureCommit({ ...zoomTarget, budget: { frame: 16, n: 0, pixels: 0, glows: 0, glowPixels: 0, polySlots: 0, polyPixels: 0 } }, { kind: 'nick', img: picRef, x: 0, y: 0, w: 300, h: 300, sourceW: 150, sourceH: 150, revision: 1, sourceURL: picRef.src, state: zoomState });
+        /* (control: the same commit with unattached pooled sprites goes through) */
+        layer3.sprites = [{}, {}];
+        layer3.spriteN = 0;
+        const tailInsertSaved = D._lmPixiLiveTailInsert;
+        D._lmPixiLiveTailInsert = (_t, _ns, cfg) => { cfg(); return 'committed'; };
+        const controlOk = D._lmPixiLivePictureCommit({ ...zoomTarget, budget: { frame: 16, n: 0, pixels: 0, glows: 0, glowPixels: 0, polySlots: 0, polyPixels: 0 } }, { kind: 'nick', img: picRef, x: 0, y: 0, w: 300, h: 300, sourceW: 150, sourceH: 150, revision: 1, sourceURL: picRef.src, state: zoomState });
+        D._lmPixiLiveTailInsert = tailInsertSaved;
+        check('PX-B39C.1: a pooled node of another owner is not borrowable; the commit is refused before a reservation touches it (no linkFail)', borrowOk && foreignRejected && controlOk && reserveCalls > reserveBefore && fxAttached.parent === otherOwner && fxAttached.texture === 'old' &&
+            fxAttached.visible === false && P.linkFail === linkBefore, JSON.stringify({ borrowOk, foreignRejected, controlOk, reserves: reserveCalls - reserveBefore, linkFail: P.linkFail }));
         D._lmPixiRemovedReserve = origPicRes;
         D._lmPixiRemovedGlowReserve = origGlowRes;
         P.canvas = { width: 800, height: 600 };

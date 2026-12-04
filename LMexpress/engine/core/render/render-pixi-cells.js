@@ -1649,6 +1649,12 @@
                 return false;
             if (P.liveSuffixQuarantine && P.liveSuffixQuarantine.has(node))
                 return false;
+            /* B39-C.1: an FX layer's pooled sprites and graphics stay children of its containers (an
+             * earlier frame's draw) until drawn again or settled; a node of another owner is not
+             * borrowed, known before a reservation sets its texture or visibility (as the insertion) */
+            var parent = node.parent;
+            if (parent != null && parent !== pool)
+                return false;
             var activeN = pool._lmPxN || 0, ch = pool.children;
             for (var i = 0; i < activeN && i < ch.length; i++)
                 if (ch[i] === node)
