@@ -952,7 +952,7 @@ pending.push((async () => {
         };
         const selfObj: HarnessSelf = {
             _lmMaster_config: true,
-            LMagarioheaders: { endpoint_version: 'v4', master_url: 'master.example', fb_app_id: 'fb1', gplus_client_id: 'gp1', client_version: 31200, client_version_string: '3.12.0', proto_version: 1, protocolVersion: 23 },
+            LMagarioheaders: { endpoint_version: 'v4', master_url: 'master.example', fb_app_id: 'fb1', gplus_client_id: 'gp1', client_version: 31200, client_version_string: '3.12.0', proto_version: '1', protocolVersion: 23 },
             localStorage: { getItem: (k) => (storage.has(k) ? storage.get(k)! : null), setItem: (k, v) => { storage.set(k, String(v)); }, removeItem: (k) => { storage.delete(k); } },
             sessionStorage: { getItem: () => null, setItem() { }, removeItem() { } },
             document: {
@@ -1993,6 +1993,96 @@ pending.push((async () => {
         (g2.s.document.docListeners.click || []).forEach((fn) => fn({ target: { closest: (sel: string) => (sel === '#gplusLogin' ? {} : null) } }));
         check('    ... the Google button before its setup says "still loading", "blocked" once gapi\'s script failed, nothing more once set up',
             loading === 1 && blockedClick === 1 && !g2.toasts.length, [loading, blockedClick, JSON.stringify(g2.toasts)].join(' / '));
+    }
+
+    /* 21. #114 AE master client contract (developers/types/config.d.ts LmMaster, no index signature):
+     * a fresh window.master has every required field of the declaration with its declared kind and
+     * every declared method, and no undeclared field; the lazy counters stay unset until first use;
+     * the version setters compare and keep numbers; a findServer reply without a usable endpoint
+     * never connects and the 3-attempt budget holds. */
+    {
+        interface AeMaster {
+            [k: string]: unknown;
+            protocolVersion: unknown; clientVersion: unknown; clientVersionString: unknown;
+            serverIP: unknown; partyToken: unknown; connectionGeneration: number; _lmFindGaveUp?: unknown;
+            setProtocolVersion(v: string): void;
+            setClientVersion(v: unknown, s: string): void;
+            getClientVersion(): void;
+            findServer(region?: string | null, mode?: string | null, generation?: number | null): void;
+        }
+        const dts = fs.readFileSync(path.join(root, 'developers', 'types', 'config.d.ts'), 'utf8').replace(/\r\n/g, '\n');
+        const decl = cut(dts, 'interface LmMaster {\n', '\n}\n').split('\n')
+            .map((line) => /^ {4}(\w+)(\??)(\(|: )(.*?);?$/.exec(line)).filter((x): x is RegExpExecArray => !!x)
+            .map((x) => ({ name: x[1], optional: x[2] === '?', method: x[3] === '(', type: x[4] }));
+        const kindOk = (type: string, v: unknown): boolean => type.split('|').map((k) => k.trim()).some((k) =>
+            k === 'null' ? v === null : k === 'string' || k === 'number' || k === 'boolean' ? typeof v === k :
+                /^(Record<|Lm)/.test(k) ? !!v && typeof v === 'object' : false);
+        const fresh = createMasterHarness();
+        const fm = fresh.m as unknown as AeMaster;
+        const known = new Set(decl.map((d) => d.name));
+        const badRequired = decl.filter((d) => !d.optional && (d.method ? typeof fm[d.name] !== 'function' : !kindOk(d.type, fm[d.name])))
+            .map((d) => d.name + '=' + String(fm[d.name]));
+        const undeclared = Object.keys(fm).filter((k) => !known.has(k));
+        check('21. AE: a fresh window.master has every required LmMaster field (declared kind) and method, and no undeclared field',
+            decl.length > 80 && !badRequired.length && !undeclared.length, JSON.stringify({ n: decl.length, badRequired, undeclared }));
+        const lazy = ['_lmFindGen', '_lmFindAttempts', '_unexpectedFails', '_reason3Retried', '_lastConnectAt', '_lmPartyRejoinTries', '_lmVersionRefetched', 'token', 'GameConfiguration'];
+        const setEarly = lazy.filter((k) => fm[k] !== undefined || !known.has(k));
+        check('    ... the lazy fields (declared optional) are not initialized at load', !setEarly.length, setEarly.join(' '));
+
+        /* setProtocolVersion: the numeric version compared with Number(serverVersion) */
+        const p = createMasterHarness();
+        const pm = p.m as unknown as AeMaster;
+        const same = ['23', '023', ' 23 ', '23.0', '0x17'].filter((v) => { pm.setProtocolVersion(v); return pm.protocolVersion !== 23 || p.storage.has('ogarioProtocolVersion'); });
+        pm.setProtocolVersion('24');
+        check('    ... setProtocolVersion: an equal number in any spelling changes nothing; a new one is kept as a number and its text stored',
+            !same.length && pm.protocolVersion === 24 && p.storage.get('ogarioProtocolVersion') === '24', JSON.stringify({ same, pv: pm.protocolVersion }));
+
+        /* setClientVersion: only a version whose number matches its text; the number (not the input) is kept and sent */
+        const c = createMasterHarness();
+        const cm = c.m as unknown as AeMaster;
+        const coreVersions: unknown[][] = [];
+        Object.assign(c.s.core, { setClientVersion: (v: unknown, s: string) => { coreVersions.push([v, s]); } });
+        const rejected: Array<[unknown, string]> = [[31202, '3.12.1'], ['bad', '3.12.1'], [0, '0.0.0'], [31201.5, '3.12.1'], [null, '3.12.1'], [31300, 'bad']];
+        rejected.forEach(([v, s]) => cm.setClientVersion(v, s));
+        const afterRejected = [cm.clientVersion, cm.clientVersionString, coreVersions.length, c.storage.has('ogarioClientVersionString')];
+        cm.setClientVersion('31201', '3.12.1');
+        cm.setClientVersion(31201, '3.12.1');
+        check('    ... setClientVersion: invalid or mismatched versions are refused; a valid one is kept and sent as a number, once',
+            JSON.stringify(afterRejected) === JSON.stringify([31200, '3.12.0', 0, false]) && cm.clientVersion === 31201 && cm.clientVersionString === '3.12.1' &&
+            c.storage.get('ogarioClientVersionString') === '3.12.1' && JSON.stringify(coreVersions) === JSON.stringify([[31201, '3.12.1']]),
+            JSON.stringify({ afterRejected, cv: cm.clientVersion, coreVersions }));
+
+        /* getClientVersion: a saved version is used when valid and not older; an invalid one is removed */
+        const saved = ([['3.12.5', 31205, '3.12.5', true], ['3.11.99', 31200, '3.12.0', true], ['foo', 31200, '3.12.0', false], ['', 31200, '3.12.0', false]] as Array<[string, number, string, boolean]>)
+            .filter(([v, n, s, kept]) => {
+                const g = createMasterHarness();
+                const gm = g.m as unknown as AeMaster;
+                g.storage.set('ogarioClientVersionString', v);
+                gm.getClientVersion();
+                return !(gm.clientVersion === n && gm.clientVersionString === s && g.storage.has('ogarioClientVersionString') === kept);
+            }).map((x) => x[0]);
+        check('    ... getClientVersion: a saved newer version is used, an older one ignored, an invalid one removed', !saved.length, saved.join(' '));
+
+        /* findServer replies (server JSON) without a usable endpoint: no connect, retried, given up after 3 */
+        const replies: unknown[] = [null, 0, 'x', {}, { endpoints: null }, { endpoints: {} }, { endpoints: { https: '' } }, { endpoints: { https: '0.0.0.0:0' } }, { status: 'invalid_client' }];
+        const badReplies = replies.filter((reply) => {
+            const f = createMasterHarness();
+            const fmm = f.m as unknown as AeMaster;
+            fmm.findServer('EU-London', ':ffa', fmm.connectionGeneration);
+            for (let i = 0; i < 3 && f.xhrs[i]; i++) {
+                (f.xhrs[i].okCb as unknown as (r: unknown) => void)(reply);
+                f.advance(30000);
+            }
+            return !(f.xhrs.length === 3 && f.coreConnects.length === 0 && fmm.serverIP === null && fmm._lmFindGaveUp === true);
+        }).map((r) => JSON.stringify(r));
+        const ok = createMasterHarness();
+        const om = ok.m as unknown as AeMaster;
+        om.findServer('EU-London', ':ffa', om.connectionGeneration);
+        (ok.xhrs[0].okCb as unknown as (r: unknown) => void)({ endpoints: { https: 'arena-9.agar.io:443' }, token: 'TOK9' });
+        check('    ... findServer: a reply without a usable endpoint never connects and gives up after 3; a valid one connects with its token',
+            !badReplies.length && ok.xhrs.length === 1 && om.serverIP === 'arena-9.agar.io:443' && om.partyToken === 'TOK9' &&
+            ok.coreConnects.length === 1 && ok.coreConnects[0].indexOf('arena-9.agar.io') >= 0,
+            JSON.stringify({ badReplies, xhrs: ok.xhrs.length, ip: om.serverIP, connects: ok.coreConnects }));
     }
 })();
 
