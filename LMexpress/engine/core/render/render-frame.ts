@@ -19,22 +19,34 @@
          * while #canvas holds no ink yet this frame (its instrumented context, _lmPixiInk): what is
          * drawn there lies over that layer, and what Canvas2D draws after it must too. false: nothing
          * drawn (no PixiJS frame, ink on #canvas, no 2D context or texture): the caller paints on
-         * this.ctx as before. */
-        _lmPxRasterIn(k, paint) {
+         * this.ctx as before. Also a feature of a stand-in layer that has to be drawn whole by
+         * Canvas2D (O1, _lmPixiFeatureOut: sc that layer's context, used as it is; in the layer over
+         * the cells, 4, whatever #canvas holds, as that layer lies over the bridge). Up to 3
+         * pictures of a layer in a frame, each a canvas of its own. */
+        _lmPxRasterIn(k, paint, sc) {
             var R = this, P = R._lmPixi, main = R.ctx, cv0 = R.canvas;
             if (!P || !main || !cv0 || typeof main.getTransform !== 'function') return false;
             var ink = P.inkCtx as { _lmPxInk?: boolean; _lmPxInkOwner?: unknown } | null | undefined;
-            if (!ink || ink !== main || !ink._lmPxInk || ink._lmPxInkOwner !== P || P.ink !== 0) return false;
+            if (!ink || ink !== main || !ink._lmPxInk || ink._lmPxInkOwner !== P || (k < 4 && P.ink !== 0)) return false;
             var W = cv0.width, H = cv0.height, cw = R.canvasWidth, ch = R.canvasHeight, s = R.scale, cx = R.camX, cy = R.camY;
             if (!(W > 0 && H > 0 && cw > 0 && ch > 0 && s > 0 && Number.isFinite(cx) && Number.isFinite(cy))) return false;
-            var c = R._lmPixiCtxFor(k) as unknown as LmFxAdapterContext | null;
+            var c = sc || R._lmPixiCtxFor(k) as unknown as LmFxAdapterContext | null;
             if (!c || !c.L) return false;
-            var store = (P.layerRaster || (P.layerRaster = [])) as { cv: LmMarkSource; x: CanvasRenderingContext2D }[];
-            var e = store[k];
+            var f = P.frameN || 0, used = (P.layerRasterN || (P.layerRasterN = [])) as number[];
+            if (P.layerRasterF !== f) {
+                P.layerRasterF = f;
+                used.length = 0;
+            }
+            var n = used[k] || 0;
+            if (n >= 3) return false;
+            used[k] = n + 1;
+            var store = (P.layerRaster || (P.layerRaster = [])) as { cv: LmMarkSource; x: CanvasRenderingContext2D }[][];
+            var list = store[k] || (store[k] = []);
+            var e = list[n];
             if (!e) {
                 var cv = document.createElement('canvas') as LmMarkSource & HTMLCanvasElement, x0 = cv.getContext('2d');
                 if (!x0) return false;
-                e = store[k] = { cv: cv, x: x0 };
+                e = list[n] = { cv: cv, x: x0 };
             }
             var pic = e.cv as LmMarkSource & HTMLCanvasElement, x = e.x;
             if (pic.width !== W || pic.height !== H) {

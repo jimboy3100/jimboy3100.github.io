@@ -75,6 +75,11 @@ interface LmFxPathContext extends LmFxPaintState {
     clip(): void; clearRect(): void; isPointInPath(): boolean;
     _tx(x: number,y: number): number; _ty(x: number,y: number): number;
     _k(): number; _axis(): boolean; _miss(why: string): void;
+    /* O1 (#74 PX-12D): a feature of _lmPixiFeature is being drawn; one of its draws missed; a
+     * missed picture WebGL may not read; the state it started with (_lmFeatSnap), given to the
+     * 2D context it is painted on instead (_lmFeatApply) */
+    _lmFeat?: boolean; _fMiss?: boolean; _fTaint?: boolean; _fs?: LmFxSavedState;
+    _lmFeatSnap(): void; _lmFeatApply(x: CanvasRenderingContext2D): void;
     beginPath(): void; _newSub(): LmFxSubpath; _pt(x: number,y: number): void;
     _lmArcPoints(s: LmFxSubpath | null): void; _lmResumeClosed(c: LmFxSubpath): LmFxSubpath;
     moveTo(x: number,y: number): void; lineTo(x: number,y: number): void; closePath(): void;
@@ -696,6 +701,8 @@ interface LmPixiState {
     fxMissWhy?: string;
     /** opt-in count of each reason fxMiss counted (set to {} by a diagnostic; null or absent: off) */
     fxMissBy?: Record<string, number> | null;
+    /* O1: features drawn whole by Canvas2D after a miss (_lmPixiFeature); of them on #canvas itself */
+    fxRouted?: number; fxBridge?: number;
     fxOk?: boolean;
     fxProg?: Partial<Record<string, unknown>> | null;
     bigTex?: Map<LmFxPicture, LmFxTextureEntry | number> | null;
@@ -2021,6 +2028,10 @@ interface DrawRender {
     _lmPixiCtxFor(k: number): LmPixiCtx2D | null;
     /* this[name](a, b) with this.ctx the stand-in of layer k; false: not drawn (no stand-in) */
     _lmPixiWith(k: number, name: string, a?: unknown, b?: unknown): boolean;
+    /* O1 (#74 PX-12D): paint(ctx) as one feature when ctx is a stand-in (none of it kept and the
+     * whole feature painted by Canvas2D when one of its draws missed); false: the caller draws */
+    _lmPixiFeature(ctx: unknown, paint: (c: CanvasRenderingContext2D) => void): boolean;
+    _lmPixiFeatureOut(c: LmFxRuntimeContext, paint: (x: CanvasRenderingContext2D) => void): void;
     _lmPixiRgba(c: unknown): number[] | null;
     _lmPxRgbaC?: Map<string, number[] | null>;
     _lmPxRgbaX?: CanvasRenderingContext2D | null;
@@ -2469,7 +2480,7 @@ interface DrawRender {
     _lmCcSt?: LmCellCull;
     renderFrame(): void;
     /* a Canvas2D fallback under the cells painted into the PixiJS stand-in layer k (render-frame.js) */
-    _lmPxRasterIn(k: number, paint: (ctx: CanvasRenderingContext2D) => void): boolean;
+    _lmPxRasterIn(k: number, paint: (ctx: CanvasRenderingContext2D) => void, sc?: LmFxAdapterContext | null): boolean;
     _lmOuterTiming?: boolean;
     _lmFinishRenderTiming(startedAt?: number): void;
     /* nick -> its chat line (showChat) */

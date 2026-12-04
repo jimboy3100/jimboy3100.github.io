@@ -663,6 +663,78 @@
             }
             return true;
         },
+        /* O1 (#74 PX-12D): a feature drawn on a stand-in context (_lmPixiCtxFor) is one transaction.
+         * paint(c) draws the whole feature on c. When none of its ink missed (LP._miss), what it
+         * emitted stays. When some did (text rotated or clipped, another clip, a composite or filter,
+         * a 9-argument drawImage, a pattern that is not 'repeat', a gradient or shadow the shaders do
+         * not draw, ...), its batches, labels and pictures leave the layer before anything of it is
+         * presented, and paint draws the whole feature once more, on a 2D context
+         * (_lmPixiFeatureOut): nothing of it lost, nothing drawn twice. P.fxMiss still counts every
+         * miss, P.fxRouted the features drawn so. paint is pure (state is updated before: drawLmPings,
+         * drawSpawnEffect) and draws on c only (a GPU route outside the layer, as the helper rings,
+         * would be drawn twice: such painters wrap their 2D parts). false: ctx is no stand-in, or
+         * this is a part of a feature already: the caller draws on ctx itself. (The painters call
+         * this._lmPixiFeature?.(...): their unit tests run them without it.) */
+        _lmPixiFeature(ctx, paint) {
+            const Cx = this._lmPxCtxC;
+            if (!Cx || !(ctx instanceof Cx))
+                return false;
+            const c = ctx;
+            const P = this._lmPixi, box = c.L && c.L.c;
+            if (c._lmFeat || !P || !box || !box._lmPxReg)
+                return false;
+            /* its own batches from here: the one open (ink before it) goes into the layer first */
+            c._close();
+            const mark = box._lmPxN || 0;
+            c._lmFeatSnap();
+            c._lmFeat = true;
+            try {
+                paint(c);
+            }
+            finally {
+                c._lmFeat = false;
+            }
+            if (!c._fMiss || c._fTaint || !P.inkCtx)
+                return true;
+            c._close();
+            c.into = null;
+            box._lmPxN = mark;
+            this._lmPixiFeatureOut(c, paint);
+            return true;
+        },
+        /* O1: the feature painted whole by Canvas2D with the clip, transform and paint state it
+         * started with on the stand-in c: on a picture of the screen shown in c's layer, where
+         * Canvas2D draws it (_lmPxRasterIn: over the cells always, under them while #canvas holds
+         * no ink yet this frame), else on #canvas itself (the bridge, P.fxBridge) */
+        _lmPixiFeatureOut(c, paint) {
+            const P = this._lmPixi;
+            const main = P && P.inkCtx;
+            if (!P || !main)
+                return;
+            P.fxRouted = (P.fxRouted || 0) + 1;
+            const draw = (x) => {
+                x.save();
+                try {
+                    c._lmFeatApply(x);
+                    paint(x);
+                }
+                finally {
+                    x.restore();
+                }
+            };
+            /* (the 2D context of #canvas: within _lmPixiWith this.ctx is the stand-in) */
+            const cur = this.ctx;
+            this.ctx = main;
+            try {
+                if (this._lmPxRasterIn(c.k, draw, c))
+                    return;
+                P.fxBridge = (P.fxBridge || 0) + 1;
+                draw(main);
+            }
+            finally {
+                this.ctx = cur;
+            }
+        },
         /* the batches being filled are closed (before the cell pass, before presenting) */
         _lmPixiFxClose() {
             const P = this._lmPixi;
@@ -1677,15 +1749,48 @@
             function copy(to, from, key) {
                 to[key] = from[key];
             }
-            LP.save = function () {
-                var s = this._st[this._sn] || (this._st[this._sn] = { globalAlpha: this.globalAlpha, strokeStyle: this.strokeStyle, fillStyle: this.fillStyle, lineWidth: this.lineWidth, font: this.font, textAlign: this.textAlign, textBaseline: this.textBaseline, direction: this.direction, lineCap: this.lineCap, lineJoin: this.lineJoin, miterLimit: this.miterLimit, lineDashOffset: this.lineDashOffset, shadowBlur: this.shadowBlur, shadowColor: this.shadowColor, shadowOffsetX: this.shadowOffsetX, shadowOffsetY: this.shadowOffsetY, globalCompositeOperation: this.globalCompositeOperation, filter: this.filter, imageSmoothingEnabled: this.imageSmoothingEnabled, imageSmoothingQuality: this.imageSmoothingQuality, m: [0, 0, 0, 0, 0, 0], dash: this._dash, clip: this._clip });
+            /* the state of c (into s, made when not given): save, and the start of a feature (O1) */
+            function snap(c, s) {
+                s = s || { globalAlpha: c.globalAlpha, strokeStyle: c.strokeStyle, fillStyle: c.fillStyle, lineWidth: c.lineWidth, font: c.font, textAlign: c.textAlign, textBaseline: c.textBaseline, direction: c.direction, lineCap: c.lineCap, lineJoin: c.lineJoin, miterLimit: c.miterLimit, lineDashOffset: c.lineDashOffset, shadowBlur: c.shadowBlur, shadowColor: c.shadowColor, shadowOffsetX: c.shadowOffsetX, shadowOffsetY: c.shadowOffsetY, globalCompositeOperation: c.globalCompositeOperation, filter: c.filter, imageSmoothingEnabled: c.imageSmoothingEnabled, imageSmoothingQuality: c.imageSmoothingQuality, m: [0, 0, 0, 0, 0, 0], dash: c._dash, clip: c._clip };
                 for (var i = 0; i < LMPX_KEYS.length; i++)
-                    copy(s, this, LMPX_KEYS[i]);
+                    copy(s, c, LMPX_KEYS[i]);
                 for (i = 0; i < 6; i++)
-                    s.m[i] = this.m[i];
-                s.dash = this._dash;
-                s.clip = this._clip;
+                    s.m[i] = c.m[i];
+                s.dash = c._dash;
+                s.clip = c._clip;
+                return s;
+            }
+            LP.save = function () {
+                this._st[this._sn] = snap(this, this._st[this._sn]);
                 this._sn++;
+            };
+            /* O1 (#74 PX-12D): the state a feature starts with (_lmPixiFeature), and no miss of it yet */
+            LP._lmFeatSnap = function () {
+                this._fs = snap(this, this._fs);
+                this._fMiss = false;
+                this._fTaint = false;
+            };
+            /* ... given to the 2D context x the feature is painted on instead, x's transform #canvas's
+             * (world units): the clip (a circle, in world units), the transform and the paint state.
+             * A gradient or pattern of the stand-in is no CanvasGradient: x keeps its own there. */
+            LP._lmFeatApply = function (x) {
+                var s = this._fs;
+                if (!s)
+                    return;
+                if (s.clip) {
+                    x.beginPath();
+                    x.arc(s.clip[0], s.clip[1], s.clip[2], 0, LMPX_TAU);
+                    x.clip();
+                }
+                x.transform(s.m[0], s.m[1], s.m[2], s.m[3], s.m[4], s.m[5]);
+                var xs = x;
+                for (var i = 0; i < LMPX_KEYS.length; i++) {
+                    var v = s[LMPX_KEYS[i]];
+                    if (typeof v !== 'object')
+                        xs[LMPX_KEYS[i]] = v;
+                }
+                x.setLineDash(s.dash);
+                x.beginPath();
             };
             LP.restore = function () {
                 if (this._sn <= 0)
@@ -1828,6 +1933,14 @@
             LP._k = function () { var m = this.m; return Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])); };
             LP._axis = function () { var m = this.m; return Math.abs(m[1]) < 1e-9 && Math.abs(m[2]) < 1e-9; };
             LP._miss = function (why) {
+                /* O1 (#74 PX-12D): within a feature (_lmPixiFeature) the whole feature is painted by
+                 * Canvas2D instead; a picture WebGL may not read (no CORS) PixiJS cannot show at all,
+                 * not even in such a painting: that one is counted, the rest of the feature stays */
+                if (this._lmFeat) {
+                    this._fMiss = true;
+                    if (why === 'tainted image' || why === 'tainted pattern')
+                        this._fTaint = true;
+                }
                 var P = this.R._lmPixi;
                 if (!P)
                     return;
@@ -2794,6 +2907,9 @@
         drawPostCellOverlays(fxCtx) {
             var ctx = fxCtx || this.ctx;
             if (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) {
+                /* (markSplitPrediction marks the same cells again in a second call: O1) */
+                if (this._lmPixiFeature?.(ctx, (c) => this.drawPostCellOverlays(c)))
+                    return;
                 if (defaultmapsettings.cursorTracking && !defaultmapsettings.bubbleCursorTracker) {
                     /* Split prediction, part of the cursor line (agar.io protocol only, as Delta):
                      * the lines of cells that will not split are dimmed */
@@ -2991,6 +3107,9 @@
             var cell = target && LM.getLineSplitCell(LM.lineSplitUnit);
             if (!cell)
                 return;
+            /* (its GPU route, drawPixiLines, draws in the same layer: O1) */
+            if (this._lmPixiFeature?.(ctx, (c) => this.drawLineSplitGuide(c)))
+                return;
             var color = '#ff2fd6';
             var alpha = 0.6;
             var width = 6;
@@ -3064,6 +3183,8 @@
             ctx = ctx || this.ctx;
             /* the Sticky cell target: only with that setting on */
             if (defaultmapsettings.stickyCell && LM.indexedCells[LM.selected]) {
+                if (this._lmPixiFeature?.(ctx, (c) => this.drawRings(c)))
+                    return;
                 var sel = LM.indexedCells[LM.selected];
                 /* EXPANDING LAND: on the cell as map events draw it */
                 var selPt = this.getLegendWorldAttachedRenderPoint(sel.x, sel.y, this._elMapPointA);
@@ -3482,6 +3603,17 @@
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {CanvasRenderingContext2D} ctx (replaced by this.ctx) */
         drawViewPorts(ctx) {
             ctx = this.ctx;
+            if (this._lmPixiFeature?.(ctx, (c) => {
+                const k0 = this.ctx;
+                this.ctx = c;
+                try {
+                    this.drawViewPorts(c);
+                }
+                finally {
+                    this.ctx = k0;
+                }
+            }))
+                return;
             var seenColor = defaultSettings.bordersColor || '#ffffff', estColor = '#ffb000';
             if (Number.isFinite(LM.mapMinX) && Number.isFinite(LM.mapMaxX) && Number.isFinite(LM.mapMinY) && Number.isFinite(LM.mapMaxY)) {
                 this.drawViewport(ctx, 'map', LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, '#808080', 15);
@@ -3728,38 +3860,45 @@
             list.length = k;
             if (!k)
                 return;
-            var ctx = fxCtx || this.ctx;
-            var sc = this.scale > 0 ? this.scale : 1;
-            var fs = 18 / sc;
-            ctx.save();
-            try {
-                ctx.font = 'bold ' + fs + 'px sans-serif';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'bottom';
-                ctx.lineWidth = 4 / sc;
-                ctx.strokeStyle = '#000000';
-                for (i = 0; i < k; i++) {
-                    p = list[i];
-                    age = now - p.time;
-                    var pt = this.deformWorldPoint(p.x, p.y, this._elMapScratch);
-                    ctx.globalAlpha = age < 3000 ? 1 : (4000 - age) / 1000;
-                    ctx.fillStyle = p.color;
-                    ctx.beginPath();
-                    ctx.arc(pt.x, pt.y, 6 / sc, 0, this.pi2, false);
-                    ctx.fill();
-                    ctx.strokeText(p.label, pt.x, pt.y - 10 / sc);
-                    ctx.fillText(p.label, pt.x, pt.y - 10 / sc);
+            /* the paint alone (O1): a PixiJS stand-in may draw it once more, on Canvas2D */
+            var paint = (ctx) => {
+                var sc = this.scale > 0 ? this.scale : 1;
+                var fs = 18 / sc;
+                ctx.save();
+                try {
+                    ctx.font = 'bold ' + fs + 'px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'bottom';
+                    ctx.lineWidth = 4 / sc;
+                    ctx.strokeStyle = '#000000';
+                    for (i = 0; i < k; i++) {
+                        p = list[i];
+                        age = now - p.time;
+                        var pt = this.deformWorldPoint(p.x, p.y, this._elMapScratch);
+                        ctx.globalAlpha = age < 3000 ? 1 : (4000 - age) / 1000;
+                        ctx.fillStyle = p.color;
+                        ctx.beginPath();
+                        ctx.arc(pt.x, pt.y, 6 / sc, 0, this.pi2, false);
+                        ctx.fill();
+                        ctx.strokeText(p.label, pt.x, pt.y - 10 / sc);
+                        ctx.fillText(p.label, pt.x, pt.y - 10 / sc);
+                    }
                 }
-            }
-            finally {
-                ctx.restore();
-            }
+                finally {
+                    ctx.restore();
+                }
+            };
+            var ctx = fxCtx || this.ctx;
+            if (!this._lmPixiFeature?.(ctx, paint))
+                paint(ctx);
         },
         drawFBTracking(ctx, players, x, y) {
             var fbColor = defaultSettings.splitRangeColor;
             /* a string that is no colour: no arrow (addColorStop would throw and end the frame) */
             var fbClear = this._lmClearStop(fbColor);
             if (!fbClear)
+                return;
+            if (this._lmPixiFeature?.(ctx, (c) => this.drawFBTracking(c, players, x, y)))
                 return;
             for (let length = 0; length < players.length; length++) {
                 let t = players[length];
@@ -3863,6 +4002,9 @@
             console.log("test_grid_cached")
         },		*/
         drawSectors(ctx, mapOffset, x, y, minX, minY, maxX, maxY, stroke, color, width, type) {
+            /* (on a PixiJS stand-in: one feature, O1) */
+            if (this._lmPixiFeature?.(ctx, (c) => this.drawSectors(c, mapOffset, x, y, minX, minY, maxX, maxY, stroke, color, width, type)))
+                return;
             if (mapOffset || !type) {
                 var posX = ~~((maxX - minX) / x);
                 var posY = ~~((maxY - minY) / y);
@@ -4027,6 +4169,8 @@
                 },
                 */
         drawMapBorders(ctx, macros, text, x1, x0, y0, radius, canvas) {
+            if (this._lmPixiFeature?.(ctx, (c) => this.drawMapBorders(c, macros, text, x1, x0, y0, radius, canvas)))
+                return;
             if (macros) {
                 if (Math.abs(x0 - text) < 1000 || Math.abs(y0 - x1) < 1000)
                     return;
@@ -4229,6 +4373,8 @@
             },	*/
         drawVirusesRange(t, e, i) {
             if (!e || !e.length)
+                return;
+            if (this._lmPixiFeature?.(t, (c) => this.drawVirusesRange(c, e, i)))
                 return;
             var viewScale = this.scale || 1;
             var halfW = (this.canvasWidth / viewScale / 2) + 1800;
@@ -4846,6 +4992,9 @@
         drawBCursorTracking(ctx, players, cursorX, cursorY) {
             if (!players || !players.length)
                 return;
+            /* (its GPU route, drawPixiBubbles, draws in the same layer: O1) */
+            if (this._lmPixiFeature?.(ctx, (c) => this.drawBCursorTracking(c, players, cursorX, cursorY)))
+                return;
             var alpha = defaultSettings.darkTheme ? 0.75 : 0.35;
             var color = defaultSettings.cursorTrackingColor;
             /* WebGL2 fast path for cursor-tracking bubbles */
@@ -4930,6 +5079,8 @@
              */
             /* a list not built (null) draws nothing: it threw and aborted the scene frame */
             if (!players)
+                return;
+            if (this._lmPixiFeature?.(ctx, (c) => this.drawBubbleCircles(c, players, scale, width, alpha, stroke)))
                 return;
             /* on the canvas layer: the food stays on it too (drawFood). Not on a PixiJS stand-in
              * context (drawHelpers through _lmPixiWith, where this.ctx is the stand-in): that
@@ -5071,6 +5222,8 @@
         },
         drawBattleArea(ctx) {
             if (LM.battleRoyale.state) {
+                if (this._lmPixiFeature?.(ctx, (c) => this.drawBattleArea(c)))
+                    return;
                 this.drawDangerArea(ctx, LM.battleRoyale.x, LM.battleRoyale.y, LM.battleRoyale.radius, LM.mapMinX, LM.mapMinY, LM.mapMaxX - LM.mapMinX, LM.mapMaxY - LM.mapMinY, defaultSettings.dangerAreaColor, 0.25);
                 this.drawSafeArea(ctx, LM.battleRoyale.targetX, LM.battleRoyale.targetY, LM.battleRoyale.targetRadius, 40, defaultSettings.safeAreaColor);
             }
