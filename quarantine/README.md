@@ -26,8 +26,9 @@ A file found to be live moves back out to its public address, and its references
 live, not dead code.
 
 TypeScript sources in `server-side/server-side/lc/`: `node/modules/players.ts` (the registry `node/server.js` requires;
-its own project `developers/tsconfig.lc-node.json`) and the classic script `chrome/background.ts` (the Manifest V2
-background page; its own isolated project `developers/tsconfig.lc-classic.json`, DOM and ES2020 only). Edit the `.ts` and run
+its own project `developers/tsconfig.lc-node.json`) and the classic scripts `chrome/background.ts` (the Manifest V2
+background page) and `web/client.ts` (the web client `web/index.html` loads), in their own isolated project
+`developers/tsconfig.lc-classic.json` (DOM and ES2020 only). Edit the `.ts` and run
 `node developers/tools/build-node-typescript.js --write`; the `.js` next to it is generated and keeps its path.
 
 See [developers/REPOSITORY.md](../developers/REPOSITORY.md) for the folder map and the public URL rules.

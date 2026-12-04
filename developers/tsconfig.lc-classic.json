@@ -25,6 +25,7 @@
     "forceConsistentCasingInFileNames": true
   },
   "files": [
-    "../quarantine/server-side/server-side/lc/chrome/background.ts"
+    "../quarantine/server-side/server-side/lc/chrome/background.ts",
+    "../quarantine/server-side/server-side/lc/web/client.ts"
   ]
 }

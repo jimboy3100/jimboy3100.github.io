@@ -1604,7 +1604,8 @@
     {
       "id": "native-typescript-lc-classic",
       "outputs": [
-        "quarantine/server-side/server-side/lc/chrome/background.js"
+        "quarantine/server-side/server-side/lc/chrome/background.js",
+        "quarantine/server-side/server-side/lc/web/client.js"
       ],
       "inputs": [
         "developers/tsconfig.lc-classic.json",
@@ -1615,7 +1616,8 @@
         "developers/tools/build-typescript.js",
         "developers/audit/inventory.js",
         "developers/tests/fixtures/generated.json",
-        "quarantine/server-side/server-side/lc/chrome/background.ts"
+        "quarantine/server-side/server-side/lc/chrome/background.ts",
+        "quarantine/server-side/server-side/lc/web/client.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

@@ -142,7 +142,7 @@ const PROJECTS = Object.freeze([
         extraTracked: Object.freeze(['tsconfig.lc-node.json'])
     },
     {
-        /* Archived Legend Clan classic scripts (Manifest V2 extension background page); isolated from the
+        /* Archived Legend Clan classic scripts (Manifest V2 extension background page, web client); isolated from the
            live extension and engine globals: DOM and ES2020 only, no Node types. */
         owner: 'native-typescript-lc-classic',
         config: path.join(DEV, 'tsconfig.lc-classic.json'),
@@ -151,7 +151,7 @@ const PROJECTS = Object.freeze([
         outPrefix: 'quarantine/server-side/server-side/lc/',
         lib: Object.freeze(['lib.es2020.d.ts', 'lib.dom.d.ts']),
         types: Object.freeze([]),
-        sources: Object.freeze(['chrome/background.ts']),
+        sources: Object.freeze(['chrome/background.ts', 'web/client.ts']),
         extraTracked: Object.freeze(['tsconfig.lc-classic.json']),
         classicScripts: true
     }

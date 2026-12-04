@@ -346,14 +346,6 @@
       "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
     },
     {
-      "path": "quarantine/server-side/server-side/lc/web/client.js",
-      "blob": "b4d91e88a32d6a854052e23858c9fea5835bcbe6",
-      "kind": "historical",
-      "owner": "server-side",
-      "reason": "First-party server and Legend Clan extension source kept as the reference for redeploying the small servers (developers/REPOSITORY.md, quarantine/README.md, LIFECYCLE.md \"preserve its deploy paths\"); dependencies patched in place on 2026-12-02 (924b1cf6c, 2b1b259c0); the home page links the folder. Never loaded by a page; must stay; TypeScript conversion of server sources is outstanding owner work outside the Pages TypeScript projects.",
-      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; no page, loader, userscript or extension loads these files (git grep of every file name)."
-    },
-    {
       "path": "quarantine/server-side/server-side/lm-server/server.js",
       "blob": "17921f875c873affea5128e5a9f0e80e42c825e2",
       "kind": "external-compatibility",
