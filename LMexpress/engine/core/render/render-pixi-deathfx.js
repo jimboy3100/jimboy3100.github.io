@@ -5,7 +5,8 @@
  * (_rememberExpandingLandPlayerVisual, _startExpandingLandDeathVisual, _elDeathVisual,
  * _drawExpandingLandDeathSnapshotCell). Taken out of settings/theme-presets.js unchanged (ARCH-A23).
  * The world files start them (agar-world-updates.js, packet-dispatcher.js, proto-arena.js) and
- * render-frame.js draws them on the PixiJS stand-in context (render-pixi-fx.js) and the overlay; they
+ * render-frame.js (the particles) and render-frame-layers.js (the cinematic) draw them on the PixiJS
+ * stand-in context (render-pixi-fx.js) and the overlay; they
  * stay classic-script globals because those files call them by their bare names. Nothing here runs
  * while the file loads: every function runs in a game frame or on a packet. */
 /* ═══════════════════════════════════════════════════════════════════════

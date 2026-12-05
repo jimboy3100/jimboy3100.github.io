@@ -360,7 +360,7 @@ interface LmElVisualSnapshot {
 }
 /* a death particle: world units in _deathParticles (born set), screen pixels in the cinematic */
 interface LmDeathParticle { x: number; y: number; vx: number; vy: number; r: number; color: string; duration: number; born?: number; }
-/* _elDeathVisual: the Expanding Land death cinematic (render-frame.js draws it) */
+/* _elDeathVisual: the Expanding Land death cinematic (render-frame-layers.js draws it) */
 interface LmElDeathVisual {
     active: boolean;
     startTime: number;
