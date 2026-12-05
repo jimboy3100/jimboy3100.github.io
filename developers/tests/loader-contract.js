@@ -881,12 +881,12 @@ function verifyStartupCoordination() {
     const ts = sourceAst.loadCompiler();
     const initSrc = compileClassic(ts, fs.readFileSync(path.join(root, 'LMexpress/modules/boot/init.ts'), 'utf8'), 'LMexpress/modules/boot/init.ts').replace(/\r\n/g, '\n');
     const ovSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.js'), 'utf8').replace(/\r\n/g, '\n');
-    const wgSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-webgl-init.js'), 'utf8').replace(/\r\n/g, '\n');
+    const wgSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-scene-gate.js'), 'utf8').replace(/\r\n/g, '\n');
     const inSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/input-handlers.js'), 'utf8').replace(/\r\n/g, '\n');
     /* LM.init: world-init.js, the last #80 C1 slice of world-cell-updates.js */
     const wcSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/world-init.js'), 'utf8').replace(/\r\n/g, '\n');
     /* 1) AJ: setCanvas null 2D ctx guard + drawRender.init state machine */
-    const sfWg = sourceAst.sourceAst(ts, wgSrc, 'render-webgl-init.js');
+    const sfWg = sourceAst.sourceAst(ts, wgSrc, 'render-scene-gate.js');
     const setCanvasText = sourceAst.slice(sfWg, sourceAst.unique(sourceAst.all(ts, sfWg, n => ts.isMethodDeclaration(n) && sourceAst.ident(ts, n.name, 'setCanvas')), 'setCanvas'));
     const sfOv = sourceAst.sourceAst(ts, ovSrc, 'render-2d-overlays.js');
     const drInitText = sourceAst.slice(sfOv, sourceAst.unique(sourceAst.all(ts, sfOv, n => ts.isMethodDeclaration(n) && sourceAst.ident(ts, n.name, 'init')), 'drawRender.init'));

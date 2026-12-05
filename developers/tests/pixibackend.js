@@ -130,7 +130,7 @@ function page(query, settings, stored) {
     vm.runInContext(PIXI_INIT, ctx, { filename: 'render-pixi-init.js' });
     const dr = win.drawRender;
     dr.canvas = main;
-    /* the custom WebGL renderer (render-webgl-init.js, retired by #74 R): recorded, never to be set up */
+    /* the custom WebGL renderer (render-scene-gate.js, retired by #74 R): recorded, never to be set up */
     const setup = [];
     ['initWebGL', 'initGridWebGL', 'initOverlayCanvas', 'resizeCanvas'].forEach((k) => { dr[k] = () => { setup.push(k); }; });
     dr._lmTestSetup = setup;

@@ -1,5 +1,5 @@
 // @ts-check
-/* render-webgl-cells.js — the jelly and cell packers of the PixiJS cell meshes (their GLSL, capacity
+/* render-pixi-cell-pack.js — the jelly and cell packers of the PixiJS cell meshes (their GLSL, capacity
  * and instance writers). Extracted from LMexpress/engine/ogario.v4.js drawRender.
  */
 (function () {
@@ -2552,5 +2552,5 @@
             return count;
         }
     });
-    window._lmCore_render_webgl_cells = true;
+    window._lmCore_render_pixi_cell_pack = true;
 })();

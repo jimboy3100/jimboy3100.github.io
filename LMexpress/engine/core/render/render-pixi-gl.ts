@@ -288,7 +288,7 @@
                 this._lmGlStReset(gl);
             }
         },
-        /* ---- the label atlas (render-webgl-text.js): fences, GPU copies into its banks ---- */
+        /* ---- the label atlas (render-pixi-label-atlas.js): fences, GPU copies into its banks ---- */
         /* a fence signalled once the GPU has done what was asked so far (null without fences) */
         _lmRawGlFence(gl) {
             return typeof gl.fenceSync === 'function' ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;

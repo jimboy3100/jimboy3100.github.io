@@ -31,14 +31,14 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   primitives (loss, limits, texture array layers, the skin put draw, label atlas copies, fences, depth
   function, instance pointers), the skin put program `initWebGLSkinPut`, the program link
   `_lmGlLinkProgram` and the program cache of the raw context (`_lmGlProgram`, `_lmGlSt`).
-- `render-webgl-init.js`: canvases, `canUseWebGLScene` and its reasons.
+- `render-scene-gate.js`: canvases, `canUseWebGLScene` and its reasons.
 - `render-webgl-shaders.js` (the shared GLSL `_lmGlsl*`, skin texture uploads and arrays),
-  `render-webgl-cells.js` (the body and jelly packers `_lmCellPack`, `_lmJellyPack`),
-  `render-webgl-text.js` (label rasters and atlas, `drawWebGLTextQuad`), `render-webgl-shapes.js`
-  (ring, line and bubble packers), `render-webgl-land.js` (Expanding Land terrain, food and debris
-  writers), `render-el-map.js` (Expanding Land map deformation and effects). The `render-webgl-*`
-  files keep their public URLs; since #74 R they hold no renderer of their own, only what the PixiJS
-  meshes take (the custom WebGL contexts `gl` and `gridGl` are gone).
+  `render-pixi-cell-pack.js` (the body and jelly packers `_lmCellPack`, `_lmJellyPack`),
+  `render-pixi-label-atlas.js` (label rasters and atlas, `drawWebGLTextQuad`), `render-pixi-shape-pack.js`
+  (ring, line and bubble packers), `render-pixi-land-pack.js` (Expanding Land terrain, food and debris
+  writers), `render-el-map.js` (Expanding Land map deformation and effects). Since #74 R
+  they hold no renderer of their own, only what the PixiJS meshes take (the custom WebGL contexts `gl`
+  and `gridGl` are gone); their old `render-webgl-*` addresses are retired (developers/audit/manifest.json).
 - `render-pixi-*.js`: PixiJS, its backends, stage and meshes ([below](#pixijs-the-game-renderer));
   `render-pixi-skin-upload.js` the skin upload queue (`_lmQueueSkinUpload`, `_lmDropSkinJob`: the
   off-main-thread decode and the pending job of each skin, emptied by `_lmScheduleSkinUploads`);

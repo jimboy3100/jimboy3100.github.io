@@ -152,7 +152,7 @@ assert.notEqual(planAnswer(ix, 'What does Teams do?').intro, 'PresetExact');
 assert.match(read('LMexpress/engine/core/settings/render-backend-pref.js'), /return want && asked \? 'refused' : 'reload'/);
 assert.doesNotMatch(read('LMexpress/engine/core/app/app-menu.js'), /case 'renderBackend':/);
 assert.match(read('LMexpress/engine/core/settings/render-backend-pref.js'), /function renderBackendApplied\([\s\S]{0,600}_lmPixiSettingChanged[\s\S]{0,200}_lmHooks\.on\('settingApplied', renderBackendApplied\)/);
-assert.match(read('LMexpress/engine/core/render/render-webgl-init.js'), /defaultmapsettings\.highDPI \|\|\s*window\.LM_IS_MOBILE/);
+assert.match(read('LMexpress/engine/core/render/render-scene-gate.js'), /defaultmapsettings\.highDPI \|\|\s*window\.LM_IS_MOBILE/);
 assert.match(read('LMexpress/modules/hudhelpers.js'), /if \(!s\.mbOffscreenArrows \|\| !LM\.multiBoxPlayerExists/);
 assert.match(read('LMexpress/engine/core/render/render-frame.js'), /defaultmapsettings\.middleMultiView \? 2 : defaultmapsettings\.middleMultiViewWhenClose \? 1 : 0/);
 const setup = planAnswer(ix, 'Help me choose my settings');

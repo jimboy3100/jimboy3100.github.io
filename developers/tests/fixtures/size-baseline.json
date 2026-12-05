@@ -22,11 +22,11 @@
   "LMexpress/engine/core/render/render-frame.ts": 2272,
   "LMexpress/engine/core/render/render-pixi-cells.ts": 3550,
   "LMexpress/engine/core/render/render-pixi-init.ts": 1897,
-  "LMexpress/engine/core/render/render-webgl-cells.ts": 2556,
-  "LMexpress/engine/core/render/render-webgl-init.ts": 1936,
-  "LMexpress/engine/core/render/render-webgl-land.ts": 2701,
+  "LMexpress/engine/core/render/render-pixi-cell-pack.ts": 2556,
+  "LMexpress/engine/core/render/render-scene-gate.ts": 1936,
+  "LMexpress/engine/core/render/render-pixi-land-pack.ts": 2701,
   "LMexpress/engine/core/render/render-webgl-shaders.ts": 3050,
-  "LMexpress/engine/core/render/render-webgl-text.ts": 1663,
+  "LMexpress/engine/core/render/render-pixi-label-atlas.ts": 1663,
   "LMexpress/engine/core/settings/map-settings.ts": 1317,
   "LMexpress/engine/core/settings/theme-presets.ts": 1298,
   "LMexpress/engine/core/ui/server-browser.ts": 1245,
@@ -146,23 +146,23 @@
   "LMexpress/engine/core/render/render-pixi-init.ts": {
    "(iife)": 226
   },
-  "LMexpress/engine/core/render/render-webgl-cells.ts": {
+  "LMexpress/engine/core/render/render-pixi-cell-pack.ts": {
    "(iife) > _lmCellPack": 665,
    "(iife) > _lmJellyPack": 835,
    "(iife) > writeWebGLJellyStrokeBand": 268
   },
-  "LMexpress/engine/core/render/render-webgl-init.ts": {
+  "LMexpress/engine/core/render/render-scene-gate.ts": {
    "(iife) > _lmGlslGrid": 288,
    "(iife) > canUseWebGLScene": 526
   },
-  "LMexpress/engine/core/render/render-webgl-land.ts": {
+  "LMexpress/engine/core/render/render-pixi-land-pack.ts": {
    "(iife) > drawLegendWorldMapFoodWebGL": 329,
    "(iife) > drawLegendWorldMapMaterialWebGL": 941
   },
   "LMexpress/engine/core/render/render-webgl-shaders.ts": {
    "(iife) > _lmGlslCell": 923
   },
-  "LMexpress/engine/core/render/render-webgl-text.ts": {
+  "LMexpress/engine/core/render/render-pixi-label-atlas.ts": {
    "(iife) > drawWebGLCellText": 337
   },
   "LMexpress/engine/core/ui/match-results.ts": {

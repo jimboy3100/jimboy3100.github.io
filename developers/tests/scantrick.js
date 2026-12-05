@@ -116,7 +116,7 @@ check('then let go: the real cursor', !LM.scanTrickActive && near(LM.cursorX, 70
 }
 /* phones (window.LM_IS_MOBILE): the browser's emulated (trusted) mousemove after a tap leaves the
  * cursor alone; the joystick's own untrusted mouseAt events still move it. Both listeners: the
- * window capture one (world-cell-updates.js) and canvas.onmousemove (render-webgl-init.js) */
+ * window capture one (world-cell-updates.js) and canvas.onmousemove (render-scene-gate.js) */
 {
     const msrc = main.replace(/\r/g, '');
     const cutN = (a, b) => { const i = msrc.indexOf(a), j = msrc.indexOf(b, i); if (i < 0 || j < 0)

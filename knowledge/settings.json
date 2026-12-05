@@ -1376,7 +1376,7 @@
       ],
       "description": "Changing High DPI resizes the canvas immediately. On uses the device pixel ratio capped at 2; off uses CSS-pixel resolution on desktop. Mobile uses the device ratio either way. Quality scaling can reduce the backing-store resolution further. A lower resolution may reduce GPU load but makes edges softer.",
       "reload": "no",
-      "source": "LMexpress/engine/core/render/render-webgl-init.js"
+      "source": "LMexpress/engine/core/render/render-scene-gate.js"
     },
     {
       "key": "mbOffscreenDistance",

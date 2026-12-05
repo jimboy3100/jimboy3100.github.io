@@ -3703,7 +3703,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
         if (a < 0 || b < 0) throw new Error('method not found: ' + name);
         return s.slice(a + 9, b + 11);
     };
-    const ov = sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js'), fx = read('render-pixi-fx.js'), wt = read('render-webgl-text.js');
+    const ov = sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js'), fx = read('render-pixi-fx.js'), wt = read('render-pixi-label-atlas.js');
     interface FakeCanvas { width: number; height: number; ops: string[]; getContext(): Record<string, unknown> }
     const made: FakeCanvas[] = [];
     const doc = {
@@ -4063,7 +4063,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
         if (a < 0 || b < 0) throw new Error('method not found: ' + name);
         return s.slice(a + 9, b + 11);
     };
-    const ov = sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js'), rfr = read('render-frame.js'), pin = read('render-pixi-init.js'), wt = read('render-webgl-text.js');
+    const ov = sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js'), rfr = read('render-frame.js'), pin = read('render-pixi-init.js'), wt = read('render-pixi-label-atlas.js');
     const fmt = (a: unknown[]): string => a.map((v) => typeof v === 'number' ? Math.round(v * 100) / 100 : Array.isArray(v) ? '[' + v.join(' ') + ']' : v && typeof v === 'object' ? 'obj' : String(v)).join(',');
     /* a 2D context that records its calls and property sets */
     const recCtx = (ops: string[], extra?: Record<string, unknown>): Record<string, unknown> => new Proxy(Object.assign({}, extra), {

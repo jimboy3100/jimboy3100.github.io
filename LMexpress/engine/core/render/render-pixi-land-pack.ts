@@ -1,5 +1,5 @@
 // @ts-check
-/* render-webgl-land.js — WebGL terrain materials, sector labels, food & debris batching.
+/* render-pixi-land-pack.js — WebGL terrain materials, sector labels, food & debris batching.
  */
 (function () {
     var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
@@ -2697,5 +2697,5 @@
          * ================================================================
          */
     });
-    window._lmCore_render_webgl_land = true;
+    window._lmCore_render_pixi_land_pack = true;
 })();

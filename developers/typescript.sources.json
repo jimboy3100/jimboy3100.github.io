@@ -298,8 +298,8 @@
       "output": "LMexpress/engine/core/multibox/mb-players.js"
     },
     {
-      "source": "LMexpress/engine/core/render/render-webgl-init.ts",
-      "output": "LMexpress/engine/core/render/render-webgl-init.js"
+      "source": "LMexpress/engine/core/render/render-scene-gate.ts",
+      "output": "LMexpress/engine/core/render/render-scene-gate.js"
     },
     {
       "source": "LMexpress/engine/core/world/world-state.ts",
@@ -770,20 +770,20 @@
       "output": "LMexpress/engine/core/render/render-frame.js"
     },
     {
-      "source": "LMexpress/engine/core/render/render-webgl-cells.ts",
-      "output": "LMexpress/engine/core/render/render-webgl-cells.js"
+      "source": "LMexpress/engine/core/render/render-pixi-cell-pack.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-cell-pack.js"
     },
     {
-      "source": "LMexpress/engine/core/render/render-webgl-land.ts",
-      "output": "LMexpress/engine/core/render/render-webgl-land.js"
+      "source": "LMexpress/engine/core/render/render-pixi-land-pack.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-land-pack.js"
     },
     {
-      "source": "LMexpress/engine/core/render/render-webgl-shapes.ts",
-      "output": "LMexpress/engine/core/render/render-webgl-shapes.js"
+      "source": "LMexpress/engine/core/render/render-pixi-shape-pack.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-shape-pack.js"
     },
     {
-      "source": "LMexpress/engine/core/render/render-webgl-text.ts",
-      "output": "LMexpress/engine/core/render/render-webgl-text.js"
+      "source": "LMexpress/engine/core/render/render-pixi-label-atlas.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-label-atlas.js"
     },
     {
       "source": "LMexpress/engine/core/settings/settings-theme.ts",

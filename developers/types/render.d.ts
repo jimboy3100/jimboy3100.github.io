@@ -8,14 +8,14 @@
  *
  * WebGL: the custom WebGL renderers (cells and the gridGl grid layer), with their context, programs,
  * buffers and uniforms, were retired (#74 R: PixiJS draws cells, skins, labels, rings, grid, food
- * and land). DrawRender has no gl; render-webgl-init.js keeps drawRender.gl null for addons that
+ * and land). DrawRender has no gl; render-scene-gate.js keeps drawRender.gl null for addons that
  * still read it. The raw context is PixiJS's (_lmSkinGl / _lmTextGl); its program cache:
- * _lmGlStMain, render-webgl-init.js _lmGlSt. Cells and the page
+ * _lmGlStMain, render-scene-gate.js _lmGlSt. Cells and the page
  * objects the renderer reads (LM, Settings, application, defaultSettings ...) stay `any` where
  * their own files are unchecked: see LmCell.
  *
- * Checked with these types: render-el-map, render-webgl-shapes, render-webgl-land,
- * render-webgl-cells, render-webgl-init, render-webgl-shaders, render-webgl-text, render-frame and
+ * Checked with these types: render-el-map, render-pixi-shape-pack, render-pixi-land-pack,
+ * render-pixi-cell-pack, render-scene-gate, render-webgl-shaders, render-pixi-label-atlas, render-frame and
  * render-2d-overlays (its frame drawers see this.ctx set, DrawRender2D, and the page globals it
  * reads by their bare name: render-overlays.d.ts). */
 /* any target: the old untyped call; else the target's own type (DrawRender here, LmApplication in app.d.ts) */
@@ -447,7 +447,7 @@ interface LmElMapEvent {
 /* ---- WebGL helpers shared by the render files ---- */
 /* render-webgl-shaders.js _lmGlLinkProgram, handed to the init functions as createAndLinkProgram */
 type LmGlLinkProgram = (gl: WebGL2RenderingContext, vsSource: string, fsSource: string, label?: string, throws?: boolean) => WebGLProgram | null;
-/* the program cache of the PixiJS raw context (render-webgl-init.js _lmGlSt); undefined: not known yet */
+/* the program cache of the PixiJS raw context (render-scene-gate.js _lmGlSt); undefined: not known yet */
 interface LmGlState {
     gl: WebGL2RenderingContext;
     prog: WebGLProgram | null | undefined;
@@ -458,7 +458,7 @@ interface LmMbRing {
     color: string;
     width: number;
 }
-/* ---- the text texture cache (render-webgl-shapes.js / render-webgl-text.js) ---- */
+/* ---- the text texture cache (render-pixi-shape-pack.js / render-pixi-label-atlas.js) ---- */
 /* the last key of getOrCreateTextTexture, kept by the caller */
 interface LmTextMemo {
     text: string; font: string; fill: string; stroke: string | null; sw: number; key: string;
@@ -508,7 +508,7 @@ interface LmTextAtlasBank {
     /* the PixiJS texture array source that holds tex (render-pixi-text.js) */
     src?: { destroy(): void } | null;
 }
-/* the label atlas of one context (render-webgl-text.js _lmTextAtlasGet) */
+/* the label atlas of one context (render-pixi-label-atlas.js _lmTextAtlasGet) */
 interface LmTextAtlas {
     gl: WebGL2RenderingContext;
     banks: LmTextAtlasBank[];
@@ -554,7 +554,7 @@ declare var lmPhysicsRules: LmPhysicsRules;
 /* app/app-helpers.js */
 /* Navigator.deviceMemory (GB), Chromium only */
 interface Navigator { readonly deviceMemory?: number; }
-/* ---- the GPU food (render-webgl-land.js) ---- */
+/* ---- the GPU food (render-pixi-land-pack.js) ---- */
 /* a pellet list as flat arrays (_lmFoodFlat): position, radius and colour group per pellet, made
  * again when the list, its pellet box revision or the food settings change (ok: made) */
 interface LmFoodFlat {
@@ -590,7 +590,7 @@ interface LmFoodFlatOk extends LmFoodFlat {
     px: Float64Array; py: Float64Array; pr: Float32Array; pg: Int32Array;
     map: Map<string, number>; cols: number[][]; n: number;
 }
-/* the stand-in 2D context the GL marks are drawn with (render-webgl-text.js _lmMarkCtxMake): only
+/* the stand-in 2D context the GL marks are drawn with (render-pixi-label-atlas.js _lmMarkCtxMake): only
  * save / restore / drawImage, each drawImage a quad at depth z (dx, dy: the moved cell centre) */
 interface LmMarkCtx {
     globalAlpha: number; dx: number; dy: number; z: number; filter: string;
@@ -610,7 +610,7 @@ declare var _EAT_PULSE_DURATION: number;
 declare var _EAT_PULSE_MAGNITUDE: number;
 /* agar-config/agar-actions.js: special effect source by nick */
 declare var SpecialEffectPlayers: Record<string, string | null>;
-/* render-webgl-init.js GLW: why WebGL did not draw a frame */
+/* render-scene-gate.js GLW: why WebGL did not draw a frame */
 /* the PixiJS renderer (render-pixi-init.js): its objects come from the untyped
  * vendored bundle and are only used in the unchecked render-pixi-*.js files (unknown here) */
 /* a PixiJS texture source as LM code holds it */
@@ -1295,7 +1295,7 @@ type LmGlWhyCodes = {
     /* PixiJS */
     PIXI_LOADING: number; PIXI: number; PIXI_TODO: number;
 };
-/* the spatial hash of the mark boxes (render-webgl-init.js _lmFxGridSync) */
+/* the spatial hash of the mark boxes (render-scene-gate.js _lmFxGridSync) */
 interface LmFxGrid {
     cs: number; mask: number; head: Int32Array; stamp: Uint32Array; gen: number;
     next: Int32Array; val: Int32Array; used: number; big: Int32Array; bigN: number;
@@ -1335,7 +1335,7 @@ interface LmSkinLayers { max: number; next: number; used: number[]; owner: (LmSk
 /* boot/runtime-globals.js */
 declare var _lmDlVirus: string | null;
 declare var LM_DL_VIRUS_A: number;
-/* ---- jelly bodies (render-webgl-cells.js) ---- */
+/* ---- jelly bodies (render-pixi-cell-pack.js) ---- */
 /* A record of cell.points (cell-model.js jellyPointType, LmJellyPoint): x, y and rl are accessors of
  * slot _i of the cell _c's packed perimeter (_c._lmJp); a detached record (_c null, retired to the
  * pool) keeps its last values in _x / _y / _rl. Arrays put in cell.points from outside may hold
@@ -1345,7 +1345,7 @@ interface LmJellyPoint {
     _c?: LmCell | null; _i?: number; _x?: number; _y?: number; _rl?: number;
     parent?: LmCell | null;
 }
-/* a packed perimeter: point i at 3 * i (x, y, rl); cell._lmJp, or render-webgl-cells.js
+/* a packed perimeter: point i at 3 * i (x, y, rl); cell._lmJp, or render-pixi-cell-pack.js
  * _lmJellyScratchXY for bodies made from plain records */
 type LmJellyPacked = number[] | Float64Array;
 interface LmJellyIndexRange {
@@ -1505,7 +1505,7 @@ interface DrawRender {
     triggerSpawnEffect(worldX: number, worldY: number, color?: string): void;
     startSpawnBurst(worldX: number, worldY: number, color?: string): void;
     drawSpawnEffect(ctx: CanvasRenderingContext2D): void;
-    /* ---- render-webgl-shapes.js: helper rings, multibox / selected rings, bubbles and
+    /* ---- render-pixi-shape-pack.js: helper rings, multibox / selected rings, bubbles and
      * cursor lines (gl), the text texture cache ---- */
     /* the GLSL of the helper ring programs (shared with the PixiJS ring meshes) */
     _lmGlslHelperRings(): { vs: string, solid: string, dashed: string };
@@ -1554,7 +1554,7 @@ interface DrawRender {
     _lmTextBytes: number;
     _lmTextTouched: number;
     _lmUpPremul: boolean;
-    /* ---- render-webgl-land.js: Expanding Land map material (border, grid, sectors) and food on
+    /* ---- render-pixi-land-pack.js: Expanding Land map material (border, grid, sectors) and food on
      * the PixiJS land meshes, the GPU food of every server, map debris ---- */
     _lmGlslFood(): LmGlslPair;
     /* the GLSL of the Expanding Land map material program (shared with the PixiJS land meshes) */
@@ -1602,7 +1602,7 @@ interface DrawRender {
     /* the flat pellets of LM.food (Tm) and of the other lists (To) */
     _lmFoodTm: LmFoodFlat;
     _lmFoodTo: LmFoodFlat;
-    /* ---- render-webgl-text.js: the label atlas, nick / mass textures, marks (teammate indicator,
+    /* ---- render-pixi-label-atlas.js: the label atlas, nick / mass textures, marks (teammate indicator,
      * chat bubble, FB badge, special effects, merge timer) drawn with the cell labels ---- */
     /* the atlas GLSL for that many banks (texture arrays) */
     _lmGlslTextAtlas(banks: number): LmGlslPair;
@@ -1749,7 +1749,7 @@ interface DrawRender {
     _lmRawGlAtlasFree(gl: WebGL2RenderingContext, atl: LmTextAtlas): void;
     /* a label's own texture written (tex null: make() gives it); the texture, or null */
     _lmRawGlOwnPut(gl: WebGL2RenderingContext, tex: WebGLTexture | null, make: () => WebGLTexture | null | undefined, stage: LmTextStage | null | undefined, at: number[] | null | undefined, w: number, h: number): WebGLTexture | null;
-    /* ---- render-webgl-init.js: canvases (setCanvas, initOverlayCanvas, resizeCanvas) and
+    /* ---- render-scene-gate.js: canvases (setCanvas, initOverlayCanvas, resizeCanvas) and
      * canUseWebGLScene with its overlay mark boxes ---- */
     _lmGridGlView(scale: number, width: number, height: number): boolean;
     setCanvas(): void;
@@ -2284,7 +2284,7 @@ interface DrawRender {
     glSkinTexSize: number;
     glTextCache: Map<string, LmTextEntry>;
     glTextCacheMaxSize: number;
-    /* ---- render-webgl-cells.js: the cell packers of the PixiJS meshes (fixed circles and jelly bodies) ---- */
+    /* ---- render-pixi-cell-pack.js: the cell packers of the PixiJS meshes (fixed circles and jelly bodies) ---- */
     /* world units to keep off-screen cells for while the Expanding Land deformation is visible */
     _lmDeformCullPad(): number;
     _lmJellyInView(cell: LmCell, pad: number): boolean;

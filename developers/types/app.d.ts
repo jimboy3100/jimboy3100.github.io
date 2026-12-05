@@ -645,7 +645,7 @@ declare var RecordedArenasSpecifications: Record<string, unknown[]>;
 declare function changeUrl(): void;
 /* self.master (engine/master/master-client.js): the agar.io master client, untyped (compatibility boundary) */
 /* window.LMHudHelpers (modules/hudhelpers.js): the Mass format text; massText, worldActive and frame:
- * the mass label and the world HUD the renderer draws (render-frame.js, render-webgl-text.js) */
+ * the mass label and the world HUD the renderer draws (render-frame.js, render-pixi-label-atlas.js) */
 declare var LMHudHelpers: {
     formatMass(mass: number, mode: number, shortMass: boolean): string;
     massText(mass: number, cell: LmCell): string;

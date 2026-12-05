@@ -5,7 +5,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
  * adoption and the failure chain (quick, no Chrome, no PixiJS run). Checks
  * - the vendored bundle (LMexpress/vendor/pixi-8.23.0.min.js: pinned bytes, no source map line,
  *   its MIT notice) is loaded by no <script> tag, only by L.load('pixi') in _lmPixiStart, and the
- *   render-pixi-*.js files are in every load list in the same place (between render-webgl-cells.js
+ *   render-pixi-*.js files are in every load list in the same place (between render-pixi-cell-pack.js
  *   and render-frame.js);
  * - the choice: the backend chain of the Settings choice (renderBackend) read live, ?renderer=pixi /
  *   webgl / canvas over it for its page only (lmRenderBackendPref of render-backend-pref.js: not stored, the
@@ -84,11 +84,11 @@ const lic = R('LMexpress/vendor/pixi-8.23.0.LICENSE.txt');
 check('its MIT notice is shipped', /The MIT License/.test(lic) && /Copyright \(c\) 2013-2023 Mathew Groves, Chad Engler/.test(lic));
 check('lib/README lists it', /pixi-8\.23\.0\.min\.js/.test(R('lib/README.md')));
 /* ---- load lists ---- */
-const FILES = ['render-webgl-cells.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js', 'render-frame.js'];
+const FILES = ['render-pixi-cell-pack.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js', 'render-frame.js'];
 for (const page of ['play.html', 'LMexpress/LMexpress.html', 'LMexpress/engine/ogario.v4.js']) {
     const s = R(page);
     const at = FILES.map((f) => s.indexOf('render/' + f));
-    check(page + ': render-pixi-init, -cells, -text, -world, -fx between render-webgl-cells.js and render-frame.js', at.every((v, i) => v > 0 && (i === 0 || v > at[i - 1])));
+    check(page + ': render-pixi-init, -cells, -text, -world, -fx between render-pixi-cell-pack.js and render-frame.js', at.every((v, i) => v > 0 && (i === 0 || v > at[i - 1])));
     check(page + ': no <script> tag for the PixiJS bundle (lazy only)', s.indexOf('pixi-8.23.0') < 0);
 }
 /* ---- the lazy load: only _lmPixiStart, through the feature loader (at boot from setCanvas, #74 B3, or at a frame start) ---- */
@@ -110,7 +110,7 @@ function el(tag) {
 /* (a WebGL class of the page) */
 class FakeProgram {
 }
-const init = R('LMexpress/engine/core/render/render-webgl-init.js');
+const init = R('LMexpress/engine/core/render/render-scene-gate.js');
 /* the renderer the page asks for (lmRenderBackendPref of render-backend-pref.js, with its page state) */
 const rbPrefFile = R('LMexpress/engine/core/settings/render-backend-pref.js');
 const rbPrefSrc = rbPrefFile.slice(rbPrefFile.indexOf('var _lmRenderBackend = '), rbPrefFile.indexOf('function lmRenderBackendNote('));
@@ -172,7 +172,7 @@ check('PM-4: an old stored value under a query: the query decides, the old value
 const badLs = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
 check('storage blocked: the query decides, else the setting', chainOf(page('?renderer=canvas', badLs)) === '["canvas"]' && chainOf(page('', badLs)) === '["webgl","canvas"]' &&
     chainOf(page('', badLs, { renderBackend: 'canvas' })) === '["canvas"]');
-/* setCanvas: the real method of render-webgl-init.js with stand-ins for what it calls */
+/* setCanvas: the real method of render-scene-gate.js with stand-ins for what it calls */
 const scA = init.indexOf('        setCanvas() {'), scB = init.indexOf('\n        },\n', scA);
 const setCanvasSrc = init.slice(scA + 8, scB + 10);
 function runSetCanvas(query, settings) {
@@ -227,11 +227,11 @@ for (const [name, q, st, kind] of [['?renderer=webgl', '?renderer=webgl', {}, 'w
     check('PX-BRIDGE-EXACT-WORK A: _lmFitOverlay sets only the differing backing axis (width only, height only, one axis by DPR: 1 assignment; both: 2; unchanged or within 1 px: none, dirty kept; one axis within 1 px while the other is beyond: both)', got.join('|') === '900x600 1 false|800x700 1 false|1600x1200 1 false|900x700 2 false|800x600 0 true|800x600 0 true|801x700 2 false', got.join('|'));
 }
 /* PM-3 (#74 R): ?renderer=canvas is the PixiJS canvas backend: PixiJS is loaded for it (its canvas
- * candidate), canUseWebGLScene (render-webgl-init.js) gives OFF while that backend draws (the Canvas2D
+ * candidate), canUseWebGLScene (render-scene-gate.js) gives OFF while that backend draws (the Canvas2D
  * painters draw the whole frame, PixiJS shows it), the saved renderBackend is not changed */
 {
     const ast = sourceAstMod, ts = ast.loadCompiler();
-    const sfInit = ast.sourceAst(ts, init, 'render-webgl-init.js');
+    const sfInit = ast.sourceAst(ts, init, 'render-scene-gate.js');
     const canUseSrc = ast.slice(sfInit, ast.unique(ast.all(ts, sfInit, n => ts.isMethodDeclaration(n) && ast.ident(ts, n.name, 'canUseWebGLScene')), 'canUseWebGLScene'));
     const glwIds = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})');
     const canvasPage = (query) => {
@@ -262,18 +262,18 @@ for (const [name, q, st, kind] of [['?renderer=webgl', '?renderer=webgl', {}, 'w
     check('PM-3: ?renderer=canvas: PixiJS loaded for its canvas backend; while it draws canUseWebGLScene gives OFF (the Canvas2D painters draw the frame), the saved renderBackend still auto', cv.gate === 'false ' + glwIds.GLW.OFF && cv.kind === 'canvas' && cv.loads.join() === 'pixi' && cv.pg.ctx.defaultmapsettings.renderBackend === 'auto' &&
         cv.pg.parent.children.length === 2, cv.gate + ' / ' + cv.kind + ' / ' + cv.loads.join());
     check('PM-3: no query, ?renderer=webgl or =pixi: PixiJS WebGL2 loaded first', canvasPage('').kind === 'webgl' && canvasPage('?renderer=webgl').kind === 'webgl' && canvasPage('?renderer=pixi').kind === 'webgl');
-    check('PM-3: the renderer files read the renderer setting only through lmRenderBackendPref (in _lmPixiChain); no "acceleration off" test (_lmGlOff) is left, the GPU-part tests ask _lmPixiCanvasActive', ['render-frame.js', 'render-webgl-shaders.js', 'render-webgl-land.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-webgl-init.js'].every((f) => {
+    check('PM-3: the renderer files read the renderer setting only through lmRenderBackendPref (in _lmPixiChain); no "acceleration off" test (_lmGlOff) is left, the GPU-part tests ask _lmPixiCanvasActive', ['render-frame.js', 'render-webgl-shaders.js', 'render-pixi-land-pack.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-scene-gate.js'].every((f) => {
         const s = f === 'render-2d-overlays.js' ? ROV() : R('LMexpress/engine/core/render/' + f);
         return !/_lmGlOff\b/.test(s) && !/defaultmapsettings\.(?:webgl2Acceleration|pixiRenderer|renderBackend)\b/.test(s) &&
             (f === 'render-pixi-init.js' ? s.indexOf('var b = lmRenderBackendPref();') >= 0 : !/lmRenderBackendPref\(/.test(s));
-    }) && ['render-frame.js', 'render-webgl-land.js', 'render-2d-overlays.js', 'render-webgl-init.js'].every((f) => /this\._lmPixiCanvasActive\(\)/.test(f === 'render-2d-overlays.js' ? ROV() : R('LMexpress/engine/core/render/' + f))));
+    }) && ['render-frame.js', 'render-pixi-land-pack.js', 'render-2d-overlays.js', 'render-scene-gate.js'].every((f) => /this\._lmPixiCanvasActive\(\)/.test(f === 'render-2d-overlays.js' ? ROV() : R('LMexpress/engine/core/render/' + f))));
 }
 /* C11: a PixiJS frame without cells, or with no body to draw (pellets only), is a PixiJS frame
  * (world layers and marks drawn by PixiJS), not a whole Canvas2D frame seen through the bridge;
  * without a PixiJS stage the gate refuses (NOT_READY: there is no WebGL batch any more, #74 R) */
 {
     const ast = sourceAstMod, ts = ast.loadCompiler();
-    const sfInit = ast.sourceAst(ts, init, 'render-webgl-init.js');
+    const sfInit = ast.sourceAst(ts, init, 'render-scene-gate.js');
     const canUseSrc = ast.slice(sfInit, ast.unique(ast.all(ts, sfInit, n => ts.isMethodDeclaration(n) && ast.ident(ts, n.name, 'canUseWebGLScene')), 'canUseWebGLScene'));
     const glwIds = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})');
     const gatePages = new Map();
@@ -1140,10 +1140,10 @@ check('PixiJS fails before its adoption: its waiting canvas removed, no custom W
     check('PixiJS fails with nothing else drawing: its canvas removed, glCanvas free, no custom WebGL renderer set up (the Canvas2D painters draw)', !D2._lmPixi && !D2._lmPixiWait && !D2.glCanvas && pg.parent.children.length === 1 && calls.join() === '', calls.join());
 }
 /* ---- one implementation: shaders and instance writers shared ---- */
-const cells = R('LMexpress/engine/core/render/render-webgl-cells.js'), pcells = R('LMexpress/engine/core/render/render-pixi-cells.js');
+const cells = R('LMexpress/engine/core/render/render-pixi-cell-pack.js'), pcells = R('LMexpress/engine/core/render/render-pixi-cells.js');
 /* shaders: render-webgl-shaders.js with the skin upload queue it hands its skins to (render-pixi-skin-upload.js) */
 const pworld = R('LMexpress/engine/core/render/render-pixi-world.js'), shaders = R('LMexpress/engine/core/render/render-webgl-shaders.js') + R('LMexpress/engine/core/render/render-pixi-skin-upload.js');
-const land = R('LMexpress/engine/core/render/render-webgl-land.js');
+const land = R('LMexpress/engine/core/render/render-pixi-land-pack.js');
 check('the PixiJS scene uses the one instance writer (_lmCellPack); the custom WebGL cell batch is gone (#74 R)', !/drawWebGLCellBatch\(|initWebGLJellyRenderer\(/.test(cells) && /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, /.test(pcells));
 check('one GLSL: the body mesh (_lmGlslCell), the grid quad (_lmGlslGrid), the food mesh (_lmGlslFood); no gridGl programs (initGridWebGL, #74 R)', !/initWebGL\(\)|_lmLegacyMain/.test(shaders) && /this\._lmGlslCell\(\)/.test(pcells) && !/initGridWebGL\(\)|this\._lmGlslGrid\(\)/.test(init) && /this\._lmGlslGrid\(\)/.test(pworld) &&
     !/_lmGlslFood\(\)\.vs|_lmGlLinkProgram\(/.test(land) && /this\._lmGlslFood\(\)/.test(pworld) && !/#version 300 es/.test(pcells + pworld));
@@ -1153,10 +1153,10 @@ check('the grid uniforms (_lmGridUniforms) and food instances (_lmFoodPrep / _lm
     /this\._lmFoodPrep\(list\)/.test(pworld) && /this\._lmFoodFill\(T, S\)/.test(pworld));
 check('the render-pixi files touch PIXI only inside methods (nothing at load time)', [R('LMexpress/engine/core/render/render-pixi-init.js'), pcells, pworld, R('LMexpress/engine/core/render/render-pixi-text.js')].every((s) => !/^\s{0,4}(var|const|let)?\s*\w*\s*=?\s*(window\.)?PIXI\b/m.test(s)));
 /* ---- P3: the labels and marks ---- */
-const text = R('LMexpress/engine/core/render/render-webgl-text.js'), ptext = R('LMexpress/engine/core/render/render-pixi-text.js');
+const text = R('LMexpress/engine/core/render/render-pixi-label-atlas.js'), ptext = R('LMexpress/engine/core/render/render-pixi-text.js');
 check('labels: the atlas GLSL (_lmGlslTextAtlas) and the cell pass (_lmTextPassCells) of the PixiJS label meshes; no legacy text pass (#74 R)', !/initWebGLTextAtlas\(|drawWebGLTextPass\(/.test(text) && /this\._lmGlslTextAtlas\(banks\)/.test(ptext) &&
     /this\._lmTextPassCells\(cellsArray\)/.test(ptext) && !/#version 300 es/.test(ptext));
-/* _lmTextGl / _lmTextOk / _lmTextFlush of render-webgl-text.js on stand-ins */
+/* _lmTextGl / _lmTextOk / _lmTextFlush of render-pixi-label-atlas.js on stand-ins */
 const method = (s, name) => { const a = s.indexOf('        ' + name + '('), bEnd = s.indexOf('\n        },\n', a); return s.slice(a + 8, bEnd + 10); };
 /* the label atlas's raw GL (the context, the stage upload and copies) is in render-pixi-gl.js */
 const pgl = R('LMexpress/engine/core/render/render-pixi-gl.js');
@@ -1303,7 +1303,7 @@ check('labels, PixiJS: own textures render cleanly or mark miss when unavailable
         /if \(!\(Number\.isFinite\(wx\) && Number\.isFinite\(wy\) && Number\.isFinite\(ratio\) && ratio > 0\)\)\s+return this\._miss\('text geometry'\);/.test(ov));
 }
 /* ---- P5: the helper rings ---- */
-const shapes = R('LMexpress/engine/core/render/render-webgl-shapes.js');
+const shapes = R('LMexpress/engine/core/render/render-pixi-shape-pack.js');
 check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmRingsPack), drawn by the PixiJS ring meshes; no gridGl ring programs (#74 R)', !/ensureGridHelperRings|this\._lmGlslHelperRings\(\)/.test(shapes) && /this\._lmGlslHelperRings\(\)/.test(pworld) &&
     !/this\._lmRingsPack\(/.test(shapes) && /this\._lmRingsPack\(P\.ringData, 5000,/.test(pworld));
 check('helper rings: drawn by PixiJS under the food while it draws (food can stay on it), else Canvas2D', /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\([^;]*;\n\s+\}\n(\s+\/\*[^\n]*\*\/\n)?\s+return this\._drawCanvasRingsFallback\(/.test(shapes.replace(/\r\n/g, '\n')) &&
@@ -1365,7 +1365,7 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
         lmColorInt: (c) => (/^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 16) : -1), lmWorldSkinKey: (_c, k) => k,
         _lmDlVirus: null, application: app, Date
     });
-    vm.runInContext(R('LMexpress/engine/core/render/render-webgl-cells.js'), pc.ctx, { filename: 'render-webgl-cells.js' });
+    vm.runInContext(R('LMexpress/engine/core/render/render-pixi-cell-pack.js'), pc.ctx, { filename: 'render-pixi-cell-pack.js' });
     const D3 = pc.dr;
     Object.assign(D3, {
         scale: 1, canvasWidth: 800, canvasHeight: 600, camX: 0, camY: 0, _glSkinFrame: 41, glSkinArray: { id: 'skins' },
@@ -1409,7 +1409,7 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
         lmColorInt: (c) => (/^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 16) : -1), lmWorldSkinKey: (_c, k) => k,
         _lmDlVirus: null, application: app, Date, LM: { gameMode: ':ffa', hideSmallBots: false }
     });
-    vm.runInContext(R('LMexpress/engine/core/render/render-webgl-cells.js'), pq.ctx, { filename: 'render-webgl-cells.js' });
+    vm.runInContext(R('LMexpress/engine/core/render/render-pixi-cell-pack.js'), pq.ctx, { filename: 'render-pixi-cell-pack.js' });
     const frameJs = R('LMexpress/engine/core/render/render-frame.js');
     vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + method(frameJs, '_lmCellCullFrame') + ',' + method(frameJs, '_lmCellOffScreen') + '});', pq.ctx);
     const D = pq.dr;
@@ -1457,7 +1457,7 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
         lmColorInt: (c) => (/^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 16) : -1), lmWorldSkinKey: (_c, k) => k,
         _lmDlVirus: null, application: app, Date
     });
-    vm.runInContext(R('LMexpress/engine/core/render/render-webgl-cells.js'), pv.ctx, { filename: 'render-webgl-cells.js' });
+    vm.runInContext(R('LMexpress/engine/core/render/render-pixi-cell-pack.js'), pv.ctx, { filename: 'render-pixi-cell-pack.js' });
     const Dv = pv.dr;
     const videoAsks = [];
     Object.assign(Dv, {
@@ -1508,7 +1508,7 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
         teams.jelly.every((j) => j === 'false/-1/1/false/false') && teams.asks === 0, JSON.stringify(teams));
     LMv.gameMode = ':ffa';
     /* the jelly pack aborts or asks for a slot only for a requested video / canvas-only skin */
-    check('C91: the jelly pack leaves the whole-frame fallback to a requested skin that is a video or canvas-only (a skin it does not request packs natively)', /if \(\s*skinRes\s*\.requested &&\s*skinRes\.layer <\s*0 &&\s*\(skinRes\.video \|\| skinRes\.canvasOnly\)\s*\)/.test(R('LMexpress/engine/core/render/render-webgl-cells.js')));
+    check('C91: the jelly pack leaves the whole-frame fallback to a requested skin that is a video or canvas-only (a skin it does not request packs natively)', /if \(\s*skinRes\s*\.requested &&\s*skinRes\.layer <\s*0 &&\s*\(skinRes\.video \|\| skinRes\.canvasOnly\)\s*\)/.test(R('LMexpress/engine/core/render/render-pixi-cell-pack.js')));
 }
 /* C4 (PX-05): the slot of a cell with a chat line not drawn yet is bounded by the size its raster
  * will have (measured in the mass font before drawChat makes it), not the whole screen; a cell
@@ -1744,10 +1744,10 @@ FD._lmPixiTextBeginOnce = () => true;
 FD._lmTextOk = () => true;
 FD._lmTextCached = (_key, _s, t, font, fill, stroke, sw, premul) => ({ w: String(t).length * 10 + 2, h: Math.ceil(1.4 * +/(\d+)px/.exec(String(font))[1]), slot: { x: 0, y: 0, page: 0 }, font, fill, stroke, sw, premul });
 FD._lmTextQuadAt = (e, x, y, hw, hh) => { quads.push([x, y, hw, hh, e.fill, e]); return true; };
-/* where the label rasterizer puts the alphabetic baseline: its own method (render-webgl-text.js) */
-const lbSrc = /\n {8}_lmLabelBase\(px\) \{[\s\S]*?\n {8}\},/.exec(R('LMexpress/engine/core/render/render-webgl-text.js'));
+/* where the label rasterizer puts the alphabetic baseline: its own method (render-pixi-label-atlas.js) */
+const lbSrc = /\n {8}_lmLabelBase\(px\) \{[\s\S]*?\n {8}\},/.exec(R('LMexpress/engine/core/render/render-pixi-label-atlas.js'));
 FD._lmLabelBase = lbSrc ? vm.runInNewContext('({' + lbSrc[0].slice(0, -1) + '})')._lmLabelBase : undefined;
-check('render-webgl-text.js: _lmLabelBase found', !!FD._lmLabelBase);
+check('render-pixi-label-atlas.js: _lmLabelBase found', !!FD._lmLabelBase);
 FD._lmTextFlush = () => { FD._lmTextBatchN = 0; };
 const Ctx = FD._lmPixiCtxClass(), fxL = { c: { kids: [], addChild(m) { this.kids.push(m); } }, tgt: { segs: [], n: 0 } };
 const cx = new Ctx(FD, 1);
@@ -2264,7 +2264,7 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
     check('PX-52: _lmPixiDiscImg keys on currentSrc: the same address hits, another currentSrc at the same src redraws', !!rA && rSame === rA && rB === rA && vA === 1 && rB._lmDrawn === 2, JSON.stringify({ vA, v2: rB && rB._lmDrawn }));
     /* PX-52: crossOrigin = 'anonymous' alone does not make a picture clean: it is probed (once per
      * version, address and size), a tainted one is refused */
-    const mkHost = vm.runInNewContext('({' + method(R('LMexpress/engine/core/render/render-webgl-text.js'), '_lmMkClean').replace(/,\s*$/, '') + '})', { document: { createElement: dp.ctx.document.createElement } });
+    const mkHost = vm.runInNewContext('({' + method(R('LMexpress/engine/core/render/render-pixi-label-atlas.js'), '_lmMkClean').replace(/,\s*$/, '') + '})', { document: { createElement: dp.ctx.document.createElement } });
     const clean = mkHost._lmMkClean;
     const pic = (u) => ({ complete: true, naturalWidth: 32, naturalHeight: 32, width: 32, height: 32, src: u, currentSrc: u, crossOrigin: 'anonymous', _lmDrawn: 0 });
     taint = true;
@@ -3328,12 +3328,12 @@ b = adopted();
     const resumedClosedOk = ctx._subN === 2 && !ctx._cur.closed && ctx._p[ctx._cur.s] === 10 && ctx._p[ctx._cur.s + 1] === 20;
     check('PX-38/PX-40: lazy circles reserve indices until polygon consumers and closed curve resumes at subpath start', lazySet && materializedOk && resumedClosedOk);
     /* PX-15A / PX-15B source guards + runtime ink-owner gate */
-    const landSrc = R('LMexpress/engine/core/render/render-webgl-land.js');
-    const cellSrc = R('LMexpress/engine/core/render/render-webgl-cells.js');
+    const landSrc = R('LMexpress/engine/core/render/render-pixi-land-pack.js');
+    const cellSrc = R('LMexpress/engine/core/render/render-pixi-cell-pack.js');
     check('PX-15A/15B: _lmFoodGpuOk checks ink owner for waves/BR and early raw-map video veto removed', /!ink\._lmPxInk \|\| ink\._lmPxInkOwner !== P/.test(landSrc) && !/_vsUrl/.test(cellSrc));
     /* PX-41..44 + PX-18C + PX-19: native video layer, ownership, purge, raw GPU put, jelly sentinel */
     const shSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js') + R('LMexpress/engine/core/render/render-pixi-skin-upload.js');
-    const cSrc = R('LMexpress/engine/core/render/render-webgl-cells.js');
+    const cSrc = R('LMexpress/engine/core/render/render-pixi-cell-pack.js');
     vm.runInContext('var lmClockMs = function(){ return 1000; }, checkVideos = function(){ return true; }, _lmVideoSkins = { frameClock: function(u, v){ return v._clk || null; } };' +
         'window.videoSkinPlayer = window.videoSkinPlayer || {}; window.legendmod = { gameMode: ":ffa" };' +
         'var lmSkinLayerPick = window.lmSkinLayerPick = function(){ return 2; };' +
@@ -5061,7 +5061,7 @@ b = adopted();
 }
 /* Jelly capacity: the policy and prefix invalidation of the CPU arrays the PixiJS jelly meshes take. */
 {
-    const cells = R('LMexpress/engine/core/render/render-webgl-cells.js');
+    const cells = R('LMexpress/engine/core/render/render-pixi-cell-pack.js');
     const D = vm.runInNewContext('({' + ['_lmJellyCapacityTarget', 'ensureWebGLJellyCapacity'].map(n => method(cells, n)).join(',') + '})', { console: { error() { } } });
     Object.assign(D, { _lmPixi: {}, glJellyStride: 11, glJellyStrokeStride: 7, glJellyVertexCapacity: 0, glJellyStrokeVertexCapacity: 0,
         glJellyIndexCapacity: 0, glJellyStrokeIndexCapacity: 0, glJellyDrawCapacity: 0, _glSkinFrame: 1 });
@@ -5115,7 +5115,7 @@ b = adopted();
 /* Shared cell pack CPU reductions: compare exact vertex/index bytes and
  * the number of normal calculations, without relying on a timing threshold. */
 {
-    const cells = R('LMexpress/engine/core/render/render-webgl-cells.js');
+    const cells = R('LMexpress/engine/core/render/render-pixi-cell-pack.js');
     let roots = 0;
     const countedMath = Object.create(Math);
     countedMath.sqrt = (x) => { roots++; return Math.sqrt(x); };
@@ -5161,7 +5161,7 @@ b = adopted();
     }
 }
 {
-    const cells = R('LMexpress/engine/core/render/render-webgl-cells.js');
+    const cells = R('LMexpress/engine/core/render/render-pixi-cell-pack.js');
     const helpers = R('LMexpress/engine/core/app/app-helpers.js');
     const fn = (n) => { const a = helpers.indexOf('function ' + n + '('); return helpers.slice(a, helpers.indexOf('\n}', a) + 2); };
     const ctx = vm.createContext({});
@@ -5267,7 +5267,7 @@ check('C2: _lmPixiBuild turns the live suffix route on (liveJellyRasterProbe and
     ctx.drawRender = D;
     win.LM_DPR = 1;
     vm.runInContext(txtCtorSrc + '\nwindow._lmMergeDescriptors(window.drawRender, {' +
-        method(R('LMexpress/engine/core/render/render-webgl-text.js'), '_lmMkClean').replace(/,\s*$/, '') +
+        method(R('LMexpress/engine/core/render/render-pixi-label-atlas.js'), '_lmMkClean').replace(/,\s*$/, '') +
         '});', ctx);
     win.PIXI = {
         defaultFilterVert: 'fixture',

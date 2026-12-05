@@ -3861,7 +3861,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
             throw new Error('method not found: ' + name);
         return s.slice(a + 9, b + 11);
     };
-    const ov = sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js'), fx = read('render-pixi-fx.js'), wt = read('render-webgl-text.js');
+    const ov = sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js'), fx = read('render-pixi-fx.js'), wt = read('render-pixi-label-atlas.js');
     const made = [];
     const doc = {
         createElement() {
@@ -4234,7 +4234,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
             throw new Error('method not found: ' + name);
         return s.slice(a + 9, b + 11);
     };
-    const ov = sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js'), rfr = read('render-frame.js'), pin = read('render-pixi-init.js'), wt = read('render-webgl-text.js');
+    const ov = sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js'), rfr = read('render-frame.js'), pin = read('render-pixi-init.js'), wt = read('render-pixi-label-atlas.js');
     const fmt = (a) => a.map((v) => typeof v === 'number' ? Math.round(v * 100) / 100 : Array.isArray(v) ? '[' + v.join(' ') + ']' : v && typeof v === 'object' ? 'obj' : String(v)).join(',');
     /* a 2D context that records its calls and property sets */
     const recCtx = (ops, extra) => new Proxy(Object.assign({}, extra), {

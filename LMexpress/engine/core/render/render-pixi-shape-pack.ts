@@ -1,5 +1,5 @@
 // @ts-check
-/* render-webgl-shapes.js — WebGL borders, helper/multibox rings, dashed/line/rect batches.
+/* render-pixi-shape-pack.js — WebGL borders, helper/multibox rings, dashed/line/rect batches.
  */
 (function () {
     var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
@@ -607,7 +607,7 @@
         },
         /* ===== Label rasters of the PixiJS label meshes =====
          * Nick / mass / chat text is drawn on an offscreen Canvas2D and kept in the label atlas
-         * (render-webgl-text.js) or in a PixiJS texture of its own (_lmPixiTextOwnPut); the PixiJS
+         * (render-pixi-label-atlas.js) or in a PixiJS texture of its own (_lmPixiTextOwnPut); the PixiJS
          * label layer draws it at the cell's depth (render-pixi-text.js). */
         getOrCreateTextTexture(text, font, fillStyle, strokeStyle, strokeWidth, memo) {
             if (!this._lmTextOk()) return null;
@@ -720,5 +720,5 @@
          * texture and is drawn on its own, in its place in the order (drawWebGLTextQuad).
          */
     });
-    window._lmCore_render_webgl_shapes = true;
+    window._lmCore_render_pixi_shape_pack = true;
 })();

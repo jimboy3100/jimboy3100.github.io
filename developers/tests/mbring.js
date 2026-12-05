@@ -454,7 +454,7 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
             .replace(/border-left:3px solid #ff2fd6|var color = '#ff2fd6';|color: #00e5ff; font-weight: bold/gi, '')))
             hex.push(f);
     });
-    const want = ['LMexpress/engine/core/multibox/mb-camera-hud.js', 'LMexpress/engine/core/render/render-webgl-shapes.js'];
+    const want = ['LMexpress/engine/core/multibox/mb-camera-hud.js', 'LMexpress/engine/core/render/render-pixi-shape-pack.js'];
     check('slot colours: the palette read only by lmMbSlotColor (and the WebGL ring parse fallback)', JSON.stringify(readers.sort()) === JSON.stringify(want), readers.join(', '));
     check('slot colours: no copy of the palette in another file (the defaults: mb-camera-hud.js, theme-presets.js)', hex.length === 0, hex.join(', '));
     const users = ['LMexpress/engine/core/app/app-multibox-roster.js', 'LMexpress/engine/core/app/app-ui-bindings.js', 'LMexpress/engine/core/app/app-profiles.js', 'LMexpress/engine/core/app/app-minimap.js',

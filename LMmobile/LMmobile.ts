@@ -27,7 +27,7 @@
     if (window.LM_IS_MOBILE) return;
     window.LM_IS_MOBILE = true;
     /* The browser's emulated (compatibility) mouse events after a tap are trusted like a real mouse.
-     * The one test of the mouse listeners (world-cell-updates.js, render-webgl-init.js,
+     * The one test of the mouse listeners (world-cell-updates.js, render-scene-gate.js,
      * input-handlers.js): a trusted event whose source fires touch events, or, where the browser has
      * no sourceCapabilities, one within 700 ms of a touch (start, move, end or cancel: a finger held
      * and dragged keeps the window open). A mouse or trackpad connected later still moves the cell;

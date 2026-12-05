@@ -2011,7 +2011,7 @@ function fmT12Scene(): { cells: Array<Record<string, unknown>>; bodies: T12Body[
 /* (static) the renderers read no look, twin or identity state: only a cell's colour and the hide
  * step's flags (invisible; _lmMbPosDup in the WebGL duplicate test, set with it) */
 {
-    const RENDER = ['render-frame', 'render-webgl-cells', 'render-webgl-shapes', 'render-webgl-text', 'render-pixi-init', 'render-pixi-cells', 'render-pixi-text', 'render-pixi-world', 'render-pixi-fx']
+    const RENDER = ['render-frame', 'render-pixi-cell-pack', 'render-pixi-shape-pack', 'render-pixi-label-atlas', 'render-pixi-init', 'render-pixi-cells', 'render-pixi-text', 'render-pixi-world', 'render-pixi-fx']
         .map((n) => 'LMexpress/engine/core/render/' + n + '.ts').concat(['LMexpress/engine/core/world/cell-model.ts']);
     const ID = /\._lm(MbLook\w*|MbTwin|MbAmb|MbPhysical\w*|MbHid\w*|MbHides|ServerColor|RawColor|CanonId|MbSticky|MbKeep\w*)\b/g;
     const hits: string[] = [];

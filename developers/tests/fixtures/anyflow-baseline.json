@@ -556,17 +556,17 @@
    "lmIndex": 0,
    "anyReceiver": 0
   },
-  "LMexpress/engine/core/render/render-webgl-cells.ts": {
+  "LMexpress/engine/core/render/render-pixi-cell-pack.ts": {
    "window": 2,
    "lmIndex": 47,
    "anyReceiver": 36
   },
-  "LMexpress/engine/core/render/render-webgl-init.ts": {
+  "LMexpress/engine/core/render/render-scene-gate.ts": {
    "window": 17,
    "lmIndex": 53,
    "anyReceiver": 46
   },
-  "LMexpress/engine/core/render/render-webgl-land.ts": {
+  "LMexpress/engine/core/render/render-pixi-land-pack.ts": {
    "window": 2,
    "lmIndex": 10,
    "anyReceiver": 19
@@ -576,12 +576,12 @@
    "lmIndex": 8,
    "anyReceiver": 1
   },
-  "LMexpress/engine/core/render/render-webgl-shapes.ts": {
+  "LMexpress/engine/core/render/render-pixi-shape-pack.ts": {
    "window": 2,
    "lmIndex": 2,
    "anyReceiver": 0
   },
-  "LMexpress/engine/core/render/render-webgl-text.ts": {
+  "LMexpress/engine/core/render/render-pixi-label-atlas.ts": {
    "window": 4,
    "lmIndex": 13,
    "anyReceiver": 51

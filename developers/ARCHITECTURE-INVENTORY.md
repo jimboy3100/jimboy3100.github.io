@@ -48,7 +48,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Textures | `core/app/app-skins.ts`, `core/app/app-skin-jobs.ts`, `core/app/app-core.ts`, `skinresolver.ts`, `core/render/render-pixi-skin-upload.ts`, `core/render/render-webgl-shaders.ts`, `core/render/render-pixi-text.ts` | 8 | 24 | pixiscene.js, glbatch.js, probes/skin-resolver.js |
 | Camera | `core/render/render-frame.ts` | 1 | 1 | viewbounds.js, weightcamera.js, knowledge-assistant.js |
 | World frame step | `core/world/frame-step.ts` | 2 | 1 | viewbounds.js, fullmaplifecycle.js, overlayfx.js |
-| Cell labels | `core/world/cell-labels.ts`, `core/render/render-webgl-text.ts`, `core/render/render-webgl-init.ts` | 6 | 5 | pixiscene.js, overlayfx.js, glbatch.js |
+| Cell labels | `core/world/cell-labels.ts`, `core/render/render-pixi-label-atlas.ts`, `core/render/render-scene-gate.ts` | 6 | 5 | pixiscene.js, overlayfx.js, glbatch.js |
 | Frame scheduling | `core/render/render-2d-overlays.ts`, `core/render/render-frame.ts`, `core/render/render-pixi-init.ts` | 6 | 2 | pixiscene.js, overlayfx.js, glbatch.js |
 | Feature loading | `core/loader/feature-loaders.ts` | 5 | 1 | loader-contract.js, libguard.js, pixiscene.js |
 | Replay recording | `core/world/packet-dispatcher.ts`, `core/replay/replay-runtime.ts` | 2 | 4 | mergetimer.js, nativeproto.js, reconnect.js |
@@ -78,7 +78,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #37, LMexpress.html #37; timers: setInterval 1
   - `lmMbPlayers`: defined here; callers 13: LMmobile/LMmobile.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu.ts, engine/core/app/app-multibox-roster.ts, engine/core/app/app-multibox.ts, engine/core/app/app-profiles.ts, engine/core/multibox/mb-camera-hud.ts, engine/core/world/world-session.ts, engine/core/world/ws-spawn.ts, engine/spect.ts, ...
 - state named by the invariants:
-  - `legendmod`: written in 12 files: engine/core/boot/lib-guard.ts, engine/core/render/render-2d-overlays.ts, engine/core/render/render-el-map.ts, engine/core/render/render-frame.ts, engine/core/render/render-webgl-cells.ts, engine/core/render/render-webgl-init.ts, engine/core/render/render-webgl-land.ts, engine/core/render/render-webgl-shaders.ts, ...; read in 156 other files
+  - `legendmod`: written in 12 files: engine/core/boot/lib-guard.ts, engine/core/render/render-2d-overlays.ts, engine/core/render/render-el-map.ts, engine/core/render/render-frame.ts, engine/core/render/render-pixi-cell-pack.ts, engine/core/render/render-pixi-label-atlas.ts, engine/core/render/render-pixi-land-pack.ts, engine/core/render/render-pixi-shape-pack.ts, ...; read in 156 other files
 - tests: elidentity.js, ingamespect.js, lib/lifecycle-cover.js, lib/mbplayers.js, mbdeath.js, mboffscreen.js, mbswap.js, mbtwin.js
 
 ## Profiles per player
@@ -267,8 +267,8 @@ readers are a text scan, not a call graph: a name in another object of the same 
 
 - `LMexpress/engine/core/multibox/mb-camera-hud.ts`
   - order: play.html #49, LMexpress.html #49; timers: none
-  - `lmMultiboxRing`: defined here; callers 3: engine/core/render/render-webgl-init.ts, engine/core/render/render-webgl-shapes.ts, engine/core/world/cell-model.ts
-  - `lmMultiboxRingPlayer`: defined here; callers 3: engine/core/render/render-webgl-init.ts, engine/core/render/render-webgl-shaders.ts, engine/core/world/cell-model.ts
+  - `lmMultiboxRing`: defined here; callers 3: engine/core/render/render-pixi-shape-pack.ts, engine/core/render/render-scene-gate.ts, engine/core/world/cell-model.ts
+  - `lmMultiboxRingPlayer`: defined here; callers 3: engine/core/render/render-scene-gate.ts, engine/core/render/render-webgl-shaders.ts, engine/core/world/cell-model.ts
 - state named by the invariants:
   - `draw`: written in engine/core/world/cell-model.ts; read in 3 other files
 - tests: mbring.js, gamepad.js, glbatch.js, hudhelpers.js, lib/cell-proto.js, mboffscreen.js, overlayfx.js, phonejoystick.js
@@ -378,7 +378,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 
 - `LMexpress/engine/core/app/app-skins.ts`
   - order: play.html #93, LMexpress.html #93; timers: setTimeout 5
-  - `loadSkin`: defined here (also addons/compatibility/libLM.user.ts); callers 14: engine/core/agar-config/agar-actions.ts, engine/core/app/app-hud.ts, engine/core/app/app-profile-identity.ts, engine/core/app/app-skin-lookup.ts, engine/core/app/app-targeting.ts, engine/core/boot/core-init.ts, engine/core/boot/runtime-globals.ts, engine/core/render/render-webgl-cells.ts, engine/core/world/agar-world-updates.ts, engine/core/world/cell-labels.ts, ...
+  - `loadSkin`: defined here (also addons/compatibility/libLM.user.ts); callers 14: engine/core/agar-config/agar-actions.ts, engine/core/app/app-hud.ts, engine/core/app/app-profile-identity.ts, engine/core/app/app-skin-lookup.ts, engine/core/app/app-targeting.ts, engine/core/boot/core-init.ts, engine/core/boot/runtime-globals.ts, engine/core/render/render-pixi-cell-pack.ts, engine/core/world/agar-world-updates.ts, engine/core/world/cell-labels.ts, ...
 - `LMexpress/engine/core/app/app-skin-jobs.ts`
   - order: play.html #94, LMexpress.html #94; timers: setTimeout 2, requestAnimationFrame 1, addEventListener 1
   - `cacheSkin`: defined here (also addons/compatibility/libLM.user.ts); callers none outside its definers
@@ -397,7 +397,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `_lmSkinGpuPut`: defined here; callers none outside its definers
 - `LMexpress/engine/core/render/render-pixi-text.ts`
   - order: play.html #169, LMexpress.html #169; timers: none
-  - `_lmPixiTexArray`: defined here; callers 2: engine/core/render/render-webgl-shaders.ts, engine/core/render/render-webgl-text.ts
+  - `_lmPixiTexArray`: defined here; callers 2: engine/core/render/render-pixi-label-atlas.ts, engine/core/render/render-webgl-shaders.ts
 - tests: pixiscene.js, glbatch.js, probes/skin-resolver.js, skinqueue.js, teamskins.js, loader-contract.js, playerkeys.js, skincache.js
 
 ## Camera
@@ -420,12 +420,12 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/world/cell-labels.ts`
   - order: play.html #110, LMexpress.html #110; timers: none
   - `irenderfromagario`: defined here (also engine/core/world/cell-model.ts); callers none outside its definers
-- `LMexpress/engine/core/render/render-webgl-text.ts`
+- `LMexpress/engine/core/render/render-pixi-label-atlas.ts`
   - order: play.html #165, LMexpress.html #165; timers: setTimeout 3
-  - `_lmTextAtlasGet`: defined here; callers 1: engine/core/render/render-webgl-shapes.ts
+  - `_lmTextAtlasGet`: defined here; callers 1: engine/core/render/render-pixi-shape-pack.ts
   - `_lmTextPassCells`: defined here; callers 2: engine/core/render/render-pixi-cells.ts, engine/core/render/render-pixi-text.ts
   - `_lmLabelBase`: defined here; callers 1: engine/core/render/render-2d-pixi-ctx.ts
-- `LMexpress/engine/core/render/render-webgl-init.ts`
+- `LMexpress/engine/core/render/render-scene-gate.ts`
   - order: play.html #160, LMexpress.html #160; timers: none
   - `_lmLabelExt`: defined here; callers 1: engine/core/render/render-frame.ts
   - `_lmLabelExt2D`: defined here; callers 2: engine/core/render/render-frame.ts, engine/core/render/render-pixi-cells.ts
@@ -443,7 +443,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `renderFrame`: defined here; callers 1: engine/core/render/render-2d-overlays.ts
 - `LMexpress/engine/core/render/render-pixi-init.ts`
   - order: play.html #167, LMexpress.html #167; timers: setTimeout 2, addEventListener 3
-  - `_lmPixiBoot`: defined here; callers 1: engine/core/render/render-webgl-init.ts
+  - `_lmPixiBoot`: defined here; callers 1: engine/core/render/render-scene-gate.ts
   - `_lmPixiChain`: defined here; callers none outside its definers
   - `_lmPixiAdopt`: defined here; callers none outside its definers
   - `_lmPixiFrameStart`: defined here; callers none outside its definers
@@ -484,7 +484,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 
 - `LMmobile/LMmobile.ts`
   - order: not a page script (loaded on demand or by a loader); timers: setTimeout 15, setInterval 6, requestAnimationFrame 4, addEventListener 119, jQuery .on 9
-  - `lmIsEmulatedMouse`: defined here; callers 4: engine/core/app/app-multibox-roster.ts, engine/core/input/input-handlers.ts, engine/core/render/render-webgl-init.ts, engine/core/world/world-init.ts
+  - `lmIsEmulatedMouse`: defined here; callers 4: engine/core/app/app-multibox-roster.ts, engine/core/input/input-handlers.ts, engine/core/render/render-scene-gate.ts, engine/core/world/world-init.ts
 - state named by the invariants:
   - `firesTouchEvents`: written in no scanned file; read in 1 other file
 - tests: mbdeath.js, scantrick.js, clickfollow.js, dlphones.js, helperowners.js, loader-contract.js, mbring.js, mbswap.js

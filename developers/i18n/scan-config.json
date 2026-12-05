@@ -234,14 +234,14 @@
     "LMexpress/engine/core/world/frame-step.js",
     "LMexpress/engine/core/render/render-el-map.js",
     "LMexpress/engine/core/render/render-pixi-gl.js",
-    "LMexpress/engine/core/render/render-webgl-init.js",
+    "LMexpress/engine/core/render/render-scene-gate.js",
     "LMexpress/engine/core/render/render-webgl-shaders.js",
     "LMexpress/engine/core/render/render-pixi-skin-upload.js",
     "LMexpress/engine/core/render/render-pixi-deathfx.js",
-    "LMexpress/engine/core/render/render-webgl-land.js",
-    "LMexpress/engine/core/render/render-webgl-shapes.js",
-    "LMexpress/engine/core/render/render-webgl-text.js",
-    "LMexpress/engine/core/render/render-webgl-cells.js",
+    "LMexpress/engine/core/render/render-pixi-land-pack.js",
+    "LMexpress/engine/core/render/render-pixi-shape-pack.js",
+    "LMexpress/engine/core/render/render-pixi-label-atlas.js",
+    "LMexpress/engine/core/render/render-pixi-cell-pack.js",
     "LMexpress/engine/core/render/render-frame.js",
     "LMexpress/engine/core/render/render-2d-pixi-ctx.js",
     "LMexpress/engine/core/render/render-2d-pixi-draw.js",
@@ -666,7 +666,7 @@
     "LMexpress/engine/core/app/app-core.js": [
       "LM express"
     ],
-    "LMexpress/engine/core/render/render-webgl-land.js": [
+    "LMexpress/engine/core/render/render-pixi-land-pack.js": [
       "/bodyAlpha <= 0\\.001/"
     ],
     "monitor/history.html": [
