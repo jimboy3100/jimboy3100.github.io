@@ -778,6 +778,12 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     await t.answer({ players: 'no' });
     assert.equal(t.view[t.view.length - 1], 'error true');
     assert.equal(t.nicks().length, 50);
+    // Removed panels must not be required, even when the API supplies legacy metadata.
+    t.box.timers[0].fn();
+    await t.answer({ players: rows.slice(0, 50), health: { schema: 1 }, versionAnalytics: { schema: 1 } });
+    assert.equal(t.nicks().length, 50);
+    assert.equal(t.view[t.view.length - 1], 'error false');
+    assert(![...t.box.els.keys()].some(id => id.startsWith('lm-health-') || /^lm-live-(version|build|loader)-/.test(id)));
     // Socket: open asks for the list, a list message refreshes, ping answers, close reconnects in 5 s
     const socket = t.box.sockets[0];
     assert.equal(socket.url, 'wss://api.legendmod.ml/lm-ws');
@@ -792,6 +798,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     assert.deepEqual(socket.sent.slice(1), ['{"type":"pong"}', '{"type":"search","data":""}']);
     socket.onclose?.();
     assert.equal(t.box.el('ws-status').textContent, 'Reconnecting...');
+    socket.onclose?.(); // obsolete close must not schedule another retry
     assert.deepEqual(t.box.timers.slice(1).map(x => x.kind + x.ms), ['timeout5000']);
     t.box.timers[1].fn();
     assert.equal(t.box.sockets.length, 2);
@@ -867,7 +874,7 @@ check('history monitor generated source ownership and ordering', () => {
 checkAsync('history monitor rejects stale search, detail and session commits (synthetic deferred responses)', async () => {
     const NOW = Date.UTC(2026, 5, 1, 12, 0, 0);
     const start = (authorized, lmT) => {
-        const box = monitorSandbox({ inputs: ['search-q', 'search-from', 'search-to'], selects: ['search-region', 'lm-pop-window'], now: NOW });
+        const box = monitorSandbox({ inputs: ['search-q', 'search-from', 'search-to', 'lm-vh-cut'], selects: ['search-region', 'lm-pop-window'], now: NOW });
         if (authorized)
             box.storage.items.set('lm_monitor_key', 'k1');
         const calls = [];
@@ -926,15 +933,36 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     currentPopulation.d.resolve(fakeResponse(200, aggregate));
     await flush();
     assert.equal(t.box.el('lm-pop-peak').textContent, '2');
+    assert.equal(t.box.el('lm-pop-csv').disabled, false);
+    assert.equal(t.box.el('lm-pop-json').disabled, false);
+    assert.equal(t.box.el('lm-chart-metric').disabled, false);
+    assert(t.box.el('lm-chart-value').textContent.includes('2 connections'));
+    assert(t.box.el('lm-chart-plot').innerHTML.includes('lm-chart-svg'));
+    t.box.el('lm-chart-metric').value = 'daily';
+    t.box.el('lm-chart-metric').fire('change');
+    assert(t.box.el('lm-chart-value').textContent.includes('2 IDs'));
+    t.box.el('lm-chart-metric').value = 'build';
+    t.box.el('lm-chart-metric').fire('change');
+    assert.equal(t.box.el('lm-chart-index').disabled, true);
+    assert.equal(t.box.el('lm-chart-value').textContent, '');
+    assert.equal(t.calls.length, 0, 'chart selection does not fetch');
     assert.equal(t.box.el('lm-pop-hours').textContent, '1.5');
     assert.equal(t.box.el('lm-ret-new').textContent, '1');
     assert.equal(t.box.el('lm-ret-d1').textContent, '50.0%');
     assert.equal(t.box.el('lm-ret-d7').textContent, '–');
+    assert(t.box.el('lm-vh-status').textContent.includes('unavailable on this API version'));
+    assert(t.box.el('lm-oh-status').textContent.includes('unavailable on this API version'));
+    assert.equal(t.box.el('lm-oh-latency').textContent, '–');
     assert(t.box.el('lm-pop-status').textContent.includes('1 unclosed'));
     oldPopulation.d.resolve(fakeResponse(200, { ...aggregate, unique: 999 }));
     await flush();
     assert.equal(t.box.el('lm-pop-unique').textContent, '2', 'old range response does not overwrite new range');
     t.box.el('lm-pop-load').fire('click');
+    assert.equal(t.box.el('lm-pop-csv').disabled, true);
+    assert.equal(t.box.el('lm-pop-json').disabled, true);
+    assert.equal(t.box.el('lm-chart-metric').disabled, true);
+    assert.equal(t.box.el('lm-chart-plot').innerHTML, '');
+    assert.equal(t.box.el('lm-chart-value').textContent, '');
     t.take('/history/population?days=1').d.resolve(fakeResponse(200, { endpoints: [] }));
     await flush();
     assert(t.box.el('lm-pop-status').textContent.includes('unavailable on this API version'));

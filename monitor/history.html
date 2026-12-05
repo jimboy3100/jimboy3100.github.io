@@ -1450,8 +1450,7 @@
         const days = [];
         let last = -1;
         for (const raw of root.days) {
-            const r = record(raw), start = populationInteger(r?.start), samples = populationInteger(r?.samples), expected = populationInteger(r?.expected),
-                total = populationInteger(r?.total), buildKnown = populationInteger(r?.buildKnown), loaderKnown = populationInteger(r?.loaderKnown);
+            const r = record(raw), start = populationInteger(r?.start), samples = populationInteger(r?.samples), expected = populationInteger(r?.expected), total = populationInteger(r?.total), buildKnown = populationInteger(r?.buildKnown), loaderKnown = populationInteger(r?.loaderKnown);
             if (!r || start === null || start % 86400 !== 0 || start <= last || start + 86400 <= from || start >= to ||
                 samples === null || expected === null || expected > 96 || samples > expected || total === null ||
                 buildKnown === null || loaderKnown === null || buildKnown > total || loaderKnown > total ||
@@ -1533,12 +1532,11 @@
         }
         const a = c.before, b = c.after;
         status.textContent = c.days + ' equal UTC days on each side · samples ' + a.samples + '/' + a.expected + ' before, ' + b.samples + '/' + b.expected + ' after';
-        const mean = w => w.samples ? (w.total / w.samples).toFixed(2) : '–';
+        const mean = (w) => w.samples ? (w.total / w.samples).toFixed(2) : '–';
         let markup = '<tr><th>Average sampled connections</th><td>' + mean(a) + '</td><td>' + mean(b) + '</td></tr>' +
             '<tr><th>Game build reporting coverage</th><td>' + versionPercent(a.known, a.total) + '</td><td>' + versionPercent(b.known, b.total) + '</td></tr>';
         if (a.samples && b.samples && a.complete && b.complete) {
-            const versions = [...new Set([...a.versions.keys(), ...b.versions.keys()])].sort((x, y) =>
-                ((b.versions.get(y) || 0) + (a.versions.get(y) || 0)) - ((b.versions.get(x) || 0) + (a.versions.get(x) || 0)) || x.localeCompare(y)).slice(0, 20);
+            const versions = [...new Set([...a.versions.keys(), ...b.versions.keys()])].sort((x, y) => ((b.versions.get(y) || 0) + (a.versions.get(y) || 0)) - ((b.versions.get(x) || 0) + (a.versions.get(x) || 0)) || x.localeCompare(y)).slice(0, 20);
             for (const v of versions)
                 markup += '<tr><th>' + esc(v) + ' share of reported builds</th><td>' + versionPercent(a.versions.get(v) || 0, a.known) + '</td><td>' + versionPercent(b.versions.get(v) || 0, b.known) + '</td></tr>';
         }
@@ -1574,7 +1572,6 @@
         }
         renderVersionComparison();
     }
-
     function decodeOperationalHistory(value) {
         const root = record(value);
         if (!root || root.schema !== 1 || root.interval !== 900 || !Array.isArray(root.days) || root.days.length > 31)
@@ -1583,32 +1580,33 @@
         if (from === null || to === null || to <= from || to - from > 30 * 86400 || to > 253402300799)
             return null;
         const days = [];
-        const fields = ['start','samples','expected','socketSum','intervals','observedSeconds','statsOk','statsFailed','processingMicros','heartbeatTimeouts','dbWriteErrors','pressureRejects','restarts'];
+        const fields = ['start', 'samples', 'expected', 'socketSum', 'intervals', 'observedSeconds', 'statsOk', 'statsFailed', 'processingMicros', 'heartbeatTimeouts', 'dbWriteErrors', 'pressureRejects', 'restarts'];
         let next = Math.floor(from / 86400) * 86400;
         for (const raw of root.days) {
             const r = record(raw);
             if (!r)
                 return null;
-            const values = fields.map(k => populationInteger(r[k]));
-            if (values.some(n => n === null))
+            const parsed = fields.map(k => populationInteger(r[k]));
+            const values = parsed.filter((n) => n !== null);
+            if (values.length !== fields.length)
                 return null;
-            const [start,samples,expected,socketSum,intervals,observedSeconds,statsOk,statsFailed,processingMicros,heartbeatTimeouts,dbWriteErrors,pressureRejects,restarts] = values;
+            const [start, samples, expected, socketSum, intervals, observedSeconds, statsOk, statsFailed, processingMicros, heartbeatTimeouts, dbWriteErrors, pressureRejects, restarts] = values;
             const peakSockets = populationInteger(r.peakSockets);
-            if (start !== next || start >= to || expected > 96 || samples > expected || intervals > Math.max(0,samples-1) ||
+            if (start !== next || start >= to || expected > 96 || samples > expected || intervals > Math.max(0, samples - 1) ||
                 observedSeconds > 86400 || (!intervals && (observedSeconds || statsOk || statsFailed || processingMicros || heartbeatTimeouts || dbWriteErrors || pressureRejects)) ||
-                (samples ? peakSockets === null || socketSum < peakSockets || socketSum > peakSockets*samples : r.peakSockets !== null || socketSum !== 0))
+                (samples ? peakSockets === null || socketSum < peakSockets || socketSum > peakSockets * samples : r.peakSockets !== null || socketSum !== 0))
                 return null;
             next += 86400;
-            days.push({start,samples,expected,socketSum,peakSockets,intervals,observedSeconds,statsOk,statsFailed,processingMicros,heartbeatTimeouts,dbWriteErrors,pressureRejects,restarts});
+            days.push({ start, samples, expected, socketSum, peakSockets, intervals, observedSeconds, statsOk, statsFailed, processingMicros, heartbeatTimeouts, dbWriteErrors, pressureRejects, restarts });
         }
         if (next < to)
             return null;
-        return {from,to,days};
+        return { from, to, days };
     }
     function clearOperationalHistory() {
-        for (const id of ['lm-oh-status','lm-oh-daily'])
+        for (const id of ['lm-oh-status', 'lm-oh-daily'])
             required(id).textContent = '';
-        for (const id of ['lm-oh-latency','lm-oh-sockets','lm-oh-errors','lm-oh-coverage'])
+        for (const id of ['lm-oh-latency', 'lm-oh-sockets', 'lm-oh-errors', 'lm-oh-coverage'])
             required(id).textContent = '–';
     }
     function renderOperationalHistory(value) {
@@ -1618,131 +1616,133 @@
             required('lm-oh-status').textContent = 'Historical infrastructure measurements unavailable on this API version.';
             return;
         }
-        const totals = data.days.reduce((a,r)=>({
-            samples:a.samples+r.samples,expected:a.expected+r.expected,socketSum:a.socketSum+r.socketSum,
-            statsOk:a.statsOk+r.statsOk,statsFailed:a.statsFailed+r.statsFailed,processingMicros:a.processingMicros+r.processingMicros,
-            observedSeconds:a.observedSeconds+r.observedSeconds,intervals:a.intervals+r.intervals
-        }),{samples:0,expected:0,socketSum:0,statsOk:0,statsFailed:0,processingMicros:0,observedSeconds:0,intervals:0});
-        const meanMs = (micro, count) => count ? (micro/count/1000).toFixed(2)+' ms' : '–';
-        const meanSockets = (sum,count) => count ? (sum/count).toFixed(2) : '–';
-        required('lm-oh-latency').textContent = meanMs(totals.processingMicros,totals.statsOk);
-        required('lm-oh-sockets').textContent = meanSockets(totals.socketSum,totals.samples);
-        required('lm-oh-errors').textContent = totals.intervals ? totals.statsFailed+' / '+(totals.statsFailed+totals.statsOk) : '–';
-        required('lm-oh-coverage').textContent = totals.samples+' / '+totals.expected;
+        const totals = data.days.reduce((a, r) => ({
+            samples: a.samples + r.samples, expected: a.expected + r.expected, socketSum: a.socketSum + r.socketSum,
+            statsOk: a.statsOk + r.statsOk, statsFailed: a.statsFailed + r.statsFailed, processingMicros: a.processingMicros + r.processingMicros,
+            observedSeconds: a.observedSeconds + r.observedSeconds, intervals: a.intervals + r.intervals
+        }), { samples: 0, expected: 0, socketSum: 0, statsOk: 0, statsFailed: 0, processingMicros: 0, observedSeconds: 0, intervals: 0 });
+        const meanMs = (micro, count) => count ? (micro / count / 1000).toFixed(2) + ' ms' : '–';
+        const meanSockets = (sum, count) => count ? (sum / count).toFixed(2) : '–';
+        required('lm-oh-latency').textContent = meanMs(totals.processingMicros, totals.statsOk);
+        required('lm-oh-sockets').textContent = meanSockets(totals.socketSum, totals.samples);
+        required('lm-oh-errors').textContent = totals.intervals ? totals.statsFailed + ' / ' + (totals.statsFailed + totals.statsOk) : '–';
+        required('lm-oh-coverage').textContent = totals.samples + ' / ' + totals.expected;
         required('lm-oh-status').textContent = totals.samples ?
-            totals.intervals+' valid counter intervals · '+(totals.observedSeconds/3600).toFixed(1)+' hours covered by same-day intervals.' :
+            totals.intervals + ' valid counter intervals · ' + (totals.observedSeconds / 3600).toFixed(1) + ' hours covered by same-day intervals.' :
             'No operational snapshots recorded in this period.';
-        required('lm-oh-daily').innerHTML = data.days.map(r=>{
-            const date=new Date(r.start*1000).toISOString().slice(0,10);
-            const delta=n=>r.intervals ? String(n) : '–';
-            return '<tr><td>'+esc(date)+'</td><td>'+r.samples+'/'+r.expected+'</td><td>'+meanSockets(r.socketSum,r.samples)+'</td><td>'+
-                (r.peakSockets===null?'–':r.peakSockets)+'</td><td>'+meanMs(r.processingMicros,r.statsOk)+'</td><td>'+delta(r.statsFailed)+
-                '</td><td>'+delta(r.heartbeatTimeouts)+'</td><td>'+delta(r.dbWriteErrors)+'</td><td>'+delta(r.pressureRejects)+'</td><td>'+
-                (r.samples?String(r.restarts):'–')+'</td><td>'+(r.intervals?(r.observedSeconds/3600).toFixed(1):'–')+'</td></tr>';
+        required('lm-oh-daily').innerHTML = data.days.map(r => {
+            const date = new Date(r.start * 1000).toISOString().slice(0, 10);
+            const delta = (n) => r.intervals ? String(n) : '–';
+            return '<tr><td>' + esc(date) + '</td><td>' + r.samples + '/' + r.expected + '</td><td>' + meanSockets(r.socketSum, r.samples) + '</td><td>' +
+                (r.peakSockets === null ? '–' : r.peakSockets) + '</td><td>' + meanMs(r.processingMicros, r.statsOk) + '</td><td>' + delta(r.statsFailed) +
+                '</td><td>' + delta(r.heartbeatTimeouts) + '</td><td>' + delta(r.dbWriteErrors) + '</td><td>' + delta(r.pressureRejects) + '</td><td>' +
+                (r.samples ? String(r.restarts) : '–') + '</td><td>' + (r.intervals ? (r.observedSeconds / 3600).toFixed(1) : '–') + '</td></tr>';
         }).join('');
     }
-
-    // Only decoded, explicitly selected aggregate data may reach the export.
-    // Never serialize the raw response, live rows, search results or credentials.
     let aggregateExport = null;
     function buildAggregateExport(data, raw) {
         const root = record(raw);
         const versions = decodeVersionHistory(root?.versionHistory);
         const operations = decodeOperationalHistory(record(root?.versionHistory)?.operations);
         const retention = decodeRetention(root?.retention);
-        const aligned = value => value && value.from === data.from && value.to === data.to ? value : null;
+        const aligned = (value) => value && value.from === data.from && value.to === data.to ? value : null;
         const covered = data.coverage < data.to;
-        return {schema:1,timezone:'UTC',range:{from:data.from,to:data.to,coverageFrom:data.coverage},
-            population:{uniqueRecordedIds:covered?data.unique:null,sessions:covered?data.sessions:null,peakConnections:data.peak,
-                connectionSeconds:covered?data.seconds:null,excludedOpen:data.excluded,
-                hours:data.hours.map(r=>({start:r.start,coveredSeconds:r.seconds,peakConnections:r.peak})),
-                days:data.days.map(r=>({start:r.start,coveredSeconds:r.seconds,uniqueRecordedIds:r.unique})),
-                heat:data.heat.map((r,i)=>({weekday:i/24|0,hour:i%24,coveredSeconds:r.seconds,connectionSeconds:r.seconds?r.connectionSeconds:null}))},
-            retention:covered?retention:null,versions:aligned(versions),operations:aligned(operations)};
+        return { schema: 1, timezone: 'UTC', range: { from: data.from, to: data.to, coverageFrom: data.coverage },
+            population: { uniqueRecordedIds: covered ? data.unique : null, sessions: covered ? data.sessions : null, peakConnections: data.peak,
+                connectionSeconds: covered ? data.seconds : null, excludedOpen: data.excluded,
+                hours: data.hours.map(r => ({ start: r.start, coveredSeconds: r.seconds, peakConnections: r.peak })),
+                days: data.days.map(r => ({ start: r.start, coveredSeconds: r.seconds, uniqueRecordedIds: r.unique })),
+                heat: data.heat.map((r, i) => ({ weekday: i / 24 | 0, hour: i % 24, coveredSeconds: r.seconds, connectionSeconds: r.seconds ? r.connectionSeconds : null })) },
+            retention: covered ? retention : null, versions: aligned(versions), operations: aligned(operations) };
     }
     function aggregateCsv(data) {
         // A fixed long-format schema can represent every aggregate, including
         // coverage, units, version labels and unavailable values.
-        const rows = [['dataset','period_utc','dimension','metric','value','unit']];
-        const add = (dataset,period,dimension,metric,value,unit) => rows.push([dataset,period,dimension,metric,value,unit]);
-        const instant = seconds => String(seconds);
-        const range = instant(data.range.from)+'/'+instant(data.range.to);
-        add('metadata',range,'','coverage_from',data.range.coverageFrom,'unix_seconds');
-        const p=data.population;
-        add('population',range,'','unique_recorded_ids',p.uniqueRecordedIds,'ids');
-        add('population',range,'','sessions',p.sessions,'sessions');
-        add('population',range,'','peak_connections',p.peakConnections,'connections');
-        add('population',range,'','connection_seconds',p.connectionSeconds,'seconds');
-        add('population',range,'','excluded_open',p.excludedOpen,'sessions');
-        for(const r of p.hours){
-            add('population_hour',instant(r.start),'','covered_seconds',r.coveredSeconds,'seconds');
-            add('population_hour',instant(r.start),'','peak_connections',r.peakConnections,'connections');
+        const rows = [['dataset', 'period_utc', 'dimension', 'metric', 'value', 'unit']];
+        const add = (dataset, period, dimension, metric, value, unit) => rows.push([dataset, period, dimension, metric, value, unit]);
+        const instant = (seconds) => String(seconds);
+        const range = instant(data.range.from) + '/' + instant(data.range.to);
+        add('metadata', range, '', 'coverage_from', data.range.coverageFrom, 'unix_seconds');
+        const p = data.population;
+        add('population', range, '', 'unique_recorded_ids', p.uniqueRecordedIds, 'ids');
+        add('population', range, '', 'sessions', p.sessions, 'sessions');
+        add('population', range, '', 'peak_connections', p.peakConnections, 'connections');
+        add('population', range, '', 'connection_seconds', p.connectionSeconds, 'seconds');
+        add('population', range, '', 'excluded_open', p.excludedOpen, 'sessions');
+        for (const r of p.hours) {
+            add('population_hour', instant(r.start), '', 'covered_seconds', r.coveredSeconds, 'seconds');
+            add('population_hour', instant(r.start), '', 'peak_connections', r.peakConnections, 'connections');
         }
-        for(const r of p.days){
-            add('population_day',instant(r.start),'','covered_seconds',r.coveredSeconds,'seconds');
-            add('population_day',instant(r.start),'','unique_recorded_ids',r.uniqueRecordedIds,'ids');
+        for (const r of p.days) {
+            add('population_day', instant(r.start), '', 'covered_seconds', r.coveredSeconds, 'seconds');
+            add('population_day', instant(r.start), '', 'unique_recorded_ids', r.uniqueRecordedIds, 'ids');
         }
-        for(const r of p.heat){
-            const dimension='weekday_'+r.weekday+'_hour_'+r.hour;
-            add('population_heat',range,dimension,'covered_seconds',r.coveredSeconds,'seconds');
-            add('population_heat',range,dimension,'connection_seconds',r.connectionSeconds,'seconds');
+        for (const r of p.heat) {
+            const dimension = 'weekday_' + r.weekday + '_hour_' + r.hour;
+            add('population_heat', range, dimension, 'covered_seconds', r.coveredSeconds, 'seconds');
+            add('population_heat', range, dimension, 'connection_seconds', r.connectionSeconds, 'seconds');
         }
-        for(const [name,value] of [['retention',data.retention],['versions',data.versions],['operations',data.operations]])
-            add('metadata',range,name,'available',value?1:0,'boolean');
-        if(data.retention){
-            const r=data.retention;
-            add('retention',range,'','new_ids',r.newIds,'ids');
-            add('retention',range,'','returning_ids',r.returningIds,'ids');
-            add('retention',range,'','excluded_ephemeral',r.excludedEphemeral,'ids');
-            for(const [name,summary] of [['d1',r.d1],['d7',r.d7]]){
-                add('retention',range,name,'eligible',summary.eligible,'ids');
-                add('retention',range,name,'returned',summary.returned,'ids');
+        for (const [name, value] of [['retention', data.retention], ['versions', data.versions], ['operations', data.operations]])
+            add('metadata', range, name, 'available', value ? 1 : 0, 'boolean');
+        if (data.retention) {
+            const r = data.retention;
+            add('retention', range, '', 'new_ids', r.newIds, 'ids');
+            add('retention', range, '', 'returning_ids', r.returningIds, 'ids');
+            add('retention', range, '', 'excluded_ephemeral', r.excludedEphemeral, 'ids');
+            for (const [name, summary] of [['d1', r.d1], ['d7', r.d7]]) {
+                add('retention', range, name, 'eligible', summary.eligible, 'ids');
+                add('retention', range, name, 'returned', summary.returned, 'ids');
             }
-            for(const d of r.days){
-                add('retention_day',instant(d.start),'','available',d.available?1:0,'boolean');
-                add('retention_day',instant(d.start),'','partial',d.partial?1:0,'boolean');
-                add('retention_day',instant(d.start),'','new_ids',d.available?d.newIds:null,'ids');
-                add('retention_day',instant(d.start),'','returning_ids',d.available?d.returningIds:null,'ids');
+            for (const d of r.days) {
+                add('retention_day', instant(d.start), '', 'available', d.available ? 1 : 0, 'boolean');
+                add('retention_day', instant(d.start), '', 'partial', d.partial ? 1 : 0, 'boolean');
+                add('retention_day', instant(d.start), '', 'new_ids', d.available ? d.newIds : null, 'ids');
+                add('retention_day', instant(d.start), '', 'returning_ids', d.available ? d.returningIds : null, 'ids');
             }
-            for(const c of r.cohorts){
-                add('retention_cohort',instant(c.start),'','size',c.size,'ids');
-                add('retention_cohort',instant(c.start),'d1','returned',c.d1,'ids');
-                add('retention_cohort',instant(c.start),'d7','returned',c.d7,'ids');
-            }
-        }
-        if(data.versions)for(const d of data.versions.days){
-            const period=instant(d.start);
-            add('versions_day',period,'','samples',d.samples,'samples');
-            add('versions_day',period,'','expected',d.expected,'samples');
-            add('versions_day',period,'','total_connections_sampled',d.samples?d.total:null,'connection_observations');
-            for(const group of ['build','loader']){
-                const known=group==='build'?d.buildKnown:d.loaderKnown;
-                const complete=group==='build'?d.buildComplete:d.loaderComplete;
-                add('versions_day',period,group,'known',d.samples?known:null,'connection_observations');
-                add('versions_day',period,group,'complete',d.samples?(complete?1:0):null,'boolean');
-                for(const v of d[group])add('version',period,group+':'+v.version,'count',v.count,'connection_observations');
+            for (const c of r.cohorts) {
+                add('retention_cohort', instant(c.start), '', 'size', c.size, 'ids');
+                add('retention_cohort', instant(c.start), 'd1', 'returned', c.d1, 'ids');
+                add('retention_cohort', instant(c.start), 'd7', 'returned', c.d7, 'ids');
             }
         }
-        if(data.operations)for(const d of data.operations.days){
-            const period=instant(d.start);
-            add('operations_day',period,'','samples',d.samples,'samples');
-            add('operations_day',period,'','expected',d.expected,'samples');
-            add('operations_day',period,'','socket_sum',d.samples?d.socketSum:null,'socket_observations');
-            add('operations_day',period,'','peak_sampled_sockets',d.peakSockets,'sockets');
-            add('operations_day',period,'','intervals',d.intervals,'intervals');
-            add('operations_day',period,'','observed_seconds',d.observedSeconds,'seconds');
-            add('operations_day',period,'','observed_process_changes',d.samples?d.restarts:null,'events');
-            for(const metric of ['statsOk','statsFailed','processingMicros','heartbeatTimeouts','dbWriteErrors','pressureRejects'])
-                add('operations_day',period,'',metric,d.intervals?d[metric]:null,metric==='processingMicros'?'microseconds':'events');
-        }
-        const cell = value => {
-            if(value===null)return '';
-            let str=String(value);
+        if (data.versions)
+            for (const d of data.versions.days) {
+                const period = instant(d.start);
+                add('versions_day', period, '', 'samples', d.samples, 'samples');
+                add('versions_day', period, '', 'expected', d.expected, 'samples');
+                add('versions_day', period, '', 'total_connections_sampled', d.samples ? d.total : null, 'connection_observations');
+                for (const group of ['build', 'loader']) {
+                    const known = group === 'build' ? d.buildKnown : d.loaderKnown;
+                    const complete = group === 'build' ? d.buildComplete : d.loaderComplete;
+                    add('versions_day', period, group, 'known', d.samples ? known : null, 'connection_observations');
+                    add('versions_day', period, group, 'complete', d.samples ? (complete ? 1 : 0) : null, 'boolean');
+                    for (const v of d[group])
+                        add('version', period, group + ':' + v.version, 'count', v.count, 'connection_observations');
+                }
+            }
+        if (data.operations)
+            for (const d of data.operations.days) {
+                const period = instant(d.start);
+                add('operations_day', period, '', 'samples', d.samples, 'samples');
+                add('operations_day', period, '', 'expected', d.expected, 'samples');
+                add('operations_day', period, '', 'socket_sum', d.samples ? d.socketSum : null, 'socket_observations');
+                add('operations_day', period, '', 'peak_sampled_sockets', d.peakSockets, 'sockets');
+                add('operations_day', period, '', 'intervals', d.intervals, 'intervals');
+                add('operations_day', period, '', 'observed_seconds', d.observedSeconds, 'seconds');
+                add('operations_day', period, '', 'observed_process_changes', d.samples ? d.restarts : null, 'events');
+                for (const metric of ['statsOk', 'statsFailed', 'processingMicros', 'heartbeatTimeouts', 'dbWriteErrors', 'pressureRejects'])
+                    add('operations_day', period, '', metric, d.intervals ? d[metric] : null, metric === 'processingMicros' ? 'microseconds' : 'events');
+            }
+        const cell = (value) => {
+            if (value === null)
+                return '';
+            let str = String(value);
             // Defensive even for fixed labels and validated numeric version names.
-            if(typeof value==='string'&&/^[\s]*[=+\-@]/.test(str))str="'"+str;
-            return '"'+str.replace(/"/g,'""')+'"';
+            if (typeof value === 'string' && /^[\s]*[=+\-@]/.test(str))
+                str = "'" + str;
+            return '"' + str.replace(/"/g, '""') + '"';
         };
-        return rows.map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
+        return rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
     }
     // The chart uses only the validated aggregate export snapshot.
     let chartPoints = [];
@@ -1941,39 +1941,45 @@
         renderHistoryChart(data);
     }
     function setAggregateExport(data) {
-        aggregateExport=data;
-        for(const id of ['lm-pop-csv','lm-pop-json']){
-            const button=required(id);
-            button.disabled=!data;
+        aggregateExport = data;
+        for (const id of ['lm-pop-csv', 'lm-pop-json']) {
+            const button = required(id);
+            button.disabled = !data;
         }
-        required('lm-pop-export-status').textContent='';
+        required('lm-pop-export-status').textContent = '';
         resetHistoryChart(data);
     }
     function downloadAggregate(format) {
-        const data=aggregateExport;
-        if(!gate.monitorKey()||!data)return;
-        let url=null;
-        try{
-            const csv=format==='csv';
-            const blob=new Blob([csv?'\uFEFF'+aggregateCsv(data):JSON.stringify(data,null,2)+'\n'],
-                {type:csv?'text/csv;charset=utf-8':'application/json;charset=utf-8'});
-            url=URL.createObjectURL(blob);
-            const link=document.createElement('a');
-            link.href=url;
-            link.download='legendmod-aggregate-'+data.range.from+'-'+data.range.to+'.'+format;
+        const data = aggregateExport;
+        if (!gate.monitorKey() || !data)
+            return;
+        let url = null;
+        try {
+            const csv = format === 'csv';
+            const blob = new Blob([csv ? '\uFEFF' + aggregateCsv(data) : JSON.stringify(data, null, 2) + '\n'], { type: csv ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8' });
+            url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'legendmod-aggregate-' + data.range.from + '-' + data.range.to + '.' + format;
             document.body.appendChild(link);
-            try{link.click();}finally{link.remove();}
-            required('lm-pop-export-status').textContent='Export prepared for the loaded UTC range.';
-        }catch(_){
-            required('lm-pop-export-status').textContent='Export could not be prepared in this browser.';
-        }finally{
-            if(url!==null){
-                const release=url;
-                setTimeout(()=>URL.revokeObjectURL(release),30000);
+            try {
+                link.click();
+            }
+            finally {
+                link.remove();
+            }
+            required('lm-pop-export-status').textContent = 'Export prepared for the loaded UTC range.';
+        }
+        catch (_) {
+            required('lm-pop-export-status').textContent = 'Export could not be prepared in this browser.';
+        }
+        finally {
+            if (url !== null) {
+                const release = url;
+                setTimeout(() => URL.revokeObjectURL(release), 30000);
             }
         }
     }
-
     function clearPopulation() {
         ++populationEpoch;
         setAggregateExport(null);
@@ -2013,7 +2019,7 @@
             renderRetention(record(raw)?.retention, data.coverage < data.to);
             renderVersionHistory(record(raw)?.versionHistory);
             renderOperationalHistory(record(record(raw)?.versionHistory)?.operations);
-            setAggregateExport(buildAggregateExport(data,raw));
+            setAggregateExport(buildAggregateExport(data, raw));
         }
         catch (_) {
             if (current())
@@ -2325,8 +2331,8 @@
     required('lm-pop-load').addEventListener('click', () => void loadPopulation());
     control('lm-pop-window').addEventListener('change', () => void loadPopulation());
     control('lm-vh-cut').addEventListener('change', renderVersionComparison);
-    required('lm-pop-csv').addEventListener('click',()=>downloadAggregate('csv'));
-    required('lm-pop-json').addEventListener('click',()=>downloadAggregate('json'));
+    required('lm-pop-csv').addEventListener('click', () => downloadAggregate('csv'));
+    required('lm-pop-json').addEventListener('click', () => downloadAggregate('json'));
     if (checkAuth())
         init();
 })();
