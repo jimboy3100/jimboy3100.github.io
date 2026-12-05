@@ -140,6 +140,8 @@ interface Window {
     _lmCore_proto_account?: boolean;
     _lmCore_proto_skins?: boolean;
     _lmCore_proto_arena?: boolean;
+    /* the loaded flag of engine/core/protocols/opcode-readers.js (ARCH-A13) */
+    _lmCore_opcode_readers?: boolean;
 }
 /* String.prototype.replace turns a replacement that is not a function into text (ToString): the
  * dispatcher fills '{0}' of a translation with a number of minutes */

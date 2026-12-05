@@ -116,6 +116,8 @@
   "lmProtocolAdapters": "Architecture #80 A6: the protocol adapters of the main connection, one per family (protocols/registry.js, agario.js, garix.js, sigmally.js, senpa.js), called at run time by LM.onOpen / onMessage / _clearKeepalives (ws-client.js slices)",
   "lmProtocolAdapterFor": "Architecture #80 A6: the one choice of a connection's protocol adapter (protocols/registry.js), by its serverType and connectionIntegrity as the if-chains it replaced",
   "lmProtocolStreamMessage": "Architecture #80 A6: the message step shared by the stream families agar.io, legacy and Garix (protocols/registry.js): the cipher, then LM.handleMessage; moved unchanged out of LM.onMessage (ws-receive.js)",
+  "lmOpcodeReaders": "Architecture A13: the byte readers of the opcodes both the main connection (packet-dispatcher.js _lmHandlePacket) and every spect.js connection (Spect.handleMessage) decode (protocols/opcode-readers.js), called by those two classic scripts",
+  "_lmCore_opcode_readers": "the loaded flag of engine/core/protocols/opcode-readers.js (ARCH-A13), read by the ogario.v4.js boot loader (MODULES) like every _lmCore_* flag of the baseline",
   "lmWalkWorldLayout": "Architecture #80 C3: the binary world update reader (protocols/world-reader.js), moved unchanged out of LM._lmWorldWalk (world-cell-updates.js), which stays its wrapper and picks the default layout",
   "lmSchemaBoolean": "Architecture #80 H1: shared schema boolean coercion (map-settings.js) used by lmSettingValue and lmThemeValue (theme-presets.js)",
   "lmSchemaNumber": "Architecture #80 H1: shared schema numeric coercion (map-settings.js) used by lmSettingValue and lmThemeValue (theme-presets.js)",

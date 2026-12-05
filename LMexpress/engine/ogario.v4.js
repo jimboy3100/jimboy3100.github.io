@@ -93,6 +93,7 @@
         ['_lmCore_cell_labels', 'world/cell-labels.js'],
         ['_lmCore_cell_model', 'world/cell-model.js'],
         ['_lmCore_world_reader', 'protocols/world-reader.js'],
+        ['_lmCore_opcode_readers', 'protocols/opcode-readers.js'],
         ['_lmCore_protocol_registry', 'protocols/registry.js'],
         ['_lmCore_protocol_agario', 'protocols/agario.js'],
         ['_lmCore_protocol_garix', 'protocols/garix.js'],

@@ -974,6 +974,10 @@
       "output": "LMexpress/engine/core/protocols/world-reader.js"
     },
     {
+      "source": "LMexpress/engine/core/protocols/opcode-readers.ts",
+      "output": "LMexpress/engine/core/protocols/opcode-readers.js"
+    },
+    {
       "source": "LMexpress/engine/core/protocols/registry.ts",
       "output": "LMexpress/engine/core/protocols/registry.js"
     },

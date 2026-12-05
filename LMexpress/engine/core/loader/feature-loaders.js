@@ -87,6 +87,7 @@
         ['_lmCore_cell_labels', 'world/cell-labels.js'],
         ['_lmCore_cell_model', 'world/cell-model.js'],
         ['_lmCore_world_reader', 'protocols/world-reader.js'],
+        ['_lmCore_opcode_readers', 'protocols/opcode-readers.js'],
         ['_lmCore_protocol_registry', 'protocols/registry.js'],
         ['_lmCore_protocol_agario', 'protocols/agario.js'],
         ['_lmCore_protocol_garix', 'protocols/garix.js'],
@@ -193,8 +194,7 @@
         _elRewriteMap.forEach(function (r) { value = value.replace(r.match, r.replace); });
         return value;
     }
-    /* Assign only when the value really changes: setting iframe.src (even to the
-     * same URL) reloads the frame. */
+    /* Assign only when the value really changes: setting iframe.src (even to the same URL) reloads the frame. */
     function _rewriteElement(el) {
         var v;
         if (el.href && (v = _rewriteValue(el.href)) !== el.href)
