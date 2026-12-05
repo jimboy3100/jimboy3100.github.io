@@ -17,8 +17,9 @@
  *   node developers/tools/architecture-inventory.js --size-only   only the size ratchet (with --update: only lower it)
  *   node developers/tools/architecture-inventory.js --self-test   proves the size ratchet: runs --size-only on changed
  *                                                               copies of the sources (a baselined file one line
- *                                                               longer, a new 201-line function, a new 1,001-line
- *                                                               file: exit 1; a deleted baselined file, a new
+ *                                                               longer, a new 201-line function (also one named
+ *                                                               toString), a new 1,001-line file: exit 1 with the
+ *                                                               ratchet's finding; a deleted baselined file, a new
  *                                                               200-line function: exit 0) and checks --update
  *
  * Size ratchet (ARCH-A1): every TypeScript source of developers/typescript.sources.json (monitor excluded)
@@ -162,18 +163,20 @@ function measureSizes(sources: Map<string, string>): SizeMeasure {
     return { files, functions };
 }
 const readSizeBaseline = (): SizeBaseline | null => exists(SIZE_BASELINE) ? JSON.parse(rd(SIZE_BASELINE)) as SizeBaseline : null;
+/* a baseline entry by its own key only: a function named toString or constructor is not Object.prototype's */
+const own = <T>(o: Record<string, T> | undefined, k: string): T | undefined => o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
 /* growth and new entries fail; what is smaller or gone (a deleted file, a renamed function) only asks for --update */
 function sizeCheck(m: SizeMeasure, base: SizeBaseline): { problems: string[]; lower: string[] } {
     const problems: string[] = [], lower: string[] = [];
     for (const [rel, n] of m.files) {
-        const was = base.files[rel];
+        const was = own(base.files, rel);
         if (was === undefined) { if (n > FILE_LINES) problems.push(rel + ': ' + fmt(n) + ' lines, a file not in the baseline over ' + fmt(FILE_LINES)); }
         else if (n > was) problems.push(rel + ': ' + fmt(n) + ' lines, grew from ' + fmt(was));
         else if (n < was) lower.push(rel + ' ' + fmt(was) + ' -> ' + fmt(n));
         const fns = m.functions.get(rel) || new Map<string, number>();
-        const fb = base.functions[rel] || {};
+        const fb = own(base.functions, rel) || {};
         for (const [name, k] of fns) {
-            const had = fb[name];
+            const had = own(fb, name);
             if (had === undefined) { if (k > FUNCTION_LINES) problems.push(rel + ': function ' + name + ' has ' + k + ' own lines, a function not in the baseline over ' + FUNCTION_LINES); }
             else if (k > had) problems.push(rel + ': function ' + name + ' has ' + k + ' own lines, grew from ' + had);
             else if (k < had) lower.push(rel + ' ' + name + ' ' + had + ' -> ' + k);
@@ -189,12 +192,12 @@ function lowerSizes(m: SizeMeasure, base: SizeBaseline | null): SizeBaseline {
     const byName = (a: [string, number], b: [string, number]): number => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
     for (const rel of [...m.files.keys()].sort()) {
         const n = m.files.get(rel) || 0;
-        const was = base ? base.files[rel] : n;
+        const was = base ? own(base.files, rel) : n;
         if (n > FILE_LINES && was !== undefined) files[rel] = Math.min(n, was);
-        const fb = base ? base.functions[rel] || {} : null;
+        const fb = base ? own(base.functions, rel) || {} : null;
         const keep: Record<string, number> = {};
         for (const [name, k] of [...(m.functions.get(rel) || new Map<string, number>())].sort(byName)) {
-            const had = fb ? fb[name] : k;
+            const had = fb ? own(fb, name) : k;
             if (k > FUNCTION_LINES && had !== undefined) keep[name] = Math.min(k, had);
         }
         if (Object.keys(keep).length) functions[rel] = keep;
@@ -247,6 +250,7 @@ function sizeSelfTest(): number {
         ['a baselined file one line longer (' + big + ', ' + fmt(lineCount(text)) + ' -> ' + fmt(lineCount(longer)) + ' lines)', { add: { [big]: longer } }, 1],
         ['a new 201-line function', { add: { [NEW]: fn(201) } }, 1],
         ['a new 200-line function', { add: { [NEW]: fn(200) } }, 0],
+        ['a new 201-line function named toString', { add: { [NEW]: fn(201).replace('function sizeRatchetSelfTest()', 'function toString()') } }, 1],
         ['a new ' + fmt(FILE_LINES + 1) + '-line file', { add: { [NEW]: '// line\n'.repeat(FILE_LINES + 1) } }, 1],
         ['a deleted baselined file (' + other + ')', { remove: [other] }, 0]
     ];
@@ -258,7 +262,9 @@ function sizeSelfTest(): number {
             const file = path.join(tmp, 'input-' + i + '.json');
             fs.writeFileSync(file, JSON.stringify(input));
             const r = cp.spawnSync(process.execPath, [__filename, '--size-only', '--size-input', file], { encoding: 'utf8', maxBuffer: 1 << 26 });
-            report(what, r.status === want, ': exit ' + r.status + (r.status === want ? '' : ', expected ' + want + '\n' + (r.stdout || '') + (r.stderr || '')));
+            /* an exit 1 counts only with the ratchet's own finding, not from a crash */
+            const ok = r.status === want && (want === 0 || /grew from|not in the baseline over/.test(r.stdout || ''));
+            report(what, ok, ': exit ' + r.status + (ok ? '' : ', expected ' + want + ' from the ratchet\n' + (r.stdout || '') + (r.stderr || '')));
         });
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
     /* --update only lowers: a grown value stays, a smaller one is lowered, a deleted file is dropped, nothing is added */
@@ -267,8 +273,8 @@ function sizeSelfTest(): number {
     const fnFile = Object.keys(base.functions).filter((f) => m.files.has(f)).sort()[0];
     report('--update keeps the old value of a grown file', low.files[big] === base.files[big], '');
     report('--update drops a deleted file', !(other in low.files) && !(other in low.functions), '');
-    report('--update adds no file or function', !(NEW in low.functions) && Object.keys(low.files).every((f) => f in base.files) &&
-        Object.entries(low.functions).every(([f, x]) => Object.keys(x).every((k) => k in (base.functions[f] || {}))), '');
+    report('--update adds no file or function', !(NEW in low.functions) && Object.keys(low.files).every((f) => own(base.files, f) !== undefined) &&
+        Object.entries(low.functions).every(([f, x]) => Object.keys(x).every((k) => own(own(base.functions, f), k) !== undefined)), '');
     report('--update raises no value', Object.entries(low.files).every(([f, n]) => n <= (base.files[f] || 0)) &&
         Object.entries(low.functions).every(([f, x]) => Object.entries(x).every(([k, n]) => n <= ((base.functions[f] || {})[k] || 0))), '');
     if (fnFile) {
