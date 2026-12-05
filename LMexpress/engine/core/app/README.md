@@ -66,8 +66,17 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
    under, real fallbacks). Identical files under several names are one resource.
 3. Load and decode: `loadSkin(img, url, animated, isPriority)` queues one job per URL
    (`_lmSkinJobAdd`, `_lmSkinJobsSchedule`, `_lmSkinDecodeNext`: a frame budget, at most
-   `_lmSkinDecodeMax` decodes at once, on-screen skins first).
-4. CPU cache: `cacheSkin` draws the canvases into `customSkinsCache`; `_lmTrimSkinCache` bounds it.
+   `_lmSkinDecodeMax` decodes at once, on-screen skins first). A `decode()` not settled after
+   `_lmSkinDecodeMs` (8 s) frees its slot and its job goes to the canvases; after the first one no
+   `decode()` starts again in the session. A `_skinMemoryCache` hit passes the same picture test as a
+   download (an unfinished entry is forgotten and the URL loads as usual) and becomes the most recent.
+4. CPU cache: `cacheSkin` draws the canvases into `customSkinsCache` (`_lmBuildSkinRaster`: published
+   only when drawn; a graphics-size canvas records its size, `_lmDepth`, and one of another size is made
+   again through the job queue when it is looked up, `_lmSkinRedepth`); a canvas missing while its picture
+   is loaded (the Facebook badge `_cached4`) is made from it, no download (`_lmSkinVariantAsk`).
+   `_lmTrimSkinCache` bounds it after a job's canvases exist, counting every picture once by object
+   (published skins, job pictures, memory-cache pictures nothing else holds, which go first); a pass
+   left over a limit by skins drawn in the last second runs once more when that second is over.
 5. GPU: `drawRender._lmScheduleSkinUploads` and `_lmSkinGpuPut` put them into the skin texture array
    layers (`../render/render-webgl-shaders.js`, [render README](../render/README.md)).
    Video skins: `lmVideoSkinRegistry` (`video-skins.js`): an element is registered only once made (a failed
@@ -90,7 +99,7 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   repeated callback of an ended attempt or request only frees its own resources.
 - In-memory skin state lives for the page (#91): `customSkinsCache` with the derived `_cached` /
   `_cached2` canvases and a `glSkinMap` `-1` marker left by a tainted upload are not replaced inside a
-  running page. An official custom skin tainted by an older no-CORS load becomes clean on the next page
+  running page (only a canvas of another graphics size is made again, from the same picture). An official custom skin tainted by an older no-CORS load becomes clean on the next page
   load: the CORS fetch of `isOfficialCustomUrl` recovers a warm no-CORS HTTP cache entry with one
   `cache: 'no-store'` retry in the same queue slot (`loadSkin`).
 
