@@ -16,7 +16,7 @@
     /** @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string | null} color
      * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
      * @param {boolean} shortMass @param {boolean} virusMassShots */
-    function ogarbasicassembly(this: LmCell, id: CellId, e: number, s: number, size: number, color: string | null, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean) {
+    function ogarbasicassembly(this: LmCellShape, id: CellId, e: number, s: number, size: number, color: string | null, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean) {
         /*
          * Jelly physics state.
          *
@@ -128,28 +128,13 @@
         /** @type {string | null} */
         this.virusStroke = null;
 
-        /*
-         * ============================================================
-         * CINEMATIC TRANSIENT STATE — INITIAL CELL INSTANCE
-         * ============================================================
-         */
-        this._deathSlowMo =
-            false;
-
-        this._eatPulseTime =
-            0;
-
-        this._webglRendered =
-            false;
-
-        this._pixiBodyRendered =
-            false;
-
-        this._skipCanvasSkin =
-            false;
-
-        this._pixiSkinId =
-            0;
+        /* CINEMATIC TRANSIENT STATE — INITIAL CELL INSTANCE */
+        this._deathSlowMo = false;
+        this._eatPulseTime = 0;
+        this._webglRendered = false;
+        this._pixiBodyRendered = false;
+        this._skipCanvasSkin = false;
+        this._pixiSkinId = 0;
         /* not in any indexed list yet (see lmIdxOf) */
         this._cellsIdx = this._virusIdx = this._foodIdx = this._foodMultiIdx = -1;
         /* the multibox food list's entry and observer set (mb-food-dedup) */
@@ -202,8 +187,50 @@
         this.splitTime = (undefined);
         /* the frame canUseWebGLScene put its "Player 1 & 2" glow on the overlay (_lmCellGlow) */
         this._lmGlowFg = 0;
+        /* The fields other files add later, there from the start in one order (PERF-JELLY-SHAPE):
+         * added one by one in the order each path reached a cell, a 1000-cell world had some 20
+         * hidden classes and movePoints' maxPointRad store went megamorphic (heap numbers every
+         * step). Each starts undefined as it read before (no reader uses `in`, hasOwnProperty or a
+         * cell's keys); a pellet made new on its old object (_lmRenew) keeps them, as before.
+         * Jelly (cell-jelly.js) and the point grid's slot (wasm_quadtree.js): */
+        this._jellyFrameId = this._jellyFrameId; this._lmJellyTouching = this._lmJellyTouching;
+        this._lmJellyQtBuild = this._lmJellyQtBuild; this._lmJellyQtOrd = this._lmJellyQtOrd;
+        /* the PixiJS packers' colour caches, index and depth (render-webgl-cells.js) */
+        this._jellyBodyRGB = this._jellyBodyRGB; this._jellyBodyHex = this._jellyBodyHex; this._jellyBodyFb = this._jellyBodyFb;
+        this._jellyStrokeRGB = this._jellyStrokeRGB; this._jellyStrokeHex = this._jellyStrokeHex; this._jellyStrokeFb = this._jellyStrokeFb;
+        this._lmJellyI = this._lmJellyI; this._webglZ = this._webglZ; this._webglCellIdx = this._webglCellIdx; this._lmGpuR = this._lmGpuR; this._lmGpuI = this._lmGpuI;
+        this._gpuColorRaw = this._gpuColorRaw; this._gpuColorValid = this._gpuColorValid; this._gpuColorFb = this._gpuColorFb;
+        this._colorBad = this._colorBad; this._colorInt = this._colorInt; this._colorStr = this._colorStr;
+        /* the overlay / label frames and the PixiJS slot (render-webgl-init.js, -text.js, render-pixi-cells.js) */
+        this._lmFgLab = this._lmFgLab; this._lmFgOk = this._lmFgOk; this._lmFgAt = this._lmFgAt; this._lmMkOk = this._lmMkOk; this._lmMkAt = this._lmMkAt;
+        this._lmMgOk = this._lmMgOk; this._lmMgAt = this._lmMgAt; this._lmPxSlotF = this._lmPxSlotF; this._lmPxSlotK = this._lmPxSlotK;
+        /* label caches (nick key, em widths, the merge label box of drawMerge, a removed cell without text) */
+        this._lmNickKey = this._lmNickKey; this._lmEm = this._lmEm; this._lmEmNick = this._lmEmNick; this._lmEmFont = this._lmEmFont; this._lmEmGen = this._lmEmGen;
+        this._lmMgW = this._lmMgW; this._lmMgH = this._lmMgH; this._lmMgDy = this._lmMgDy; this._lmMgLen = this._lmMgLen;
+        this._lmMgS = this._lmMgS; this._lmMgZ = this._lmMgZ; this._lmMgF = this._lmMgF; this._lmDrawNoText = this._lmDrawNoText;
+        /* skins and packets (profile / server skin, account, Facebook friend, imsolo owner, potion), the
+         * dancer special skin's start and the split guide (render-2d-guides.js) */
+        this._lmProfileSkin = this._lmProfileSkin; this._lmSrvSkin = this._lmSrvSkin; this.accID = this.accID; this.fbID = this.fbID;
+        this.isFriend = this.isFriend; this.imsoloOwnerID = this.imsoloOwnerID; this.isPotion = this.isPotion;
+        this.drawSpecialSkinDancerEnabled = this.drawSpecialSkinDancerEnabled; this._lmNoSplit = this._lmNoSplit;
         //this.nHeight = 6;
     }
+
+    /* The constructor's `this`: a cell with the fields other files add later (render, grid, labels,
+     * packets), which it creates undefined; their own files keep their types (PERF-JELLY-SHAPE). */
+    interface LmCellLaterFields {
+        maxPointRad: number;
+        _lmJellyQtBuild?: unknown; _lmJellyQtOrd?: unknown;
+        _jellyBodyRGB?: unknown; _jellyBodyHex?: unknown; _jellyBodyFb?: unknown;
+        _jellyStrokeRGB?: unknown; _jellyStrokeHex?: unknown; _jellyStrokeFb?: unknown;
+        _lmJellyI?: unknown; _webglZ?: unknown; _webglCellIdx?: unknown; _lmGpuR?: unknown; _lmGpuI?: unknown;
+        _gpuColorRaw?: unknown; _gpuColorValid?: unknown; _gpuColorFb?: unknown; _colorBad?: unknown; _colorInt?: unknown; _colorStr?: unknown;
+        _lmFgLab?: unknown; _lmFgOk?: unknown; _lmFgAt?: unknown; _lmMkOk?: unknown; _lmMkAt?: unknown; _lmMgOk?: unknown; _lmMgAt?: unknown;
+        _lmPxSlotF?: unknown; _lmPxSlotK?: unknown; _lmNickKey?: unknown;
+        _lmEm?: unknown; _lmEmNick?: unknown; _lmEmFont?: unknown; _lmEmGen?: unknown;
+        imsoloOwnerID?: unknown; isPotion?: unknown; _lmNoSplit?: unknown;
+    }
+    type LmCellShape = LmCell & LmCellLaterFields;
 
 (function () {
     (/** @this {LmCell} */ function (this: LmCell) {

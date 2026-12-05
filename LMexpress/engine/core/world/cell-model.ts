@@ -260,9 +260,9 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lmGlowFg: number;
     reset(id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell;
     _lmRenew(id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell;
-    /* Lazily written by physics, label drawing, the profile owner and packet readers.
-     * Do not initialise in the constructor: the original runtime uses absence and
-     * explicit undefined differently from a present numeric or Boolean value. */
+    /* Written later by physics, label drawing, the profile owner and packet readers; the constructor
+     * creates them undefined (one object shape, PERF-JELLY-SHAPE), which every reader treats as not
+     * set yet. No numeric or Boolean start value: undefined is not the same as one. */
     _jellyFrameId?: number | undefined;
     _lmJellyTouching?: boolean | undefined;
     _lmDrawNoText?: boolean | undefined;
@@ -278,7 +278,7 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     accID?: number | null | undefined;
     fbID?: unknown;
     isFriend?: number | undefined;
-    drawSpecialSkinDancerEnabled?: number;
+    drawSpecialSkinDancerEnabled?: number | undefined;
     drawSpecialSkinDancer(style: LmCellSpecialContext, y: number): void;
     drawImageSpecialSkin(imageSpecial: string, b: number, c: number, d: number, e: number,
         style: LmCellSpecialContext, preview?: LmSpecialSkinPreview): void;
