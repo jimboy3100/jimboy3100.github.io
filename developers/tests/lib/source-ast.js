@@ -20,6 +20,16 @@ function sourceAst(ts, text, file = 'actual.js') {
     }
     return sf;
 }
+/* a faster parse for whole-repository scans (lifecycle.js): no parent pointers and no JSDoc nodes,
+ * so walkers keep their own ancestor stack and pass sf to getStart / getText */
+function scanAst(ts, text, file = 'actual.js') {
+    const kind = /\.[cm]?ts$/.test(file) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+    const sf = ts.createSourceFile(file, text, { languageVersion: ts.ScriptTarget.Latest, jsDocParsingMode: ts.JSDocParsingMode.ParseNone }, false, kind);
+    if (sf.parseDiagnostics && sf.parseDiagnostics.length) {
+        throw new Error(file + ': parse failure');
+    }
+    return sf;
+}
 function all(ts, root, predicate) {
     const hits = [];
     function visit(n) {
@@ -74,7 +84,7 @@ function variableSource(ts, sf, name) {
     return slice(sf, variableStatement(ts, variableDecl(ts, sf, name), name));
 }
 const api = {
-    loadCompiler, sourceAst, all, unique, ident, prop, str,
+    loadCompiler, sourceAst, scanAst, all, unique, ident, prop, str,
     assignment, slice, functionSource, variableDecl, variableStatement, variableSource
 };
 module.exports = api;

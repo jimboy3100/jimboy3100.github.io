@@ -28,6 +28,17 @@ function sourceAst(ts: TsCompiler, text: string, file: string = 'actual.js'): ts
     return sf;
 }
 
+/* a faster parse for whole-repository scans (lifecycle.js): no parent pointers and no JSDoc nodes,
+ * so walkers keep their own ancestor stack and pass sf to getStart / getText */
+function scanAst(ts: TsCompiler, text: string, file: string = 'actual.js'): tsApi.SourceFile {
+    const kind = /\.[cm]?ts$/.test(file) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
+    const sf = ts.createSourceFile(file, text, { languageVersion: ts.ScriptTarget.Latest, jsDocParsingMode: ts.JSDocParsingMode.ParseNone }, false, kind) as tsApi.SourceFile & { parseDiagnostics?: tsApi.DiagnosticWithLocation[] };
+    if (sf.parseDiagnostics && sf.parseDiagnostics.length) {
+        throw new Error(file + ': parse failure');
+    }
+    return sf;
+}
+
 function all<T extends tsApi.Node>(ts: TsCompiler, root: tsApi.Node, predicate: (n: tsApi.Node) => n is T): T[];
 function all(ts: TsCompiler, root: tsApi.Node, predicate: (n: tsApi.Node) => boolean): tsApi.Node[];
 function all(ts: TsCompiler, root: tsApi.Node, predicate: (n: tsApi.Node) => boolean): tsApi.Node[] {
@@ -94,7 +105,7 @@ function variableSource(ts: TsCompiler, sf: tsApi.SourceFile, name: string): str
 }
 
 const api = {
-    loadCompiler, sourceAst, all, unique, ident, prop, str,
+    loadCompiler, sourceAst, scanAst, all, unique, ident, prop, str,
     assignment, slice, functionSource, variableDecl, variableStatement, variableSource
 };
 export = api;
