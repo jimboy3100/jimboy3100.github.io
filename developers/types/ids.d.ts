@@ -20,7 +20,7 @@ type ConnectionId = LmBrand<number, 'ConnectionId'>;
  * until the next observation. Not a number: a positive check needs typeof, a key needs the raw value. */
 type LmCellSpectator = ConnectionId | false | undefined;
 /* cell._lmSrc: the connection the last observation came from (0: the main), undefined before one.
- * Unrelated to the skin image's _lmSrc. */
+ * (A skin canvas names its picture in _lmVariant.src.) */
 type LmCellSource = ConnectionId | undefined;
 
 /* An index into the profiles list (map-settings.js `profiles`): application.selectedProfile,
