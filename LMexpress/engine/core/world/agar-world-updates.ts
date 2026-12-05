@@ -69,10 +69,6 @@
             //window.updateCellsClock=true;
             this.megaFFAscore();
 
-            /* ── WASM Performance Timing ────────────────────────────── */
-            var _wasmT0 = 0, _jsT0 = 0;
-            if (typeof performance !== 'undefined') _jsT0 = performance.now();
-
             this.time = Date.now();
 
             this.removePlayerCell = false;
@@ -604,7 +600,7 @@
                 look: null, cell: undefined, isNew: false
             });
             var _lmLegacy = this._lmWuLegacy();
-            for (var cellIdx = 0; ;) {
+            for (;;) {
                 //extendedFlags = false;
                 var id = /** @type {CellId} the main connection: the id as sent */ ((view.readUInt32LE(offset)) as CellId);
                 if (offset += 4, 0 === id) break;
@@ -621,7 +617,6 @@
                 var flags = view.readUInt8(offset++),
                     extendedFlags = 0;
                 var imsoloCellType = -1;
-                var imsoloPartyCode = '';
                 var imsoloOwnerID = 0;
                 var isLegacyMultiOgar = _lmLegacy;
 
@@ -663,18 +658,16 @@
                     offset += 2;
                 }
                 if (isLegacyMultiOgar && (flags & 0x80)) {
-                    // Protocol 6-10: extended = uint16 cellType + string partyCode (UTF-8, null-terminated)
+                    // Protocol 6-10: extended = uint16 cellType + string partyCode (UTF-8, null-terminated; not used, skipped)
                     imsoloCellType = view.readUInt16LE(offset);
                     offset += 2;
-                    var _pc = '', _pcEnd = false;
+                    var _pcEnd = false;
                     while (offset < view.byteLength) {
                         var _ch = view.readUInt8(offset++);
                         if (_ch === 0) { _pcEnd = true; break; }
-                        _pc += String.fromCharCode(_ch);
                     }
                     /* no terminator: the packet ends inside this record */
                     if (!_pcEnd) throw new RangeError('World update: party code cut short');
-                    imsoloPartyCode = _pc;
                 }
                 var accountPresent = !!(extendedFlags & 4);
                 if (accountPresent) {
