@@ -12,15 +12,28 @@
  *                                                                when a file was deleted or renamed,
  *                                                                repo-integrity; changed files no test covers are listed
  *                                                                ("no feature tests selected")
+ *   node developers/tools/verify.js --changed --run [--jobs N] [--budget S]
+ *                                                                run that plan, ranked: the changed tests,
+ *                                                                then the tests naming a changed file, then
+ *                                                                the feature tests, then repo-integrity and
+ *                                                                the architecture checks
  *   node developers/tools/verify.js --list                       the features and their tests
  *   --chrome   also the feature's headless Chrome tests (never without it)
  *   --dry      only print what would run (default for --changed)
+ *   --run      execute the ranked --changed plan (refused without a merge base with the base, like --integration)
  *   --integration  explicitly execute the broad --changed plan at the integration gate (refused
  *              without a merge base with the base: the committed changes would be missing)
+ *   --jobs N   run N tests at once (default 1; developers/tests/lib/node-run.ts, as run.js --node)
+ *   --budget S start no test after S seconds: the ones left are printed as SKIPPED (a skip is no failure)
  *
  * --known-failures FILE  read another known-failure list than developers/tests/fixtures/known-failures.json
  *
- * Each test runs once (one after another, each at most 120 s) and prints its time. A failing test listed
+ * Changed *.md files select no runtime tests (a README-only change runs nothing); only a deleted or
+ * renamed one still selects repo-integrity, and *.md under developers/tests/fixtures/ count as fixtures.
+ * Each executed run writes developers/tests/out/verify-last.json (untracked): HEAD sha, base and merge
+ * base, the ranked tests, each result with its time, the skipped tests and the total time.
+ *
+ * Each test runs once (each at most 300 s, as in run.js --node: generated.js alone takes about 100 s) and prints its time. A failing test listed
  * in fixtures/known-failures.json (developers/tests/lib/known-failures.ts) is reported as KNOWN and does
  * not fail the run; any other failure is a FAIL, and so is a listed test that passes (a stale known
  * failure), one run after its expiry or one failing outside its listed FAIL lines. No test runner,
@@ -33,9 +46,9 @@
 'use strict';
 import fs = require('fs');
 import path = require('path');
-import cp = require('child_process');
 
 interface InventoryModule {
+    git(repo: string, args: string[]): string;
     globMatcher(list: string[]): (p: string) => unknown;
     changedFiles(repo: string, base?: string): string[] & { from: string; fallback: boolean };
 }
@@ -64,9 +77,20 @@ interface FeaturesFixture {
     legacyTestAliases?: Record<string, string[]>;
 }
 
-const { globMatcher, changedFiles } = require('../audit/inventory') as InventoryModule;
+/* developers/tests/lib/node-run.js (owned by the native test project) */
+interface NodeRunModule {
+    runNode(argv: readonly string[], opts?: { cwd?: string; timeout?: number }): Promise<{ status: number | null; stdout: string; stderr: string; error: Error | null }>;
+    pool<T, R>(items: readonly T[], n: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]>;
+    jobCount(raw: string | undefined, def: number): number;
+}
+/* one test of the plan and why it is there, in run order */
+type Tier = 'changed' | 'names' | 'feature' | 'architecture';
+interface VerifyResult { test: string; tier: Tier; verdict: 'ok' | 'KNOWN' | 'FAIL'; status: number | null; seconds: number; note?: string }
+
+const { git, globMatcher, changedFiles } = require('../audit/inventory') as InventoryModule;
 const testEntries = require('../tests/lib/test-entrypoints.js') as TestEntrypoints;
 const knownFailures = require('../tests/lib/known-failures.js') as KnownFailures;
+const nodeRun = require('../tests/lib/node-run.js') as NodeRunModule;
 const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(ROOT, 'developers', 'tests');
 const { features, legacyTestAliases = {} } = JSON.parse(fs.readFileSync(path.join(TESTS, 'fixtures', 'features.json'), 'utf8')) as FeaturesFixture;
@@ -81,14 +105,20 @@ function tsconfigFiles(rel: string): Set<string> {
 }
 const argv = process.argv.slice(2);
 const flag = (f: string): boolean => argv.indexOf(f) !== -1;
-const baseAt = argv.indexOf('--base');
-const base = baseAt !== -1 ? argv[baseAt + 1] : 'origin/master';
-const knownAt = argv.indexOf('--known-failures');
-const names = argv.filter((a, i) => a[0] !== '-' && !(baseAt !== -1 && i === baseAt + 1) && !(knownAt !== -1 && i === knownAt + 1));
+/* the options that take a value: that value is no feature name */
+const VALUED = ['--base', '--known-failures', '--jobs', '--budget'];
+const valueOf = (f: string): string | undefined => { const i = argv.indexOf(f); return i !== -1 ? argv[i + 1] : undefined; };
+const base = valueOf('--base') || 'origin/master';
+const names = argv.filter((a, i) => a[0] !== '-' && !(i > 0 && VALUED.indexOf(argv[i - 1] || '') !== -1));
+const jobs = nodeRun.jobCount(valueOf('--jobs'), 1);
+const budgetRaw = valueOf('--budget');
+const budget = budgetRaw === undefined ? null : Number(budgetRaw);
+if (budget !== null && !(budget > 0)) { console.log('--budget needs a number of seconds above 0'); process.exit(1); }
+const execute = flag('--run') || flag('--integration');
 
 if (flag('--list') || (!names.length && !flag('--changed'))) {
     for (const [n, f] of Object.entries(features)) console.log(n + ': ' + f.tests.join(', ') + (f.chrome ? '  [--chrome: ' + f.chrome.join(', ') + ']' : ''));
-    if (!flag('--list')) { console.log('\nusage: node developers/tools/verify.js <feature> ... | --changed [--base <ref>] [--chrome] [--dry] [--integration]'); process.exit(1); }
+    if (!flag('--list')) { console.log('\nusage: node developers/tools/verify.js <feature> ... | --changed [--base <ref>] [--chrome] [--dry] [--run | --integration] [--jobs N] [--budget S]'); process.exit(1); }
     process.exit(0);
 }
 let entries: ReadonlyMap<string, string>;
@@ -120,11 +150,18 @@ const loose: string[] = [];
 /* quick tests picked by --changed outside the features: the ones naming a changed file, a changed test, repo-integrity */
 const extra: string[] = [];
 const direct = new Set<string>();
+/* the ranked plan of --changed: test -> tier */
+const tierOf = new Map<string, Tier>();
+let changedInfo: { from: string; fallback: boolean; count: number } | null = null;
+/* a documentation file selects no runtime test; fixtures (developers/tests/fixtures/) are test input */
+const isDoc = (p: string): boolean => /\.md$/i.test(p) && !p.startsWith('developers/tests/fixtures/');
+let docsOnly = false;
 if (flag('--changed')) {
     const changed = changedFiles(ROOT, base);
+    changedInfo = { from: changed.from, fallback: changed.fallback, count: changed.length };
     /* without a merge base the committed changes are missing: an integration run would certify a partial
      * plan, so only planning (--dry, or --changed alone) reports it, labelled below */
-    if (changed.fallback && flag('--integration') && !flag('--dry')) {
+    if (changed.fallback && execute && !flag('--dry')) {
         console.error('Integration plan rejected: no merge base with ' + base +
             '; fetch the base or provide --base with a valid commit.');
         process.exit(1);
@@ -155,7 +192,14 @@ if (flag('--changed')) {
         : []);
     const addExtra = (t: string): void => { if (extra.indexOf(t) === -1) extra.push(t); };
     let gone = 0;
+    let docs = 0;
     for (const p of changed) {
+        if (isDoc(p)) {
+            docs++;
+            /* a deleted or renamed document may still be linked: repo-integrity checks that nothing refers to it */
+            if (!fs.existsSync(path.join(ROOT, p))) gone++;
+            continue;
+        }
         const mapped = emittedOf.get(p);
         const aliases = mapped ? [p, mapped] : [p];
         let any = false;
@@ -182,8 +226,10 @@ if (flag('--changed')) {
     }
     /* a deleted (or renamed: deleted + new) file may still be loaded by a page or another repository */
     if (gone) { addExtra('repo-integrity'); console.log(gone + ' changed file(s) deleted or renamed: repo-integrity checks that nothing refers to them'); }
+    if (docs) console.log(docs + ' changed *.md file(s) select no runtime tests');
+    docsOnly = changed.length > 0 && docs === changed.length;
     const found = [...hit];
-    hit.add(ALWAYS);
+    if (!docsOnly) hit.add(ALWAYS);
     const since = changed.fallback ? 'HEAD (no merge base with ' + base + ': commits of this branch not counted)' : base + ' (merge base ' + String(changed.from).slice(0, 9) + ')';
     console.log(changed.length + ' changed file(s) since ' + since + ' -> ' + (found.length ? found.join(', ') : 'no feature') +
         (found.indexOf(ALWAYS) === -1 ? ' (+ ' + ALWAYS + ' checks, always)' : '') +
@@ -197,14 +243,43 @@ if (flag('--changed')) {
     pick = [...hit];
 }
 const looseNote = loose.length ? '; no feature tests selected for ' + loose.length + ' changed file(s) (listed above)' : '';
+const testsOf = (n: string): string[] => features[n].tests.concat(flag('--chrome') ? features[n].chrome || [] : []);
 const list: string[] = [];
-for (const n of pick) for (const t of features[n].tests.concat(flag('--chrome') ? features[n].chrome || [] : [])) if (list.indexOf(t) === -1) list.push(t);
-for (const t of extra) if (list.indexOf(t) === -1) list.push(t);
+const rank = (t: string, tier: Tier): void => { if (list.indexOf(t) === -1) { list.push(t); tierOf.set(t, tier); } };
+if (flag('--changed')) {
+    /* the ranked plan: changed tests, tests naming a changed file, feature tests, then the architecture checks */
+    for (const t of direct) rank(t, 'changed');
+    for (const t of extra) if (t !== 'repo-integrity') rank(t, 'names');
+    for (const n of pick) if (n !== ALWAYS) for (const t of testsOf(n)) rank(t, 'feature');
+    if (extra.indexOf('repo-integrity') !== -1) rank('repo-integrity', 'architecture');
+    if (pick.indexOf(ALWAYS) !== -1) for (const t of testsOf(ALWAYS)) rank(t, 'architecture');
+} else {
+    for (const n of pick) for (const t of testsOf(n)) rank(t, n === ALWAYS ? 'architecture' : 'feature');
+}
 const missing = list.filter((t) => !testPath(t));
 if (missing.length) { console.log('missing test file(s) in developers/tests: ' + missing.join(', ') + ' (fix developers/tests/fixtures/features.json)'); process.exit(1); }
-if (!list.length) { console.log('nothing to run'); process.exit(0); }
-if (flag('--dry') || (flag('--changed') && !flag('--integration'))) {
-    if (flag('--changed') && !flag('--integration')) {
+const OUT = path.join(TESTS, 'out', 'verify-last.json');
+/* the record of an executed run (developers/tests/out/ is ignored by git) */
+function writeLast(results: readonly VerifyResult[], skipped: readonly string[], started: number): void {
+    let sha: string | null = null;
+    try { sha = git(ROOT, ['rev-parse', 'HEAD']).trim(); } catch (_e) { sha = null; }
+    const record = {
+        sha, base: changedInfo ? base : null, mergeBase: changedInfo ? changedInfo.from : null,
+        changedFiles: changedInfo ? changedInfo.count : null, docsOnly, features: pick, jobs, budget,
+        tests: list.map((t) => ({ test: t, tier: tierOf.get(t) || 'feature' })), results, skipped,
+        times: { started: new Date(started).toISOString(), finished: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 100) / 10 },
+        ok: results.every((r) => r.verdict !== 'FAIL')
+    };
+    fs.mkdirSync(path.dirname(OUT), { recursive: true });
+    fs.writeFileSync(OUT, JSON.stringify(record, null, 2) + '\n');
+}
+if (!list.length) {
+    console.log(docsOnly ? '0 runtime tests selected: only *.md changed' : 'nothing to run');
+    if (execute && !flag('--dry')) writeLast([], [], Date.now());
+    process.exit(0);
+}
+if (flag('--dry') || (flag('--changed') && !execute)) {
+    if (flag('--changed') && !execute) {
         const changedTests = [...direct];
         const named = extra.filter(t => t !== 'repo-integrity');
         const area = pick.filter(n => n !== ALWAYS).flatMap(n => features[n].tests);
@@ -212,25 +287,40 @@ if (flag('--dry') || (flag('--changed') && !flag('--integration'))) {
         if (preferred.length) console.log((changedTests.length ? 'Direct changed test owners: ' : named.length ? 'Filename-reference candidates (inspect relevance): ' : 'Area candidates (inspect relevance): ') + preferred.slice(0, 3).join(', ') + (preferred.length > 3 ? ' (+' + (preferred.length - 3) + ' more)' : ''));
         if (extra.includes('repo-integrity')) console.log('If removing/moving a file, run the required public-URL and deletion safety gate (developers/REPOSITORY.md).');
         console.log('NOT RUN (plan only): ' + list.length + ' total candidates' + looseNote + '; use --changed --integration --dry for the complete list.');
-    } else console.log('NOT RUN (plan only): ' + list.length + ' candidate tests: ' + list.join(', ') + looseNote);
-    if (flag('--changed')) console.log('Choose 1–3 relevant existing tests directly; --changed --integration executes the complete plan at the integration gate.');
+    } else console.log('NOT RUN (plan only): ' + list.length + ' candidate tests' + (flag('--changed') ? ' (ranked)' : '') + ': ' + list.join(', ') + looseNote);
+    if (flag('--changed')) console.log('Choose 1–3 relevant existing tests directly; --changed --run [--budget S] runs the ranked plan, --changed --integration the complete plan at the integration gate.');
     process.exit(0);
 }
 
-const t0 = Date.now();
-const bad: string[] = [], knownHit: string[] = [];
-const day = knownFailures.today();
-for (const t of list) {
-    const s = Date.now();
-    const r = cp.spawnSync(process.execPath, [testFile(t)], { cwd: ROOT, encoding: 'utf8', timeout: 120000 });
-    const output = (r.stdout || '') + (r.stderr || '');
-    /* a tool (tools/typecheck) has no test id and no known-failure entry */
-    const j = knownFailures.judge(t.includes('/') ? undefined : known.get(testEntries.testId(t)), r.status === 0, output, day);
-    console.log((j.verdict === 'ok' ? 'ok   ' : j.verdict === 'KNOWN' ? 'KNOWN ' : 'FAIL ') + t + ' (' + (Math.round((Date.now() - s) / 100) / 10) + ' s)' + (j.note ? ' ' + j.note : ''));
-    if (j.verdict === 'KNOWN') knownHit.push(t);
-    else if (j.verdict === 'FAIL') { bad.push(t); if (r.status !== 0) console.log((output + (r.error ? r.error.message : '')).trim().split('\n').slice(-12).map((l) => '       ' + l).join('\n')); }
+async function main(): Promise<number> {
+    const t0 = Date.now();
+    const bad: string[] = [], knownHit: string[] = [], skipped: string[] = [];
+    const results: VerifyResult[] = [];
+    const day = knownFailures.today();
+    await nodeRun.pool(list, jobs, async (t) => {
+        /* the budget stops starting tests; the running ones finish */
+        if (budget !== null && (Date.now() - t0) / 1000 >= budget) { skipped.push(t); return; }
+        const s = Date.now();
+        const r = await nodeRun.runNode([testFile(t)], { cwd: ROOT, timeout: 300000 });
+        const output = (r.stdout || '') + (r.stderr || '');
+        /* a tool (tools/typecheck) has no test id and no known-failure entry */
+        const j = knownFailures.judge(t.includes('/') ? undefined : known.get(testEntries.testId(t)), r.status === 0, output, day);
+        const seconds = Math.round((Date.now() - s) / 100) / 10;
+        results.push({ test: t, tier: tierOf.get(t) || 'feature', verdict: j.verdict, status: r.status, seconds, ...(j.note ? { note: j.note } : {}) });
+        console.log((j.verdict === 'ok' ? 'ok   ' : j.verdict === 'KNOWN' ? 'KNOWN ' : 'FAIL ') + t + ' (' + seconds + ' s)' + (j.note ? ' ' + j.note : ''));
+        if (j.verdict === 'KNOWN') knownHit.push(t);
+        else if (j.verdict === 'FAIL') { bad.push(t); if (r.status !== 0) console.log((output + (r.error ? r.error.message : '')).trim().split('\n').slice(-12).map((l) => '       ' + l).join('\n')); }
+    });
+    /* in plan order, whatever order the jobs finished in */
+    results.sort((a, b) => list.indexOf(a.test) - list.indexOf(b.test));
+    skipped.sort((a, b) => list.indexOf(a) - list.indexOf(b));
+    const ran = list.length - skipped.length;
+    if (skipped.length) console.log('SKIPPED (budget ' + budget + ' s): ' + skipped.length + ' test(s) not run: ' + skipped.join(', '));
+    console.log((ran - bad.length - knownHit.length) + ' of ' + ran + ' ok in ' + Math.round((Date.now() - t0) / 100) / 10 + ' s' +
+        (skipped.length ? ' (' + skipped.length + ' of ' + list.length + ' skipped by the budget)' : '') +
+        (knownHit.length ? '; KNOWN ' + knownHit.join(', ') : '') + (bad.length ? ': FAIL ' + bad.join(', ') : '') + looseNote);
+    writeLast(results, skipped, t0);
+    return bad.length ? 1 : 0;
 }
-console.log((list.length - bad.length - knownHit.length) + ' of ' + list.length + ' ok in ' + Math.round((Date.now() - t0) / 100) / 10 + ' s' +
-    (knownHit.length ? '; KNOWN ' + knownHit.join(', ') : '') + (bad.length ? ': FAIL ' + bad.join(', ') : '') + looseNote);
-process.exit(bad.length ? 1 : 0);
+main().then((code) => process.exit(code), (e: unknown) => { console.log(e instanceof Error ? e.stack || e.message : String(e)); process.exit(1); });
 export {};

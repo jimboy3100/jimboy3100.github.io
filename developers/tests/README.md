@@ -75,7 +75,8 @@ A phone probe that skips with 'not the phone run' in the mobile run is a failure
 
 ## Node tests
 
-Use `node developers/tools/verify.js --changed --dry` to plan; `--changed` alone also plans without running anything.
+Use `node developers/tools/verify.js --changed --dry` to plan; `--changed` alone also plans without running anything;
+`--changed --run [--jobs N] [--budget S]` runs the ranked plan and records it in `out/verify-last.json`.
 Reserve `--changed --integration` for one broad integration check. `run.js --node --dry` lists the actual deduplicated Node selection.
 Retired standalone runners (Command Centre removal, update notice, notification/analytics/accessibility polling) are consolidated in existing canonical tests. Their old CLI paths are aliases, excluded from automatic discovery; explicit selection resolves and deduplicates them. Historical optional source-comparison modes are retained in Git history, not active tests.
 
@@ -150,6 +151,15 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `hud`, `director`, `public-site` (the public page scripts of the site's `lib/`), `expanding-land-tools` (the opt-in
   Expanding Land runners and their process supervision), and `sourcepaths`, `differential`,
   `i18nenv` for the shared helpers of `lib/`.
+  `--changed --run` executes that plan ranked: the changed tests, then the tests naming a changed file,
+  then the feature tests, then `repo-integrity` and the architecture checks. Changed `*.md` files select
+  no runtime tests (a README-only change runs none; a deleted or renamed one still selects
+  `repo-integrity`; `*.md` under `fixtures/` count as fixtures). `--jobs N` runs N tests at once
+  (`lib/node-run.ts`, shared with `run.js`; default 1), `--budget S` starts no test after S seconds and
+  prints the ones it skipped, each test may take 300 s, known failures are handled as in `run.js --node`.
+  Every executed run writes `out/verify-last.json` (HEAD sha, base and merge base, ranked tests, results
+  with times, skipped tests, total time; `out/` is ignored). `test-entrypoints.test.cjs` checks the
+  ranking, the `*.md` rule, the budget and the record in a temporary repository.
 - `node developers/tools/typecheck.js` (JSDoc type check, see `developers/tools/README.md`) fails when the
   TypeScript pinned in `developers/package.json` is not found; `--contracts-only` prints SKIP.
 
