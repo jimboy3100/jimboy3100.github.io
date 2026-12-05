@@ -376,3 +376,22 @@ declare var fbresponse: Record<string, string>;
  * setter keeps (window.ogarioWS) */
 declare var GM_info: { script?: { version?: string } } | undefined;
 interface LmNeoWebSocket extends WebSocket { _x?: unknown; }
+
+/* LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.ts (archived; ExampleScripts copy): the
+ * old agar.io client's MC hooks it wraps, its WebSocket stand-in and the page's own WebSocket it keeps */
+interface LmSnifferMc {
+    onPlayerDeath: (this: unknown, ...args: unknown[]) => void;
+    _onPlayerDeath: (this: unknown, ...args: unknown[]) => void;
+    onPlayerSpawn: (this: unknown, ...args: unknown[]) => void;
+    _onPlayerSpawn: (this: unknown, ...args: unknown[]) => void;
+    CLIENT_VERSION?: number | string;
+}
+interface LmSnifferSocket {
+    send(data: ArrayBuffer): void;
+    close(): void;
+    onopen: (event: Event) => void;
+    onclose: (event: CloseEvent) => void;
+    onerror: (event: Event) => void;
+    onmessage: (event: MessageEvent) => void;
+}
+declare var _WebSocket: typeof WebSocket;

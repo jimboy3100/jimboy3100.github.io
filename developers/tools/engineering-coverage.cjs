@@ -306,13 +306,16 @@ function validateMirrorRegistry(mappings, fixture, errors) {
     exact(fixture.outputs, targetSet, 'outputs');
     return errors.length === before;
 }
-// Byte equality of the current files; the canonical classic emitter still checks source/output.
+// Byte equality of the current files (a mirror with its own metadata block: the canonical file with that block,
+// build-typescript.js mirrorText); the canonical classic emitter still checks source/output.
 function mirrorEvidence(root, mappings) {
     return mappings.map(m => {
         const from = repoPath(m.from), to = repoPath(m.to);
         let equal = false;
         try {
-            equal = fs.readFileSync(path.join(root, from)).equals(fs.readFileSync(path.join(root, to)));
+            const canonical = fs.readFileSync(path.join(root, from));
+            const expected = m.header === undefined ? canonical : Buffer.from(classic.mirrorText(m, canonical.toString('utf8')), 'utf8');
+            equal = expected.equals(fs.readFileSync(path.join(root, to)));
         }
         catch (e) {
             if (!(e instanceof Error) || !('code' in e) || e.code !== 'ENOENT')

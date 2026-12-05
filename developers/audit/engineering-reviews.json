@@ -26,14 +26,6 @@
       "evidence": "Git blob 8b137891 (one line break) since it was created as LanguagePackHandlerExternals.js in 4a3af303d (2018-04-04); moved to languages/ in 367fc0a2a (2026-07-30) with the same blob (git log --follow also lists unrelated empty files such as LMexpress/LMexpress.sniff3.js because their blobs are identical; that file still exists and is a separate TypeScript output). git log -S\"LanguagePackHandlerExternals\" over all history: no commit ever named it in a file. git grep at ae53ecf83: no page, script, loader, test or JSON names it; git grep in the present cross-repository checkouts (joinlc, expandingland, legendworld-help, LegendWorld, deltav4) finds nothing. engineering-coverage.cjs listed it as unclassified-js-review."
     },
     {
-      "path": "ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js",
-      "blob": "c79faf22d51274710750c4ca8afb311b5a84153c",
-      "kind": "external-compatibility",
-      "owner": "compatibility-copies",
-      "reason": "Kept copy at the old address of the third-party AgarPacketSniffer v2 userscript (StrikerJS) for installed copies. Byte-pinned for installed userscripts and old addresses: not converted or modified.",
-      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
-    },
-    {
       "path": "ExampleScripts/AgarPacketSniffer/socket.io_agar.js",
       "blob": "2d4b617935f67454be914fc836152a6df1bb6dbf",
       "kind": "external-compatibility",
@@ -55,14 +47,6 @@
       "kind": "external-compatibility",
       "owner": "compatibility-copies",
       "reason": "socket.io client bundle of the AgarTool bridge; same bytes as ExampleScripts/socket-io.min.js (developers/tests/repo-integrity.js legacy/canonical pair). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
-      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
-    },
-    {
-      "path": "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js",
-      "blob": "e4744a0ab4d3e6fe32e453ec4e16137f10f7b702",
-      "kind": "external-compatibility",
-      "owner": "compatibility-copies",
-      "reason": "Third-party AgarPacketSniffer v2 userscript (StrikerJS), canonical copy of the ExampleScripts address. Byte-pinned for installed userscripts and old addresses: not converted or modified.",
       "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
     },
     {

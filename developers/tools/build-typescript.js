@@ -410,9 +410,11 @@ function userHeader(text, name) {
         throw new Error(name + ': invalid CRLF or BOM');
     const lines = text.split('\n'), starts = [], ends = [];
     for (let i = 0; i < lines.length; i++) {
-        if (lines[i] === '// ==UserScript==')
+        /* trailing blanks are kept as they are (old blocks such as AgarPacketSniffer's end their lines with one) */
+        const line = lines[i].replace(/[ \t]+$/, '');
+        if (line === '// ==UserScript==')
             starts.push(i);
-        if (lines[i] === '// ==/UserScript==')
+        if (line === '// ==/UserScript==')
             ends.push(i);
     }
     if (starts.length !== 1 || starts[0] !== 0 || ends.length !== 1 || ends[0] < 1 || ends[0] === lines.length - 1) {
@@ -490,6 +492,27 @@ function composeVendorArtifacts(products) {
         return { ...product, bytes: final };
     });
 }
+/* The metadata block ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js has served since 848fdd0c5 (userscript
+ * managers read it at that address): it stays byte for byte, while the script after it is the canonical output. */
+const AGAR_PACKET_SNIFFER_EXAMPLE_HEADER = [
+    '// ==UserScript== ',
+    '// @name AgarPacketSniffer ',
+    '// @namespace agar.io ',
+    '// @version v2 ',
+    '// @description Packet sniffer for Agar.io packets ',
+    '// @author StrikerJS ',
+    '// @require https://ajax.googleapis.com/ajax/libs/jquery/3.2.1/jquery.min.js ',
+    '// @require http://code.jquery.com/jquery-latest.js ',
+    '// @require https://jimboy3100.github.io/LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js',
+    '// @require https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js ',
+    '// @require http://altrekker.de/agarlibs/vue.min.js ',
+    '// @resource https://raw.githubusercontent.com/necolas/css3-github-buttons/master/gh-buttons.css ',
+    '// @resource https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css ',
+    '// @resource https://raw.githubusercontent.com/necolas/css3-github-buttons/master/gh-icons.png ',
+    '// @match *agar.io/* ',
+    '// @grant none ',
+    '// ==/UserScript== '
+].join('\n') + '\n';
 const COMPATIBILITY_MIRRORS = [
     { from: 'LMexpress/addons/LmAddonForDelta.user.js', to: 'ExampleScripts/LmAddonForDelta.user.js' },
     { from: 'LMexpress/addons/compatibility/LMAgartool.js', to: 'ExampleScripts/LMAgartool.js' },
@@ -497,11 +520,25 @@ const COMPATIBILITY_MIRRORS = [
     { from: 'LMexpress/addons/compatibility/LMtoAgartool.js', to: 'ExampleScripts/LMtoAgartool.js' },
     { from: 'LMexpress/addons/compatibility/LMtoAgartool.user.js', to: 'ExampleScripts/LMtoAgartool.user.js' },
     { from: 'LMexpress/addons/compatibility/libLM.user.js', to: 'ExampleScripts/libLM.user.js' },
-    { from: 'LMexpress/addons/compatibility/Neoprivate.js', to: 'ExampleScripts/Neoprivate.js' }
+    { from: 'LMexpress/addons/compatibility/Neoprivate.js', to: 'ExampleScripts/Neoprivate.js' },
+    {
+        from: 'LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js',
+        to: 'ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js',
+        header: AGAR_PACKET_SNIFFER_EXAMPLE_HEADER
+    }
 ];
 // COMPATIBILITY_MIRRORS stays the sole mapping authority; coverage and tests get a read-only copy.
 function compatibilityMirrorMappings() {
-    return Object.freeze(COMPATIBILITY_MIRRORS.map(m => Object.freeze({ from: m.from, to: m.to })));
+    return Object.freeze(COMPATIBILITY_MIRRORS.map(m => Object.freeze(m.header === undefined
+        ? { from: m.from, to: m.to } : { from: m.from, to: m.to, header: m.header })));
+}
+/* the text a mirror serves: the canonical output, or with its metadata block replaced by the mirror's own */
+function mirrorText(m, canonical) {
+    if (m.header === undefined)
+        return canonical;
+    if (userHeader(m.header + '\n', m.to) !== m.header)
+        throw new Error(m.to + ': invalid kept metadata block');
+    return m.header + canonical.slice(userHeader(canonical, m.from).length);
 }
 function buildMirrorProducts(products) {
     const byOutput = new Map(products.map(p => [p.output, p]));
@@ -509,7 +546,7 @@ function buildMirrorProducts(products) {
         const base = byOutput.get(m.from);
         if (!base)
             throw new Error('Missing canonical output for compatibility mirror: ' + m.from);
-        return { source: base.source, output: m.to, bytes: base.bytes };
+        return { source: base.source, output: m.to, bytes: mirrorText(m, base.bytes) };
     });
 }
 const REDIRECT_SOURCE = 'lib/lm-public-redirects.ts';
@@ -906,7 +943,7 @@ function main(argv) {
 const api = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
     userHeader, emitArtifact, artifactReader, assertInlineScriptText, replaceInlineClassicRegion, composeInlinePages, inlineRegionBodySpan, activeInlineRegions, INLINE_CLASSIC_REGIONS,
-    manifest, classicSourceProject, compatibilityMirrorMappings, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
+    manifest, classicSourceProject, compatibilityMirrorMappings, mirrorText, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
 };
 Object.assign(module.exports, api);
 if (require.main === module) {

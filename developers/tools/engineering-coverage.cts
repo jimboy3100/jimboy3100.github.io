@@ -53,6 +53,8 @@ interface GeneratedFileEvidence {
 interface MirrorMapping {
     from: string;
     to: string;
+    /* the mirror's own userscript metadata block (build-typescript.js COMPATIBILITY_MIRRORS) */
+    header?: string;
 }
 interface MirrorEvidence {
     from: string;
@@ -383,13 +385,16 @@ function validateMirrorRegistry(
     return errors.length === before;
 }
 
-// Byte equality of the current files; the canonical classic emitter still checks source/output.
+// Byte equality of the current files (a mirror with its own metadata block: the canonical file with that block,
+// build-typescript.js mirrorText); the canonical classic emitter still checks source/output.
 function mirrorEvidence(root: string, mappings: readonly MirrorMapping[]): MirrorEvidence[] {
     return mappings.map(m => {
         const from = repoPath(m.from), to = repoPath(m.to);
         let equal = false;
         try {
-            equal = fs.readFileSync(path.join(root, from)).equals(fs.readFileSync(path.join(root, to)));
+            const canonical = fs.readFileSync(path.join(root, from));
+            const expected = m.header === undefined ? canonical : Buffer.from(classic.mirrorText(m, canonical.toString('utf8')), 'utf8');
+            equal = expected.equals(fs.readFileSync(path.join(root, to)));
         } catch (e: unknown) {
             if (!(e instanceof Error) || !('code' in e) || (e as { code?: unknown }).code !== 'ENOENT')
                 throw e;

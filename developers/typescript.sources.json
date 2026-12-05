@@ -1502,6 +1502,10 @@
       "output": "LMexpress/addons/compatibility/Neoprivate.js"
     },
     {
+      "source": "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.ts",
+      "output": "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js"
+    },
+    {
       "source": "LMexpress/addons/compatibility/LMtoAgartool.user.ts",
       "output": "LMexpress/addons/compatibility/LMtoAgartool.user.js"
     },
