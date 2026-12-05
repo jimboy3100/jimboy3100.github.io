@@ -485,6 +485,8 @@ interface LmApplication {
     _lmSkinKeys(nick: string, color: string | null | undefined, hexColor: string): LmSkinNickKeys;
     _lmUrlKeys(url: string): { c3: string; c: string };
     _lmTrimSkinCache(): void;
+    /* the one deferred cache trim, in ms */
+    _lmSkinTrimLater(ms: number): void;
     /* null: no usable picture yet */
     getCachedSkin(skinCache: LmSkinCache, skinMap: string | null | undefined): LmSkinPic | null;
     clearOwnCustomSkin(nick: string, color?: string | null): void;
@@ -564,6 +566,9 @@ interface LmApplication {
     _lmSkinKeyMemo?: Map<string, LmSkinNickKeys>;
     _lmUrlKeyMemo?: Map<string, { c3: string; c: string }>;
     _lmSkinTrimAt?: number;
+    /* the timer of the deferred trim (_lmSkinTrimLater); true while that trim runs */
+    _lmSkinTrimWake?: ReturnType<typeof setTimeout> | null;
+    _lmSkinTrimWaking?: boolean;
     _lmSkinBudget?: number;
     _lmLooseNickMemo?: Map<string, string>;
     _lastColor?: string;

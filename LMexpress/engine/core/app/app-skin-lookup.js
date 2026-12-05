@@ -60,9 +60,14 @@
                 return;
             var now = Date.now();
             /* one pass (a few hundred lookups) at most every second during a burst of loads,
-             * at once when the URL count runs well past the limit */
-            if (use.size <= this._lmSkinCacheMax + 50 && this._lmSkinTrimAt && now - this._lmSkinTrimAt < 1000)
+             * at once when the URL count runs well past the limit; a pass skipped here runs at the
+             * end of that second (the one wake-up, _lmSkinTrimLater), so the last loads of a burst
+             * are counted */
+            var since = now - (this._lmSkinTrimAt || 0);
+            if (use.size <= this._lmSkinCacheMax + 50 && this._lmSkinTrimAt && since >= 0 && since < 1000) {
+                this._lmSkinTrimLater(1000 - since + 1);
                 return;
+            }
             this._lmSkinTrimAt = now;
             /* the skins our players are assigned count as used now, drawn or not */
             var act = this._lmActiveSkinKeys();
@@ -99,6 +104,37 @@
                 if (window._skinMemoryCache)
                     window._skinMemoryCache.delete(u);
             }
+            /* still over a limit while skins drawn in the last second (not our players' own) are
+             * kept: one more pass when that second is over (#74 PX-SKIN-MEMORY-BOUNDS); only the
+             * assigned skins left over the limit wait for the next load */
+            var count = held.length - drop.length, bytes = 0, graced = false;
+            for (var h = 0; h < held.length; h++) {
+                if (drop.indexOf(held[h][0]) >= 0)
+                    continue;
+                bytes += held[h][2];
+                if (!graced && now - held[h][1] < 1000 && act.indexOf(held[h][0]) < 0)
+                    graced = true;
+            }
+            if (graced && (count > this._lmSkinCacheMax || bytes > budget))
+                this._lmSkinTrimLater(1001);
+        },
+        /* the one deferred cache trim (a timer: also in a hidden tab); a pass it runs schedules
+         * no other, so nothing polls while only recently drawn or assigned skins are left */
+        _lmSkinTrimLater(ms) {
+            if (this._lmSkinTrimWake || this._lmSkinTrimWaking)
+                return;
+            var self = this;
+            this._lmSkinTrimWake = setTimeout(function () {
+                self._lmSkinTrimWake = null;
+                self._lmSkinTrimAt = 0;
+                self._lmSkinTrimWaking = true;
+                try {
+                    self._lmTrimSkinCache();
+                }
+                finally {
+                    self._lmSkinTrimWaking = false;
+                }
+            }, ms);
         },
         getCachedSkin(skinCache, skinMap) {
             if (!skinMap)

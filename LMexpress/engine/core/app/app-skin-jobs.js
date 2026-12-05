@@ -226,14 +226,21 @@
             }
             if (this._pendingSkinLoads)
                 this._pendingSkinLoads.delete(url);
+            var own = !!img && img === this.customSkinsCache;
             if (img) {
                 img[url] = job.obj;
-                if (img === this.customSkinsCache) {
+                if (own)
                     this._lmTouchSkin(url);
-                    this._lmTrimSkinCache();
-                }
             }
-            this._lmSkinCanvases(url, job.animated);
+            /* the cache trim runs after the canvases exist, so it counts their bytes (#74
+             * PX-SKIN-MEMORY-BOUNDS), also when making them threw */
+            try {
+                this._lmSkinCanvases(url, job.animated);
+            }
+            finally {
+                if (own)
+                    this._lmTrimSkinCache();
+            }
         },
         _lmSkinCanvases(url, animated) {
             if (animated === "animatedSkins") {

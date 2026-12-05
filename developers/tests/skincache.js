@@ -793,6 +793,98 @@ async function secondFrame() {
     load(u2);
     check('  only that entry is forgotten: a newer picture stored under the URL meanwhile stays', racing.get(u2) === newer && app.customSkinsCache[u2] === undefined);
 }
+/* #74 PX-SKIN-MEMORY-BOUNDS 4/5: the cache trim of a finished job runs after its canvases exist (their
+ * bytes count; also when making them threw); a trim that leaves the cache over a limit while skins drawn
+ * in the last second hold it wakes up once when that second is over (fake timers); a skipped (throttled)
+ * pass runs at the end of its second; only assigned skins over the limit set no timer */
+{
+    const MiB = 1048576;
+    let now = 100000, nextId = 1;
+    const timers = new Map();
+    const advance = (ms) => {
+        now += ms;
+        for (const [id, t] of [...timers].sort((a, b) => a[1].at - b[1].at))
+            if (t.at <= now && timers.delete(id))
+                t.fn();
+    };
+    const timerCount = () => timers.size;
+    let act = [];
+    const make = (budget) => {
+        const app = vm.runInNewContext('({' + ['_lmTrimSkinCache', '_lmSkinTrimLater', '_lmSkinJobRun'].map((n) => differential.method(src, n)).join(',') + '})', {
+            Date: { now: () => now }, window: { navigator: {} },
+            setTimeout: (fn, ms) => { const id = nextId++; timers.set(id, { at: now + ms, fn }); return id; },
+            lmSkinCachePickEvict: C.lmSkinCachePickEvict, lmSkinBytes: C.lmSkinBytes, lmSkinByteBudget: C.lmSkinByteBudget
+        });
+        return Object.assign(app, { customSkinsCache: {}, _lmSkinUse: new Map(), _lmSkinCacheMax: 400, _lmSkinBudget: budget,
+            _lmActiveSkinKeys: () => act, _lmTouchSkin(u) { this._lmSkinUse.set(u, now); }, _lmSkinCanvases() { } });
+    };
+    const pic = (w) => ({ width: w, height: w });
+    /* 1. order: a 1 px picture whose 512 px canvas is made by the job; budget 1 KiB */
+    const order = make(1024);
+    let threw = false;
+    order._lmSkinCanvases = function (u) { this.customSkinsCache[u + '_cached'] = pic(512); };
+    order._lmSkinUse.set('old', now - 5000);
+    order.customSkinsCache.old = pic(16);
+    order._lmSkinJobRun({ url: 'new', img: order.customSkinsCache, obj: pic(1) });
+    const counted = !order.customSkinsCache.old && !!order.customSkinsCache.new_cached;
+    const order2 = make(1024);
+    order2._lmSkinCanvases = function (u) { this.customSkinsCache[u + '_cached'] = pic(512); throw new Error('canvas'); };
+    order2._lmSkinUse.set('old', now - 5000);
+    order2.customSkinsCache.old = pic(16);
+    try {
+        order2._lmSkinJobRun({ url: 'new', img: order2.customSkinsCache, obj: pic(1) });
+    }
+    catch (e) {
+        threw = true;
+    }
+    check('PX-SKIN-MEMORY-BOUNDS 4: the trim of a finished job counts the canvases it made (an idle skin goes for them), also when making them threw', counted && threw && !order2.customSkinsCache.old, JSON.stringify(Object.keys(order.customSkinsCache)));
+    /* 2. 30 recently drawn 2048 px pictures (480 MiB) over a 384 MiB budget: nothing can go now; one wake-up */
+    timers.clear();
+    const big = make(384 * MiB);
+    for (let i = 0; i < 30; i++) {
+        big.customSkinsCache['b' + i] = pic(2048);
+        big._lmSkinUse.set('b' + i, now - 30 + i);
+    }
+    big._lmTrimSkinCache();
+    const kept = Object.keys(big.customSkinsCache).length, oneTimer = timers.size === 1;
+    advance(200);
+    big._lmTrimSkinCache();
+    const throttled = timers.size === 1;
+    advance(1000);
+    const left = Object.keys(big.customSkinsCache).length;
+    check('PX-SKIN-MEMORY-BOUNDS 5: over the byte budget with every skin drawn in the last second: nothing dropped, one wake-up (also after a throttled pass), which drops down to 90 % when that second is over and sets no other timer', kept === 30 && oneTimer && throttled && left === 21 && timerCount() === 0 && !big._lmSkinTrimWake, JSON.stringify({ kept, oneTimer, throttled, left, t: timers.size }));
+    /* 3. still over after the wake-up (drawn again meanwhile): no polling */
+    timers.clear();
+    const busy = make(384 * MiB);
+    for (let i = 0; i < 30; i++) {
+        busy.customSkinsCache['b' + i] = pic(2048);
+        busy._lmSkinUse.set('b' + i, now);
+    }
+    busy._lmTrimSkinCache();
+    for (let i = 0; i < 30; i++)
+        busy._lmSkinUse.set('b' + i, now + 1000);
+    advance(1001);
+    check('  drawn again before the wake-up: kept, and the wake-up sets no other timer (no polling)', Object.keys(busy.customSkinsCache).length === 30 && timers.size === 0);
+    /* 4. only our players' assigned skins over the budget: no timer */
+    timers.clear();
+    const pinned = make(384 * MiB);
+    act = [];
+    for (let i = 0; i < 30; i++) {
+        pinned.customSkinsCache['p' + i] = pic(2048);
+        pinned._lmSkinUse.set('p' + i, now - 60000);
+        act.push('p' + i);
+    }
+    pinned._lmTrimSkinCache();
+    check('  only assigned skins over the budget: kept, no timer (the next load looks again)', Object.keys(pinned.customSkinsCache).length === 30 && timers.size === 0);
+    act = [];
+    /* 5. under every limit: no timer */
+    timers.clear();
+    const small = make(384 * MiB);
+    small.customSkinsCache.a = pic(512);
+    small._lmSkinUse.set('a', now);
+    small._lmTrimSkinCache();
+    check('  under both limits: no timer', timers.size === 0);
+}
 secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; })
     .then(async () => { for (const fn of asyncChecks)
     await fn().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); failed++; }); }).then(() => {
