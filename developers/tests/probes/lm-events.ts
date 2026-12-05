@@ -35,5 +35,13 @@
   need('once', n === 1 && !E._has(name));
   need('getPosition shape', typeof E.api.getPosition().x === 'number');
   info.serverType = E.api.getServerType();
+  /* the internal hooks (window._lmHooks) the feature owners follow instead of engine calls (DEP-D3b):
+   * the profile tab (lm_extended_ui.js, at boot) and, once the shop loaded (skinsAndDeals.js, lazily),
+   * its skin grid and deals tab */
+  const H = window._lmHooks;
+  need('_lmHooks: modules/profile follows profileDataChanged', !!H && H.has('profileDataChanged'));
+  if (H && window._lmSkinEquipLoaded) need('_lmHooks: modules/shop follows shopSkinsChanged', H.has('shopSkinsChanged'));
+  if (H && window._lmShopDealsGridLoaded) need('_lmHooks: modules/shop follows shopDealsChanged', H.has('shopDealsChanged'));
+  info.shopLoaded = !!window._lmSkinEquipLoaded;
   return { fail, info };
 })()
