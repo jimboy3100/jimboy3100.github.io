@@ -2123,6 +2123,123 @@ check('stand-in: a two-stop linear gradient fill of a disc (opponent / cursor bu
     discAt(g5, 0, 0, 10);
     check('stand-in PX-32: a radial gradient under a non uniform scale, a zero length or singular linear one: not drawn, counted', (FD._lmPixi!.fxMiss as number) === miss0 + 3 && batches.length === n0, [(FD._lmPixi!.fxMiss as number) - miss0, batches.length - n0]);
 }
+/* PX-39 / PX-40 on the real stand-in (LP of _lmPixiCtxClass) */
+interface PathSubMock { s: number; e: number; closed: boolean; circ: number[] | null; lazyN: number; only: boolean }
+type PathCtxMock = FakePixiCtx2D & Record<string, unknown> & {
+    _reset(): void; _sn: number; _dash: number[]; _subN: number; _cur: PathSubMock | null; _sub: PathSubMock[]; _p: number[];
+    _lmArcPoints(s: PathSubMock): void; clip(): void; setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+    quadraticCurveTo(cx: number, cy: number, x: number, y: number): void; bezierCurveTo(ax: number, ay: number, bx: number, by: number, x: number, y: number): void;
+};
+const pathBatches = (from: number): string => batches.slice(from).map((b) => b.kind + ':' + b.n + ':' + Array.from(b.data).map((v) => v.toFixed(3)).join(',')).join('|');
+/* PX-39: a frame start (LP._reset) leaves the stand-in as a fresh context: every paint state key
+ * (custom values first), the transform, the save stack, the dash, the clip and the path; the next
+ * frame then draws what a fresh context draws */
+{
+    const keys = ['globalAlpha', 'strokeStyle', 'fillStyle', 'lineWidth', 'font', 'textAlign', 'textBaseline', 'direction', 'lineCap', 'lineJoin', 'miterLimit',
+        'lineDashOffset', 'shadowBlur', 'shadowColor', 'shadowOffsetX', 'shadowOffsetY', 'globalCompositeOperation', 'filter', 'imageSmoothingEnabled', 'imageSmoothingQuality'];
+    const custom: Record<string, unknown> = { globalAlpha: 0.4, strokeStyle: '#123456', fillStyle: '#654321', lineWidth: 7, font: 'bold 30px Ubuntu', textAlign: 'center',
+        textBaseline: 'middle', direction: 'rtl', lineCap: 'round', lineJoin: 'bevel', miterLimit: 3, lineDashOffset: 5, shadowBlur: 12, shadowColor: '#ff0000',
+        shadowOffsetX: 4, shadowOffsetY: -4, globalCompositeOperation: 'lighter', filter: 'blur(2px)', imageSmoothingEnabled: false, imageSmoothingQuality: 'high' };
+    const fresh = new Ctx(FD, 1) as unknown as PathCtxMock, used = new Ctx(FD, 1) as unknown as PathCtxMock;
+    fresh.L = fxL; used.L = fxL;
+    /* frame N: custom state, a saved level, a transform, a dash, a circle clip, an open path */
+    Object.assign(used, custom);
+    used.save(); used.translate(30, 40); used.rotate(0.5); used.setLineDash([4, 2]);
+    used.beginPath(); used.arc(0, 0, 10, 0, Math.PI * 2, false); used.clip();
+    const clipped = Array.isArray(used._clip);
+    used.save(); used.beginPath(); used.moveTo(1, 2); used.lineTo(3, 4);
+    used._reset();
+    const left = keys.filter((k) => used[k] !== fresh[k]);
+    const allCustom = keys.every((k) => custom[k] !== fresh[k]);
+    check('PX-39: LP._reset after custom state equals a fresh _lmPixiCtxClass context (20 paint keys, transform, save stack, dash, clip, path)',
+        clipped && allCustom && left.length === 0 && used.m.join() === fresh.m.join() && used._sn === 0 && fresh._sn === 0 &&
+        used._dash.length === 0 && !used._clip && !fresh._clip && used._subN === 0 && used._cur === null, left.join(' '));
+    /* frame N + 1: an ordinary line stroke, a disc fill and a dashed-free border stroke as a fresh context */
+    const frameN1 = (c: PathCtxMock): string => {
+        const b0 = batches.length;
+        c.strokeStyle = '#00ff00'; c.lineWidth = 4;
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(50, 0); c.lineTo(50, 30); c.stroke(); c._close();
+        c.fillStyle = '#0000ff';
+        c.beginPath(); c.arc(20, 20, 10, 0, Math.PI * 2, false); c.fill(); c._close();
+        return pathBatches(b0);
+    };
+    const miss0 = FD._lmPixi!.fxMiss as number;
+    const outUsed = frameN1(used), outFresh = frameN1(fresh);
+    check('PX-39: frame N custom dash / font / shadow / composite state, frame N+1 after _reset draws exactly what a fresh context draws, nothing missed',
+        outUsed.length > 0 && outUsed === outFresh && (FD._lmPixi!.fxMiss as number) === miss0);
+}
+/* PX-40: after a closed subpath, a quadratic, cubic or arc continues from that subpath's start in
+ * world units (not transformed again under the current transform), exactly as an explicit moveTo
+ * there (identity) followed by the same call under the same transform: the subpaths, their points,
+ * the stroke, the dashed stroke, the fill and the clip of both paths are equal. Prior paths: a
+ * closed triangle, a deferred (lazy) full circle, several closed subpaths, a path closed under a
+ * rotation; each continuation under translate + rotate */
+{
+    const pc = new Ctx(FD, 1) as unknown as PathCtxMock;
+    pc.L = fxL;
+    const r7 = 0.7, r3 = 0.3;
+    const prefixes: Array<[string, (c: PathCtxMock) => void, number, number, number]> = [
+        ['closed triangle', (c) => { c.moveTo(10, 20); c.lineTo(30, 20); c.lineTo(20, 40); c.closePath(); }, 10, 20, 6],
+        ['deferred full circle', (c) => { c.arc(60, 70, 15, 0, Math.PI * 2, false); c.closePath(); }, 75, 70, -1],
+        ['several closed subpaths', (c) => { c.moveTo(0, 0); c.lineTo(5, 0); c.lineTo(5, 5); c.closePath(); c.moveTo(40, 10); c.lineTo(50, 10); c.lineTo(45, 20); c.closePath(); }, 40, 10, 6],
+        ['closed under a rotation', (c) => { c.translate(5, 5); c.rotate(r7); c.moveTo(10, 0); c.lineTo(20, 0); c.lineTo(15, 10); c.closePath(); }, 5 + 10 * Math.cos(r7), 5 + 10 * Math.sin(r7), 6]
+    ];
+    const ops: Array<[string, (c: PathCtxMock) => void]> = [
+        ['quadratic', (c) => c.quadraticCurveTo(15, 25, 40, 5)],
+        ['cubic', (c) => c.bezierCurveTo(5, 30, 35, -10, 50, 10)],
+        ['arc', (c) => c.arc(20, 10, 12, 0.2, 2.0, false)],
+        ['full arc', (c) => c.arc(20, 10, 12, 0, Math.PI * 2, false)]
+    ];
+    const build = (prefix: (c: PathCtxMock) => void, op: (c: PathCtxMock) => void, explicitStart: [number, number] | null) => {
+        pc.setTransform(1, 0, 0, 1, 0, 0);
+        pc.setLineDash([]);
+        (pc as unknown as { _clip: unknown })._clip = null;
+        pc.beginPath();
+        prefix(pc);
+        pc.translate(100, 200); pc.rotate(r3);
+        if (explicitStart) {
+            const m = pc.m.slice();
+            pc.setTransform(1, 0, 0, 1, 0, 0);
+            pc.moveTo(explicitStart[0], explicitStart[1]);
+            pc.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+        }
+        op(pc);
+        const subs: string[] = [];
+        for (let i = 0; i < pc._subN; i++) {
+            const s = pc._sub[i];
+            pc._lmArcPoints(s);
+            subs.push([s.closed, s.only, s.circ ? s.circ.map((v) => v.toFixed(4)).join(';') : '-', pc._p.slice(s.s, s.e).map((v) => v.toFixed(4)).join(';')].join('/'));
+        }
+        const last = pc._sub[pc._subN - 1], prev = pc._sub[pc._subN - 2];
+        const head = [pc._p[last.s], pc._p[last.s + 1]], prevLen = prev ? prev.e - prev.s : -1, prevClosed = !!(prev && prev.closed);
+        const miss0 = FD._lmPixi!.fxMiss as number, b0 = batches.length;
+        pc.strokeStyle = '#ff00ff'; pc.lineWidth = 3; pc.globalAlpha = 1;
+        pc.stroke(); pc._close();
+        const stroke = pathBatches(b0), b1 = batches.length;
+        pc.setLineDash([6, 4]); pc.stroke(); pc._close(); pc.setLineDash([]);
+        const dash = pathBatches(b1), b2 = batches.length;
+        pc.fillStyle = '#20a040'; pc.fill(); pc._close();
+        const fill = pathBatches(b2);
+        pc.clip();
+        const clip = String(pc._clip) + ':' + ((FD._lmPixi!.fxMiss as number) - miss0);
+        (pc as unknown as { _clip: unknown })._clip = null;
+        return { subs: subs.join('|'), n: pc._subN, head, prevLen, prevClosed, stroke, dash, fill, clip };
+    };
+    const bad: string[] = [];
+    for (const [pn, prefix, sx, sy, len] of prefixes) {
+        for (const [on, op] of ops) {
+            const a = build(prefix, op, null), b = build(prefix, op, [sx, sy]);
+            const near4 = (v: number, w: number) => Math.abs(v - w) < 1e-9;
+            const ok = a.n === b.n && a.subs === b.subs && a.stroke === b.stroke && a.dash === b.dash && a.fill === b.fill && a.clip === b.clip &&
+                a.stroke.length > 0 && a.dash.length > 0 && a.fill.length > 0 &&
+                near4(a.head[0], sx) && near4(a.head[1], sy) && a.prevClosed && (len < 0 || a.prevLen === len);
+            if (!ok) bad.push(pn + ' + ' + on + (a.subs !== b.subs ? ' (subpaths)' : '') + (a.stroke !== b.stroke ? ' (stroke)' : '') + (a.dash !== b.dash ? ' (dash)' : '') +
+                (a.fill !== b.fill ? ' (fill)' : '') + (a.clip !== b.clip ? ' (clip)' : '') + ' head ' + a.head.map((v) => v.toFixed(3)).join(','));
+        }
+    }
+    check('PX-40: a cubic, arc or quadratic after a closed subpath (triangle, deferred circle, several subpaths, closed under rotation) continues from its world start under translate + rotate: subpaths, stroke, dash, fill and clip equal an explicit moveTo there (16 cases)',
+        bad.length === 0, bad.join(' | '));
+}
 /* PX-53: a repeating pattern (Dying Light fog): a negative width or height moves the rectangle, not
  * the pattern origin; another repetition, bounds that are not finite or a tainted source send nothing */
 {
