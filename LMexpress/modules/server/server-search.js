@@ -286,8 +286,7 @@
                 $('#gamemode').val(sipM);
                 window.realmode = sipM;
                 window.currentIPopened = true;
-                if (window.legendmod)
-                    window.legendmod.gameMode = sipM;
+                window.lmSetGameMode(sipM, 'sip link');
             }
         }
         if (window.master)
@@ -518,8 +517,7 @@
     function joinpartyfromconnect(thismode) {
         $('#party-token').val(String(thismode || $('#server').val() || '').trim());
         $('#join-party-btn-2').click();
-        if (window.legendmod)
-            window.legendmod.gameMode = ':party';
+        window.lmSetGameMode(':party', 'party join');
         return (window.realmode = ':party');
     }
     /* origin 'lm-launch': an automatic start (auto-join.js player search), passed to the Join handler

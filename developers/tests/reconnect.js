@@ -1048,6 +1048,42 @@ pending.push((async () => {
         const token = h.elemMap['#server-token'].value === 'abc123';
         check('STATE-8: setRegionCopies writes exactly the named copies (window / master / application .region, #region) without saving or reconnecting; setServerToken fills #server-token', all && quiet && launchOnly && defaultApp && token, JSON.stringify({ all, quiet, launchOnly, defaultApp, token }));
     }
+    /* STATE-5 / STATE-7: lmSetGameMode and lmSetLegendWorld (world-state.js) are the one writer of the
+     * game mode and of isLegendWorld. lmSetGameMode writes legendmod.gameMode and the master /
+     * application copies it is given, sends one gameModeChange per change (none for the same mode, none
+     * while no script listens) and notes it in _lmEvGm, so the per-frame compare of render-frame.js does
+     * not send it again; lmSetLegendWorld writes legendmod's flag, or the connection it is given. */
+    {
+        const sent = [];
+        let listening = true;
+        const sb = {
+            legendmod: { gameMode: ':ffa', _lmEvGm: 'ffa', isLegendWorld: false },
+            master: { gameMode: ':ffa' },
+            application: { gameMode: ':ffa' },
+            LMEvents: { _has: (n) => listening && n === 'gameModeChange', emit: (n, d) => { if (n === 'gameModeChange')
+                    sent.push(d); } }
+        };
+        sb.window = sb;
+        vm.createContext(sb);
+        vm.runInContext(sourcePaths.readWorldSetters(), sb);
+        const setGm = sb.lmSetGameMode, setLw = sb.lmSetLegendWorld;
+        if (!setGm || !setLw)
+            throw new Error('world-state.js: lmSetGameMode / lmSetLegendWorld not defined');
+        const lm = sb.legendmod;
+        const changed = setGm(':party', 'test');
+        const one = changed && lm.gameMode === ':party' && sent.length === 1 && sent[0].mode === 'party' && sent[0].previous === 'ffa' &&
+            lm._lmEvGm === 'party' && sb.master.gameMode === ':ffa' && sb.application.gameMode === ':ffa';
+        const same = setGm(':party', 'test') === false && sent.length === 1;
+        setGm(':teams', 'test', ['master', 'app']);
+        const copies = lm.gameMode === ':teams' && sb.master.gameMode === ':teams' && sb.application.gameMode === ':teams' && sent.length === 2;
+        listening = false;
+        setGm(':ffa', 'test');
+        const quiet = lm.gameMode === ':ffa' && sent.length === 2 && lm._lmEvGm === 'teams';
+        const lwOn = setLw(true, 'test') && lm.isLegendWorld === true && setLw(true, 'test') === false;
+        const other = { isLegendWorld: true };
+        const lwConn = setLw(false, 'close', other) && other.isLegendWorld === false && lm.isLegendWorld === true;
+        check('STATE-5 / STATE-7: lmSetGameMode writes legendmod.gameMode and the named copies with one gameModeChange per change (none for the same mode or without a listener); lmSetLegendWorld writes legendmod\'s or the given connection\'s isLegendWorld', one && same && copies && quiet && lwOn && lwConn, JSON.stringify({ one, same, copies, quiet, lwOn, lwConn, sent }));
+    }
     /* 6. AUTH-01: Five consecutive reason-11 rejections issue ONLY 1 findServer, stop in recoverable state, keep valid identity, deduplicate toast */
     {
         const h = createMasterHarness();
@@ -2474,7 +2510,7 @@ pending.push((async () => {
         vm.runInContext(_lmReadSource('LMexpress/engine/master/master-client.js'), ctx);
         /* the mode of a Private list entry (one helper for the list and ?sip= links) */
         const gmHelper = rg.indexOf('function _lmPrivateGameMode(val) {') >= 0 ? block(rg, 'function _lmPrivateGameMode(val) {') + '\n' : '';
-        vm.runInContext(gmHelper + block(rg, 'var _lmPrivateListUrls = {') + ';\n' + block(rg, 'function deleteGamemode(temp, restoreLast) {') + '\n'
+        vm.runInContext(sourcePaths.readWorldSetters() + gmHelper + block(rg, 'var _lmPrivateListUrls = {') + ';\n' + block(rg, 'function deleteGamemode(temp, restoreLast) {') + '\n'
             + aj + '\nwindow.deleteGamemode = deleteGamemode;', ctx);
         return { ctx, dom, connects, timers, LMo };
     };

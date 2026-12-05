@@ -546,6 +546,16 @@ function readStateTable(root = ROOT) {
         throw new Error('lib-guard.js: lmStateTable not found');
     return st;
 }
+/* lmSetGameMode and lmSetLegendWorld of world-state.js (STATE-5 / STATE-7: the one writer of the game
+ * mode and of isLegendWorld), for a test that runs a module or ws-lifecycle.js without the engine
+ * core: run it in that scope, where window is the one those files read */
+function readWorldSetters(root = ROOT) {
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'world-state.js'), 'utf8').replace(/\r\n/g, '\n');
+    const a = src.indexOf('/* lmSetGameMode:');
+    if (a < 0 || src.indexOf('function lmSetLegendWorld(', a) < 0)
+        throw new Error('world-state.js: lmSetGameMode / lmSetLegendWorld not found');
+    return '\n' + src.slice(a) + '\nwindow.lmSetGameMode = lmSetGameMode;\nwindow.lmSetLegendWorld = lmSetLegendWorld;\n';
+}
 /* PERF-09: lmNetTick (engine/spect/net-tick.js, the one 40 ms run of every connection's cursor and
  * Full Map tile tick) as one setInterval per entry of the scope it runs in (looked up at each call),
  * with its period and ranks: for a test that runs single Spect or LM methods (sendCursor,
@@ -561,6 +571,7 @@ const api = {
     readProtocolAdapters,
     readOpcodeReaders,
     readStateTable,
+    readWorldSetters,
     stateTableOf,
     readMasterBundle,
     readModulesBundle,

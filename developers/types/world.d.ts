@@ -105,9 +105,11 @@ interface LmConnection {
     camMinY: number;
     camMaxX: number;
     camMaxY: number;
-    /* the game mode with its leading ':' (e.g. ':ffa'); '' while not known */
+    /* the game mode with its leading ':' (e.g. ':ffa', ':party', ':expandingland'); '' while not
+     * known. Its writer: lmSetGameMode (world-state.js) */
     gameMode: string;
-    /* the game mode (no ':') gameModeChange last saw; null while no script listens */
+    /* the game mode (no ':') gameModeChange last saw; null while no script listens (lmWorldFrameStep,
+     * lmSetGameMode) */
     _lmEvGm: string | null | undefined;
     getCursorPosition(): void;
     sortCells(): void;

@@ -68,7 +68,7 @@
         if (window.region != null && window.realmode != null) {
             window.currentIPopened = true;
             /* a Private link's m= is a Private list entry: the mode that entry plays (runtime-globals.js) */
-            if (window.legendmod) window.legendmod.gameMode = window.region === 'Private' && typeof window._lmPrivateGameMode === 'function' ? window._lmPrivateGameMode(window.realmode) : window.realmode;
+            window.lmSetGameMode(window.region === 'Private' && typeof window._lmPrivateGameMode === 'function' ? window._lmPrivateGameMode(window.realmode) : window.realmode, 'launch');
         }
         /* an automatic start: it keeps a pending private room request (app-menu.js supersedeRoomRequest) */
         $('#server-join').trigger('click', ['lm-launch']);
@@ -285,8 +285,7 @@
                     toastr.info(finalText).css('width', '350px');
                     if (window.master) window.master.setRegionCopies(maxRegion, ['list', 'master']);
                     $('#gamemode').val(maxMode);
-                    if (window.master) window.master.gameMode = maxMode;
-                    if (window.legendmod) window.legendmod.gameMode = maxMode;
+                    window.lmSetGameMode(maxMode, 'best choice', ['master']);
                 }
             };
             try { client.connect(); } catch (e) { cancelInfo(); throw e; }

@@ -165,8 +165,8 @@
             /* C08: clear the closing socket's metadata, keepalives and stability timer BEFORE
              * LMEvents 'disconnect' so a synchronous connect() inside a subscriber never has its
              * replacement timers or metadata cleared afterwards. */
-            this.isLegendWorld = false;
-            LM.isLegendWorld = false;
+            lmSetLegendWorld(false, 'close', this);
+            lmSetLegendWorld(false, 'close');
             this._lmClearServerCounts();
             this._clearKeepalives();
             /* Stop the closing socket's delayed UI and login work before subscribers

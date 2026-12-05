@@ -285,11 +285,11 @@
         if (typeof l._lmConnTo === 'function') l._lmConnTo('practice', 'practice start');
         l.protocolKey = 0;
         l.clientKey = null;
-        l.isLegendWorld = false;
+        window.lmSetLegendWorld(false, 'practice start');
         l.vnr = 0;
         /* an Expanding Land mode made Practice an Expanding Land client (_isExpandingLandClient): its eat
          * FX, death cinematic, shake and death UI lock (showMenu dropped); teardown restores it */
-        if (l.gameMode === ':teams' || l.gameMode === ':party' || l.gameMode === ':expandingland') l.gameMode = ':ffa';
+        if (l.gameMode === ':teams' || l.gameMode === ':party' || l.gameMode === ':expandingland') window.lmSetGameMode(':ffa', 'practice start');
         if (!l.playerNick) l.playerNick = (c as PrConfig).name;
         ses.w = S.createWorld(c as PrConfig);
         ses.view = S.createView();
@@ -335,7 +335,7 @@
                     l.integrity = s.prev.integrity;
                     l.connectionIntegrity = s.prev.connectionIntegrity;
                 }
-                if (s.prev.gameMode && l.gameMode === ':ffa') l.gameMode = s.prev.gameMode;
+                if (s.prev.gameMode && l.gameMode === ':ffa') window.lmSetGameMode(s.prev.gameMode, 'practice end');
                 var tok = /** @type {HTMLInputElement | null} */ ((document.getElementById('server-token')) as HTMLInputElement | null);
                 if (tok && tok.value === '') tok.value = s.prev.token || '';
             }

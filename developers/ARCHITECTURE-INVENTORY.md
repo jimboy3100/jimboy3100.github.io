@@ -54,7 +54,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | HTML escaping | `LMexpress/modules/utils/html-escape.ts` | 2 | 3 | helperowners.js, htmlsinks.js, copytools.js |
 | Phone mouse input | `LMmobile/LMmobile.ts` | 1 | 4 | mbdeath.js, scantrick.js, clickfollow.js |
 | Diagnostics | `core/world/profiler.ts` | 3 | 24 | ingamespect.js, nativeproto.js, lib/source-paths.js |
-| Script events | `core/boot/lib-guard.ts` | 1 | 29 | cellindex.js, coupling.js, importlive.js |
+| Script events | `core/boot/lib-guard.ts` | 1 | 30 | cellindex.js, coupling.js, importlive.js |
 
 ## Selected player
 
@@ -77,7 +77,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #37, LMexpress.html #37; timers: setInterval 1
   - `lmMbPlayers`: defined here; callers 13: LMmobile/LMmobile.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu.ts, engine/core/app/app-multibox-roster.ts, engine/core/app/app-multibox.ts, engine/core/app/app-profiles.ts, engine/core/multibox/mb-camera-hud.ts, engine/core/world/world-session.ts, engine/core/world/ws-spawn.ts, engine/spect.ts, ...
 - state named by the invariants:
-  - `legendmod`: written in 12 files: engine/core/boot/lib-guard.ts, engine/core/render/render-2d-overlays.ts, engine/core/render/render-el-map.ts, engine/core/render/render-frame.ts, engine/core/render/render-webgl-cells.ts, engine/core/render/render-webgl-init.ts, engine/core/render/render-webgl-land.ts, engine/core/render/render-webgl-shaders.ts, ...; read in 157 other files
+  - `legendmod`: written in 12 files: engine/core/boot/lib-guard.ts, engine/core/render/render-2d-overlays.ts, engine/core/render/render-el-map.ts, engine/core/render/render-frame.ts, engine/core/render/render-webgl-cells.ts, engine/core/render/render-webgl-init.ts, engine/core/render/render-webgl-land.ts, engine/core/render/render-webgl-shaders.ts, ...; read in 156 other files
 - tests: elidentity.js, ingamespect.js, lib/lifecycle-cover.js, lib/mbplayers.js, mbdeath.js, mboffscreen.js, mbswap.js, mbtwin.js
 
 ## Profiles per player
@@ -393,7 +393,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/render/render-frame.ts`
   - order: play.html #171, LMexpress.html #171; timers: none
   - `setView`: defined here; callers 1: engine/core/world/frame-step.ts
-- tests: viewbounds.js, weightcamera.js, knowledge-assistant.js, overlayfx.js, pixiscene.js, lib/bench-scene.js, mbdeath.js, probes/zzz-rotate.js
+- tests: viewbounds.js, weightcamera.js, knowledge-assistant.js, overlayfx.js, pixiscene.js, reconnect.js, lib/bench-scene.js, mbdeath.js
 
 ## World frame step
 
@@ -492,5 +492,5 @@ readers are a text scan, not a call graph: a name in another object of the same 
 
 - `LMexpress/engine/core/boot/lib-guard.ts`
   - order: play.html #36, LMexpress.html #36; timers: none
-  - `LMEvents`: defined here; callers 29: LMmobile/LMmobile.ts, engine/core/app/app-chat-upload.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu-build.ts, engine/core/app/app-server-session.ts, engine/core/app/app-ui-bindings.ts, engine/core/boot/runtime-globals.ts, engine/core/multibox/mb-players.ts, engine/core/replay/replay-runtime.ts, engine/core/settings/map-settings.ts, ...
+  - `LMEvents`: defined here; callers 30: LMmobile/LMmobile.ts, engine/core/app/app-chat-upload.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu-build.ts, engine/core/app/app-server-session.ts, engine/core/app/app-ui-bindings.ts, engine/core/boot/runtime-globals.ts, engine/core/multibox/mb-players.ts, engine/core/replay/replay-runtime.ts, engine/core/settings/map-settings.ts, ...
 - tests: cellindex.js, coupling.js, importlive.js, lib/source-paths.js, libguard.js, lmhooks.js, mergetimer.js, reconnect.js

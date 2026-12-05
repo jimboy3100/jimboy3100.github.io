@@ -35,7 +35,8 @@ interface LmConnection {
     _lmCursorInitState?: 'starting' | 'bound' | 'failed';
     /* from the host name in connect() (_earlyType); Replays set the recording's (lmReplayApplyType) */
     serverType?: LmServerType | undefined;
-    /* Expanding Land / LegendWorld identified (beacon); reset to false at each connect() */
+    /* Expanding Land / LegendWorld identified (beacon); reset to false at each connect(). Its writer:
+     * lmSetLegendWorld (world-state.js) */
     isLegendWorld: boolean;
     /* SetBorder's Teams flag belongs to exactly the socket that announced it. */
     _lmElTeamsSocket?: WebSocket | null;

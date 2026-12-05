@@ -258,7 +258,7 @@
                 $('#gamemode').val(sipM);
                 window.realmode = sipM;
                 window.currentIPopened = true;
-                if (window.legendmod) window.legendmod.gameMode = sipM;
+                window.lmSetGameMode(sipM, 'sip link');
             }
         }
         if (window.master) window.master.setServerToken(sipValue.replace('live-arena-', '').replace('.agar.io', ''));
@@ -463,7 +463,7 @@
     function joinpartyfromconnect(thismode?: string) {
         $('#party-token').val(String(thismode || $('#server').val() || '').trim());
         $('#join-party-btn-2').click();
-        if (window.legendmod) window.legendmod.gameMode = ':party';
+        window.lmSetGameMode(':party', 'party join');
         return (window.realmode = ':party');
     }
 

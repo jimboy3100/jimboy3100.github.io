@@ -8,6 +8,7 @@ import vm = require('node:vm');
 import tsApi = require('typescript');
 import sourceAst = require('./lib/source-ast');
 import inlineFixture = require('./lib/inline-fixture');
+import sourcePaths = require('./lib/source-paths');
 
 const { compileClassic } = require('../tools/build-typescript.js') as {
     compileClassic(ts: typeof tsApi, source: string, file: string): string;
@@ -1299,7 +1300,8 @@ function verifyStartupCoordination(): void {
     } as unknown as SrvCtx;
     srvCtx.window = srvCtx;
     Object.assign(srvCtx, { getParameterByName: () => null, deleteGamemode() { }, legendmod: { _connectSeq: 1, integrity: true } });
-    vm.runInNewContext(fs.readFileSync(path.join(root, 'LMexpress/modules/server/server-search.js'), 'utf8'), srvCtx);
+    /* the game mode's writer (world-state.js lmSetGameMode, STATE-5), which server-search.js and auto-join.js call */
+    vm.runInNewContext(sourcePaths.readWorldSetters(root) + fs.readFileSync(path.join(root, 'LMexpress/modules/server/server-search.js'), 'utf8'), srvCtx);
     curDomTok = '';
     const waitTokens: string[] = [];
     const cancelManualWait = srvCtx.LM.server!.whenServerTokenReady((tok) => waitTokens.push(tok));
@@ -1722,7 +1724,8 @@ async function verifyBootHardening(): Promise<void> {
                 ctx.removeEventListener = (t: string, fn: () => void) => { if (winListeners[t]) winListeners[t] = winListeners[t].filter((f) => f !== fn); };
             }
             vm.createContext(ctx);
-            vm.runInContext(initSrc, ctx);
+            /* with the game mode's writer the website start calls (world-state.js lmSetGameMode, STATE-5) */
+            vm.runInContext(sourcePaths.readWorldSetters(root) + initSrc, ctx);
             return {
                 ctx, winListeners, docListeners, observers, timers, warns, errors, cancels, modeChanges, initCalls,
                 setMsgBox(v: boolean) { msgBox = v; },
@@ -2107,7 +2110,8 @@ function verifyStartupModeRegions(): void {
  * replies, pagehide and bfcache, boot failure, connect exceptions, region/mode votes, history URLs,
  * the private-room timer, autoplay and the duplicate-script guard. No socket or network. */
 function verifyAutoJoinLifecycle(): void {
-    const script = fs.readFileSync(path.join(root, 'LMexpress/modules/server/auto-join.js'), 'utf8');
+    /* with the game mode's writer it calls (world-state.js lmSetGameMode, STATE-5) */
+    const script = sourcePaths.readWorldSetters(root) + fs.readFileSync(path.join(root, 'LMexpress/modules/server/auto-join.js'), 'utf8');
     /* the launch state (?player=, ?autoplayer=) is read through LM.launch, the frozen accessor of
      * modules/boot/launch-params.js over the window aliases (a changed alias is seen) */
     const launchParams = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/launch-params.js'), 'utf8');

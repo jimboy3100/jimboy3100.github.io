@@ -416,7 +416,7 @@
   },
   {
    "id": "state-gameMode",
-   "rule": "the game mode (legendmod / application / master .gameMode) is written by its owner only (STATE-5: world-session)",
+   "rule": "the game mode (legendmod / application / master .gameMode) is written by its owner only, lmSetGameMode(mode, why, also) (STATE-5: world-state)",
    "from": [
     "LMexpress/",
     "LMmobile/"
@@ -425,11 +425,11 @@
     "\\.gameMode\\s*=(?!=)"
    ],
    "owner": [
-    "LMexpress/engine/core/world/world-session.js"
+    "LMexpress/engine/core/world/world-state.js"
    ],
    "sample": "legendmod.gameMode = \":ffa\";",
    "clean": "if (legendmod.gameMode === \":ffa\") x = 1;",
-   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "fix": "Call window.lmSetGameMode(mode, why, also) (world-state.js) instead of assigning it here; it writes legendmod.gameMode and the master / application copies named in also, and sends gameModeChange.",
    "allow": {},
    "debt": {
     "LMexpress/engine/core/app/app-party-state.js": 4,
@@ -439,16 +439,12 @@
     "LMexpress/engine/core/rooms/private-rooms.js": 1,
     "LMexpress/engine/core/world/packet-dispatcher.js": 4,
     "LMexpress/engine/core/world/ws-client.js": 1,
-    "LMexpress/engine/master/master-client.js": 1,
-    "LMexpress/modules/boot/init.js": 2,
-    "LMexpress/modules/practice.js": 2,
-    "LMexpress/modules/server/auto-join.js": 3,
-    "LMexpress/modules/server/server-search.js": 2
+    "LMexpress/engine/master/master-client.js": 1
    }
   },
   {
    "id": "state-isLegendWorld",
-   "rule": "isLegendWorld (legendmod / LM) is written by its owner only (STATE-7: ws-lifecycle)",
+   "rule": "isLegendWorld (legendmod / LM) is written by its owner only, lmSetLegendWorld(on, why, conn) (STATE-7: world-state)",
    "from": [
     "LMexpress/",
     "LMmobile/"
@@ -457,19 +453,18 @@
     "\\.isLegendWorld\\s*=(?!=)"
    ],
    "owner": [
-    "LMexpress/engine/core/world/ws-lifecycle.js"
+    "LMexpress/engine/core/world/world-state.js"
    ],
    "sample": "LM.isLegendWorld = false;",
    "clean": "if (LM.isLegendWorld == true) x = 1;",
-   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "fix": "Call window.lmSetLegendWorld(on, why, conn) (world-state.js) instead of assigning it here (conn: a connection other than legendmod).",
    "allow": {},
    "debt": {
     "LMexpress/engine/core/app/app-ui-bindings.js": 4,
     "LMexpress/engine/core/boot/runtime-globals.js": 2,
     "LMexpress/engine/core/world/packet-dispatcher.js": 2,
     "LMexpress/engine/core/world/ws-client.js": 2,
-    "LMexpress/engine/master/master-client.js": 4,
-    "LMexpress/modules/practice.js": 1
+    "LMexpress/engine/master/master-client.js": 4
    }
   },
   {

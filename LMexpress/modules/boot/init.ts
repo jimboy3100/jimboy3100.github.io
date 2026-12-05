@@ -308,9 +308,9 @@
                     var spec = $('.btn.btn-warning.btn-spectate.btn-needs-server').children()[0];
                     if (spec) spec.className = 'ogicon-eye';
                 });
-                if (window.legendmod) window.legendmod.gameMode = ':party';
+                window.lmSetGameMode(':party', 'website');
                 $('#gamemode').change(function () {
-                    if (window.legendmod) window.legendmod.gameMode = ':party';
+                    window.lmSetGameMode(':party', 'website');
                 });
                 optionalStartup('website menu presentation', function () {
                     $('.btn.btn-play-guest.btn-success.btn-needs-server').text(xT('pack.playAsGuest'));
