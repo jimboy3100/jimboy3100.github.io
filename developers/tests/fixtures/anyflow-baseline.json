@@ -603,8 +603,8 @@
   },
   "LMexpress/engine/core/world/agar-world-updates.ts": {
    "window": 11,
-   "lmIndex": 133,
-   "anyReceiver": 89
+   "lmIndex": 131,
+   "anyReceiver": 69
   },
   "LMexpress/engine/core/world/aim-controller.ts": {
    "window": 2,
@@ -693,8 +693,8 @@
   },
   "LMexpress/engine/core/world/private-world-updates.ts": {
    "window": 15,
-   "lmIndex": 113,
-   "anyReceiver": 54
+   "lmIndex": 111,
+   "anyReceiver": 52
   },
   "LMexpress/engine/core/world/profiler.ts": {
    "window": 13,
@@ -848,8 +848,8 @@
   },
   "LMexpress/engine/spect.ts": {
    "window": 65,
-   "lmIndex": 89,
-   "anyReceiver": 140
+   "lmIndex": 88,
+   "anyReceiver": 139
   },
   "LMexpress/engine/spect/anchors.ts": {
    "window": 0,

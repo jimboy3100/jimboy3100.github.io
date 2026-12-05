@@ -31,7 +31,7 @@
   "LMexpress/engine/core/settings/map-settings.ts": 1317,
   "LMexpress/engine/core/settings/theme-presets.ts": 2213,
   "LMexpress/engine/core/ui/server-browser.ts": 1245,
-  "LMexpress/engine/core/world/agar-world-updates.ts": 1365,
+  "LMexpress/engine/core/world/agar-world-updates.ts": 1346,
   "LMexpress/engine/core/world/cell-model.ts": 2184,
   "LMexpress/engine/core/world/packet-dispatcher.ts": 2543,
   "LMexpress/engine/core/world/ws-client.ts": 1148,
@@ -168,9 +168,6 @@
   },
   "LMexpress/engine/core/ui/server-browser.ts": {
    "lmServerBrowser": 216
-  },
-  "LMexpress/engine/core/world/agar-world-updates.ts": {
-   "(iife) > _lmUpdateCellsRun": 1288
   },
   "LMexpress/engine/core/world/aim-controller.ts": {
    "(iife) > getCursorPosition": 238
