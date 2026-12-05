@@ -28,8 +28,7 @@
         "https://jimboy3100.github.io/*",
         "https://www.legendmod.ml/*",
         "https://*.sigmally.com/*",
-        "https://*.senpa.io/*",
-        "https://*.mi.com/*"
+        "https://*.senpa.io/*"
     ],
     "declarative_net_request": {
         "rule_resources": [
