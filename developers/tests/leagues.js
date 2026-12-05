@@ -42,7 +42,7 @@ const ctx = {
 ctx.window = ctx;
 vm.createContext(ctx);
 i18n(ctx);
-for (const f of ['utils/_namespace.js', 'utils/html-escape.js', 'theme/modal-chrome.js']) {
+for (const f of ['utils/_namespace.js', 'utils/html-escape.js', 'i18n/i18n-bridge.js', 'theme/modal-chrome.js']) {
     vm.runInContext(fs.readFileSync(path.join(modDir, f), 'utf8'), ctx, { filename: f });
 }
 for (const f of ['leagues-core.js', 'leagues-modal.js'])

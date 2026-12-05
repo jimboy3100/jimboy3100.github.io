@@ -170,7 +170,7 @@ in `LMexpress.html` (and dynamically in strict dependency order by the thin `LMe
 | `chat/` | `chat-media.js`, `chat-panel-toggles.js`, `chat-commands.js`, `chat-emphasis.js`, `chat-embeds.js` | Canonical chat media slots, panel toggles, command dispatcher, message emphasis & Discord webhooks, chat embed shortcodes & observer |
 | `skins/` | `skin-utils.js`, `animated-skins.js` | Skin helper functions & animated Imgur frame dictionary (`animatedskins`) |
 | `theme/` | `hud-bg.js`, `theme-data.js`, `theme-sync.js`, `ui-kit.js`, `modal-chrome.js` | HUD backgrounds, theme serialization, cross-frame sync, window chrome CSS, shared modal chrome/close routing |
-| `i18n/` | `i18n-bridge.js`, `chat-translation.js` | Language system bridge, selector options, on-device chat translation |
+| `i18n/` | `i18n-bridge.js`, `chat-translation.js` | Language system bridge, translation helpers (`_lmxT` / `_lmxE`, also as `_lmUR` / `_lmUE`), selector options, on-device chat translation |
 | `dyinglight/` | `dyinglight.js` | Dying Light game mode controller |
 | `ui/` | `menu.js`, `panel-toggles.js`, `leaderboard-skins.js`, `button-hover.js`, `promo.js`, `skin-changer.js`, `effects.js`, `copy-tools.js`, `hud-logs.js`, `hud-fixes.js`, `popup-queue.js`, `visual-config.js` | Menu visibility, data-driven panel toggles, leaderboard dispatchers, hover effects, promos, skin changer modal, visual easter eggs, copy tools panel, search log helpers, DOM visibility/alignment fixes, config popup queue, BR visual config |
 | `userscripts/` | `userscripts.js` | 5-slot User Scripts manager UI, persistence, and plugin version/permission gate |

@@ -3,7 +3,6 @@
  *
  * Consolidates shared UI/theme helpers previously duplicated across
  * lm_extended_ui.js and storefront modals:
- *   - _lmUR / _lmUE (backed by window.lmT and LM.utils.escapeHtml)
  *   - getModalTheme() (using getShopTheme / lmThemeEffective + compat aliases)
  *   - ensureModalCSS() (window._lmEnsureModalCSS, invokes lmUiKit + #lm-extended-ui-styles)
  *   - createModalOverlay(), createStoreHeader(), formatPrice(), getWalletBalances()
@@ -19,28 +18,10 @@
     var LM: LmModules = window.LM = window.LM || {};
     LM.theme = LM.theme || {};
     LM.ui    = LM.ui    || {};
-    LM.i18n  = LM.i18n  || {};
 
-    /* ---- Canonical i18n text + escape shims ----------------------------- */
-
-    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
-    function ur(k: string, v?: LmShopI18nVars): string {
-        return window.lmT ? window.lmT(k, v) : String(k);
-    }
-
-    /* the one HTML escaper (utils/html-escape.js loads before this file in every list that has it,
-     * developers/tests/helperowners.js) */
-    var escapeText = /** @type {(v: unknown) => string} */ ((LM.utils && LM.utils.escapeHtml) as (v: unknown) => string);
-
-    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
-    function ue(k: string, v?: LmShopI18nVars): string {
-        return escapeText(ur(k, v));
-    }
-
-    LM.i18n.ur = ur;
-    LM.i18n.ue = ue;
-    if (typeof window._lmUR !== 'function') window._lmUR = ur;
-    if (typeof window._lmUE !== 'function') window._lmUE = ue;
+    /* the translation helper, taken by name from its owner (i18n/i18n-bridge.js loads before this file
+     * in every list that has it, developers/tests/helperowners.js) */
+    var ur: typeof _lmUR = window._lmUR || String;
 
     /* ---- Soft-purchase settle poller ------------------------------------ */
 

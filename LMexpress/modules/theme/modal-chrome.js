@@ -4,7 +4,6 @@
  *
  * Consolidates shared UI/theme helpers previously duplicated across
  * lm_extended_ui.js and storefront modals:
- *   - _lmUR / _lmUE (backed by window.lmT and LM.utils.escapeHtml)
  *   - getModalTheme() (using getShopTheme / lmThemeEffective + compat aliases)
  *   - ensureModalCSS() (window._lmEnsureModalCSS, invokes lmUiKit + #lm-extended-ui-styles)
  *   - createModalOverlay(), createStoreHeader(), formatPrice(), getWalletBalances()
@@ -20,25 +19,9 @@
     var LM = window.LM = window.LM || {};
     LM.theme = LM.theme || {};
     LM.ui = LM.ui || {};
-    LM.i18n = LM.i18n || {};
-    /* ---- Canonical i18n text + escape shims ----------------------------- */
-    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
-    function ur(k, v) {
-        return window.lmT ? window.lmT(k, v) : String(k);
-    }
-    /* the one HTML escaper (utils/html-escape.js loads before this file in every list that has it,
-     * developers/tests/helperowners.js) */
-    var escapeText = /** @type {(v: unknown) => string} */ (LM.utils && LM.utils.escapeHtml);
-    /** @param {string} k @param {LmShopI18nVars} [v] @returns {string} */
-    function ue(k, v) {
-        return escapeText(ur(k, v));
-    }
-    LM.i18n.ur = ur;
-    LM.i18n.ue = ue;
-    if (typeof window._lmUR !== 'function')
-        window._lmUR = ur;
-    if (typeof window._lmUE !== 'function')
-        window._lmUE = ue;
+    /* the translation helper, taken by name from its owner (i18n/i18n-bridge.js loads before this file
+     * in every list that has it, developers/tests/helperowners.js) */
+    var ur = window._lmUR || String;
     /* ---- Soft-purchase settle poller ------------------------------------ */
     /** @param {unknown} purchaseId passed on to _lmHasPendingSoftPurchase @param {() => void} restore */
     function restoreWhenPurchaseSettled(purchaseId, restore) {

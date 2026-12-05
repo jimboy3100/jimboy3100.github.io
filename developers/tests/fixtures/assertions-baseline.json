@@ -261,7 +261,7 @@
   "LMexpress/modules/store/potions-store.ts": {"as":8},
   "LMexpress/modules/store/promo-capture.ts": {"as":1,"nonNull":1},
   "LMexpress/modules/store/shop-hub.ts": {"as":1},
-  "LMexpress/modules/theme/modal-chrome.ts": {"as":2},
+  "LMexpress/modules/theme/modal-chrome.ts": {"as":1},
   "LMexpress/modules/theme/theme-data.ts": {"as":7},
   "LMexpress/modules/theme/theme-sync.ts": {"as":6},
   "LMexpress/modules/theme/ui-kit.ts": {"as":2},

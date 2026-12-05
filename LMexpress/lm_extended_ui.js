@@ -65,6 +65,7 @@
     var MODULES = [
         'modules/utils/_namespace.js',
         'modules/utils/html-escape.js',
+        'modules/i18n/i18n-bridge.js',
         'modules/auth/auth.js',
         'modules/theme/modal-chrome.js',
         'modules/store/promo-capture.js',

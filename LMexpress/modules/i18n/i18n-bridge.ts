@@ -9,6 +9,7 @@
  * Exposes on LM.i18n:
  *   t(key)       — translated string (window.lmT wrapper)
  *   e(key)       — HTML-escaped translated string (_lmxE wrapper)
+ *   ur, ue       — _lmxT and _lmxE, also as window._lmUR / _lmUE
  *   escLang(s)   — HTML-escape a raw language string (& < >: LM.utils.escapeBasic)
  *   addScript    — load a script with legendmod.ml → github.io fallback
  *   changeLang   — changeModLanguage
@@ -56,6 +57,12 @@
     if (typeof window._lmxT !== 'function')               window._lmxT               = _lmxT;
     if (typeof window._lmxE !== 'function')               window._lmxE               = _lmxE;
     if (typeof window._lmxLanguageOptions !== 'function') window._lmxLanguageOptions = _lmxLanguageOptions;
+    /* the same two helpers under the names the storefront, economy, leagues, profile and extended UI
+     * modules take (window._lmUR / _lmUE, LM.i18n.ur / ue; owned here, formerly theme/modal-chrome.js) */
+    LM.i18n.ur = _lmxT;
+    LM.i18n.ue = _lmxE;
+    if (typeof window._lmUR !== 'function')               window._lmUR               = _lmxT;
+    if (typeof window._lmUE !== 'function')               window._lmUE               = _lmxE;
 
     /* ---- canonical accessors ------------------------------------------- */
 

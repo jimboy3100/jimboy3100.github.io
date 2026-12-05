@@ -18,7 +18,7 @@ const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
 const rd = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const OWNERS = {
     'window._lmxT': 'i18n/i18n-bridge.js', 'window._lmxE': 'i18n/i18n-bridge.js',
-    'window._lmUR': 'theme/modal-chrome.js', 'window._lmUE': 'theme/modal-chrome.js',
+    'window._lmUR': 'i18n/i18n-bridge.js', 'window._lmUE': 'i18n/i18n-bridge.js',
     'LM.theme.getModalTheme': 'theme/modal-chrome.js', 'LM.ui.ensureModalCSS': 'theme/modal-chrome.js',
     'LM.utils.escapeHtml': 'utils/html-escape.js', 'LM.utils.escapeBasic': 'utils/html-escape.js',
     'LM.shop._lmsdT': 'shop/shop-i18n.js', 'LM.shop._lmsdE': 'shop/shop-i18n.js', 'LM.shop.lmShopMsg': 'shop/shop-i18n.js',
@@ -695,6 +695,26 @@ check('core: utils.rgbLuminance matches utils.luminance on pure primaries', type
 check('core: _lmxE escapes & < > " \' with the one escaper', core._lmxE('k') === core.LM.utils.escapeHtml(core._lmxT('k')) &&
     core._lmxE('k') === 'T[k]&lt;&amp;&gt;&quot;&#39;' && core._lmxT('k') === 'T[k]<&>"\'');
 check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === core.LM.utils.escapeBasic && core._lmEscLang('<a>"&') === '&lt;a&gt;"&amp;');
+/* _lmUR / _lmUE (dependency management D4): one owner, i18n/i18n-bridge.js, where they are _lmxT / _lmxE
+ * under a second name (also LM.i18n.ur / ue). No other module creates them; modules take them by name
+ * (var x = window._lmUR ...), after the owner in every list (the order check above). */
+for (const [name, c] of [['core', core], ['extended UI', ext]])
+    check(name + ': _lmUR / _lmUE are the owner\'s _lmxT / _lmxE (LM.i18n.ur / ue)', typeof c._lmxT === 'function' && typeof c._lmxE === 'function' &&
+        c._lmUR === c._lmxT && c._lmUE === c._lmxE && c.LM.i18n.ur === c._lmxT && c.LM.i18n.ue === c._lmxE);
+{
+    const makers = [];
+    for (const rel of jsscan.listJs(root, 'LMexpress/modules')) {
+        if (rel === 'LMexpress/modules/i18n/i18n-bridge.js')
+            continue;
+        const r = jsscan.scan(rd(rel));
+        for (const a of jsscan.windowAssignments(r))
+            if (a.name === '_lmUR' || a.name === '_lmUE')
+                makers.push(rel + ':' + jsscan.lineAt(r.code, a.index) + ' window.' + a.name);
+        for (const m of r.code.matchAll(/(?:^|[^.\w$])LM\.i18n\.(ur|ue)\s*=(?![=>])/g))
+            makers.push(rel + ':' + jsscan.lineAt(r.code, m.index ?? 0) + ' LM.i18n.' + m[1]);
+    }
+    check('modules: only i18n/i18n-bridge.js creates _lmUR / _lmUE (LM.i18n.ur / ue)' + (makers.length ? ': ' + makers.join(', ') : ''), makers.length === 0);
+}
 {
     const shown = [];
     core.toastr = { info(m) { shown.push(String(m)); } };

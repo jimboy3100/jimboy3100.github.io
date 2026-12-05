@@ -88,7 +88,7 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (197 play.html scripts, 47 LMexpress.js modules, 19 features, 24 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 292 files scanned, 2021 globals defined, 874 load-time needs): 1023 load-time edges
+From `node developers/tests/loadorder.js --report` (197 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 292 files scanned, 2021 globals defined, 874 load-time needs): 1027 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |
@@ -106,8 +106,8 @@ From `node developers/tests/loadorder.js --report` (197 play.html scripts, 47 LM
 | `engine/core/spectator` | `engine/core/render` 18, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/ui` | `engine/core/render` 9, `engine/core/boot` 1, `engine/core/settings` 1 |
 | `engine/core/world` | `engine/core/render` 436, `engine/core/boot` 34, `engine/core/settings` 34 |
-| `modules/economy` | `modules/utils` 7, `modules/theme` 6 |
-| `modules/leagues` | `modules/ui` 24, `modules/theme` 15, `modules/utils` 3 |
+| `modules/economy` | `modules/utils` 7, `modules/theme` 5, `modules/i18n` 2 |
+| `modules/leagues` | `modules/ui` 24, `modules/theme` 15, `modules/i18n` 3, `modules/utils` 3 |
 | `modules/shop` | `modules/utils` 6 |
 
 Load-time cycles: none.
