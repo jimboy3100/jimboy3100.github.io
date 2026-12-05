@@ -1428,7 +1428,8 @@
         "developers/tests/release-identity.js",
         "developers/tests/resourceledger.js",
         "developers/tests/lib/resource-ledger.js",
-        "developers/tests/coupling.js"
+        "developers/tests/coupling.js",
+        "developers/tests/lmhooks.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1648,7 +1649,8 @@
         "developers/tests/release-identity.ts",
         "developers/tests/resourceledger.ts",
         "developers/tests/lib/resource-ledger.ts",
-        "developers/tests/coupling.ts"
+        "developers/tests/coupling.ts",
+        "developers/tests/lmhooks.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
