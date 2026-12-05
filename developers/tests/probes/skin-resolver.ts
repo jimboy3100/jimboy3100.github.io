@@ -8,7 +8,8 @@
   const info: Record<string, unknown> = {};
   const R = window.LMSkinResolver as unknown as { version: number; registryLoaded(): boolean; vanilla(name: string): string; key(url: string): string } | undefined;
   const A = window.application as unknown as typeof application & { _failedSkinURLs?: Record<string, unknown> };
-  const D = window.drawRender as unknown as { gl?: unknown; uploadSkinTexture?: (k: string, c: HTMLCanvasElement) => void; glSkinMap?: Record<string, number | undefined> } | undefined;
+  const D = window.drawRender as unknown as { gl?: unknown; uploadSkinTexture?: (k: string, c: HTMLCanvasElement) => void; glSkinMap?: Record<string, number | undefined>;
+    _lmSkinGl?: (peek?: boolean) => unknown; glSkinArray?: unknown; _lmGlOff?: () => boolean } | undefined;
   if (!R || !(R.version >= 1)) return { fail: ['skin resolver not loaded'], info };
   if (!R.registryLoaded()) fail.push('skin registry not loaded');
   if (!A || typeof A.loadSkin !== 'function') return { fail: fail.concat(['application.loadSkin missing']), info };
@@ -53,9 +54,12 @@
   if ((per['8ball'] || 0) > 1 || (per['1up'] || 0) > 1) fail.push('a picture was requested more than once: ' + JSON.stringify(reqs));
   /* the aliases hold no copy of the image */
   groups.forEach((g, i) => { g.forEach((u) => { if (u !== keys[i] && Object.prototype.hasOwnProperty.call(C, u)) fail.push('second cache entry under ' + u); }); });
-  /* WebGL: one texture layer for the picture, none for its other spellings */
-  info.webgl = !!(D && D.gl);
-  if (D && D.gl && typeof D.uploadSkinTexture === 'function') {
+  /* WebGL: one texture layer for the picture, none for its other spellings. The skin array of the
+   * GPU renderer that draws (PixiJS WebGL2's or the custom WebGL renderer's: _lmSkinGl); none while
+   * WebGL acceleration is off (a Canvas2D page: the skin array is released, _lmGlSkinRelease) */
+  const gpuSkins = !!(D && !(typeof D._lmGlOff === 'function' && D._lmGlOff()) && (typeof D._lmSkinGl === 'function' ? D._lmSkinGl(true) : D.gl) && D.glSkinArray);
+  info.webgl = gpuSkins;
+  if (D && gpuSkins && typeof D.uploadSkinTexture === 'function') {
     keys.forEach((k) => { const cv = C[k + '_cached']; if (cv) D.uploadSkinTexture!(k, cv); });
     for (let w2 = 0; w2 < 40 && !keys.every((k) => typeof (D.glSkinMap || {})[k] === 'number'); w2++) await sleep(100);
     info.layers = keys.map((k) => (D.glSkinMap || {})[k]);
