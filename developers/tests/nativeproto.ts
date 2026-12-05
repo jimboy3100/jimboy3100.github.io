@@ -67,8 +67,11 @@ const saNoX = dec('08 01 12 13 08 42 92 04 0e 0a 0c 0a 05 15 00 00 00 c0 15 00 0
 ok(saNoX.center.x === 0 && !hasOwn(saNoX.center, 'x') && hasOwn(saNoX.center, 'y'), 'safe area: a missing x reads 0 but is not own');
 const saNoR = dec('08 01 12 13 08 42 92 04 0e 0a 0c 0a 0a 0d 00 00 80 3f 15 00 00 00 c0').gameArenaCurrentSafeAreaField!.area;
 ok(saNoR.radius === 0 && !hasOwn(saNoR, 'radius'), 'safe area: a missing radius reads 0 but is not own');
-// the real case 66 of unpackageMessage (packet-dispatcher.js)
-const pdSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n');
+/* packet-dispatcher.js and the protobuf handlers moved out of it (ARCH-A5), in load order */
+const PD_FAMILY = ['packet-dispatcher', 'proto-economy', 'proto-account', 'proto-skins', 'proto-arena'];
+const readPdFamily = (): string => PD_FAMILY.map((f) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', f + '.js'), 'utf8')).join('\n').replace(/\r\n/g, '\n');
+// the real case 66 of unpackageMessage (proto-account.js)
+const pdSrc = readPdFamily();
 /* #80 C4: case 66 / 68 call their handler methods; a handler as an expression (the method of the real file) */
 const pdMethod = (name: string): string => { const a = pdSrc.indexOf('        ' + name + '('), b = pdSrc.indexOf('\n        }', a); return a < 0 || b < 0 ? 'undefined' : '({' + pdSrc.slice(a, b + 10) + '}).' + name; };
 const c66a = pdSrc.indexOf('                case 66:\n                    this._lmProtoSafeArea('), c66b = pdSrc.indexOf('                case 68:\n', c66a);
@@ -506,7 +509,7 @@ ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server
 {
     const rd = (f: string) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', ...f.split('/')), 'utf8');
     /* spect.js is type checked: a JSDoc cast of a name, /** @type {T} why *\/ (a.b), reads as a.b */
-    const sp = rd('spect.js').replace(/\/\*\* @type \{[^}]*\}[^*]*\*\/\s*\(([\w.]+)\)/g, '$1'), eh = rd('core/world/packet-dispatcher.js'),
+    const sp = rd('spect.js').replace(/\/\*\* @type \{[^}]*\}[^*]*\*\/\s*\(([\w.]+)\)/g, '$1'), eh = readPdFamily(),
         /* world-cell-updates.js and its #80 C1 slices */
         wc = ['world-cell-updates', 'private-world-updates', 'cell-identity-scan', 'agar-world-updates', 'own-cell-lifecycle', 'player-metrics', 'aim-controller', 'world-init'].map((f) => rd('core/world/' + f + '.js')).join('\n');
     const spNorm = sp.replace(/\s+/g, ' ');
@@ -545,7 +548,7 @@ ok(crep.connection.state === null && cst.state === 'open' && cst.why === 'server
 // the increments are one guarded line at each point
 const src = (f: string) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', ...f.split('/')), 'utf8');
 /* ws-client.js and its #80 C1 slices */
-const wsc = ['ws-client', 'ws-receive', 'ws-lifecycle', 'ws-replay', 'ws-close', 'ws-actions', 'ws-spawn', 'ws-aim-auth', 'ws-codec', 'map-event', 'ws-packet-guard'].map((f) => src('world/' + f + '.js')).join('\n').replace(/\r\n/g, '\n'), pd = src('world/packet-dispatcher.js');
+const wsc = ['ws-client', 'ws-receive', 'ws-lifecycle', 'ws-replay', 'ws-close', 'ws-actions', 'ws-spawn', 'ws-aim-auth', 'ws-codec', 'map-event', 'ws-packet-guard'].map((f) => src('world/' + f + '.js')).join('\n').replace(/\r\n/g, '\n'), pd = readPdFamily();
 const n = (s: string, name: string) => s.split("window.lmCounters && window.lmCounters.inc('" + name + "')").length - 1;
 ok(n(wsc, 'obsoleteSocketCallbacks') === 3 && n(wsc, 'invalidPackets') === 1, 'ws-client: three live guards and the one RangeError drop guard (_lmBadPacket) count');
 ok(n(pd, 'obsoleteAsyncProto') === 3 && (pd.split('!selfLM._lmProtoStillCurrent(').length - 1) === 2 && n(pd, 'invalidPackets') === 6 && n(pd, 'leaderboardUpdates') === 1, 'packet-dispatcher: 102 inflate drops (_lmProtoStillCurrent x2) and the stale captcha 87 token, 102 decode failure + cut BR 180 results + cut 160 friend record + rejected opcode 50 pie layout (AP-14, AP-16, AP-17) + invalid / empty compressed sub message (handleSubmessage), opcode 53/54');
@@ -671,7 +674,7 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
         rp.overflow === 0 && rp.protoOverflow === 0, 'AP-23 reset clears every table');
     // handleSubmessage hooks: opcode read once into a local, one guarded line
     const hook = "if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'sub', innerOpcode, message.length);";
-    [['core/world/packet-dispatcher.js', '        handleSubmessage(message) {', 'switch (innerOpcode)'], ['spect.js', '    handleSubmessage(message) {', 'switch (innerOpcode)']].forEach(([f, start, sw]) => {
+    [['core/world/proto-arena.js', '        handleSubmessage(message) {', 'switch (innerOpcode)'], ['spect.js', '    handleSubmessage(message) {', 'switch (innerOpcode)']].forEach(([f, start, sw]) => {
         const t = W(f), h0 = t.indexOf(start), h = t.slice(h0, t.indexOf(sw, h0) + sw.length).replace(/\s+/g, ' ');
         ok(h0 > 0 && h.split(hook).length === 2 && /innerOpcode = message\.readUInt8\((e|offset)\+\+\);/.test(h) && h.indexOf('switch (message.readUInt8') < 0, 'AP-23 ' + f + ': inner opcode hook');
     });
@@ -848,7 +851,7 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
     P.ghostByte(main, 1, 0, { x: 0, y: 0 }); P.lb54Board(main, 1, 1, 1, 1);
     ok(P.report().research.ghost69!.ranks[0].count === 1 && P.report().research.lb54 === null, 'Idea 10: turned off, nothing more recorded');
     // the call sites: guarded by the flag, the 54 header kept before 53, the 69 byte after its ghost
-    const pd2 = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\s+/g, ' ');
+    const pd2 = readPdFamily().replace(/\s+/g, ' ');
     const sp = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
     ok(pd2.indexOf('if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && s <= data.byteLength) window.lmProtocolAudit.ghostByte(this, data.getUint8(s - 1), n, this.ghostCells[n]);') > 0 &&
         pd2.indexOf('if (_lb54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) window.lmProtocolAudit.lb54Board(') > 0 &&

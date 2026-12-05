@@ -146,9 +146,12 @@ check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league 
 /* In-flight league records and deferred refreshes share the actual account guard. */
 {
     const read = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
-    const pd = read('LMexpress/engine/core/world/packet-dispatcher.js');
-    const a = pd.indexOf('        _lmAccountResponseContext() {');
-    const b = pd.indexOf('        _lmProtoIapResponse(iap) {', a);
+    /* _lmAccountResponseContext (proto-account.js) and _lmRefreshPurchaseUi (proto-economy.js), ARCH-A5 */
+    const acc = read('LMexpress/engine/core/world/proto-account.js'), eco = read('LMexpress/engine/core/world/proto-economy.js');
+    const accA = acc.indexOf('        _lmAccountResponseContext() {'), accB = acc.indexOf('\n        }', accA);
+    const ecoA = eco.indexOf('        _lmRefreshPurchaseUi(withSkins, withDeals) {'), ecoB = eco.indexOf('\n        }', ecoA);
+    const pd = accA < 0 || accB < 0 || ecoA < 0 || ecoB < 0 ? '' : acc.slice(accA, accB + 10) + ',\n' + eco.slice(ecoA, ecoB + 10);
+    const a = pd ? 0 : -1, b = pd.length;
     const actions = read('LMexpress/engine/core/world/native-proto.js');
     const c = actions.indexOf('window._lmPendingLeagueRequests = [];');
     const d = actions.indexOf('\n};', c) + 3;

@@ -922,6 +922,22 @@
       "output": "LMexpress/engine/core/world/packet-dispatcher.js"
     },
     {
+      "source": "LMexpress/engine/core/world/proto-economy.ts",
+      "output": "LMexpress/engine/core/world/proto-economy.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/proto-account.ts",
+      "output": "LMexpress/engine/core/world/proto-account.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/proto-skins.ts",
+      "output": "LMexpress/engine/core/world/proto-skins.js"
+    },
+    {
+      "source": "LMexpress/engine/core/world/proto-arena.ts",
+      "output": "LMexpress/engine/core/world/proto-arena.js"
+    },
+    {
       "source": "LMexpress/engine/core/world/world-cell-updates.ts",
       "output": "LMexpress/engine/core/world/world-cell-updates.js"
     },

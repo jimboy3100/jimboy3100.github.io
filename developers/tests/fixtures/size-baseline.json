@@ -34,7 +34,7 @@
   "LMexpress/engine/core/ui/server-browser.ts": 1245,
   "LMexpress/engine/core/world/agar-world-updates.ts": 1365,
   "LMexpress/engine/core/world/cell-model.ts": 2184,
-  "LMexpress/engine/core/world/packet-dispatcher.ts": 4875,
+  "LMexpress/engine/core/world/packet-dispatcher.ts": 2543,
   "LMexpress/engine/core/world/ws-client.ts": 1148,
   "LMexpress/engine/master/master-client.ts": 1589,
   "LMexpress/engine/spect.ts": 4863,
@@ -118,7 +118,7 @@
    "(iife) > displayActiveQuests": 343
   },
   "LMexpress/engine/core/loader/feature-loaders.ts": {
-   "(iife)": 253
+   "(iife)": 251
   },
   "LMexpress/engine/core/multibox/mb-twins.ts": {
    "lmMbFrameHide": 349
@@ -193,16 +193,20 @@
    "(iife) > handleLeaderboard": 208
   },
   "LMexpress/engine/core/world/packet-dispatcher.ts": {
-   "(iife) > _lmHandlePacket": 2410,
-   "(iife) > _lmProtoGameOver": 263,
-   "(iife) > _lmProtoSkinCreate": 298,
-   "(iife) > _lmProtoSoftPurchase": 240
+   "(iife) > _lmHandlePacket": 2410
   },
   "LMexpress/engine/core/world/player-metrics.ts": {
    "(iife) > compareCells": 235
   },
   "LMexpress/engine/core/world/private-world-updates.ts": {
    "(iife) > _handleSigmallyCellUpdate": 222
+  },
+  "LMexpress/engine/core/world/proto-arena.ts": {
+   "(iife) > _lmProtoGameOver": 263
+  },
+  "LMexpress/engine/core/world/proto-skins.ts": {
+   "(iife) > _lmProtoSkinCreate": 298,
+   "(iife) > _lmProtoSoftPurchase": 240
   },
   "LMexpress/engine/core/world/world-state.ts": {
    "(iife)": 315,

@@ -14,10 +14,20 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   split and eject senders), `ws-spawn.js` (`sendNick`), `ws-aim-auth.js` (`sendPosition`, login tokens),
   `ws-codec.js` (`decompressMessage`, client key), `map-event.js` (`handleMapEvent`), `ws-packet-guard.js`
   (`handleMessage`, `_lmBadPacket`).
-- `packet-dispatcher.js`: opcode dispatch (`_lmHandlePacket`), protobuf messages (`unpackageMessage`: one
-  switch over the message type that hands each message's field to its handler method, `_lmProto*`, e.g.
-  `_lmProtoLogin` (11), `_lmProtoDisconnect` (20), `_lmProtoGameOver` (62), `_lmProtoLeaguesInfo` (131)) and
-  compressed sub messages (`handleSubmessage`).
+- `packet-dispatcher.js`: opcode dispatch (`_lmHandlePacket`, `_lmClearOwned`, `_lmParseBr178`). Its
+  protobuf and sub message handlers are four files loaded just after it (ARCH-A5), each merging its methods
+  into `LM` in the original order:
+  - `proto-economy.js`: `updateProducts`, `_lmRefreshPurchaseUi` and the economy responses (in-app
+    purchase, wallet, offer bundle, gifts, timed events, boosts, quests, rewards, potions, action counters,
+    reward links, video ad reward tokens);
+  - `proto-account.js`: the protobuf (102) channel `onMobileData` (decode, inflate, `_lmProtoStillCurrent`,
+    `_lmAccountResponseContext`), `unpackageMessage` (one switch over the message type that hands each
+    message's field to its handler method, `_lmProto*`), `disconnectMessage` and the account responses
+    (`_lmProtoLogin` (11), `_lmProtoDisconnect` (20), pong, configuration, settings, stats, friends,
+    `_lmProtoLeaguesInfo` (131), leagues pass, party, match history, daily challenges, server events);
+  - `proto-skins.js`: soft purchase (71), skin create (151) and delete (152);
+  - `proto-arena.js`: `countPps`, compressed sub messages (`handleSubmessage`), safe area (66), arena
+    phase (68) and `_lmProtoGameOver` (62).
 - `native-proto.js`: the agar.io protobuf envelope decoders (`decodeMobileData`, `decodeCompressedMobileData`,
   `mesega`), the pending opcode-130 league requests, `encodeProtoVarint` and the native ping (`ReqPing`,
   `lmNativePongRtt`); loaded with the early core scripts, right after `../agar-config/agar-actions.js`.
@@ -111,7 +121,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 - `../protocols/registry.js`: `lmProtocolAdapterFor(conn)`, `lmProtocolStreamMessage(conn, message)`;
   `window.lmProtocolAdapters.<agario | legacy | garix | sigmally | senpa>`: `onOpen(conn)`,
   `onMessage(conn, message)`, `onClose(conn)`.
-- `packet-dispatcher.js`: `_lmHandlePacket(data)`, `unpackageMessage(r)`.
+- `packet-dispatcher.js`: `_lmHandlePacket(data)`; `proto-account.js`: `onMobileData(msg)`, `unpackageMessage(r)`.
 - Connection state (<a id="connection-state"></a>): `LM._lmConnState`, one writer `_lmConnTo(next, why,
   onlyFrom)` with the table `_lmConnTable` (ws-lifecycle.js, the comment above it lists every row). A step
   not in the table is refused (the state stays), counted (`lmCounters` `illegalConnTransitions`) and

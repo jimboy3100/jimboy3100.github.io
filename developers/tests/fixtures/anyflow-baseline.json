@@ -682,9 +682,9 @@
    "anyReceiver": 27
   },
   "LMexpress/engine/core/world/packet-dispatcher.ts": {
-   "window": 392,
-   "lmIndex": 625,
-   "anyReceiver": 592
+   "window": 240,
+   "lmIndex": 250,
+   "anyReceiver": 301
   },
   "LMexpress/engine/core/world/player-metrics.ts": {
    "window": 3,
@@ -700,6 +700,26 @@
    "window": 13,
    "lmIndex": 4,
    "anyReceiver": 0
+  },
+  "LMexpress/engine/core/world/proto-account.ts": {
+   "window": 66,
+   "lmIndex": 175,
+   "anyReceiver": 110
+  },
+  "LMexpress/engine/core/world/proto-arena.ts": {
+   "window": 35,
+   "lmIndex": 58,
+   "anyReceiver": 35
+  },
+  "LMexpress/engine/core/world/proto-economy.ts": {
+   "window": 23,
+   "lmIndex": 122,
+   "anyReceiver": 119
+  },
+  "LMexpress/engine/core/world/proto-skins.ts": {
+   "window": 28,
+   "lmIndex": 20,
+   "anyReceiver": 45
   },
   "LMexpress/engine/core/world/world-cell-updates.ts": {
    "window": 8,

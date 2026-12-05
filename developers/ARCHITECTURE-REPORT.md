@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 166 | 125,474 | 14 | 34 | 6,234 |
+| now | 170 | 125,539 | 14 | 34 | 6,234 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
@@ -32,7 +32,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | --- | ---: | ---: |
 | `spect.js` | 5,211 | 4,863 |
 | `core/world/economy-handlers.js` | 4,911 | 568 |
-| `core/world/packet-dispatcher.js` | 4,644 | 4,875 |
+| `core/world/packet-dispatcher.js` | 4,644 | 2,543 |
 | `core/render/render-webgl-cells.js` | 4,328 | 2,556 |
 | `core/app/app-menu.js` | 4,269 | 1,066 |
 | `core/world/ws-client.js` | 3,996 | 1,148 |
@@ -60,7 +60,6 @@ Files above 2,000 lines today:
 | File (under `LMexpress/engine/`) | now | 99bc69d72 |
 | --- | ---: | ---: |
 | `core/render/render-2d-overlays.ts` | 6,234 | 3,780 |
-| `core/world/packet-dispatcher.ts` | 4,875 | 4,644 |
 | `spect.ts` | 4,863 | 5,211 |
 | `core/render/render-pixi-cells.ts` | 3,550 | 816 |
 | `core/render/render-webgl-shaders.ts` | 3,254 | 2,980 |
@@ -68,6 +67,7 @@ Files above 2,000 lines today:
 | `core/app/app-ppv7.ts` | 2,921 | 2,881 |
 | `core/render/render-webgl-land.ts` | 2,701 | 3,796 |
 | `core/render/render-webgl-cells.ts` | 2,556 | 4,328 |
+| `core/world/packet-dispatcher.ts` | 2,543 | 4,644 |
 | `core/agar-config/config-index.ts` | 2,410 | 3,122 |
 | `core/render/render-frame.ts` | 2,362 | 2,757 |
 | `core/settings/theme-presets.ts` | 2,213 | 2,425 |
@@ -89,7 +89,7 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (193 play.html scripts, 47 LMexpress.js modules, 19 features, 24 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 288 files scanned, 2016 globals defined, 864 load-time needs): 974 load-time edges
+From `node developers/tests/loadorder.js --report` (197 play.html scripts, 47 LMexpress.js modules, 19 features, 24 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 292 files scanned, 2020 globals defined, 874 load-time needs): 1023 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |
@@ -106,7 +106,7 @@ From `node developers/tests/loadorder.js --report` (193 play.html scripts, 47 LM
 | `engine/core/settings` | `engine/core/render` 14, `engine/core/boot` 1 |
 | `engine/core/spectator` | `engine/core/render` 18, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/ui` | `engine/core/render` 9, `engine/core/boot` 1, `engine/core/settings` 1 |
-| `engine/core/world` | `engine/core/render` 395, `engine/core/boot` 30, `engine/core/settings` 30 |
+| `engine/core/world` | `engine/core/render` 436, `engine/core/boot` 34, `engine/core/settings` 34 |
 | `modules/economy` | `modules/utils` 7, `modules/theme` 6 |
 | `modules/leagues` | `modules/ui` 24, `modules/theme` 15, `modules/utils` 3 |
 | `modules/shop` | `modules/utils` 6 |

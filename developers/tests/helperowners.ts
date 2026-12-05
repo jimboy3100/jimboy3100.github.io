@@ -446,9 +446,9 @@ function bindShopModalFixture(sh: ShopCtx, getEls: () => Record<string, FakeModa
 }
 /* a purchase reply (opcode 71) no request waits for shows the server's purchase id through the one escaper */
 {
-    const pd = rd('LMexpress/engine/core/world/packet-dispatcher.js');
+    const pd = rd('LMexpress/engine/core/world/proto-skins.js');
     const i = pd.indexOf("lmT('game2.purchaseOk')");
-    check('packet-dispatcher: the purchase-OK toast escapes the server purchase id (_lmG1e)', i !== -1 && pd.slice(i, i + 160).indexOf('_lmG1e(spId') !== -1);
+    check('proto-skins: the purchase-OK toast escapes the server purchase id (_lmG1e)', i !== -1 && pd.slice(i, i + 160).indexOf('_lmG1e(spId') !== -1);
 }
 /* New Skins: the default All view marks the skins as seen, so the New list is taken before it (New
  * always said up to date); the Owned (N) label follows a refresh (purchase, wallet update) */

@@ -1,0 +1,767 @@
+// @ts-check
+/* proto-account.js: the protobuf (102) channel and the account responses: onMobileData (decode and
+ * inflate, with the stale-connection guard _lmProtoStillCurrent and the account context
+ * _lmAccountResponseContext), unpackageMessage (the message type switch), the server disconnect
+ * (disconnectMessage), pong, configuration change, login, user settings and stats, friends, leagues,
+ * party, match history, daily challenges and server events. Moved unchanged from
+ * world/packet-dispatcher.js (ARCH-A5); loaded just after proto-economy.js.
+ */
+(function () {
+    var LM = window.legendmod;
+    var application = window.application;
+    var drawRender = window.drawRender;
+
+    window._lmMergeDescriptors(LM, {
+        onMobileData: function (msg) {
+            if (msg == null) {
+                return
+            }
+            /* DEBUG: hex dump before decode to catch broken packets */
+            var response;
+            try {
+                response = window.decodeMobileData(msg);
+            } catch (decodeErr) {
+                window.lmCounters && window.lmCounters.inc('invalidPackets');
+                if (LM.isLegendWorld) {
+                    var hex = Array.from(new Uint8Array(msg)).map(function (b) { return b.toString(16).padStart(2, '0') }).join(' ');
+                    console.error('[LW 102 DECODE FAIL] len=' + msg.byteLength + ' hex=' + hex, decodeErr);
+                }
+                return;
+            }
+            /* Compressed envelope: inflate first, then handle it like an uncompressed one. */
+            if (response && !response.uncompressedData && response.compressedData && response.compressedData.length) {
+                var selfLM = this;
+                /* Inflation is asynchronous: remember which connection the message
+                 * belongs to, so a reply of an old socket never changes the new one.
+                 * AP-01: nor one started before a replay world reset (lmReplayResetWorld). */
+                var inflateSeq = this._connectSeq || 0;
+                var inflateSock = this.socket;
+                var inflateEpoch = this._lmProtoEpoch || 0;
+                var accountStillCurrent = this._lmAccountResponseContext();
+                /* the protocol inventory's session when the inflation began (undefined: off) */
+                var inflateAudit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
+                window.decodeCompressedMobileData(response.compressedData).then(/** @param {LmProtoMessage | null | undefined} req the inflated message */ function (req: LmProtoMessage | null | undefined) {
+                    if (!selfLM._lmProtoStillCurrent || !selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch)) return;
+                    if (!req) return;
+                    /* Mixed gameplay packets (e.g. game over) still belong to the
+                     * live connection. Only the account-only responses below are
+                     * invalidated by an account transition on the same socket. */
+                    if (!accountStillCurrent() && [11, 22, 71, 74, 75, 76, 78, 81, 83,
+                        101, 103, 104, 105, 111, 113, 115, 116, 118, 121, 123, 125,
+                        131, 132, 147, 151, 152, 170, 184, 186, 220, 1081].includes(req.type)) {
+                        window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                        return;
+                    }
+                    selfLM.unpackageMessage({ contentType: 1, uncompressedData: req, _lmAuditEpoch: inflateAudit });
+                }).catch(/** @param {unknown} inflateErr */ function (inflateErr: unknown) {
+                    if (!selfLM._lmProtoStillCurrent || !selfLM._lmProtoStillCurrent(inflateSeq, inflateSock, inflateEpoch)) return;
+                    console.warn('[LM] Could not inflate compressed 102 message:', inflateErr);
+                });
+                return;
+            }
+            if (!response || !response.uncompressedData) return;
+            if (LM.isLegendWorld) console.log('[LW 102 TRACE] onMobileData decoded, type=' + response.uncompressedData.type);
+            this.unpackageMessage(response);
+        },
+        unpackageMessage: function (r) {
+            //var returnMessage = r;
+            if (!r || !r.uncompressedData || !Number.isInteger(r.uncompressedData.type)) return;
+            var type = r.uncompressedData.type;
+            /* AP-23: counts and the per-type field presence mask, one check when the inventory is off */
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) { window.lmProtocolAudit.add(this, 'proto', type, 0, r._lmAuditEpoch); window.lmProtocolAudit.protoFields(this, type, r.uncompressedData, r._lmAuditEpoch); }
+            if (LM.isLegendWorld) console.log('[LW 102 TRACE] unpackageMessage type=' + type);
+            if (defaultmapsettings.showDevConsole) console.log(r);
+            switch (type) {
+                case 11:
+                    this._lmProtoLogin(r.uncompressedData.loginResponseField);
+                    break;
+                case 20:
+                    this._lmProtoDisconnect(r.uncompressedData.disconnectField);
+                    break;
+                case 22:
+                    this._lmProtoNoProperResponse(r.uncompressedData.noProperResponseField);
+                    break;
+                case 31:
+                    this._lmProtoPong(r.uncompressedData.pongField);
+                    break;
+                //ping 30 pong 31
+                case 33:
+                    this._lmProtoConfigChange(r.uncompressedData.configurationChangeField);
+                    break;
+                case 62:
+                    this._lmProtoGameOver(r.uncompressedData.gameOverField);
+                    break;
+                case 71:
+                    this._lmProtoSoftPurchase(r.uncompressedData.softPurchaseResponseField);
+                    break;
+                case 74:
+                    this._lmProtoIapResponse && this._lmProtoIapResponse(r.uncompressedData.inappPurchaseResponseField);
+                    break;
+                case 75:
+                    this._lmProtoWalletUpdate && this._lmProtoWalletUpdate(r.uncompressedData.walletUpdatesField);
+                    break;
+                case 76:
+                    this._lmProtoPurchaseWallet && this._lmProtoPurchaseWallet(r.uncompressedData.purchaseWalletUpdatesField);
+                    break;
+                case 78:
+                    this._lmProtoOfferBundle && this._lmProtoOfferBundle(r.uncompressedData.offerBundleResponseField);
+                    break;
+                case 81:
+                    this._lmProtoUserSettings(r.uncompressedData.updateUserSettingsResponseField);
+                    break;
+                case 83:
+                    this._lmProtoUserStats(r.uncompressedData.userStatsResponseField);
+                    break;
+                case 101:
+                    this._lmProtoClaimGifts(r.uncompressedData.claimGiftsResponseField);
+                    break;
+                case 103:
+                    this._lmProtoConsumeGifts(r.uncompressedData.consumeRequestsField);
+                    break;
+                case 104:
+                    this._lmProtoRequestGifts(r.uncompressedData.requestGiftsField);
+                    break;
+                case 105:
+                    this._lmProtoInviteReward(r.uncompressedData.facebookInvitationRewardUpdatesField);
+                    break;
+                case 111:
+                    this._lmProtoTimedEvent(r.uncompressedData.activateTimedEventResponseField);
+                    break;
+                case 113:
+                    this._lmProtoBoost(r.uncompressedData.activateBoostResponseField);
+                    break;
+                case 115:
+                    this._lmProtoQuest(r.uncompressedData.activateQuestResponseField);
+                    break;
+                case 116:
+                    this._lmProtoTimedEventUpdates(r.uncompressedData.userTimedEventUpdatesField);
+                    break;
+                case 121:
+                    this._lmProtoOpenPotionForProduct(r.uncompressedData.openPotionForProductResponseField);
+                    break;
+                case 123:
+                    this._lmProtoBrewPotion(r.uncompressedData.brewPotionForSlotResponseField);
+                    break;
+                case 125:
+                    this._lmProtoOpenPotion(r.uncompressedData.openPotionForSlotResponseField);
+                    break;
+                case 118:
+                    this._lmProtoUserRewards(r.uncompressedData.activateUserRewardsResponseField);
+                    break;
+                case 131:
+                    this._lmProtoLeaguesInfo(r.uncompressedData.userLeaguesInfoResponseField);
+                    break;
+                case 132:
+                    this._lmProtoLeaguesPass(r.uncompressedData.userLeaguesPassUpdateField);
+                    break;
+                case 145:
+                    this._lmProtoPartyMembership(r.uncompressedData.userPartyMembershipUpdateField);
+                    break;
+                case 1081:
+                    this._lmProtoMatchHistory(r.uncompressedData.lmMatchHistoryResponseField);
+                    break;
+                case 220:
+                    this._lmProtoDailyChallenges(r.uncompressedData.lmDailyChallengesField);
+                    break;
+                case 196:
+                    this._lmProtoServerEvents(r.uncompressedData.lmServerEventsField);
+                    break;
+                case 147:
+                    this._lmProtoFriendList(r.uncompressedData.userFriendListUpdateField);
+                    break;
+                case 66:
+                    this._lmProtoSafeArea(r.uncompressedData.gameArenaCurrentSafeAreaField);
+                    break;
+                case 68:
+                    this._lmProtoArenaPhase(r.uncompressedData.gameBattleRoyaleArenaPhaseField);
+                    break;
+                case 151:
+                    this._lmProtoSkinCreate(r.uncompressedData.userSkinsCreateResponseField);
+                    break;
+                case 152:
+                    this._lmProtoSkinDelete(r.uncompressedData.userSkinsDeleteField);
+                    break;
+                case 170:
+                    this._lmProtoActionCounters(r.uncompressedData.actionCountersUpdateField);
+                    break;
+                case 184:
+                    this._lmProtoRewardLink(r.uncompressedData.activateRewardLinkResponseField);
+                    break;
+                case 186:
+                    this._lmProtoAdRewardToken(r.uncompressedData.genericVideoAdRewardTokenResponseField);
+                    break;
+
+                default:
+                    //null
+                    console.log("unknown type", type)
+            }
+            //return returnMessage
+        },
+        disconnectMessage(type) {
+            switch (type) {
+                case 1:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.incompatible')]))
+                    break;
+                case 2:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.packet')]))
+                    break;
+                case 3:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.elsewhere')]))
+                    break;
+                case 4:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.offline')]))
+                    break;
+                case 5:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.banned')]))
+                    break;
+                case 6:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.ping')]))
+                    break;
+                case 7:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.gameType')]))
+                    break;
+                case 8:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.tooMany')]))
+                    break;
+                case 9:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realm')]))
+                    break;
+                case 10:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.deleted')]))
+                    break;
+                case 11:
+                    /* AUTH-R02: when master owns realm-11 recovery, let master._lmShowRealmStopToast
+                     * emit the single deduplicated notification once recovery stops instead of
+                     * flashing separate error toasts on every packet 20. */
+                    var _realmMaster = window.master;
+                    if (
+                        _realmMaster &&
+                        typeof _realmMaster._lmShowRealmStopToast === 'function' &&
+                        !window.legendModFromWebsite &&
+                        !_realmMaster.intentionalDisconnect &&
+                        _realmMaster.region &&
+                        _realmMaster.region !== 'Private' &&
+                        (!LM.serverType || LM.serverType === 'agario')
+                    ) {
+                        break;
+                    }
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.realmAuth')]))
+                    break;
+                case 12:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.badRequest')]))
+                    break;
+                case 13:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.reset')]))
+                    break;
+                case 14:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.invalidToken')]))
+                    break;
+                case 15:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.expiredToken')]))
+                    break;
+                case 16:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.stateTransfer')]))
+                    break;
+                default:
+                    toastr.error('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.disconnected', [lmT('game2.disc.unknown', [type])]))
+            }
+        },
+        /* #80 C4: stale-connection/epoch guard shared by async compressed protobuf inflation */
+        _lmProtoStillCurrent(seq, sock, epoch) {
+            if ((this._connectSeq || 0) !== seq || this.socket !== sock || (this._lmProtoEpoch || 0) !== epoch) {
+                window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                return false;
+            }
+            return true;
+        },
+        /* Account transitions can happen without a replacement game socket.
+         * Capture at a request/async boundary, not in the world update loop.
+         * Do not compare agarioUID: initial login legitimately fills it in. */
+        _lmAccountResponseContext() {
+            var owner = this, socket = this.socket, seq = this._connectSeq || 0;
+            var resetEpoch = this._lmAccountResponseEpoch || 0;
+            var main = window.legendmod, master = window.master, authGen = master && master.authGeneration;
+            var attempt = window._lwAuth && window._lwAuth.attemptId;
+            return function () {
+                return window.legendmod === main && owner.socket === socket && (owner._connectSeq || 0) === seq &&
+                    (owner._lmAccountResponseEpoch || 0) === resetEpoch &&
+                    window.master === master && (!master || master.authGeneration === authGen) &&
+                    (window._lwAuth && window._lwAuth.attemptId) === attempt;
+            };
+        },
+        /* #80 C4: server disconnect, recorded for master.onDisconnect (unpackageMessage case 20) */
+        _lmProtoDisconnect(u) {
+            /* Read by master.onDisconnect() to avoid reconnect loops on fatal reasons.
+             * Record it first: a missing sub-message must not throw before this. */
+            var _lmDcRecord = {
+                reason: u && u.reason,
+                time: Date.now(),
+                ws: LM.ws,
+                socket: LM.socket,
+                connectSeq: LM._connectSeq
+            };
+            LM._lmLastDisconnect = _lmDcRecord;
+            window._lmLastDisconnect = _lmDcRecord;
+            if (!u) {
+                console.warn('[LM] Disconnect (type 20) without disconnectField');
+                return;
+            }
+            console.warn('[LM] Server sent disconnect (type 20), reason:', u.reason);
+            this.disconnectMessage(u.reason);
+
+            //window.loggedIn = false;
+            //window.logout && window.logout();
+        },
+        /* #80 C4: no proper response, answers a pending leagues request (unpackageMessage case 22) */
+        _lmProtoNoProperResponse(npr) {
+            /* No proper response: the server could not answer a request (__for
+             * = its type). The official client fails a pending leagues request
+             * (130) on it ("no_proper_leagues_response"). */
+            try {
+                var nprFor = npr ? Number(npr.__for) || 0 : 0;
+                console.log("[LM] No proper response" + (nprFor ? " for request type " + nprFor : ""));
+                /* __for is a reason code, not the request type (it arrives as 1 for a
+                 * leagues request). Like the official LeaguesModel, any 22 while a
+                 * leagues request is pending answers that request with "no data". */
+                var nprLeagueType = window._lmTakePendingLeagueRequest();
+                document.dispatchEvent(new CustomEvent('noProperResponse', {
+                    detail: { forType: nprFor, leagueRequestType: nprLeagueType }
+                }));
+            } catch (nprErr) { }
+        },
+        /* #80 C4: pong of a native ping (unpackageMessage case 31) */
+        _lmProtoPong(pong) {
+            /* a replay's recorded pong: not a ping of this page, the live value stays */
+            if (this === window.legendmod && !(LM.ws && String(LM.ws).indexOf('replay') !== -1)) {
+                /* the pong names its ping: the time of that ping, not of the last one sent.
+                 * AP-03: a pong without an id counts only with one ping waiting, then it is
+                 * approximate (the stats line shows ~); pingAt: when the value was measured */
+                var pongNow = performance.now();
+                var pongRtt = typeof window.lmNativePongRtt === 'function'
+                    ? window.lmNativePongRtt(this, pong, pongNow) : null;
+                if (pongRtt !== null) {
+                    drawRender.ping = Math.round(pongRtt);
+                    drawRender.pingApprox = this._lmPingApprox === true;
+                    drawRender.pingAt = pongNow;
+                }
+            }
+        },
+        /* #80 C4: live configuration change (unpackageMessage case 33) */
+        _lmProtoConfigChange(cc) {
+            // Configuration change (live config update from server)
+            try {
+                if (cc) {
+                    console.log("[LM] Configuration Change received");
+                    // Reload GameConfiguration if the server pushes a config change
+                    if (typeof window.LoadGameConfiguration === 'function') {
+                        console.log("[LM] Reloading GameConfiguration due to server config change...");
+                        setTimeout(window.LoadGameConfiguration, 1000);
+                    }
+                }
+            } catch (ccErr) {
+                console.warn("[LM] Error parsing configuration change:", ccErr);
+            }
+        },
+        /* #80 C4: user settings response (unpackageMessage case 81) */
+        _lmProtoUserSettings(u) {
+            // Update user settings response
+            try {
+                if (u && u.updatedUserSettings) {
+                    this.updateUserSettings(u.updatedUserSettings);
+                }
+            } catch (usErr) { console.warn("[LM] Error parsing user settings response:", usErr); }
+        },
+        /* #80 C4: user stats response (unpackageMessage case 83) */
+        _lmProtoUserStats(st) {
+            // User stats response
+            try {
+                if (st && st.userStats) {
+                    console.log("[LM] Inspected User Stats for " + st.userId + ":", st.userStats);
+                    /* uint64 may decode as a Long object */
+                    var stMass = st.userStats.massConsumed;
+                    stMass = (stMass && typeof stMass === 'object' && stMass.toNumber) ? stMass.toNumber() : (Number(stMass) || 0);
+                    if (typeof window.showUserStatsModal === 'function') {
+                        window.showUserStatsModal({
+                            level: Number(st.level) || 1,
+                            highestMass: Number(st.userStats.highestMass) || 0,
+                            mostCellsEaten: Number(st.userStats.mostCellsEaten) || 0,
+                            gamesPlayed: Number(st.userStats.gamesPlayed) || 0,
+                            /* AP-15: uint32 seconds; massConsumed is uint64, passed as decoded
+                             * (Long / string / number) so the modal keeps its exact digits */
+                            longestTimeAlive: Number(st.userStats.longestTimeAlive) || 0,
+                            massConsumed: st.userStats.massConsumed,
+                            allTimeScore: (function (v) { return (v && typeof v === 'object' && v.toNumber) ? v.toNumber() : (v == null ? null : Number(v)); })(st.userStats.allTimeScore)
+                        });
+                    } else {
+                        toastr.info(_lmG2Tag('stats') + lmT('game2.statsLine', [(st.level || 1), stMass.toLocaleString(), (st.userStats.highestMass || 0)]));
+                    }
+                }
+            } catch (stErr) { console.warn("[LM] Error parsing user stats response:", stErr); }
+        },
+        /* #80 C4: friend list update (unpackageMessage case 147) */
+        _lmProtoFriendList(flu) {
+            // Friend list update response
+            try {
+                if (flu) {
+                    console.log("[LM] Friend List Update received:", flu);
+                    var friendArr = flu.userFriends || flu.friends || [];
+                    var totalOnline = flu.totalOnlineFriends || 0;
+                    window._friendListData = { friends: friendArr, totalOnline: totalOnline };
+                    /* this.user is created by the login response; do not let an early push skip the event */
+                    if (this.user) this.user.friendList = friendArr;
+                    try { document.dispatchEvent(new CustomEvent('friendListUpdate', { detail: { friends: friendArr, totalOnline: totalOnline } })); } catch (e) { }
+                }
+            } catch (fluErr) {
+                console.warn("[LM] Error parsing friend list update:", fluErr);
+            }
+        },
+        /* #80 C4: leagues info response (unpackageMessage case 131) */
+        _lmProtoLeaguesInfo(lr) {
+            // Leagues info response — classify and store the complete official response
+            try {
+                if (lr) {
+                    var responseRequestType = Number(lr.leagueRequestType);
+                    if (responseRequestType === 1 || responseRequestType === 2) {
+                        window._lmTakePendingLeagueRequest(responseRequestType);
+                    } else {
+                        /* Missing in the reply (decodes as 0): this is the answer to the
+                         * oldest pending request. Dropping it left "Please wait..." forever. */
+                        responseRequestType = window._lmTakePendingLeagueRequest();
+                        if (!responseRequestType) return;
+                        lr.leagueRequestType = responseRequestType;
+                    }
+                    try { window._lmNoteLeaguesReset(lr.userLeaguesInfo); } catch (e) { }
+                    console.log("[LM] Leagues response for " + (responseRequestType === 2 ? "last week" : "this week") +
+                        ": league " + ((lr.league || []).length) + ", country " + ((lr.country || []).length) +
+                        ", world " + ((lr.world || []).length) + ", friends " + ((lr.friends || []).length) + " rows");
+                    var isLastWeek = (responseRequestType === 2);
+                    if (isLastWeek) {
+                        window.lastWeekLeaguesResponse = lr;
+                    } else {
+                        window.lastLeaguesResponse = lr;
+                    }
+                    /* Field 8 is a realmInfo message; keep the flat avatarUrl/realm/realmId the UI reads. */
+                    ['league', 'country', 'world', 'friends'].forEach(function (listName) {
+                        (lr[listName] || []).forEach(/** @param {LmProtoFields} entry a decoded list entry */ function (entry: LmProtoFields) {
+                            var ri = entry && entry.realmInfo;
+                            if (!ri) return;
+                            if (entry.avatarUrl == null) entry.avatarUrl = ri.avatarUrl;
+                            if (entry.realm == null) entry.realm = ri.realm;
+                            if (entry.realmId == null) entry.realmId = ri.realmId;
+                        });
+                    });
+                    // Preserve the existing UI event contract without synthesizing leagueEntries.
+                    lr.isLastWeek = isLastWeek;
+                    try { document.dispatchEvent(new CustomEvent('leaguesInfoUpdate', { detail: lr })); } catch (e) { }
+                }
+            } catch (lrErr) {
+                console.warn("[LM] Error parsing leagues info response:", lrErr);
+            }
+        },
+        /* #80 C4: leagues pass update (unpackageMessage case 132) */
+        _lmProtoLeaguesPass(lpu) {
+            // Leagues pass update — someone passed you or you passed someone
+            try {
+                if (lpu) {
+                    console.log("[LM] Leagues Pass Update received");
+                    window.lastLeaguesPassUpdate = lpu;
+                    /* Official User_leagues_pass_update: leagueType, playerThatPassed,
+                     * playerThatWasPassed (no position field). Either one can be this
+                     * account: word the toast from our side. Names are escaped for toastr. */
+                    var passedBy = lpu.playerThatPassed;
+                    var passedWho = lpu.playerThatWasPassed;
+                    /* Compare ids without a "provider$" prefix (login userId is "google$<id>"). */
+                    /** @param {string | null | undefined} id a userId ("provider$<id>") */
+                    var lpuId = function (id: string | null | undefined) { id = String(id || '').trim(); var k = id.lastIndexOf('$'); return k >= 0 ? id.slice(k + 1) : id; };
+                    var myUserId = lpuId(this.user && this.user.userId);
+                    /** @param {LmProtoFields | null | undefined} p */
+                    var isMe = function (p: LmProtoFields | null | undefined) { return !!(p && myUserId && p.userId && lpuId(p.userId) === myUserId); };
+                    /* Name the leaderboard like the official notifications (leagueType 1 world,
+                     * 2 country, 3 league, 4 friends); other values keep the generic text. */
+                    var lpuType = Number(lpu.leagueType);
+                    if (!(lpuType >= 1 && lpuType <= 4)) lpuType = 0;
+                    /** @param {string} key @param {string} en @param {string} name */
+                    var lpuSay = function (key: string, en: string, name: string) { return _lmTH(key + lpuType, en).replace('{name}', function () { return name; }); };
+                    if (isMe(passedBy) && passedWho && passedWho.displayName) {
+                        if (lpuType) toastr.info(_lmG2Tag('league') + lpuSay('leaguePassMe', '', application.escapeHTML(String(passedWho.displayName))));
+                        else
+                        toastr.info(_lmG2Tag('league') + lmT('game2.leaguePassMe', [application.escapeHTML(String(passedWho.displayName))]));
+                    } else if (passedBy && passedBy.displayName && !isMe(passedBy)) {
+                        if (lpuType) toastr.info(_lmG2Tag('league') + lpuSay('leaguePassYou', '', application.escapeHTML(String(passedBy.displayName))));
+                        else
+                        toastr.info(_lmG2Tag('league') + lmT('game2.leaguePassYou', [application.escapeHTML(String(passedBy.displayName))]));
+                    }
+                    /* Our rank, when the server filled it in on our entry. */
+                    var myEntry = isMe(passedBy) ? passedBy : (isMe(passedWho) ? passedWho : null);
+                    if (myEntry && Number(myEntry.rank) > 0 && this.user) {
+                        this.user.leaguePosition = Number(myEntry.rank);
+                        console.log("[LM] New league position: " + this.user.leaguePosition);
+                    }
+                    try { document.dispatchEvent(new CustomEvent('leaguesPassUpdate', { detail: lpu })); } catch (e) { }
+                }
+            } catch (lpuErr) {
+                console.warn("[LM] Error parsing leagues pass update:", lpuErr);
+            }
+        },
+        /* #80 C4: party membership update (unpackageMessage case 145) */
+        _lmProtoPartyMembership(pmu) {
+            /* Party membership update (official enum: 1 joined, 2 left, 3 invited_you).
+             * The official web client registers no handler for it; an invite with a code
+             * offers to join through the normal party-code path. */
+            try {
+                if (pmu) {
+                    console.log("[LM] Party membership update:", pmu);
+                    try { document.dispatchEvent(new CustomEvent('partyMembershipUpdate', { detail: pmu })); } catch (e) { }
+                    var pmuCode = pmu.code ? String(pmu.code).trim() : '';
+                    if (Number(pmu.updateType) === 3 && pmuCode && window.toastr &&
+                        typeof window.joinAgarPartyToken === 'function') {
+                        var pmuName = (pmu.member && pmu.member.displayName) ? String(pmu.member.displayName) : lmT('game2.aFriend');
+                        /* another player's name: escape before toastr HTML */
+                        toastr.info(_lmG2Tag('party') + lmT('game2.partyInvite', [application.escapeHTML(pmuName)]), '', {
+                            timeOut: 15000,
+                            extendedTimeOut: 5000,
+                            /* bind this invite's code: pmuCode is reused by the next 145 */
+                            onclick: (function (code) { return function () { window.joinAgarPartyToken(code); }; })(pmuCode)
+                        });
+                    }
+                }
+            } catch (pmuErr) {
+                console.warn("[LM] Error parsing party membership update:", pmuErr);
+            }
+        },
+        /* #80 C4: Expanding Land match history (unpackageMessage case 1081) */
+        _lmProtoMatchHistory(lmh) {
+            /* Expanding Land server match history (answer to our type 1080): this
+             * account's own last games, oldest first. Shown with textContent only. */
+            try {
+                if (lmh && LM.isLegendWorld) _lmMatchHistoryServerReply(lmh);
+            } catch (lmhErr) {
+                console.warn("[LM] Error reading the server match history:", lmhErr);
+            }
+        },
+        /* #80 C4: Expanding Land daily challenges (unpackageMessage case 220) */
+        _lmProtoDailyChallenges(dch) {
+            /* Expanding Land daily challenges (not official; only after our opcode 240 caps bit 1) */
+            try {
+                if (dch && typeof window._lmApplyDailyChallenges === 'function') window._lmApplyDailyChallenges(dch);
+            } catch (dchErr) {
+                console.warn("[LM] Error parsing daily challenges:", dchErr);
+            }
+        },
+        /* #80 C4: Expanding Land scheduled events (unpackageMessage case 196) */
+        _lmProtoServerEvents(lmEv) {
+            /* Expanding Land scheduled events (sent only after our opcode 240 caps bit 0x04) */
+            try {
+                _lmEventBanner({ serverTime: lmEv ? lmEv.serverTime : 0, events: lmEv && Array.isArray(lmEv.events) ? lmEv.events : [], socket: this.socket || null });
+            } catch (lmEvErr) {
+                console.warn("[LM] Error parsing server events:", lmEvErr);
+            }
+        },
+        /* #80 C4: login response, unchanged order of its state, timers and events (unpackageMessage case 11) */
+        _lmProtoLogin(u) {
+            /* Without the sub-message nothing below can run: do not mark the
+             * connection logged in (account requests would be ungated). */
+            if (!u) {
+                console.warn('[LM] Login response (type 11) without loginResponseField, ignored');
+                return;
+            }
+            if (LM.isLegendWorld) {
+                window._lw_protobuf102Received = true; /* debug marker */
+                /* Transition: login confirmed by server */
+                if (window._lwAuth && (window._lwAuth.state === 'waiting_server' || window._lwAuth.state === 'processing_oauth')) {
+                    window._lwAuth.state = 'logged_in';
+                    window._lwAuth.done = true;
+                    /* Keep the pending Discord profile (opcode 204): it is meant to follow the login. */
+                    window._lwCancelAuthAsync(['discord:204']);
+                    console.log('[LW AUTH] Login confirmed by server, provider=' + window._lwAuth.provider);
+                }
+                console.log('[LW 102] Protobuf type-11 login response received — fallback disabled');
+            } else {
+                window._wasLoggedInOfficial = true;
+            }
+            window.loggedIn = true;
+            /* The server accepted the login: never resend the token on this socket. */
+            LM.accessTokenSent = true;
+            LM.loginConfirmed = true;
+            /* Lets the auto-login retry tell a fresh login from stale flags. */
+            window._lmLoginResponseAt = Date.now();
+            if (window.master) {
+                window.master._reason3Retried = false;
+                if (typeof window.master._lmResetRealmRecovery === 'function') window.master._lmResetRealmRecovery(true);
+            }
+            /* Field 19: the official client enables Leagues only when the login carries it. */
+            window._lmLoginHasLeaguesInfo = !!(u && u.userLeaguesInfo);
+            try { window._lmNoteLeaguesReset(u && u.userLeaguesInfo); } catch (e) { }
+            /* Preserve previous coins/dna/trophy across re-login to prevent
+             * the UI from flashing to 0 between reset and updateWalletInfo */
+            /* Only carry values over for the SAME account; after an account
+             * switch the previous account's skins/trophy/level stayed visible. */
+            var _newUserId = u && u.userInfo && u.userInfo.userId;
+            var _prevUser = (this.user && (!this.user.userId || !_newUserId || this.user.userId === _newUserId)) ? this.user : null;
+            var prevCoins = (_prevUser && _prevUser.coins) || 0;
+            var prevDna = (_prevUser && _prevUser.dna) || 0;
+            var prevTrophy = (_prevUser && _prevUser.trophy) || 0;
+            var prevSkins = (_prevUser && _prevUser.skins) || {};
+            var prevLevel = (_prevUser && _prevUser.level) || (u && u.userInfo && u.userInfo.level) || window.agarioLEVEL || 1;
+            var prevXp = (_prevUser && _prevUser.xp) || 0;
+            var prevNextXp = (_prevUser && _prevUser.nextLevelXp) || 0;
+            this.user = {
+                coins: prevCoins,
+                dna: prevDna,
+                trophy: prevTrophy,
+                level: prevLevel,
+                xp: prevXp,
+                nextLevelXp: prevNextXp,
+                boosts: {},
+                rushBoosts: {},
+                skins: prevSkins,
+                skinPieces: {},
+                potions: {},
+                potionsStatus: {},
+                skipBrew: {},
+                sessionId: u.userSessionId,
+                tokens: u.tokens,
+                info: u.userInfo,
+                hasVIPSubscription: false
+            };
+
+            /* Extract VIP subscription state from protobuf field 20.
+             * Official agario.js (line ~19314): checks if enum value 1
+             * is in data.get_userSubscriptions().get_active() */
+            try {
+                var subs = u.userSubscriptions;
+                if (subs && subs.active && Array.isArray(subs.active)) {
+                    this.user.hasVIPSubscription = subs.active.indexOf(1) !== -1;
+                } else if (subs && typeof subs.get_active === 'function') {
+                    var activeList = subs.get_active();
+                    if (activeList) this.user.hasVIPSubscription = activeList.indexOf(1) !== -1;
+                }
+            } catch (vipErr) {
+                console.warn('[LM VIP] Error parsing userSubscriptions:', vipErr);
+            }
+            window._lmHasVIPSubscription = this.user.hasVIPSubscription;
+
+            if (window.coinsTimer) clearTimeout(window.coinsTimer);
+            window.coinsTimer = setTimeout(() => {
+                window.autocoins()
+            }, 3000);
+
+            /* Update agarversion with fresh configId from server and rebuild skin map.
+             * Only an official agar.io login carries a real config id: Expanding Land
+             * sends 1, which made agarversion "v15/1/" (saved for the next page load). */
+            if (u.latestConfiguration && this.serverType === 'agario' && !LM.isLegendWorld) {
+                var freshVersion = "v" + (window.getLatestconfigVersion || "15") + "/" + u.latestConfiguration + "/";
+                window.agarversion = freshVersion;
+                window.localStorage.setItem("getLatestID", u.latestConfiguration);
+            window.localStorage.setItem("EnvConfig.configVersion", window.getLatestconfigVersion || "15");
+                if (typeof window._lmAddAgarVersion === 'function') window._lmAddAgarVersion(freshVersion);
+                /* the login brings the current configuration id: build the skin map again */
+                _lmBuildVanillaSkinUrlMap();
+            }
+
+            /* Every server change re-sends the login, which lists a held quest item again:
+             * activate it there only when no quest runs (official QuestsController INIT). */
+            this._lmLoginQuestActive = Array.isArray(u.userActiveQuests) && u.userActiveQuests.length > 0;
+            try { this.updateWalletInfo(u.userWallet); } catch (e) { console.error('[LW 102] updateWalletInfo error:', e); }
+            this._lmLoginQuestActive = false;
+
+            try { this.displayActiveBoosts(u.userBoosts); } catch (e) { console.error('[LW 102] displayActiveBoosts error:', e); }
+
+            this.user.stats = u.userStats;
+            try { this.displayStats(u.userStats); } catch (e) { console.error('[LW 102] displayStats error:', e); }
+
+            /* The login list is the whole timed-event state (the official client replaces
+             * it): drop the previous session's entries. Official createFirstTimeEvent: a
+             * hourlyBonus missing from the list is available now. */
+            window._lmTimedEventState = Object.create(null);
+            try { this.updateEvents(u.userTimedEvents); } catch (e) { console.error('[LW 102] updateEvents error:', e); }
+            if (!window._lmTimedEventState.hourlyBonus) {
+                var _hbNow = Date.now();
+                window._lmTimedEventState.hourlyBonus = { eventId: 'hourlyBonus', nextAvailableInSeconds: 0, receivedAt: _hbNow, readyAt: _hbNow, raw: null };
+                window.hourlyBonusFinalTimer = _hbNow;
+            }
+
+            try { this.displayActiveQuests(u.userActiveQuests); } catch (e) { console.error('[LW 102] displayActiveQuests error:', e); }
+
+            window._lmUserGifts = u.userGifts || null;
+
+            /*
+             * Daily quest start, as the official QuestsController INIT state:
+             * no active quest and no "dailyQuest" timed event -> activate the
+             * timed event (110); its reply credits quest_activation_24h and the
+             * wallet update sends the quest activation (114). A listed event is
+             * handled by the timer in updateEvents, a held activation item by
+             * updateWalletInfo. New users get no quests.
+             */
+            try {
+                var _hasActiveQuest = Array.isArray(u.userActiveQuests) && u.userActiveQuests.length > 0;
+                var _hasDailyEvent = Array.isArray(u.userTimedEvents) && u.userTimedEvents.some(/** @param {LmProtoFields | null | undefined} te */ function (te: LmProtoFields | null | undefined) { return te && te.eventId === 'dailyQuest'; });
+                var _isNewUser = !!(u.userInfo && u.userInfo.isNewUser);
+                if (!_hasActiveQuest && !_hasDailyEvent && !_isNewUser && typeof window.questActivationReq === 'function') {
+                    window.questActivationReq();
+                }
+            } catch (e) { console.error('[LW 102] daily quest start error:', e); }
+
+            try { this.createSkinsHTML(); } catch (e) { console.error('[LW 102] createSkinsHTML error:', e); }
+
+            try { this.updateUserSettings(u.userSettings); } catch (e) { console.error('[LW 102] updateUserSettings error:', e); }
+
+            try {
+                if (LM.isLegendWorld && u.userInfo) console.log('[LW 102 TRACE] userInfo.userId=' + (u.userInfo.userId || 'EMPTY') + ' realmInfo=' + JSON.stringify(u.userInfo.realmInfo || {}));
+                this.updateUserInfo(u.userInfo);
+            } catch (e) { console.error('[LW 102] updateUserInfo error:', e); }
+
+            /* The decoded response owns UID and Xsolla token, not raw packet text. */
+            try {
+                if (this.serverType === 'agario' && !LM.isLegendWorld && u) {
+                    var _uid = window._lmNormalizeOfficialUID(u.userInfo && u.userInfo.userId);
+                    var _xsolla = _uid && u.tokens && u.tokens.xsolla
+                        ? encodeURIComponent(String(u.tokens.xsolla)) : '';
+                    window.agarioUID = _uid;
+                    window.agarioEncodedUID = _xsolla;
+                    $("#UserProfileUUID1").val(_uid);
+                }
+            } catch (e) {
+                window.agarioUID = '';
+                window.agarioEncodedUID = '';
+                console.error('[LM 102] agar.io UID from login error:', e);
+            }
+            /* Expanding Land: tokens.auth is "el$<numeric uid>" (LegendWorld proto102.c); the
+             * raw-text parse that used to read it is skipped there. */
+            try {
+                if ((LM.isLegendWorld || this.serverType === 'expandingland') && u && u.tokens && u.tokens.auth) {
+                    var _elAuth = String(u.tokens.auth).split('$');
+                    if (_elAuth.length >= 2 && /^\d+$/.test(_elAuth[1])) window.agarioUID = _elAuth[1].substr(0, 36);
+                }
+            } catch (e) { console.error('[LW 102] UID from login error:', e); }
+
+            try { this.updatePotions(u.userPotions); } catch (e) { console.error('[LW 102] updatePotions error:', e); }
+
+            if (u.userUnapprovedSkinsIds && u.userUnapprovedSkinsIds.length) {
+                this.user.unapprovedSkins = u.userUnapprovedSkinsIds;
+
+            }
+
+            /* Refresh after both identifiers and profile data have been set. */
+            if (typeof window._lmRefreshIdentityUI === 'function') window._lmRefreshIdentityUI();
+            else if (typeof window.syncProfileTabUI === 'function') window.syncProfileTabUI();
+
+            /* LW: Show agar.io-style login notification after confirmed
+             * server login (protobuf type-11). Uses server-confirmed data. */
+            if (window.expandingLand || window.legendModFromWebsite) {
+                try {
+                    var _provider = lmT('game2.unknown');
+                    if (u.userInfo && u.userInfo.userId) {
+                        var _prov = u.userInfo.userId.split('$')[0];
+                        if (_prov === 'google') _provider = 'Google';
+                        else if (_prov === 'facebook') _provider = 'Facebook';
+                        else if (_prov === 'discord') _provider = 'Discord';
+                    }
+                    var _name = (u.userInfo && u.userInfo.displayName) || lmT('game2.player');
+                    window._lw_showLoginSuccess(_provider, _name);
+                } catch (e) { console.error('[LW 102] loginSuccess notification error:', e); }
+            }
+        }
+    });
+    window._lmCore_proto_account = true;
+})();

@@ -1,4 +1,5 @@
-/* The packet dispatcher: engine/core/world/packet-dispatcher.js (checked). Its members of
+/* The packet dispatcher: engine/core/world/packet-dispatcher.js and the protobuf handler files split out
+ * of it, proto-economy.js, proto-account.js, proto-skins.js, proto-arena.js (checked). Their members of
  * window.legendmod (merged into LmConnection below, so the methods of its _lmMergeDescriptors literal
  * take these parameter types), the records its parsers build and the page globals it calls by their
  * bare name. The fields it reads and writes on `this` stay LmConnection's index signature (`any`):
@@ -131,6 +132,13 @@ declare let UIDcontroller: (() => void) | undefined;
 /* callEveryFullHourCoinDigger, LegendModDeath, UIDfunction: agar-config/agar-actions.js (checked) */
 declare var UIDInstructions: string;                 /* agar-config/agar-actions.js: implicit global for UIDfunction */
 
+/* the loaded flags of the protobuf handler files split out of packet-dispatcher.js (ARCH-A5) */
+interface Window {
+    _lmCore_proto_economy?: boolean;
+    _lmCore_proto_account?: boolean;
+    _lmCore_proto_skins?: boolean;
+    _lmCore_proto_arena?: boolean;
+}
 /* String.prototype.replace turns a replacement that is not a function into text (ToString): the
  * dispatcher fills '{0}' of a translation with a number of minutes */
 interface String {
