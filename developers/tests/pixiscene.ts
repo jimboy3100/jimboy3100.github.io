@@ -1798,6 +1798,79 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
     check('C3: drawPixiCellScene checks a packSlot frame again as an ordered one (both body packs)',
         (pcells.match(/P\.packSlot === true && this\._lmPixiOrdOk\(\)\)/g) || []).length === 2);
 }
+/* Native video skins in both body geometries, on the real _lmCellPack and the jelly packer's skin
+ * step (_resolveWebGLJellySkin, whose result the jelly pack follows): V0 with cell contours and
+ * transparent skins (the video layer kept, its opacity Canvas2D's, a static skin faded); C91 with
+ * videoSkins off (a .mp4 URL is no skin: the body drawn) and Teams with a cached video (no skins):
+ * every cell packed natively, no ordered frame asked for, no video layer requested */
+{
+    const pv = page('?renderer=pixi', makeStorage());
+    const urls: Record<string, string> = { Vid: 'https://s.test/v.mp4', Stat: 'https://s.test/s.png' };
+    const app = { gameMode: ':ffa', customSkinsCache: { 'https://s.test/s.png': { width: 64, height: 64 }, 'https://s.test/v.mp4': { videoWidth: 64, videoHeight: 64 } } as Record<string, unknown>,
+        customSkinKey: (nick: string) => urls[nick] || null, loadSkin() { }, _lmTouchSkin() { } };
+    const LMv = { gameMode: ':ffa', hideSmallBots: false };
+    Object.assign(pv.win, { legendmod: LMv, application: app });
+    const dm: Record<string, unknown> = { virusGlow: false, transparentCells: false, cellContours: false, virusSpikes: false, videoSkins: true, transparentSkins: false, myTransparentSkin: false };
+    Object.assign(pv.ctx, {
+        defaultSettings: { virusStrokeSize: 0, virusSpikesSize: 0, virusSpikesRatio: 0.46, cellsAlpha: 1, skinsAlpha: 0.5 },
+        defaultmapsettings: dm,
+        lmSkinsShown: () => true, lmOwnColorPlaying: () => false, lmOwnBodyColor: () => null, lmBodyColorOverride: () => null,
+        lmColorInt: (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 16) : -1), lmWorldSkinKey: (_c: unknown, k: unknown) => k,
+        _lmDlVirus: null, application: app, Date
+    });
+    vm.runInContext(R('LMexpress/engine/core/render/render-webgl-cells.js'), pv.ctx, { filename: 'render-webgl-cells.js' });
+    const Dv = pv.dr as DrawRenderMock & Record<string, unknown>;
+    const videoAsks: string[] = [];
+    Object.assign(Dv, {
+        scale: 1, canvasWidth: 800, canvasHeight: 600, camX: 0, camY: 0, _glSkinFrame: 51, glSkinArray: { id: 'skins' }, _lmSkinPut: {},
+        glSkinMap: { 'https://s.test/s.png': 3 } as Record<string, number>, gl: null, _lmPxOrd: false,
+        parseWebGLOverlayColor: () => [0, 1, 0], getLegendWorldAttachedRenderPoint: (x: number, y: number) => ({ x, y }),
+        _lmSkinLayerUsed() { }, uploadSkinTexture: () => -1, _lmPixiActive: () => true,
+        _lmPixiVideoLayer: (url: string) => { videoAsks.push(url); return 5; }
+    });
+    Dv._lmPixi = { frameN: 1, skins: true, lost: false } as unknown as PixiStateMock;
+    const Pv = Dv._lmPixi as unknown as { packSlot?: boolean };
+    const mk = () => [{ id: 1, x: 0, y: 0, size: 60, color: '#ff0000', targetNick: 'Vid' }, { id: 2, x: 100, y: 0, size: 80, color: '#00ff00', targetNick: 'Stat' },
+        { id: 3, x: 200, y: 0, size: 50, color: '#0000ff', targetNick: 'Plain' }] as Array<Record<string, unknown>>;
+    const data = new Float32Array(100);
+    const run = () => {
+        videoAsks.length = 0;
+        const cs = mk();
+        data.fill(0);
+        const n = (Dv._lmCellPack as (c: unknown[], d: Float32Array, m: number, ns: boolean) => number)(cs, data, 10, false);
+        const at = (x: number) => { for (let i = 0; i < Math.max(n, 0); i++) if (data[i * 10] === x) return [data[i * 10 + 7], data[i * 10 + 8]]; return null; };
+        const jelly = cs.map((c) => {
+            const r = (Dv._resolveWebGLJellySkin as (c: unknown, p: boolean, a: unknown) => { requested: boolean; layer: number; alpha: number; video: boolean; canvasOnly: boolean })(c, false, Dv.glSkinArray);
+            return [r.requested, r.layer, r.alpha, r.video, r.canvasOnly].join('/');
+        });
+        return { n, native: cs.every((c) => c._webglRendered === true && c._lmFgLab !== 51), slot: Pv.packSlot, vid: at(0), stat: at(100), plain: at(200), jelly, asks: videoAsks.length };
+    };
+    /* V0: contours and transparent skins on */
+    dm.cellContours = true; dm.transparentSkins = true;
+    const v0 = run();
+    const v0Can = (Dv._lmPixiVideoCan as () => boolean)();
+    check('V0: native video with cell contours and transparent skins: _lmPixiVideoCan holds, every cell packed natively, the video layer kept at Canvas2D\'s opacity (1) while a static skin fades (0.5); the jelly skin step gives the same',
+        v0Can && v0.n === 3 && v0.native && v0.slot === false && v0.vid !== null && v0.vid[0] === 5 && v0.vid[1] === 1 && v0.stat !== null && v0.stat[0] === 3 && v0.stat[1] === 0.5 &&
+        v0.plain !== null && v0.plain[0] === -1 && v0.jelly.join() === 'true/5/1/true/false,true/3/0.5/false/false,false/-1/1/false/false' && v0.asks > 0, JSON.stringify(v0));
+    dm.cellContours = false; dm.transparentSkins = false;
+    /* C91: video skins off */
+    dm.videoSkins = false;
+    const off = run();
+    check('C91: a .mp4 skin with videoSkins off is no skin in both geometries: every cell packed natively (the video cell body only, the static skin kept), no ordered frame asked for, no video layer requested',
+        off.n === 3 && off.native && off.slot === false && off.vid !== null && off.vid[0] === -1 && off.stat !== null && off.stat[0] === 3 &&
+        off.jelly.join() === 'false/-1/1/false/false,true/3/1/false/false,false/-1/1/false/false' && off.asks === 0, JSON.stringify(off));
+    dm.videoSkins = true;
+    /* C91: Teams with the video cached (Teams shows no skins) */
+    LMv.gameMode = ':teams';
+    const teams = run();
+    check('C91: Teams with a cached video skin: every cell packed natively without a skin in both geometries, no ordered frame asked for, no video layer requested',
+        teams.n === 3 && teams.native && teams.slot === false && [teams.vid, teams.stat, teams.plain].every((s) => s !== null && s[0] === -1) &&
+        teams.jelly.every((j) => j === 'false/-1/1/false/false') && teams.asks === 0, JSON.stringify(teams));
+    LMv.gameMode = ':ffa';
+    /* the jelly pack aborts or asks for a slot only for a requested video / canvas-only skin */
+    check('C91: the jelly pack leaves the whole-frame fallback to a requested skin that is a video or canvas-only (a skin it does not request packs natively)',
+        /if \(\s*skinRes\s*\.requested &&\s*skinRes\.layer <\s*0 &&\s*\(skinRes\.video \|\| skinRes\.canvasOnly\)\s*\)/.test(R('LMexpress/engine/core/render/render-webgl-cells.js')));
+}
 /* C4 (PX-05): the slot of a cell with a chat line not drawn yet is bounded by the size its raster
  * will have (measured in the mass font before drawChat makes it), not the whole screen; a cell
  * whose layout is unknown (no nick height yet) keeps the full-screen slot */
