@@ -295,23 +295,18 @@
             return false;
         }
     }
-    /* a toastr kind */
+    /* plain text through the one owner, LM.ui.toast (theme/ui-kit.js, on the game page with this file):
+     * escaped for toastr's HTML, nothing shown without toastr or its escaper (fails closed) */
     function toast(kind, text) {
-        try {
-            if (W.toastr && typeof W.toastr[kind] === 'function')
-                W.toastr[kind](esc(text));
-        }
-        catch (e) { }
+        var u = W.LM && W.LM.ui;
+        if (u && typeof u.toast === 'function')
+            u.toast(kind, text);
     }
     /* the texts, in the language chosen in Legend Mod (lmT falls back to English) */
     /* lmT's {0} values */
     function T(key, vars) { return W.lmT ? W.lmT(key, vars) : key; }
     /* the shown name of a control or of a fixed part of the screen */
     function lab(o) { return o ? (o.lk ? T(o.lk, o.lv) : o.id) : ''; }
-    /* (the cast: the pattern only matches these five characters) */
-    function esc(s) {
-        return String(s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; });
-    }
     function vwh() { return { w: W.innerWidth || 1, h: W.innerHeight || 1 }; }
     /* ═══ CSS ═══ */
     var css = D.createElement('style');

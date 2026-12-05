@@ -48,7 +48,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Frame scheduling | `core/render/render-2d-overlays.ts`, `core/render/render-frame.ts`, `core/render/render-pixi-init.ts` | 6 | 2 | pixiscene.js, overlayfx.js, bench.js |
 | Feature loading | `core/loader/feature-loaders.ts` | 5 | 1 | loader-contract.js, libguard.js, pixiscene.js |
 | Replay recording | `core/world/packet-dispatcher.ts`, `core/replay/replay-runtime.ts` | 2 | 4 | mergetimer.js, nativeproto.js, reconnect.js |
-| HTML escaping | `LMexpress/modules/utils/html-escape.ts` | 2 | 2 | helperowners.js, director.js, practice.js |
+| HTML escaping | `LMexpress/modules/utils/html-escape.ts` | 2 | 2 | helperowners.js, director.js, plugins.js |
 | Phone mouse input | `LMmobile/LMmobile.ts` | 1 | 4 | mbdeath.js, scantrick.js, clickfollow.js |
 | Diagnostics | `core/world/profiler.ts` | 3 | 23 | ingamespect.js, nativeproto.js, lib/source-paths.js |
 | Script events | `core/boot/lib-guard.ts` | 1 | 29 | cellindex.js, importlive.js, lib/source-paths.js |
@@ -431,7 +431,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #-, LMexpress.html #196; timers: none
   - `escapeHtml`: defined here; callers not traced (defined in 7 files)
   - `escapeBasic`: defined here (also modules/i18n/i18n-bridge.ts); callers 2: modules/director.ts, modules/theme/ui-kit.ts
-- tests: helperowners.js, director.js, practice.js, shortcutrows.js, claimremind.js, economypanel.js, hotkeysautosave.js, leagues.js
+- tests: helperowners.js, director.js, plugins.js, practice.js, shortcutrows.js, claimremind.js, economypanel.js, hotkeysautosave.js
 
 ## Phone mouse input
 

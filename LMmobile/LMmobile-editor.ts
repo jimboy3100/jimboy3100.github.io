@@ -235,19 +235,17 @@
         try { W.localStorage.setItem(KEY, JSON.stringify(store)); return true; }
         catch (e) { toast('error', T('misc.editor.saveFailed')); return false; }
     }
-    /* a toastr kind */
-    function toast(kind: string, text: string) {
-        try { if (W.toastr && typeof W.toastr[kind] === 'function') W.toastr[kind](esc(text)); } catch (e) { }
+    /* plain text through the one owner, LM.ui.toast (theme/ui-kit.js, on the game page with this file):
+     * escaped for toastr's HTML, nothing shown without toastr or its escaper (fails closed) */
+    function toast(kind: 'success' | 'warning' | 'error', text: string) {
+        var u = W.LM && W.LM.ui;
+        if (u && typeof u.toast === 'function') u.toast(kind, text);
     }
     /* the texts, in the language chosen in Legend Mod (lmT falls back to English) */
     /* lmT's {0} values */
     function T(key: string, vars?: unknown): string { return W.lmT ? W.lmT(key, vars) : key; }
     /* the shown name of a control or of a fixed part of the screen */
     function lab(o: { id: string, lk?: string, lv?: number[] | undefined } | null | undefined) { return o ? (o.lk ? T(o.lk, o.lv) : o.id) : ''; }
-    /* (the cast: the pattern only matches these five characters) */
-    function esc(s: unknown) {
-        return String(s).replace(/[&<>"']/g, function (c) { return  (({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }) as { [ch: string]: string })[c]; });
-    }
     function vwh(): LmMobileSize { return { w: W.innerWidth || 1, h: W.innerHeight || 1 }; }
     /* ═══ CSS ═══ */
     var css = D.createElement('style');
