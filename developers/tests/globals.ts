@@ -7,18 +7,26 @@
  *     outside any function: they become globals too; jsscan.js topDeclarations).
  * "baseline" holds the globals that existed when the check was added (2026-11-30); "allow" holds the
  * ones added since, each with the reason it has to be global. A global in neither list fails.
+ * Writers ratchet (developers/tests/fixtures/globals-writers-baseline.json): the number of globals
+ * created in more than one file (shared objects re-created by every file that uses them instead of
+ * taken from their owner) may only go down; a higher count fails, a lower one asks for --update.
  * Not scanned: vendor/ and *.min.js (third-party), engine/skinregistry.js (generated), bots/agario-bots2/
  * (the Node bot server), extension/ (the browser extension's own runtime). In addons/ only window.X
  * counts (a userscript's top level runs inside the userscript manager's wrapper).
  * node developers/tests/globals.js [--list] [--update]
  *   --list    every global with the files that create it
- *   --update  drop the baseline names no file creates any more (never adds one) */
+ *   --update  drop the baseline names no file creates any more (never adds one) and lower the
+ *             writers count to today's (never raises it) */
 'use strict';
 import fs = require('fs');
 import path = require('path');
 import jsscan = require('./lib/jsscan');
 
 type ScanResult = ReturnType<typeof jsscan.scan>;
+interface WritersBaseline {
+    about?: string;
+    count: number;
+}
 interface GlobalsAllowlist {
     about?: string;
     allow?: Record<string, string>;
@@ -27,6 +35,7 @@ interface GlobalsAllowlist {
 
 const ROOT = path.join(__dirname, '..', '..');
 const LIST = path.join(__dirname, 'fixtures', 'globals-allowlist.json');
+const WRITERS = path.join(__dirname, 'fixtures', 'globals-writers-baseline.json');
 const SKIP = /^LMexpress\/(vendor|bots\/agario-bots2|extension)\/|\.min\.js$|^LMexpress\/engine\/skinregistry\.js$/;
 
 /* the globals LMexpress/ creates: { found: Map name -> ['file:line', ...], files, scans: Map file -> jsscan result }
@@ -52,7 +61,16 @@ function collect(): { found: Map<string, string[]>; files: string[]; scans: Map<
     }
     return { found, files, scans };
 }
-const api = { collect };
+/* the globals created in more than one file: name -> the files, most files first */
+function multiWriters(found: Map<string, string[]>): [string, string[]][] {
+    const out: [string, string[]][] = [];
+    for (const [name, where] of found) {
+        const files = [...new Set(where.map((w) => w.replace(/:\d+$/, '')))];
+        if (files.length > 1) out.push([name, files]);
+    }
+    return out.sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1));
+}
+const api = { collect, multiWriters };
 Object.assign(module.exports, api);
 
 if (require.main === module) {
@@ -72,10 +90,17 @@ if (require.main === module) {
     const fresh = names.filter((n) => !base.has(n) && !Object.prototype.hasOwnProperty.call(allow, n));
     const gone = list.baseline.filter((n) => !found.has(n));
     const noReason = Object.keys(allow).filter((n) => typeof allow[n] !== 'string' || allow[n].trim().length < 8);
+    const writers = multiWriters(found);
+    const wbase = JSON.parse(fs.readFileSync(WRITERS, 'utf8')) as WritersBaseline;
     if (args.has('--update')) {
         list.baseline = list.baseline.filter((n) => found.has(n));
         fs.writeFileSync(LIST, JSON.stringify(list, null, 1) + '\n');
         console.log('baseline lowered by ' + gone.length + ' (' + list.baseline.length + ' names)');
+        if (writers.length < wbase.count) {
+            console.log('writers baseline lowered from ' + wbase.count + ' to ' + writers.length);
+            wbase.count = writers.length;
+            fs.writeFileSync(WRITERS, JSON.stringify(wbase, null, 1) + '\n');
+        }
         process.exit(0);
     }
 
@@ -87,6 +112,10 @@ if (require.main === module) {
         '\n       Settings...). If it really must be global (read by userscripts, plugins, another file before the owner exists,' +
         '\n       tests), add it to "allow" in developers/tests/fixtures/globals-allowlist.json as "name": "reason".');
     check('every allowed global has a reason', noReason.length === 0, noReason.join(', '));
+    check('globals created in more than one file: ' + writers.length + ' (baseline ' + wbase.count + ', may only go down)', writers.length <= wbase.count,
+        'Take the shared object from its owner (var LM = window.legendmod) instead of re-creating it (window.X = window.X || {}).' +
+        '\n       Most files: ' + writers.slice(0, 8).map((w) => w[0] + ' ' + w[1].length).join(', '));
+    if (writers.length < wbase.count) console.log('improvement: ' + (wbase.count - writers.length) + ' fewer global(s) with several writers; lower the baseline: node developers/tests/globals.js --update');
     const unused = Object.keys(allow).filter((n) => !found.has(n));
     if (unused.length) console.log('allowed but not created yet (fine while another branch adds them): ' + unused.join(', '));
     if (gone.length) console.log('improvement: ' + gone.length + ' baseline global(s) are gone (' + gone.slice(0, 8).join(', ') + (gone.length > 8 ? ', ...' : '') + '); lower the baseline: node developers/tests/globals.js --update');

@@ -87,9 +87,10 @@ All tags are parser-blocking classic scripts, in this order:
 `developers/tests/loadorder.js` checks that nothing needs a global at load time that an earlier
 script does not define, and that no load-time dependency cycle is new or grew (baseline
 `developers/tests/fixtures/loadorder-cycles.json`: none today). `core/boot/lib-guard.js` creates the shared
-engine objects (`window.application`, `Settings`, `drawRender`, `hotkeysSetup`, `core`); a later engine
-file takes them (`var application = window.application`) and does not create them again, so the files do
-not depend on each other through them (#80 A10).
+engine objects (`window.legendmod`, `window.application`, `Settings`, `drawRender`, `hotkeysSetup`, `core`); a later engine
+file takes them (`var application = window.application`, `var LM = window.legendmod`) and does not create them again, so the files do
+not depend on each other through them (#80 A10, A15). `developers/tests/globals.js` keeps the number of globals
+created in more than one file at or below `developers/tests/fixtures/globals-writers-baseline.json`.
 
 ## State ownership
 
@@ -143,7 +144,8 @@ timers, script order and tests of every owner in [developers/ARCHITECTURE-INVENT
 - **Native TypeScript build & strict checking (#82).** GitHub Pages still serves committed classic `.js` files with no on-site build or bundler. Maintained first-party browser scripts (engine, modules, loaders, userscripts, addons, extension runtime, mobile, website helpers) are written in native TypeScript, registered in `developers/typescript.sources.json` (plus `developers/loader/` for loader/extension entrypoints), and compiled locally to classic `.js` by `developers/tools/build-typescript.js` and `developers/loader/build.js`; Node tools, bots, test suites and the deployed relay and monitor backend (`quarantine/server-side/server-side/lm-server/server.ts`, its own `tsconfig.lm-server.json`) compile cleanly via `developers/tools/build-node-typescript.js`. All six TypeScript configs enforce `strict: true`, `allowJs: false`, `checkJs: false`, and transitive JS exclusion (`developers/tools/typecheck.js` pinned to TypeScript `5.4.5`; `--contracts-only` prints SKIP). `developers/tests/unsafetypes.js` keeps checker directives at `0` and each file's `any` count at or below its reviewed baseline (`fixtures/unsafetypes-baseline.json`). Only third-party vendor bundles (the socket.io-client builds `socket-io.min.js` and `socket.io_agar.js` among them), upstream `agario/` client captures, and generated `skinregistry.js`/`extension/texts.js`/i18n outputs remain non-TS `.js`.
 - **Large files.** 14 engine files are above 2,000 lines (24 at #80's baseline): mostly the renderers,
   `engine/spect.js` and `packet-dispatcher.js` ([report](developers/ARCHITECTURE-REPORT.md#1-file-sizes)).
-- **Repeated creation of `drawRender`.** The render files still create `window.drawRender` again
+- **Repeated creation of `drawRender` and `legendmod`.** The render files (and `settings-theme.js` for
+  `legendmod`) still create `window.drawRender` / `window.legendmod` again
   (`window.drawRender = window.legendmod2 = window.drawRender || {}`), which makes them definers of it
   for `loadorder.js`; no cycle remains ([report](developers/ARCHITECTURE-REPORT.md#2-load-time-dependency-graph-and-cycles)).
 

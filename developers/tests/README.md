@@ -107,7 +107,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
 - Architecture checks (a second or two each, all on `lib/jsscan.js`; each fails only on something new and
   says how to fix it or where a justified exception goes): `duplication.js` (rule 18), `loadorder.js` (and
   no new or grown load-time cycle, `fixtures/loadorder-cycles.json`),
-  `globals.js` (no new global unless `fixtures/globals-allowlist.json` gives a reason), `boundaries.js`
+  `globals.js` (no new global unless `fixtures/globals-allowlist.json` gives a reason; globals created in more
+  than one file only go down, `fixtures/globals-writers-baseline.json`), `boundaries.js`
   (forbidden dependency directions in `fixtures/boundaries.json`, today's uses kept as debt: DOM tokens,
   calls of another part's functions, state-field writes outside the owner file, cross-area private
   members; each rule is self-tested on a sample first), `publicapi.js`
