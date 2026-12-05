@@ -441,9 +441,16 @@
             if (!X) return;
             var pool = P.ringOne || (P.ringOne = []), k = P.ringOneN || 0;
             if (!P.ring1Sh) {
+                /* its own program: PixiJS keeps one uniform sync function per program source
+                 * (GlShaderSystem._shaderSyncFunctions[glProgram._key]), built for the first shader
+                 * bound. fxProg.ring also feeds the multibox ring Mesh (_lmPixiMbRings), whose
+                 * groups differ, so the run after that Mesh threw in the sync ('resources'). The
+                 * comment only makes the source, and so the key, differ. */
+                var g = this._lmGlslMbRing();
+                var prog = new X.GlProgram({ vertex: g.vs + '\n/* lm-fx-ring1 */\n', fragment: g.fs, name: 'lm-fx-ring1' });
                 P.ring1Sh = [
-                    new X.Shader({ glProgram: P.fxProg.ring, resources: { lmView: P.fxView } }) as unknown as LmPixiTextShader,
-                    new X.Shader({ glProgram: P.fxProg.ring, resources: { lmView: P.fxViewF } }) as unknown as LmPixiTextShader
+                    new X.Shader({ glProgram: prog, resources: { lmView: P.fxView } }) as unknown as LmPixiTextShader,
+                    new X.Shader({ glProgram: prog, resources: { lmView: P.fxViewF } }) as unknown as LmPixiTextShader
                 ];
             }
             var B = pool[k];
