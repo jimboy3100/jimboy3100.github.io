@@ -224,6 +224,7 @@
     "tests/vendor.ts",
     "tests/lifecycle.ts",
     "tests/origins.ts",
-    "tests/hooks.test.cts"
+    "tests/hooks.test.cts",
+    "tests/release-identity.ts"
   ]
 }
