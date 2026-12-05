@@ -147,7 +147,15 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `github_pat_` tokens, PEM private key headers, `client_secret` values (the JSON form included), `MONITOR_KEY` assignments with a
   literal value; no tracked `.env`, `.pem`, `.key`, `.db` or `.sqlite` file, and `.gitignore` keeps them
   out; known test fakes are in `fixtures/secrets-allowlist.json` with a reason; a found value is printed
-  masked; a self-test with fakes runs first), `../tools/architecture-inventory.js` (the owners of the State
+  masked; a self-test with fakes runs first),
+  `lifecycle.js` (TypeScript AST through `lib/source-ast.ts`, about 3 s: unpaired resource acquisitions per
+  runtime source and rule, a discarded or never cleared `setInterval`, a document/body subtree observer without
+  disconnect, a socket without close, an object URL without revoke, a worker without terminate, a
+  window/document listener added in a function without remove, `once` or guard flag; counts only go down,
+  `fixtures/lifecycle-baseline.json`; every `setInterval` and self re-arming `setTimeout` has an owner and a
+  reason in `timers.json`, and one under 1 s (or of unknown period) without an entry fails; `--list` prints the
+  sites, `--draft` the missing ledger entries, `--inject <sample>` runs the gate with a self-test sample; the
+  samples are self-tested on every run), `../tools/architecture-inventory.js` (the owners of the State
   ownership table, and the size ratchet: no TypeScript source of `developers/typescript.sources.json`,
   monitor excluded, over 1,000 lines and no function over 200 own lines, nested functions not counted,
   unless `fixtures/size-baseline.json` lists it, and a listed one never grows; a deleted or renamed one
