@@ -1179,7 +1179,7 @@
                 return;
             }
             master.setRegionCopies($('#region').val(), ['app'], this); /* master-client.js owns the region (STATE-8) */
-            this.gameMode = $('#gamemode').val();
+            lmSetGameMode.copy($('#gamemode').val(), 'app', this); /* world-state.js owns the mode (STATE-5) */
             this.sendServerRegion();
             this.sendServerGameMode();
         },

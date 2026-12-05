@@ -401,8 +401,8 @@
             this._lmServerBorder = null;
             this._lmBorderCX = this._lmBorderCY = this._lmBorderKX = this._lmBorderKY = null;
             this._lmFullBorder = null;
-            this.isLegendWorld = false; // reset Expanding Land state on new connection
-            LM.isLegendWorld = false; // ALSO reset on the LM object (separate from legendmod)
+            lmSetLegendWorld(false, 'connect', this); // reset Expanding Land state on new connection
+            lmSetLegendWorld(false, 'connect', LM); // ALSO reset on the LM object (separate from legendmod)
             var _fxSeq = this._connectSeq;
             var _fxTarget = t;
             var fxTimer = setTimeout(function () {
@@ -423,7 +423,7 @@
              * menu (server search, a URL): back to the selected mode, and the beacon sets it again */
             if (this.gameMode === ':expandingland' || this.gameMode === ':teams') {
                 var _lmGmSel = typeof $ === 'function' ? $('#gamemode').val() : '';
-                this.gameMode = typeof _lmGmSel === 'string' && _lmGmSel.charAt(0) === ':' ? _lmGmSel : ':ffa';
+                lmSetGameMode(typeof _lmGmSel === 'string' && _lmGmSel.charAt(0) === ':' ? _lmGmSel : ':ffa', 'connect');
             }
             /*
              * ============================================================

@@ -2415,9 +2415,9 @@
                     if (_lmB64.gameType === 0 || _lmB64.gameType === 1)
                         this._lmElTeamsSocket = _lmB64.gameType === 1 ? this.socket : null;
                     if (_lmElTeamsActive(this))
-                        this.gameMode = ':teams';
+                        lmSetGameMode(':teams', 'el border');
                     else if (_lmElWasTeams)
-                        this.gameMode = ':expandingland';
+                        lmSetGameMode(':expandingland', 'el border');
                     this._lmOnServerBorder(_lmB64.minX, _lmB64.minY, _lmB64.maxX, _lmB64.maxY, 'packet');
                     break;
                 //2020 jimboy3100
@@ -2469,8 +2469,8 @@
                          *
                          * THIS LW beacon is authoritative.
                          */
-                        LM.isLegendWorld = true;
-                        this.isLegendWorld = true;
+                        lmSetLegendWorld(true, 'el beacon', LM);
+                        lmSetLegendWorld(true, 'el beacon', this);
                         this.serverType =
                             'expandingland';
                         LM.serverType =
@@ -2480,10 +2480,9 @@
                         var _lmRecA = window._lmRecLive && window.RecordedProtocol ? window.RecordedProtocol[window.temporaryRecordedProtocol] : null;
                         if (_lmRecA && _lmRecA._lm)
                             _lmRecA._lm.p = 'expandingland';
-                        this.gameMode =
-                            ':expandingland';
-                        if (_lmElTeamsActive(this))
-                            this.gameMode = ':teams';
+                        /* Teams when this socket's SetBorder said so, else Expanding Land: one write (one
+                         * gameModeChange), the value the two writes here ended with */
+                        lmSetGameMode(_lmElTeamsActive(this) ? ':teams' : ':expandingland', 'el beacon');
                         /* Capability reply [240,'L','M',caps], once per connection and never from a
                          * replay: bit 0 = understands the killer info (lmKiller) in the game over,
                          * bit 2 (0x04) = understands the scheduled events (102 type 196, countdown banner),

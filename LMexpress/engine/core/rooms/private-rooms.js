@@ -294,8 +294,7 @@ function _lmRoomGo(url, code, pass, data) {
     window._lmGamemodeSeq = (window._lmGamemodeSeq || 0) + 1;
     if (typeof $ === 'function' && $('#region').val() === 'Private' && $('#gamemode option[value="5003"]').length)
         $('#gamemode').val('5003');
-    if (window.legendmod)
-        window.legendmod.gameMode = ':ffa';
+    lmSetGameMode(':ffa', 'private room');
     if (window.core && typeof window.core.connect === 'function')
         window.core.connect(url);
     /* set only while this connect waits for its delayed start */

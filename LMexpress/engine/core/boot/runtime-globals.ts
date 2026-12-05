@@ -855,8 +855,9 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
             }
             */
         } else { }
-        // Reset gameMode to FFA (default); the delt.io servers set their own below
-        legendmod.gameMode = ':ffa';
+        // Reset gameMode to FFA (default), a delt.io server (10020-10028, below) to its own: one write
+        var _lmGmVal = $('#gamemode').val(), _lmGmPick = parseInt(_lmGmVal);
+        lmSetGameMode(_lmGmPick >= 10020 && _lmGmPick <= 10028 ? _lmPrivateGameMode(_lmGmVal) : ':ffa', 'private list');
         // Expanding Land FFA - only active private server
         if ($('#gamemode').val() == 5001) {
             core.connect(_lmPrivateListUrls[5001]);
@@ -897,11 +898,10 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
         // delt.io servers (10020-10028), list from Delta's client (servers/feeds.ts)
         else if (parseInt($('#gamemode').val()) >= 10020 && parseInt($('#gamemode').val()) <= 10028) {
             var deltioMap = _lmPrivateListUrls;
-            legendmod.gameMode = _lmPrivateGameMode($('#gamemode').val());
             core.connect(deltioMap[parseInt($('#gamemode').val())]);
         } else {
-            if (typeof LM !== 'undefined' && LM) LM.isLegendWorld = false;
-            if (typeof ogario !== 'undefined' && ogario) ogario.isLegendWorld = false;
+            if (typeof LM !== 'undefined' && LM) lmSetLegendWorld(false, 'mode pick', LM);
+            if (typeof ogario !== 'undefined' && ogario) lmSetLegendWorld(false, 'mode pick', ogario);
             if (window.master && typeof window.master.setGameMode === 'function') {
                 window.master.setGameMode($('#gamemode').val());
             }

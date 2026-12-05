@@ -956,8 +956,8 @@
 function lmSetGameMode(mode: string, why: string, also?: ReadonlyArray<'master' | 'app'>): boolean {
     var lm = window.legendmod;
     if (also) {
-        if (also.indexOf('master') >= 0 && window.master) window.master.gameMode = mode;
-        if (also.indexOf('app') >= 0 && window.application) window.application.gameMode = mode;
+        if (also.indexOf('master') >= 0) lmSetGameMode.copy(mode, 'master');
+        if (also.indexOf('app') >= 0) lmSetGameMode.copy(mode, 'app');
     }
     if (!lm) return false;
     var prev = lm.gameMode;
@@ -974,10 +974,21 @@ function lmSetGameMode(mode: string, why: string, also?: ReadonlyArray<'master' 
     return true;
 }
 lmSetGameMode.why = 'initial';
+/* lmSetGameMode.copy: writes only the master or the application copy of the mode (to: 'master' |
+ * 'app'; holder: that object when it is not window.master / window.application), not
+ * legendmod.gameMode, and sends no event: master.setGameMode keeps master's own mode, the mode
+ * pick and setParty the application's next to legendmod's, sendServerData the one it tells the
+ * chat server. */
+lmSetGameMode.copy = function (mode: string, to: 'master' | 'app', holder?: { gameMode: string } | null): void {
+    var h = holder || (to === 'master' ? window.master : window.application);
+    if (h) h.gameMode = mode;
+};
 /* lmSetLegendWorld: the one writer of isLegendWorld, the Expanding Land flag (centralized-state
- * STATE-7), on legendmod or on conn (the closing connection's own object, ws-lifecycle.js). Returns
- * whether it changed. why: the caller ('practice start', 'close', ...), kept in lmSetLegendWorld.why. */
-function lmSetLegendWorld(on: boolean, why: string, conn?: LmConnection | null): boolean {
+ * STATE-7), on legendmod or on conn (another object's own flag: the closing connection's in
+ * ws-lifecycle.js, the connection's in ws-client.js and packet-dispatcher.js, and the window.LM
+ * namespace's copy the region and mode picks also reset). Returns whether it changed. why: the
+ * caller ('practice start', 'close', ...), kept in lmSetLegendWorld.why. */
+function lmSetLegendWorld(on: boolean, why: string, conn?: { isLegendWorld?: boolean | undefined } | null): boolean {
     var c = conn || window.legendmod;
     if (!c) return false;
     var v = on === true;

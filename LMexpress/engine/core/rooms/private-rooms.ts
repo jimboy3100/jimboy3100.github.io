@@ -198,7 +198,7 @@ function _lmRoomGo(url: string, code: string, pass: string, data: { mode?: unkno
     /* drop load-balancer replies of an earlier pick; show the room in the list without a change event */
     window._lmGamemodeSeq = (window._lmGamemodeSeq || 0) + 1;
     if (typeof $ === 'function' && $('#region').val() === 'Private' && $('#gamemode option[value="5003"]').length) $('#gamemode').val('5003');
-    if (window.legendmod) window.legendmod.gameMode = ':ffa';
+    lmSetGameMode(':ffa', 'private room');
     if (window.core && typeof window.core.connect === 'function') window.core.connect(url);
     /* set only while this connect waits for its delayed start */
     _lmRoomState.pendingTimer = window.legendmod && window.legendmod._accountDomainSwitchTimer || null;

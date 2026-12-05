@@ -431,16 +431,7 @@
    "clean": "if (legendmod.gameMode === \":ffa\") x = 1;",
    "fix": "Call window.lmSetGameMode(mode, why, also) (world-state.js) instead of assigning it here; it writes legendmod.gameMode and the master / application copies named in also, and sends gameModeChange.",
    "allow": {},
-   "debt": {
-    "LMexpress/engine/core/app/app-party-state.js": 4,
-    "LMexpress/engine/core/app/app-ppv7.js": 1,
-    "LMexpress/engine/core/app/app-ui-bindings.js": 2,
-    "LMexpress/engine/core/boot/runtime-globals.js": 2,
-    "LMexpress/engine/core/rooms/private-rooms.js": 1,
-    "LMexpress/engine/core/world/packet-dispatcher.js": 4,
-    "LMexpress/engine/core/world/ws-client.js": 1,
-    "LMexpress/engine/master/master-client.js": 1
-   }
+   "debt": {}
   },
   {
    "id": "state-isLegendWorld",
@@ -459,13 +450,7 @@
    "clean": "if (LM.isLegendWorld == true) x = 1;",
    "fix": "Call window.lmSetLegendWorld(on, why, conn) (world-state.js) instead of assigning it here (conn: a connection other than legendmod).",
    "allow": {},
-   "debt": {
-    "LMexpress/engine/core/app/app-ui-bindings.js": 4,
-    "LMexpress/engine/core/boot/runtime-globals.js": 2,
-    "LMexpress/engine/core/world/packet-dispatcher.js": 2,
-    "LMexpress/engine/core/world/ws-client.js": 2,
-    "LMexpress/engine/master/master-client.js": 4
-   }
+   "debt": {}
   },
   {
    "id": "state-loggedIn",

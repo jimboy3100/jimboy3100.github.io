@@ -13,9 +13,11 @@
         setParty() {
             let value = $('#party-token').val();
             var gmVal = $('#gamemode').val();
-            this.gameMode = ogario.gameMode = gmVal;
-            if (_lmElTeamsActive(ogario))
-                this.gameMode = ogario.gameMode = ':teams';
+            /* Teams while the Expanding Land socket said so; the application's copy first, then
+             * legendmod's (lmSetGameMode, world-state.js: its gameModeChange sees both) */
+            var gmMode = _lmElTeamsActive(ogario) ? ':teams' : gmVal;
+            lmSetGameMode.copy(gmMode, 'app', this);
+            lmSetGameMode(gmMode, 'party');
             /* the Battle Royale button and HUD follow the mode */
             this.syncQuickPanels();
             if (this.gameMode !== ':party' || !value) {

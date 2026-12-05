@@ -82,8 +82,8 @@
              * changeregion runs once, after the region and the Expanding Land flag are set */
             $(document).on("change", "#region", /** @this {HTMLSelectElement} */ function (this: HTMLSelectElement) {
                 master.setRegionCopies(this.value, ['app'], app);   /* master-client.js owns the region (STATE-8) */
-                if (typeof LM !== 'undefined' && LM) LM.isLegendWorld = false;
-                if (typeof ogario !== 'undefined' && ogario) ogario.isLegendWorld = false;
+                if (typeof LM !== 'undefined' && LM) lmSetLegendWorld(false, 'region pick', LM);
+                if (typeof ogario !== 'undefined' && ogario) lmSetLegendWorld(false, 'region pick', ogario);
                 changeregion();
             });
             /* If Private was already selected before this handler was bound
@@ -99,11 +99,13 @@
                     app.leaveParty();
                 }
                 var modeVal = dummy;
-                app.gameMode = ogario.gameMode = modeVal;
+                /* the application's copy first, then legendmod's (world-state.js owns the mode, STATE-5) */
+                lmSetGameMode.copy(modeVal, 'app', app);
+                lmSetGameMode(modeVal, 'mode pick');
                 /* the Battle Royale button and HUD follow the mode */
                 app.syncQuickPanels();
-                if (typeof LM !== 'undefined' && LM) LM.isLegendWorld = false;
-                if (typeof ogario !== 'undefined' && ogario) ogario.isLegendWorld = false;
+                if (typeof LM !== 'undefined' && LM) lmSetLegendWorld(false, 'mode pick', LM);
+                if (typeof ogario !== 'undefined' && ogario) lmSetLegendWorld(false, 'mode pick', ogario);
                 // Don't call master.setGameMode for private/agar2 servers (numeric IDs) —
                 // it triggers Core.ui.network.reconnect() which reconnects to agar.io
                 // Only call for original agar.io modes (":ffa", ":teams", etc.)

@@ -276,8 +276,8 @@
             if (typeof this._lmResetRealmRecovery === "function") {
                 this._lmResetRealmRecovery(true);
             }
-            if (typeof LM !== "undefined" && LM) LM.isLegendWorld = false;
-            if (typeof ogario !== "undefined" && ogario) ogario.isLegendWorld = false;
+            if (typeof LM !== "undefined" && LM) lmSetLegendWorld(false, "region", LM);
+            if (typeof ogario !== "undefined" && ogario) lmSetLegendWorld(false, "region", ogario);
             this.region = items;
             /* "Private" is LM's own server list (Expanding Land, Agar2, Senpa...), not an
              * agar.io region: the bouncer has no arena for it (findServer retried forever)
@@ -383,10 +383,10 @@
             if (opt_validate && typeof this._lmResetRealmRecovery === "function") {
                 this._lmResetRealmRecovery(true);
             }
-            if (typeof LM !== "undefined" && LM) LM.isLegendWorld = false;
-            if (typeof ogario !== "undefined" && ogario) ogario.isLegendWorld = false;
+            if (typeof LM !== "undefined" && LM) lmSetLegendWorld(false, "mode", LM);
+            if (typeof ogario !== "undefined" && ogario) lmSetLegendWorld(false, "mode", ogario);
             this.applyGameMode(val);
-            this.gameMode = val;
+            lmSetGameMode.copy(val, "master", this);   /* world-state.js owns the mode (STATE-5): master's own copy */
             if (opt_validate) {
                 this.reconnect(false, "mode-change");
             }

@@ -204,7 +204,7 @@ check('empty list', order([]).length === 0);
         W.window = W;
         vm.createContext(W);
         vm.runInContext(src, W);
-        vm.runInContext('function _lmMhT(k, en) { return en; }\n' + roomSrc, W);
+        vm.runInContext('function _lmMhT(k, en) { return en; }\n' + roomSrc + sourcePaths.readWorldSetters(), W);
         let docKey = null;
         if (ord.some(w => ['shop', 'boost', 'detail', 'leagues'].indexOf(w) >= 0)) {
             W.$ = (sel) => {
@@ -394,7 +394,8 @@ function roomEnv() {
     W.window = W;
     W.core = { connect: (u) => { connects.push(u); W.legendmod.ws = u; W.legendmod.socket = { readyState: 1 }; } };
     vm.createContext(W);
-    vm.runInContext('function _lmMhT(k, en) { return en; }\n' + roomSrcAll, W);
+    /* + the game mode's writer a room join goes through (world-state.js lmSetGameMode, STATE-5) */
+    vm.runInContext('function _lmMhT(k, en) { return en; }\n' + roomSrcAll + sourcePaths.readWorldSetters(), W);
     const tick = () => new Promise((r) => setImmediate(r));
     const flush = async () => { for (let i = 0; i < 5; i++) {
         const p = pending;
@@ -586,7 +587,7 @@ const roomsDone = (async () => {
         /* master-client.js: the owner of #server-token (STATE-8: master.setServerToken) */
         e.W._lmMaster_config = true;
         e.W.LMagarioheaders = {};
-        vm.runInContext(_lmReadSource(_lmResolvePath('LMexpress/engine/master/master-client.js')), e.W);
+        vm.runInContext(_lmReadSource(_lmResolvePath('LMexpress/engine/master/master-client.js')) + sourcePaths.readWorldSetters(), e.W);
         vm.runInContext(menuSrc + '\n' + launchSrc + '\nwindow._atConnectto = connectto; window._atSip = joinSIPonstart1;', e.W);
         const press = (which, value, origin) => {
             dom[which === 'join' ? '#server-token' : '#server-ws'] = value;

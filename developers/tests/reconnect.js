@@ -131,11 +131,13 @@ function world(opts) {
         Object, Array, String, Number, Boolean, JSON, parseInt, URL, URLSearchParams, Promise, undefined, Error,
         _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
     };
-    /* the real writer onClose resets isLegendWorld through (world-state.js lmSetLegendWorld, STATE-7),
-     * over this window: a stub would hide a reset that is lost */
+    /* the real writers onClose / connect reset isLegendWorld and the game mode through (world-state.js
+     * lmSetLegendWorld and lmSetGameMode, STATE-5 / STATE-7), over this window: a stub would hide a
+     * reset that is lost */
     const setters = { window: win };
     vm.runInNewContext(sourcePaths.readWorldSetters(), setters);
     base.lmSetLegendWorld = setters.lmSetLegendWorld;
+    base.lmSetGameMode = setters.lmSetGameMode;
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
     win.lmProtocolAdapters = undefined; /* own, not the stub of a missing key: the adapters make their own */
     installAdapters(scope);
@@ -149,6 +151,8 @@ function world(opts) {
     base.LM = LM;
     w.LM = LM;
     w.win = win;
+    /* the main connection is window.legendmod, whose game mode lmSetGameMode writes */
+    win.legendmod = LM;
     const makeOnline = new Function('scope', 'with (scope) { return function () {' + onlineBody + '}; }');
     w.online = makeOnline(scope);
     /* every socket opened from now on fails at once (network away) */
@@ -1001,6 +1005,8 @@ pending.push((async () => {
         /* the saved login of a returning player (master-oauth.js earlyRestore reads it at once) */
         if (o.stored)
             storage.set('storeObjectInfo', JSON.stringify(o.stored));
+        /* the game mode's writer master.setGameMode keeps its own copy through (world-state.js, STATE-5) */
+        vm.runInNewContext(sourcePaths.readWorldSetters(), { window: selfObj });
         new Function('scope', 'with (scope) {\n' + modHelpers + '\n' + mcSrc + '\n' + moSrc + '\n}')(winProxy);
         const master = selfObj.master;
         master.makeMasterRequest = (key, msg, okCb, errCb) => { xhrs.push({ key, msg, okCb, errCb }); };
@@ -2404,9 +2410,12 @@ pending.push((async () => {
     const copies = [];
     const master = { setRegionCopies(r, to, a) { copies.push(to.join()); if (to.indexOf('app') >= 0 && a)
             a.region = r; } };
+    /* the flag's writer (world-state.js lmSetLegendWorld, STATE-7) */
+    const setters = { window: {} };
+    vm.runInNewContext(sourcePaths.readWorldSetters(), setters);
     if (i >= 0 && j > i)
-        new Function('$', 'document', 'app', 'LM', 'ogario', 'changeregion', 'master', src.slice(i, j))((t) => ({ on(ev, sel, fn) { if (t === 'DOC' && ev === 'change' && sel === '#region')
-                handlers.push(fn); } }), 'DOC', app, LM, ogario, () => { runs++; }, master);
+        new Function('$', 'document', 'app', 'LM', 'ogario', 'changeregion', 'master', 'lmSetLegendWorld', src.slice(i, j))((t) => ({ on(ev, sel, fn) { if (t === 'DOC' && ev === 'change' && sel === '#region')
+                handlers.push(fn); } }), 'DOC', app, LM, ogario, () => { runs++; }, master, setters.window.lmSetLegendWorld);
     const regionSel = { value: 'Private' };
     handlers.forEach((fn) => fn.call(regionSel));
     check('AM-2: one change of #region runs changeregion once (no inline onchange on play.html / LMexpress.html, one delegated handler)', inline.every((x) => x === false) && handlers.length === 1 && runs === 1 && app.region === 'Private' && copies.join('|') === 'app' && LM.isLegendWorld === false && ogario.isLegendWorld === false, JSON.stringify({ inline, handlers: handlers.length, runs, region: app.region, copies }));

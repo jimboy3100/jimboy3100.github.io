@@ -2280,8 +2280,8 @@
                      * it: after Play the server sends gameType 0xFFFFFFFF, and the tab-return resync and
                      * map tier changes send no game type at all (-1), which used to switch Teams off. */
                     if (_lmB64.gameType === 0 || _lmB64.gameType === 1) this._lmElTeamsSocket = _lmB64.gameType === 1 ? this.socket : null;
-                    if (_lmElTeamsActive(this)) this.gameMode = ':teams';
-                    else if (_lmElWasTeams) this.gameMode = ':expandingland';
+                    if (_lmElTeamsActive(this)) lmSetGameMode(':teams', 'el border');
+                    else if (_lmElWasTeams) lmSetGameMode(':expandingland', 'el border');
 
                     this._lmOnServerBorder(_lmB64.minX, _lmB64.minY, _lmB64.maxX, _lmB64.maxY, 'packet');
                     break;
@@ -2331,8 +2331,8 @@
                          *
                          * THIS LW beacon is authoritative.
                          */
-                        LM.isLegendWorld = true;
-                        this.isLegendWorld = true;
+                        lmSetLegendWorld(true, 'el beacon', LM);
+                        lmSetLegendWorld(true, 'el beacon', this);
 
                         this.serverType =
                             'expandingland';
@@ -2344,9 +2344,9 @@
                         var _lmRecA = window._lmRecLive && window.RecordedProtocol ? window.RecordedProtocol[window.temporaryRecordedProtocol] : null;
                         if (_lmRecA && _lmRecA._lm) _lmRecA._lm.p = 'expandingland';
 
-                        this.gameMode =
-                            ':expandingland';
-                        if (_lmElTeamsActive(this)) this.gameMode = ':teams';
+                        /* Teams when this socket's SetBorder said so, else Expanding Land: one write (one
+                         * gameModeChange), the value the two writes here ended with */
+                        lmSetGameMode(_lmElTeamsActive(this) ? ':teams' : ':expandingland', 'el beacon');
 
                         /* Capability reply [240,'L','M',caps], once per connection and never from a
                          * replay: bit 0 = understands the killer info (lmKiller) in the game over,

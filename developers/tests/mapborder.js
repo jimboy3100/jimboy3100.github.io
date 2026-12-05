@@ -46,9 +46,10 @@ if (!sectorFn) {
 const pktStart = src.indexOf('        handleMessage(data) {\n'), pktEnd = src.indexOf('        countPps() {', pktStart);
 const teams = block('function _lmElTeamsActive(');
 const resume = /if\s*\(LM\.isLegendWorld\)\s*LM\._lmReapplyServerBorder\('resume',\s*false\);/.test(src) ? "if (LM.isLegendWorld) LM._lmReapplyServerBorder('resume', false);" : null;
-const connectReset = between('            this._connectSeq = (this._connectSeq || 0) + 1;', 'LM.isLegendWorld = false;') ||
-    between('            this._connectSeq = /** @type {ConnectionGeneration} */ ((this._connectSeq || 0) + 1);', 'LM.isLegendWorld = false;');
-const closeReset = between("            /* the closed socket's border must not outlive it", 'LM.isLegendWorld = false;');
+/* both end where isLegendWorld is reset through its writer (world-state.js lmSetLegendWorld, STATE-7) */
+const connectReset = between('            this._connectSeq = (this._connectSeq || 0) + 1;', "lmSetLegendWorld(false, 'connect', LM);") ||
+    between('            this._connectSeq = /** @type {ConnectionGeneration} */ ((this._connectSeq || 0) + 1);', "lmSetLegendWorld(false, 'connect', LM);");
+const closeReset = between("            /* the closed socket's border must not outlive it", "lmSetLegendWorld(false, 'close');");
 const missing = methods.filter((m) => !m[1]).map((m) => m[0].trim());
 if (pktStart < 0 || pktEnd < 0)
     missing.push('handleMessage');
@@ -85,6 +86,8 @@ function boot(opts) {
     vm.runInContext(teams, ctx);
     /* the byte readers the packet handler calls (protocols/opcode-readers.js, ARCH-A13) */
     vm.runInContext(sourcePaths.readOpcodeReaders(), ctx);
+    /* the writers of the game mode and isLegendWorld (world-state.js, STATE-5 / STATE-7) */
+    vm.runInContext(sourcePaths.readWorldSetters(), ctx);
     const h = vm.runInContext('({' + methods.map((m) => m[1]).join(',\n') + ',\n' + src.slice(pktStart, pktEnd).replace(/,\s*$/, '') + '})', ctx);
     Object.assign(h, {
         _connectSeq: 0, mapEvent: {}, mapTier: -1, mapSize: 0, mapOffset: 0, isLegendWorld: false, serverType: 'private',
