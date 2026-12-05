@@ -294,7 +294,7 @@
   "LMexpress/engine/core/app/app-skin-lookup.ts": {
    "window": 9,
    "lmIndex": 1,
-   "anyReceiver": 16
+   "anyReceiver": 15
   },
   "LMexpress/engine/core/app/app-skin-upload.ts": {
    "window": 60,

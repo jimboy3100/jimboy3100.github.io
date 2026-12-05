@@ -279,7 +279,7 @@
     "LMexpress/engine/core/protocols/sigmally.js": 3,
     "LMexpress/engine/core/spectator/follow-target.js": 1,
     "LMexpress/engine/core/world/agar-world-updates.js": 1,
-    "LMexpress/engine/core/world/cell-labels.js": 8,
+    "LMexpress/engine/core/world/cell-labels.js": 7,
     "LMexpress/engine/core/world/cell-model.js": 8,
     "LMexpress/engine/core/world/leaderboard.js": 15,
     "LMexpress/engine/core/world/own-cell-lifecycle.js": 3,

@@ -15,7 +15,7 @@
   "LMexpress/engine/core/app/app-ppv7.ts": 2921,
   "LMexpress/engine/core/app/app-skin-upload.ts": 1335,
   "LMexpress/engine/core/app/app-skins.ts": 1037,
-  "LMexpress/engine/core/boot/runtime-globals.ts": 1567,
+  "LMexpress/engine/core/boot/runtime-globals.ts": 1558,
   "LMexpress/engine/core/economy/potions.ts": 1124,
   "LMexpress/engine/core/multibox/mb-ghosts.ts": 1501,
   "LMexpress/engine/core/multibox/mb-twins.ts": 1407,
@@ -24,7 +24,7 @@
   "LMexpress/engine/core/render/render-frame.ts": 2362,
   "LMexpress/engine/core/render/render-pixi-cells.ts": 3550,
   "LMexpress/engine/core/render/render-pixi-init.ts": 1905,
-  "LMexpress/engine/core/render/render-webgl-cells.ts": 2567,
+  "LMexpress/engine/core/render/render-webgl-cells.ts": 2556,
   "LMexpress/engine/core/render/render-webgl-init.ts": 1959,
   "LMexpress/engine/core/render/render-webgl-land.ts": 2701,
   "LMexpress/engine/core/render/render-webgl-shaders.ts": 3371,
@@ -102,7 +102,7 @@
    "(iife) > loadSkin": 258
   },
   "LMexpress/engine/core/app/app-targeting.ts": {
-   "(iife) > updateTarget": 247
+   "(iife) > updateTarget": 244
   },
   "LMexpress/engine/core/app/xp-panel.ts": {
    "window.getOfficialAgarXpState": 233
@@ -146,7 +146,7 @@
    "(iife)": 226
   },
   "LMexpress/engine/core/render/render-webgl-cells.ts": {
-   "(iife) > _lmCellPack": 669,
+   "(iife) > _lmCellPack": 665,
    "(iife) > _lmJellyPack": 835,
    "(iife) > writeWebGLJellyStrokeBand": 268
   },
