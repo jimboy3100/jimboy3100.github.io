@@ -39,6 +39,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Multibox rings | `core/multibox/mb-camera-hud.ts` | 2 | 4 | mbring.js, gamepad.js, glbatch.js |
 | Full Map coverage | `core/spectator/spect-controller.ts`, `spect/factories.ts`, `spect.ts`, `core/multibox/mb-feed-match.ts` | 5 | 10 | ingamespect.js, debugviewports.js, loader-contract.js |
 | Spectator follow target | `core/spectator/follow-target.ts` | 6 | 4 | clickfollow.js, phoneextras.js, deadhotkeys.js |
+| Free spectate | `core/boot/lib-guard.ts` | 1 | 5 | cellparsers.js, clickfollow.js, fullmaplifecycle.js |
 | Map borders | `core/world/map-bounds.ts` | 7 | 7 | mapborder.js, lib/senpa-world.js, teamscale.js |
 | World flush | `core/world/world-session.ts` | 4 | 10 | mbdeath.js, mainflush.js, mergetimer.js |
 | Leaderboard | `core/world/leaderboard.ts` | 3 | 3 | lbbots.js, packets.js, teamskins.js |
@@ -301,6 +302,15 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `_lmSpecCellPos`: defined here; callers 1: engine/core/world/ws-aim-auth.ts
   - `_lmWatchKiller`: defined here; callers 1: engine/core/ui/match-results.ts
 - tests: clickfollow.js, phoneextras.js, deadhotkeys.js, hotkeysautosave.js, ingamespect.js, lbbots.js, lib/mbaction.js, scantrick.js
+
+## Free spectate
+
+- `LMexpress/engine/core/boot/lib-guard.ts`
+  - order: play.html #36, LMexpress.html #36; timers: none
+  - `lmSetFreeSpectate`: defined here; callers 5: engine/core/app/app-play-controls.ts, engine/core/world/world-session.ts, engine/core/world/ws-actions.ts, engine/core/world/ws-client.ts, engine/spect.ts
+- state named by the invariants:
+  - `_lmHooks`: written in engine/core/boot/lib-guard.ts; read in 11 other files
+- tests: cellparsers.js, clickfollow.js, fullmaplifecycle.js, ingamespect.js, lib/senpa-world.js, lib/source-paths.js, mergetimer.js, phoneextras.js
 
 ## Map borders
 
