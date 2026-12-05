@@ -74,6 +74,10 @@
   "ExternalScripts": [
    "tests"
   ],
+  "LM": [
+   "extension",
+   "loaders"
+  ],
   "LMAccessibility": [
    "tests"
   ],
@@ -89,6 +93,9 @@
   "LMDirector": [
    "tests"
   ],
+  "LMDiscovery": [
+   "tests"
+  ],
   "LMDyingLight": [
    "docs",
    "tests"
@@ -98,6 +105,7 @@
   ],
   "LMEvents": [
    "docs",
+   "mobile",
    "tests"
   ],
   "LMGamepad": [
@@ -118,6 +126,7 @@
    "tests"
   ],
   "LMPractice": [
+   "mobile",
    "tests"
   ],
   "LMReplayStudio": [
@@ -139,6 +148,7 @@
    "tests"
   ],
   "LM_IS_MOBILE": [
+   "mobile",
    "tests"
   ],
   "LM_SETTINGS_SCHEMA": [
@@ -151,7 +161,9 @@
    "tests"
   ],
   "OgVer": [
-   "docs"
+   "docs",
+   "loaders",
+   "mobile"
   ],
   "RecordedArenasSpecifications": [
    "tests"
@@ -164,6 +176,10 @@
   ],
   "Settings": [
    "addons",
+   "mobile",
+   "tests"
+  ],
+  "Spect": [
    "tests"
   ],
   "VanillaSkinUrlMap": [
@@ -179,17 +195,62 @@
   "__WS_send": [
    "addons"
   ],
+  "_getFallbackGradient": [
+   "tests"
+  ],
+  "_lmBootHide": [
+   "tests"
+  ],
+  "_lmBootLang": [
+   "tests"
+  ],
+  "_lmBootStatus": [
+   "extension",
+   "loaders",
+   "tests"
+  ],
   "_lmDROn": [
    "tests"
+  ],
+  "_lmEvReplayOn": [
+   "mobile"
+  ],
+  "_lmExtendedUiInitDone": [
+   "loaders"
+  ],
+  "_lmHudScaleLimit": [
+   "mobile"
+  ],
+  "_lmLaunchParamsLoaded": [
+   "loaders"
+  ],
+  "_lmLegendSniff2Loaded": [
+   "loaders"
+  ],
+  "_lmLoader": [
+   "loaders"
   ],
   "_lmMatchHistoryRefreshOpen": [
    "tests"
   ],
+  "_lmMobileFeedHeld": [
+   "mobile"
+  ],
+  "_lmMobileFeedStop": [
+   "mobile"
+  ],
   "_lmMobileHost": [
+   "mobile",
    "tests"
+  ],
+  "_lmPhoneVis": [
+   "mobile"
   ],
   "_lmRecLive": [
    "tests"
+  ],
+  "_lmReplayPaused": [
+   "mobile"
   ],
   "_lmRoomOpen": [
    "tests"
@@ -197,11 +258,21 @@
   "_lmServerMatchHistory": [
    "tests"
   ],
+  "_lmStaticInitPending": [
+   "extension",
+   "loaders"
+  ],
   "_lmTeammateNickSet": [
    "tests"
   ],
   "_lmUsGate": [
    "tests"
+  ],
+  "_lmWakeLock": [
+   "mobile"
+  ],
+  "_lm_fitHC": [
+   "mobile"
   ],
   "_lwAuth": [
    "tests"
@@ -224,6 +295,13 @@
   ],
   "application": [
    "docs",
+   "mobile",
+   "tests"
+  ],
+  "autoPlay": [
+   "mobile"
+  ],
+  "checkVideos": [
    "tests"
   ],
   "connectionBots": [
@@ -247,6 +325,7 @@
    "tests"
   ],
   "drawRender": [
+   "mobile",
    "tests"
   ],
   "dyinglight1load": [
@@ -256,6 +335,9 @@
    "addons",
    "examples"
   ],
+  "erasescripter": [
+   "tests"
+  ],
   "fullSpectator": [
    "tests"
   ],
@@ -264,6 +346,10 @@
   ],
   "iAgar": [
    "addons"
+  ],
+  "init": [
+   "extension",
+   "loaders"
   ],
   "isMobile": [
    "addons"
@@ -288,6 +374,7 @@
   "legendmod": [
    "addons",
    "docs",
+   "mobile",
    "tests"
   ],
   "legendmod5": [
@@ -295,6 +382,9 @@
   ],
   "legendmod6": [
    "tests"
+  ],
+  "lmActiveUnit": [
+   "mobile"
   ],
   "lmApplyLanguagePack": [
    "tests"
@@ -309,21 +399,60 @@
    "tests"
   ],
   "lmHudScale": [
+   "mobile",
    "tests"
   ],
+  "lmIsEmulatedMouse": [
+   "mobile"
+  ],
+  "lmMbCanSteer": [
+   "mobile"
+  ],
+  "lmMbPendingUnit": [
+   "mobile"
+  ],
   "lmMbPlayers": [
-   "docs"
+   "docs",
+   "mobile"
+  ],
+  "lmMbSlotColor": [
+   "mobile"
+  ],
+  "lmMbStatus": [
+   "mobile"
+  ],
+  "lmMbUnitValid": [
+   "mobile"
+  ],
+  "lmMenuFit": [
+   "mobile"
+  ],
+  "lmPlayerPoint": [
+   "mobile"
   ],
   "lmPractice": [
    "tests"
   ],
+  "lmReplaySeek": [
+   "mobile"
+  ],
   "lmReplayStudio": [
    "tests"
   ],
+  "lmReplayTogglePause": [
+   "mobile"
+  ],
+  "lmSpecialStaticReady": [
+   "tests"
+  ],
   "lmT": [
+   "mobile",
    "tests"
   ],
   "lmThemeChanged": [
+   "tests"
+  ],
+  "lmThemeData": [
    "tests"
   ],
   "lmThemeUrl": [
@@ -336,6 +465,10 @@
    "addons"
   ],
   "multiboxPlayerEnabled": [
+   "mobile",
+   "tests"
+  ],
+  "ogarhusettingsImportExportMobile": [
    "tests"
   ],
   "ogario": [
@@ -344,7 +477,8 @@
    "tests"
   ],
   "ogarioWS": [
-   "addons"
+   "addons",
+   "examples"
   ],
   "opendyinglight": [
    "docs"
@@ -355,6 +489,9 @@
   "prevBg": [
    "addons",
    "examples"
+  ],
+  "profiles": [
+   "tests"
   ],
   "replayGreyScale": [
    "tests"
@@ -373,12 +510,20 @@
    "examples"
   ],
   "scver": [
-   "addons"
+   "addons",
+   "examples"
   ],
   "setcanvasbgname": [
    "tests"
   ],
+  "showstatsphp": [
+   "loaders"
+  ],
+  "showstatsphp2": [
+   "loaders"
+  ],
   "spects": [
+   "mobile",
    "tests"
   ],
   "stat": [
@@ -396,6 +541,9 @@
   ],
   "textLanguage": [
    "tests"
+  ],
+  "toastr": [
+   "mobile"
   ],
   "videoSkinPlayer": [
    "tests"
