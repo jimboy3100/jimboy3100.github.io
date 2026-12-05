@@ -4533,6 +4533,201 @@ b = adopted();
     const pk = sc.indexOf('var n = this._lmCellPack('), lv = sc.indexOf('if (ord) this._lmPixiCellArena(P).live = n;'), tx = sc.indexOf('this.drawPixiTextPass(cellsArray, ord)');
     check('PX-DRAW-WORKING-SET 2b: the ordered frame publishes its packed count to the borrowed cell arena after the pack, before its runs are emitted', pk > 0 && lv > pk && tx > lv && /var A = this\._lmPixiCellArena\(P\);/.test(scene));
 }
+/* B41.9: the clipped picture of the live suffix on the real methods: the masked tail insert's
+ * rollback matrix (_lmPixiLiveTailInsert), the clip commit's failures (_lmPixiLiveClipCommit) and
+ * the video source checks of a committed clip before presentation (_lmPixiLiveClipSourceValid) */
+{
+    const pg = page('?renderer=pixi', makeStorage());
+    const D = pg.dr;
+    const node = (label, parent = null) => ({ label, parent, visible: true, filters: null, mask: null });
+    const mkPool = (size) => {
+        const pool = {
+            children: [], _lmPxN: size,
+            removeChild(n) { const k = this.children.indexOf(n); if (k < 0)
+                throw Error('missing'); this.children.splice(k, 1); n.parent = null; return n; },
+            addChildAt(n, k) { if (n.parent)
+                n.parent.removeChild(n); this.children.splice(k, 0, n); n.parent = this; return n; }
+        };
+        for (let i = 0; i < size + 1; i++)
+            pool.children.push(node('old' + i, pool));
+        return pool;
+    };
+    const tailInsert = D._lmPixiLiveTailInsert;
+    /* 1. mask, then its sprite (masked by it in the configuration, as the clip commit): every failure
+     * restores the exact prefix and count, detaches both nodes and the mask link, quarantines nothing;
+     * a mask that cannot be detached retires the stage (linkFail) with the sprite quarantined */
+    const modes = ['ok', 'configureAfterMask', 'addThrowBefore1', 'addThrowBefore2', 'addThrowAfter1', 'addThrowAfter2', 'publishThrow', 'maskDetachThrows'];
+    let mScen = 0;
+    const mBad = [];
+    for (const size of [1, 4])
+        for (const anchorIdx of [0, size - 1])
+            for (const mode of modes) {
+                mScen++;
+                const P0 = {}, pool = mkPool(size), old = pool.children.slice(0, size), tail = pool.children[size];
+                const mask = node('mask'), sprite = node('sprite');
+                let calls = 0;
+                const add = pool.addChildAt.bind(pool);
+                pool.addChildAt = (n, k) => {
+                    calls++;
+                    if (mode === 'addThrowBefore' + calls)
+                        throw Error('before');
+                    add(n, k);
+                    if (mode === 'addThrowAfter' + calls || mode === 'maskDetachThrows')
+                        throw Error('after');
+                    return n;
+                };
+                if (mode === 'publishThrow') {
+                    let v = true;
+                    Object.defineProperty(sprite, 'visible', { get: () => v, set: (nv) => { v = nv; if (nv && calls > 0)
+                            throw Error('publish'); } });
+                }
+                if (mode === 'maskDetachThrows') {
+                    let m = null;
+                    Object.defineProperty(sprite, 'mask', { get: () => m, set: (nv) => { if (nv === null && m !== null)
+                            throw Error('cannot detach'); m = nv; } });
+                }
+                const t = { P: P0, pool, anchor: old[anchorIdx], committed: [] };
+                const out = tailInsert.call(D, t, [mask, sprite], () => {
+                    mask.filters = null;
+                    sprite.mask = mask;
+                    if (mode === 'configureAfterMask')
+                        throw Error('configure after the mask');
+                });
+                const fatal = mode === 'maskDetachThrows';
+                let ok;
+                if (mode === 'ok') {
+                    const want = old.slice();
+                    want.splice(anchorIdx + 1, 0, mask, sprite);
+                    ok = out === 'committed' && pool._lmPxN === size + 2 && want.every((v, i) => pool.children[i] === v) && sprite.mask === mask &&
+                        t.committed.length === 2 && t.anchor === sprite && !P0.linkFail && !(P0.liveSuffixQuarantine && P0.liveSuffixQuarantine.size);
+                }
+                else if (fatal) {
+                    ok = out === 'failed' && !!P0.linkFail && !!P0.liveSuffixQuarantine && P0.liveSuffixQuarantine.has(sprite) && t.committed.length === 0;
+                }
+                else {
+                    ok = out === 'failed' && !P0.linkFail && !(P0.liveSuffixQuarantine && P0.liveSuffixQuarantine.size) && pool._lmPxN === size &&
+                        old.every((v, i) => pool.children[i] === v) && pool.children.length === size + 1 && pool.children[size] === tail &&
+                        [mask, sprite].every((n) => !n.parent && !n.visible && !n.filters && n.mask == null) && t.committed.length === 0 && t.anchor === old[anchorIdx];
+                }
+                if (!ok)
+                    mBad.push(size + '/' + anchorIdx + '/' + mode);
+            }
+    check('B41.9: masked tail insert: a configuration throw after the mask, addChildAt throwing before / after mutation, a publication throw restore the exact prefix, count and mask links with nothing quarantined; a mask that cannot be detached retires the stage (32 scenarios)', mScen === 32 && mBad.length === 0, mBad.join(' '));
+    /* 2. the clip commit: a failed insert and a mask that throws after its assignment leave no
+     * check, budget or published node and abort the reservation; a throw after the nodes were
+     * published retires the stage; success records the frame's source check */
+    const aborts = [];
+    const realSourceValid = D._lmPixiLiveClipSourceValid;
+    Object.assign(D, {
+        _lmPixiLiveClipSourceValid: () => true,
+        _lmPixiLiveRectPlacement: (_P, _S, _st, x, y, w, h) => ({ x, y, w, h, dpr: 1 }),
+        _lmPixiLiveMaskReserveAbort: (...a) => { aborts.push(a); }
+    });
+    const commit = D._lmPixiLiveClipCommit;
+    const clipRun = (mode) => {
+        aborts.length = 0;
+        const P0 = { frameN: 12 }, pool = mkPool(2), old = pool.children.slice(0, 2);
+        const sp = node('sprite'), g = node('mask');
+        g.clear = () => g;
+        g.circle = () => g;
+        g.fill = () => g;
+        if (mode === 'maskThrowsAfterSet') {
+            let m = null;
+            Object.defineProperty(sp, 'mask', { get: () => m, set: (nv) => { m = nv; if (nv !== null)
+                    throw Error('after the mask'); } });
+        }
+        let calls = 0;
+        const add = pool.addChildAt.bind(pool);
+        pool.addChildAt = (n, k) => { calls++; add(n, k); if (mode === 'addThrowAfter2' && calls === 2)
+            throw Error('after'); return n; };
+        const layer = { spriteN: 3, virusGraphicN: 1, sprites: [], virusGraphics: [] };
+        if (mode === 'publishedThenThrow')
+            Object.defineProperty(layer, 'removedMasked', { get: () => { throw Error('bookkeeping'); } });
+        Object.assign(D, { _lmPixiRemovedReserve: () => sp, _lmPixiRemovedGraphic: () => g });
+        const budget = { n: 0, pixels: 0, glows: 0, glowPixels: 0, polySlots: 0, polyPixels: 0 };
+        const t = { P: P0, S: {}, layer, budget, pool, anchor: old[1], committed: [] };
+        const op = { kind: 'clippedSkin', img: {}, x: 10, y: 10, w: 40, h: 40, sourceW: 64, sourceH: 64, revision: 1, sourceURL: 's.png',
+            state: { globalAlpha: 0.75 }, clip: { x: 30, y: 30, radius: 20 } };
+        const r = commit.call(D, t, op);
+        return { r, P0, pool, old, sp, g, layer, budget, t, op };
+    };
+    const cBad = [];
+    const cOk = clipRun('ok');
+    if (!(cOk.r === true && cOk.sp.mask === cOk.g && cOk.sp.alpha === 0.75 && cOk.pool._lmPxN === 4 && cOk.pool.children[2] === cOk.g && cOk.pool.children[3] === cOk.sp &&
+        cOk.budget.n === 2 && cOk.budget.pixels > 0 && cOk.layer.removedMasked[0] === cOk.sp && cOk.P0.liveClipCheckF === 12 &&
+        cOk.P0.liveClipChecks.length === 1 && cOk.P0.liveClipChecks[0] === cOk.op && aborts.length === 0))
+        cBad.push('ok');
+    for (const mode of ['addThrowAfter2', 'maskThrowsAfterSet']) {
+        const c = clipRun(mode);
+        const ab = aborts[0];
+        if (!(c.r === false && !c.P0.linkFail && !c.P0.liveClipChecks && c.budget.n === 0 && c.pool._lmPxN === 2 && c.pool.children.length === 3 &&
+            c.old.every((v, i) => c.pool.children[i] === v) && c.sp.mask == null && !c.sp.parent && !c.g.parent && !c.sp.visible &&
+            aborts.length === 1 && !!ab && ab[1][0] === c.sp && ab[1][1] === c.g && ab[2] === 3 && ab[3] === 1 && ab[4] === 2))
+            cBad.push(mode);
+    }
+    const cPub = clipRun('publishedThenThrow');
+    if (!(cPub.r === false && cPub.P0.linkFail === 'B41 clipped picture publication failed' && !cPub.P0.liveClipChecks && cPub.budget.n === 0 && aborts.length === 1))
+        cBad.push('publishedThenThrow');
+    check('B41.9: clip commit: a failed masked insert or a mask throwing after its assignment aborts the reservation with no check, budget or node left; a throw after publication retires the stage; success records the frame\'s source check', cBad.length === 0, cBad.join(' '));
+    D._lmPixiLiveClipSourceValid = realSourceValid;
+    /* 3. a committed clipped video stays valid only with the same element of its URL, size (16:9,
+     * 9:16, 1:1), source, a ready non-seeking state and the same decoded frame (clock, stamp, epoch) */
+    class FakeVideo {
+        constructor() {
+            this.readyState = 4;
+            this.seeking = false;
+            this.videoWidth = 0;
+            this.videoHeight = 0;
+            this.currentSrc = '';
+            this.src = '';
+        }
+    }
+    pg.ctx.HTMLVideoElement = FakeVideo;
+    const reg = {};
+    pg.win.videoSkinPlayer = reg;
+    let frame = null;
+    D._lmPixiRemovedVideoFrame = () => frame;
+    const valid = D._lmPixiLiveClipSourceValid;
+    const vBad = [];
+    for (const [w, h] of [[1920, 1080], [1080, 1920], [720, 720]]) {
+        const mk = () => {
+            const v = new FakeVideo();
+            v.videoWidth = w;
+            v.videoHeight = h;
+            v.currentSrc = 'https://s.test/v.mp4';
+            reg['https://s.test/v.mp4'] = v;
+            frame = { kind: 'decoded', clock: 7, stamp: 3, epoch: 2 };
+            const op = { kind: 'clippedVideo', img: v, sourceW: w, sourceH: h, sourceURL: 'https://s.test/v.mp4',
+                videoStamp: { url: 'https://s.test/v.mp4', version: { kind: 'decoded', clock: 7, stamp: 3, epoch: 2 } } };
+            return { v, op };
+        };
+        const base = mk();
+        if (!valid.call(D, base.op))
+            vBad.push(w + 'x' + h + ' valid');
+        const changes = [
+            ['rotated size', (v) => { v.videoWidth = h; v.videoHeight = w; if (w === h)
+                    v.videoWidth = w + 2; }],
+            ['height only', (v) => { v.videoHeight = h + 1; }],
+            ['not ready', (v) => { v.readyState = 1; }],
+            ['seeking', (v) => { v.seeking = true; }],
+            ['source replaced', (v) => { v.currentSrc = 'https://s.test/other.mp4'; }],
+            ['another element for the URL', () => { reg['https://s.test/v.mp4'] = new FakeVideo(); }],
+            ['frame pending', () => { frame = { kind: 'pending', clock: 7, stamp: 3, epoch: 2 }; }],
+            ['new serial (clock)', () => { frame = { kind: 'decoded', clock: 8, stamp: 3, epoch: 2 }; }],
+            ['new stamp', () => { frame = { kind: 'decoded', clock: 7, stamp: 4, epoch: 2 }; }],
+            ['new epoch', () => { frame = { kind: 'decoded', clock: 7, stamp: 3, epoch: 3 }; }],
+            ['no frame', () => { frame = null; }],
+            ['no stamp', (_v, op) => { delete op.videoStamp; }]
+        ];
+        for (const [name, change] of changes) {
+            const c = mk();
+            change(c.v, c.op);
+            if (valid.call(D, c.op))
+                vBad.push(w + 'x' + h + ' ' + name);
+        }
+    }
+    check('B41.9: a clipped video\'s source check (16:9, 9:16, 1:1) holds for the same element, size, source and decoded frame; a changed size, readiness, seeking, source, element, pending frame, serial, stamp or epoch invalidates it', vBad.length === 0, vBad.join(', '));
+}
 /* PX-60: an ordered jelly body's overlap box covers its packed geometry (contour ring, fan, stroke /
  * glow bands) united with the old radius box, one device pixel wider; ranges not whole fail the frame */
 {
