@@ -24,15 +24,15 @@ interface LmConnStateInfo {
  * (player true: a multibox unit; false: a Full Map tile or the in-game spectator). Only what the
  * audit reads. */
 interface LmAuditSource {
-    player?: boolean;
+    player?: boolean | undefined;
     serverType?: string | undefined;
     isLegendWorld?: boolean;
     ws?: string | null;
     gameMode?: string;
     integrity?: boolean | null;
-    closedByUser?: boolean;
+    closedByUser?: boolean | undefined;
     /* a spect.js socket's generation; the main connection's is _connectSeq */
-    connectionGeneration?: ConnectionGeneration;
+    connectionGeneration?: ConnectionGeneration | undefined;
     _connectSeq?: ConnectionGeneration | undefined;
     /* the own cells: the main player's / a unit's (spect.js getOwnPlayerCells) */
     playerCells?: LmCell[];
@@ -143,11 +143,11 @@ interface LmProtocolAudit {
  * true: unitCtl / unit by number; else tile when it has one, else spect). _lmNetAt / _lmNetTick are
  * written by net.apply / net.tick, undefined before the first. */
 interface LmNetSource {
-    player?: boolean;
-    number?: number;
+    player?: boolean | undefined;
+    number?: number | undefined;
     tile?: unknown;
-    _lmNetAt?: number;
-    _lmNetTick?: number;
+    _lmNetAt?: number | undefined;
+    _lmNetTick?: number | undefined;
 }
 /* one metric: samples, mean, bucket-top percentiles and max (ms, 3 decimals) */
 interface LmNetRow { n: number; mean: number; p50: number; p95: number; p99: number; max: number; }

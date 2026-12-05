@@ -893,7 +893,7 @@
             if (cellUpdateCells.isPlayerCell) {
                 name = this.playerNick;
                 if (this.ws && this.ws.includes("replay")) {
-                    name = /** @type {string} slot 3: the nick the recording keeps (app-ppv7.js lastSentNick) */ (window.RecordedArenasSpecifications[legendmod.playingReplayServer][3]);
+                    name = /** @type {string} slot 3: the nick the recording keeps (app-ppv7.js lastSentNick) */ (window.RecordedArenasSpecifications[String(legendmod.playingReplayServer)][3]);
                 }
             }
             if (name || namePresent) {

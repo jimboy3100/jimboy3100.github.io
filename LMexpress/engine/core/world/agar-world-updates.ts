@@ -350,7 +350,7 @@
          * cell was ours by _victimWasPlayer; _victimStartSize: its size before the eat): who ate my
          * cell, LMEvents 'kill' and 'merge', the virus sound, the death recap and the Replay Studio
          * bookmarks */
-        _lmWuEatEvents(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, _victimWasPlayer: boolean, _victimStartSize: number) {
+        _lmWuEatEvents(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, _victimWasPlayer: boolean | undefined, _victimStartSize: number) {
             /* optional: remember who ate my cell (Game Over card "Eaten by") */
             /* not when the eater is one of mine: own cell (ownership set of this packet) or my
              * multibox unit (its copy is stored under lmUnitCellId(id, unit number) with isPlayerCellMulti) */
@@ -414,7 +414,7 @@
         /* Expanding Land's cinematic effects of one eat: the death particles, the eater pulse and,
          * for my last cell, the 600 ms absorption, screen shake and death cinematic
          * (_victimStartX / Y / Size: the victim before the eat) */
-        _lmWuEatFx(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, _victimWasPlayer: boolean, _victimStartX: number, _victimStartY: number, _victimStartSize: number) {
+        _lmWuEatFx(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, _victimWasPlayer: boolean | undefined, _victimStartX: number, _victimStartY: number, _victimStartSize: number) {
             /*
              * ----------------------------------------------------
              * 1. DEATH PARTICLES
@@ -911,7 +911,7 @@
             if (cellUpdateCells.isPlayerCell) {
                 name = this.playerNick;
                 if (this.ws && this.ws.includes("replay")) {
-                    name = /** @type {string} slot 3: the nick the recording keeps (app-ppv7.js lastSentNick) */ ((window.RecordedArenasSpecifications[legendmod.playingReplayServer][3]) as string)
+                    name = /** @type {string} slot 3: the nick the recording keeps (app-ppv7.js lastSentNick) */ ((window.RecordedArenasSpecifications[String(legendmod.playingReplayServer)][3]) as string)
                 }
             }
             if (name || namePresent) {

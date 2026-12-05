@@ -297,7 +297,7 @@
                         /** @type {Record<string, LmCell>} */
                         var _lmKept32 = {};
                         for (var _lmK32 in this.indexedCells) {
-                            if (this.indexedCells[_lmK32] && this.indexedCells[_lmK32].spectator > 0)
+                            if (this.indexedCells[_lmK32] && (this.indexedCells[_lmK32].spectator || 0) > 0)
                                 _lmKept32[_lmK32] = this.indexedCells[_lmK32];
                         }
                         this.indexedCells = _lmKept32;
@@ -325,7 +325,7 @@
                         this._playerCellIDSet.add(_lmOwnId);
                     /* the cell's record came before its id: ownership was only decided when the
                      * cell was created, so it stayed a stranger's cell for its whole life */
-                    if (_lmOwnC && !_lmOwnC.removed && !_lmOwnC.isFood && !_lmOwnC.isVirus && !_lmOwnC.isEjected && !(_lmOwnC.spectator > 0)) {
+                    if (_lmOwnC && !_lmOwnC.removed && !_lmOwnC.isFood && !_lmOwnC.isVirus && !_lmOwnC.isEjected && !((_lmOwnC.spectator || 0) > 0)) {
                         this._lmOwnCellAdopt(_lmOwnC, _lmOwnC.color, _lmOwnC._lmRawColor || null);
                     }
                     if (!this.play) {
@@ -683,7 +683,7 @@
                      * Previously this used ghostCells[0].x/y which were already
                      * rotation-translated, creating a feedback loop that caused
                      * bgpi to oscillate → rotation to flip → map to shake. */
-                    if (rawFirstX !== null) {
+                    if (rawFirstX !== null && rawFirstY !== null) {
                         window.legendmod.bgpi = this.calculatebgpi(rawFirstX, rawFirstY);
                     }
                     else {
@@ -902,7 +902,7 @@
                             var aliveTotal = data.getUint16(s, true);
                             s += 2;
                             if (this.top5totalPlayers) {
-                                this.top5totalPlayers.textContent = aliveTotal;
+                                this.top5totalPlayers.textContent = String(aliveTotal);
                             }
                         }
                         /* Section 2: Per-player decay info (old 0xCA) */
@@ -1180,7 +1180,7 @@
                         if (this.imsoloPlayersByID.size > 0 && this.cells && this.cells.length > 0) {
                             for (var ci = 0; ci < this.cells.length; ci++) {
                                 var cell = this.cells[ci];
-                                if (cell && cell.imsoloOwnerID > 0 && (!cell.name || cell.name === "")) {
+                                if (cell && typeof cell.imsoloOwnerID === 'number' && cell.imsoloOwnerID > 0 && (!cell.name || cell.name === "")) {
                                     var owner = this.imsoloPlayersByID.get(cell.imsoloOwnerID);
                                     if (owner && owner.name) {
                                         cell.name = owner.name;
@@ -2182,7 +2182,7 @@
                         brSt.state = 0;
                         brSt.joined = false;
                     }
-                    if (br178.flags & 3) {
+                    if ((br178.flags & 3) && br178.state !== undefined && br178.x !== undefined && br178.y !== undefined && br178.radius !== undefined && br178.shrinkTime !== undefined) {
                         brSt.state = br178.state;
                         brSt.x = br178.x;
                         brSt.y = br178.y;
@@ -2198,7 +2198,7 @@
                                 brSt.timeLeft = 0;
                         }
                     }
-                    if (br178.flags & 2) {
+                    if ((br178.flags & 2) && br178.targetX !== undefined && br178.targetY !== undefined && br178.targetRadius !== undefined) {
                         brSt.targetX = br178.targetX;
                         brSt.targetY = br178.targetY;
                         brSt.targetRadius = br178.targetRadius;

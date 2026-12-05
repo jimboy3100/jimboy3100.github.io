@@ -106,8 +106,8 @@
              * cursor needs nothing: getCursorPosition aims from the drawn camera (camX/Y). */
             if (defaultmapsettings.centerWeightCamera && LM.play && LM.playerCells && LM.playerCells.length &&
                 Number.isFinite(LM._lmWeightX) && Number.isFinite(LM._lmWeightY)) {
-                targetCamX = LM._lmWeightX;
-                targetCamY = LM._lmWeightY;
+                targetCamX = Number(LM._lmWeightX);
+                targetCamY = Number(LM._lmWeightY);
             }
             /* ═══ World Spectate: mouse-driven panning with center dead zone ═══
              * When in World Spectate on an Expanding Land server, the mouse
@@ -954,7 +954,7 @@
                     continue;
                 }
                 /* another connection's pellet is drawn by the food pass (lmFoodDrawList) */
-                if (cell._lmFoodEnt && cell.spectator > 0) {
+                if (cell._lmFoodEnt && (cell.spectator || 0) > 0) {
                     cell._cellsIdx = -1;
                     continue;
                 }

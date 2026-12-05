@@ -13,7 +13,8 @@
             /* a message without product updates (game over, 62) stopped the rest of its handling here */
             if (!prod || !prod.length) return;
             for (var i = 0; i < prod.length; i++) {
-                if (prod[i] && prod[i].userWalletItem) this.updateWalletInfo([prod[i].userWalletItem])
+                var _lmWi = prod[i] && prod[i].userWalletItem;
+                if (_lmWi) this.updateWalletInfo([_lmWi])
             }
         },
         /* #80 C2: purchase / wallet UI refresh, with account ownership. The shop refreshes itself on
@@ -463,7 +464,8 @@
         _lmProtoActionCounters(u) {
             // Action counters update (server push — potions, quests, skins)
             try {
-                var prev = (this.user && this.user.actionCounters) || {};
+                /** @type {{ potionsObtained?: number, questsCompleted?: number, skinsCreated?: number }} */
+                var prev: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } = (this.user && this.user.actionCounters) || {};
                 if (u) {
                     if (typeof u.potionsObtained === 'number' && u.potionsObtained > (prev.potionsObtained || 0)) toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.newPotion'));
                     if (typeof u.questsCompleted === 'number' && u.questsCompleted > (prev.questsCompleted || 0)) toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.questCompleted'));

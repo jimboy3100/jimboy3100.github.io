@@ -111,12 +111,12 @@
          * when a click there would be taken (LMmobile blocks the browser's emulated click of a touch that
          * was not a tap). */
         /**
-         * @param {Element | null | undefined} target
+         * @param {LmSpecClickTarget | null | undefined} target
          * @param {number=} clientX
          * @param {number=} clientY
          * @param {boolean=} onlyCheck
          */
-        _lmSpecClickAt(target: Element | null | undefined, clientX?: number, clientY?: number, onlyCheck?: boolean) {
+        _lmSpecClickAt(target: LmSpecClickTarget | null | undefined, clientX?: number, clientY?: number, onlyCheck?: boolean) {
             if (this.play || !(this.isFreeSpectate || this.isSpectateEnabled || this._isWorldSpectating)) return false;
             /* the main player spectates while you steer a living multibox unit: the click or tap is
              * that unit's (its mouse button command; a tap moved its aim to the tap point) */
@@ -124,7 +124,7 @@
             if (!target || target.tagName !== 'CANVAS' || (target.closest && target.closest('.hud, .hud-b, #overlays')) || $("#overlays").is(":visible")) return false;
             if (onlyCheck) return true;
             if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
-                this.clientX = clientX; this.clientY = clientY;
+                this.clientX = Number(clientX); this.clientY = Number(clientY);
                 this.getCursorPosition();
             }
             this._lmSpecCellPick(this.cursorX, this.cursorY);

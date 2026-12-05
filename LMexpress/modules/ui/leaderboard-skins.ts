@@ -35,7 +35,8 @@
         oc.nick        = nick;
         oc.skinURL     = 'https://www.legendmod.ml/LMexpress/assets/icons/iconfake1.png';
         og.play        = true;
-        og.playerColor = true;
+        /* a colour for the report (sendPlayerUpdate sends String(playerColor): 'true') */
+        og.playerColor = 'true';
 
         window.application.sendServerJoin();
         window.application.sendPlayerUpdate();

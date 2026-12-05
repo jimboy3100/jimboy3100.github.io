@@ -163,7 +163,7 @@
                 if (_lmFit !== _lmCur) {
                     /** @type {LmSettingsByName} */ (defaultmapsettings)[ /** @type {string} */(name)] = _lmFit;
                     if (ogario.hasOwnProperty(name))
-                        ogario[name] = _lmFit;
+                        ogario[String(name)] = _lmFit;
                     try {
                         app.saveSettings(defaultmapsettings, 'ogarioSettings');
                     }
@@ -214,7 +214,7 @@
                     $('#' + name + '-value').text(t);
                     /** @type {LmSettingsByName} */ (defaultmapsettings)[ /** @type {string} */(name)] = t;
                     if (ogario.hasOwnProperty(name))
-                        ogario[name] = t;
+                        ogario[String(name)] = t;
                     if (callback)
                         app[callback]();
                 }

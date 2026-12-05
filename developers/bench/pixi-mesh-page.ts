@@ -73,7 +73,7 @@
     };
     /* one cell: points (>= 3, {x, y}), centre cx/cy, fill colour, and optionally one band from
      * inner to outer offset along the normals (radial normals for viruses, as LM's spikes) */
-    BodyPack.prototype.cell = function (this: BodyPackInstance, cx: number, cy: number, points: readonly { x: number; y: number }[], fillCol: number, band: boolean, bandIn: number, bandOut: number, bandCol: number, radial?: boolean) {
+    BodyPack.prototype.cell = function (this: BodyPackInstance, cx: number, cy: number, points: readonly { x: number; y: number }[], fillCol: number, band: boolean | number, bandIn: number, bandOut: number, bandCol: number, radial?: boolean | number) {
         var n = points.length, nb = band ? 1 : 0;
         this._room(n + 1 + nb * 2 * n);
         var p = this.pos, c = this.col, v = this.nv, o = v * 2, i: number;
@@ -278,7 +278,7 @@
                 else { bodyHex = vc || ds.virusColor || '#33ff33'; strokeHex = vs || ds.virusStrokeColor || bodyHex; }
             } else {
                 bodyHex = cell.color || '#808080';
-                if (playing && (cell.isPlayerCell || cell.isPlayerCellMulti || cell.playerCellsMulti) && ms.myCustomColor && window.ogarcopythelb && window.ogarcopythelb.color && L.gameMode !== ':teams') bodyHex = window.ogarcopythelb.color;
+                if (playing && (cell.isPlayerCell || cell.isPlayerCellMulti) && ms.myCustomColor && window.ogarcopythelb && window.ogarcopythelb.color && L.gameMode !== ':teams') bodyHex = window.ogarcopythelb.color;
                 if (ms.noColors && !cell.isEjected) bodyHex = '#808080';
                 strokeHex = bodyHex;
                 /* a skin LM would draw on this cell (asked only in the checking pass: it may queue a load) */
@@ -931,7 +931,7 @@ interface BodyPackInstance {
     grew: boolean;
     begin(): void;
     _room(nv: number): void;
-    cell(cx: number, cy: number, points: readonly { x: number; y: number }[], fillCol: number, band: boolean, bandIn: number, bandOut: number, bandCol: number, radial?: boolean): void;
+    cell(cx: number, cy: number, points: readonly { x: number; y: number }[], fillCol: number, band: boolean | number, bandIn: number, bandOut: number, bandCol: number, radial?: boolean | number): void;
     end(): boolean;
     bytes(): number;
 }

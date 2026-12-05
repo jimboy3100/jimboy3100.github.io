@@ -229,7 +229,7 @@
             this._lmWuBadN = (this._lmWuBadN || 0) + 1;
             window.lmCounters && window.lmCounters.inc('invalidPackets');
             var now = Date.now();
-            if (this._lmWuBadAt > now - 5000) return;
+            if ((this._lmWuBadAt || 0) > now - 5000) return;
             this._lmWuBadAt = now;
             console.warn('[Protocol] Incomplete ' + server + ' cell update: a count, record or end marker did not fit the packet, so none of it was applied (' + this._lmWuBadN + ' so far)');
         },

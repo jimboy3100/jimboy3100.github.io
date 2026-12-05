@@ -996,7 +996,7 @@ function lmKillerShown(now) {
     }
     if (r && r.exact) {
         var same = !!(k && !!k.virus === !!r.virus && (r.virus || String(k.nick || '') === String(r.nick || '')));
-        return { nick: String(r.nick || ''), virus: !!r.virus, mass: same ? Number(k.mass) || 0 : null };
+        return { nick: String(r.nick || ''), virus: !!r.virus, mass: same && k ? Number(k.mass) || 0 : null };
     }
     return k ? { nick: String(k.nick || ''), virus: !!k.virus, mass: Number(k.mass) || 0 } : null;
 }

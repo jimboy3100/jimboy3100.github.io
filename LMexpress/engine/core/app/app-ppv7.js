@@ -742,7 +742,7 @@
          * and before the full border (LM._lmBorderKX/KY, see _lmApplyFullBorder). */
         lmTeamScale(axis) {
             var k = axis ? LM._lmBorderKY : LM._lmBorderKX;
-            return !LM.isLegendWorld && Number.isFinite(k) && k > 0 ? k : 1;
+            return !LM.isLegendWorld && typeof k === 'number' && Number.isFinite(k) && k > 0 ? k : 1;
         },
         /* An opcode 30 position in world units, as integers whose sum is even: x is rounded to
          * the nearer of its two neighbours that gives that (less than 1 unit off, the old code
@@ -946,7 +946,7 @@
             catch (e) { }
         },
         drawLmPingsMiniMap(ctx, offX, offY, scale) {
-            var list = LM._lmPings, now = Date.now();
+            var list = LM._lmPings || [], now = Date.now(); /* (drawn only while there are pings) */
             ctx.save();
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -1766,9 +1766,9 @@
                     if (yFlipped && jp.y != null)
                         jp.y = legendmod.translateY(jp.y);
                 }
-                if (xFlipped && Number.isFinite(c._lmJellyCX))
+                if (xFlipped && typeof c._lmJellyCX === 'number' && Number.isFinite(c._lmJellyCX))
                     c._lmJellyCX = legendmod.translateX(c._lmJellyCX);
-                if (yFlipped && Number.isFinite(c._lmJellyCY))
+                if (yFlipped && typeof c._lmJellyCY === 'number' && Number.isFinite(c._lmJellyCY))
                     c._lmJellyCY = legendmod.translateY(c._lmJellyCY);
             };
             /*
@@ -2030,12 +2030,13 @@
              * clicked player's last centre, _lmSpecCell): left, the camera went to the mirrored place */
             var fps = [legendmod._lmSpecLbPt, legendmod._lmSpecCell];
             for (var fi = 0; fi < fps.length; fi++) {
-                if (!fps[fi])
+                var fp = fps[fi];
+                if (!fp)
                     continue;
-                if (xFlipped && Number.isFinite(fps[fi].x))
-                    fps[fi].x = legendmod.translateX(fps[fi].x);
-                if (yFlipped && Number.isFinite(fps[fi].y))
-                    fps[fi].y = legendmod.translateY(fps[fi].y);
+                if (xFlipped && Number.isFinite(fp.x))
+                    fp.x = legendmod.translateX(fp.x);
+                if (yFlipped && Number.isFinite(fp.y))
+                    fp.y = legendmod.translateY(fp.y);
             }
             /* the hold point (targetX/Y, drawn coordinates, set once from the player's centre by
              * Pause or a dead target: resetTargetPosition), which sendPosition sends every 40 ms

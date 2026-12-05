@@ -63,8 +63,8 @@
             /* badges grid in the profile and at most one "Badge unlocked" toast (computed after this update) */
             try { if (typeof window._lmBadgesSchedule === 'function') window._lmBadgesSchedule(s, this.user); } catch (e) { }
         },
-        /** @param {{ level?: number | string, xp?: number | string, userId?: string, realmInfo?: { realmId?: string, avatarUrl?: string } | null, displayName?: string, actionCounters?: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } | null, accountAge?: number | string, isNewUser?: boolean, latestCountryCode?: string } | null | undefined} i */
-        updateUserInfo(i: { level?: number | string, xp?: number | string, userId?: string, realmInfo?: { realmId?: string, avatarUrl?: string } | null, displayName?: string, actionCounters?: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } | null, accountAge?: number | string, isNewUser?: boolean, latestCountryCode?: string } | null | undefined) {
+        /** @param {{ level?: number | string, xp?: number | string, userId?: string, realmInfo?: { realmId?: string | undefined, avatarUrl?: string | undefined } | null, displayName?: string, actionCounters?: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } | null, accountAge?: number | string, isNewUser?: boolean, latestCountryCode?: string } | null | undefined} i */
+        updateUserInfo(i: { level?: number | string, xp?: number | string, userId?: string, realmInfo?: { realmId?: string | undefined, avatarUrl?: string | undefined } | null, displayName?: string, actionCounters?: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } | null, accountAge?: number | string, isNewUser?: boolean, latestCountryCode?: string } | null | undefined) {
             if (!i) i = {}; /* guard: protobuf may not decode userInfo */
             var level = Number(i.level) || (this.user && this.user.level) || window.agarioLEVEL || 1;
             var xp = (i.xp !== undefined && i.xp !== null) ? Number(i.xp) : ((this.user && this.user.xp) || window.agarioXP || 0);

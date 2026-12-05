@@ -48,7 +48,7 @@ interface LmRecapCardTheme {
 }
 interface LmDeathRecapApi {
     sync(): void;
-    eat(eater: LmCell, victim: LmCell, eaterMine: boolean, victimMine: boolean, vSize: number): void;
+    eat(eater: LmCell, victim: LmCell, eaterMine: boolean, victimMine: boolean | undefined, vSize: number): void;
     card(modal: HTMLElement | null | undefined, theme: LmRecapCardTheme | null | undefined): void;
     last(): LmRecapSummary | null;
     lastOf(slot: number): LmRecapSummary | null;
@@ -320,8 +320,8 @@ interface LmElPulseTarget { _eatPulseTime: number; }
  * helpers of theme-presets.js consume
  * (window.legendmod, LM, ogario or the world-update `this`). Optional fields model
  * bootstrap/teardown and the existing truthiness guards; the arrays may be sparse. Read-only
- * arrays are a consumer contract only: the world arrays themselves stay mutable. This
- * intentionally does not inherit LmConnection's compatibility index signature. */
+ * arrays are a consumer contract only: the world arrays themselves stay mutable. A narrow view:
+ * it does not extend LmConnection. */
 interface LmElClient {
     socket?: WebSocket | null | undefined;
     _lmElTeamsSocket?: WebSocket | null | undefined;

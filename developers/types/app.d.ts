@@ -152,27 +152,46 @@ interface LmApplication {
 }
 /* application.user: the agar.io account (account/user-info.js keeps it on legendmod.user, server JSON
  * of which these are the fields the modules read; dna / coins from the wallet amounts) or the
- * stand-in of the user getter (app-skin-upload.js); every other field unknown */
+ * stand-in of the user getter (app-skin-upload.js); every other field unknown. Both makers (the login,
+ * world/proto-account.js, and the stand-in) give it the wallet amounts and the product maps; the login
+ * also its level, session and decoded user info (packets.d.ts) */
 interface LmAppUser {
     [field: string]: unknown;
     authenticated?: unknown;
-    userId?: unknown;
-    skipBrew?: Record<string, unknown> | null;
-    dna?: number;
-    coins?: number;
-    trophy?: number;
+    userId?: string | undefined;
+    dna: number;
+    coins: number;
+    trophy: number;
     skinCreateTokens?: number;
     skinCreateVIPTokens?: number;
-    skins?: LmOwnedSkinsMap;
+    skins: LmOwnedSkinsMap;
     /* product id -> count */
-    boosts?: Record<string, number>;
-    rushBoosts?: Record<string, unknown>;
+    boosts: Record<string, number>;
+    rushBoosts: Record<string, unknown>;
+    skinPieces: Record<string, number>;
+    potions: Record<string, number>;
+    skipBrew: Record<string, number>;
     /* 'potion1'..'potion3' -> the slot's state */
-    potionsStatus?: Record<string, LmPotionSlot | null | undefined>;
+    potionsStatus: Record<string, LmPotionSlot | null | undefined>;
+    /* the slots by state (economy/potions.js) and the end of the newest brew */
+    brewedSlots?: number;
+    emptySlots?: number;
+    brewingEnd?: Date | undefined;
+    level?: number;
+    xp?: number;
+    nextLevelXp?: number;
+    sessionId?: string;
+    tokens?: LmProtoFields | null | undefined;
+    info?: LmProtoUserInfo | null | undefined;
+    /* the decoded counters, or the ones the profile update (account/user-info.js) was given */
+    actionCounters?: { potionsObtained?: number; questsCompleted?: number; skinsCreated?: number } | null | undefined;
+    hasVIPSubscription?: boolean;
+    /* user setting 2 (account/user-settings.js; the decoded valueInt32) */
+    showOnline?: number | undefined;
 }
 /* a potion slot of potionsStatus (economy/potions.js updatePotions / newPotion: status Number()ed,
- * type = productId as the server sent it) */
-interface LmPotionSlot extends LmPotionTiming { status?: number; productId?: string; type?: string }
+ * type = productId as the server sent it, slot: the slot it is in) */
+interface LmPotionSlot extends LmPotionTiming { status?: number; productId?: string; type?: string; slot: number | string }
 /* a wallet row of an account's userInfo (server JSON) */
 interface LmWalletItem { productId?: string; quantity?: number }
 
@@ -344,7 +363,7 @@ interface LmApplication {
     /* null: not a typed ping (5..8) */
     lmPingLabel(type: number): string | null;
     /* color: anything but a #rrggbb text is replaced */
-    addLmPing(x: number, y: number, type: number, color: unknown): void;
+    addLmPing(x: number, y: number, type: number, color: string | null | undefined): void;
     /* [x, y]; null: no cursor position */
     lmMarkerPoint(): [number, number] | null;
     sendTeamPing(type: number): void;

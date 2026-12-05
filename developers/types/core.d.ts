@@ -8,6 +8,10 @@
  * methods are on the prototype (each typed there, `this` an LmCell). The fields the world, multibox,
  * skin and render code add are declared here; there is no other key. */
 interface LmCell extends ogarbasicassembly {
+    /* its colour: a private-world or Senpa record without one (and so the own cell made from it) writes
+     * null; its readers take it as a string */
+    get color(): string;
+    set color(v: string | null);
     _lmCanonId: number | undefined;
     _lmMbAmb: boolean | undefined;
     _lmMbPosDup: boolean | undefined;
@@ -106,8 +110,11 @@ interface LmCell extends ogarbasicassembly {
     /* the previous position spect.js moves with the frame (never set by the world code) */
     oldX: number | undefined;
     oldY: number | undefined;
-    /* never set: a cell's name is its nick; autoplay.js reads it (always undefined) */
-    readonly name?: undefined;
+    /* an Imsolo cell without a nick: its owner's name (packet-dispatcher.js, from the opcode 69 list);
+     * any other cell's name is its nick (autoplay.js reads it) */
+    name?: string | undefined;
+    /* anti.js: the mass history of an own cell, copied from window.playerCellsId */
+    historyMass?: number[] | undefined;
     /* multibox/mb-observations.js lmObsVelocity: when its speed (_lmVX / _lmVY) was last recomputed (the packets'
      * Date.now() clock, as updateTime; 0: no speed the motion-aware threat may use) and the authoritative
      * size (targetSize) that speed starts from (lmObsMotionConf's size-jump test) */
@@ -115,7 +122,7 @@ interface LmCell extends ogarbasicassembly {
     _lmVelSize: number;
 }
 type LmCellConstructor = typeof ogarbasicassembly & {
-    new(id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell;
+    new(id: CellId, e: number, s: number, size: number, color: string | null, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell;
     prototype: LmCell;
 };
 type LmStaticVirusPathSink = Pick<Path2D, 'moveTo' | 'lineTo'>;

@@ -32,7 +32,7 @@
                 var col = lmMbSlotColor(slot) || '#fff', tip = 'P' + slot + ': ' + lmT(st === 'alive' ? 'game1.hud.mbAlive' : st === 'dead' ? 'game1.hud.mbDead' : st === 'connecting' ? 'game1.hud.mbConnecting' : 'game1.hud.mbOffline');
                 h += '<span class="lm-mb-chip lm-mb-' + st + (slot === cur ? ' lm-mb-sel' : slot === pendSlot ? ' lm-mb-pend' : '') + '" data-lm-mb-slot="' + slot + '" role="button" title="' + _lmG1e(tip) + '" aria-label="' + _lmG1e(tip) +
                     '" style="border-color:' + col + '"><i class="lm-mb-dot"></i><b style="color:' + col + '">P' + slot + '</b>' + (mass ? ' ' + mass : '') +
-                    (p.slotId >= 3 ? '<span class="lm-mb-x" data-lm-mb-rm="' + slot + '" role="button" title="' + _lmG1e(lmT('game1.hud.mbRemove')) + '">×</span>' :
+                    (p.slotId && p.slotId >= 3 ? '<span class="lm-mb-x" data-lm-mb-rm="' + slot + '" role="button" title="' + _lmG1e(lmT('game1.hud.mbRemove')) + '">×</span>' :
                         i >= 0 && units.length === 1 ? '<span class="lm-mb-x" data-lm-mb-off="1" role="button" title="' + _lmG1e(lmT('game1.hud.mbOff')) + '">×</span>' : '') + '</span>';
             }
             if (lmMbPlayers.count() < lmMbCapacity()) h += '<span class="lm-mb-chip lm-mb-add" data-lm-mb-add="1" role="button" title="' + _lmG1e(lmT('game1.hud.mbAdd')) + '">+</span>';

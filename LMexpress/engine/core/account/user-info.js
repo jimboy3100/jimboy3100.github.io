@@ -62,7 +62,7 @@
             }
             catch (e) { }
         },
-        /** @param {{ level?: number | string, xp?: number | string, userId?: string, realmInfo?: { realmId?: string, avatarUrl?: string } | null, displayName?: string, actionCounters?: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } | null, accountAge?: number | string, isNewUser?: boolean, latestCountryCode?: string } | null | undefined} i */
+        /** @param {{ level?: number | string, xp?: number | string, userId?: string, realmInfo?: { realmId?: string | undefined, avatarUrl?: string | undefined } | null, displayName?: string, actionCounters?: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } | null, accountAge?: number | string, isNewUser?: boolean, latestCountryCode?: string } | null | undefined} i */
         updateUserInfo(i) {
             if (!i)
                 i = {}; /* guard: protobuf may not decode userInfo */

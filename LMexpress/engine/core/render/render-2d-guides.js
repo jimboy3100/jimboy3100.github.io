@@ -285,7 +285,7 @@
                      * draw the FB arrow on the overlay prepared for this frame. AP-17: only an
                      * arrow of this connection (opcode 160 stores its _connectSeq). */
                     var _fbCtx = (this._gpuSceneActive && this._foregroundCtx) || this.ctx;
-                    this.drawFBTracking(_fbCtx, LM.playerCells, LM.arrowFB[0].x, LM.arrowFB[0].y);
+                    this.drawFBTracking(_fbCtx, LM.playerCells, Number(LM.arrowFB[0].x), Number(LM.arrowFB[0].y));
                 }
             }
             if (LM.lineSplitActive) {
@@ -297,7 +297,7 @@
         drawLineSplitGuide(ctx) {
             var target = LM.lineSplitTarget;
             var cell = target && LM.getLineSplitCell(LM.lineSplitUnit);
-            if (!cell)
+            if (!target || !cell)
                 return;
             /* (its GPU route, drawPixiLines, draws in the same layer: O1) */
             if (this._lmPixiFeature?.(ctx, (c) => this.drawLineSplitGuide(c)))
@@ -326,6 +326,7 @@
             if (!drawRender.RMB ||
                 /* only with Sticky cell on (a target kept from before it was turned off) */
                 !defaultmapsettings.stickyCell ||
+                LM.selected == null ||
                 !LM.indexedCells[LM.selected] ||
                 !LM.playerCellIDs.length) {
                 return;
@@ -374,7 +375,7 @@
         drawRings(ctx) {
             ctx = ctx || this.ctx;
             /* the Sticky cell target: only with that setting on */
-            if (defaultmapsettings.stickyCell && LM.indexedCells[LM.selected]) {
+            if (defaultmapsettings.stickyCell && LM.selected != null && LM.indexedCells[LM.selected]) {
                 if (this._lmPixiFeature?.(ctx, (c) => this.drawRings(c)))
                     return;
                 var sel = LM.indexedCells[LM.selected];

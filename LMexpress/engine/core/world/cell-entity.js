@@ -14,7 +14,7 @@
  * ═══════════════════════════════════════════════════════════════════════════ */
 /* id: the u32 the server sent (main connection); e, s: x, y; isFood, isVirus: 1 / 0 from some
  * connections (updateCells: flags & 1); shortMass, virusMassShots: the Mass format and virus shots settings */
-/** @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+/** @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string | null} color
  * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
  * @param {boolean} shortMass @param {boolean} virusMassShots */
 function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots) {
@@ -191,7 +191,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
 }
 (function () {
     ( /** @this {LmCell} */function () {
-        /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+        /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string | null} color
          * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
          * @param {boolean} shortMass @param {boolean} virusMassShots
          * @returns {LmCell} */
@@ -323,7 +323,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
          * (Spect._lmFoodRelease): the constructor runs again on it, so every field starts as on a
          * new cell and in the same order (one object shape); the jelly point arrays are kept, empty
          * (the constructor empties and keeps them: it makes no array, no closure for a reused one). */
-        /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+        /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string | null} color
          * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
          * @param {boolean} shortMass @param {boolean} virusMassShots
          * @returns {LmCell} */

@@ -45,9 +45,9 @@
      *   y: number,
      *   size: number,
      *   removed?: boolean,
-     *   isFood?: boolean,
-     *   isVirus?: boolean,
-     *   isEjected?: boolean
+     *   isFood?: boolean | number,
+     *   isVirus?: boolean | number,
+     *   isEjected?: boolean | undefined
      * }} DirectorCell
      * @typedef {{ key: string, nick: string, color: DirectorColor, mass: number, count: number, x: number, y: number, r: number }} DirectorGroup
      * @typedef {DirectorGroup & { _w: number, _c: DirectorCell[] }} DirectorGroupWork
@@ -190,7 +190,7 @@
 
     type DirectorEasing = 'linear' | 'smooth' | 'cubic' | 'sine' | 'expo';
     type DirectorColor = string | number | null | undefined;
-    type DirectorCell = { nick?: string | null, color?: DirectorColor, x: number, y: number, size: number, removed?: boolean, isFood?: boolean, isVirus?: boolean, isEjected?: boolean };
+    type DirectorCell = { nick?: string | null, color?: DirectorColor, x: number, y: number, size: number, removed?: boolean, isFood?: boolean | number, isVirus?: boolean | number, isEjected?: boolean | undefined };
     type DirectorGroup = { key: string, nick: string, color: DirectorColor, mass: number, count: number, x: number, y: number, r: number };
     type DirectorGroupWork = DirectorGroup & { _w: number, _c: DirectorCell[] };
     type DirectorGroupAcc = DirectorGroup & { _w?: number, _c?: DirectorCell[] };

@@ -61,7 +61,7 @@
             var v = defaultmapsettings[key], el = /** @type {HTMLInputElement | null} */ ((document.getElementById(key)) as HTMLInputElement | null);
             if (typeof v === 'boolean') {
                 /** @type {Record<LmSettingKey, unknown>} */ ((defaultmapsettings) as Record<LmSettingKey, unknown>)[key] = el && el.type === 'checkbox' ? !!el.checked : !v;
-                if (ogario.hasOwnProperty(key)) ogario[key] = defaultmapsettings[key];
+                if (ogario.hasOwnProperty(key)) ogario[String(key)] = defaultmapsettings[key];
             }
             this.setSettings(key, v);
         },

@@ -361,7 +361,7 @@
         _lmConnTo(next, why, onlyFrom) {
             var step = this._lmConnStep || (this._lmConnStep = window.lmStateTable<LmConnState, LmConnection, LmConnState | '*', LmConnWhy>('connection', this._lmConnTable, {
                 get: function (o) { return o._lmConnState || 'idle'; },
-                set: function (o, s, w) {
+                set: function (o: LmConnStateWrite, s, w) {
                     o._lmConnState = s;
                     o._lmConnWhy = w;
                     o._lmConnAt = Date.now();

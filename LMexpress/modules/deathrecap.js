@@ -337,7 +337,7 @@
         var lm = window.legendmod;
         if (p === lm)
             return '1:0:' + (+lm._lmLife || 0);
-        return (p.slotId >= 2 ? p.slotId : 2) + ':' + (+p.slotEpoch || 0) + ':' + (+p._lmLife || 0);
+        return (p.slotId && p.slotId >= 2 ? p.slotId : 2) + ':' + (Number(p.slotEpoch) || 0) + ':' + (+p._lmLife || 0);
     }
     /* the player the recap follows now: the one you control while it lives, else the one followed
      * so far while it still lives (the same life), else none. Alive: lmMbAlive of mb-players.js (the
@@ -364,7 +364,7 @@
         }
         trackP = p;
         trackKey = k;
-        trackSlot = p === window.legendmod ? 1 : (p.slotId >= 2 ? p.slotId : 2);
+        trackSlot = p === window.legendmod ? 1 : (p.slotId && p.slotId >= 2 ? p.slotId : 2);
     }
     function tick() {
         var lm = window.legendmod;
@@ -380,7 +380,7 @@
         /* the main player's cells and mass, or the unit's own (spect.js getOwnPlayerCells) */
         var unit = me !== lm;
         var pc = unit ? (typeof me.getOwnPlayerCells === 'function' ? me.getOwnPlayerCells() : null) : lm.playerCells, n = pc ? pc.length : 0;
-        if (!n)
+        if (!pc || !n)
             return;
         var now = Date.now(), mass = +me.playerMass || 0, i, j;
         lastAlive = now;
@@ -462,7 +462,7 @@
         }
     }
     /* From the eat loop (ogario.v4.js), only while an option is on: an eat with my cell as eater or victim. */
-    /** @param {LmCell} eater @param {LmCell} victim the eat loop's cells (cell-model.js objects, untyped) @param {boolean} eaterMine @param {boolean} victimMine @param {number} vSize */
+    /** @param {LmCell} eater @param {LmCell} victim the eat loop's cells (cell-model.js objects, untyped) @param {boolean} eaterMine @param {boolean | undefined} victimMine @param {number} vSize */
     function eat(eater, victim, eaterMine, victimMine, vSize) {
         /* Replay Studio handling packets again to rebuild a seek or a step backwards (ogario.v4.js
          * lmReplayChatCut): those eats were shown already or are skipped over */

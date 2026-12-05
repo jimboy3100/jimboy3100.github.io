@@ -32,7 +32,7 @@
          */
         _lmOnServerBorder(minX: number, minY: number, maxX: number, maxY: number, src?: string) {
             if (!this._lmBorderValid(minX, minY, maxX, maxY)) {
-                if (!(this._lmBorderWarnAt > Date.now() - 5000)) {
+                if (!((this._lmBorderWarnAt || 0) > Date.now() - 5000)) {
                     this._lmBorderWarnAt = Date.now();
                     console.warn('[Protocol] Ignoring an invalid map border:', minX, minY, maxX, maxY);
                 }

@@ -55,10 +55,12 @@
                 var id = /** @type {HTMLElement} the potion button's box */ (event.target.parentNode).id;
                 if (id && LM.user && LM.user.potionsStatus && LM.user.potionsStatus.hasOwnProperty(id)) {
                     var potion = LM.user.potionsStatus[id];
+                    if (!potion)
+                        return;
                     if (potion.status === 1) {
                         window.brewPotion(potion.slot);
                     }
-                    else if (potion.status === 3 || (potion.status === 2 && potion.expires - Date.now() < 0)) {
+                    else if (potion.status === 3 || (potion.status === 2 && Number(potion.expires) - Date.now() < 0)) {
                         window.openPotion(potion.slot);
                     }
                 }

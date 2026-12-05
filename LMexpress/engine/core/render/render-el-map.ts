@@ -589,7 +589,7 @@
 
 
             if (
-                livePhase >=
+                eventState && livePhase >=
                     1 &&
                 livePhase <=
                     4

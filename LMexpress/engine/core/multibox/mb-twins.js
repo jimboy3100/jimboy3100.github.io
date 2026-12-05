@@ -964,7 +964,7 @@ function lmMbFrameHide() {
              * Inside the main server view (grown by its radius: the server sends a cell that
              * touches the view) or a verified spectator's fresh view (shrunk a little: at the
              * edge it is drawn twice rather than not at all) that connection draws it. */
-            if (_lmMbDrawOnly[cell.spectator] === true && !eatHeld) {
+            if (typeof cell.spectator === 'number' && _lmMbDrawOnly[cell.spectator] === true && !eatHeld) {
                 /* where another connection could see it, it is left to that connection only
                  * once the grid shows a copy there (below): could see is not did see (its
                  * view may reach past the other's, or its unverified place is wrong) */
@@ -988,14 +988,14 @@ function lmMbFrameHide() {
             kept = false;
         /* own cells of the main player or a unit are always drawn: no search (an unverified
          * unit's own cell is looked at below) */
-        if (cell.invisible || (cell.spectator > 0 ? cell.isPlayerCellMulti : cell.isPlayerCell)) {
-            if (cell.spectator > 0 && !cell.invisible && !_lmMbFeeds(cell)) {
+        if (cell.invisible || (typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.isPlayerCellMulti : cell.isPlayerCell)) {
+            if (typeof cell.spectator === 'number' && cell.spectator > 0 && !cell.invisible && !_lmMbFeeds(cell)) {
                 key[i] = -3;
                 late++;
             }
             continue;
         }
-        var s = cell.spectator > 0 ? cell.spectator | 0 : 0;
+        var s = typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.spectator | 0 : 0;
         if (s > maxConn)
             maxConn = s;
         key[i] = s;
@@ -1037,7 +1037,7 @@ function lmMbFrameHide() {
             if (!cell._lmMbAmb)
                 lmMbShareLook(cell, tw);
         }
-        else if (mainAll && _lmMbTile[cell.spectator] === true && _lmMbInMainView(cell)) {
+        else if (mainAll && typeof cell.spectator === 'number' && _lmMbTile[cell.spectator] === true && _lmMbInMainView(cell)) {
             /* a tile's copy with no match, more than LM_MB_MAINVIEW_EDGE inside the main server
              * view: the main socket has every cell there, so this one is late or stale (a stalled
              * tile's frozen copy of the player's own cell, the size before a split, an eaten own
@@ -1046,7 +1046,7 @@ function lmMbFrameHide() {
             cell.invisible = true;
             cell._lmMbTwin = null;
         }
-        else if (lowAny && _lmMbSrcQ.low[cell.spectator > 0 ? cell.spectator : 0] === true && _lmMbSrcQ.inCover(cell, mainAll)) {
+        else if (lowAny && _lmMbSrcQ.low[typeof cell.spectator === 'number' && cell.spectator > 0 ? cell.spectator : 0] === true && _lmMbSrcQ.inCover(cell, mainAll)) {
             /* a copy of a source behind with no match where a source in step sees now
              * (_lmMbSrcQ.inCover): it moved on or is gone there, not drawn */
             cell._lmMbPosDup = true;
@@ -1071,7 +1071,7 @@ function lmMbFrameHide() {
             if (key[i] === -2)
                 hide = _lmMbVerifiedNear(cell) || _lmMbMirrored(cell, -1);
             else {
-                var pl = _lmMbOwnPlaces(cell), sn = cell.spectator;
+                var pl = _lmMbOwnPlaces(cell), sn = typeof cell.spectator === 'number' ? cell.spectator : 0; /* -3: a unit's cell (spectator > 0) */
                 hide = !(pl & 1) && (pl > 1 || _lmMbUnplaced[sn] === true) && cell._lmMbHidF !== _lmMbFrame;
                 /* the one place of a main copy: 1 own, 2 mirrored on x, 4 on y, 8 on both */
                 var ev = pl === 1 ? 0 : pl === 2 ? 1 : pl === 4 ? 2 : pl === 8 ? 3 : -1;

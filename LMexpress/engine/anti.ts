@@ -56,12 +56,13 @@ function celltimer() {
             }
         }
         for (var i = 0; i < mycells.length; i++) {
-            if (!mycells[i].historyMass) continue;
-            for (var j = 0; j < mycells[i].historyMass.length; j++) {
+            var _lmHm = mycells[i].historyMass;
+            if (!_lmHm) continue;
+            for (var j = 0; j < _lmHm.length; j++) {
                 if (mycellshistoryMass[j] == undefined) {
                     mycellshistoryMass[j] = 0;
                 }
-                mycellshistoryMass[j] += mycells[i].historyMass[j];
+                mycellshistoryMass[j] += _lmHm[j];
             }
         }
     }

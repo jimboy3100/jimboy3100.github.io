@@ -1,8 +1,9 @@
 /* The main connection's socket lifecycle fields on window.legendmod (initial values: world-state.js;
  * written by ws-client.js connect / _finishConnect, ws-close.js closeConnection, packet-dispatcher.js for the
- * keys). Only these are typed: every other property of the object stays `any` (LmConnection's index
- * signature, the page's compatibility boundary). A spect.js unit is another object (its own
- * socket, number, connectionGeneration). */
+ * keys). LmConnection has no index signature: every member of the object is declared, here, in the
+ * block below (each group under the file that defines it or writes it first) and in the area files
+ * that add theirs. A field only one owner writes is readonly. A spect.js unit is another object (its
+ * own socket, number, connectionGeneration). */
 /* a Buffer as LM.shiftMessage / Spect.shiftMessage take it with write set (runtime-globals.js lmShiftMessage) */
 interface LmCipherBuffer {
     readonly length: number;
@@ -17,7 +18,6 @@ type LmUnrecordedServerType = 'sigmally' | 'senpa';
 /* the protocols a replay is recorded and read as (LM_REPLAY_PROTOCOLS, replay-runtime.js) */
 type LmReplayProtocol = Exclude<LmServerType, LmUnrecordedServerType>;
 interface LmConnection {
-    [key: string]: any;
     /* custom skins are shown: false while "No skins" (noSkins) is on (app-menu-panels.js at the menu's
      * start, app-visibility.js on each change, the .js-switch-vanilla binding of app-ui-bindings.js);
      * showCustomSkin is the older copy of it */
@@ -39,7 +39,8 @@ interface LmConnection {
     /* from the host name in connect() (_earlyType); Replays set the recording's (lmReplayApplyType) */
     serverType?: LmServerType | undefined;
     /* Expanding Land / LegendWorld identified (beacon); reset to false at each connect(). Its writer:
-     * lmSetLegendWorld (world-state.js) */
+     * lmSetLegendWorld (world-state.js). Writable for now: STATE-SESSION-A moves its last writers, and
+     * the integration step after it makes it readonly */
     isLegendWorld: boolean;
     /* SetBorder's Teams flag belongs to exactly the socket that announced it. */
     _lmElTeamsSocket?: WebSocket | null;
@@ -135,9 +136,11 @@ interface LmConnection {
     _lmConnRx(): void;
     /* 'live': handshaking, open or practice (the reader of the state for decisions) */
     _lmConnIs(kind: LmConnKind): boolean;
-    _lmConnState?: LmConnState;
-    _lmConnWhy?: LmConnWhy;
-    _lmConnAt?: number;
+    /* the state, the why and the time (Date.now()) of its last step: only _lmConnTo writes them
+     * (LmConnStateWrite) */
+    readonly _lmConnState?: LmConnState;
+    readonly _lmConnWhy?: LmConnWhy;
+    readonly _lmConnAt?: number;
     /* the last 8 states */
     _lmConnLog?: LmConnState[];
     /* illegal steps warned once ('from > to') */
@@ -273,4 +276,601 @@ interface LmConnection {
     _lmFullMapCrowdCheck(): void;
     _lmSpecEligible(): boolean;
     _lmSpecSetMode(mode: string): void;
+}
+/* @@POSTR-CONN-FLIP generated block */
+/* The records of the connection's world and session fields (the LmConnection block below) */
+/* opcode 178 / 249 Battle Royale state (world-state.js initial value; packet-dispatcher.js) */
+interface LmBattleRoyale {
+    state: number; players: number; startTime: number; shrinkTime: number; timeLeft: number;
+    x: number; y: number; radius: number; targetX: number; targetY: number; targetRadius: number; maxRadius: number;
+    rank: LmBattleRoyaleRank[]; playerRank: number; joined: boolean;
+    /* the lobby countdown notice was given / the round started (packet-dispatcher.js, opcode 178) */
+    countdown?: boolean; started?: boolean;
+}
+/* a row of the Battle Royale ranking (opcode 249) */
+interface LmBattleRoyaleRank { place: number; name: string; }
+/* the Expanding Land decay notice (opcode 201, world-state.js initial value; scores x10, threshold x10000,
+ * multiplier x100) */
+interface LmDecayInfo {
+    active: boolean; totalScore: number; threshold: number; multiplier: number;
+    virusCount: number; virusScore: number; virusMaxSecs: number;
+    splitCount: number; splitScore: number; splitMaxSecs: number;
+    ejectCount: number; ejectScore: number; ejectMaxSecs: number;
+    dangerCount: number; dangerScore: number; dangerMaxSecs: number;
+    decayCount: number; decayScore: number; decayMaxSecs: number;
+    /* only while the notice carries them (packet-dispatcher.js deletes them otherwise) */
+    inDangerZone?: boolean; dangerPhaseSecs?: number; decayIntervalSecs?: number;
+}
+/* the Facebook friend arrow (Garix DualInfo, packet-dispatcher.js; drawn by the minimap): where and on
+ * which connection it was seen; isIncluded: the friend is in the teamboard this frame */
+interface LmFbArrow {
+    visible?: boolean; x?: number; y?: number; nick?: string; seenAt?: number; seq?: number; isIncluded?: boolean;
+}
+/* an Imsolo ghost cell (its opcode 69 list): the player id, place, mass, colour and name */
+interface LmImsoloGhost { id: number; x: number; y: number; mass: number; color: string; name: string; }
+/* a map ping (app-ppv7.js addLmPing): world place, type, label, colour and time (Date.now()) */
+interface LmMapPing { x: number; y: number; type: number; label: string; color: string; time: number; }
+/* the threat ring caches of calculatePlayerMassAndPosition (player-metrics.js): pooled records */
+type LmThreatCache = (LmThreatRec & { targetX: number; targetY: number })[] & { _pool?: (LmThreatRec & { targetX: number; targetY: number })[] };
+/* a server or full-map border (map-bounds.js), on the connection generation that set it */
+type LmMapBorder = Readonly<{ minX: number; minY: number; maxX: number; maxY: number; epoch: 0 | ConnectionGeneration }>;
+/* the last server disconnect (proto-account.js, type 20): read by the master client's reconnect */
+interface LmLastDisconnect {
+    reason: number | null | undefined; time: number; ws: string | null; socket: WebSocket | null; connectSeq: ConnectionGeneration | undefined;
+}
+/* who ate the main player: the world update's eat record or the server's lmKiller (server: true, cellId) */
+interface LmKillerRecord {
+    nick: string; mass: number; virus: boolean; bot?: boolean; server?: boolean; at: number; cellId?: number;
+}
+/* what a click or tap landed on (follow-target.js _lmSpecClickAt): an element, or another event target
+ * (a touch's), which is no canvas */
+type LmSpecClickTarget = EventTarget & { tagName?: string; closest?: Element['closest'] };
+/* the cell free spectate follows (follow-target.js): picked or the killer (id, anyColor, wait: until it
+ * is in view) */
+interface LmSpecCellRecord {
+    id?: number; nick: string; color?: string; anyColor?: boolean; x: number; y: number; mass: number;
+    at: number; wait?: number; seq: number;
+    /* its distance from the view when last seen (null: not known) */
+    vd?: number | null;
+}
+/* Array.prototype.stDev (replay-runtime.js, not enumerable): the population standard deviation of
+ * the numbers (ws-codec.js logs it for the ping samples) */
+interface Array<T> { stDev(): number; }
+/* the session summary of a game over (ui/match-results.js showSessionStats; massConsumed: typed as
+ * the decoded field, which the uint64 of userStats widens to a Long) */
+type LmSessionStats = {
+    playersEaten?: number; topPosition?: number; finalPosition?: number; highestMass?: number; finalMass?: number;
+    timeTotal?: number; longestTimeAlive?: number; timeInLeaderboard?: number; massConsumed?: number | LmProtoLong; foodEaten?: number;
+    normalCellsEaten?: number; virusesEaten?: number;
+};
+/* The world and session fields of the connection and the members its world, app and protocol
+ * files merge into it (each group: the file that defines it, or that writes it first) */
+interface LmConnection {
+    /* LMexpress/engine/captcha.ts */
+    botscaptcha?: unknown;
+    /* an outside bot script's, set with botscaptcha (the captcha calls it only then) */
+    readonly sendSpawn2: (token: unknown) => void;
+    /* LMexpress/engine/core/account/user-info.ts */
+    agarExp(q: number): number;
+    displayStats(s: { allTimeScore?: number | { toNumber?: () => number; }; massConsumed?: number | { toNumber?: () => number; }; gamesPlayed?: string | number; highestMass?: string | number; longestTimeAlive?: string | number; mostCellsEaten?: string | number; } | null | undefined): void;
+    renderUserInfoPanel(i: { displayName?: string; actionCounters?: { potionsObtained?: number; questsCompleted?: number; skinsCreated?: number; } | null; accountAge?: string | number; isNewUser?: boolean; latestCountryCode?: string; } | null | undefined): void;
+    updateUserInfo(i: { level?: string | number; xp?: string | number; userId?: string; realmInfo?: { realmId?: string | undefined; avatarUrl?: string | undefined; } | null; displayName?: string; actionCounters?: { potionsObtained?: number; questsCompleted?: number; skinsCreated?: number; } | null; accountAge?: string | number; isNewUser?: boolean; latestCountryCode?: string; } | null | undefined): void;
+    /* LMexpress/engine/core/account/user-settings.ts */
+    _skinsHtmlGen?: number | undefined;
+    createSkinsHTML(): void;
+    getImg(url: string, name: string, callback: (img: HTMLImageElement) => void, tryIndex?: number | undefined): void;
+    getLink(link: string | null | undefined): void | [string, string];
+    updateUserSettings(s: { key?: number; valueString?: string; valueInt32?: number; }[]): void;
+    urlReplaces: Record<string, string>;
+    /* LMexpress/engine/core/agar-config/agar-auth.ts */
+    _lmElTokenHost?: boolean | undefined;
+    friendList?: readonly unknown[] | undefined;
+    friendsCache?: unknown;
+    loginConfirmed?: boolean | undefined;
+    userInfo?: { userWalletItems?: LmWalletItem[] } | null | undefined;
+    /* LMexpress/engine/core/app/app-hud.ts */
+    multiBoxPlayerExists?: boolean | undefined;
+    pps: number;
+    serverHz?: number | undefined;
+    /* LMexpress/engine/core/app/app-life-events.ts */
+    _lmAliveEnd?: number | undefined;
+    _lmRefreshBestRow?: (() => void) | undefined;
+    /* LMexpress/engine/core/app/app-menu-panels.ts */
+    gameReady?: boolean | undefined;
+    targetCanvasScale?: number | undefined;
+    /* LMexpress/engine/core/app/app-minimap.ts */
+    _lmMmHover?: boolean | undefined;
+    /* LMexpress/engine/core/app/app-play-entry.ts */
+    _lmFoodAutoHid?: boolean | undefined;
+    _spawnGateTimer?: number | null | undefined;
+    _spawnTransitGate?: boolean | undefined;
+    /* LMexpress/engine/core/app/app-ppv7.ts */
+    bgpi: number;
+    delstate: number;
+    playerXTrue?: number | undefined;
+    playerYTrue?: number | undefined;
+    rotcnt?: number | undefined;
+    setrot?: number | boolean | undefined;
+    /* LMexpress/engine/core/app/app-profile-identity.ts */
+    clanTag?: string | undefined;
+    /* LMexpress/engine/core/app/app-profiles.ts */
+    profileNumber?: number | undefined;
+    /* LMexpress/engine/core/app/app-respawn.ts */
+    _lmLife: number;
+    /* LMexpress/engine/core/app/app-spectator-controls.ts */
+    spectatorFollow?: boolean | undefined;
+    /* LMexpress/engine/core/app/app-visibility.ts */
+    zoomResetValue?: number | undefined;
+    /* LMexpress/engine/core/economy/boosts.ts */
+    displayActiveBoosts(items: ({ productId?: string | number; expiresInSeconds?: string | number; _lmExpiresAt?: string | number; } | null | undefined)[] | null | undefined): void;
+    /* LMexpress/engine/core/economy/potions.ts */
+    _lmArmPotionTimer(): void;
+    autobrew(): void;
+    getPotionForOpen(): void;
+    newPotion(s: { productId?: string; slot?: string | number; status?: string | number; secondsRemaining?: string | number; } | null | undefined): void;
+    updatePotions(slots: ({ productId?: string; slot?: string | number; status?: string | number; secondsRemaining?: string | number; } | null | undefined)[] | null | undefined): void;
+    user: LmAppUser;
+    /* LMexpress/engine/core/economy/quests.ts */
+    displayActiveQuests(items: ({ type?: string; goal?: string | number; progress?: string | number; expiresInSeconds?: string | number; _lmExpiresAt?: string | number; } | null | undefined)[] | null | undefined): void;
+    /* LMexpress/engine/core/input/input-handlers.ts */
+    innerH?: number | undefined;
+    innerW?: number | undefined;
+    /* LMexpress/engine/core/multibox/mb-camera-hud.ts */
+    _lmActUnit?: LmActiveUnit | undefined;
+    readonly slotId?: undefined;
+    viewXTrue: number;
+    /* LMexpress/engine/core/multibox/mb-feed-match.ts */
+    srvViewMaxX: number;
+    srvViewMinY: number;
+    /* LMexpress/engine/core/multibox/mb-ghosts.ts */
+    _lmGhostRows?: ArrayLike<LmLbRow | null | undefined> | null | undefined;
+    _lmGhostRowsBad?: boolean | undefined;
+    _lmGhostRowsNext?: ArrayLike<LmLbRow | null | undefined> | null | undefined;
+    _lmGhostRowsSeq?: number | ConnectionGeneration | undefined;
+    _lmGhostTrk?: LmGhostTrackState | undefined;
+    _lmLbConn?: number | ConnectionGeneration | undefined;
+    /* LMexpress/engine/core/multibox/mb-twins.ts */
+    _lmMbProxyCells: LmCell[];
+    /* LMexpress/engine/core/protocols/garix.ts */
+    garixClientTime: number;
+    garixProtocol: number;
+    /* LMexpress/engine/core/protocols/senpa.ts */
+    mapSizeH?: number | undefined;
+    mapSizeW?: number | undefined;
+    /* LMexpress/engine/core/protocols/sigmally.ts */
+    _lmMbFramed?: boolean | undefined;
+    pingTime?: number | undefined;
+    /* LMexpress/engine/core/render/render-2d-areas.ts */
+    _lmPieRgbOf?: number[] | undefined;
+    pieChartRgb?: string[] | null | undefined;
+    /* LMexpress/engine/core/render/render-2d-borders-food.ts */
+    drawCommander2?: boolean | undefined;
+    spawnX: number;
+    spawnY: number;
+    /* LMexpress/engine/core/render/render-2d-guides.ts */
+    gridPic?: LmBgPic | undefined;
+    selected?: CellId | null | undefined;
+    /* LMexpress/engine/core/render/render-2d-map.ts */
+    _lmDlAlpha?: number | undefined;
+    _lmDlFog?: HTMLImageElement | HTMLCanvasElement | null | undefined;
+    _lmDlFogA: number;
+    _lmDlFogCtx?: CanvasRenderingContext2D | null | undefined;
+    _lmDlFogPat?: CanvasPattern | null | undefined;
+    _lmDlFogStill?: boolean | undefined;
+    _lmDlGrade?: string | null | undefined;
+    _lmDlGradeA: number;
+    _lmMidAskAt: number;
+    _lmMidDl?: boolean | undefined;
+    _lmMidFadeAt?: number | undefined;
+    _lmMidNextDl?: boolean | undefined;
+    _lmMidPicNext?: LmBgPic | null | undefined;
+    _lmMidPicTheme?: LmBgPic | null | undefined;
+    customMidPic?: LmBgPic | null | undefined;
+    /* LMexpress/engine/core/render/render-2d-overlays.ts */
+    ghostCellsTime: number;
+    /* LMexpress/engine/core/render/render-2d-pixi-removed.ts */
+    _isReplay?: boolean | undefined;
+    _lmUnitPlaying?: boolean | undefined;
+    /* LMexpress/engine/core/render/render-frame.ts */
+    _elWorldEntrance?: { active: boolean; startTime: number; } | null | undefined;
+    _lmPings?: LmMapPing[] | undefined;
+    _lmPrevCells: number;
+    _lmWeightX?: number | undefined;
+    _lmWeightY?: number | undefined;
+    pieChart?: number[] | undefined;
+    /* LMexpress/engine/core/replay/replay-runtime.ts */
+    playingReplayRecord: number;
+    playingReplayServer?: string | null | undefined;
+    /* LMexpress/engine/core/settings/settings-theme.ts */
+    miniMapWidth?: number | undefined;
+    /* LMexpress/engine/core/spectator/follow-target.ts */
+    _lmSpecCell?: LmSpecCellRecord | null | undefined;
+    _lmSpecCellPick(x: number, y: number): LmSpecCellRecord | null | undefined;
+    _lmSpecCellPos(): { x: number; y: number } | null;
+    _lmSpecCellStop(): void;
+    _lmSpecClickAt(target: LmSpecClickTarget | null | undefined, clientX?: number | undefined, clientY?: number | undefined, onlyCheck?: boolean | undefined): boolean;
+    _lmSpecFree(): boolean;
+    _lmSpecLb?: number | null | undefined;
+    _lmSpecLbCheck(): void;
+    _lmSpecLbGhost(): { x: number; y: number; } | null;
+    _lmSpecLbPt?: { x: number; y: number; } | null | undefined;
+    _lmSpecLbRow?: LmLbRow | null | undefined;
+    _lmSpecLbSeq?: number | ConnectionGeneration | undefined;
+    _lmWatchKiller(): boolean;
+    targetingLead(o: number): void;
+    viewYTrue: number;
+    /* LMexpress/engine/core/spectator/spect-controller.ts */
+    _lmFullMapModeOff(): boolean;
+    _lmSpecHave?: boolean[] | undefined;
+    _lmSpecLocal(): boolean;
+    addSpect(): void;
+    /* LMexpress/engine/core/ui/match-results.ts */
+    _gameOverDismissTimer?: number | null | undefined;
+    showSessionStats(u: LmSessionStats | null | undefined): void;
+    /* LMexpress/engine/core/ui/server-browser.ts */
+    _lmLbAt: number;
+    /* LMexpress/engine/core/world/agar-world-updates.ts */
+    _lmKiller?: LmKillerRecord | null | undefined;
+    _lmLookSeq?: 0 | ConnectionGeneration | undefined;
+    _lmUpdateCellsRun(view: LmWuBuffer, offset: number): void;
+    _lmVirSndAt?: number | undefined;
+    _lmWorldWalk(view: Uint8Array, offset: number, onRec?: ((r: LmWuRecord) => void) | null | undefined, lay?: LmWuLayout | undefined): number;
+    _lmWuLegacy(): boolean;
+    _playerCellIDSet?: Set<number> | undefined;
+    _teamColorMap?: Map<string, string> | undefined;
+    _teamColorPrev?: Map<string, string> | undefined;
+    updateCells(view: LmWuBuffer, offset: number): void;
+    /* LMexpress/engine/core/world/aim-controller.ts */
+    SCAN_TRICK_DIRECTIONS: number;
+    SCAN_TRICK_DISTANCE: number;
+    _lmOwnPt?: { x: number; y: number; mass: number; } | undefined;
+    getLineSplitAimPoint(cell: LmCell, cursorX: number, cursorY: number): { x: number; y: number; } | null;
+    getLineSplitCell(unitNumber: number): LmCell | null;
+    getLineSplitSettings(): LmLineSplitSettings;
+    getLineSplitUnitNumber(): number;
+    getScanTrickDirection(): { x: number; y: number; };
+    getScanTrickOrigin(): { x: number; y: number; };
+    lineSplit(): void;
+    lineSplitStillValid(): boolean;
+    releaseScanTrickInput(): void;
+    setScanTrickHeld(enabled: boolean): void;
+    setScanTrickLMB(enabled: boolean): void;
+    stopLineSplit(): void;
+    updateLineSplitStatus(): void;
+    /* LMexpress/engine/core/world/cell-identity-scan.ts */
+    _lmCellIdentityScan(view: LmWuBuffer, offset: number): void;
+    _lmKeepMainSuppressed(): boolean;
+    _lmMultiCellsSeenAt?: number | undefined;
+    /* LMexpress/engine/core/world/cell-jelly.ts */
+    _lmJellyAdoptTmp?: Float64Array | undefined;
+    _lmJellyPointType?: LmJellyViewConstructor | undefined;
+    /* LMexpress/engine/core/world/economy-handlers.ts */
+    _questActivationSent?: Record<string, number | boolean> | undefined;
+    freeCoinTimeLeft(): number;
+    updateEvents(event: ({ eventId?: string; nextAvailableInSeconds?: string | number; } | null | undefined)[] | null | undefined): void;
+    updateWalletInfo(items: { type?: number; productId: string; amount: number; }[]): void;
+    /* LMexpress/engine/core/world/leaderboard.ts */
+    _lmBuildLbGhostData(_lmLbHidden: Record<number, boolean> | boolean[] | null | undefined, _lmLbExtra: number[] | null | undefined): string;
+    _lmLbExpFn?: (() => void) | undefined;
+    _lmLbExpSeq?: number | ConnectionGeneration | undefined;
+    _lmLbExpT?: number | null | undefined;
+    _lmLbExtra?: number[] | null | undefined;
+    _lmLbGhostExpiryArm(): void;
+    _lmLbGhostExpiryFire(): void;
+    _lmLbHidden?: Record<number, boolean> | boolean[] | null | undefined;
+    _lmLbHiddenSeq?: number | ConnectionGeneration | undefined;
+    _lmLbNoRows?: boolean | undefined;
+    _lmLbObs?: LmGhostObs | undefined;
+    _lmMbLbRows?: number[] | undefined;
+    _lmPrevLbPos: number;
+    _lmPrevLbSeq?: number | ConnectionGeneration | undefined;
+    _lmRefreshLbGhostData(): void;
+    _lmRefreshPredictedGhosts(): void;
+    elPlayerCount?: number | null | undefined;
+    handleLeaderboard(): void;
+    playerPositionMulti?: number | null | undefined;
+    /* LMexpress/engine/core/world/map-bounds.ts */
+    _lmApplyFullBorder(left: number, top: number, right: number, bottom: number): void;
+    _lmBorderCX?: number | null | undefined;
+    _lmBorderCY?: number | null | undefined;
+    _lmBorderKX?: number | null | undefined;
+    _lmBorderKY?: number | null | undefined;
+    _lmBorderValid(minX: number, minY: number, maxX: number, maxY: number): boolean;
+    _lmBorderWarnAt?: number | undefined;
+    _lmFullBorder?: LmMapBorder | null | undefined;
+    _lmFullBorderNow(): LmMapBorder | null;
+    _lmOnServerBorder(minX: number, minY: number, maxX: number, maxY: number, src?: string | undefined): boolean;
+    _lmReadySeq?: ConnectionGeneration | undefined;
+    _lmReapplyServerBorder(why?: string | undefined, always?: boolean | undefined): boolean;
+    _lmServerBorder?: LmMapBorder | null | undefined;
+    _lmServerBorderNow(): LmMapBorder | null;
+    setMapOffset(left: number, top: number, right: number, bottom: number): void;
+    /* LMexpress/engine/core/world/native-proto.ts */
+    _lmPingApprox?: boolean | undefined;
+    _lmPingAt?: number | undefined;
+    _lmPingId?: number | undefined;
+    _lmPingWait?: { seq: number; socket: WebSocket | null; sent: Record<string, number>; count: number } | undefined;
+    /* LMexpress/engine/core/world/own-cell-lifecycle.ts */
+    _elDeathUiTimer?: number | null | undefined;
+    _lmOwnCellAdopt(cell: LmCell, color: string | null, rawServerColor: string | null): void;
+    _lmOwnColorsRestore(): void;
+    _lmOwnDeathCheck(): void;
+    /* LMexpress/engine/core/world/packet-dispatcher.ts */
+    _cellsDirty?: boolean | undefined;
+    _garixCaptchaWarned?: boolean | undefined;
+    _lmBotGhostSentAt: number;
+    _lmCapsSocket?: WebSocket | undefined;
+    _lmClearOwned(): void;
+    _lmServerClock?: { generation: number; serverMs: number; receivedMono: number; replayMs?: number | null } | null | undefined;
+    _restartReconnTimer?: number | null | undefined;
+    elBotCount?: number | null | undefined;
+    friends?: number | undefined;
+    garixTabID1?: number | undefined;
+    garixTabID2?: number | undefined;
+    imsoloAuthSuccess?: boolean | undefined;
+    imsoloGhostCells?: LmImsoloGhost[] | undefined;
+    imsoloPartyFriend?: { x: number; y: number; nick: string; skin: string } | null | undefined;
+    imsoloPlayerID?: number | null | undefined;
+    imsoloPlayersByID?: Map<number, LmImsoloGhost> | undefined;
+    protocolFamily?: string | null | undefined;
+    top5totalPlayers?: HTMLElement | null | undefined;
+    /* LMexpress/engine/core/world/player-metrics.ts */
+    _cachePool?: boolean | undefined;
+    _lmActCells?: LmCell[] | undefined;
+    _lmCellOrder(p: LmCell, q: LmCell): number;
+    _lmEvMassAt?: number | undefined;
+    _lmEvMergeN?: number | undefined;
+    _lmRebuildCellsIdx(a: LmCell[]): void;
+    _playerMaxSize?: number | undefined;
+    _playerMinSize?: number | undefined;
+    calculatePlayerMassAndPosition(): void;
+    color2Hex(number: number): string;
+    recalculatePlayerMass(): void;
+    rgb2Hex(r: number, g: number, b: number): string;
+    setCellOppColor(isPlayer: boolean, mass: number): string;
+    srvViewMaxY: number;
+    srvViewMinX: number;
+    updateMultiboxUnitPositions(): void;
+    /* LMexpress/engine/core/world/private-world-updates.ts */
+    _handleSigmallyCellUpdate(data: DataView): boolean;
+    _handleSigmallyLeaderboard(data: DataView): void;
+    _lmWuBadAt?: number | undefined;
+    _lmWuIncomplete(server: string): void;
+    garixUpdateCells(data: DataView, offset: number): boolean;
+    playerRawServerColor?: string | null | undefined;
+    /* LMexpress/engine/core/world/profiler.ts */
+    _generateGarixFingerprint: () => Promise<void>;
+    /* LMexpress/engine/core/world/proto-account.ts */
+    _lmLoginQuestActive?: boolean | undefined;
+    /* LMexpress/engine/core/world/proto-arena.ts */
+    _lmKillerMultiAt?: number | undefined;
+    _lmWuBadN?: number | undefined;
+    handleSubmessage(message: DataView | LmPacketBuffer): void;
+    ppsLastRequest?: number | undefined;
+    totalPackets: number;
+    /* LMexpress/engine/core/world/world-cell-updates.ts */
+    calculatebgpi(x: number, y: number): number;
+    changeWaves(x1: number, y1: number, color1: string, length: number, sender: string, moreAnimation: boolean): void;
+    lbgpi?: number | undefined;
+    mapMidX: number;
+    mapMidY: number;
+    megaFFAscore(): void;
+    sendWaves(x1: number, y1: number, color1: string, length: number, sender: string, moreAnimation: boolean): void;
+    translateX(x: number): number;
+    translateY(x: number): number;
+    untranslateX(x: number): number;
+    untranslateY(x: number): number;
+    vanillaskins(y: string | null | undefined, g: string | null | undefined, cellColor?: string | null | undefined): void;
+    /* LMexpress/engine/core/world/world-init.ts */
+    _lmMePt?: { x: number; y: number; mass: number; } | undefined;
+    init(): void;
+    resetTargetPosition(): void;
+    setKeys(): void;
+    setTargetPosition(t: number, e: number): void;
+    setZoom(t: Event & { wheelDelta?: number | undefined; detail?: number | undefined; }): void;
+    /* LMexpress/engine/core/world/world-session.ts */
+    _colorByRawMap?: Map<unknown, unknown> | undefined;
+    _colorByRawNick?: Map<unknown, unknown> | undefined;
+    _lmMbStop(): number;
+    flushCellsData(preserveMapGeometry?: boolean | undefined): void;
+    flushSpecsData(): void;
+    /* LMexpress/engine/core/world/world-state.ts */
+    SSCellsCache: LmThreatCache;
+    STECellsCache: LmThreatCache;
+    STEDCellsCache: LmThreatCache;
+    Waves: LmWave[];
+    _isWorldSpectating: boolean;
+    _lineSplitStatusText: string;
+    _lmJellyAcc?: number | undefined;
+    _lmJellyClock?: number | undefined;
+    _lmJellyPass?: number | undefined;
+    _lmJellyVisHook?: boolean | undefined;
+    _worldSpecPanX: number;
+    _worldSpecPanY: number;
+    _worldSpectatePending: boolean;
+    _worldSpectatePendingUrl: string | null;
+    accessTokenSent: boolean;
+    arrowFB: LmFbArrow[];
+    autoZoom: boolean;
+    battleRoyale: LmBattleRoyale;
+    biggerCellsCache: LmThreatCache;
+    biggerSTECellsCache: LmThreatCache;
+    biggerSTEDCellsCache: LmThreatCache;
+    biggerTSTECellsCache: LmThreatCache;
+    botNicks: (Record<string, unknown> & { occurrence: number })[];
+    cAlpha: number;
+    cAngle: number;
+    cAngle1: number;
+    cAngle2: number;
+    cRadius: number;
+    canvasHeight: number;
+    canvasScale: number;
+    canvasWidth: number;
+    cellcolors: Record<string, string>;
+    cells: LmCell[];
+    chatableServer: boolean;
+    clearJellyIndex(): void;
+    clientVersion: number;
+    clientVersionString: string;
+    clientX: number;
+    clientY: number;
+    connectionOpened: boolean;
+    cursorX: number;
+    cursorY: number;
+    dance: boolean;
+    decayInfo: LmDecayInfo;
+    drawCommander: number | boolean;
+    fbOnline: LmFbOnlineUser[];
+    food: LmCell[];
+    foodIsHidden: boolean;
+    garixFingerprint: string | null;
+    ghostCells: LmGhostCell[];
+    hideSmallBots: boolean;
+    holdJellyCells(cells: LmCell[]): void;
+    hookJellyIndexHidden(): void;
+    indexedCells: Record<string, LmCell>;
+    isInView(x: number, y: number, size: number): boolean;
+    isSpectateEnabled: boolean;
+    jellyFromOk(cell: LmCell, from: LmCell | null | undefined): boolean;
+    jellyStepDue(now: number): boolean;
+    leaderboard: LmLbRow[];
+    lineSplitActive: boolean;
+    lineSplitSeq: number;
+    lineSplitTarget: { x: number; y: number; } | null;
+    lineSplitUnit: number;
+    mapEvent: LmElMapEvent;
+    mapMaxX: number;
+    mapMaxY: number;
+    mapMinX: number;
+    mapMinY: number;
+    mapOffset: number;
+    mapOffsetFixed: boolean;
+    mapOffsetX: number;
+    mapOffsetY: number;
+    mapSize: number;
+    mapTier: number;
+    pause: boolean;
+    playerCellIDs: number[];
+    playerCells: LmCell[];
+    playerCellsMulti: LmCell[];
+    playerColor: string | null;
+    playerMass: number;
+    playerMaxMass: number;
+    playerMinMass: number;
+    playerNick: string;
+    playerPosition: number;
+    playerScore: number;
+    playerSize: number;
+    playerSplitCells: number;
+    playerX: number;
+    playerXMulti: number;
+    playerY: number;
+    playerYMulti: number;
+    prepareJellyCells(cells: LmCell[], out: LmCell[], hold: boolean, pad: number): LmCell[];
+    pressedKeys: Record<number, boolean>;
+    protocolVersion: number;
+    quadtree: LmJellyCollisionIndex | LmPointQuadTree | null;
+    removePlayerCell: boolean;
+    removedCells: LmCell[];
+    scale: number;
+    scanTrickActive: boolean;
+    scanTrickAngle: number;
+    scanTrickCursorX: number;
+    scanTrickCursorY: number;
+    scanTrickDirectionX: number;
+    scanTrickDirectionY: number;
+    scanTrickHeld: boolean;
+    scanTrickLMB: boolean;
+    scanTrickRevision: number;
+    scanTrickSnapped: boolean;
+    seedJellyCell(cell: LmCell, from: LmCell): boolean;
+    selectBiggestCell: boolean;
+    serverTime: number;
+    serverTimeDiff: number;
+    showFood: boolean;
+    smallerCellsCache: LmThreatCache;
+    targetDistance: number;
+    targetX: number;
+    targetY: number;
+    targeting: boolean;
+    totalPlayerMass: number;
+    updateQuadtree(cells: LmCell[]): void;
+    viewMaxX: number;
+    viewMaxY: number;
+    viewMinX: number;
+    viewMinY: number;
+    viewScale: number;
+    viruses: LmCell[];
+    xsupportprotoversion: string;
+    zoomValue: number;
+    /* LMexpress/engine/core/world/ws-actions.ts */
+    _lmSpawnRetrySeq?: number | undefined;
+    /* LMexpress/engine/core/world/ws-aim-auth.ts */
+    _lmLineDir?: number | undefined;
+    distX: number;
+    distY: number;
+    vector: number[][];
+    vnr: number;
+    /* LMexpress/engine/core/world/ws-client.ts */
+    _lmConnWatch(sock?: WebSocket | null | undefined, phase?: "open" | "data" | undefined): void;
+    _lmConnWatchTimer?: number | null | undefined;
+    battleRoyalePhase?: LmProtoFields | null | undefined;
+    garixPingCounter: number;
+    /* LMexpress/engine/core/world/ws-close.ts */
+    _clearKeepalives(): void;
+    /* LMexpress/engine/core/world/ws-codec.ts */
+    ping?: number | undefined;
+    pingArray?: (number | undefined)[] | undefined;
+    pingUsed?: number | undefined;
+    /* LMexpress/engine/core/world/ws-spawn.ts */
+    garixHandshakeDone?: boolean | undefined;
+    /* LMexpress/engine/master/master-client.ts */
+    _lmLastDisconnect?: LmLastDisconnect | null | undefined;
+    /* LMexpress/modules/director.ts */
+    _lmSpecLbHud?: (() => void) | undefined;
+    /* LMexpress/modules/shop/skin-equip.ts */
+    customSkinUrl?: string | undefined;
+    /* LMexpress/modules/social/friends.ts */
+    accessToken?: string | null | undefined;
+    /* LMmobile/LMmobile.ts */
+    hudScale?: number | undefined;
+    /* developers/tests/lib/bench-scene.ts */
+    foodMulti: LmCell[];
+    /* the settings mirror (app-settings-storage, app-menu, app-menu-controls, app-visibility,
+     * settings-theme): a setting or theme key the connection owns takes the stored value. Which keys
+     * those are is known only at run time, so a key it owns is a key of an open record */
+    hasOwnProperty(key: PropertyKey): this is Record<string, unknown>;
+    /* the multibox unit (Spect, multibox.d.ts) members that code reading a Spect | LmConnection
+     * uses. The main connection never has them (undefined), except the ones those readers also
+     * keep on it (the last camera box, the events seen, the split order, the alive time) */
+    readonly transformReady?: undefined;
+    readonly connectionGeneration?: undefined;
+    readonly player?: undefined;
+    readonly getOwnPlayerCells?: undefined;
+    readonly number?: undefined;
+    readonly active?: undefined;
+    readonly slotEpoch?: undefined;
+    readonly _lmWorldStamp?: undefined;
+    readonly _lmRemoved?: undefined;
+    readonly _lmWantFocusAt?: undefined;
+    readonly reconnectTimer?: undefined;
+    readonly _lmSpawnedOnce?: undefined;
+    readonly _lmTileState?: undefined;
+    readonly closedByUser?: undefined;
+    readonly _lmFresh?: undefined;
+    readonly _openedAt?: undefined;
+    readonly _lmResetGen?: undefined;
+    readonly _lmPendBound?: undefined;
+    readonly _lmAutoRespTimer?: undefined;
+    readonly _lmIdleReq?: undefined;
+    readonly _lmRecovered?: undefined;
+    readonly _lmSpawnGen?: undefined;
+    readonly _lmDeadIdle?: undefined;
+    _lmCamLast?: LmMbBox | undefined;
+    _lmEvSeen?: { [type: string]: unknown } | undefined;
+    _lmSplitOrd?: number[] | undefined;
+    _lmAliveAt?: number | undefined;
+    /* Agar Tool's skin lists (addons/compatibility/LMtoAgartool.js reads them; nothing here sets them) */
+    readonly customSkins?: unknown;
+    readonly vanillaSkins?: unknown;
 }

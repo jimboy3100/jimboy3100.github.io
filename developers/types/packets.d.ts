@@ -2,9 +2,8 @@
  * of it, proto-economy.js, proto-account.js, proto-skins.js, proto-arena.js (checked). Their members of
  * window.legendmod (merged into LmConnection below, so the methods of its _lmMergeDescriptors literal
  * take these parameter types), the records its parsers build and the page globals it calls by their
- * bare name. The fields it reads and writes on `this` stay LmConnection's index signature (`any`):
- * playerCellIDs, indexedCells, leaderboard, battleRoyale ... are shared with the unchecked world files
- * (ws-client.js, world-cell-updates.js, spect.js) and typing them is their work.
+ * bare name. The fields it reads and writes on `this` (playerCellIDs, indexedCells, leaderboard,
+ * battleRoyale ...) are LmConnection's, declared in connection.d.ts with the files that share them.
  *
  * Ids and coordinates: the own cell id of opcode 32 is a CellId (the u32 the server gives cell.id,
  * world-cell-updates.js). Positions of the binary packets (opcode 69 ghost cells, 178 / 249 Battle
@@ -47,7 +46,9 @@ interface LmFbOnlineUser extends LmFbFriend {
 interface LmProtoLong { toNumber(): number; }
 type LmProtoFields = {
     __for?: number;
-    actionCountersUpdateField?: LmProtoFields | null;
+    accountAge?: number;
+    actionCounters?: LmProtoActionCounters | null;
+    actionCountersUpdateField?: LmProtoActionCounters | null;
     activateBoostResponseField?: LmProtoFields | null;
     activateQuestResponseField?: LmProtoFields | null;
     activateRewardLinkResponseField?: LmProtoFields | null;
@@ -55,6 +56,7 @@ type LmProtoFields = {
     activateUserRewardsResponseField?: LmProtoFields | null;
     active?: boolean | number[];
     allTimeScore?: number | LmProtoLong;
+    amount?: number;
     area?: LmProtoFields | null;
     auth?: string;
     avatarUrl?: string | undefined;
@@ -81,6 +83,7 @@ type LmProtoFields = {
     gameBattleRoyaleArenaPhaseField?: LmProtoFields | null;
     gameOverField?: LmProtoFields | null;
     gameSessionStats?: LmProtoFields | null;
+    gameType?: number;
     games?: LmProtoFields[];
     gamesPlayed?: number;
     genericVideoAdRewardTokenResponseField?: LmProtoFields | null;
@@ -88,7 +91,9 @@ type LmProtoFields = {
     highestMass?: number;
     inappPurchaseResponseField?: LmProtoFields | null;
     isNewUser?: boolean;
+    key?: number;
     latestConfiguration?: number;
+    latestCountryCode?: string;
     league?: LmProtoFields[];
     leagueRequestType?: number;
     leagueType?: number;
@@ -97,7 +102,7 @@ type LmProtoFields = {
     lmKiller?: LmProtoFields | null;
     lmMatchHistoryResponseField?: LmProtoFields | null;
     lmServerEventsField?: LmProtoFields | null;
-    loginResponseField?: LmProtoFields | null;
+    loginResponseField?: LmProtoLoginResponse | null;
     longestTimeAlive?: number;
     mass?: number;
     massConsumed?: number | LmProtoLong;
@@ -141,23 +146,24 @@ type LmProtoFields = {
     type?: number | string;
     updateType?: number;
     updateUserSettingsResponseField?: LmProtoFields | null;
-    updatedUserSettings?: LmProtoFields[];
-    userActiveQuests?: LmProtoFields[];
+    updatedUserSettings?: LmProtoUserSetting[];
+    userActiveQuests?: LmProtoUserQuest[];
     userBoostItem?: LmProtoFields | null;
     userBoosts?: LmProtoFields[];
     userFriendListUpdateField?: LmProtoFields | null;
     userFriends?: LmProtoFields[];
     userGifts?: LmProtoFields | null;
     userId?: string;
-    userInfo?: LmProtoFields | null;
+    userInfo?: LmProtoUserInfo | null;
     userLeaguesInfo?: LmProtoFields | null;
     userLeaguesInfoResponseField?: LmProtoFields | null;
     userLeaguesPassUpdateField?: LmProtoFields | null;
     userPartyMembershipUpdateField?: LmProtoFields | null;
     userPotions?: LmProtoFields[];
-    userQuest?: LmProtoFields | null;
+    userQuest?: LmProtoUserQuest | null;
     userSessionId?: string;
-    userSettings?: LmProtoFields[];
+    userSettings?: LmProtoUserSetting[];
+    userSettingsUpdates?: LmProtoUserSetting[];
     userSkinsCreateResponseField?: LmProtoFields | null;
     userSkinsDeleteField?: LmProtoFields | null;
     userStats?: LmProtoFields | null;
@@ -167,13 +173,16 @@ type LmProtoFields = {
     userTimedEventUpdatesField?: LmProtoFields | null;
     userTimedEvents?: LmProtoFields[];
     userUnapprovedSkinsIds?: string[];
-    userWallet?: LmProtoFields[];
-    userWalletItem?: LmProtoFields | null;
+    userWallet?: LmProtoWalletItem[];
+    userWalletItem?: LmProtoWalletItem | null;
+    valueInt32?: number;
+    valueString?: string;
     virus?: boolean;
     walletUpdates?: LmProtoFields | null;
     walletUpdatesField?: LmProtoFields | null;
     world?: LmProtoFields[];
     x?: number;
+    xp?: number;
     xpLevelUpdates?: LmProtoFields[];
     xsolla?: string;
     y?: number;
@@ -188,6 +197,21 @@ type LmProtoFields = {
 };
 type LmProtoMessage = LmProtoFields & {
     type: number;
+};
+/* the account sub-messages the handlers take as typed records (updateWalletInfo, updateUserSettings,
+ * displayActiveQuests, updateUserInfo, the action counters): protobufjs gives a decoded message every
+ * scalar and list of its own type (its default when the wire left it out), so those are always there */
+type LmProtoWalletItem = LmProtoFields & { type: number; productId: string; amount: number; };
+type LmProtoUserSetting = LmProtoFields & { key: number; valueString: string; valueInt32: number; };
+type LmProtoUserQuest = LmProtoFields & { type: string; gameType: number; goal: number; productId: string; expiresInSeconds: number; };
+type LmProtoActionCounters = LmProtoFields & { questsCompleted: number; potionsObtained: number; skinsCreated: number; };
+type LmProtoUserInfo = LmProtoFields & {
+    userId: string; level: number; displayName: string; realmInfo: LmProtoFields | null; xp: number; isNewUser: boolean;
+    actionCounters: LmProtoActionCounters | null; latestCountryCode: string; accountAge: number;
+};
+type LmProtoLoginResponse = LmProtoFields & {
+    userInfo: LmProtoUserInfo | null; userWallet: LmProtoWalletItem[]; userSettings: LmProtoUserSetting[];
+    userActiveQuests: LmProtoUserQuest[]; userSessionId: string;
 };
 /* claimGiftsResponseField and facebookInvitationRewardUpdatesField: one product update, not a list */
 type LmProtoSingleUpdate = Omit<LmProtoFields, 'productUpdates'> & {
@@ -255,14 +279,14 @@ interface LmConnection {
     _lmProtoDailyChallenges(dch: LmProtoFields | null | undefined): void;
     _lmProtoServerEvents(lmEv: LmProtoFields | null | undefined): void;
     _lmProtoSkinDelete(sdr: LmProtoFields | null | undefined): void;
-    _lmProtoActionCounters(u: LmProtoFields | null | undefined): void;
+    _lmProtoActionCounters(u: LmProtoActionCounters | null | undefined): void;
     _lmProtoRewardLink(rlr: LmProtoFields | null | undefined): void;
     _lmProtoAdRewardToken(vatr: LmProtoFields | null | undefined): void;
     _lmProtoSoftPurchase(sp: LmProtoFields | null | undefined): void;
     _lmProtoSkinCreate(skinResp: LmProtoFields | null | undefined): void;
     _lmProtoSafeArea(saMsg: LmProtoFields | null | undefined): void;
     _lmProtoArenaPhase(brp: LmProtoFields | null | undefined): void;
-    _lmProtoLogin(u: LmProtoFields | null | undefined): void;
+    _lmProtoLogin(u: LmProtoLoginResponse | null | undefined): void;
     _lmProtoGameOver(u: LmProtoFields | null | undefined): void;
     /* Fields only the dispatcher writes, each with the connection (_connectSeq || 0) it belongs to.
      * the last whole leaderboard (opcode 53 / 54): spectator/spect-controller.js _lmFullMapCrowdCheck */

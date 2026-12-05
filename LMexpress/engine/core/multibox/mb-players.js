@@ -142,12 +142,12 @@ function getActiveSpect(unitNumber) {
 }
 /** The slot of a player: 1 for the main client (or none), a unit's slotId, 2 for a unit without
  * one (not made by addBox: the old single unit); lmSetMbUnit passes {} for a unit not found (2)
- * @param {LmConnection | LmMbUnit | { slotId?: number } | null | undefined} p
+ * @param {LmConnection | LmMbUnit | { slotId?: PlayerSlotId } | null | undefined} p
  * @returns {PlayerSlotId} */
 function lmMbSlotOf(p) {
     if (!p || p === window.legendmod)
         return 1;
-    return p.slotId >= 2 ? p.slotId : 2;
+    return p.slotId && p.slotId >= 2 ? p.slotId : 2;
 }
 window.lmMbSlotOf = lmMbSlotOf;
 /** The one place that changes the multibox unit you control (window.multiboxPlayerEnabled:
@@ -245,7 +245,7 @@ window.lmSetMbUnit = lmSetMbUnit;
 function lmMbUnitValid(sp) {
     if (!sp || sp === window.legendmod || sp.player === false || sp._lmRemoved)
         return false;
-    if (sp.slotId >= 2)
+    if (sp.slotId && sp.slotId >= 2)
         return lmMbPlayers.isCurrent(/** @type {LmMbUnit} not window.legendmod: a spect.js connection */ (sp));
     var list = window.spects;
     return !!list && list.indexOf(/** @type {LmMbUnit} not window.legendmod */ (sp)) !== -1;
@@ -602,8 +602,8 @@ function lmMbPlayerEvent(type, p, reason, extra) {
     var main = p === window.legendmod, slot = lmMbSlotOf(p);
     /** @type {Omit<LmPlayerEvent, keyof LmEventBase> & { [field: string]: unknown }} LmPlayerEvent (modules.d.ts) and the extra fields */
     var d = {
-        slot: slot, source: /** @type {ConnectionId} 0: the main connection */ (main ? 0 : +p.number || 0), slotEpoch: main ? 0 : +p.slotEpoch || 0,
-        socketGeneration: /** @type {ConnectionGeneration} 0: before the first connect */ (main ? +(p._connectSeq) || 0 : +p.connectionGeneration || 0), life: +p._lmLife || 0,
+        slot: slot, source: /** @type {ConnectionId} 0: the main connection */ (main ? 0 : Number(p.number) || 0), slotEpoch: main ? 0 : Number(p.slotEpoch) || 0,
+        socketGeneration: /** @type {ConnectionGeneration} 0: before the first connect */ (main ? +(p._connectSeq) || 0 : Number(p.connectionGeneration) || 0), life: +p._lmLife || 0,
         role: main ? 'main' : 'unit', active: lmMbFocused() === p,
         living: lmMbLiving(), reason: reason || ''
     };

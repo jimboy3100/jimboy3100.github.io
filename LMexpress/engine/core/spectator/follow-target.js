@@ -130,7 +130,7 @@
          * when a click there would be taken (LMmobile blocks the browser's emulated click of a touch that
          * was not a tap). */
         /**
-         * @param {Element | null | undefined} target
+         * @param {LmSpecClickTarget | null | undefined} target
          * @param {number=} clientX
          * @param {number=} clientY
          * @param {boolean=} onlyCheck
@@ -147,8 +147,8 @@
             if (onlyCheck)
                 return true;
             if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
-                this.clientX = clientX;
-                this.clientY = clientY;
+                this.clientX = Number(clientX);
+                this.clientY = Number(clientY);
                 this.getCursorPosition();
             }
             this._lmSpecCellPick(this.cursorX, this.cursorY);

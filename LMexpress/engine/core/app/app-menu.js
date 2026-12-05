@@ -633,7 +633,7 @@
                         if (!own(tv, name) || !own(defaultSettings, name) || same(defaultSettings[name], tv[name]))
                             continue;
                         defaultSettings[name] = tv[name];
-                        if (own(ogario, name))
+                        if (own(ogario, name) && ogario.hasOwnProperty(name))
                             ogario[name] = tv[name];
                         try {
                             var pk = $('#theme .' + name + '-picker');

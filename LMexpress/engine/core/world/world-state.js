@@ -285,7 +285,7 @@
             var last = this._lmJellyClock;
             this._lmJellyClock = now;
             /* first frame, or the clock went back or is not a number */
-            if (!(now - last >= 0)) {
+            if (last === undefined || !(now - last >= 0)) {
                 this._lmJellyAcc = 0;
                 return true;
             }

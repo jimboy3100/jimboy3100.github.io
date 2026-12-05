@@ -73,8 +73,8 @@
     type TwSnap = { t: Record<string, unknown>, s: Record<string, unknown>, stored: string | null };
     type TwPreview = { snap: TwSnap, name: string, deadline: number, timer: number | null, sounds: string[], applied: Record<string, unknown>, appliedS: Record<string, unknown> };
     var own = Object.prototype.hasOwnProperty;
-    /** @param {unknown} o @param {string} k */
-    function has(o: unknown, k: string) { return !!o && own.call(o, k); }
+    /** @param {unknown} o @param {string} k @returns {o is Record<string, unknown>} */
+    function has(o: unknown, k: string): o is Record<string, unknown> { return !!o && own.call(o, k); }
     /* v: a plain object; its values are unchecked (stored or downloaded JSON). The test of
      * LM.utils.isObject (utils/object.js), kept here: like esc below, this feature script can run
      * before the utils modules (helperowners.js keeps them equal) */

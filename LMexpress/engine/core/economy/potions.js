@@ -354,9 +354,10 @@
                         readyAt <=
                             now) {
                         status = 3;
-                        this.user
-                            .potionsStatus[potionKey].status =
-                            3;
+                        var _lmPs = this.user
+                            .potionsStatus[potionKey];
+                        if (_lmPs)
+                            _lmPs.status = 3;
                     }
                     else {
                         if (!earliestBrewingReadyAt ||

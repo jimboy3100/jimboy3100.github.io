@@ -38,7 +38,7 @@
     var NAME_MAX = 40, AUTHOR_MAX = 40, DESC_MAX = 200, LAYOUT_MAX = 40, URL_MAX = 400;
     var CATALOGUE_URL = 'https://www.legendmod.ml/LMexpress/themes/catalogue.json';
     var own = Object.prototype.hasOwnProperty;
-    /** @param {unknown} o @param {string} k */
+    /** @param {unknown} o @param {string} k @returns {o is Record<string, unknown>} */
     function has(o, k) { return !!o && own.call(o, k); }
     /* v: a plain object; its values are unchecked (stored or downloaded JSON). The test of
      * LM.utils.isObject (utils/object.js), kept here: like esc below, this feature script can run

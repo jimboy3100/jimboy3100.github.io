@@ -153,8 +153,9 @@
                     return null;
                 }
                 app.urlReplaces[url] = newURL;
-                if (app.user && app.user.skins && app.user.skins[url]) {
-                    app.user.skins[url].url = newURL;
+                var _lmOwnSkin = app.user && app.user.skins && app.user.skins[url];
+                if (_lmOwnSkin) {
+                    _lmOwnSkin.url = newURL;
                 }
                 app.getImg(url, name, callback, at + 1);
                 return newURL;

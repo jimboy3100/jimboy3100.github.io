@@ -388,7 +388,7 @@
             }
             else {
                 bodyHex = cell.color || '#808080';
-                if (playing && (cell.isPlayerCell || cell.isPlayerCellMulti || cell.playerCellsMulti) && ms.myCustomColor && window.ogarcopythelb && window.ogarcopythelb.color && L.gameMode !== ':teams')
+                if (playing && (cell.isPlayerCell || cell.isPlayerCellMulti) && ms.myCustomColor && window.ogarcopythelb && window.ogarcopythelb.color && L.gameMode !== ':teams')
                     bodyHex = window.ogarcopythelb.color;
                 if (ms.noColors && !cell.isEjected)
                     bodyHex = '#808080';

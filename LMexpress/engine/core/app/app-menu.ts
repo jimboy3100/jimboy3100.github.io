@@ -467,7 +467,7 @@
                     for (var name in tv) {
                         if (!own(tv, name) || !own(defaultSettings, name) || same(defaultSettings[name], tv[name])) continue;
                         defaultSettings[name] = tv[name];
-                        if (own(ogario, name)) ogario[name] = tv[name];
+                        if (own(ogario, name) && ogario.hasOwnProperty(name)) ogario[name] = tv[name];
                         try {
                             var pk = $('#theme .' + name + '-picker');
                             if (pk.length && pk.colorpicker) pk.colorpicker('setValue', tv[name]);

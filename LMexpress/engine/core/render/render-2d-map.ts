@@ -39,7 +39,7 @@
                 return;
             }
 
-            var cur = legendmod.customMidPic, /** @type {LmBgPic | null} */ next: LmBgPic | null = null, fadeT = 1, now = 0;
+            var cur = legendmod.customMidPic, /** @type {LmBgPic | null | undefined} */ next: LmBgPic | null | undefined = null, fadeT = 1, now = 0;
             /* Compare the configured string (_src), not img.src: the browser normalizes
              * src (encoding, case, trailing slash), which created a new Image every frame. */
             if (
@@ -184,13 +184,13 @@
         _lmDrawDlFog(ctx, a) {
             var lm = legendmod, fog = lm._lmDlFog, pat = lm._lmDlFogPat;
             if (!pat || lm._lmDlFogCtx !== ctx) {
-                try { pat = typeof ctx.createPattern === 'function' ? ctx.createPattern(fog, 'repeat') : null; } catch (e) { pat = null; }
+                try { pat = fog && typeof ctx.createPattern === 'function' ? ctx.createPattern(fog, 'repeat') : null; } catch (e) { pat = null; }
                 if (!pat) { lm._lmDlFog = lm._lmDlFogPat = lm._lmDlFogCtx = null; return; }
                 lm._lmDlFogPat = pat;
                 lm._lmDlFogCtx = ctx;
             }
             var x0 = lm.mapMinX, y0 = lm.mapMinY, w = lm.mapMaxX - x0, h = lm.mapMaxY - y0;
-            var t = lm._lmDlFogStill ? 0 : performance.now() / 1000, px = +fog.width || 256;
+            var t = lm._lmDlFogStill ? 0 : performance.now() / 1000, px = (fog ? +fog.width : 0) || 256;
             for (var i = 0; i < 2; i++) {
                 /* layer 0: 9x the texture, drifting right and down; layer 1: 14x, left, slower */
                 var k = i ? 14 : 9, span = px * k, ox = ((i ? -11 : 17) * t) % span, oy = ((i ? 4 : 7) * t) % span;
@@ -252,7 +252,7 @@
             for (var j = 0; j < food.length; j++) {
                 var f = food[j];
                 if (!f || f.removed) continue;
-                var fb = boxes[f.spectator];
+                var fb = typeof f.spectator === 'number' ? boxes[f.spectator] : null;
                 if (!fb) continue;
                 var x = Number.isFinite(f.targetX) ? f.targetX : f.x, y = Number.isFinite(f.targetY) ? f.targetY : f.y;
                 if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
@@ -323,7 +323,7 @@
             if (!list || !list.length) return;
             var sizeOf = typeof window.lmServerViewSize === 'function' ? window.lmServerViewSize : null;
             /* world units -> the main frame (its own scale k) */
-            var mkx = LM._lmBorderKX > 0 ? LM._lmBorderKX : 1, mky = LM._lmBorderKY > 0 ? LM._lmBorderKY : 1;
+            var mkx = LM._lmBorderKX != null && LM._lmBorderKX > 0 ? LM._lmBorderKX : 1, mky = LM._lmBorderKY != null && LM._lmBorderKY > 0 ? LM._lmBorderKY : 1;
             var boxes = this._lmConnFoodBoxes(list);
             /* settled, verified spectator views: drawn after the loop, trimmed where they overlap
              * (_lmViewTrim; reused entries, nothing allocated per frame) */
@@ -526,6 +526,7 @@
             }
             list.length = k;
             if (!k) return;
+            var pings = list;
             /* the paint alone (O1): a PixiJS stand-in may draw it once more, on Canvas2D */
             var paint = (ctx: CanvasRenderingContext2D): void => {
                 var sc = this.scale > 0 ? this.scale : 1;
@@ -538,7 +539,7 @@
                     ctx.lineWidth = 4 / sc;
                     ctx.strokeStyle = '#000000';
                     for (i = 0; i < k; i++) {
-                        p = list[i];
+                        p = pings[i];
                         age = now - p.time;
                         var pt = this.deformWorldPoint(p.x, p.y, this._elMapScratch);
                         ctx.globalAlpha = age < 3000 ? 1 : (4000 - age) / 1000;

@@ -401,7 +401,7 @@
                 eventState.active)
                 ? Number(eventState.phase)
                 : 0;
-            if (livePhase >=
+            if (eventState && livePhase >=
                 1 &&
                 livePhase <=
                     4) {

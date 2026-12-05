@@ -291,7 +291,7 @@
                     _thrNow = this.time || Date.now();
                     /* how far a speed may move a place: the horizon and the oldest sample followed */
                     _rbT = _thrH > 0 ? _thrH + (typeof LM_THR_AGE_MS === 'number' ? LM_THR_AGE_MS : 250) : 0;
-                    _dlOwn = _activeSpect2 ? this._lmActCells : this.playerCells;
+                    _dlOwn = _activeSpect2 ? this._lmActCells || [] : this.playerCells; /* (_lmActCells: made above) */
                     for (var _di = 0; _di < _dlOwn.length; _di++) {
                         var _dc = _dlOwn[_di];
                         if (_dc && _dc.size > 0) {
@@ -340,7 +340,7 @@
                             if ((_cx >= _rbX0 - _rq && _cx <= _rbX1 + _rq && _cy >= _rbY0 - _rq && _cy <= _rbY1 + _rq) ||
                                 (cell.targetX >= _rbX0 - _rq && cell.targetX <= _rbX1 + _rq && cell.targetY >= _rbY0 - _rq && cell.targetY <= _rbY1 + _rq)) {
                                 if (_thrRing) _thrLeft--;
-                                _tl = lmDlThreatLevel(cell, size, _dlOwn, _domRate, _thrH, _thrNow);
+                                _tl = lmDlThreatLevel(cell, size, _dlOwn || [], _domRate, _thrH, _thrNow); /* (_dlOwn: set above) */
                                 _tc = _lmThrConf;
                                 if (_tl > _dlLvl) _dlLvl = _tl;
                             }

@@ -625,7 +625,8 @@ window.getAgarLiveProductBalance =
             return null;
         }
 
-        var users =
+        /** @type {Record<string, unknown>[]} */
+        var users: Record<string, unknown>[] =
             [];
 
         if (

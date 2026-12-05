@@ -191,8 +191,8 @@
                         var _apT2Y = target2 && Number.isFinite(target2.y);
                         if (cell || _apT2X || _apT2Y) {
                             /* _apT2X / _apT2Y: target2 is there */
-                            var _apX = _apT2X ? /** @type {LmApTarget} */ (target2).x : (cell ? cell.x : this.playerX);
-                            var _apY = _apT2Y ? /** @type {LmApTarget} */ (target2).y : (cell ? cell.y : this.playerY);
+                            var _apX = _apT2X ? Number(/** @type {LmApTarget} */ (target2).x) : (cell ? cell.x : this.playerX);
+                            var _apY = _apT2Y ? Number(/** @type {LmApTarget} */ (target2).y) : (cell ? cell.y : this.playerY);
                             cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(_apX) : _apX; //Sonia3
                             cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(_apY) : _apY; //Sonia3
                             // var cursorX = cell.x;

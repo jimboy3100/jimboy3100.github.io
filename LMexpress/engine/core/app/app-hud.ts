@@ -152,7 +152,7 @@
                     var basePct = (di.decayScore / 100).toFixed(2);
                     var mult = di.multiplier / 100;   // e.g. 1.00, 1.50
 
-                    var _decayInt = di.decayIntervalSecs > 0 ? '/' + di.decayIntervalSecs + 's' : '';
+                    var _decayInt = (di.decayIntervalSecs || 0) > 0 ? '/' + di.decayIntervalSecs + 's' : '';
                     if (mult > 1.005) {
                         /* Anti is active — show effective (amplified) decay rate */
                         var effectivePct = (parseFloat(basePct) * mult).toFixed(2);

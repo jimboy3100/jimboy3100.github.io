@@ -343,7 +343,7 @@ function _lmMbBuildGrid() {
          * on the cell was a new heap number each time) */
         if (count > _lmMbGC.length)
             _lmMbGC = _lmMbGrow(_lmMbGC, count);
-        _lmMbGC[count - 1] = c.spectator > 0 ? c.spectator : 0;
+        _lmMbGC[count - 1] = typeof c.spectator === 'number' && c.spectator > 0 ? c.spectator : 0;
         c._lmMbGB = id;
         c._lmMbGS = count - 1;
         c._lmMbGO = !!c.isPlayerCellMulti;

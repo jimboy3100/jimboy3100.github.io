@@ -752,11 +752,11 @@
                     ) {
                         status = 3;
 
-                        this.user
+                        var _lmPs = this.user
                             .potionsStatus[
                                 potionKey
-                            ].status =
-                            3;
+                            ];
+                        if (_lmPs) _lmPs.status = 3;
 
                     } else {
                         if (

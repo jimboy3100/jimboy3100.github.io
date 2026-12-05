@@ -49,7 +49,7 @@
                 return m + 'm ' + r + 's';
             }
             /* Format mass helper */
-            /** @param {number | string | null | undefined} m */
+            /** @param {number | string | LmProtoLong | null | undefined} m (a Long: parseInt reads its decimal text) */
             function fmtMass(m) {
                 if (!m && m !== 0)
                     return '0';

@@ -6,7 +6,7 @@
     /** @typedef {HTMLElement & { _lmCardReady?: boolean, _lmBusy?: boolean }} LmShareBtn */
     /** @typedef {{ playersEaten?: number, topPosition?: number, finalPosition?: number, highestMass?: number, finalMass?: number, timeTotal?: number, longestTimeAlive?: number, timeInLeaderboard?: number, massConsumed?: number, foodEaten?: number, normalCellsEaten?: number, virusesEaten?: number }} LmSessionStats */
     type LmShareBtn = HTMLElement & { _lmCardReady?: boolean, _lmBusy?: boolean };
-    type LmSessionStats = { playersEaten?: number, topPosition?: number, finalPosition?: number, highestMass?: number, finalMass?: number, timeTotal?: number, longestTimeAlive?: number, timeInLeaderboard?: number, massConsumed?: number, foodEaten?: number, normalCellsEaten?: number, virusesEaten?: number };
+
     var LM = /** @type {LmConnection} */ ((window.legendmod) as LmConnection);
     var application = window.application;
 
@@ -56,8 +56,8 @@
             }
 
             /* Format mass helper */
-            /** @param {number | string | null | undefined} m */
-            function fmtMass(m: number | string | null | undefined) {
+            /** @param {number | string | LmProtoLong | null | undefined} m (a Long: parseInt reads its decimal text) */
+            function fmtMass(m: number | string | LmProtoLong | null | undefined) {
                 if (!m && m !== 0) return '0';
                 m = parseInt(/** @type {string} */ ((m) as string), 10);
                 /* Settings > Mass > Mass format Exact: the whole number on the card and its image too */

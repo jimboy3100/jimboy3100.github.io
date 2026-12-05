@@ -236,7 +236,7 @@
                                 var d = ~~((h[c].y + l) * n);
                                 if (u >= 0 && u <= o && d >= 0 && d <= o) {
                                     this.miniMapCtx.moveTo(u, d);
-                                    this.miniMapCtx.arc(u, d, ~~(h[c].size * n), 0, this.pi2, false);
+                                    this.miniMapCtx.arc(u, d, ~~(Number(h[c].size) * n), 0, this.pi2, false);
                                 }
                             }
                         }
@@ -304,8 +304,8 @@
                         if (LM.arrowFB[0].visible && LM.arrowFB[0].seq === (LM._connectSeq || 0) && !fbIncluded) { //Yahnych
                             /* opcode 160 already stores the position in the local (mirrored) frame,
                              * so draw it as is (translating again mirrored it back). */
-                            var fbX = LM.arrowFB[0].x;
-                            var fbY = LM.arrowFB[0].y;
+                            var fbX = Number(LM.arrowFB[0].x);
+                            var fbY = Number(LM.arrowFB[0].y);
                             this.miniMapCtx.save();
                             try {
                                 this.miniMapCtx.beginPath();

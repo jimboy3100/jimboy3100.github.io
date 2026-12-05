@@ -100,7 +100,7 @@
                      * ghost only when the next board showed it at that rank too (2: the two boards
                      * agree, stronger evidence, not proof), else it is a hypothesis like a name (1). */
                     var _gLv = ghostsCells[length].rawX !== undefined ? lmGhostRowLevel(LM, length) : 0;
-                    var _gRow = _gLv ? LM._lmGhostRows[length] : null, _gRow2 = _gLv === 3 ? LM._lmGhostRowsNext[length] : null;
+                    var _gRow = _gLv && LM._lmGhostRows ? LM._lmGhostRows[length] : null, _gRow2 = _gLv === 3 && LM._lmGhostRowsNext ? LM._lmGhostRowsNext[length] : null;
                     var _gN2 = _gRow2 && _gRow2.nick ? _gRow2.nick : '';
                     _gNames[_gj] = _gRow && _gRow.nick ? _gRow.nick : '';
                     _lmGhostAlt[_gj] = _gN2;

@@ -138,9 +138,8 @@
                             var url = this.urlReplaces.hasOwnProperty(skin[0]) ? this.urlReplaces[skin[0]] : skin[0],
                                 pID = items[i].productId;
                             if (pID.includes("_level_") && this.user.skins.hasOwnProperty(skin[0])) {
-                                if (Number(pID[pID.length - 1]) < Number(this.user.skins[skin[0]].productId[pID.length - 1])) {
-                                    pID = this.user.skins[skin[0]].productId;
-                                }
+                                var _lmOwnItem = this.user.skins[skin[0]], _lmOwnPid = _lmOwnItem && typeof _lmOwnItem.productId === 'string' ? _lmOwnItem.productId : null;
+                                if (_lmOwnPid !== null && Number(pID[pID.length - 1]) < Number(_lmOwnPid[pID.length - 1])) pID = _lmOwnPid;
                             }
                             this.user.skins[skin[0]] = {
                                 amount: items[i].amount,

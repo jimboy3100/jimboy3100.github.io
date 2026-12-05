@@ -334,6 +334,7 @@ window.getAgarLiveProductBalance =
         if (!id) {
             return null;
         }
+        /** @type {Record<string, unknown>[]} */
         var users = [];
         if (window.application &&
             window.application.user) {

@@ -111,7 +111,7 @@ function lmActiveUnit(lite) {
     var minMass = cells.length ? ~~(minS * minS / 100) : 0, maxMass = cells.length ? ~~(maxS * maxS / 100) : 0;
     r.index = sp ? 1 : 0;
     r.number = r.sourceId = sp ? n : 0;
-    r.slotId = sp ? (sp.slotId >= 2 ? sp.slotId : 2) : 1;
+    r.slotId = sp ? (sp.slotId && sp.slotId >= 2 ? sp.slotId : 2) : 1;
     r.playing = cells.length > 0 && (sp ? true : !!LM.play);
     /* no own cell: 0, not the mass the last life left */
     r.mass = cells.length ? (sp ? +sp.playerMass : +LM.playerMass) || 0 : 0;
@@ -502,7 +502,7 @@ function lmMbCameraCollect(p, slot, f) {
     var LM = window.legendmod, last = p !== LM ? p._lmCamLast : null;
     b.size = f.mainSize;
     if (!lmMbCameraBox(p, b)) {
-        if (!last || +p.number !== (+(window.multiboxPlayerEnabled) || 0))
+        if (!last || Number(p.number) !== (+(window.multiboxPlayerEnabled) || 0))
             return;
         b.x = last.x;
         b.y = last.y;
@@ -611,7 +611,7 @@ function lmMbMiniMapTrailStep(p, slot, b, m) {
     if (slot < 2 || slot >= _lmMbTrails.length)
         return;
     var e = _lmMbTrails[slot] || (_lmMbTrails[slot] = { pts: [], p: null, epoch: 0, map: 0, t: 0 });
-    var live = !!b && p.active === true, epoch = +p.slotEpoch || 0;
+    var live = !!b && p.active === true, epoch = Number(p.slotEpoch) || 0;
     m.seen |= 1 << slot;
     if (!live || e.p !== p || e.epoch !== epoch || e.map !== m.map) {
         e.pts.length = 0;
@@ -819,7 +819,7 @@ function lmMbLeaderboardRows(lb, out) {
 function lmPieceSound(p, n, alive) {
     var d = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
     if (alive && n > 0 && d && (d.x16Sound || d.non16Sound) && window.application) {
-        var prev = p._lmPrevCells | 0;
+        var prev = Number(p._lmPrevCells) | 0;
         if (d.x16Sound && prev < 16 && n >= 16)
             application.playSound(application._lmOptSound('x16'));
         else if (d.non16Sound && prev >= 16 && n < 16)

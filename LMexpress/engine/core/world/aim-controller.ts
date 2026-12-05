@@ -72,8 +72,8 @@
             };
         },
 
-        /** @param {unknown} enabled */
-        setScanTrickHeld(enabled: unknown) {
+        /** @param {boolean} enabled */
+        setScanTrickHeld(enabled: boolean) {
             enabled =
                 !!enabled;
 
@@ -113,8 +113,8 @@
             this.getCursorPosition();
         },
 
-        /** @param {unknown} enabled */
-        setScanTrickLMB(enabled: unknown) {
+        /** @param {boolean} enabled */
+        setScanTrickLMB(enabled: boolean) {
             enabled =
                 !!enabled;
 
@@ -233,7 +233,7 @@
             if (this.lineSplitActive) {
                 /* The unit died or the multibox unit was switched: release the
                  * lock (stopLineSplit runs this function again, unlocked). */
-                if (!this.lineSplitStillValid()) {
+                if (!this.lineSplitStillValid() || !this.lineSplitTarget) {
                     this.stopLineSplit();
                     return;
                 }

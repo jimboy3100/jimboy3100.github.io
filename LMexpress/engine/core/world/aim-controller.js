@@ -64,7 +64,7 @@
                 y: originY
             };
         },
-        /** @param {unknown} enabled */
+        /** @param {boolean} enabled */
         setScanTrickHeld(enabled) {
             enabled =
                 !!enabled;
@@ -94,7 +94,7 @@
              */
             this.getCursorPosition();
         },
-        /** @param {unknown} enabled */
+        /** @param {boolean} enabled */
         setScanTrickLMB(enabled) {
             enabled =
                 !!enabled;
@@ -176,7 +176,7 @@
             if (this.lineSplitActive) {
                 /* The unit died or the multibox unit was switched: release the
                  * lock (stopLineSplit runs this function again, unlocked). */
-                if (!this.lineSplitStillValid()) {
+                if (!this.lineSplitStillValid() || !this.lineSplitTarget) {
                     this.stopLineSplit();
                     return;
                 }

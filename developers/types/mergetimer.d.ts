@@ -39,10 +39,10 @@ interface LmMergeOwnCell extends LmMassCell {
  * the main client's world resets (lmReplayResetWorld). */
 interface LmMergeOwner {
     ws?: unknown;
-    _connectSeq?: number;
-    connectionGeneration?: number;
-    _lmLife?: number;
-    _lmProtoEpoch?: number;
+    _connectSeq?: number | undefined;
+    connectionGeneration?: number | undefined;
+    _lmLife?: number | undefined;
+    _lmProtoEpoch?: number | undefined;
 }
 
 /* live: performance.now(); replay: the recording's time (lmReplayClockMs) */

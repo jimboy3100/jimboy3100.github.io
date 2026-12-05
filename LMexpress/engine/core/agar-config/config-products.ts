@@ -84,7 +84,7 @@ window.resolveAmountVariablePrice =
         /*
          * Read the user's action counters.
          */
-        var counters =
+        /** @type {{ [name: string]: unknown }} */ var counters: { [name: string]: unknown } =
             (
                 window.legendmod &&
                 window.legendmod.user &&

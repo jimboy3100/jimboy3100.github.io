@@ -69,8 +69,8 @@ interface LmConnection {
     _lmWuTeamColours(): void;
     _lmWuEats(view: LmWuBuffer, offset: number, eatEventsLength: number, idMem: Map<number, LmCellIdentity> | null, elFx: boolean): boolean;
     _lmWuEat(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, elFx: boolean): void;
-    _lmWuEatEvents(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, victimWasPlayer: boolean, victimStartSize: number): void;
-    _lmWuEatFx(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, victimWasPlayer: boolean, startX: number, startY: number, startSize: number): void;
+    _lmWuEatEvents(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, victimWasPlayer: boolean | undefined, victimStartSize: number): void;
+    _lmWuEatFx(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, victimWasPlayer: boolean | undefined, startX: number, startY: number, startSize: number): void;
     _lmWuRecords(view: LmWuBuffer, offset: number, idMem: Map<number, LmCellIdentity> | null): number;
     _lmWuRecIdentity(rec: LmWuCellRec, id: CellId, idMem: Map<number, LmCellIdentity> | null): void;
     _lmWuRecLook(rec: LmWuCellRec, id: CellId): void;
@@ -84,6 +84,8 @@ interface LmConnection {
 interface LmWave {
     x: number; y: number; time: number; color: string;
     wavelength: number; sender: unknown; moreAnimation: unknown;
+    /* a team member's wave (app-ppv7.js): 1 received, 2 counted as drawn (render-2d-map.js) */
+    _lmTeam?: number;
 }
 /* getLineSplitSettings: the Line split settings, clamped */
 interface LmLineSplitSettings { splits: number; delay: number; hold: number; }
@@ -106,7 +108,8 @@ interface LmConnection {
     camMaxX: number;
     camMaxY: number;
     /* the game mode with its leading ':' (e.g. ':ffa', ':party', ':expandingland'); '' while not
-     * known. Its writer: lmSetGameMode (world-state.js) */
+     * known. Its writer: lmSetGameMode (world-state.js). Writable for now: STATE-SESSION-A moves its
+     * last writers, and the integration step after it makes it readonly */
     gameMode: string;
     getCursorPosition(): void;
     sortCells(): void;

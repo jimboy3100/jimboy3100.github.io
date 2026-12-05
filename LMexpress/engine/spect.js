@@ -3372,7 +3372,7 @@ class Spect {
         for (i = 0; i < mainList.length; i++) {
             var m = mainList[i];
             if (m && Number.isFinite(m.rawX) && Number.isFinite(m.rawY) && m.mass > 0)
-                ref.push({ x: (m.rawX - cmx) * mkx, y: (m.rawY - cmy) * mky, mass: m.mass });
+                ref.push({ x: (Number(m.rawX) - cmx) * mkx, y: (Number(m.rawY) - cmy) * mky, mass: m.mass });
         }
         for (i = 0; i < mine.length; i++) {
             var g = mine[i];
@@ -3554,8 +3554,8 @@ class Spect {
     getX(x) {
         if (this.mapOffsetFixed) {
             var res = this._lmSameFrame ? x : (this.fixX * (this._lmKX || 1) * (x + this.mapOffsetX) + this.fix3x) /
-                (Number.isFinite(legendmod._lmBorderKX) && legendmod._lmBorderKX > 0 ? legendmod._lmBorderKX : 1) +
-                (this._lmServerType === 'expandingland' ? lmMainCentre(0) : (Number.isFinite(legendmod._lmBorderCX) ? legendmod._lmBorderCX : -legendmod.mapOffsetX));
+                (typeof legendmod._lmBorderKX === 'number' && Number.isFinite(legendmod._lmBorderKX) && legendmod._lmBorderKX > 0 ? legendmod._lmBorderKX : 1) +
+                (this._lmServerType === 'expandingland' ? lmMainCentre(0) : (typeof legendmod._lmBorderCX === 'number' && Number.isFinite(legendmod._lmBorderCX) ? legendmod._lmBorderCX : -legendmod.mapOffsetX));
             if (window.legendmod && window.legendmod.vector && window.legendmod.vector[window.legendmod.vnr] && window.legendmod.vector[window.legendmod.vnr][0]) {
                 res = legendmod.mapMaxX - (res - legendmod.mapMinX);
             }
@@ -3567,8 +3567,8 @@ class Spect {
     getY(y) {
         if (this.mapOffsetFixed) {
             var res = this._lmSameFrame ? y : (this.fixY * (this._lmKY || 1) * (y + this.mapOffsetY) + this.fix3y) /
-                (Number.isFinite(legendmod._lmBorderKY) && legendmod._lmBorderKY > 0 ? legendmod._lmBorderKY : 1) +
-                (this._lmServerType === 'expandingland' ? lmMainCentre(1) : (Number.isFinite(legendmod._lmBorderCY) ? legendmod._lmBorderCY : -legendmod.mapOffsetY));
+                (typeof legendmod._lmBorderKY === 'number' && Number.isFinite(legendmod._lmBorderKY) && legendmod._lmBorderKY > 0 ? legendmod._lmBorderKY : 1) +
+                (this._lmServerType === 'expandingland' ? lmMainCentre(1) : (typeof legendmod._lmBorderCY === 'number' && Number.isFinite(legendmod._lmBorderCY) ? legendmod._lmBorderCY : -legendmod.mapOffsetY));
             if (window.legendmod && window.legendmod.vector && window.legendmod.vector[window.legendmod.vnr] && window.legendmod.vector[window.legendmod.vnr][1]) {
                 res = legendmod.mapMaxY - (res - legendmod.mapMinY);
             }

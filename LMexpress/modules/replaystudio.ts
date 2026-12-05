@@ -1133,7 +1133,7 @@
      * dispatcher's case 18; any other "clear all" drops them again when it is handled), and the
      * next world update builds its lookup (_playerCellIDSet) from the list. P.base has an empty list (the
      * world was just emptied). */
-    var CARRY = ['mapMinX', 'mapMinY', 'mapMaxX', 'mapMaxY', 'mapMidX', 'mapMidY', 'mapOffsetX', 'mapOffsetY', 'mapOffset', 'mapOffsetFixed',
+    /** @type {(keyof LmConnection)[]} */ var CARRY: (keyof LmConnection)[] = ['mapMinX', 'mapMinY', 'mapMaxX', 'mapMaxY', 'mapMidX', 'mapMidY', 'mapOffsetX', 'mapOffsetY', 'mapOffset', 'mapOffsetFixed',
         'mapSize', 'mapTier', 'viewMinX', 'viewMinY', 'viewMaxX', 'viewMaxY', '_lmServerBorder', 'isLegendWorld', 'gameMode',
         'viewX', 'viewY', 'viewXTrue', 'viewYTrue', 'scale', 'play', 'playerColor', 'leaderboard', 'playerPosition', 'pieChart', 'ghostCells', 'cellcolors', 'mapEvent',
         'playerCellIDs'];
@@ -1160,7 +1160,7 @@
     function putBack(o: RsCarry | null | undefined) {
         var l = LM();
         if (!l || !o) return;
-        for (var i = 0, v: unknown; i < CARRY.length; i++) if (CARRY[i] === 'gameMode' && typeof (v = copy1(o.gameMode)) === 'string' && typeof window.lmSetGameMode === 'function') window.lmSetGameMode(v, 'replay seek'); else l[CARRY[i]] = copy1(o[CARRY[i]]);
+        /** @type {RsCarry} */ var u: RsCarry = {}; for (var i = 0, v: unknown; i < CARRY.length; i++) if (CARRY[i] === 'gameMode' && typeof (v = copy1(o.gameMode)) === 'string' && typeof window.lmSetGameMode === 'function') window.lmSetGameMode(v, 'replay seek'); else u[CARRY[i]] = copy1(o[CARRY[i]]); Object.assign(l, u);
     }
     /* the newest checkpoint at or before packet i whose starting state is known (else 0) */
     /** @param {number} i */

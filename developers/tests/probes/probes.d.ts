@@ -13,6 +13,11 @@ interface minimapCell {
     size?: number;
 }
 
+/* engine/core/world/cell-model.js: the jelly collision index (LmConnection.quadtree) */
+type LmJellyCollisionIndex = { some(box: LmJellyBox, test: (item: LmJellyPoint | null | undefined) => unknown): boolean };
+/* engine/core/world/cell-model.js: the jelly point class (LmConnection._lmJellyPointType) */
+interface LmJellyViewConstructor { new (): object; }
+
 /* the cell fields the probes read (engine/core/world/cell-model.js declares them all; LmCell, core.d.ts,
  * has no other key) */
 interface ogarbasicassembly {

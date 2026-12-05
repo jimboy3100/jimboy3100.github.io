@@ -1241,8 +1241,8 @@ var LM_BG_FADE_MS = 3000;
  * come within LM_BG_BACK_WAIT_MS ends the scene anyway (the plain background until it comes). */
 var LM_BG_BACK_FADE_MS = 800, LM_BG_BACK_WAIT_MS = 2500;
 /* A map background image that can be drawn (loaded, not failed). */
-/** @param {LmBgPic | null | undefined} pic @returns {boolean} */
-function lmBgReady(pic: LmBgPic | null | undefined): boolean {
+/** @param {LmBgPic | null | undefined} pic @returns {pic is LmBgPic & { _failed?: false | undefined }} */
+function lmBgReady(pic: LmBgPic | null | undefined): pic is LmBgPic & { _failed?: false | undefined } {
     return !!(pic && !pic._failed && (
         (pic.naturalWidth > 0 && pic.naturalHeight > 0) ||
         (pic.width > 0 && pic.height > 0)));

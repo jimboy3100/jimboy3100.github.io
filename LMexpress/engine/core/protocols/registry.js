@@ -26,7 +26,7 @@
     window.lmProtocolStreamMessage = function (conn, message) {
         var view = new DataView(message.data);
         if (conn.protocolKey) {
-            view = conn.shiftMessage(view, conn.protocolKey ^ (conn.serverType === 'deltio' ? conn._deltioClientVersion : conn.clientVersion));
+            view = conn.shiftMessage(view, conn.protocolKey ^ (conn.serverType === 'deltio' ? Number(conn._deltioClientVersion) : conn.clientVersion));
         }
         conn.handleMessage(view);
     };

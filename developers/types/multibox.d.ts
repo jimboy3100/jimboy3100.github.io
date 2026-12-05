@@ -263,8 +263,8 @@ interface LmActiveUnit {
     slotId: PlayerSlotId;
     sourceId: number;
     playing: boolean;
-    /* own cells (cell-model.js objects, not typed yet) */
-    cells: any[];
+    /* own cells */
+    cells: LmCell[];
     mass: number;
     minMass: number;
     maxMass: number;
@@ -287,4 +287,24 @@ interface LmApplicationMultibox {
 /* _lmMbStalled, _lmMbFeeds: mb-food-dedup.js (checked), typed by its JSDoc (its structures: food.d.ts) */
 /* a leaderboard row (opcode 53 / 49): the nick shown and its id ('isPlayer': this connection's player) */
 /* (opcode 49: false or 'isPlayer') */
-interface LmLbRow { nick: string; id: number | string | boolean; isFriend?: boolean; }
+type LmLbRow = {
+    nick: string; id: number | string | boolean; isFriend?: boolean;
+    /* opcode 53: the record's wire id (and whether it had one), and a Facebook friend's id (else false) */
+    wireId?: number; hasWireId?: boolean; isFBFriend?: unknown;
+};
+/* mb-ghosts.js lmGhostObsAtRow: what is known of a board row's ghost (the leaderboard reuses one) */
+type LmGhostObs = { at: number, gi: number, mass: number | null, x: number | null, y: number | null, status: number };
+/* mb-ghosts.js: an entry of lm.ghostCells (rawX / rawY its place as the packet carries it, coords.d.ts
+ * RawServerPosition, main connection; x / y the drawn one, WorldPosition), one buffer of ghost tracks
+ * (raw server places) and the tracker state of a connection (lm._lmGhostTrk) */
+type LmGhostCell = { rawX?: number, rawY?: number, x: number, y: number, mass: number,
+  /* opcode 69: its size and whether it is in view; Senpa (protocols/senpa.js): its place again (rx, ry),
+   * the player's name and client id (cid); the label cache of render-2d-overlays.js */
+  size?: number, inView?: boolean, rx?: number, ry?: number, name?: string, cid?: number | null,
+  _cleanedText?: string, _cleanedNick?: string,
+  /* window.predictedGhostCells (leaderboard.js): the copy names its board row (or the Senpa player) */
+  id?: number | string | boolean | null | undefined, nick?: string, isFriend?: boolean | undefined };
+type LmGhostTrackBuf = { x: Float64Array, y: Float64Array, m: Float64Array, t: Float64Array, s: Uint8Array, an: Uint8Array,
+  nick: string[], id: (number | string | boolean | null)[], hop: Uint8Array };
+type LmGhostTrackState = { n: number, len: number, t: number, seq: number, ep: number, gc: LmGhostCell[] | null,
+  cur: LmGhostTrackBuf, prev: LmGhostTrackBuf };

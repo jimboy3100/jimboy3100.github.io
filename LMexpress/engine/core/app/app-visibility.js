@@ -68,7 +68,7 @@
             if (typeof v === 'boolean') {
                 /** @type {Record<LmSettingKey, unknown>} */ (defaultmapsettings)[key] = el && el.type === 'checkbox' ? !!el.checked : !v;
                 if (ogario.hasOwnProperty(key))
-                    ogario[key] = defaultmapsettings[key];
+                    ogario[String(key)] = defaultmapsettings[key];
             }
             this.setSettings(key, v);
         },

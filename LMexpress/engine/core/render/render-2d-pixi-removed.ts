@@ -133,7 +133,7 @@
                      * huge fonts and shadowed labels keep their existing route. */
                     if (ms.showMass && maxR > 40) {
                         var mc = a.massCanvas, labelScale = typeof ogario !== 'undefined' && ogario.viewScale;
-                        var fontPx = a.virMassSize * labelScale * ds.virMassScale * (window.LM_DPR || 1);
+                        var fontPx = a.virMassSize * Number(labelScale) * ds.virMassScale * (window.LM_DPR || 1);
                         if (tintCss || ms.virusGlow || ms.showCellShadows || maxR > 256 ||
                             !mc || !mc.txtCanvas || !(mc.txtCanvas.width > 0 && mc.txtCanvas.height > 0) ||
                             typeof a.drawMass !== 'function' ||

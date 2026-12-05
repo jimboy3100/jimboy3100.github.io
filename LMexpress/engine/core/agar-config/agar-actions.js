@@ -1662,7 +1662,7 @@ if (window.getLatestID != null && window.getLatestconfigVersion != null && windo
 function LegendModSpawn() { }
 ;
 function LegendModDeath() {
-    localStorage.setItem("totalPlayerMass", legendmod.totalPlayerMass);
+    localStorage.setItem("totalPlayerMass", String(legendmod.totalPlayerMass));
 }
 //window.Bufferdata;
 //window.generatedClientKey;

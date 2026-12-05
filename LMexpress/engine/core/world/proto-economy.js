@@ -14,8 +14,9 @@
             if (!prod || !prod.length)
                 return;
             for (var i = 0; i < prod.length; i++) {
-                if (prod[i] && prod[i].userWalletItem)
-                    this.updateWalletInfo([prod[i].userWalletItem]);
+                var _lmWi = prod[i] && prod[i].userWalletItem;
+                if (_lmWi)
+                    this.updateWalletInfo([_lmWi]);
             }
         },
         /* #80 C2: purchase / wallet UI refresh, with account ownership. The shop refreshes itself on
@@ -533,6 +534,7 @@
         _lmProtoActionCounters(u) {
             // Action counters update (server push — potions, quests, skins)
             try {
+                /** @type {{ potionsObtained?: number, questsCompleted?: number, skinsCreated?: number }} */
                 var prev = (this.user && this.user.actionCounters) || {};
                 if (u) {
                     if (typeof u.potionsObtained === 'number' && u.potionsObtained > (prev.potionsObtained || 0))

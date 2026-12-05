@@ -13,10 +13,10 @@
      * ═══════════════════════════════════════════════════════════════════════════ */
     /* id: the u32 the server sent (main connection); e, s: x, y; isFood, isVirus: 1 / 0 from some
      * connections (updateCells: flags & 1); shortMass, virusMassShots: the Mass format and virus shots settings */
-    /** @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+    /** @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string | null} color
      * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
      * @param {boolean} shortMass @param {boolean} virusMassShots */
-    function ogarbasicassembly(this: LmCell, id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean) {
+    function ogarbasicassembly(this: LmCell, id: CellId, e: number, s: number, size: number, color: string | null, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean) {
         /*
          * Jelly physics state.
          *
@@ -207,11 +207,11 @@
 
 (function () {
     (/** @this {LmCell} */ function (this: LmCell) {
-        /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+        /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string | null} color
          * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
          * @param {boolean} shortMass @param {boolean} virusMassShots
          * @returns {LmCell} */
-        this.reset = function (this: LmCell, id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell {
+        this.reset = function (this: LmCell, id: CellId, e: number, s: number, size: number, color: string | null, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell {
             /* an own cell object reused for a new cell: not the old one's merge countdown, even
              * under the same id (mergetimer.js) */
             if (this.isPlayerCell && window.MergeTimerController && window.MergeTimerController.forgetCell) window.MergeTimerController.forgetCell(this);
@@ -362,11 +362,11 @@
          * (Spect._lmFoodRelease): the constructor runs again on it, so every field starts as on a
          * new cell and in the same order (one object shape); the jelly point arrays are kept, empty
          * (the constructor empties and keeps them: it makes no array, no closure for a reused one). */
-        /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string} color
+        /** @this {LmCell} @param {CellId} id @param {number} e @param {number} s @param {number} size @param {string | null} color
          * @param {boolean | number} isFood @param {boolean | number} isVirus @param {boolean} isPlayer
          * @param {boolean} shortMass @param {boolean} virusMassShots
          * @returns {LmCell} */
-        this._lmRenew = function (this: LmCell, id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell {
+        this._lmRenew = function (this: LmCell, id: CellId, e: number, s: number, size: number, color: string | null, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell {
             ogarbasicassembly.call(this, id, e, s, size, color, isFood, isVirus, isPlayer, shortMass, virusMassShots);
             return this;
         };

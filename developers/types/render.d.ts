@@ -395,6 +395,9 @@ interface LmThreatRec {
     threatLevel?: number;
     motionConfidence?: number;
 }
+/* what the helper rings and bubbles draw (x, y, size): a cell, or a pooled record of the threat ring
+ * caches (player-metrics.js, LmThreatCache) */
+type LmRingPoint = LmCell | (LmThreatRec & { targetX: number; targetY: number });
 /* a point getLegendWorldMapRenderPoint / getLegendWorldAttachedRenderPoint fills (render-el-map.js) */
 interface LmElMapPoint {
     x: number;
@@ -442,6 +445,16 @@ interface LmElMapEvent {
     targetSize: number;
     centerX: number;
     centerY: number;
+    /* the transition and warning (ms), when it started (Date.now(); replayStart: the recording's time
+     * in a replay, null: none) and the border before the resize (map-event.js) */
+    transitionDuration: number;
+    warningDuration: number;
+    startTime: number;
+    replayStart?: number | null;
+    prevMinX: number;
+    prevMinY: number;
+    prevMaxX: number;
+    prevMaxY: number;
 }
 
 /* ---- WebGL helpers shared by the render files ---- */
@@ -1511,24 +1524,24 @@ interface DrawRender {
     /* the GLSL of the helper ring programs (shared with the PixiJS ring meshes) */
     _lmGlslHelperRings(): { vs: string, solid: string, dashed: string };
     /* players: cells or { x, y, size } (alphaVal, sizeMultiplier, canvasLineWidth: null = default) */
-    _drawCanvasRingsFallback(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal: number | null | undefined, sizeMultiplier: number | null | undefined, canvasLineWidth: number | null | undefined, dashed: boolean, urgent?: boolean): boolean;
+    _drawCanvasRingsFallback(players: ArrayLike<LmRingPoint | null | undefined>, scaleOffset: number, colorHex: string, alphaVal: number | null | undefined, sizeMultiplier: number | null | undefined, canvasLineWidth: number | null | undefined, dashed: boolean, urgent?: boolean): boolean;
     strokeMultiboxRing(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, ring: LmMbRing | null): void;
     /* lists: the own cells of each player (null: none) */
     buildWebGLMultiboxRingData(lists: (ArrayLike<LmCell> | null | undefined)[], data: Float32Array, max: number): number;
     _lmMbRingPut(cell: LmCell, data: Float32Array, o: number, scale?: number): boolean;
     /* urgent: the opponent rings, each ring's alpha from its compareCells record (_lmThreatAlpha) */
-    drawPixiRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
+    drawPixiRingsBatch(players: ArrayLike<LmRingPoint | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     /* rec: a compareCells cache record (threatLevel, motionConfidence) */
     _lmThreatAlpha(rec: LmThreatRec, alpha: number): number;
-    drawPixiDashedRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null): boolean;
-    _lmGridRingsBatch(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
+    drawPixiDashedRingsBatch(players: ArrayLike<LmRingPoint | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null): boolean;
+    _lmGridRingsBatch(dashed: boolean, players: ArrayLike<LmRingPoint | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     /* the instance writer of the helper ring batch: the count, -1 without a usable view */
-    _lmRingsPack(data: Float32Array, max: number, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean, dashed?: boolean): number;
+    _lmRingsPack(data: Float32Array, max: number, players: ArrayLike<LmRingPoint | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean, dashed?: boolean): number;
     /* the overlay alpha (missing 0.75, clamped 0..1) and positive parameter policies of the ring and line paths */
     _lmOverlayAlpha(value: unknown): number;
     _lmOverlayPositive(value: unknown, fallback: number): number;
     /* PixiJS (render-pixi-world.js) */
-    drawPixiRings(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
+    drawPixiRings(dashed: boolean, players: ArrayLike<LmRingPoint | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     drawPixiBubbleBatchCursor(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
     /* the instance writers of the bubble and line batches (shared with the PixiJS meshes): the
      * count (lines: -1 past max) */
@@ -1572,9 +1585,9 @@ interface DrawRender {
     drawLegendWorldSectorLabelsOnly(ctx: CanvasRenderingContext2D | null): void;
     _ensureLegendWorldMapFoodCapacity(instanceCount: number): Float32Array;
     _drawLegendWorldMapFoodInstances(instanceCount: number): boolean;
-    drawPixiLegendWorldMapFood(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
+    drawPixiLegendWorldMapFood(cellsArray: ArrayLike<LmCell | null | undefined> | null): boolean;
     /* the GPU food of a pellet list (LM.food or a draw list), false: draw it on the canvas */
-    drawPixiFoodList(list: ArrayLike<LmCell | null | undefined>): boolean;
+    drawPixiFoodList(list: ArrayLike<LmCell | null | undefined> | null): boolean;
     /* box: [x0, y0, x1, y1] (only those pellets), null: all of them */
     _lmFoodFlat(T: LmFoodFlat, list: ArrayLike<LmCell | null | undefined>, rb: boolean, fs: number, fc: string, box: number[] | null): boolean;
     _lmFoodFlatGrow(T: LmFoodFlat, k: number, n: number): void;
@@ -2001,7 +2014,7 @@ interface DrawRender {
     _lmPixiTextSeg(n: number, alpha?: number): void;
     _lmPixiTextMiss: boolean;
     drawPixiGrid(): boolean;
-    drawPixiFood(list: ArrayLike<LmCell | null | undefined>): boolean;
+    drawPixiFood(list: ArrayLike<LmCell | null | undefined> | null): boolean;
     /* render-pixi-fx.js: the stand-in 2D context of layer k (0 background, 1 map, 2 helpers, 3 under
      * the cells, 4 over them) for this frame, null when PixiJS does not draw (the caller draws in
      * Canvas2D); it takes the Canvas2D calls the routed callers make */
@@ -2144,7 +2157,7 @@ interface DrawRender {
     _lmFitOverlay(): void;
     resizeCanvas(): void;
     /* assigned only */
-    _glFbArrowActive: boolean;
+    _glFbArrowActive: boolean | number | undefined;
     /* counts canUseWebGLScene calls: a cell's _lm*Ok / _lm*At marks of this frame equal it */
     _glSkinFrame: number;
     _lmEmFam: string;
@@ -2468,24 +2481,24 @@ interface DrawRender {
     calMinMax(): void;
     drawFood(): void;
     /* reset: empties food after drawing it */
-    drawCachedFood(ctx: CanvasRenderingContext2D, food: (LmCell | null | undefined)[], scale: number, reset?: boolean): void;
+    drawCachedFood(ctx: CanvasRenderingContext2D, food: (LmCell | null | undefined)[] | null, scale: number, reset?: boolean): void;
     drawCircle(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string): void;
     drawCircle2(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string): void;
     /* [cell] (one reused array) */
     _lmOneCell(cell: LmCell): (LmCell | null)[];
     /* biggestCell: the enemies' list, players: the own cells (null: that part not drawn) */
-    drawSplitRange(ctx: CanvasRenderingContext2D, biggestCell: LmCell[] | null, players: LmCell[] | null, currentBiggestCell: LmCell | null, reset?: boolean): void;
-    drawDoubleSplitRange(ctx: CanvasRenderingContext2D, biggestCell: LmCell[] | null, players: LmCell[] | null, currentBiggestCell: LmCell | null, reset?: boolean): void;
-    drawBOppRings(ctx: CanvasRenderingContext2D, scale: number, ip: LmCell[], biggerSte: LmCell[], biggetCell: LmCell[], smallerCell: LmCell[], smallSte: LmCell[], ap: LmCell[], ss: LmCell[], reset?: boolean): void;
-    drawOppRings(ctx: CanvasRenderingContext2D, scale: number, ip: LmCell[], biggerSte: LmCell[], biggetCell: LmCell[], smallerCell: LmCell[], smallSte: LmCell[], ap: LmCell[], reset?: boolean): void;
+    drawSplitRange(ctx: CanvasRenderingContext2D, biggestCell: LmRingPoint[] | null, players: LmCell[] | null, currentBiggestCell: LmCell | boolean | null, reset?: boolean): void;
+    drawDoubleSplitRange(ctx: CanvasRenderingContext2D, biggestCell: LmRingPoint[] | null, players: LmCell[] | null, currentBiggestCell: LmCell | boolean | null, reset?: boolean): void;
+    drawBOppRings(ctx: CanvasRenderingContext2D, scale: number, ip: LmRingPoint[], biggerSte: LmRingPoint[], biggetCell: LmRingPoint[], smallerCell: LmRingPoint[], smallSte: LmRingPoint[], ap: LmRingPoint[], ss: LmRingPoint[], reset?: boolean): void;
+    drawOppRings(ctx: CanvasRenderingContext2D, scale: number, ip: LmRingPoint[], biggerSte: LmRingPoint[], biggetCell: LmRingPoint[], smallerCell: LmRingPoint[], smallSte: LmRingPoint[], ap: LmRingPoint[], reset?: boolean): void;
     drawBCursorTracking(ctx: CanvasRenderingContext2D, players: LmCell[], cursorX: number, cursorY: number): void;
-    _lmDrawGradBubble(ctx: CanvasRenderingContext2D, t: LmCell, rad: number, color: string, alpha: number): void;
+    _lmDrawGradBubble(ctx: CanvasRenderingContext2D, t: LmRingPoint, rad: number, color: string, alpha: number): void;
     /* the transparent end of a gradient of colour c ('rgba(r,g,b,0)'), null: c is no colour; cached per string */
     _lmClearStop(c: unknown): string | null;
     _lmClearStops?: Map<unknown, string | null>;
-    drawCircles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, stroke: string, forceCanvas2D?: boolean, urgent?: boolean): boolean | void;
-    drawBubbleCircles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, stroke: string): void;
-    draw2Circles(ctx: CanvasRenderingContext2D, players: LmCell[], scale: number, width: number, alpha: number, color: string): boolean;
+    drawCircles(ctx: CanvasRenderingContext2D, players: LmRingPoint[], scale: number, width: number, alpha: number, stroke: string, forceCanvas2D?: boolean, urgent?: boolean): boolean | void;
+    drawBubbleCircles(ctx: CanvasRenderingContext2D, players: LmRingPoint[], scale: number, width: number, alpha: number, stroke: string): void;
+    draw2Circles(ctx: CanvasRenderingContext2D, players: LmRingPoint[], scale: number, width: number, alpha: number, color: string): boolean;
     drawDashedCircle(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, times: number, width: number, color: string): void;
     _lmPaintBodyColor(cell: LmCell): string;
     _lmPaintOppColor(cell: LmCell): string | null;

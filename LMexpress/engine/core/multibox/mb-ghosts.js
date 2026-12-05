@@ -69,7 +69,7 @@ function lmMbOwnUnitCell(cell, rawId) {
         return false;
     for (var i = 0; i < sps.length; i++) {
         var s = sps[i], c = s && s.player && LM.indexedCells[lmUnitCellId(rawId, s.number)];
-        if (_lmMbOwnLive(c))
+        if (_lmMbOwnLive(c || null))
             return true;
     }
     return false;
@@ -229,7 +229,7 @@ function lmGhostRowLevel(lm, i, n) {
     var r = b[i];
     if (n > b.length || !r)
         return 0;
-    return r.nick === a[i].nick && r.id === a[i].id ? 2 : 3;
+    return r.nick === a[i]?.nick && r.id === a[i]?.id ? 2 : 3;
 }
 /* Who a ghost is shown as: its label and skin (drawGhostCells), the mass and sector of a leaderboard
  * row, a click on them (targetingLead) and its follow, the teamboard's sector, the spectator
@@ -249,7 +249,8 @@ function lmGhostRowOf(lm, i) {
     if (!gh || gh.rawX === undefined)
         return null;
     var lv = lmGhostRowLevel(lm, i);
-    return lv === 1 || lv === 2 ? lm._lmGhostRows[i] : null;
+    /* (level 1 or 2: the list's board row i is there) */
+    return lv === 1 || lv === 2 ? lm._lmGhostRows?.[i] ?? null : null;
 }
 /** the name ghost i is shown with ('' an unnamed player's row), null: not known (the generic ghost)
  * @param {LmConnection} lm
@@ -397,6 +398,13 @@ function lmGhostOfName(lm, nick) {
  *                               of the lists before (_lmGhostTrk.near): approximate the same way
  *           LM_OBS_UNAVAILABLE  nothing: no ghost of his, or his ghost has no place */
 var LM_OBS_UNAVAILABLE = 0, LM_OBS_RESOLVED = 1, LM_OBS_AMBIGUOUS = 2, LM_OBS_NEAR = 3;
+/** @typedef {{ at: number, gi: number, mass: number | null, x: number | null, y: number | null, status: number }} LmGhostObs
+ * lmGhostObsAtRow's answer (x / y: the ghost's place in the world frame, as drawn) */
+/** @param {LmConnection} lm
+ * @param {number} k
+ * @param {LmGhostObs} out
+ * @param {boolean} [near]
+ * @returns {LmGhostObs} out */
 function lmGhostObsAtRow(lm, k, out, near) {
     var at = lmGhostAtRow(lm, k), gc = lm.ghostCells, gi = at >= 0 ? at : at === -1 && near ? _lmGhostNearRow(lm, k) : -1;
     /* Idea 02: only where nothing else is known (no ghost, not maybe one): never RESOLVED (at -1) */
@@ -445,6 +453,9 @@ function _lmGhostNearRow(lm, k) {
     if ((lm._lmLbConn || 0) !== (lm._connectSeq || 0))
         return -1;
     b = lm._lmGhostRowsNext;
+    /* (level 3: both boards are there) */
+    if (!b || !lm._lmGhostRows)
+        return -1;
     if (row === b[k])
         return k;
     if (gc.length > cur.length || _lmGhostNickOnce(cur, row.nick) !== k)
@@ -522,8 +533,8 @@ _lmGhostTrk.list = function (lm) {
         if (i >= 0) {
             po = i * H;
             s = p.s[i];
-            dx = g.rawX - p.x[po];
-            dy = g.rawY - p.y[po];
+            dx = Number(g.rawX) - p.x[po];
+            dy = Number(g.rawY) - p.y[po];
             dt = t - p.t[po];
             /* a step past the speed envelope (a split, a merge: the biggest piece changed): the
              * velocity starts again from this sample */
@@ -545,8 +556,8 @@ _lmGhostTrk.list = function (lm) {
             }
         }
         q.s[j] = s + 1;
-        q.x[o] = g.rawX;
-        q.y[o] = g.rawY;
+        q.x[o] = Number(g.rawX);
+        q.y[o] = Number(g.rawY);
         q.m[o] = g.mass;
         q.t[o] = t;
     }
@@ -565,6 +576,9 @@ _lmGhostTrk.list = function (lm) {
 /** @type {LmGhostTracker['anchor']} */
 _lmGhostTrk.anchor = function (lm, p, m, len) {
     var a = lm._lmGhostRows, b = lm._lmGhostRowsNext, i, lv, r;
+    /* (a level above 0 needs the list's board) */
+    if (!a)
+        return;
     for (i = 0; i < m; i++) {
         lv = lmGhostRowLevel(lm, i, len);
         if (lv === 1 || lv === 2) {
@@ -583,7 +597,7 @@ _lmGhostTrk.anchor = function (lm, p, m, len) {
         else if (lv === 3 && p.an[i]) {
             r = a[i];
             if (!(r && r.nick === p.nick[i] && r.id === p.id[i])) {
-                r = b[i];
+                r = b?.[i];
                 if (!(r && r.nick === p.nick[i] && r.id === p.id[i]))
                     p.an[i] = 0;
             }
@@ -629,11 +643,11 @@ _lmGhostTrk.assoc = function (p, m, gc, n, dt) {
         for (j = 0; j < n; j++) {
             g = gc[j];
             e = i * CAP + j;
-            dx = g.rawX - px;
-            dy = g.rawY - py;
+            dx = Number(g.rawX) - px;
+            dy = Number(g.rawY) - py;
             dp = Math.sqrt(dx * dx + dy * dy);
-            dx = g.rawX - x0;
-            dy = g.rawY - y0;
+            dx = Number(g.rawX) - x0;
+            dy = Number(g.rawY) - y0;
             dl = Math.sqrt(dx * dx + dy * dy);
             if (dl < dp)
                 dp = dl;
@@ -764,9 +778,9 @@ _lmGhostTrk.near = function (lm, k) {
     if (lv === 1 || lv === 2)
         return -1;
     if (lv === 3) {
-        r = lm._lmGhostRows[at];
+        r = lm._lmGhostRows?.[at];
         if (!(r && r.nick === row.nick && r.id === row.id)) {
-            r = lm._lmGhostRowsNext[at];
+            r = lm._lmGhostRowsNext?.[at];
             if (!(r && r.nick === row.nick && r.id === row.id))
                 return -1;
         }

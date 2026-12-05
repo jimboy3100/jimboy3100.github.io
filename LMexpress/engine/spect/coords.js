@@ -49,7 +49,7 @@ function lmMainCentre(axis) {
             return (lo + hi) / 2;
     }
     var c = axis ? lm._lmBorderCY : lm._lmBorderCX;
-    return Number.isFinite(c) ? c : -(axis ? lm.mapOffsetY : lm.mapOffsetX);
+    return typeof c === 'number' && Number.isFinite(c) ? c : -(axis ? lm.mapOffsetY : lm.mapOffsetX);
 }
 /** @param {number} axis 0: x, 1: y @returns {number} */
 /* the main connection's scale k (world units per raw unit); 1 when unknown (older core, private) */
@@ -58,7 +58,7 @@ function lmMainScale(axis) {
     if (lm.isLegendWorld || lm.serverType === 'expandingland')
         return 1;
     var k = axis ? lm._lmBorderKY : lm._lmBorderKX;
-    return Number.isFinite(k) && k > 0 ? k : 1;
+    return typeof k === 'number' && Number.isFinite(k) && k > 0 ? k : 1;
 }
 /** @param {number} v @param {number} axis 0: x, 1: y @returns {number} */
 /* Rotate Map display flip (self-inverse), as the main client does for its own cells */

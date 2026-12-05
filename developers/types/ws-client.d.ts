@@ -1,9 +1,9 @@
 /* The main connection's client: engine/core/world/ws-client.js (checked). Its members of
  * window.legendmod are in connection.d.ts (LmConnection); here the records it reads, keeps and hands
  * over (Senpa, the connection state machine, the play gate's view of the socket, the LZ4 output) and
- * the page globals it calls by their bare name. The fields it shares with the unchecked world files
- * and with packet-dispatcher.js (indexedCells, playerCellIDs, the Garix tab ids, clientKey ...) stay
- * LmConnection's index signature (`any`). */
+ * the page globals it calls by their bare name. The fields it shares with the other world files and
+ * with packet-dispatcher.js (indexedCells, playerCellIDs, the Garix tab ids, clientKey ...) are
+ * declared with LmConnection too. */
 
 /* a socket message as onMessage takes it: a WebSocket MessageEvent (binaryType 'arraybuffer'), or the
  * { data } the Senpa WASM socket's onMessage callback is wrapped in (data: the frame's bytes) */
@@ -29,6 +29,14 @@ type LmConnState = 'idle' | 'connecting' | 'replay' | 'handshaking' | 'open' | '
 type LmConnWhy = 'connect' | 'replay url' | 'socket open' | 'server data' | 'socket close' | 'retry timer'
     | 'master recovery' | 'retries over' | 'master gave up' | 'client outdated' | 'no reconnect' | 'disconnect'
     | 'practice start' | 'practice end';
+/* the state fields as their one writer sees them (the state table's set in _lmConnTo, ws-lifecycle.js):
+ * on LmConnection they are readonly */
+interface LmConnStateWrite {
+    _lmConnState?: LmConnState;
+    _lmConnWhy?: LmConnWhy;
+    _lmConnAt?: number;
+    _lmConnLog?: LmConnState[];
+}
 /* _lmConnIs: a group of states ('live': handshaking, open, practice) */
 type LmConnKind = 'live';
 /* a row of _lmConnTable: from ('*': any), event, to */

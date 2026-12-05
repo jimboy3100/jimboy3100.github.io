@@ -13,10 +13,10 @@
 
     window._lmMergeDescriptors(LM, {
 
-        /** @param {{ wheelDelta: number, detail: number }} t a wheel event (DOMMouseScroll: no wheelDelta, so detail) */
-        setZoom(t: { wheelDelta: number, detail: number }) {
+        /** @param {Event & { wheelDelta?: number | undefined, detail?: number | undefined }} t a wheel event (DOMMouseScroll: no wheelDelta, so detail) */
+        setZoom(t: Event & { wheelDelta?: number | undefined, detail?: number | undefined }) {
             //t.preventDefault(), this.zoomValue *= Math.pow(defaultmapsettings.zoomSpeedValue2, t.wheelDelta / -120 || t.detail || 0), this.zoomValue > 4 / this.viewScale && (this.zoomValue = 4 / this.viewScale);
-            this.zoomValue *= Math.pow(defaultmapsettings.zoomSpeedValue2 + 1, t.wheelDelta / -120 || t.detail || 0);
+            this.zoomValue *= Math.pow(defaultmapsettings.zoomSpeedValue2 + 1, Number(t.wheelDelta) / -120 || t.detail || 0);
             if (this.zoomValue > 4 / this.viewScale) {
                 this.zoomValue = 4 / this.viewScale;
             }

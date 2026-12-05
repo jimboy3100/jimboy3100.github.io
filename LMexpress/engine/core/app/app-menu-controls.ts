@@ -149,7 +149,7 @@
                 else if (!_lmRule && typeof _lmFit === 'number') _lmFit = Math.min(_lmMax, Math.max(_lmMin, _lmFit));
                 if (_lmFit !== _lmCur) {
                     /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[/** @type {string} */ ((name) as string)] = _lmFit;
-                    if (ogario.hasOwnProperty(name)) ogario[name] = _lmFit;
+                    if (ogario.hasOwnProperty(name)) ogario[String(name)] = _lmFit;
                     try { app.saveSettings(defaultmapsettings, 'ogarioSettings'); } catch (eFit) { }
                 }
             }
@@ -187,7 +187,7 @@
                 } else {
                     $('#' + name + '-value').text(t);
                     /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[/** @type {string} */ ((name) as string)] = t;
-                    if (ogario.hasOwnProperty(name)) ogario[name] = t;
+                    if (ogario.hasOwnProperty(name)) ogario[String(name)] = t;
                     if (callback) app[callback]();
                 }
                 saveSoon();
