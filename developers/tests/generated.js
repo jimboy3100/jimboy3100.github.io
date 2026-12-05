@@ -701,6 +701,73 @@ function assertBrowserConfigContracts() {
         fs.rmSync(root, { recursive: true, force: true });
     }
 }
+/* the any-flow ratchet of typecheck.js (TS-06) on an in-memory program: what counts as a Window, Lm* any-index or
+ * any-receiver access, a candidate adding window.__lmNoSuch.x fails naming its file, the baseline only falls */
+function assertAnyFlowContracts() {
+    const tc = require('../tools/typecheck.js');
+    const ts = tc.anyFlowCompiler();
+    const root = path.join(__dirname, '..', '..');
+    const decl = path.join(root, 'developers', 'types', '__anyflow-fixture.d.ts');
+    const file = path.join(root, 'LMexpress', '__anyflow-fixture.ts');
+    const rel = 'LMexpress/__anyflow-fixture.ts';
+    const declText = [
+        'interface Window { [key: string]: any; [index: number]: Window; known: number }',
+        'declare var window: Window;',
+        'interface LmConnection { [key: string]: any; socket: number }',
+        'interface LmCell { [key: string]: any; id: number }',
+        'interface LmProtoFields { [field: string]: any }',
+        'interface LmProtoMessage extends LmProtoFields { type: number }',
+        'interface Other { [key: string]: any }',
+        'declare var conn: LmConnection; declare var cell: LmCell | undefined; declare var msg: LmProtoMessage;',
+        "declare var other: Other; declare var loose: any; declare var key: string; declare var known: 'known';"
+    ].join('\n');
+    const body = [
+        'window.known; window[known]; window[0]; window.foo; window[key];', /* window: 2 */
+        'conn.socket; conn.bar; cell?.id; cell?.baz; msg.type; msg.field;', /* lmIndex: 3 */
+        'other.x; loose.a.b; window.foo.bar;' /* anyReceiver: 3 (a, b, bar); window: +1 */
+    ].join('\n');
+    const options = { noEmit: true, strict: true, target: ts.ScriptTarget.ES2020, lib: ['lib.es5.d.ts'], types: [] };
+    const programOf = (text) => {
+        const host = ts.createCompilerHost(options);
+        const getSourceFile = host.getSourceFile.bind(host), fileExists = host.fileExists.bind(host), readFile = host.readFile.bind(host);
+        const mem = (f) => path.resolve(f) === decl ? declText : path.resolve(f) === file ? text : undefined;
+        host.getSourceFile = (f, lang, ...rest) => { const t = mem(f); return t !== undefined ? ts.createSourceFile(f, t, lang) : getSourceFile(f, lang, ...rest); };
+        host.fileExists = (f) => mem(f) !== undefined || fileExists(f);
+        host.readFile = (f) => mem(f) ?? readFile(f);
+        return ts.createProgram([decl, file], options, host);
+    };
+    const counted = tc.countAnyFlow(ts, programOf(body), [file]);
+    assert.deepEqual(counted.files, { [rel]: { window: 3, lmIndex: 3, anyReceiver: 3 } });
+    assert.deepEqual(counted.owners, { Window: 3, LmConnection: 1, LmCell: 1, LmProtoMessage: 1 });
+    const baseline = counted.files;
+    const candidate = tc.countAnyFlow(ts, programOf(body + '\nwindow.__lmNoSuch.x;\n'), [file]).files;
+    assert.deepEqual(tc.compareAnyFlow(candidate, baseline).rises, [rel + ': window 4 > baseline 3', rel + ': anyReceiver 4 > baseline 3'], 'a new access fails, naming the file');
+    assert.throws(() => tc.lowerAnyFlowBaseline(candidate, baseline), /never raises a count/);
+    const fewer = { [rel]: { window: 1, lmIndex: 3, anyReceiver: 3 } };
+    const gone = { ...baseline, 'LMexpress/deleted.ts': { window: 5, lmIndex: 0, anyReceiver: 1 } };
+    assert.deepEqual(tc.compareAnyFlow(fewer, gone), { rises: [], falls: [rel + ': window 1 < baseline 3'], stale: ['LMexpress/deleted.ts'] });
+    assert.deepEqual(tc.lowerAnyFlowBaseline(fewer, gone), fewer, 'lowered, deleted file dropped');
+    assert.deepEqual(tc.lowerAnyFlowBaseline({ [rel]: { window: 0, lmIndex: 0, anyReceiver: 0 } }, baseline), {}, 'all-zero entry dropped');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-anyflow-'));
+    try {
+        const put = (data) => { const f = path.join(tmp, 'b.json'); fs.writeFileSync(f, JSON.stringify(data)); return f; };
+        assert.deepEqual(tc.readAnyFlowBaseline(put({ files: baseline })), baseline);
+        assert.throws(() => tc.readAnyFlowBaseline(put({ files: { [rel]: { window: -1, lmIndex: 0, anyReceiver: 0 } } })), /not a count/);
+        assert.throws(() => tc.readAnyFlowBaseline(put({ files: { [rel]: { window: 1, lmIndex: 0 } } })), /anyReceiver is not a count/);
+        assert.throws(() => tc.readAnyFlowBaseline(put({})), /expected object/);
+    }
+    finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    assert.ok(Object.keys(tc.readAnyFlowBaseline()).length > 0, 'the committed baseline reads');
+}
+try {
+    assertAnyFlowContracts();
+    check('any-flow ratchet contracts pass (Window / Lm* any index / any receiver, a rise names its file, the baseline only falls)', true);
+}
+catch (err) {
+    check('any-flow ratchet contracts pass', false, err instanceof Error ? err.message : String(err));
+}
 try {
     assertBrowserConfigContracts();
     check('browser compiler configuration audit contracts pass', true);
