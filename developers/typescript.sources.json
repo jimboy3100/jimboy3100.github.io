@@ -318,10 +318,6 @@
       "output": "LMexpress/engine/ogario.v4.master.regionobj.js"
     },
     {
-      "source": "LMexpress/engine/wasm_cells.ts",
-      "output": "LMexpress/engine/wasm_cells.js"
-    },
-    {
       "source": "LMexpress/engine/wasm_quadtree.ts",
       "output": "LMexpress/engine/wasm_quadtree.js"
     },

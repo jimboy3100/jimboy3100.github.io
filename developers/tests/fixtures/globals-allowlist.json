@@ -506,7 +506,6 @@
   "VisualBundlesConfig",
   "WalletProductBundlesConfig",
   "WalletSoftPurchasesConfig",
-  "WasmCellParser",
   "WasmQuadTree",
   "WebSocket",
   "Writer",

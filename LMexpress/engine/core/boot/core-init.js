@@ -442,8 +442,6 @@
             }
             catch (e) { } }, 3000);
             /* Initialize WASM acceleration modules (async, non-blocking) */
-            /* WasmCellParser is not used since its updateCells path was removed: its init only downloaded and
-             * compiled cell_parser.wasm from jsDelivr on every load */
             if (!_lmBootStep('WasmQuadTree.init', function () { if (typeof WasmQuadTree !== 'undefined')
                 WasmQuadTree.init().catch(function (e) { console.warn('[WASM] QuadTree init failed:', e); }); }))
                 return;

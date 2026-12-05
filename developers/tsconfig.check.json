@@ -186,7 +186,6 @@
     "../LMexpress/engine/spect/mb-login.ts",
     "../LMexpress/engine/spect/factories.ts",
     "../LMexpress/engine/spect/fullmap-health.ts",
-    "../LMexpress/engine/wasm_cells.ts",
     "../LMexpress/engine/wasm_quadtree.ts",
     "../LMexpress/extension/background.ts",
     "../LMexpress/extension/popup.ts",

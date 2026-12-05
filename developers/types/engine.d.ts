@@ -3,28 +3,6 @@
  * dyinglight.d.ts. Left unchecked: minified or vendor code: quadtree.js, foggy.js, buffer.js,
  * senpa_module.js (Emscripten glue); the loader bootstrap copy in ogario.v4.js. */
 
-/* engine/wasm_cells.js: the exports of cell_parser.wasm (the module's own contract, read once after
- * instantiate) and the records parse() builds from its output buffers */
-type LmCellParserExports = {
-    memory?: WebAssembly.Memory;
-    get_eat_buf(): number;
-    get_cell_buf(): number;
-    get_remove_buf(): number;
-    /* (input offset, length, 1 = MultiOgar/legacy protocol) -> address of {eat, cell, remove} counts */
-    parse_cells(inputOffset: number, len: number, isLegacy: number): number;
-};
-interface LmWasmCellRecord {
-    id: number; x: number; y: number; size: number; flags: number; extFlags: number;
-    r: number; g: number; b: number; hasColor: number; accountId: number;
-    skinOff: number; skinLen: number; nameOff: number; nameLen: number; ownerId: number; cellType: number;
-}
-interface LmWasmCellParse {
-    eatEvents: { eater: number; victim: number }[];
-    cells: LmWasmCellRecord[];
-    removes: number[];
-    rawBuf: Uint8Array;
-}
-
 /* utils/key-event.js: the fields the KeyEvent constructor sets (modifiers set <name>Key) and what it is made from */
 interface LmKeyEvent {
     [key: string]: unknown;

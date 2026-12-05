@@ -227,7 +227,6 @@ Additional executable owners to inventory before any packaging migration:
 | Owner | Required decision |
 | --- | --- |
 | engine/core/loader/feature-loaders.js and existing _lmLoader | Resolve ordered and lazy modules (including Practice, Replay Studio, theme workshop, discovery, plugins, HUD editor and gamepad) from a build-generated local inventory in a store build; retain one loader and the existing public URL contracts. |
-| engine/wasm_cells.js | Currently fetches cell_parser.wasm from a mutable CDN repository reference. Include reviewed binary and source/build provenance in a packaged release if used; retain the JS fallback. |
 | engine/core/agar-config/agar-actions.js; modules/shop/shop-uploader.js | Review generated worker code and importScripts dependencies; use audited packaged worker entry points where required. |
 | engine/master/master-config.js; engine/core/agar-config/agar-actions.js; other dynamic execution sites | Inventory runtime code generation (new Function and related mechanisms), distinguish fixed local code from external/user-controlled input; replace unsupported execution paths with reviewed explicit logic without changing protocols. |
 | modules/userscripts/userscripts.js; modules/plugins.js | Existing five-slot user-script system requires separate policy review. A user-script manager exception cannot be assumed for this multi-purpose game client. Do not silently run imported code in a store build. Preserve the existing website/userscript functionality. |

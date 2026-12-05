@@ -25,7 +25,7 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
 | `quarantine/server-side/` | Source of the deployed settings store and player relay (`server-side/lm-server/`), the older PHP settings store (`server-side/lmsettings-master/`) and notes on the private servers; the site never loads them. The archived map server (`socket-master/`), the Legend Clan server and extension (`lc/`) and the settings-store example client were deleted on 2026-12-05 (Git history, records in `developers/audit/manifest.json`). |
 | `knowledge/`, `.well-known/` | Facts for search engines and assistants, app links, security contact, certificate validation. |
 | `developers/` | The developers page, `i18n/` (language sources, scanner, build), `tests/` (local test suite, see `tests/README.md`), `tools/` (`typecheck.js`, `build-typescript.js`, `verify.js`, etc.), `typescript.sources.json` (manifest of native classic `.ts` modules compiled to sibling `.js`), `types/` (contracts and page globals of the strict checker `tsconfig.check.json`, whose TypeScript version `package.json` pins), `bench/`, `audit/manifest.json`. |
-| `wasm/`, `monitor/`, `nicks/` | WebAssembly parser sources and builds (not loaded by the game), the player monitor pages, nickname tools. |
+| `wasm/`, `monitor/`, `nicks/` | The kept WebAssembly builds `cell_parser.wasm` and `quadtree.wasm` (not loaded by the game; `developers/tests/bench-dense.js` reads `quadtree.wasm`; their C sources, `build.sh` and the `engine/wasm_cells.js` glue are in the Git history, records in `developers/audit/manifest.json`), the player monitor pages, nickname tools. |
 
 ## Deletion rules
 
