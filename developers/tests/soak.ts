@@ -19,6 +19,12 @@
  * 2. LMEvents (ogario.v4.js) with the death recap module: spawn / death / server change and its
  *    switch off and on: the listener lists keep their size, at most one sampling interval, none
  *    after a death;
+ * 2b. the main connection (the real LM.connect / onOpen / onMessage / onClose / closeConnection and
+ *    core.connect / disconnect in reconnect.js's stubbed scope, no network): agar.io and a private
+ *    Expanding Land server, each opened with its first packets, dropped and reconnected (master's
+ *    recovery, the private-server retry) and switched to another server, then Disconnect: every round
+ *    ends idle with no socket still holding a handler, no interval, no pending timeout, and the listener
+ *    count, peak and connection-state steps of the first round;
  * 3. the heap after a garbage collection grows by less than a few MB over the later rounds.
  * node developers/tests/soak.js */
 'use strict';
@@ -26,6 +32,7 @@ import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
 import v8 = require('v8');
 import ledger = require('./lib/resource-ledger');
+import hostHelpers = require('./lib/host-helpers');
 const { readSource: _lmReadSource } = sourcePaths;
 /* the fake clock, listener and socket ledgers shared with the other leak tests */
 const { clock, listeners, sockets: socketLedger } = ledger;
@@ -465,12 +472,133 @@ const E = (() => {
     return { round, base, get maxIv() { return maxIv; }, get ivAfterDeath() { return ivAfterDeath; }, get listOk() { return listOk; }, pending: () => C.count(), listeners: counts };
 })();
 
+/* ============ 2b. the main connection: connect, open, first packets, a drop or a server switch, the reconnect ============ */
+/* The real LM.connect / _finishConnect / _lmConnWatch / onOpen / onMessage / onClose / _lmConnTo /
+ * closeConnection / _clearKeepalives, the protocol adapters (their ping intervals) and core.connect /
+ * core.disconnect, in a stubbed scope as reconnect.js runs them (whatever the code reads and this test
+ * does not give is a callable stub; no network): its timers, intervals, sockets and listeners are the
+ * ledger's. A socket is a browser's: close() is CLOSING at once and CLOSED with its close event (when
+ * a handler is still set) 30 ms later, so the agar.io > agar.io switch waits for it as in the page. */
+interface MainLM {
+    socket: object | null; serverType?: string; connectionIntegrity?: boolean; _lmConnState?: string;
+    clientKey?: number | null; lastPacketReceived?: number; lastValidPacket?: number; _lmLastWorldUpdate?: number;
+    _lmConnTo(next: string, why: string, from?: string): boolean;
+}
+interface MainCore { connect(url: string): void; disconnect(): void }
+const MC = (() => {
+    const L = ledger.ledger(), C = L.clock, made: ledger.LedgerSocket[] = [], lf = src.replace(/\r\n/g, '\n');
+    /* the engine's address helpers (history-badges.js, loaded before ws-client.js) */
+    const HOST = hostHelpers.hostHelpers();
+    class BrowserWS extends L.sockets.WebSocket {
+        constructor(url: string) { super(url); made.push(this); }
+        override close(): void {
+            if (this.readyState >= 2) return;
+            this.readyState = 2;
+            C.setTimeout(() => { super.close(); if (this.onclose) this.onclose({ code: 1000 }); }, 30);
+        }
+    }
+    class FakeDate extends Date { static override now() { return C.now; } }
+    const stub: unknown = new Proxy(function () { return stub; }, {
+        get: (_t, k) => k === Symbol.toPrimitive ? () => '' : k === 'length' ? 1 : k === 'then' ? undefined : stub, set: () => true, apply: () => stub
+    });
+    const counts: Record<string, number> = {}, seq: string[] = [];
+    let core: MainCore | null = null;
+    /* master's recovery after an agar.io drop (master.onDisconnect), in short: a new generation, the same arena 1 s later */
+    const master = {
+        connectionGeneration: 0, _unexpectedFails: 0, _lmRealmTimer: null, _lmFindGaveUp: false, findServerTimer: 0,
+        onConnect() { },
+        onDisconnect(info: { ws: string }) {
+            master.connectionGeneration++;
+            master.findServerTimer = C.setTimeout(() => { master.findServerTimer = 0; if (core) core.connect(info.ws); }, 1000);
+        }
+    };
+    const winRaw: Record<string, unknown> = {
+        agarioUID: '', expandingLandUID: '', _lwAuth: null, master, _lmReplayQuiet: false, _lmConnLenient: false,
+        LMEvents: { _has: () => false, emit() { } }, lmCounters: { inc: (k: string) => { counts[k] = (counts[k] || 0) + 1; } },
+        addEventListener: L.listeners.add, removeEventListener: L.listeners.remove, lmProtocolAdapters: undefined
+    };
+    const win = new Proxy(winRaw, { get: (t, k) => (typeof k === 'string' && k in t ? t[k] : stub), set: (t, k, v) => { if (typeof k === 'string') t[k] = v; return true; } });
+    const base: Record<string, unknown> = {
+        window: win, document: { hidden: false, addEventListener: L.listeners.add, removeEventListener: L.listeners.remove },
+        WebSocket: BrowserWS, setTimeout: C.setTimeout, clearTimeout: C.clear, setInterval: C.setInterval, clearInterval: C.clear,
+        performance: { now: () => C.now }, console: { log() { }, warn() { }, error() { } }, Date: FakeDate,
+        Math: Object.assign(Object.create(Math), { random: () => 0.5 }), Object, Array, String, Number, Boolean, JSON, parseInt, URL, URLSearchParams,
+        Promise, Error, DataView, ArrayBuffer, Uint8Array, undefined, _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
+    };
+    const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
+    new Function('scope', 'with (scope) {' + sourcePaths.readProtocolAdapters() + '}')(scope);
+    const body = (parts: string[]): string => parts.map((p) => p.replace(/,\s*$/, '')).join(',\n');
+    const LM: MainLM = Object.assign(new Function('scope', 'with (scope) { return ({' + body([
+        cut(lf, '        connect(t) {\n', '        replayfunctions() {'),
+        cut(lf, '        closeConnection() {\n            /* P1 fix', '        _senpaCanSend() {'),
+        cut(lf, '        _lmResetMapEvent() {\n', '        /* ms since the current map event began')
+    ]) + '}); }')(scope), {
+        flushCellsData() { }, replayfunctions() { }, createView: () => stub, sendMessage() { }, mapEvent: {}, decayInfo: {},
+        /* the packet switch (not part of this): the 241 key, the time of a packet and of a world update */
+        handleMessage(this: MainLM, view: DataView) {
+            this.lastPacketReceived = this.lastValidPacket = C.now;
+            if (view.getUint8(0) === 241) this.clientKey = 1;
+            if (view.getUint8(0) === 16) this._lmLastWorldUpdate = C.now;
+        }
+    });
+    base.LM = LM; winRaw.legendmod = LM;
+    const theCore: MainCore = new Function('scope', 'with (scope) { return ({' + body([cut(lf, '        connect(url) {\n', '        sendNick(nick) {')]) + '}); }')(scope);
+    core = theCore; winRaw.core = theCore;
+    const to = LM._lmConnTo;
+    LM._lmConnTo = function (this: MainLM, n: string, why: string, from?: string): boolean { const r = to.call(this, n, why, from); if (r) seq.push(n); return r; };
+
+    const fire = (s: object, k: string, ev?: unknown): void => { const f: unknown = Reflect.get(s, k); if (typeof f === 'function') f.call(s, ev); };
+    const sock = (): ledger.LedgerSocket => { const s = LM.socket; const m = made.find((x) => x === s); if (!m) throw new Error('no main socket'); return m; };
+    let peak: Record<string, number> = {};
+    const sample = (): void => { const n = L.snapshot(); for (const k of ['sockets', 'intervals', 'timeouts']) peak[k] = Math.max(peak[k] || 0, n[k]); };
+    const step = (ms: number): void => { C.advance(ms); sample(); };
+    /* the server accepts the socket and sends its first packets (agar.io: the 241 key first); 6 s of play
+     * (the 5 s stability timer runs, the ping interval ticks) */
+    const open = (): void => {
+        step(50);
+        const s = sock(), pk = (op: number): void => { const b = new ArrayBuffer(5); new DataView(b).setUint8(0, op); fire(s, 'onmessage', { data: b }); };
+        s.readyState = 1; fire(s, 'onopen'); sample();
+        if (LM.connectionIntegrity) pk(241);
+        pk(16); sample();
+        step(6000);
+    };
+    const AG1 = 'wss://live-arena-abcde.agar.io:443', AG2 = 'wss://live-arena-fghij.agar.io:443', EL1 = 'wss://ffa.legendmod.ml:8080', EL2 = 'wss://eu.expanding.land/ws.lm';
+    const handlers = (s: object): number => ['onopen', 'onmessage', 'onerror', 'onclose'].filter((k) => Reflect.get(s, k)).length;
+    const rounds: Array<{ ok: boolean; seq: string; peak: string; left: string; made: number }> = [];
+    let first: { seq: string; peak: string; listeners: number; diff: string; made: number } | null = null;
+    function round(): boolean {
+        const before = L.snapshot();
+        peak = {}; seq.length = 0; made.length = 0;
+        theCore.connect(AG1); open();
+        /* agar.io drops it: master's recovery reconnects the same arena */
+        L.sockets.drop(sock()); sample(); step(1000); open();
+        /* a switch to another arena: the new socket waits for the old one's close */
+        theCore.connect(AG2); open();
+        /* to a private Expanding Land server (no account: no logout wait) */
+        theCore.connect(EL1); open();
+        /* it drops: the private-server retry (1 s) reconnects it */
+        L.sockets.drop(sock()); sample(); step(1000); open();
+        /* a switch to another Expanding Land server, then Disconnect */
+        theCore.connect(EL2); open();
+        theCore.disconnect(); step(1000);
+        const n = L.snapshot(), live = made.filter((s) => s.readyState !== 3 || handlers(s) > 0).length;
+        const r = { seq: seq.join(), peak: JSON.stringify(peak), made: made.length,
+            left: JSON.stringify({ state: LM._lmConnState, sockets: live, intervals: n.intervals, timeouts: n.timeouts, listeners: n.listeners }), ok: false };
+        if (!first) { first = { seq: r.seq, peak: r.peak, listeners: n.listeners, diff: JSON.stringify(L.diff(before, n)), made: r.made }; return true; }
+        r.ok = LM._lmConnState === 'idle' && live === 0 && n.sockets === 0 && n.intervals === 0 && n.timeouts === 0 && n.listeners === first.listeners &&
+            r.seq === first.seq && r.peak === first.peak && r.made === first.made && !counts.illegalConnTransitions;
+        rounds.push(r);
+        return r.ok;
+    }
+    return { round, rounds, counts, get first() { return first; }, get ok() { return rounds.filter((x) => x.ok).length; } };
+})();
+
 /* ============ the soak ============ */
 const N = 40;
-S.round(0); E.round(0); M.round(0);
+S.round(0); E.round(0); M.round(0); MC.round();
 gc(); const heap0 = heapMB();
 /* a round that leaves something behind ends the soak (leaked intervals would only slow the later rounds down) */
-for (let r = 1; r <= N && S.roundsOk === r && M.roundsOk === r && E.listOk; r++) { S.round(r); E.round(r); M.round(r); }
+for (let r = 1; r <= N && S.roundsOk === r && M.roundsOk === r && E.listOk && MC.ok === r - 1; r++) { S.round(r); E.round(r); M.round(r); MC.round(); }
 gc(); const heap1 = heapMB();
 
 const a = S.after;
@@ -484,6 +612,15 @@ check('multibox: the peak and the unit numbers are the same every round, nothing
     JSON.stringify(M.rounds.slice(0, 2).map((x) => x.peak)));
 check('LMEvents: spawn / death / server change listener lists keep their size over ' + (N + 1) + ' lives and switch toggles (' + E.base + ')', E.listOk && E.base === '[1,1,1]', JSON.stringify(E.listeners()));
 check('death recap: one sampling interval while alive, none after the death or at the end', E.maxIv === 1 && E.ivAfterDeath === 0 && E.pending().iv === 0, E.maxIv + '/' + E.ivAfterDeath + '/' + E.pending().iv);
+/* the steps of a main-connection round: agar.io open, its drop and master's reconnect, a switch to another arena, to
+ * Expanding Land, its drop and the retry, a switch to another Expanding Land server, Disconnect */
+const MC_SEQ = ['connecting,handshaking,open', 'closing,reconnect-wait', 'connecting,handshaking,open', 'connecting,handshaking,open', 'connecting,handshaking,open',
+    'closing,reconnect-wait', 'connecting,handshaking,open', 'connecting,handshaking,open', 'idle'].join();
+const mcBad = MC.rounds.filter((x) => !x.ok), mc0 = MC.first;
+check('main connection: the first round (agar.io and a private Expanding Land server) walks connect > open, a drop > the reconnect, a server switch and Disconnect (' + (mc0 && mc0.seq.split(',').length) + ' steps, 6 sockets) and adds only the page\'s one network-diagnostics listener (' + (mc0 && mc0.diff) + ')',
+    !!mc0 && mc0.seq === MC_SEQ && mc0.made === 6 && mc0.diff === '{"listeners":1}' && mc0.listeners === 1, mc0 ? mc0.seq + ' ' + mc0.diff : 'not run');
+check('main connection: ' + MC.ok + '/' + N + ' rounds end idle with 0 sockets with handlers, 0 intervals and 0 pending timeouts, the listener count unchanged and the same peak every round (' + (mc0 && mc0.peak) + ')',
+    MC.ok === N && MC.rounds.length === N, JSON.stringify(mcBad.slice(0, 2)) + ' ' + JSON.stringify(MC.counts));
 check('heap after GC: +' + (heap1 - heap0).toFixed(2) + ' MB over ' + N + ' rounds (< 4 MB)', heap1 - heap0 < 4);
 console.log('soak: ' + a.length + ' rounds in ' + (Date.now() - t0) + ' ms');
 console.log(fail ? fail + ' FAILED' : 'all passed');
