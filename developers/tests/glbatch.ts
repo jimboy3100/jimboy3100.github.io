@@ -37,6 +37,10 @@
  *                                 expansion and shrink, cover on and off, ordinary and ordered, against
  *                                 drawLegendWorldDeformedCanvasCell's Canvas2D picture; an identity map
  *                                 as the negative control; the reset and leaving Expanding Land
+ *     --pixi --video-combined     C100: eight video cells with their nick and mass labels, food, the
+ *                                 active multibox ring (P1, then P2) and a foreground layer: ordered =
+ *                                 ordinary, labels from own textures = the atlas frame (each byte within
+ *                                 1), every label centre within 1 px of Canvas2D's
  *     --pixi --standalone-labels  B4: labels from textures of their own, forced direct and staged, from
  *                                 cold entries, against the atlas frame
  *     --ref REF      git revision of the reference version (default c677d1ba = 3.608; --pixi: PIXI_REF), with
@@ -4897,9 +4901,175 @@ const VIDEO_PAGE = String.raw`
         return { checks: C.list };
     }
 
+    /* ---- C100 (--video-combined): eight video cells with their real labels, food, the active
+     * multibox ring and a foreground overlay in one scene ---- */
+    async function videoCombined(newSrc, defaults, cfg) {
+        var C = Checks(), srcs = [], w = null;
+        var rnd = (function (a) { return function () { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; })(4242);
+        var FOOD = ['#ff3b3b', '#33ff66', '#3388ff', '#ffcc00', '#cc33ff', '#00e5ff'], food = [];
+        /* the food in a strip under the cells (the ring annuli stay clear of it) */
+        for (var f = 0; f < 400; f++) food.push({ id: 800000 + f, x: (rnd() - 0.5) * 3600, y: 860 + rnd() * 150, size: 10 + rnd() * 3, color: FOOD[f % 6], invisible: false, isFood: true, removed: false });
+        var spec = [];
+        for (var i = 0; i < 8; i++) spec.push(sceneCell(i + 1, -1500 + (i % 4) * 1000, i < 4 ? -500 : 500, 200, '#405060', 'Vid' + i, false, i === 0 ? { own: 1 } : i === 1 ? { own: 2 } : {}));
+        var opts = function (ord, R) {
+            return {
+                ord: ord,
+                before: function () { if (!R.drawPixiFood(food)) throw Error('drawPixiFood declined'); },
+                /* the foreground: a stand-in layer over the cells (drawMiscRings' layer), across cell 3 */
+                after: function () {
+                    var c = R._lmPixiCtxFor(4);
+                    if (!c) throw Error('no stand-in context for the foreground');
+                    c.save(); c.globalAlpha = 0.5; c.fillStyle = '#ffffff'; c.fillRect(350, -660, 260, 160); c.restore();
+                }
+            };
+        };
+        /* P2: a live multibox unit (slot 2) that owns cell 2 (_lmMbOwnLive; lmMbUnitValid asks the
+         * page's lmMbPlayers whether it is current) */
+        var unit = { player: true, number: 1, slotId: 2, connectionGeneration: 7, _lmOwnsId: function (id) { return id === 2; } };
+        var keepPlayers = window.lmMbPlayers;
+        window.lmMbPlayers = { isCurrent: function (u) { return u === unit; } };
+        var mk = async function (own) {
+            var v = await pixiWorld(newSrc, defaults, { scale: 0.5, map: { showGrid: false, noNames: false, showMass: true, namesStroke: true, massStroke: true, shortMass: false,
+                showCellShadows: false, cellContours: false, virusGlow: false, videoSkins: true, videoDestorted: false, customSkins: true,
+                mbRingsP1: true, mbRingsP2: true, mbRingsActiveOnly: true } });
+            var env = v.env;
+            env.application.setAutoHideCellInfo = function () { return false; };
+            env.window.LM_DPR = 1;
+            env.window.legendmod5 = { mergeTimer: false };
+            env.LM.multiBoxPlayerExists = true; env.window.multiboxPlayerEnabled = 0;
+            srcs.forEach(function (s, k) { var u = 'https://skins.test/c' + k + '.webm'; env.application.customSkinsMap['Vid' + k] = u; v.players[u] = s.video; });
+            if (own === 'direct') v.R._lmTextAtlasGet = function () { return null; };
+            v.cellsNow = v.cells(spec);
+            v.cellsNow[1]._lmOwner = unit; v.cellsNow[1]._lmGen = 7;
+            return v;
+        };
+        var diff = function (a, b) {
+            var max = 0, over1 = 0;
+            for (var q = 0; q < a.length; q++) { var d = Math.abs(a[q] - b[q]); if (d > max) max = d; if (d > 1) over1++; }
+            return { max: max, over1: over1 };
+        };
+        var base = function (r, cells) { return r.gate && r.ok && r.presented && r.glError === 0 && !r.err && r.native === cells.length; };
+        var info = function (r, cells) { return { gate: r.gate, ok: r.ok, ord: r.ord, native: r.native + '/' + cells.length, slots: r.slots, ownN: r.ownN, glError: r.glError, err: r.err }; };
+        /* the ring of a cell (inside its edge): pixels of the annulus 30 px in from its edge that
+         * differ by more than 16 from the frame without multibox rings */
+        var annulus = function (px, off, R, c) {
+            var s = R.scale, cx = W / 2 + (c.x - R.camX) * s, cy = H / 2 + (c.y - R.camY) * s, r0 = c.size * s - 30, r1 = c.size * s + 2, n = 0;
+            for (var yy = Math.floor(cy - r1); yy <= Math.ceil(cy + r1); yy++) for (var xx = Math.floor(cx - r1); xx <= Math.ceil(cx + r1); xx++) {
+                var d = Math.hypot(xx + 0.5 - cx, yy + 0.5 - cy);
+                if (d < r0 || d > r1 || xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+                var i = ((H - 1 - yy) * W + xx) * 4, dv = 0;
+                for (var k = 0; k < 4; k++) dv = Math.max(dv, Math.abs(px[i + k] - off[i + k]));
+                if (dv > 16) n++;
+            }
+            return n;
+        };
+        /* the Canvas2D labels of the cells (Cell's setNick / drawNick, setMass / drawMass of the
+         * working copy) over the PixiJS frame without labels: the change against it, rows as readPixels */
+        var c2dLabels = function (w0, bare, kind) {
+            var make = (0, eval)('(' + window.__glbC2d + ')')(w0.env), R = w0.R, s = R.scale;
+            var cv = document.createElement('canvas');
+            cv.width = W; cv.height = H;
+            var x = cv.getContext('2d', { willReadFrequently: true }), img = x.createImageData(W, H), d = img.data;
+            for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
+                var si = ((H - 1 - yy) * W + xx) * 4, di = (yy * W + xx) * 4, a = bare[si + 3];
+                d[di + 3] = a;
+                for (var k = 0; k < 3; k++) d[di + k] = a ? Math.min(255, Math.round(bare[si + k] * 255 / a)) : 0;
+            }
+            x.putImageData(img, 0, 0);
+            x.setTransform(s, 0, 0, s, W / 2 - R.camX * s, H / 2 - R.camY * s);
+            spec.forEach(function (sp) {
+                var c = make({ x: sp.x, y: sp.y, size: sp.size, isVirus: false, targetNick: sp.nick, nick: sp.nick, isPlayerCell: sp.own === 1, isPlayerCellMulti: sp.own === 2, margin: 0, virMassSize: 26 });
+                c.setDrawing(); c.setDrawingScale();
+                if (kind === 'nick' && c.setNick(c.targetNick)) c.drawNick(x);
+                if (kind === 'mass' && c.setMass(c.size)) c.drawMass(x);
+            });
+            x.setTransform(1, 0, 0, 1, 0, 0);
+            var o = x.getImageData(0, 0, W, H).data, px = new Uint8Array(W * H * 4);
+            for (yy = 0; yy < H; yy++) for (xx = 0; xx < W; xx++) {
+                var s2 = (yy * W + xx) * 4, d2 = ((H - 1 - yy) * W + xx) * 4, a2 = o[s2 + 3];
+                px[d2] = Math.round(o[s2] * a2 / 255); px[d2 + 1] = Math.round(o[s2 + 1] * a2 / 255); px[d2 + 2] = Math.round(o[s2 + 2] * a2 / 255); px[d2 + 3] = a2;
+            }
+            return px;
+        };
+        /* the centre of what a label changed inside each cell: the pixels whose largest channel
+         * change is over 24, each counted once (a weight by the size of the change would depend
+         * on the picture under the label) */
+        var centres = function (px, bare, R) {
+            var s = R.scale;
+            return spec.map(function (sp) {
+                var cx = W / 2 + (sp.x - R.camX) * s, cy = H / 2 + (sp.y - R.camY) * s, rr = sp.size * s * 0.95, sw = 0, sx = 0, sy = 0;
+                for (var yy = Math.floor(cy - rr); yy <= Math.ceil(cy + rr); yy++) for (var xx = Math.floor(cx - rr); xx <= Math.ceil(cx + rr); xx++) {
+                    var i = ((H - 1 - yy) * W + xx) * 4, wt = 0;
+                    for (var k = 0; k < 3; k++) wt = Math.max(wt, Math.abs(px[i + k] - bare[i + k]));
+                    if (wt <= 24) continue;
+                    sw++; sx += xx + 0.5; sy += yy + 0.5;
+                }
+                return sw ? [+(sx / sw).toFixed(2), +(sy / sw).toFixed(2), sw] : null;
+            });
+        };
+        try {
+            srcs = await sources(8);
+            w = await mk(null);
+            var R = w.R, ms = w.env.defaultmapsettings, cells = w.cellsNow;
+            var a0 = await w.settle(cells, 10, opts(false, R));
+            C.add('ordinary frame: eight video cells native, food, labels, the ring and the foreground on PixiJS', base(a0, cells) && a0.ord === false, info(a0, cells));
+            var a1 = await w.settle(cells, 4, opts(true, R));
+            var od = diff(a0.px, a1.px);
+            C.add('ordered frame = ordinary frame (every byte within 1)', base(a1, cells) && a1.ord === true && od.max <= 1, Object.assign(info(a1, cells), od));
+            /* the active ring: P1 (env.activeSlot unset) has it, P2 and the other cells not */
+            w.env.LM.multiBoxPlayerExists = false;
+            var noRings = (await w.settle(cells, 4, opts(false, R))).px;
+            w.env.LM.multiBoxPlayerExists = true;
+            var ringP1 = annulus(a0.px, noRings, R, cells[0]), ringP2 = annulus(a0.px, noRings, R, cells[1]), ringNone = annulus(a0.px, noRings, R, cells[5]);
+            C.add('the active multibox ring round P1 only', ringP1 > 200 && ringP2 <= 20 && ringNone <= 20, { P1: ringP1, P2: ringP2, other: ringNone });
+            w.env.activeSlot = 2;
+            var a2 = await w.settle(cells, 4, opts(false, R));
+            var r1b = annulus(a2.px, noRings, R, cells[0]), r2b = annulus(a2.px, noRings, R, cells[1]);
+            C.add('P2 the active player: the ring round P2 only', base(a2, cells) && r2b > 200 && r1b <= 20, { P1: r1b, P2: r2b });
+            var a2o = await w.settle(cells, 4, opts(true, R));
+            C.add('P2 active, ordered = ordinary', base(a2o, cells) && diff(a2.px, a2o.px).max <= 1, diff(a2.px, a2o.px));
+            w.env.activeSlot = 1;
+            /* the labels where Canvas2D has them: nick and mass each against the frame without labels */
+            ms.noNames = true; ms.showMass = false;
+            var bare = (await w.settle(cells, 4, opts(false, R))).px;
+            ms.noNames = false;
+            var nickF = (await w.settle(cells, 4, opts(false, R))).px;
+            ms.noNames = true; ms.showMass = true;
+            var massF = (await w.settle(cells, 4, opts(false, R))).px;
+            ms.noNames = false;
+            ['nick', 'mass'].forEach(function (kind) {
+                var got = centres(kind === 'nick' ? nickF : massF, bare, R), want = centres(c2dLabels(w, bare, kind), bare, R), worst = 0, missing = 0, d = [];
+                got.forEach(function (g, k) {
+                    var c2 = want[k];
+                    if (!g || !c2) { missing++; d.push(null); return; }
+                    d.push([+(g[0] - c2[0]).toFixed(2), +(g[1] - c2[1]).toFixed(2)]);
+                    worst = Math.max(worst, Math.abs(g[0] - c2[0]), Math.abs(g[1] - c2[1]));
+                });
+                C.add('every ' + kind + ' centre within 1 px of Canvas2D\'s (over the video pictures)', !missing && worst <= 1, { worst: +worst.toFixed(2), missing: missing, dxdy: d, pixi: got, canvas2d: want });
+            });
+            w.close(); w = null;
+            /* the same scene with every label in a texture of its own (no atlas), from cold entries */
+            w = await mk('direct');
+            var R2 = w.R, cells2 = w.cellsNow;
+            var b0 = await w.settle(cells2, 10, opts(false, R2));
+            var sd = diff(a0.px, b0.px);
+            C.add('standalone labels (no atlas) = the atlas frame (every byte within 1)', base(b0, cells2) && b0.ownN >= 16 && sd.max <= 1, Object.assign(info(b0, cells2), sd));
+            var b1 = await w.settle(cells2, 4, opts(true, R2));
+            var sd1 = diff(a0.px, b1.px);
+            C.add('standalone labels, ordered = the atlas frame (every byte within 1)', base(b1, cells2) && b1.ord === true && sd1.max <= 1, Object.assign(info(b1, cells2), sd1));
+        } catch (e) {
+            C.add('the case ran to its end', false, String(e && e.stack || e));
+        } finally {
+            if (w) w.close();
+            stopAll(srcs);
+            if (keepPlayers) window.lmMbPlayers = keepPlayers; else delete window.lmMbPlayers;
+        }
+        return { checks: C.list };
+    }
+
     return { wait: wait, within: within, Checks: Checks, filtered: filtered, streamSource: streamSource, sources: sources, stopAll: stopAll,
         pixiWorld: pixiWorld, sceneCell: sceneCell, jellyPts: jellyPts, sampleCells: sampleCells, hexRgb: hexRgb, near: near, css: css,
-        videoModes: videoModes, videoEl: videoEl, refPicture: refPicture, cmpInside: cmpInside };
+        videoModes: videoModes, videoEl: videoEl, videoCombined: videoCombined, refPicture: refPicture, cmpInside: cmpInside };
 })()
 `;
 
@@ -5416,6 +5586,12 @@ async function main(): Promise<void> {
                         for (const jelly of [false, true]) pf2 += await pageCase('C91 video modes (' + (jelly ? 'jelly' : 'circles') + '):', '__glbV.videoModes(__glbNew, __glbDefaults, ' + JSON.stringify({ jelly: jelly }) + ')');
                     } else if (flag === '--video-el') {
                         for (const jelly of [false, true]) pf2 += await pageCase('C94 video under Expanding Land (' + (jelly ? 'jelly' : 'circles') + '):', '__glbV.videoEl(__glbNew, __glbDefaults, ' + JSON.stringify({ jelly: jelly }) + ')');
+                    } else if (flag === '--video-combined') {
+                        /* (Cell's label methods of the working copy: the Canvas2D labels it measures against) */
+                        const c2dv = cellLabels(_lmReadSource('ogario/ogario.v4.js'));
+                        if (!c2dv) { console.log('FAIL C100: a cell label method could not be cut out of the source'); pf2++; continue; }
+                        await evaluate('window.__glbC2d = ' + JSON.stringify(c2dv) + '; true');
+                        pf2 += await pageCase('C100 combined video scene:', '__glbV.videoCombined(__glbNew, __glbDefaults, {})');
                     } else if (flag === '--standalone-labels') pf2 += await standaloneLabels();
                 }
                 if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
