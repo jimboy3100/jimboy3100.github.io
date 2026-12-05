@@ -39,13 +39,13 @@
 // and SMOKE_DPR pass through (e.g. SMOKE_URL=https://www.legendmod.ml/play.html?renderer=canvas).
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-const cp = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const testChrome = require("./lib/testchrome");
 const testEntries = require("./lib/test-entrypoints");
 const knownFailures = require("./lib/known-failures");
-const { spawn } = cp;
+const nodeRun = require("./lib/node-run");
+const { runNode, pool } = nodeRun;
 const here = __dirname;
 const repo = path.resolve(here, '..', '..');
 const outRoot = path.join(here, 'out');
@@ -77,7 +77,7 @@ if (dryNode && !nodeTests) {
     console.log('--dry requires --node; no browser test started');
     process.exit(1);
 }
-const jobs = Math.max(1, Math.floor(Number(argVal('--jobs', process.env.SMOKE_JOBS || (nodeTests ? '4' : '2')))) || 1);
+const jobs = nodeRun.jobCount(argVal('--jobs', process.env.SMOKE_JOBS || ''), nodeTests ? 4 : 2);
 const keep = args.includes('--keep');
 const pruneDays = argVal('--prune', '');
 /* probes of about 5 s or more per mode (seconds: the slower of desktop / mobile, from the "probe x: ok (N s)"
@@ -116,37 +116,6 @@ const walkJs = (relDir) => {
 let failed = false;
 const warnings = [];
 const summary = [];
-/* a node child process as a promise: { status, stdout, stderr, error } like spawnSync (status null
- * and an error after the timeout) */
-function runNode(argv, opts) {
-    return new Promise(resolve => {
-        let stdout = '', stderr = '', error = null, timer = null;
-        const p = spawn(process.execPath, argv, { env: (opts && opts.env) || process.env });
-        p.stdout.on('data', (d) => { stdout += d; });
-        p.stderr.on('data', (d) => { stderr += d; });
-        p.on('error', (e) => { error = e; });
-        const timeoutMs = opts && opts.timeout;
-        if (timeoutMs)
-            timer = setTimeout(() => { error = new Error('timed out after ' + Math.round(timeoutMs / 1000) + ' s'); try {
-                p.kill();
-            }
-            catch (_e) { } }, timeoutMs);
-        p.on('close', (code) => { if (timer)
-            clearTimeout(timer); resolve({ status: error ? null : code, stdout, stderr, error }); });
-    });
-}
-/* runs fn over items, at most n at once; results in item order */
-async function pool(items, n, fn) {
-    const res = new Array(items.length);
-    let next = 0;
-    await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
-        while (next < items.length) {
-            const i = next++;
-            res[i] = await fn(items[i], i);
-        }
-    }));
-    return res;
-}
 /* the node tests, n at once: one line each with its time, the output of the failed ones */
 async function runNodeTests(n) {
     /* the headless Chrome tests: the "chrome" lists of fixtures/features.json (as developers/tools/verify.js reads them) */

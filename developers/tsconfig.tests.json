@@ -219,6 +219,7 @@
     "tests/doctor.test.cts",
     "tests/known-failures.ts",
     "tests/lib/known-failures.ts",
-    "tests/userscriptapi.ts"
+    "tests/userscriptapi.ts",
+    "tests/lib/node-run.ts"
   ]
 }

@@ -37,25 +37,15 @@
 // SMOKE_FULL=1 (like --full), SMOKE_JOBS (like --jobs); smoke.js's SMOKE_URL, SMOKE_STORAGE, SMOKE_CHROME_FLAGS
 // and SMOKE_DPR pass through (e.g. SMOKE_URL=https://www.legendmod.ml/play.html?renderer=canvas).
 'use strict';
-import cp = require('child_process');
 import fs = require('fs');
 import path = require('path');
 import testChrome = require('./lib/testchrome');
 import testEntries = require('./lib/test-entrypoints');
 import knownFailures = require('./lib/known-failures');
-const { spawn } = cp;
+import nodeRun = require('./lib/node-run');
+const { runNode, pool } = nodeRun;
 
-interface NodeRunOpts {
-  env?: NodeJS.ProcessEnv;
-  timeout?: number;
-}
-interface NodeRunResult {
-  status: number | null;
-  stdout: string;
-  stderr: string;
-  error: Error | null;
-  missing?: boolean;
-}
+type NodeRunResult = nodeRun.NodeRunResult;
 interface FeaturesConfig {
   features: Record<string, { chrome?: string[] }>;
   legacyTestAliases?: Record<string, string[]>;
@@ -128,7 +118,7 @@ const testArgPresent = args.includes('--tests') || args.some(a => a.startsWith('
 const nodeOnly = args.includes('--node-only');
 const dryNode = args.includes('--dry');
 if (dryNode && !nodeTests) { console.log('--dry requires --node; no browser test started'); process.exit(1); }
-const jobs = Math.max(1, Math.floor(Number(argVal('--jobs', process.env.SMOKE_JOBS || (nodeTests ? '4' : '2')))) || 1);
+const jobs = nodeRun.jobCount(argVal('--jobs', process.env.SMOKE_JOBS || ''), nodeTests ? 4 : 2);
 const keep = args.includes('--keep');
 const pruneDays = argVal('--prune', '');
 
@@ -167,30 +157,6 @@ const walkJs = (relDir: string): void => {
 let failed = false;
 const warnings: string[] = [];
 const summary: string[] = [];
-
-/* a node child process as a promise: { status, stdout, stderr, error } like spawnSync (status null
- * and an error after the timeout) */
-function runNode(argv: string[], opts?: NodeRunOpts): Promise<NodeRunResult> {
-  return new Promise(resolve => {
-    let stdout = '', stderr = '', error: Error | null = null, timer: ReturnType<typeof setTimeout> | null = null;
-    const p = spawn(process.execPath, argv, { env: (opts && opts.env) || process.env });
-    p.stdout.on('data', (d: Buffer | string) => { stdout += d; });
-    p.stderr.on('data', (d: Buffer | string) => { stderr += d; });
-    p.on('error', (e: Error) => { error = e; });
-    const timeoutMs = opts && opts.timeout;
-    if (timeoutMs) timer = setTimeout(() => { error = new Error('timed out after ' + Math.round(timeoutMs / 1000) + ' s'); try { p.kill(); } catch (_e) { } }, timeoutMs);
-    p.on('close', (code: number | null) => { if (timer) clearTimeout(timer); resolve({ status: error ? null : code, stdout, stderr, error }); });
-  });
-}
-/* runs fn over items, at most n at once; results in item order */
-async function pool<T, R>(items: readonly T[], n: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
-  const res = new Array<R>(items.length);
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
-    while (next < items.length) { const i = next++; res[i] = await fn(items[i], i); }
-  }));
-  return res;
-}
 
 /* the node tests, n at once: one line each with its time, the output of the failed ones */
 async function runNodeTests(n: number): Promise<void> {
