@@ -1,53 +1,67 @@
 {
  "meta": {
+  "version": 3,
+  "backend": "pixi",
   "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)",
-  "browser": "Chrome/158.0.8127.37",
-  "head": "af7c465af",
-  "date": "2026-11-28T09:58:55.459Z",
+  "browser": "Chrome/158.0.8127.108",
+  "head": "465f928cc",
+  "date": "2026-12-05T06:18:30.927Z",
   "canvas": "1600x900",
   "dpr": 1,
+  "vsync": false,
+  "adapter": null,
   "warm": 2500,
   "measure": 3000,
-  "calibrationMs": 32.4,
-  "calibrationGpuMs": 14.2,
+  "calibrationMs": 25.4,
+  "calibrationGpuMs": 9.7,
   "errors": []
  },
  "results": [
   {
    "name": "b100-f2000-s1",
-   "fps": 57.28,
+   "version": 3,
+   "backend": "pixi",
+   "fps": 366.17,
    "frameMs": {
-    "n": 172,
-    "mean": 17.56,
-    "p50": 5.7,
-    "p95": 34.42,
-    "p99": 149.75,
-    "max": 835.9
+    "n": 1117,
+    "mean": 2.73,
+    "p50": 2,
+    "p95": 3.3,
+    "p99": 6.15,
+    "max": 142
    },
    "renderMs": {
-    "n": 172,
-    "mean": 14.95,
-    "p50": 4,
-    "p95": 23.11,
-    "p99": 145.7,
-    "max": 827.7
+    "n": 1117,
+    "mean": 1.87,
+    "p50": 1.1,
+    "p95": 2.1,
+    "p99": 2.8,
+    "max": 151
    },
    "glShare": 1,
    "counts": {
-    "draws": 15,
-    "pointsSubmitted": 3668,
-    "pointsIndexed": 2675,
-    "uploadMs": 12.91,
-    "textRasters": 1.85
+    "draws": 17,
+    "pointsSubmitted": 3730,
+    "pointsIndexed": 2560,
+    "uploadMs": 0.13,
+    "uploadBytes": 243034,
+    "bufferAllocBytes": 0,
+    "unknownUploadRanges": 0,
+    "unknownTexUploads": 0,
+    "textRasters": 0.6,
+    "submits": null
+   },
+   "whyCounts": {
+    "pixi": 1118
    },
    "world": {
     "cells": 101,
     "food": 2000
    },
    "longTasks": {
-    "count": 4,
-    "msPerSec": 395.98,
-    "max": 832
+    "count": 5,
+    "msPerSec": 228.81,
+    "max": 151
    },
    "foodObs": {
     "observations": 2000,
@@ -58,39 +72,49 @@
   },
   {
    "name": "b1000-f10000-s1",
-   "fps": 14.17,
+   "version": 3,
+   "backend": "pixi",
+   "fps": 69.31,
    "frameMs": {
-    "n": 43,
-    "mean": 70.82,
-    "p50": 63.5,
-    "p95": 109.68,
-    "p99": 220.4,
-    "max": 278.4
+    "n": 208,
+    "mean": 14.44,
+    "p50": 14.55,
+    "p95": 26.45,
+    "p99": 33.1,
+    "max": 34.6
    },
    "renderMs": {
-    "n": 43,
-    "mean": 65.3,
-    "p50": 57.6,
-    "p95": 105.76,
-    "p99": 214.05,
-    "max": 275.2
+    "n": 208,
+    "mean": 12.86,
+    "p50": 13.3,
+    "p95": 15.7,
+    "p99": 17.07,
+    "max": 19
    },
    "glShare": 1,
    "counts": {
-    "draws": 15,
-    "pointsSubmitted": 40062,
-    "pointsIndexed": 19217,
-    "uploadMs": 93.52,
-    "textRasters": 24.9
+    "draws": 18,
+    "pointsSubmitted": 40466,
+    "pointsIndexed": 18903,
+    "uploadMs": 0.65,
+    "uploadBytes": 4032162,
+    "bufferAllocBytes": 0,
+    "unknownUploadRanges": 0,
+    "unknownTexUploads": 0,
+    "textRasters": 16.45,
+    "submits": null
+   },
+   "whyCounts": {
+    "pixi": 209
    },
    "world": {
     "cells": 1001,
     "food": 10000
    },
    "longTasks": {
-    "count": 30,
-    "msPerSec": 778.08,
-    "max": 276
+    "count": 0,
+    "msPerSec": 0,
+    "max": 0
    },
    "foodObs": {
     "observations": 10000,
@@ -101,42 +125,52 @@
   },
   {
    "name": "b1000-f10000-s2",
-   "fps": 17.98,
+   "version": 3,
+   "backend": "pixi",
+   "fps": 62.33,
    "frameMs": {
-    "n": 55,
-    "mean": 55.67,
-    "p50": 53.3,
-    "p95": 91.37,
-    "p99": 119.88,
-    "max": 120.1
+    "n": 187,
+    "mean": 16.14,
+    "p50": 15.6,
+    "p95": 33.37,
+    "p99": 33.98,
+    "max": 36
    },
    "renderMs": {
-    "n": 55,
-    "mean": 51.65,
-    "p50": 48.8,
-    "p95": 84.92,
-    "p99": 100.39,
-    "max": 101.9
+    "n": 187,
+    "mean": 14.16,
+    "p50": 14.3,
+    "p95": 17.07,
+    "p99": 17.84,
+    "max": 20.3
    },
    "glShare": 1,
    "counts": {
-    "draws": 17,
-    "pointsSubmitted": 40275,
-    "pointsIndexed": 18782,
-    "uploadMs": 23.23,
-    "textRasters": 50.5
+    "draws": 20,
+    "pointsSubmitted": 40501,
+    "pointsIndexed": 18943,
+    "uploadMs": 0.71,
+    "uploadBytes": 4280391,
+    "bufferAllocBytes": 0,
+    "unknownUploadRanges": 0,
+    "unknownTexUploads": 0,
+    "textRasters": 19.65,
+    "submits": null
+   },
+   "whyCounts": {
+    "pixi": 188
    },
    "world": {
     "cells": 1541,
     "food": 10000
    },
    "longTasks": {
-    "count": 28,
-    "msPerSec": 612.02,
-    "max": 105
+    "count": 0,
+    "msPerSec": 0,
+    "max": 0
    },
    "foodObs": {
-    "observations": 15434,
+    "observations": 15415,
     "drawn": 10000,
     "unique": 10000,
     "extra": 0
@@ -144,39 +178,49 @@
   },
   {
    "name": "b500-f2000-s1-crowd",
-   "fps": 43.54,
+   "version": 3,
+   "backend": "pixi",
+   "fps": 100.55,
    "frameMs": {
-    "n": 132,
-    "mean": 23,
-    "p50": 22.05,
-    "p95": 40.81,
-    "p99": 51.85,
-    "max": 52.4
+    "n": 302,
+    "mean": 9.97,
+    "p50": 9.2,
+    "p95": 23.5,
+    "p99": 27.29,
+    "max": 44.3
    },
    "renderMs": {
-    "n": 132,
-    "mean": 21.08,
-    "p50": 19.25,
-    "p95": 36.26,
-    "p99": 41.44,
-    "max": 49.8
+    "n": 302,
+    "mean": 8.59,
+    "p50": 7.9,
+    "p95": 19.47,
+    "p99": 28.2,
+    "max": 35.3
    },
    "glShare": 1,
    "counts": {
-    "draws": 15,
-    "pointsSubmitted": 20341,
-    "pointsIndexed": 19731,
-    "uploadMs": 10.18,
-    "textRasters": 14.7
+    "draws": 18,
+    "pointsSubmitted": 20421,
+    "pointsIndexed": 19794,
+    "uploadMs": 2.55,
+    "uploadBytes": 1253870,
+    "bufferAllocBytes": 0,
+    "unknownUploadRanges": 0,
+    "unknownTexUploads": 0,
+    "textRasters": 1.15,
+    "submits": null
+   },
+   "whyCounts": {
+    "pixi": 303
    },
    "world": {
     "cells": 501,
     "food": 2000
    },
    "longTasks": {
-    "count": 1,
-    "msPerSec": 16.82,
-    "max": 51
+    "count": 0,
+    "msPerSec": 0,
+    "max": 0
    },
    "foodObs": {
     "observations": 2000,
@@ -187,77 +231,44 @@
   },
   {
    "name": "b1000-f10000-s3",
-   "fps": 12.3,
+   "version": 3,
+   "backend": "pixi",
+   "fps": 60.37,
    "frameMs": {
-    "n": 41,
-    "mean": 81.52,
-    "p50": 67.9,
-    "p95": 86.8,
-    "p99": 374.36,
-    "max": 431.6
+    "n": 183,
+    "mean": 16.67,
+    "p50": 15.3,
+    "p95": 33.79,
+    "p99": 34.7,
+    "max": 34.7
    },
    "renderMs": {
-    "n": 41,
-    "mean": 70.48,
-    "p50": 57.9,
-    "p95": 70.2,
-    "p99": 363.64,
-    "max": 424.8
+    "n": 183,
+    "mean": 14.64,
+    "p50": 14.8,
+    "p95": 16.79,
+    "p99": 17.46,
+    "max": 19.8
    },
    "glShare": 1,
    "counts": {
-    "draws": 18,
-    "pointsSubmitted": 40036,
-    "pointsIndexed": 18807,
-    "uploadMs": 2.4,
-    "textRasters": 29.15
+    "draws": 21,
+    "pointsSubmitted": 40557,
+    "pointsIndexed": 19010,
+    "uploadMs": 0.66,
+    "uploadBytes": 4436423,
+    "bufferAllocBytes": 0,
+    "unknownUploadRanges": 0,
+    "unknownTexUploads": 0,
+    "textRasters": 20.25,
+    "submits": null
+   },
+   "whyCounts": {
+    "pixi": 184
    },
    "world": {
-    "cells": 2157,
+    "cells": 2162,
     "food": 10000
-   },
-   "longTasks": {
-    "count": 39,
-    "msPerSec": 864.86,
-    "max": 427
-   },
-   "foodObs": {
-    "observations": 21011,
-    "drawn": 10000,
-    "unique": 10000,
-    "extra": 0
-   }
-  },
-  {
-   "name": "b400-f10000-s16-fullmap-ids",
-   "fps": 74.35,
-   "frameMs": {
-    "n": 224,
-    "mean": 13.5,
-    "p50": 12.6,
-    "p95": 31.32,
-    "p99": 34.96,
-    "max": 48.9
-   },
-   "renderMs": {
-    "n": 224,
-    "mean": 9.64,
-    "p50": 7.85,
-    "p95": 16.45,
-    "p99": 22.97,
-    "max": 30.6
-   },
-   "glShare": 1,
-   "counts": {
-    "draws": 13,
-    "pointsSubmitted": 1864,
-    "pointsIndexed": 1304,
-    "uploadMs": 4.35,
-    "textRasters": 0.7
-   },
-   "world": {
-    "cells": 491,
-    "food": 665
    },
    "longTasks": {
     "count": 0,
@@ -265,7 +276,60 @@
     "max": 0
    },
    "foodObs": {
-    "observations": 11889,
+    "observations": 21012,
+    "drawn": 10000,
+    "unique": 10000,
+    "extra": 0
+   }
+  },
+  {
+   "name": "b400-f10000-s16-fullmap-ids",
+   "version": 3,
+   "backend": "pixi",
+   "fps": 193.18,
+   "frameMs": {
+    "n": 580,
+    "mean": 5.19,
+    "p50": 5,
+    "p95": 6.7,
+    "p99": 7.54,
+    "max": 13.6
+   },
+   "renderMs": {
+    "n": 580,
+    "mean": 3.68,
+    "p50": 3.6,
+    "p95": 4.6,
+    "p99": 6.02,
+    "max": 11.8
+   },
+   "glShare": 1,
+   "counts": {
+    "draws": 15,
+    "pointsSubmitted": 1870,
+    "pointsIndexed": 1310,
+    "uploadMs": 0.13,
+    "uploadBytes": 144339,
+    "bufferAllocBytes": 0,
+    "unknownUploadRanges": 0,
+    "unknownTexUploads": 0,
+    "textRasters": 0.25,
+    "submits": null
+   },
+   "whyCounts": {
+    "pixi": 581
+   },
+   "world": {
+    "cells": 500,
+    "food": 660
+   },
+   "longTasks": {
+    "count": 0,
+    "msPerSec": 0,
+    "max": 0
+   },
+   "foodObs": {
+    "observations": 11900,
     "drawn": 10000,
     "unique": 10000,
     "extra": 0
