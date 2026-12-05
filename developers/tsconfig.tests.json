@@ -44,6 +44,7 @@
     "tests/publicapi.ts",
     "tests/repo-integrity.ts",
     "tests/run.ts",
+    "tests/secrets.ts",
     "tests/smoke.ts",
     "tests/unsafetypes.ts",
     "tests/bench-dense.ts",

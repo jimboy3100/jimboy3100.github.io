@@ -117,7 +117,12 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `developers/types` with more `any` in its types than `fixtures/unsafetypes-baseline.json`; a missing or
   unregistered native source fails, `lib/unsafe-inventory.ts`; `--update` only lowers it from a complete
   scan, `--list` prints the counts; typed replacements of a removed `any` keep consumer fixtures:
-  their valid uses compile and each invalid use gives its own expected diagnostic).
+  their valid uses compile and each invalid use gives its own expected diagnostic), `secrets.js` (no
+  credential in a tracked text file: Discord webhook URLs with a token, `AIza` / `AKIA` keys, `ghp_` /
+  `github_pat_` tokens, PEM private key headers, `client_secret` values, `MONITOR_KEY` assignments with a
+  literal value; no tracked `.env`, `.pem`, `.key`, `.db` or `.sqlite` file, and `.gitignore` keeps them
+  out; known test fakes are in `fixtures/secrets-allowlist.json` with a reason; a found value is printed
+  masked; a self-test with fakes runs first).
 - `node developers/tools/verify.js <feature>` runs a feature's quick tests from
   `fixtures/features.json`; `--list` shows them, `--chrome` adds the feature's headless Chrome tests,
   `--dry` only prints them. `--changed` (since the merge base with `origin/master`, or `--base REF`;
