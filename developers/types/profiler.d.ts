@@ -200,7 +200,7 @@ type LmProfStats = { [P in LmProfTimed as `${P}Ms` | `${P}MinMs` | `${P}MaxMs`]:
 /* a ring of the last 120 samples (oldest at head - n) */
 interface LmProfRing { buf: Float64Array; head: number; n: number; }
 /* the phases of the world frame step (core/world/frame-step.js lmWorldFrameStep), in its order */
-type LmFramePhase = 'move' | 'mode' | 'camera' | 'cursor' | 'sort' | 'hide' | 'dl' | 'compare' | 'chat';
+type LmFramePhase = 'move' | 'camera' | 'cursor' | 'sort' | 'hide' | 'dl' | 'compare' | 'chat';
 interface LmClientProfiler {
     enabled: boolean;
     hudVisible: boolean;

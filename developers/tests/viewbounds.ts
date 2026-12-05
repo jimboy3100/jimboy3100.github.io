@@ -48,7 +48,7 @@ interface ViewCtx {
         mapMinX?: number; mapMinY?: number; mapMaxX?: number; mapMaxY?: number;
         biggerSTECellsCache: ViewCell[]; biggerTSTECellsCache: ViewCell[];
         getCursorPosition(): void; sortCells(): void;
-        time?: number; gameMode?: string; _lmEvGm?: string | null;
+        time?: number; gameMode?: string;
     };
     frame?: () => void;
     performance?: { now(): number };
@@ -373,13 +373,13 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
  * phases in clientProfiler (the real recordPhase / recordStep) while the profiler is on, and
  * reads no clock while it is off. A fake clock advances 0.5 ms a read. */
 {
-    const PHASES = ['move', 'mode', 'camera', 'cursor', 'sort', 'hide', 'dl', 'compare', 'chat'];
+    const PHASES = ['move', 'camera', 'cursor', 'sort', 'hide', 'dl', 'compare', 'chat'];
     let clock = 0, reads = 0, on = true;
     g.performance = { now() { reads++; clock += 0.5; return clock; } };
     vm.runInContext('this.makeProfiler = function () { return {' + [
         '_history: { step: { buf: new Float64Array(120), head: 0, n: 0 } },',
         'stats: { stepMs: 0, stepAvgMs: "0.00", stepMinMs: 999, stepMaxMs: 0 },',
-        'phases: { move: 0, mode: 0, camera: 0, cursor: 0, sort: 0, hide: 0, dl: 0, compare: 0, chat: 0 },',
+        'phases: { move: 0, camera: 0, cursor: 0, sort: 0, hide: 0, dl: 0, compare: 0, chat: 0 },',
         block('        _push(cat, ms) {') + ',', block('        _recordMetric(cat, msKey, avgKey, minKey, maxKey, ms) {') + ',',
         block('        recordPhase(name, start) {') + ',', block('        recordStep(ms) {')
     ].join('\n') + '}; };\nthis.stepRenderer = {' + block('        renderFrame() {') + '};', g);
@@ -413,11 +413,11 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
     check('  the step ran: the view box is the camera\'s and the enemy has its colour', LM.camMinX === -960 && LM.camMaxY === 540 && enemy.oppColor === 'bste', LM.camMinX + ' ' + enemy.oppColor);
     check('  the chat lookup of the step has the other nick\'s line, not your own (the nick read by renderFrame)',
         cam._chatLookup.has('other') && !cam._chatLookup.has('me'), [...cam._chatLookup.keys()].join(','));
-    check('every frame records the 9 phases in the step\'s order', perFrame.every((o) => o.join() === PHASES.join()), JSON.stringify(perFrame[0]));
+    check('every frame records the 8 phases in the step\'s order', perFrame.every((o) => o.join() === PHASES.join()), JSON.stringify(perFrame[0]));
     check('  each phase\'s time in clientProfiler.phases (0.5 ms: one clock read a phase)', PHASES.every((p) => prof.phases[p] === 0.5), JSON.stringify(prof.phases));
-    check('  the whole step in the step part of the profiler (4.5 ms, 3 samples)', prof.stats.stepMs === 4.5 && prof.stats.stepMaxMs === 4.5 && prof._history.step.n === 3,
+    check('  the whole step in the step part of the profiler (4 ms, 3 samples)', prof.stats.stepMs === 4 && prof.stats.stepMaxMs === 4 && prof._history.step.n === 3,
         prof.stats.stepMs + ' ms, ' + prof._history.step.n + ' samples');
-    check('  10 clock reads a step while the profiler is on (its start and one per phase)', calls.every((c) => c.reads === 10), calls.map((c) => c.reads).join(','));
+    check('  9 clock reads a step while the profiler is on (its start and one per phase)', calls.every((c) => c.reads === 9), calls.map((c) => c.reads).join(','));
     on = false; order = [];
     cam.renderFrame();
     const offCall = calls[calls.length - 1];
@@ -429,24 +429,21 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
     delete g.clientProfiler;
 }
 
-/* 7. LMEvents 'gameModeChange' from the world frame step: compared once a frame while a script
- * listens (the first frame only notes the mode), not sent without a change or a listener */
+/* 7. LMEvents 'gameModeChange' is not the world frame step's (EV-10a): its writer lmSetGameMode
+ * (world-state.js) sends it when the mode changes (reconnect.js tests it), so frames compare
+ * nothing and send nothing, even while a script listens and the mode differs from the last frame */
 {
     const sent: unknown[] = [];
-    let listening = true;
-    g.LMEvents = { _has: (n: string) => listening && n === 'gameModeChange', emit: (n: string, d: unknown) => { sent.push([n, d]); } };
+    g.LMEvents = { _has: (n: string) => n === 'gameModeChange', emit: (n: string, d: unknown) => { sent.push([n, d]); } };
     world(0, 0);
-    LM.gameMode = ':ffa'; LM._lmEvGm = null;
+    LM.gameMode = ':ffa';
     const run = () => { if (g.frame) g.frame.call(renderer(0, 0)); };
     run(); run();
-    const quiet = sent.length;
     LM.gameMode = ':teams';
     run(); run();
-    check('gameModeChange: none for the first frame or the same mode, one for a change (mode and previous without the ":")',
-        quiet === 0 && JSON.stringify(sent) === JSON.stringify([['gameModeChange', { mode: 'teams', previous: 'ffa' }]]), JSON.stringify(sent));
-    listening = false;
-    run();
-    check('gameModeChange: without a listener the noted mode is dropped (no event when one listens again)', LM._lmEvGm === null && sent.length === 1, String(LM._lmEvGm));
+    const stepSrc = block('function lmWorldFrameStep(') || '';
+    check('gameModeChange: the frame step sends none and keeps no mode of its own (no per-frame compare)',
+        sent.length === 0 && stepSrc.indexOf('gameModeChange') < 0 && stepSrc.indexOf('_lmEvGm') < 0 && !('_lmEvGm' in LM), JSON.stringify(sent));
 }
 
 console.log(fail ? fail + ' check(s) failed' : 'all checks passed');

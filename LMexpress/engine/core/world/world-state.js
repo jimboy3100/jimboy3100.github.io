@@ -747,10 +747,10 @@
  * legendmod.gameMode and the copies named in also ('master': master.gameMode, 'app':
  * application.gameMode) and returns whether legendmod.gameMode changed. A change sends LMEvents
  * 'gameModeChange' { mode, previous } (the mode without its ':') at once, only while a script
- * listens, and notes the mode in legendmod._lmEvGm, so the per-frame compare of render-frame.js
- * (setView) does not send it again; that compare still catches the writers not moved here yet.
- * #gamemode is not written: it holds a Private list entry (5001, ...) where legendmod.gameMode
- * holds the mode that entry plays. why: the caller ('website', 'practice start', 'launch', ...),
+ * listens and only when the mode without its ':' differs (event-driven EV-10a: every writer comes
+ * here, so no per-frame compare is left; a script that starts listening gets no event for the
+ * mode already set, only for the next change). #gamemode is not written: it holds a Private list
+ * entry (5001, ...) where legendmod.gameMode holds the mode that entry plays. why: the caller ('website', 'practice start', 'launch', ...),
  * kept in lmSetGameMode.why for a reader of the last change. */
 function lmSetGameMode(mode, why, also) {
     var lm = window.legendmod;
@@ -767,13 +767,12 @@ function lmSetGameMode(mode, why, also) {
         return false;
     lm.gameMode = mode;
     lmSetGameMode.why = why;
-    var E = window.LMEvents;
-    if (E && typeof E._has === 'function' && E._has('gameModeChange')) {
-        var next = String(mode || '').replace(/^:/, '');
-        var was = lm._lmEvGm != null ? String(lm._lmEvGm) : String(prev || '').replace(/^:/, '');
-        lm._lmEvGm = next;
+    /* named LMEvents: publicapi.js finds the events the mod sends by LMEvents.emit('name') */
+    var LMEvents = window.LMEvents;
+    if (LMEvents && typeof LMEvents._has === 'function' && LMEvents._has('gameModeChange')) {
+        var next = String(mode || '').replace(/^:/, ''), was = String(prev || '').replace(/^:/, '');
         if (next !== was)
-            E.emit('gameModeChange', { mode: next, previous: was });
+            LMEvents.emit('gameModeChange', { mode: next, previous: was });
     }
     return true;
 }

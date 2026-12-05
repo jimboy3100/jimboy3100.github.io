@@ -699,7 +699,7 @@
         },
         /* the last time (ms) of each phase of the world frame step (core/world/frame-step.js
          * lmWorldFrameStep, in its order), set while the profiler is on */
-        phases: { move: 0, mode: 0, camera: 0, cursor: 0, sort: 0, hide: 0, dl: 0, compare: 0, chat: 0 },
+        phases: { move: 0, camera: 0, cursor: 0, sort: 0, hide: 0, dl: 0, compare: 0, chat: 0 },
         /* the last 120 samples of each part in a ring (oldest at head - n) */
         _history: (function () {
             /** @type {Record<string, LmProfRing>} */

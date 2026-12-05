@@ -1064,13 +1064,15 @@ pending.push((async () => {
     /* STATE-5 / STATE-7: lmSetGameMode and lmSetLegendWorld (world-state.js) are the one writer of the
      * game mode and of isLegendWorld. lmSetGameMode writes legendmod.gameMode and the master /
      * application copies it is given, sends one gameModeChange per change (none for the same mode, none
-     * while no script listens) and notes it in _lmEvGm, so the per-frame compare of render-frame.js does
-     * not send it again; lmSetLegendWorld writes legendmod's flag, or the connection it is given. */
+     * while no script listens; EV-10a: no per-frame compare is left, so a script that listens again
+     * gets the previous mode the setter replaced, not one it saw before); lmSetGameMode.copy writes only
+     * the master / application copy (the given holder or window's), with no event; lmSetLegendWorld
+     * writes legendmod's flag, or the holder it is given (a connection, window.LM). */
     {
         const sent = [];
         let listening = true;
         const sb = {
-            legendmod: { gameMode: ':ffa', _lmEvGm: 'ffa', isLegendWorld: false },
+            legendmod: { gameMode: ':ffa', isLegendWorld: false },
             master: { gameMode: ':ffa' },
             application: { gameMode: ':ffa' },
             LMEvents: { _has: (n) => listening && n === 'gameModeChange', emit: (n, d) => { if (n === 'gameModeChange')
@@ -1085,17 +1087,29 @@ pending.push((async () => {
         const lm = sb.legendmod;
         const changed = setGm(':party', 'test');
         const one = changed && lm.gameMode === ':party' && sent.length === 1 && sent[0].mode === 'party' && sent[0].previous === 'ffa' &&
-            lm._lmEvGm === 'party' && sb.master.gameMode === ':ffa' && sb.application.gameMode === ':ffa';
+            !('_lmEvGm' in lm) && sb.master.gameMode === ':ffa' && sb.application.gameMode === ':ffa';
         const same = setGm(':party', 'test') === false && sent.length === 1;
         setGm(':teams', 'test', ['master', 'app']);
         const copies = lm.gameMode === ':teams' && sb.master.gameMode === ':teams' && sb.application.gameMode === ':teams' && sent.length === 2;
         listening = false;
         setGm(':ffa', 'test');
-        const quiet = lm.gameMode === ':ffa' && sent.length === 2 && lm._lmEvGm === 'teams';
+        const quiet = lm.gameMode === ':ffa' && sent.length === 2;
+        /* listening again: the next change names the mode it replaced (ffa), not the last one sent (teams) */
+        listening = true;
+        setGm(':party', 'test');
+        const again = sent.length === 3 && sent[2].mode === 'party' && sent[2].previous === 'ffa';
+        /* only the colon differs: written, no event */
+        const colon = setGm('party', 'test') === true && lm.gameMode === 'party' && sent.length === 3;
+        /* the copies alone: master's / the application's (or the given holder's), legendmod and the events untouched */
+        const holder = { gameMode: ':ffa' };
+        setGm.copy(':teams', 'master');
+        setGm.copy(':experimental', 'app', holder);
+        const copyOnly = sb.master.gameMode === ':teams' && holder.gameMode === ':experimental' && sb.application.gameMode === ':teams' &&
+            lm.gameMode === 'party' && sent.length === 3;
         const lwOn = setLw(true, 'test') && lm.isLegendWorld === true && setLw(true, 'test') === false;
         const other = { isLegendWorld: true };
         const lwConn = setLw(false, 'close', other) && other.isLegendWorld === false && lm.isLegendWorld === true;
-        check('STATE-5 / STATE-7: lmSetGameMode writes legendmod.gameMode and the named copies with one gameModeChange per change (none for the same mode or without a listener); lmSetLegendWorld writes legendmod\'s or the given connection\'s isLegendWorld', one && same && copies && quiet && lwOn && lwConn, JSON.stringify({ one, same, copies, quiet, lwOn, lwConn, sent }));
+        check('STATE-5 / STATE-7: lmSetGameMode writes legendmod.gameMode and the named copies with one gameModeChange per change (none for the same mode or without a listener); lmSetLegendWorld writes legendmod\'s or the given connection\'s isLegendWorld', one && same && copies && quiet && again && colon && copyOnly && lwOn && lwConn, JSON.stringify({ one, same, copies, quiet, again, colon, copyOnly, lwOn, lwConn, sent }));
     }
     /* 6. AUTH-01: Five consecutive reason-11 rejections issue ONLY 1 findServer, stop in recoverable state, keep valid identity, deduplicate toast */
     {

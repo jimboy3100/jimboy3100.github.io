@@ -4,8 +4,8 @@
  * start of each frame and then only draws. The phases, in this order (each one reads what the
  * one before it wrote):
  *   move:    the background-tab recovery (snap the cells and the camera) and the cell moves;
- *   mode:    LMEvents 'gameModeChange' (the game mode is set in many places, so it is compared
- *            once per frame, and only while a script listens: the first frame only notes it);
+ *            (LMEvents 'gameModeChange' is no phase: its writer lmSetGameMode, world-state.js,
+ *            sends it when the mode changes, EV-10a);
  *   camera:  the camera (drawRender.setView) and this frame's view box (LM.camMin/Max), right
  *            after the camera moved: compareCells culls by it (judged against the last frame's
  *            view, the cells at the new place had no opponent colour or split ring for a frame
@@ -63,12 +63,6 @@ function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefine
         cell.moveCell();
     }
     if (prof) t = prof.recordPhase('move', t);
-    if (window.LMEvents._has('gameModeChange')) {
-        var mode = String(LM.gameMode || '').replace(/^:/, '');
-        if (LM._lmEvGm != null && mode !== LM._lmEvGm) window.LMEvents.emit('gameModeChange', { mode: mode, previous: LM._lmEvGm });
-        LM._lmEvGm = mode;
-    } else if (LM._lmEvGm != null) LM._lmEvGm = null;
-    if (prof) t = prof.recordPhase('mode', t);
     view.setView();
     var invScale = 1.0 / (view.scale || 1);
     LM.camMinX = view.camX - view.canvasWidth * 0.5 * invScale;

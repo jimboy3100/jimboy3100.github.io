@@ -539,9 +539,11 @@ const v4 = readEngineCore(root);
 
 /* every emit of the new events sits inside a _has() check of the same event. Read without the
  * comments (a comment naming an event or an emit does not count): the scanned code of
- * lib/jsscan.js keeps the quotes of the strings, their text is taken back from the source */
+ * lib/jsscan.js keeps the quotes of the strings, their text is taken back from the source. With the
+ * game mode's writer lmSetGameMode (world-state.js, after its merge block, so not in the rebuilt
+ * engine), the one sender of gameModeChange (EV-10a) */
 const v4nc = (function () {
-    const r = jsscan.scan(v4), c = r.code;
+    const r = jsscan.scan(v4 + sourcePaths.readWorldSetters()), c = r.code;
     let out = '';
     for (let i = 0; i < c.length; i++) {
         const q = c[i];
@@ -589,7 +591,8 @@ check('disconnect: every emit is guarded by _has(\'disconnect\')', (function () 
         _lmReplayQuiet?: boolean; LMPractice?: { on: boolean } | null;
     } = { console, menus: 0 };
     ctx.window = ctx;
-    vm.runInNewContext(v4.slice(a, b) + '\n' + v4.slice(s, e) +
+    /* + the isLegendWorld writer the close resets through (world-state.js lmSetLegendWorld, STATE-7) */
+    vm.runInNewContext(v4.slice(a, b) + '\n' + v4.slice(s, e) + sourcePaths.readWorldSetters() +
         '\nfunction _lmHostOnly(u) { return String(u || "").replace(/^wss?:\\/\\//, "").split(/[/?]/)[0]; }' +
         '\nvar application = { showMenu: function () { window.menus++; } };' +
         '\nwindow.onCloseTail = function (t) {\nvar lastWs = this.ws, closeSeq = this._connectSeq, LM = this, ogario = {};\nif (!this._clearKeepalives) this._clearKeepalives = function () {};\nthis._lmClearServerCounts = ({' + countReset + '})._lmClearServerCounts;\n' + v4.slice(c0, c1) + '\n};', ctx);

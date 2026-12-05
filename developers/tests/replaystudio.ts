@@ -413,6 +413,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         decayInfo: { active: boolean };
         playingReplayRecord?: number;
         playingReplayServer?: string | null;
+        gameMode?: string;
         _lmConnState?: string;
         _spawnTransitGate?: boolean;
         _lmMapEventElapsed?: () => number;
@@ -491,7 +492,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         _lmIsRoomUrl?: (u: string) => boolean;
         spects?: Array<{ number: number; player?: boolean; active?: boolean }>;
         LMEvents?: {
-            on(n: string, fn: (d: { context?: string; reason?: string }) => void): void;
+            on(n: string, fn: (d: { context?: string; reason?: string; mode?: string; previous?: string }) => void): void;
+            off(n: string, fn: (d: { context?: string; reason?: string; mode?: string; previous?: string }) => void): void;
             emit(n: string, d?: Record<string, unknown>): void;
             _has(): boolean;
         };
@@ -690,7 +692,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const l: DriverWorldClient = g.legendmod = {
             ws: 'wss://live.example:443', play: false, indexedCells: {}, cells: [], playerCells: [], playerCellIDs: [], food: [], viruses: [], removedCells: [], cellcolors: Object.create(null) as Record<string, string>,
             mapMinX: -500, mapMaxX: 500, mapSize: 1000, _lmServerBorder: null, viewX: 77, scale: 1, leaderboard: [{ nick: 'live', id: 9 }], playerPosition: 3, isLegendWorld: !!o.el,
-            mapEvent: { active: false, phase: 0 }, decayInfo: { active: false },
+            mapEvent: { active: false, phase: 0 }, decayInfo: { active: false }, gameMode: ':ffa',
             handleMessage(dv: DataView) { env.handled++; env.seenCtx.push(!!g._lmEvReplayOn); if (env.costMs) { clock += env.costMs; env.busy += env.costMs; } applyPk(l, dv, env); }
         };
         const realConnect = (url: string, rf: (this: DriverWorldClient) => void): void => {
@@ -767,6 +769,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             hide() { }, text: () => ''
         });
         vm.createContext(g);
+        /* the game mode's writer a rebuild puts the carried mode back through (world-state.js, EV-10a) */
+        vm.runInContext(sourcePaths.readWorldSetters(), g);
         vm.runInContext(coreSrc.eviction + '\n' + coreSrc.tbv + '\n' + coreSrc.events + '\n' + coreSrc.reset + '\nwindow.lmReplayResetWorld = lmReplayResetWorld;\n' + coreSrc.ev + '\nwindow._lmEvReplay = _lmEvReplay;\n' + coreSrc.types + '\n' + coreSrc.play + '\nwindow.playReplayLM = playReplayLM;', g);
         Object.assign(l, vm.runInContext('({' + (coreSrc.wreset || '').replace(/,\s*$/, '') + '})', g));
         if (mevSrc && rcSrc) {
@@ -935,10 +939,19 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             check(name + ': forwards to the end equals the packets', sig(e.l) === e.ref(big.length) && e.st().pos === big.length);
             /* a seek back: the newest complete checkpoint, its border, camera and leaderboard */
             const h0 = e.handled;
+            /* the mode changed after the checkpoint: the rebuild puts the checkpoint's back through
+             * lmSetGameMode, which sends one gameModeChange (no per-frame compare, EV-10a) */
+            e.l.gameMode = ':teams';
+            const gmSent: string[] = [];
+            const gmOn = (d: { mode?: string; previous?: string }): void => { gmSent.push(d.previous + '>' + d.mode); };
+            const ev = e.g.LMEvents;
+            if (ev) ev.on('gameModeChange', gmOn);
             e.RS.drive.seek(70, false);
+            if (ev) ev.off('gameModeChange', gmOn);
             const cps: number[] = []; for (let i = 0; i < big.length; i++) if (big[i].getUint8(0) === 18) cps.push(i);
             const from = cps.filter((c) => c <= 69).pop()!;
             check(name + ': seek back rebuilds from the newest checkpoint (' + (e.handled - h0) + ' packets) and equals the packets', sig(e.l) === e.ref(70) && e.handled - h0 === 70 - from);
+            check(name + ': seek back puts the checkpoint\'s game mode back with one gameModeChange (' + gmSent.join() + ')', e.l.gameMode === ':ffa' && gmSent.join() === 'teams>ffa');
             e.RS.drive.seek(big.length, false);
             /* playing backwards to the start: every step shown equals the packets up to it */
             /* gaps: between two steps backwards (not the first one after starting to go back) */

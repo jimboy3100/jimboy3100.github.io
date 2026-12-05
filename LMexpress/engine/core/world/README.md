@@ -75,8 +75,9 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `map-bounds.js` (server and Full Map borders, `setMapOffset`),
   `profiler.js` (`lmCounters`, `lmProtocolAudit`, auto-reconnect helper, the phase times of the world
   frame step), `frame-step.js` (`lmWorldFrameStep`: the part of each frame that draws nothing, called once
-  a frame by `drawRender.renderFrame` before it draws: cell moves, `gameModeChange`, camera and view box,
-  cursor, cell sort, multibox hide step, Dying Light, `compareCells`, the chat lookup `lmWorldChatLookup`).
+  a frame by `drawRender.renderFrame` before it draws: cell moves, camera and view box,
+  cursor, cell sort, multibox hide step, Dying Light, `compareCells`, the chat lookup `lmWorldChatLookup`;
+  `gameModeChange` is sent by the game mode's writer `lmSetGameMode` in `world-state.js`, not per frame).
 - Spectators: `../spectator/follow-target.js` (follow target: `targetingLead`, `_lmSpecCellPick`, ...),
   `../spectator/spect-controller.js` (spectator and Full Map mode: `_lmSpecSetMode`, `_lmSpecReconcile`,
   `addSpect`, `_lmSpecEligible`).

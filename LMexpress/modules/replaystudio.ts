@@ -1156,11 +1156,11 @@
         for (var i = 0; i < CARRY.length; i++) o[CARRY[i]] = copy1(l[CARRY[i]]);
         return o;
     }
-    /** @param {RsCarry | null | undefined} o */
+    /** @param {RsCarry | null | undefined} o (the game mode goes back through its writer world-state.js lmSetGameMode: a change sends gameModeChange, EV-10a) */
     function putBack(o: RsCarry | null | undefined) {
         var l = LM();
         if (!l || !o) return;
-        for (var i = 0; i < CARRY.length; i++) l[CARRY[i]] = copy1(o[CARRY[i]]);
+        for (var i = 0, v: unknown; i < CARRY.length; i++) if (CARRY[i] === 'gameMode' && typeof (v = copy1(o.gameMode)) === 'string' && typeof window.lmSetGameMode === 'function') window.lmSetGameMode(v, 'replay seek'); else l[CARRY[i]] = copy1(o[CARRY[i]]);
     }
     /* the newest checkpoint at or before packet i whose starting state is known (else 0) */
     /** @param {number} i */
