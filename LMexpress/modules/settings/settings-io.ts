@@ -41,6 +41,13 @@
         'discwebhook1', 'discwebhook2'
     ];
 
+    /* Discord webhook URLs are bearer secrets (anyone holding one can post to the channel): a file,
+     * clipboard or cloud export (the cloud upload sends the export box) leaves them out, so the
+     * importing device keeps its own. An older export that has them still imports them, asked
+     * first (importWebhooks). */
+    /** @type {Record<string, number>} */
+    var WEBHOOK_KEYS: Record<string, number> = { discwebhook1: 1, discwebhook2: 1 };
+
     /* Keys where localStorage name differs from JSON property name */
     var MAPPED_KEYS = [
         { ls: 'gamemode',   json: 'previousMode' },
@@ -89,8 +96,10 @@
         /* Mapped keys */
         MAPPED_KEYS.forEach(function (m) { put(m.json, m.ls); });
 
-        /* Simple keys */
-        SIMPLE_KEYS.forEach(function (k) { put(k, k); });
+        /* Simple keys (not the Discord webhooks: kept on this device) */
+        SIMPLE_KEYS.forEach(function (k) {
+            if (!WEBHOOK_KEYS[k]) put(k, k);
+        });
 
         /* Notes 1-7 */
         for (var n = 1; n <= NOTE_COUNT; n++) put('note' + n, 'note' + n);
@@ -193,10 +202,9 @@
         } catch (e) { }
     }
 
-    /* Discord webhooks: the server link, clan tag and profile are posted there, so a shared settings
-     * file must not change them silently (the cloud download asks the same, cloud-settings.js) */
-    /** @type {Record<string, number>} */
-    var WEBHOOK_KEYS: Record<string, number> = { discwebhook1: 1, discwebhook2: 1 };
+    /* Discord webhooks (WEBHOOK_KEYS): the server link, clan tag and profile are posted there, so a
+     * shared settings file must not change them silently (the cloud download asks the same,
+     * cloud-settings.js) */
 
     /** @param {Record<string, unknown>} ls the legendSettings of an imported settings file (JSON) */
     function importWebhooks(ls: Record<string, unknown>) {
