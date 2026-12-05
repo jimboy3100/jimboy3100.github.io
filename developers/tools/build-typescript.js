@@ -134,7 +134,7 @@ function manifest() {
     const seen = new Set();
     return data.sources.map((row) => {
         if (!row || typeof row.source !== 'string' || typeof row.output !== 'string' ||
-            !(/^(?:LMexpress|LMmobile|lib|nicks|skins|themes)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) || /^developers\/tests\/probes\/[A-Za-z0-9_.-]+\.ts$/.test(row.source) || row.source === 'developers/i18n/runtime.ts' || row.source === 'developers/bench/pixi-mesh-page.ts' || row.source === 'developers/tests/lib/bench-scene.ts') ||
+            !(/^(?:LMexpress|LMmobile|lib|nicks|skins|themes)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) || /^developers\/tests\/probes\/[A-Za-z0-9_.-]+\.ts$/.test(row.source) || row.source === 'developers/i18n/runtime.ts' || row.source === 'developers/bench/pixi-mesh-page.ts' || row.source === 'developers/tests/lib/bench-scene.ts' || row.source === 'languages/LanguagePackHandlerExternals.ts') ||
             row.source.endsWith('.d.ts') || row.output !== row.source.replace(/\.ts$/, '.js') ||
             row.output === 'LMexpress/LMexpress.user.js' ||
             seen.has(row.output.toLowerCase())) {

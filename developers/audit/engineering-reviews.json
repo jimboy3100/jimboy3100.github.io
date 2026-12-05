@@ -18,14 +18,6 @@
       "evidence": "git log --follow: 5e1450cc1 'Create buffer.js', 367fc0a2a and 0d53d0c86 (moves only). Single 23569-byte line, UMD header assigns .buffer, contains base64-js and ieee754 modules. Loaded by URL from play.html and LMexpress/LMexpress.html; developers/tests/malformed.ts and fullmapfood.ts run it as the Buffer implementation; developers/types/world.d.ts documents window.buffer as this vendor bundle. Public URL unchanged."
     },
     {
-      "path": "languages/LanguagePackHandlerExternals.js",
-      "blob": "8b137891791fe96927ad78e64b0aad7bded08bdc",
-      "kind": "external-compatibility",
-      "owner": "i18n",
-      "reason": "Empty old language-pack address (one line break, no statement): there is no source to convert. developers/audit/public-urls.json keeps languages/LanguagePack*.js as protectedPaths and compatibility entries and developers/REPOSITORY.md deletion rule 6 forbids deleting it, so the address stays served as it is. It is not a native TypeScript output: generated.json gives languages/** to the i18n generator, whose build does not write this file.",
-      "evidence": "Git blob 8b137891 (one line break) since it was created as LanguagePackHandlerExternals.js in 4a3af303d (2018-04-04); moved to languages/ in 367fc0a2a (2026-07-30) with the same blob (git log --follow also lists unrelated empty files such as LMexpress/LMexpress.sniff3.js because their blobs are identical; that file still exists and is a separate TypeScript output). git log -S\"LanguagePackHandlerExternals\" over all history: no commit ever named it in a file. git grep at ae53ecf83: no page, script, loader, test or JSON names it; git grep in the present cross-repository checkouts (joinlc, expandingland, legendworld-help, LegendWorld, deltav4) finds nothing. engineering-coverage.cjs listed it as unclassified-js-review."
-    },
-    {
       "path": "ExampleScripts/AgarPacketSniffer/socket.io_agar.js",
       "blob": "2d4b617935f67454be914fc836152a6df1bb6dbf",
       "kind": "vendor",
