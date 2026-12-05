@@ -200,7 +200,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   file: changed files no feature path and no test name covers are listed. Features: one per area and per feature module, plus `types`, `app`,
   `hud`, `director`, `public-site` (the public page scripts of the site's `lib/`), `expanding-land-tools` (the opt-in
   Expanding Land runners and their process supervision), `origins` (the inline trusted origin lists that
-  `origins.js` compares with `fixtures/trusted-origins.json`), and `sourcepaths`, `differential`,
+  `origins.js` compares with `fixtures/trusted-origins.json`), and `sourcepaths`, `differential`, `resourceledger`
+  (`lib/resource-ledger.ts`: the clock, listener, socket, frame, observer and object URL ledgers of the leak tests),
   `i18nenv` for the shared helpers of `lib/`.
   `--changed --run` executes that plan ranked: the changed tests, then the tests naming a changed file,
   then the feature tests, then `repo-integrity` and the architecture checks. Changed `*.md` files select
