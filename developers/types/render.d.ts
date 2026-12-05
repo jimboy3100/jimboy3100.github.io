@@ -2075,6 +2075,8 @@ interface DrawRender {
     _lmPxRgbaX?: CanvasRenderingContext2D | null;
     _lmPxDiscs?: WeakMap<LmFxPicture, LmFxDiscEntry>;
     _lmPixiDiscImg(img: LmFxPicture): LmMarkSource | null;
+    _lmPixiPolyImg(img: LmFxPicture, poly: number[], x0: number, y0: number, ww: number, hh: number): LmMarkSource | null;
+    _lmPxPolys?: HTMLCanvasElement[]; _lmPxPolyF?: number; _lmPxPolyN?: number;
     _lmPixiInstallAdapters(LP: LmFxAdapterContext): void;
     _lmPixiFxSprite(Ly: LmFxPictureLayer, img: LmFxPicture, tile: boolean, frameVersion?: LmFxFrameVersion): LmFxSprite | null;
     _lmPixiBigTexSweep(P: LmPixiState): void;

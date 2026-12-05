@@ -575,6 +575,8 @@ interface GlWindow {
     cimg5?: GlCanvas | undefined;
     testAnimatCells?: boolean;
     __glbScale?: number;
+    /* V1-9: Cell's virus outline methods of the source (cellMethods), for the removed virus */
+    __glbVirusFns?: string | null;
     /* V1-18: cellLabels of the source (Cell's label methods), for the slot cell with a new chat line */
     __glbC2d?: string | null;
     __glbSkinned: Record<string, number>;
@@ -840,15 +842,13 @@ function rendererFactory(src: string): RendererBundle {
     };
 }
 
-/* Cell.draw's Canvas2D nick and mass, cut out of the same source: irenderfromagario and the
- * cell methods that lay out and draw them (labelAlign in the page); null when one is missing */
-function cellLabels(src: string): string | null {
+/* Cell methods (this.NAME = function blocks) cut out of the source, as a page factory (env) => (cell)
+ * => cell giving a cell those methods; pre: code put before (helpers they call); null when one is
+ * missing */
+function cellMethods(src: string, names: string[], pre: string): string | null {
     src = src.replace(/\r\n/g, '\n');
-    const tr = grabFn(src, 'irenderfromagario');
-    if (!tr) return null;
-    /* the label font family with its fallbacks (absent in older versions) */
-    const parts = [tr + '\n' + (grabFn(src, 'lmLabelFamily') || '')];
-    for (const n of ['setScale', 'setFontSize', 'setStrokeSize', 'setDrawing', 'setDrawingScale', 'layoutNick', 'drawNick', 'setNick', 'setMass', 'drawMass']) {
+    const parts = [pre];
+    for (const n of names) {
         const m = new RegExp('\\n\\s*this\\.' + n + ' = function').exec(src);
         if (!m) return null;
         parts.push('cell.' + block(src, src.indexOf('this.' + n, m.index)).slice(5) + ';');
@@ -857,6 +857,16 @@ function cellLabels(src: string): string | null {
         'var window = env.window, defaultSettings = env.defaultSettings, defaultmapsettings = env.defaultmapsettings, application = env.application,\n' +
         '  ogario = env.ogario, drawRender = { _drawSettings: null };\n' +
         parts[0] + '\nreturn function (cell) {\n' + parts.slice(1).join('\n') + '\nreturn cell;\n};\n}';
+}
+/* Cell.draw's Canvas2D nick and mass, cut out of the same source: irenderfromagario and the
+ * cell methods that lay out and draw them (labelAlign in the page); null when one is missing */
+function cellLabels(src: string): string | null {
+    src = src.replace(/\r\n/g, '\n');
+    const tr = grabFn(src, 'irenderfromagario');
+    if (!tr) return null;
+    /* the label font family with its fallbacks (absent in older versions) */
+    return cellMethods(src, ['setScale', 'setFontSize', 'setStrokeSize', 'setDrawing', 'setDrawingScale', 'layoutNick', 'drawNick', 'setNick', 'setMass', 'drawMass'],
+        tr + '\n' + (grabFn(src, 'lmLabelFamily') || ''));
 }
 
 function labelFontsAsNow(ref: RendererBundle, now: RendererBundle): RendererBundle {
@@ -1689,6 +1699,9 @@ function pageLib() {
                 fade = 0.6;
                 var rc = env.LM.cells[0];
                 rc.removed = true; rc.targetSize = rc.startSize = rc.size;
+                /* a real Cell's virus outline methods (the removed painter admits spikes with them) */
+                if (!window.__glbVirusFns) return { why: 'the virus outline methods could not be cut out of the source' };
+                ((0, eval)('(' + window.__glbVirusFns + ')') as (e: GlEnv) => (cell: Record<string, unknown>) => unknown)(env)(Object.assign(rc, { pi2: 2 * Math.PI }) as unknown as Record<string, unknown>);
                 env.LM.removedCells = [rc]; env.LM.cells = [];
             }
             var ok = false, why = '';
@@ -4770,6 +4783,7 @@ async function main(): Promise<void> {
                 const dlf = NEW.factory.replace(/return R;\n\}$/, 'R.__dl = { sync: lmDlSync, draw: lmDlVirusDraw }; return R;\n}');
                 if (dlf === NEW.factory) { console.log('FAIL V1-9 Dying Light virus picture on PixiJS: lmDlSync / lmDlVirusDraw could not be exposed from the renderer factory'); return 1; }
                 await evaluate('window.__glbNewDl = ' + JSON.stringify(dlf) + '; true');
+                await evaluate('window.__glbVirusFns = ' + JSON.stringify(cellMethods(_lmReadSource('ogario/ogario.v4.js'), ['lmStaticVirusBodyPath', 'lmVirusSpikePath'], '')) + '; true');
                 let nf = 0;
                 for (const removed of [false, true]) {
                     for (const jelly of [false, true]) {

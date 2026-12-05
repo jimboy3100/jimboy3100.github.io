@@ -178,7 +178,8 @@ and is removed.
   draws Canvas2D shadows (the disc blurred by a Gaussian of half the blur: erf along the chords, six
   samples across them) and two-stop linear or centred radial gradients of discs
   (the spawn burst's flash); a picture drawn inside a clip to the circle it fills is cut to it
-  (`_lmPixiDiscImg`, the death cinematic's skins). The spawn burst is in the layer over the cells. The
+  (`_lmPixiDiscImg`, the death cinematic's skins), inside a clip to one polygon cut to it on a canvas
+  of its box's physical pixels (`_lmPixiPolyImg`, the Dying Light picture of a jelly virus). The spawn burst is in the layer over the cells. The
   team pie and the Expanding Land death cinematic stay on `overlayCanvas` (base z + 4) as with WebGL,
   above the overlay marks and the PixiJS canvas (z + 3): master's order (the move into the PixiJS layer
   fixed nothing; it put them under those marks). Text over 256 raster pixels, and a label the atlas
@@ -258,7 +259,7 @@ and is removed.
   render-webgl-shaders.ts; typed admission policy lives in render-2d-overlays.ts. No new
   script path or loader ordering. The original renderer owns all pulse animation and expiry:
   preflight conservatively reserves the maximum visual radius, without calling the mutating
-  _lmEatPulseK helper. Nonfinite pulse timestamps still fall back, and so do, under a replay colour filter, a virus mass label and the Dying Light virus picture (they go through the label atlas, which has no filter of its own) (#74 O3: replays, Expanding Land, opponent-colour virus bands and the Dying Light picture of a circle virus are native; under Expanding Land's jelly deformation, which translates the context around Cell.draw, the reserved pictures, the clip circle of a video or raw skin and a circle virus contour are placed through that translation, _lmRemovedK; the replay colour filter, which Cell.paint takes from _lmReplayFilterCss, is drawn per draw as Canvas2D draws it: solid ink in the colour the CSS matrix makes of it on straight RGB, clamped (_lmRemovedTintRgba), pictures through the same clamped matrix as a filter role of their own (_lmPixiRemovedMatrix, beside an effect picture's hue), shadows and glows in their own colour, as Canvas2D draws a shadow from the filtered picture's alpha; glbatch --pixi V1-17 compares both with Canvas2D). Circular contours preserve the stroke and its annular shadow;
+  _lmEatPulseK helper. Nonfinite pulse timestamps still fall back, and so do, under a replay colour filter, a virus mass label and the Dying Light virus picture (they go through the label atlas, which has no filter of its own) (#74 O3: replays, Expanding Land, opponent-colour virus bands and the Dying Light picture of a virus (in its circle, or its jelly or static polygon: glbatch --pixi --dlvirus V1-9) are native; under Expanding Land's jelly deformation, which translates the context around Cell.draw, the reserved pictures, the clip circle of a video or raw skin and a circle virus contour are placed through that translation, _lmRemovedK; the replay colour filter, which Cell.paint takes from _lmReplayFilterCss, is drawn per draw as Canvas2D draws it: solid ink in the colour the CSS matrix makes of it on straight RGB, clamped (_lmRemovedTintRgba), pictures through the same clamped matrix as a filter role of their own (_lmPixiRemovedMatrix, beside an effect picture's hue), shadows and glows in their own colour, as Canvas2D draws a shadow from the filtered picture's alpha; glbatch --pixi V1-17 compares both with Canvas2D). Circular contours preserve the stroke and its annular shadow;
   opponent colours retain the filled disc behind the body and its inherited shadow.
   Own and unit fades (including slow-motion shrink) share the renderer-owned paint colour rules,
   without changing network colour or ownership. Food/ejects do not get cell shadows.
@@ -312,8 +313,7 @@ and is removed.
   A list may reserve at most 64 polygon objects and 4 Mi physical pixels of estimated stroke
   filter area; the existing renderer teardown disposes their contexts and filters. Existing
   clean local virus mass rasters use the normal mark atlas when no shadow or glow affects them.
-  New/unavailable label sources, inverted star geometry, polygon shadows/glow, Dying Light virus
-  pictures, opponent effects on viruses and other unsupported combinations keep whole-list fallback.
+  New/unavailable label sources, inverted star geometry, polygon shadows/glow, opponent effects on viruses and other unsupported combinations keep whole-list fallback.
   Requests are bounded to 64 per pass; extra shared FX texture residency is bounded to 64
   sources / 32 MiB of RGBA source pixels and retired by the existing cache sweep. Sprite
   reservations are rolled back on rejection; the frame-local plan is cleared after the pass.

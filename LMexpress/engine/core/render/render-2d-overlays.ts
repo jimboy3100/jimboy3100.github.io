@@ -74,6 +74,44 @@
             e.valid = true;
             return e.c;
         },
+        /* a picture drawn into box x0, y0, ww, hh (world units) inside a clip to a polygon (poly: its
+         * points in world units, as LP.clip keeps them; the jelly perimeter of a Dying Light virus,
+         * lmDlVirusDraw): the picture cut to that polygon on a canvas of the box's physical pixels
+         * (one of a pool of 16 a frame, painted again each time), or null */
+        _lmPixiPolyImg(img: LmFxPicture, poly: number[], x0: number, y0: number, ww: number, hh: number): LmMarkSource | null {
+            var P = this._lmPixi, cw = this.canvasWidth;
+            var k = (this.scale || 1) * (P && P.canvas && cw > 0 ? P.canvas.width / cw : 1);
+            var rw = Math.ceil(ww * k), rh = Math.ceil(hh * k);
+            if (!(rw > 0 && rh > 0) || rw > 2048 || rh > 2048 || poly.length < 6) return null;
+            var f = P ? P.frameN || 0 : 0;
+            if (this._lmPxPolyF !== f) { this._lmPxPolyF = f; this._lmPxPolyN = 0; }
+            var pool = this._lmPxPolys || (this._lmPxPolys = []), i = this._lmPxPolyN || 0;
+            if (i >= 16) return null;
+            var c = pool[i] || (pool[i] = document.createElement('canvas'));
+            this._lmPxPolyN = i + 1;
+            c.width = rw;
+            c.height = rh;
+            var x = c.getContext('2d');
+            if (!x) return null;
+            x.save();
+            try {
+                x.beginPath();
+                for (var q = 0; q + 1 < poly.length; q += 2) {
+                    var px = (poly[q] - x0) * rw / ww, py = (poly[q + 1] - y0) * rh / hh;
+                    if (q) x.lineTo(px, py);
+                    else x.moveTo(px, py);
+                }
+                x.closePath();
+                x.clip();
+                x.drawImage(img, 0, 0, rw, rh);
+            } catch (er) {
+                return null;
+            } finally {
+                x.restore();
+            }
+            (c as LmMarkSource)._lmDrawn = ((c as LmMarkSource)._lmDrawn || 0) + 1;
+            return c as LmMarkSource;
+        },
         /* Typed text/image and batch-state adapter on the existing cached prototype. */
         _lmPixiInstallAdapters(LP: LmFxAdapterContext): void {
             const R0 = this;
@@ -320,11 +358,13 @@
                     /* (a picture WebGL may not read: counted as not drawn) */
                     return this._miss('tainted image');
                 }
-                /* clipped to a circle it fills: the picture cut to that circle */
+                /* clipped to a circle it fills: the picture cut to that circle; to a polygon (_clip of
+                 * its points): the picture cut to it on a canvas of its own (_lmPixiPolyImg) */
                 if (this._clip) {
                     var cc = this._clip, tol = 0.01 * cc[2] + 1e-6;
-                    if (Math.abs(x0 - (cc[0] - cc[2])) > tol || Math.abs(y0 - (cc[1] - cc[2])) > tol || Math.abs(ww - 2 * cc[2]) > 2 * tol || Math.abs(hh - 2 * cc[2]) > 2 * tol) return this._miss('clipped image');
-                    img = R._lmPixiDiscImg(img);
+                    if (cc.length !== 3) img = R._lmPixiPolyImg(img, cc, x0, y0, ww, hh);
+                    else if (Math.abs(x0 - (cc[0] - cc[2])) > tol || Math.abs(y0 - (cc[1] - cc[2])) > tol || Math.abs(ww - 2 * cc[2]) > 2 * tol || Math.abs(hh - 2 * cc[2]) > 2 * tol) return this._miss('clipped image');
+                    else img = R._lmPixiDiscImg(img);
                     if (!img) return this._miss('clipped image');
                     sw = img.width;
                     sh = img.height;
@@ -1531,7 +1571,14 @@
                 if (!s) return;
                 if (s.clip) {
                     x.beginPath();
-                    x.arc(s.clip[0], s.clip[1], s.clip[2], 0, LMPX_TAU);
+                    if (s.clip.length === 3) x.arc(s.clip[0], s.clip[1], s.clip[2], 0, LMPX_TAU);
+                    else {
+                        for (var ci = 0; ci + 1 < s.clip.length; ci += 2) {
+                            if (ci) x.lineTo(s.clip[ci], s.clip[ci + 1]);
+                            else x.moveTo(s.clip[ci], s.clip[ci + 1]);
+                        }
+                        x.closePath();
+                    }
                     x.clip();
                 }
                 x.transform(s.m[0], s.m[1], s.m[2], s.m[3], s.m[4], s.m[5]);
@@ -1632,10 +1679,13 @@
             LP.createLinearGradient = function (this: LmFxPathContext, x0: number, y0: number, x1: number, y1: number) { return { _lmPx: 'lin', x0: x0, y0: y0, x1: x1, y1: y1, gm: this.m.slice(), stops: [] as (number | string)[], addColorStop: function (this: LmFxGradient, o: number, c: string) { this.stops.push(+o, c); } }; };
             LP.createRadialGradient = function (this: LmFxPathContext, x0: number, y0: number, r0: number, x1: number, y1: number, r1: number) { return { _lmPx: 'rad', x0: x0, y0: y0, r0: r0, x1: x1, y1: y1, r1: r1, gm: this.m.slice(), stops: [] as (number | string)[], addColorStop: function (this: LmFxGradient, o: number, c: string) { this.stops.push(+o, c); } }; };
             LP.createPattern = function (this: LmFxPathContext, img: LmFxPicture | null, rep: string | null) { return img ? { _lmPx: 'pat', img: img, rep: rep } : null; };
-            /* a clip to one full circle (the death cinematic's skins, drawImage below); any other: not drawn */
+            /* a clip to one full circle (the death cinematic's skins, drawImage below) or to one polygon
+             * (its points: the jelly perimeter of a Dying Light virus, of which only drawImage is
+             * drawn); any other: not drawn */
             LP.clip = function (this: LmFxPathContext) {
                 var s = this._subN === 1 ? this._sub[0] : null;
                 if (s && s.circ && s.only && !this._clip) this._clip = [s.circ[0], s.circ[1], s.circ[2]];
+                else if (s && !s.circ && !this._clip && s.e - s.s >= 6 && s.e - s.s <= 4096) this._clip = this._p.slice(s.s, s.e);
                 else this._miss('clip');
             };
             LP.clearRect = function (this: LmFxPathContext) { };
@@ -2093,10 +2143,10 @@
                             needShadow = true;
                         }
                     }
-                    /* O3: the Dying Light picture is clipped to the body path: a circle only (the
-                     * stand-in clips to one full circle); no picture yet: none drawn, as Canvas2D */
+                    /* O3: the Dying Light picture is clipped to the body path: a circle without jelly
+                     * (spikes are the stroke), else the jelly perimeter or the static 120-point body (a
+                     * polygon clip, _lmPixiPolyImg); no picture yet: none drawn, as Canvas2D */
                     if (typeof _lmDlVirus !== 'undefined' && _lmDlVirus) {
-                        if (poly) return null;
                         if (!dlVirusN++) {
                             var dlApp = window.application;
                             var dlNode: (LmSkinPic & LmMarkSource) | null | undefined = dlApp && dlApp.customSkinsCache ? dlApp.getCachedSkin(dlApp.customSkinsCache, _lmDlVirus) : null;
