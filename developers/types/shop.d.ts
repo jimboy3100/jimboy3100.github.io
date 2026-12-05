@@ -346,7 +346,7 @@ interface LmActiveQuest { expiresAt: number; [field: string]: unknown; }
 interface LmDailyChallenge { slot?: unknown; type?: unknown; completed?: boolean; claimed?: boolean; [field: string]: unknown; }
 /* window._lmUserGifts.claimable: a gift (server JSON) */
 interface LmUserGift { facebookIdFrom?: unknown; [field: string]: unknown; }
-/* the lm-potion-reward event's detail.rewards (packet-dispatcher.js, opcode 125) */
+/* the lm-potion-reward event's detail.rewards (proto-economy.js, opcode 125) */
 interface LmPotionReward { productId: string; amount: number; [field: string]: unknown; }
 interface LmEconomy {
     /* economy-helpers.js */

@@ -3,7 +3,7 @@
  * (updateEvents, freeCoinTimeLeft). Extracted from LMexpress/engine/ogario.v4.js legendmod; the
  * session stats, potions, account settings and skin links, boosts, quests and profile moved to their
  * owners (#80 A3): ui/match-results.js, economy/potions.js, account/user-settings.js, economy/boosts.js,
- * economy/quests.js, account/user-info.js; handleSubmessage to world/packet-dispatcher.js.
+ * economy/quests.js, account/user-info.js; handleSubmessage to world/proto-arena.js.
  */
 (function () {
     var LM = window.legendmod;
