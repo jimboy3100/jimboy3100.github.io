@@ -152,6 +152,10 @@
    "paths": ["developers/tests/lib/differential.js", "developers/tests/fixtures/diff-*.json"],
    "tests": ["mergetimer", "renderbatch", "sendbounds", "skinresolver", "jelly", "fullmapfood"]
   },
+  "lmserver": {
+   "paths": ["quarantine/server-side/server-side/lm-server/**", "developers/tsconfig.lm-server.json", "developers/types/node-lm-server.d.ts", "developers/tests/lmserver.ts", "developers/tests/lmserver.js"],
+   "tests": ["lmserver", "shortcutrows"]
+  },
   "i18nenv": {
    "paths": ["developers/tests/lib/i18n-env.js"],
    "tests": ["smalltools", "hudhelpers", "notifications", "deathrecap", "profiles", "skintoggles", "chatunnamed"]

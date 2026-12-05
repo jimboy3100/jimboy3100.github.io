@@ -114,7 +114,7 @@ const PROJECTS = Object.freeze([
             'dyinglightdirector.ts', 'ghostbench.ts', 'phoneextras.ts',
             'loader-contract.ts', 'mbswap.ts', 'mbtabtrace.ts', 'mbtwin.ts', 'mergetimer.ts', 'profiles.ts', 'settings.ts', 'spectcoords.ts',
             'extension.ts', 'fullmapfood.ts', 'fullmaplifecycle.ts', 'replaystudio.ts', 'shopentry.ts',
-            'bots.ts', 'mbdeath.ts', 'reconnect.ts', 'overlayfx.ts', 'pixiscene.ts', 'pixibackend.ts', 'ingamespect.ts',
+            'bots.ts', 'lmserver.ts', 'mbdeath.ts', 'reconnect.ts', 'overlayfx.ts', 'pixiscene.ts', 'pixibackend.ts', 'ingamespect.ts',
             'lib/bench-client.ts', 'lib/differential.ts', 'lib/fakedom.ts',
             'lib/host-helpers.ts', 'lib/i18n-env.ts', 'lib/jsscan.ts',
             'lib/lifecycle-cover.ts', 'lib/mbaction.ts', 'lib/mbplayers.ts',
@@ -129,6 +129,19 @@ const PROJECTS = Object.freeze([
             'lib/test-entrypoints.ts'
         ]),
         extraTracked: Object.freeze(['tsconfig.tests.json'])
+    },
+    {
+        /* The deployed Legend Mod player relay and monitor backend (quarantine/server-side/server-side/lm-server),
+           run by Node on its own host; its npm dependencies are declared in types/node-lm-server.d.ts. */
+        owner: 'native-typescript-lm-server',
+        config: path.join(DEV, 'tsconfig.lm-server.json'),
+        baseDir: path.join(ROOT, 'quarantine/server-side/server-side/lm-server'),
+        cacheDir: path.join(DEV, 'node_modules/.cache/lm-server-emit'),
+        outPrefix: 'quarantine/server-side/server-side/lm-server/',
+        lib: Object.freeze(['lib.es2020.d.ts']),
+        types: Object.freeze(['node']),
+        sources: Object.freeze(['server.ts']),
+        extraTracked: Object.freeze(['types/node-lm-server.d.ts', 'tsconfig.lm-server.json'])
     }
 ]);
 const SOURCES = PROJECTS[0].sources;

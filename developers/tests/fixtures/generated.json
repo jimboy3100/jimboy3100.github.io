@@ -1365,6 +1365,7 @@
         "developers/tests/mbtabtrace.js",
         "developers/tests/mbtwin.js",
         "developers/tests/mergetimer.js",
+        "developers/tests/lmserver.js",
         "developers/tests/profiles.js",
         "developers/tests/settings.js",
         "developers/tests/spectcoords.js",
@@ -1569,6 +1570,7 @@
         "developers/tests/mbtabtrace.ts",
         "developers/tests/mbtwin.ts",
         "developers/tests/mergetimer.ts",
+        "developers/tests/lmserver.ts",
         "developers/tests/profiles.ts",
         "developers/tests/settings.ts",
         "developers/tests/spectcoords.ts",
@@ -1618,6 +1620,29 @@
         "--check"
       ],
       "fix": "edit native TypeScript test sources, then run node developers/tools/build-node-typescript.js --write"
+    },
+    {
+      "id": "native-typescript-lm-server",
+      "outputs": [
+        "quarantine/server-side/server-side/lm-server/server.js"
+      ],
+      "inputs": [
+        "developers/tsconfig.lm-server.json",
+        "developers/types/node-lm-server.d.ts",
+        "developers/tsconfig.node.json",
+        "developers/package.json",
+        "developers/package-lock.json",
+        "developers/tools/build-node-typescript.js",
+        "developers/tools/build-typescript.js",
+        "developers/audit/inventory.js",
+        "developers/tests/fixtures/generated.json",
+        "quarantine/server-side/server-side/lm-server/server.ts"
+      ],
+      "check": [
+        "developers/tools/build-node-typescript.js",
+        "--check"
+      ],
+      "fix": "edit the Legend Mod server TypeScript source (lm-server/server.ts), then run node developers/tools/build-node-typescript.js --write"
     },
     {
       "id": "native-typescript-redirect-regions",
