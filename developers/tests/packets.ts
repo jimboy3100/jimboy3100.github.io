@@ -210,6 +210,11 @@ const check = (name: string, fn: () => unknown): void => {
     console.log((ok ? 'ok   ' : 'FAIL ') + name);
     if (!ok) failed++;
 };
+/* the world reset lmReplayResetWorld calls (world-session.js _lmWorldReset, scope 'replay') */
+const wrA = src.indexOf('        _lmWorldReset(scope, why) {'), wrB = src.indexOf('        _lmMbStop() {', wrA);
+check('the world reset (_lmWorldReset) found', () => wrA > 0 && wrB > wrA);
+const worldReset: unknown = wrA > 0 && wrB > wrA ? vm.runInContext('({' + src.slice(wrA, wrB).replace(/,\s*$/, '') + '})', ctx)._lmWorldReset : null;
+Object.assign(h, { _lmWorldReset: worldReset });
 check('empty packet', () => (h.handleMessage(pkt([])), true));
 /* opcode 87 (captcha v3): the token goes as 88 to the connection that asked; one that returns after a
  * server change or reconnect is dropped and counted (obsoleteAsyncProto) */
@@ -495,7 +500,7 @@ check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0,
     ctx.decodeMobileData = () => ({ compressedData: [1] });
     ctx.decodeCompressedMobileData = () => new Promise((r) => { resolveInflate = r; });
     const got: Array<{ uncompressedData: { type: number } }> = [];
-    const lmA = Object.assign({ _connectSeq: 90, socket: {}, unpackageMessage: (r: { uncompressedData: { type: number } }) => got.push(r) }, om) as unknown as PacketHandler & { onMobileData(msg: ArrayBuffer): void; unpackageMessage(r: { uncompressedData: { type: number } }): void };
+    const lmA = Object.assign({ _connectSeq: 90, socket: {}, _lmWorldReset: worldReset, unpackageMessage: (r: { uncompressedData: { type: number } }) => got.push(r) }, om) as unknown as PacketHandler & { onMobileData(msg: ArrayBuffer): void; unpackageMessage(r: { uncompressedData: { type: number } }): void };
     const drive = async (reset: boolean): Promise<void> => {
         lmA.onMobileData(new ArrayBuffer(2));
         if (reset) { ctx.legendmod = lmA; ctx.lmReplayResetWorld(); }

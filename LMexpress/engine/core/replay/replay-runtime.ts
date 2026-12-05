@@ -9,25 +9,10 @@ function lmReplayResetWorld() {
     /* the skins map stays: a seek back keeps the recording's skins, and the live recording's game
      * info gets no entry (the server change before the replay saved and emptied it already) */
     application.flushData(true)
-    legendmod.indexedCells = {}
-    legendmod.cells = []
-    legendmod.removedCells = []
-    legendmod.food = []
-    if (typeof lmObsResetAll === 'function') lmObsResetAll()
-    legendmod.viruses = []
-    legendmod.cellcolors = Object.create(null)
-    legendmod.playerCells = []
-    legendmod.playerCellIDs = []
-    if (legendmod._playerCellIDSet) legendmod._playerCellIDSet.clear();
-    legendmod.playerCellsMulti = []
-    /* the cells come again from the first packet: none is known any more (as a ClearAll does) */
-    if (legendmod._lmCellIdentity) legendmod._lmCellIdentity.clear();
-    /* the ghost list's board rows were of the world before (a seek puts back an older board and
-     * list): no ghost is anybody's until the next list (lmGhostRowLevel 0) */
-    legendmod._lmGhostRows = null;
-    /* AP-01: a compressed 102 message still inflating belongs to the world before (onMobileData
-     * checks the epoch it started in): its reply is dropped instead of changing the reset world */
-    legendmod._lmProtoEpoch = (legendmod._lmProtoEpoch || 0) + 1;
+    /* the world collections, colours per nick, cell identities, jelly index, the ghost list's board
+     * rows and the world epoch (AP-01: a compressed 102 message still inflating is dropped): the
+     * world reset's 'replay' scope (world-session.js _lmWorldReset) */
+    legendmod._lmWorldReset('replay', 'replay world reset')
     /* the merge timing of the world before (a seek, also to the same time, rebuilds it quietly
      * from the packets; the readers already see the new epoch as unknown) */
     if (window.MergeTimerController && typeof window.MergeTimerController.reset === 'function') window.MergeTimerController.reset();

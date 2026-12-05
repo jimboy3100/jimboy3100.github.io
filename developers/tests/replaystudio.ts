@@ -343,6 +343,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const coreSrc = {
         events: cut4('/* LMEvents: hooks for user scripts', 'window.spects = window.spects'),
         reset: cut4('function lmReplayResetWorld() {', 'window.lmReplayResetWorld = lmReplayResetWorld;'),
+        /* the world reset lmReplayResetWorld calls (world-session.js, scope 'replay') */
+        wreset: cut4('        _lmWorldReset(scope, why) {\n', '        _lmMbStop() {'),
         ev: cut4('function _lmEvReplay(on, reason, start) {', 'window._lmEvReplay = _lmEvReplay;'),
         types: cut4('var LM_REPLAY_PROTOCOLS = ', '/* The replay connection (token replay^<key>)'),
         play: cut4('function playReplayLM(temp, startAt) {', '/* Replay controls of the replay bar'),
@@ -415,6 +417,15 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         _spawnTransitGate?: boolean;
         _lmMapEventElapsed?: () => number;
         serverType?: string;
+        playerCellsMulti?: unknown[];
+        _playerCellIDSet?: Set<number>;
+        _lmCellIdentity?: Map<number, unknown> | null;
+        _lmGhostRows?: unknown[] | null;
+        _lmProtoEpoch?: number;
+        quadtree?: unknown;
+        clearJellyIndex?: () => void;
+        _lmWorldReset?: (scope: string, why: string) => void;
+        _lmWorldResetLast?: { scope: string; why: string };
         handleMessage(d: DataView): void;
     }
     interface DriverGlobal {
@@ -456,7 +467,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         ogario?: DriverWorldClient;
         toastr?: Record<string, unknown>;
         __env?: Record<string, unknown>;
-        drawRender?: { resetLegendWorldMapDeformation(): void };
+        /* its map deformation reset; the frame's jelly list the world reset empties (STATE-3 check) */
+        drawRender?: { resetLegendWorldMapDeformation?(): void; _jellyCellsScratch?: unknown[] };
         indexedDB?: { open(): Record<string, unknown> };
         LMDyingLight?: { _lm: number; replayLook(o: unknown, off?: boolean): boolean };
         lmDyingLightScript?: () => { then(ok: (a: unknown) => void, bad?: (e: Error) => void): void };
@@ -464,6 +476,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         lmIdxClear?: () => unknown[];
         lmRecDrop?: (k: string) => void;
         lmReplayResetWorld?: () => void;
+        /* the per-connection index reset the world reset calls (STATE-3 check) */
+        lmObsResetAll?: () => void;
         playReplayLM?: (k: string, s?: unknown) => unknown;
         temporaryRecordedProtocol?: string | null;
         _lmRecLive?: boolean;
@@ -754,6 +768,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         });
         vm.createContext(g);
         vm.runInContext(coreSrc.eviction + '\n' + coreSrc.tbv + '\n' + coreSrc.events + '\n' + coreSrc.reset + '\nwindow.lmReplayResetWorld = lmReplayResetWorld;\n' + coreSrc.ev + '\nwindow._lmEvReplay = _lmEvReplay;\n' + coreSrc.types + '\n' + coreSrc.play + '\nwindow.playReplayLM = playReplayLM;', g);
+        Object.assign(l, vm.runInContext('({' + (coreSrc.wreset || '').replace(/,\s*$/, '') + '})', g));
         if (mevSrc && rcSrc) {
             g.LM = l;
             vm.runInContext(rcSrc + '\nwindow.lmReplayClockMs = lmReplayClockMs;', g);
@@ -864,6 +879,33 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     }
 
     if (Object.values(coreSrc).every(Boolean)) {
+        /* STATE-3: lmReplayResetWorld empties the world through the world reset (_lmWorldReset 'replay'):
+         * every collection, the colours per nick, the cell identities, the jelly index and the frame's
+         * jelly list, the ghost list's board rows, and the world epoch (_lmProtoEpoch) rises */
+        {
+            const e = driverEnv();
+            const l = e.l, c: WorldCell = { id: 7, x: 1, size: 30 };
+            const idSet = new Set([7]), ident = new Map<number, unknown>([[7, {}]]);
+            l.indexedCells = { 7: c }; l.cells = [c]; l.food = [c]; l.viruses = [c]; l.playerCells = [c]; l.playerCellIDs = [7];
+            l._playerCellIDSet = idSet; l.removedCells = [c]; l.cellcolors = { a: '#f00' }; l.playerCellsMulti = [c];
+            l._lmCellIdentity = ident; l._lmGhostRows = [{}]; l._lmProtoEpoch = 4;
+            let jelly = 0, obs = 0;
+            l.quadtree = [c]; l.clearJellyIndex = function () { jelly++; this.quadtree = null; };
+            const scratch = [c];
+            e.g.drawRender = { _jellyCellsScratch: scratch };
+            e.g.lmObsResetAll = () => { obs++; };
+            const reset = e.g.lmReplayResetWorld;
+            if (reset) reset();
+            const empty = Object.keys(l.indexedCells).length === 0 && !l.cells.length && !l.food.length && !l.viruses.length && !l.playerCells.length &&
+                !l.playerCellIDs.length && idSet.size === 0 && !l.removedCells.length && Object.keys(l.cellcolors).length === 0 &&
+                (l.playerCellsMulti || [c]).length === 0 && l._lmCellIdentity === ident && ident.size === 0 && l._lmGhostRows === null &&
+                l.quadtree === null && jelly === 1 && !scratch.length && obs === 1;
+            const last = l._lmWorldResetLast;
+            check('STATE-3: lmReplayResetWorld empties every world collection, the colours, identities, jelly index and ghost rows, and raises _lmProtoEpoch (4 -> ' + l._lmProtoEpoch + ')',
+                !!reset && empty && l._lmProtoEpoch === 5 && !!last && last.scope === 'replay');
+            delete e.g.drawRender;
+            delete e.g.lmObsResetAll;
+        }
         /* the auditor's case: A added, B added, A removed; one step back from 3 shows A and B */
         {
             const e = driverEnv();

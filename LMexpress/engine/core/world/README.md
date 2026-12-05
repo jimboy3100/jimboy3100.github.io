@@ -47,7 +47,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `window.legendmod1`, `window.lmCellIdx`),
   `economy-handlers.js` (wallet `updateWalletInfo`, timed events and free coin
   `updateEvents`, `freeCoinTimeLeft`), `leaderboard.js` (`handleLeaderboard`, leaderboard ghosts and
-  predicted ghosts), `world-session.js` (world flush `flushCellsData`, `_lmMbStop`, `flushSpecsData`),
+  predicted ghosts), `world-session.js` (world flush `flushCellsData`, the world reset `_lmWorldReset` it and
+  `lmReplayResetWorld` call, `_lmMbStop`, `flushSpecsData`),
   `map-bounds.js` (server and Full Map borders, `setMapOffset`),
   `profiler.js` (`lmCounters`, `lmProtocolAudit`, auto-reconnect helper).
 - Spectators: `../spectator/follow-target.js` (follow target: `targetingLead`, `_lmSpecCellPick`, ...),
@@ -122,7 +123,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 - `../protocols/world-reader.js`: `lmWalkWorldLayout(view, offset, onRec, lay)` (layout required).
 - `agar-world-updates.js`: `_lmWorldWalk(view, offset, onRec, lay)`, `updateCells`;
   `private-world-updates.js`: `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.
-- `world-session.js`: `flushCellsData`; `map-bounds.js`: `setMapOffset`; `../spectator/spect-controller.js`:
+- `world-session.js`: `flushCellsData`, `_lmWorldReset(scope, why)` (scopes `'connection'`,
+  `'connection-keep-spect'`, `'replay'`); `map-bounds.js`: `setMapOffset`; `../spectator/spect-controller.js`:
   `_lmSpecSetMode`, `_lmSpecReconcile`, `addSpect`.
 - `leaderboard.js`: `handleLeaderboard`.
 - Diagnostics: `window.lmCounters.report()`; `window._lmProtocolAuditEnabled = true`, then

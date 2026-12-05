@@ -1448,6 +1448,10 @@ const ringBody = (() => {
         ctx.lmReplayClockMs = (lm) => lm && typeof lm.ws === 'string' && lm.ws.indexOf('imsolo.pro.replay') !== -1 ? rpT : null;
         ctx.application = { flushData() { } };
         vm.runInContext(rr.slice(f0, f1) + '\nthis._lmRRW = lmReplayResetWorld;', ctx);
+        /* the world reset it calls (world-session.js _lmWorldReset, scope 'replay': raises _lmProtoEpoch) */
+        const ws0 = _lmReadSource('LMexpress/engine/core/world/world-session.js').replace(/\r\n/g, '\n');
+        const w0 = ws0.indexOf('        _lmWorldReset(scope, why) {\n'), w1 = ws0.indexOf('        _lmMbStop() {', w0);
+        Object.assign(LM, vm.runInContext('({' + ws0.slice(w0, w1).replace(/,\s*$/, '') + '})', ctx));
         const ws = LM.ws;
         LM.ws = 'wss://imsolo.pro.replay/2';
         LM._lmLife++;
