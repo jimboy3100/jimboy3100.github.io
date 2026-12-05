@@ -15,6 +15,8 @@
  *        Server → Client:
  *          { type: "ping" }
  *          { type: "players_list", data: [ ...players ] } ← response to search
+            (nickname, server, agario_level, country, isPlaying, updated, hidecountry,
+             extra.ip_info.country; no clan tag)
  *
  * Database: SQLite via better-sqlite3
  *   - kv_store:  username/password-hashed key-value pairs
@@ -33,6 +35,7 @@ import crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws') as typeof import('ws');
 import Database = require('better-sqlite3');
 import path = require('path');
+import net = require('net');
 import geoip = require('geoip-lite');
 // The entry script exports nothing, as before: keep its empty CommonJS exports object (no __esModule marker).
 export = module.exports;
@@ -96,7 +99,7 @@ interface LivePlayerRow {
   skin_url: string | null;
   updated: number;
 }
-type SearchPlayerRow = Pick<LivePlayerRow, 'nickname' | 'server' | 'tag' | 'agario_level' | 'country' | 'is_playing' | 'updated' | 'hidecountry'>;
+type SearchPlayerRow = Pick<LivePlayerRow, 'nickname' | 'server' | 'agario_level' | 'country' | 'is_playing' | 'updated' | 'hidecountry'>;
 interface EventRow {
   id: number;
   player_id: string | null;
@@ -217,7 +220,6 @@ type OperationalDay = {
 const WS_PORT = 63051;
 const HTTP_PORT = 63052;
 const DB_PATH = path.join(__dirname, 'lm.db');
-const SALT = 'legendmod_kv_salt_2024';  // replaces "someSecretSalt"
 const PING_INTERVAL_MS = 30000;
 const PLAYER_STALE_MS = 60000;  // remove players not seen for 60s
 const MAX_BODY_SIZE = 1 * 1024 * 1024;  // 1MB
@@ -439,7 +441,7 @@ const stmtDeletePlayer = db.prepare(`
 `);
 
 const stmtSearchPlayers = db.prepare<SearchPlayerRow>(`
-  SELECT nickname, server, tag, agario_level, country, is_playing, updated, hidecountry FROM players
+  SELECT nickname, server, agario_level, country, is_playing, updated, hidecountry FROM players
   WHERE updated > unixepoch() - 120
   ORDER BY updated DESC
   LIMIT 500
@@ -807,6 +809,7 @@ function resolvePlayerId(data: { agarioUID?: string | null; AID?: string | null 
 
 const rateLimitMap = new Map<string, { start: number; count: number }>();
 
+// Counts one failed monitor-key attempt; false once the address is over the limit.
 function checkRateLimit(ip: string) {
   const now = Date.now();
   let entry = rateLimitMap.get(ip);
@@ -816,6 +819,12 @@ function checkRateLimit(ip: string) {
   }
   entry.count++;
   return entry.count <= RATE_LIMIT_MAX;
+}
+
+// True while the address is over the limit in its window (does not count).
+function rateLimited(ip: string): boolean {
+  const entry = rateLimitMap.get(ip);
+  return !!entry && Date.now() - entry.start <= RATE_LIMIT_WINDOW_MS && entry.count > RATE_LIMIT_MAX;
 }
 
 // Periodic cleanup of stale rate limit entries
@@ -839,12 +848,57 @@ function sanitize(val: unknown, maxLen = 200): string {
   return String(val).replace(/[\x00-\x1f\x7f]/g, '').trim().substring(0, maxLen);
 }
 
+// Forwarded headers are believed only from a trusted proxy: LM_TRUSTED_PROXIES is a
+// comma-separated list of addresses or CIDR ranges (default: loopback, the local nginx).
+// cf-connecting-ip is read only when LM_CLOUDFLARE=1 (Cloudflare in front of that proxy).
+function trustedProxyList(spec: string | undefined): net.BlockList {
+  const list = new net.BlockList();
+  for (const raw of String(spec == null || spec.trim() === '' ? '127.0.0.1,::1' : spec).split(',')) {
+    const item = raw.trim();
+    const slash = item.indexOf('/');
+    const addr = slash < 0 ? item : item.slice(0, slash);
+    const type = net.isIP(addr) === 6 ? 'ipv6' : net.isIP(addr) === 4 ? 'ipv4' : '';
+    if (!type) continue;
+    if (slash < 0) list.addAddress(addr, type);
+    else {
+      const bits = Number(item.slice(slash + 1));
+      if (Number.isInteger(bits) && bits >= 0 && bits <= (type === 'ipv4' ? 32 : 128)) list.addSubnet(addr, bits, type);
+    }
+  }
+  return list;
+}
+const TRUSTED_PROXIES = trustedProxyList(process.env.LM_TRUSTED_PROXIES);
+const BEHIND_CLOUDFLARE = process.env.LM_CLOUDFLARE === '1';
+
+function plainIP(value: unknown): string {
+  const ip = String(value == null ? '' : value).trim().replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, '');
+  return net.isIP(ip) ? ip : '';
+}
+
+function trustedProxy(ip: string): boolean {
+  const type = net.isIP(ip);
+  return type !== 0 && TRUSTED_PROXIES.check(ip, type === 6 ? 'ipv6' : 'ipv4');
+}
+
 function getClientIP(req: http.IncomingMessage): string {
-  // Support Cloudflare, nginx proxy, or direct
-  return (req.headers['cf-connecting-ip']
-    || req.headers['x-real-ip']
-    || (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim()
-    || req.socket.remoteAddress) as string;
+  const remote = plainIP(req.socket.remoteAddress);
+  if (!trustedProxy(remote)) return remote || String(req.socket.remoteAddress || '');
+  const header = (name: string): string => {
+    const v = req.headers[name];
+    return Array.isArray(v) ? v.join(',') : String(v == null ? '' : v);
+  };
+  if (BEHIND_CLOUDFLARE) {
+    const cf = plainIP(header('cf-connecting-ip'));
+    if (cf) return cf;
+  }
+  // The right-most entry that is not one of our proxies is the address that reached them.
+  const hops = header('x-forwarded-for').split(',').map(plainIP);
+  for (let i = hops.length - 1; i >= 0; i--) {
+    const hop = hops[i];
+    if (!hop) break;  // a malformed entry: nothing left of it can be believed
+    if (!trustedProxy(hop)) return hop;
+  }
+  return plainIP(header('x-real-ip')) || remote;
 }
 
 function geolocateCountry(ip: string): string {
@@ -1130,10 +1184,17 @@ const httpServer = http.createServer((req, res) => {
   const pathname = parsedUrl.pathname;
   if (pathname === '/stats' || pathname.startsWith('/history')) res.setHeader('Cache-Control', 'no-store');
 
-  if ((pathname === '/stats' || pathname.startsWith('/history')) && !monitorAuthorized(req)) {
-    res.writeHead(401, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'unauthorized' }));
-    return;
+  // Wrong monitor keys are counted per address; past RATE_LIMIT_MAX in the window
+  // every monitor request from it answers 429, the right key included.
+  if (pathname === '/stats' || pathname.startsWith('/history')) {
+    let status = 0;
+    if (rateLimited(clientIP)) status = 429;
+    else if (!monitorAuthorized(req)) status = checkRateLimit(clientIP) ? 401 : 429;
+    if (status) {
+      res.writeHead(status, status === 429 ? { 'Content-Type': 'application/json', 'Retry-After': String(RATE_LIMIT_WINDOW_MS / 1000) } : { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: status === 429 ? 'too many requests' : 'unauthorized' }));
+      return;
+    }
   }
 
   // --- /stats endpoint (JSON) ---
@@ -1674,10 +1735,11 @@ function handleSearch(ws: RelaySocket, msg: Json): void {
     // (see getSNEZServers() → updatePlayers() in LMexpress.js)
     const rows = stmtSearchPlayers.all();
 
+    // No clan tag: its hash is the team password's, and anyone can ask for this list.
+    // /stats and /history still have it, behind the monitor key.
     const players = rows.map(row => ({
       nickname: row.nickname,
       server: row.server,
-      tag: tagHash(row.tag),
       agario_level: row.agario_level || '',
       country: (row.hidecountry ? 'un' : row.country) || 'un',
       isPlaying: row.is_playing === 1,
