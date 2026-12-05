@@ -262,10 +262,15 @@
   ],
   "init": [
    "LMexpress/engine/master/master-oauth.js",
+   "LMexpress/engine/wasm_cells.js",
    "LMexpress/engine/wasm_quadtree.js",
    "LMexpress/modules/boot/init.js",
    "LMexpress/modules/themeworkshop.js",
    "LMexpress/modules/winstack.js",
+   "LMexpress/utils/BleedingMod.js"
+  ],
+  "inject": [
+   "LMexpress/modules/utils/inject.js",
    "LMexpress/utils/BleedingMod.js"
   ],
   "injectStyle": [
@@ -703,6 +708,13 @@
     "LMexpress/engine/ogario.v4.js#self",
     "LMexpress/legend.sniff2.js#self",
     "LMexpress/lm_extended_ui.js#self"
+   ],
+   "lines": 16
+  },
+  {
+   "members": [
+    "LMexpress/modules/utils/inject.js#inject",
+    "LMexpress/utils/BleedingMod.js#inject"
    ],
    "lines": 16
   }

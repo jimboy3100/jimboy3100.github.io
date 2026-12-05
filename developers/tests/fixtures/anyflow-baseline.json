@@ -856,6 +856,11 @@
    "lmIndex": 0,
    "anyReceiver": 1
   },
+  "LMexpress/engine/wasm_cells.ts": {
+   "window": 2,
+   "lmIndex": 0,
+   "anyReceiver": 3
+  },
   "LMexpress/engine/wasm_quadtree.ts": {
    "window": 0,
    "lmIndex": 6,
@@ -1505,6 +1510,11 @@
    "window": 1,
    "lmIndex": 0,
    "anyReceiver": 2
+  },
+  "LMexpress/utils/legendformIframe.ts": {
+   "window": 4,
+   "lmIndex": 0,
+   "anyReceiver": 10
   },
   "LMexpress/utils/legendhelper.ts": {
    "window": 5,
