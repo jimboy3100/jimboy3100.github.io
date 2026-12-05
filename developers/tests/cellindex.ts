@@ -801,6 +801,58 @@ reset();
         (split.lmCellIdx as { push: unknown }).push === split.indexedPush && String(split.ogarbasicassembly) === String(whole.ogarbasicassembly));
 }
 
+/* PX-54: the Expanding Land deformation wrapper (drawRender.withLegendWorldDeformedCellRenderState)
+ * gives the draw deformed x, y, targetX and targetY and puts the raw world coordinates back whatever
+ * happens: a target projection that throws (after the centre one succeeded) or a callback that throws
+ * leaves x, y, targetX and targetY raw and the exception goes on to the caller; both projections
+ * reuse one scratch point here, so the centre must be copied before the target projection */
+{
+    type Pt = { x: number; y: number };
+    type DCell = { x: number; y: number; targetX?: number; targetY?: number };
+    type Wrap = (this: unknown, cell: DCell, cb: (...a: unknown[]) => unknown, ctx?: unknown, moved?: boolean) => unknown;
+    let wrap: Wrap | null = null, err = '';
+    try {
+        wrap = new Function('defaultmapsettings', '"use strict"; return ({\n' + block('withLegendWorldDeformedCellRenderState(cell, callback, ctx, cellMoved) {') + '\n}).withLegendWorldDeformedCellRenderState;')({ jellyPhisycs: false }) as Wrap;
+    } catch (e) { err = String(e); }
+    check('PX-54: the deformation wrapper is found and compiles' + (err ? ' [' + err + ']' : ''), !!wrap);
+    if (wrap) {
+        const go = wrap;
+        const shared: Pt = { x: 0, y: 0 };
+        /* the projection adds 100; failAt: the call that throws (1 centre, 2 target) */
+        const host = (failAt: number) => {
+            let calls = 0;
+            return {
+                _elMapPointA: shared, _elMapPointB: shared,
+                isLegendWorldMapDeformationVisible: () => true,
+                getLegendWorldMapRenderPoint(x: number, y: number): Pt {
+                    if (++calls === failAt) throw new Error('injected projection');
+                    shared.x = x + 100; shared.y = y + 100; return shared;
+                }
+            };
+        };
+        const raw = (c: DCell): string => [c.x, c.y, c.targetX, c.targetY].join();
+        const attempt = (f: () => unknown): { err: string; value: unknown } => {
+            try { return { err: '', value: f() }; } catch (e) { return { err: (e as Error).message, value: undefined }; }
+        };
+        const c1: DCell = { x: 10, y: 20, targetX: 30, targetY: 40 };
+        let ran = 0;
+        const r1 = attempt(() => go.call(host(2), c1, () => { ran++; }));
+        check('PX-54: a target projection that throws after the centre one: x, y, targetX, targetY stay raw (10,20,30,40), no draw, the exception propagates',
+            r1.err === 'injected projection' && raw(c1) === '10,20,30,40' && ran === 0);
+        const c2: DCell = { x: 10, y: 20, targetX: 30, targetY: 40 };
+        let during = '';
+        const r2 = attempt(() => go.call(host(0), c2, () => { during = raw(c2); throw new Error('injected draw'); }));
+        check('PX-54: a callback that throws saw the deformed state (110,120,130,140; the centre copied before the shared scratch was reused), x, y, targetX, targetY back raw, the exception propagates',
+            r2.err === 'injected draw' && during === '110,120,130,140' && raw(c2) === '10,20,30,40');
+        const c3: DCell = { x: 10, y: 20, targetX: 30, targetY: 40 };
+        const ctx = {};
+        let call = '';
+        const r3 = attempt(() => go.call(host(0), c3, function (this: DCell, g: unknown, moved: unknown) { call = (this === c3) + ',' + (g === ctx) + ',' + moved + ',' + raw(this); return 'drawn'; }, ctx, true));
+        check('PX-54: cell.draw route (ctx): called on the cell with ctx and cellMoved at the deformed state, its return value passed on, raw state after',
+            !r3.err && r3.value === 'drawn' && call === 'true,true,true,110,120,130,140' && raw(c3) === '10,20,30,40');
+    }
+}
+
 console.log('\nindexOf/includes calls on the indexed lists per step, and the list lengths they covered:');
 for (const c of counts) console.log('  ' + String(c.lists).padStart(6) + String(c.elems).padStart(10) + '  ' + c.name);
 if (fail) { console.log(fail + ' check(s) failed'); process.exit(1); }
