@@ -27,12 +27,12 @@
     /* the fallback has 5 of the 12 slots, so a slot may be missing */
     /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme: () => Partial<LmShopTheme> = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
-    /** @param {unknown} productId @param {unknown} image @returns {string} */
-    function resolveSkinAssetUrl(productId: unknown, image: unknown): string {
-        if (LM.shop && typeof LM.shop.resolveSkinAssetUrl === 'function') return LM.shop.resolveSkinAssetUrl(productId, image);
-        if (typeof window.resolveSkinAssetUrl === 'function') return window.resolveSkinAssetUrl(productId, image);
-        var cdnBase = (typeof window.LM_CDN_BASE === 'function') ? window.LM_CDN_BASE() : '';
-        return cdnBase + (image || '');
+    /* the one skin URL resolver is LM.shop.resolveSkinAssetUrl (owner: skin-config-resolver.js, or its
+     * window alias); this file never builds a URL itself, so without it the URL is '' */
+    /** @param {unknown} productId @param {unknown} image @returns {string} '' none */
+    function skinAssetUrl(productId: unknown, image: unknown): string {
+        var resolve = (LM.shop && LM.shop.resolveSkinAssetUrl) || window.resolveSkinAssetUrl;
+        return typeof resolve === 'function' ? resolve(productId, image) : '';
     }
 
     /* ---- _SD_ACTIONS map + helpers ---- */
@@ -83,7 +83,7 @@
         }
 
         if (window.ogario && imageName) {
-            window.ogario.customSkinUrl = resolveSkinAssetUrl(productId, imageName);
+            window.ogario.customSkinUrl = skinAssetUrl(productId, imageName);
         }
 
         var displayName = productId.replace('skin_', '').replace(/_/g, ' ').replace(/\b\w/g, /** @param {string} c */ function(c: string) { return c.toUpperCase(); });
@@ -177,16 +177,16 @@
             var cellColor = '';
 
             if (skinData) {
-                imgSrc = resolveSkinAssetUrl(equippedId, skinData.image);
+                imgSrc = skinAssetUrl(equippedId, skinData.image);
                 if (skinData.cellColor) {
                     cellColor = skinData.cellColor;
                 }
             } else if (equippedId.indexOf('skin_custom_') === 0) {
-                imgSrc = resolveSkinAssetUrl(equippedId, equippedId + '.png');
+                imgSrc = skinAssetUrl(equippedId, equippedId + '.png');
             }
 
             if (!imgSrc && equippedImg) {
-                imgSrc = resolveSkinAssetUrl(equippedId, equippedImg);
+                imgSrc = skinAssetUrl(equippedId, equippedImg);
             }
             if (!imgSrc) {
                 imgSrc = 'https://www.legendmod.ml/LMexpress/assets/icons/icondeal2.png';
