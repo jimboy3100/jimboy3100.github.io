@@ -1152,7 +1152,8 @@
         "developers/bench/pixi-mesh.js",
         "developers/tools/doctor.js",
         "developers/tools/hooks.js",
-        "developers/bench/perf-budget.js"
+        "developers/bench/perf-budget.js",
+        "developers/tools/release.js"
       ],
       "inputs": [
         "developers/loader/build.ts",
@@ -1211,7 +1212,8 @@
         "developers/bench/pixi-mesh.ts",
         "developers/tools/doctor.ts",
         "developers/tools/hooks.ts",
-        "developers/bench/perf-budget.ts"
+        "developers/bench/perf-budget.ts",
+        "developers/tools/release.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
@@ -1481,7 +1483,8 @@
         "developers/tests/lib/test-helpers.js",
         "developers/tests/lib/cell-proto.js",
         "developers/tests/csp.js",
-        "developers/tests/cspchrome.js"
+        "developers/tests/cspchrome.js",
+        "developers/tests/release-gate.test.cjs"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1710,7 +1713,8 @@
         "developers/tests/lib/test-helpers.ts",
         "developers/tests/lib/cell-proto.ts",
         "developers/tests/csp.ts",
-        "developers/tests/cspchrome.ts"
+        "developers/tests/cspchrome.ts",
+        "developers/tests/release-gate.test.cts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

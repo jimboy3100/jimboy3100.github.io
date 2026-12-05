@@ -75,6 +75,7 @@
     "bench/perf-budget.ts",
     "bench/pixi-mesh.ts",
     "tools/doctor.ts",
-    "tools/hooks.ts"
+    "tools/hooks.ts",
+    "tools/release.ts"
   ]
 }
