@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 187 | 124,352 | 9 | 32 | 4,800 |
+| now | 187 | 124,364 | 9 | 32 | 4,800 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
@@ -51,7 +51,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | `core/app/app-ppv7.js` | 2,881 | 2,921 |
 | `core/render/render-frame.js` | 2,757 | 1,570 |
 | `core/app/app-skins.js` | 2,536 | 1,037 |
-| `core/settings/theme-presets.js` | 2,425 | 1,255 |
+| `core/settings/theme-presets.js` | 2,425 | 1,208 |
 | `core/app/app-core.js` | 2,422 | 155 |
 | `core/app/app-chat-upload.js` | 2,351 | 528 |
 

@@ -1201,55 +1201,8 @@ iconSpecialSkinEffectsPanicAtDisco.src = 'https://www.legendmod.ml/LMexpress/ass
 */
 /* The death FX (particles, eat pulse and screen shake settings, the Expanding Land death cinematic):
  * render/render-pixi-deathfx.js. */
-/* The Expanding Land Teams state (_lmElTeamsActive), chat helpers and _isExpandingLandClient:
- * world/el-teams.js (loaded right after this file). */
-/* Expanding Land Teams sends no player leaderboard (only the 0x32 team shares), so the
- * Leaderboard box stayed empty: list the teams there, biggest first, own team in the
- * "me" colour. Server team order: red, green, blue. Own team = the dominant channel of
- * the own cell colour (the server paints each player in the team colour). */
-/* X position of the team pie (CSS px). On Expanding Land Teams the Leaderboard box lists the
- * team shares, so the pie goes left of that box instead of over it; other servers keep the
- * top-right corner. The box position is read at most twice a second (no layout every frame). */
-var _lmPieBox = { at: 0, left: 0 };
-function _lmPieX(defaultX: number, pieWidth: number): number {
-    try {
-        if (!window.legendmod || !_lmElTeamsActive(window.legendmod)) return defaultX;
-        var now = Date.now();
-        if (now - _lmPieBox.at > 500) {
-            _lmPieBox.at = now;
-            var hud = document.getElementById('leaderboard-hud');
-            var r = hud ? hud.getBoundingClientRect() : null; /* fixed element: offsetParent is always null */
-            _lmPieBox.left = r && r.width > 0 && r.height > 0 ? r.left : 0;
-        }
-        if (!_lmPieBox.left) return defaultX;
-        return Math.max(10, Math.min(defaultX, _lmPieBox.left - pieWidth - 10));
-    } catch (e) { return defaultX; }
-}
-function _lmElTeamsBoard(client: LmElClient): void {
-    try {
-        var pie = client && client.pieChart;
-        if (!pie || !pie.length || !window.application || typeof application.displayLeaderboard !== 'function') return;
-        var cols = ['#df0000', '#00df00', '#0000df'];
-        var mine = -1, pc = client.play && client.playerCells && client.playerCells[0];
-        var hx = pc && /^#?([0-9a-f]{6})$/i.exec(String(pc.color || ''));
-        if (hx) {
-            var v = parseInt(hx[1], 16), ch = [(v >> 16) & 255, (v >> 8) & 255, v & 255];
-            var hi = ch[0] >= ch[1] && ch[0] >= ch[2] ? 0 : ch[1] >= ch[2] ? 1 : 2;
-            var rest = Math.max(ch[(hi + 1) % 3], ch[(hi + 2) % 3]);
-            if (ch[hi] - rest >= 60 && hi < pie.length) mine = hi;
-        }
-        var shares: readonly number[] = pie; /* the checked array (the sort callback cannot see pie's narrowing) */
-        var order: number[] = [];
-        for (var i = 0; i < pie.length; i++) order.push(i);
-        order.sort(function (a, b) { return shares[b] - shares[a]; });
-        var html = '';
-        for (var k = 0; k < order.length; k++) {
-            var ti = order[k];
-            html += '<span' + (ti === mine ? ' class="me"' : '') + '>' + (k + 1) + '. <i style="font-style:normal;color:' + cols[ti % 3] + '">\u25CF</i> ' + /* <i>: every span in the box is a block */ /* i18n-ok: a coloured dot symbol */
-                Math.round((+pie[ti] || 0) * 100) + '%</span>';
-        }
-        application.displayLeaderboard(html);
-    } catch (e) { }
-}
+/* The Expanding Land Teams state (_lmElTeamsActive), chat helpers, _isExpandingLandClient and the
+ * Teams board rows (_lmElTeamsBoard): world/el-teams.js (loaded right after this file); the board in
+ * the Leaderboard box and the team pie position (_lmPieX): app/app-hud.js. */
 /* ─── §3.2 defaultmapsettings — Gameplay Toggles ─── */
 window._lmCore_theme_presets = true;

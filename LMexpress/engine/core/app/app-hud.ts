@@ -3,7 +3,7 @@
  * (displayLeaderboard .. _lmTop5Write).
  * Moved unchanged out of LMexpress/engine/core/app/app-core.js (#80 E2: the application owners split at
  * their member boundaries); loaded right after app-visual-controls.js, so the application object
- * keeps its member order.
+ * keeps its member order. After it, the page side of the Expanding Land Teams board (ARCH-A14b).
  */
 (function () {
     var LM = /** @type {LmConnection} */ ((window.legendmod) as LmConnection);
@@ -609,5 +609,37 @@
             if (this.top5totalPlayers.textContent !== n) this.top5totalPlayers.textContent = n;
         },
     });
+    /* The page side of the Expanding Land Teams board, moved out of settings/theme-presets.js
+     * (ARCH-A14b): world/el-teams.js _lmElTeamsBoard sends the teams (elTeamsBoard hook) and touches
+     * no page; listed here in the Leaderboard box, biggest first, the player's own team in the "me"
+     * colour */
+    function _lmElTeamsBoardHtml(rows: readonly LmElTeamsRow[]): string {
+        var cols = ['#df0000', '#00df00', '#0000df'], html = '';
+        for (var k = 0; k < rows.length; k++) {
+            var row = rows[k];
+            html += '<span' + (row.mine ? ' class="me"' : '') + '>' + (k + 1) + '. <i style="font-style:normal;color:' + cols[row.team % 3] + '">●</i> ' + /* <i>: every span in the box is a block */ /* i18n-ok: a coloured dot symbol */
+                Math.round(row.share * 100) + '%</span>';
+        }
+        return html;
+    }
+    if (window._lmHooks) window._lmHooks.on('elTeamsBoard', function (rows) { application.displayLeaderboard(_lmElTeamsBoardHtml(rows)); });
     window._lmCore_app_hud = true;
 })();
+/* X position of the team pie (CSS px), for render-frame.js. On Expanding Land Teams the Leaderboard
+ * box lists the team shares, so the pie goes left of that box instead of over it; other servers keep
+ * the top-right corner. The box position is read at most twice a second (no layout every frame). */
+var _lmPieBox = { at: 0, left: 0 };
+function _lmPieX(defaultX: number, pieWidth: number): number {
+    try {
+        if (!window.legendmod || !_lmElTeamsActive(window.legendmod)) return defaultX;
+        var now = Date.now();
+        if (now - _lmPieBox.at > 500) {
+            _lmPieBox.at = now;
+            var hud = document.getElementById('leaderboard-hud');
+            var r = hud ? hud.getBoundingClientRect() : null; /* fixed element: offsetParent is always null */
+            _lmPieBox.left = r && r.width > 0 && r.height > 0 ? r.left : 0;
+        }
+        if (!_lmPieBox.left) return defaultX;
+        return Math.max(10, Math.min(defaultX, _lmPieBox.left - pieWidth - 10));
+    } catch (e) { return defaultX; }
+}

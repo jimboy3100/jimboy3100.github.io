@@ -436,7 +436,7 @@
   "developers/tests/loadorder.ts": {"as":1},
   "developers/tests/mainflush.ts": {"as":7,"nonNull":15},
   "developers/tests/malformed.ts": {"as":11,"unknownAs":3,"nonNull":29},
-  "developers/tests/mapborder.ts": {"as":23,"unknownAs":2,"nonNull":19},
+  "developers/tests/mapborder.ts": {"as":23,"unknownAs":2,"nonNull":9},
   "developers/tests/massformat.ts": {"as":1,"nonNull":3},
   "developers/tests/mbdeath.ts": {"as":145,"unknownAs":50,"nonNull":345},
   "developers/tests/mboffscreen.ts": {"as":3,"nonNull":17},

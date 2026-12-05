@@ -43,5 +43,20 @@
   if (H && window._lmSkinEquipLoaded) need('_lmHooks: modules/shop follows shopSkinsChanged', H.has('shopSkinsChanged'));
   if (H && window._lmShopDealsGridLoaded) need('_lmHooks: modules/shop follows shopDealsChanged', H.has('shopDealsChanged'));
   info.shopLoaded = !!window._lmSkinEquipLoaded;
+  /* the Expanding Land Teams board (ARCH-A14b): world/el-teams.js sends the teams on elTeamsBoard and
+   * touches no page; app/app-hud.js lists them in the Leaderboard box (put back here) and places the
+   * team pie (_lmPieX: the corner off Expanding Land Teams) */
+  need('_lmHooks: app/app-hud follows elTeamsBoard', !!H && H.has('elTeamsBoard'));
+  need('_lmPieX (app/app-hud.js) keeps the corner off Teams', typeof window._lmPieX === 'function' && window._lmPieX(500, 100) === 500);
+  const app = window.application, lbPos = app && app.leaderboardPositionsHUD, lbData = app && app.leaderboardDataHUD;
+  if (H && lbPos && lbData) {
+    const keepPos = lbPos.innerHTML, keepData = lbData.innerHTML;
+    H.emit('elTeamsBoard', [{ team: 1, share: 0.6, mine: true }, { team: 0, share: 0.4, mine: false }]);
+    const shown = lbPos.innerHTML;
+    app.displayLeaderboard(keepPos, keepData);
+    need('elTeamsBoard: the Leaderboard box lists the teams, own team marked',
+      /^<span class="me">1\. <i [^>]*color:#00df00[^>]*>●<\/i> 60%<\/span><span>2\. <i [^>]*color:#df0000[^>]*>●<\/i> 40%<\/span>$/.test(shown));
+    info.elTeamsBoard = shown;
+  }
   return { fail, info };
 })()

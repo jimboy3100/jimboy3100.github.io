@@ -2,10 +2,11 @@
 /* el-teams.js: the Expanding Land Teams and chat helpers (moved unchanged out of
  * settings/theme-presets.js, ARCH-A14): the Teams state of a connection (_lmElTeamsActive), the label
  * of a nickless guest's chat lines (_lmElChatSender, _lmElChatRelabel), the team chat choice
- * (_lmElTeamChat) and the one Expanding Land client test (_isExpandingLandClient). Classic-script
- * top-level functions the world, app and render files call at run time; no DOM and no application
- * call. Loaded right after theme-presets.js, where they were defined before. The Teams board in the
- * Leaderboard box and the team pie position stay with theme-presets.js (they write and read the page).
+ * (_lmElTeamChat), the one Expanding Land client test (_isExpandingLandClient) and the Teams board
+ * rows (_lmElTeamsBoard, ARCH-A14b). Classic-script top-level functions the world, app and render
+ * files call at run time; no DOM and no application call. Loaded right after theme-presets.js, where
+ * they were defined before. The page side of the Teams board (the Leaderboard box) and the team pie
+ * position are app/app-hud.js's (the elTeamsBoard hook, _lmPieX).
  */
 /* Expanding Land Teams: SetBorder (opcode 64) carries a u32 gameType after the four
  * doubles (0 = FFA, 1 = Teams). On Teams the connection uses LM's ':teams' display
@@ -51,5 +52,31 @@ function _isExpandingLandClient(
                 ':expandingland'
         )
     );
+}
+/* Expanding Land Teams sends no player leaderboard (only the 0x32 team shares), so the
+ * Leaderboard box stayed empty: the teams, biggest first, go out on the elTeamsBoard hook and
+ * app/app-hud.js lists them there. Server team order: red, green, blue. Own team = the dominant
+ * channel of the own cell colour (the server paints each player in the team colour). */
+function _lmElTeamsBoard(client: LmElClient): void {
+    try {
+        var hooks = window._lmHooks;
+        var pie = client && client.pieChart;
+        if (!pie || !pie.length || !hooks || !hooks.has('elTeamsBoard')) return;
+        var mine = -1, pc = client.play && client.playerCells && client.playerCells[0];
+        var hx = pc && /^#?([0-9a-f]{6})$/i.exec(String(pc.color || ''));
+        if (hx) {
+            var v = parseInt(hx[1], 16), ch = [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+            var hi = ch[0] >= ch[1] && ch[0] >= ch[2] ? 0 : ch[1] >= ch[2] ? 1 : 2;
+            var rest = Math.max(ch[(hi + 1) % 3], ch[(hi + 2) % 3]);
+            if (ch[hi] - rest >= 60 && hi < pie.length) mine = hi;
+        }
+        var shares: readonly number[] = pie; /* the checked array (the sort callback cannot see pie's narrowing) */
+        var order: number[] = [];
+        for (var i = 0; i < pie.length; i++) order.push(i);
+        order.sort(function (a, b) { return shares[b] - shares[a]; });
+        var rows: LmElTeamsRow[] = [];
+        for (var k = 0; k < order.length; k++) rows.push({ team: order[k], share: +shares[order[k]] || 0, mine: order[k] === mine });
+        hooks.emit('elTeamsBoard', rows);
+    } catch (e) { }
 }
 window._lmCore_world_el_teams = true;

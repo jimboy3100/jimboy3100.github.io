@@ -115,6 +115,10 @@ interface LmHookMap {
      * main connection (window.legendmod) or a spect.js unit or spectator; on is the new value. Sent once
      * per change, never for a set to the same value. Listener: LMmobile.js (the free spectate button) */
     freeSpectateChange: { readonly conn: LmFreeSpectateConn; readonly on: boolean };
+    /* the team shares of an Expanding Land Teams connection (opcode 0x32 pie): world/el-teams.js
+     * _lmElTeamsBoard (packet-dispatcher.js), the teams biggest first; app/app-hud.js lists them in
+     * the Leaderboard box */
+    elTeamsBoard: readonly LmElTeamsRow[];
 }
 /* what lmSetFreeSpectate writes: the main connection (LmConnection) or a spect.js unit (Spect); the
  * flag is readonly to every other reader (a freeSpectateChange listener too) */

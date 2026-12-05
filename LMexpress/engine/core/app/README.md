@@ -15,7 +15,8 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   `changeSpectatorMode`, `setPause`), `app-multibox.js` (player actions and focus on `lmMbPlayers`:
   `multiboxswap` .. `multiboxback`, `_lmMbFocus`), `app-multibox-roster.js` (`_lmMbRosterHtml` ..
   `_lmMbRosterFree`), `app-visual-controls.js` (`multiboxFollowMouse` .. `tempUnblockPopups`),
-  `app-hud.js` (leaderboard, stats, clock, parties, top 5: `displayLeaderboard` .. `_lmTop5Write`),
+  `app-hud.js` (leaderboard, stats, clock, parties, top 5: `displayLeaderboard` .. `_lmTop5Write`; the
+  Expanding Land Teams board from the `elTeamsBoard` hook and the team pie position `_lmPieX`),
   `app-chat-state.js` (`displayChatHistory` .. `enterChatMessage`), `app-menu-visibility.js` (`showMenu`,
   `hideMenu`, `escapeHTML`, `checkSkinURL`) and `app-settings-storage.js` (`loadSettings`, `saveSettings`,
   `exportSettings`).

@@ -319,7 +319,7 @@ type LmElCell = Pick<LmCell,
 /* Only the writable visual timestamp is required from the indexed surviving eater. */
 interface LmElPulseTarget { _eatPulseTime: number; }
 /* The connection fields the Expanding Land death cinematic (render-pixi-deathfx.js) and the team
- * helpers of theme-presets.js consume
+ * helpers of world/el-teams.js consume
  * (window.legendmod, LM, ogario or the world-update `this`). Optional fields model
  * bootstrap/teardown and the existing truthiness guards; the arrays may be sparse. Read-only
  * arrays are a consumer contract only: the world arrays themselves stay mutable. A narrow view:
@@ -339,6 +339,9 @@ interface LmElClient {
     playerColor?: string | null | undefined;
     _elLastPlayerVisualSnapshot?: LmElVisualSnapshot | null | undefined;
 }
+/* one team of the Expanding Land Teams board (world/el-teams.js _lmElTeamsBoard, the elTeamsBoard
+ * hook): the server team index (0 red, 1 green, 2 blue), its share 0..1, whether it is the player's */
+interface LmElTeamsRow { readonly team: number; readonly share: number; readonly mine: boolean; }
 /* the renderer fields the death cinematic reads (window.drawRender; Number() checks each) */
 interface LmElRenderView { scale?: unknown; camX?: unknown; camY?: unknown; canvasWidth?: unknown; canvasHeight?: unknown; }
 /* a skin picture (application.getCustomSkin: an image, a video skin or a canvas) */

@@ -443,32 +443,49 @@ elIntegrityCases.forEach(([name, o]) => {
     }
 }
 
-/* the Expanding Land Teams board (_lmElTeamsBoard): the pie shares by size, the player's team
- * (its cell colour's dominant channel) marked, only while the Teams flag belongs to this socket */
+/* the Expanding Land Teams board: the rows of world/el-teams.js _lmElTeamsBoard (the pie shares by
+ * size, the player's team, its cell colour's dominant channel, marked) on the elTeamsBoard hook, the
+ * Leaderboard box HTML of its app/app-hud.js listener (_lmElTeamsBoardHtml); the Teams flag belongs
+ * to this socket only */
 {
+    /* the page side follows app-hud.js's application members, outside the rebuilt engine: read the file */
+    const hudSrc = _lmReadSource(_lmResolvePath('LMexpress/engine/core/app/app-hud.js')).replace(/\r\n/g, '\n');
     const board = block('function _lmElTeamsBoard(');
-    if (!board) { console.log('FAIL code not found: _lmElTeamsBoard'); process.exit(1); }
+    const boardHtml = braceBlock(hudSrc, 'function _lmElTeamsBoardHtml(');
+    const boardOn = braceBlock(hudSrc, "window._lmHooks.on('elTeamsBoard', function (rows) ");
+    if (!board || !boardHtml || !boardOn) { console.log('FAIL code not found: ' + (board ? '' : '_lmElTeamsBoard ') + (boardHtml ? '' : '_lmElTeamsBoardHtml ') + (boardOn ? '' : 'the elTeamsBoard listener')); process.exit(1); }
+    check('Teams board: the world side touches no page and calls no application, the app side lists the rows',
+        !/document\.|\$\s*\(|application/.test(board) && /\.emit\('elTeamsBoard', rows\)/.test(board) &&
+        /application\.displayLeaderboard\(_lmElTeamsBoardHtml\(rows\)\)/.test(boardOn), boardOn);
     const shown: string[] = [];
-    const g: { window?: unknown; application: { displayLeaderboard(html: string): void }; Math: Math; String: StringConstructor; parseInt: typeof parseInt;
-        run?: (c: unknown) => void; active?: (c: unknown) => boolean } = { application: { displayLeaderboard: (html: string) => { shown.push(html); } }, Math, String, parseInt };
+    let listening = true;
+    const g: { window?: unknown; _lmHooks: { has(n: string): boolean; emit(n: string, rows: unknown): void }; Math: Math; String: StringConstructor; parseInt: typeof parseInt;
+        run: (c: unknown) => void; active: (c: unknown) => boolean; html: (rows: unknown) => string } = {
+        _lmHooks: { has: (n: string) => listening && n === 'elTeamsBoard', emit: (n: string, rows: unknown) => { if (n === 'elTeamsBoard') shown.push(g.html(rows)); } }, Math, String, parseInt,
+        run: () => undefined, active: () => false, html: () => '' }; /* replaced by the real code below */
     g.window = g;
     vm.createContext(g);
-    vm.runInContext(teams! + '\n' + board + '\nthis.run = _lmElTeamsBoard; this.active = _lmElTeamsActive;', g);
+    vm.runInContext(teams! + '\n' + board + '\n' + boardHtml + '\nthis.run = _lmElTeamsBoard; this.active = _lmElTeamsActive; this.html = _lmElTeamsBoardHtml;', g);
     const sock = {};
     const client = (o: Record<string, unknown>) => Object.assign({ socket: sock, _lmElTeamsSocket: sock, serverType: 'expandingland', isLegendWorld: true, play: true,
         pieChart: [0.2, 0.5, 0.3], playerCells: [{ color: '#00df00' }] }, o);
     const row = (n: number, team: number, pct: number, me: boolean) => '<span' + (me ? ' class="me"' : '') + '>' + n + '. <i style="font-style:normal;color:' +
         ['#df0000', '#00df00', '#0000df'][team] + '">\u25CF</i> ' + pct + '%</span>';
-    g.run!(client({}));
+    g.run(client({}));
     check('Teams board: the teams by share, the player\'s (green) marked', shown.length === 1 && shown[0] === row(1, 1, 50, true) + row(2, 2, 30, false) + row(3, 0, 20, false), shown[0]);
     shown.length = 0;
-    g.run!(client({ play: false })); g.run!(client({ playerCells: [{ color: '#999999' }], pieChart: [0.5, 0.5] })); g.run!(client({ pieChart: [] })); g.run!(client({ pieChart: null }));
+    g.run(client({ play: false })); g.run(client({ playerCells: [{ color: '#999999' }], pieChart: [0.5, 0.5] })); g.run(client({ pieChart: [] })); g.run(client({ pieChart: null }));
     check('Teams board: not playing or a grey cell marks none (equal shares keep their order); no shares: no board',
         shown.length === 2 && shown[0] === row(1, 1, 50, true).replace(' class="me"', '') + row(2, 2, 30, false) + row(3, 0, 20, false) &&
         shown[1] === row(1, 0, 50, false) + row(2, 1, 50, false), shown.join(' | '));
+    shown.length = 0;
+    listening = false;
+    g.run(client({}));
+    check('Teams board: nothing emitted while no owner listens to elTeamsBoard', shown.length === 0, shown.join(' | '));
+    listening = true;
     check('Teams flag: only on the socket that announced it, only on Expanding Land',
-        g.active!(client({})) && !g.active!(client({ _lmElTeamsSocket: {} })) && !g.active!(client({ socket: null })) &&
-        !g.active!(client({ serverType: 'agario', isLegendWorld: false })) && g.active!(client({ serverType: 'private', isLegendWorld: true })));
+        g.active(client({})) && !g.active(client({ _lmElTeamsSocket: {} })) && !g.active(client({ socket: null })) &&
+        !g.active(client({ serverType: 'agario', isLegendWorld: false })) && g.active(client({ serverType: 'private', isLegendWorld: true })));
 }
 /* #74 O8: the deformed Expanding Land border glow in PixiJS: strips along the polyline that
  * drawMapBorders draws (_lmBorderPolyStrips), its stand-in route (_lmBorderPolyGlow), the gate

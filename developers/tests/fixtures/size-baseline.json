@@ -28,7 +28,7 @@
   "LMexpress/engine/core/render/render-pixi-land-pack.ts": 2701,
   "LMexpress/engine/core/render/render-scene-gate.ts": 1936,
   "LMexpress/engine/core/settings/map-settings.ts": 1317,
-  "LMexpress/engine/core/settings/theme-presets.ts": 1255,
+  "LMexpress/engine/core/settings/theme-presets.ts": 1208,
   "LMexpress/engine/core/ui/server-browser.ts": 1245,
   "LMexpress/engine/core/world/agar-world-updates.ts": 1339,
   "LMexpress/engine/core/world/cell-model.ts": 2184,
