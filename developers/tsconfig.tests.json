@@ -227,6 +227,7 @@
     "tests/hooks.test.cts",
     "tests/release-identity.ts",
     "tests/resourceledger.ts",
-    "tests/lib/resource-ledger.ts"
+    "tests/lib/resource-ledger.ts",
+    "tests/coupling.ts"
   ]
 }
