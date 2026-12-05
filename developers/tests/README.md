@@ -368,7 +368,8 @@ Options: `--frames N`, `--bodies a,b`, `--food a,b`, `--engine wasm|js|both` (th
 or the JS PointQuadTree fallback), `--src file` / `--qt file` (another ogario.v4.js / wasm_quadtree.js,
 e.g. an older version from `git show`), `--json`. Without `--bench` it runs a quick self-check.
 `jelly.js` checks the collision index against a direct scan and whole frames against the
-previous code.
+previous code, and that movePoints allocates no heap number per point on a frozen world (a
+sampling heap profile of its own allocation).
 
 ## Full Map ghost-matcher benchmark
 

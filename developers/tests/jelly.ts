@@ -14,6 +14,7 @@ import fs = require('fs');
 import os = require('os');
 import path = require('path');
 import cp = require('child_process');
+import inspector = require('inspector');
 import sourcePaths = require('./lib/source-paths');
 import B = require('./bench-dense');
 import diff = require('./lib/differential');
@@ -298,7 +299,48 @@ function maxDiff(a: number[], b: number[]): number {
     return m;
 }
 
+/* --alloc-child: the bytes per point movePoints allocates itself on a frozen world (only the
+ * jelly passes run, as in bench.js --alloc-profile), from a sampling heap profile of windows of
+ * 50 frames until one is under 2 bytes (a reading can catch a tier-up), at most 3 s */
+function moveAllocPerPoint(): { per: number; seen: number; readings: number[] } {
+    const J = loadJ(); J.setRandomSeed(5);
+    const cells = makeSceneJ(J, 500, 0, 31);
+    runFrames(J, cells, 2);
+    const scratch: TestCell[] = [];
+    let points = 0;
+    const frame = (): void => {
+        J.drawRender._jellyFrameId++;
+        const jc = J.LM.prepareJellyCells(J.LM.cells, scratch);
+        J.LM.updateQuadtree(jc);
+        for (const c of jc) { c.movePoints(); points += c.points.length; }
+    };
+    for (let i = 0; i < 200; i++) frame();
+    /* an in-process session answers in the call; objects collected since are counted too */
+    const s = new inspector.Session(); s.connect();
+    const sampling = { samplingInterval: 256, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true };
+    const N = 50, LIMIT = 2, end = Date.now() + 3000, readings: number[] = [];
+    let per = Infinity, seen = 0;
+    do {
+        points = 0;
+        s.post('HeapProfiler.startSampling', sampling);
+        for (let i = 0; i < N; i++) frame();
+        const got: { head: inspector.HeapProfiler.SamplingHeapProfileNode | null } = { head: null };
+        s.post('HeapProfiler.stopSampling', (e, r) => { if (!e) got.head = r.profile.head; });
+        const head = got.head;
+        if (head === null) throw new Error('inspector: no heap profile');
+        let total = 0;
+        /* its own allocation (named Cell.movePoints in this loader) */
+        (function walk(n: inspector.HeapProfiler.SamplingHeapProfileNode): void { if (/(^|\.)movePoints$/.test(n.callFrame.functionName)) total += n.selfSize; n.children.forEach(walk); })(head);
+        seen = Math.max(seen, points);
+        readings.push(Math.round(total / Math.max(1, points) * 100) / 100);
+        per = Math.min(per, readings[readings.length - 1]);
+    } while (per >= LIMIT && Date.now() < end);
+    s.disconnect();
+    return { per, seen, readings };
+}
+
 (async function main() {
+    if (process.argv.indexOf('--alloc-child') >= 0) { console.log(JSON.stringify(moveAllocPerPoint())); return; }
     /* ---- 1. dense seeded scene: grid = brute force ---- */
     {
         const J = loadJ();
@@ -782,6 +824,22 @@ function maxDiff(a: number[], b: number[]): number {
             'var W = new Function(require("fs").readFileSync(process.argv[1], "utf8") + "; return WasmQuadTree;")();' +
             'console.log(%HasFastProperties(W) && W.size === 0 && W.ready === true ? "fast" : "slow")', qtFile], { encoding: 'utf8' });
         check('the point grid object has fast properties (size, ready still read)', String(r.stdout).trim() === 'fast', String(r.stdout || r.stderr).trim());
+    }
+
+    {
+        /* movePoints() makes no heap number per point (PERF-JELLY): the grid's questions take
+         * their numbers through WasmQuadTree.at (number arguments of a call that is not inlined
+         * are boxed: two per point before, ~32 bytes per point here) and no closure of
+         * movePoints holds one of its variables (a context object per call). Measured in a
+         * new Node process: the sections above leave their own type feedback on the shared
+         * code of the loader (the generic PointQuadTree path, older code). */
+        const r = cp.spawnSync(process.execPath, [__filename, '--alloc-child'], { encoding: 'utf8', maxBuffer: 1 << 20 });
+        let v: unknown = null;
+        try { v = JSON.parse(String(r.stdout).trim().split('\n').pop() || 'null'); } catch (_e) { v = null; }
+        const m = v && typeof v === 'object' && 'per' in v && typeof v.per === 'number' && 'seen' in v && typeof v.seen === 'number' &&
+            'readings' in v && Array.isArray(v.readings) ? { per: v.per, seen: v.seen, readings: v.readings.map(String) } : null;
+        check('movePoints allocates no heap number per point (frozen world' + (m ? ', ' + m.seen + ' points per window' : '') + ')', !!m && m.per < 2 && m.seen > 0,
+            m ? m.per + ' bytes per point in ' + m.readings.length + ' window(s) of 50 frames: ' + m.readings.slice(0, 8).join(', ') : String(r.stdout || r.stderr).trim().slice(0, 500));
     }
 
     if (failed) {
