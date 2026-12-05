@@ -130,7 +130,11 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   re-encoded losslessly keep their size and bit depth.
 - Architecture checks (a second or two each, all on `lib/jsscan.js`; each fails only on something new and
   says how to fix it or where a justified exception goes): `duplication.js` (rule 18), `loadorder.js` (and
-  no new or grown load-time cycle, `fixtures/loadorder-cycles.json`),
+  no new or grown load-time cycle, `fixtures/loadorder-cycles.json`), `coupling.js` (the call-time unit graph:
+  window.X and LM.X uses between the units `core/<dir>`, `engine/*`, `modules/<dir>` (the other LMexpress/
+  files by their first folder), shared containers left out; prints the edges, references, SCCs and the
+  engine -> modules and modules -> modules edges with file:line; a new unit edge or a larger largest SCC fails, `fixtures/coupling-baseline.json`, `--update`
+  only lowers it; a self-test proves a fake modules/a -> modules/b call fails),
   `globals.js` (no new global unless `fixtures/globals-allowlist.json` gives a reason; globals created in more
   than one file, and the files that create them, only go down, `fixtures/globals-writers-baseline.json`), `boundaries.js`
   (forbidden dependency directions in `fixtures/boundaries.json`, today's uses kept as debt: DOM tokens,
