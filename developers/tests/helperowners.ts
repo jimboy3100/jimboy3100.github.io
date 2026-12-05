@@ -7,6 +7,7 @@
 import fs = require('fs');
 import vm = require('vm');
 import path = require('path');
+import jsscan = require('./lib/jsscan');
 
 const root = path.resolve(__dirname, '../..');
 const M = path.join(root, 'LMexpress', 'modules');
@@ -851,6 +852,124 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
         escapers(clean + hexed) === 1 && escapers(listed + injected) > (KNOWN['modules/smalltools.js'] || 0) &&
         escapers(clean + injected.replace('\n', '').replace(/\n$/, ' /* owner: modules/utils/html-escape.js */\n')) === 0 &&
         escapers(clean + '\n    var t = LM.utils.escapeHtml(s);\n') === 0);
+}
+
+/* Owner gates over the sources of LMexpress/engine, LMexpress/modules and LMmobile (the .ts files; a .js
+ * without a .ts is its own source; no .min.js, no .d.ts; uses in comments do not count). Each has
+ * today's uses as a baseline that only goes down: more uses in a file than its baseline fail, fewer
+ * print "lower ...".
+ * - <script> elements: createElement('script') only in the loader (engine/core/loader/feature-loaders.ts),
+ *   the boot inline scripts (modules/boot/inline/*) or a file listed with its count and a reason in
+ *   fixtures/script-injectors.json (an on-demand script goes through window._lmLoader.load).
+ * - the clipboard: navigator.clipboard.writeText(...) and execCommand('copy') only in its owner
+ *   modules/utils/clipboard.ts (take LM.utils.copyText); CLIPBOARD lists the engine copies still to move.
+ * - toasts: no local `function toast(` in LMexpress/modules or LMmobile unless it calls LM.ui.toast
+ *   (theme/ui-kit.js: escaped plain text, fails closed); TOASTS lists the ones still to move. */
+{
+    const sources: Record<string, string> = {};
+    const walkSrc = (d: string): void => {
+        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+            const p = path.join(d, e.name);
+            if (e.isDirectory()) walkSrc(p);
+            else if ((/\.ts$/.test(e.name) && !/\.d\.ts$/.test(e.name)) || (/\.js$/.test(e.name) && !/\.min\.js$/.test(e.name) && !fs.existsSync(p.replace(/\.js$/, '.ts'))))
+                sources[path.relative(root, p).replace(/\\/g, '/')] = fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+        }
+    };
+    for (const d of ['LMexpress/engine', 'LMexpress/modules', 'LMmobile']) walkSrc(path.join(root, d));
+    check('owner gates: sources read (' + Object.keys(sources).length + ')', Object.keys(sources).length > 100 &&
+        'LMexpress/modules/utils/clipboard.ts' in sources && 'LMmobile/LMmobile-editor.ts' in sources);
+    /* lib/jsscan.js: the source and its code (comments, strings and regex literals blanked, same offsets) */
+    const scans = new Map<string, { src: string; code: string }>();
+    const scanned = (text: string): { src: string; code: string } => {
+        let r = scans.get(text);
+        if (!r) { r = jsscan.scan(text); scans.set(text, r); }
+        return r;
+    };
+    /* the matches that start in code (not in a comment) */
+    const occurrences = (re: RegExp) => (text: string): number => {
+        const r = scanned(text);
+        let n = 0;
+        for (const m of r.src.matchAll(re)) { const i = m.index ?? 0; if (r.code.slice(i, i + 4) === r.src.slice(i, i + 4)) n++; }
+        return n;
+    };
+    interface Gate { name: string; scope(f: string): boolean; measure(text: string): number; known: Record<string, number> }
+    /* the files over their baseline, and those under it */
+    const run = (g: Gate, src: Record<string, string>): { over: string[]; under: string[] } => {
+        const over: string[] = [], under: string[] = [];
+        for (const [f, text] of Object.entries(src)) {
+            if (!g.scope(f)) continue;
+            const n = g.measure(text), max = g.known[f] || 0;
+            if (n > max) over.push(f + ' (' + n + (max ? ' > ' + max : '') + ')');
+            else if (n < max) under.push(f + ' (' + n + ' < ' + max + ')');
+        }
+        for (const f of Object.keys(g.known)) if (!(f in src)) under.push(f + ' (gone)');
+        return { over, under };
+    };
+
+    const LOADER = 'LMexpress/engine/core/loader/feature-loaders.ts', INLINE = 'LMexpress/modules/boot/inline/';
+    const injectors = JSON.parse(rd('developers/tests/fixtures/script-injectors.json')) as {
+        files: Record<string, { count: number; reason: string; permanent?: boolean }>;
+    };
+    const listedInjectors: Record<string, number> = {};
+    for (const [f, e] of Object.entries(injectors.files)) listedInjectors[f] = e.count;
+    check('script injectors: each listed file has a count and a reason; skinresolver.ts and master-oauth.ts are permanent',
+        Object.values(injectors.files).every((e) => e.count > 0 && typeof e.reason === 'string' && e.reason.length > 10) &&
+        ['LMexpress/engine/skinresolver.ts', 'LMexpress/engine/master/master-oauth.ts'].every((f) => !!injectors.files[f] && injectors.files[f].permanent === true));
+    const SCRIPTS: Gate = { name: 'script injectors', known: listedInjectors,
+        scope: (f) => f !== LOADER && f.indexOf(INLINE) !== 0, measure: occurrences(/\bcreateElement\s*\(\s*(['"`])script\1\s*\)/gi) };
+    const CLIPBOARD: Gate = { name: 'clipboard writes', scope: (f) => f !== 'LMexpress/modules/utils/clipboard.ts',
+        measure: occurrences(/\bclipboard\s*\.\s*writeText\s*\(|\bexecCommand\s*\(\s*(['"`])copy\1/gi),
+        known: { 'LMexpress/engine/core/app/app-spectator-controls.ts': 1, 'LMexpress/engine/core/rooms/private-rooms.ts': 4,
+            'LMexpress/engine/core/ui/match-results.ts': 5 } };
+    /* a local toast() that does not call LM.ui.toast (its body: from the parameter list's end to the matching
+     * brace, counted in the code, where strings, regex literals and comments hold no bracket) */
+    const localToasts = (text: string): number => {
+        const c = scanned(text).code;
+        let n = 0;
+        for (const m of c.matchAll(/\bfunction toast\s*\(/g)) {
+            let i = (m.index ?? 0) + m[0].length, depth = 1;
+            for (; i < c.length && depth; i++) { if (c[i] === '(') depth++; else if (c[i] === ')') depth--; }
+            const open = c.indexOf('{', i);
+            let end = open;
+            for (depth = 0; end >= 0 && end < c.length; end++) { if (c[end] === '{') depth++; else if (c[end] === '}' && --depth === 0) break; }
+            const body = open < 0 ? '' : c.slice(open, end + 1);
+            if (!(/\bLM\.ui\b/.test(body) && /\.toast\s*\(/.test(body))) n++;
+        }
+        return n;
+    };
+    const TOASTS: Gate = { name: 'local toasts', scope: (f) => /^(?:LMexpress\/modules|LMmobile)\//.test(f), measure: localToasts,
+        known: { 'LMexpress/modules/analytics.ts': 1, 'LMexpress/modules/hudeditor-ui.ts': 1, 'LMexpress/modules/plugins.ts': 1,
+            'LMexpress/modules/smalltools.ts': 1, 'LMexpress/modules/themeworkshop.ts': 1, 'LMmobile/LMmobile-editor.ts': 1 } };
+    const how: Record<string, string> = {
+        'script injectors': 'load it through window._lmLoader.load, or list the file with a reason in developers/tests/fixtures/script-injectors.json',
+        'clipboard writes': 'take LM.utils.copyText (modules/utils/clipboard.ts)',
+        'local toasts': 'take LM.ui.toast (theme/ui-kit.js)'
+    };
+    for (const g of [SCRIPTS, CLIPBOARD, TOASTS]) {
+        const r = run(g, sources);
+        for (const u of r.under) console.log('     fewer ' + g.name + ': ' + u + ': lower the baseline');
+        check('no new ' + g.name + (r.over.length ? ': ' + r.over.join(', ') + ' (' + how[g.name] + ')' : ''), r.over.length === 0);
+    }
+    /* self-tests: each gate fails on a new use added to a copy of the sources, and passes the owners' own */
+    const added = (f: string, line: string): Record<string, string> => Object.assign({}, sources, { [f]: (sources[f] || '') + '\n' + line + '\n' });
+    const fails = (g: Gate, f: string, line: string): boolean => run(g, added(f, line)).over.some((o) => o.indexOf(f + ' (') === 0);
+    const MOD = 'LMexpress/modules/utils/object.ts', ENG = 'LMexpress/engine/core/world/ws-client.ts';
+    check('owner gates self-test: an added createElement(\'script\') fails (new file, listed file), the loader and boot/inline do not, a comment does not',
+        fails(SCRIPTS, MOD, "    var s = document.createElement('script');") && fails(SCRIPTS, ENG, '    var s = document.createElement("SCRIPT");') &&
+        fails(SCRIPTS, 'LMmobile/LMmobile.ts', '    var s = document.createElement(`script`);') &&
+        !fails(SCRIPTS, LOADER, "    var s = document.createElement('script');") && !fails(SCRIPTS, INLINE + 'boot-screen.ts', "    var s = document.createElement('script');") &&
+        !fails(SCRIPTS, MOD, "    // var s = document.createElement('script');"));
+    check('owner gates self-test: an added execCommand(\'copy\') or clipboard.writeText fails outside clipboard.ts',
+        fails(CLIPBOARD, MOD, "    try { document.execCommand('copy'); } catch (e) { }") && fails(CLIPBOARD, 'LMexpress/engine/core/ui/match-results.ts', '    document.execCommand("copy");') &&
+        fails(CLIPBOARD, 'LMmobile/LMmobile.ts', '    navigator.clipboard.writeText(text);') &&
+        !fails(CLIPBOARD, 'LMexpress/modules/utils/clipboard.ts', "    document.execCommand('copy');") &&
+        !fails(CLIPBOARD, MOD, "    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') LM.utils.copyText(t);"));
+    check('owner gates self-test: a new local toast fails in modules and LMmobile; one that calls LM.ui.toast, or one in the engine, does not',
+        fails(TOASTS, MOD, '    function toast(kind: string, text: unknown) { if (window.toastr) window.toastr[kind](String(text)); }') &&
+        fails(TOASTS, 'LMexpress/modules/plugins.ts', '    function toast(k, t) { try { window.toastr[k](t); } catch (e) { } }') &&
+        fails(TOASTS, 'LMmobile/LMmobile.ts', '    function toast(k: string, t: string) {\n        if (W.toastr) W.toastr[k](t);\n    }') &&
+        !fails(TOASTS, MOD, '    function toast(kind: string, text: unknown, opts?: { timeOut: number }) {\n        var u = window.LM && window.LM.ui;\n        if (u && typeof u.toast === \'function\') u.toast(kind, text, opts);\n    }') &&
+        !fails(TOASTS, ENG, '    function toast(k, t) { window.toastr[k](t); }'));
 }
 
 /* One object test (#80 F2): LM.utils.isObject (utils/object.js). The three local isObj copies stay
