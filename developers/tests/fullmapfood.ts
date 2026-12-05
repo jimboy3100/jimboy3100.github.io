@@ -1474,7 +1474,7 @@ reset();
         tick!();
         g.setInterval = si; g.clearInterval = ci;
         check('in-game spectator in free spectate, 3 cut updates: socket closed once, cells and spectate flags untouched until the close event, cursor still followed',
-            sock.closes === 1 && !!LM.indexedCells[g.lmUnitCellId(100, 1)] && sp.isFreeSpectate === true && sp.isSpectateEnabled === true && sp.positionController === 7 && sent === 1,
+            sock.closes === 1 && !!LM.indexedCells[g.lmUnitCellId(100, 1)] && sp.isFreeSpectate === true && sp.isSpectateEnabled === true && Number(sp.positionController) > 0 && sent === 1,
             [sock.closes, sp.isFreeSpectate, sp.isSpectateEnabled, sent].join());
     }
     /* NET-03 every server kind */

@@ -704,15 +704,6 @@
    "reason": "Network profiler: main-thread lag probe every 50 ms while a developer net capture runs (off by default); cleared by stop"
   },
   {
-   "file": "LMexpress/engine/core/world/world-init.ts",
-   "owner": "init",
-   "kind": "setInterval",
-   "period": "40",
-   "ms": 40,
-   "count": 1,
-   "reason": "Main connection cursor: sends the cursor position every 40 ms while connected (PERF-09 merges these ticks); cleared on close"
-  },
-  {
    "file": "LMexpress/engine/core/world/ws-client.ts",
    "owner": "connect",
    "kind": "setTimeout",
@@ -803,6 +794,15 @@
    "reason": "Master client: refreshes the region info every 3 minutes (page lifetime)"
   },
   {
+   "file": "LMexpress/engine/spect/net-tick.ts",
+   "owner": "add",
+   "kind": "setInterval",
+   "period": "MS",
+   "ms": 40,
+   "count": 1,
+   "reason": "The one shared 40 ms run (PERF-09) of every connection's periodic sends: the main connection's cursor, each multibox unit's and free spectator's cursor, each Full Map tile's camera tick every 100 ms by phase; started by the first entry, cleared when the last one is removed (none after Full Map and multibox off)"
+  },
+  {
    "file": "LMexpress/engine/spect.ts",
    "owner": "Spect._lmRetryPassiveConnect",
    "kind": "setTimeout",
@@ -810,24 +810,6 @@
    "ms": 180000,
    "count": 1,
    "reason": "Spectator: passive reconnect retry after 3 minutes (generation checked)"
-  },
-  {
-   "file": "LMexpress/engine/spect.ts",
-   "owner": "Spect.sendCursor",
-   "kind": "setInterval",
-   "period": "40",
-   "ms": 40,
-   "count": 1,
-   "reason": "Spectator/multibox unit cursor: sends its cursor every 40 ms while the unit is connected (PERF-09 merges these); cleared on terminate"
-  },
-  {
-   "file": "LMexpress/engine/spect.ts",
-   "owner": "Spect.startStaticPositionController",
-   "kind": "setInterval",
-   "period": "100",
-   "ms": 100,
-   "count": 1,
-   "reason": "Full Map tile: static position tick every 100 ms per tile while the Full Map runs (PERF-09 merges these); cleared on terminate"
   },
   {
    "file": "LMexpress/engine/spect.ts",

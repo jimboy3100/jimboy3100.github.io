@@ -429,7 +429,7 @@ function lmEnv() {
         legendmod: { pause: false }, lmMbInactiveMoves: () => false, lmMbInactiveMode: () => 'stay', setInterval: (f) => { tick = f; return 1; }, clearInterval() { }
     };
     vm.createContext(ctx);
-    vm.runInContext(cipherSrc, ctx);
+    vm.runInContext(cipherSrc + '\n' + sourcePaths.NET_TICK_PER_ENTRY, ctx);
     const sp = vm.runInContext('({' + spectParts.concat(cursorParts).join(',\n') + '})', ctx);
     const open = () => Object.assign(sp, { socket: fakeSocket(), integrity: false, connectionOpened: true, clientKey: 0, protocolKey: 0x11223344, active: true });
     Object.assign(open(), {

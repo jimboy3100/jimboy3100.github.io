@@ -46,7 +46,7 @@ function env(o) {
     const ctx = { console, toastr: {}, Date, menuShown: 0 };
     ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
     vm.runInContext('window.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.cells = 0; this.respawns = 0; this.socket = {}; }\n' +
         'getOwnPlayerCells() { return new Array(this.cells); }\ncalculatePlayerMassAndPosition() { }\nrespawn() { this.respawns++; }\n' +
         spectMethods.join('\n') + '\n}\n' +
@@ -1206,7 +1206,7 @@ for (const how of ['terminate', 'beforecalculation']) {
     const ctx = { console, toastr: {}, Date };
     ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
     vm.runInContext('var legendmod = window.legendmod = { play: true }, LM = legendmod, profiles = [];\nfunction play() { }\n' +
         'var application = window.application = { ' + focus + ' };', ctx);
     const target = { number: 16, active: true, player: true, transformReady: () => false, respawn() { this.respawns = (this.respawns || 0) + 1; } };

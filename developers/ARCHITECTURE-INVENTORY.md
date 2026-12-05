@@ -109,7 +109,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #124, LMexpress.html #124; timers: setInterval 1
   - `closeConnection`: defined here (also engine/core/app/app-ppv7.ts, engine/spect.ts); callers 7: engine/core/boot/core-init.ts, engine/core/multibox/mb-players.ts, engine/core/spectator/spect-controller.ts, engine/core/world/world-session.ts, engine/core/world/ws-client.ts, engine/spect/factories.ts, modules/practice.ts
 - `LMexpress/engine/spect.ts`
-  - order: play.html #199, LMexpress.html #199; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
+  - order: play.html #200, LMexpress.html #200; timers: setTimeout 9, setInterval 1, addEventListener 1, new WebSocket 1
   - `connect`: defined here; callers not traced (defined in 10 files)
   - `closeConnection`: defined here (also engine/core/app/app-ppv7.ts, engine/core/world/ws-close.ts); callers 7: engine/core/boot/core-init.ts, engine/core/multibox/mb-players.ts, engine/core/spectator/spect-controller.ts, engine/core/world/world-session.ts, engine/core/world/ws-client.ts, engine/spect/factories.ts, modules/practice.ts
 - state named by the invariants:
@@ -170,7 +170,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #131, LMexpress.html #131; timers: setTimeout 2
   - `_lmHandlePacket`: defined here; callers 1: engine/core/world/ws-packet-guard.ts
 - `LMexpress/engine/spect.ts`
-  - order: play.html #199, LMexpress.html #199; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
+  - order: play.html #200, LMexpress.html #200; timers: setTimeout 9, setInterval 1, addEventListener 1, new WebSocket 1
   - `handleMessage`: defined here; callers not traced (defined in 4 files)
 - tests: packets.js, lib/source-paths.js, mergetimer.js, mainflush.js, mapborder.js, mbdeath.js, nativeproto.js, ingamespect.js
 
@@ -182,7 +182,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `lmWorldToRaw`: defined here; callers 1: engine/spect.ts
   - `lmDisplayFlip`: defined here; callers 2: engine/spect.ts, engine/spect/anchors.ts
 - `LMexpress/engine/spect.ts`
-  - order: play.html #199, LMexpress.html #199; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
+  - order: play.html #200, LMexpress.html #200; timers: setTimeout 9, setInterval 1, addEventListener 1, new WebSocket 1
   - `_lmXf`: defined here; callers none outside its definers
   - `detectOrientation`: defined here (also bots/botcore.ts); callers none outside its definers
   - `_lmCalibrate`: defined here; callers none outside its definers
@@ -268,10 +268,10 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `_lmSpecReconcile`: defined here; callers 1: engine/spect/fullmap-health.ts
   - `_lmSpecSetMode`: defined here; callers 5: engine/core/app/app-multibox.ts, engine/core/app/app-targeting.ts, engine/core/app/app-visibility.ts, engine/core/world/ws-actions.ts, engine/spect/fullmap-health.ts
 - `LMexpress/engine/spect/factories.ts`
-  - order: play.html #201, LMexpress.html #201; timers: none
+  - order: play.html #202, LMexpress.html #202; timers: none
   - `addFullSpectator`: defined here; callers 1: engine/core/spectator/spect-controller.ts
 - `LMexpress/engine/spect.ts`
-  - order: play.html #199, LMexpress.html #199; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
+  - order: play.html #200, LMexpress.html #200; timers: setTimeout 9, setInterval 1, addEventListener 1, new WebSocket 1
   - `_lmTileStateNow`: defined here; callers 1: engine/spect/fullmap-health.ts
 - `LMexpress/engine/core/multibox/mb-feed-match.ts`
   - order: play.html #41, LMexpress.html #41; timers: none
@@ -463,7 +463,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 ## HTML escaping
 
 - `LMexpress/modules/utils/html-escape.ts`
-  - order: play.html #-, LMexpress.html #208; timers: none
+  - order: play.html #-, LMexpress.html #209; timers: none
   - `escapeHtml`: defined here; callers not traced (defined in 7 files)
   - `escapeBasic`: defined here (also modules/i18n/i18n-bridge.ts); callers 3: modules/director.ts, modules/theme/ui-kit.ts, modules/ui/copy-tools.ts
 - tests: helperowners.js, htmlsinks.js, copytools.js, director.js, dyinglightdirector.js, plugins.js, practice.js, shortcutrows.js

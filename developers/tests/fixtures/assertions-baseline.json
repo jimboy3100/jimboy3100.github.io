@@ -392,7 +392,7 @@
   "developers/tests/i18n.ts": {"as":14,"unknownAs":3,"nonNull":4},
   "developers/tests/importlive.ts": {"as":64,"unknownAs":22,"nonNull":7},
   "developers/tests/index-evidence.ts": {"as":2},
-  "developers/tests/ingamespect.ts": {"as":126,"unknownAs":23,"nonNull":242},
+  "developers/tests/ingamespect.ts": {"as":126,"unknownAs":23,"nonNull":239},
   "developers/tests/jelly.ts": {"as":33,"unknownAs":14,"nonNull":23},
   "developers/tests/jellycadence.ts": {"as":28,"unknownAs":11,"nonNull":19},
   "developers/tests/knowledge-assistant.ts": {"as":8,"nonNull":18},

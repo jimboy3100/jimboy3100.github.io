@@ -174,7 +174,7 @@ function env(o?: { focus?: number | null; mainAlive?: boolean; units?: number; s
     const ctx = { console, toastr: {}, Date, menuShown: 0 } as unknown as SwapCtx;
     ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
     vm.runInContext('window.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.cells = 0; this.respawns = 0; this.socket = {}; }\n' +
         'getOwnPlayerCells() { return new Array(this.cells); }\ncalculatePlayerMassAndPosition() { }\nrespawn() { this.respawns++; }\n' +
         spectMethods.join('\n') + '\n}\n' +
@@ -1313,7 +1313,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
     const ctx = { console, toastr: {}, Date } as unknown as ReproCtx;
     ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
     vm.runInContext('var legendmod = window.legendmod = { play: true }, LM = legendmod, profiles = [];\nfunction play() { }\n' +
         'var application = window.application = { ' + focus + ' };', ctx);
     const target = { number: 16, active: true, player: true, transformReady: () => false, respawn(this: SwapUnit) { this.respawns = (this.respawns || 0) + 1; } } as unknown as SwapUnit;

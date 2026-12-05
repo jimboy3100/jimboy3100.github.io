@@ -79,8 +79,9 @@ All tags are parser-blocking classic scripts, in this order:
    loads lazily through `L.load('pixi')`, started by `setCanvas`), `input/*`, `boot/core-init.js`, `ui/*`, `replay/replay-runtime.js`,
    `loader/feature-loaders.js` (starts the `L.load` features).
 6. `engine/ogario.v4.js` (bootloader), `hotkeysCommand.js`, `captcha.js`, the Spect unit (`spect/unit-profile.js`,
-   `coords.js`, `orientation.js`, `anchors.js`, `viewport-plan.js`, `spect.js`, `spect/mb-login.js`, `factories.js`,
-   `fullmap-health.js`), `autoplay.js`,
+   `coords.js`, `orientation.js`, `anchors.js`, `viewport-plan.js`, `net-tick.js` (`lmNetTick`, the one 40 ms
+   run of every connection's cursor and Full Map tile tick, PERF-09; `LM.init` adds the main connection's
+   cursor at the boot), `spect.js`, `spect/mb-login.js`, `factories.js`, `fullmap-health.js`), `autoplay.js`,
    `mergetimer.js`, `anti.js`, `ogario.v4.static.js` (runs `thelegendmodproject()`).
 7. `LMexpress/LMexpress.js` (queues the domain modules in order), `modules/voice/voice-chat.js`,
    `modules/boot/post-boot.js`, reCAPTCHA.

@@ -72,8 +72,8 @@
             if (this._lmCursorInitState === 'bound' || this._lmCursorInitState === 'starting') return;
             if (this._lmCursorInitState === 'failed') throw new Error('[LM INPUT] Cursor startup already failed; reload required');
             this._lmCursorInitState = 'starting';
-            /** @type {ReturnType<typeof setInterval> | null} */
-            var positionTimer: ReturnType<typeof setInterval> | null = null;
+            /** @type {number | null} its entry in the shared 40 ms run (spect/net-tick.js lmNetTick) */
+            var positionTimer: number | null = null;
             try {
             var app = this;
 
@@ -158,19 +158,21 @@
             }, false) : /** @type {HTMLElement & { onmousewheel: unknown }} the old wheel event (not in the DOM types) */ ((document.body) as HTMLElement & { onmousewheel: unknown }).onmousewheel = /** @param {WheelEvent} e */ function (e: WheelEvent) {
                 app.setZoom(e);
             };
-            positionTimer = setInterval(function () {
-                /* role timing (profiler.js clientProfiler.net; off: this one check): this timer's
+            /* the cursor every 40 ms: the first entry of the run shared with the units and Full Map
+             * tiles (spect/net-tick.js, loaded before the boot calls this) */
+            positionTimer = lmNetTick.add(function () {
+                /* role timing (profiler.js clientProfiler.net; off: this one check): this run's
                  * delay and, P1 in control, its input-to-send (a cursor went out: sendPosition
                  * stamped _lmLastCursorAt) */
                 var net = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, at = net ? app._lmLastCursorAt : 0;
                 if (net) net.tick(app, !window.multiboxPlayerEnabled);
                 app.sendPosition(undefined, undefined, undefined, true);
                 if (net && !window.multiboxPlayerEnabled) net.sent(app._lmLastCursorAt !== at);
-            }, 40);
+            }, 40, lmNetTick.RANK_MAIN);
             window.master && window.master.clientVersion && this.setClientVersion(window.master.clientVersion, window.master.clientVersionString);
             this._lmCursorInitState = 'bound';
             } catch (e) {
-                if (positionTimer !== null) clearInterval(positionTimer);
+                if (positionTimer !== null) lmNetTick.remove(positionTimer);
                 this._lmCursorInitState = 'failed';
                 throw e;
             }

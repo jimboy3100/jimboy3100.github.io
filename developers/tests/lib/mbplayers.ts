@@ -265,7 +265,7 @@ function scene(o?: SceneOpts): MbScene {
     ctx.window = ctx;
     vm.createContext(ctx);
     const sk = opts.app ? 'scriptApp' : 'script';
-    C[sk] = C[sk] || new vm.Script(C.events + '\n' + C.twin + '\n' + C.frame + '\n' + C.idx + '\n' + C.gap + '\n' + C.threshFn + '\n' + C.slotsPackFn + '\n' +
+    C[sk] = C[sk] || new vm.Script(sourcePaths.NET_TICK_PER_ENTRY + C.events + '\n' + C.twin + '\n' + C.frame + '\n' + C.idx + '\n' + C.gap + '\n' + C.threshFn + '\n' + C.slotsPackFn + '\n' +
         'var defaultmapsettings = window.defaultmapsettings = { mbSwitchAfterDeath: true, mbAutoRespawn: false, showStatsSTE: true, dominationRate: 4 / 3, dominatedRate: 3 / 4, multiboxAmount: 2 };\n' +
         'var legendmod = window.legendmod = { play: true, multiBoxPlayerExists: false, cells: [], playerCells: [], playerCellsMulti: [], food: [], foodMulti: [],\n' +
         ' viruses: [], removedCells: [], indexedCells: {}, time: 0, selectBiggestCell: false, calls: [],\n' +

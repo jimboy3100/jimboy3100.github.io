@@ -84,12 +84,14 @@ interface SpectMock {
     positionController?: number | null;
     sendSpectate: () => boolean | void;
     startStaticPositionController: () => void;
+    sendCursor(): void;
+    clearAsyncState(): void;
     sendPing: () => void;
     sendPosition: (x: number, y: number) => boolean | void;
     handleMessage: (v: DataView) => void;
     _lmSpawnHold?: boolean;
     isSocketOpen(): boolean;
-    _lmTileTick(now: number): void;
+    _lmTileTick(now?: number): void;
     _lmCoverageOk(now?: number): boolean;
     _lmTileStateNow(now?: number): string;
     _lmTileArrived(...a: unknown[]): unknown;
@@ -633,6 +635,8 @@ interface RealCtxMock extends vm.Context {
     clantag: string;
     vis: Record<string, boolean>;
     spects: SpectMock[];
+    /* spect/net-tick.js, part of the real spect.js unit */
+    lmNetTick: { size(): number };
     fullSpectator?: boolean;
     ingameSpectator?: boolean;
     toasts?: number;
@@ -778,12 +782,15 @@ function realEnv(): {
         sp.forEach(handshake);
         LM.addSpect(); LM.addSpect(); /* the next main border packets */
         if (round === 1) { const ds = sp[3].socket; ds.readyState = 3; ds.closed = true; ds.onclose!(); } /* a server-dropped spectator: reconnect pending */
-        const tick = [...timers.values()].filter((t) => t.ms === 100); /* the tile sender (_lmTileTick) */
-        tick.forEach((t) => t.fn());
+        /* the tile senders (_lmTileTick): entries of the one shared 40 ms run (net-tick.js, PERF-09),
+         * each runs once in three runs (120 ms) */
+        const tick = [...timers.values()].filter((t) => t.ms === 40 && t.repeat);
+        for (let k = 0; k < 3; k++) tick.forEach((t) => t.fn());
         if (round === 0) {
             check('Full Map on: 15 spectators, one socket each', grid === 15 && open() === 15 && sockets.length === 15, grid + ' / ' + open());
             check('the border packets afterwards add no second grid', fullOf().length === 15 && open() === 15);
-            check('each tile sender sent its target once its border was known', sp.every((s) => s.socket.sent >= 4) && tick.length === 15, tick.length);
+            check('each tile sender sent its target once its border was known, the 15 of them in the one shared run', sp.every((s) => s.socket.sent >= 4) && tick.length === 1 &&
+                ctx.lmNetTick.size() === 15, tick.length + ' ' + ctx.lmNetTick.size());
         }
         if (round === 1) check('a dropped spectator has its reconnect timer', [...timers.values()].some((t) => t.ms === 1000 && !t.repeat));
         app.setShowFullSpectator();
@@ -803,17 +810,19 @@ function realEnv(): {
     ctx.addBox();
     const unit = ctx.spects[0];
     unit.socket.readyState = 1;
-    const unitTimer = ctx.setInterval(() => { }, 40); unit.positionController = unitTimer;
+    unit.sendCursor();
+    const unitTimer = unit.positionController;
     for (let i = 0; i < 2; i++) {
         app.setShowFullSpectator();
         check('multibox unit open: Full Map still opens its 15 spectators (' + (i + 1) + ')', fullOf().length === 15 && ctx.spects.includes(unit));
         app.setShowFullSpectator();
-        check('Full Map off: the unit keeps its socket and timer (' + (i + 1) + ')', ctx.spects.length === 1 && ctx.spects[0] === unit && !unit.socket.closed && timers.has(unitTimer) &&
-            open() === 1, open());
+        check('Full Map off: the unit keeps its socket and its cursor in the shared run (' + (i + 1) + ')', ctx.spects.length === 1 && ctx.spects[0] === unit && !unit.socket.closed &&
+            unitTimer != null && unit.positionController === unitTimer && ctx.lmNetTick.size() === 1 && open() === 1, open());
     }
     check('unit + 2 grids opened, no more', sockets.length === before + 1 + 30, sockets.length - before);
     /* not agar.io: refused with the message, the switch goes off */
     LM.integrity = false;
+    unit.clearAsyncState(); /* its cursor leaves the shared run with it */
     ctx.spects.length = 0;
     app.setShowFullSpectator();
     check('private server: no spectator, message shown, switch off', ctx.spects.length === 0 && ctx.toasts === 1 && ctx.fullSpectator === false);
@@ -831,12 +840,13 @@ function realEnv(): {
         isp.sendSpectate();
         const sentBefore = isp.socket.sent;
         app.changeSpectatorMode();
-        const cursor = isp.positionController && timers.get(isp.positionController);
-        check('switch: free spectate with its cursor timer', isp.isFreeSpectate === true && !!cursor && cursor.repeat === true && (app.spectatorFollow as boolean) === true && isp.socket.sent > sentBefore,
-            isp.isFreeSpectate + ' ' + !!cursor);
-        const cursorId = isp.positionController!;
+        /* its cursor: an entry of the shared 40 ms run (net-tick.js), the run's one timer */
+        const netRun = () => [...timers.values()].filter((t) => t.ms === 40 && t.repeat).length;
+        const cursor = isp.positionController != null && ctx.lmNetTick.size() === 1 && netRun() === 1;
+        check('switch: free spectate with its cursor timer', isp.isFreeSpectate === true && cursor && (app.spectatorFollow as boolean) === true && isp.socket.sent > sentBefore,
+            isp.isFreeSpectate + ' ' + cursor);
         app.changeSpectatorMode();
-        check('switch again: back to following, cursor timer stopped', isp.isFreeSpectate === false && isp.positionController == null && !timers.has(cursorId) && app.spectatorFollow === false);
+        check('switch again: back to following, cursor timer stopped', isp.isFreeSpectate === false && isp.positionController == null && ctx.lmNetTick.size() === 0 && netRun() === 0 && app.spectatorFollow === false);
         /* MB-H2: its socket renewed (dropped, the reconnect's hello 242): the mode switched to
          * stays (flushCellsData cleared free spectate and the new socket followed the leader) */
         const renew = () => {
@@ -848,9 +858,9 @@ function realEnv(): {
             isp.handleMessage(new DataView(Uint8Array.of(242, 0, 0, 0, 0).buffer));
         };
         app.changeSpectatorMode(); renew();
-        const freeTimer = isp.positionController && timers.get(isp.positionController);
+        const freeTimer = isp.positionController != null && ctx.lmNetTick.size() === 1 && netRun() === 1;
         check('MB-H2 free spectate, socket renewed: the new socket\'s hello sends free spectate again, its cursor timer runs', isp.isFreeSpectate === true && isp.isSpectateEnabled === true &&
-            !!freeTimer && freeTimer.repeat === true && !!isp.socket && isp.socket.sent >= 2, isp.isFreeSpectate + ' ' + !!freeTimer);
+            freeTimer && !!isp.socket && isp.socket.sent >= 2, isp.isFreeSpectate + ' ' + freeTimer);
         const sentHello = isp.socket.sent;
         isp.handleMessage(new DataView(Uint8Array.of(242, 0, 0, 0, 0).buffer));
         check('    ... a repeated hello: free spectate again (2 more packets: spectate, free spectate)', isp.isFreeSpectate === true && isp.socket.sent === sentHello + 2, isp.socket.sent - sentHello);
@@ -4669,7 +4679,8 @@ function sec36() {
          * (onclose; on 99fe09582 the one tile lag step of section 36), and what only time changes,
          * written by the tile's own tick (lib/lifecycle-cover.js fails any lag) */
         S('its socket closes (not read yet)', () => drop(t[0]));
-        const tick = (s: SpectMock) => e.timers.get(s.staticPositionController!)!.fn();
+        /* its tick: its entry of the shared run (net-tick.js) runs _lmTileTick */
+        const tick = (s: SpectMock) => { if (s.staticPositionController == null) throw new Error('no tile tick'); s._lmTileTick(); };
         S('views get old (not read): its tick writes stalled', () => { t[5]._openedAt = now - 20000; t[5]._lmCamAt = t[5].time = t[5]._lmWorldAt = now - 20000; tick(t[5]); });
         const old = t[5]._lmTileState;
         S('a fresh view again (not read): its tick writes live', () => { live(t[5]); tick(t[5]); });

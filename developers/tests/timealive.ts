@@ -252,7 +252,7 @@ Object.assign(ctx, {
 });
 LM.playerCellsMulti = []; LM.gameMode = ':ffa'; LM.ws = 'wss://srv.example:443/x?token=1';
 ctx.$ = (sel) => ({ hide: noop, show: noop, text: () => (sel === '#gamemode option:selected' ? 'FFA' : ''), val: () => '' });
-vm.runInContext([src.session, src.bests, src.history, src.hostOnly, src.lifeEnd, 'function _lmMatchHistoryRefreshOpen() { }'].join('\n'), ctx);
+vm.runInContext([sourcePaths.NET_TICK_PER_ENTRY, src.session, src.bests, src.history, src.hostOnly, src.lifeEnd, 'function _lmMatchHistoryRefreshOpen() { }'].join('\n'), ctx);
 const Unit = vm.runInContext('(class Unit { constructor(n, slot) { this.number = n; this.slotId = slot; this.slotEpoch = 1; this.player = true; this.active = null; this.connectionGeneration = 1; this.playerCellIDs = []; this.playerMass = 0; this.playerScore = 0; }\n' +
     'getOwnPlayerCells() { return this._lmOwn || (this._lmOwn = []); }\n_lmOwnsId() { return true; }\nsendCursor() { }\n' + src.adopt + '\n' + src.clearElTimer + '\n' + src.terminate + '\n' + src.unitSync + '\n' + src.focusTo + '\n})', ctx) as new (n: number, slot: number) => AliveUnit;
 const unit = new Unit(18, 3);

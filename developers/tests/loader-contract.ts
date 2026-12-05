@@ -1097,20 +1097,25 @@ function verifyStartupCoordination(): void {
     const sfWc = sourceAst.sourceAst(ts, wcSrc, 'world-init.js');
     const wcInitText = sourceAst.slice(sfWc, sourceAst.unique(sourceAst.all(ts, sfWc, n => ts.isMethodDeclaration(n) && sourceAst.ident(ts, n.name, 'init')), 'LM.init'));
     let nextTimerId = 1;
-    const clearedTimers: number[] = [];
+    const clearedTimers: number[] = [], addedTimers: string[] = [];
+    /* PERF-09: the cursor is an entry of the shared 40 ms run (spect/net-tick.js lmNetTick) */
     const wcEnv: vm.Context & { window: unknown; master?: { clientVersion: number } } = {
         window: null,
         addEventListener() { },
         navigator: { userAgent: 'Chrome' },
         document: { body: {}, addEventListener() { } },
-        setInterval: () => nextTimerId++,
-        clearInterval: (id: number) => { clearedTimers.push(id); }
+        lmNetTick: {
+            RANK_MAIN: 0,
+            add: (_fn: () => void, every: number, rank: number) => { addedTimers.push(every + '@' + rank); return nextTimerId++; },
+            remove: (id: number | null) => { if (id) clearedTimers.push(id); }
+        }
     };
     wcEnv.window = wcEnv;
     wcEnv.master = { clientVersion: 1 };
     const wcObj = vm.runInNewContext('({' + wcInitText + ', setZoom(){}, setClientVersion(){ throw new Error("ver boom"); } })', wcEnv) as { init(): void; _lmCursorInitState?: string };
     assert.throws(() => wcObj.init(), /ver boom/);
     assert.equal(wcObj._lmCursorInitState, 'failed');
+    assert.equal(addedTimers.join(','), '40@0', 'PERF-09: LM.init adds its cursor to the shared run, every 40 ms, first (rank 0)');
     assert.equal(clearedTimers.join(','), '1', 'AK2: failed LM.init cleans its newly allocated 40ms timer');
     assert.throws(() => wcObj.init(), /already failed/);
 

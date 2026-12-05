@@ -546,8 +546,17 @@ function readStateTable(root = ROOT) {
         throw new Error('lib-guard.js: lmStateTable not found');
     return st;
 }
+/* PERF-09: lmNetTick (engine/spect/net-tick.js, the one 40 ms run of every connection's cursor and
+ * Full Map tile tick) as one setInterval per entry of the scope it runs in (looked up at each call),
+ * with its period and ranks: for a test that runs single Spect or LM methods (sendCursor,
+ * startStaticPositionController, LM.init) in its own context and drives one connection's tick by
+ * the function its setInterval stub got, as before the shared run. The shared run itself is
+ * tested by soak.js (its order, phase and count) with the real file. */
+const NET_TICK_PER_ENTRY = 'var lmNetTick = { MS: 40, RANK_MAIN: 0, RANK_SPECT: 100, RANK_TILE: 200,\n' +
+    ' add: function (fn, every) { return setInterval(fn, every); }, remove: function (id) { if (id) clearInterval(id); }, size: function () { return 0; } };\n';
 const api = {
     ROOT,
+    NET_TICK_PER_ENTRY,
     readEngineCore,
     readProtocolAdapters,
     readOpcodeReaders,

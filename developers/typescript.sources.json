@@ -1114,6 +1114,10 @@
       "output": "LMexpress/engine/spect/viewport-plan.js"
     },
     {
+      "source": "LMexpress/engine/spect/net-tick.ts",
+      "output": "LMexpress/engine/spect/net-tick.js"
+    },
+    {
       "source": "LMexpress/engine/spect.ts",
       "output": "LMexpress/engine/spect.js"
     },

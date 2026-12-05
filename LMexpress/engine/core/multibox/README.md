@@ -26,7 +26,10 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 - Units and tiles themselves: `Spect` in `../../spect.js`, with its helpers in `../../spect/` (#80), loaded
   around it in this order: `unit-profile.js` (`lmUnitProfileIdx`), `coords.js` (the coordinate contract),
   `orientation.js` (orientation vote), `anchors.js` (food anchors, reference food), `viewport-plan.js`
-  (server view, Full Map plan), then `spect.js` (the class and its static state), `mb-login.js` (login
+  (server view, Full Map plan), `net-tick.js` (`lmNetTick`, PERF-09: one 40 ms timer for the main
+  connection's cursor, then each unit's in slot order, the free spectators' and each tile's tick every
+  100 ms by its own phase; none while no unit or tile and no main connection holds an entry), then
+  `spect.js` (the class and its static state), `mb-login.js` (login
   popup ownership, `MultiTokenReady`), `factories.js` (`addBox` adds a player, `addSpectator`,
   `lmFullMapTilePlan`, `addFullSpectator`) and `fullmap-health.js` (`lmFullMapHealth`, `lmFullMapRetry`).
   The factories come after the class, so no unit or tile exists before Spect is complete. Tests read the

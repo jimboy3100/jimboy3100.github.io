@@ -117,7 +117,7 @@ function death(o: { unitAlive: boolean; focus?: number; switchOff?: boolean; rem
     ctx.window = ctx;
     ctx.setTimeout = (f, ms) => { ctx.timers.push({ f, ms }); return ctx.timers.length; };
     vm.createContext(ctx);
-    vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
     vm.runInContext(spawnGap + '\nwindow.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.connectionOpened = true; }\n' +
         'isSocketOpen() { return true; }\nhandleSendNick() { window.respawns++; return true; }\n' + respawn + '\n}\n' +
         'var defaultmapsettings = window.defaultmapsettings = { mbSwitchAfterDeath: true, mbAutoRespawn: false };\n' +
@@ -319,7 +319,7 @@ function death(o: { unitAlive: boolean; focus?: number; switchOff?: boolean; rem
             const ctx: AimCtx = { console: { log: noop }, Date: { now: () => 1000 }, Math, Number };
             ctx.window = ctx;
             vm.createContext(ctx);
-            vm.runInContext('var defaultmapsettings = { mbInactive: ' + JSON.stringify(o.inactive || (o.keep === false ? 'stay' : 'move')) + ' };\n' + inactiveRule + '\n' +
+            vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + 'var defaultmapsettings = { mbInactive: ' + JSON.stringify(o.inactive || (o.keep === false ? 'stay' : 'move')) + ' };\n' + inactiveRule + '\n' +
                 'var sent = window.sent = []; window.userBots = {}; window.LMEvents = { _has() { return false; } };\n' +
                 'var LM = window.legendmod = { ' + mainM.join(',\n') + ',\n' +
                 ' isSocketOpen() { return true; }, connectionOpened: true, _lmConnIs() { return true; }, clientKey: 1, integrity: false, vector: [[0, 0]], vnr: 0, serverType: "' + o.server + '", play: true, pause: false,\n' +
@@ -640,7 +640,7 @@ function death(o: { unitAlive: boolean; focus?: number; switchOff?: boolean; rem
         } = { console: { log: noop, warn: noop }, toastr: {}, Date, Math, menuShown: 0, menuHidden: 0, document: doc, clearTimeout: (t) => cleared.push(t) };
         ctx.window = ctx;
         vm.createContext(ctx);
-        vm.runInContext(v4.slice(a, b), ctx);
+        vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
         vm.runInContext((block(v4, 'function lmApplyMassThresholds(') || '') + '\nwindow.Unit = class Unit { constructor(n) { this.number = n; this.player = true; this.active = true; this.cells = []; this.openSecond = false; this.playerScore = 0; }\n' +
             'getOwnPlayerCells() { return this.cells.slice(); }\n' + term + '\n' + before + '\n' + calc + '\n' + recalc + '\n' + unitSyncFns + '\n}\n' +
             'var application = window.application = { showMenu() { window.menuShown++; }, hideMenu() { window.menuHidden++; } };\n' +
@@ -722,7 +722,7 @@ function death(o: { unitAlive: boolean; focus?: number; switchOff?: boolean; rem
     };
     ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
     vm.runInContext('var legendmod = window.legendmod = { play: false, multiBoxPlayerExists: true, playerCellsMulti: [], cells: [], foodMulti: [], viruses: [], indexedCells: {}, removedCells: [], selectBiggestCell: false };\n' +
         'var defaultmapsettings = window.defaultmapsettings = { dominationRate: 4 / 3, dominatedRate: 3 / 4, showStatsSTE: true };\n' +
         'var application = window.application = { showMenu() { }, hideMenu() { }, mbSlots: [0, 1], selectedOldProfile: 0 };\n' +
@@ -2667,7 +2667,7 @@ interface MbSceneCtx {
         } = { console: { log: noop, warn: noop }, toastr: {}, Date, Math, menuShown: 0, document: { addEventListener: noop } };
         ctx.window = ctx;
         vm.createContext(ctx);
-        vm.runInContext(v4.slice(a, b), ctx);
+        vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
         vm.runInContext('window.Unit = class Unit { constructor(n, player) { this.number = n; this.player = player; this.active = true; this.cells = []; }\n' +
             'getOwnPlayerCells() { return this.cells; }\ncalculatePlayerMassAndPosition() { }\n' + term + '\n' + before + '\n' + unitSyncFns + '\n}\n' +
             'var application = window.application = { showMenu() { window.menuShown++; }, hideMenu() { } };\n' +
@@ -2730,7 +2730,7 @@ interface MbSceneCtx {
             } = { console: { log: noop, warn: noop }, toastr: {}, Date, menuShown: 0 };
             ctx.window = ctx;
             vm.createContext(ctx);
-            vm.runInContext(v4.slice(a, b), ctx);
+            vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
             vm.runInContext('var defaultmapsettings = window.defaultmapsettings = { mbSwitchAfterDeath: ' + !!o.autoSwitch + ' };\n' +
                 'var application = window.application = { onPlayerDeath() { }, showMenu() { window.menuShown++; } };\n' +
                 'var legendmod = window.legendmod = { play: true, serverType: "imsolo", removePlayerCell: true, playerCells: [], playerCellsMulti: [], multiBoxPlayerExists: true }, LM = legendmod;\n' +
@@ -2953,7 +2953,7 @@ interface MbSceneCtx {
     };
     ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
     vm.runInContext(block(v4, 'function lmMbReleaseOwnLook(') || '', ctx);
     vm.runInContext('var legendmod = window.legendmod = { play: false, ws: "wss://x", multiBoxPlayerExists: true, playerCellsMulti: [], cells: [], foodMulti: [], viruses: [], indexedCells: {}, removedCells: [], selectBiggestCell: false };\n' +
         'var defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: false, mbSwitchAfterDeath: true };\n' +
@@ -3314,7 +3314,7 @@ interface MbSceneCtx {
     };
     ctx.window = ctx;
     vm.createContext(ctx);
-    vm.runInContext(v4.slice(a, b), ctx);
+    vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
     vm.runInContext(block(v4, 'function lmMbReleaseOwnLook(') || '', ctx);
     vm.runInContext('var legendmod = window.legendmod = { play: false, ws: "wss://x", multiBoxPlayerExists: true, playerCellsMulti: [], cells: [], foodMulti: [], viruses: [], indexedCells: {}, removedCells: [], selectBiggestCell: false };\n' +
         'var defaultmapsettings = window.defaultmapsettings = { mbAutoRespawn: false, mbSwitchAfterDeath: true };\n' +

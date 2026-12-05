@@ -167,8 +167,8 @@ class Spect {
         /* the multibox login wait of an earlier socket (connect() arms it again for the release) */
         if (this._multiPendingTimer) clearTimeout(this._multiPendingTimer);
         this._multiPendingTimer = null;
-        if (this.positionController) clearInterval(this.positionController);
-        if (this.staticPositionController) clearInterval(this.staticPositionController);
+        lmNetTick.remove(this.positionController);
+        lmNetTick.remove(this.staticPositionController);
         if (this.socketErrorTimer) clearTimeout(this.socketErrorTimer);
         if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
         if (this.pingInterval) clearInterval(this.pingInterval);
@@ -1524,9 +1524,9 @@ class Spect {
     }
 
     sendCursor() {
-        if (this.positionController) clearInterval(this.positionController);
-        this.positionController = setInterval(() => {
-            /* role timing (clientProfiler.net; off: this one check): this timer's delay and, for the
+        lmNetTick.remove(this.positionController);
+        this.positionController = lmNetTick.add(() => {
+            /* role timing (clientProfiler.net; off: this one check): this run's delay and, for the
              * unit in control, the input-to-send of its cursor */
             const net = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
             if (net) net.tick(this, window.multiboxPlayerEnabled === this.number);
@@ -1577,7 +1577,7 @@ class Spect {
                         Math.round(this.worldToRawY(this.rawToWorldY(this.convertY(this.playerY)) + this.distY)), true);
                 }
             }
-        }, 40); /* 40 ms like the main cell's cursor (was 50) */
+        }, 40, this.slotId || lmNetTick.RANK_SPECT); /* 40 ms like the main cell's cursor (was 50), in its shared run (net-tick.js) after it, a unit in slot order */
         //this.sendSpectate()
         //this.sendFreeSpectate()
     }
@@ -1746,7 +1746,7 @@ class Spect {
             if (this.isFreeSpectate) {
                 this.sendCursor()
             } else {
-                clearInterval(this.positionController)
+                lmNetTick.remove(this.positionController)
                 this.positionController = null
             }
         }
@@ -1764,14 +1764,14 @@ class Spect {
      * was sent unconverted, i.e. to the wrong place, until then.
      */
     startStaticPositionController() {
-        if (this.staticPositionController) clearInterval(this.staticPositionController);
+        lmNetTick.remove(this.staticPositionController);
         this.staticPositionController = null;
         if (this.staticX == null || this.staticY == null) return;
         this._lmTileSentAt = 0;
         this._lmTileChangedAt = 0;
         this._lmTileSentOn = false;
         this._lmTileSentX = this._lmTileSentY = NaN;
-        this.staticPositionController = setInterval(() => this._lmTileTick(), 100);
+        this.staticPositionController = lmNetTick.add(() => this._lmTileTick(), 100, lmNetTick.RANK_TILE); /* the shared run (net-tick.js): by its own phase, after the cursors */
     }
 
     /** @param {number[] | null} r @param {number[]} [out] @returns {number[] | null} */
@@ -3551,7 +3551,7 @@ class Spect {
          * dead it takes the focus (mouse and keys stayed on the dead main player) */
         this.openSecond = false;
         this.playerCellIDs = [];
-        if (this.positionController) clearInterval(this.positionController);
+        lmNetTick.remove(this.positionController);
         this.positionController = null;
         /* its time alive stops (also a lost socket or a removal); a death counts that life as the
          * main player's do (session line, personal bests, match history while controlled) */
