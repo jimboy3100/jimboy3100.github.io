@@ -157,10 +157,13 @@ const RENDER_EXPR = '(function () { try { var d = window.drawRender; if (!d) ret
     ' var act = !!(P && typeof d._lmPixiActive === "function" && d._lmPixiActive());' +
     ' var kind = P ? (typeof d._lmPixiBackendOf === "function" ? d._lmPixiBackendOf(P) : (P.backend || P.kind || "")) : "";' +
     ' var why = {}, n = d._lmGlWhyN, ids = d.GLW_IDS || []; if (n) for (var i = 0; i < n.length; i++) if (n[i]) why[ids[i] || ("#" + i)] = n[i];' +
+    /* query: the page's own renderer choice (?renderer= or an old localStorage.lmRenderer: map-settings.js
+     * lmRenderBackendPref), '' none, null not read yet */
+    ' var Q = typeof _lmRenderBackend === "object" && _lmRenderBackend ? _lmRenderBackend.page : undefined;' +
     ' return { backend: act ? "pixi-" + kind : (d.gl ? "webgl" : "canvas"), pixiState: P ? P.state || null : null, pixiKind: kind || null,' +
     ' rendererName: P && P.renderer && typeof P.renderer.name === "string" ? P.renderer.name : null, pixiErr: P && P.err ? String(P.err) : null,' +
     ' pixiOff: !!d._lmPixiOff, pixiStep: d._lmPixiStep || 0, gl2: d._lmGl2Has === undefined ? null : !!d._lmGl2Has,' +
-    ' query: d._lmRendererQ === undefined ? null : d._lmRendererQ, dpr: window.devicePixelRatio, view: [innerWidth, innerHeight], why: why }; }' +
+    ' query: Q === undefined ? null : Q, dpr: window.devicePixelRatio, view: [innerWidth, innerHeight], why: why }; }' +
     ' catch (e) { return { error: String(e && e.message || e) }; } })()';
 /* every repository file the page loaded (result.json servedPaths: runtime evidence for developers/audit/network.js) */
 const servedPaths = new Set();
