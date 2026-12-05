@@ -82,7 +82,7 @@
             var key = JSON.stringify([str, ctx.font, radius, angle, !!stroke, fs, ss, ctx.lineWidth, q,
                 ctx.textAlign, ctx.textBaseline, ctx.direction, ctx.lineJoin, ctx.lineCap, ctx.miterLimit,
                 ctx.lineDashOffset, ctx._dash]);
-            var cache = this._lmPxArcs || (this._lmPxArcs = new Map<string, HTMLCanvasElement>()), cv = cache.get(key);
+            var cache = this._lmPxArcs || (this._lmPxArcs = new Map<string, HTMLCanvasElement>()), cv = cache.get(key), fr = this._glSkinFrame || 0;
             if (!cv) {
                 cv = document.createElement('canvas');
                 cv.width = cv.height = Math.max(1, Math.ceil(2 * hw * q));
@@ -107,21 +107,32 @@
                 } finally {
                     o.restore();
                 }
-                /* LRU of 48 rasters and 64 MiB (the larger cap allows 16 MiB rasters) */
-                var bytes = cv.width * cv.height * 4;
+                /* text only (no picture drawn into it): it cannot be tainted. Unmarked, the stand-in's
+                 * drawImage (_lmMkClean) probed every new raster with a 1x1 getImageData, a GPU
+                 * readback, for each one made (#74 gate 5: 30 ghosts on Full Map, made again in every
+                 * frame by the LRU below: 6 fps against 113 with the WebGL renderer) */
+                var cl = cv as LmMarkSource;
+                cl._lmCl = true; cl._lmClV = 0; cl._lmClU = ''; cl._lmClW = cv.width; cl._lmClH = cv.height;
+                /* LRU of 48 rasters and 64 MiB (the larger cap allows 16 MiB rasters). A raster drawn
+                 * in this frame (_glSkinFrame) is not evicted: with more labels in a frame than that
+                 * holds, LRU evicted each one before its next use and every raster was made again in
+                 * every frame; the new one is drawn without being kept instead */
+                var bytes = cv.width * cv.height * 4, keep = true;
                 cache.forEach(function (old) { bytes += old.width * old.height * 4; });
                 while (cache.size && (cache.size >= 48 || bytes > 67108864)) {
                     var first = cache.keys().next().value;
                     if (first === undefined) break;
-                    var gone = cache.get(first);
+                    var gone = cache.get(first) as (HTMLCanvasElement & { _lmArcF?: number }) | undefined;
+                    if (fr > 0 && gone && gone._lmArcF === fr) { keep = false; break; }
                     if (gone) bytes -= gone.width * gone.height * 4;
                     cache.delete(first);
                 }
-                cache.set(key, cv);
+                if (keep) cache.set(key, cv);
             } else {
                 cache.delete(key);
                 cache.set(key, cv);
             }
+            (cv as HTMLCanvasElement & { _lmArcF?: number })._lmArcF = fr;
             var h = cv.width / q / 2;
             ctx.drawImage(cv, x - h, y - h, 2 * h, 2 * h);
         },

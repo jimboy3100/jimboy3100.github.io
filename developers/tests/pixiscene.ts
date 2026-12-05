@@ -7284,6 +7284,32 @@ check('C2: _lmPixiBuild turns the live suffix route on (liveJellyRasterProbe and
     check('PX-31b: the arc-label raster is reused for the same state and an alpha-only change, made again for each changed alignment, baseline, direction, join, dash and exact radius (copied into the raster), LRU 48',
         reuse && alphaReuse && madeN === 7 && copied && lru, JSON.stringify({ made: madeN, reuse, alphaReuse, copied, lru }));
 }
+/* #74 gate 5 (ghosts on Full Map): an arc-label raster is text only, so it is marked clean for
+ * _lmMkClean (no 1x1 getImageData probe, a GPU readback, per raster), and the cache does not evict
+ * a raster drawn in this frame: with more labels in a frame than it holds (30 ghosts of 4 MiB in
+ * 64 MiB), LRU evicted each one before its next use and every raster was made again in every frame */
+{
+    const canv: Array<Record<string, unknown>> = [];
+    const doc = { createElement() { const cv: Record<string, unknown> = { width: 0, height: 0, getContext() { return new Proxy({}, { get(_t, k) { return k === 'setLineDash' ? () => undefined : () => undefined; }, set() { return true; } }); } }; canv.push(cv); return cv; } };
+    function Lq(this: Record<string, unknown>) {
+        Object.assign(this, { font: '20px Ubuntu', fillStyle: '#ffffff', strokeStyle: '#000000', lineWidth: 2, textAlign: 'center', textBaseline: 'middle', direction: 'ltr',
+            lineJoin: 'miter', lineCap: 'butt', miterLimit: 10, lineDashOffset: 0, _dash: [] as number[], globalAlpha: 1 });
+    }
+    (Lq.prototype as { drawImage(): void }).drawImage = function () { };
+    const arcF = vm.runInNewContext('({' + method(pfx, '_lmPixiArcText') + '})', { document: doc, Map, Math, Number, JSON }) as Record<string, unknown> & { _lmPixiArcText(...a: unknown[]): void };
+    Object.assign(arcF, { scale: 1, dpr: 1, _glSkinFrame: 5, _lmPixiCtxClass() { return Lq; } });
+    const ctxF = new (Lq as unknown as new () => Record<string, unknown>)();
+    const drawF = (r: number) => arcF._lmPixiArcText(function () { }, ctxF, 'Ghost', 0, 0, r, 2.5, true);
+    for (let i = 0; i < 60; i++) drawF(50 + i);
+    const f5 = canv.length, kept5 = (arcF._lmPxArcs as Map<string, unknown>).size;
+    arcF._glSkinFrame = 6;
+    for (let i = 0; i < 60; i++) drawF(50 + i);
+    const f6 = canv.length - f5, kept6 = (arcF._lmPxArcs as Map<string, unknown>).size;
+    const c0 = canv[0];
+    const clean = c0._lmCl === true && c0._lmClV === 0 && c0._lmClU === '' && c0._lmClW === c0.width && c0._lmClH === c0.height && (c0.width as number) > 0;
+    check('gate 5: arc-label rasters: text only, marked clean (no taint probe); 60 labels a frame: 48 kept, the next frame makes only the 12 not kept (LRU made all 60 again)',
+        clean && f5 === 60 && kept5 === 48 && f6 === 12 && kept6 === 48, JSON.stringify({ clean, f5, kept5, f6, kept6 }));
+}
 /* PX-59: _lmPixiGridPlace publishes P.gridInRT only after all three layers moved: a throw at any of the
  * remove / add steps leaves it unknown, and the next frame with the same wish finishes the move */
 {
