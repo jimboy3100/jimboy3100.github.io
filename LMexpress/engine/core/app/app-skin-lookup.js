@@ -199,8 +199,10 @@
             var own = skinCache === this.customSkinsCache;
             if (own)
                 this._lmTouchSkin(skinMap);
-            drawRender._lmSkinFrame(skinMap, skinCache, own ? this : null, this._lmUrlKeys(skinMap));
-            return drawRender._lmSkinFrameNode;
+            /** @type {DrawRender} */
+            var dr = drawRender;
+            dr._lmSkinFrame(skinMap, skinCache, own ? this : null, this._lmUrlKeys(skinMap));
+            return dr._lmSkinFrameNode;
         },
         /*
          * The 64 px thumbnail of skin URL url (its variant 'thumbnail', #74 PX-SKIN-VARIANT-DEMAND 3):
