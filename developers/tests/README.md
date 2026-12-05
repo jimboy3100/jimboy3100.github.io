@@ -193,7 +193,15 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `fixtures/lifecycle-baseline.json`; every `setInterval` and self re-arming `setTimeout` has an owner and a
   reason in `timers.json`, and one under 1 s (or of unknown period) without an entry fails; `--list` prints the
   sites, `--draft` the missing ledger entries, `--inject <sample>` runs the gate with a self-test sample; the
-  samples are self-tested on every run), `../tools/architecture-inventory.js` (the owners of the State
+  samples are self-tested on every run), `anchorratchet.js` (tests that cut code out of a source between
+  text anchors break when it is reformatted or split: the `cut(` / `between(` / `slice(src.indexOf` calls of
+  each TypeScript test source stay at or below `fixtures/anchor-baseline.json`, a file not listed has none;
+  `--update` only lowers it; new code takes source code by symbol name through `lib/source-ast.ts`
+  `symbols(src)`: `symbol(name)`, `span(from, to)`, `members`, `through`, `body`, `block`, `functions`, with
+  `owner/name` selectors; the baseline's `astTests` use it, and `--reformat` runs them with
+  `LM_AST_REFORMAT=1`, which makes `symbols()` parse a temporary copy of each source with other whitespace
+  (halved indentation, a space before call parentheses): each must still pass),
+  `../tools/architecture-inventory.js` (the owners of the State
   ownership table, and the size ratchet: no TypeScript source of `developers/typescript.sources.json`,
   monitor excluded, over 1,000 lines and no function over 200 own lines, nested functions not counted,
   unless `fixtures/size-baseline.json` lists it, and a listed one never grows; a deleted or renamed one
