@@ -391,7 +391,7 @@
              * ═══════════════════════════════════════════════════════════
              *
              * Packed typed-array grid, complete (no point or result limit);
-             * movePoints() asks it LM.quadtree.touches(x, y, ord) per point.
+             * movePoints() asks it LM.quadtree.touchesAt(ord) per point (x, y in .at).
              */
             if (typeof WasmQuadTree !==
                 "undefined" &&

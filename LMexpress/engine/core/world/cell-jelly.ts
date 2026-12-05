@@ -140,6 +140,32 @@
         };
 
 
+        /* The JS PointQuadTree questions of movePoints() for a cell (only when
+         * wasm_quadtree.js did not load): one probe box and question point reused for every
+         * point, the per-point test and the broad-phase test. Made here and not in movePoints:
+         * a closure in movePoints over one of its variables would give every call (every jelly
+         * cell, every frame) a context object, also on the grid path that never makes one. */
+        /** @param {LmCell} cell */
+        function jellyTreeQuestion(cell: LmCell) {
+            var probe: LmJellyBox = { x: 0, y: 0, w: 10, h: 10 };
+            var at: LmJellyXY = { x: 0, y: 0 };
+            return {
+                probe: probe,
+                at: at,
+                test: /** @param {LmJellyPoint | null | undefined} item */ function (item: LmJellyPoint | null | undefined) {
+                    return (
+                        item &&
+                        item.parent !== cell &&
+                        cell.sqDist(item, at) <= 25
+                    );
+                },
+                broad: /** @param {LmJellyPoint | null | undefined} item */ function (item: LmJellyPoint | null | undefined) {
+                    return !!item && item.parent !== cell;
+                }
+            };
+        }
+
+
         /*
          * ═══════════════════════════════════════════════════════════════
          * JELLY PHYSICS — SIMULATION
@@ -248,9 +274,6 @@
              */
             this.maxPointRad = 0;
 
-            var self =
-                this;
-
             /*
              * Collision index of this frame. The jelly point grid (WasmQuadTree in
              * wasm_quadtree.js) answers the per-point question itself: is a point of
@@ -263,7 +286,7 @@
                 LM.quadtree;
             var collisionGrid =
                 collisionIndex &&
-                typeof collisionIndex.touches === "function"
+                typeof collisionIndex.touchesAt === "function"
                     ? collisionIndex
                     : null;
             /* beginCell() before any point of this cell moves: later questions of
@@ -273,14 +296,13 @@
                     ? collisionGrid.beginCell(this)
                     : -1;
 
-            /* probe, point, test and at are set below whenever collisionIndex is a JS PointQuadTree
-             * (no collisionGrid), the only path that reads them: typed as set */
-            var collisionProbe: LmJellyBox | null = ((null));
-            var collisionPoint: LmJellyXY | null = ((null));
-            /** @type {((item: LmJellyPoint | null | undefined) => unknown) | null} */
-            var collisionTest: ((item: LmJellyPoint | null | undefined) => unknown) | null = null;
-            /* the point a JS PointQuadTree question is about */
-            var collisionAt: LmJellyXY | null = ((null));
+            /* the probe, point and tests of a JS PointQuadTree (no collisionGrid), the only path
+             * that reads them */
+            var collisionTree =
+                collisionIndex &&
+                !collisionGrid
+                    ? jellyTreeQuestion(this)
+                    : null;
 
             /*
              * Broad phase: one query over the bounding box of all this cell's
@@ -299,20 +321,6 @@
             var anyAffected = false;
             if (
                 collisionIndex &&
-                !collisionGrid
-            ) {
-                collisionProbe = { x: 0, y: 0, w: 10, h: 10 };
-                collisionAt = { x: 0, y: 0 };
-                collisionTest = /** @param {LmJellyPoint | null | undefined} item */ function (item: LmJellyPoint | null | undefined) {
-                    return (
-                        item &&
-                        item.parent !== self &&
-                        self.sqDist(item, collisionPoint!) <= 25
-                    );
-                };
-            }
-            if (
-                collisionIndex &&
                 !this._lmJellyTouching
             ) {
                 var broadMinX = Infinity, broadMinY = Infinity, broadMaxX = -Infinity, broadMaxY = -Infinity;
@@ -326,27 +334,29 @@
                     if (broadY > broadMaxY) broadMaxY = broadY;
                 }
                 if (broadOk && collisionGrid) {
+                    /* the numbers of a grid question go in its array at, not in the call:
+                     * number arguments of a call that is not inlined are boxed, a new heap
+                     * number each (touchesAt below: two per point every frame) */
+                    var broadAt = collisionGrid.at;
+                    broadAt[0] = broadMinX - 6;
+                    broadAt[1] = broadMinY - 6;
+                    broadAt[2] = broadMaxX - broadMinX + 12;
+                    broadAt[3] = broadMaxY - broadMinY + 12;
                     skipCollisionQueries =
-                        !collisionGrid.anyForeign(
-                            broadMinX - 6,
-                            broadMinY - 6,
-                            broadMaxX - broadMinX + 12,
-                            broadMaxY - broadMinY + 12,
+                        !collisionGrid.anyForeignAt(
                             collisionOrd
                         );
                 }
-                else if (broadOk) {
-                    var broadTest = /** @param {LmJellyPoint | null | undefined} item */ function (item: LmJellyPoint | null | undefined) {
-                        return !!item && item.parent !== self;
-                    };
-                    collisionProbe!.x = broadMinX - 6;
-                    collisionProbe!.y = broadMinY - 6;
-                    collisionProbe!.w = broadMaxX - broadMinX + 12;
-                    collisionProbe!.h = broadMaxY - broadMinY + 12;
+                else if (broadOk && collisionTree !== null) {
+                    var broadProbe = collisionTree.probe;
+                    broadProbe.x = broadMinX - 6;
+                    broadProbe.y = broadMinY - 6;
+                    broadProbe.w = broadMaxX - broadMinX + 12;
+                    broadProbe.h = broadMaxY - broadMinY + 12;
                     skipCollisionQueries =
-                        !collisionIndex.some(collisionProbe!, broadTest);
-                    collisionProbe!.w = 10;
-                    collisionProbe!.h = 10;
+                        !collisionIndex.some(broadProbe, collisionTree.broad);
+                    broadProbe.w = 10;
+                    broadProbe.h = 10;
                 }
             }
 
@@ -361,7 +371,9 @@
             var isVirus = this.isVirus;
             var spike = isVirus ? (defaultSettings.virusSpikesSize || 6) : 0;
             var maxRad = 0;
-            var gridTouches = collisionGrid && !skipCollisionQueries ? collisionGrid.touches : null;
+            /* the point of each grid question goes in its array at (see the broad phase) */
+            var gridTouchesAt = collisionGrid && !skipCollisionQueries ? collisionGrid.touchesAt : null;
+            var gridAt = collisionGrid ? collisionGrid.at : null;
 
             for (
                 var pointIndex = 0;
@@ -404,31 +416,33 @@
                     false;
 
                 if (
-                    gridTouches !== null
+                    gridTouchesAt !== null &&
+                    gridAt !== null
                 ) {
+                    gridAt[0] =
+                        curX;
+                    gridAt[1] =
+                        curY;
                     affected =
-                        gridTouches(
-                            curX,
-                            curY,
+                        gridTouchesAt(
                             collisionOrd
                         );
                 }
                 else if (
                     collisionIndex &&
-                    !collisionGrid &&
+                    collisionTree !== null &&
                     !skipCollisionQueries
                 ) {
                     // Reuse one probe rect and predicate (no per-point allocations).
-                    collisionProbe!.x = curX - 5;
-                    collisionProbe!.y = curY - 5;
-                    collisionAt!.x = curX;
-                    collisionAt!.y = curY;
-                    collisionPoint = collisionAt;
+                    collisionTree.probe.x = curX - 5;
+                    collisionTree.probe.y = curY - 5;
+                    collisionTree.at.x = curX;
+                    collisionTree.at.y = curY;
 
                     affected =
                         collisionIndex.some(
-                            collisionProbe!,
-                            collisionTest!
+                            collisionTree.probe,
+                            collisionTree.test
                         );
                 }
 

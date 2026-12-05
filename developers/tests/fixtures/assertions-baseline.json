@@ -140,7 +140,7 @@
   "LMexpress/engine/core/world/cell-entity.ts": {"as":2,"unknownAs":1},
   "LMexpress/engine/core/world/cell-identity-scan.ts": {"as":2},
   "LMexpress/engine/core/world/cell-index.ts": {"as":1,"nonNull":2},
-  "LMexpress/engine/core/world/cell-jelly.ts": {"as":3,"nonNull":19},
+  "LMexpress/engine/core/world/cell-jelly.ts": {"as":3,"nonNull":5},
   "LMexpress/engine/core/world/cell-labels.ts": {"as":9,"nonNull":14},
   "LMexpress/engine/core/world/cell-model.ts": {"as":17,"nonNull":1},
   "LMexpress/engine/core/world/cell-motion.ts": {"nonNull":7},

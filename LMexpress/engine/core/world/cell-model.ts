@@ -19,8 +19,8 @@ interface LmJellyViewConstructor {
     prototype: LmJellyView;
 }
 type LmJellyCollisionIndex =
-    | (LmPointQuadTree & { touches?: never; beginCell?: never; anyForeign?: never })
-    | Pick<typeof WasmQuadTree, 'some' | 'touches' | 'beginCell' | 'anyForeign'>;
+    | (LmPointQuadTree & { touches?: never; beginCell?: never; anyForeign?: never; at?: never; touchesAt?: never; anyForeignAt?: never })
+    | Pick<typeof WasmQuadTree, 'some' | 'touches' | 'beginCell' | 'anyForeign' | 'at' | 'touchesAt' | 'anyForeignAt'>;
 
 interface LmJellyCellMethods {
     updateNumPoints(): void;

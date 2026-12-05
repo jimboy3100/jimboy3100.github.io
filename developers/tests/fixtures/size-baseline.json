@@ -175,7 +175,7 @@
    "(iife) > getCursorPosition": 238
   },
   "LMexpress/engine/core/world/cell-jelly.ts": {
-   "(iife) > (anonymous) > this.movePoints": 388
+   "(iife) > (anonymous) > this.movePoints": 386
   },
   "LMexpress/engine/core/world/cell-model.ts": {
    "(iife) > (anonymous) > this.drawSpecialSkin": 322,

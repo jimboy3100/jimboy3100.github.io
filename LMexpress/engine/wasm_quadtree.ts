@@ -23,6 +23,10 @@
  *   var ord = WasmQuadTree.beginCell(cell);    // before a cell changes its points (movePoints)
  *   WasmQuadTree.touches(px, py, ord);         // a point of another cell within 5 units?
  *   WasmQuadTree.anyForeign(x, y, w, h, ord);  // any point of another cell in the box?
+ *   WasmQuadTree.at[0] = px; WasmQuadTree.at[1] = py; WasmQuadTree.touchesAt(ord);
+ *   WasmQuadTree.anyForeignAt(ord);            // the same two questions with their numbers in
+ *                                              // the Float64Array at (x, y, w, h): no heap
+ *                                              // number per call (movePoints)
  *   WasmQuadTree.some({x, y, w, h}, test);     // like PointQuadTree.some
  */
 
@@ -228,6 +232,12 @@ var WasmQuadTree = (function () {
         return ord;
     }
 
+    /* The question of touchesAt / anyForeignAt: the point (at[0], at[1]) or the box at[0..3]
+     * (x, y, w, h), written by the caller. A call with number arguments that is not inlined
+     * boxes each one in a new heap number (movePoints asks once per point, every frame); the
+     * same doubles through this array box nothing. */
+    var at = new Float64Array(4);
+
     /**
      * movePoints() collision question for one perimeter point at (x, y): is there a point of
      * another cell whose indexed position lies in the 10x10 box around (x, y) and whose current
@@ -238,7 +248,15 @@ var WasmQuadTree = (function () {
      * @param {number} ord
      */
     function touches(x: number, y: number, ord: number) {
+        at[0] = x;
+        at[1] = y;
+        return touchesAt(ord);
+    }
+    /* touches(at[0], at[1], ord) */
+    /** @param {number} ord */
+    function touchesAt(ord: number) {
         if (count === 0) return false;
+        var x = at[0], y = at[1];
         var ax = fround(x - 5), ay = fround(y - 5);
         var axe = fround(ax + 10), aye = fround(ay + 10);
         var c0 = Math.floor((ax - originX) * inv), c1 = Math.floor((axe - originX) * inv);
@@ -290,9 +308,18 @@ var WasmQuadTree = (function () {
      * @param {number} ord
      */
     function anyForeign(x: number, y: number, w: number, h: number, ord: number) {
+        at[0] = x;
+        at[1] = y;
+        at[2] = w;
+        at[3] = h;
+        return anyForeignAt(ord);
+    }
+    /* anyForeign(at[0], at[1], at[2], at[3], ord) */
+    /** @param {number} ord */
+    function anyForeignAt(ord: number) {
         if (count === 0) return false;
-        var ax = fround(x), ay = fround(y);
-        var axe = fround(ax + fround(w)), aye = fround(ay + fround(h));
+        var ax = fround(at[0]), ay = fround(at[1]);
+        var axe = fround(ax + fround(at[2])), aye = fround(ay + fround(at[3]));
         var c0 = Math.floor((ax - originX) * inv), c1 = Math.floor((axe - originX) * inv);
         var r0 = Math.floor((ay - originY) * inv), r1 = Math.floor((aye - originY) * inv);
         if (c0 < 0) c0 = 0;
@@ -406,12 +433,15 @@ var WasmQuadTree = (function () {
         beginCell: beginCell,
         touches: touches,
         anyForeign: anyForeign,
+        at: at,
+        touchesAt: touchesAt,
+        anyForeignAt: anyForeignAt,
         some: some,
         query: query,
         stats: stats
     };
     /* getters added afterwards: a literal with getters is a dictionary-mode object in V8, and
-     * movePoints() looks up touches() on it once per point */
+     * movePoints() looks up touchesAt() and at on it once per cell */
     Object.defineProperty(api, 'size', { get: function () { return count; }, enumerable: true, configurable: true });
     Object.defineProperty(api, 'ready', { get: function () { return true; }, enumerable: true, configurable: true });
     /* the two getters added above, for the type checker */
