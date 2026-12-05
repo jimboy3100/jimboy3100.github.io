@@ -209,7 +209,9 @@
     "LMexpress/engine/core/loader/feature-loaders.js|LMPractice": "lazy load: the loader stand-in waits until practice.js registered LMPractice, then forwards the queued call (the loader is the feature entry point)",
     "LMexpress/engine/core/loader/feature-loaders.js|_lmThemeWorkshopLoaded": "lazy load: the marker themeworkshop.js sets when its LMThemeWorkshop replaces the loader stand-in",
     "LMexpress/engine/core/loader/feature-loaders.js|_lmDiscoveryLoaded": "lazy load: the marker discovery.js sets when its LMDiscovery replaces the loader stand-in",
-    "*|getParameterByName2": "launch-parameter reader of the boot layer (modules/boot/launch-params.ts: the page address, ?renderer= and the like), typeof-guarded and read-only; boot is below the engine, not a feature"
+    "*|getParameterByName2": "launch-parameter reader of the boot layer (modules/boot/launch-params.ts: the page address, ?renderer= and the like), typeof-guarded and read-only; boot is below the engine, not a feature",
+    "LMexpress/engine/core/spectator/spect-controller.js|LMPractice": "Practice query (DEP-D3b): the spectator asks whether a Practice session runs (LMPractice.on, guarded: practice.js loads lazily) to open no spectator socket without a game server; it reads the flag, it does not drive Practice",
+    "LMexpress/engine/core/world/ws-replay.js|LMReplayStudio": "Replay call (DEP-D3b): joining a live server ends the Replay Studio session at once (LMReplayStudio.dispose('left'), guarded: replaystudio.js loads lazily), so the recording's skins go before the live cells come; the replay connection owns that step"
    },
    "debt": {
     "LMexpress/engine/core/account/user-info.js": 1,
@@ -246,7 +248,7 @@
     "LMexpress/engine/core/settings/map-settings.js": 2,
     "LMexpress/engine/core/settings/settings-theme.js": 4,
     "LMexpress/engine/core/settings/theme-presets.js": 1,
-    "LMexpress/engine/core/spectator/spect-controller.js": 3,
+    "LMexpress/engine/core/spectator/spect-controller.js": 1,
     "LMexpress/engine/core/stats/history-badges.js": 5,
     "LMexpress/engine/core/ui/match-results.js": 2,
     "LMexpress/engine/core/ui/team-panels.js": 3,
@@ -264,7 +266,6 @@
     "LMexpress/engine/core/world/ws-aim-auth.js": 3,
     "LMexpress/engine/core/world/ws-client.js": 1,
     "LMexpress/engine/core/world/ws-lifecycle.js": 4,
-    "LMexpress/engine/core/world/ws-replay.js": 3,
     "LMexpress/engine/core/world/ws-spawn.js": 1
    }
   },
