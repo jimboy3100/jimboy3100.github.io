@@ -1267,7 +1267,7 @@
    "anyReceiver": 40
   },
   "LMexpress/modules/shop/skin-equip.ts": {
-   "window": 48,
+   "window": 45,
    "lmIndex": 2,
    "anyReceiver": 45
   },
@@ -1292,9 +1292,9 @@
    "anyReceiver": 0
   },
   "LMexpress/modules/skins/skin-utils.ts": {
-   "window": 6,
+   "window": 2,
    "lmIndex": 0,
-   "anyReceiver": 4
+   "anyReceiver": 0
   },
   "LMexpress/modules/smalltools.ts": {
    "window": 25,

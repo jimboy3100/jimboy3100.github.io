@@ -3,10 +3,10 @@
  "fileLines": 1000,
  "functionLines": 200,
  "files": {
-  "LMexpress/addons/LmAddonForDelta.user.ts": 2155,
+  "LMexpress/addons/LmAddonForDelta.user.ts": 2154,
   "LMexpress/bots/botcore.ts": 1518,
   "LMexpress/engine/core/agar-config/agar-actions.ts": 2032,
-  "LMexpress/engine/core/agar-config/agar-auth.ts": 1581,
+  "LMexpress/engine/core/agar-config/agar-auth.ts": 1566,
   "LMexpress/engine/core/agar-config/config-evaluators.ts": 1135,
   "LMexpress/engine/core/agar-config/config-index.ts": 2410,
   "LMexpress/engine/core/agar-config/config-products.ts": 1639,
