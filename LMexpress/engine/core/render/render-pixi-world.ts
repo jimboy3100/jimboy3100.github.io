@@ -180,6 +180,9 @@
              * order (as _lmFoodSlot; made when a frame first needs one: _lmPixiFoodMesh, drawPixiFood) */
             P.foodProg = fprog;
             P.foodQuad = quad;
+            /* (the translucent runs' uniforms and shaders: made with this program when needed) */
+            P.foodUF = null;
+            P.foodSh = null;
             P.food = [this._lmPixiFoodMesh(P, 0)];
             /* helper rings (_lmGridRingsBatch): the GLSL of ensureGridHelperRings, one pool entry per
              * batch call of a frame (its solid and dashed mesh share the geometry), in call order */
@@ -479,7 +482,9 @@
             var fk = 0;
             if (!this._lmFoodMain) fk = P.foodK = (P.foodK || 0) + 1;
             var Fd = P.food[fk] || (P.food[fk] = this._lmPixiFoodMesh(P, fk)), S = Fd.S;
-            if (this._lmFoodFill(T, S) && S.n > 0) {
+            var fill = this._lmFoodFill(T, S);
+            /* (a list with a translucent colour is drawn from its runs' buffers: _lmPixiFoodRuns) */
+            if (fill && S.n > 0 && !T.tr) {
                 /* S.data grows in _lmFoodInst: a new array is uploaded whole, else only the pellets */
                 try {
                     if (Fd.buf.data !== S.data) Fd.buf.data = S.data!;
@@ -501,9 +506,124 @@
             u.u_pad = 1 / px;
             u.u_px = px;
             P.foodU.update();
+            if (T.tr) return this._lmPixiFoodRuns(P, Fd, T, fill);
             Fd.geom.instanceCount = S.n;
             Fd.mesh.visible = true;
             return true;
+        },
+        /* A list with a translucent colour (#74 V1-15). Canvas2D fills each colour's pellets as one
+         * path, so where two of them overlap the colour is laid once, not twice as two instances
+         * would lay it. Each translucent colour's pellets (alpha 1 in the instances) are drawn into
+         * the texture of an AlphaFilter of the colour's alpha over the screen (their union, then the
+         * alpha), the opaque colours between them as they are; the runs in the colours' order, in
+         * the list's place (box, after its mesh). The filter's texture holds the LM program's output
+         * upside down (it ignores PixiJS's projection): those runs' uniforms are flipped (foodUF).
+         * fill: S was made again this frame (the runs' buffers too). false: Canvas2D draws the list
+         * (more than 32 translucent colours in the box, no AlphaFilter). */
+        _lmPixiFoodRuns(P, Fd, T, fill) {
+            var X = window.PIXI as LmPixiWorldApi & LmFxBuildApi & { AlphaFilter: new (options: { alpha: number; resolution: 'inherit' }) => LmFxAlphaFilter };
+            var S = Fd.S, cols = T.cols, k = S.gk || 0, ord = S.ord, cnt = S.cnt, nG = k || 1, j, e, g, nt = 0;
+            var copy = fill || !Fd.runsOk;
+            Fd.runsOk = false;
+            var colOf = function (i: number) { return cols[k ? ord![i] : 0]; };
+            var lenOf = function (i: number) { return k ? cnt![ord![i]] : S.n; };
+            for (j = 0; j < nG; j++) if (colOf(j)[3] < 1) nt++;
+            if (nt > 32 || typeof X.AlphaFilter !== 'function') return false;
+            if (!P.foodUF || !P.foodSh) {
+                P.foodUF = new X.UniformGroup({
+                    u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
+                    u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
+                    u_pad: { value: 0, type: 'f32' },
+                    u_px: { value: 0, type: 'f32' }
+                });
+                P.foodSh = [new X.Shader({ glProgram: P.foodProg, resources: { lmFood: P.foodU } }),
+                    new X.Shader({ glProgram: P.foodProg, resources: { lmFood: P.foodUF } })];
+            }
+            var u = P.foodU.uniforms, uf = P.foodUF.uniforms;
+            uf.u_viewCenter[0] = u.u_viewCenter[0];
+            uf.u_viewCenter[1] = u.u_viewCenter[1];
+            uf.u_viewScale[0] = u.u_viewScale[0];
+            uf.u_viewScale[1] = -u.u_viewScale[1];
+            uf.u_pad = u.u_pad;
+            uf.u_px = u.u_px;
+            P.foodUF.update();
+            var L = P.layers.food;
+            if (!Fd.box) {
+                var box = new X.Container() as unknown as LmPixiWorldContainer;
+                box.label = 'lm-food-runs';
+                box.visible = false;
+                L.addChildAt(box, L.getChildIndex(Fd.mesh) + 1);
+                P.parts.push(box);
+                Fd.box = box;
+                Fd.runs = [];
+            }
+            var R = Fd.runs!, rn = 0, at = 0, w = this.canvasWidth || 1, h = this.canvasHeight || 1;
+            for (j = 0; j < nG; j = e) {
+                var a = colOf(j)[3], tr = a < 1, from = at;
+                e = j;
+                do at += lenOf(e++); while (!tr && e < nG && !(colOf(e)[3] < 1));
+                var r = R[rn] || (R[rn] = this._lmPixiFoodRun(P, Fd.box));
+                var len = at - from;
+                if (copy) {
+                    var src = S.data!.subarray(from * 7, at * 7);
+                    if (r.data.length < src.length) {
+                        r.data = new Float32Array(Math.max(src.length, r.data.length * 2));
+                        r.data.set(src);
+                        r.buf.data = r.data;
+                    } else {
+                        r.data.set(src);
+                        r.buf.update(len * 28);
+                    }
+                }
+                r.geom.instanceCount = len;
+                r.mesh.shader = P.foodSh[tr ? 1 : 0];
+                if (tr) {
+                    var af = r.af || (r.af = new X.AlphaFilter({ alpha: a, resolution: 'inherit' }));
+                    af.alpha = a;
+                    if (!r.ctr.filters) r.ctr.filters = [af];
+                    var fa = r.ctr.filterArea || (r.ctr.filterArea = new X.Rectangle(0, 0, 1, 1));
+                    fa.width = w;
+                    fa.height = h;
+                } else if (r.ctr.filters) {
+                    r.ctr.filters = null;
+                    r.ctr.filterArea = null;
+                }
+                r.ctr.visible = true;
+                rn++;
+            }
+            for (j = rn; j < R.length; j++) R[j].ctr.visible = false;
+            Fd.runsOk = true;
+            Fd.box.visible = true;
+            return true;
+        },
+        /* one run of _lmPixiFoodRuns: a mesh of the food program with a buffer of its own, in a
+         * container (for the filter) at the end of box */
+        _lmPixiFoodRun(P, box) {
+            var X = window.PIXI as LmPixiWorldApi, quad = P.foodQuad;
+            var data = new Float32Array(1024 * 7);
+            var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var inst = function (offset: number, format: LmPixiWorldFormat) { return { buffer: buf, format: format, stride: 28, offset: offset, instance: true }; };
+            var geom = new X.Geometry({
+                attributes: {
+                    a_unitPosition: { buffer: quad, format: 'float32x2' },
+                    i_center: inst(0, 'float32x2'),
+                    i_radius: inst(8, 'float32'),
+                    i_color: inst(12, 'float32x4')
+                },
+                topology: 'triangle-strip'
+            });
+            geom.instanceCount = 0;
+            var m = new X.Mesh({ geometry: geom, shader: P.foodSh![0] }) as LmPixiWorldFoodRun['mesh'];
+            m.blendMode = 'normal-npm';
+            m.state = X.State.for2d();
+            m.label = 'lm-food-run';
+            var ctr = new X.Container() as unknown as LmPixiCellContainer;
+            ctr.label = 'lm-food-run';
+            ctr.filters = null;
+            ctr.filterArea = null;
+            ctr.addChild(m);
+            box.addChild(ctr);
+            return { data: data, buf: buf, geom: geom, mesh: m, ctr: ctr, af: null };
         }
     });
     window._lmCore_render_pixi_world = true;

@@ -2571,7 +2571,7 @@ reset();
     check('O4: ... on #canvas (this.ctx) they keep the food on #canvas; on another context, an empty or a missing list they do not',
         bReal && !bOther && !bEmpty && !bNull && bubbles === 3, [bReal, bOther, bEmpty, bNull, bubbles].join());
 
-    /* W3: any opaque CSS colour as the canvas reads it back (a 1 x 1 canvas that takes the colours of
+    /* W3: any CSS colour as the canvas reads it back (a 1 x 1 canvas that takes the colours of
      * this table and keeps its fill for any other, as a canvas keeps it for an unknown colour) */
     const table: Record<string, string> = { '#000000': '#000000', '#ffffff': '#ffffff', red: '#ff0000', 'rgb(0, 128, 255)': '#0080ff',
         'hsl(120, 100%, 50%)': '#00ff00', 'rgba(255,0,0,1)': '#ff0000', '#00ff0080': 'rgba(0, 255, 0, 0.5)', transparent: 'rgba(0, 0, 0, 0)' };
@@ -2585,9 +2585,18 @@ reset();
     const rgb = (c: unknown): string => { const v = C._lmFoodRGB(c); return v ? v.map((x) => Math.round(x * 255)).join(' ') : 'null'; };
     const got = ['#abc', '#a0b0c0', 'red', 'rgb(0, 128, 255)', 'hsl(120, 100%, 50%)', 'rgba(255,0,0,1)', '#00ff0080', 'transparent', 'nonsense', 'currentColor', 12].map(rgb);
     check('W3: #rgb / #rrggbb as before; rgb(), hsl(), names and an opaque alpha form natively, as the canvas reads them',
-        got.slice(0, 6).join(',') === '170 187 204,160 176 192,255 0 0,0 128 255,0 255 0,255 0 0', got.join(','));
-    check('W3: translucent, unknown and currentcolor colours (and non-strings) stay with Canvas2D (one path fill per colour, not one instance per pellet)',
-        got.slice(6).every((v) => v === 'null') && made === 1, got.join(',') + ' canvases ' + made);
+        got.slice(0, 6).join(',') === '170 187 204 255,160 176 192 255,255 0 0 255,0 128 255 255,0 255 0 255,255 0 0 255', got.join(','));
+    check('W3: translucent colours natively with their alpha (rgba() as the canvas reads them back)', got.slice(6, 8).join(',') === '0 255 0 128,0 0 0 0', got.join(','));
+    check('W3: unknown and currentcolor colours (and non-strings) stay with Canvas2D', got.slice(8).every((v) => v === 'null') && made === 1, got.join(',') + ' canvases ' + made);
+    /* a translucent colour is one path fill in Canvas2D (laid once where its pellets overlap): the list
+     * is marked (T.tr: PixiJS draws each such colour's pellets under a filter of its alpha, gridGl
+     * leaves the list to Canvas2D) */
+    const Tt: Record<string, unknown> = {};
+    const tr = (a: unknown[]): unknown => C._lmFoodFlat(Tt, a, true, 0, '#ff0000', null) && Tt.tr;
+    const withTr = tr([{ x: 0, y: 0, size: 10, color: '#00ff0080' }, { x: 14, y: 14, size: 10, color: '#00ff0080' }, { x: 5, y: 0, size: 10, color: 'red' }]);
+    const opaque = tr([{ x: 0, y: 0, size: 10, color: 'red' }, { x: 5, y: 5, size: 10, color: 'rgb(0, 128, 255)' }]);
+    check('W3: a list with a translucent colour is marked (T.tr), an opaque one is not',
+        withTr === true && opaque === false, [withTr, opaque].join());
     const T: Record<string, unknown> = {};
     const flatOk = C._lmFoodFlat(T, [{ x: 1, y: 2, size: 10, color: 'red' }, { x: 3, y: 4, size: 10, color: 'rgb(0, 128, 255)' }], true, 0, '#ff0000', null);
     check('W3: rainbow food in named and rgb() colours is packed for the GPU (two colour groups)',

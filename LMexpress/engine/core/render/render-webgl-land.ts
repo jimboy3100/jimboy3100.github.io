@@ -2748,7 +2748,7 @@
             if (!gl || !this.gridGlMapFoodProgram || !(s > 0) || !Number.isFinite(cx) || !Number.isFinite(cy)) return false;
             if (!list || !list.length) return true;
             var T = this._lmFoodPrep(list);
-            if (!T) return false;
+            if (!T || T.tr) return false;
             var S = this._lmFoodSlot(gl, this._lmFoodMain ? 0 : 1);
             if (!S) return false;
             if (this._lmFoodFill(T, S)) {
@@ -2879,6 +2879,12 @@
                 k++;
             }
             T.n = k;
+            /* a translucent colour (alpha < 1; the instances get alpha 1): Canvas2D fills each
+             * colour's pellets as one path, so where two of them overlap the colour is laid once
+             * (PixiJS: the colour's pellets under a filter of its alpha, _lmPixiFoodRuns; gridGl
+             * leaves such a list to Canvas2D) */
+            T.tr = false;
+            for (g = 0; g < cols.length; g++) if (cols[g][3] < 1) T.tr = true;
             return true;
         },
         /* _lmFoodFlat: the arrays of T twice as long, at most the room a list of n gets without a box
@@ -2897,6 +2903,8 @@
          * order their first pellet in the box is met (one canvas fill per colour) */
         _lmFoodInst(T, S, x0, y0, x1, y1) {
             var n = T.n, px = T.px, py = T.py, pg = T.pg, G = T.cols.length, i, j, g, x, y, v = 0, k = 0;
+            /* (S.gk: the colours in the box, S.ord their order and S.cnt their pellets; 0: one colour) */
+            S.gk = 0;
             /* Preculled non-main single-color list: pack instances in one pass when bounds match */
             if (T.visibleOnly && G === 1 && T.bx0 === x0 && T.by0 === y0 && T.bx1 === x1 && T.by1 === y1) {
                 if (!S.data || S.data.length < n * 7) S.data = new Float32Array(Math.max(8192, n + (n >> 1)) * 7);
@@ -2941,6 +2949,7 @@
                 if (cnt[g]++ === 0) ord[k++] = g;
                 v++;
             }
+            S.gk = k;
             if (!S.data || S.data.length < v * 7) S.data = new Float32Array(Math.max(8192, v + (v >> 1)) * 7);
             for (j = 0, i = 0; j < k; j++) {
                 g = ord[j];
@@ -3016,12 +3025,11 @@
                 return null;
             }
         },
-        /* a CSS colour as the canvas reads it back, #rrggbb, when it is opaque and the canvas takes
-         * it (set over two different colours, both read back the same; a 1 x 1 canvas made once,
-         * _lmFoodCssCtx, null: none); '' otherwise: an unknown colour (Canvas2D keeps the previous
-         * fill), a translucent one (rgba(...): Canvas2D fills the pellets of one colour as one
-         * path, so where two overlap it is not drawn twice, as two instances would be),
-         * currentcolor (the colour of the element) */
+        /* a CSS colour as the canvas reads it back, #rrggbb (opaque) or rgba(r, g, b, a)
+         * (translucent: _lmFoodFlat's T.tr), when the canvas takes it (set over two different
+         * colours, both read back the same; a 1 x 1 canvas made once, _lmFoodCssCtx, null: none);
+         * '' otherwise: an unknown colour (Canvas2D keeps the previous fill), currentcolor (the
+         * colour of the element) */
         _lmFoodCssHex(c) {
             if (/currentcolor/i.test(c)) return '';
             if (this._lmFoodCssCtx === undefined) {
@@ -3042,19 +3050,22 @@
             x.fillStyle = '#ffffff';
             x.fillStyle = c;
             var b = x.fillStyle;
-            return a === b && typeof a === 'string' && /^#[0-9a-f]{6}$/i.test(a) ? a : '';
+            return a === b && typeof a === 'string' && (/^#[0-9a-f]{6}$/i.test(a) || /^rgba\(/.test(a)) ? a : '';
         },
-        /* a pellet colour as 0..1 rgb: #rgb / #rrggbb at once, any other CSS colour (rgb(), hsl(),
-         * a name, #rgba / #rrggbbaa, ...) as Canvas2D reads it (_lmFoodCssHex); null for one that
-         * Canvas2D must draw (unknown, translucent, currentcolor) */
+        /* a pellet colour as 0..1 [r, g, b, alpha]: #rgb / #rrggbb at once, any other CSS colour
+         * (rgb(), hsl(), a name, #rgba / #rrggbbaa, translucent ones too, ...) as Canvas2D reads it
+         * (_lmFoodCssHex: #rrggbb or rgba(r, g, b, a)); null for one Canvas2D does not take */
         _lmFoodRGB(c) {
             var m = this._lmFoodRgbMap || (this._lmFoodRgbMap = new Map()), v = m.get(c);
             if (v !== undefined) return v;
             v = null;
             var hex = typeof c !== 'string' ? '' : /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(c) ? c : c ? this._lmFoodCssHex(c) : '';
-            if (hex) {
+            if (hex.charAt(0) === '#') {
                 var h = hex.length === 4 ? hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3] : hex.slice(1), x = parseInt(h, 16);
-                v = [(x >> 16 & 255) / 255, (x >> 8 & 255) / 255, (x & 255) / 255];
+                v = [(x >> 16 & 255) / 255, (x >> 8 & 255) / 255, (x & 255) / 255, 1];
+            } else if (hex) {
+                var q = /^rgba\((\d+), (\d+), (\d+), ([0-9.]+)\)$/.exec(hex), al = q ? +q[4] : NaN;
+                if (q && al >= 0 && al <= 1) v = [+q[1] / 255, +q[2] / 255, +q[3] / 255, al];
             }
             if (m.size > 512) m.clear();
             m.set(c, v);

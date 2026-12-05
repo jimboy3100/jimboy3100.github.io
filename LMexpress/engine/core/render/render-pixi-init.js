@@ -782,6 +782,21 @@
             if (P.mbRing)
                 pool(P.mbRing);
             each(P.food, pool);
+            /* (the translucent food runs: _lmPixiFoodRuns; box is one of P.parts) */
+            each(P.food, function (f) {
+                each(f.runs, function (r) {
+                    pool(r);
+                    add(nodes, r.ctr);
+                    if (r.af) {
+                        try {
+                            if (!r.ctr.destroyed)
+                                r.ctr.filters = null;
+                        }
+                        catch (e) { }
+                        kill(r.af);
+                    }
+                });
+            });
             each(P.ringSegs, pool);
             each(P.landSegs, function (list) { each(list, pool); });
             each(P.ordSegs, function (s) { run(s.body); run(s.glow); });

@@ -1327,7 +1327,7 @@ check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmR
     /var count = this\._lmRingsPack\(data, 5000,/.test(shapes) && /this\._lmRingsPack\(P\.ringData, 5000,/.test(pworld));
 check('helper rings: drawn by PixiJS under the food while it draws (food can stay on it), else gridGl / Canvas2D as before', /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\(/.test(shapes.replace(/\r\n/g, '\n')) &&
     /\['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
-check('gridGl layers (grid, rings, debris; the food layer stays after the help layer, W1): each mesh with its blend (premultiplied gridGl, _lmGlBlend 1: normal-npm) into one render texture shown premultiplied (normal)', /'grid', 'rings', 'debris'\]\.forEach/.test(pworld) && (pworld.match(/blendMode = 'normal-npm'/g) || []).length === 5 &&
+check('gridGl layers (grid, rings, debris; the food layer stays after the help layer, W1): each mesh (and the translucent food runs) with its blend (premultiplied gridGl, _lmGlBlend 1: normal-npm) into one render texture shown premultiplied (normal)', /'grid', 'rings', 'debris'\]\.forEach/.test(pworld) && (pworld.match(/blendMode = 'normal-npm'/g) || []).length === 6 &&
     /sp\.blendMode = 'normal';/.test(pworld) && /RenderTexture\.create/.test(pworld) && !/blendMode = 'lm-|blendModesMap/.test(pworld));
 /* ---- P2: the skins ---- */
 const S2 = vm.runInNewContext('({' + [method(shaders, '_lmSkinGl'), method(shaders, '_lmGlSkinArrayMake'), method(shaders, '_lmGlSkinRelease')].join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
@@ -2817,7 +2817,7 @@ b = adopted();
         const Tf = {
             n: cnt, px: new Float64Array(cnt), py: new Float64Array(cnt),
             pr: new Float32Array(cnt), pg: new Int32Array(cnt),
-            cols: [[0.2, 0.6, 0.9]], visibleOnly: true, bx0: -500, by0: -500, bx1: 500, by1: 500
+            cols: [[0.2, 0.6, 0.9, 1]], visibleOnly: true, bx0: -500, by0: -500, bx1: 500, by1: 500
         };
         for (let i = 0; i < cnt; i++) {
             Tf.px[i] = (i % 900) - 450;
@@ -2918,7 +2918,7 @@ b = adopted();
     const layer = { kids: [], addChild(c) { this.kids.push(c); } };
     const Fd = Dm._lmPixiFoodMesh({ foodQuad: {}, foodProg: {}, foodU: {}, layers: { food: layer }, parts: [] }, 0);
     const first = Fd.S.data;
-    const n = 3000, Tf = { n, px: new Float64Array(n), py: new Float64Array(n), pr: new Float32Array(n).fill(10), pg: new Int32Array(n), cols: [[0.1, 0.2, 0.3]], visibleOnly: false };
+    const n = 3000, Tf = { n, px: new Float64Array(n), py: new Float64Array(n), pr: new Float32Array(n).fill(10), pg: new Int32Array(n), cols: [[0.1, 0.2, 0.3, 1]], visibleOnly: false };
     for (let i = 0; i < n; i++) {
         Tf.px[i] = i % 400 - 200;
         Tf.py[i] = (i * 3) % 400 - 200;
@@ -3270,7 +3270,7 @@ b = adopted();
         n: 4, visibleOnly: false,
         px: new Float64Array([0, 500, 10, 20]), py: new Float64Array([0, 0, 10, -20]),
         pr: new Float32Array([5, 5, 6, 7]), pg: new Int32Array([0, 0, 0, 0]),
-        cols: [[0.25, 0.5, 0.75]]
+        cols: [[0.25, 0.5, 0.75, 1]]
     };
     const Sf = { ver: 1, n: 0, data: null };
     const fn = Db._lmFoodInst(Tfood, Sf, -100, -100, 100, 100);

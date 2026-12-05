@@ -154,7 +154,10 @@ and is removed.
   lies in the Canvas2D order, over the map and help layers (sectors, borders and their glow, virus
   ranges, waves, Battle Royale, helpers): `_lmFoodGpuOk` sends the food to Canvas2D on `#canvas` only
   when `#canvas` already holds ink this frame (its instrumented context, `P.ink`). Pellet colours are
-  any opaque CSS colour (`_lmFoodRGB`); translucent ones stay with Canvas2D. The other layers of
+  any CSS colour Canvas2D takes (`_lmFoodRGB`). Canvas2D fills a colour's pellets as one path, so a
+  translucent colour is laid once where its pellets overlap: PixiJS draws each translucent colour's
+  pellets into an `AlphaFilter` of its alpha, in the colours' order (`_lmPixiFoodRuns`); the custom
+  WebGL renderer leaves such a list to Canvas2D. The other layers of
   `gridGl` (grid, rings, debris) are drawn with its blend (premultiplied `gridGl`, `_lmGlBlend` 1:
   PixiJS's `normal-npm`) straight on the canvas where `gridGl` lies (`_lmPixiGridGroup`); on a
   multisampled canvas the helper rings' quads are a pixel wider with the pixels outside their own quad

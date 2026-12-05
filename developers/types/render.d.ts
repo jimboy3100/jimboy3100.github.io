@@ -577,10 +577,12 @@ interface LmFoodFlat {
     arr?: ArrayLike<LmCell | null | undefined> | null;
     len?: number; rev?: number; rb?: boolean; fs?: number; fc?: string;
     px?: Float64Array; py?: Float64Array; pr?: Float32Array; pg?: Int32Array;
-    /* colour -> group, and each group's [r, g, b] */
+    /* colour -> group, and each group's [r, g, b, alpha] */
     map?: Map<string, number>;
     cols?: number[][];
     n?: number;
+    /* a colour of alpha < 1 among cols (the instances have alpha 1: _lmPixiFoodRuns) */
+    tr?: boolean;
     visibleOnly?: boolean;
     bx0?: number; by0?: number; bx1?: number; by1?: number;
 }
@@ -596,10 +598,12 @@ interface LmFoodSlot {
     data: Float32Array | null;
     x0?: number; y0?: number; x1?: number; y1?: number;
     cnt?: Int32Array; at?: Int32Array; ord?: Int32Array;
+    /* the colours in the box (ord, cnt); 0: one colour */
+    gk?: number;
 }
 /* what _lmFoodInst / _lmFoodFill use of a slot: the WebGL slot (LmFoodSlot) or a PixiJS food mesh slot
  * (render-pixi-world.js, PixiJS) */
-type LmFoodInstSlot = Pick<LmFoodSlot, 'ver' | 'n' | 'data' | 'x0' | 'y0' | 'x1' | 'y1' | 'cnt' | 'at' | 'ord'>;
+type LmFoodInstSlot = Pick<LmFoodSlot, 'ver' | 'n' | 'data' | 'x0' | 'y0' | 'x1' | 'y1' | 'cnt' | 'at' | 'ord' | 'gk'>;
 /* multibox/mb-food-dedup.js (checked): the pellets of every connection drawn once (_lmFood, its
  * entries LmFoodEntry: food.d.ts), LM_FOOD_TOL and LM.food's pellet box _lmFoodBox are typed by its JSDoc */
 /* rooms/private-rooms.js: the map border colour (#rrggbb, rainbow borders cycle) */
@@ -829,7 +833,13 @@ interface LmPixiWorldBatch {
     geom: LmPixiWorldGeometry;
     mesh: LmPixiWorldMesh;
 }
-interface LmPixiWorldFoodBatch extends LmPixiWorldBatch { S: LmFoodInstSlot; }
+/* a list with a translucent colour (_lmPixiFoodRuns): its runs in box, in its mesh's place; a run is
+ * one translucent colour's pellets under an AlphaFilter of its alpha, or the opaque colours between */
+interface LmPixiWorldFoodRun {
+    data: Float32Array; buf: LmPixiWorldBuffer<Float32Array>; geom: LmPixiWorldGeometry; mesh: LmPixiWorldMesh & { shader: LmPixiWorldShader };
+    ctr: LmPixiCellContainer; af: LmFxAlphaFilter | null;
+}
+interface LmPixiWorldFoodBatch extends LmPixiWorldBatch { S: LmFoodInstSlot; box?: LmPixiWorldContainer; runs?: LmPixiWorldFoodRun[]; runsOk?: boolean; }
 interface LmPixiWorldLandBatch extends LmPixiWorldBatch { ib: LmPixiWorldBuffer<Uint32Array>; }
 interface LmPixiWorldRingBatch {
     buf: LmPixiWorldBuffer<Float32Array>; data: Float32Array; cap: number;
@@ -848,6 +858,9 @@ interface LmPixiWorldState extends LmPixiState {
     grid: LmPixiWorldMesh; gridU: LmPixiWorldUniformGroup<LmPixiWorldGridUniforms>;
     food: LmPixiWorldFoodBatch[]; foodK?: number; foodProg: LmPixiWorldProgram;
     foodQuad: LmPixiWorldBuffer<Float32Array>; foodU: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms>;
+    /* the translucent runs' uniforms (y flipped: drawn into their filter's texture) and the two
+     * shaders of the runs [screen, filter] (_lmPixiFoodRuns) */
+    foodUF?: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms> | null; foodSh?: LmPixiWorldShader[] | null;
     ringPad: boolean; ringProg: LmPixiWorldProgram[]; ringQuad: LmPixiWorldBuffer<Float32Array>;
     ringAnn: LmPixiWorldBuffer<Float32Array> | null; ringData: Float32Array;
     ringSegs: LmPixiWorldRingBatch[]; ringN: number; ringPx: number; rings: boolean;
@@ -1262,7 +1275,7 @@ interface LmPixiInitState extends LmPixiState {
     presentErr?: number; linkFail?: string; frames?: number; bridgeSkip?: number;
     rawGl?: boolean; text?: boolean; skins?: boolean; land?: boolean;
     inkCtx?: LmPixiInkContext | null; inkN?: number;
-    food?: (LmPixiOwnedPool & { S?: LmFoodInstSlot })[] | null;
+    food?: (LmPixiOwnedPool & { S?: LmFoodInstSlot; box?: LmPixiDestroyable; runs?: (LmPixiOwnedPool & { ctr: LmPixiDestroyable & { filters: unknown }; af: LmPixiDestroyable | null })[] })[] | null;
     fx?: LmPixiOwnedFx[] | null; arenas?: Record<string, LmPixiTextArena> | null;
     pxSeq?: LmPixiInitContainer[] | null;
     ghostMask?: LmPixiGhostOwned | null;
@@ -1621,9 +1634,10 @@ interface DrawRender {
     _lmFoodFill(T: LmFoodFlatOk, S: LmFoodInstSlot): boolean;
     _lmFoodBoxV: number[] | undefined;
     _lmFoodMain: boolean;
-    /* [r, g, b] in 0..1 of an opaque CSS colour, null: no such colour */
+    /* [r, g, b, alpha] in 0..1 of a CSS colour, null: no such colour */
     _lmFoodRGB(c: unknown): number[] | null;
-    /* an opaque CSS colour as #rrggbb, '' for any other; its 1 x 1 canvas (undefined: not made, null: none) */
+    /* whether two pellets of one translucent colour of T overlap; its index array */
+    /* a CSS colour as #rrggbb or rgba(r, g, b, a), '' for any other; its 1 x 1 canvas (undefined: not made, null: none) */
     _lmFoodCssHex(c: string): string;
     _lmFoodCssCtx?: CanvasRenderingContext2D | null;
     _lmFoodGpuOk(): boolean;
@@ -2157,6 +2171,8 @@ interface DrawRender {
     _lmPixiRingAnn(): LmPixiWorldBuffer<Float32Array>;
     _lmPixiRingSeg(P: LmPixiWorldState): LmPixiWorldRingBatch;
     _lmPixiFoodMesh(P: LmPixiWorldState, k: number): LmPixiWorldFoodBatch;
+    _lmPixiFoodRuns(P: LmPixiWorldState, Fd: LmPixiWorldFoodBatch, T: LmFoodFlatOk, fill: boolean): boolean;
+    _lmPixiFoodRun(P: LmPixiWorldState, box: LmPixiWorldContainer): LmPixiWorldFoodRun;
     _lmPixiLandReady(): boolean;
     _lmPixiLandFlush(): boolean;
     _lmPixiElFood(n: number): boolean;
