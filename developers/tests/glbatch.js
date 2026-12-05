@@ -30,6 +30,9 @@
  *                                                 (FILE: the PixiJS bundle, default the vendored one)
  *   node developers/tests/glbatch.js --pixi --labels  only the nick and mass of the PixiJS scene against Cell.draw's Canvas2D ones
  *   node developers/tests/glbatch.js --pixi --jelly-mask-gate  opt-in vendored PixiJS 8.23.0 clipped jelly-skin parity gate
+ *                                                 (repeated exact Canvas reference, WebGL2 resolution and gl.SAMPLES
+ *                                                 per case, drawImage premultiplication calibration, edge and alpha
+ *                                                 readbacks of mismatching rows)
  *   opt-in PixiJS cases (each flag runs only its own case; several flags run each of them):
  *     --pixi --video-modes        C91: video skins through mode and flag changes (FFA, Full Map and
  *                                 multibox, Party, Expanding Land, Teams, replay filters, Practice,
@@ -5922,8 +5925,9 @@ async function main() {
         if(a.length!==w*h*4 || b.length!==a.length) throw Error('B39 invalid readback');
         const row={caseName:q.name,variant,interior:0,interiorBad:0,
             exterior:0,exteriorBad:0,edge:0,edgeBad:0,totalBad:0,
-            max:0,mean:0,inkRef:0,inkNative:0,worst:[0,0,0]};
+            max:0,mean:0,inkRef:0,inkNative:0,worst:[0,0,0],bad:[]};
         let sum=0;
+        const badAll=[];
         for(let y=0;y<h;y++) for(let x=0;x<w;x++){
             const i=(y*w+x)*4;
             if(a[i+3]>16) row.inkRef++;
@@ -5931,13 +5935,51 @@ async function main() {
             const v=delta(a,b,i), k=region(f.css,(x+.5)/q.dpr,
                 (y+.5)/q.dpr,q.dpr,f.lw*f.scale);
             row[k]++; sum+=v;
-            if(v>8){row[k+'Bad']++;row.totalBad++;}
+            if(v>8){
+                row[k+'Bad']++;row.totalBad++;
+                if(badAll.length<4096) badAll.push({x,y,region:k,delta:Math.round(v),
+                    ref:[a[i],a[i+1],a[i+2],a[i+3]],native:[b[i],b[i+1],b[i+2],b[i+3]]});
+            }
             if(v>row.max){row.max=v;row.worst=[x,y,v];}
         }
         row.mean=sum/(w*h);
+        /* the readbacks of the worst bad pixels, edge ones first (their alpha shows a coverage
+         * or premultiplication difference) */
+        badAll.sort((p,r)=>(p.region==='edge'?0:1)-(r.region==='edge'?0:1) || r.delta-p.delta);
+        row.bad=badAll.slice(0,6);
         return row;
     }
+    /* drawImage premultiplication calibration: flat patches of known colour and alpha through the
+     * same readback (PixiJS canvas -> drawImage -> getImageData) against Canvas2D fills; the error
+     * of the readback path alone, inside each patch */
+    const PATCHES=[[242,71,20,1],[21,190,245,.62],[39,219,105,.47],[245,245,30,.8],[117,84,229,.72],[255,55,95,.25],[6,207,141,.1],[238,238,221,.55]];
+    function calibrate(renderer,dpr) {
+        const stage=new X.Container(), g=new X.Graphics();
+        PATCHES.forEach((p,k)=>g.rect(8+(k%4)*64,8+Math.floor(k/4)*64,48,48).fill({color:(p[0]<<16)|(p[1]<<8)|p[2],alpha:p[3]}));
+        stage.addChild(g);
+        try {
+            renderer.render({container:stage,clear:true});
+            const b=surface(W*dpr,H*dpr);
+            b.g.drawImage(renderer.canvas,0,0);
+            const nat=b.g.getImageData(0,0,b.c.width,b.c.height).data;
+            const r=surface(W*dpr,H*dpr);
+            r.g.setTransform(dpr,0,0,dpr,0,0);
+            PATCHES.forEach((p,k)=>{ r.g.globalAlpha=p[3]; r.g.fillStyle='rgb('+p[0]+','+p[1]+','+p[2]+')'; r.g.fillRect(8+(k%4)*64,8+Math.floor(k/4)*64,48,48); });
+            const ref=r.g.getImageData(0,0,r.c.width,r.c.height).data;
+            let max=0,sum=0,n=0,worst=null;
+            PATCHES.forEach((p,k)=>{
+                const x0=(8+(k%4)*64+2)*dpr,y0=(8+Math.floor(k/4)*64+2)*dpr,s=44*dpr;
+                for(let y=y0;y<y0+s;y++) for(let x=x0;x<x0+s;x++){
+                    const i=(y*W*dpr+x)*4, v=delta(ref,nat,i);
+                    sum+=v;n++;
+                    if(v>max){max=v;worst={ref:[ref[i],ref[i+1],ref[i+2],ref[i+3]],native:[nat[i],nat[i+1],nat[i+2],nat[i+3]],alpha:p[3]};}
+                }
+            });
+            return {dpr,antialias:null,patches:PATCHES.length,max:Math.round(max*100)/100,mean:n?sum/n:0,worst};
+        } finally { g.destroy(); stage.destroy({children:false}); }
+    }
     const rows=[];
+    const calib=[];
     const adapters=[];
     for(const aa of [true,false]) {
         const active=cases.filter(q=>q.aa===aa);
@@ -5956,13 +5998,28 @@ async function main() {
                     throw Error('B39 expected actual WebGL2 renderer');
                 const ext=gl.getExtension('WEBGL_debug_renderer_info');
                 adapters.push(ext?String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)):'unavailable');
+                /* the real drawing buffer: its MSAA samples are those of the default framebuffer */
+                const buffer=function(){
+                    const fb=gl.getParameter(gl.FRAMEBUFFER_BINDING);
+                    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+                    const samples=gl.getParameter(gl.SAMPLES);
+                    gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+                    return {resolution:renderer.resolution,bufferW:gl.drawingBufferWidth,bufferH:gl.drawingBufferHeight,samples};
+                };
+                const cal=calibrate(renderer,dpr);
+                cal.antialias=aa;
+                calib.push(cal);
                 for(const q of group) {
                     const f=fixture(q), refSkin=makeSkin(q.transparent);
                     const ref=reference(q,f,refSkin);
                     if(!ref.some(v=>v!==0)) throw Error('empty Canvas oracle');
+                    /* the Canvas oracle drawn again (a new skin canvas too) must be the same, byte for byte */
+                    const again=reference(q,f,makeSkin(q.transparent));
+                    let refRepeatExact=again.length===ref.length;
+                    for(let i=0;refRepeatExact && i<ref.length;i++) if(again[i]!==ref[i]) refRepeatExact=false;
                     for(const variant of ['group','per-op','deliberate-unclipped']){
                         const pixels=build(renderer,q,f,makeSkin(q.transparent),variant);
-                        const row=compare(q,f,variant,ref,pixels);
+                        const row=Object.assign(compare(q,f,variant,ref,pixels),buffer(),{antialias:aa,dpr,refRepeatExact});
                         if(row.inkNative<100 || row.inkRef<100) throw Error('empty native/reference draw');
                         if(variant==='deliberate-unclipped' && row.exteriorBad<50)
                             throw Error('B39 negative control did not detect leaked skin');
@@ -5974,11 +6031,20 @@ async function main() {
     }
     const adapter=adapters[adapters.length-1] || 'unavailable';
     const softwareOrUnknown=adapters.length===0 || adapters.some(a=>/swiftshader|llvmpipe|software|unavailable/i.test(a));
-    return {version:X.VERSION,adapter,adapters,softwareOrUnknown,rows};
+    return {version:X.VERSION,adapter,adapters,softwareOrUnknown,rows,calib};
 })()
 `;
                 const report = await evaluate(payload);
                 console.log('B39 vendor', report.version, 'adapters', JSON.stringify(report.adapters));
+                /* the readback path alone (flat patches, drawImage of the PixiJS canvas): its error
+                 * must stay under the 8 the fixtures allow, else a mismatch could be the readback's */
+                let calibBad = !report.calib || report.calib.length < 3;
+                for (const c of report.calib || []) {
+                    console.log('B39 readback calibration dpr ' + c.dpr + ', antialias ' + c.antialias + ': ' + c.patches + ' patches, max ' + c.max + ', mean ' + c.mean.toFixed(3) +
+                        (c.worst ? ', worst alpha ' + c.worst.alpha + ' Canvas2D ' + JSON.stringify(c.worst.ref) + ' PixiJS ' + JSON.stringify(c.worst.native) : ''));
+                    if (!(c.max <= 8))
+                        calibBad = true;
+                }
                 const expected = new Set([
                     'opaque-convex', 'alpha-convex', 'alpha-concave',
                     'fractional-world', 'dpr2', 'dpr2-opaque', 'no-msaa'
@@ -5989,7 +6055,21 @@ async function main() {
                     }]));
                 let invalid = report.version !== '8.23.0' || errors.length > 0;
                 for (const r of report.rows) {
-                    console.log(JSON.stringify(r));
+                    const { bad: badPx, ...rest } = r;
+                    console.log(JSON.stringify(rest));
+                    /* the real drawing buffer of the case and an exact repeat of its Canvas reference */
+                    const wantSamples = r.antialias ? r.samples > 0 : r.samples === 0;
+                    if (r.resolution !== r.dpr || r.bufferW !== 272 * r.dpr || r.bufferH !== 248 * r.dpr || !wantSamples || !r.refRepeatExact) {
+                        console.log('B39 ' + r.caseName + ' ' + r.variant + ': drawing buffer resolution ' + r.resolution + ', ' + r.bufferW + 'x' + r.bufferH + ', SAMPLES ' + r.samples +
+                            ' (antialias ' + r.antialias + ', dpr ' + r.dpr + '), Canvas reference repeated exactly: ' + r.refRepeatExact);
+                        invalid = true;
+                    }
+                    /* a mismatching row: the edge and alpha readbacks of its worst pixels */
+                    if (r.variant !== 'deliberate-unclipped' && r.totalBad > 0) {
+                        for (const p of badPx || [])
+                            console.log('     B39 ' + r.caseName + ' ' + r.variant + ' ' + p.region + ' (' + p.x + ',' + p.y + ') delta ' + p.delta +
+                                ': Canvas2D rgba ' + p.ref.join(',') + ' (alpha ' + p.ref[3] + '), PixiJS rgba ' + p.native.join(',') + ' (alpha ' + p.native[3] + ')');
+                    }
                     const v = verdicts.get(r.variant);
                     if (!v || !expected.has(r.caseName) || v.seen.has(r.caseName)) {
                         invalid = true;
@@ -6033,8 +6113,12 @@ async function main() {
                 console.log('B39 per-op:', perOp.mismatches, 'mismatched fixtures,', perOp.edgePixels, 'edge pixels >8, max', perOp.maxError);
                 if (errors.length)
                     console.log('page errors:\n  ' + errors.join('\n  '));
+                if (calibBad) {
+                    console.log('B39 INVALID: the readback calibration itself is off by more than 8');
+                    invalid = true;
+                }
                 if (invalid) {
-                    console.log('B39 INVALID: incomplete fixture, invalid oracle or page errors');
+                    console.log('B39 INVALID: incomplete fixture, invalid oracle, drawing buffer or page errors');
                     return done(1);
                 }
                 if (perOp.mismatches) {
@@ -6587,6 +6671,77 @@ async function main() {
                 console.log((okSr ? 'ok   ' : 'FAIL ') + 'stroke replay (PX-B39): ' + sr.cases + ' contour / ring / jelly strokes replayed over a left dash at DPR 1, 1.5 and 2 equal a solid Path2D stroke in every channel, the caller\'s dash and offset restored' + (sr.why ? ': ' + sr.why : ''));
                 if (!okSr)
                     pf2++;
+            }
+            /* the indicator pictures (render-2d-overlays.js preDrawIndicator / preDrawHeartIndicator /
+             * preDrawSmileIndicator) made by the real setIndicatorColor of settings-theme.js: PNG data
+             * URLs that decode at 90 x 50, 50 x 50 and 150 x 150 in the teammate colour; a colour
+             * change makes new Image objects and leaves the old ones' src as it was */
+            const indName = 'indicator pictures (setIndicatorColor)';
+            if (!ONLY || indName.indexOf(ONLY) >= 0) {
+                const core = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+                const si = core.indexOf('setIndicatorColor() {');
+                if (si < 0) {
+                    console.log('FAIL ' + indName + ': setIndicatorColor could not be cut out of the engine core');
+                    pf2++;
+                }
+                else {
+                    const setter = block(core, si);
+                    const ind = await evaluate(String.raw `(async function (src, defaults, setterSrc) {
+    var lib = window.__glb._env, env = lib.makeEnv(defaults, { scale: 1, map: {}, settings: {} });
+    var R = (0, eval)('(' + src + ')')(env);
+    /* the settings method as settings-theme.js has it, its drawRender the renderer */
+    var app = (0, eval)('(function (drawRender) { return { ' + setterSrc + ' }; })')(R);
+    var checks = [], add = function (name, ok, info) { checks.push({ name: name, ok: !!ok, info: info === undefined ? '' : JSON.stringify(info) }); };
+    var hex = function (h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; };
+    var look = async function (img, x, y) {
+        await img.decode();
+        var c = document.createElement('canvas');
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        var g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(img, 0, 0);
+        return { w: img.naturalWidth, h: img.naturalHeight, at: Array.from(g.getImageData(x, y, 1, 1).data) };
+    };
+    var near = function (a, b) { return Math.abs(a[0] - b[0]) <= 2 && Math.abs(a[1] - b[1]) <= 2 && Math.abs(a[2] - b[2]) <= 2 && a[3] >= 200; };
+    /* name, size, a pixel of the teammate colour (the triangle and heart fills, the smile's outer circle
+     * stroke, antialiased: alpha 200 or more) */
+    var spec = [['indicator', 90, 50, 45, 12], ['heartIndicator', 50, 50, 25, 30], ['smileIndicator', 150, 150, 125, 75]];
+    var round = async function (colour) {
+        env.defaultSettings.teammatesIndColor = colour;
+        app.setIndicatorColor();
+        var out = {};
+        for (var k = 0; k < spec.length; k++) {
+            var s = spec[k], img = R[s[0]];
+            if (!(img instanceof HTMLImageElement)) { add(s[0] + ' is an Image', false, String(img)); continue; }
+            var l = await look(img, s[3], s[4]);
+            add(s[0] + ' in ' + colour + ': a PNG data URL that decodes at ' + s[1] + ' x ' + s[2] + ', its fill or stroke the teammate colour',
+                /^data:image\/png;base64,/.test(img.src) && l.w === s[1] && l.h === s[2] && near(l.at, hex(colour)), { size: [l.w, l.h], pixel: l.at });
+            out[s[0]] = { img: img, src: img.src };
+        }
+        return out;
+    };
+    try {
+        var a = await round('#22cc88'), b = await round('#3366ff');
+        spec.forEach(function (s) {
+            var x = a[s[0]], y = b[s[0]];
+            if (!x || !y) return;
+            add(s[0] + ': the colour change makes a new Image, the old one keeps its src', x.img !== y.img && x.img.src === x.src && y.src !== x.src);
+        });
+    } catch (e) { return { why: String(e && e.stack || e) }; }
+    return { checks: checks };
+})(__glbNew, __glbDefaults, ` + JSON.stringify(setter) + ')');
+                    if (ind.why || !ind.checks || !ind.checks.length) {
+                        console.log('FAIL ' + indName + ': ' + (ind.why || 'no checks ran'));
+                        pf2++;
+                    }
+                    else
+                        for (const c of ind.checks) {
+                            if (c.info)
+                                console.log('     ' + indName + ' ' + c.name + ': ' + c.info);
+                            console.log((c.ok ? 'ok   ' : 'FAIL ') + indName + ': ' + c.name);
+                            if (!c.ok)
+                                pf2++;
+                        }
+                }
             }
             for (const wc of [
                 { name: 'food', scale: 0.35, map: { showGrid: false } }, { name: 'food, zoomed in', scale: 1.2, camX: 200, camY: 100, map: { showGrid: false } },
