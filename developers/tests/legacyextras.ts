@@ -168,6 +168,18 @@ function makeDom() {
             !threw && added.length === 0 && played.length === 1 && proto.fillText !== orig.fillText && proto.strokeRect !== orig.strokeRect);
         vm.runInContext('inject("stylesheet", "a{}")', ctxB);
         check('BleedingMod: inject() of a stylesheet adds its style', added.length === 1 && added[0].tag === 'style' && added[0].kids[0] === 'a{}');
+        vm.runInContext('inject("javascript", "1")', ctxB);
+        check('BleedingMod: inject() of javascript adds its script', added.length === 2 && added[1].tag === 'script' && added[1].kids[0] === '1');
+        /* with Legend Mod loaded, inject is LM.utils.inject (modules/utils/inject.js), not a copy */
+        const shared = (): void => { };
+        const ctxL: Record<string, unknown> = {
+            CanvasRenderingContext2D: { prototype: Object.assign({}, orig) }, Audio: ctxB.Audio, document: ctxB.document,
+            LM: { utils: { inject: shared } }
+        };
+        ctxL.window = ctxL;
+        vm.createContext(ctxL);
+        vm.runInContext(rd('extras/BleedingMod.js'), ctxL);
+        check('BleedingMod: inject is LM.utils.inject when Legend Mod is loaded', ctxL.inject === shared);
     }
 }
 

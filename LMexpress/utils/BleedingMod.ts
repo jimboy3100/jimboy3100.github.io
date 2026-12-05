@@ -11,28 +11,11 @@
 // ==/UserScript==
 // @ts-check
 
-/**
- * @param {string} type 'javascript' or 'stylesheet'
- * @param {string} code
- */
-function inject(type: string, code: string) {
-   var el;
-   switch(type) {
-      case 'javascript':
-         el = document.createElement('script');
-         el.type = 'text/javascript';
-         el.appendChild(document.createTextNode(code));
-      break;
-      case 'stylesheet':
-         el = document.createElement('style');
-         el.type = 'text/css';
-         el.appendChild(document.createTextNode(code));
-      break;
-      default:
-         return; /* another type: nothing (it appended undefined: a TypeError) */
-   }
-   (document.head || document.documentElement).appendChild(el);
-}
+/* inject(type, code), the page global this file always defined: LM.utils.inject (modules/utils/inject.js)
+ * when Legend Mod has loaded it; alone, a one-line fallback ('javascript' a script, 'stylesheet' a style,
+ * another type nothing) */
+var inject: (type: string, code: string) => void = (window.LM && window.LM.utils && window.LM.utils.inject) ||
+   function (type: string, code: string) { var el = type === 'javascript' ? document.createElement('script') : type === 'stylesheet' ? document.createElement('style') : null; if (el) { el.appendChild(document.createTextNode(code)); (document.head || document.documentElement).appendChild(el); } };
 
 /* runs here, in the page (@grant none; Legend Mod loads it as a page script): it was passed to
  * inject(), which then added a script whose text was its result, "undefined" */
