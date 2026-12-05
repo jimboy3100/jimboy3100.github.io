@@ -2561,8 +2561,11 @@
             var pw = Math.round((this.canvasWidth || window.innerWidth) * d);
             var ph = Math.round((this.canvasHeight || window.innerHeight) * d);
             if (Math.abs(c.width - pw) > 1 || Math.abs(c.height - ph) > 1) {
-                c.width = pw;
-                c.height = ph;
+                /* each assignment resets the backing store: only the axis that differs (#74 PX-BRIDGE-EXACT-WORK A) */
+                if (c.width !== pw)
+                    c.width = pw;
+                if (c.height !== ph)
+                    c.height = ph;
                 this._lmOverlayDirty = false;
             }
         },

@@ -236,14 +236,21 @@
      * @param {HTMLCanvasElement} ov @param {DOMRect} rect @param {number} dpr @returns {CanvasRenderingContext2D} */
     function prepareOverlayCanvas(ov, rect, dpr) {
         var w = Math.round(rect.width * dpr), h = Math.round(rect.height * dpr);
-        if (ov.width !== w || ov.height !== h) {
+        /* only what differs is written: a backing size assignment resets the canvas, a CSS write may
+         * relayout; the current values are compared, so an outside change is still corrected (#74 PX-BRIDGE-EXACT-WORK B) */
+        if (ov.width !== w)
             ov.width = w;
+        if (ov.height !== h)
             ov.height = h;
-        }
-        ov.style.left = rect.left + 'px';
-        ov.style.top = rect.top + 'px';
-        ov.style.width = rect.width + 'px';
-        ov.style.height = rect.height + 'px';
+        var st = ov.style, l = rect.left + 'px', t = rect.top + 'px', cw = rect.width + 'px', ch = rect.height + 'px';
+        if (st.left !== l)
+            st.left = l;
+        if (st.top !== t)
+            st.top = t;
+        if (st.width !== cw)
+            st.width = cw;
+        if (st.height !== ch)
+            st.height = ch;
         var ctx = /** @type {CanvasRenderingContext2D} */ (ov.getContext('2d'));
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, w, h);

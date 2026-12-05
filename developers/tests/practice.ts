@@ -931,5 +931,37 @@ S.SPLIT_MODES.forEach(mode => {
         JSON.stringify({ elTitle, wantElTitle: i18n.t('modules.practice.title', null, 'el'), elClose, wantElClose: i18n.t('modules.practice.close', null, 'el'), arDir, enTitle, enDir }));
 }
 
+/* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */
+{
+    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
+    const kw: Record<string, unknown> = {};
+    kw.window = kw;
+    vm.createContext(kw);
+    vm.runInContext(kitSrc, kw);
+    const prep = (kw.LM as { ui: { prepareOverlayCanvas(ov: unknown, r: unknown, dpr: number): unknown } }).ui.prepareOverlayCanvas;
+    /** a canvas whose backing size and style setters count their writes; its context records setTransform and clearRect */
+    const mk = (w0: number, h0: number, css: Record<string, string>) => {
+        let bw = w0, bh = h0;
+        const n = { resets: 0, css: 0 }, calls: string[] = [], st: Record<string, string> = Object.assign({}, css);
+        const style = {};
+        for (const k of ['left', 'top', 'width', 'height']) Object.defineProperty(style, k, { get: () => st[k] || '', set: (v: string) => { st[k] = v; n.css++; } });
+        const ctx = { setTransform: (...a: number[]) => calls.push('T' + a.join()), clearRect: (...a: number[]) => calls.push('C' + a.join()) };
+        const ov = { get width() { return bw; }, set width(v: number) { bw = v; n.resets++; }, get height() { return bh; }, set height(v: number) { bh = v; n.resets++; }, style, getContext: () => ctx };
+        return { ov, n, calls, st, dims: () => bw + 'x' + bh };
+    };
+    const rect = { left: 10, top: 20, width: 400, height: 300 };
+    const steady = { left: '10px', top: '20px', width: '400px', height: '300px' };
+    const run = (w0: number, h0: number, css: Record<string, string>, dpr: number): string => {
+        const c = mk(w0, h0, css);
+        const ctx = prep(c.ov, rect, dpr);
+        return [c.dims(), c.n.resets, c.n.css, JSON.stringify(c.st) === JSON.stringify(steady), c.calls.join(';'), ctx === c.ov.getContext()].join(' ');
+    };
+    const got = [run(800, 600, steady, 2), run(700, 600, steady, 2), run(800, 500, steady, 2), run(1, 1, steady, 2),
+        run(800, 600, Object.assign({}, steady, { left: '0px' }), 2), run(400, 300, {}, 1)];
+    check('PX-BRIDGE-EXACT-WORK B: prepareOverlayCanvas writes only the backing axis and the CSS values that differ (steady: none; one axis: 1 reset; both: 2; an outside left change: 1 CSS write; a new overlay: all 4), same final size and style, clearRect every frame (' + got.join(' | ') + ')',
+        got.join('|') === ['800x600 0 0 true T1,0,0,1,0,0;C0,0,800,600 true', '800x600 1 0 true T1,0,0,1,0,0;C0,0,800,600 true', '800x600 1 0 true T1,0,0,1,0,0;C0,0,800,600 true',
+            '800x600 2 0 true T1,0,0,1,0,0;C0,0,800,600 true', '800x600 0 1 true T1,0,0,1,0,0;C0,0,800,600 true', '400x300 0 4 true T1,0,0,1,0,0;C0,0,400,300 true'].join('|'));
+}
+
 console.log(fail ? fail + ' check(s) failed' : 'all practice checks passed');
 process.exit(fail ? 1 : 0);

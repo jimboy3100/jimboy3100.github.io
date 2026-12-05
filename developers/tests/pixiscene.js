@@ -206,6 +206,23 @@ for (const [name, q, st] of [['?renderer=webgl', '?renderer=webgl', {}], ['the s
     check('B3: the PixiJS booted for is adopted without a WebGL renderer: glCanvas, shown and ready; its z order and size set as setCanvas does (no WebGL set up); _lmGlLate cleared', D._lmPixi === bootW && bootW.state === 'ready' && D.glCanvas === bootW.canvas && bootW.canvas.style.display === '' && !D._lmGlLate &&
         calls.join() === 'build,initOverlayCanvas,resizeCanvas,_lmPixiResize', calls.join());
 }
+/* #74 PX-BRIDGE-EXACT-WORK A: _lmFitOverlay (the real method) assigns only the backing axis that differs (each
+ * assignment resets and clears the canvas); the 1 px tolerance, the final size and the dirty flag as before */
+{
+    const foA = init.indexOf('        _lmFitOverlay() {'), foB = init.indexOf('\n        },\n', foA);
+    const fitCtx = vm.createContext({ window: { innerWidth: 800, innerHeight: 600 } });
+    vm.runInContext('__fit = ({' + init.slice(foA + 8, foB + 10) + '})._lmFitOverlay;', fitCtx);
+    const fit = (w0, h0, cw, chh, dpr) => {
+        let bw = w0, bh = h0, sets = 0;
+        const c = { get width() { return bw; }, set width(v) { bw = v; sets++; }, get height() { return bh; }, set height(v) { bh = v; sets++; } };
+        const D = { overlayCanvas: c, dpr, canvasWidth: cw, canvasHeight: chh, _lmOverlayDirty: true };
+        fitCtx.__fit.call(D);
+        return bw + 'x' + bh + ' ' + sets + ' ' + D._lmOverlayDirty;
+    };
+    const got = [fit(800, 600, 900, 600, 1), fit(800, 600, 800, 700, 1), fit(1600, 600, 800, 600, 2), fit(800, 600, 900, 700, 1),
+        fit(800, 600, 800, 600, 1), fit(800, 600, 801, 600, 1), fit(800, 600, 801, 700, 1)];
+    check('PX-BRIDGE-EXACT-WORK A: _lmFitOverlay sets only the differing backing axis (width only, height only, one axis by DPR: 1 assignment; both: 2; unchanged or within 1 px: none, dirty kept; one axis within 1 px while the other is beyond: both)', got.join('|') === '900x600 1 false|800x700 1 false|1600x1200 1 false|900x700 2 false|800x600 0 true|800x600 0 true|801x700 2 false', got.join('|'));
+}
 /* PM-3: ?renderer=canvas is a Canvas2D page: canUseWebGLScene (render-webgl-init.js) gives OFF as with
  * WebGL acceleration off, the saved webgl2Acceleration is not changed, PixiJS is not loaded */
 {
