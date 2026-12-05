@@ -168,10 +168,8 @@ interface Window {
     LMBotsWorkerSocket?: new (url: string) => LmProbeBotsWorkerSocket;
     LMCommandCentre?: unknown;
     LMDirector?: LmProbeDirector;
-    LMLab?: { register(exp: { id: string; name: string; onEnable(): void; onDisable(): void }): void; isEnabled(id: string): boolean };
     LMMyThemes?: unknown;
     LMPerf?: unknown;
-    LMPlugins?: { list(): Array<{ empty: boolean }>; open(tab: string): void; close(): void; isOpen(): boolean; install?: unknown; catalogue?: unknown };
     LMPractice?: LmProbePracticeApi;
     LMReplayStudio?: LmProbeReplayStudioApi;
     LMThemeWorkshop?: LmProbeThemeWorkshop;
@@ -260,8 +258,9 @@ declare var SpectConstructor: new (opts?: LmSpectOptions) => Spect;
 declare var LMAnalytics: LmProbeAnalytics;
 declare var LMDirector: LmProbeDirector;
 declare var LMDiscovery: LmProbeDiscovery;
-declare var LMLab: { register(exp: { id: string; name: string; onEnable(): void; onDisable(): void }): void; isEnabled(id: string): boolean };
-declare var LMPlugins: { list(): Array<{ empty: boolean }>; open(tab: string): void; close(): void; isOpen(): boolean; install?: unknown; catalogue?: unknown };
+/* developers/types/public-api.d.ts */
+declare var LMLab: LmLab;
+declare var LMPlugins: LmPlugins;
 declare var LMEvents: LmEvents;
 declare var LMThemeWorkshop: LmProbeThemeWorkshop;
 declare var LM_THEME_SCHEMA: Record<string, readonly number[]>;

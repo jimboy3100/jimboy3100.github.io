@@ -13,7 +13,8 @@
  *   hotkeys, the key and mouse handlers), app-core.d.ts (window.core of boot/core-init.js, the
  *   application members of app/app-core.js), packets.d.ts (world/packet-dispatcher.js: its members of
  *   window.legendmod, the records its parsers build, the decoded protobuf messages), world.d.ts (the
- *   world update parsers of world/world-cell-updates.js: packet buffer, record layouts, cell identities). */
+ *   world update parsers of world/world-cell-updates.js: packet buffer, record layouts, cell identities),
+ *   public-api.d.ts (the documented window.init, LMPlugins and LMLab). */
 /// <reference path="ids.d.ts" />
 /// <reference path="coords.d.ts" />
 /// <reference path="connection.d.ts" />
@@ -47,6 +48,7 @@
 /// <reference path="world.d.ts" />
 /// <reference path="public-site.d.ts" />
 /// <reference path="addons.d.ts" />
+/// <reference path="public-api.d.ts" />
 /* window.LM: the modules' namespace, seeded by modules/utils/_namespace.js (each module fills its
  * part). The fields after VERSION are the other ones the checked files use: isLegendWorld (reset by
  * ws-client.js, master-client.js, runtime-globals.js, app-menu.js), user (profile-sync.js makes it

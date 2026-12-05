@@ -35,7 +35,7 @@
       if ((ext.textContent || '').indexOf(lmT('modules.plugins.warn')) < 0) fail.push('no full access warning');
     }
     /* the catalogue of example plugins is removed */
-    if (document.querySelector('#lm-us-bar button[data-view=catalogue]') || LMPlugins.install || LMPlugins.catalogue) fail.push('the removed plugin catalogue is back');
+    if (document.querySelector('#lm-us-bar button[data-view=catalogue]') || 'install' in LMPlugins || 'catalogue' in LMPlugins) fail.push('the removed plugin catalogue is back');
     if (document.querySelector('#lm-us-bar button[data-view=editor]')) fail.push('a separate Editor tab is back');
     /* the version gate: a plugin for a newer Legend Mod does not run, plain scripts do */
     const ow = toastr.warning; toastr.warning = () => { };

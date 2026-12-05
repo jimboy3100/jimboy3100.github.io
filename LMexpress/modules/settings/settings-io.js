@@ -306,7 +306,8 @@
     function importSwitchOff(slots) {
         var pl = window.LMPlugins;
         if (pl && typeof pl.setEnabled === 'function')
-            slots.forEach(function (k) { pl.setEnabled(k, false); });
+            for (var i = 0; i < slots.length; i++)
+                pl.setEnabled(slots[i], false);
     }
     /* ---- import (saveLegendJSONAPI) ------------------------------------ */
     /* false: the part failed (the storage is full, or another error); it was rolled back and the

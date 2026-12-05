@@ -17,7 +17,7 @@
    "anyReceiver": 0
   },
   "LMexpress/LMexpress.ts": {
-   "window": 15,
+   "window": 9,
    "lmIndex": 0,
    "anyReceiver": 3
   },
@@ -842,7 +842,7 @@
    "anyReceiver": 0
   },
   "LMexpress/engine/ogario.v4.master.ts": {
-   "window": 16,
+   "window": 14,
    "lmIndex": 0,
    "anyReceiver": 2
   },
@@ -852,7 +852,7 @@
    "anyReceiver": 0
   },
   "LMexpress/engine/ogario.v4.ts": {
-   "window": 13,
+   "window": 11,
    "lmIndex": 0,
    "anyReceiver": 2
   },
@@ -1077,9 +1077,9 @@
    "anyReceiver": 43
   },
   "LMexpress/modules/lab.ts": {
-   "window": 6,
+   "window": 3,
    "lmIndex": 0,
-   "anyReceiver": 6
+   "anyReceiver": 2
   },
   "LMexpress/modules/leagues/leagues-core.ts": {
    "window": 51,
@@ -1102,9 +1102,9 @@
    "anyReceiver": 39
   },
   "LMexpress/modules/plugins.ts": {
-   "window": 33,
+   "window": 25,
    "lmIndex": 0,
-   "anyReceiver": 52
+   "anyReceiver": 46
   },
   "LMexpress/modules/practice-sim.ts": {
    "window": 4,
@@ -1172,9 +1172,9 @@
    "anyReceiver": 21
   },
   "LMexpress/modules/settings/settings-io.ts": {
-   "window": 18,
+   "window": 17,
    "lmIndex": 0,
-   "anyReceiver": 19
+   "anyReceiver": 17
   },
   "LMexpress/modules/settings/settings-ui.ts": {
    "window": 31,
@@ -1442,9 +1442,9 @@
    "anyReceiver": 3
   },
   "LMexpress/modules/userscripts/userscripts.ts": {
-   "window": 43,
+   "window": 41,
    "lmIndex": 0,
-   "anyReceiver": 57
+   "anyReceiver": 54
   },
   "LMexpress/modules/utils/_namespace.ts": {
    "window": 2,

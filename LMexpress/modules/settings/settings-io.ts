@@ -283,7 +283,7 @@
     /** @param {number[]} slots user script slots (1-based) whose running plugin stops */
     function importSwitchOff(slots: number[]) {
         var pl = window.LMPlugins;
-        if (pl && typeof pl.setEnabled === 'function') slots.forEach(function (k) { pl.setEnabled(k, false); });
+        if (pl && typeof pl.setEnabled === 'function') for (var i = 0; i < slots.length; i++) pl.setEnabled(slots[i], false);
     }
 
     /* ---- import (saveLegendJSONAPI) ------------------------------------ */

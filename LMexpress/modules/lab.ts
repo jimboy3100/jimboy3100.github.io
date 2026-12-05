@@ -175,7 +175,7 @@ declare var module: { exports: unknown } | undefined;
         reset: reset,
         open: open,
         /* slot: the User Scripts slot whose plugin registered it (0: none); builtIn: a Legend Mod one */
-        list: function () { return list.map(function (x) { return { id: x.id, name: nameOf(x), description: descOf(x), enabled: !!active[x.id], slot: x.slot, builtIn: x.builtIn }; }); },
+        list: function () { return list.map(function (x) { return { id: x.id, name: nameOf(x), description: descOf(x), enabled: !!active[x.id], slot: x.slot || 0, builtIn: !!x.builtIn }; }); },
         /* kept for scripts that called it: the switches are redrawn in the User Scripts window */
         _mount: function () { notify(); return true; },
         _pure: pure

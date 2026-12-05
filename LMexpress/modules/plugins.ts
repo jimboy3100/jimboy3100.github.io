@@ -613,7 +613,7 @@ declare var module: { exports: unknown } | undefined;
             } else r.status = '';
         }
         refresh();
-        return on;
+        return !!on;
     }
     /* Erase script on a slot whose script runs in this page: it stops as when it is turned off
      * (a plugin that supports that at once, otherwise at the next start); it kept running */
@@ -1005,7 +1005,7 @@ declare var module: { exports: unknown } | undefined;
         panel.addEventListener('change', function (e) {
             var t = /** @type {HTMLInputElement | null} */ ((e.target) as HTMLInputElement | null);
             if (t && t.hasAttribute && t.hasAttribute('data-slot-toggle')) setSlotEnabled(+/** @type {string} */ ((t.getAttribute('data-slot-toggle')) as string), t.checked);
-            else if (t && t.hasAttribute && t.hasAttribute('data-lab-id')) { if (window.LMLab && typeof window.LMLab.set === 'function') window.LMLab.set(t.getAttribute('data-lab-id'), t.checked); }
+            else if (t && t.hasAttribute && t.hasAttribute('data-lab-id')) { if (window.LMLab && typeof window.LMLab.set === 'function') window.LMLab.set(t.getAttribute('data-lab-id') || '', t.checked); }
             else if (t && (t.id === 'Userscriptpages3' || /^Userscript/.test(t.id || ''))) refresh();
         });
         /* the header line follows what is typed or erased in the editor; code cleared from a slot
