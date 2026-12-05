@@ -707,7 +707,7 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
             prepare: () => ({ run: (id: unknown) => operations.push(['heartbeat', id]), all: () => historyRows }),
             close: () => shutdownOps.push('db-close')
         },
-        clearInterval: () => shutdownOps.push('clear'), pingInterval: 1, httpServer: { close: () => shutdownOps.push('http-close') }, process: { env: { LM_RELAY_MAX_CONNECTIONS: '32', LM_RELAY_GLOBAL_SEARCH_RATE: '20' }, exit: () => shutdownOps.push('exit') },
+        clearInterval: () => shutdownOps.push('clear'), pingInterval: 1, versionSampleInterval: 2, module: { exports: {} }, httpServer: { close: () => shutdownOps.push('http-close') }, process: { env: { LM_RELAY_MAX_CONNECTIONS: '32', LM_RELAY_GLOBAL_SEARCH_RATE: '20' }, exit: () => shutdownOps.push('exit'), uptime: () => 1 },
         wss: { clients: sockets, on(name: string, fn: (ws: BackendWs, req: Record<string, unknown>) => void) { if (name === 'connection') connect = fn; }, close: () => shutdownOps.push('ws-close') },
         getClientIP: () => 'synthetic-ip', geolocateCountry: () => 'xx', crypto: { randomUUID: () => 'synthetic-socket-' + ++nextSocket },
         parseServerString: () => ({ region: '', mode: '' }), tagHash: (v: string) => v || '', tagPlainFor: () => '',
