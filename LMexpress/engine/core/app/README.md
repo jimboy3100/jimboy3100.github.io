@@ -70,7 +70,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 4. CPU cache: `cacheSkin` draws the canvases into `customSkinsCache`; `_lmTrimSkinCache` bounds it.
 5. GPU: `drawRender._lmScheduleSkinUploads` and `_lmSkinGpuPut` put them into the skin texture array
    layers (`../render/render-webgl-shaders.js`, [render README](../render/README.md)).
-   Video skins: `lmVideoSkinRegistry` (`video-skins.js`).
+   Video skins: `lmVideoSkinRegistry` (`video-skins.js`): an element is registered only once made (a failed
+   creation backs off 250 ms to 8 s, at most 200 URLs remembered), a play() not settled in 8 s is given up
+   and its late settlement ignored, a media error (`element.error`) waits for a reload instead of play(),
+   and a nick not drawing a URL for 3 s only lets its sound fade out.
 
 ## Invariants
 

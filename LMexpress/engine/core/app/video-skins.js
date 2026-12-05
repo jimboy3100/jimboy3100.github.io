@@ -6,7 +6,7 @@
  */
 /** @param {LmVideoSkinEnv} env */
 function lmVideoSkinRegistry(env) {
-    var PAUSE_IDLE = 3000, FREE_IDLE = 60000, TICK = 500, FADE = -1;
+    var PAUSE_IDLE = 3000, FREE_IDLE = 60000, TICK = 500, FADE = -1, PLAY_DEADLINE = 8000, CREATE_FAILS_MAX = 200;
     /* url -> { video, nicks: Map(nick -> last draw), ext: Map(nick -> last draw), lastDraw, pending,
      * fails, retryAt } (a Map keyed by URL with the nicks inside: "url|nick" strings could collide).
      * MB-R05 / 7.2: who drew it. nicks: draws by an unknown caller (the old two-argument
@@ -24,6 +24,11 @@ function lmVideoSkinRegistry(env) {
     var slotUrl = [];
     /** @type {number[]} */
     var slotAt = [];
+    /* URLs whose element could not be made: failures in a row and when to try again (oldest first,
+     * at most CREATE_FAILS_MAX) */
+    var createFails = new Map();
+    /* URLs being created now: a draw from inside createVideo makes no second state */
+    var creating = new Set();
     /** @param {unknown} n @returns {string} */
     function normNick(n) {
         return String(n == null ? '' : n).replace(/\s{2,}/g, ' ');
@@ -40,7 +45,7 @@ function lmVideoSkinRegistry(env) {
     /** @param {LmVideoSkinState} st @param {number} now @returns {boolean} */
     function shouldTryPlay(st, now) {
         var v = st && st.video;
-        return !!v && v.paused && v.readyState >= 3 && !st.pending && now >= st.retryAt;
+        return !!v && v.paused && !v.error && v.readyState >= 3 && !st.pending && now >= st.retryAt;
     }
     /** @param {number} x @returns {number} */
     function clamp01(x) {
@@ -232,7 +237,8 @@ function lmVideoSkinRegistry(env) {
             }
         }
         function reset() {
-            if (!current())
+            /* not current(): an emptied event can come after currentSrc changed */
+            if (urls.get(url) !== owner || owner.frameClock !== clock)
                 return;
             clock.epoch++;
             clock.serial++;
@@ -253,9 +259,10 @@ function lmVideoSkinRegistry(env) {
         return clock.failed ? null : clock;
     }
     /** @param {string} url @param {LmVideoSkinState} st */
-    function free(url, st) {
-        stopFrameClock(st);
+    function release(url, st) {
         var v = st.video;
+        st.play++;
+        st.pending = false;
         if (v) {
             try {
                 v.pause();
@@ -267,9 +274,63 @@ function lmVideoSkinRegistry(env) {
             }
             catch (e) { }
         }
+        try {
+            if (env.onFree)
+                env.onFree(url, v, st.ready);
+        }
+        catch (e) { }
+    }
+    /** @param {string} url @param {LmVideoSkinState} st */
+    function free(url, st) {
+        stopFrameClock(st);
         urls.delete(url);
-        if (env.onFree)
-            env.onFree(url, v);
+        release(url, st);
+    }
+    /* the element of a URL could not be made or registered: nothing stays, the next try waits */
+    /** @param {string} url @param {LmVideoSkinState} st @param {number} now */
+    function createFailed(url, st, now) {
+        release(url, st);
+        var had = createFails.get(url), n = had ? had.n + 1 : 1;
+        createFails.delete(url);
+        createFails.set(url, { n: n, at: now + backoff(n) });
+        if (createFails.size > CREATE_FAILS_MAX)
+            createFails.delete(createFails.keys().next().value);
+    }
+    /* a play() not settled in time, or a media error: the element's own state, checked once per tick */
+    /** @param {LmVideoSkinState} st @param {number} now @param {number} idle */
+    function checkMedia(st, now, idle) {
+        var v = st.video;
+        if (!v)
+            return;
+        if (st.pending && now >= st.playUntil) {
+            /* the attempt is given up (its late settlement ignored) and retried after the backoff */
+            st.play++;
+            st.pending = false;
+            st.fails++;
+            st.retryAt = now + backoff(st.fails);
+            try {
+                v.pause();
+            }
+            catch (e) { }
+        }
+        if (v.error) {
+            if (!st.errorAt) {
+                st.play++;
+                st.pending = false;
+                st.errors++;
+                st.errorAt = now + backoff(st.errors);
+            }
+            else if (now >= st.errorAt && idle <= PAUSE_IDLE) {
+                /* still drawn: load it again (load() clears element.error) */
+                st.errorAt = 0;
+                try {
+                    v.load();
+                }
+                catch (e) { }
+            }
+        }
+        else
+            st.errorAt = 0;
     }
     function stop() {
         if (timer != null)
@@ -294,6 +355,7 @@ function lmVideoSkinRegistry(env) {
                 }
                 catch (e) { }
             }
+            checkMedia(st, now, idle);
             if (!ctx) {
                 try {
                     ctx = context();
@@ -305,16 +367,39 @@ function lmVideoSkinRegistry(env) {
             var curCtx = ctx;
             /** @type {Array<number | null>} */
             var targets = [];
+            /* nicks that have not drawn this URL for 3 s (a changed skin, a player gone): no say of
+             * their own any more, they only let the sound fade out, and are dropped once that fade
+             * decides nothing */
+            /** @type {string[]} */
+            var staleNicks = [];
+            /** @type {string[]} */
+            var staleExt = [];
             st.nicks.forEach(function (drawn, nick) {
                 var t = nickVolume(nick, url, curCtx);
+                if (now - drawn > PAUSE_IDLE) {
+                    if (t === 0 || t === null)
+                        st.nicks.delete(nick);
+                    else {
+                        t = FADE;
+                        staleNicks.push(nick);
+                    }
+                }
                 /* a player who left the top 5 has no say any more (own nick stays) */
-                if (t === 0 && nick != curCtx.own.nick && !curCtx.top5.has(normNick(nick)))
+                else if (t === 0 && nick != curCtx.own.nick && !curCtx.top5.has(normNick(nick)))
                     st.nicks.delete(nick);
                 targets.push(t);
             });
             st.ext.forEach(function (drawn, nick) {
                 var t = extVolume(nick, url, curCtx);
-                if (t === 0 && !curCtx.top5.has(normNick(nick)))
+                if (now - drawn > PAUSE_IDLE) {
+                    if (t === 0 || t === null)
+                        st.ext.delete(nick);
+                    else {
+                        t = FADE;
+                        staleExt.push(nick);
+                    }
+                }
+                else if (t === 0 && !curCtx.top5.has(normNick(nick)))
                     st.ext.delete(nick);
                 targets.push(t);
             });
@@ -325,27 +410,42 @@ function lmVideoSkinRegistry(env) {
             if (cs > 0 && slotUrl[cs] === url && now - slotAt[cs] <= PAUSE_IDLE && curCtx.own.skinURL === url) {
                 targets.push(clamp01(curCtx.mix(curCtx.settings.level)));
             }
-            setVolume(st.video, decideVolume(st.video ? +st.video.volume || 0 : 0, targets));
+            var cur = st.video ? +st.video.volume || 0 : 0, vol = decideVolume(cur, targets);
+            setVolume(st.video, vol);
+            if ((staleNicks.length || staleExt.length) && (vol <= 0 || vol > fadeStep(cur))) {
+                for (var i = 0; i < staleNicks.length; i++)
+                    st.nicks.delete(staleNicks[i]);
+                for (var j = 0; j < staleExt.length; j++)
+                    st.ext.delete(staleExt[j]);
+            }
         });
         if (!urls.size)
             stop();
     }
     /** @param {LmVideoSkinState} st */
     function play(st) {
-        var p = null;
+        var p = null, v = st.video, token = ++st.play;
         st.pending = true;
+        st.playUntil = env.now() + PLAY_DEADLINE;
+        /* only the current attempt of this element settles (not one given up, nor a freed state's) */
+        function live() { return st.play === token && st.video === v; }
         function ok() {
+            if (!live())
+                return;
             st.pending = false;
             st.fails = 0;
             st.retryAt = 0;
+            st.errors = 0;
         }
         function fail() {
+            if (!live())
+                return;
             st.pending = false;
             st.fails++;
             st.retryAt = env.now() + backoff(st.fails);
         }
         try {
-            p = st.video.play();
+            p = v.play();
         }
         catch (e) {
             fail();
@@ -365,11 +465,35 @@ function lmVideoSkinRegistry(env) {
             return null;
         var now = env.now(), st = urls.get(url);
         if (!st) {
-            st = { video: null, nicks: new Map(), ext: new Map(), lastDraw: now, pending: false, fails: 0, retryAt: 0 };
-            urls.set(url, st);
-            st.video = env.createVideo(url, function () { st.retryAt = 0; });
-            if (timer == null)
-                timer = env.startTimer(tick, TICK);
+            var failed = createFails.get(url);
+            if ((failed && now < failed.at) || creating.has(url))
+                return null;
+            /** @type {LmVideoSkinState} */
+            var nst = {
+                video: null, nicks: new Map(), ext: new Map(), lastDraw: now, pending: false, fails: 0, retryAt: 0,
+                play: 0, playUntil: 0, errors: 0, errorAt: 0, ready: null
+            };
+            /* a canplay before registration (or of a replaced state) changes nothing: retryAt starts at 0 */
+            nst.ready = function () { if (urls.get(url) === nst)
+                nst.retryAt = 0; };
+            creating.add(url);
+            try {
+                nst.video = env.createVideo(url, nst.ready);
+                if (!nst.video)
+                    throw new Error('no video element');
+                if (timer == null)
+                    timer = env.startTimer(tick, TICK);
+                urls.set(url, nst);
+                createFails.delete(url);
+            }
+            catch (e) {
+                createFailed(url, nst, now);
+                return null;
+            }
+            finally {
+                creating.delete(url);
+            }
+            st = nst;
         }
         st.lastDraw = now;
         if (slot >= 1 && slot <= MAX_SLOT) {
@@ -499,22 +623,46 @@ var _lmVideoSkins = lmVideoSkinRegistry({
     now: function () { return Date.now(); },
     createVideo: function (url, onReady) {
         var v = window.videoSkinPlayer[url];
-        if (!(v && v.tagName === 'VIDEO')) {
-            console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " Video skins activated");
-            v = document.createElement("video");
-            v.crossOrigin = 'anonymous';
-            v.src = url;
-            v.volume = 0;
-            v.loop = true;
-            window.videoSkinPlayer[url] = v;
+        if (v && v.tagName === 'VIDEO') {
+            try {
+                v.addEventListener('canplay', onReady);
+            }
+            catch (e) { }
+            return v;
         }
+        /* published only once made: handlers and crossOrigin before src; a half-made one is undone */
+        var nv = document.createElement("video");
         try {
-            v.addEventListener('canplay', onReady);
+            nv.crossOrigin = 'anonymous';
+            nv.volume = 0;
+            nv.loop = true;
+            nv.addEventListener('canplay', onReady);
+            nv.src = url;
         }
-        catch (e) { }
-        return v;
+        catch (e) {
+            try {
+                nv.removeEventListener('canplay', onReady);
+                nv.removeAttribute('src');
+                nv.load();
+            }
+            catch (e2) { }
+            throw e;
+        }
+        console.log("\x1b[32m%s\x1b[34m%s\x1b[0m", consoleMsgLM, " Video skins activated");
+        window.videoSkinPlayer[url] = nv;
+        return nv;
     },
-    onFree: function (url) { delete window.videoSkinPlayer[url]; },
+    /* this element only: another one published under the URL since stays */
+    onFree: function (url, v, onReady) {
+        if (v && onReady) {
+            try {
+                v.removeEventListener('canplay', onReady);
+            }
+            catch (e) { }
+        }
+        if (window.videoSkinPlayer[url] === v)
+            delete window.videoSkinPlayer[url];
+    },
     keep: function (url) {
         var app = window.application;
         return !!(app && app._lmActiveSkinKeys && app._lmActiveSkinKeys().indexOf(url) >= 0);
