@@ -24,14 +24,14 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 187 | 124,345 | 9 | 32 | 4,800 |
+| now | 187 | 124,352 | 9 | 32 | 4,800 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
 | File (under `LMexpress/engine/`) | 99bc69d72 | now |
 | --- | ---: | ---: |
 | `spect.js` | 5,211 | 4,800 |
-| `core/world/economy-handlers.js` | 4,911 | 568 |
+| `core/world/economy-handlers.js` | 4,911 | 567 |
 | `core/world/packet-dispatcher.js` | 4,644 | 2,486 |
 | `core/render/render-webgl-cells.js` | 4,328 | gone |
 | `core/app/app-menu.js` | 4,269 | 1,044 |

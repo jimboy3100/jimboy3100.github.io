@@ -179,7 +179,7 @@
    "(iife) > (anonymous) > this.paint": 1224
   },
   "LMexpress/engine/core/world/economy-handlers.ts": {
-   "(iife) > updateWalletInfo": 292
+   "(iife) > updateWalletInfo": 291
   },
   "LMexpress/engine/core/world/leaderboard.ts": {
    "(iife) > handleLeaderboard": 208
