@@ -1418,7 +1418,8 @@
         "developers/tests/lib/known-failures.js",
         "developers/tests/userscriptapi.js",
         "developers/tests/lib/node-run.js",
-        "developers/tests/vendor.js"
+        "developers/tests/vendor.js",
+        "developers/tests/lifecycle.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1631,7 +1632,8 @@
         "developers/tests/lib/known-failures.ts",
         "developers/tests/userscriptapi.ts",
         "developers/tests/lib/node-run.ts",
-        "developers/tests/vendor.ts"
+        "developers/tests/vendor.ts",
+        "developers/tests/lifecycle.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
