@@ -541,6 +541,19 @@ with it (`--pixi` compares with the custom WebGL renderer of a frozen reference 
   max channel difference of 8 or fewer than 0.05 % of the channels over 8. Write new goldens
   (`--update-goldens`) only for a change meant to alter the pictures, on a machine where `--pixi`
   passes, and say why in the commit;
+- the goldens of two whole-cell scenes on both PixiJS backends (default mode and `--pixi`), the same
+  tile: `fixtures/glbatch/fullmap-hidden-<backend>.png` and `teams-<backend>.png`, `<backend>` `webgl`
+  (PixiJS WebGL2, the cell scene) or `canvas` (the PixiJS canvas backend: the real `Cell.draw` of
+  `lib/cell-proto.js`, as cellcolors.js draws, on `#canvas`, shown through the bridge; its tile as
+  `getImageData` gives it). Full Map: 16 connections (the main one and 15 tiles, `lib/mbplayers.js`)
+  after the real hide step, each copy in its own connection's server colour, so a hidden copy drawn
+  over its drawn twin shows. Teams: own, unit, teammate and opponent cells (main connection, unit, Full
+  Map tile) in their team colours with "My custom colour", "Simplified cell colors" and opponent
+  colours on; the same scene in FFA must draw those other colours (no golden). Each frame is first
+  checked against the scene's own list of bodies (colour at five points of each, place and size) and
+  is written by `--update-goldens` only when that check passes. Written with 420bc2ad9
+  (TEST-GOLDENS2). Without the hidden-copy filter (`_lmCellPack`, `Cell.draw`)
+  or the Teams rules of `lmOwnBodyColor` / `lmBodyColorOverride` these cases fail;
 - fixed values: the virus colour in every format the Theme tab takes, the "Simplified cell colors"
   body colours, and the label atlas (every slot holds the texels of its own texture, a dense world's
   labels all get a slot, a full atlas hands a label its own texture and adopts it later);
