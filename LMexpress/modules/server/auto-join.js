@@ -23,6 +23,9 @@
     var playerCancel = null;
     var infoCancel = null;
     var roomPendingCode = null;
+    /* the launch state (the link, ?sip=, ?player=, ?replay= ...): the frozen LM.launch of
+     * boot/launch-params.js, which loads before this file on every page that has it */
+    var launch = LM.launch || {};
     var launchAbandoned = false;
     function launchFailed() {
         return launchAbandoned || !!(LM.boot && (LM.boot.requiredFailed || LM.boot.initState === 'failed'));
@@ -82,7 +85,7 @@
     function joinSIPonstart1() {
         if (typeof window.realmodereturnfromStart === 'function')
             window.realmodereturnfromStart();
-        var sipValue = window.getParameterByName('sip', window.url);
+        var sipValue = window.getParameterByName('sip', launch.url);
         $('#server-token').val(sipValue ? sipValue.replace('live-arena-', '').replace('.agar.io', '') : '');
         if (window.region != null && window.realmode != null) {
             window.currentIPopened = true;
@@ -96,23 +99,23 @@
     function joinSIPonstart() {
         if (launchFailed() || sipCancel)
             return;
-        if (window.searchSip != null) {
-            var _lmRoomSip = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:[?&#]|$)/.exec(String(window.getParameterByName('sip', window.url) || ''));
+        if (launch.searchSip != null) {
+            var _lmRoomSip = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:[?&#]|$)/.exec(String(window.getParameterByName('sip', launch.url) || ''));
             if (_lmRoomSip) {
                 scheduleRoomJoin(_lmRoomSip[1]);
                 return;
             }
-            var rawSip = window.getParameterByName('sip', window.url);
+            var rawSip = window.getParameterByName('sip', launch.url);
             if (!rawSip)
                 return;
             var sipTarget = rawSip.replace('live-arena-', '').replace('.agar.io', '');
-            if (window.realmodePS != null && window.region != null && window.region === 'Private') {
+            if (launch.realmodePS != null && window.region != null && window.region === 'Private') {
                 $('#region').val(window.region);
                 if (typeof window.deleteGamemode === 'function')
                     window.deleteGamemode();
                 /* after deleteGamemode: it rebuilds the Private list and selects 5001; the link's mode
                  * (m=) is shown when the list has it */
-                var _lmSipMode = String(window.realmodePS).replace(/[^0-9]/g, '');
+                var _lmSipMode = String(launch.realmodePS).replace(/[^0-9]/g, '');
                 if (_lmSipMode && $('#gamemode option[value="' + _lmSipMode + '"]').length)
                     $('#gamemode').val(_lmSipMode);
                 /* the room window puts this back when it closes without joining (no change event here,
@@ -178,12 +181,12 @@
                 throw e;
             }
         }
-        else if (window.url && window.url.includes('https://agar.io/#') === true) {
+        else if (launch.url && launch.url.includes('https://agar.io/#') === true) {
             $('#gamemode').val(':party');
             if (typeof window.realmodereturnfromStart === 'function')
                 window.realmodereturnfromStart();
             if (typeof window.joinpartyfromconnect === 'function') {
-                window.joinpartyfromconnect(String(window.url.split('https://agar.io/#')[1] || '').split(/[?&]/)[0]);
+                window.joinpartyfromconnect(String(launch.url.split('https://agar.io/#')[1] || '').split(/[?&]/)[0]);
             }
         }
     }
@@ -222,9 +225,9 @@
             return;
         if (playerCancel)
             playerCancel();
-        if (window.searchedplayer != null && typeof window.getSNEZServers === 'function') {
-            $('#searchInput').val(window.searchedplayer);
-            var player = window.searchedplayer;
+        if (launch.searchedplayer != null && typeof window.getSNEZServers === 'function') {
+            var player = launch.searchedplayer;
+            $('#searchInput').val(player);
             var root = document.documentElement;
             var client = window.getSNEZServers('NoText');
             function cancelPlayer() {
@@ -239,14 +242,14 @@
                 if (playerCancel !== cancelPlayer)
                     return;
                 playerCancel = null;
-                if (launchFailed() || document.documentElement !== root || window.searchedplayer !== player || $('#searchInput').val() !== player)
+                if (launchFailed() || document.documentElement !== root || launch.searchedplayer !== player || $('#searchInput').val() !== player)
                     return;
                 if (!results || results.length === 0)
                     return;
                 var record = results[0];
                 toastr.info(xT('lmx.ex.playerFoundConnected', [
                     "<font color='yellow'>" + esc(record.nickname) + '</font>',
-                    "<font color='yellow'>" + esc(window.searchedplayer) + '</font>'
+                    "<font color='yellow'>" + esc(launch.searchedplayer) + '</font>'
                 ]));
                 if (typeof window.connectto === 'function')
                     window.connectto(record.token, 'lm-launch');
@@ -263,7 +266,7 @@
                 throw e;
             }
         }
-        if (window.autoplayplayer === 'yes') {
+        if (launch.autoplayplayer === 'yes') {
             autoplayplaying();
             window.autoPlay = true;
         }
@@ -275,15 +278,15 @@
         scheduleRoomJoin(code);
     }
     function joinreplayURLonstart() {
-        if (launchFailed() || !window.replayURL || replayTimer !== null)
+        if (launchFailed() || !launch.replayURL || replayTimer !== null)
             return;
         var root = document.documentElement;
-        var url = window.replayURL, start = window.replayStart, end = window.replayEnd;
+        var url = launch.replayURL, start = launch.replayStart, end = launch.replayEnd;
         var timer = setTimeout(function () {
             if (replayTimer !== timer)
                 return;
             replayTimer = null;
-            if (launchFailed() || document.documentElement !== root || window.replayURL !== url)
+            if (launchFailed() || document.documentElement !== root || launch.replayURL !== url)
                 return;
             if (typeof window.lmReplayStudio === 'function') {
                 window.lmReplayStudio('url', [url, start, end]);
@@ -354,13 +357,13 @@
                 window.realmode = maxMode;
                 window.region = maxRegion;
                 if (document.URL.includes('jimboy3100.github.io')) {
-                    history.pushState(window.stateObj, 'page 2', '/play?sip=' + window.currentIP);
+                    history.pushState(launch.stateObj, 'page 2', '/play?sip=' + window.currentIP);
                 }
                 else if (window.legendmod && window.legendmod.integrity) {
-                    history.pushState(window.stateObj, 'page 2', '?sip=' + window.currentIP + '&r=' + maxRegion + '&m=' + maxMode);
+                    history.pushState(launch.stateObj, 'page 2', '?sip=' + window.currentIP + '&r=' + maxRegion + '&m=' + maxMode);
                 }
                 else {
-                    history.pushState(window.stateObj, 'page 2', '?sip=' + window.currentIP);
+                    history.pushState(launch.stateObj, 'page 2', '?sip=' + window.currentIP);
                 }
                 ModeRegionregion();
                 if ($('#region').val() !== maxRegion || $('#gamemode').val() !== maxMode) {

@@ -547,7 +547,7 @@
    "anyReceiver": 45
   },
   "LMexpress/engine/core/rooms/private-rooms.ts": {
-   "window": 31,
+   "window": 30,
    "lmIndex": 1,
    "anyReceiver": 75
   },
@@ -932,7 +932,7 @@
    "anyReceiver": 9
   },
   "LMexpress/modules/boot/boot-state.ts": {
-   "window": 82,
+   "window": 72,
    "lmIndex": 0,
    "anyReceiver": 5
   },
@@ -942,17 +942,17 @@
    "anyReceiver": 95
   },
   "LMexpress/modules/boot/event-bindings.ts": {
-   "window": 132,
+   "window": 130,
    "lmIndex": 0,
    "anyReceiver": 166
   },
   "LMexpress/modules/boot/init.ts": {
-   "window": 61,
+   "window": 60,
    "lmIndex": 2,
    "anyReceiver": 26
   },
   "LMexpress/modules/boot/launch-params.ts": {
-   "window": 5,
+   "window": 3,
    "lmIndex": 0,
    "anyReceiver": 0
   },
@@ -1142,12 +1142,12 @@
    "anyReceiver": 3
   },
   "LMexpress/modules/server/auto-join.ts": {
-   "window": 69,
+   "window": 46,
    "lmIndex": 2,
-   "anyReceiver": 53
+   "anyReceiver": 50
   },
   "LMexpress/modules/server/server-search.ts": {
-   "window": 137,
+   "window": 123,
    "lmIndex": 2,
    "anyReceiver": 113
   },
@@ -1157,7 +1157,7 @@
    "anyReceiver": 0
   },
   "LMexpress/modules/server/snez-relay.ts": {
-   "window": 46,
+   "window": 45,
    "lmIndex": 1,
    "anyReceiver": 37
   },

@@ -81,6 +81,23 @@ interface LmUi {
     ensureOverlayCanvas?: (game: HTMLElement, ov: HTMLCanvasElement | null, id: string) => HTMLCanvasElement;
     prepareOverlayCanvas?: (ov: HTMLCanvasElement, rect: DOMRect, dpr: number) => CanvasRenderingContext2D;
 }
+/* LM.launch (modules/boot/launch-params.js): the launch state, read-only. Each member reads the window
+ * alias of the same name, which boot/boot-state.js sets from the launch link (boot/init.js: LMVersion);
+ * undefined before that. Scripts keep reading and writing the aliases. */
+interface LmLaunch {
+    readonly url: string | undefined;                       /* the launch link (window.url) */
+    readonly realmodePS: string | null | undefined;         /* m= of the launch link */
+    readonly searchStr: string | null | undefined;          /* search= */
+    readonly searchSip: string | null | undefined;          /* sip= */
+    readonly clanpass: string | null | undefined;           /* pass= */
+    readonly searchedplayer: string | null | undefined;     /* player= */
+    readonly autoplayplayer: string | null | undefined;     /* autoplayer= */
+    readonly replayURL: string | null | undefined;          /* replay= */
+    readonly replayStart: string | null | undefined;        /* replayStart= */
+    readonly replayEnd: string | null | undefined;          /* replayEnd= */
+    readonly stateObj: object | undefined;                  /* the history state of the address bar updates */
+    readonly LMVersion: string | undefined;                 /* the version the loader passed to init() */
+}
 type LmBootInitState = 'idle' | 'waiting' | 'running' | 'ready' | 'failed';
 interface LmBoot {
     [key: string]: unknown;
@@ -98,7 +115,7 @@ interface LmModules {
     admin?: Record<string, unknown>; settings?: Record<string, unknown>; shop?: Record<string, unknown>;
     leagues?: Record<string, unknown>; social?: Record<string, unknown>; economy?: Record<string, unknown>;
     store?: Record<string, unknown>; profile?: Record<string, unknown>; userscripts?: Record<string, unknown>;
-    voice?: Record<string, unknown>; boot?: LmBoot;
+    voice?: Record<string, unknown>; boot?: LmBoot; launch?: LmLaunch;
     VERSION?: string;
     isLegendWorld?: boolean;
     /* a stand-in account (the real one: application.user / legendmod.user); product id -> count */
@@ -128,6 +145,20 @@ interface Window {
     LMLegendHelper?: { _open?: boolean; open(): void; close(event?: Event): boolean; openDiscover?(event?: Event): boolean; templates?: () => void };
     lmSpecAccessRefresh?: () => void;             /* engine/core/boot/runtime-globals.js */
     getParameterByName2?: (name: string | null | undefined) => string; /* modules/boot/launch-params.js */
+    /* the launch state aliases (modules/boot/boot-state.js, LMVersion: boot/init.js); modules read them
+     * through LM.launch (LmLaunch) */
+    url?: string;
+    realmodePS?: string | null;
+    searchStr?: string | null;
+    searchSip?: string | null;
+    clanpass?: string | null;
+    searchedplayer?: string | null;
+    autoplayplayer?: string | null;
+    replayURL?: string | null;
+    replayStart?: string | null;
+    replayEnd?: string | null;
+    stateObj?: object;
+    LMVersion?: string;
     lmStateCell: LmStateCellFactory;              /* engine/core/boot/lib-guard.js (STATE-1) */
     lmStateTable: LmStateTableFactory;            /* engine/core/boot/lib-guard.js (STATE-2) */
 }

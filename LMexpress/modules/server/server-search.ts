@@ -18,6 +18,10 @@
     /** @type {(() => void) | null} */
     var openingCancelWait: (() => void) | null = null;
 
+    /* the launch state (the link, ?sip=, the address bar history state): the frozen LM.launch of
+     * boot/launch-params.js, which loads before this file on every page that has it */
+    var launch: Partial<LmLaunch> = LM.launch || {};
+
     function addressFailed() {
         return !!(LM.boot && (LM.boot.requiredFailed || LM.boot.initState === 'failed'));
     }
@@ -107,7 +111,7 @@
                 _lmAdresCancelWait = null;
                 var _lmRoomM = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:\?|$)/.exec(String(readyToken || ''));
                 if (_lmRoomM) {
-                    history.replaceState(window.stateObj, 'page 2', (_lmOnLegendWebsite() ? '/play' : '') + '?room=' + _lmRoomM[1]);
+                    history.replaceState(launch.stateObj, 'page 2', (_lmOnLegendWebsite() ? '/play' : '') + '?room=' + _lmRoomM[1]);
                     return;
                 }
                 window.currentIP = 'live-arena-' + readyToken + '.agar.io';
@@ -117,12 +121,12 @@
                     window.region   = !thisregion ? $('#region').val() : thisregion;
                     var prefix = _lmOnLegendWebsite() ? '/play' : '';
                     if (window.currentIPopened === true) {
-                        history.replaceState(window.stateObj, 'page 2', prefix + '?sip=' + window.currentIP + '&r=' + $('#region').val() + '&m=' + window.realmode);
+                        history.replaceState(launch.stateObj, 'page 2', prefix + '?sip=' + window.currentIP + '&r=' + $('#region').val() + '&m=' + window.realmode);
                         return (window.currentIPopened = false);
                     } else if (thismode != null && thisregion != null) {
-                        history.replaceState(window.stateObj, 'page 2', prefix + '?sip=' + window.currentIP + '&r=' + $('#region').val() + '&m=' + window.realmode);
+                        history.replaceState(launch.stateObj, 'page 2', prefix + '?sip=' + window.currentIP + '&r=' + $('#region').val() + '&m=' + window.realmode);
                     } else {
-                        history.replaceState(window.stateObj, 'page 2', prefix + '?sip=' + window.currentIP);
+                        history.replaceState(launch.stateObj, 'page 2', prefix + '?sip=' + window.currentIP);
                         window.realmode = null;
                         window.region = null;
                         return window.realmode, window.region;
@@ -166,20 +170,20 @@
             openingCancelWait = null;
             var _lmRoomM = /\/el-room\/([A-HJ-NP-Z2-9]{6})(?:\?|$)/.exec(String(readyToken || ''));
             if (_lmRoomM) {
-                history.replaceState(window.stateObj, 'page 2', (_lmOnLegendWebsite() ? '/play' : '') + '?room=' + _lmRoomM[1]);
+                history.replaceState(launch.stateObj, 'page 2', (_lmOnLegendWebsite() ? '/play' : '') + '?room=' + _lmRoomM[1]);
                 return;
             }
             window.currentIP = 'live-arena-' + readyToken + '.agar.io';
             if (window.legendmod && !window.legendmod.integrity) window.currentIP = readyToken;
             var prefix = _lmOnLegendWebsite() ? '/play' : '';
-            if (window.searchSip != null) {
+            if (launch.searchSip != null) {
                 if (window.region == null) {
-                    history.pushState(window.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.searchSip));
+                    history.pushState(launch.stateObj, 'page 2', prefix + '?sip=' + _lmQv(launch.searchSip));
                 } else {
-                    history.pushState(window.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.searchSip) + '&r=' + _lmQv(window.region) + '&m=' + _lmQv(window.realmode));
+                    history.pushState(launch.stateObj, 'page 2', prefix + '?sip=' + _lmQv(launch.searchSip) + '&r=' + _lmQv(window.region) + '&m=' + _lmQv(window.realmode));
                 }
-            } else if (window.searchSip == null) {
-                history.pushState(window.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.currentIP) + '&r=' + _lmQv($('#region').val()) + '&m=' + _lmQv($('#gamemode').val()));
+            } else if (launch.searchSip == null) {
+                history.pushState(launch.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.currentIP) + '&r=' + _lmQv($('#region').val()) + '&m=' + _lmQv($('#gamemode').val()));
                 window.region = $('#region').val();
                 window.realmode = $('#gamemode').val();
                 return window.region, window.realmode;
@@ -290,8 +294,8 @@
     }
 
     function realmodereturnfromStart() {
-        window.region   = window.getParameterByName('r', window.url);
-        window.realmode = window.getParameterByName('m', window.url);
+        window.region   = window.getParameterByName('r', launch.url);
+        window.realmode = window.getParameterByName('m', launch.url);
         return window.region, window.realmode;
     }
 

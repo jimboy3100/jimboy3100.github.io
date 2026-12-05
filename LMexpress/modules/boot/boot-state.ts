@@ -36,6 +36,8 @@
     }
 
     /* Consume stored launch URL once before overwriting with location.href */
+    /* the launch state: other parts read it through LM.launch (boot/launch-params.js), whose members
+     * read these window aliases */
     var launchUrl = _lmLaunchLink();
     try { localStorage.setItem('url', location.href); } catch (e) { }
     if (!launchUrl) launchUrl = location.href;

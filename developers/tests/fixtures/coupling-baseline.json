@@ -307,7 +307,6 @@
   "modules/server -> core/stats",
   "modules/server -> engine/master",
   "modules/server -> engine/skinresolver",
-  "modules/server -> modules/boot",
   "modules/server -> modules/i18n",
   "modules/server -> modules/shop",
   "modules/server -> modules/ui",

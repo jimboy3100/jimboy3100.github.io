@@ -1793,6 +1793,9 @@ function verifyStartupModeRegions() {
  * the private-room timer, autoplay and the duplicate-script guard. No socket or network. */
 function verifyAutoJoinLifecycle() {
     const script = fs.readFileSync(path.join(root, 'LMexpress/modules/server/auto-join.js'), 'utf8');
+    /* the launch state (?player=, ?autoplayer=) is read through LM.launch, the frozen accessor of
+     * modules/boot/launch-params.js over the window aliases (a changed alias is seen) */
+    const launchParams = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/launch-params.js'), 'utf8');
     const record = (nickname = 'alice', token = 'arena', region = 'EU', mode = ':ffa') => ({ nickname, token, region, mode, country: '' });
     function fixture(o = {}) {
         const log = [], clients = [], listeners = {};
@@ -1842,6 +1845,7 @@ function verifyAutoJoinLifecycle() {
         };
         ctx.window = ctx;
         vm.createContext(ctx);
+        vm.runInContext(launchParams, ctx);
         vm.runInContext(script, ctx);
         return { ctx, log, clients, listeners, timers, values };
     }

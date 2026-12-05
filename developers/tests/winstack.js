@@ -582,6 +582,7 @@ const roomsDone = (async () => {
         e.W.toastr = { error() { } };
         e.W.xT = String;
         e.W.getParameterByName = () => 'live-arena-sip1.agar.io';
+        e.W.launch = {}; /* auto-join.js: its LM.launch (the launch link; getParameterByName above answers) */
         vm.runInContext(menuSrc + '\n' + launchSrc + '\nwindow._atConnectto = connectto; window._atSip = joinSIPonstart1;', e.W);
         const press = (which, value, origin) => {
             dom[which === 'join' ? '#server-token' : '#server-ws'] = value;

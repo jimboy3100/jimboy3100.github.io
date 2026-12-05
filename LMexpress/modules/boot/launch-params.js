@@ -6,6 +6,8 @@
  *
  * Exposes on LM.boot and window:
  *   getParameterByName2(name)
+ * Exposes LM.launch: the launch state (url, searchSip, searchedplayer, replayURL ...), frozen and
+ * read-only, for the modules that act on the launch link.
  */
 (function () {
     'use strict';
@@ -47,6 +49,26 @@
     }
     catch (e) { }
     window.privateSrv = getParameterByName2('ip');
+    /* The launch state, read-only and owned here: this file loads before every module list, so the
+     * other parts (modules/server) read the launch link through LM.launch, not through the globals.
+     * Each member reads the window alias of the same name (boot/boot-state.js sets them from the launch
+     * link, boot/init.js sets LMVersion); the aliases stay for scripts. */
+    /** @type {LmLaunch} */
+    var launch = Object.freeze({
+        get url() { return window.url; },
+        get realmodePS() { return window.realmodePS; },
+        get searchStr() { return window.searchStr; },
+        get searchSip() { return window.searchSip; },
+        get clanpass() { return window.clanpass; },
+        get searchedplayer() { return window.searchedplayer; },
+        get autoplayplayer() { return window.autoplayplayer; },
+        get replayURL() { return window.replayURL; },
+        get replayStart() { return window.replayStart; },
+        get replayEnd() { return window.replayEnd; },
+        get stateObj() { return window.stateObj; },
+        get LMVersion() { return window.LMVersion; }
+    });
+    LM.launch = launch;
     LM.boot.getParameterByName2 = getParameterByName2;
     if (typeof window.getParameterByName2 === 'undefined') {
         window.getParameterByName2 = getParameterByName2;

@@ -13,7 +13,8 @@
  *                typeof tests included: a guarded call is still a dependency.
  * A use of a name that exactly one other unit defines is a reference (one per line of the .js and name:
  * a typeof test and the call on the same line are one), and makes the unit edge user -> definer. Left out: the shared containers and infrastructure of SHARED (objects every part
- * hangs its members on, the event bus, the merge helper, the translation helper), the browser globals of
+ * hangs its members on, the event bus, the merge helper, the translation helper, the
+ * frozen launch state LM.launch), the browser globals of
  * BROWSER that a file replaces, and names defined in more than one unit (no single owner to point at).
  * Reported: unit edges, references, the strongly connected groups (SCC) with the largest first, the
  * busiest fan-out and fan-in, and the engine -> modules and modules -> modules edges with file:line
@@ -56,7 +57,8 @@ const SHARED = {
     'ogario': 'the old client container',
     'LMEvents': 'the event bus: the decoupled way for one part to reach another',
     '_lmMergeDescriptors': 'the merge helper every engine file uses to fill its container',
-    'lmT': 'the translation helper every part must use for user-visible text'
+    'lmT': 'the translation helper every part must use for user-visible text',
+    'LM.launch': 'the launch state (modules/boot/launch-params.ts): frozen, read-only values of the launch link, loaded before every module list; reading it calls nothing in boot'
 };
 /* browser globals a first-party file replaces (a use is the browser API, not that file) */
 const BROWSER = {

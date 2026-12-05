@@ -195,7 +195,7 @@
                     var id = getSessionID();
                     // Do not publish a new, unpersisted identity when the browser denies storage.
                     presenceDirty = !id || !socket.send({ id: id, type: 'update_details', data: {
-                            ...state, gameBuild: presenceVersion(window.OgVer), loaderVersion: presenceVersion(window.LMVersion)
+                            ...state, gameBuild: presenceVersion(window.OgVer), loaderVersion: presenceVersion(LM.launch && LM.launch.LMVersion)
                         } });
                 }
                 catch (e) {

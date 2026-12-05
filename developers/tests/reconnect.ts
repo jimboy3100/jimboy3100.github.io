@@ -2593,11 +2593,12 @@ pending.push((async () => {
         const q = new URL(link).searchParams;
         Object.assign(ctx, {
             $, window: ctx, legendmod: LMo, lmT: (k: string) => k, xT: (k: string) => k, _lmxT: (k: string) => k, _lmxE: (k: string) => k, toastr: { error() { } },
-            LM: { server: {} },
+            /* the launch link: LM.launch (modules/boot/launch-params.js) */
+            LM: { server: {}, launch: Object.freeze({ url: link, searchSip: q.get('sip'), realmodePS: q.get('m') }) },
             localStorage: { getItem: () => null, setItem() { } },
             Option: function (this: { text: string; value: string }, t: string, v: string) { this.text = t; this.value = String(v); },
             setTimeout: (f: () => void) => { timers.push(f); return timers.length; }, clearTimeout() { }, parseInt, String, Object, RegExp, Math, Number, Array, JSON, fetch: () => new Promise(() => { }), console: { log() { } },
-            url: link, getParameterByName: (n: string) => q.get(n), searchSip: q.get('sip'), region: q.get('r'), realmode: q.get('m'), realmodePS: q.get('m')
+            getParameterByName: (n: string) => q.get(n), region: q.get('r'), realmode: q.get('m')
         });
         vm.createContext(ctx);
         /* the mode of a Private list entry (one helper for the list and ?sip= links) */
