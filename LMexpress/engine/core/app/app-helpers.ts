@@ -558,15 +558,19 @@
      */
     function lmMassPoolTrim<K>(pool: Map<K, { bytes?: number, frame: number }>, bytes: number, maxBytes: number, frame: number, staleFrames: number, keepFrame: number, limit: number): K[] {
         var /** @type {K[]} */ out: K[] = [], /** @type {[K, { bytes?: number, frame: number }][]} */ rest: [K, { bytes?: number, frame: number }][] = [];
-        pool.forEach(function (e, k) {
-            if (out.length >= limit) return;
+        /* the scan stops at limit, and a candidate for the byte budget is kept only while the
+         * pool is still over it: sizes are not negative, so bytes only go down in the scan and a
+         * pool under the budget never needs one (#74 PX-77; same result) */
+        for (var pair of pool) {
+            if (out.length >= limit) break;
+            var e = pair[1];
             if (frame - e.frame > staleFrames) {
-                out.push(k);
+                out.push(pair[0]);
                 bytes -= e.bytes || 0;
-            } else if (e.frame < keepFrame) {
-                rest.push([k, e]);
+            } else if (bytes > maxBytes && e.frame < keepFrame) {
+                rest.push(pair);
             }
-        });
+        }
         if (bytes > maxBytes && out.length < limit) {
             rest.sort(function (a, b) { return a[1].frame - b[1].frame; });
             for (var i = 0; i < rest.length && bytes > maxBytes && out.length < limit; i++) {
