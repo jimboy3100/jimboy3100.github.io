@@ -383,7 +383,9 @@ check('no alert line code left (no feed hook for tests)', typeof D._test.feed ==
   const b0 = core.indexOf('if (window._lmDROn && eaterID) {');
   check('recap feed block in the core', b0 >= 0);
   if (b0 >= 0) {
-    const b1 = core.indexOf('\n                }\n', b0) + 18;
+    /* the block ends at the first line that closes it at its own indentation */
+    const ind = core.slice(core.lastIndexOf('\n', b0) + 1, b0);
+    const b1 = core.indexOf('\n' + ind + '}\n', b0) + ind.length + 2;
     const fed: string[] = [];
     const g: { window: unknown; legendmod: { indexedCells: Record<number, { isPlayerCellMulti: boolean }> }; lmUnitCellId: (id: number, n: number) => number; lmMbOwnUnitCell: (c: unknown, raw: number) => boolean } = {
       window: null, legendmod: { indexedCells: { 50001: { isPlayerCellMulti: true } } }, lmUnitCellId: (id, n) => id + n * 50000, lmMbOwnUnitCell: (_c, raw) => raw === 70 || raw === 71
