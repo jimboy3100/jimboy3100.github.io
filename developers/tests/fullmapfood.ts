@@ -168,6 +168,9 @@ interface FmSpect {
     _lmElSpawnNotice?: { kind: string } | null;
     _lmFoodPool: FmCell[];
     ghostCells?: unknown[];
+    leaderboard?: Array<{ id: unknown; nick: string }>;
+    friends?: number;
+    playerPosition?: number;
     _lmGhostTime?: number;
     viewX?: number;
     viewY?: number;
@@ -1647,6 +1650,29 @@ reset();
         const b = Buffer.alloc(32); b.writeDoubleLE(-7000, 0); b.writeDoubleLE(-7000, 8); b.writeDoubleLE(7000, 16); b.writeDoubleLE(7000, 24);
         sp.onmessage({ data: msg(64, b.slice(0, 20)) });
         check('opcode 64 cut short: no side of the border set', sp.viewMinX === 7 && sp.viewMinY === 7 && sp.viewMaxX === 7 && sp.viewMaxY === 7);
+    }
+    /* opcodes 49 and 53 (lmOpcodeReaders.board49 / board53, ARCH-A13): a board cut short keeps the
+     * previous one, friends and rank, and is counted; a whole one replaces it */
+    {
+        const sp = world();
+        const old = [{ id: 1, nick: 'old' }];
+        Object.assign(sp, { leaderboard: old, friends: 3, playerPosition: 2, playerNick: 'me' });
+        const n0 = sp._lmDecodeErrors || 0;
+        const row49 = Buffer.concat([Buffer.from([1, 0, 0, 0]), Buffer.from('bot\0', 'latin1')]);
+        sp.onmessage({ data: msg(49, Buffer.concat([Buffer.from([2, 0, 0, 0]), row49])) });
+        const cut49 = sp.leaderboard === old;
+        sp.onmessage({ data: msg(53, Buffer.from([6, 97, 0, 7, 0])) });
+        check('opcodes 49 / 53 cut short (a row, an id): the previous board, friends and rank kept, both counted',
+            cut49 && sp.leaderboard === old && sp.friends === 3 && sp.playerPosition === 2 && (sp._lmDecodeErrors || 0) - n0 === 2, (sp._lmDecodeErrors || 0) - n0);
+        /* the bot skins of a 49 board (imsolo.pro) are looked up there */
+        vm.runInContext('application.customSkinsMap = application.customSkinsMap || {};', g);
+        sp.onmessage({ data: msg(49, Buffer.concat([Buffer.from([1, 0, 0, 0]), row49])) });
+        const lb49 = sp.leaderboard || [];
+        check('opcode 49 whole: its rows (the own row isPlayer)', lb49.length === 1 && lb49[0].id === 'isPlayer' && lb49[0].nick === 'bot', JSON.stringify(lb49));
+        sp.onmessage({ data: msg(53, Buffer.from([2 | 4 | 16, 98, 0, 9, 0, 0, 0, 8])) });
+        const lb53 = sp.leaderboard || [];
+        check('opcode 53 whole: rows, friends and own rank', lb53.length === 2 && lb53[0].nick === 'b' && lb53[0].id === 9 && lb53[1].id === 'isPlayer' &&
+            lb53[1].nick === 'me' && sp.friends === 1 && sp.playerPosition === 2, JSON.stringify([lb53, sp.friends, sp.playerPosition]));
     }
     /* opcode 255 */
     {

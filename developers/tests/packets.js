@@ -133,6 +133,62 @@ check('a whole board: received on this connection', () => (h._connectSeq = 8, h.
 check('truncated leaderboard 54 header', () => (h.handleMessage(pkt([54, 1])), h.leaderboard.length === 1));
 check('truncated private leaderboard 49', () => (h.handleMessage(pkt([49, 1, 0])), h.leaderboard.length === 1));
 check('truncated viewport information', () => (h.handleMessage(pkt([17, 0, 0, 0, 0])), true));
+/* ARCH-A13: the byte readers of the opcodes the main connection (packet-dispatcher.js) and spect.js
+ * both decode (protocols/opcode-readers.js), one case per opcode: what a whole packet holds and null
+ * (or the cut) for one cut short. 18 (ClearAll), 20 (ClearOwned) and 85 (captcha) carry no payload. */
+{
+    const R = ctx.lmOpcodeReaders;
+    const u16 = (v) => [v & 255, (v >> 8) & 255];
+    const u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
+    const f32 = (v) => [...new Uint8Array(new Float32Array([v]).buffer)];
+    const f64 = (v) => [...new Uint8Array(new Float64Array([v]).buffer)];
+    const z = (t) => [...Buffer.from(t, 'utf8'), 0];
+    const td = new TextDecoder('utf-8'), utf = (b) => td.decode(b);
+    if (!R)
+        check('opcode readers loaded (protocols/opcode-readers.js)', () => false);
+    else {
+        check('reader 17: x, y, scale; null under 12 bytes', () => {
+            const c = R.camera17(pkt([17, ...f32(1.5), ...f32(-2), ...f32(0.25)]), 1);
+            return !!c && c.x === 1.5 && c.y === -2 && c.scale === 0.25 && R.camera17(pkt([17, ...f32(1), ...f32(2), 0, 0, 0]), 1) === null;
+        });
+        check('reader 32: the u32 own cell id; null under 4 bytes', () => R.ownCell32(pkt([32, ...u32(4000000000)]), 1) === 4000000000 && R.ownCell32(pkt([32, 1, 2, 3]), 1) === null);
+        check('reader 49: rows {isMe, name} in the caller\'s decoding; null when the count, a row or a 0 is missing or rows are over the limit', () => {
+            const whole = pkt([49, ...u32(2), ...u32(1), ...z('Δx'), ...u32(0), ...z('b')]), r = R.board49(whole, 1, 200, utf);
+            return !!r && r.length === 2 && r[0].isMe && r[0].nick === 'Δx' && !r[1].isMe && r[1].nick === 'b' &&
+                R.board49(whole, 1, 1, utf) === null && R.board49(pkt([49, ...u32(1), ...u32(0), 98]), 1, 200, utf) === null &&
+                R.board49(pkt([49, ...u32(1), 0, 0]), 1, 200, utf) === null && R.board49(pkt([49, 1, 0]), 1, 200, utf) === null &&
+                JSON.stringify(R.board49(pkt([49, ...u32(0)]), 1, 200, utf)) === '[]';
+        });
+        check('reader 53: rows {flags, name, wire id} to the end; a name without its 0 or an id without its 4 bytes is a cut', () => {
+            const r = R.board53(pkt([53, 6, ...z('a'), ...u32(7), 8, 20, ...u32(0)]), 1, false, utf);
+            const name = R.board53(pkt([53, 6, ...z('a'), ...u32(7), 2, 98]), 1, false, utf), id = R.board53(pkt([53, 6, 97, 0, 7, 0]), 1, false, utf);
+            return r.cut === '' && r.header54 === -1 && JSON.stringify(r.rows) === JSON.stringify([{ flags: 6, nick: 'a', wireId: 7, hasWireId: true },
+                { flags: 8, nick: '', wireId: 0, hasWireId: false }, { flags: 20, nick: '', wireId: 0, hasWireId: true }]) &&
+                name.cut === 'name' && name.rows.length === 1 && id.cut === 'id' && id.rows.length === 0 && R.board53(pkt([53]), 1, false, utf).rows.length === 0;
+        });
+        check('reader 54: the u16 header, then the 53 rows; a cut header', () => {
+            const r = R.board53(pkt([54, ...u16(300), 2, ...z('q')]), 1, true, utf), cut = R.board53(pkt([54, 1]), 1, true, utf);
+            return r.header54 === 300 && r.cut === '' && r.rows.length === 1 && r.rows[0].nick === 'q' && cut.cut === 'header' && cut.header54 === -1;
+        });
+        check('reader 64: the four f64 sides, the u32 game type when sent (-1 without); null under 32 bytes', () => {
+            const sides = [...f64(-7071), ...f64(-7071.5), ...f64(7071), ...f64(7071.5)], b = R.border64(pkt([64, ...sides]), 1), t = R.border64(pkt([64, ...sides, ...u32(1)]), 1);
+            return !!b && b.minX === -7071 && b.minY === -7071.5 && b.maxX === 7071 && b.maxY === 7071.5 && b.gameType === -1 &&
+                !!t && t.gameType === 1 && R.border64(pkt([64, ...sides.slice(1)]), 1) === null;
+        });
+        check('reader 69: count and 13-byte records (raw x, y, mass, size, last byte); records cut: ghosts null; no count: null', () => {
+            const g = R.ghosts69(pkt([69, ...u16(2), ...u32(-5), ...u32(6), ...u32(100), 3, ...u32(1), ...u32(2), ...u32(0), 9]), 1);
+            const cut = R.ghosts69(pkt([69, ...u16(2), ...u32(-5), ...u32(6), ...u32(100), 3]), 1);
+            return !!g && g.count === 2 && JSON.stringify(g.ghosts) === JSON.stringify([{ x: -5, y: 6, mass: 100, size: 100, tail: 3 }, { x: 1, y: 2, mass: 0, size: 0, tail: 9 }]) &&
+                !!cut && cut.count === 2 && cut.ghosts === null && R.ghosts69(pkt([69, 1]), 1) === null;
+        });
+        check('reader 241: the u32 key and the version bytes after it, at the view\'s own offset; null under 4 bytes', () => {
+            const raw = new Uint8Array([9, 9, 241, ...u32(0x12345678), 1, 2, 3]), c = R.cipher241(new DataView(raw.buffer, 2), 1);
+            return !!c && c.key === 0x12345678 && [...c.version].join() === '1,2,3' && R.cipher241(pkt([241, 1, 2, 3]), 1) === null;
+        });
+        check('reader 242: the u32 server time in ms; null under 4 bytes', () => R.clock242(pkt([242, ...u32(1700000000)]), 1) === 1700000000000 && R.clock242(pkt([242, 1, 2, 3]), 1) === null);
+        check('18, 20 and 85: no payload, no reader', () => Object.keys(R).every((k) => !/(18|20|85)$/.test(k)));
+    }
+}
 /* Battle Royale (opcodes 176-180) */
 {
     const u16 = (v) => [v & 255, v >> 8], u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
