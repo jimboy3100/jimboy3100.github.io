@@ -2,9 +2,7 @@
  "about": "`any` in the types of each file the type check reads (developers/tests/unsafetypes.js). A file with more fails. Lower it when an `any` is typed: node developers/tests/unsafetypes.js --update (it never raises a count).",
  "any": {
   "LMexpress/engine/core/agar-config/agar-identity.ts": 3,
-  "LMexpress/engine/core/boot/lib-guard.ts": 4,
   "LMexpress/engine/core/rooms/private-rooms.ts": 3,
-  "LMexpress/engine/core/settings/settings-theme.ts": 1,
   "LMexpress/engine/core/settings/theme-presets.ts": 1,
   "LMexpress/engine/core/stats/history-badges.ts": 9,
   "LMexpress/i18n.ts": 1,
