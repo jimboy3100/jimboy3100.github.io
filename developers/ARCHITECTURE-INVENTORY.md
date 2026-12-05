@@ -50,7 +50,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Replay recording | `core/world/packet-dispatcher.ts`, `core/replay/replay-runtime.ts` | 2 | 4 | mergetimer.js, nativeproto.js, reconnect.js |
 | HTML escaping | `LMexpress/modules/utils/html-escape.ts` | 2 | 2 | helperowners.js, director.js, practice.js |
 | Phone mouse input | `LMmobile/LMmobile.ts` | 1 | 4 | mbdeath.js, scantrick.js, clickfollow.js |
-| Diagnostics | `core/world/profiler.ts` | 3 | 22 | ingamespect.js, nativeproto.js, lib/source-paths.js |
+| Diagnostics | `core/world/profiler.ts` | 3 | 21 | ingamespect.js, nativeproto.js, lib/source-paths.js |
 | Script events | `core/boot/lib-guard.ts` | 1 | 29 | cellindex.js, importlive.js, lib/source-paths.js |
 
 ## Selected player
@@ -445,7 +445,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/world/profiler.ts`
   - order: play.html #151, LMexpress.html #151; timers: setInterval 1, addEventListener 1
   - `clientProfiler`: defined here; callers 8: engine/core/boot/lib-guard.ts, engine/core/multibox/mb-players.ts, engine/core/render/render-frame.ts, engine/core/render/render-pixi-cells.ts, engine/core/world/leaderboard.ts, engine/core/world/packet-dispatcher.ts, engine/core/world/world-init.ts, engine/spect.ts
-  - `lmCounters`: defined here; callers 17: engine/core/app/app-respawn.ts, engine/core/boot/lib-guard.ts, engine/core/loader/feature-loaders.ts, engine/core/multibox/mb-feed-match.ts, engine/core/multibox/mb-ghosts.ts, engine/core/multibox/mb-looks.ts, engine/core/multibox/mb-players.ts, engine/core/multibox/mb-twins.ts, engine/core/render/render-webgl-shaders.ts, engine/core/rooms/private-rooms.ts, ...
+  - `lmCounters`: defined here; callers 16: engine/core/app/app-respawn.ts, engine/core/boot/lib-guard.ts, engine/core/loader/feature-loaders.ts, engine/core/multibox/mb-feed-match.ts, engine/core/multibox/mb-ghosts.ts, engine/core/multibox/mb-looks.ts, engine/core/multibox/mb-players.ts, engine/core/multibox/mb-twins.ts, engine/core/render/render-webgl-shaders.ts, engine/core/rooms/private-rooms.ts, ...
   - `lmProtocolAudit`: defined here; callers 3: engine/core/boot/runtime-globals.ts, engine/core/world/packet-dispatcher.ts, engine/spect.ts
 - state named by the invariants:
   - `_lmProtocolAuditEnabled`: written in no scanned file; read in 5 other files

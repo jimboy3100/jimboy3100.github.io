@@ -120,6 +120,8 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   `sendPosition`, onOpen's pending World Spectate and the World Spectate button (app-play-controls.js) use it
   next to `isSocketOpen()` instead of `connectionOpened`; `lmConnState()` is the diagnostics copy.
   `reconnect.js` 4c/4d: every `_lmConnTo` call names a row, every flow walks it with no illegal step.
+  Its body is `lmStateTable` (core/boot/lib-guard.js, STATE-2, shared with the multibox units and the
+  spectator tiles; `LM._lmConnStep`, made at the first step): a step to the same state needs its row.
 - `../protocols/world-reader.js`: `lmWalkWorldLayout(view, offset, onRec, lay)` (layout required).
 - `agar-world-updates.js`: `_lmWorldWalk(view, offset, onRec, lay)`, `updateCells`;
   `private-world-updates.js`: `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.

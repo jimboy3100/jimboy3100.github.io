@@ -355,32 +355,34 @@
         /* the one writer of _lmConnState; onlyFrom: apply only when the state is that one (master's
          * late give-ups); returns whether it was applied. A step not in the table is refused
          * (the state stays), counted and warned once per pair; window._lmConnLenient = true (the
-         * escape, set from the console or a userscript) applies it again as before enforcement */
+         * escape, set from the console or a userscript) applies it again as before enforcement.
+         * The shared body is lmStateTable (lib-guard.js; its writer _lmConnStep, made at the first
+         * step): a step to the same state needs its row too ('*' connect, disconnect, practice start) */
         _lmConnTo(next, why, onlyFrom) {
-            var from = this._lmConnState || 'idle', rows = this._lmConnTable, ok = false;
-            if (onlyFrom && from !== onlyFrom) return false;
-            for (var i = 0; i < rows.length && !ok; i++) ok = rows[i][2] === next && (rows[i][0] === '*' || rows[i][0] === from) && rows[i][1] === why;
-            if (!ok) {
-                window.lmCounters && window.lmCounters.inc('illegalConnTransitions');
-                var lenient = window._lmConnLenient === true;
-                var seen = this._lmConnWarned || (this._lmConnWarned = {}), pair = from + ' > ' + next;
-                if (!seen[pair]) {
-                    seen[pair] = true;
-                    console.warn('[LM] connection state ' + pair + ' (' + why + ') is not in _lmConnTable: ' + (lenient ? 'applied (window._lmConnLenient)' : 'refused'));
+            var step = this._lmConnStep || (this._lmConnStep = window.lmStateTable<LmConnState, LmConnection, LmConnState | '*', LmConnWhy>('connection', this._lmConnTable, {
+                get: function (o) { return o._lmConnState || 'idle'; },
+                set: function (o, s, w) {
+                    o._lmConnState = s;
+                    o._lmConnWhy = w;
+                    o._lmConnAt = Date.now();
+                    var log = o._lmConnLog || (o._lmConnLog = []);
+                    log.push(s);
+                    if (log.length > 8) log.shift();
+                    if (o === window.legendmod && (s === 'practice' || s === 'replay' || (s === 'idle' && w === 'disconnect')) &&
+                        window.application && typeof window.application._lmQuickCancel === 'function') {
+                        window.application._lmQuickCancel(w);
+                    }
+                },
+                sameRows: true,
+                counter: 'illegalConnTransitions',
+                lenient: function () { return window._lmConnLenient === true; },
+                pair: function (o, from, to) { return from + ' > ' + to; },
+                warned: function (o) { return o._lmConnWarned || (o._lmConnWarned = {}); },
+                warn: function (o, pair, w, applied) {
+                    return '[LM] connection state ' + pair + ' (' + w + ') is not in _lmConnTable: ' + (applied ? 'applied (window._lmConnLenient)' : 'refused');
                 }
-                if (!lenient) return false;
-            }
-            this._lmConnState = next;
-            this._lmConnWhy = why;
-            this._lmConnAt = Date.now();
-            var log = this._lmConnLog || (this._lmConnLog = []);
-            log.push(next);
-            if (log.length > 8) log.shift();
-            if (this === window.legendmod && (next === 'practice' || next === 'replay' || (next === 'idle' && why === 'disconnect')) &&
-                window.application && typeof window.application._lmQuickCancel === 'function') {
-                window.application._lmQuickCancel(why);
-            }
-            return true;
+            }));
+            return step.to(this, next, why, onlyFrom);
         },
         /* onClose begins: master's recovery counters before master.onDisconnect runs */
         _lmConnCloseStart() {

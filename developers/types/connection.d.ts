@@ -116,6 +116,8 @@ interface LmConnection {
      * onlyFrom: apply only from that state; whether it was applied */
     _lmConnTable: LmConnRow[];
     _lmConnTo(next: LmConnState, why: LmConnWhy, onlyFrom?: LmConnState): boolean;
+    /* its writer (lmStateTable of lib-guard.js), made at the first step */
+    _lmConnStep?: LmStateTable<LmConnState, LmConnection, LmConnWhy>;
     _lmConnCloseStart(): void;
     _lmConnCloseEnd(): void;
     /* reopens the private server whose retries wait or gave up ('online', Play after the give-up); whether it connected */
