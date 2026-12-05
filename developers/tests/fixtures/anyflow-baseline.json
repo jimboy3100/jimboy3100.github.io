@@ -199,7 +199,7 @@
   "LMexpress/engine/core/app/app-life-events.ts": {
    "window": 30,
    "lmIndex": 44,
-   "anyReceiver": 18
+   "anyReceiver": 7
   },
   "LMexpress/engine/core/app/app-menu-build.ts": {
    "window": 13,
@@ -684,7 +684,7 @@
   "LMexpress/engine/core/world/packet-dispatcher.ts": {
    "window": 240,
    "lmIndex": 250,
-   "anyReceiver": 301
+   "anyReceiver": 286
   },
   "LMexpress/engine/core/world/player-metrics.ts": {
    "window": 3,
@@ -704,7 +704,7 @@
   "LMexpress/engine/core/world/proto-account.ts": {
    "window": 66,
    "lmIndex": 175,
-   "anyReceiver": 110
+   "anyReceiver": 107
   },
   "LMexpress/engine/core/world/proto-arena.ts": {
    "window": 35,
@@ -734,7 +734,7 @@
   "LMexpress/engine/core/world/world-session.ts": {
    "window": 4,
    "lmIndex": 91,
-   "anyReceiver": 11
+   "anyReceiver": 9
   },
   "LMexpress/engine/core/world/world-state.ts": {
    "window": 1,
@@ -849,7 +849,7 @@
   "LMexpress/engine/spect.ts": {
    "window": 65,
    "lmIndex": 88,
-   "anyReceiver": 139
+   "anyReceiver": 138
   },
   "LMexpress/engine/spect/anchors.ts": {
    "window": 0,
@@ -1049,12 +1049,12 @@
   "LMexpress/modules/hudeditor-ui.ts": {
    "window": 11,
    "lmIndex": 0,
-   "anyReceiver": 7
+   "anyReceiver": 6
   },
   "LMexpress/modules/hudeditor.ts": {
    "window": 17,
    "lmIndex": 0,
-   "anyReceiver": 9
+   "anyReceiver": 7
   },
   "LMexpress/modules/hudhelpers.ts": {
    "window": 4,
@@ -1099,7 +1099,7 @@
   "LMexpress/modules/plugins.ts": {
    "window": 33,
    "lmIndex": 0,
-   "anyReceiver": 53
+   "anyReceiver": 52
   },
   "LMexpress/modules/practice-sim.ts": {
    "window": 4,
@@ -1314,7 +1314,7 @@
   "LMexpress/modules/smalltools.ts": {
    "window": 25,
    "lmIndex": 6,
-   "anyReceiver": 36
+   "anyReceiver": 34
   },
   "LMexpress/modules/social/friends.ts": {
    "window": 17,
@@ -1514,7 +1514,7 @@
   "LMexpress/utils/dyinglight.ts": {
    "window": 27,
    "lmIndex": 4,
-   "anyReceiver": 29
+   "anyReceiver": 24
   },
   "LMexpress/utils/foggy.ts": {
    "window": 0,
@@ -1537,9 +1537,9 @@
    "anyReceiver": 1
   },
   "LMmobile/LMmobile-editor.ts": {
-   "window": 12,
+   "window": 9,
    "lmIndex": 0,
-   "anyReceiver": 4
+   "anyReceiver": 2
   },
   "LMmobile/LMmobile.ts": {
    "window": 49,

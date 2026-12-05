@@ -816,23 +816,16 @@ for (const [name, c] of [['core', core], ['extended UI', ext]] as const)
  * goes; never raise it). The engine has _lmG1e (stats/history-badges.js), LM.utils.escapeHtml with
  * the owner's fallback. Listed when the scan was widened: the userscript (LMexpress.user.js runs before
  * any module), the standalone utils pages (LcHistoryBanner, legendhelper) that load
- * no module, dyinglight.js and the phone scripts (& < > only, the escapeBasic output). The jQuery
+ * no module, and the phone script (& < > only, the escapeBasic output). The jQuery
  * escapers of the engine's toasts (app-menu.js, config-party.js / config-products.js, hotkeys-setup.js) take _lmG1e now
  * (hotkeysautosave.js and importlive.js load it from the rebuilt source). A replace callback that
- * builds numeric entities ('&#' + c.charCodeAt(0) + ';') is an escaper too: the plain-text toasts of
- * hudeditor-ui.ts and smalltools.ts are listed until they take LM.ui.toast. */
+ * builds numeric entities ('&#' + c.charCodeAt(0) + ';') is an escaper too; the plain-text toasts of
+ * the modules take LM.ui.toast (DUP-04). */
 {
     const KNOWN: Record<string, number> = {
-        'LMexpress.user.js': 1, 'utils/dyinglight.js': 1, 'utils/LcHistory/LcHistoryBanner.js': 1,
-        'utils/legendhelper.js': 1,
-        'modules/hudeditor.js': 1, 'modules/hudeditor-ui.js': 1, 'modules/smalltools.js': 1,
-        'modules/ui/copy-tools.js': 1,
-        'modules/userscripts/userscripts.js': 1, 'modules/voice/voice-chat.js': 1, 'engine/autoplay.js': 1,
-        'engine/core/agar-config/agar-actions.js': 1, 'engine/core/app/app-skin-upload.js': 1,
-        'engine/core/boot/lib-guard.js': 1, 'engine/core/settings/map-settings.js': 1,
-        'engine/core/settings/theme-presets.js': 1, 'engine/core/stats/history-badges.js': 1,
-        'engine/core/ui/server-browser.js': 1, 'engine/gamepad.js': 1,
-        'LMmobile/LMmobile.js': 1, 'LMmobile/LMmobile-editor.js': 1
+        'LMexpress.user.js': 1, 'utils/LcHistory/LcHistoryBanner.js': 1, 'utils/legendhelper.js': 1,
+        'engine/core/boot/lib-guard.js': 1, 'engine/core/stats/history-badges.js': 1,
+        'LMmobile/LMmobile.js': 1
     };
     const OWNER = 'modules/utils/html-escape.js';
     const walk = (d: string, out: string[]): string[] => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p, out); else if (/\.js$/.test(e.name)) out.push(p); } return out; };
@@ -867,10 +860,10 @@ for (const [name, c] of [['core', core], ['extended UI', ext]] as const)
     const injected = '\n    function esc(s) { return String(s).replace(/[&<>"\']/g, function (c) { return \'&#\' + c.charCodeAt(0) + \';\'; }); }\n';
     const hexed = '\n    var e = function (c) { return "&#x" + c.codePointAt(0).toString(16) + ";"; };\n';
     const templated = '\n    var t = function (c) { return `&#${c.charCodeAt(0)};`; };\n';
-    const listed = fs.readFileSync(path.join(M, 'smalltools.js'), 'utf8');
-    check('escaper detector self-test: an injected charCode escaper fails the check (object.js 0 -> 1, smalltools.js 1 -> 2, hex and template forms too)',
+    const listed = fs.readFileSync(path.join(LMX, 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8');
+    check('escaper detector self-test: an injected charCode escaper fails the check (object.js 0 -> 1, lib-guard.js 1 -> 2, hex and template forms too)',
         escapers(clean) === (KNOWN['modules/utils/object.js'] || 0) && escapers(clean + injected) > (KNOWN['modules/utils/object.js'] || 0) &&
-        escapers(clean + hexed) === 1 && escapers(clean + templated) === 1 && escapers(listed + injected) > (KNOWN['modules/smalltools.js'] || 0) &&
+        escapers(clean + hexed) === 1 && escapers(clean + templated) === 1 && escapers(listed + injected) > (KNOWN['engine/core/boot/lib-guard.js'] || 0) &&
         escapers(clean + injected.replace('\n', '').replace(/\n$/, ' /* owner: modules/utils/html-escape.js */\n')) === 0 &&
         escapers(clean + '\n    var t = LM.utils.escapeHtml(s);\n') === 0);
 }
@@ -958,8 +951,7 @@ for (const [name, c] of [['core', core], ['extended UI', ext]] as const)
         return n;
     };
     const TOASTS: Gate = { name: 'local toasts', scope: (f) => /^(?:LMexpress\/modules|LMmobile)\//.test(f), measure: localToasts,
-        known: { 'LMexpress/modules/analytics.ts': 1, 'LMexpress/modules/hudeditor-ui.ts': 1, 'LMexpress/modules/plugins.ts': 1,
-            'LMexpress/modules/smalltools.ts': 1, 'LMexpress/modules/themeworkshop.ts': 1, 'LMmobile/LMmobile-editor.ts': 1 } };
+        known: { 'LMexpress/modules/analytics.ts': 1, 'LMexpress/modules/themeworkshop.ts': 1 } };
     const how: Record<string, string> = {
         'script injectors': 'load it through window._lmLoader.load, or list the file with a reason in developers/tests/fixtures/script-injectors.json',
         'clipboard writes': 'take LM.utils.copyText (modules/utils/clipboard.ts)',
@@ -986,7 +978,7 @@ for (const [name, c] of [['core', core], ['extended UI', ext]] as const)
         !fails(CLIPBOARD, MOD, "    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') LM.utils.copyText(t);"));
     check('owner gates self-test: a new local toast fails in modules and LMmobile; one that calls LM.ui.toast, or one in the engine, does not',
         fails(TOASTS, MOD, '    function toast(kind: string, text: unknown) { if (window.toastr) window.toastr[kind](String(text)); }') &&
-        fails(TOASTS, 'LMexpress/modules/plugins.ts', '    function toast(k, t) { try { window.toastr[k](t); } catch (e) { } }') &&
+        fails(TOASTS, 'LMexpress/modules/analytics.ts', '    function toast(k, t) { try { window.toastr[k](t); } catch (e) { } }') &&
         fails(TOASTS, 'LMmobile/LMmobile.ts', '    function toast(k: string, t: string) {\n        if (W.toastr) W.toastr[k](t);\n    }') &&
         !fails(TOASTS, MOD, '    function toast(kind: string, text: unknown, opts?: { timeOut: number }) {\n        var u = window.LM && window.LM.ui;\n        if (u && typeof u.toast === \'function\') u.toast(kind, text, opts);\n    }') &&
         !fails(TOASTS, ENG, '    function toast(k, t) { window.toastr[k](t); }'));

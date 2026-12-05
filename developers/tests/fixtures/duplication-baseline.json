@@ -216,11 +216,6 @@
    "LMexpress/engine/skinresolver.js",
    "LMexpress/modules/hudeditor-ui.js"
   ],
-  "esc": [
-   "LMexpress/engine/gamepad.js",
-   "LMexpress/modules/hudeditor.js",
-   "LMmobile/LMmobile-editor.js"
-  ],
   "finish": [
    "LMexpress/engine/master/master-config.js",
    "LMexpress/modules/practice-sim.js"
