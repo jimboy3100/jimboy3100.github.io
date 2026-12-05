@@ -800,7 +800,7 @@
 "lmx.ext.tryAgain": "再試一次",
 "lmx.ext.switchOff": "若要在沒有模組的情況下玩 agar.io，請在擴充功能的彈出視窗中將其關閉。",
 "lmx.ext.logoAlt": "Legend Express 標誌",
-"lmx.ext.description": "Legend Express 會在 Agar.io 上載入 Legend Mod：流暢的 WebGL 繪製、造型、重播、隊伍聊天、Expanding Land 伺服器，以及大量巨集與快捷鍵。",
+"lmx.ext.description": "Legend Express 會在 Agar.io 上載入 Legend Mod：流暢的 PixiJS 繪製、造型、重播、隊伍聊天、Expanding Land 伺服器，以及大量巨集與快捷鍵。",
 "lmx.ext.enable": "啟用擴充功能",
 "lmx.ext.reloadHint": "重新載入 agar.io 分頁以套用。",
 "lmx.ext.playNow": "立即遊玩",

@@ -800,7 +800,7 @@
 "lmx.ext.tryAgain": "Opnieuw proberen",
 "lmx.ext.switchOff": "Om agar.io zonder de mod te spelen, zet je de extensie uit in haar pop-up.",
 "lmx.ext.logoAlt": "Legend Express-logo",
-"lmx.ext.description": "Legend Express laadt Legend Mod op Agar.io: vloeiende WebGL-weergave, skins, replays, teamchat, Expanding Land-servers en veel macro's en sneltoetsen.",
+"lmx.ext.description": "Legend Express laadt Legend Mod op Agar.io: vloeiende PixiJS-weergave, skins, replays, teamchat, Expanding Land-servers en veel macro's en sneltoetsen.",
 "lmx.ext.enable": "Extensie inschakelen",
 "lmx.ext.reloadHint": "Herlaad het agar.io-tabblad om toe te passen.",
 "lmx.ext.playNow": "Nu spelen",

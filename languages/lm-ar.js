@@ -800,7 +800,7 @@
 "lmx.ext.tryAgain": "حاول مرة أخرى",
 "lmx.ext.switchOff": "للعب agar.io بدون المود، أوقف الإضافة من نافذتها المنبثقة.",
 "lmx.ext.logoAlt": "شعار Legend Express",
-"lmx.ext.description": "يحمّل Legend Express مود Legend Mod على Agar.io: رسم WebGL سلس، سكنات، إعادات، دردشة الفريق، خوادم Expanding Land والعديد من الماكرو واختصارات المفاتيح.",
+"lmx.ext.description": "يحمّل Legend Express مود Legend Mod على Agar.io: رسم PixiJS سلس، سكنات، إعادات، دردشة الفريق، خوادم Expanding Land والعديد من الماكرو واختصارات المفاتيح.",
 "lmx.ext.enable": "تفعيل الإضافة",
 "lmx.ext.reloadHint": "أعد تحميل علامة تبويب agar.io للتطبيق.",
 "lmx.ext.playNow": "العب الآن",

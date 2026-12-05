@@ -800,7 +800,7 @@
 "lmx.ext.tryAgain": "Δοκίμασε ξανά",
 "lmx.ext.switchOff": "Για να παίξεις agar.io χωρίς το mod, απενεργοποίησε την επέκταση από το αναδυόμενο παράθυρό της.",
 "lmx.ext.logoAlt": "Λογότυπο Legend Express",
-"lmx.ext.description": "Το Legend Express φορτώνει το Legend Mod στο Agar.io: ομαλή απεικόνιση WebGL, skins, replays, ομαδική συνομιλία, servers Expanding Land και πολλά macros και πλήκτρα συντόμευσης.",
+"lmx.ext.description": "Το Legend Express φορτώνει το Legend Mod στο Agar.io: ομαλή απεικόνιση PixiJS, skins, replays, ομαδική συνομιλία, servers Expanding Land και πολλά macros και πλήκτρα συντόμευσης.",
 "lmx.ext.enable": "Ενεργοποίηση επέκτασης",
 "lmx.ext.reloadHint": "Ανανέωσε την καρτέλα του agar.io για να εφαρμοστεί.",
 "lmx.ext.playNow": "Παίξε τώρα",

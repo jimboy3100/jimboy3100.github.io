@@ -811,7 +811,7 @@
 "lmx.ext.tryAgain": "Try again",
 "lmx.ext.switchOff": "To play agar.io without the mod, switch the extension off in its popup.",
 "lmx.ext.logoAlt": "Legend Express logo",
-"lmx.ext.description": "Legend Express loads Legend Mod on Agar.io: smooth WebGL rendering, skins, replays, team chat, Expanding Land servers and many macros and hotkeys.",
+"lmx.ext.description": "Legend Express loads Legend Mod on Agar.io: smooth PixiJS rendering, skins, replays, team chat, Expanding Land servers and many macros and hotkeys.",
 "lmx.ext.enable": "Enable extension",
 "lmx.ext.reloadHint": "Reload the agar.io tab to apply.",
 "lmx.ext.playNow": "Play now",

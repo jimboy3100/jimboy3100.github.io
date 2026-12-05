@@ -800,7 +800,7 @@
 "lmx.ext.tryAgain": "再試行",
 "lmx.ext.switchOff": "MODなしでagar.ioをプレイするには、拡張機能のポップアップで無効にしてください。",
 "lmx.ext.logoAlt": "Legend Expressのロゴ",
-"lmx.ext.description": "Legend ExpressはAgar.ioでLegend Modを読み込みます。滑らかなWebGL描画、スキン、リプレイ、チームチャット、Expanding Landサーバー、多数のマクロとショートカットを利用できます。",
+"lmx.ext.description": "Legend ExpressはAgar.ioでLegend Modを読み込みます。滑らかなPixiJS描画、スキン、リプレイ、チームチャット、Expanding Landサーバー、多数のマクロとショートカットを利用できます。",
 "lmx.ext.enable": "拡張機能を有効にする",
 "lmx.ext.reloadHint": "適用するにはagar.ioのタブを再読み込みしてください。",
 "lmx.ext.playNow": "今すぐプレイ",

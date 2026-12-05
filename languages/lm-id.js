@@ -800,7 +800,7 @@
 "lmx.ext.tryAgain": "Coba lagi",
 "lmx.ext.switchOff": "Untuk main agar.io tanpa mod, nonaktifkan ekstensi di jendela popup.",
 "lmx.ext.logoAlt": "Logo Legend Express",
-"lmx.ext.description": "Legend Express memuat Legend Mod di Agar.io: rendering WebGL lancar, skin, replay, chat tim, server Expanding Land, serta banyak macro dan hotkey.",
+"lmx.ext.description": "Legend Express memuat Legend Mod di Agar.io: rendering PixiJS lancar, skin, replay, chat tim, server Expanding Land, serta banyak macro dan hotkey.",
 "lmx.ext.enable": "Aktifkan ekstensi",
 "lmx.ext.reloadHint": "Muat ulang tab agar.io untuk menerapkan.",
 "lmx.ext.playNow": "Main sekarang",

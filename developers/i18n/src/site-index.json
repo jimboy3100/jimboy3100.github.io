@@ -7140,7 +7140,7 @@
     "en": "Rendering and FPS"
   },
   "site.index.fpsRenderingDesc": {
-    "en": "Open <strong>Settings → Animation → FPS limit</strong>. Start with 60 FPS; try 30 on a weak device or 120/144 on a matching high-refresh display if it stays smooth. <strong>0 = no game FPS cap</strong>; browser scheduling still applies. Compare <strong>Renderer: PixiJS</strong> (on) with WebGL (off) under identical conditions. Canvas2D is a fallback when GPU rendering is unavailable. Use the renderer with the most stable measured frame times."
+    "en": "Open <strong>Settings → Animation → FPS limit</strong>. Start with 60 FPS; try 30 on a weak device or 120/144 on a matching high-refresh display if it stays smooth. <strong>0 = no game FPS cap</strong>; browser scheduling still applies. The game is drawn by PixiJS: keep <strong>Settings → Animation → Renderer</strong> on <strong>Automatic</strong> (PixiJS on WebGL2). Choose <strong>Canvas 2D</strong> only if GPU drawing is unstable on your device; PixiJS also switches to it by itself when WebGL2 is unavailable or fails. Use the choice with the most stable measured frame times."
   },
   "site.index.fpsCost": {
     "en": "Reduce expensive features"

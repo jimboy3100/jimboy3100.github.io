@@ -800,7 +800,7 @@
 "lmx.ext.tryAgain": "Tekrar dene",
 "lmx.ext.switchOff": "agar.io'yu mod olmadan oynamak için eklentiyi açılır penceresinden kapatın.",
 "lmx.ext.logoAlt": "Legend Express logosu",
-"lmx.ext.description": "Legend Express, Agar.io'da Legend Mod'u yükler: akıcı WebGL çizimi, kostümler, tekrarlar, takım sohbeti, Expanding Land sunucuları ve birçok makro ile kısayol tuşu.",
+"lmx.ext.description": "Legend Express, Agar.io'da Legend Mod'u yükler: akıcı PixiJS çizimi, kostümler, tekrarlar, takım sohbeti, Expanding Land sunucuları ve birçok makro ile kısayol tuşu.",
 "lmx.ext.enable": "Eklentiyi etkinleştir",
 "lmx.ext.reloadHint": "Uygulamak için agar.io sekmesini yenileyin.",
 "lmx.ext.playNow": "Şimdi oyna",
