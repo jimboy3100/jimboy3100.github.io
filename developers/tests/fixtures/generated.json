@@ -1112,7 +1112,8 @@
         "developers/bench/mbframe.js",
         "developers/bench/netbench.js",
         "developers/bench/pixi-mesh.js",
-        "developers/tools/doctor.js"
+        "developers/tools/doctor.js",
+        "developers/tools/hooks.js"
       ],
       "inputs": [
         "developers/loader/build.ts",
@@ -1169,7 +1170,8 @@
         "developers/bench/mbframe.ts",
         "developers/bench/netbench.ts",
         "developers/bench/pixi-mesh.ts",
-        "developers/tools/doctor.ts"
+        "developers/tools/doctor.ts",
+        "developers/tools/hooks.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

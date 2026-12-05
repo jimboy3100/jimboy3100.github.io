@@ -1470,3 +1470,5 @@ ExampleScripts/socket-io.min.js -text
 LMexpress/addons/compatibility/socket-io.min.js -text
 ExampleScripts/AgarPacketSniffer/socket.io_agar.js -text
 LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js -text
+# Git hook wrappers run by sh: LF only
+developers/hooks/* text eol=lf

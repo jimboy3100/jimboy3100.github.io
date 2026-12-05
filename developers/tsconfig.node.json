@@ -73,6 +73,7 @@
     "bench/mbframe.ts",
     "bench/netbench.ts",
     "bench/pixi-mesh.ts",
-    "tools/doctor.ts"
+    "tools/doctor.ts",
+    "tools/hooks.ts"
   ]
 }

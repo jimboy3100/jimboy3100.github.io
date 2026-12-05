@@ -1,0 +1,4 @@
+#!/bin/sh
+# Legend Mod pre-commit hook (opt-in: node developers/tools/hooks.js install; git commit --no-verify skips it).
+# The checks live in developers/tools/hooks.ts.
+exec node "$(dirname "$0")/../tools/hooks.js" pre-commit
