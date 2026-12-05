@@ -42,7 +42,8 @@ const GENERATED = path.join(__dirname, 'fixtures', 'generated.json');
 const GAME_SKIP = /^LMexpress\/(vendor|addons|bots\/agario-bots2|extension)\/|\.min\.js$/;
 const SITE_SKIP = /(?:^|\/)(?:vendor|node_modules)\/|\.min\.js$|^lib\/lm-monitor-/;
 const LOADER = ['developers/loader/shared.js', 'developers/loader/userscript.ts', 'developers/loader/extension-content.ts'];
-const TESTS_SKIP = /(?:^|\/)node_modules\//;
+/* developers/tests/out: the git-ignored run artifacts of the browser tests (copies of the probes) */
+const TESTS_SKIP = /(?:^|\/)node_modules\/|^developers\/tests\/out\//;
 const MIN_LINES = 8;
 const KEYWORDS = new Set(['async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do',
     'else', 'export', 'extends', 'false', 'finally', 'for', 'function', 'if', 'import', 'in', 'instanceof', 'let', 'new', 'null', 'of',
