@@ -24,13 +24,13 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 166 | 125,465 | 14 | 34 | 6,234 |
+| now | 166 | 125,461 | 14 | 34 | 6,234 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
 | File (under `LMexpress/engine/`) | 99bc69d72 | now |
 | --- | ---: | ---: |
-| `spect.js` | 5,211 | 4,867 |
+| `spect.js` | 5,211 | 4,863 |
 | `core/world/economy-handlers.js` | 4,911 | 568 |
 | `core/world/packet-dispatcher.js` | 4,644 | 4,875 |
 | `core/render/render-webgl-cells.js` | 4,328 | 2,556 |
@@ -61,7 +61,7 @@ Files above 2,000 lines today:
 | --- | ---: | ---: |
 | `core/render/render-2d-overlays.ts` | 6,234 | 3,780 |
 | `core/world/packet-dispatcher.ts` | 4,875 | 4,644 |
-| `spect.ts` | 4,867 | 5,211 |
+| `spect.ts` | 4,863 | 5,211 |
 | `core/render/render-pixi-cells.ts` | 3,550 | 816 |
 | `core/render/render-webgl-shaders.ts` | 3,254 | 2,980 |
 | `core/render/render-el-map.ts` | 2,999 | 2,983 |

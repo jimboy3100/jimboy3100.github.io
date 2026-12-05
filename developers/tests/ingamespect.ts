@@ -2057,7 +2057,9 @@ for (const withUnit of [false, true]) {
      * Spect._lmTileTable. Every step of the scenes (1)-(34) above (stall renewal, failed and its slow
      * retry, 114 / 85, private server, replay, group delay, tile queue, server change, Full Map off /
      * on) is a row; the states written are the table's and equal what lmFullMapHealth reads; a stopped
-     * one has no socket. An illegal step is counted (lmCounters illegalTileSteps) and still applied. */
+     * one has no socket. An illegal step is counted (lmCounters illegalTileSteps) and still applied.
+     * The one write is the set of its lmStateTable (Spect._lmTileSteps, STATE-2), which only
+     * _lmTileTo steps through. */
     {
         envs.forEach((x: { rec: ReturnType<typeof LC.attach> }) => lcReps.push(x.rec.report('ingamespect 11' + tag)));
         const names = ['connecting', 'stalled', 'calibrating', 'moving', 'live', 'failed', 'refused', 'captcha'];
@@ -2077,7 +2079,7 @@ for (const withUnit of [false, true]) {
         }
         check('    ... the states written are the table\'s, equal lmFullMapHealth\'s, a stopped one has no socket' + tag, !bad, bad);
         const spectSrc = _lmReadSource(_lmResolvePath('ogario/' + ('spect.js')));
-        check('    ... spect.js writes _lmTileState only in _lmTileTo' + tag, spectSrc.split(/\._lmTileState\s*=[^=]/).length - 1 === 1 && spectSrc.indexOf('this._lmTileState = next;') > 0);
+        check('    ... spect.js writes _lmTileState only in _lmTileTo' + tag, spectSrc.split(/\._lmTileState\s*=[^=]/).length - 1 === 1 && spectSrc.indexOf('sp._lmTileState = next;') > 0);
         const e = mk(), C = cls(e), cnt: Record<string, number> = {};
         e.ctx.lmCounters = { n: cnt, inc(n: string) { cnt[n] = (cnt[n] || 0) + 1; } };
         e.app.setShowFullSpectator();

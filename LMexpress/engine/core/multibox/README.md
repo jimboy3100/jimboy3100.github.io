@@ -235,8 +235,8 @@ broken on 0e2bc9166 (handoff 2026-11-30 sections 2-3, P0-A / P0-B) and are close
 
 Transitions: `lmMbPlayers.unitTable`, rows `[from, why, to]` (-1: any state), the shape of
 ws-lifecycle.js `_lmConnTable`; `unitStepOk(from, why, to)` reads it. A step from a state to itself is
-always legal. `unitTo` and `unitStepOk` run on `lmStateTable` (core/boot/lib-guard.js, STATE-2), the
-transition body they share with `_lmConnTo`. Main rows: `connect` -> CONNECTING (refused: FAILED); `socket open` -> HANDSHAKE (a
+always legal. `unitTo`, `unitStepOk` and spect.js `Spect#_lmTileTo` / `Spect._lmTileStepOk` run on
+`lmStateTable` (core/boot/lib-guard.js, STATE-2), the transition body they share with `_lmConnTo`. Main rows: `connect` -> CONNECTING (refused: FAILED); `socket open` -> HANDSHAKE (a
 private server: straight to LOBBY / DEAD_IDLE / RESPAWN_REQUESTED); `hello` -> LOBBY,
 SPAWN_REQUESTED, LOGIN_WAIT, DEAD_IDLE or RESPAWN_REQUESTED; `login answer` / `login end` out of
 LOGIN_WAIT; `own cell` SPAWN_REQUESTED / RESPAWN_REQUESTED / LOGIN_WAIT -> ALIVE; ALIVE

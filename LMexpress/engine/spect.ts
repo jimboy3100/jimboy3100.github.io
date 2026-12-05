@@ -115,6 +115,7 @@ class Spect {
     declare static _lmTileTable: LmTileRow[];
     declare static _lmTileIllegalLast: string;
     declare static _lmTileWarned: Record<string, boolean>;
+    declare static _lmTileStep: LmStateTable<LmTileState, Spect> | undefined;
 
     /** @param {LmSpectOptions} [options] */
     constructor(options?: LmSpectOptions) {
@@ -1922,40 +1923,35 @@ class Spect {
 
     /** @param {LmTileState} next @param {string} why @param {string} [reason] @returns {boolean} */
     /* The one writer of _lmTileState (and _lmTileReason when reason is given; _lmTileWhy /
-     * _lmTileAt: the last change), built as lmMbPlayers.unitTo / ws-client _lmConnTo: a step not in
-     * Spect._lmTileTable is counted (lmCounters 'illegalTileSteps', Spect._lmTileIllegal,
-     * _lmTileIllegalLast), warned once per pair in developer mode and still applied. Returns whether
-     * the state changed. Nothing allocated unless an illegal pair is warned. */
+     * _lmTileAt: the last change), on lmStateTable (lib-guard.js) as lmMbPlayers.unitTo / _lmConnTo: a
+     * step not in Spect._lmTileTable is counted (lmCounters 'illegalTileSteps', Spect._lmTileIllegal,
+     * _lmTileIllegalLast), warned once per pair in developer mode (Spect._lmTileWarned) and still
+     * applied. Returns whether the state changed. Nothing allocated unless an illegal pair is warned. */
     _lmTileTo(next: LmTileState, why: string, reason?: string): boolean {
         if (reason !== undefined) this._lmTileReason = reason;
-        var from = this._lmTileState === undefined ? 'none' : this._lmTileState;
-        if (from === next) return false;
-        if (!Spect._lmTileStepOk(from, why, next)) {
-            Spect._lmTileIllegal++;
-            if (window.lmCounters) window.lmCounters.inc('illegalTileSteps');
-            var pair = from + ' > ' + next + ' (' + why + ')';
-            Spect._lmTileIllegalLast = 'spectator ' + this.number + ': ' + pair;
-            if (!Spect._lmTileWarned[pair] && (window._lmCountersStrict === true || (window.clientProfiler && typeof window.clientProfiler.isEnabled === 'function' && window.clientProfiler.isEnabled()))) {
-                Spect._lmTileWarned[pair] = true;
-                console.warn('[SPECT] tile state ' + pair + ' is not in Spect._lmTileTable');
-            }
-        }
-        this._lmTileState = next;
-        this._lmTileWhy = why;
-        this._lmTileAt = Date.now();
-        return true;
+        return Spect._lmTileSteps().to(this, next, why);
     }
 
     /** @param {LmTileState} from @param {string} why @param {LmTileState} to @returns {boolean} */
     /* Is from > to by why a row of Spect._lmTileTable ('*': any state, '~': any not stopped)? */
     static _lmTileStepOk(from: LmTileState, why: string, to: LmTileState): boolean {
-        if (from === to) return true;
-        var rows = Spect._lmTileTable;
-        for (var i = 0; i < rows.length; i++) {
-            var r = rows[i];
-            if (r[1] === why && Spect._lmTileIs(r[2], to) && (r[0] === '*' || Spect._lmTileIs(r[0], from))) return true;
-        }
-        return false;
+        return Spect._lmTileSteps().ok(from, why, to);
+    }
+
+    /* _lmTileTo's transition body over Spect._lmTileTable (lmStateTable), made at the first step */
+    static _lmTileSteps(): LmStateTable<LmTileState, Spect> {
+        return Spect._lmTileStep || (Spect._lmTileStep = window.lmStateTable<LmTileState, Spect, LmTileState | '*' | '~'>('tile', Spect._lmTileTable, {
+            get: function (sp) { return sp._lmTileState === undefined ? 'none' : sp._lmTileState; },
+            set: function (sp, next, why) { sp._lmTileState = next; sp._lmTileWhy = why; sp._lmTileAt = Date.now(); },
+            is: Spect._lmTileIs, apply: true, devOnly: true, counter: 'illegalTileSteps',
+            pair: function (sp, from, next, why) { return from + ' > ' + next + ' (' + why + ')'; },
+            illegal: function (sp, pair) {
+                Spect._lmTileIllegal++;
+                Spect._lmTileIllegalLast = 'spectator ' + sp.number + ': ' + pair;
+            },
+            warned: function () { return Spect._lmTileWarned; },
+            warn: function (sp, pair) { return '[SPECT] tile state ' + pair + ' is not in Spect._lmTileTable'; }
+        }));
     }
 
     /** @param {LmTileState | '*' | '~'} p @param {LmTileState} st @returns {boolean} */

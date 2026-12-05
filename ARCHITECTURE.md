@@ -108,6 +108,11 @@ A new store takes its writer from `lmStateCell(name, initial, {validate, table, 
 is a no-op), a refused value or step is counted in `lmCounters` (`stateCellRefused` unless a counter is
 named), each change raises `generation` and sets `why` / `at`, and the optional LMEvents event is
 built only while it has a listener. `onChange` is for the owner's follow-ups, not a second event bus.
+A state kept on each object (the main connection, a multibox unit, a spectator tile) takes its
+transition body from `lmStateTable(name, table, {get, set, counter, pair, warn, ...})` (same file,
+STATE-2): `to(obj, next, why, onlyFrom)` and `ok(from, why, next)` over the domain's own table
+(`'*'` or the domain's wildcard, same-state rows with `sameRows`), an illegal step counted under the
+domain's counter and refused, or applied with `apply` or its `lenient()` escape.
 
 | Domain | Owner (file: function) | Invariants |
 | --- | --- | --- |
