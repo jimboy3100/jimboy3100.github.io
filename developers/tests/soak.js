@@ -518,8 +518,8 @@ const MC = (() => {
         peak[k] = Math.max(peak[k] || 0, n[k]); };
     const step = (ms) => { C.advance(ms); sample(); };
     /* the server accepts the socket and sends its first packets (agar.io: the 241 key first); 6 s of play
-     * (the 5 s stability timer runs, the ping interval ticks) */
-    const open = () => {
+     * (the 5 s stability timer runs, the ping interval ticks), or less to close it with that timer pending */
+    const open = (play = 6000) => {
         step(50);
         const s = sock(), pk = (op) => { const b = new ArrayBuffer(5); new DataView(b).setUint8(0, op); fire(s, 'onmessage', { data: b }); };
         s.readyState = 1;
@@ -529,7 +529,7 @@ const MC = (() => {
             pk(241);
         pk(16);
         sample();
-        step(6000);
+        step(play);
     };
     const AG1 = 'wss://live-arena-abcde.agar.io:443', AG2 = 'wss://live-arena-fghij.agar.io:443', EL1 = 'wss://ffa.legendmod.ml:8080', EL2 = 'wss://eu.expanding.land/ws.lm';
     const handlers = (s) => ['onopen', 'onmessage', 'onerror', 'onclose'].filter((k) => Reflect.get(s, k)).length;
@@ -558,9 +558,9 @@ const MC = (() => {
         sample();
         step(1000);
         open();
-        /* a switch to another Expanding Land server, then Disconnect */
+        /* a switch to another Expanding Land server, then Disconnect 1 s later, its stability timer still pending */
         theCore.connect(EL2);
-        open();
+        open(1000);
         theCore.disconnect();
         step(1000);
         const n = L.snapshot(), live = made.filter((s) => s.readyState !== 3 || handlers(s) > 0).length;
