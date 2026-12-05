@@ -7,7 +7,12 @@
  * part runs developers/tools/verify.js --changed in a temporary git repository (TEST-T2): a README-only
  * change selects no runtime test (a document a feature lists by its exact path selects that feature),
  * a change to app-skin-jobs.ts ranks skincache (the test naming it) first, and --run --jobs 4 --budget 60 fails on an injected failing test within the budget and writes
- * developers/tests/out/verify-last.json; a short budget prints the tests it skipped. */
+ * developers/tests/out/verify-last.json; a short budget prints the tests it skipped.
+ * REG-3: every page probe of probes/ but expanding-land-local is in exactly one feature's "probes", every
+ * canonical test is in a feature or in releaseOnly, verify.js hotkeys --chrome --dry lists the hotkeys probes,
+ * --changed --chrome adds the probes of the planned features (and a changed probe) and --run passes them to
+ * run.js --probes; with the real features.json in a temporary repository a change to LMmobile/LMmobile.ts
+ * plans only the mobile-* probes plus boot-screen. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const assert = require("node:assert/strict");
@@ -68,13 +73,61 @@ try {
 finally {
     fs.rmSync(dir, { recursive: true, force: true });
 }
-/* the real developers/tests: the four suites and this test, once each, as their registered .cjs */
 const features = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'features.json'), 'utf8'));
 const real = h.discoverTestEntries(__dirname, features.legacyTestAliases || {});
 for (const id of [...suites, 'test-entrypoints.test'])
     assert.equal(real.get(id), id + '.cjs');
 assert.equal([...real.values()].filter(f => f.endsWith('.cjs')).length >= suites.length + 1, true);
 assert.equal(real.has('run') || real.has('smoke') || real.has('crlf'), false);
+/* REG-3: every page probe of probes/ (its .ts source), but the opt-in expanding-land-local, is in exactly one
+ * feature's "probes", and a feature lists no probe that is not there */
+const LOCAL_PROBE = 'expanding-land-local';
+const probeNames = fs.readdirSync(path.join(__dirname, 'probes'))
+    .filter(f => f.endsWith('.ts') && !f.endsWith('.d.ts')).map(f => f.slice(0, -3)).sort();
+assert.ok(probeNames.includes(LOCAL_PROBE) && probeNames.length > 40, 'probes/ read: ' + probeNames.length);
+const probeOwners = new Map();
+for (const [n, f] of Object.entries(features.features))
+    for (const p of f.probes || [])
+        probeOwners.set(p, (probeOwners.get(p) || []).concat(n));
+for (const p of probeNames) {
+    if (p === LOCAL_PROBE)
+        continue;
+    const owners = probeOwners.get(p) || [];
+    assert.equal(owners.length, 1, 'probe ' + p + ' is in ' + (owners.length ? 'the features ' + owners.join(', ') : 'no feature') +
+        ': list it in the "probes" of exactly one feature of fixtures/features.json');
+}
+for (const p of probeOwners.keys())
+    assert.ok(probeNames.includes(p) && p !== LOCAL_PROBE, 'features.json lists probe ' + p + ', which is no probe of probes/ run.js runs');
+/* every canonical node test is in a feature (its tests or chrome) or in the explicit releaseOnly list, not both */
+const inFeature = new Set();
+for (const f of Object.values(features.features))
+    for (const t of f.tests.concat(f.chrome || []))
+        if (!t.includes('/'))
+            inFeature.add(t);
+const releaseOnly = features.releaseOnly || [];
+for (const t of inFeature)
+    assert.ok(real.has(t), 'features.json lists ' + t + ', which is no canonical test');
+for (const t of releaseOnly) {
+    assert.ok(real.has(t), 'releaseOnly lists ' + t + ', which is no canonical test');
+    assert.equal(inFeature.has(t), false, 'releaseOnly lists ' + t + ', which a feature lists');
+}
+const orphans = [...real.keys()].filter(t => !inFeature.has(t) && !releaseOnly.includes(t));
+assert.deepEqual(orphans, [], 'canonical tests in no feature and not releaseOnly (add them to a feature of fixtures/features.json)');
+/* the real verify.js: hotkeys --chrome --dry lists the hotkeys probes (and without --chrome none) */
+const devRoot = path.join(__dirname, '..');
+const realVerify = (...a) => {
+    const r = cp.spawnSync(process.execPath, [path.join(devRoot, 'tools', 'verify.js'), ...a], { cwd: path.join(devRoot, '..'), encoding: 'utf8', timeout: 120000 });
+    assert.equal(r.status, 0, (r.stdout || '') + (r.stderr || ''));
+    return r.stdout || '';
+};
+const probesLine = (out) => {
+    const m = /^Chrome probes \(run\.js --probes\): (.*)$/m.exec(out);
+    return m && m[1] ? m[1].trim().split(', ') : null;
+};
+const hotkeyProbes = (features.features['hotkeys'] || { probes: [] }).probes || [];
+assert.ok(hotkeyProbes.includes('hotkeys') && hotkeyProbes.includes('keys-held'), 'hotkeys feature probes: ' + hotkeyProbes.join(', '));
+assert.deepEqual(probesLine(realVerify('hotkeys', '--chrome', '--dry')), [...hotkeyProbes].sort());
+assert.equal(probesLine(realVerify('hotkeys', '--dry')), null);
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-verify-plan-'));
 try {
     const dev = path.join(__dirname, '..');
@@ -91,11 +144,17 @@ try {
             { source: 'LMexpress/engine/core/app/app-skin-jobs.ts', output: 'LMexpress/engine/core/app/app-skin-jobs.js' }
         ] }));
     put('developers/tests/fixtures/features.json', JSON.stringify({ features: {
-            architecture: { paths: ['developers/tests/fixtures/*.json'], tests: ['archcheck', 'archtypes'] },
-            skins: { paths: ['LMexpress/engine/core/app/app-skin-jobs.js'], tests: ['skinresolver', 'teamskins', 'skincache'] },
+            architecture: { paths: ['developers/tests/fixtures/*.json'], tests: ['archcheck', 'archtypes'], probes: ['boot-screen'] },
+            skins: { paths: ['LMexpress/engine/core/app/app-skin-jobs.js'], tests: ['skinresolver', 'teamskins', 'skincache'], probes: ['skin-key'] },
             app: { paths: ['LMexpress/engine/core/app/**'], tests: ['appcore'] },
-            plugins: { paths: ['LMexpress/modules/plugins.js', 'developers/LMEvents.md'], tests: ['publicapi'] }
+            plugins: { paths: ['LMexpress/modules/plugins.js', 'developers/LMEvents.md'], tests: ['publicapi'], probes: ['plugins'] }
         } }));
+    /* page probes (their .ts source and .js output) and a stand-in run.js that records its arguments */
+    for (const p of ['boot-screen', 'skin-key', 'plugins'])
+        for (const ext of ['.ts', '.js'])
+            put('developers/tests/probes/' + p + ext, '(async () => ({ fail: [] }))()\n');
+    put('developers/tests/run.js', "require('fs').mkdirSync(__dirname + '/out', { recursive: true });\n" +
+        "require('fs').writeFileSync(__dirname + '/out/run-args.json', JSON.stringify(process.argv.slice(2)));\n");
     /* every test names README.md: without the *.md rule a README change would select them all */
     const sleeper = (note, code = 0) => '/* ' + note + ' README.md */\nsetTimeout(() => process.exit(' + code + '), 300);\n';
     for (const t of ['archcheck', 'archtypes', 'skinresolver', 'teamskins', 'appcore', 'publicapi'])
@@ -122,6 +181,7 @@ try {
     };
     const last = path.join(repo, 'developers', 'tests', 'out', 'verify-last.json');
     const readLast = () => JSON.parse(fs.readFileSync(last, 'utf8'));
+    const runArgs = path.join(repo, 'developers', 'tests', 'out', 'run-args.json');
     /* 1. a README-only change (the root README and a feature folder's README) selects 0 runtime tests */
     put('README.md', '# readme, changed\n');
     put('LMexpress/engine/core/app/README.md', '# app, changed\n');
@@ -132,6 +192,10 @@ try {
     assert.equal(r.status, 0, r.out);
     assert.equal(readLast().tests.length, 0);
     assert.equal(readLast().docsOnly, true);
+    /* ... and no probe: the architecture probe comes with the architecture checks only */
+    r = verify('--run', '--dry', '--chrome');
+    assert.match(r.out, /0 runtime tests selected/);
+    assert.equal(probesLine(r.out), null, r.out);
     git('checkout', '-q', '--', '.');
     /* a document a feature lists by its exact path (LMEvents.md, which publicapi checks) still selects that feature */
     put('developers/LMEvents.md', '# events, changed\n');
@@ -139,11 +203,32 @@ try {
     assert.equal(r.status, 0, r.out);
     assert.deepEqual(ranked(r.out), ['publicapi'], r.out);
     git('checkout', '-q', '--', '.');
+    /* a changed probe runs itself with --chrome (with architecture's boot-screen); without --chrome no probe */
+    put('developers/tests/probes/plugins.ts', '(async () => ({ fail: [], info: { changed: true } }))()\n');
+    r = verify('--run', '--dry', '--chrome');
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(probesLine(r.out), ['boot-screen', 'plugins'], r.out);
+    r = verify('--run', '--dry');
+    assert.equal(probesLine(r.out), null, r.out);
+    assert.doesNotMatch(r.out, /no feature tests selected/);
+    git('checkout', '-q', '--', '.');
     /* 2. a change to app-skin-jobs.ts: skincache (it names the file) first, then the feature tests, the architecture checks last */
     put('LMexpress/engine/core/app/app-skin-jobs.ts', 'export const jobs = 2;\n');
     r = verify('--run', '--dry');
     assert.equal(r.status, 0, r.out);
     assert.deepEqual(ranked(r.out), ['skincache', 'skinresolver', 'teamskins', 'appcore', 'archcheck', 'archtypes'], r.out);
+    assert.equal(probesLine(r.out), null, r.out);
+    /* --chrome adds the probes of the planned features (skins: skin-key; app none) and architecture's boot-screen */
+    r = verify('--run', '--dry', '--chrome');
+    assert.deepEqual(ranked(r.out), ['skincache', 'skinresolver', 'teamskins', 'appcore', 'archcheck', 'archtypes'], r.out);
+    assert.deepEqual(probesLine(r.out), ['boot-screen', 'skin-key'], r.out);
+    /* --run --chrome passes them to run.js --probes after the node tests and records them */
+    r = verify('--run', '--chrome');
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(JSON.parse(fs.readFileSync(runArgs, 'utf8')), ['--probes', 'boot-screen,skin-key']);
+    assert.deepEqual(readLast().probes, ['boot-screen', 'skin-key']);
+    assert.deepEqual(readLast().results.map(x => x.test + ' ' + x.tier + ' ' + x.verdict).slice(-1), ['probes probes ok']);
+    assert.match(r.out, /7 of 7 ok/);
     /* a changed test ranks before the tests naming a changed file */
     put('developers/tests/teamskins.js', sleeper('teamskins, changed'));
     assert.deepEqual(ranked(verify('--run', '--dry').out), ['teamskins', 'skincache', 'skinresolver', 'appcore', 'archcheck', 'archtypes']);
@@ -182,5 +267,51 @@ try {
 finally {
     fs.rmSync(repo, { recursive: true, force: true });
 }
+/* the real features.json in a temporary repository (stand-in tests and probes, nothing runs): a change to
+ * LMmobile/LMmobile.ts plans only the mobile-* probes plus architecture's boot-screen */
+const mobileRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-verify-probes-'));
+try {
+    const put = (rel, text) => {
+        fs.mkdirSync(path.dirname(path.join(mobileRepo, rel)), { recursive: true });
+        fs.writeFileSync(path.join(mobileRepo, rel), text);
+    };
+    for (const rel of ['tools/verify.js', 'audit/inventory.js', 'tests/lib/test-entrypoints.js', 'tests/lib/known-failures.js', 'tests/lib/node-run.js'])
+        put('developers/' + rel, fs.readFileSync(path.join(devRoot, rel), 'utf8'));
+    put('developers/tests/fixtures/features.json', JSON.stringify(features));
+    put('developers/tests/fixtures/generated.json', JSON.stringify({ generators: [{ id: 'native-typescript-tests', outputs: [] }] }));
+    put('developers/tests/fixtures/known-failures.json', JSON.stringify({ failures: [] }));
+    put('developers/typescript.sources.json', JSON.stringify({ sources: [{ source: 'LMmobile/LMmobile.ts', output: 'LMmobile/LMmobile.js' }] }));
+    for (const f of Object.values(features.features)) {
+        /* a feature's tsconfig (its file list selects the feature) */
+        if (f.tsconfig)
+            put(f.tsconfig, fs.readFileSync(path.join(devRoot, '..', f.tsconfig), 'utf8'));
+        for (const t of f.tests.concat(f.chrome || [])) {
+            if (!t.includes('/'))
+                put('developers/tests/' + t + '.js', 'process.exit(0);\n');
+            else if (t !== 'tools/verify')
+                put('developers/' + t + '.js', 'process.exit(0);\n');
+        }
+        for (const p of f.probes || [])
+            put('developers/tests/probes/' + p + '.js', '(async () => ({ fail: [] }))()\n');
+    }
+    put('LMmobile/LMmobile.ts', 'export const mobile = 1;\n');
+    put('LMmobile/LMmobile.js', 'var mobile = 1;\n');
+    const git = (...a) => cp.execFileSync('git', ['-c', 'core.autocrlf=false', ...a], { cwd: mobileRepo, encoding: 'utf8' }).trim();
+    git('init', '-q');
+    git('add', '.');
+    git('-c', 'user.name=verify-probes', '-c', 'user.email=verify-probes@example.invalid', 'commit', '-q', '-m', 'base');
+    const sha = git('rev-parse', 'HEAD');
+    put('LMmobile/LMmobile.ts', 'export const mobile = 2;\n');
+    const r = cp.spawnSync(process.execPath, [path.join(mobileRepo, 'developers', 'tools', 'verify.js'), '--changed', '--base', sha, '--chrome', '--dry'], { cwd: mobileRepo, encoding: 'utf8', timeout: 120000 });
+    const out = (r.stdout || '') + (r.stderr || '');
+    assert.equal(r.status, 0, out);
+    const mobileProbes = probeNames.filter(p => p.startsWith('mobile-'));
+    assert.ok(mobileProbes.length >= 8, mobileProbes.join(', '));
+    assert.deepEqual(probesLine(out), ['boot-screen', ...mobileProbes].sort(), out);
+}
+finally {
+    fs.rmSync(mobileRepo, { recursive: true, force: true });
+}
 console.log('test-entrypoint regression ok (' + real.size + ' node tests, ' +
-    [...real.values()].filter(f => f.endsWith('.cjs')).length + ' CommonJS; verify --changed --run ranking, budget and record)');
+    [...real.values()].filter(f => f.endsWith('.cjs')).length + ' CommonJS; verify --changed --run ranking, budget and record; ' +
+    probeOwners.size + ' probes in features, ' + releaseOnly.length + ' releaseOnly tests, --chrome probe plans)');
