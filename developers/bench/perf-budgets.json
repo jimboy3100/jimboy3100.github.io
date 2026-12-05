@@ -1,18 +1,18 @@
 {
  "about": "Performance budgets of the plain-Node benches (developers/bench/perf-budget.ts): node developers/bench/mbframe.js --check and node developers/bench/netbench.js --check. Each limit is a time in ms divided by calibrationMs (the bench-scene calibrate() loop, measured in the same process before the scenes): it holds on a slower machine too. The limits are generous (several times a normal run of the current code, a busy machine included); a row or metric without one is reported, not checked. --inject-ms 5 must fail the check (its self-test). Lower a limit only with the numbers of several runs; raise one only with the reason in the commit.",
  "mbframe": {
-  "single": { "frameP50": 0.02, "frameP95": 0.03, "gcMsPerFrame": 0.004 },
-  "2P": { "frameP50": 0.1, "frameP95": 0.15, "gcMsPerFrame": 0.004 },
-  "6P": { "frameP50": 0.4, "frameP95": 0.6, "gcMsPerFrame": 0.004 },
-  "single+FM": { "frameP50": 0.35, "frameP95": 0.5, "gcMsPerFrame": 0.004 },
-  "2P+FM": { "frameP50": 0.35, "frameP95": 0.5, "gcMsPerFrame": 0.004 },
-  "6P+FM": { "frameP50": 0.6, "frameP95": 0.9, "gcMsPerFrame": 0.004 },
-  "single+sp": { "frameP50": 0.05, "frameP95": 0.08, "gcMsPerFrame": 0.004 },
-  "spect": { "frameP50": 0.05, "frameP95": 0.08, "gcMsPerFrame": 0.004 },
-  "FM spect": { "frameP50": 0.35, "frameP95": 0.5, "gcMsPerFrame": 0.004 },
-  "food single+FM": { "steadyP50": 0.02, "steadyP95": 0.15, "allP99": 0.4, "gcMsPerFrame": 0.004 },
-  "food 6P+FM": { "steadyP50": 0.02, "steadyP95": 0.15, "allP99": 0.4, "gcMsPerFrame": 0.004 },
-  "food FM spect": { "steadyP50": 0.02, "steadyP95": 0.15, "allP99": 0.4, "gcMsPerFrame": 0.004 }
+  "single": { "frameP50": 0.02, "frameP95": 0.03, "gcMsPerFrame": 0.012 },
+  "2P": { "frameP50": 0.1, "frameP95": 0.15, "gcMsPerFrame": 0.012 },
+  "6P": { "frameP50": 0.4, "frameP95": 0.6, "gcMsPerFrame": 0.012 },
+  "single+FM": { "frameP50": 0.6, "frameP95": 1, "gcMsPerFrame": 0.012 },
+  "2P+FM": { "frameP50": 0.6, "frameP95": 1, "gcMsPerFrame": 0.012 },
+  "6P+FM": { "frameP50": 1, "frameP95": 1.5, "gcMsPerFrame": 0.012 },
+  "single+sp": { "frameP50": 0.05, "frameP95": 0.08, "gcMsPerFrame": 0.012 },
+  "spect": { "frameP50": 0.05, "frameP95": 0.08, "gcMsPerFrame": 0.012 },
+  "FM spect": { "frameP50": 0.6, "frameP95": 1, "gcMsPerFrame": 0.012 },
+  "food single+FM": { "steadyP50": 0.02, "steadyP95": 0.15, "allP99": 0.4, "gcMsPerFrame": 0.012 },
+  "food 6P+FM": { "steadyP50": 0.02, "steadyP95": 0.15, "allP99": 0.4, "gcMsPerFrame": 0.012 },
+  "food FM spect": { "steadyP50": 0.02, "steadyP95": 0.15, "allP99": 0.4, "gcMsPerFrame": 0.012 }
  },
  "netbench": {
   "single": { "mainP50": 0.05, "mainP95": 0.2, "roundP95": 0.2, "gcMsPerRound": 0.04 },

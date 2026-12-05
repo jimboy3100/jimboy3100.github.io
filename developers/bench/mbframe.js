@@ -20,7 +20,7 @@
  *        [--scenes a,b] [--src FILE (ogario.v4.js)] [--spect FILE] [--json FILE] [--skip-hidden]
  *        [--check [--budget-file FILE (perf-budgets.json)]] [--inject-ms N]
  *   --check        compare each scene's frame ms (moveCell + sortCells + lmMbFrameHide of one frame,
- *                  p50 and p95; --food: lmFoodDrawList steady p95, all p99) divided by calibrationMs
+ *                  p50 and p95; --food: lmFoodDrawList steady p50 / p95, all p99) divided by calibrationMs
  *                  with developers/bench/perf-budgets.json (perf-budget.ts); exit 1 over a limit
  *   --inject-ms N  N ms of busy work in every measured frame (in the hide step; --food: in the draw):
  *                  the self-test of --check, which must then fail
