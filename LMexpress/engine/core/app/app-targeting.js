@@ -205,7 +205,7 @@
             /* the key loadSkin keeps it under (ogario/skinresolver.js: another spelling or a
              * copy of the same file is cached under its canonical URL) */
             var skinKeyUrl = skinUrl && this._lmSkinCacheKey ? this._lmSkinCacheKey(skinUrl) : skinUrl;
-            if (skinUrl && this.customSkinsCache && !(this.customSkinsCache[skinKeyUrl + '_cached2'] || this.customSkinsCache[skinKeyUrl + '_cached'] || this.customSkinsCache[ /** @type {string} */(skinKeyUrl)])) {
+            if (skinUrl && this.customSkinsCache && !this._lmSkinShown(/** @type {string} */ (skinKeyUrl))) {
                 try {
                     var _resKey = window.LMSkinResolver && typeof window.LMSkinResolver.key === 'function' ? window.LMSkinResolver.key(skinUrl) : '';
                     if (_resKey)
@@ -214,11 +214,8 @@
                 catch (eR) { }
             }
             if (skinUrl) {
-                cachedSkin =
-                    this.customSkinsCache[skinKeyUrl + '_cached2'] ||
-                        this.customSkinsCache[skinKeyUrl + '_cached'] ||
-                        this.customSkinsCache[ /** @type {string} */(skinKeyUrl)] ||
-                        null;
+                /* a ready picture of it (no thumbnail is made for the panel: it shows the URL) */
+                cachedSkin = this._lmSkinShown(/** @type {string} */ (skinKeyUrl));
             }
             var blankSkinUrl = 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png';
             var reqKey = /** @type {string} */ (skinKeyUrl || skinUrl || '');

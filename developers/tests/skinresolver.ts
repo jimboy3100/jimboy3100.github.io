@@ -592,7 +592,7 @@ const report: Record<string, unknown> = {};
         h.ctx.$ = () => jq;
         h.ctx.ogario = {};
         h.ctx.textLanguage = {};
-        vm.runInContext('Object.assign(application, {' + method('_lmSkinCacheKey') + ',' + method('updateTarget') +
+        vm.runInContext('Object.assign(application, {' + method('_lmSkinCacheKey') + ',' + method('_lmSkinShown') + ',' + method('updateTarget') +
             ', escapeHTML: function (s) { return s; }, shortMassFormat: function (m) { return String(m); }, calculateMapSector: function () { return "A1"; }, setTargetStatus: function () { } });', h.ctx);
         h.A.updateTarget('mate', gallery, 0, 0, 100, '#ff0000');
         const key = R.key(gallery);

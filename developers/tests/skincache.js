@@ -13,14 +13,16 @@ const vm = require("vm");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const glbatch = require('./glbatch.js');
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
-/* the customSkinsCache suffix of each skin canvas purpose (app-skin-jobs.js lmSkinSuffix, #74
- * PX-SKIN-VARIANT-DEMAND 2), for the sandboxes the skin canvas methods run in */
-const lmSkinSuffix = (() => {
-    const m = /const lmSkinSuffix\s*=\s*(\{[\s\S]*?\});/.exec(_lmReadSource('LMexpress/engine/core/app/app-skin-jobs.js'));
+/* per skin canvas purpose the customSkinsCache suffix and the bit in a job's want (app-skin-jobs.js
+ * lmSkinSuffix, lmSkinWant; #74 PX-SKIN-VARIANT-DEMAND), for the sandboxes the skin canvas methods run in */
+const skinJobsJs = _lmReadSource('LMexpress/engine/core/app/app-skin-jobs.js');
+const skinTable = (name) => {
+    const m = new RegExp('const ' + name + '\\s*=\\s*(\\{[\\s\\S]*?\\});').exec(skinJobsJs);
     if (!m)
-        throw Error('lmSkinSuffix not found');
+        throw Error(name + ' not found');
     return new Function('return ' + m[1])();
-})();
+};
+const lmSkinSuffix = skinTable('lmSkinSuffix'), lmSkinWant = skinTable('lmSkinWant');
 function grab(name) {
     const m = new RegExp('^(?:    )?function ' + name + '\\(', 'm').exec(src);
     if (!m)
@@ -454,7 +456,7 @@ async function secondFrame() {
     loads.length = 0;
     cache[key] = pic;
     const vb = [badge(), badge()];
-    check('PX-SKIN-VARIANT-DEMAND B: a badge picture loaded without its badge canvas asks for the canvas from it (no download), not null for good', vb.every((x) => x === null) && loads.length === 0 && asks.join() === key + ':fbSkin,' + key + ':fbSkin', asks.join() + ' / ' + loads.join());
+    check('PX-SKIN-VARIANT-DEMAND B: a badge picture loaded without its badge canvas asks for the canvas from it (no download), not null for good', vb.every((x) => x === null) && loads.length === 0 && asks.join() === key + ':badge,' + key + ':badge', asks.join() + ' / ' + loads.join());
     delete cache[key];
     app._failedSkinURLs[key] = t;
     const tries = [];
@@ -975,16 +977,16 @@ async function secondFrame() {
  * old one until the new one is published; the 64 px thumbnail is kept; changeGraphics reads the size again */
 {
     let depth = 64, failDraw = false;
-    const jobs = [];
+    const jobs = [], wants = [];
     const ds = { graphics: 'very_low' };
     /* the one frame lookup of Canvas2D and the packers (drawRender._lmSkinFrame), as in the game */
     const dr = vm.runInNewContext('({ _skinHalf: false, ' + differential.method(src, '_lmSkinFrame') + '})', {});
-    const sb = { Date, isFinite, defaultSettings: ds, drawRender: dr, lmSkinSuffix, lmFinishedGameSkinCanvases: { add() { } }, window: {} };
+    const sb = { Date, isFinite, defaultSettings: ds, drawRender: dr, lmSkinSuffix, lmSkinWant, lmFinishedGameSkinCanvases: { add() { } }, window: {} };
     const A = vm.runInNewContext('({' + ['_lmCacheGameSkin', '_lmSkinVariantOf', '_lmBuildSkinRaster', 'cacheSkin', 'cacheSkin2', 'cacheSkin3', 'getCachedSkin', '_lmSkinDepthNow', '_lmSkinRedepth', '_lmSkinFrameNeed', '_lmUrlKeys']
         .map((n) => differential.method(src, n)).join(',') + '})', sb);
     Object.assign(A, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], _lmSkinJobMap: new Map(),
         _lmSkinDepth: () => depth, _lmTouchSkin() { },
-        _lmSkinJobAdd(_c, u, _o, a, prio) { jobs.push(u + ':' + a + ':' + prio); },
+        _lmSkinJobAdd(_c, u, _o, a, prio, want) { jobs.push(u + ':' + a + ':' + prio); wants.push(want); },
         _lmSkinCircle(d) { return { width: d, height: d, getContext: () => ({ drawImage() { if (failDraw)
                     throw new Error('draw'); } }) }; } });
     const sheet = { width: 1024, height: 512 }, sq = { width: 512, height: 512 };
@@ -1009,17 +1011,15 @@ async function secondFrame() {
     jobs.length = 0;
     A.getCachedSkin(A.customSkinsCache, 'a');
     check('  a canvas of the current size asks for nothing', jobs.length === 0);
-    /* a job of the URL is waiting (its badge's, say): kept wanted, and this canvas is asked for after it */
+    /* the ask names only this canvas (its want bit): a job of the URL that waits (its badge's, say) makes
+     * it too (_lmSkinJobAdd merges it, checked with PX-SKIN-VARIANT-DEMAND 3 below) */
     ds.graphics = 'medium';
     depth = 256;
-    const waiting = { seen: 0 }, jmap = A._lmSkinJobMap;
-    jmap.set('a', waiting);
+    wants.length = 0;
     A.getCachedSkin(A.customSkinsCache, 'a');
-    const whileJob = jobs.length, seenSet = waiting.seen > 0;
-    jmap.clear();
-    A.getCachedSkin(A.customSkinsCache, 'a');
-    check('  while a job of the URL waits (e.g. only its badge): the job stays wanted and the canvas is asked for after it', whileJob === 0 && seenSet && jobs.join() === 'a:undefined:true', jobs.join());
+    check('  the ask names only this canvas (the cell\'s first frame) for the job queue', jobs.join() === 'a:undefined:true' && wants.join() === '1', jobs.join() + ' / ' + wants.join());
     jobs.length = 0;
+    wants.length = 0;
     /* a 2-frame sheet asks again as a sheet (both halves); a source without canvases asks nothing */
     A.customSkinsCache.s_cached._lmVariant.sheet = true;
     ds.graphics = 'low';
@@ -1046,19 +1046,20 @@ async function secondFrame() {
     const jobs = [];
     const ds = { graphics: 'low' };
     const dr = vm.runInNewContext('({ _skinHalf: false, ' + differential.method(src, '_lmSkinFrame') + '})', {});
-    const sb = { Date, isFinite, defaultSettings: ds, drawRender: dr, lmSkinSuffix, lmFinishedGameSkinCanvases: { add() { } }, window: {} };
-    const A = vm.runInNewContext('({' + ['_lmSkinCanvases', '_lmCacheGameSkin', '_lmSkinVariantOf', '_lmBuildSkinRaster', 'cacheSkin', 'cacheSkin2', 'cacheSkin3', 'cacheSkin4',
+    const sb = { Date, isFinite, defaultSettings: ds, drawRender: dr, lmSkinSuffix, lmSkinWant, lmFinishedGameSkinCanvases: { add() { } }, window: {} };
+    const A = vm.runInNewContext('({' + ['_lmSkinCanvases', '_lmSkinWantOf', '_lmCacheGameSkin', '_lmSkinVariantOf', '_lmBuildSkinRaster', 'cacheSkin', 'cacheSkin2', 'cacheSkin3', 'cacheSkin4',
         'cacheSkinAnimated', '_lmCacheWholeSkin', 'getCachedSkin', '_lmSkinDepthNow', '_lmSkinRedepth', '_lmSkinFrameNeed', '_lmUrlKeys']
         .map((n) => differential.method(src, n)).join(',') + '})', sb);
     Object.assign(A, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [], _lmSkinJobMap: new Map(),
         _lmSkinDepth: () => depth, _lmTouchSkin() { },
-        _lmSkinJobAdd(_c, u, _o, a) { jobs.push([u, a]); },
+        _lmSkinJobAdd(_c, u, _o, a, _p, want) { jobs.push([u, a, want]); },
         _lmSkinCircle(d) { return { width: d, height: d, getContext: () => ({ drawImage() { } }) }; } });
     const sheet = { width: 1024, height: 512 }, C = A.customSkinsCache;
     C.a = sheet;
-    /* what a finished download of a 2-frame sheet and of its badge make (_lmSkinJobRun) */
+    /* what a finished download of a 2-frame sheet and of its badge make (_lmSkinJobRun), and its thumbnail asked for */
     A._lmSkinCanvases('a', true);
     A._lmSkinCanvases('a', 'fbSkin');
+    A._lmSkinCanvases('a', undefined, lmSkinWant.thumbnail);
     const old = { first: C.a_cached, second: C.a_cached3, badge: C.a_cached4, thumb: C.a_cached2 };
     const desc = (c) => c && c._lmVariant ? [c._lmVariant.purpose, c._lmVariant.src === sheet, JSON.stringify(c._lmVariant.crop), c._lmVariant.depth, c._lmVariant.rev, c._lmVariant.sheet].join(':') : 'none';
     check('PX-SKIN-VARIANT-DEMAND 2: each skin canvas carries its variant: purpose, picture, part (sheet halves, the thumbnail\'s first half, the whole badge), size, quality revision (0: the fixed thumbnail)', desc(old.first) === 'cell-first:true:[0,0,512,512]:128:128:true' && desc(old.second) === 'cell-second:true:[512,0,512,512]:128:128:true' &&
@@ -1070,9 +1071,9 @@ async function secondFrame() {
     dr._skinHalf = true;
     const f2 = A.getCachedSkin(C, 'a');
     A._lmSkinRedepth('a', C.a_cached4);
-    check('  after a quality change each live variant is still drawn and asks once for its kind again (the cell frames as a sheet, the badge as a badge); the thumbnail asks nothing', f1 === old.first && f2 === old.second && jobs.map((j) => j.join(':')).join() === 'a:true,a:true,a:fbSkin', jobs.map((j) => j.join(':')).join());
-    for (const [u, a] of jobs.splice(0))
-        A._lmSkinCanvases(u, a);
+    check('  after a quality change each live variant is still drawn and asks once for its kind again (the cell frames as a sheet, the badge as a badge); the thumbnail asks nothing', f1 === old.first && f2 === old.second && jobs.map((j) => j.join(':')).join() === 'a:true:1,a:true:2,a:fbSkin:8', jobs.map((j) => j.join(':')).join());
+    for (const [u, a, w] of jobs.splice(0))
+        A._lmSkinCanvases(u, a, w);
     const now = { first: C.a_cached, second: C.a_cached3, badge: C.a_cached4, thumb: C.a_cached2 };
     check('  their jobs make every one of them again at the new size from the same picture (no download); the thumbnail is the same canvas', now.first !== old.first && now.second !== old.second && now.badge !== old.badge && now.thumb === old.thumb &&
         [now.first, now.second, now.badge].every((c) => c.width === 512 && c._lmVariant.rev === 512 && c._lmVariant.src === sheet) &&
@@ -1097,35 +1098,80 @@ async function secondFrame() {
     check('PX-SKIN-VARIANT-DEMAND 2: a key whose layer holds an older canvas of its variant: the old layer is drawn while the new canvas uploads on its own, then the key takes the new layer', same === 3 && pending === 3 && up === 7 && R.glSkinMap.k === 7 && keyed.join() === '7:k' && ups.length === 2 && ups.every((a) => a[0] === newCv && a[1] === null), JSON.stringify({ same, pending, up, ups: ups.length, keyed }));
     check('  a picture without a variant and a key that cannot be uploaded (-1) keep their layer, nothing uploaded for them', rawKept === 4 && tainted === -1);
 }
+/* #74 PX-SKIN-VARIANT-DEMAND 3: the 64 px thumbnail is made only on demand. A skin used only as a cell (its
+ * download job, its draws in both renderers, the teamboard and the target panel, which show its URL) never
+ * makes one; asking for it (_lmSkinThumb) makes it once from the loaded picture (no download), and an ask while
+ * a job of the URL waits is merged into that job (one job makes both) */
+{
+    const made = [];
+    const ds = { graphics: 'high' };
+    const dr = vm.runInNewContext('({ _skinHalf: false, ' + differential.method(src, '_lmSkinFrame') + '})', {});
+    const sb = { Date, isFinite, Map, WeakMap, String, defaultSettings: ds, drawRender: dr, lmSkinSuffix, lmSkinWant, lmFinishedGameSkinCanvases: { add() { } }, window: {} };
+    const A = vm.runInNewContext('({' + ['_lmSkinJobAdd', '_lmSkinJobRun', '_lmSkinWantOf', '_lmSkinCanvases', '_lmCacheGameSkin', '_lmSkinVariantOf', '_lmBuildSkinRaster',
+        'cacheSkin', 'cacheSkin2', 'cacheSkin3', 'cacheSkin4', 'cacheSkinAnimated', '_lmCacheWholeSkin', '_lmSkinVariantAsk', '_lmSkinThumb', '_lmSkinShown', 'getCachedSkin',
+        '_lmSkinDepthNow', '_lmSkinRedepth', '_lmSkinFrameNeed', '_lmUrlKeys', '_lmTeamboardSkinSrc']
+        .map((n) => differential.method(src, n)).join(',') + '})', sb);
+    Object.assign(A, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [], _pendingSkinLoads: new Set(),
+        _lmSkinDepth: () => 512, _lmTouchSkin() { }, _lmTrimSkinCache() { }, _lmSkinJobTrim() { }, _lmSkinDecodeNext() { }, _lmSkinJobsSchedule() { },
+        _lmSkinJobs: [], _lmSkinDecodeWait: [],
+        _lmSkinCircle(d) { made.push(d); return { width: d, height: d, getContext: () => ({ drawImage() { } }) }; } });
+    const run = () => { const js = A._lmSkinJobs.splice(0); for (const j of js)
+        A._lmSkinJobRun(j); return js.length; };
+    const C = A.customSkinsCache, pic = { width: 512, height: 512, src: 'https://skins.example.test/a.png' }, sheet = { width: 1024, height: 512 };
+    /* a finished download of a skin, then its draws, the teamboard and the target panel */
+    A._pendingSkinLoads.add('a');
+    A._lmSkinJobAdd(C, 'a', pic, undefined, true);
+    run();
+    const drawn = A.getCachedSkin(C, 'a');
+    const board = A._lmTeamboardSkinSrc('https://skins.example.test/A.png', 'a'), ready = A._lmSkinShown('a');
+    check('PX-SKIN-VARIANT-DEMAND 3: a skin used only as a cell (download, draws, teamboard, target panel) never makes its 64 px thumbnail', drawn === C.a_cached && board === pic.src && ready === C.a_cached && !C.a_cached2 && made.join() === '512' && A._lmSkinJobs.length === 0, JSON.stringify({ made, board, thumb: !!C.a_cached2 }));
+    /* asked for (twice before its job ran, then again) */
+    const t1 = A._lmSkinThumb('a'), t2 = A._lmSkinThumb('a'), jobs1 = run();
+    const thumb = C.a_cached2, t3 = A._lmSkinThumb('a'), jobs2 = run();
+    check('  asking for the thumbnail makes it once (one job, no download), then gives the same canvas; the cell canvas is not made again', t1 === null && t2 === null && jobs1 === 1 && !!thumb && thumb.width === 64 && thumb._lmVariant.purpose === 'thumbnail' && t3 === thumb && jobs2 === 0 &&
+        made.join() === '512,64' && A._lmSkinShown('a') === thumb, JSON.stringify({ jobs1, jobs2, made }));
+    /* a download of a 2-frame sheet still waiting for its canvases: the thumbnail ask goes into its job */
+    C.s = sheet;
+    A._lmSkinJobAdd(C, 's', sheet, true, false);
+    A._lmSkinThumb('s');
+    const waiting = A._lmSkinJobs.length, want = A._lmSkinJobs[0] && A._lmSkinJobs[0].want;
+    run();
+    check('  an ask while a job of the URL waits is merged into it: one job makes the cell frames and the thumbnail', waiting === 1 && want === (lmSkinWant['cell-first'] | lmSkinWant['cell-second'] | lmSkinWant.thumbnail) && !!C.s_cached && !!C.s_cached2, JSON.stringify({ waiting, want }));
+    check('  the teamboard and the target panel ask for a ready picture through _lmSkinShown (no thumbnail key of their own)', ['_lmTeamboardSkinSrc', 'updateTarget'].every((n) => { const m = differential.method(src, n); return /this\._lmSkinShown\(/.test(m) && m.indexOf('_cached2') < 0; }));
+}
 /* #74 PX-SKIN-VARIANT-DEMAND B: a canvas wanted while its picture is loaded is made from it through the job
- * queue (no download), at most every 30 s per picture and kind, at once for a new picture; loadSkin of a
- * loaded picture for a badge asks for that canvas */
+ * queue (no download), at most every 30 s per picture and purpose, at once for a new picture; a job of the
+ * URL that waits takes the ask (merged by _lmSkinJobAdd); loadSkin of a loaded picture for a badge asks for
+ * that canvas */
 {
     let now = 0;
     const jobs = [];
-    const V = vm.runInNewContext('({' + differential.method(src, '_lmSkinVariantAsk') + '})', { Date: { now: () => now }, WeakMap, String });
+    const V = vm.runInNewContext('({' + differential.method(src, '_lmSkinVariantAsk') + '})', { Date: { now: () => now }, WeakMap, String, lmSkinWant });
     const pic1 = { width: 512, height: 512 }, pic2 = { width: 512, height: 512 };
     Object.assign(V, { customSkinsCache: { u: pic1 }, _pendingSkinLoads: new Set(), _lmSkinJobMap: new Map(),
-        _lmSkinJobAdd(_c, u, o, a, p) { jobs.push(u + ':' + a + ':' + p + ':' + (o === pic1 ? 1 : 2)); } });
+        _lmSkinJobAdd(_c, u, o, a, p, w) { jobs.push(u + ':' + a + ':' + p + ':' + (o === pic1 ? 1 : 2) + ':' + w); } });
     const seq = [];
     for (const dt of [0, 100, 29999, 30000]) {
         now = dt;
-        V._lmSkinVariantAsk('u', 'fbSkin');
+        V._lmSkinVariantAsk('u', 'badge');
         seq.push(jobs.length);
     }
     V.customSkinsCache.u = pic2;
-    V._lmSkinVariantAsk('u', 'fbSkin');
+    V._lmSkinVariantAsk('u', 'badge');
     V._pendingSkinLoads.add('u');
     now = 90000;
-    V._lmSkinVariantAsk('u', 'fbSkin');
+    V._lmSkinVariantAsk('u', 'badge');
     V._pendingSkinLoads.clear();
+    const beforeJob = jobs.length;
     V._lmSkinJobMap.set('u', {});
-    V._lmSkinVariantAsk('u', 'fbSkin');
+    V._lmSkinVariantAsk('u', 'badge');
     V._lmSkinJobMap.clear();
     V.customSkinsCache.f = { width: 1, height: 1, _failed: true };
-    V._lmSkinVariantAsk('f', 'fbSkin');
-    V._lmSkinVariantAsk('none', 'fbSkin');
-    check('PX-SKIN-VARIANT-DEMAND B: a canvas of a loaded picture is made from it through the job queue (on-screen), again only after 30 s, at once for a new picture; nothing while it loads or a job runs, nor for a failed or absent picture', seq.join() === '1,1,1,2' && jobs.length === 3 && jobs[0] === 'u:fbSkin:true:1' && jobs[2] === 'u:fbSkin:true:2', seq.join() + ' / ' + jobs.join());
+    V._lmSkinVariantAsk('f', 'badge');
+    V._lmSkinVariantAsk('none', 'badge');
+    V._lmSkinVariantAsk('u', 'thumbnail');
+    check('PX-SKIN-VARIANT-DEMAND B: a canvas of a loaded picture is made from it through the job queue (on-screen), again only after 30 s per purpose, at once for a new picture; nothing while it downloads, nor for a failed or absent picture; a waiting job of the URL takes the ask', seq.join() === '1,1,1,2' && beforeJob === 3 && jobs.length === 5 && jobs[0] === 'u:fbSkin:true:1:8' && jobs[2] === 'u:fbSkin:true:2:8' && jobs[3] === 'u:fbSkin:true:2:8' &&
+        jobs[4] === 'u:undefined:true:2:4', seq.join() + ' / ' + jobs.join());
     /* loadSkin: a loaded picture asked for as a badge */
     const asked = [];
     const sb = { window: { _lmBlankSkins: {} }, Date, Number, Math, console, _lmSkinRes: () => ({ resolve: (u) => ({ key: u, cands: [u] }) }) };
@@ -1136,13 +1182,13 @@ async function secondFrame() {
     L.loadSkin(L.customSkinsCache, u);
     L.customSkinsCache[u + '_cached4'] = pic2;
     L.loadSkin(L.customSkinsCache, u, 'fbSkin');
-    check('  loadSkin of a loaded picture asks for its missing badge canvas (only for a badge, only when missing)', asked.join() === u + ':fbSkin', asked.join());
+    check('  loadSkin of a loaded picture asks for its missing badge canvas (only for a badge, only when missing)', asked.join() === u + ':badge', asked.join());
 }
 /* #74 PX-SKIN-VARIANT-DEMAND D: the teamboard shows a ready skin by a URL: its picture's own http(s) or data:
  * URL, else the canonical key (a canvas has no complete / src; a picture read from a Blob has a revoked
  * blob: URL); before it is ready, the URL as given */
 {
-    const T = vm.runInNewContext('({' + differential.method(src, '_lmTeamboardSkinSrc') + '})', {});
+    const T = vm.runInNewContext('({' + ['_lmTeamboardSkinSrc', '_lmSkinShown'].map((n) => differential.method(src, n)).join(',') + '})', {});
     const K = 'https://skins.example.test/k.png', given = 'https://skins.example.test/K.png';
     const cv = (w) => ({ width: w, height: w });
     const img = (src, done = true) => ({ complete: done, naturalWidth: done ? 512 : 0, width: done ? 512 : 0, src });

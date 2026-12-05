@@ -358,6 +358,7 @@ check('the team skins are rebuilt with the teammate nick set', /_lmTeammateNickS
         method(appChatUploadSrc, 'setTargetingInfo'),
         method(appChatUploadSrc, 'changeTarget'),
         method(appChatUploadSrc, 'updateTarget'),
+        method(appSkinsSrc, '_lmSkinShown'),
         method(appPpv7Src, 'checkPlayerID'),
         method(appSkinsSrc, '_lmSkinCacheKey')
     ].join(',') + ', escapeHTML: function (s) { return s; }, shortMassFormat: function (m) { return String(m); }, calculateMapSector: function () { return "A1"; },' +

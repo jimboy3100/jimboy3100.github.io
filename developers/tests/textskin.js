@@ -213,11 +213,13 @@ async function skinMethods() {
          * apart and never fires here (skincache.js checks it with fake timers) */
         setTimeout: (f, ms) => { if (ms !== undefined && ms >= 1000)
             return -1; timers.push(f); return 1000 + timers.length; }, clearTimeout: () => { },
-        lmSkinJobsRun: C.lmSkinJobsRun, lmSkinJobPick: C.lmSkinJobPick, lmSkinJobDrop: C.lmSkinJobDrop, lmSkinSlack: C.lmSkinSlack };
+        lmSkinJobsRun: C.lmSkinJobsRun, lmSkinJobPick: C.lmSkinJobPick, lmSkinJobDrop: C.lmSkinJobDrop, lmSkinSlack: C.lmSkinSlack,
+        /* the bit of each skin canvas purpose in a job's want (app-skin-jobs.js lmSkinWant) */
+        lmSkinWant: { 'cell-first': 1, 'cell-second': 2, thumbnail: 4, badge: 8, 'legacy-whole': 16 } };
     vm.createContext(sb);
     /* the skin queues' clock (lmClockMs), on this sandbox's performance.now */
     vm.runInContext(grab('lmClockMs'), sb);
-    vm.runInContext('Object.assign(app, {' + ['_lmSkinJobAdd', '_lmSkinJobTrim', '_lmSkinJobDropOne', '_lmSkinDecodeNext', '_lmSkinJobsSchedule', '_lmSkinJobRun', '_lmSkinCanvases'].map(method).join(',\n') + '});', sb);
+    vm.runInContext('Object.assign(app, {' + ['_lmSkinJobAdd', '_lmSkinJobTrim', '_lmSkinJobDropOne', '_lmSkinDecodeNext', '_lmSkinJobsSchedule', '_lmSkinJobRun', '_lmSkinWantOf', '_lmSkinCanvases'].map(method).join(',\n') + '});', sb);
     const made = [];
     const realApp = sb.app;
     Object.assign(realApp, {
@@ -246,14 +248,14 @@ async function skinMethods() {
     check('job: one rAF scheduled, one job per URL', raf.length === 1 && realApp._lmSkinJobs.length === 1);
     runRaf();
     check('job: published from the frame, first image wins, then stamped and trimmed', realApp.customSkinsCache.u1 === img1 && realApp.touched.join() === 'u1' && realApp.trims === 1);
-    check('job: canvases of a plain skin (512 + 64 px) and no longer pending', made.join() === 'c:u1,c2:u1' && !realApp._pendingSkinLoads.has('u1') && !realApp._lmSkinJobMap.has('u1'));
+    check('job: the canvas of a plain skin (512 px; the 64 px thumbnail only when asked for, #74 PX-SKIN-VARIANT-DEMAND 3) and no longer pending', made.join() === 'c:u1' && !realApp._pendingSkinLoads.has('u1') && !realApp._lmSkinJobMap.has('u1'));
     made.length = 0;
     realApp._lmSkinJobAdd(realApp.customSkinsCache, 'u2', {}, true, false);
     realApp._lmSkinJobAdd(realApp.customSkinsCache, 'u3', {}, 'fbSkin', false);
     realApp._lmSkinJobAdd(realApp.customSkinsCache, 'u4', {}, 'animatedSkins', false);
     check('jobs added in one burst share one rAF', raf.length === 1);
     runRaf();
-    check('2-frame sheet: both frames + thumbnail; fbSkin; animatedSkins (as before)', made.join() === 'c:u2,c2:u2,c3:u2,c4:u3,ca:u4,c2:u4');
+    check('2-frame sheet: both frames; fbSkin: the badge; animatedSkins: the whole picture (no thumbnail)', made.join() === 'c:u2,c3:u2,c4:u3,ca:u4');
     /* image.decode(): queued only after it settles */
     let resolve;
     realApp._lmSkinJobAdd(realApp.customSkinsCache, 'u5', { decode: () => new Promise((r) => { resolve = r; }) }, undefined, false);

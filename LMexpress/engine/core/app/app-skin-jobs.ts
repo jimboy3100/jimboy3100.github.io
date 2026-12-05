@@ -8,11 +8,6 @@
 (function () {
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
     const lmFinishedGameSkinCanvases = new WeakSet<HTMLCanvasElement>();
-    /* the customSkinsCache suffix of each skin canvas purpose (#74 PX-SKIN-VARIANT-DEMAND 2): the keys
-     * every reader, addon and the cache trim know */
-    const lmSkinSuffix: Record<LmSkinPurpose, string> = {
-        'cell-first': '_cached', 'cell-second': '_cached3', thumbnail: '_cached2', badge: '_cached4', 'legacy-whole': '_cached[object Object]'
-    };
 
     window._lmMergeDescriptors(application, {
         checkgraphics() {
@@ -46,10 +41,20 @@
         _lmSkinJobMax: 96,
         _lmSkinDecodeMax: 6,
         _lmSkinDecodeMs: 8000,
-        _lmSkinJobAdd(img, url, imageObj, animated, isPriority) {
+        _lmSkinJobAdd(img, url, imageObj, animated, isPriority, want) {
             var map = this._lmSkinJobMap || (this._lmSkinJobMap = new Map());
-            if (map.has(url)) return;
-            var job = { img: img, url: url, obj: imageObj, animated: animated, seen: isPriority ? Date.now() : 0 };
+            var had = map.get(url);
+            if (had) {
+                /* one job per URL: canvases asked for while it waits are made by it too (#74
+                 * PX-SKIN-VARIANT-DEMAND: the demand is merged), and that ask makes it go first */
+                if (want) {
+                    had.want = (had.want || this._lmSkinWantOf(had.animated)) | want;
+                    if (animated === true) had.animated = true;
+                    if (isPriority) had.seen = Date.now();
+                }
+                return;
+            }
+            var job = { img: img, url: url, obj: imageObj, animated: animated, want: want || 0, seen: isPriority ? Date.now() : 0 };
             map.set(url, job);
             var wait = this._lmSkinDecodeWait || (this._lmSkinDecodeWait = []);
             var jobs = this._lmSkinJobs || (this._lmSkinJobs = []);
@@ -207,25 +212,40 @@
             /* the cache trim runs after the canvases exist, so it counts their bytes (#74
              * PX-SKIN-MEMORY-BOUNDS), also when making them threw */
             try {
-                this._lmSkinCanvases(url, job.animated);
+                this._lmSkinCanvases(url, job.animated, job.want);
             } finally {
                 if (own) this._lmTrimSkinCache();
             }
         },
-        _lmSkinCanvases(url, animated) {
-            if (animated === "animatedSkins") {
+        /* what a finished download of each kind makes (bits of lmSkinWant): the whole picture for
+         * 'animatedSkins', the badge for 'fbSkin', else a cell's frames (the second only of a 2-frame
+         * sheet). The 64 px thumbnail is made only when asked for (_lmSkinThumb, #74
+         * PX-SKIN-VARIANT-DEMAND 3). */
+        _lmSkinWantOf(animated) {
+            if (animated === "animatedSkins") return lmSkinWant['legacy-whole'];
+            if (animated === "fbSkin") return lmSkinWant.badge;
+            return lmSkinWant['cell-first'] | (animated === true ? lmSkinWant['cell-second'] : 0);
+        },
+        /* the canvases of url a job makes: want (bits of lmSkinWant), 0 what its kind makes (_lmSkinWantOf) */
+        _lmSkinCanvases(url, animated, want) {
+            var w = want || this._lmSkinWantOf(animated);
+            if (w & lmSkinWant['legacy-whole']) {
                 this.cacheQueueSkinAnimated.push(url);
                 if (this.cacheQueueSkinAnimated.length === 1) this.cacheSkinAnimated(this.customSkinsCache, animated);
-                this.cacheQueue2.push(url);
-                if (this.cacheQueue2.length === 1) this.cacheSkin2(this.customSkinsCache);
-            } else if (animated !== "fbSkin") {
+            }
+            if (w & lmSkinWant['cell-first']) {
                 this.cacheQueue.push(url);
                 if (this.cacheQueue.length === 1) this.cacheSkin(this.customSkinsCache, animated);
+            }
+            if (w & lmSkinWant['cell-second']) {
+                this.cacheQueue3.push(url);
+                if (this.cacheQueue3.length === 1) this.cacheSkin3(this.customSkinsCache);
+            }
+            if (w & lmSkinWant.thumbnail) {
                 this.cacheQueue2.push(url);
                 if (this.cacheQueue2.length === 1) this.cacheSkin2(this.customSkinsCache);
-                if (animated === true) this.cacheQueue3.push(url);
-                if (this.cacheQueue3.length === 1) this.cacheSkin3(this.customSkinsCache);
-            } else {
+            }
+            if (w & lmSkinWant.badge) {
                 this.cacheQueue4.push(url);
                 if (this.cacheQueue4.length === 1) this.cacheSkin4(this.customSkinsCache);
             }
@@ -367,26 +387,21 @@
          * or of a fixed one (the thumbnail) asks nothing. Its URL's canvases of its kind (its variant:
          * a cell's frames of a sheet or not, the badge, the whole picture) are made again through the
          * skin job queue (the frame budget, as a finished download; no download), once per canvas
-         * and size. The old canvas is drawn until the new one is published. While a job of the URL
-         * waits (it may make other canvases only, e.g. the badge), it is kept wanted and this canvas
-         * is asked for after it, so a shared URL's game skin and badge are both made again.
+         * and size. The old canvas is drawn until the new one is published. A job of the URL that
+         * waits (it may make other canvases only, e.g. the badge) makes this one too (the demand is
+         * merged), so a shared URL's game skin and badge are both made again.
          */
         _lmSkinRedepth(url, raster) {
             var v = raster._lmVariant;
             if (!v || !v.rev) return;
             var d = this._lmSkinDepthNow();
             if (!d || v.rev === d) return;
-            var job = this._lmSkinJobMap && this._lmSkinJobMap.get(url);
-            if (job) {
-                job.seen = Date.now();
-                return;
-            }
             if (raster._lmDepthAsk === d) return;
-            raster._lmDepthAsk = d;
             var src = this.customSkinsCache[url];
             if (!src || src._failed) return;
+            raster._lmDepthAsk = d;
             var animated: LmSkinAnim = v.purpose === 'badge' ? 'fbSkin' : v.purpose === 'legacy-whole' ? 'animatedSkins' : v.sheet ? true : undefined;
-            this._lmSkinJobAdd(this.customSkinsCache, url, /** @type {LmSkinImage} */ ((src) as LmSkinImage), animated, true);
+            this._lmSkinJobAdd(this.customSkinsCache, url, /** @type {LmSkinImage} */ ((src) as LmSkinImage), animated, true, lmSkinWant[v.purpose]);
         },
         /*
          * What the frame of url a cell draws needs (#74 PX-SKIN-VARIANT-DEMAND 2; drawRender._lmSkinFrame,
@@ -397,25 +412,25 @@
             if (node && node._lmVariant) this._lmSkinRedepth(url, /** @type {LmAppSkinCanvas} */ ((node) as LmAppSkinCanvas));
         },
         /*
-         * A canvas of url is wanted (animated: which, as for loadSkin) while its picture is loaded
-         * without it, e.g. a Facebook badge (_cached4) of a picture loaded as a cell skin (#74
-         * PX-SKIN-VARIANT-DEMAND B): made from that picture through the job queue, no download. Asked
-         * again at most every 30 s per picture and kind (a canvas that cannot be drawn is not tried
-         * in every frame); a new picture of the URL is asked at once.
+         * A canvas of url is wanted (purpose: which) while its picture is loaded without it, e.g. a
+         * Facebook badge (_cached4) of a picture loaded as a cell skin (#74 PX-SKIN-VARIANT-DEMAND B)
+         * or the thumbnail asked for (3): made from that picture through the job queue, no download;
+         * a job of the URL that waits makes it too (the demand is merged). Asked again at most every
+         * 30 s per picture and purpose (a canvas that cannot be drawn is not tried in every frame); a
+         * new picture of the URL is asked at once.
          */
-        _lmSkinVariantAsk(url, animated) {
+        _lmSkinVariantAsk(url, purpose) {
             var cache = this.customSkinsCache, src = cache[url];
             if (!src || src._failed) return;
-            /* its download or a job of the URL is still running: asked again after it */
+            /* its download is still running: asked again after it */
             if (this._pendingSkinLoads && this._pendingSkinLoads.has(url)) return;
-            if (this._lmSkinJobMap && this._lmSkinJobMap.has(url)) return;
             var asked = this._lmSkinVarAsked || (this._lmSkinVarAsked = new WeakMap<object, Record<string, number>>());
-            var mark = asked.get(src), tag = String(animated), now = Date.now();
-            var at = mark ? mark[tag] : undefined;
+            var mark = asked.get(src), now = Date.now();
+            var at = mark ? mark[purpose] : undefined;
             if (at !== undefined && now - at >= 0 && now - at < 30000) return;
             if (!mark) asked.set(src, mark = {});
-            mark[tag] = now;
-            this._lmSkinJobAdd(cache, url, /** @type {LmSkinImage} */ ((src) as LmSkinImage), animated, true);
+            mark[purpose] = now;
+            this._lmSkinJobAdd(cache, url, /** @type {LmSkinImage} */ ((src) as LmSkinImage), purpose === 'badge' ? 'fbSkin' : purpose === 'cell-second' ? true : undefined, true, lmSkinWant[purpose]);
         },
         /* skin canvas size: 512 px divided by the graphics quality */
         _lmSkinDepth() {
@@ -506,5 +521,12 @@
             return out;
         },
     });
+    /* per skin canvas purpose (#74 PX-SKIN-VARIANT-DEMAND): its customSkinsCache suffix (the keys every
+     * reader, addon and the cache trim know) and its bit in what a skin job makes (LmAppSkinJob.want);
+     * read by the methods above when they run (here: the merge call stays at the top of the file) */
+    const lmSkinSuffix: Record<LmSkinPurpose, string> = {
+        'cell-first': '_cached', 'cell-second': '_cached3', thumbnail: '_cached2', badge: '_cached4', 'legacy-whole': '_cached[object Object]'
+    };
+    const lmSkinWant: Record<LmSkinPurpose, number> = { 'cell-first': 1, 'cell-second': 2, thumbnail: 4, badge: 8, 'legacy-whole': 16 };
     window._lmCore_app_skin_jobs = true;
 })();

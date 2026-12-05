@@ -581,13 +581,13 @@
         },
         /*
          * The URL the teamboard <img> of a skin shows (#74 PX-SKIN-VARIANT-DEMAND D): once a picture
-         * or canvas of it (the 64 px thumbnail first) is ready, the picture's own http(s) or data: URL,
-         * else the canonical key; a canvas has no complete or src, and a picture read from a Blob has a
-         * revoked blob: URL. Before that, the URL as given.
+         * or canvas of it is ready (_lmSkinShown: it makes no thumbnail, 3), the picture's own http(s)
+         * or data: URL, else the canonical key; a canvas has no complete or src, and a picture read from
+         * a Blob has a revoked blob: URL. Before that, the URL as given.
          */
         _lmTeamboardSkinSrc(skinUrl, key) {
             var c = this.customSkinsCache;
-            var pic = c[key + "_cached2"] || c[key + "_cached"] || c[key];
+            var pic = this._lmSkinShown(key);
             if (!pic || pic._failed || pic.complete === false || !((pic.naturalWidth || pic.width || 0) > 0)) return skinUrl;
             var src = c[key], own = src && typeof src.src === 'string' ? src.src : '';
             return /^(https?:\/\/|data:image\/)/i.test(own) ? own : key;

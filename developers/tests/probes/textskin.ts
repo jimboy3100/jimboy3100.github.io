@@ -48,7 +48,8 @@
     let w = 0;
     for (w = 0; w < 40 && !A.customSkinsCache[url + '_cached']; w++) await new Promise((r) => { requestAnimationFrame(r); });
     const cv = A.customSkinsCache[url + '_cached'] as HTMLCanvasElement | undefined;
-    need('published with its canvases from a frame', A.customSkinsCache[url] === im && !!cv && cv.width > 0 && !!A.customSkinsCache[url + '_cached2']);
+    /* its cell canvas; the 64 px thumbnail only when asked for (#74 PX-SKIN-VARIANT-DEMAND 3) */
+    need('published with its canvas from a frame, no thumbnail nobody asked for', A.customSkinsCache[url] === im && !!cv && cv.width > 0 && !A.customSkinsCache[url + '_cached2']);
     need('no longer pending', !A._pendingSkinLoads.has(url) && !(A._lmSkinJobMap && A._lmSkinJobMap.has(url)));
     info.skinFrames = w;
   } catch (e) {

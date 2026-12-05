@@ -594,7 +594,7 @@ interface irenderfromagario {
                 if (srcPic && !srcPic._failed) {
                     /* the picture is loaded (as a cell skin, say) without its badge canvas: made from
                      * it, no download (#74 PX-SKIN-VARIANT-DEMAND B) */
-                    if (typeof app._lmSkinVariantAsk === 'function') app._lmSkinVariantAsk(ck, "fbSkin");
+                    if (typeof app._lmSkinVariantAsk === 'function') app._lmSkinVariantAsk(ck, 'badge');
                     return null;
                 }
                 /* FB-1: the skin cache trim drops a badge picture like any unused skin, and the packet that

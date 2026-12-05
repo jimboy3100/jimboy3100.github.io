@@ -202,6 +202,25 @@
             drawRender._lmSkinFrame(skinMap, skinCache, own ? this : null, this._lmUrlKeys(skinMap));
             return drawRender._lmSkinFrameNode;
         },
+        /*
+         * The 64 px thumbnail of skin URL url (its variant 'thumbnail', #74 PX-SKIN-VARIANT-DEMAND 3):
+         * made only when asked for here, from the loaded picture through the job queue (no download),
+         * once; null until it is made. No loaded skin makes one by itself any more.
+         */
+        _lmSkinThumb(url) {
+            var t = this.customSkinsCache[url + '_cached2'];
+            if (t)
+                return t;
+            this._lmSkinVariantAsk(url, 'thumbnail');
+            return null;
+        },
+        /* a picture of skin URL url that is ready, made for nobody: its thumbnail if one was asked for,
+         * else its cell canvas, else the loaded picture; null when none (the teamboard and the target
+         * panel test readiness with it and show the URL, not these pixels: no thumbnail is made for them) */
+        _lmSkinShown(url) {
+            var c = this.customSkinsCache;
+            return c[url + '_cached2'] || c[url + '_cached'] || c[url] || null;
+        },
         /* cacheCustomSkin ignores an empty URL, so the own nick kept its previous custom
          * skin (and blocked the owned vanilla skin) after the skin field was cleared. */
         clearOwnCustomSkin(nick, color) {

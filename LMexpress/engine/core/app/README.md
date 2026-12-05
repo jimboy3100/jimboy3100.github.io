@@ -78,7 +78,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
    key's layer once it is uploaded, the old layer drawn until then: `drawRender._lmSkinLayerOf`). Which
    frame a cell draws (the second of an animated skin in its half minute): `drawRender._lmSkinFrame`,
    the one lookup of Canvas2D (`getCachedSkin`) and both PixiJS packers. A canvas missing while its
-   picture is loaded (the Facebook badge `_cached4`) is made from it, no download (`_lmSkinVariantAsk`).
+   picture is loaded (the Facebook badge `_cached4`) is made from it, no download (`_lmSkinVariantAsk`;
+   a job of the URL that waits takes the ask: one job per URL, its demand merged). A download makes only
+   what its kind draws: the 64 px thumbnail (`_cached2`) is made when asked for (`_lmSkinThumb`); the
+   teamboard and the target panel show the URL and test readiness with `_lmSkinShown`, which makes nothing.
    `_lmTrimSkinCache` bounds it after a job's canvases exist, counting every picture once by object
    (published skins, job pictures, memory-cache pictures nothing else holds, which go first); a pass
    left over a limit by skins drawn in the last second runs once more when that second is over.
@@ -103,7 +106,7 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   8 s deadlines (fetch and body, Blob image, direct Image, IndexedDB read and decode); a late or
   repeated callback of an ended attempt or request only frees its own resources.
 - In-memory skin state lives for the page (#91): `customSkinsCache` with the derived `_cached` /
-  `_cached2` canvases and a `glSkinMap` `-1` marker left by a tainted upload are not replaced inside a
+  `_cached2` / `_cached3` / `_cached4` canvases and a `glSkinMap` `-1` marker left by a tainted upload are not replaced inside a
   running page (only a canvas of another graphics size is made again, from the same picture). An official custom skin tainted by an older no-CORS load becomes clean on the next page
   load: the CORS fetch of `isOfficialCustomUrl` recovers a warm no-CORS HTTP cache entry with one
   `cache: 'no-store'` retry in the same queue slot (`loadSkin`).

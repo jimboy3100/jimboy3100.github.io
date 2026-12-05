@@ -432,7 +432,8 @@ type LmSkinCache = Record<string, LmSkinPic>;
 /* loadSkin's third argument: true (a 2-frame sheet), 'animatedSkins', 'fbSkin' or none */
 type LmSkinAnim = boolean | 'animatedSkins' | 'fbSkin' | undefined;
 /* a loaded skin waiting for its canvases (_lmSkinJobAdd) */
-interface LmAppSkinJob extends LmSkinQueued { img: LmSkinCache; url: string; obj: LmSkinImage; animated: LmSkinAnim }
+/* want: the canvases it makes (bits of app-skin-jobs.js lmSkinWant; 0: what a download of its kind makes) */
+interface LmAppSkinJob extends LmSkinQueued { img: LmSkinCache; url: string; obj: LmSkinImage; animated: LmSkinAnim; want: number }
 /* the download queue shared by all loadSkin calls (window._skinLoadQueue) and a waiting download */
 interface LmSkinLoadTask { run: (done: () => void) => void; prio: boolean; cancel: (() => void) | undefined }
 /* #74 PX-SKIN-REQUEST-OWNERSHIP: the network stage of one loadSkin request (app._lmSkinRequests, one per
@@ -470,13 +471,15 @@ interface LmApplication {
     _lmSkinDecodeOff?: boolean;
     /* decode() calls not settled yet, also after their deadline */
     _lmSkinDecodeLive?: number;
-    _lmSkinJobAdd(img: LmSkinCache, url: string, imageObj: LmSkinImage, animated: LmSkinAnim, isPriority: boolean | undefined): void;
+    _lmSkinJobAdd(img: LmSkinCache, url: string, imageObj: LmSkinImage, animated: LmSkinAnim, isPriority: boolean | undefined, want?: number): void;
     _lmSkinJobTrim(): void;
     _lmSkinJobDropOne(job: LmAppSkinJob): void;
     _lmSkinDecodeNext(): void;
     _lmSkinJobsSchedule(): void;
     _lmSkinJobRun(job: LmAppSkinJob): void;
-    _lmSkinCanvases(url: string, animated: LmSkinAnim): void;
+    /* what a finished download of a kind makes (bits of lmSkinWant) */
+    _lmSkinWantOf(animated: LmSkinAnim): number;
+    _lmSkinCanvases(url: string, animated: LmSkinAnim, want?: number): void;
     cacheSkin(skinCache: LmSkinCache, animated: LmSkinAnim): void;
     cacheSkin2(skinCache: LmSkinCache): void;
     cacheSkin3(skinCache: LmSkinCache): void;
@@ -496,7 +499,7 @@ interface LmApplication {
     _lmSkinDepthG?: unknown;
     _lmSkinDepthV?: number;
     /* a canvas of url wanted while its picture is loaded without it: made from it (job queue, no download) */
-    _lmSkinVariantAsk(url: string, animated: LmSkinAnim): void;
+    _lmSkinVariantAsk(url: string, purpose: LmSkinPurpose): void;
     _lmSkinVarAsked?: WeakMap<object, Record<string, number>>;
     /* lmFbBadge: when each failed badge picture was last asked again */
     _lmFbRetryAt?: Map<string, number>;
@@ -515,6 +518,10 @@ interface LmApplication {
     _lmSkinTrimLater(ms: number): void;
     /* null: no usable picture yet */
     getCachedSkin(skinCache: LmSkinCache, skinMap: string | null | undefined): LmSkinPic | null;
+    /* the 64 px thumbnail of url, asked for (made once, from the loaded picture); null until made */
+    _lmSkinThumb(url: string): LmSkinPic | null;
+    /* a ready picture of url (thumbnail, cell canvas or the picture); makes nothing */
+    _lmSkinShown(url: string): LmSkinPic | null;
     clearOwnCustomSkin(nick: string, color?: string | null): void;
     teamSkinUrl(nick: string, loose?: boolean): string | null;
     cacheCustomSkin(nick: string, color: string | null | undefined, skinUrl: string, vanilla?: boolean): void;
