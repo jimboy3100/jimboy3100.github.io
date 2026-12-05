@@ -535,11 +535,6 @@
    "LMexpress/engine/skinresolver.js",
    "LMexpress/modules/themeworkshop.js"
   ],
-  "resolveSkinAssetUrl": [
-   "LMexpress/modules/shop/skin-config-resolver.js",
-   "LMexpress/modules/shop/skin-equip.js",
-   "LMexpress/modules/skins/skin-utils.js"
-  ],
   "run": [
    "LMexpress/engine/gamepad.js",
    "LMexpress/engine/senpa_module.js"
