@@ -568,7 +568,8 @@ without Chrome. `node developers/tests/cellcolors.js [ogario.v4.js] [--no-chrome
 
 `malformed.js` feeds the real handleMessage / updateCells / decompressMessage (agar.io, Expanding
 Land and private servers, opcode 16 plain and compressed in 255) the 979 world updates of
-extras/jim.lm and written agar.io, Expanding Land and protocol 6-10 packets: the world they build
+developers/tests/fixtures/jim.lm (a real recording; the home page serves its copy
+quarantine/extras-old/jim.lm) and written agar.io, Expanding Land and protocol 6-10 packets: the world they build
 must stay the one of the parser before its checks (golden digests). Then every truncation of them,
 malformed counts, flags and terminators, the decoder's size and ratio limits and a bounded fuzz:
 a packet cut short changes nothing it has not read whole and never throws out of handleMessage.

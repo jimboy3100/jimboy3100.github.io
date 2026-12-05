@@ -25,7 +25,7 @@ const LEGACY_MAP = {
     'extras/legendhelper.js': 'LMexpress/utils/legendhelper.js',
     'extras/BleedingMod.js': 'LMexpress/utils/BleedingMod.js',
     'extras/rotating500images.js': 'LMexpress/utils/rotating500images.js',
-    'extras/jim.lm': 'quarantine/extras-old/jim.lm',
+    'extras/jim.lm': 'developers/tests/fixtures/jim.lm',
     'agarscripts/DiscordSIP.user.js': 'LMexpress/utils/DiscordSIP.user.js',
     'css/legend.css': 'LMexpress/css/legend.css',
     'css/ogario.v3.css': 'LMexpress/css/ogario.v3.css',
