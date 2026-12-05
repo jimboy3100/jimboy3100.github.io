@@ -78,13 +78,14 @@ function excludedByOwners(root) {
     const vendor = new Set(rev.reviews.filter((r) => r.kind === 'vendor').map((r) => r.path));
     return (rel) => vendor.has(rel) || res.some((r) => r.test(rel));
 }
-/* the runtime sources: the .ts (.cts, .mts) of a pair, a .js only where it has no TypeScript source */
-function listSources(root = ROOT) {
-    const skip = excludedByOwners(root), out = [];
+/* the runtime sources: the .ts (.cts, .mts) of a pair, a .js only where it has no TypeScript source;
+ * scope: other top folders or another skip pattern (htmlsinks.js: render included, more folders) */
+function listSources(root = ROOT, scope = {}) {
+    const skip = excludedByOwners(root), out = [], skipRe = scope.skip || SKIP;
     const walk = (dir) => {
         for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
             const rel = dir + '/' + e.name;
-            if (SKIP.test(rel + (e.isDirectory() ? '/' : '')))
+            if (skipRe.test(rel + (e.isDirectory() ? '/' : '')))
                 continue;
             if (e.isDirectory()) {
                 walk(rel);
@@ -97,7 +98,7 @@ function listSources(root = ROOT) {
             out.push(rel);
         }
     };
-    for (const d of DIRS)
+    for (const d of scope.dirs || DIRS)
         if (fs.existsSync(path.join(root, d)))
             walk(d);
     for (const rel of GENERATOR_SOURCES)

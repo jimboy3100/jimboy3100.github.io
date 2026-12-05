@@ -83,20 +83,21 @@ function excludedByOwners(root: string): (rel: string) => boolean {
     const vendor = new Set(rev.reviews.filter((r) => r.kind === 'vendor').map((r) => r.path));
     return (rel) => vendor.has(rel) || res.some((r) => r.test(rel));
 }
-/* the runtime sources: the .ts (.cts, .mts) of a pair, a .js only where it has no TypeScript source */
-function listSources(root: string = ROOT): string[] {
-    const skip = excludedByOwners(root), out: string[] = [];
+/* the runtime sources: the .ts (.cts, .mts) of a pair, a .js only where it has no TypeScript source;
+ * scope: other top folders or another skip pattern (htmlsinks.js: render included, more folders) */
+function listSources(root: string = ROOT, scope: { dirs?: readonly string[]; skip?: RegExp } = {}): string[] {
+    const skip = excludedByOwners(root), out: string[] = [], skipRe = scope.skip || SKIP;
     const walk = (dir: string): void => {
         for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
             const rel = dir + '/' + e.name;
-            if (SKIP.test(rel + (e.isDirectory() ? '/' : ''))) continue;
+            if (skipRe.test(rel + (e.isDirectory() ? '/' : ''))) continue;
             if (e.isDirectory()) { walk(rel); continue; }
             if (!SOURCE.test(e.name) || skip(rel)) continue;
             if (/js$/.test(e.name) && ['ts', 'cts', 'mts'].some((x) => fs.existsSync(path.join(root, rel.replace(/[cm]?js$/, x))))) continue;
             out.push(rel);
         }
     };
-    for (const d of DIRS) if (fs.existsSync(path.join(root, d))) walk(d);
+    for (const d of scope.dirs || DIRS) if (fs.existsSync(path.join(root, d))) walk(d);
     for (const rel of GENERATOR_SOURCES) if (fs.existsSync(path.join(root, rel))) out.push(rel);
     return out.sort();
 }

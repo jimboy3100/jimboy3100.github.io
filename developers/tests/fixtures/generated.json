@@ -1441,7 +1441,8 @@
         "developers/tests/lib/resource-ledger.js",
         "developers/tests/coupling.js",
         "developers/tests/lmhooks.js",
-        "developers/tests/thirdparty.js"
+        "developers/tests/thirdparty.js",
+        "developers/tests/htmlsinks.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1664,7 +1665,8 @@
         "developers/tests/lib/resource-ledger.ts",
         "developers/tests/coupling.ts",
         "developers/tests/lmhooks.ts",
-        "developers/tests/thirdparty.ts"
+        "developers/tests/thirdparty.ts",
+        "developers/tests/htmlsinks.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
