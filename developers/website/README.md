@@ -97,6 +97,12 @@ node developers/website/build-public-versions.cjs --check
 The game translation loader and non-allowlisted pages are unchanged. No new CI
 workflow is required for these local verification commands.
 
+`build-public-versions`, `build-public-icons`, `build-hotkey-knowledge` and
+`build-setting-knowledge` are registered in `developers/tests/fixtures/generated.json`
+(ids `public-versions`, `public-icons`, `hotkey-knowledge`, `setting-knowledge`), so
+`node developers/tests/generated.js` runs their `--check` when one of their inputs or
+pages changes, and `--all` always runs them.
+
 ## Local public fonts
 
 The public font snapshots preserve the upstream face descriptors and Unicode

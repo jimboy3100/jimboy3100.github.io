@@ -1,5 +1,5 @@
 {
-  "about": "Generated files and their generators (developers/tests/generated.js). outputs: globs of the files a generator writes (edit its inputs and run it, never the outputs by hand). inputs: globs whose change makes the check run. check: the generator's compare-only command (node <script> <args>). header: a first-lines marker that identifies outputs anywhere. needs: a path that must exist for the check to run (installed tooling). A file whose first lines say it is generated must belong to an entry here.",
+  "about": "Generated files and their generators (developers/tests/generated.js). outputs: globs of the files a generator writes (edit its inputs and run it, never the outputs by hand). inputs: globs whose change makes the check run. check: the generator's compare-only command (node <script> <args>). edits: files the generator rewrites only in part (a content-hash ?v=, an icon sprite, release anchors): they must exist and start its check, but give no ownership, so several generators and the file's owner may edit one page. history: \"full\" when the check needs the whole Git history (skipped in a shallow clone). header: a first-lines marker that identifies outputs anywhere. needs: a path that must exist for the check to run (installed tooling). A file whose first lines say it is generated must belong to an entry here.",
   "generators": [
     {
       "id": "i18n",
@@ -1887,6 +1887,171 @@
         "--check"
       ],
       "fix": "edit the LMexpress/modules/boot/inline/*.ts sources (the boot texts: developers/i18n/src, then node developers/i18n/build.js) then run node developers/tools/build-typescript.js --write"
+    },
+    {
+      "id": "public-versions",
+      "outputs": [],
+      "edits": [
+        "404.html",
+        "LMexpress/addons/expanding-land-description.html",
+        "LMexpress/olddeals.html",
+        "LMexpress/utils/LcHistory/LcHistory.html",
+        "LMmobile/index.html",
+        "Lc/Afewthings.html",
+        "Lc/Lc.html",
+        "Lc/LcPartyMode.html",
+        "Lc/articles/aboutrandomsquote.html",
+        "Lc/articles/announcement-1-2-2018.html",
+        "Lc/articles/announcement-18-10-2017.html",
+        "Lc/articles/announcement-24-2-2018.html",
+        "Lc/articles/announcement-26-10-2017.html",
+        "Lc/articles/announcement-27-12-2025.html",
+        "Lc/articles/announcement-29-12-2025.html",
+        "Lc/articles/announcement-29a-12-2025.html",
+        "Lc/articles/announcement-4-12-2017.html",
+        "Lc/articles/announcement-5-10-2017.html",
+        "Lc/articles/announcement4-11-2017.html",
+        "Lc/articles/article69closed.html",
+        "Lc/articles/article69legend.html",
+        "Lc/articles/articleeuenemies.html",
+        "Lc/articles/articlemod.html",
+        "Lc/articles/assistants.html",
+        "Lc/articles/eatensions.html",
+        "Lc/articles/elite-players.html",
+        "Lc/articles/enemyallies.html",
+        "Lc/articles/lc-abandons-discord.html",
+        "Lc/articles/lc-senpai.html",
+        "Lc/articles/modders.html",
+        "Lc/articles/websites-updated.html",
+        "Lc/articles/whylc.html",
+        "Lc/members.html",
+        "Lc/rules.html",
+        "changelog.html",
+        "compare.html",
+        "developers/videoskins.html",
+        "extras/legendffa.html",
+        "index.html",
+        "knowledge/index.html",
+        "monitor/history.html",
+        "monitor/index.html",
+        "nicks/index.html",
+        "nicks/nicknamechars.html",
+        "privacy.html",
+        "skinrotator.html",
+        "skins/index.html",
+        "skins/skinchecker.html",
+        "terms.html",
+        "themes/index.html"
+      ],
+      "inputs": [
+        "developers/website/build-public-versions.cts",
+        "developers/website/build-public-versions.cjs",
+        "developers/i18n/lib.ts",
+        "developers/i18n/lib.js",
+        "css/website/**",
+        "lib/lm-*.js",
+        "nicks/symbols.js",
+        "nicks/nick-ui.js",
+        "languages/lm-*.js"
+      ],
+      "check": [
+        "developers/website/build-public-versions.cjs",
+        "--check"
+      ],
+      "fix": "run: node developers/website/build-public-versions.cjs (after changing a public-site stylesheet, script or language bundle; the page URLs stay, only their ?v= content hashes change)"
+    },
+    {
+      "id": "public-icons",
+      "outputs": [
+        "css/website/public-icons.css"
+      ],
+      "edits": [
+        "index.html",
+        "Lc/Lc.html"
+      ],
+      "inputs": [
+        "developers/website/build-public-icons.cts",
+        "developers/website/build-public-icons.cjs",
+        "LMexpress/assets/icons/public-icons.svg",
+        "developers/i18n/src/site.json",
+        "developers/i18n/src/site-*.json"
+      ],
+      "check": [
+        "developers/website/build-public-icons.cjs",
+        "--check"
+      ],
+      "fix": "add the icon to LMexpress/assets/icons/public-icons.svg and run: node developers/website/build-public-icons.cjs"
+    },
+    {
+      "id": "hotkey-knowledge",
+      "outputs": [],
+      "edits": [
+        "knowledge/controls.json"
+      ],
+      "inputs": [
+        "developers/website/build-hotkey-knowledge.cts",
+        "developers/website/build-hotkey-knowledge.cjs",
+        "LMexpress/engine/hotkeysCommand.ts",
+        "LMexpress/engine/hotkeysCommand.js",
+        "developers/i18n/src/settings.json",
+        "developers/i18n/src/game2.json"
+      ],
+      "check": [
+        "developers/website/build-hotkey-knowledge.cjs",
+        "--check"
+      ],
+      "fix": "run: node developers/website/build-hotkey-knowledge.cjs (knowledge/controls.json legendModHotkeys follows LMexpress/engine/hotkeysCommand.ts)"
+    },
+    {
+      "id": "setting-knowledge",
+      "outputs": [],
+      "edits": [
+        "knowledge/settings.json"
+      ],
+      "inputs": [
+        "developers/website/build-setting-knowledge.cts",
+        "developers/website/build-setting-knowledge.cjs",
+        "LMexpress/engine/core/settings/map-settings.ts",
+        "LMexpress/engine/core/settings/map-settings.js",
+        "LMexpress/engine/core/app/app-menu-build.ts",
+        "LMexpress/engine/core/app/app-menu-build.js",
+        "developers/i18n/src/settings.json"
+      ],
+      "check": [
+        "developers/website/build-setting-knowledge.cjs",
+        "--check"
+      ],
+      "fix": "run: node developers/website/build-setting-knowledge.cjs (knowledge/settings.json schemaFacts and presetFacts follow the settings schema and the starter setups)"
+    },
+    {
+      "id": "changelog-releases",
+      "outputs": [
+        "releases/v*.html",
+        "news/*.html"
+      ],
+      "edits": [
+        "changelog.html",
+        "rss.xml",
+        "sitemap.xml",
+        "index.html",
+        "knowledge/graph.jsonld",
+        "knowledge/graph.ttl",
+        "knowledge/graph.rdf",
+        "llms-full.txt"
+      ],
+      "inputs": [
+        "developers/tools/changelog-releases.ts",
+        "developers/tools/changelog-releases.js",
+        "developers/tools/site/editorial-news.ts",
+        "developers/tools/site/editorial-news.js",
+        "developers/news/**"
+      ],
+      "check": [
+        "developers/tools/changelog-releases.js",
+        "--check"
+      ],
+      "history": "full",
+      "fix": "run after a \"Version 3.xxx\" commit, with full Git history: node developers/tools/changelog-releases.js (its pages follow the version commits, so --all runs it after a release)"
     }
   ]
 }

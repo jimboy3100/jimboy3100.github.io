@@ -1456,6 +1456,10 @@ developers/tests/process-supervision.ts text eol=lf
 developers/tests/mbtabtrace.ts text eol=lf
 developers/tests/pixibackend.ts text eol=lf
 developers/tests/lib/process-supervision.ts text eol=lf
+# Website generator outputs (generated.json public-icons, changelog-releases): LF like their builders write.
+css/website/public-icons.css text eol=lf
+releases/v*.html text eol=lf
+news/*.html text eol=lf
 # Historical Socket.IO public compatibility distributions: preserve exact bytes.
 ExampleScripts/socket-io.min.js -text
 LMexpress/addons/compatibility/socket-io.min.js -text

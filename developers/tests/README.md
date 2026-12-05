@@ -121,7 +121,10 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   as the script's own or another host's; `--api FILE` checks a copy), `generated.js`
   (generated files equal their generator's output, `fixtures/generated.json`; `--all` also runs the ones
   whose inputs did not change; a missing output, two owners of one output or a generated-marked file no
-  generator lists fails, `lib/generated-plan.ts`), `unsafetypes.js` (no `@ts-ignore` / `@ts-expect-error` /
+  generator lists fails, `lib/generated-plan.ts`; the website generators `public-versions`, `public-icons`,
+  `hotkey-knowledge`, `setting-knowledge` and `changelog-releases` list the pages they rewrite only in part
+  as `edits`, which start their check without owning the page, and `changelog-releases` has `history: "full"`
+  so a shallow clone skips it), `unsafetypes.js` (no `@ts-ignore` / `@ts-expect-error` /
   `@ts-nocheck`, and no file of the five compiler configs, the native templates, `developers/loader` or
   `developers/types` with more `any` in its types than `fixtures/unsafetypes-baseline.json`; a missing or
   unregistered native source fails, `lib/unsafe-inventory.ts`; `--update` only lowers it from a complete
