@@ -60,7 +60,7 @@
                 var pass = new X.UniformGroup({ u_glowPass: { value: glow ? 1 : 0, type: 'f32' } });
                 var sh = new X.Shader({ glProgram: glow ? progGlow : prog, resources: { lmCell: P.cellU, lmPass: pass, u_skinArray: P.skinNone, u_skinArray2: P.skinNone } });
                 var m = new X.Mesh({ geometry: geom, shader: sh });
-                /* the batch's frame blend (_lmGlBlend 1: SRC_ALPHA into the premultiplied canvas; the
+                /* the batch's frame blend (normal-npm: SRC_ALPHA into the premultiplied canvas; the
                  * mesh pipe takes the state's blend from the container) and its depth test (LESS,
                  * PixiJS's default function); the glow pass writes no depth */
                 m.blendMode = 'normal-npm';
@@ -113,7 +113,7 @@
                 }
                 var prog = new X.GlProgram({ vertex: stroke ? G.strokeVs : G.fillVs, fragment: stroke ? G.strokeFs : G.fillFs, name: stroke ? 'lm-jelly-band' : 'lm-jelly' });
                 var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: prog, resources: res }) });
-                /* the frame blend (_lmGlBlend 1), depth tested; bands write no depth */
+                /* the frame blend (normal-npm), depth tested; bands write no depth */
                 m.blendMode = 'normal-npm';
                 var st = X.State.for2d();
                 st.depthTest = true;

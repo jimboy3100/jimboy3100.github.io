@@ -1477,7 +1477,7 @@
          *      -> material travels INWARD
          *
          * The particles remain ordinary world-space state. Rendering is
-         * handled later by drawLegendWorldMapDebrisWebGL() on gridGl.
+         * handled later by drawLegendWorldMapDebrisWebGL() (the PixiJS land meshes).
          * ================================================================
          */
         spawnLegendWorldMapDebris(direction, count, strength) {

@@ -235,7 +235,7 @@
             });
             var res: Record<string, LmPixiSource | LmPixiWorldUniformGroup<LmPixiTextUniforms>> = ownSrc ? { lmText: u, u_own: ownSrc } : { lmText: u };
             if (!ownSrc) for (var b = 0; b < (this.glTextAtlasBanks || 8); b++) res['u_atlas' + b] = P.textNone;
-            /* the frame blend of the WebGL pass (_lmGlBlend 1: normal-npm), depth tested, no depth writes */
+            /* the frame blend (normal-npm), depth tested, no depth writes */
             var st = X.State.for2d();
             st.depthTest = depth !== false;
             st.depthMask = false;

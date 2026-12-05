@@ -10,7 +10,7 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
 - `render-2d-overlays.js`: `drawRender.init`, the frame loop `drawRender.render`, Canvas2D food,
   guides, minimap battle area, ghosts and fallbacks.
 - `render-frame.js`: `setView` (camera) and `renderFrame` (one frame).
-- `render-webgl-init.js`: canvases, the GL state cache (`_lmGlPass`), `canUseWebGLScene` and its reasons.
+- `render-webgl-init.js`: canvases, the program cache of the PixiJS raw context (`_lmGlProgram`), `canUseWebGLScene` and its reasons.
 - `render-webgl-shaders.js` (`initWebGL`, shaders, skin texture uploads), `render-webgl-cells.js`
   (`drawWebGLCellBatch`: bodies and jelly), `render-webgl-text.js` (label atlas),
   `render-webgl-shapes.js` (borders, rings, lines), `render-webgl-land.js` (terrain, food, debris),
@@ -21,21 +21,16 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
 
 - One `requestAnimationFrame` loop: FPS limit, Replay Studio hold, then `renderFrame`.
 - Per frame: camera (`setView`), the cell scene in WebGL or Canvas2D, the overlay marks above it.
-- GPU resources: two contexts, `gl` (cells, skins, labels, rings) and `gridGl` (grid, Expanding Land
-  map, food, helper rings, zone); skin texture arrays (`glSkinArray`, a second bank `glSkinArray2`).
+- GPU resources: the PixiJS context (cells, skins, labels, rings, grid, Expanding Land map, food,
+  helper rings; the custom WebGL contexts `gl` and `gridGl` are retired, #74 R); skin texture arrays
+  (`glSkinArray`, a second bank `glSkinArray2`).
 
 ## Invariants
 
 - `drawRender.render` always schedules the next frame, also when `renderFrame` throws.
-- Every draw pass starts with `_lmGlPass(gl, prog, vao, blend, depthFunc, depthWrite)`, which sets all
-  the state it draws with; no pass relies on what the previous one left. Program, VAO, BLEND /
-  DEPTH_TEST / CULL_FACE, blend function and viewport change only through `_lmGlProgram`, `_lmGlVao`,
-  `_lmGlCap`, `_lmGlBlend`, `_lmGlViewport` (cache `_lmGlSt` per context). The cache is reset when a
-  context is made or restored and after `_lmSkinGpuPut`.
-- The `gridGl` members are reset in named groups (`_lmGlSets`: grid, retry, rings, elMap, ...) by one
-  helper, `_lmGlDispose(gl, names, zero)` (render-webgl-init.js): it deletes their programs, VAOs and
-  buffers on a live context (`gl` null: nothing deleted) and sets them to null; the context-loss and
-  restore handlers and the lazy builders use it.
+- The skin and label uploads on the PixiJS raw context set the program only through `_lmGlProgram`
+  (cache `_lmGlSt`); the cache is forgotten (`_lmGlStReset`) after an upload that saves and puts back
+  the state itself (`_lmSkinGpuPut`, the label atlas) and when PixiJS is adopted.
 - `_lmGlGen` (render-webgl-shaders.js) goes up on every `webglcontextlost` and `webglcontextrestored`
   of `gl`: a skin upload job carries the generation it was queued in and is dropped when it differs
   (a restored context is the same object, so `gl` alone cannot tell).
@@ -53,7 +48,7 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
 ## Entry points
 
 `drawRender.init()`, `drawRender.render(ts)`, `renderFrame()`, `setView()`, `canUseWebGLScene(cells)`,
-`drawWebGLCellBatch(cells)`, `_lmGlPass(...)`, `_lmScheduleSkinUploads()`, `_lmSkinGpuPut(src, layer, copy)`.
+`drawWebGLCellBatch(cells)`, `_lmScheduleSkinUploads()`, `_lmSkinGpuPut(src, layer, copy)`.
 
 ## Verification
 
@@ -155,9 +150,9 @@ The custom WebGL renderer is no longer set up anywhere; its code goes in the nex
   any CSS colour Canvas2D takes (`_lmFoodRGB`). Canvas2D fills a colour's pellets as one path, so a
   translucent colour is laid once where its pellets overlap: PixiJS draws each translucent colour's
   pellets into an `AlphaFilter` of its alpha, in the colours' order (`_lmPixiFoodRuns`); the custom
-  WebGL renderer leaves such a list to Canvas2D. The other layers of
-  `gridGl` (grid, rings, debris) are drawn with its blend (premultiplied `gridGl`, `_lmGlBlend` 1:
-  PixiJS's `normal-npm`) straight on the canvas where `gridGl` lies (`_lmPixiGridGroup`); on a
+  WebGL renderer leaves such a list to Canvas2D. The other grid
+  layers (grid, rings, debris; the retired `gridGl` drew them) are drawn premultiplied (PixiJS's
+  `normal-npm`) straight on the canvas under the map layer (`_lmPixiGridGroup`); on a
   multisampled canvas the helper rings' quads are a pixel wider with the pixels outside their own quad
   discarded (`_lmPixiRingPad`), so they keep `gridGl`'s pixels. A frame that draws Expanding Land
   triangles on a multisampled canvas draws the layers into one render texture without multisampling

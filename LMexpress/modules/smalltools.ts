@@ -502,7 +502,7 @@
     var shot: StShot | null = null;
     function gameCanvases() {
         var dr = W.drawRender, list = /** @type {HTMLCanvasElement[]} */ (([]) as HTMLCanvasElement[]);
-        if (dr) [dr.backgroundCanvas, dr.gridCanvas, dr.canvas, dr.glCanvas, dr.overlayCanvas].forEach(function (c) { if (c && c.tagName === 'CANVAS' && list.indexOf(c) < 0) list.push(c); });
+        if (dr) [dr.backgroundCanvas, dr.canvas, dr.glCanvas, dr.overlayCanvas].forEach(function (c) { if (c && c.tagName === 'CANVAS' && list.indexOf(c) < 0) list.push(c); });
         if (!list.length) {
             var main = D.getElementById('canvas');
             if (main) list.push(/** @type {HTMLCanvasElement} */ ((main) as HTMLCanvasElement)); /* #canvas is the game canvas */

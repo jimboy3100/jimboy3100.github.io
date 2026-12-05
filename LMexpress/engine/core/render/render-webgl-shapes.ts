@@ -9,8 +9,8 @@
     var core = window.core;
     var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
-        /* GLSL of the helper ring programs (one instanced quad per ring; solid and dashed): shared by
-         * ensureGridHelperRings and the PixiJS ring meshes (render-pixi-world.js) */
+        /* GLSL of the helper ring programs (one instanced quad per ring; solid and dashed): the
+         * PixiJS ring meshes (render-pixi-world.js) */
         _lmGlslHelperRings() {
         var vertexSource = [
             '#version 300 es',
@@ -93,177 +93,9 @@
         ].join('\n');
             return { vs: vertexSource, solid: solidFragmentSource, dashed: dashedFragmentSource };
         },
-        ensureGridHelperRings() {
-            /*
-             * ============================================================
-             * WEBGL-ONLY LOWER HELPER LAYER
-             * ============================================================
-             *
-             * Opponent/split/double-split rings must NOT share this.gl
-             * with the atomic cell pass.
-             *
-             * this.gl may be cleared when any cell/skin/video forces the
-             * world to fall back to Canvas2D.
-             *
-             * gridGl belongs to a separate WebGL2 canvas physically BELOW
-             * both:
-             *
-             *     Canvas2D world
-             *     main WebGL world
-             *
-             * Therefore helper rings survive either rendering backend.
-             */
-            /* checked just below; the cast keeps it for createPipeline (a hoisted function
-             * declaration, where the check does not narrow) */
-            var gl =
-                 ((this.gridGl) as WebGL2RenderingContext);
-            if (
-                !gl ||
-                gl.isContextLost() ||
-                !this.gridGlVBO
-            ) {
-                return false;
-            }
-            /*
-             * A restored context can be the same JS object as the lost one: the
-             * loss (_lmGridMarkLost) drops these members, so a pipeline present
-             * for the exact current gridGl belongs to its live generation.
-             */
-            if (
-                this._gridHelperRingContext === gl &&
-                this.gridGlSolidRingProgram &&
-                this.gridGlSolidRingVAO &&
-                this.gridGlSolidRingInstanceVBO &&
-                this.gridGlDashedRingProgram &&
-                this.gridGlDashedRingVAO &&
-                this.gridGlDashedRingInstanceVBO
-            ) {
-                return true;
-            }
-            /* the build failed in this context: not again every frame (cleared on context loss/restore) */
-            if (this._gridHelperRingFail === gl) {
-                return false;
-            }
-            this._lmGlDispose(null, this._lmGlSets.rings);
-            var self =
-                this;
-            /*
-             * One instanced quad per ring.
-             *
-             * Instance layout:
-             *
-             * 0 x
-             * 1 y
-             * 2 outer radius
-             * 3 red
-             * 4 green
-             * 5 blue
-             * 6 alpha
-             * 7 thickness / outer radius
-             */
-            var ringGlsl = this._lmGlslHelperRings(), vertexSource = ringGlsl.vs, solidFragmentSource = ringGlsl.solid, dashedFragmentSource = ringGlsl.dashed;
-            /* a pipeline that is not kept: what it made deleted (nothing in a lost context, whose
-             * objects are gone with it) */
-            function release(pipe: LmGridRingPipe | null) {
-                if (!pipe || gl.isContextLost()) return;
-                try { if (pipe.instanceVBO) gl.deleteBuffer(pipe.instanceVBO); } catch (e) { }
-                try { if (pipe.vao) gl.deleteVertexArray(pipe.vao); } catch (e) { }
-                try { if (pipe.program) gl.deleteProgram(pipe.program); } catch (e) { }
-            }
-            /* one ring pipeline, complete or null: a null allocation, a missing attribute, a throw or
-             * a loss on the way releases everything it made */
-            function createPipeline(
-                fragmentSource: string
-            ): LmGridRingPipe | null {
-                var P: LmGridRingPipe = { program: null, vao: null, instanceVBO: null, viewCenter: null, viewScale: null };
-                var ok = false;
-                try {
-                    P.program = self._lmGlLinkProgram(gl, vertexSource, fragmentSource, 'Helper rings');
-                    if (!P.program) return null;
-                    P.vao = gl.createVertexArray();
-                    P.instanceVBO = gl.createBuffer();
-                    if (!P.vao || !P.instanceVBO) return null;
-                    self._lmGlVao(gl, P.vao);
-                    /* reuse gridGl's existing [-1,+1] quad */
-                    gl.bindBuffer(gl.ARRAY_BUFFER, self.gridGlVBO);
-                    var unitPos = gl.getAttribLocation(P.program, 'a_unitPos');
-                    if (unitPos < 0) return null;
-                    gl.enableVertexAttribArray(unitPos);
-                    gl.vertexAttribPointer(unitPos, 2, gl.FLOAT, false, 0, 0);
-                    gl.bindBuffer(gl.ARRAY_BUFFER, P.instanceVBO);
-                    gl.bufferData(gl.ARRAY_BUFFER, 5000 * 8 * 4, gl.DYNAMIC_DRAW);
-                    /* 32-byte instances: centre at 0, radius 8, colour 12, thickness 28 */
-                    var attrs: Array<[string, number, number]> = [['a_cellPos', 2, 0], ['a_radius', 1, 8], ['a_color', 4, 12], ['a_thickness', 1, 28]];
-                    for (var i = 0; i < attrs.length; i++) {
-                        var at = attrs[i], loc = gl.getAttribLocation(P.program, at[0]);
-                        if (loc < 0) return null;
-                        gl.enableVertexAttribArray(loc);
-                        gl.vertexAttribPointer(loc, at[1], gl.FLOAT, false, 32, at[2]);
-                        gl.vertexAttribDivisor(loc, 1);
-                    }
-                    P.viewCenter = gl.getUniformLocation(P.program, 'u_viewCenter');
-                    P.viewScale = gl.getUniformLocation(P.program, 'u_viewScale');
-                    if (gl.isContextLost()) return null;
-                    ok = true;
-                    return P;
-                } catch (e) {
-                    return null;
-                } finally {
-                    try { self._lmGlVao(gl, null); } catch (e) { }
-                    try { gl.bindBuffer(gl.ARRAY_BUFFER, null); } catch (e) { }
-                    if (!ok) release(P);
-                }
-            }
-            /* the pair is kept only with both pipelines and both CPU buffers made */
-            var solid = createPipeline(solidFragmentSource);
-            var dashed = solid ? createPipeline(dashedFragmentSource) : null;
-            var sd: Float32Array | null = null, dd: Float32Array | null = null;
-            if (solid && dashed) {
-                try {
-                    sd = new Float32Array(5000 * 8);
-                    dd = new Float32Array(5000 * 8);
-                } catch (e) { }
-            }
-            if (!solid || !dashed || !sd || !dd || gl.isContextLost()) {
-                release(solid);
-                release(dashed);
-                /* latch the failure for this context (a lost one is tried again after its restore) */
-                if (!gl.isContextLost()) {
-                    this._gridHelperRingFail = gl;
-                }
-                return false;
-            }
-            this.gridGlSolidRingProgram =
-                solid.program;
-            this.gridGlSolidRingVAO =
-                solid.vao;
-            this.gridGlSolidRingInstanceVBO =
-                solid.instanceVBO;
-            this.grid_u_solidRing_viewCenter =
-                solid.viewCenter;
-            this.grid_u_solidRing_viewScale =
-                solid.viewScale;
-            this.gridGlSolidRingData =
-                sd;
-            this.gridGlDashedRingProgram =
-                dashed.program;
-            this.gridGlDashedRingVAO =
-                dashed.vao;
-            this.gridGlDashedRingInstanceVBO =
-                dashed.instanceVBO;
-            this.grid_u_dashedRing_viewCenter =
-                dashed.viewCenter;
-            this.grid_u_dashedRing_viewScale =
-                dashed.viewScale;
-            this.gridGlDashedRingData =
-                dd;
-            this._gridHelperRingContext =
-                gl;
-            return true;
-        },
         /*
-         * Canvas2D fallback for the ring batches when gridGl (WebGL2) is not
-         * available, so opponent rings and split ranges are not silently lost.
+         * Canvas2D for the ring batches when the PixiJS ring meshes do not draw (the canvas
+         * backend, no stage), so opponent rings and split ranges are not silently lost.
          * Same geometry: stroke centred on size * mult + offset.
          */
         _drawCanvasRingsFallback(
@@ -429,9 +261,9 @@
             return true;
         },
         /*
-         * Helper rings on gridGl (opponent rings, split ranges): solid and dashed
-         * share validation, culling, instance fill and the instanced draw; each
-         * keeps its own program, VAO, instance buffer and data array.
+         * Helper rings (opponent rings, split ranges): solid and dashed share validation,
+         * culling and the instance fill; the PixiJS ring meshes draw them, else Canvas2D
+         * (_lmGridRingsBatch).
          * urgent (the opponent rings only): each ring's alpha from its record (_lmThreatAlpha).
          */
         drawWebGLRingsBatch(
@@ -480,72 +312,11 @@
             if (this._lmPixi && this._lmPixi.rings && this._lmPixiActive()) {
                 return this.drawPixiRings(dashed, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent);
             }
-            /*
-             * IMPORTANT:
-             *
-             * gridGl, NOT this.gl.
-             */
-            if (
-                !this.ensureGridHelperRings()
-            ) {
-                return this._drawCanvasRingsFallback(
-                    players, scaleOffset, colorHex, alphaVal,
-                    sizeMultiplier, canvasLineWidth, dashed, urgent
-                );
-            }
-            if (
-                !players ||
-                !players.length
-            ) {
-                return false;
-            }
-            /* ensureGridHelperRings() returned true above: gridGl is set */
-            var gl =
-                 ((this.gridGl) as WebGL2RenderingContext);
-            var data =
-                (dashed ? this.gridGlDashedRingData : this.gridGlSolidRingData);
-            var count = this._lmRingsPack(data, 5000, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent, dashed);
-            if (count < 0) {
-                return false;
-            }
-            var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
-            if (
-                count === 0
-            ) {
-                return true;
-            }
-            this._lmGlPass(gl, dashed ? this.gridGlDashedRingProgram : this.gridGlSolidRingProgram,
-                dashed ? this.gridGlDashedRingVAO : this.gridGlSolidRingVAO, 1, 0);
-            gl.uniform2f(
-                dashed ? this.grid_u_dashedRing_viewCenter : this.grid_u_solidRing_viewCenter,
-                this.camX,
-                this.camY
+            /* the canvas backend, a PixiJS stage without ring meshes, or the Canvas2D painters */
+            return this._drawCanvasRingsFallback(
+                players, scaleOffset, colorHex, alphaVal,
+                sizeMultiplier, canvasLineWidth, dashed, urgent
             );
-            gl.uniform2f(
-                dashed ? this.grid_u_dashedRing_viewScale : this.grid_u_solidRing_viewScale,
-                2.0 *
-                    viewScale /
-                    width,
-                2.0 *
-                    viewScale /
-                    height
-            );
-            gl.bindBuffer(
-                gl.ARRAY_BUFFER,
-                dashed ? this.gridGlDashedRingInstanceVBO : this.gridGlSolidRingInstanceVBO
-            );
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * 8);
-            gl.drawArraysInstanced(
-                gl.TRIANGLE_STRIP,
-                0,
-                4,
-                count
-            );
-            gl.bindBuffer(
-                gl.ARRAY_BUFFER,
-                null
-            );
-            return true;
         },
         /* The line/ring overlay alpha policy (not a generic colour or skin alpha): null, missing
          * or not finite gives 0.75, otherwise the number clamped to 0..1. */
@@ -562,7 +333,7 @@
         },
         /* The instance writer of the helper ring batch (8 floats per ring: centre, outer radius,
          * colour and alpha, thickness / outer radius) into data, at most max: the count, -1 without a
-         * usable view. Shared by _lmGridRingsBatch (gridGl) and drawPixiRings (PixiJS). */
+         * usable view. Used by drawPixiRings (the PixiJS ring meshes). */
         _lmRingsPack(data, max, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent, dashed) {
             var count =
                 0;

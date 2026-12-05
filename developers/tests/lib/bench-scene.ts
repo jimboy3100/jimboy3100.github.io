@@ -762,7 +762,7 @@ interface BenchWindowRoot {
         var pxBackend = px && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive() ? pixiBackend(px) : '';
         if (pxBackend) return pxBackend;
         /* a custom WebGL context (none since #74 R), else the Canvas2D painters without PixiJS */
-        var gl = dr.gl || dr.gridGl;
+        var gl = dr.gl;
         if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost())) return 'webgl2';
         return 'canvas2d';
     }
@@ -1418,10 +1418,9 @@ interface BenchWindowRoot {
                 un.push(function () { if (own) drRec._lmRasterText = rt; else delete drRec._lmRasterText; });
             }
             if (dr.gl) { un.push(instrumentGL(dr.gl, st)); timeGl(dr.gl); }
-            if (dr.gridGl && dr.gridGl !== dr.gl) { un.push(instrumentGL(dr.gridGl, st)); timeGl(dr.gridGl); }
             var pgState = dr._lmPixi as PixiStateView | null | undefined;
             var pg = pgState && pgState.gl;
-            if (pg && pg !== dr.gl && pg !== dr.gridGl) { un.push(instrumentGL(pg, st)); timeGl(pg); }
+            if (pg && pg !== dr.gl) { un.push(instrumentGL(pg, st)); timeGl(pg); }
             /* PixiJS WebGPU: its device (renderer.gpu.device) */
             var webgpu = !!(pgState && pgState.renderer && pgState.renderer.name === 'webgpu');
             var gdev = webgpu && pgState!.renderer!.gpu ? pgState!.renderer!.gpu!.device : null;
@@ -1516,7 +1515,7 @@ interface BenchWindowRoot {
         try {
             var dr = DR();
             var drPixi = dr && (dr._lmPixi as PixiStateView | null | undefined);
-            var cands = [drPixi && drPixi.gl, dr && dr.gl, dr && dr.gridGl];
+            var cands = [drPixi && drPixi.gl, dr && dr.gl];
             var gl: WebGL2RenderingContext | null = null;
             for (var i = 0; i < cands.length; i++) {
                 var g = cands[i];
@@ -1661,7 +1660,7 @@ interface BenchWindowRoot {
         var px = dr._lmPixi as PixiStateView | null | undefined;
         var pxCanvas = px && (px.canvas || (px.renderer && px.renderer.canvas));
         var pixiActive = !!(px && (px.frames || 0) > 0 && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive());
-        var raw: (HTMLCanvasElement | null | undefined)[] = [dr.backgroundCanvas, dr.gridCanvas, dr.canvas, pxCanvas, dr.glCanvas, dr.overlayCanvas], seen: HTMLCanvasElement[] = [], layers: HTMLCanvasElement[] = [];
+        var raw: (HTMLCanvasElement | null | undefined)[] = [dr.backgroundCanvas, dr.canvas, pxCanvas, dr.glCanvas, dr.overlayCanvas], seen: HTMLCanvasElement[] = [], layers: HTMLCanvasElement[] = [];
         for (var i = 0; i < raw.length; i++) {
             var e = raw[i];
             if (!e || seen.indexOf(e) >= 0) continue;

@@ -2487,14 +2487,14 @@ reset();
         defaultSettings: { bordersWidth: 20, borderGlowSize: 60 }
     };
     const G = vm.runInNewContext('({' + member('_lmFoodGpuOk') + '})', gateEnv) as {
-        _lmFoodGpuOk(): boolean; _lmPixi: unknown; ctx: unknown; scale: number; gridGl: unknown; camX: number; camY: number; canvasWidth: number; canvasHeight: number;
+        _lmFoodGpuOk(): boolean; _lmPixi: unknown; ctx: unknown; scale: number; camX: number; camY: number; canvasWidth: number; canvasHeight: number;
         _lmPixiActive(): boolean; _lmPixiCanvasActive(): boolean; ensureLegendWorldMapMaterialWebGL(): boolean;
     };
     const PP: { food: unknown[]; inkCtx: unknown; ink: number } = { food: [{}], inkCtx: null, ink: 0 };
     const ink: { _lmPxInk: boolean; _lmPxInkOwner: unknown } = { _lmPxInk: true, _lmPxInkOwner: PP };
     PP.inkCtx = ink;
     let canvasBackend = false;
-    Object.assign(G, { _lmPixi: PP, ctx: ink, scale: 1, gridGl: null, camX: 0, camY: 0, canvasWidth: 1920, canvasHeight: 1080,
+    Object.assign(G, { _lmPixi: PP, ctx: ink, scale: 1, camX: 0, camY: 0, canvasWidth: 1920, canvasHeight: 1080,
         _lmPixiActive: () => true, _lmPixiCanvasActive: () => canvasBackend, ensureLegendWorldMapMaterialWebGL: () => true });
     const clean = G._lmFoodGpuOk();
     PP.ink = 3;
@@ -2514,12 +2514,11 @@ reset();
     check('W2: ... and goes to Canvas2D when #canvas has ink, its context is not proved ours or absent, or the PixiJS canvas backend draws',
         !inked && !stranger && !unproved && !off, [inked, stranger, unproved, off].join());
     G._lmPixi = null;
-    G.gridGl = { isContextLost: () => false };
-    const glSectors = G._lmFoodGpuOk();
+    const noPixiSectors = G._lmFoodGpuOk();
     Object.assign(gateEnv.LM, { gameMode: ':ffa', Waves: [] });
     Object.assign(gateEnv.defaultmapsettings, { borderGlow: false, showBgSectors: false, virusesRange: false, showMapBorders: false });
-    const glPlain = G._lmFoodGpuOk();
-    check('W2: the WebGL renderer keeps its vetoes (gridGl lies under #canvas)', glSectors === false && glPlain === true, [glSectors, glPlain].join());
+    const noPixiPlain = G._lmFoodGpuOk();
+    check('W2: without PixiJS no GPU food (the gridGl layer is retired, #74 R): the Canvas2D painters draw it', noPixiSectors === false && noPixiPlain === false, [noPixiSectors, noPixiPlain].join());
 
     /* W2: the Canvas2D ring fallback keeps the food off the GPU only when it drew on #canvas itself,
      * not on a PixiJS stand-in context (drawHelpers through _lmPixiWith: the help layer, under the food) */

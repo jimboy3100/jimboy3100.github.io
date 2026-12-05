@@ -4804,9 +4804,9 @@
         },
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
         drawFood() {
-            /* gridGl cleared this frame by the grid pass, and nothing under the food on the canvas
-             * layer yet: the food may go on gridGl (below the canvas layer, as Expanding Land's).
-             * gridGl not cleared after a frame with GPU food: cleared here (no pellets left there). */
+            /* the PixiJS grid and food layers started this frame (clearWebGLGrid), and nothing under
+             * the food on #canvas yet: the food may go on the PixiJS food layer (below the #canvas
+             * bridge, as Expanding Land's). Not started after a frame with GPU food: started here. */
             var _lmGlClear = this._lmGridGlClear, _lmUnder = this._lmFoodUnder;
             if (!_lmGlClear && this._lmFoodGpuLast)
                 this.clearWebGLGrid();
@@ -4843,16 +4843,16 @@
              *
              * The normal glCanvas is above Canvas fallback cells.
              *
-             * The Expanding Land implementation instead uses gridGl,
-             * physically BELOW both cell backends.
+             * The Expanding Land implementation instead uses the PixiJS
+             * food layer, BELOW the cells.
              *
              * Therefore:
              *
              *      food
              *          ↓
-             *      gridCanvas / WebGL2
+             *      the PixiJS food layer
              *          ↓
-             *      Canvas cells OR WebGL cells
+             *      the cells
              *
              * preserves correct compositing.
              */
@@ -4877,7 +4877,7 @@
                     console.error('[Expanding Land WebGL Food] Falling back to Canvas:', elFoodWebGLError);
                 }
             }
-            /* every other server: the same food on gridGl where it can be (drawFoodWebGL), else Canvas */
+            /* every other server: the same food on the PixiJS food mesh where it can be (drawFoodWebGL), else Canvas */
             if (!_elDeformedFood && _lmGlClear && !_lmUnder && this._lmFoodGpuOk()) {
                 var _lmGpuFood = false;
                 try {

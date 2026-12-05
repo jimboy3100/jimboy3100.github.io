@@ -6,10 +6,9 @@
  * interface (Partial<DrawRender> & ThisType<DrawRender>); any other target keeps the old untyped
  * call (the source is `any`).
  *
- * WebGL: gridGl (grid, Expanding Land map, food, helper rings) is a WebGL2 context, null before
- * initGridWebGL and after a lost context; gl is always null since the custom WebGL cell renderer was
- * retired (#74 R: PixiJS draws cells, skins, labels and rings). The GL state caches: _lmGlStMain
- * (the PixiJS raw context) / _lmGlStGrid, render-webgl-init.js _lmGlSt. Cells and the page
+ * WebGL: gl is always null since the custom WebGL renderers (cells and the gridGl grid layer) were
+ * retired (#74 R: PixiJS draws cells, skins, labels, rings, grid, food and land). The program cache
+ * of the PixiJS raw context: _lmGlStMain, render-webgl-init.js _lmGlSt. Cells and the page
  * objects the renderer reads (LM, Settings, application, defaultSettings ...) stay `any` where
  * their own files are unchecked: see LmCell.
  *
@@ -446,26 +445,10 @@ interface LmElMapEvent {
 /* ---- WebGL helpers shared by the render files ---- */
 /* render-webgl-shaders.js _lmGlLinkProgram, handed to the init functions as createAndLinkProgram */
 type LmGlLinkProgram = (gl: WebGL2RenderingContext, vsSource: string, fsSource: string, label?: string, throws?: boolean) => WebGLProgram | null;
-/* the GL state cache of one context (render-webgl-init.js _lmGlSt); undefined: not known yet */
-interface LmGlUniformSlot {
-    program: WebGLProgram;
-    kind: number;
-    x: number;
-    y: number;
-    z: number;
-}
+/* the program cache of the PixiJS raw context (render-webgl-init.js _lmGlSt); undefined: not known yet */
 interface LmGlState {
     gl: WebGL2RenderingContext;
     prog: WebGLProgram | null | undefined;
-    vao: WebGLVertexArrayObject | null | undefined;
-    cap: Record<number, boolean>;
-    blend: number;
-    depthFunc: GLenum | undefined;
-    depthWrite: boolean | undefined;
-    uniforms?: WeakMap<WebGLUniformLocation, LmGlUniformSlot>;
-    drawArrays?: Map<GLenum, WebGLTexture | null>;
-    vw: number;
-    vh: number;
 }
 /* multibox/mb-camera-hud.js lmMultiboxRing: the ring of the player you control (one reused object) */
 interface LmMbRing {
@@ -587,24 +570,16 @@ interface LmFoodFlat {
     visibleOnly?: boolean;
     bx0?: number; by0?: number; bx1?: number; by1?: number;
 }
-/* one helper-ring pipeline of ensureGridHelperRings while it is made (null: not made yet) */
-interface LmGridRingPipe {
-    program: WebGLProgram | null; vao: WebGLVertexArrayObject | null; instanceVBO: WebGLBuffer | null;
-    viewCenter: WebGLUniformLocation | null; viewScale: WebGLUniformLocation | null;
-}
-/* the instance buffer of one food list in the cull box x0..x1, y0..y1 (_lmFoodSlot / _lmFoodInst) */
-interface LmFoodSlot {
-    vbo: WebGLBuffer | null; vao: WebGLVertexArrayObject | null;
-    bytes: number; ver: number; n: number;
+/* the instances of one food list in the cull box x0..x1, y0..y1 (_lmFoodInst / _lmFoodFill): a
+ * PixiJS food mesh slot (render-pixi-world.js) */
+interface LmFoodInstSlot {
+    ver: number; n: number;
     data: Float32Array | null;
     x0?: number; y0?: number; x1?: number; y1?: number;
     cnt?: Int32Array; at?: Int32Array; ord?: Int32Array;
     /* the colours in the box (ord, cnt); 0: one colour */
     gk?: number;
 }
-/* what _lmFoodInst / _lmFoodFill use of a slot: the WebGL slot (LmFoodSlot) or a PixiJS food mesh slot
- * (render-pixi-world.js, PixiJS) */
-type LmFoodInstSlot = Pick<LmFoodSlot, 'ver' | 'n' | 'data' | 'x0' | 'y0' | 'x1' | 'y1' | 'cnt' | 'at' | 'ord' | 'gk'>;
 /* multibox/mb-food-dedup.js (checked): the pellets of every connection drawn once (_lmFood, its
  * entries LmFoodEntry: food.d.ts), LM_FOOD_TOL and LM.food's pellet box _lmFoodBox are typed by its JSDoc */
 /* rooms/private-rooms.js: the map border colour (#rrggbb, rainbow borders cycle) */
@@ -1333,13 +1308,6 @@ type LmSkinCanvas = HTMLCanvasElement & { _lmCtx?: CanvasRenderingContext2D | nu
 /* a skin texture array; _lmPutOk: its layers can be drawn into (_lmSkinGpuPut) */
 type LmSkinArray = WebGLTexture & { _lmPutOk?: boolean };
 /* one queued skin upload (_lmQueueSkinUpload) */
-/* a DrawRender member _lmGlDispose sets to null: one that holds a GL object, a context or a uniform location */
-type LmGlMember = { [K in keyof DrawRender]-?: null extends DrawRender[K] ? K : never }[keyof DrawRender];
-/* render-webgl-init.js _lmGlSets: the gridGl members reset together */
-interface LmGlSets {
-    grid: LmGlMember[]; retry: LmGlMember[]; rings: LmGlMember[]; elMap: LmGlMember[]; elMapLoc: LmGlMember[];
-    elMapBytes: ('_elMapTriangleGpuBytes' | '_elMapFoodGpuBytes')[];
-}
 interface LmVideoLayerState {
     gen: number; arr: LmSkinArray | null; url: string; layer: number;
     valid: boolean; pending: LmSkinJob | null; retryAt: number;
@@ -1535,11 +1503,10 @@ interface DrawRender {
     triggerSpawnEffect(worldX: number, worldY: number, color?: string): void;
     startSpawnBurst(worldX: number, worldY: number, color?: string): void;
     drawSpawnEffect(ctx: CanvasRenderingContext2D): void;
-    /* ---- render-webgl-shapes.js: helper rings (gridGl), multibox / selected rings, bubbles and
+    /* ---- render-webgl-shapes.js: helper rings, multibox / selected rings, bubbles and
      * cursor lines (gl), the text texture cache ---- */
     /* the GLSL of the helper ring programs (shared with the PixiJS ring meshes) */
     _lmGlslHelperRings(): { vs: string, solid: string, dashed: string };
-    ensureGridHelperRings(): boolean;
     /* players: cells or { x, y, size } (alphaVal, sizeMultiplier, canvasLineWidth: null = default) */
     _drawCanvasRingsFallback(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal: number | null | undefined, sizeMultiplier: number | null | undefined, canvasLineWidth: number | null | undefined, dashed: boolean, urgent?: boolean): boolean;
     strokeMultiboxRing(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, ring: LmMbRing | null): void;
@@ -1575,9 +1542,6 @@ interface DrawRender {
     /* on a miss the entry is made from src (an image or canvas: a mark) or from the text */
     _lmTextCached(cacheKey: string, src: LmMarkSource | null, text?: string, font?: string, fillStyle?: string, strokeStyle?: string | null, strokeWidth?: number, premul?: boolean): LmTextEntry | null;
     /* assigned only */
-    _gridHelperRingContext: WebGL2RenderingContext | null;
-    /* the context the helper ring programs failed on (not tried again on it) */
-    _gridHelperRingFail: WebGL2RenderingContext | null;
     _lmFoodUnder: boolean;
     _lmMbRingLists: (ArrayLike<LmCell> | null | undefined)[];
     _lmMbRingRgba: Record<string, number[]>;
@@ -1593,22 +1557,10 @@ interface DrawRender {
     glMbRingMax: number;
     glMbRingProgram: WebGLProgram | null;
     glMbRingVAO: WebGLVertexArrayObject | null;
-    gridGlDashedRingData: Float32Array;
-    gridGlDashedRingInstanceVBO: WebGLBuffer | null;
-    gridGlDashedRingProgram: WebGLProgram | null;
-    gridGlDashedRingVAO: WebGLVertexArrayObject | null;
-    gridGlSolidRingData: Float32Array;
-    gridGlSolidRingInstanceVBO: WebGLBuffer | null;
-    gridGlSolidRingProgram: WebGLProgram | null;
-    gridGlSolidRingVAO: WebGLVertexArrayObject | null;
-    grid_u_dashedRing_viewCenter: WebGLUniformLocation | null;
-    grid_u_dashedRing_viewScale: WebGLUniformLocation | null;
-    grid_u_solidRing_viewCenter: WebGLUniformLocation | null;
-    grid_u_solidRing_viewScale: WebGLUniformLocation | null;
     u_mbRing_viewCenter: WebGLUniformLocation | null;
     u_mbRing_viewScale: WebGLUniformLocation | null;
     /* ---- render-webgl-land.js: Expanding Land map material (border, grid, sectors) and food on
-     * gridGl, the GPU food of every server, map debris ---- */
+     * the PixiJS land meshes, the GPU food of every server, map debris ---- */
     _lmGlslFood(): LmGlslPair;
     /* the GLSL of the Expanding Land map material program (shared with the PixiJS land meshes) */
     _lmGlslElMap(): LmGlslPair;
@@ -1631,8 +1583,6 @@ interface DrawRender {
     _lmFoodFlat(T: LmFoodFlat, list: ArrayLike<LmCell | null | undefined>, rb: boolean, fs: number, fc: string, box: number[] | null): boolean;
     _lmFoodFlatGrow(T: LmFoodFlat, k: number, n: number): void;
     _lmFoodInst(T: LmFoodFlatOk, S: LmFoodInstSlot, x0: number, y0: number, x1: number, y1: number): number;
-    /* i: 0 LM.food, 1 a draw list */
-    _lmFoodSlot(gl: WebGL2RenderingContext, i: number): LmFoodSlot | null;
     /* the pellets of a list for this frame's box (_lmFoodBoxV) and whether it is LM.food (_lmFoodMain) */
     _lmFoodPrep(list: ArrayLike<LmCell | null | undefined>): LmFoodFlatOk | null;
     /* true when the slot's instances were made again */
@@ -1650,33 +1600,13 @@ interface DrawRender {
     /* assigned only */
     _elMapFoodColorCache: Map<string, number[]>;
     _elMapFoodData: Float32Array;
-    _elMapFoodGpuBytes: number;
-    _elMapMaterialContext: WebGL2RenderingContext | null;
-    /* the context the map-material programs failed on (not tried again on it) */
-    _elMapMaterialFail: WebGL2RenderingContext | null;
     _elMapScratchColor: number[];
     _elMapTriangleData: Float32Array;
-    _elMapTriangleGpuBytes: number;
     _elMapTriangleWrite: number;
-    /* null: made again (a lost context) */
-    _lmFoodGl: { prog: WebGLProgram | null; gl: WebGL2RenderingContext; s: Array<LmFoodSlot | null> } | null;
     _lmFoodRgbMap: Map<unknown, number[] | null>;
     /* the flat pellets of LM.food (Tm) and of the other lists (To) */
     _lmFoodTm: LmFoodFlat;
     _lmFoodTo: LmFoodFlat;
-    gridGlMapFoodInstanceVBO: WebGLBuffer | null;
-    gridGlMapFoodProgram: WebGLProgram | null;
-    gridGlMapFoodQuadVBO: WebGLBuffer | null;
-    gridGlMapFoodVAO: WebGLVertexArrayObject | null;
-    gridGlMapMaterialProgram: WebGLProgram | null;
-    gridGlMapMaterialVAO: WebGLVertexArrayObject | null;
-    gridGlMapMaterialVBO: WebGLBuffer | null;
-    grid_u_elFood_pad: WebGLUniformLocation | null;
-    grid_u_elFood_px: WebGLUniformLocation | null;
-    grid_u_elFood_viewCenter: WebGLUniformLocation | null;
-    grid_u_elFood_viewScale: WebGLUniformLocation | null;
-    grid_u_elMap_viewCenter: WebGLUniformLocation | null;
-    grid_u_elMap_viewScale: WebGLUniformLocation | null;
     /* ---- render-webgl-text.js: the label atlas, nick / mass textures, marks (teammate indicator,
      * chat bubble, FB badge, special effects, merge timer) drawn with the cell labels ---- */
     /* the atlas GLSL for that many banks (texture arrays) */
@@ -1794,40 +1724,14 @@ interface DrawRender {
     u_textAtlas_res: WebGLUniformLocation | null;
     u_textAtlas_viewCenter: WebGLUniformLocation | null;
     u_textAtlas_viewScale: WebGLUniformLocation | null;
-    /* ---- render-webgl-init.js: the GL state cache, canvases (setCanvas, initGridWebGL,
-     * initOverlayCanvas, resizeCanvas) and canUseWebGLScene with its overlay mark boxes ---- */
+    /* ---- render-webgl-init.js: the program cache, canvases (setCanvas, initOverlayCanvas,
+     * resizeCanvas) and canUseWebGLScene with its overlay mark boxes ---- */
     _lmGlSt(gl: WebGL2RenderingContext): LmGlState;
-    _lmGlDepthMask(gl: WebGL2RenderingContext, write: boolean): void;
-    _lmGlBindDrawArray(gl: WebGL2RenderingContext, unit: GLenum, tex: WebGLTexture | null): boolean;
-    _lmGlForgetDrawArrays(gl: WebGL2RenderingContext): void;
-    _lmGlUniformSlot(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null): LmGlUniformSlot | undefined;
-    _lmGlUniform1i(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null, x: number): void;
-    _lmGlUniform1f(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null, x: number): void;
-    _lmGlUniform2f(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null, x: number, y: number): void;
-    _lmGlUniform3f(gl: WebGL2RenderingContext, loc: WebGLUniformLocation | null, x: number, y: number, z: number): void;
     _lmGlStReset(gl: WebGL2RenderingContext): void;
-    _lmGlSets: LmGlSets;
-    /* names to null (programs, vertex arrays, buffers of gl deleted first when gl is given), zero to 0 */
-    _lmGlDispose(gl: WebGL2RenderingContext | null, names: LmGlMember[], zero?: LmGlSets['elMapBytes']): void;
     _lmGlProgram(gl: WebGL2RenderingContext, prog: WebGLProgram | null): void;
-    _lmGlVao(gl: WebGL2RenderingContext, vao: WebGLVertexArrayObject | null): void;
-    _lmGlCap(gl: WebGL2RenderingContext, cap: GLenum, on: boolean): void;
-    _lmGlViewport(gl: WebGL2RenderingContext, w: number, h: number): void;
-    /* mode: 0 off; 1 on (straight-alpha fragments over the premultiplied gl and gridGl canvases) */
-    _lmGlBlend(gl: WebGL2RenderingContext, mode: number): void;
-    /* depthFunc 0: no depth test */
-    _lmGlPass(gl: WebGL2RenderingContext, prog: WebGLProgram | null, vao: WebGLVertexArrayObject | null, blend: number, depthFunc: GLenum, depthWrite?: boolean): void;
     _lmGridGlView(scale: number, width: number, height: number): boolean;
     setCanvas(): void;
     _lmGlslGrid(): LmGlslPair;
-    initGridWebGL(): boolean;
-    /* grid context recovery: the gridGl members of a lost / retired context dropped; a lost grid
-     * canvas (once per loss, kept for its restore); a failed build's canvas and context retired */
-    _lmGridForget(): void;
-    _lmGridMarkLost(c: HTMLCanvasElement | null | undefined): boolean;
-    _lmGridRetire(c: HTMLCanvasElement | null | undefined, gl: WebGL2RenderingContext | null | undefined): void;
-    /* the grid canvas whose context is lost (null: none) */
-    _lmGridLostCanvas: HTMLCanvasElement | null;
     initOverlayCanvas(): void;
     /* padding: world units around the view (none: 250) */
     _isCellInsideFrame(cell: LmCell | null | undefined, padding?: number): boolean;
@@ -1853,7 +1757,7 @@ interface DrawRender {
     _lmPixiUrl: string;
     _lmPixiStart(): LmPixiInitState['promise'];
     _lmPixiAdopt(P: LmPixiInitState): void;
-    _lmPixiCachesReset(): void; _lmPixiGlDrop(): void;
+    _lmPixiCachesReset(): void;
     _lmPixiWaitEnd(P: LmPixiInitState): void;
     _lmPixiDrop(): void; _lmPixiBuild(P: LmPixiInitState): void;
     _lmPixiRefreshSpecialMaxTextureSize(P: LmPixiInitState): void;
@@ -2242,7 +2146,6 @@ interface DrawRender {
     _lmFxMinY: number;
     _lmGlFallback: string;
     _lmGlFgPass: boolean;
-    _lmGlStGrid: LmGlState | null;
     _lmGlStMain: LmGlState | null;
     _lmGlWhy: number;
     _lmGlWhyN: Uint32Array;
@@ -2257,29 +2160,6 @@ interface DrawRender {
     backgroundCanvas: HTMLCanvasElement;
     backgroundCtx: CanvasRenderingContext2D | null;
     dpr: number;
-    gridCanvas: HTMLCanvasElement;
-    gridGl: WebGL2RenderingContext | null;
-    gridGlProgram: WebGLProgram | null;
-    gridGlVAO: WebGLVertexArrayObject | null;
-    gridGlVBO: WebGLBuffer | null;
-    gridGlZoneProgram: WebGLProgram | null;
-    gridGlZoneVAO: WebGLVertexArrayObject | null;
-    grid_u_gridColor: WebGLUniformLocation | null;
-    grid_u_gridPhase: WebGLUniformLocation | null;
-    grid_u_gridScreenSpacing: WebGLUniformLocation | null;
-    grid_u_gridSpacing: WebGLUniformLocation | null;
-    grid_u_mapBoundsRelative: WebGLUniformLocation | null;
-    grid_u_mapCircle: WebGLUniformLocation | null;
-    grid_u_viewScale: WebGLUniformLocation | null;
-    u_zone_invViewScale: WebGLUniformLocation | null;
-    u_zone_time: WebGLUniformLocation | null;
-    u_zone_viewCenter: WebGLUniformLocation | null;
-    u_zone_zoneCenter: WebGLUniformLocation | null;
-    u_zone_zoneCurrHalf: WebGLUniformLocation | null;
-    u_zone_zoneCurrentHalf: WebGLUniformLocation | null;
-    u_zone_zonePhase: WebGLUniformLocation | null;
-    u_zone_zonePrevHalf: WebGLUniformLocation | null;
-    u_zone_zoneProgress: WebGLUniformLocation | null;
     /* ---- render-webgl-shaders.js: shader linking, the GLSL of the PixiJS meshes, the skin
      * texture arrays and their uploads, the grid shader ---- */
     _lmGlLinkProgram: LmGlLinkProgram;

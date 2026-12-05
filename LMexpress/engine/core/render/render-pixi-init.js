@@ -37,8 +37,8 @@
          * setting goes to its backend at the next frame (_lmPixiTick, _lmPixiDrop).
          *
          * One stage, in the WebGL order (the background picture stays on backgroundCanvas, under it): the
-         * layers of gridGl (grid and
-         * Expanding Land land, helper rings, food, land debris with gridGl's blend; a frame with rings
+         * grid layers (grid and
+         * Expanding Land land, helper rings, food, land debris, premultiplied; a frame with rings
          * or land on a multisampled canvas: through one render texture, render-pixi-world.js), sectors,
          * borders and virus ranges (map, render-pixi-fx.js), the opponent bubbles (help), ghosts and
          * viewports (under), the bridge (a sprite of
@@ -448,16 +448,14 @@
                         self._lmPixiFail(new Error('WebGPU device lost' + (info && info.message ? ': ' + String(info.message).slice(0, 120) : '')));
                 }, function () { });
         },
-        /* PixiJS takes over from the Canvas2D painters (its init done, or the start of a frame): any
-         * WebGL context still held is let go (skin arrays freed, contexts lost, canvases removed, every
-         * GL object dropped), the caches of what lived in a GPU context (skin layers, label atlas, text
-         * textures) start empty, and the PixiJS canvas is glCanvas, with the layers' z order and sizes
-         * set as setCanvas and resizeCanvas set them. A stage that cannot be built: _lmPixiFail (the
+        /* PixiJS takes over from the Canvas2D painters (its init done, or the start of a frame): the
+         * caches of what lived in a GPU context (skin layers, label atlas, text textures) start
+         * empty, and the PixiJS canvas is glCanvas, with the layers' z order and sizes set as
+         * setCanvas and resizeCanvas set them. A stage that cannot be built: _lmPixiFail (the
          * failure chain). */
         _lmPixiAdopt(P) {
             if (this._lmPixiWait !== P || P.state !== 'made' || !P.renderer)
                 return;
-            var oc = this.glCanvas, og = this.gridCanvas, gl = this.gl, gg = this.gridGl;
             /* preflight: the candidate's context and its canvas beside #canvas (a candidate that lost
              * them is let go, nothing retired) */
             try {
@@ -471,64 +469,22 @@
                 return;
             }
             /* the stage is built on the shared caches: P owns the failure (_lmPixiFail drops it, the
-             * failure chain goes on) before the first retirement step; it stays hidden and not ready
+             * failure chain goes on) before the caches are reset; it stays hidden and not ready
              * until its stage and size are done */
             this._lmPixiWait = null;
             this._lmPixi = P;
             P.state = 'adopting';
             P.canvas.style.display = 'none';
-            var firstError = null, self = this;
-            /* every retirement step runs; the first error refuses the adoption afterwards */
-            var step = function (fn) {
-                try {
-                    fn();
-                }
-                catch (e) {
-                    if (!firstError)
-                        firstError = e || new Error('PixiJS adoption cleanup failed');
-                }
-            };
-            step(function () { if (gl && self.glSkinArray)
-                self._lmGlSkinRelease(); });
-            step(function () { self._lmPixiCachesReset(); });
-            /* every gridGl member (as _lmGridForget, render-webgl-init.js), each its own step so one failed
-             * disposal does not skip the others; no lost grid canvas waits for a restore */
-            var S = this._lmGlSets;
-            if (S) {
-                step(function () { self._lmGlDispose(null, S.grid); });
-                step(function () { self._lmGlDispose(null, S.retry); });
-                step(function () { self._lmGlDispose(null, S.rings); });
-                step(function () { self._lmGlDispose(null, S.elMap, S.elMapBytes); });
-                step(function () { self._lmGlDispose(null, S.elMapLoc); });
+            /* an error of the cache reset refuses the adoption afterwards */
+            var firstError = null;
+            try {
+                this._lmPixiCachesReset();
             }
-            this._lmFoodGl = null;
-            this._lmGridLostCanvas = null;
-            step(function () { self._lmPixiGlDrop(); });
-            /* the state caches name the retired contexts */
-            this._lmGlStMain = this._lmGlStGrid = null;
-            this.gl = null;
-            this.gridGl = null;
-            this.gridCanvas = null;
-            this.glCanvas = null;
-            /* their listeners see a canvas that is no longer this.glCanvas / gridCanvas: nothing to do */
-            [[oc, gl], [og, gg]].forEach(function (cg) {
-                var c = (cg[0]), g = (cg[1]);
-                if (!c || c === P.canvas)
-                    return;
-                try {
-                    var x = g && g.getExtension('WEBGL_lose_context');
-                    if (x)
-                        x.loseContext();
-                }
-                catch (e) { }
-                /* (a canvas that cannot be removed is at least not seen) */
-                step(function () {
-                    if (c.style)
-                        c.style.display = 'none';
-                    if (c.parentNode)
-                        c.parentNode.removeChild(c);
-                });
-            });
+            catch (e) {
+                firstError = e || new Error('PixiJS adoption cleanup failed');
+            }
+            /* the program cache names the context that went away */
+            this._lmGlStMain = null;
             this.pixiCanvas = this.glCanvas = P.canvas;
             try {
                 if (firstError)
@@ -537,7 +493,7 @@
                 P.w = P.h = P.res = 0;
                 /* the layers' z order and sizes, as setCanvas and resizeCanvas set them for glCanvas (a
                  * page whose layers setCanvas did not set up, a test page: its sizes as they are) */
-                if (oc || og || this._lmPixiLayers) {
+                if (this._lmPixiLayers) {
                     this.initOverlayCanvas();
                     this.resizeCanvas();
                 }
@@ -575,33 +531,6 @@
             this._lmPixiTextReset();
             this._lmTextAtlasOff = false;
             this._lmPxO = null;
-        },
-        /* every member of drawRender that holds an object of a WebGL context (program, buffer,
-         * texture, vertex array, uniform location...) set to null: what initGridWebGL made
-         * is gone with their contexts, as if they had never run */
-        _lmPixiGlDrop() {
-            var self = ((this)), K = ([]);
-            var w = ((window));
-            ['WebGLProgram', 'WebGLShader', 'WebGLBuffer', 'WebGLTexture', 'WebGLVertexArrayObject', 'WebGLFramebuffer',
-                'WebGLRenderbuffer', 'WebGLUniformLocation', 'WebGLQuery', 'WebGLSampler', 'WebGLSync', 'WebGLTransformFeedback',
-                'WebGL2RenderingContext', 'WebGLRenderingContext'].forEach(function (n) {
-                var C = w[n];
-                if (typeof C === 'function')
-                    K.push(C);
-            });
-            if (!K.length)
-                return;
-            Object.keys(self).forEach(function (k) {
-                var d = Object.getOwnPropertyDescriptor(self, k);
-                if (!d || !('value' in d) || !d.value || typeof d.value !== 'object')
-                    return;
-                for (var i = 0; i < K.length; i++) {
-                    if (d.value instanceof K[i]) {
-                        self[k] = null;
-                        return;
-                    }
-                }
-            });
         },
         /* Dispose pending candidate & never-adopted waiting context only after async settlement */
         _lmPixiDisposeInit(P) {
@@ -1069,7 +998,7 @@
                 this._lmPixiTextBuild(P);
             if (typeof this._lmPixiFxBuild === 'function')
                 this._lmPixiFxBuild(P);
-            /* the layers of gridGl through one render texture where gridGl lies (render-pixi-world.js) */
+            /* the grid layers through one render texture under the map layer (render-pixi-world.js) */
             if (P.land && typeof this._lmPixiGridGroup === 'function')
                 this._lmPixiGridGroup(P);
             this._lmPixiLossWatch(P);
@@ -1987,8 +1916,8 @@
             return !failed && !discarded;
         },
         /* A canvas a module puts right after #canvas at #canvas's z-index (the Practice overlay, the
-         * Replay Studio cursor and split overlay: insertAdjacentElement('afterend')) lies, with WebGL,
-         * above #canvas and gridCanvas (grid, food, sectors) and under glCanvas (cells). PixiJS draws
+         * Replay Studio cursor and split overlay: insertAdjacentElement('afterend')) lies above
+         * #canvas (grid, food, sectors) and under glCanvas (cells). PixiJS draws
          * all of those in its one canvas at glCanvas's place, so such a canvas is shown in the stage
          * instead, right above the #canvas bridge (under the cells): the same order as with WebGL. Its
          * element gets filter opacity(0) (its taps, none, unchanged), given back when PixiJS does not
@@ -2001,7 +1930,7 @@
                 var L = this._lmPixiExtrasList(main), z = main.style.zIndex, at = -1, layer = P.layers.bridge;
                 for (var li = 0; li < L.length && z; li++) {
                     var c = L[li];
-                    if (c === P.canvas || c === this.overlayCanvas || c === this.gridCanvas || c === this.backgroundCanvas)
+                    if (c === P.canvas || c === this.overlayCanvas || c === this.backgroundCanvas)
                         continue;
                     if (c.style.zIndex !== z || c.style.display === 'none' || !(c.width > 0 && c.height > 0))
                         continue;

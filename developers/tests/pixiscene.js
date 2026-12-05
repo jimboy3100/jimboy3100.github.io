@@ -104,13 +104,10 @@ function el(tag) {
         getContext() { return e._ctx || (e._ctx = Object.assign(Object.create({ fill() { }, drawImage() { }, setTransform() { }, clearRect() { } }), { canvas: e })); }, width: 0, height: 0 };
     return e;
 }
-/* (a WebGL class of the page, for _lmPixiGlDrop) */
+/* (a WebGL class of the page) */
 class FakeProgram {
 }
 const init = R('LMexpress/engine/core/render/render-webgl-init.js');
-/* _lmGridForget of render-webgl-init.js (the gridGl members dropped at PixiJS adoption) */
-const gridForgetAt = init.indexOf('        _lmGridForget() {');
-const gridForgetSrc = gridForgetAt < 0 ? '' : init.slice(gridForgetAt, init.indexOf('\n        },\n', gridForgetAt) + 10);
 /* the renderer the page asks for (lmRenderBackendPref of map-settings.js, with its page state) */
 const mapSettings = R('LMexpress/engine/core/settings/map-settings.js');
 const rbPrefSrc = mapSettings.slice(mapSettings.indexOf('var _lmRenderBackend = '), mapSettings.indexOf('function lmRenderBackendNote('));
@@ -133,8 +130,6 @@ function page(query, storage, settings) {
     vm.runInContext(rbPrefSrc, ctx, { filename: 'map-settings.js' });
     for (const f of ['render-webgl-shaders.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js'])
         vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
-    if (gridForgetSrc)
-        vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + gridForgetSrc + '});', ctx);
     return { win, ctx, dr: win.drawRender, main, parent, ls, notes };
 }
 /* the choice: PixiJS is the only game renderer (#74 R); the setting and ?renderer= choose its backend */
@@ -348,21 +343,15 @@ for (const [name, q, st, kind] of [['?renderer=webgl', '?renderer=webgl', {}, 'w
 const shadersSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js');
 /* a canvas's listeners of kind k called, as the browser does */
 const fire = (c, k) => (c.listeners[k] || []).forEach((f) => f({ preventDefault() { } }));
-/* a page before the PixiJS adoption: glCanvas and gridCanvas with their contexts (the main context has
- * no loss listener since #74 R); loseContext fires webglcontextlost on its canvas, as the browser does */
+/* a page before the PixiJS adoption: the Canvas2D painters draw on #canvas, its layers set up by
+ * setCanvas (_lmPixiLayers); no WebGL context of the page (the custom WebGL renderers, the main one
+ * and gridGl, are retired, #74 R). lost: the contexts a loseContext let go (none expected) */
 function webglPage(query, settings) {
     const pg = page(query || '', makeStorage(), settings);
     const D = pg.dr, calls = [], lost = [];
-    const ctxOf = (n, c) => ({ getExtension: (x) => (x === 'WEBGL_lose_context' ? { loseContext: () => { lost.push(n); fire(c, 'webglcontextlost'); } } : null) });
     D.canvas = pg.main;
-    D.glCanvas = pg.parent.appendChild(el('canvas'));
-    D.gridCanvas = pg.parent.appendChild(el('canvas'));
-    D.gl = ctxOf('gl', D.glCanvas);
-    D.gridGl = ctxOf('gridGl', D.gridCanvas);
-    D.glSkinArray = { id: 'webgl skins' };
-    D.glCellProgram = new FakeProgram();
-    D._lmGlSets = { grid: ['gridGl', 'gridGlProgram'], retry: [], rings: [], elMap: [], elMapLoc: [], elMapBytes: [] };
-    D._lmGlDispose = function (_gl, names) { names.forEach((n) => { this[n] = null; }); };
+    D._lmPixiLayers = true;
+    D.glSkinArray = { id: 'skins of a context that went away' };
     D._lmGlSkinRelease = function () { calls.push('skinRelease'); this.glSkinArray = null; };
     D._lmPixiBuild = (P) => { calls.push('build'); P.parts = [{ visible: true }]; };
     ['initWebGL', 'initGridWebGL', 'initOverlayCanvas', 'resizeCanvas', '_lmPixiResize'].forEach((k) => { D[k] = () => calls.push(k); });
@@ -374,8 +363,8 @@ let w = webglPage('');
 w.D._lmPixiTick(1032);
 let W = w.D._lmPixiWait;
 w.D._lmPixiTick(1040);
-check('the PixiJS canvas added hidden (taps pass) and loaded once (a WebGL context of the page is let go only at the adoption)', W && w.starts.length === 1 && W.state === 'loading' && /display:none/.test(W.canvas.style.cssText) && /pointer-events:none/.test(W.canvas.style.cssText) &&
-    w.D.glCanvas !== W.canvas && !w.D._lmPixi && !!w.D.gl);
+check('the PixiJS canvas added hidden (taps pass) and loaded once', W && w.starts.length === 1 && W.state === 'loading' && /display:none/.test(W.canvas.style.cssText) && /pointer-events:none/.test(W.canvas.style.cssText) &&
+    w.D.glCanvas !== W.canvas && !w.D._lmPixi);
 /* PM-5: no WebGL2 (old iOS / Android, WebGL1 only or none): the WebGL renderer made no context; a
  * scratch canvas asked once; the PixiJS canvas backend is given instead (#74 B6) */
 {
@@ -400,17 +389,16 @@ check('the PixiJS canvas added hidden (taps pass) and loaded once (a WebGL conte
     check('PM-5: a WebGL2 context made by the WebGL renderer: PixiJS WebGL2 loads (no scratch canvas asked)', starts === 1 && !!Dn._lmPixiWait && Dn._lmPixiWait.kind === 'webgl' && probes.length === 0);
 }
 /* its init done: the next frame start adopts it */
-const oldGl = w.D.glCanvas, oldGrid = w.D.gridCanvas;
 W.renderer = { gl: { isContextLost: () => false }, render() { }, resize() { }, destroy() { } };
 W.state = 'made';
 w.D._lmPixiTick(1048);
 const D = w.D, P = D._lmPixi;
-check('adopted at a frame start: PixiJS is glCanvas (shown), both WebGL contexts lost and their canvases removed, gl / gridGl gone, the stage built, this frame drawn by it', P === W && P.state === 'ready' && D.glCanvas === W.canvas && D.pixiCanvas === W.canvas && W.canvas.style.display === '' && !D._lmPixiWait &&
-    !D.gl && !D.gridGl && !D.gridCanvas && w.lost.join() === 'gl,gridGl' && !oldGl.parentNode && !oldGrid.parentNode && w.pg.parent.children.length === 2 &&
-    w.calls.slice(0, 2).join() === 'skinRelease,build' && w.calls.indexOf('initOverlayCanvas') > 0 && w.calls.indexOf('initWebGL') < 0 && P.parts.every((m) => !m.visible));
-check('adopted: every GL object of the WebGL contexts dropped (WebGL classes), the caches of their skins and labels empty', D.glCellProgram === null && D.glSkinArray === null && D._lmSkinPut === null && D._lmTextAtlas === null && D.glTextCache instanceof w.pg.ctx.Map);
-/* PM-1: loseContext fired webglcontextlost on the old glCanvas; nothing listens to it (#74 R) */
-check('PM-1: adopting PixiJS: the loss of the old glCanvas (loseContext) is not taken as a loss of the renderer, no Canvas2D frames', !(oldGl.listeners.webglcontextlost || []).length && !D._lmGlLost && D._gpuSceneActive === undefined, String(D._lmGlLost));
+check('adopted at a frame start: PixiJS is glCanvas (shown), the stage built, the layers set up, this frame drawn by it; no WebGL context retired (none is made, #74 R)', P === W && P.state === 'ready' && D.glCanvas === W.canvas && D.pixiCanvas === W.canvas && W.canvas.style.display === '' && !D._lmPixiWait &&
+    !D.gl && !w.lost.length && w.pg.parent.children.length === 2 &&
+    w.calls[0] === 'build' && w.calls.indexOf('skinRelease') < 0 && w.calls.indexOf('initOverlayCanvas') > 0 && w.calls.indexOf('initWebGL') < 0 && P.parts.every((m) => !m.visible), w.calls.join());
+check('adopted: the caches of what lived in a GPU context (skins, labels) start empty', D.glSkinArray === null && D._lmSkinPut === null && D._lmTextAtlas === null && D.glTextCache instanceof w.pg.ctx.Map);
+/* PM-1: adopting PixiJS is not a loss of the renderer: no Canvas2D frames */
+check('PM-1: adopting PixiJS: not taken as a loss of the renderer, no Canvas2D frames', !D._lmGlLost && D._gpuSceneActive === undefined, String(D._lmGlLost));
 /* the gate reasons and the GLW ids */
 const glw = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})');
 check('GLW: PIXI_LOADING, PIXI, PIXI_TODO named (pixiLoading, pixi, pixiTodo), every id one name', glw.GLW_IDS[glw.GLW.PIXI_LOADING] === 'pixiLoading' && glw.GLW_IDS[glw.GLW.PIXI] === 'pixi' && glw.GLW_IDS[glw.GLW.PIXI_TODO] === 'pixiTodo' &&
@@ -537,15 +525,15 @@ function adopted(settings) {
     return a;
 }
 /* PX-ADOPT-TRANSACTION: the candidate is checked first (its context, its canvas beside #canvas); then
- * it owns the failure before the first retirement step, every step runs, and it is shown and ready
- * only after its stage and size. A failure: _lmPixiFail (the failure chain, the Canvas2D painters
+ * it owns the failure before the caches are reset, and it is shown and ready only after its stage
+ * and size. A failure: _lmPixiFail (the failure chain, the Canvas2D painters
  * meanwhile), never the custom WebGL renderer */
 {
     const realResize = page('', makeStorage()).dr._lmPixiResize;
-    for (const mode of ['ok', 'lost', 'detached', 'cache', 'glset', 'dom', 'build', 'resize', 'lostDuring']) {
+    for (const mode of ['ok', 'lost', 'detached', 'cache', 'build', 'resize', 'lostDuring']) {
         const a = webglPage('');
         a.D._lmPixiTick(0);
-        const Wa = a.D._lmPixiWait, oldGl = a.D.gl, oldCanvas = a.D.glCanvas, oldGrid = a.D.gridCanvas;
+        const Wa = a.D._lmPixiWait;
         let destroyed = 0, glLost = mode === 'lost', hiddenBuild = false, inBuild = false, failAt = '';
         Wa.renderer = { gl: { isContextLost: () => glLost }, destroy() { destroyed++; }, render() { },
             resize() { if (mode === 'resize')
@@ -555,16 +543,6 @@ function adopted(settings) {
             a.pg.parent.removeChild(Wa.canvas);
         if (mode === 'cache')
             a.D._lmPixiCachesReset = () => { throw new Error('cache reset'); };
-        const S = a.D._lmGlSets, disposed = [], dispose = a.D._lmGlDispose;
-        a.D._lmGlDispose = function (g, names) {
-            const k = Object.keys(S).find((n) => S[n] === names) || '?';
-            disposed.push(k);
-            if (mode === 'glset' && k === 'grid')
-                throw new Error('dispose failure');
-            dispose.call(this, g, names);
-        };
-        if (mode === 'dom')
-            oldCanvas.parentNode = { removeChild() { throw new Error('remove failure'); } };
         const build = a.D._lmPixiBuild;
         a.D._lmPixiBuild = (P) => {
             hiddenBuild = P.state === 'adopting' && a.D._lmPixi === P && P.canvas.style.display === 'none';
@@ -582,20 +560,17 @@ function adopted(settings) {
         const fail = a.D._lmPixiFail;
         a.D._lmPixiFail = function (e) { failAt = Wa.state + '/' + Wa.canvas.style.display; return fail.call(this, e); };
         a.D._lmPixiTick(16);
-        const info = JSON.stringify({ destroyed, hiddenBuild, inBuild, failAt, state: Wa.state, calls: a.calls, lost: a.lost, disposed });
+        const info = JSON.stringify({ destroyed, hiddenBuild, inBuild, failAt, state: Wa.state, calls: a.calls, lost: a.lost });
         if (mode === 'ok') {
             check('PX-ADOPT-TRANSACTION: adopted hidden and not ready while its stage is built, then ready and shown (size as asked)', a.D._lmPixi === Wa && Wa.state === 'ready' && Wa.canvas.style.display === '' && hiddenBuild && !failAt && Wa.w === 640 &&
-                disposed.join() === 'grid,retry,rings,elMap,elMapLoc' && !oldCanvas.parentNode && !oldGrid.parentNode, info);
+                !a.lost.length && a.calls.indexOf('skinRelease') < 0, info);
             continue;
         }
         const preflight = mode === 'lost' || mode === 'detached';
         const base = !a.D._lmPixi && !a.D._lmPixiWait && Wa.state === 'failed' && destroyed === 1 && !Wa.canvas.parentNode && a.D._lmPixiOff === true;
-        check('PX-ADOPT-TRANSACTION: ' + mode + (preflight ? ': the candidate let go, nothing retired' : ': no throw escapes, every retirement step runs, the Canvas2D painters draw (no custom WebGL renderer set up)'), base && (preflight ?
-            a.D.gl === oldGl && !!oldCanvas.parentNode && !!oldGrid.parentNode && !inBuild && !a.lost.length && !disposed.length && a.calls.indexOf('skinRelease') < 0 && a.calls.indexOf('initWebGL') < 0 :
-            failAt === 'adopting/none' && a.lost.join() === 'gl,gridGl' && disposed.join() === 'grid,retry,rings,elMap,elMapLoc' &&
-                (mode === 'dom' ? oldCanvas.style.display === 'none' && !oldGrid.parentNode : !oldCanvas.parentNode && !oldGrid.parentNode) &&
-                a.calls.indexOf('initWebGL') < 0 && a.calls.indexOf('initGridWebGL') < 0 &&
-                (mode === 'cache' || mode === 'glset' || mode === 'dom' ? !inBuild : hiddenBuild)), info);
+        check('PX-ADOPT-TRANSACTION: ' + mode + (preflight ? ': the candidate let go, nothing reset' : ': no throw escapes, the Canvas2D painters draw (no custom WebGL renderer set up)'), base && !a.lost.length && a.calls.indexOf('initWebGL') < 0 && a.calls.indexOf('initGridWebGL') < 0 && (preflight ?
+            !inBuild && a.calls.indexOf('skinRelease') < 0 :
+            failAt === 'adopting/none' && (mode === 'cache' ? !inBuild : hiddenBuild)), info);
     }
 }
 /* PX-ADOPT-TRANSACTION: a resize outside the adoption (window, phone, settings) that throws: PixiJS
@@ -1150,7 +1125,7 @@ b = webglPage('');
 b.D._lmPixiTick(0);
 const wc = b.D._lmPixiWait.canvas;
 b.D._lmPixiFail(new Error('script load failed'));
-check('PixiJS fails before its adoption: its waiting canvas removed, any WebGL context of the page untouched, no custom WebGL renderer set up, one console note', !b.D._lmPixiWait && !b.D._lmPixi && !wc.parentNode && !!b.D.gl && b.calls.length === 0 && b.notes.length === 1);
+check('PixiJS fails before its adoption: its waiting canvas removed, no custom WebGL renderer set up, one console note', !b.D._lmPixiWait && !b.D._lmPixi && !wc.parentNode && !b.D.gl && b.calls.length === 0 && b.notes.length === 1);
 /* PixiJS failing before its adoption: no custom WebGL renderer is set up (the Canvas2D painters draw, #74 R) */
 {
     const pg = page('', makeStorage());
@@ -1166,10 +1141,12 @@ const cells = R('LMexpress/engine/core/render/render-webgl-cells.js'), pcells = 
 const pworld = R('LMexpress/engine/core/render/render-pixi-world.js'), shaders = R('LMexpress/engine/core/render/render-webgl-shaders.js');
 const land = R('LMexpress/engine/core/render/render-webgl-land.js');
 check('the PixiJS scene uses the one instance writer (_lmCellPack); the custom WebGL cell batch is gone (#74 R)', !/drawWebGLCellBatch\(|initWebGLJellyRenderer\(/.test(cells) && /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, /.test(pcells));
-check('one GLSL: the body mesh (_lmGlslCell), initGridWebGL and the grid quad (_lmGlslGrid), the food program and the food mesh (_lmGlslFood)', !/initWebGL\(\)|_lmLegacyMain/.test(shaders) && /this\._lmGlslCell\(\)/.test(pcells) && /this\._lmGlslGrid\(\)\.vs/.test(init) && /this\._lmGlslGrid\(\)/.test(pworld) &&
-    /self\._lmGlslFood\(\)\.vs/.test(land) && /this\._lmGlslFood\(\)/.test(pworld) && !/#version 300 es/.test(pcells + pworld));
-check('the same grid uniforms (_lmGridUniforms) and food instances (_lmFoodPrep / _lmFoodFill)', /var U = this\._lmGridUniforms\(\);/.test(shaders) && /this\._lmGridUniforms\(\)/.test(pworld) &&
-    /this\._lmFoodPrep\(list\)/.test(land) && /this\._lmFoodFill\(T, S\)/.test(land) && /this\._lmFoodPrep\(list\)/.test(pworld) && /this\._lmFoodFill\(T, S\)/.test(pworld));
+check('one GLSL: the body mesh (_lmGlslCell), the grid quad (_lmGlslGrid), the food mesh (_lmGlslFood); no gridGl programs (initGridWebGL, #74 R)', !/initWebGL\(\)|_lmLegacyMain/.test(shaders) && /this\._lmGlslCell\(\)/.test(pcells) && !/initGridWebGL\(\)|this\._lmGlslGrid\(\)/.test(init) && /this\._lmGlslGrid\(\)/.test(pworld) &&
+    !/_lmGlslFood\(\)\.vs|_lmGlLinkProgram\(/.test(land) && /this\._lmGlslFood\(\)/.test(pworld) && !/#version 300 es/.test(pcells + pworld));
+check('the grid uniforms (_lmGridUniforms) and food instances (_lmFoodPrep / _lmFoodFill) drawn by PixiJS; the grid and food entries go to it (else Canvas2D)', /_lmGridUniforms\(\) \{/.test(shaders) && /this\._lmGridUniforms\(\)/.test(pworld) &&
+    /drawWebGLGridShader\(\) \{\s+return this\._lmPixi \? this\.drawPixiGrid\(\) : false;/.test(shaders) &&
+    /drawFoodWebGL\(list\) \{\s+return this\._lmPixi \? this\.drawPixiFood\(list\) : false;/.test(land) &&
+    /this\._lmFoodPrep\(list\)/.test(pworld) && /this\._lmFoodFill\(T, S\)/.test(pworld));
 check('the render-pixi files touch PIXI only inside methods (nothing at load time)', [R('LMexpress/engine/core/render/render-pixi-init.js'), pcells, pworld, R('LMexpress/engine/core/render/render-pixi-text.js')].every((s) => !/^\s{0,4}(var|const|let)?\s*\w*\s*=?\s*(window\.)?PIXI\b/m.test(s)));
 /* ---- P3: the labels and marks ---- */
 const text = R('LMexpress/engine/core/render/render-webgl-text.js'), ptext = R('LMexpress/engine/core/render/render-pixi-text.js');
@@ -1319,11 +1296,11 @@ check('labels, PixiJS: own textures render cleanly or mark miss when unavailable
 }
 /* ---- P5: the helper rings ---- */
 const shapes = R('LMexpress/engine/core/render/render-webgl-shapes.js');
-check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmRingsPack) for gridGl and PixiJS', /var ringGlsl = this\._lmGlslHelperRings\(\)/.test(shapes) && /this\._lmGlslHelperRings\(\)/.test(pworld) &&
-    /var count = this\._lmRingsPack\(data, 5000,/.test(shapes) && /this\._lmRingsPack\(P\.ringData, 5000,/.test(pworld));
-check('helper rings: drawn by PixiJS under the food while it draws (food can stay on it), else gridGl / Canvas2D as before', /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\(/.test(shapes.replace(/\r\n/g, '\n')) &&
+check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmRingsPack), drawn by the PixiJS ring meshes; no gridGl ring programs (#74 R)', !/ensureGridHelperRings|this\._lmGlslHelperRings\(\)/.test(shapes) && /this\._lmGlslHelperRings\(\)/.test(pworld) &&
+    !/this\._lmRingsPack\(/.test(shapes) && /this\._lmRingsPack\(P\.ringData, 5000,/.test(pworld));
+check('helper rings: drawn by PixiJS under the food while it draws (food can stay on it), else Canvas2D', /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\([^;]*;\n\s+\}\n(\s+\/\*[^\n]*\*\/\n)?\s+return this\._drawCanvasRingsFallback\(/.test(shapes.replace(/\r\n/g, '\n')) &&
     /\['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
-check('gridGl layers (grid, rings, debris; the food layer stays after the help layer, W1): each mesh (and the translucent food runs) with its blend (premultiplied gridGl, _lmGlBlend 1: normal-npm) into one render texture shown premultiplied (normal)', /'grid', 'rings', 'debris'\]\.forEach/.test(pworld) && (pworld.match(/blendMode = 'normal-npm'/g) || []).length === 6 &&
+check('grid layers (grid, rings, debris; the food layer stays after the help layer, W1): each mesh (and the translucent food runs) with the premultiplied blend the retired gridGl had (normal-npm) into one render texture shown premultiplied (normal)', /'grid', 'rings', 'debris'\]\.forEach/.test(pworld) && (pworld.match(/blendMode = 'normal-npm'/g) || []).length === 6 &&
     /sp\.blendMode = 'normal';/.test(pworld) && /RenderTexture\.create/.test(pworld) && !/blendMode = 'lm-|blendModesMap/.test(pworld));
 /* ---- P2: the skins ---- */
 const S2 = vm.runInNewContext('({' + [method(shaders, '_lmSkinGl'), method(shaders, '_lmGlSkinArrayMake'), method(shaders, '_lmGlSkinRelease')].join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
@@ -1720,7 +1697,7 @@ check('opponent bands: one rule (_lmOppBand) for Cell.draw and the PixiJS band m
 /* ---- P5 / P6 / P8: what Canvas2D drew around the cells, the background and the land ---- */
 const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), ov = R('LMexpress/engine/core/render/render-2d-overlays.js'), fxOwners = pfx + ov, frameSrc = R('LMexpress/engine/core/render/render-frame.js');
 check('one GLSL each: the line (_lmGlslLine), bubble (_lmGlslBubble), multibox ring (_lmGlslMbRing) and land material (_lmGlslElMap) programs (PixiJS meshes; no main-context programs, #74 R)', !/var lineGlsl = |var bubbleGlsl = /.test(shaders) && /this\._lmGlslMbRing\(\)/.test(pfx) &&
-    /var materialGlsl = self\._lmGlslElMap\(\)/.test(land) && ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslElMap', '_lmGlslBubble'].every((g) => ov.indexOf('this.' + g + '()') > 0) &&
+    !/var materialGlsl = /.test(land) && /this\._lmGlslElMap\(\)/.test(pworld) && ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslElMap', '_lmGlslBubble'].every((g) => ov.indexOf('this.' + g + '()') > 0) &&
     ['_lmGlslSoftDisc', '_lmGlslWaveAnnulus', '_lmGlslDangerRect', '_lmGlslBorderShadow', '_lmGlslGhostBlur'].every(g => shadersSrc.includes(g + '() {') && !fxOwners.includes(g + '() {') && fxOwners.includes('this.' + g + '()')));
 check('one instance writer each: cursor bubbles (_lmBubblePack), lines (_lmLinePack), multibox rings (buildWebGLMultiboxRingData / _lmMbRingPut) for the PixiJS meshes', /this\._lmBubblePack\(players, /.test(pfx) && /this\._lmLinePack\(players, /.test(pfx) && !/drawWebGLMultiboxRings\(|drawWebGLSelectedRing\(/.test(shapes) &&
     /this\.buildWebGLMultiboxRingData\(lists, B\.data, max\)/.test(pfx) && /this\._lmMbRingPut\(cell, (B\.data|one), 0\)/.test(pfx));
@@ -2123,8 +2100,8 @@ LD._lmPixiLandFlush();
 const landSegs2 = LD._lmPixi.landSegs;
 const ls2 = landSegs2[1][0];
 check('land: a flush of the material / debris triangles copies them into the next mesh of its layer (debris), indexCount = vertices', LD._lmPixi.landN[1] === 1 && ls2.buf.data[12] === 5 && ls2.geom.indexCount === 3 && ls2.mesh.visible === true && upd[0] === 72 && LD._lmPixi.landN[0] === 0);
-check('land: ensureLegendWorldMapMaterialWebGL / _flushLegendWorldMapTriangleBatch / _drawLegendWorldMapFoodInstances go to PixiJS when it is chosen', /ensureLegendWorldMapMaterialWebGL\(\) \{\s+\/\*[^*]*\*\/\s+if \(this\._lmPixi\)\s+return this\._lmPixiLandReady\(\);/.test(land) && /if \(this\._lmPixi\)\s+return this\._lmPixiLandFlush\(\);/.test(land) &&
-    /if \(this\._lmPixi\)\s+return this\._lmPixiElFood\(instanceCount\);/.test(land));
+check('land: ensureLegendWorldMapMaterialWebGL / _flushLegendWorldMapTriangleBatch / _drawLegendWorldMapFoodInstances go to PixiJS (else false: Canvas2D draws the land, no gridGl, #74 R)', /ensureLegendWorldMapMaterialWebGL\(\) \{\s+return this\._lmPixi \? this\._lmPixiLandReady\(\) : false;/.test(land) && /return this\._lmPixiLandFlush\(\);/.test(land) &&
+    /return this\._lmPixiElFood\(instanceCount\);/.test(land) && !/gridGl/.test(land));
 /* JI-1: the jelly index lists go up from where they changed (master's bufferSubData from fillFrom /
  * strokeFrom), the vertices whole; a pack whose frame went to Canvas2D builds all lists again */
 const JD = page('?renderer=pixi', makeStorage()).dr, jup = [];

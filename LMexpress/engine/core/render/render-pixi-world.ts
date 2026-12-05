@@ -1,18 +1,17 @@
 /* render-pixi-world.js — the PixiJS renderer: the world under the cells drawn by PixiJS. P1: the
- * grid (one full-screen quad with the grid GLSL of initGridWebGL, _lmGlslGrid, and the uniform
- * values of drawWebGLGridShader, _lmGridUniforms) and the food (the instanced SDF pellets of
- * drawFoodWebGL: the food GLSL _lmGlslFood and the same instances, _lmFoodPrep / _lmFoodFill /
- * _lmFoodInst, one slot per list as _lmFoodSlot). The grid lies where gridGl lies, under the map
- * layer; the food lies in the Canvas2D order, over the map and help layers (sectors, borders,
+ * grid (one full-screen quad with the grid GLSL _lmGlslGrid and the uniform values of
+ * _lmGridUniforms, drawWebGLGridShader) and the food (the instanced SDF pellets of drawFoodWebGL:
+ * the food GLSL _lmGlslFood and the instances of _lmFoodPrep / _lmFoodFill / _lmFoodInst, one
+ * slot per list). The grid lies under the map layer; the food lies in the Canvas2D order, over the map and help layers (sectors, borders,
  * virus ranges, waves, Battle Royale, helpers) and under the bridge of #canvas.
  */
 (function () {
     var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {}) as DrawRender;
 
     window._lmMergeDescriptors(drawRender, {
-        /* gridGl is premultiplied and every pass of it (grid, helper rings, food, Expanding Land land
-         * and debris) blends as the main canvas (_lmGlBlend 1: colour SRC_ALPHA / ONE_MINUS_SRC_ALPHA,
-         * alpha ONE / ONE_MINUS_SRC_ALPHA, PixiJS's normal-npm); it has no multisampling. Its grid,
+        /* The grid layers (grid, helper rings, food, Expanding Land land and debris; the retired
+         * gridGl drew them) are premultiplied and blend as the cells (colour SRC_ALPHA /
+         * ONE_MINUS_SRC_ALPHA, alpha ONE / ONE_MINUS_SRC_ALPHA, PixiJS's normal-npm). Its grid,
          * helper rings and debris layers lie right above the background and under the sectors and
          * borders of #canvas (the map layer), drawn straight on the canvas with that blend. The food
          * layer is not one of them: it stays where _lmPixiBuild put it, after the help layer, as
@@ -177,14 +176,14 @@
                 u_px: { value: 0, type: 'f32' }
             });
             /* slot 0: LM.food, kept between frames; 1, 2, ...: the other lists of a frame in call
-             * order (as _lmFoodSlot; made when a frame first needs one: _lmPixiFoodMesh, drawPixiFood) */
+             * order (made when a frame first needs one: _lmPixiFoodMesh, drawPixiFood) */
             P.foodProg = fprog;
             P.foodQuad = quad;
             /* (the translucent runs' uniforms and shaders: made with this program when needed) */
             P.foodUF = null;
             P.foodSh = null;
             P.food = [this._lmPixiFoodMesh(P, 0)];
-            /* helper rings (_lmGridRingsBatch): the GLSL of ensureGridHelperRings, one pool entry per
+            /* helper rings (_lmGridRingsBatch): the GLSL _lmGlslHelperRings, one pool entry per
              * batch call of a frame (its solid and dashed mesh share the geometry), in call order */
             var R = this._lmGlslHelperRings(), Rp = this._lmPixiRingPad(R);
             /* (not found: the quad) */

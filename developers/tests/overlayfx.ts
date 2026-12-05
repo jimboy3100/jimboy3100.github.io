@@ -547,7 +547,7 @@ interface DrawRenderObj {
     GLW: Record<string, number>;
     GLW_IDS: string[];
     pieChart: (ImgLike & { width?: number; _lmDrawn?: number }) | null;
-    _lmPixi?: { canvas?: { width: number }; state?: string; text?: boolean; jelly?: boolean; fxOk?: boolean; lost?: boolean } | null | undefined;
+    _lmPixi?: { canvas?: { width: number }; state?: string; text?: boolean; jelly?: boolean; fxOk?: boolean; lost?: boolean; rings?: boolean } | null | undefined;
     _lmPixiCan(): number;
     _lmPixiIdentityCtx?: ((k: number) => SoftCtx | null) | undefined;
     _lmPixiRemovedCtx: (cells: CellObj[]) => SoftCtx | null;
@@ -2950,30 +2950,33 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
         'double #11ff00 dashed': [1.5, 1520], 'double #ffffff solid': [2.0, 760], ' #4000ff solid': [3.0, 760] };
     interface RingOutRec { kind: string; x: number; y: number; outer?: number; r?: number; lw: number }
     const ringSt: { phase: string; cur: { kind: string; lw: number } | null; out: RingOutRec[]; mode: string; upload: number[] | null; lineWidth: number } = {
-        phase: '', cur: null, out: [], mode: 'gl', upload: null, lineWidth: 0
+        phase: '', cur: null, out: [], mode: 'pixi', upload: null, lineWidth: 0
     };
     for (const [k, p] of [['drawSplitRange', 'single'], ['drawDoubleSplitRange', 'double']] as const) {
         const orig = Rr[k] as (...a: unknown[]) => unknown;
         Rr[k] = function (this: DrawRenderObj, ...args: unknown[]) { ringSt.phase = p; try { return orig.apply(this, args); } finally { ringSt.phase = ''; } };
     }
     const origBatch = Rr._lmGridRingsBatch;
+    /* pixi: the batch goes to the PixiJS ring meshes (a stage with rings), whose instances are
+     * _lmRingsPack's (drawPixiRings, render-pixi-world.js); canvas: the Canvas2D painters */
     Rr._lmGridRingsBatch = function (this: DrawRenderObj, dashed: boolean, players: unknown, off: number, color: string, alpha: number, mult: number, lw: number) {
         ringSt.cur = { kind: ringSt.phase + ' ' + color + ' ' + (dashed ? 'dashed' : 'solid'), lw };
-        return origBatch.call(this, dashed, players, off, color, alpha, mult, lw);
+        const keep = this._lmPixi;
+        if (ringSt.mode === 'pixi') this._lmPixi = { rings: true };
+        try { return origBatch.call(this, dashed, players, off, color, alpha, mult, lw); } finally { this._lmPixi = keep; }
     };
-    Rr.gridGl = { ARRAY_BUFFER: 1, TRIANGLE_STRIP: 5, uniform2f() { }, bindBuffer() { },
-        bufferSubData(_t: number, _o: number, d: Float32Array, from = 0, length = 0) { ringSt.upload = Array.from(d.subarray(from, length ? from + length : undefined)); },
-        drawArraysInstanced(_m: number, _f: number, _n: number, count: number) {
-            for (let i = 0; i < count; i++) ringSt.out.push({ kind: ringSt.cur!.kind, x: ringSt.upload![i * 8], y: ringSt.upload![i * 8 + 1], outer: ringSt.upload![i * 8 + 2], lw: ringSt.cur!.lw });
-        } };
-    Rr.gridGlSolidRingData = new Float32Array(5000 * 8);
-    Rr.gridGlDashedRingData = new Float32Array(5000 * 8);
-    Rr._lmGlPass = () => { };
+    Rr._lmPixiActive = () => !!Rr._lmPixi;
+    const ringData = new Float32Array(5000 * 8);
+    Rr.drawPixiRings = function (this: DrawRenderObj, dashed: boolean, players: unknown, off: number, color: string, alpha: number, mult: number, lw: number, urgent?: boolean) {
+        const n = (this._lmRingsPack as (...a: unknown[]) => number)(ringData, 5000, players, off, color, alpha, mult, lw, urgent, dashed);
+        if (n < 0) return false;
+        for (let i = 0; i < n; i++) ringSt.out.push({ kind: ringSt.cur!.kind, x: ringData[i * 8], y: ringData[i * 8 + 1], outer: ringData[i * 8 + 2], lw: ringSt.cur!.lw });
+        return true;
+    };
     Rr.scale = 0.1; Rr.canvasWidth = 1920; Rr.canvasHeight = 1080;
     Rr.ctx = { save() { }, restore() { }, beginPath() { }, moveTo() { }, stroke() { }, setLineDash() { },
         set lineWidth(v: number) { ringSt.lineWidth = v; }, set globalAlpha(_v: number) { }, set strokeStyle(_v: string) { },
         arc(x: number, y: number, radius: number) { ringSt.out.push({ kind: ringSt.cur!.kind, x, y, r: radius, lw: ringSt.lineWidth }); } } as unknown as SoftCtx;
-    Rr.ensureGridHelperRings = () => ringSt.mode === 'gl';
 
     const SIZES = [10, 32.5, 87.3, 150, 263.7, 399.99, 400, 400.01, 612.7, 1000, 1500.25];
     const pool = (n: number, k: number): RingCell[] => { const a: RingCell[] = []; for (let i = 0; i < n; i++) a.push({ x: 0, y: 0, targetX: 0, targetY: 0, size: SIZES[(i + k) % SIZES.length] }); return a; };
@@ -2989,7 +2992,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     const keepSpects = G.spects;
     G.spects = [null, { player: true, playerCellIDs: [5, 6], getOwnPlayerCells: () => ownUnit }];
     try {
-        for (let bits = 0; bits < 16; bits++) for (const dark of [false, true]) for (const big of [false, true]) for (const flip of [false, true]) for (const m of ['gl', 'canvas']) {
+        for (let bits = 0; bits < 16; bits++) for (const dark of [false, true]) for (const big of [false, true]) for (const flip of [false, true]) for (const m of ['pixi', 'canvas']) {
             S.splitRange = !!(bits & 1); S.qdsplitRange = !!(bits & 2); S.sdsplitRange = !!(bits & 4); S.tripleSplitRange = !!(bits & 8);
             T.darkTheme = dark; LMr.selectBiggestCell = big; ringSt.mode = m;
             const STE = pool(3, bits), STED = pool(4, bits + 3), TSTE = pool(2, bits + 7);
@@ -3018,14 +3021,14 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
             for (let i = 0; i < want.length; i++) {
                 const w = want[i], o = ringSt.out[i], rule = RULE[w.kind], rpath = w.c.size * rule[0] + rule[1];
                 total++;
-                const ok = o.kind === w.kind && (m === 'gl' ?
+                const ok = o.kind === w.kind && (m === 'pixi' ?
                     o.x === Math.fround(w.c.x) && o.y === Math.fround(w.c.y) && o.outer === Math.fround(rpath + o.lw * 0.5) :
                     o.x === w.c.x && o.y === w.c.y && o.r === rpath);
                 if (!ok) { bad.push(tag + ' #' + i + ' ' + w.kind + ' size ' + w.c.size + ': ' + JSON.stringify(o) + ' want ' + rpath); break; }
             }
         }
     } finally { G.spects = keepSpects; }
-    check('split range rings: ' + total + ' rings in ' + runs + ' frames (WebGL and Canvas2D, every switch, both themes, smallest / biggest, a unit, Rotate Map) have their rule\'s radius at their cell',
+    check('split range rings: ' + total + ' rings in ' + runs + ' frames (PixiJS and Canvas2D, every switch, both themes, smallest / biggest, a unit, Rotate Map) have their rule\'s radius at their cell',
         bad.length === 0 && total > 1000, bad.slice(0, 3).join(' | '));
     const rm = /\nvar lmPhysicsRules = \{/.exec(src);
     if (rm) {

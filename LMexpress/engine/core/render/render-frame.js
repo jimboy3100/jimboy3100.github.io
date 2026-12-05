@@ -691,9 +691,8 @@
              * Legend Mod now has independent rendering surfaces:
              *
              *      backgroundCanvas
-             *      gridCanvas
              *      canvas
-             *      glCanvas
+             *      glCanvas (the PixiJS canvas)
              *      overlayCanvas
              *
              * A Canvas2D translate therefore cannot move GPU-rendered cells.
@@ -783,9 +782,8 @@
              * The renderer has changed since that version:
              *
              *      backgroundCanvas
-             *      gridCanvas
              *      canvas
-             *      glCanvas
+             *      glCanvas (the PixiJS canvas)
              *
              * are now independent rendering surfaces.
              *
@@ -1047,10 +1045,6 @@
                  */
                 _applyEntranceToWorldLayer(this.backgroundCanvas);
                 /*
-                 * WebGL grid / map-material / food / map debris layer.
-                 */
-                _applyEntranceToWorldLayer(this.gridCanvas);
-                /*
                  * Canvas world fallback / labels / helpers.
                  */
                 _applyEntranceToWorldLayer(this.canvas);
@@ -1119,10 +1113,6 @@
                 var _tGrid = performance.now();
                 /* part timers of the dense-world bench (developers/tests/lib/bench-scene.js; null in play) */
                 var _lmScGrid = window._lmScope ? window._lmScope.b('grid') : -1;
-                /* the grid context polled once per frame before its first pass: lost and its event
-                 * not seen yet, its members are dropped now and Canvas draws these layers (_lmGridMarkLost) */
-                if (!this._lmPixi && this.gridGl && this.gridGl.isContextLost())
-                    this._lmGridMarkLost(this.gridCanvas);
                 /*
                  * ============================================================
                  * EXPANDING LAND — ACTUAL WEBGL MAP MATERIAL
@@ -1137,13 +1127,13 @@
                  *
                  * Expanding Land while the material field is active:
                  *
-                 *      deformed grid       -> gridGl
-                 *      deformed sectors    -> gridGl
-                 *      deformed border     -> gridGl
+                 *      deformed grid       -> the PixiJS grid layer
+                 *      deformed sectors    -> the PixiJS grid layer
+                 *      deformed border     -> the PixiJS grid layer
                  *
                  *
-                 * gridGl is physically BELOW both possible cell backends,
-                 * so these objects cannot cover player cells.
+                 * that layer is BELOW the cells, so these objects cannot
+                 * cover player cells.
                  */
                 var _elMapMaterialActive = !!(this.isLegendWorldMapDeformationVisible &&
                     this.isLegendWorldMapDeformationVisible());
@@ -1250,7 +1240,7 @@
                  *
                  * Expanding Land GPU material:
                  *
-                 *      lines  -> already rendered by gridGl
+                 *      lines  -> already rendered by the PixiJS land meshes
                  *      labels -> draw only the text at deformed positions
                  *
                  * All other cases retain existing drawSectors().
@@ -1280,8 +1270,8 @@
                  * ============================================================
                  *
                  * When the Expanding Land material renderer succeeded,
-                 * the border has ALREADY been rendered as deformable WebGL
-                 * geometry on gridCanvas.
+                 * the border has ALREADY been rendered as deformable
+                 * geometry by the PixiJS land meshes.
                  *
                  * Do not paint a second rigid Canvas rectangle over it.
                  */
@@ -1350,8 +1340,8 @@
                  *
                  * Drawn after food but before cells.
                  *
-                 * Because both food and debris live on the lower gridGl
-                 * layer, player cells always occlude them.
+                 * Because both food and debris live on PixiJS layers under
+                 * the cells, player cells always occlude them.
                  *
                  * Expansion:
                  *

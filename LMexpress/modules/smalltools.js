@@ -585,7 +585,7 @@
     function gameCanvases() {
         var dr = W.drawRender, list = /** @type {HTMLCanvasElement[]} */ ([]);
         if (dr)
-            [dr.backgroundCanvas, dr.gridCanvas, dr.canvas, dr.glCanvas, dr.overlayCanvas].forEach(function (c) { if (c && c.tagName === 'CANVAS' && list.indexOf(c) < 0)
+            [dr.backgroundCanvas, dr.canvas, dr.glCanvas, dr.overlayCanvas].forEach(function (c) { if (c && c.tagName === 'CANVAS' && list.indexOf(c) < 0)
                 list.push(c); });
         if (!list.length) {
             var main = D.getElementById('canvas');

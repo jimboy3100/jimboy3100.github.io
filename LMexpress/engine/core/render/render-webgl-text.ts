@@ -242,7 +242,6 @@
         _lmTextBankFree(gl, bank) {
             if (bank.src) bank.src.destroy();
             else {
-                if (typeof this._lmGlForgetDrawArrays === 'function') this._lmGlForgetDrawArrays(gl);
                 gl.deleteTexture(bank.tex);
             }
         },

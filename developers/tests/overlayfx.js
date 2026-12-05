@@ -2855,7 +2855,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     const RULE = { 'single #ff1100 solid': [1.0, 760], 'single #ffffff solid': [1.0, 760], 'double #11ff00 solid': [2.0, 760],
         'double #11ff00 dashed': [1.5, 1520], 'double #ffffff solid': [2.0, 760], ' #4000ff solid': [3.0, 760] };
     const ringSt = {
-        phase: '', cur: null, out: [], mode: 'gl', upload: null, lineWidth: 0
+        phase: '', cur: null, out: [], mode: 'pixi', upload: null, lineWidth: 0
     };
     for (const [k, p] of [['drawSplitRange', 'single'], ['drawDoubleSplitRange', 'double']]) {
         const orig = Rr[k];
@@ -2867,26 +2867,36 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
         } };
     }
     const origBatch = Rr._lmGridRingsBatch;
+    /* pixi: the batch goes to the PixiJS ring meshes (a stage with rings), whose instances are
+     * _lmRingsPack's (drawPixiRings, render-pixi-world.js); canvas: the Canvas2D painters */
     Rr._lmGridRingsBatch = function (dashed, players, off, color, alpha, mult, lw) {
         ringSt.cur = { kind: ringSt.phase + ' ' + color + ' ' + (dashed ? 'dashed' : 'solid'), lw };
-        return origBatch.call(this, dashed, players, off, color, alpha, mult, lw);
+        const keep = this._lmPixi;
+        if (ringSt.mode === 'pixi')
+            this._lmPixi = { rings: true };
+        try {
+            return origBatch.call(this, dashed, players, off, color, alpha, mult, lw);
+        }
+        finally {
+            this._lmPixi = keep;
+        }
     };
-    Rr.gridGl = { ARRAY_BUFFER: 1, TRIANGLE_STRIP: 5, uniform2f() { }, bindBuffer() { },
-        bufferSubData(_t, _o, d, from = 0, length = 0) { ringSt.upload = Array.from(d.subarray(from, length ? from + length : undefined)); },
-        drawArraysInstanced(_m, _f, _n, count) {
-            for (let i = 0; i < count; i++)
-                ringSt.out.push({ kind: ringSt.cur.kind, x: ringSt.upload[i * 8], y: ringSt.upload[i * 8 + 1], outer: ringSt.upload[i * 8 + 2], lw: ringSt.cur.lw });
-        } };
-    Rr.gridGlSolidRingData = new Float32Array(5000 * 8);
-    Rr.gridGlDashedRingData = new Float32Array(5000 * 8);
-    Rr._lmGlPass = () => { };
+    Rr._lmPixiActive = () => !!Rr._lmPixi;
+    const ringData = new Float32Array(5000 * 8);
+    Rr.drawPixiRings = function (dashed, players, off, color, alpha, mult, lw, urgent) {
+        const n = this._lmRingsPack(ringData, 5000, players, off, color, alpha, mult, lw, urgent, dashed);
+        if (n < 0)
+            return false;
+        for (let i = 0; i < n; i++)
+            ringSt.out.push({ kind: ringSt.cur.kind, x: ringData[i * 8], y: ringData[i * 8 + 1], outer: ringData[i * 8 + 2], lw: ringSt.cur.lw });
+        return true;
+    };
     Rr.scale = 0.1;
     Rr.canvasWidth = 1920;
     Rr.canvasHeight = 1080;
     Rr.ctx = { save() { }, restore() { }, beginPath() { }, moveTo() { }, stroke() { }, setLineDash() { },
         set lineWidth(v) { ringSt.lineWidth = v; }, set globalAlpha(_v) { }, set strokeStyle(_v) { },
         arc(x, y, radius) { ringSt.out.push({ kind: ringSt.cur.kind, x, y, r: radius, lw: ringSt.lineWidth }); } };
-    Rr.ensureGridHelperRings = () => ringSt.mode === 'gl';
     const SIZES = [10, 32.5, 87.3, 150, 263.7, 399.99, 400, 400.01, 612.7, 1000, 1500.25];
     const pool = (n, k) => { const a = []; for (let i = 0; i < n; i++)
         a.push({ x: 0, y: 0, targetX: 0, targetY: 0, size: SIZES[(i + k) % SIZES.length] }); return a; };
@@ -2907,7 +2917,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
             for (const dark of [false, true])
                 for (const big of [false, true])
                     for (const flip of [false, true])
-                        for (const m of ['gl', 'canvas']) {
+                        for (const m of ['pixi', 'canvas']) {
                             S.splitRange = !!(bits & 1);
                             S.qdsplitRange = !!(bits & 2);
                             S.sdsplitRange = !!(bits & 4);
@@ -2958,7 +2968,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
                             for (let i = 0; i < want.length; i++) {
                                 const w = want[i], o = ringSt.out[i], rule = RULE[w.kind], rpath = w.c.size * rule[0] + rule[1];
                                 total++;
-                                const ok = o.kind === w.kind && (m === 'gl' ?
+                                const ok = o.kind === w.kind && (m === 'pixi' ?
                                     o.x === Math.fround(w.c.x) && o.y === Math.fround(w.c.y) && o.outer === Math.fround(rpath + o.lw * 0.5) :
                                     o.x === w.c.x && o.y === w.c.y && o.r === rpath);
                                 if (!ok) {
@@ -2971,7 +2981,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     finally {
         G.spects = keepSpects;
     }
-    check('split range rings: ' + total + ' rings in ' + runs + ' frames (WebGL and Canvas2D, every switch, both themes, smallest / biggest, a unit, Rotate Map) have their rule\'s radius at their cell', bad.length === 0 && total > 1000, bad.slice(0, 3).join(' | '));
+    check('split range rings: ' + total + ' rings in ' + runs + ' frames (PixiJS and Canvas2D, every switch, both themes, smallest / biggest, a unit, Rotate Map) have their rule\'s radius at their cell', bad.length === 0 && total > 1000, bad.slice(0, 3).join(' | '));
     const rm = /\nvar lmPhysicsRules = \{/.exec(src);
     if (rm) {
         const P = new Function(block(src, rm.index + 1) + '; return lmPhysicsRules;')();

@@ -1172,8 +1172,8 @@
             };
         },
         /*
-         * The one shader compile + program link of the renderer, for every WebGL
-         * context (this.gl, gridGl): the linked program, or null when a shader does
+         * The one shader compile + program link of the renderer, for a raw WebGL context
+         * (the PixiJS one): the linked program, or null when a shader does
          * not compile or the program does not link; nothing it made is left behind
          * then, and the shader objects are always deleted after the link. label
          * names it in the message; throws: throw an Error instead of returning null.
@@ -2434,8 +2434,6 @@
             }
             var gl = /** @type {WebGL2RenderingContext} */ (this._lmSkinGl());
             var size = this.glSkinTexSize || 512;
-            if (typeof this._lmGlForgetDrawArrays === 'function')
-                this._lmGlForgetDrawArrays(gl);
             try {
                 var srcCanvas = this._lmSkinSized(node, size);
                 /* the destination once the source is ready (a second array may be made for it now);
@@ -2776,8 +2774,6 @@
                         window.lmCounters && window.lmCounters.inc('textureUploads');
                         /* cv is set: the scratch above with bmp, _lmSkinSized without */
                         if (job.sync || !this._lmSkinGpuPut(/** @type {LmSkinNode} */ (cv), layer, !!bmp)) {
-                            if (typeof this._lmGlForgetDrawArrays === 'function')
-                                this._lmGlForgetDrawArrays(gl);
                             gl.bindTexture(gl.TEXTURE_2D_ARRAY, dst);
                             gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer % (this.glSkinMaxLayers || 128), size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, /** @type {LmSkinNode} */ (cv));
                             gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
@@ -2788,8 +2784,6 @@
                         this._lmSkinCpuScratch = null;
                         this._lmSkinGpuScratch = null;
                         this._lmSkinScratch = null;
-                        if (typeof this._lmGlForgetDrawArrays === 'function')
-                            this._lmGlForgetDrawArrays(gl);
                         try {
                             gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
                         }
@@ -2840,8 +2834,6 @@
         /* the first skin texture array (512 x 512, 128 layers, ~128 MB) and its empty layer
          * bookkeeping: made for the PixiJS renderer (_lmPixiSkinsMake), also after _lmGlSkinRelease */
         _lmGlSkinArrayMake(gl) {
-            if (typeof this._lmGlForgetDrawArrays === 'function')
-                this._lmGlForgetDrawArrays(gl);
             /* PixiJS: a texture array source made by it (_lmPixiTexArray, render-pixi-text.js) */
             var px = this.gl ? null : this._lmPixiTexArray(512, 512, 128);
             var tex = px ? px.tex : gl.createTexture();
@@ -2886,8 +2878,6 @@
         _lmGlSkinRelease() {
             var gl = this._lmSkinGl(), ps = this._lmSkinSrc;
             var first = this.glSkinArray, second = this.glSkinArray2;
-            if (gl && typeof this._lmGlForgetDrawArrays === 'function')
-                this._lmGlForgetDrawArrays(gl);
             this._lmSkinSrc = null;
             this.glSkinArray = null;
             this.glSkinArray2 = null;
@@ -3142,8 +3132,6 @@
             var gl = this._lmSkinGl(), n = this.glSkinMaxLayers || 128, size = this.glSkinTexSize || 512;
             if (!gl || !this._lmSkinBankCan())
                 return false;
-            if (typeof this._lmGlForgetDrawArrays === 'function')
-                this._lmGlForgetDrawArrays(gl);
             var px = null;
             var tex = null;
             try {
@@ -3556,62 +3544,13 @@
             bare.set(c, v);
             return v;
         },
+        /* The grid: the PixiJS grid quad (render-pixi-world.js); false without it (Canvas2D draws
+         * the grid, drawGrid) */
         drawWebGLGridShader() {
-            /*
-             * ============================================================
-             * DEDICATED WEBGL GRID DRAW
-             * ============================================================
-             *
-             * IMPORTANT:
-             *
-             * this function uses:
-             *
-             *     this.gridGl
-             *
-             * NOT:
-             *
-             *     this.gl
-             *
-             * The grid therefore has a physically lower DOM layer than every
-             * world object.
-             */
-            /* the PixiJS grid quad (render-pixi-world.js) */
-            if (this._lmPixi)
-                return this.drawPixiGrid();
-            if (!this.gridGl ||
-                !this.gridGlProgram ||
-                !this.gridGlVAO) {
-                return false;
-            }
-            var gl = this.gridGl;
-            /* the uniform values of this frame, false without a usable view (_lmGridUniforms) */
-            var U = this._lmGridUniforms();
-            if (!U) {
-                return false;
-            }
-            /*
-             * Dedicated grid layer is completely rebuilt each frame.
-             */
-            gl.clearColor(0, 0, 0, 0);
-            gl.clear(gl.COLOR_BUFFER_BIT);
-            /* cleared this frame: drawFood may put the food here */
-            this._lmGridGlClear = true;
-            this._lmGlPass(gl, this.gridGlProgram, this.gridGlVAO, 1, 0);
-            gl.uniform2f(this.grid_u_gridPhase, U.phase[0], U.phase[1]);
-            gl.uniform2f(this.grid_u_viewScale, U.viewScale[0], U.viewScale[1]);
-            gl.uniform1f(this.grid_u_gridSpacing, U.spacing);
-            gl.uniform4f(this.grid_u_mapBoundsRelative, U.bounds[0], U.bounds[1], U.bounds[2], U.bounds[3]);
-            /* Expanding Land: the map is a circle, do not draw grid in the corners */
-            if (this.grid_u_mapCircle) {
-                gl.uniform1f(this.grid_u_mapCircle, U.circle);
-            }
-            gl.uniform4f(this.grid_u_gridColor, U.color[0], U.color[1], U.color[2], U.color[3]);
-            gl.uniform1f(this.grid_u_gridScreenSpacing, U.screenSpacing);
-            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-            return true;
+            return this._lmPixi ? this.drawPixiGrid() : false;
         },
-        /* The grid uniforms of this frame (LOD spacing, phase, map clip, colour): drawWebGLGridShader
-         * and the PixiJS grid quad (drawPixiGrid) draw with them. null without
+        /* The grid uniforms of this frame (LOD spacing, phase, map clip, colour): the PixiJS grid
+         * quad (drawPixiGrid) draws with them. null without
          * a positive finite camera scale and canvas size. */
         _lmGridUniforms() {
             var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
@@ -3732,81 +3671,12 @@
             U.screenSpacing = Math.max(gridScreenSpacing, 0.0001);
             return U;
         },
+        /* The start of the grid layers of a frame (renderFrame, drawFood): PixiJS hides its grid
+         * and food layers at every frame start (_lmPixiFrameStart), so this frame's food may go
+         * there (_lmGridGlClear, read by drawFood); false without an active PixiJS stage. */
         clearWebGLGrid() {
-            /*
-             * Required when user turns showGrid OFF.
-             *
-             * Since grid has its own persistent canvas, failing to clear it
-             * would leave the previous frame visible.
-             */
-            /* PixiJS: its grid and food layers are hidden at every frame start
-             * (_lmPixiFrameStart), so this frame's food may go there */
-            if (this._lmPixi) {
-                this._lmGridGlClear = this._lmPixiActive();
-                return;
-            }
-            if (!this.gridGl) {
-                return;
-            }
-            this.gridGl.clearColor(0, 0, 0, 0);
-            this.gridGl.clear(this.gridGl.COLOR_BUFFER_BIT);
-            this._lmGridGlClear = true;
+            this._lmGridGlClear = !!this._lmPixi && this._lmPixiActive();
         },
-        /*
-         * ================================================================
-         * EXPANDING LAND — WEBGL MAP MATERIAL PIPELINE
-         * ================================================================
-         *
-         * IMPORTANT:
-         *
-         * This renderer uses:
-         *
-         *      this.gridGl
-         *      this.gridCanvas
-         *
-         * NOT:
-         *
-         *      this.gl
-         *      this.glCanvas
-         *
-         *
-         * DOM ORDER:
-         *
-         *      backgroundCanvas
-         *      gridCanvas        <-- THIS PIPELINE
-         *      canvas            <-- Canvas fallback cells
-         *      glCanvas          <-- WebGL cells / skins / text
-         *      overlayCanvas
-         *
-         *
-         * Therefore:
-         *
-         *      deformed grid
-         *      deformed sector lines
-         *      deformed map border
-         *      deformed food
-         *      map debris / streaks
-         *
-         * can NEVER cover player cells merely because the cell renderer
-         * switched between Canvas and WebGL.
-         *
-         *
-         * This system is STRICTLY Expanding Land only.
-         *
-         * It does NOT:
-         *
-         *      touch cell.points[]
-         *      touch jelly physics
-         *      touch quadtree
-         *      touch collision
-         *      touch network coordinates
-         *      alter authoritative map bounds
-         *      alter camX/camY
-         *
-         * It only consumes getLegendWorldMapRenderPoint(), which is the
-         * existing draw-only deformation field.
-         * ================================================================
-         */
     });
     window._lmCore_render_webgl_shaders = true;
 })();

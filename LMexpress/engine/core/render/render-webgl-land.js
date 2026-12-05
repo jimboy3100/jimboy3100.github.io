@@ -10,9 +10,8 @@
     var core = window.core;
     var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
-        /* GLSL of the instanced food program (gridGlMapFoodProgram): shared by
-         * ensureLegendWorldMapMaterialWebGL and the PixiJS food mesh
-         * (render-pixi-world.js) */
+        /* GLSL of the instanced food program: the PixiJS food meshes (render-pixi-world.js,
+         * render-2d-overlays.js) */
         _lmGlslFood() {
             return {
                 vs: `#version 300 es
@@ -119,10 +118,8 @@
                     }`
             };
         },
-        /* GLSL of the Expanding Land map material program (gridGlMapMaterialProgram: triangles of
-         * deformed positions and colours, _flushLegendWorldMapTriangleBatch): shared by
-         * ensureLegendWorldMapMaterialWebGL and the PixiJS land meshes
-         * (render-pixi-world.js) */
+        /* GLSL of the Expanding Land map material (triangles of deformed positions and colours,
+         * _flushLegendWorldMapTriangleBatch): the PixiJS land meshes (render-pixi-world.js) */
         _lmGlslElMap() {
             return {
                 vs: `#version 300 es
@@ -167,225 +164,10 @@
                     }`
             };
         },
+        /* the PixiJS land meshes (render-pixi-world.js); false without them: Canvas2D draws the
+         * Expanding Land map */
         ensureLegendWorldMapMaterialWebGL() {
-            /* the PixiJS land meshes (render-pixi-world.js) */
-            if (this._lmPixi)
-                return this._lmPixiLandReady();
-            var gl = this.gridGl;
-            if (!gl || gl.isContextLost()) {
-                return false;
-            }
-            /*
-             * A restored context can be the same JS object as the lost one: the
-             * loss (_lmGridMarkLost) drops these members, so programs present
-             * for the exact current gridGl belong to its live generation.
-             */
-            if (this._elMapMaterialContext === gl &&
-                this.gridGlMapMaterialProgram &&
-                this.gridGlMapMaterialVAO &&
-                this.gridGlMapMaterialVBO &&
-                this.gridGlMapFoodProgram &&
-                this.gridGlMapFoodVAO &&
-                this.gridGlMapFoodQuadVBO &&
-                this.gridGlMapFoodInstanceVBO) {
-                return true;
-            }
-            /* the build failed in this context: not again every frame (cleared on context loss/restore) */
-            if (this._elMapMaterialFail === gl) {
-                return false;
-            }
-            this._lmGlDispose(null, this._lmGlSets.elMap, this._lmGlSets.elMapBytes);
-            this._lmGlDispose(null, this._lmGlSets.elMapLoc);
-            var self = this;
-            try {
-                /*
-                 * ========================================================
-                 * POLYLINE / TRIANGLE PROGRAM
-                 * ========================================================
-                 *
-                 * Used for:
-                 *
-                 *      grid
-                 *      sector boundaries
-                 *      map border
-                 *      border glow
-                 *      debris streaks
-                 *
-                 *
-                 * Positions are already deformed in JavaScript by the
-                 * existing Expanding Land deformation field.
-                 */
-                var materialGlsl = self._lmGlslElMap(), materialVertexSource = materialGlsl.vs;
-                var materialFragmentSource = materialGlsl.fs;
-                /* throws = true: it throws instead of returning null */
-                var materialProgram = (self._lmGlLinkProgram(gl, materialVertexSource, materialFragmentSource, 'Expanding Land map-material', true));
-                this.gridGlMapMaterialProgram =
-                    materialProgram;
-                this.grid_u_elMap_viewCenter =
-                    gl.getUniformLocation(materialProgram, 'u_viewCenter');
-                this.grid_u_elMap_viewScale =
-                    gl.getUniformLocation(materialProgram, 'u_viewScale');
-                this.gridGlMapMaterialVBO =
-                    gl.createBuffer();
-                this.gridGlMapMaterialVAO =
-                    gl.createVertexArray();
-                this._lmGlVao(gl, this.gridGlMapMaterialVAO);
-                gl.bindBuffer(gl.ARRAY_BUFFER, this.gridGlMapMaterialVBO);
-                /*
-                 * Vertex layout:
-                 *
-                 *      x
-                 *      y
-                 *      r
-                 *      g
-                 *      b
-                 *      a
-                 *
-                 * 6 floats = 24 bytes.
-                 */
-                var mapMaterialStride = 6 * 4;
-                gl.enableVertexAttribArray(0);
-                gl.vertexAttribPointer(0, 2, gl.FLOAT, false, mapMaterialStride, 0);
-                gl.enableVertexAttribArray(1);
-                gl.vertexAttribPointer(1, 4, gl.FLOAT, false, mapMaterialStride, 2 * 4);
-                this._lmGlVao(gl, null);
-                gl.bindBuffer(gl.ARRAY_BUFFER, null);
-                /*
-                 * ========================================================
-                 * INSTANCED FOOD PROGRAM
-                 * ========================================================
-                 *
-                 * One four-vertex quad per pellet.
-                 *
-                 * The fragment shader analytically cuts an antialiased
-                 * circle out of the quad.
-                 *
-                 * Instance layout:
-                 *
-                 *      center.x
-                 *      center.y
-                 *      radius
-                 *      r
-                 *      g
-                 *      b
-                 *      a
-                 *
-                 * 7 floats = 28 bytes.
-                 */
-                var foodVertexSource = self._lmGlslFood().vs;
-                var foodFragmentSource = self._lmGlslFood().fs;
-                /* throws = true: it throws instead of returning null */
-                var foodProgram = (self._lmGlLinkProgram(gl, foodVertexSource, foodFragmentSource, 'Expanding Land map-material', true));
-                this.gridGlMapFoodProgram =
-                    foodProgram;
-                this.grid_u_elFood_viewCenter =
-                    gl.getUniformLocation(foodProgram, 'u_viewCenter');
-                this.grid_u_elFood_viewScale =
-                    gl.getUniformLocation(foodProgram, 'u_viewScale');
-                this.grid_u_elFood_pad =
-                    gl.getUniformLocation(foodProgram, 'u_pad');
-                this.grid_u_elFood_px =
-                    gl.getUniformLocation(foodProgram, 'u_px');
-                /*
-                 * Static unit quad.
-                 *
-                 * TRIANGLE_STRIP order:
-                 *
-                 *      -1,-1
-                 *      +1,-1
-                 *      -1,+1
-                 *      +1,+1
-                 */
-                this.gridGlMapFoodQuadVBO =
-                    gl.createBuffer();
-                gl.bindBuffer(gl.ARRAY_BUFFER, this.gridGlMapFoodQuadVBO);
-                gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-                    -1, -1,
-                    1, -1,
-                    -1, 1,
-                    1, 1
-                ]), gl.STATIC_DRAW);
-                this.gridGlMapFoodInstanceVBO =
-                    gl.createBuffer();
-                this.gridGlMapFoodVAO =
-                    gl.createVertexArray();
-                this._lmGlVao(gl, this.gridGlMapFoodVAO);
-                /*
-                 * Attribute 0:
-                 *
-                 * static unit quad position.
-                 */
-                gl.bindBuffer(gl.ARRAY_BUFFER, this.gridGlMapFoodQuadVBO);
-                gl.enableVertexAttribArray(0);
-                gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 2 * 4, 0);
-                gl.vertexAttribDivisor(0, 0);
-                /*
-                 * Instance attributes.
-                 */
-                gl.bindBuffer(gl.ARRAY_BUFFER, this.gridGlMapFoodInstanceVBO);
-                var foodStride = 7 * 4;
-                /*
-                 * Attribute 1:
-                 *
-                 * centre XY.
-                 */
-                gl.enableVertexAttribArray(1);
-                gl.vertexAttribPointer(1, 2, gl.FLOAT, false, foodStride, 0);
-                gl.vertexAttribDivisor(1, 1);
-                /*
-                 * Attribute 2:
-                 *
-                 * radius.
-                 */
-                gl.enableVertexAttribArray(2);
-                gl.vertexAttribPointer(2, 1, gl.FLOAT, false, foodStride, 2 * 4);
-                gl.vertexAttribDivisor(2, 1);
-                /*
-                 * Attribute 3:
-                 *
-                 * RGBA.
-                 */
-                gl.enableVertexAttribArray(3);
-                gl.vertexAttribPointer(3, 4, gl.FLOAT, false, foodStride, 3 * 4);
-                gl.vertexAttribDivisor(3, 1);
-                this._lmGlVao(gl, null);
-                gl.bindBuffer(gl.ARRAY_BUFFER, null);
-                /*
-                 * Reusable CPU buffers.
-                 *
-                 * They grow only when required; there is no per-frame
-                 * Float32Array allocation.
-                 */
-                this._elMapTriangleData =
-                    new Float32Array(65536);
-                this._elMapTriangleWrite =
-                    0;
-                this._elMapFoodData =
-                    new Float32Array(8192 * 7);
-                this._elMapFoodColorCache =
-                    new Map();
-                this._elMapScratchColor =
-                    [
-                        1,
-                        1,
-                        1,
-                        1
-                    ];
-                this._elMapMaterialContext =
-                    gl;
-                return true;
-            }
-            catch (error) {
-                console.error('[Expanding Land WebGL Map Material] Initialization failed:', error);
-                /* delete what was built before the throw, and latch the failure for this context */
-                this._lmGlVao(gl, null);
-                gl.bindBuffer(gl.ARRAY_BUFFER, null);
-                this._lmGlDispose(gl, this._lmGlSets.elMap);
-                if (!gl.isContextLost()) {
-                    this._elMapMaterialFail = gl;
-                }
-                return false;
-            }
+            return this._lmPixi ? this._lmPixiLandReady() : false;
         },
         /*
          * Grow the reusable triangle buffer.
@@ -630,49 +412,14 @@
             return parsed;
         },
         /*
-         * Upload and draw the currently-written triangle stream.
+         * Draw the currently-written triangle stream (the PixiJS land meshes).
          */
         _flushLegendWorldMapTriangleBatch() {
             if (!this.ensureLegendWorldMapMaterialWebGL()) {
                 return false;
             }
-            if (this._lmPixi)
-                return this._lmPixiLandFlush();
-            var usedFloats = this._elMapTriangleWrite ||
-                0;
-            if (usedFloats <=
-                0) {
-                return true;
-            }
-            /* ensureLegendWorldMapMaterialWebGL() returned true above: gridGl is set */
-            var gl = (this.gridGl);
-            var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
-            if (!this._lmGridGlView(viewScale, width, height)) {
-                return false;
-            }
-            this._lmGlPass(gl, this.gridGlMapMaterialProgram, this.gridGlMapMaterialVAO, 1, 0);
-            gl.uniform2f(this.grid_u_elMap_viewCenter, this.camX || 0, this.camY || 0);
-            gl.uniform2f(this.grid_u_elMap_viewScale, 2.0 *
-                viewScale /
-                width, 2.0 *
-                viewScale /
-                height);
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.gridGlMapMaterialVBO);
-            var usedBytes = usedFloats *
-                4;
-            if (this._elMapTriangleGpuBytes <
-                usedBytes) {
-                var reserveBytes = this._elMapTriangleData
-                    .byteLength;
-                gl.bufferData(gl.ARRAY_BUFFER, reserveBytes, gl.DYNAMIC_DRAW);
-                this._elMapTriangleGpuBytes =
-                    reserveBytes;
-            }
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this._elMapTriangleData, 0, usedFloats);
-            gl.drawArrays(gl.TRIANGLES, 0, usedFloats /
-                6);
-            gl.bindBuffer(gl.ARRAY_BUFFER, null);
-            return true;
+            /* (true above: PixiJS draws the land) */
+            return this._lmPixiLandFlush();
         },
         /*
          * ================================================================
@@ -1437,7 +1184,7 @@
             return next;
         },
         /*
-         * Draw currently-populated food instances.
+         * Draw currently-populated food instances (the PixiJS Expanding Land food mesh).
          */
         _drawLegendWorldMapFoodInstances(instanceCount) {
             if (!this.ensureLegendWorldMapMaterialWebGL()) {
@@ -1451,43 +1198,8 @@
                  */
                 return true;
             }
-            if (this._lmPixi)
-                return this._lmPixiElFood(instanceCount);
-            /* ensureLegendWorldMapMaterialWebGL() returned true above: gridGl is set */
-            var gl = (this.gridGl);
-            var viewScale = Number(this.scale);
-            if (!Number.isFinite(viewScale) ||
-                viewScale <=
-                    0) {
-                return false;
-            }
-            this._lmGlPass(gl, this.gridGlMapFoodProgram, this.gridGlMapFoodVAO, 1, 0);
-            /* the Expanding Land edge (drawFoodWebGL sets its own) */
-            gl.uniform1f(this.grid_u_elFood_pad, 0);
-            gl.uniform1f(this.grid_u_elFood_px, 0);
-            gl.uniform2f(this.grid_u_elFood_viewCenter, this.camX || 0, this.camY || 0);
-            gl.uniform2f(this.grid_u_elFood_viewScale, 2.0 *
-                viewScale /
-                this.canvasWidth, 2.0 *
-                viewScale /
-                this.canvasHeight);
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.gridGlMapFoodInstanceVBO);
-            var usedFloats = instanceCount *
-                7;
-            var usedBytes = usedFloats *
-                4;
-            if (this._elMapFoodGpuBytes <
-                usedBytes) {
-                var reserveBytes = this._elMapFoodData
-                    .byteLength;
-                gl.bufferData(gl.ARRAY_BUFFER, reserveBytes, gl.DYNAMIC_DRAW);
-                this._elMapFoodGpuBytes =
-                    reserveBytes;
-            }
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this._elMapFoodData, 0, usedFloats);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instanceCount);
-            gl.bindBuffer(gl.ARRAY_BUFFER, null);
-            return true;
+            /* (true above: PixiJS draws the food) */
+            return this._lmPixiElFood(instanceCount);
         },
         /*
          * ================================================================
@@ -1709,60 +1421,14 @@
                 ._drawLegendWorldMapFoodInstances(count);
         },
         /*
-         * Normal (undeformed) food on gridGl with the Expanding Land food program: the pellets,
+         * Normal (undeformed) food on the PixiJS food mesh (drawPixiFood): the pellets,
          * radii, colours and colour order drawCachedFood draws (its cull box; rainbow batches in
          * the order their first pellet is met), with the canvas edge. LM.food is copied to typed
          * arrays only when it changes (_lmFoodBox.rev), the instances are made again only when that
          * copy or the cull box changes. false: nothing drawn, Canvas draws the list.
          */
         drawFoodWebGL(list) {
-            /* the PixiJS food mesh (render-pixi-world.js) */
-            if (this._lmPixi)
-                return this.drawPixiFood(list);
-            var gl = this.gridGl, s = this.scale, cx = this.camX, cy = this.camY;
-            if (!gl || !this.gridGlMapFoodProgram || !(s > 0) || !Number.isFinite(cx) || !Number.isFinite(cy))
-                return false;
-            if (!list || !list.length)
-                return true;
-            var T = this._lmFoodPrep(list);
-            if (!T || T.tr)
-                return false;
-            var S = this._lmFoodSlot(gl, this._lmFoodMain ? 0 : 1);
-            if (!S)
-                return false;
-            if (this._lmFoodFill(T, S)) {
-                if (S.n > 0) {
-                    try {
-                        gl.bindBuffer(gl.ARRAY_BUFFER, S.vbo);
-                        if (S.bytes < S.n * 28) {
-                            /* S.data: made by _lmFoodInst just above */
-                            gl.bufferData(gl.ARRAY_BUFFER, (S.data).byteLength, gl.DYNAMIC_DRAW);
-                            S.bytes = (S.data).byteLength;
-                        }
-                        gl.bufferSubData(gl.ARRAY_BUFFER, 0, (S.data), 0, S.n * 7);
-                    }
-                    catch (err) {
-                        S.ver = -1;
-                        S.bytes = 0;
-                        throw err;
-                    }
-                    finally {
-                        gl.bindBuffer(gl.ARRAY_BUFFER, null);
-                    }
-                }
-            }
-            if (!S.n)
-                return true;
-            var px = s * this.gridCanvas.width / this.canvasWidth;
-            /* the pellet's colour, its coverage as alpha, over what gridGl has below it (the blend of
-             * every gridGl pass), as the canvas pellet over the layers below it */
-            this._lmGlPass(gl, this.gridGlMapFoodProgram, S.vao, 1, 0);
-            gl.uniform2f(this.grid_u_elFood_viewCenter, cx, cy);
-            gl.uniform2f(this.grid_u_elFood_viewScale, 2 * s / this.canvasWidth, 2 * s / this.canvasHeight);
-            gl.uniform1f(this.grid_u_elFood_pad, 1 / px);
-            gl.uniform1f(this.grid_u_elFood_px, px);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, S.n);
-            return true;
+            return this._lmPixi ? this.drawPixiFood(list) : false;
         },
         /* The pellets of list as typed arrays (T, _lmFoodFlat; cached for LM.food until it changes),
          * for the cull box of this frame (this._lmFoodBoxV) and whether it is LM.food (this._lmFoodMain:
@@ -1897,8 +1563,7 @@
             T.n = k;
             /* a translucent colour (alpha < 1; the instances get alpha 1): Canvas2D fills each
              * colour's pellets as one path, so where two of them overlap the colour is laid once
-             * (PixiJS: the colour's pellets under a filter of its alpha, _lmPixiFoodRuns; gridGl
-             * leaves such a list to Canvas2D) */
+             * (PixiJS: the colour's pellets under a filter of its alpha, _lmPixiFoodRuns) */
             T.tr = false;
             for (g = 0; g < cols.length; g++)
                 if (cols[g][3] < 1)
@@ -2013,91 +1678,6 @@
             }
             return v;
         },
-        /* the instance buffer and vertex array of a food list (0: LM.food, kept between frames;
-         * 1: any other), made again with the food program (a new gridGl context). null: no slot
-         * (Canvas draws the list); a slot that could not be made stays null (its failure latch)
-         * until a new food program or context makes a new table */
-        _lmFoodSlot(gl, i) {
-            if (!gl || gl.isContextLost() || !this.gridGlMapFoodProgram || !this.gridGlMapFoodQuadVBO)
-                return null;
-            var L = this._lmFoodGl;
-            if (!L || L.gl !== gl || L.prog !== this.gridGlMapFoodProgram) {
-                /* a rebuild in the same context: delete the old list objects (the context-loss
-                 * handler drops the table, so these always belong to gl) */
-                if (L && L.gl === gl) {
-                    for (var k = 0; k < L.s.length; k++) {
-                        var old = L.s[k];
-                        if (!old)
-                            continue;
-                        try {
-                            gl.deleteBuffer(old.vbo);
-                        }
-                        catch (e) { }
-                        try {
-                            gl.deleteVertexArray(old.vao);
-                        }
-                        catch (e) { }
-                    }
-                }
-                L = this._lmFoodGl = { prog: this.gridGlMapFoodProgram, gl: gl, s: [] };
-            }
-            var S = L.s[i];
-            if (S)
-                return S;
-            if (S === null)
-                return null;
-            S = { vbo: null, vao: null, bytes: 0, ver: -1, n: 0, data: null };
-            try {
-                S.vbo = gl.createBuffer();
-                S.vao = gl.createVertexArray();
-                if (!S.vbo || !S.vao)
-                    throw new Error('Food slot allocation failed');
-                this._lmGlVao(gl, S.vao);
-                gl.bindBuffer(gl.ARRAY_BUFFER, this.gridGlMapFoodQuadVBO);
-                gl.enableVertexAttribArray(0);
-                gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
-                gl.bindBuffer(gl.ARRAY_BUFFER, S.vbo);
-                gl.enableVertexAttribArray(1);
-                gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 28, 0);
-                gl.vertexAttribDivisor(1, 1);
-                gl.enableVertexAttribArray(2);
-                gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 8);
-                gl.vertexAttribDivisor(2, 1);
-                gl.enableVertexAttribArray(3);
-                gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 28, 12);
-                gl.vertexAttribDivisor(3, 1);
-                this._lmGlVao(gl, null);
-                gl.bindBuffer(gl.ARRAY_BUFFER, null);
-                if (gl.isContextLost())
-                    throw new Error('Food slot context lost');
-                L.s[i] = S;
-                return S;
-            }
-            catch (e) {
-                try {
-                    this._lmGlVao(gl, null);
-                }
-                catch (e2) { }
-                try {
-                    gl.bindBuffer(gl.ARRAY_BUFFER, null);
-                }
-                catch (e2) { }
-                if (!gl.isContextLost()) {
-                    try {
-                        if (S.vbo)
-                            gl.deleteBuffer(S.vbo);
-                    }
-                    catch (e2) { }
-                    try {
-                        if (S.vao)
-                            gl.deleteVertexArray(S.vao);
-                    }
-                    catch (e2) { }
-                    L.s[i] = null;
-                }
-                return null;
-            }
-        },
         /* a CSS colour as the canvas reads it back, #rrggbb (opaque) or rgba(r, g, b, a)
          * (translucent: _lmFoodFlat's T.tr), when the canvas takes it (set over two different
          * colours, both read back the same; a 1 x 1 canvas made once, _lmFoodCssCtx, null: none);
@@ -2151,10 +1731,10 @@
             m.set(c, v);
             return v;
         },
-        /* GPU food goes on gridGl, below the canvas layer: only where nothing the canvas layer drew
-         * this frame before the food can lie under a pellet, and the map border is off screen */
+        /* GPU food goes on the PixiJS food layer, below the #canvas bridge: only where nothing
+         * drawn on #canvas this frame before the food can lie under a pellet. false without PixiJS */
         _lmFoodGpuOk() {
-            var gl = this.gridGl, s = this.scale;
+            var s = this.scale;
             if (this._lmPixi) {
                 if (!this._lmPixiActive() || !this._lmPixi.food || !(s > 0) || this._lmPixiCanvasActive())
                     return false;
@@ -2172,27 +1752,7 @@
                     return false;
                 return true;
             }
-            if (!gl || (gl.isContextLost && gl.isContextLost()) || !(s > 0))
-                return false;
-            if (defaultmapsettings.showBgSectors || defaultmapsettings.virusesRange ||
-                LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length))
-                return false;
-            if (defaultmapsettings.showMapBorders && LM.mapOffsetFixed) {
-                var w = defaultSettings.bordersWidth || 20, lw = Math.max(w, 3 / Math.max(s, 0.001));
-                /* how far inside the map the border's stroke (and glow) reaches */
-                var m = lw / 2 - w / 2 + 2 / s + (defaultmapsettings.borderGlow ? 2 * (defaultSettings.borderGlowSize || 15) / s : 0);
-                var hw = this.canvasWidth / s / 2 + 200, hh = this.canvasHeight / s / 2 + 200;
-                var x0 = this.camX - hw, x1 = this.camX + hw, y0 = this.camY - hh, y1 = this.camY + hh;
-                if (LM.isLegendWorld) {
-                    var ccx = (LM.mapMinX + LM.mapMaxX) / 2, ccy = (LM.mapMinY + LM.mapMaxY) / 2, rr = (LM.mapMaxX - LM.mapMinX) / 2 - m;
-                    var dx = Math.max(Math.abs(x0 - ccx), Math.abs(x1 - ccx)), dy = Math.max(Math.abs(y0 - ccy), Math.abs(y1 - ccy));
-                    if (!(rr > 0 && dx * dx + dy * dy < rr * rr))
-                        return false;
-                }
-                else if (!(x0 > LM.mapMinX + m && x1 < LM.mapMaxX - m && y0 > LM.mapMinY + m && y1 < LM.mapMaxY - m))
-                    return false;
-            }
-            return this.ensureLegendWorldMapMaterialWebGL();
+            return false;
         },
         /*
          * ================================================================

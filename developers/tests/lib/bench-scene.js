@@ -562,7 +562,7 @@
         if (pxBackend)
             return pxBackend;
         /* a custom WebGL context (none since #74 R), else the Canvas2D painters without PixiJS */
-        var gl = dr.gl || dr.gridGl;
+        var gl = dr.gl;
         if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost()))
             return 'webgl2';
         return 'canvas2d';
@@ -1486,13 +1486,9 @@
                 un.push(instrumentGL(dr.gl, st));
                 timeGl(dr.gl);
             }
-            if (dr.gridGl && dr.gridGl !== dr.gl) {
-                un.push(instrumentGL(dr.gridGl, st));
-                timeGl(dr.gridGl);
-            }
             var pgState = dr._lmPixi;
             var pg = pgState && pgState.gl;
-            if (pg && pg !== dr.gl && pg !== dr.gridGl) {
+            if (pg && pg !== dr.gl) {
                 un.push(instrumentGL(pg, st));
                 timeGl(pg);
             }
@@ -1614,7 +1610,7 @@
         try {
             var dr = DR();
             var drPixi = dr && dr._lmPixi;
-            var cands = [drPixi && drPixi.gl, dr && dr.gl, dr && dr.gridGl];
+            var cands = [drPixi && drPixi.gl, dr && dr.gl];
             var gl = null;
             for (var i = 0; i < cands.length; i++) {
                 var g = cands[i];
@@ -1811,7 +1807,7 @@
         var px = dr._lmPixi;
         var pxCanvas = px && (px.canvas || (px.renderer && px.renderer.canvas));
         var pixiActive = !!(px && (px.frames || 0) > 0 && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive());
-        var raw = [dr.backgroundCanvas, dr.gridCanvas, dr.canvas, pxCanvas, dr.glCanvas, dr.overlayCanvas], seen = [], layers = [];
+        var raw = [dr.backgroundCanvas, dr.canvas, pxCanvas, dr.glCanvas, dr.overlayCanvas], seen = [], layers = [];
         for (var i = 0; i < raw.length; i++) {
             var e = raw[i];
             if (!e || seen.indexOf(e) >= 0)

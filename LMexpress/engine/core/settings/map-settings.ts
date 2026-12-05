@@ -410,7 +410,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     hudEdgeThreats: { owner: 'hud helpers (modules/hudhelpers)', consumers: ['discovery', 'hudhelpers'] },
     /* 0 ("as Short mass") of older versions is folded before the check (lmFoldLegacySettings) */
     massFormat: { owner: 'mass', range: [1, 3, 1], from: ['shortMass'], consumers: ['app-menu', 'app-minimap', 'app-menu-build', 'render-webgl-init', 'render-webgl-text', 'map-settings', 'cell-labels', 'match-results', 'hudhelpers'] },
-    virusesRange: { owner: 'helpers', consumers: ['app-menu-build', 'render-frame', 'render-webgl-land', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'auto-join'] },
+    virusesRange: { owner: 'helpers', consumers: ['app-menu-build', 'render-frame', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'auto-join'] },
     namesStroke: { owner: 'names', consumers: ['render-2d-overlays', 'render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-labels'] },
     massStroke: { owner: 'mass', consumers: ['render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-labels'] },
     bubbleCursorTracker: { owner: 'helpers', consumers: ['app-menu', 'render-2d-overlays', 'render-frame', 'map-settings'] },
