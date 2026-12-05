@@ -212,7 +212,7 @@ async function skinMethods(): Promise<void> {
     const raf: Array<(() => void) | null> = [], timers: Array<() => void> = [], listeners: Record<string, () => void> = {};
     let dnow = 10000;
     const app: {
-        _lmSkinJobMax?: number; _lmSkinDecodeMax?: number;
+        _lmSkinJobMax?: number; _lmSkinDecodeMax?: number; _lmSkinDecodeMs?: number;
         customSkinsCache: Record<string, unknown>; cacheQueue: string[]; cacheQueue2: string[]; cacheQueue3: string[]; cacheQueue4: string[]; cacheQueueSkinAnimated: string[];
         _pendingSkinLoads: Set<string>; touched: string[]; trims: number;
         _lmSkinJobs: unknown[]; _lmSkinJobMap: Map<string, unknown>; _lmSkinDecoding: number;
@@ -226,13 +226,15 @@ async function skinMethods(): Promise<void> {
         app: Record<string, unknown>; Map: MapConstructor; Date: { now(): number }; performance: { now(): number };
         document: { hidden: boolean; addEventListener(t: string, f: () => void): void };
         requestAnimationFrame(f: () => void): number; cancelAnimationFrame(id: number): void;
-        setTimeout(f: () => void): number;
+        setTimeout(f: () => void, ms?: number): number; clearTimeout(id: number): void;
         lmSkinJobsRun: PureTextCtx['lmSkinJobsRun']; lmSkinJobPick: PureTextCtx['lmSkinJobPick'];
         lmSkinJobDrop: PureTextCtx['lmSkinJobDrop']; lmSkinSlack: PureTextCtx['lmSkinSlack'];
     } = { app: {}, Map, Date: { now: () => dnow }, performance: { now: () => 0 },
         document: { hidden: false, addEventListener: (t, f) => { listeners[t] = f; } },
         requestAnimationFrame: (f) => { raf.push(f); return raf.length; }, cancelAnimationFrame: (id) => { raf[id - 1] = null; },
-        setTimeout: (f) => { timers.push(f); return 1000 + timers.length; },
+        /* the job timer (16 ms) is run by the checks; a decode deadline (_lmSkinDecodeMs, 8 s) is kept
+         * apart and never fires here (skincache.js checks it with fake timers) */
+        setTimeout: (f, ms) => { if (ms !== undefined && ms >= 1000) return -1; timers.push(f); return 1000 + timers.length; }, clearTimeout: () => { },
         lmSkinJobsRun: C.lmSkinJobsRun, lmSkinJobPick: C.lmSkinJobPick, lmSkinJobDrop: C.lmSkinJobDrop, lmSkinSlack: C.lmSkinSlack };
     vm.createContext(sb);
     /* the skin queues' clock (lmClockMs), on this sandbox's performance.now */
@@ -241,7 +243,7 @@ async function skinMethods(): Promise<void> {
     const made: string[] = [];
     const realApp = sb.app as unknown as typeof app;
     Object.assign(realApp, {
-        _lmSkinJobMax: 96, _lmSkinDecodeMax: 6,
+        _lmSkinJobMax: 96, _lmSkinDecodeMax: 6, _lmSkinDecodeMs: 8000,
         customSkinsCache: {} as Record<string, unknown>, cacheQueue: [] as string[], cacheQueue2: [] as string[], cacheQueue3: [] as string[], cacheQueue4: [] as string[], cacheQueueSkinAnimated: [] as string[],
         _pendingSkinLoads: new Set<string>(), touched: [] as string[], trims: 0,
         _lmTouchSkin(u: string) { this.touched.push(u); }, _lmTrimSkinCache() { this.trims++; },

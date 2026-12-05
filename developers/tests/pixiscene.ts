@@ -4201,6 +4201,8 @@ b = adopted();
     const job = (u: string, n: string): CJob => ({ url: u, obj: { decode() { decoded.push(n); return new Promise<void>((r) => settle.push(r)); } } });
     const A = vm.runInNewContext('({' + ['_lmSkinDecodeNext', '_lmTrimSkinCache'].map(n => method(appSource, n)).join(',') + '})', {
         lmSkinJobPick: () => 0, Date, window: { navigator: {} },
+        /* the decode deadline (8 s, checked in skincache.js) does not fire here */
+        setTimeout: () => 0, clearTimeout: () => { },
         lmSkinBytes: (o: Array<{ width: number }>) => o.reduce((s, x) => s + x.width, 0), lmSkinByteBudget: () => 1e12,
         lmSkinCachePickEvict: (held: Array<[string, number, number]>) => {
             held.forEach((h) => bytesSeen.push(h[0] + ':' + h[2]));
