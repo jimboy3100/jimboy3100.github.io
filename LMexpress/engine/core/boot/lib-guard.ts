@@ -482,6 +482,22 @@ function lmStateTable<S, O, P = S | '*', W extends string = string>(name: string
     }
     return Object.freeze({ name: name, to: to, ok: ok, get generation() { return gen; } });
 }
+/* lmSetFreeSpectate: the one writer of a connection's free spectate flag (isFreeSpectate, event-driven
+ * EV-6): the main connection (ws-actions.js, ws-client.js, world-session.js, app-play-controls.js) and
+ * a spect.js unit or spectator. Returns whether the flag changed; a change, and only a change, emits
+ * the freeSpectateChange hook (_lmHooks) with the connection and the new value, so an owner that shows
+ * the mode (LMmobile.js's free spectate button) follows it without polling. A flag not set yet
+ * (undefined: a unit before its first flush) is off: setting it off writes false and is no change.
+ * A classic script's top-level function: window.lmSetFreeSpectate. */
+function lmSetFreeSpectate(conn: LmFreeSpectateConn | null | undefined, on: boolean): boolean {
+    if (!conn) return false;
+    var next = !!on, prev = conn.isFreeSpectate === true;
+    conn.isFreeSpectate = next;
+    if (prev === next) return false;
+    var H = window._lmHooks;
+    if (H && H.has('freeSpectateChange')) H.emit('freeSpectateChange', { conn: conn, on: next });
+    return true;
+}
 
 var legendmod: LmConnection = window.legendmod = (window.legendmod && typeof window.legendmod === 'object') ? window.legendmod : (({}) as LmConnection);
 if (window.ogario && window.ogario !== legendmod) {

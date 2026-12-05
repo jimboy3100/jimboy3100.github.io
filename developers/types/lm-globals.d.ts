@@ -176,6 +176,8 @@ interface Window {
     LMVersion?: string;
     lmStateCell: LmStateCellFactory;              /* engine/core/boot/lib-guard.js (STATE-1) */
     lmStateTable: LmStateTableFactory;            /* engine/core/boot/lib-guard.js (STATE-2) */
+    /* engine/core/boot/lib-guard.js (event-driven EV-6): the one writer of isFreeSpectate */
+    lmSetFreeSpectate: (conn: LmFreeSpectateConn | null | undefined, on: boolean) => boolean;
 }
 /* lmStateCell (engine/core/boot/lib-guard.js): one owned value with its one writer. An event's data
  * carries value and from only when they are plain (LMEvents freezes what it passes) */

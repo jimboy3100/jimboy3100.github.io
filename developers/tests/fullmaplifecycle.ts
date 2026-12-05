@@ -1780,7 +1780,8 @@ now = load(); G = groups();
     const f = { window: {}, Number, Math, Object, Array, Date, console } as unknown as FlushCtx;
     f.window.window = f.window;
     vm.createContext(f);
-    vm.runInContext(helpers + '\nfunction lmSetMbUnit(u) { window.multiboxPlayerEnabled = +u || null; }\nfunction lmTimeAlive() {}\n' +
+    /* readStateTable: lmSetFreeSpectate (lib-guard.js), the writer of isFreeSpectate that flushSpecsData calls */
+    vm.runInContext(sourcePaths.readStateTable() + helpers + '\nfunction lmSetMbUnit(u) { window.multiboxPlayerEnabled = +u || null; }\nfunction lmTimeAlive() {}\n' +
         'function lmFoodRebuild() { window.rebuilt = (window.rebuilt || 0) + 1; }\nfunction lmObsResetAll() { window.obsReset = (window.obsReset || 0) + 1; }\n' +
         'var spects = window.spects = [];\n' +
         'var LM = window.legendmod = { isLegendWorld: false, connectionIntegrity: true, serverType: "agario", play: true, mapOffsetFixed: true,\n' +

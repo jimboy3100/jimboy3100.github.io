@@ -2517,6 +2517,8 @@ for (const withUnit of [false, true]) {
     else {
         const c = { window: {}, console, Date, Number, setTimeout: (fn) => fn(), lmMultiboxControlledPlayer: () => 1, $: () => ({ is: () => false }) };
         vm.createContext(c);
+        /* lmSetFreeSpectate (lib-guard.js), the writer of isFreeSpectate these methods call */
+        vm.runInContext(sourcePaths.readStateTable(), c);
         const mkL = (st) => {
             c._sent = [];
             vm.runInContext('var _L = {' + parts.join(',\n') + ', sendAction: function (o) { _sent.push(o); } };', c);

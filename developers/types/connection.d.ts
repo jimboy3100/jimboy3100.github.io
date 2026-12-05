@@ -23,6 +23,9 @@ interface LmConnection {
      * showCustomSkin is the older copy of it */
     showCustomSkins: boolean;
     showCustomSkin: boolean;
+    /* free spectate is on (world-state.js: false); written only by lib-guard.js lmSetFreeSpectate,
+     * which emits the freeSpectateChange hook on a change */
+    isFreeSpectate?: boolean | undefined;
     /* the game server socket; null before the first connect and after closeConnection */
     socket: WebSocket | null;
     /* the socket the connection watchdog (_lmConnWatch) closed: it stays socket until the retry, and a

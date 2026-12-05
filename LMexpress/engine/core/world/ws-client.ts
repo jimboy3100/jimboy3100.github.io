@@ -1132,7 +1132,7 @@
                     55
                 );
                 this._isWorldSpectating = true;
-                this.isFreeSpectate = false; /* as the World Spectate button does */
+                lmSetFreeSpectate(this, false); /* as the World Spectate button does */
                 this._worldSpecPanX = 0;
                 this._worldSpecPanY = 0;
             }

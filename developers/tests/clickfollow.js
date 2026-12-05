@@ -96,6 +96,8 @@ vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
 vm.runInContext(mainAst.span('_lmRenderBackend', 'window._lmCore_render_backend_pref'), ctx);
 vm.runInContext('var profiles = [];', ctx);
 vm.runInContext(mainAst.span('lmMultiboxControlledPlayer'), ctx);
+/* lmSetFreeSpectate (lib-guard.js), the writer of isFreeSpectate that sendFreeSpectate calls */
+vm.runInContext(sourcePaths.readStateTable(), ctx);
 let activeSpect = null;
 ctx.getActiveSpect = () => activeSpect;
 const D = ctx.LM_SETTINGS_DEFAULTS;
@@ -616,13 +618,15 @@ const cursorOut = (lm) => { lm.sent.length = 0; lm._lmLastCursorAt = 0; lm.sendP
 { // AM-3: World Spectate with an Expanding Land address typed while connected to agar.io
     const head = '$(document).on("click", ".btn-full-map-spec", function () {';
     const body = cut(head, "/* agar.io's own key handler is not installed").slice(head.length);
-    const click = new Function('legendmod', 'app', '$', 'core', 'WebSocket', 'window', body);
+    const click = new Function('legendmod', 'app', '$', 'core', 'WebSocket', 'window', 'lmSetFreeSpectate', body);
+    /* lmSetFreeSpectate (lib-guard.js, run in ctx above): World Spectate ends free spectate through it */
+    const setFree = vm.runInContext('lmSetFreeSpectate', ctx);
     const run = (conn, typedWs) => {
         const sent = [], joined = [];
         const lm = { ws: conn.ws, serverType: conn.type, socket: { readyState: 1 }, isSocketOpen: () => true, _lmConnIs: () => true, sendAction(a) { sent.push(a); } };
         const app = { hideMenu() { } };
         const $ = (s) => ({ val: () => (s === '#server-ws' ? typedWs : '') });
-        click(lm, app, $, { connect(u) { joined.push(u); } }, { CLOSING: 2, CLOSED: 3 }, {});
+        click(lm, app, $, { connect(u) { joined.push(u); } }, { CLOSING: 2, CLOSED: 3 }, {}, setFree);
         return { sent, joined, lm };
     };
     const EL = 'wss://ffa.legendmod.ml:8080';

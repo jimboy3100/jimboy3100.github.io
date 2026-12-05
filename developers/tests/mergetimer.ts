@@ -972,6 +972,8 @@ const ringBody = (() => {
         Object.assign(g.LM, vm.runInContext(differential.worldWalk(csrc), g) as object);
         /* the byte readers spect.js calls (protocols/opcode-readers.js, ARCH-A13) */
         vm.runInContext(sourcePaths.readOpcodeReaders(), g);
+        /* lib-guard.js's writers spect.js calls (lmSetFreeSpectate: flushCellsData ends free spectate) */
+        vm.runInContext(sourcePaths.readStateTable(), g);
         vm.runInContext(lf(spectSrc) + '\nthis.Spect = Spect;', g);
         /* the split reach (lmPhysicsRules, real code) the controller's split sets are checked against
          * (OP-R05: a new piece inside its parent's launch envelope) */

@@ -95,7 +95,7 @@
                 this._senpaSpectate = true;
                 // Mode byte of the cursor packet: 2 = follow top (Delta default), 1 = free roam.
                 this._senpaSpecMode = 2;
-                this.isFreeSpectate = false;
+                lmSetFreeSpectate(this, false);
                 return; // Senpa spectate is toggled by mouse position opcode
             }
             // Sigmally has no plain spectate opcode: use free spectate (qe[18] + qe[19]), as Delta does.
@@ -105,7 +105,7 @@
             }
             /* opcode 1 is the follow camera: the server ends free roam with it (Expanding Land
              * on_spectate, Ogar servers), so the next Q starts free spectate again */
-            this.isFreeSpectate = false;
+            lmSetFreeSpectate(this, false);
             this.sendAction(1);
         },
         /* Spawning ends every spectate mode (follow, free spectate, World Spectate) on every
@@ -117,7 +117,7 @@
          * only its flag, it ran on unseen and the next toggle did nothing). Full Map stays on. */
         _lmSpawnEndsSpectate() {
             this.isSpectateEnabled = false;
-            this.isFreeSpectate = false;
+            lmSetFreeSpectate(this, false);
             this._isWorldSpectating = false;
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;
@@ -130,7 +130,7 @@
             /* Expanding Land: Q in World Spectate goes to the follow camera (client.c
              * on_spectate_toggle: full map -> grouped); elsewhere it toggles free roam */
             var _lmFromWorld = !!(this._isWorldSpectating && this.isLegendWorld);
-            this.isFreeSpectate = _lmFromWorld ? false : !this.isFreeSpectate;
+            lmSetFreeSpectate(this, _lmFromWorld ? false : !this.isFreeSpectate);
             if (_lmFromWorld) this.isSpectateEnabled = true;
             this._isWorldSpectating = false;
             this._worldSpecPanX = 0;

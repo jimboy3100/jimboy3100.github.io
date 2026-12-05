@@ -2602,6 +2602,8 @@ for (const withUnit of [false, true]) {
     else {
         const c: C23e = { window: {}, console, Date, Number, setTimeout: (fn: () => void) => fn(), lmMultiboxControlledPlayer: () => 1, $: () => ({ is: () => false }) };
         vm.createContext(c);
+        /* lmSetFreeSpectate (lib-guard.js), the writer of isFreeSpectate these methods call */
+        vm.runInContext(sourcePaths.readStateTable(), c);
         const mkL = (st: Partial<LMock>): LMock => { c._sent = []; vm.runInContext('var _L = {' + parts.join(',\n') + ', sendAction: function (o) { _sent.push(o); } };', c);
             return Object.assign(c._L!, { play: false, isFreeSpectate: false, isSpectateEnabled: false, _isWorldSpectating: false, isLegendWorld: false, serverType: 'agario', cells: [], indexedCells: {} }, st); };
         let L = mkL({ isFreeSpectate: true, isSpectateEnabled: true, _lmKiller: { cellId: 9, nick: 'k', mass: 100 } });

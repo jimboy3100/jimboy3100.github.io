@@ -800,7 +800,7 @@ class Spect {
 
     flushCellsData() {
         this.isSpectateEnabled = false
-        this.isFreeSpectate = false;
+        lmSetFreeSpectate(this, false);
         this.ghostCells = /** @type {LmSpectGhost[]} */ (([]) as LmSpectGhost[]);
         //this.indexedCells = {};
         //this.deletefromObject("indexedCells")
@@ -1720,7 +1720,7 @@ class Spect {
          * renewal (flushCellsData cleared the flag, the new socket's hello followed the leader) and
          * a repeated hello (it resets the server's spectate state, as for a tile in case 242) */
         if (this.staticX == null && this._lmWantFree) {
-            this.isFreeSpectate = false;
+            lmSetFreeSpectate(this, false);
             this.sendFreeSpectate(true);
         }
         return true;
@@ -1737,7 +1737,7 @@ class Spect {
         /* MB-R31: the flag and the cursor loop change only after opcode 18 went out: a failed
          * send left the flag flipped, so the next (idempotent) request was skipped as done */
         if (!this.sendAction(18)) return false;
-        this.isFreeSpectate = next;
+        lmSetFreeSpectate(this, next);
         /* In-game spectator (no static tile position): free spectate follows the
          * cursor. staticX is null for it, never 0, so this branch was dead. */
         if (this.staticX == null) {
@@ -2505,7 +2505,7 @@ class Spect {
             var spOn = this.isSpectateEnabled, freeOn = this.isFreeSpectate;
             this.flushCellsData();
             this.isSpectateEnabled = spOn;
-            this.isFreeSpectate = freeOn;
+            lmSetFreeSpectate(this, !!freeOn);
             this.time = 0;
             this._lmWorldAt = 0;
             this._lmTileSentAt = 0;
@@ -2764,7 +2764,7 @@ class Spect {
                  * flag so sendFreeSpectate re-sends the free-spectate
                  * packet instead of skipping (the idempotency guard
                  * in sendFreeSpectate compares local vs desired). */
-                this.isFreeSpectate = false;
+                lmSetFreeSpectate(this, false);
                 this.sendFreeSpectate(true)
             }
         }

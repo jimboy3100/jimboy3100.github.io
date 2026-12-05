@@ -129,7 +129,7 @@
                     legendmod._isWorldSpectating = true;
                     /* World Spectate is its own mode: a free spectate before it is over (the next Q
                      * goes to the follow camera, sendFreeSpectate), and its follows stop */
-                    legendmod.isFreeSpectate = false;
+                    lmSetFreeSpectate(legendmod, false);
                     legendmod._worldSpecPanX = 0;
                     legendmod._worldSpecPanY = 0;
                 } else {

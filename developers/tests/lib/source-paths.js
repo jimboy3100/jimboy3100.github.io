@@ -529,16 +529,21 @@ function readOpcodeReaders(root = ROOT) {
     return fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'protocols', 'opcode-readers.js'), 'utf8').replace(/\r\n/g, '\n');
 }
 /* lmStateCell and lmStateTable of lib-guard.js (STATE-2: the shared transition body of the main
- * connection, a multibox unit and a spectator tile), for a test or bench that runs ws-lifecycle.js,
- * mb-players.js or spect.js without lib-guard.js: run it in its scope, where window is the one those
- * files read. stateTableOf: out of a text holding lib-guard.js (ogario.v4.js of any revision), '' when
- * it has no lmStateTable (a copy from before it, whose files do not call it) */
+ * connection, a multibox unit and a spectator tile) and lmSetFreeSpectate (event-driven EV-6: the one
+ * writer of isFreeSpectate, called by ws-actions.js, ws-client.js, world-session.js,
+ * app-play-controls.js and spect.js), for a test or bench that runs those files or their methods
+ * without lib-guard.js: run it in its scope, where window is the one those files read. stateTableOf:
+ * out of a text holding lib-guard.js (ogario.v4.js of any revision), '' when it has no lmStateTable
+ * (a copy from before it, whose files do not call it); a copy from before lmSetFreeSpectate has none
+ * (its files write the flag themselves) */
 function stateTableOf(text) {
     const src = text.replace(/\r\n/g, '\n');
     const a = src.indexOf('/* lmStateCell:'), b = a < 0 ? -1 : src.indexOf('\nvar legendmod = window.legendmod', a);
     if (a < 0 || b < 0 || src.indexOf('function lmStateTable(', a) < 0)
         return '';
-    return src.slice(a, b) + '\nwindow.lmStateTable = lmStateTable;\n';
+    const part = src.slice(a, b);
+    return part + '\nwindow.lmStateTable = lmStateTable;\n' +
+        (part.indexOf('function lmSetFreeSpectate(') >= 0 ? 'window.lmSetFreeSpectate = lmSetFreeSpectate;\n' : '');
 }
 function readStateTable(root = ROOT) {
     const st = stateTableOf(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8'));

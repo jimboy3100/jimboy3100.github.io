@@ -43,6 +43,8 @@ const ctx = {
 };
 ctx.window = ctx;
 vm.createContext(ctx);
+/* lmSetFreeSpectate (lib-guard.js), the writer of isFreeSpectate that the spectate methods call */
+vm.runInContext(sourcePaths.readStateTable(), ctx);
 // ── prefs
 vm.runInContext(cutIn(mob, "var PREF_KEY = 'lm-mobile-prefs';", '        function savePrefs', 'LMmobile.js'), ctx);
 const P = () => vm.runInContext('prefs', ctx);

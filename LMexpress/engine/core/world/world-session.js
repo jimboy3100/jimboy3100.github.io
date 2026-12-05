@@ -387,7 +387,7 @@
             this._lmSpecRetryAt = 0;
             this._lmSpecRetryFailures = 0;
             this.isSpectateEnabled = false;
-            this.isFreeSpectate = false;
+            lmSetFreeSpectate(this, false);
             this._isWorldSpectating = false;
             this._worldSpecPanX = 0;
             this._worldSpecPanY = 0;

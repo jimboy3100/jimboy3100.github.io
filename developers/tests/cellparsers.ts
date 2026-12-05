@@ -255,8 +255,10 @@ function load(text: string): ParserImpl {
      * interceptor on every global read, which would hide the parsers' own cost) */
     /* the reader _lmWorldWalk wraps since #80 C3 (protocols/world-reader.js; the previous version has none) */
     const reader = block(text, 'function lmWalkWorldLayout(view, offset, onRec, lay) {') || '';
+    /* lib-guard.js's writer of isFreeSpectate that _lmSpawnEndsSpectate calls (none before it) */
+    const setFree = block(text, 'function lmSetFreeSpectate(conn, on) {') || '';
     const ctx = makeCtx(), names = Object.keys(ctx);
-    const proto = new Function(names.join(','), '"use strict"; ' + reader + '\nreturn ({' + parts.filter(Boolean).join(',\n') + '});').apply(null, names.map((k) => ctx[k])) as WorldProto;
+    const proto = new Function(names.join(','), '"use strict"; ' + reader + '\n' + setFree + '\nreturn ({' + parts.filter(Boolean).join(',\n') + '});').apply(null, names.map((k) => ctx[k])) as WorldProto;
     return { proto, ctx: ctx as unknown as ParserImpl['ctx'] };
 }
 const NEW = load(newSrc), OLD = load(oldSrc);

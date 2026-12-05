@@ -193,6 +193,8 @@ vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
 vm.runInContext(mainAst.span('_lmRenderBackend', 'window._lmCore_render_backend_pref'), ctx);
 vm.runInContext('var profiles = [];', ctx);
 vm.runInContext(mainAst.span('lmMultiboxControlledPlayer'), ctx);
+/* lmSetFreeSpectate (lib-guard.js), the writer of isFreeSpectate that sendFreeSpectate calls */
+vm.runInContext(sourcePaths.readStateTable(), ctx);
 let activeSpect: unknown = null;
 ctx.getActiveSpect = () => activeSpect;
 const D = ctx.LM_SETTINGS_DEFAULTS!;
@@ -703,15 +705,18 @@ const cursorOut = (lm: LMStub): FakePoint | undefined => { lm.sent.length = 0; l
 { // AM-3: World Spectate with an Expanding Land address typed while connected to agar.io
   const head = '$(document).on("click", ".btn-full-map-spec", function () {';
   const body = cut(head, "/* agar.io's own key handler is not installed").slice(head.length);
-  const click = new Function('legendmod', 'app', '$', 'core', 'WebSocket', 'window', body) as (
-    lm: Record<string, unknown>, app: { hideMenu(): void }, $: (s: string) => { val(): string }, core: { connect(u: string): void }, ws: { CLOSING: number; CLOSED: number }, win: Record<string, unknown>
+  const click = new Function('legendmod', 'app', '$', 'core', 'WebSocket', 'window', 'lmSetFreeSpectate', body) as (
+    lm: Record<string, unknown>, app: { hideMenu(): void }, $: (s: string) => { val(): string }, core: { connect(u: string): void }, ws: { CLOSING: number; CLOSED: number }, win: Record<string, unknown>,
+    setFree: unknown
   ) => void;
+  /* lmSetFreeSpectate (lib-guard.js, run in ctx above): World Spectate ends free spectate through it */
+  const setFree: unknown = vm.runInContext('lmSetFreeSpectate', ctx);
   const run = (conn: { ws: string; type: string }, typedWs: string) => {
     const sent: number[] = [], joined: string[] = [];
     const lm: Record<string, unknown> = { ws: conn.ws, serverType: conn.type, socket: { readyState: 1 }, isSocketOpen: () => true, _lmConnIs: () => true, sendAction(a: number) { sent.push(a); } };
     const app = { hideMenu() { } };
     const $ = (s: string) => ({ val: () => (s === '#server-ws' ? typedWs : '') });
-    click(lm, app, $, { connect(u: string) { joined.push(u); } }, { CLOSING: 2, CLOSED: 3 }, {});
+    click(lm, app, $, { connect(u: string) { joined.push(u); } }, { CLOSING: 2, CLOSED: 3 }, {}, setFree);
     return { sent, joined, lm };
   };
   const EL = 'wss://ffa.legendmod.ml:8080';

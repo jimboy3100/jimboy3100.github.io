@@ -111,7 +111,13 @@ interface LmHookMap {
      * 118): world/packet-dispatcher.js and proto-account.js; modules/profile/profile-sync.js syncs the
      * profile tab */
     profileDataChanged: undefined;
+    /* a connection's free spectate flag changed (lib-guard.js lmSetFreeSpectate, its one writer): the
+     * main connection (window.legendmod) or a spect.js unit or spectator; on is the new value. Sent once
+     * per change, never for a set to the same value. Listener: LMmobile.js (the free spectate button) */
+    freeSpectateChange: { readonly conn: LmFreeSpectateConn; readonly on: boolean };
 }
+/* what lmSetFreeSpectate writes: the main connection (LmConnection) or a spect.js unit (Spect) */
+type LmFreeSpectateConn = { isFreeSpectate?: boolean | undefined };
 type LmHookName = keyof LmHookMap;
 /* what lib-guard.js stores and calls: any name, any payload. An intersection, as LMEvents'
  * LmEventListener (app.d.ts): a plain function type would be checked as a strict callback against

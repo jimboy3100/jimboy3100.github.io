@@ -14,6 +14,8 @@ interface CompiledHandlers {
     app: vm.Script;
     /* the protocol adapters (#80 A6, engine/core/protocols/) LM.onMessage hands Sigmally and Senpa to; null: a source from before them */
     adapters: vm.Script | null;
+    /* lib-guard.js's writers (source-paths.js stateTableOf); null: a source from before them */
+    stateTable: vm.Script | null;
 }
 interface SenpaApp {
     serverType: string;
@@ -122,7 +124,9 @@ function cutHandlers(src: string): CompiledHandlers {
     /* the ghost list's board rows (lmGhostRowLevel), called by the leaderboard and ghost-list handlers */
     const a = src.indexOf('/* Which leaderboard row is an opcode-69 ghost'), b = a < 0 ? -1 : src.indexOf('\n}', src.indexOf('function lmGhostRowsList(', a));
     const adapters = src.indexOf('window.lmProtocolAdapterFor = function') >= 0 ? new vm.Script(sourcePaths.readProtocolAdapters()) : null;
-    return { ghost: a >= 0 && b > a ? new vm.Script(src.slice(a, b + 2)) : null, app: new vm.Script('({' + body + '})'), adapters };
+    /* lib-guard.js's writers of that revision (lmSetFreeSpectate: a spawn ends free spectate through it) */
+    const st = sourcePaths.stateTableOf(src);
+    return { ghost: a >= 0 && b > a ? new vm.Script(src.slice(a, b + 2)) : null, app: new vm.Script('({' + body + '})'), adapters, stateTable: st ? new vm.Script(st) : null };
 }
 /* the page around the handlers (compiled once, run in each world's context) */
 const PAGE = new vm.Script(`
@@ -165,6 +169,7 @@ function makeWorld(src: string): { app: SenpaApp; ctx: SenpaWorldContext } {
     ctx.window = ctx;
     vm.createContext(ctx);
     PAGE.runInContext(ctx);
+    if (h.stateTable) h.stateTable.runInContext(ctx);
     if (h.adapters) h.adapters.runInContext(ctx);
     if (h.ghost) h.ghost.runInContext(ctx);
     const app = h.app.runInContext(ctx) as SenpaApp;
