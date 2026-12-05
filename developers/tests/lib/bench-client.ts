@@ -285,11 +285,12 @@ function topFunctions(profile: CpuProfile | null | undefined, max: number): { fn
 
 /* the backend a ?renderer= query asks for, as bench-scene.js detectBackend names it; without
  * one (or with a value the page does not know) the page's default, PixiJS WebGL2 (renderBackend auto;
- * =webgpu is the same opt-in as =pixi-webgpu: lmRenderBackendPref, map-settings.js) */
+ * =webgl is PixiJS WebGL2 too, #74 R; =webgpu is the same opt-in as =pixi-webgpu:
+ * lmRenderBackendPref, map-settings.js) */
 function queryBackend(query: string): string {
     const m = /(?:^|&)renderer=([a-z0-9-]+)/.exec(query || '');
     const v = m ? m[1] : '';
-    return v === 'webgl' ? 'webgl2' : v === 'canvas' ? 'canvas2d' : v === 'webgpu' ? 'pixi-webgpu' : v === 'pixi-webgpu' || v === 'pixi-canvas' ? v : 'pixi';
+    return v === 'canvas' ? 'canvas2d' : v === 'webgpu' ? 'pixi-webgpu' : v === 'pixi-webgpu' || v === 'pixi-canvas' ? v : 'pixi';
 }
 function wantsWebGPU(query: string, flag: boolean): boolean {
     return flag || queryBackend(query) === 'pixi-webgpu';

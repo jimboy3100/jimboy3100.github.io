@@ -291,10 +291,12 @@ discrete GPU of a two-GPU laptop; the default is the one Windows gives Chrome, u
 `--disable-webgl` (Chrome without WebGL: a device that has none).
 
 `--compare-renderers --backends pixi,pixi-webgpu,canvas` runs the same scenes once per `?renderer=`
-value (`--rotate N` starts the order at another backend, `--repeat N` as above; without `--scenes` the
-three default scenes) and writes one table: per scene each backend's frame p50/p95/p99, render ms and
-status (INVALID when the page fell back to another backend; INCOMPARABLE when GPU, WebGPU adapter,
-anti-aliasing, browser, canvas or DPR differ). The WebGPU measurement and its decision rule are in the
+value (default `pixi,canvas`; `webgl` is an alias of `pixi`, PixiJS WebGL2; `--rotate N` starts the
+order at another backend, `--repeat N` as above; without `--scenes` the three default scenes) and
+writes one table: per scene each backend's frame p50/p95/p99, render ms, the delta to the first
+backend and status (INVALID when the page fell back to another backend; INCOMPARABLE when GPU,
+WebGPU adapter, anti-aliasing, browser, canvas or DPR differ). The WebGPU measurement and its decision
+rule are in the
 [render README](../../LMexpress/engine/core/render/README.md#webgpu-measurement-74-d9).
 
 On a PixiJS backend every scene also records the PixiJS fallback and bridge counters over the measured

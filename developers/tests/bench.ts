@@ -238,8 +238,10 @@ function gate(base: BenchRun, cur: BenchRun): { fail: string[]; info: string[] }
 }
 
 const COMPARE_DEFAULTS = ['b100-f2000-s1', 'b1000-f10000-s2', 'b400-f10000-s16-fullmap-ids'];
-/* --backends key (?renderer= value) -> the backend bench-scene.js detectBackend must report */
-const EXPECTED_BACKEND: Record<string, string> = { webgl: 'webgl2', pixi: 'pixi', 'pixi-webgpu': 'pixi-webgpu', 'pixi-canvas': 'pixi-canvas', canvas: 'canvas2d' };
+/* --backends key (?renderer= value) -> the backend bench-scene.js detectBackend must report. PixiJS
+ * is the only game renderer (#74 R): webgl is an alias of PixiJS WebGL2 (pixi), so a run on the
+ * custom WebGL renderer (webgl2) is a fallback, not the backend asked for */
+const EXPECTED_BACKEND: Record<string, string> = { webgl: 'pixi', pixi: 'pixi', 'pixi-webgpu': 'pixi-webgpu', 'pixi-canvas': 'pixi-canvas', canvas: 'canvas2d' };
 
 function sameCompareEnv(list: BenchRun[]): boolean {
     if (!list.length) return false;
@@ -307,6 +309,7 @@ function pixiLine(p: BenchPixiCounters): string {
 
 function compareSummary(runsByBackend: Record<string, BenchRun>, opts?: { backends?: string[]; label?: string }) {
     const order = (opts && opts.backends) || Object.keys(runsByBackend);
+    const refKey = order[0];
     const label = (opts && opts.label) || 'compare';
     const runs = order.map((k) => ({ key: k, run: runsByBackend[k] })).filter((x) => x.run && Array.isArray(x.run.results));
     const comparable = sameCompareEnv(runs.map((x) => x.run));
@@ -351,13 +354,15 @@ function compareSummary(runsByBackend: Record<string, BenchRun>, opts?: { backen
             rows[key] = entry;
             if (valid && typeof entry.frameP95 === 'number') validEntries.push({ key, entry });
         });
-        const wgl = rows.webgl && rows.webgl.valid ? rows.webgl : null;
+        /* the deltas are against the first backend of the order (the custom WebGL renderer was the
+         * reference before #74 R) */
+        const ref = rows[refKey] && rows[refKey].valid ? rows[refKey] : null;
         order.forEach((key) => {
             const e = rows[key];
-            if (!e || !wgl || key === 'webgl') return;
-            e.deltaFrameP95Pct = pctDelta(e.frameP95, wgl.frameP95);
-            e.deltaRenderP50Pct = pctDelta(e.renderP50, wgl.renderP50);
-            e.deltaFpsPct = pctDelta(e.fps, wgl.fps);
+            if (!e || !ref || key === refKey) return;
+            e.deltaFrameP95Pct = pctDelta(e.frameP95, ref.frameP95);
+            e.deltaRenderP50Pct = pctDelta(e.renderP50, ref.renderP50);
+            e.deltaFpsPct = pctDelta(e.fps, ref.fps);
         });
         validEntries.sort((a, b) => (a.entry.frameP95! - b.entry.frameP95!) || ((a.entry.frameP99 || 0) - (b.entry.frameP99 || 0)) || ((a.entry.renderP50 || 0) - (b.entry.renderP50 || 0)));
         const bestP95 = validEntries.length ? validEntries[0].entry.frameP95! : null;
@@ -372,7 +377,7 @@ function compareSummary(runsByBackend: Record<string, BenchRun>, opts?: { backen
     const aaOf = runs.filter((x) => x.run.meta && x.run.meta.aa !== undefined).map((x) => x.key + ' ' + (x.run.meta.aa ? (x.run.meta.aa.asked ? 'on' : 'off') : 'n/a'));
     if (aaOf.length) lines.push('- anti-aliasing: ' + aaOf.join(', '));
     notes.forEach((n) => lines.push('- ' + n));
-    lines.push('', '| scene | backend | status | FPS | frame p50/p95/p99 ms | render p50/p95 ms | delta vs webgl p95 / render | GL share | draws / upload KB | GPU ms (info) | long tasks ms/s | heap MB |',
+    lines.push('', '| scene | backend | status | FPS | frame p50/p95/p99 ms | render p50/p95 ms | delta vs ' + refKey + ' p95 / render | GL share | draws / upload KB | GPU ms (info) | long tasks ms/s | heap MB |',
         '|---|---|---|---|---|---|---|---|---|---|---|---|');
     scenes.forEach((sc) => {
         order.forEach((k) => {
@@ -380,7 +385,7 @@ function compareSummary(runsByBackend: Record<string, BenchRun>, opts?: { backen
             if (!e || e.status === 'MISSING') { lines.push('| ' + [sc.scene, k, 'MISSING', '', '', '', '', '', '', '', '', ''].join(' | ') + ' |'); return; }
             const dStr = (e.deltaFrameP95Pct != null || e.deltaRenderP50Pct != null)
                 ? ((e.deltaFrameP95Pct! > 0 ? '+' : '') + e.deltaFrameP95Pct + '% / ' + (e.deltaRenderP50Pct! > 0 ? '+' : '') + e.deltaRenderP50Pct + '%')
-                : (k === 'webgl' ? 'baseline' : '');
+                : (k === refKey ? 'baseline' : '');
             const tag = sc.winners.indexOf(k) >= 0 ? e.status + ' *' : e.status;
             lines.push('| ' + [sc.scene, k, tag, e.fps, e.frameP50 + '/' + e.frameP95 + '/' + e.frameP99,
                 e.renderP50 + '/' + e.renderP95, dStr, e.glShare, naCell(e.draws) + ' / ' + naCell(e.uploadKB), naCell(e.gpuMs),
@@ -586,24 +591,32 @@ async function selfCheck(): Promise<number> {
     ok(pSc.acc[0] === 3 && pSc.acc[1] === 5 && (pSc.acc[0] + pSc.acc[1]) === 8, 'pixi present sibling timing adds to 8 ms without double count');
     ok(B.detectBackend({ _lmGlOff: () => true, gl: { isContextLost: () => false } }) === 'canvas2d', 'detectBackend reports canvas2d when GL acceleration is off');
     ok(B.matrix('quick').some((s) => s.name === COMPARE_DEFAULTS[2]), 'compare default fullmap scene resolves under quick preset');
-    /* B2: compareSummary validity, % delta vs webgl, 5% tie tolerance, backend mismatch */
+    /* B2: compareSummary validity, % delta vs the first backend, 5% tie tolerance, backend mismatch */
     const mkBe = (be: string, q: string, p95: number, rp50: number, fps: number): BenchRun => ({
         meta: { version: B.VERSION, backend: be, gpu: 'G', browser: '150.0.1', canvas: '1600x900', dpr: 1, vsync: false, errors: [], query: q },
         results: [{ name: 'b100-f2000-s1', errors: 0, missingStages: [], backend: be, fps, frameMs: { p50: 4, p95, p99: p95 + 2 }, renderMs: { p50: rp50, p95: rp50 + 1 }, glShare: be === 'canvas2d' ? 0 : 1, world: { cells: 100 }, counts: { draws: be === 'canvas2d' ? 0 : 12, uploadBytes: 1024 }, heapMB: { after: 50 }, longTasks: { msPerSec: 0, max: 0 }, present: { presentFailures: 0 } }]
     });
     const cmpOk = compareSummary({
-        webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100),
+        'pixi-canvas': mkBe('pixi-canvas', 'renderer=pixi-canvas', 20, 10, 100),
         pixi: mkBe('pixi', 'renderer=pixi', 15, 8, 120),
         canvas: mkBe('canvas2d', 'renderer=canvas', 40, 25, 50)
-    }, { backends: ['webgl', 'pixi', 'canvas'], label: 't' });
+    }, { backends: ['pixi-canvas', 'pixi', 'canvas'], label: 't' });
     ok(cmpOk.meta.comparable && cmpOk.scenes[0].winners.join(',') === 'pixi' &&
         cmpOk.scenes[0].rows.pixi.deltaFrameP95Pct === -25 && cmpOk.scenes[0].rows.canvas.status === 'VALID',
     'compareSummary ranks valid backends and computes % deltas');
     const cmpBad = compareSummary({
-        webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100),
+        canvas: mkBe('canvas2d', 'renderer=canvas', 20, 10, 100),
         pixi: mkBe('webgl2', 'renderer=pixi', 10, 5, 140)
-    }, { backends: ['webgl', 'pixi'], label: 'bad' });
+    }, { backends: ['canvas', 'pixi'], label: 'bad' });
     ok(!cmpBad.scenes[0].rows.pixi.valid && /backend=webgl2!=expected:pixi/.test(cmpBad.scenes[0].rows.pixi.status), 'compareSummary rejects fallback run claiming wrong backend');
+    /* #74 R: ?renderer=webgl is PixiJS WebGL2; the custom WebGL renderer drawing it is a fallback */
+    const cmpAlias = compareSummary({
+        webgl: mkBe('pixi', 'renderer=webgl', 15, 8, 120),
+        canvas: mkBe('canvas2d', 'renderer=canvas', 40, 25, 50)
+    }, { backends: ['webgl', 'canvas'], label: 'alias' });
+    const cmpLegacy = compareSummary({ webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100) }, { backends: ['webgl'], label: 'legacy' });
+    ok(EXPECTED_BACKEND.webgl === 'pixi' && cmpAlias.scenes[0].rows.webgl.valid && !cmpLegacy.scenes[0].rows.webgl.valid &&
+        /backend=webgl2!=expected:pixi/.test(cmpLegacy.scenes[0].rows.webgl.status), 'compareSummary: webgl is an alias of PixiJS WebGL2, a custom WebGL run is invalid');
     /* B1: 'no WebGL' or '?' must never count as comparable GPU identity across runs */
     ok(!sameMachine({ gpu: 'no WebGL', browser: '150.0' }, { gpu: 'no WebGL', browser: '150.0' }), 'sameMachine treats no-WebGL GPUs as incomparable');
     const noGpuA = mkBe('canvas2d', 'renderer=canvas', 40, 25, 50); noGpuA.meta.gpu = 'no WebGL';
@@ -702,8 +715,8 @@ async function selfCheck(): Promise<number> {
         ok(/bridge uploads 25 \(25% of presents, 0\.36 MPx\/present\)/.test(pixiLine(pc)) && /fxMiss 4 \(clip path 2, tainted image 2\)/.test(pixiLine(pc)), 'pixiLine: ' + pixiLine(pc));
         const pxRun = mkBe('pixi', 'renderer=pixi', 15, 8, 120);
         pxRun.results[0].pixi = pc;
-        const cmpPx = compareSummary({ webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100), pixi: pxRun }, { backends: ['webgl', 'pixi'], label: 'px' });
-        ok(!!cmpPx.scenes[0].rows.pixi.pixi && cmpPx.scenes[0].rows.webgl.pixi === null && /## PixiJS fallback and bridge counters/.test(cmpPx.md) &&
+        const cmpPx = compareSummary({ canvas: mkBe('canvas2d', 'renderer=canvas', 20, 10, 100), pixi: pxRun }, { backends: ['canvas', 'pixi'], label: 'px' });
+        ok(!!cmpPx.scenes[0].rows.pixi.pixi && cmpPx.scenes[0].rows.canvas.pixi === null && /## PixiJS fallback and bridge counters/.test(cmpPx.md) &&
             /\| b100-f2000-s1 \| pixi \| 100 \| 1\.6 \(4\) \| 5 \/ 2 \/ 15\.26 \| 1 \| 120 \(50%\) \| 0\.03 \| 25 \(25%\) \| 0\.36 \| 33 \(3\) \| 4 \(clip path 2, tainted image 2\) \|/.test(cmpPx.md) &&
             !/## PixiJS fallback/.test(cmpOk.md), 'compareSummary lists the PixiJS counters of the Pixi runs only');
         /* the engine code the counters mirror is still there */
@@ -724,10 +737,10 @@ async function selfCheck(): Promise<number> {
     const mixed = mod((x) => { x.backend = 'webgl2'; }); mixed.meta.backend = 'pixi';
     ok(gate(base, mixed).fail.some((m) => /mixed fallback/.test(m)), 'gate fails a scene that fell back to another backend');
     const sockRun = mkBe('pixi', 'renderer=pixi', 15, 8, 120); sockRun.results[0].sockets = { requested: 16, actual: 1 };
-    ok(/sockets:1\/16/.test(compareSummary({ webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100), pixi: sockRun }, { backends: ['webgl', 'pixi'], label: 'so' }).scenes[0].rows.pixi.status), 'compareSummary marks fewer sockets invalid');
+    ok(/sockets:1\/16/.test(compareSummary({ canvas: mkBe('canvas2d', 'renderer=canvas', 20, 10, 100), pixi: sockRun }, { backends: ['canvas', 'pixi'], label: 'so' }).scenes[0].rows.pixi.status), 'compareSummary marks fewer sockets invalid');
     /* Chrome flags and repeats of the driver (lib/bench-client.js) */
     const cl = require('./lib/bench-client.js') as typeof BenchClientMod;
-    ok(cl.queryBackend('renderer=pixi-webgpu') === 'pixi-webgpu' && cl.queryBackend('a=1&renderer=canvas') === 'canvas2d' && cl.queryBackend('') === 'pixi' && cl.queryBackend('renderer=webgl') === 'webgl2' && cl.queryBackend('renderer=pixi') === 'pixi' && cl.queryBackend('renderer=webgpu') === 'pixi-webgpu', 'queryBackend names the backend a query asks for');
+    ok(cl.queryBackend('renderer=pixi-webgpu') === 'pixi-webgpu' && cl.queryBackend('a=1&renderer=canvas') === 'canvas2d' && cl.queryBackend('') === 'pixi' && cl.queryBackend('renderer=webgl') === 'pixi' && cl.queryBackend('renderer=pixi') === 'pixi' && cl.queryBackend('renderer=webgpu') === 'pixi-webgpu', 'queryBackend names the backend a query asks for');
     ok(cl.webgpuFlags(false, 'linux').length === 0 && cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi', false), 'win32').length === 0, 'no WebGPU Chrome flags unless WebGPU is wanted');
     ok(cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi-webgpu', false), 'win32').join() === '--enable-unsafe-webgpu' && cl.wantsWebGPU('renderer=webgpu', false) &&
         cl.webgpuFlags(cl.wantsWebGPU('', true), 'linux').join() === '--enable-unsafe-webgpu,--enable-features=Vulkan,--use-angle=vulkan', 'WebGPU Chrome flags (Vulkan on Linux)');
@@ -765,7 +778,7 @@ async function runCompare(argv: string[], client: typeof BenchClientMod): Promis
     const opt = (n: string, d: string | number) => { const i = argv.indexOf(n); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : String(d); };
     const has = (n: string) => argv.indexOf(n) >= 0;
     const baseLabel = opt('--label', 'compare-' + Date.now());
-    let backends = opt('--backends', 'webgl,pixi,canvas').split(',').map((s) => s.trim()).filter(Boolean);
+    let backends = opt('--backends', 'pixi,canvas').split(',').map((s) => s.trim()).filter(Boolean);
     const rot = Math.max(0, (+opt('--rotate', 0) | 0)) % Math.max(1, backends.length);
     if (rot) backends = backends.slice(rot).concat(backends.slice(0, rot));
     const pass: string[] = [];
