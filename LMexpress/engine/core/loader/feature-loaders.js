@@ -360,32 +360,42 @@
     L.load('hudHelpers', 'https://www.legendmod.ml/LMexpress/modules/hudhelpers.js?v=' + v());
     /* Gamepad / controller support (always on; it reads pads only while one is connected) */
     L.load('gamepad', 'https://www.legendmod.ml/LMexpress/engine/gamepad.js?v=' + v());
-    /* Settings profiles are removed: the named sets, the automatic switching rules, the automatic
-     * backups, the profile Undo and the old gamepad setups waiting for a profile are deleted from this browser */
-    try {
-        ['lmSettingsProfiles', 'lmSettingsProfilesRules', 'lmSettingsBackups', 'lmSettingsProfilesUndo', 'lmSettingsProfilesLast', 'lmGamepadPending'].forEach(function (k) { localStorage.removeItem(k); });
+    /* What removed features kept is deleted from this browser (the feature scripts above and below
+     * load asynchronously, so none of them runs before this) */
+    function _dropRetiredFeatureData() {
+        /* Settings profiles are removed: the named sets, the automatic switching rules, the automatic
+         * backups, the profile Undo and the old gamepad setups waiting for a profile are deleted from this browser */
+        try {
+            ['lmSettingsProfiles', 'lmSettingsProfilesRules', 'lmSettingsBackups', 'lmSettingsProfilesUndo', 'lmSettingsProfilesLast', 'lmGamepadPending'].forEach(function (k) { localStorage.removeItem(k); });
+        }
+        catch (e) { }
+        /* The Command Centre is removed: what it kept (stars, recently used) is deleted from this browser */
+        try {
+            localStorage.removeItem('lmCommandCentre');
+        }
+        catch (e) { }
+        /* The stream companion is removed: what it kept is deleted from this browser */
+        try {
+            localStorage.removeItem('lmCompanionPrivacy');
+        }
+        catch (e) { }
+        /* The Mega FFA giveaway (mass counted on imsolo.pro:2102) is removed: its counter and start date are deleted */
+        try {
+            ['totalPlayerMassBigFFA', 'PremiumLimitedDateStart'].forEach(function (k) { localStorage.removeItem(k); });
+        }
+        catch (e) { }
+        /* The custom macros are removed: the macros kept in this browser are deleted */
+        try {
+            localStorage.removeItem('lmCustomMacros');
+        }
+        catch (e) { }
     }
-    catch (e) { }
+    _dropRetiredFeatureData();
     /* Notification centre (the bell and recording only while its option is on) */
     L.load('notifications', 'https://www.legendmod.ml/LMexpress/modules/notifications.js?v=' + v());
-    /* The Command Centre is removed: what it kept (stars, recently used) is deleted from this browser */
-    try {
-        localStorage.removeItem('lmCommandCentre');
-    }
-    catch (e) { }
     /* Spectator director (auto camera, watchlist, camera bookmarks, broadcast HUD, leaderboard history):
      * does nothing until its panel is opened or one of its hotkeys (no default keys) is used */
     L.load('director', 'https://www.legendmod.ml/LMexpress/modules/director.js?v=' + v());
-    /* The stream companion is removed: what it kept is deleted from this browser */
-    try {
-        localStorage.removeItem('lmCompanionPrivacy');
-    }
-    catch (e) { }
-    /* The Mega FFA giveaway (mass counted on imsolo.pro:2102) is removed: its counter and start date are deleted */
-    try {
-        ['totalPlayerMassBigFFA', 'PremiumLimitedDateStart'].forEach(function (k) { localStorage.removeItem(k); });
-    }
-    catch (e) { }
     /* AgarTool team: AgarTool players with my tag on the same agar.io server as teammates (no socket or timer while its option is off) */
     L.load('agarTool', 'https://www.legendmod.ml/LMexpress/modules/agartool.js?v=' + v());
     /* Death recap (no listeners or timers while its option is off) */
@@ -477,11 +487,6 @@
      * experiment off until turned on) */
     L.load('plugins', 'https://www.legendmod.ml/LMexpress/modules/plugins.js?v=' + v());
     L.load('lab', 'https://www.legendmod.ml/LMexpress/modules/lab.js?v=' + v());
-    /* The custom macros are removed: the macros kept in this browser are deleted */
-    try {
-        localStorage.removeItem('lmCustomMacros');
-    }
-    catch (e) { }
     /* Discover features guide (its entry: the button in the footer of the Mod Info window; scripts
      * open it the same way): loaded the first time it is opened. The file puts its own
      * LMDiscovery in place of this one. */
