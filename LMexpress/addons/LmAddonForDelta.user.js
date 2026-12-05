@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.4
+// @version      1.5
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -19,6 +19,12 @@
     'use strict';
     const win = (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window);
     win.LOG_TAG = "[LM-OVERLORD] ";
+    /* Text from the network (other players' nicks, chat links, servers) for HTML strings. Local copy of
+       LM.utils.escapeHtml, which is not on Delta's page; owner: utils/html-escape.js */
+    const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
+    function lmEsc(v) {
+        return String(v == null ? "" : v).replace(/[&<>"'`]/g, c => ESC_MAP[c]);
+    }
     win.FALLBACK_ICON = "https://deltav4.gitlab.io/v7/assets/map-logo-old.png";
     win.SNEZ_WS_URL = "wss://api.legendmod.ml/lm-ws";
     win.FLAG_CSS_LIB = "https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.2.1/css/flag-icon.min.css";
@@ -860,11 +866,6 @@
             }
             return "h:" + ("0000000" + h.toString(16)).slice(-8);
         }
-        /* text from the network (other players' nicks, servers) for the HTML below */
-        const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
-        function lmEsc(v) {
-            return String(v == null ? "" : v).replace(/[&<>"'`]/g, c => ESC_MAP[c]);
-        }
         /* lm-server answers { type: "search" } with the whole players_list (the client filters);
          * it has no "get_players". At most one request every 3 s while typing. */
         function requestPlayers() {
@@ -922,8 +923,22 @@
         // [7. NETWORK & BROADCASTER]
         // ==========================================================================
         function initNetwork() {
-            if (win.LM_MASTER.socket?.readyState === 1)
+            /* one relay socket: keep a connecting or open one; detach and close any other before replacing it */
+            const old = win.LM_MASTER.socket;
+            if (old && (old.readyState === 0 || old.readyState === 1))
                 return;
+            if (old) {
+                old.onopen = null;
+                old.onmessage = null;
+                old.onclose = null;
+                try {
+                    old.close();
+                }
+                catch (e) { }
+                if (win.LM_MASTER.detailsTimer)
+                    clearInterval(win.LM_MASTER.detailsTimer);
+                win.LM_MASTER.detailsTimer = null;
+            }
             win.LM_MASTER.socket = new WebSocket(win.SNEZ_WS_URL);
             win.LM_MASTER.socket.onopen = () => {
                 /* one details timer for the open socket: a reconnect replaces it (onclose clears it) */
@@ -1522,7 +1537,12 @@
             return false;
         }
         settingsObserver.observe(document.body, { childList: true, subtree: true });
-        setInterval(injectSettingsButtons, 2500);
+        /* until the cloud buttons exist; the body observer above re-injects them when Delta re-renders the form */
+        const settingsPoll = setInterval(() => {
+            injectSettingsButtons();
+            if (document.getElementById("lm-cloud-upload-btn") && document.getElementById("lm-cloud-download-btn"))
+                clearInterval(settingsPoll);
+        }, 2500);
         setTimeout(() => { clickDeltaSaveWithRetry().catch(() => { }); }, 250);
     })();
     /* ============================================================================
@@ -1588,7 +1608,17 @@
                 return null;
             if (!/^https?:\/\//i.test(u))
                 u = "https://" + u;
-            return u;
+            /* chat text: only a well-formed https address with a plain host name goes into the toast */
+            let parsed;
+            try {
+                parsed = new URL(u);
+            }
+            catch (_) {
+                return null;
+            }
+            if (parsed.protocol !== "https:" || !/^(?:[a-z0-9-]+\.)*[a-z0-9-]+$|^\[[0-9a-f:.]+\]$/i.test(parsed.hostname))
+                return null;
+            return parsed.href;
         }
         function extractUrlPreferAnchor(textEl, fallbackText) {
             const a = textEl?.querySelector?.("a[href]");
@@ -1660,12 +1690,12 @@
             const tid = makeToastId();
             toast("warning", `<div id="${tid}">
                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-                 <div><b>${nick}</b> shared a link</div>
+                 <div><b>${lmEsc(nick)}</b> shared a link</div>
                  <button data-lm-close="1"
                    style="cursor:pointer;background:#111;border:1px solid #444;color:#fff;border-radius:6px;padding:2px 8px;">✕</button>
                </div>
                <div style="margin-top:8px;">
-                 <a href="${url}" target="_blank" rel="noreferrer" style="color:#3aa0ff">${url}</a>
+                 <a href="${lmEsc(url)}" target="_blank" rel="noreferrer" style="color:#3aa0ff">${lmEsc(url)}</a>
                </div>
              </div>`, 20000);
             bindCloseForToastRoot(tid);
@@ -1675,13 +1705,13 @@
             const tid = makeToastId();
             toast("warning", `<div id="${tid}">
                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-                 <div><b>${nick}</b> shared a tag</div>
+                 <div><b>${lmEsc(nick)}</b> shared a tag</div>
                  <button data-lm-close="1"
                    style="cursor:pointer;background:#111;border:1px solid #444;color:#fff;border-radius:6px;padding:2px 8px;">✕</button>
                </div>
 
                <div style="margin-top:8px;color:#f1c40f;font-family:monospace;">
-                 ${tag || "(empty)"}
+                 ${tag ? lmEsc(tag) : "(empty)"}
                </div>
 
                <button data-lm-apply-tag="1"
@@ -1723,12 +1753,12 @@
             const tid = makeToastId();
             toast("warning", `<div id="${tid}">
                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-                 <div><b>${nick}</b> shared Discord</div>
+                 <div><b>${lmEsc(nick)}</b> shared Discord</div>
                  <button data-lm-close="1"
                    style="cursor:pointer;background:#111;border:1px solid #444;color:#fff;border-radius:6px;padding:2px 8px;">✕</button>
                </div>
                <div style="margin-top:8px;">
-                 <a href="${url}" target="_blank" rel="noreferrer" style="color:#7289da">${url}</a>
+                 <a href="${lmEsc(url)}" target="_blank" rel="noreferrer" style="color:#7289da">${lmEsc(url)}</a>
                </div>
              </div>`, 20000);
             bindCloseForToastRoot(tid);
@@ -1741,20 +1771,25 @@
             const p = previewImageUrl(url);
             toast("warning", `<div id="${tid}">
            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-             <div><b>${nick}</b> shared image</div>
+             <div><b>${lmEsc(nick)}</b> shared image</div>
              <button data-lm-close="1"
                style="cursor:pointer;background:#111;border:1px solid #444;color:#fff;border-radius:6px;padding:2px 8px;">✕</button>
            </div>
 
            <center><img
-             src="${p.direct}"
+             src="${lmEsc(p.direct)}"
              referrerpolicy="no-referrer"
              loading="lazy"
              decoding="async"
              style="max-width:100%;margin-top:8px;border:1px solid #222;border-radius:8px;"
-             onerror="this.onerror=null; this.src='${p.proxy}';"
            ></center>
          </div>`, 20000);
+            /* proxy fallback bound here: no chat text inside an inline event handler */
+            setTimeout(() => {
+                const img = document.getElementById(tid)?.querySelector("img");
+                if (img)
+                    img.addEventListener("error", () => { img.src = p.proxy; }, { once: true });
+            }, 0);
             bindCloseForToastRoot(tid);
         }
         // [yut] => embed instead of Play button
@@ -1771,7 +1806,7 @@
             const tid = makeToastId();
             toast("warning", `<div id="${tid}">
                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-                 <div><b>${nick}</b> shared YouTube</div>
+                 <div><b>${lmEsc(nick)}</b> shared YouTube</div>
                  <button data-lm-close="1"
                    style="cursor:pointer;background:#111;border:1px solid #444;color:#fff;border-radius:6px;padding:2px 8px;">✕</button>
                </div>
@@ -1787,7 +1822,7 @@
                </div>
 
                <div style="margin-top:8px;font-size:12px;">
-                 <a href="${url}" target="_blank" rel="noreferrer" style="color:#e74c3c">${url}</a>
+                 <a href="${lmEsc(url)}" target="_blank" rel="noreferrer" style="color:#e74c3c">${lmEsc(url)}</a>
                </div>
              </div>`, 20000);
             bindCloseForToastRoot(tid);
