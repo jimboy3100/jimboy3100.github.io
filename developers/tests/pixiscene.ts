@@ -373,6 +373,8 @@ interface DrawRenderMock {
     _lmPixiTexArray(...a: unknown[]): unknown;
     _lmPixiTextBeginOnce(...a: unknown[]): boolean;
     _lmPixiVideoLayer(...a: unknown[]): unknown;
+    _lmPixiVideoQuality(...a: unknown[]): unknown;
+    _lmUploadVideoJob(...a: unknown[]): unknown;
     _lmPxArenaPut(...a: unknown[]): unknown;
     _lmPxArenaReset(...a: unknown[]): unknown;
     _lmPxBoxHit(...a: unknown[]): boolean;
@@ -3335,6 +3337,7 @@ b = adopted();
             method(shSrc, '_lmSkinLayers'),
             method(shSrc, '_lmPixiVideoCan'),
             method(shSrc, '_lmVideoCrop'),
+            method(shSrc, '_lmPixiVideoQuality'),
             method(shSrc, '_lmPixiVideoLayer'),
             method(shSrc, '_lmVideoJobCurrent'),
             method(shSrc, '_lmUploadVideoJob'),
@@ -3371,6 +3374,77 @@ b = adopted();
     Db._lmGlGen = 5;
     Db._lmSkinPurge(Db._lmSkinReady);
     check('PX-43: _lmSkinPurge evicts old-generation pending video job immediately', Db._lmSkinReady.length === 0);
+    /* #74 freshness: a layer kept by its clock's serial alone could stay on an old picture. With the
+     * serial unchanged, a changed (or fallen) net playback count of a file video (total less dropped
+     * frames, read once per element and frame) refreshes it; the count is sampled before the picture
+     * is taken and kept only after a successful upload. #74 NV-V1: a cell wider on screen than the
+     * 512 px layer declines it (its ordered slot draws the video at full resolution) */
+    {
+        type Pq = { totalVideoFrames: number; droppedVideoFrames: number };
+        let q: Pq | null = { totalVideoFrames: 10, droppedVideoFrames: 2 }, qReads = 0, putOk = true;
+        const fv = { readyState: 3, seeking: false, videoWidth: 640, videoHeight: 480, currentSrc: 'fresh.mp4', currentTime: 1, _clk: { presented: true, serial: 7 },
+            srcObject: null as unknown, getVideoPlaybackQuality(): Pq { qReads++; if (!q) throw new Error('no counters'); return q; } };
+        pb.ctx.window.videoSkinPlayer!['fresh.mp4'] = fv;
+        const puts: number[] = [];
+        Object.assign(Db, {
+            _lmGlGen: 6, _glSkinFrame: 20, _lmSkinReady: [], scale: 1, dpr: 1,
+            _lmPixiVideoSized: () => ({ width: 512, height: 512 }), _lmSkinLayerFree: () => 3,
+            _lmSkinGpuPut: (_c: unknown, layer: number) => { puts.push(layer); return putOk; },
+            _lmSkinGl: () => ({ isContextLost: () => false })
+        });
+        const cell = { targetNick: 'f', size: 50 };
+        const ask = (c: unknown = cell): number => Db._lmPixiVideoLayer('fresh.mp4', c, false) as number;
+        const queued = (): number => (Db._lmSkinReady as unknown[]).length;
+        const upload = (): void => { const j = (Db._lmSkinReady as unknown[]).shift(); if (j) Db._lmUploadVideoJob(j); };
+        const entry = (): { quality?: number | null; valid: boolean } => (Db._lmPixi as unknown as { videoLayers: WeakMap<object, { quality?: number | null; valid: boolean }> }).videoLayers.get(fv)!;
+        const next = (): void => { Db._glSkinFrame = (Db._glSkinFrame as number) + 1; };
+        const r: Record<string, unknown> = {};
+        r.first = ask(); upload();
+        r.firstPut = puts.join() + ' q' + entry().quality + ' reads' + qReads;
+        r.same = ask() + ' ' + ask() + ' queued' + queued() + ' reads' + qReads;
+        next(); q = { totalVideoFrames: 12, droppedVideoFrames: 4 };
+        r.dropOnly = ask() + ' queued' + queued();
+        next(); q = { totalVideoFrames: 14, droppedVideoFrames: 4 };
+        r.changed = ask() + ' queued' + queued(); upload();
+        r.changedPut = puts.join() + ' q' + entry().quality;
+        next(); q = { totalVideoFrames: 5, droppedVideoFrames: 1 }; putOk = false;
+        r.fell = ask() + ' queued' + queued(); upload();
+        r.failed = puts.length + ' q' + entry().quality + ' valid' + entry().valid;
+        vm.runInContext('lmClockMs = function(){ return 2500; };', pb.ctx);
+        next(); putOk = true;
+        r.retry = ask() + ' queued' + queued(); upload();
+        r.retried = puts.length + ' q' + entry().quality + ' valid' + entry().valid;
+        next(); q = null;
+        r.unknown = ask() + ' queued' + queued();
+        next(); fv.srcObject = {}; q = { totalVideoFrames: 100, droppedVideoFrames: 0 };
+        r.stream = ask() + ' queued' + queued() + ' ' + Db._lmPixiVideoQuality(fv);
+        fv.srcObject = null;
+        const qv = (o: unknown): unknown => Db._lmPixiVideoQuality({ srcObject: null, getVideoPlaybackQuality: () => o });
+        r.invalid = [qv({ totalVideoFrames: NaN, droppedVideoFrames: 0 }), qv({ totalVideoFrames: 1, droppedVideoFrames: 2 }), qv({ totalVideoFrames: 2.5, droppedVideoFrames: 0 }),
+            qv(null), Db._lmPixiVideoQuality({ srcObject: null }), qv({ totalVideoFrames: 9, droppedVideoFrames: 9 })].join();
+        q = { totalVideoFrames: 100, droppedVideoFrames: 96 };
+        next();
+        const big = { targetNick: 'f', size: 300 }, mid = { targetNick: 'f', size: 200 };
+        r.big = ask(big) + ' queued' + queued();
+        Db.dpr = 0.5;
+        r.bigLowDpr = ask(big);
+        Db.dpr = 2;
+        r.midDpr2 = ask(mid) + ' ' + ask(cell);
+        Db.dpr = 1;
+        vm.runInContext('lmClockMs = function(){ return 1000; };', pb.ctx);
+        delete pb.ctx.window.videoSkinPlayer!['fresh.mp4'];
+        const got = JSON.stringify(r);
+        check('freshness: same serial, same net count: the layer is kept, the count read once per element and frame (the upload sampled it before)',
+            r.first === -1 && r.firstPut === '3 q8 reads1' && r.same === '3 3 queued0 reads2', got);
+        check('freshness: dropped frames alone (net unchanged) keep the layer; a changed net count with the same serial refreshes it (upload, count kept)',
+            r.dropOnly === '3 queued0' && r.changed === '3 queued1' && r.changedPut === '3,3 q10', got);
+        check('freshness: a fallen count refreshes too; a failed upload publishes no count (entry retired), the retry does',
+            r.fell === '3 queued1' && r.failed === '3 q10 validfalse' && r.retry === '-1 queued1' && r.retried === '4 q4 validtrue', got);
+        check('freshness: no counters (throwing), a stream (srcObject) or invalid counters give no hint and keep the layer',
+            r.unknown === '3 queued0' && r.stream === '3 queued0 null' && r.invalid === ',,,,,0', got);
+        check('NV-V1: a cell wider on screen than glSkinTexSize (2 size x scale x DPR > 512) declines the video layer (no upload queued); a smaller one keeps it',
+            r.big === '-1 queued0' && r.bigLowDpr === 3 && r.midDpr2 === '-1 3', got);
+    }
 
     /* PX-15B (G1/G2 + PX-21) & PX-15B (F1) & PX-35 (ghost rect & analytic vs union mask + raster fallback) */
     const pfx = page('?renderer=pixi', makeStorage()), Dfx = pfx.dr;

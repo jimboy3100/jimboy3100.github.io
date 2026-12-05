@@ -3820,6 +3820,24 @@
             out[3] = sh;
             return true;
         },
+        /* The net playback count of a file-backed video (getVideoPlaybackQuality: totalVideoFrames
+         * less droppedVideoFrames), a hint that its picture moved on while the decoded-frame serial
+         * of its clock (_lmVideoSkins.frameClock) stayed the same; null for a stream (srcObject),
+         * without the API, or for counters that are not whole numbers 0 <= dropped <= total. */
+        _lmPixiVideoQuality(v) {
+            try {
+                if (!v || v.srcObject || typeof v.getVideoPlaybackQuality !== 'function')
+                    return null;
+                var q = v.getVideoPlaybackQuality();
+                var t = q ? q.totalVideoFrames : NaN, d = q ? q.droppedVideoFrames : NaN;
+                if (!Number.isSafeInteger(t) || !Number.isSafeInteger(d) || t < 0 || d < 0 || d > t)
+                    return null;
+                return t - d;
+            }
+            catch (e) {
+                return null;
+            }
+        },
         _lmPixiVideoSized(P, v, cover) {
             var sz = this.glSkinTexSize || 512;
             var crop = P.videoCrop || (P.videoCrop = new Float64Array(4));
@@ -3867,6 +3885,12 @@
             var v = window.videoSkinPlayer && window.videoSkinPlayer[url];
             if (!v || v.readyState < 2 || v.seeking || !(v.videoWidth > 0 && v.videoHeight > 0))
                 return -1;
+            /* (#74 NV-V1) a layer holds the video at glSkinTexSize (_lmPixiVideoSized): a cell wider
+             * than that on screen (2 size, world units, x scale x DPR in device pixels) declines it and
+             * goes to its ordered slot, where Cell.draw draws the video at full resolution as Canvas2D */
+            var onScreen = 2 * (+cell.size) * (this.scale || 1) * (this.dpr || 1);
+            if (Number.isFinite(onScreen) && onScreen > (this.glSkinTexSize || 512))
+                return -1;
             var gen = this._lmGlGen || 0, arr = this.glSkinArray;
             var cover = !!defaultmapsettings.videoDestorted;
             var M = P.videoLayers || (P.videoLayers = new WeakMap());
@@ -3877,7 +3901,8 @@
                     valid: false, pending: null, retryAt: 0,
                     failSrc: '', failCover: false,
                     src: '', w: 0, h: 0, cover: false,
-                    clock: null, frameKind: '', stamp: -1, uploadedAt: 0
+                    clock: null, frameKind: '', stamp: -1, uploadedAt: 0,
+                    quality: null, qFrame: -1, qSeen: null
                 };
                 M.set(v, e);
             }
@@ -3890,8 +3915,18 @@
                 ? _lmVideoSkins.frameClock(url, v) : null;
             var kind = clock && clock.presented ? 'decoded' : 'time';
             var stamp = clock && clock.presented ? clock.serial : v.currentTime;
-            if (compatible && e.clock === clock && e.frameKind === kind && e.stamp === stamp)
-                return e.layer;
+            if (compatible && e.clock === clock && e.frameKind === kind && e.stamp === stamp) {
+                /* (#74 freshness) the same serial, but the net playback count changed (or fell) since
+                 * the upload: the picture moved on, refresh it. Read once per element and frame; an
+                 * unknown count on either side keeps the layer */
+                var f = this._glSkinFrame || 0;
+                if (e.qFrame !== f) {
+                    e.qFrame = f;
+                    e.qSeen = this._lmPixiVideoQuality(v);
+                }
+                if (e.qSeen == null || e.quality == null || e.qSeen === e.quality)
+                    return e.layer;
+            }
             var at = lmClockMs();
             var usable = compatible && at - e.uploadedAt <= 250;
             if (e.failSrc === src && e.failCover === cover && at < e.retryAt)
@@ -3940,7 +3975,11 @@
             var stamp = clock && clock.presented ? clock.serial : v.currentTime;
             var owns = e.valid && this._lmSkinLayerOwned(e.layer, v, url);
             var compatible = owns && e.src === j.src && e.w === j.w && e.h === j.h && e.cover === j.cover;
-            if (compatible && e.clock === clock && e.frameKind === kind && e.stamp === stamp)
+            /* the net playback count right before the picture is taken (_lmPixiVideoSized draws the
+             * frame that _lmSkinGpuPut uploads); kept only once the upload succeeded */
+            var quality = this._lmPixiVideoQuality(v);
+            if (compatible && e.clock === clock && e.frameKind === kind && e.stamp === stamp &&
+                (quality == null || e.quality == null || quality === e.quality))
                 return;
             var layer = owns ? e.layer : -1, writing = false;
             try {
@@ -3981,6 +4020,7 @@
                 e.clock = clock;
                 e.frameKind = kind;
                 e.stamp = stamp;
+                e.quality = quality;
                 e.uploadedAt = lmClockMs();
                 e.retryAt = 0;
             }

@@ -1320,6 +1320,9 @@ interface LmVideoLayerState {
     failSrc: string; failCover: boolean;
     src: string; w: number; h: number; cover: boolean;
     clock: unknown; frameKind: string; stamp: number; uploadedAt: number;
+    /* the net playback count when the layer's picture was taken (_lmPixiVideoQuality; null: unknown),
+     * and the one read at the first demand of frame qFrame */
+    quality?: number | null; qFrame?: number; qSeen?: number | null;
 }
 interface LmSkinJob {
     node: LmSkinNode | HTMLVideoElement; keys: string[]; clip: boolean; seen: number; bytes: number;
@@ -2313,6 +2316,7 @@ interface DrawRender {
     _lmSkinLayerOwned(layer: number, node: object, key: string): boolean;
     _lmPixiVideoCan(): boolean;
     _lmVideoCrop(w: number, h: number, cover: boolean, out: Float64Array): boolean;
+    _lmPixiVideoQuality(v: HTMLVideoElement): number | null;
     _lmPixiVideoSized(P: LmPixiState, v: HTMLVideoElement, cover: boolean): LmSkinCanvas | null;
     _lmPixiVideoLayer(url: string, cell: LmCell, forJelly?: boolean): number;
     _lmVideoJobCurrent(j: LmSkinJob): boolean;

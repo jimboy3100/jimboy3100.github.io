@@ -341,6 +341,11 @@ and is removed.
   such a slot when `_lmPixiVirusSlotSafe` proves it (current jelly points, offsets up to 32 px, glow
   and stroke up to 40; `_lmPixiSlotBounds` covers the shifted stroke and glow), else the frame stays on
   Canvas2D (`cellShadows`).
+  A live video skin (`_lmPixiVideoLayer`) is a skin layer of `glSkinTexSize` (512 px) redrawn when its
+  clock's decoded-frame serial changes, or, the serial unchanged, when the net playback count of a
+  file video (`_lmPixiVideoQuality`: total less dropped frames, read once per element and frame) is not
+  the one of the last successful upload (#74 freshness). A cell wider on screen than the layer
+  (2 size x scale x DPR) declines it and takes its ordered slot (#74 NV-V1).
   Per-cell live suffix composition (B26-B31 in `render-pixi-cells.ts` and `cell-model.ts`) journals
   ordered circular bodies, opponent bands, cell contours, verified radial live dynamic jelly
   fill/contour, circular cached skins, MB rings, and nick/mass/chat labels right after the
