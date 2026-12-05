@@ -82,13 +82,6 @@
             this._lmFrameF = _lmViewDt / 16.667;
             /* setScale moved below: it is called once at line ~73794 with the
              * multibox frame data so the zoom is not double-smoothed. */
-            /* LMEvents 'gameModeChange': the game mode is set in many places, so it is compared
-             * once per frame, and only while a script listens (the first frame only notes it) */
-            if (window.LMEvents._has('gameModeChange')) {
-                var _lmEvGm = String(LM.gameMode || '').replace(/^:/, '');
-                if (LM._lmEvGm != null && _lmEvGm !== LM._lmEvGm) window.LMEvents.emit('gameModeChange', { mode: _lmEvGm, previous: LM._lmEvGm });
-                LM._lmEvGm = _lmEvGm;
-            } else if (LM._lmEvGm != null) LM._lmEvGm = null;
             if (LM.playerCells && LM.playerCells.length) {
                 LM.calculatePlayerMassAndPosition(); /* includes the units */
             } else {
@@ -502,96 +495,13 @@
             LM._isReplay = !!(LM.ws && LM.ws.includes("replay"));
             this._frameSeconds = ~~(_now / 1000) % 60; /* Date.getSeconds() equivalent */
             this._lmFrameHours(_now); /* only once per frame, not per cell */
-            /* Background-tab recovery: if >1s since last render, the tab was hidden.
-             * Snap all cells to their target positions instantly to avoid stale ghosts. */
-            if (LM.time && (_now - LM.time) > 1000) {
-                for (i = 0; i < LM.cells.length; i++) {
-                    var _c = LM.cells[i];
-                    if (!_c) continue; // a sparse list must not abort recovery after a stall
-                    _c.x = _c.targetX;
-                    _c.y = _c.targetY;
-                    _c.size = _c.targetSize;
-                    _c.time = _now;
-                }
-                /* Also snap camera to current view to avoid drifting from old position */
-                this.camX = LM.viewX;
-                this.camY = LM.viewY;
-            }
-            /* No duplicate-id pass over LM.cells here: each id is listed once by
-             * construction. A cell is listed only when it is created for an id that
-             * indexedCells does not have (main and unit packet handlers), and every removal
-             * or reset takes a cell out of both. The pass went over the whole world (a Map entry per
-             * cell) after every packet once it held 2500 cells, and found nothing.
-             * Test developers/tests/worldloops.js. */
-            LM.time = _now;
-            for (i = 0; i < LM.cells.length; i++) {
-                if (!LM.cells[i]) continue;
-                LM.cells[i].moveCell();
-            }
-            this.setView();
-            /* Precompute viewport bounds once per frame (#7), right after the camera moved:
-             * compareCells below culls by them (it ran before them and judged the cells
-             * against the last frame's view, so after a camera jump the cells at the new
-             * place had no opponent colour or split ring for a frame) */
-            var _invScale = 1.0 / (this.scale || 1);
-            LM.camMinX = this.camX - this.canvasWidth * 0.5 * _invScale;
-            LM.camMinY = this.camY - this.canvasHeight * 0.5 * _invScale;
-            LM.camMaxX = this.camX + this.canvasWidth * 0.5 * _invScale;
-            LM.camMaxY = this.camY + this.canvasHeight * 0.5 * _invScale;
-            LM.getCursorPosition();
-            LM.sortCells();
-            /* which copy of a cell seen by several connections is drawn, before the opponent
-             * colours, rings and ranges look at the cells (they skip the hidden ones) */
-            lmMbFrameHide();
-            /* Dying Light on or off for this frame's skins and background (one check per cell) */
-            lmDlSync();
-            LM.compareCells();
-            /* Build chat/command lookup map once per frame — with message filters */
-            var _chatMap = this._chatLookup || (this._chatLookup = new Map());
-            _chatMap.clear();
-            /* LM.time: the number _now above */
-            var _now: number = LM.time;
-            /* the nick field's value read each frame (one id lookup, no jQuery): it is also set
-             * without input/change events (profile arrows, auto-join, chat links), and a cached
-             * copy then showed your own bubble with "show my own chat" off */
+            /* The world frame step (core/world/frame-step.js): the background-tab recovery, the
+             * cell moves, the game mode event, the camera (setView) and this frame's view box,
+             * the cursor, the cell sort, the multibox hide step, Dying Light, the opponent colours
+             * (compareCells) and the chat lookup. The nick field's value is read here, each frame
+             * (one id lookup, no jQuery): the world step does not touch the page. */
             var _nickEl =  ((document.getElementById('nick')) as HTMLInputElement | null);
-            var _myNick = (_nickEl && _nickEl.value) || null;
-            var _lastSentNick = application.lastSentNick;
-            var _showOwn = defaultmapsettings.showChatMyOwn;
-            /* the bubbles (cell.lmChatLine, canUseWebGLScene) are its only readers and both
-             * need showChat: no scan without it. The histories are in arrival order (Date.now
-             * stamps), so the newest-first scans stop at the first line past the 15 s. */
-            var _chOn = defaultmapsettings.showChat;
-            var _ch = application.chatHistory;
-            for (var _ci = _chOn ? _ch.length - 1 : -1; _ci >= 0; _ci--) {
-                var _ce = _ch[_ci];
-                if (!(_now - _ce.time < 15000)) break;
-                if (_ce.nick && !_ce.noBubble && !_chatMap.has(_ce.nick)) {
-                    var _msg = _ce.message;
-                    if (_msg && !_msg.includes('emoticon') && !_msg.includes('<img src') &&
-                        !_msg.includes('DosAttack') && !_msg.includes('DosFight') &&
-                        !_msg.includes('DosRun') && !_msg.includes('https://agar.io/sip=151.80.91.73:1511')) {
-                        var _isSelf = (_ce.nick === _myNick || _ce.nick === _lastSentNick);
-                        if (!_isSelf || _showOwn) {
-                            _chatMap.set(_ce.nick, _ce);
-                        }
-                    }
-                }
-            }
-            var _cmd = application.commandHistory;
-            for (var _ci2 = _chOn ? _cmd.length - 1 : -1; _ci2 >= 0; _ci2--) {
-                var _ce2 = _cmd[_ci2];
-                if (!(_now - _ce2.time < 15000)) break;
-                if (_ce2.nick) {
-                    var _isSelf2 = (_ce2.nick === _myNick || _ce2.nick === _lastSentNick);
-                    if (!_isSelf2 || _showOwn) {
-                        var _existing = _chatMap.get(_ce2.nick);
-                        if (!_existing || _ce2.time > _existing.time) {
-                            _chatMap.set(_ce2.nick, _ce2);
-                        }
-                    }
-                }
-            }
+            lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null);
             /* Precompute per-frame constants for cell draw (#2, #3) */
             this._skinHalf = (_now % 60000) >= 30000; /* animated skin frame toggle: 30 seconds per frame (vanilla Agar.io) */
             /* Reuse the same object instead of allocating a new one every frame */

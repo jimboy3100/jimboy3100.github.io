@@ -89,3 +89,31 @@ interface LmWave {
 interface LmLineSplitSettings { splits: number; delay: number; hold: number; }
 /* a multibox unit's own cells' smallest / biggest mass and their recalculation (recalculatePlayerMass,
  * compareCells, updateMultiboxUnitPositions): LmMbUnit's (Spect, engine/spect.js, checked) */
+/* core/world/frame-step.js (checked): what the world frame step (lmWorldFrameStep) reads and writes
+ * of the renderer (drawRender): the camera it moves (setView) and reads for the view box, and the
+ * chat lookup it fills (lmWorldChatLookup) */
+type LmFrameView = Pick<DrawRender, 'setView' | 'camX' | 'camY' | 'scale' | 'canvasWidth' | 'canvasHeight' | '_chatLookup'>;
+/* core/world/frame-step.js: the fields of the connection the world frame step reads and writes */
+interface LmConnection {
+    /* Date.now() of the last frame (lmWorldFrameStep); 0 before the first one */
+    time: number;
+    /* the server's view centre (opcode 17, or the multibox frame's centre) */
+    viewX: number;
+    viewY: number;
+    /* this frame's view box (world units), set right after the camera moved */
+    camMinX: number;
+    camMinY: number;
+    camMaxX: number;
+    camMaxY: number;
+    /* the game mode with its leading ':' (e.g. ':ffa'); '' while not known */
+    gameMode: string;
+    /* the game mode (no ':') gameModeChange last saw; null while no script listens */
+    _lmEvGm: string | null | undefined;
+    getCursorPosition(): void;
+    sortCells(): void;
+    compareCells(): void;
+}
+interface Window {
+    /* the loaded flag of engine/core/world/frame-step.js */
+    _lmCore_world_frame_step?: boolean;
+}

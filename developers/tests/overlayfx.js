@@ -2032,10 +2032,12 @@ setSettings({ map: { noNames: true, showMass: false } });
     r = frame(S1);
     check('names and mass off, later bigger cell over the bubble: WebGL, equal', r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + r.d.n + ' px');
 }
-/* ---- the per-frame chat lookup (renderFrame): built only for showChat, stops at expiry ---- */
-const lookA = src.indexOf('/* Build chat/command lookup map once per frame');
-const lookSrc = src.slice(lookA, src.indexOf('/* Precompute per-frame constants for cell draw', lookA));
-const runLookup = new Function('LM', 'application', 'defaultmapsettings', '$', 'drawRender', 'document', lookSrc);
+/* ---- the per-frame chat lookup (lmWorldChatLookup of the world frame step, core/world/frame-step.js;
+ * renderFrame reads the nick field and hands it in): built only for showChat, stops at expiry ---- */
+const lookA = src.indexOf('function lmWorldChatLookup(');
+if (lookA < 0)
+    throw new Error('lmWorldChatLookup not found in ogario.v4.js');
+const makeLookup = new Function('window', 'defaultmapsettings', block(src, lookA) + '\nreturn lmWorldChatLookup;');
 let histReads = 0;
 function history(lines) {
     return new Proxy(lines, { get(t, k) { if (typeof k === 'string' && /^\d+$/.test(k))
@@ -2044,12 +2046,11 @@ function history(lines) {
 function lookup(mapOver, chatLines, cmdLines, myNick, host) {
     setSettings({ map: mapOver });
     const app = { chatHistory: history(chatLines), commandHistory: history(cmdLines), lastSentNick: null };
-    const jq = () => { throw new Error('the chat lookup reads the nick field without jQuery'); };
-    const doc = { getElementById: (id) => (id === 'nick' ? { value: myNick || '' } : null) };
     const h = host || { _chatLookup: null };
+    const map = h._chatLookup || (h._chatLookup = new Map());
     histReads = 0;
-    runLookup.call(h, LM, app, ms, jq, h, doc);
-    return h._chatLookup;
+    makeLookup({ application: app }, ms)(map, LM.time, myNick || null);
+    return map;
 }
 {
     const now = LM.time, old = [];

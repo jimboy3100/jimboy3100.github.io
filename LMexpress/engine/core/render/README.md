@@ -42,8 +42,9 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
 ## Responsibilities
 
 - One `requestAnimationFrame` loop: FPS limit, Replay Studio hold, then `renderFrame`.
-- Per frame: camera (`setView`), the cell scene in PixiJS (or by the Canvas2D painters through the
-  bridge), the overlay marks above it.
+- Per frame: the world frame step first (`core/world/frame-step.js` `lmWorldFrameStep`: cell moves, camera
+  `setView` and the view box, cursor, sort, multibox hide step, Dying Light, `compareCells`, chat lookup),
+  then the cell scene in PixiJS (or by the Canvas2D painters through the bridge), the overlay marks above it.
 - GPU resources: the PixiJS context only (cells, skins, labels, rings, grid, Expanding Land map, food,
   helper rings); skin texture arrays (`glSkinArray`, a second bank `glSkinArray2`) are PixiJS texture
   array sources. `drawRender.gl` stays `null` for addons that read it (#74 R).

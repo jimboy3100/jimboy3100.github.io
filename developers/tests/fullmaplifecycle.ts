@@ -640,14 +640,18 @@ check('eaten on one connection only: shown again after the animation', backF >= 
     vm.runInContext('var _cmp = {' + cmpBody + '};', g);
     Object.assign(g.defaultmapsettings, { oppColors: true, oppRings: true, splitRange: true, dominationRate: 1.33, dominatedRate: 0.75 });
     g.getActiveSpect = () => null;
+    /* the world frame step (core/world/frame-step.js) runs the sort, the hide step and compareCells;
+     * renderFrame calls it before it draws the virus ranges and the helpers */
+    const step = srcAst.symbol('lmWorldFrameStep');
+    const iSort = step.indexOf('LM.sortCells();');
+    const iHide = step.indexOf('lmMbFrameHide();');
+    const iCmp = step.indexOf('LM.compareCells();');
     const rf = cut('        renderFrame() {', 'var _cW = 0;', 'renderFrame');
-    const iSort = rf.indexOf('LM.sortCells();');
-    const iHide = rf.indexOf('lmMbFrameHide();');
-    const iCmp = rf.indexOf('LM.compareCells();');
+    const iStep = rf.indexOf('lmWorldFrameStep(');
     const iVr = rf.indexOf('this.drawVirusesRange(');
     const iHelp = rf.indexOf('this.drawHelpers();');
-    check('render frame: the hide step runs after sortCells, before compareCells, the virus ranges and drawHelpers',
-        iSort > 0 && iHide > iSort && iCmp > iHide && iVr > iHide && iHelp > iHide, [iSort, iHide, iCmp, iVr, iHelp].join(','));
+    check('render frame: the hide step runs after sortCells, before compareCells (world frame step), the virus ranges and drawHelpers',
+        iSort > 0 && iHide > iSort && iCmp > iHide && iStep > 0 && iVr > iStep && iHelp > iStep, [iSort, iHide, iCmp, iStep, iVr, iHelp].join(','));
     now = load();
     g.window.spects[14]._lmFeedOk = () => false; /* connection 15: not verified */
     /* the next packets: every copy shown again, then the frame */

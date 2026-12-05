@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 180 | 123,863 | 12 | 32 | 4,800 |
+| now | 181 | 123,916 | 12 | 32 | 4,800 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
@@ -49,7 +49,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | `core/render/render-webgl-shaders.js` | 2,980 | 3,254 |
 | `core/render/render-webgl-init.js` | 2,908 | 1,959 |
 | `core/app/app-ppv7.js` | 2,881 | 2,921 |
-| `core/render/render-frame.js` | 2,757 | 2,362 |
+| `core/render/render-frame.js` | 2,757 | 2,272 |
 | `core/app/app-skins.js` | 2,536 | 1,037 |
 | `core/settings/theme-presets.js` | 2,425 | 2,213 |
 | `core/app/app-core.js` | 2,422 | 155 |
@@ -67,7 +67,7 @@ Files above 2,000 lines today:
 | `core/render/render-webgl-land.ts` | 2,701 | 3,796 |
 | `core/render/render-webgl-cells.ts` | 2,556 | 4,328 |
 | `core/world/packet-dispatcher.ts` | 2,486 | 4,644 |
-| `core/render/render-frame.ts` | 2,362 | 2,757 |
+| `core/render/render-frame.ts` | 2,272 | 2,757 |
 | `core/settings/theme-presets.ts` | 2,213 | 2,425 |
 | `core/world/cell-model.ts` | 2,184 | 3,906 |
 | `core/agar-config/agar-actions.ts` | 2,032 | 3,203 |
@@ -87,7 +87,7 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (207 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 302 files scanned, 2031 globals defined, 899 load-time needs): 1167 load-time edges
+From `node developers/tests/loadorder.js --report` (208 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 303 files scanned, 2034 globals defined, 899 load-time needs): 1167 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |

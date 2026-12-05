@@ -502,6 +502,10 @@
       "output": "LMexpress/engine/core/world/profiler.js"
     },
     {
+      "source": "LMexpress/engine/core/world/frame-step.ts",
+      "output": "LMexpress/engine/core/world/frame-step.js"
+    },
+    {
       "source": "LMexpress/engine/gamepad.ts",
       "output": "LMexpress/engine/gamepad.js"
     },
