@@ -2021,7 +2021,6 @@
             if (cell._lmPxSlotF !== f) return;
             var S = P.slots[cell._lmPxSlotK];
             if (!S || !S.used || S.lastF !== f || S.paintF !== f || !S.ctx || !S.sprite || !S.src) return;
-
             // A barrier is irreversible for this acquired slot in this frame,
             // even if it runs before the first operation creates a journal.
             S.suffixBarrierF = f;
@@ -2368,7 +2367,8 @@
                         }
                     }
                     if (P.liveClipCheckF === (P.frameN || 0) && P.liveClipChecks) {
-                        P.liveClipChecks = P.liveClipChecks.filter(chk => !tx!.ops.includes(chk));
+                        /* the ops as filter's this: a closure over tx made every call (one per painted cell) allocate a context */
+                        P.liveClipChecks = P.liveClipChecks.filter(function (this: LmLiveSuffixOp[], chk) { return !this.includes(chk); }, tx.ops);
                     }
                     tx.bailed = true;
                     this._lmPixiSuffixReplay(tx);

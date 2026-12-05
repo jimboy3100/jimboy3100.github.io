@@ -107,7 +107,7 @@
   "LMexpress/engine/core/render/render-2d-rings.ts": {"as":3},
   "LMexpress/engine/core/render/render-el-map.ts": {"as":13,"unknownAs":2},
   "LMexpress/engine/core/render/render-frame.ts": {"as":21,"unknownAs":1},
-  "LMexpress/engine/core/render/render-pixi-cells.ts": {"as":160,"unknownAs":42,"nonNull":135},
+  "LMexpress/engine/core/render/render-pixi-cells.ts": {"as":160,"unknownAs":42,"nonNull":134},
   "LMexpress/engine/core/render/render-pixi-deathfx.ts": {"as":7},
   "LMexpress/engine/core/render/render-pixi-fx.ts": {"as":76,"unknownAs":14,"nonNull":8},
   "LMexpress/engine/core/render/render-pixi-init.ts": {"as":100,"unknownAs":22,"nonNull":131},

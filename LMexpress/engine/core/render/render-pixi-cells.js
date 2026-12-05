@@ -2966,7 +2966,8 @@
                         }
                     }
                     if (P.liveClipCheckF === (P.frameN || 0) && P.liveClipChecks) {
-                        P.liveClipChecks = P.liveClipChecks.filter(chk => !tx.ops.includes(chk));
+                        /* the ops as filter's this: a closure over tx made every call (one per painted cell) allocate a context */
+                        P.liveClipChecks = P.liveClipChecks.filter(function (chk) { return !this.includes(chk); }, tx.ops);
                     }
                     tx.bailed = true;
                     this._lmPixiSuffixReplay(tx);
