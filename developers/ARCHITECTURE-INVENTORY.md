@@ -28,7 +28,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Player lifecycle | none (prose) | 0 | 0 |  |
 | Socket lifecycle | `core/world/ws-client.ts`, `core/world/ws-lifecycle.ts`, `core/world/ws-close.ts`, `spect.ts` | 7 | 7 | soak.js, mapborder.js, reconnect.js |
 | Region and server token | `master/master-client.ts` | 3 | 8 | reconnect.js, winstack.js, extension.js |
-| Game mode and Expanding Land flag | `core/world/world-state.ts` | 2 | 5 | lib/source-paths.js, reconnect.js, loader-contract.js |
+| Game mode and Expanding Land flag | `core/world/world-state.ts` | 2 | 5 | coupling.js, lib/source-paths.js, reconnect.js |
 | Protocol adapters | `core/protocols/registry.ts`, `core/world/ws-packet-guard.ts`, `core/world/packet-dispatcher.ts`, `core/world/proto-account.ts` | 5 | 5 | nativeproto.js, reconnect.js, lib/senpa-world.js |
 | World update | `core/protocols/world-reader.ts`, `core/world/agar-world-updates.ts`, `core/world/private-world-updates.ts` | 6 | 7 | cellparsers.js, lib/differential.js, elidentity.js |
 | Shared opcode reads | `core/protocols/opcode-readers.ts`, `core/world/packet-dispatcher.ts`, `spect.ts` | 3 | 3 | packets.js, lib/source-paths.js, mergetimer.js |
@@ -137,7 +137,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `lmSetLegendWorld`: defined here; callers 2: engine/core/world/ws-lifecycle.ts, modules/practice.ts
 - state named by the invariants:
   - `gameMode`: written in 11 files: addons/LmAddonForDelta.user.ts, addons/compatibility/libLM.user.ts, engine/core/app/app-party-state.ts, engine/core/app/app-ppv7.ts, engine/core/app/app-ui-bindings.ts, engine/core/boot/runtime-globals.ts, engine/core/rooms/private-rooms.ts, engine/core/world/packet-dispatcher.ts, ...; read in 32 other files
-- tests: lib/source-paths.js, reconnect.js, loader-contract.js, potionquest.js
+- tests: coupling.js, lib/source-paths.js, reconnect.js, loader-contract.js, potionquest.js
 
 ## Protocol adapters
 
