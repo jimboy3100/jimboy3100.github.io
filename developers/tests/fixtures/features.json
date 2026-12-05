@@ -13,11 +13,11 @@
   },
   "multibox": {
    "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/core/spectator/**", "LMexpress/engine/spect.js", "LMexpress/engine/spect/**", "LMexpress/engine/core/input/**", "developers/tests/lib/mbplayers.js", "developers/tests/lib/lifecycle-cover.js"],
-   "tests": ["mbswap", "mbdeath", "mbring", "mbtabtrace", "mbtwin", "linesplit", "mainflush", "ingamespect", "spectcoords", "playgate", "x16sound", "mboffscreen"]
+   "tests": ["mbswap", "mbdeath", "mbring", "mbtabtrace", "mbtwin", "linesplit", "mainflush", "ingamespect", "spectcoords", "playgate", "x16sound", "mboffscreen", "soak"]
   },
   "fullmap": {
    "paths": ["LMexpress/engine/core/multibox/mb-ghosts.js", "LMexpress/engine/core/spectator/spect-controller.js", "LMexpress/engine/core/multibox/mb-feed-match.js", "LMexpress/engine/core/multibox/mb-looks.js", "LMexpress/engine/core/multibox/mb-twins.js", "LMexpress/engine/core/multibox/mb-observations.js", "LMexpress/engine/core/multibox/mb-motion-conf.js", "LMexpress/engine/core/multibox/mb-food-store.js", "LMexpress/engine/core/multibox/mb-food-frame.js", "LMexpress/engine/core/multibox/mb-food-dedup.js", "LMexpress/engine/core/render/render-el-map.js", "LMexpress/engine/spect.js", "LMexpress/engine/spect/**", "developers/tests/lib/fullmap-*-live.json"],
-   "tests": ["fullmapfood", "fullmaplifecycle", "fullmaptwin", "fullmapgpu", "debugviewports"]
+   "tests": ["fullmapfood", "fullmaplifecycle", "fullmaptwin", "fullmapgpu", "debugviewports", "soak"]
   },
   "world": {
    "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "developers/tests/privatepackets.js", "developers/tests/lib/senpa-world.js", "developers/tests/potionquest.js", "LMexpress/utils/buffer.js", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js"],
@@ -118,7 +118,7 @@
   },
   "deathrecap": {
    "paths": ["LMexpress/modules/deathrecap.js"],
-   "tests": ["deathrecap"]
+   "tests": ["deathrecap", "soak"]
   },
   "leagues": {
    "paths": ["LMexpress/modules/leagues/**"],
@@ -170,8 +170,8 @@
    "tests": ["weightcamera", "fullmapfood", "fullmaplifecycle", "fullmaptwin", "practice", "mbtwin"]
   },
   "public-site": {
-   "paths": ["lib/lm-public-media.ts", "lib/lm-public-media.js", "lib/lm-public-site.ts", "lib/lm-public-site.js", "lib/lm-server-status.ts", "lib/lm-server-status.js", "developers/tests/public-media.test.cts", "developers/tests/public-media.test.cjs", "developers/tests/public-server-status.test.cts", "developers/tests/public-server-status.test.cjs", "developers/tests/public-theme.test.cts", "developers/tests/public-theme.test.cjs"],
-   "tests": ["public-media.test", "public-server-status.test", "public-theme.test"]
+   "paths": ["lib/lm-public-media.ts", "lib/lm-public-media.js", "lib/lm-public-site.ts", "lib/lm-public-site.js", "lib/lm-server-status.ts", "lib/lm-server-status.js", "developers/tests/public-media.test.cts", "developers/tests/public-media.test.cjs", "developers/tests/public-server-status.test.cts", "developers/tests/public-server-status.test.cjs", "developers/tests/public-theme.test.cts", "developers/tests/public-theme.test.cjs", "lib/lm-knowledge-assistant.ts", "lib/lm-knowledge-assistant.js", "knowledge/**", "developers/website/build-setting-knowledge.cts", "developers/website/build-setting-knowledge.cjs", "developers/website/build-hotkey-knowledge.cts", "developers/website/build-hotkey-knowledge.cjs", "developers/tests/knowledge-assistant.ts", "developers/tests/knowledge-assistant.js", "developers/news/**", "developers/tools/site/editorial-news.ts", "developers/tools/site/editorial-news.js", "developers/tools/changelog-releases.ts", "developers/tools/changelog-releases.js", "developers/tests/editorial-news.ts", "developers/tests/editorial-news.js"],
+   "tests": ["public-media.test", "public-server-status.test", "public-theme.test", "editorial-news", "knowledge-assistant"]
   },
   "expanding-land-tools": {
    "paths": ["developers/tests/lib/expanding-land-*.ts", "developers/tests/lib/expanding-land-*.js", "developers/tests/fixtures/expanding-land-fixture.ts", "developers/tests/fixtures/expanding-land-fixture.js", "developers/tests/lib/process-supervision.ts", "developers/tests/lib/process-supervision.js", "developers/tests/process-supervision.ts", "developers/tests/process-supervision.js"],
