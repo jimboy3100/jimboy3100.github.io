@@ -116,7 +116,8 @@ Every change to a `.ts` source:
 | Third-party files (`LMexpress/vendor/`, `lib/jquery-*`, CDN scripts of the game pages) | `vendor.js` (`developers/audit/vendor.json`, `lib/README.md`); CDN scripts of any page: `thirdparty.js` |
 
 Chrome tests (`glbatch.js`, `skinbanks.js`, `skinqueue.js`, `agarloader.js`, `menuhudtaps.js`,
-`dlphones.js`, `bench.js`, `smoke.js`, `run.js`) are for releases, not for each change.
+`dlphones.js`, `bench.js`, `smoke.js`, `run.js`) are for releases, not for each change. The release order is the
+checklist of [developers/RELEASE.md](developers/RELEASE.md) (`node developers/tools/release.js --gate`).
 
 ## Architecture checks
 

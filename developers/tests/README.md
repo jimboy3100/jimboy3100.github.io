@@ -18,6 +18,9 @@ node developers/tests/run.js --node     # full node suite, integration/release o
 node developers/tests/run.js --node --tests hotkeysrestore,settingsmerge --node-only # focused
 ```
 
+At a release, `node developers/tools/release.js --gate` runs these with the other release steps in the order of
+[../RELEASE.md](../RELEASE.md).
+
 Options: `--secs N` (wait before probing, default 14, or env `SMOKE_SECS`),
 `--only desktop` / `--only mobile`, `--keep` (keep the Chrome profile in the output folder; without it the
 profile is removed after every run, also a failed or killed one),
