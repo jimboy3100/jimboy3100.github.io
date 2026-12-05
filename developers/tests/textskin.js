@@ -89,6 +89,66 @@ check('deadline: 100-150 ms after the redraw', C.lmMassDue(1000, 100, 0) === 110
     check('pool trim: over the budget, least recently drawn next, never the last two frames', C.lmMassPoolTrim(pool, bytes, 1, 100, 60, 99, 64).join() === 'old,a,b');
     check('pool trim: limit', C.lmMassPoolTrim(pool, bytes, 1, 100, 60, 99, 2).length === 2 && pool.size === 5);
 }
+/* PX-77: the scan stops at the limit and keeps budget candidates only while over the budget;
+ * the same keys in the same order as the version before it on 2,000 random pools */
+{
+    const oldTrim = new vm.Script('(' + [
+        'function (pool, bytes, maxBytes, frame, staleFrames, keepFrame, limit) {',
+        '    var out = [], rest = [];',
+        '    pool.forEach(function (e, k) {',
+        '        if (out.length >= limit) return;',
+        '        if (frame - e.frame > staleFrames) { out.push(k); bytes -= e.bytes || 0; }',
+        '        else if (e.frame < keepFrame) rest.push([k, e]);',
+        '    });',
+        '    if (bytes > maxBytes && out.length < limit) {',
+        '        rest.sort(function (a, b) { return a[1].frame - b[1].frame; });',
+        '        for (var i = 0; i < rest.length && bytes > maxBytes && out.length < limit; i++) { out.push(rest[i][0]); bytes -= rest[i][1].bytes || 0; }',
+        '    }',
+        '    return out;',
+        '}'
+    ].join('\n') + ')').runInContext(C);
+    let seed = 0x5eed74;
+    const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const ri = (n) => Math.floor(rnd() * n);
+    let mismatch = 0, first = '';
+    for (let c = 0; c < 2000; c++) {
+        const pool = new Map(), frame = 1000 + ri(200);
+        let bytes = 0;
+        for (let i = 0, n = ri(400); i < n; i++) {
+            const by = ri(4) ? ri(5000) : 0;
+            pool.set('k' + i, { bytes: by, frame: frame - ri(150) });
+            bytes += by;
+        }
+        const maxBytes = ri(3) ? ri(bytes + 1) : bytes + ri(1000), stale = 1 + ri(90), keep = frame - ri(4), limit = ri(80);
+        const want = oldTrim(pool, bytes, maxBytes, frame, stale, keep, limit).join(), got = C.lmMassPoolTrim(pool, bytes, maxBytes, frame, stale, keep, limit).join();
+        if (want !== got) {
+            mismatch++;
+            if (!first)
+                first = 'case ' + c + ': ' + want + ' / ' + got;
+        }
+    }
+    check('pool trim (PX-77): the same ordered keys as the previous version on 2,000 random pools' + (first ? ': ' + first : ''), mismatch === 0);
+    /* entries visited: forEach callbacks or iterator steps */
+    class VisitMap extends Map {
+        constructor() {
+            super();
+            this.visits = 0;
+        }
+        forEach(f, t) { super.forEach((v, k, m) => { this.visits++; f.call(t, v, k, m); }); }
+        [Symbol.iterator]() {
+            const it = super[Symbol.iterator](), self = this;
+            const step = { next() { const s = it.next(); if (!s.done)
+                    self.visits++; return s; }, [Symbol.iterator]() { return step; } };
+            return step;
+        }
+    }
+    const big = (frameOf) => { const p = new VisitMap(); for (let i = 0; i < 4000; i++)
+        p.set('k' + i, { bytes: 10, frame: frameOf(i) }); return p; };
+    const allStale = big(() => 0), stale64 = C.lmMassPoolTrim(allStale, 40000, 1e9, 1000, 60, 999, 64);
+    check('pool trim (PX-77): 4,000 stale entries, limit 64: the scan stops after 64 (' + allStale.visits + ' visited), the first 64 keys', stale64.length === 64 && stale64[63] === 'k63' && allStale.visits <= 65);
+    const under = big(() => 900), none = C.lmMassPoolTrim(under, 40000, 1e9, 1000, 200, 999, 64);
+    check('pool trim (PX-77): under the budget nothing is evicted', none.length === 0 && under.visits === 4000);
+}
 /* ---- skin job cap ---- */
 {
     const J = (id, seen) => ({ id, seen });
@@ -283,7 +343,7 @@ function textMethods() {
         copyTexSubImage3D: () => calls.push('copy')
     };
     const canvas = { width: 0, height: 0 };
-    let now = 0, rasterCost = 0, rnd = 0;
+    let now = 0, rasterCost = 0, rnd = 0, clockReads = 0;
     const tctx = { font: '', measureText: (t) => { now += rasterCost; return { width: t.length * 50 }; }, setTransform() { }, clearRect() { }, scale() { }, strokeText() { }, fillText() { } };
     const timers = [];
     let dnow = 100000;
@@ -291,13 +351,13 @@ function textMethods() {
     const later = (ms) => { dnow += ms; now += ms; };
     const fakeMath = Object.create(Math);
     fakeMath.random = () => rnd;
-    const sb = { r: null, Map, Date: { now: () => dnow }, Math: fakeMath, parseInt, Infinity, window: { navigator: {} }, performance: { now: () => now },
+    const sb = { r: null, Map, Date: { now: () => dnow }, Math: fakeMath, parseInt, Infinity, window: { navigator: {} }, performance: { now: () => { clockReads++; return now; } },
         setTimeout: (f) => { const t = () => { if (!t.dead)
             f(); }; timers.push(t); return t; }, clearTimeout: (t) => { if (t)
             t.dead = true; } };
     vm.createContext(sb);
     vm.runInContext(['lmClockMs', 'lmTextTexBudget', 'lmTextCacheEvict', 'lmMassTexDue', 'lmMassDue', 'lmMassLag', 'lmMassPoolTrim', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages'].map(grab).join('\n'), sb);
-    vm.runInContext('r = {' + ['getOrCreateTextTexture', '_lmTextCached', '_lmRasterImage', '_lmRasterText', '_lmLabelBase', '_lmMassTexture', '_lmTextFrameBegin', '_lmTextIdle', '_lmTextStore', '_lmTextRelease', '_lmTextAtlasGet', '_lmTextAtlasSlot', '_lmTextAtlasReclaim', '_lmTextAdopt', '_lmTextAtlasBankOf', '_lmTextGl', '_lmTextOk', '_lmTextBankFree'].map(method).join(',\n') + '};', sb);
+    vm.runInContext('r = {' + ['getOrCreateTextTexture', '_lmTextCached', '_lmRasterImage', '_lmRasterText', '_lmLabelBase', '_lmMassTexture', '_lmTextFrameBegin', '_lmTextIdle', '_lmTextStore', '_lmTextRelease', '_lmTextAtlasGet', '_lmTextAtlasSlot', '_lmTextAtlasReclaim', '_lmTextAdopt', '_lmTextAtlasBankOf', '_lmTextGl', '_lmTextOk', '_lmTextBankFree', '_lmTextAtlasPut', '_lmTextAtlasDrop', '_lmTextQuadAt'].map(method).join(',\n') + '};', sb);
     const r = sb.r;
     const reset = () => Object.assign(r, { gl, glTextProgram: {}, glTextCache: new Map(), glTextCacheMaxSize: 500, _lmTextBytes: 0, _lmMassTex: null, _lmMassBytes: 0,
         _textCanvas: canvas, _textCtx: tctx, _lmTextBudget: 0, _lmTextFrame: 0, _lmTextIdleTimer: 0 });
@@ -351,6 +411,12 @@ function textMethods() {
     const m1 = r._lmMassTexture(cell, '1234', F, '#fff', '#000', 10);
     const m1Tex = m1 && m1.tex; /* released entries drop their texture reference */
     check('mass: new cell gets its own texture, its bytes counted in _lmMassBytes', !!(m1 && calls.join() === 'img' && m1.txt === '1234' && r._lmMassBytes === T));
+    /* PX-TEXT-EXACT-WORK B: an unchanged value and style is the same entry, touched in the frame,
+     * without a clock read (lmMassTexDue says 0 for it whatever the time) or a redraw */
+    r._lmTextFrameBegin();
+    const reads0 = clockReads, at0 = m1 && m1.at, due0 = m1 && m1.due;
+    const mHit = r._lmMassTexture(cell, '1234', F, '#fff', '#000', 10);
+    check('mass: an unchanged value is the same entry, touched, with no clock read and no redraw', mHit === m1 && clockReads === reads0 && calls.join() === 'img' && !!m1 && m1.frame === r._lmTextFrame && m1.at === at0 && m1.due === due0 && r._lmMassBytes === T);
     r._lmTextFrameBegin();
     const m2 = r._lmMassTexture(cell, '1235', F, '#fff', '#000', 10);
     check('mass: new value of the same width rewrites the same texture (no new one)', m2 === m1 && calls.join() === 'img,sub' && m2.txt === '1235' && texId === m1.tex.id);
@@ -507,6 +573,8 @@ function textMethods() {
         }
         forEach(f, t) { this.scans++; super.forEach(f, t); }
         entries() { this.scans++; return super.entries(); }
+        /* for (... of map) (lmMassPoolTrim) */
+        [Symbol.iterator]() { this.scans++; return super[Symbol.iterator](); }
     }
     reset();
     r._lmTextBudget = T * 8; /* text cache 8 textures, mass pool 4 */
@@ -668,6 +736,194 @@ function textMethods() {
     }
     check('raster text: NaN or infinite metrics give null before any reservation or paint' + (nonFinite.length ? ': ' + nonFinite.join(', ') : ''), nonFinite.length === 0);
     rr._textCtx = tctx;
+    /* ---- atlas scratch, adoption failures and bank drop with a GL that counts its objects
+     * (PX-72-74), and the slot checks of the quad writer (PX-61) ---- */
+    const live = { fb: 0, tex: 0 }, cgLog = [];
+    let fault = '', lost = false, readFb = null, unit = 0, cgId = 0;
+    const injected = (what) => { throw Error('injected ' + what); };
+    const cg = Object.assign({}, gl, {
+        NEAREST: 20, UNPACK_PREMULTIPLY_ALPHA_WEBGL: 21,
+        createFramebuffer: () => fault === 'fbThrow' ? injected('createFramebuffer') : fault === 'fbNull' ? null : (live.fb++, { fb: ++cgId }),
+        deleteFramebuffer: (f) => { if (f)
+            live.fb--; },
+        createTexture: () => fault === 'texThrow' ? injected('createTexture') : fault === 'texNull' ? null : (live.tex++, { id: ++cgId }),
+        deleteTexture: (t) => { if (fault === 'delThrow')
+            injected('deleteTexture'); if (t) {
+            live.tex--;
+            cgLog.push('del' + t.id);
+        } },
+        texParameteri: () => { if (fault === 'paramThrow')
+            injected('texParameteri'); },
+        bindFramebuffer: (_t, f) => { readFb = f; },
+        activeTexture: (u) => { unit = u; },
+        pixelStorei: () => { }, getParameter: () => false, texImage2D: () => { },
+        framebufferTexture2D: () => { if (fault === 'attachThrow')
+            injected('framebufferTexture2D'); },
+        copyTexSubImage3D: () => { if (fault === 'copyThrow')
+            injected('copyTexSubImage3D'); if (fault === 'lose')
+            lost = true; cgLog.push('copy'); },
+        isContextLost: () => lost,
+        deleteSync: () => { if (fault === 'syncThrow')
+            injected('deleteSync'); cgLog.push('sync'); }
+    });
+    const rc = r;
+    const quarantined = [];
+    rc._lmTextStageFlush = () => { };
+    rc._lmTextStageQuarantine = (_a, l) => { quarantined.push(l[0].slot); };
+    const cgAtlas = (pages) => {
+        const banks = [], code = [];
+        for (let p = 0; p < pages; p++) {
+            banks.push({ tex: cg.createTexture(), start: p, n: 1, idle: 0, sync: null, due: 0 });
+            code.push(p << 12);
+        }
+        return { gl: cg, banks, code, layers: pages, w: 64, h: 32, alloc: sbA.lmTextAtlasNew(64, 32, pages), reclaimFrame: -1, adoptFrame: -1, adoptN: 0 };
+    };
+    const cgReset = (pages) => {
+        reset();
+        rc.gl = cg;
+        fault = '';
+        lost = false;
+        readFb = null;
+        unit = cg.TEXTURE0;
+        live.fb = live.tex = 0;
+        cgLog.length = quarantined.length = 0;
+        rc._lmTextFrame = 1;
+        rc._lmTextAtlasOff = false;
+        return (rc._lmTextAtlas = cgAtlas(pages));
+    };
+    const ownEntry = (w, h) => ({ tex: cg.createTexture(), slot: null, w, h, bytes: w * h * 4, frame: 1 });
+    /* PX-72: the adoption and the direct upload share one scratch framebuffer, in either order */
+    let ca = cgReset(1);
+    rc._lmTextAdopt(ownEntry(16, 16));
+    const fbAfterAdopt = live.fb;
+    let put = rc._lmTextAtlasPut(ca, sbA.lmTextAtlasAlloc(ca.alloc, 16, 16), 16, 16);
+    check('scratch: an adoption then a direct upload leave one framebuffer and one scratch texture', fbAfterAdopt === 1 && put && live.fb === 1 && !!ca.upFb && !!ca.upTex && live.tex === 1 + 1 && readFb === null && unit === cg.TEXTURE0);
+    ca = cgReset(1);
+    put = rc._lmTextAtlasPut(ca, sbA.lmTextAtlasAlloc(ca.alloc, 16, 16), 16, 16);
+    const fbPut = ca.upFb;
+    rc._lmTextAdopt(ownEntry(16, 16));
+    check('scratch: a direct upload then an adoption: the adoption takes the same framebuffer', put && live.fb === 1 && ca.upFb === fbPut);
+    /* PX-72: a scratch allocation that fails part way publishes no half pair and leaks nothing;
+     * the next upload makes both */
+    const partial = [];
+    for (const [f, owned] of [['texNull', false], ['texThrow', false], ['fbNull', false], ['fbThrow', false], ['paramThrow', false], ['texNull', true], ['texThrow', true]]) {
+        ca = cgReset(1);
+        if (owned)
+            rc._lmTextAdopt(ownEntry(16, 16));
+        const base = live.tex;
+        fault = f;
+        const slot = sbA.lmTextAtlasAlloc(ca.alloc, 16, 16);
+        let threw = false, ok = false;
+        try {
+            ok = rc._lmTextAtlasPut(ca, slot, 16, 16);
+        }
+        catch (e) {
+            threw = true;
+        }
+        const clean = !ok && !threw && !ca.upTex && !ca.upFb && live.fb === 0 && live.tex === base && quarantined.includes(slot) && readFb === null && unit === cg.TEXTURE0;
+        fault = '';
+        const retry = rc._lmTextAtlasPut(ca, sbA.lmTextAtlasAlloc(ca.alloc, 16, 16), 16, 16);
+        if (!clean || !retry || live.fb !== 1 || live.tex !== base + 1)
+            partial.push(f + (owned ? ' (framebuffer owned)' : '') + ': fb ' + live.fb + ' tex ' + (live.tex - base));
+    }
+    check('scratch: a failed texture / framebuffer / parameter step leaves no handle (also one owned before), the slot quarantined, the retry makes one pair' +
+        (partial.length ? ': ' + partial.join(', ') : ''), partial.length === 0);
+    /* PX-73: a failed copy, a missing bank or a lost context gives the reserved slot back and keeps
+     * the label's own texture; the same label moves in on the next try */
+    const adoptBad = [];
+    for (const f of ['copyThrow', 'attachThrow', 'fbNull', 'fbThrow', 'bank', 'lose']) {
+        ca = cgReset(1);
+        const e = ownEntry(16, 16), own = e.tex, freed0 = ca.alloc.freed;
+        if (f === 'bank')
+            ca.code[0] = 1 << 12;
+        else
+            fault = f;
+        rc._lmTextAdopt(e);
+        const kept = !e.slot && e.tex === own && e.atlas === undefined && !cgLog.includes('del' + own.id) && ca.alloc.freed === freed0 + 1;
+        /* the read framebuffer and texture unit are restored while the context lives */
+        const restored = f === 'lose' || (readFb === null && unit === cg.TEXTURE0);
+        fault = '';
+        lost = false;
+        if (f === 'bank')
+            ca.code[0] = 0;
+        rc._lmTextFrame++;
+        rc._lmTextAdopt(e);
+        const moved = !!e.slot && e.tex === null && e.atlas === ca && cgLog.filter((x) => x === 'del' + own.id).length === 1;
+        if (!kept || !restored || !moved)
+            adoptBad.push(f + ': kept ' + kept + ' restored ' + restored + ' moved ' + moved);
+    }
+    check('adopt: copy, attach, framebuffer, bank or context-loss failure frees the slot, keeps the own texture, restores the bindings; the retry moves it in' +
+        (adoptBad.length ? ': ' + adoptBad.join(', ') : ''), adoptBad.length === 0);
+    /* PX-74: the bank drop leaves pages, codes and allocator pages consistent even when its fence
+     * or texture delete throws, and still deletes the texture after a fence that threw */
+    const dropBad = [];
+    for (const f of ['', 'syncThrow', 'delThrow']) {
+        ca = cgReset(2);
+        sbA.lmTextAtlasAlloc(ca.alloc, 64, 32);
+        sbA.lmTextAtlasAlloc(ca.alloc, 64, 32);
+        const pages0 = ca.alloc.pages.length, last = ca.banks[1];
+        last.sync = { fence: 1 };
+        fault = f;
+        let threw = false;
+        try {
+            rc._lmTextAtlasDrop(ca);
+        }
+        catch (e) {
+            threw = true;
+        }
+        fault = '';
+        const texGone = f === 'delThrow' || cgLog.includes('del' + last.tex.id);
+        if (threw || pages0 !== 2 || ca.banks.length !== 1 || ca.layers !== 1 || ca.code.length !== 1 || ca.alloc.pages.length !== 1 || !texGone)
+            dropBad.push((f || 'normal') + ': banks ' + ca.banks.length + ' layers ' + ca.layers + ' code ' + ca.code.length + ' pages ' + ca.alloc.pages.length + ' texture deleted ' + texGone);
+    }
+    check('bank drop: 1 bank / 1 layer / 1 code / 1 allocator page after a normal drop, a deleteSync throw or a texture delete throw' +
+        (dropBad.length ? ': ' + dropBad.join(', ') : ''), dropBad.length === 0);
+    /* PX-61: the quad writer queues a slot only of the current atlas, not given back, whose page
+     * has a bank code; otherwise the label's own texture is drawn, or the PixiJS frame misses it */
+    ca = cgReset(1);
+    rc.gl = null;
+    rc._lmPixi = { text: {}, lost: false, gl: cg };
+    const flushes = [];
+    let ownQuads = 0;
+    Object.assign(rc, { glTextAtlasData: new Float32Array(4 * 11), glTextAtlasMax: 4, _lmTextBatchN: 0, _lmTextBatchOn: true });
+    rc._lmTextFlush = () => { flushes.push(rc._lmTextBatchN); rc._lmTextBatchN = 0; };
+    rc._lmPixiTextOwnQuad = () => { ownQuads++; return true; };
+    const slotEntry = () => ({ tex: null, slot: sbA.lmTextAtlasAlloc(ca.alloc, 16, 16), atlas: ca, w: 16, h: 16, bytes: 1024, frame: 1 });
+    const quadBad = [];
+    /* (read after the call: not the value set before it) */
+    const missed = () => rc._lmPixiTextMiss === true;
+    const quad = (name, e, want, code) => {
+        rc._lmTextBatchN = 0;
+        rc._lmPixiTextMiss = false;
+        ownQuads = 0;
+        const got = rc._lmTextQuadAt(e, 10, 20, 8, 8, 0, 0.5, -1);
+        const ok = want === 'queued' ? got && rc._lmTextBatchN === 1 && !rc._lmPixiTextMiss && rc.glTextAtlasData[10] === code
+            : want === 'own' ? got && rc._lmTextBatchN === 0 && ownQuads === 1 && !rc._lmPixiTextMiss
+                : !got && rc._lmTextBatchN === 0 && ownQuads === 0 && missed();
+        if (!ok)
+            quadBad.push(name + ': returned ' + got + ' queued ' + rc._lmTextBatchN + ' own ' + ownQuads + ' miss ' + rc._lmPixiTextMiss);
+    };
+    quad('valid slot', slotEntry(), 'queued', 0);
+    const pm = slotEntry();
+    pm.premul = true;
+    quad('valid premultiplied slot', pm, 'queued', -1);
+    const foreign = slotEntry();
+    foreign.atlas = cgAtlas(1);
+    quad('slot of another atlas', foreign, 'miss');
+    const freedE = slotEntry();
+    sbA.lmTextAtlasFree(ca.alloc, freedE.slot);
+    quad('slot given back', freedE, 'miss');
+    const noCode = slotEntry();
+    noCode.slot.page = 3;
+    quad('page without a bank code', noCode, 'miss');
+    const withOwn = slotEntry();
+    withOwn.atlas = null;
+    withOwn.tex = { id: 4242 };
+    quad('invalid slot with an own texture', withOwn, 'own');
+    check('quad (PX-61): a slot is queued only from the current atlas, not given back, with a page code; else its own texture or a PixiJS miss' +
+        (quadBad.length ? ': ' + quadBad.join(', ') : ''), quadBad.length === 0 && flushes.length === 0);
+    rc._lmPixi = null;
+    rc.gl = gl;
 }
 skinMethods().then(() => {
     textMethods();
