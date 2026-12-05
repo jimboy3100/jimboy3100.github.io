@@ -11,6 +11,15 @@
 // reached (a test of the page's own styles does not then wait on a slow third-party stylesheet).
 // SMOKE_PROBE_LIMIT=N: the probe may take N seconds; then result.json keeps the results so far
 // (window.__lmProbeRes), timedOut names the probe that was running (console.debug('[lm-probe]', name)) and the exit code is 4.
+// SMOKE_URL: the start page when no [url] argument is given (run.js passes its env on), e.g.
+// https://www.legendmod.ml/play.html?renderer=canvas.
+// SMOKE_CHROME_FLAGS='--disable-webgl --force-device-scale-factor=2': more Chrome command line flags
+// (separated by spaces, each --name or --name=value), e.g. a device without WebGL or WebGL2.
+// SMOKE_DPR=N (mobile only): the emulated device pixel ratio (default 2.6).
+// result.json render: what draws the game (backend 'pixi-webgl', 'pixi-webgpu', 'pixi-canvas', 'webgl'
+// or 'canvas', as render-pixi-init.js _lmPixiBackendLabel decides it) when the probe starts and at the
+// end, the frame counts by reason (GLW_IDS), and every '[LM PixiJS]' console note (pixiFails: those
+// of _lmPixiFail, 'not available').
 // Needs Node 22+ (global fetch and WebSocket) and Chrome/Chromium.
 // Chrome: env CHROME_PATH, otherwise the usual install locations are tried.
 // If <outDir>/probe.js exists it is evaluated in the page after [seconds]. A probe can send real mouse
@@ -33,7 +42,13 @@ const guard = offline.guard('smoke');
 const repo = process.argv[2] ? path.resolve(process.argv[2]) : '';
 const out = process.argv[3] ? path.resolve(process.argv[3]) : '';
 const secs = Number(process.argv[4] || 25);
-const startUrl = process.argv[5] || 'https://www.legendmod.ml/play.html';
+const startUrl = process.argv[5] || process.env.SMOKE_URL || 'https://www.legendmod.ml/play.html';
+const extraFlags = String(process.env.SMOKE_CHROME_FLAGS || '').split(/\s+/).filter(Boolean);
+const badFlag = extraFlags.find(f => !/^--[a-z0-9][a-z0-9-]*(=\S*)?$/i.test(f));
+if (badFlag) {
+    console.log('SMOKE_CHROME_FLAGS: not a Chrome flag: ' + badFlag);
+    process.exit(1);
+}
 const mobile = process.argv[6] === 'mobile';
 const swaps = {};
 String(process.env.SMOKE_SWAP || '').split(';').forEach(p => { const i = p.indexOf('='); if (i > 0)
@@ -101,7 +116,7 @@ const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', '--us
     /* the browser language: English unless SMOKE_LANG says otherwise (the mod follows it when no language is chosen) */
     '--lang=' + (process.env.SMOKE_LANG || 'en-US'),
     ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'] : []),
-    ...guard.args, 'about:blank'], { stdio: 'ignore' });
+    ...guard.args, ...extraFlags, 'about:blank'], { stdio: 'ignore' });
 proc.on('error', e => { console.log('chrome failed to start:', e.message); finish(2); });
 let procExit = null;
 proc.on('exit', c => { procExit = c; });
@@ -133,6 +148,19 @@ const logs = [];
 let served = 0;
 const missing = [];
 let probeValue;
+const pixiNotes = [];
+let renderAtProbe = null, renderAtEnd = null;
+/* what draws the game now (result.json render; the label logic of render-pixi-init.js _lmPixiBackendLabel) */
+const RENDER_EXPR = '(function () { try { var d = window.drawRender; if (!d) return null;' +
+    ' var P = d._lmPixi || null, off = typeof d._lmGlOff === "function" ? !!d._lmGlOff() : null;' +
+    ' var act = !!(P && typeof d._lmPixiActive === "function" && d._lmPixiActive());' +
+    ' var kind = P ? (typeof d._lmPixiBackendOf === "function" ? d._lmPixiBackendOf(P) : (P.backend || P.kind || "")) : "";' +
+    ' var why = {}, n = d._lmGlWhyN, ids = d.GLW_IDS || []; if (n) for (var i = 0; i < n.length; i++) if (n[i]) why[ids[i] || ("#" + i)] = n[i];' +
+    ' return { backend: act ? "pixi-" + kind : (d.gl && !off ? "webgl" : "canvas"), pixiState: P ? P.state || null : null, pixiKind: kind || null,' +
+    ' rendererName: P && P.renderer && typeof P.renderer.name === "string" ? P.renderer.name : null, pixiErr: P && P.err ? String(P.err) : null,' +
+    ' pixiOff: !!d._lmPixiOff, pixiStep: d._lmPixiStep || 0, glOff: off, gl2: d._lmGl2Has === undefined ? null : !!d._lmGl2Has,' +
+    ' query: d._lmRendererQ === undefined ? null : d._lmRendererQ, dpr: window.devicePixelRatio, view: [innerWidth, innerHeight], why: why }; }' +
+    ' catch (e) { return { error: String(e && e.message || e) }; } })()';
 /* every repository file the page loaded (result.json servedPaths: runtime evidence for developers/audit/network.js) */
 const servedPaths = new Set();
 /* console.debug('[lm-probe]', name) from the probe (run.js) starts the probe of that name ('' after
@@ -252,6 +280,10 @@ function probeMark(name) {
             const fr = params.stackTrace && params.stackTrace.callFrames.find(c => c.url.indexOf('jquery-3.7.1') < 0);
             errors.push('MIGRATE ' + String(params.args[0].value).slice(0, 200) + (fr ? ' @' + fr.url.replace(/^https:\/\/[^/]+\//, '') + ':' + fr.lineNumber : ''));
         }
+        else if (m.method === 'Runtime.consoleAPICalled' && params.args && params.args[0] && String(params.args[0].value || '').indexOf('[LM PixiJS]') === 0 && params.type !== 'error') {
+            /* the renderer's own notes (render-pixi-init.js: '[LM PixiJS] not available, ...' is _lmPixiFail) */
+            pixiNotes.push(params.args.map(a => a.value !== undefined ? String(a.value) : (a.description || a.type)).join(' ').slice(0, 300));
+        }
         else if (m.method === 'Runtime.consoleAPICalled' && (params.type === 'error' || params.type === 'assert') && params.args) {
             const txt = params.args.map(a => a.value !== undefined ? String(a.value) : (a.description || a.type)).join(' ');
             const fr = params.stackTrace && params.stackTrace.callFrames[0];
@@ -332,12 +364,17 @@ function probeMark(name) {
             .concat(blocked.map(h => ({ urlPattern: '*://' + h + '/*' }))) });
     if (mobile) {
         const vp = /^(\d{3,4})x(\d{3,4})$/.exec(process.env.SMOKE_VIEWPORT || '');
-        await send('Emulation.setDeviceMetricsOverride', { width: vp ? +vp[1] : 915, height: vp ? +vp[2] : 412, deviceScaleFactor: 2.6, mobile: true });
+        await send('Emulation.setDeviceMetricsOverride', { width: vp ? +vp[1] : 915, height: vp ? +vp[2] : 412, deviceScaleFactor: Number(process.env.SMOKE_DPR) > 0 ? Number(process.env.SMOKE_DPR) : 2.6, mobile: true });
         await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'any-pointer', value: 'coarse' }] });
     }
     await send('Page.navigate', { url: startUrl });
     await sleep(secs * 1000);
+    const renderNow = async () => {
+        const r = await Promise.race([send('Runtime.evaluate', { expression: RENDER_EXPR, returnByValue: true }), sleep(10000)]);
+        return r && r.result ? r.result.value : null;
+    };
+    renderAtProbe = await renderNow();
     // run optional probe expression
     const probeFile = path.join(out, 'probe.js');
     if (fs.existsSync(probeFile)) {
@@ -366,6 +403,7 @@ function probeMark(name) {
             await sleep(1500);
         }
     }
+    renderAtEnd = await renderNow();
     const shot = await Promise.race([send('Page.captureScreenshot', { format: 'png' }), sleep(15000)]);
     if (shot && shot.data)
         fs.writeFileSync(path.join(out, 'shot.png'), Buffer.from(shot.data, 'base64'));
@@ -373,9 +411,11 @@ function probeMark(name) {
     console.log('errors:', errors.length);
     [...new Set(errors)].forEach(e => console.log('  ' + e));
     console.log(guard.summary());
+    console.log('render:', JSON.stringify(renderAtEnd), ' PixiJS notes:', pixiNotes.length);
     console.log('log errors:', logs.length);
     [...new Set(logs)].slice(0, 25).forEach(e => console.log('  ' + e));
     fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify({ served, servedPaths: [...servedPaths].sort(), missing: [...new Set(missing)], errors: [...new Set(errors)], errorCount: errors.length,
-        logErrors: [...new Set(logs)], logErrorCount: logs.length, offline: { on: !guard.online, nonLocalSockets: guard.nonLocalSockets() }, probe: probeValue === undefined ? null : probeValue, probeTimes, timedOut }, null, 2));
+        logErrors: [...new Set(logs)], logErrorCount: logs.length, offline: { on: !guard.online, nonLocalSockets: guard.nonLocalSockets() }, probe: probeValue === undefined ? null : probeValue, probeTimes, timedOut,
+        render: { atProbe: renderAtProbe, atEnd: renderAtEnd, pixiNotes, pixiFails: pixiNotes.filter(t => t.indexOf('[LM PixiJS] not available') === 0).length, flags: extraFlags, url: startUrl } }, null, 2));
     finish(timedOut ? 4 : 0);
 })().catch((e) => { console.log('harness error', e); finish(3); });

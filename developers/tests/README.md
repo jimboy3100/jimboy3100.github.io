@@ -167,6 +167,14 @@ Use a fresh `outDir` for each run; it holds the Chrome profile. On every exit (a
 error or a failed start) Chrome is ended with all its child processes (on Windows `taskkill /T /F`) and the
 profile is removed; `SMOKE_KEEP_PROFILE=1` keeps it.
 
+Renderer variants (smoke.js, and run.js, which passes them on): `SMOKE_URL` (the start page, e.g.
+`https://www.legendmod.ml/play.html?renderer=canvas`), `SMOKE_STORAGE` (e.g.
+`{"ogarioSettings":"{\"pixiRenderer\":false}"}`), `SMOKE_CHROME_FLAGS` (more Chrome flags, e.g. `--disable-webgl` or
+`--disable-webgl2`: a device without WebGL / WebGL2) and `SMOKE_DPR` (the phone run's device pixel ratio, default 2.6).
+`result.json` `render` says what drew the game when the probes started and at the end (`pixi-webgl`,
+`pixi-webgpu`, `pixi-canvas`, `webgl` or `canvas`), the frame counts by reason and the `[LM PixiJS]` notes
+(`pixiFails`: the `_lmPixiFail` ones); run.js prints it as a `renderer:` line.
+
 A probe in `probes/` is one expression that resolves to `{ fail: [...], info: {...} }`;
 any entry in `fail` (or a thrown error) fails the run.
 

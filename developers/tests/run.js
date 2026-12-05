@@ -31,7 +31,8 @@
 //   changed for DAYS days (0.25 = 6 hours), never one changed in the last hour or a running test uses; also: node developers/tests/lib/testchrome.js prune DAYS.
 // Env: CHROME_PATH (optional), SMOKE_SECS (default 14), SMOKE_PROBES (like --probes),
 // SMOKE_LIMIT (like --limit: seconds the probes may take per page; default 15 per probe, at least 240),
-// SMOKE_FULL=1 (like --full), SMOKE_JOBS (like --jobs).
+// SMOKE_FULL=1 (like --full), SMOKE_JOBS (like --jobs); smoke.js's SMOKE_URL, SMOKE_STORAGE, SMOKE_CHROME_FLAGS
+// and SMOKE_DPR pass through (e.g. SMOKE_URL=https://www.legendmod.ml/play.html?renderer=canvas).
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const cp = require("child_process");
@@ -374,6 +375,10 @@ async function runNodeTests(n) {
             }
         }
         log('  served from repo: ' + res.served + (res.missing.length ? ', missing on disk: ' + res.missing.slice(0, 15).join(', ') : ''));
+        /* what drew the game (smoke.js result.json render; SMOKE_URL / SMOKE_STORAGE / SMOKE_CHROME_FLAGS choose it) */
+        const rd = res.render;
+        if (rd)
+            log('  renderer: ' + ((rd.atProbe && rd.atProbe.backend) || '?') + ' at the probes, ' + ((rd.atEnd && rd.atEnd.backend) || '?') + ' at the end, PixiJS failures ' + (rd.pixiFails || 0));
         log('  page errors: ' + res.errorCount);
         res.errors.forEach(e => log('    ' + e));
         probeProblems.forEach(e => log('    PROBE ' + e));
