@@ -124,10 +124,10 @@ function runBootState(opts) {
         Date,
         lmT: k => k,
         _lmxT: k => k,
-        toastr: { warning: t => { toasts.push(['warning', t]); return { css: () => { } }; }, error: t => { toasts.push(['error', t]); return { css: () => { } }; } },
-        LMLegendFFAPromo: () => { promos++; }
+        toastr: { warning: t => { toasts.push(['warning', t]); return { css: () => { } }; }, error: t => { toasts.push(['error', t]); return { css: () => { } }; } }
     };
     ctx.window = ctx;
+    Object.assign(ctx, { LM: { ui: { ffaPromo: () => { promos++; } } } });
     if (opts.throwStorageGetter) {
         Object.defineProperty(ctx, 'localStorage', { get() { throw new Error('storage disabled'); } });
     }

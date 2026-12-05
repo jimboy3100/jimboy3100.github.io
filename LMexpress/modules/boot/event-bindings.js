@@ -14,6 +14,13 @@
     var LM = window.LM = window.LM || {};
     LM.boot = LM.boot || {};
     var xT = window._lmxT || String;
+    /* the menu, search HUD, easter egg and copy tool owners of modules/ui, called through LM.ui (their
+     * window aliases, window.hideMenu, showMenu2 ..., stay for scripts) */
+    function callUi(name) {
+        var fn = LM.ui && LM.ui[name];
+        if (typeof fn === 'function')
+            fn();
+    }
     var esc = function (s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
     function bindLeaderboardCopyAndServerButtons() {
         $('#copySIPBtn').mouseenter(function () {
@@ -51,10 +58,8 @@
             }
         });
         $('#checkServerBots').click(function () {
-            if (typeof window.hideMenu === 'function')
-                window.hideMenu();
-            if (typeof window.showBotNameHud === 'function')
-                window.showBotNameHud();
+            callUi('hideMenu');
+            callUi('showBotNameHud');
         });
         $('#copyIPBtn').click(function () {
             var q = window.searchSip != null
@@ -170,10 +175,8 @@
                 window.searching = false;
                 $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
             }
-            if (typeof window.hideSearchHud === 'function')
-                window.hideSearchHud();
-            if (typeof window.showMenu2 === 'function')
-                window.showMenu2();
+            callUi('hideSearchHud');
+            callUi('showMenu');
         });
         $('#searchShortcut').mouseenter(function () {
             $('#dropDown').hide();
@@ -182,12 +185,10 @@
         });
         $('#searchHud').css('pointer-events', 'auto');
         $('#searchShortcut').click(function () {
-            if (typeof window.hideMenu === 'function')
-                window.hideMenu();
+            callUi('hideMenu');
             $('#regioncheck').val($('#region').val());
             $('#gamemodecheck').val($('#gamemode').val());
-            if (typeof window.showSearchHud === 'function')
-                window.showSearchHud();
+            callUi('showSearchHud');
             $('#searchInput').focus().select();
         });
     }
@@ -209,15 +210,13 @@
                 toastr.info(window.Premadeletter3).css('width', '210px');
                 $('#nick').val('Easter Egg');
                 $('.btn.btn-play-guest.btn-success.btn-needs-server').click();
-                if (typeof window.openbleedmod === 'function')
-                    window.openbleedmod();
+                callUi('openBleedMod');
             }
             else if ($('#nick').val() === 'EasterEgg2') {
                 toastr.info(window.Premadeletter4).css('width', '210px');
                 $('#nick').val('Easter Egg');
                 $('.btn.btn-play-guest.btn-success.btn-needs-server').click();
-                if (typeof window.openrotatingmod === 'function')
-                    window.openrotatingmod();
+                callUi('openRotatingMod');
             }
             else if ($('#nick').val() === 'EasterEgg3') {
                 toastr.info(window.Premadeletter5 + ',<br>' + window.Premadeletter6 + '<a target="_blank" href="https://github.com/jimboy3100">https://github.com/jimboy3100</a>');
@@ -246,18 +245,15 @@
             if (typeof window.CutNameConflictwithMessageFunction === 'function')
                 window.CutNameConflictwithMessageFunction();
             if (window.checkedGameNames === 0) {
-                if (typeof window.StartEditGameNames === 'function')
-                    window.StartEditGameNames();
+                callUi('StartEditGameNames');
                 return (window.checkedGameNames = 2);
             }
             else if (window.checkedGameNames === 1) {
-                if (typeof window.ContinueEditGameNames === 'function')
-                    window.ContinueEditGameNames();
+                callUi('ContinueEditGameNames');
                 return (window.checkedGameNames = 2);
             }
             else if (window.checkedGameNames === 2) {
-                if (typeof window.StopEditGameNames === 'function')
-                    window.StopEditGameNames();
+                callUi('StopEditGameNames');
                 return (window.checkedGameNames = 1);
             }
         });

@@ -181,8 +181,8 @@
         boot.bindEvents();
         if (typeof window.LMserverbox === 'function')
             window.LMserverbox();
-        if (typeof window.bluebtns === 'function')
-            window.bluebtns();
+        if (LM.ui && typeof LM.ui.bluebtns === 'function')
+            LM.ui.bluebtns(); /* ui/button-hover.js */
         if (typeof window.SNEZServers === 'function')
             window.SNEZServers();
         triggerLMbtns();

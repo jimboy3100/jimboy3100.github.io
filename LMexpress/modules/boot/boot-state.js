@@ -182,8 +182,9 @@
             shortcutToast();
         }
         if (!failedReads.has('checkonlytfourtheenth') && window.checkonlytfourtheenth != 'true') {
-            if (typeof window.LMLegendFFAPromo === 'function')
-                window.LMLegendFFAPromo();
+            /* the promo owner (ui/promo.js, LM.ui.ffaPromo; window.LMLegendFFAPromo stays for scripts) */
+            if (LM.ui && typeof LM.ui.ffaPromo === 'function')
+                LM.ui.ffaPromo();
             window.checkonlytfourtheenth = 'true';
             writeBootValue('checkonlytfourtheenth', 'true');
         }

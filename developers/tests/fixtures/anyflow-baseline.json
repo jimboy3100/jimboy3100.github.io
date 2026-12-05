@@ -932,7 +932,7 @@
    "anyReceiver": 9
   },
   "LMexpress/modules/boot/boot-state.ts": {
-   "window": 72,
+   "window": 70,
    "lmIndex": 0,
    "anyReceiver": 5
   },
@@ -942,12 +942,12 @@
    "anyReceiver": 95
   },
   "LMexpress/modules/boot/event-bindings.ts": {
-   "window": 130,
+   "window": 108,
    "lmIndex": 0,
    "anyReceiver": 166
   },
   "LMexpress/modules/boot/init.ts": {
-   "window": 60,
+   "window": 58,
    "lmIndex": 2,
    "anyReceiver": 26
   },

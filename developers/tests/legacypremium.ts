@@ -131,9 +131,9 @@ interface BootCtx {
     lmT: (k: string) => string;
     _lmxT: (k: string) => string;
     toastr: { warning: (t: string) => { css: () => void }; error: (t: string) => { css: () => void } };
-    LMLegendFFAPromo: () => void;
     localStorage?: unknown;
-    LM?: { boot: { loadersettings(): void; onLegendWebsite(): void } };
+    /* the promo owner: ui/promo.js (LM.ui.ffaPromo), which boot-state.js calls */
+    LM?: { ui?: { ffaPromo(): void }; boot: { loadersettings(): void; onLegendWebsite(): void } };
     timesopened?: number | null;
     previousMode?: string;
     userData?: Record<string, unknown>;
@@ -171,10 +171,10 @@ function runBootState(opts?: BootStateOpts) {
         Date,
         lmT: k => k,
         _lmxT: k => k,
-        toastr: { warning: t => { toasts.push(['warning', t]); return { css: () => { } }; }, error: t => { toasts.push(['error', t]); return { css: () => { } }; } },
-        LMLegendFFAPromo: () => { promos++; }
+        toastr: { warning: t => { toasts.push(['warning', t]); return { css: () => { } }; }, error: t => { toasts.push(['error', t]); return { css: () => { } }; } }
     };
     ctx.window = ctx;
+    Object.assign(ctx, { LM: { ui: { ffaPromo: () => { promos++; } } } });
     if (opts.throwStorageGetter) {
         Object.defineProperty(ctx, 'localStorage', { get() { throw new Error('storage disabled'); } });
     } else {

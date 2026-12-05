@@ -80,6 +80,21 @@ interface LmUi {
     LocalizedControls?: new (buttonClass: string) => LmUiLocalizedControls;
     ensureOverlayCanvas?: (game: HTMLElement, ov: HTMLCanvasElement | null, id: string) => HTMLCanvasElement;
     prepareOverlayCanvas?: (ov: HTMLCanvasElement, rect: DOMRect, dpr: number) => CanvasRenderingContext2D;
+    /* the menu owner (modules/ui/menu.js): the boot event bindings call it here (window.hideMenu,
+     * showMenu2 ... stay for scripts) */
+    showMenu?: () => void;
+    hideMenu?: () => void;
+    showSearchHud?: () => void;
+    hideSearchHud?: () => void;
+    showBotNameHud?: () => void;
+    /* modules/ui/effects.js, copy-tools.js, button-hover.js, promo.js */
+    openBleedMod?: () => void;
+    openRotatingMod?: () => void;
+    StartEditGameNames?: () => void;
+    ContinueEditGameNames?: () => void;
+    StopEditGameNames?: () => void;
+    bluebtns?: () => void;
+    ffaPromo?: () => void;
 }
 /* LM.launch (modules/boot/launch-params.js): the launch state, read-only. Each member reads the window
  * alias of the same name, which boot/boot-state.js sets from the launch link (boot/init.js: LMVersion);

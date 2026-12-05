@@ -226,7 +226,6 @@
   "modules/boot -> modules/server",
   "modules/boot -> modules/settings",
   "modules/boot -> modules/skins",
-  "modules/boot -> modules/ui",
   "modules/boot -> modules/utils",
   "modules/chat -> core/multibox",
   "modules/chat -> core/replay",
