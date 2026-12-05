@@ -1376,14 +1376,6 @@
                 return this._lmNoGL(this.GLW.OFF);
             }
             /*
-             * Temporary GPU-failure cooldown.
-             */
-            if (this._webglDisabledUntil &&
-                Date.now() <
-                    this._webglDisabledUntil) {
-                return this._lmNoGL(this.GLW.RESET);
-            }
-            /*
              * The selected-cell ring: renderFrame strokes it
              * (drawRings) after the whole cell pass, over every cell and its labels.
              * In a WebGL frame they go on the overlay canvas at that same point of
@@ -1828,7 +1820,8 @@
          * (_lmCellMerge); SEL_RING / MB_RING_PROG: no ring program (it failed to build).
          * MB_SHADOW: a later cell may cover a glowing own cell on the overlay (_lmCellGlow);
          * CINEMATIC: overlay marks while the join entrance holds the overlay (_lmFgHeld);
-         * BODY_FX is no longer given (the Dying Light gate is gone), its number stays.
+         * BODY_FX is no longer given (the Dying Light gate is gone), RESET no longer either (the
+         * 5 s cooldown after a loss of the WebGL renderer's context is gone); their numbers stay.
          * PixiJS: PIXI a frame drawn by the PixiJS scene, PIXI_LOADING PixiJS is
          * chosen but its script or init is not done, PIXI_TODO the frame needs a part not ported
          * to PixiJS yet (labels, skins, jelly).
@@ -2567,13 +2560,6 @@
                     c.height = ph;
                 this._lmOverlayDirty = false;
             }
-        },
-        canDrawWebGLPrimitive() {
-            /*
-             * Arbitrary Canvas primitives cannot be interleaved correctly with a
-             * separate WebGL DOM canvas. Keep non-cell primitives on Canvas.
-             */
-            return false;
         },
         resizeCanvas() {
             /* not set up yet (start not finished, or stopped by an error): nothing to size; the

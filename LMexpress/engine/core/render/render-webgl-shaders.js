@@ -2819,27 +2819,6 @@
                     this.glLineData =
                         new Float32Array(200 * 8);
                 }
-                var self = this;
-                /*
-                 * Register once (initWebGL runs again on every context restore).
-                 * Do not hide glCanvas here: nothing ever showed it again, so after
-                 * a restore cells were drawn into a hidden canvas (empty world).
-                 * gl = null (other lost handler) already routes drawing to Canvas2D.
-                 */
-                /* once per canvas (a canvas made after a PixiJS drop gets its own); a loss on a
-                 * canvas that is no longer glCanvas (PixiJS adopting: loseContext on the old one)
-                 * starts no cooldown */
-                if (this._glCooldownCanvas !== this.glCanvas) {
-                    this._glCooldownListenerAdded = true;
-                    var _cd = this._glCooldownCanvas = this.glCanvas;
-                    _cd.addEventListener('webglcontextlost', function (event) {
-                        event.preventDefault();
-                        if (_cd !== self.glCanvas)
-                            return;
-                        self._webglDisabledUntil = Date.now() + 5000;
-                        self._gpuSceneActive = false;
-                    }, false);
-                }
                 if (!this.glCellProgram || !this.glCellVAO || !this.glCellInstanceVBO ||
                     (gl.isContextLost && gl.isContextLost()))
                     throw new Error('Main WebGL pipeline incomplete');
@@ -2859,8 +2838,6 @@
                 this._lmGlGen = (this._lmGlGen || 0) + 1;
                 this._lmLegacyMainReset();
                 this._lmLegacyLostCanvas = null;
-                if (this._glCooldownCanvas === failed)
-                    this._glCooldownCanvas = null;
                 try {
                     if (failed) {
                         failed.style.display = 'none';

@@ -770,7 +770,7 @@ function scene(cells) { LM.cells = cells.slice().sort((a, b) => a.size - b.size 
 function team(nicks) { windowObj.teammatenicks = nicks.slice(); windowObj._lmTeammateNickSet = new Set(nicks); }
 function chat(nick, ago) { R._chatLookup = new Map([[nick, { message: 'hello there', time: LM.time - (ago == null ? 3000 : ago) }]]); }
 function reset() { setSettings(); team([]); R._chatLookup = new Map(); for (const k of Object.keys(SEP))
-    Reflect.deleteProperty(SEP, k); application.customSkinsMap = {}; application.customSkinsCache = {}; application.skins = {}; LM.play = false; LM.arrowFB = null; R._webglDisabledUntil = 0; }
+    Reflect.deleteProperty(SEP, k); application.customSkinsMap = {}; application.customSkinsCache = {}; application.skins = {}; LM.play = false; LM.arrowFB = null; }
 const S1 = { W: 240, H: 160, dpr: 1, zoom: 1, camX: 0, camY: 0 };
 /* overlay calls of a frame: cleared before its first mark, never after it */
 function orderOk(ops) {
@@ -1852,10 +1852,12 @@ reset();
 team(['mate']);
 scene([makeCell({ x: -30, y: 30, size: 40, targetNick: 'mate' })]);
 frame(S1);
-R._webglDisabledUntil = Date.now() + 5000;
+const glLost = R.gl;
+R.gl = null;
+R._lmGlLost = true;
 r = frame(S1);
 check('context lost: Canvas2D, overlay hidden, equal', !r.gl && !r.shown && r.d.n === 0, 'gl ' + r.gl + ' shown ' + r.shown + ' ' + r.d.n + ' px');
-R._webglDisabledUntil = 0;
+R.gl = glLost;
 r = frame(S1);
 check('context back: WebGL, equal', r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + r.d.n + ' px');
 /* ---- OVL-02: merge rings of split own cells ---- */
@@ -2127,15 +2129,12 @@ setSettings();
 team(['mate']);
 R.gl = glKeep;
 frame(S1);
-R._webglDisabledUntil = Date.now() + 5000;
-frame(S1);
-R._webglDisabledUntil = 0;
 const C = R._lmGlWhyN, GLW = R.GLW || {};
 check('renderer counters exist (real renderFrame lines)', !!(runWhy && runCount && C && C.length === 32), 'why ' + !!runWhy + ' count ' + !!runCount);
 if (C) {
     const named = (k) => C[GLW[k]];
-    check('  4 WebGL frames, 2 coveredEffect, 1 batch, 1 contextLost, 1 off, 1 reset', named('WEBGL') === 4 && named('COVER_FX') === 2 && named('BATCH') === 1 &&
-        named('LOST') === 1 && named('OFF') === 1 && named('RESET') === 1, Array.from(C).map((v, i) => v ? R.GLW_IDS[i] + ' ' + v : '').filter(Boolean).join(', '));
+    check('  4 WebGL frames, 2 coveredEffect, 1 batch, 1 contextLost, 1 off, no reset (the cooldown is gone)', named('WEBGL') === 4 && named('COVER_FX') === 2 && named('BATCH') === 1 &&
+        named('LOST') === 1 && named('OFF') === 1 && named('RESET') === 0, Array.from(C).map((v, i) => v ? R.GLW_IDS[i] + ' ' + v : '').filter(Boolean).join(', '));
     check('  context back: no longer counted as lost', R._lmGlLost === false);
     check('  one counter array for all frames (no per-frame allocation)', C === counts);
     check('  every reason has a name', Object.keys(GLW).every((k) => typeof R.GLW_IDS[GLW[k]] === 'string') && new Set(R.GLW_IDS).size === R.GLW_IDS.length);

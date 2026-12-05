@@ -1365,7 +1365,7 @@ const pixiRingMethods = ['drawWebGLRingsBatch', 'drawWebGLDashedRingsBatch', '_l
     for (let m; (m = re.exec(src));)
         passes.push({ prog: m[2].trim(), blend: +m[3] });
     const grid = passes.filter((p) => /gridGl/.test(p.prog)), bad = passes.filter((p) => p.blend > 1 || (/gridGl/.test(p.prog) && p.blend !== 1));
-    check('every _lmGlPass blends with mode 0 or 1, the ' + grid.length + ' gridGl passes with 1 (' + passes.length + ' passes)' + (bad.length ? ' [' + bad.map((p) => p.prog + ' ' + p.blend).join('; ') + ']' : ''), passes.length >= 12 && grid.length >= 6 && bad.length === 0);
+    check('every _lmGlPass blends with mode 0 or 1, the ' + grid.length + ' gridGl passes with 1 (' + passes.length + ' passes)' + (bad.length ? ' [' + bad.map((p) => p.prog + ' ' + p.blend).join('; ') + ']' : ''), passes.length >= 11 && grid.length >= 5 && bad.length === 0);
     const B = new Function('return {' + diff.method(src, '_lmGlBlend') + '};')();
     const factors = (mode) => {
         const calls = [];

@@ -1327,7 +1327,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             });
             let resets = 0;
             g.drawRender = { resetLegendWorldMapDeformation() { resets++; } };
-            /* the zone's progress as the overlay reads it (drawWebGLZone) */
+            /* the zone's progress as the map event reads it (_lmMapEventElapsed) */
             const elapsed = () => l._lmMapEventElapsed ? l._lmMapEventElapsed() : g.Date.now() - (l.mapEvent.startTime || 0);
             const list = [pk(64, 50), pk(1, 1, 5, 5)];
             for (let i = 0; i < 300; i++)

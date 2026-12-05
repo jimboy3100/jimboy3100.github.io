@@ -343,17 +343,17 @@ for (const [name, q, st] of [['?renderer=webgl', '?renderer=webgl', {}], ['the r
         check('C1 (B40.6): with a visible cell shadow too the jelly virus takes its slot; a circle virus stays native (u_glowShift, no slot)', visible === 'true ' + glwIds.GLW.WEBGL && visibleStamped && circle === 'true ' + glwIds.GLW.WEBGL && !circleStamped, got);
     }
 }
-/* the context-loss cooldown listener of initWebGL (render-webgl-shaders.js), run alone on a page:
- * (cooldown(pg)).call(D) registers it as initWebGL does for D.glCanvas */
+/* the context-loss listener of initWebGL (render-webgl-shaders.js), run alone on a page:
+ * (lossWatch(pg)).call(D) registers it as initWebGL does for D.glCanvas */
 const shadersSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js');
-const cdAt = shadersSrc.indexOf('this._glCooldownListenerAdded = true;');
-const cdEnd = '}, false);\n                }';
-const cooldownSrc = '(function () { var self = this;\n' + shadersSrc.slice(shadersSrc.lastIndexOf('                if (', cdAt), shadersSrc.indexOf(cdEnd, cdAt) + cdEnd.length) + '\n})';
-const cooldown = (pg) => vm.runInContext(cooldownSrc, pg.ctx);
+const lwAt = shadersSrc.indexOf('var _self = this, _cv = this.glCanvas;');
+const lwEnd = '}, false);';
+const lossWatchSrc = '(function () {\n' + shadersSrc.slice(lwAt, shadersSrc.indexOf(lwEnd, lwAt) + lwEnd.length) + '\n})';
+const lossWatch = (pg) => vm.runInContext(lossWatchSrc, pg.ctx);
 /* a canvas's listeners of kind k called, as the browser does */
 const fire = (c, k) => (c.listeners[k] || []).forEach((f) => f({ preventDefault() { } }));
 /* a page with the WebGL renderer running: glCanvas and gridCanvas with their contexts (initWebGL's
- * cooldown listener on glCanvas); loseContext fires webglcontextlost on its canvas, as the browser does */
+ * loss listener on glCanvas); loseContext fires webglcontextlost on its canvas, as the browser does */
 function webglPage(query, settings) {
     const pg = page(query || '', makeStorage(), settings);
     const D = pg.dr, calls = [], lost = [];
@@ -363,7 +363,7 @@ function webglPage(query, settings) {
     D.gridCanvas = pg.parent.appendChild(el('canvas'));
     D.gl = ctxOf('gl', D.glCanvas);
     D.gridGl = ctxOf('gridGl', D.gridCanvas);
-    cooldown(pg).call(D);
+    lossWatch(pg).call(D);
     D.glSkinArray = { id: 'webgl skins' };
     D.glCellProgram = new FakeProgram();
     D._lmGlSets = { grid: ['gridGl', 'gridGlProgram'], retry: [], rings: [], elMap: [], elMapLoc: [], elMapBytes: [] };
@@ -418,9 +418,9 @@ check('adopted at a frame start: PixiJS is glCanvas (shown), both WebGL contexts
     !D.gl && !D.gridGl && !D.gridCanvas && w.lost.join() === 'gl,gridGl' && !oldGl.parentNode && !oldGrid.parentNode && w.pg.parent.children.length === 2 &&
     w.calls.slice(0, 2).join() === 'skinRelease,build' && w.calls.indexOf('initOverlayCanvas') > 0 && w.calls.indexOf('initWebGL') < 0 && P.parts.every((m) => !m.visible));
 check('adopted: every GL object of the WebGL contexts dropped (WebGL classes), the caches of their skins and labels empty', D.glCellProgram === null && D.glSkinArray === null && D._lmSkinPut === null && D._lmTextAtlas === null && D.glTextCache instanceof w.pg.ctx.Map);
-/* PM-1: loseContext fired webglcontextlost on the old glCanvas; its cooldown listener (5 s of Canvas2D
- * frames, for a GPU reset) sees a canvas that is no longer glCanvas */
-check('PM-1: adopting PixiJS: the loss of the old glCanvas (loseContext) starts no WebGL cooldown (_webglDisabledUntil), no Canvas2D frames', (oldGl.listeners.webglcontextlost || []).length === 1 && !D._webglDisabledUntil && D._gpuSceneActive === undefined, String(D._webglDisabledUntil));
+/* PM-1: loseContext fired webglcontextlost on the old glCanvas; its loss listener (Canvas2D frames
+ * until the context is back) sees a canvas that is no longer glCanvas */
+check('PM-1: adopting PixiJS: the loss of the old glCanvas (loseContext) is not taken as a loss of the WebGL renderer, no Canvas2D frames', (oldGl.listeners.webglcontextlost || []).length === 1 && !D._lmGlLost && D._gpuSceneActive === undefined, String(D._lmGlLost));
 /* the gate reasons and the GLW ids */
 const glw = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})');
 check('GLW: PIXI_LOADING, PIXI, PIXI_TODO named (pixiLoading, pixi, pixiTodo), every id one name', glw.GLW_IDS[glw.GLW.PIXI_LOADING] === 'pixiLoading' && glw.GLW_IDS[glw.GLW.PIXI] === 'pixi' && glw.GLW_IDS[glw.GLW.PIXI_TODO] === 'pixiTodo' &&
@@ -641,18 +641,18 @@ check('and stays WebGL while the switch says so (no new PixiJS canvas)', !b.D._l
 b.pg.ctx.defaultmapsettings.renderBackend = 'auto';
 b.D._lmPixiTick(64);
 check('switched back to PixiJS: it loads again beside WebGL', !!b.D._lmPixiWait && b.starts.length === 2);
-/* PM-1: the WebGL canvas made after a PixiJS drop (initWebGL makes a new glCanvas) gets its own cooldown
- * listener: a GPU reset on it gives the 5 s of Canvas2D frames, as on master */
+/* PM-1: the WebGL canvas made after a PixiJS drop (initWebGL makes a new glCanvas) gets its own loss
+ * listener: a GPU reset on it gives Canvas2D frames until the context is back */
 b = adopted();
 {
     let made = null;
-    b.D.initWebGL = function () { made = this.glCanvas = b.pg.parent.appendChild(el('canvas')); cooldown(b.pg).call(this); };
+    b.D.initWebGL = function () { made = this.glCanvas = b.pg.parent.appendChild(el('canvas')); lossWatch(b.pg).call(this); };
     b.pg.ctx.defaultmapsettings.renderBackend = 'webgl';
     b.D._lmPixiTick(32);
     const n = made ? (made.listeners.webglcontextlost || []).length : -1;
     if (made)
         fire(made, 'webglcontextlost');
-    check('PM-1: the WebGL canvas made after _lmPixiDrop has its own cooldown listener; its loss starts the 5 s cooldown', n === 1 && (b.D._webglDisabledUntil || 0) > 0 && b.D._gpuSceneActive === false, 'listeners ' + n);
+    check('PM-1: the WebGL canvas made after _lmPixiDrop has its own loss listener; its loss lets the WebGL context go (Canvas2D frames)', n === 1 && !!b.D._lmGlLost && !b.D.gl && b.D._gpuSceneActive === false, 'listeners ' + n);
 }
 b = adopted();
 b.D._lmPixi.lost = true;

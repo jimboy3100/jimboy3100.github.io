@@ -12,9 +12,8 @@
  * Teams, ordinary and full-world spectate camera, NaN / Infinity / reversed / empty borders,
  * a cut-short compressed border, EL with an integrity socket or a replay token, the Canvas
  * border and the world-spectate clamp agreeing with the server's centre and radius, the trace, the
- * target radius of the WebGL zone overlay (drawWebGLZone), the PixiJS glow of the deformed Expanding
- * Land border in strips along its polyline (#74 O8: _lmBorderPolyStrips, _lmBorderPolyGlow, the gate
- * _lmPixiBorderCtx and the map-layer fallback).
+ * PixiJS glow of the deformed Expanding Land border in strips along its polyline (#74 O8:
+ * _lmBorderPolyStrips, _lmBorderPolyGlow, the gate _lmPixiBorderCtx and the map-layer fallback).
  * node developers/tests/mapborder.js [ogario.v4.js] */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -393,40 +392,6 @@ elIntegrityCases.forEach(([name, o]) => {
         }
         catch (e) {
             check('_finishConnect runs in the test', false, e.message);
-        }
-    }
-}
-/* 11. drawWebGLZone */
-{
-    const zf = block('        drawWebGLZone() {');
-    if (!zf)
-        check('drawWebGLZone found', false);
-    else {
-        const u = {}, noop = () => { };
-        const g = {
-            Math, Date, Number, LM: {
-                mapEvent: {
-                    active: true, phase: 2, startTime: Date.now(), transitionDuration: 1000, centerX: 0, centerY: 0,
-                    targetSize: TIERS[2], prevMinX: -diam(3) / 2, prevMaxX: diam(3) / 2, prevMinY: -diam(3) / 2, prevMaxY: diam(3) / 2
-                },
-                mapMinX: -diam(3) / 2, mapMaxX: diam(3) / 2, mapMinY: -diam(3) / 2, mapMaxY: diam(3) / 2
-            }
-        };
-        vm.createContext(g);
-        Object.assign(g.LM, vm.runInContext('({' + block('        _lmMapEventElapsed() {') + '})', g));
-        try {
-            const obj = vm.runInContext('({' + zf + '})', g);
-            Object.assign(obj, {
-                gridGl: { uniform1f: (k, v) => { u[k] = v; }, uniform2f: noop, drawArrays: noop, TRIANGLES: 4, TRIANGLE_STRIP: 5 },
-                gridGlZoneProgram: {}, gridGlZoneVAO: {}, _lmGlPass: noop, scale: 1, canvasWidth: 100, canvasHeight: 100,
-                u_zone_zonePrevHalf: 'prev', u_zone_zoneCurrHalf: 'curr', u_zone_zoneCurrentHalf: 'now'
-            });
-            obj.drawWebGLZone();
-            const near = (a, b) => Math.abs(a - b) < 1e-6;
-            check('WebGL zone: target radius = size / sqrt(pi), previous and current radius = border half', near(u.curr, TIERS[2] / Math.sqrt(Math.PI)) && near(u.prev, diam(3) / 2) && near(u.now, diam(3) / 2), JSON.stringify(u));
-        }
-        catch (e) {
-            check('drawWebGLZone runs in the test', false, e.message);
         }
     }
 }

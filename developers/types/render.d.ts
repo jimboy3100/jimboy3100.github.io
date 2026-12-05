@@ -1470,7 +1470,6 @@ interface DrawRender {
     _gpuSceneActive: boolean;
     _webglBackgroundActive: boolean;
     _foregroundCtx: CanvasRenderingContext2D | null;
-    _webglDisabledUntil: number;
     _overlayFramePrepared: boolean;
     _retryCanvasFrame: boolean;
     _renderLayerZ: number | null;
@@ -2226,7 +2225,6 @@ interface DrawRender {
     /* the overlay context set to the transform of style (a cell's context), null: none / the same */
     _lmFgFor(style: CanvasRenderingContext2D): CanvasRenderingContext2D | null;
     _lmFitOverlay(): void;
-    canDrawWebGLPrimitive(): boolean;
     resizeCanvas(): void;
     /* assigned only */
     _glFbArrowActive: boolean;
@@ -2371,9 +2369,6 @@ interface DrawRender {
     _frameHours: number;
     _frameHoursAt: number;
     _frameHoursNext: number;
-    _glCooldownListenerAdded: boolean;
-    /** the canvas the cooldown listener is on (one per canvas) */
-    _glCooldownCanvas?: HTMLCanvasElement | null;
     _glSkinLayers: LmSkinLayers | null;
     _lmBareHexInt: Map<string, number>;
     _lmGlAA: boolean | undefined;
@@ -2627,7 +2622,6 @@ interface DrawRender {
     resetCommander(): void;
     /* (ctx, mapOffset, minX, minY, maxX, maxY, stroke, width) */
     drawMapBorders(ctx: CanvasRenderingContext2D, macros: boolean, text: number, x1: number, x0: number, y0: number, radius: string, canvas: number): void;
-    drawWebGLZone(): void;
     drawVirusesRange(t: CanvasRenderingContext2D, e: LmCell[], i?: boolean): void;
     calMinMax(): void;
     drawFood(): void;

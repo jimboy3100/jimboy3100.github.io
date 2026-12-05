@@ -1315,23 +1315,6 @@
                     window.clientProfiler.recordGrid(performance.now() - _tGrid);
                 if (_lmScGrid >= 0 && window._lmScope)
                     window._lmScope.e(_lmScGrid);
-                /* ── Expanding Land: Draw warning/danger zone overlay ── */
-                /* Zone overlay disabled — too distracting
-                if (
-                    LM.isLegendWorld &&
-                    LM.mapEvent &&
-                    LM.mapEvent.active &&
-                    (
-                        LM.mapEvent.phase >= 1 &&
-                        LM.mapEvent.phase <= 4
-                    ) &&
-                    this.gridGl &&
-                    this.gridGlZoneProgram &&
-                    this.gridGlZoneVAO
-                ) {
-                    this.drawWebGLZone();
-                }
-                */
                 //this.drawCommander(this.ctx);  // disabled — spawn effects unwanted
                 //this.drawCommander2(this.ctx); // disabled — spawn effects unwanted
                 if (defaultmapsettings.virusesRange) {

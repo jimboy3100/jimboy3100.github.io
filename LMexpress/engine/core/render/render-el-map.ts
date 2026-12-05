@@ -22,7 +22,6 @@
         _gpuSceneActive: false,
         _webglBackgroundActive: false,
         _foregroundCtx: null,
-        _webglDisabledUntil: 0,
         _overlayFramePrepared: false,
         _retryCanvasFrame: false,
         _renderLayerZ: null,
@@ -1400,7 +1399,6 @@
          *      deformWorldPoint()
          *      waveEnergy
          *      _elMapDebris
-         *      drawWebGLZone()
          *
          * This only calculates how visually SOLID the existing land
          * material should be at one raw world coordinate.
@@ -1982,8 +1980,6 @@
                      * WARNING PHASE:
                      *
                      * Keep actual terrain fully intact.
-                     *
-                     * drawWebGLZone() already owns the warning presentation.
                      */
                     if (
                         s.phase ===
