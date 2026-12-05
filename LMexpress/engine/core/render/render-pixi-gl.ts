@@ -1,0 +1,528 @@
+// @ts-check
+/* render-pixi-gl.js — the raw WebGL2 calls of the renderer, on the PixiJS renderer's own context
+ * only (renderer.gl: _lmSkinGl / _lmTextGl, a draw callback's r.gl; rawGl / resetState): skin arrays
+ * and put program, label atlas copies, program link and cache, depth function, instance pointers.
+ * No other file of LMexpress/engine calls gl.* (boundaries.js raw-gl; render README). */
+(function () {
+    /* drawRender is made by the render files before it (render-el-map.js) */
+    var drawRender = window.drawRender as DrawRender;
+
+    window._lmMergeDescriptors(drawRender, {
+        /* ---- the context: the PixiJS renderer's (its state cache is reset before PixiJS draws
+         * again: rawGl). peek: a caller that only asks (queries, no binding or upload): no reset ---- */
+        /* the context the skin texture arrays live in */
+        _lmSkinGl(peek) {
+            var P = this._lmPixi;
+            if (!P || !P.skins || P.lost) return null;
+            if (!peek) P.rawGl = true;
+            return /** @type {WebGL2RenderingContext} */ ((P.gl) as WebGL2RenderingContext);
+        },
+        /* the context the label atlas and text textures live in */
+        _lmTextGl(peek) {
+            var P = this._lmPixi;
+            if (!P || !P.text || P.lost) return null;
+            if (!peek) P.rawGl = true;
+            return  ((P.gl) as WebGL2RenderingContext);
+        },
+        /* gl is there and lost */
+        _lmRawGlLost(gl) {
+            return !!(gl && gl.isContextLost && gl.isContextLost());
+        },
+        /* MAX_TEXTURE_SIZE of gl (0: not known) */
+        _lmRawGlMaxTex(gl) {
+            return gl && typeof gl.getParameter === 'function' ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 0;
+        },
+        /* MAX_ARRAY_TEXTURE_LAYERS of gl (0: not known) */
+        _lmRawGlMaxLayers(gl) {
+            return Number(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)) || 0;
+        },
+        /* the attributes gl was made with (antialias), or null */
+        _lmRawGlAttribs(gl) {
+            return gl && typeof gl.getContextAttributes === 'function' ? gl.getContextAttributes() : null;
+        },
+        /* lets go of a context PixiJS made and never adopted (WEBGL_lose_context) */
+        _lmRawGlRelease(gl) {
+            var ext = gl.getExtension('WEBGL_lose_context');
+            if (ext) ext.loseContext();
+        },
+        /* the depth function of a pass: LEQUAL (a label or jelly mesh on its own body's depth) or
+         * back to the GL default LESS (PixiJS never sets the function itself) */
+        _lmRawGlDepth(gl, lequal) {
+            gl.depthFunc(lequal ? gl.LEQUAL : gl.LESS);
+        },
+        /* the instance attributes of a PixiJS run draw (_lmPxRunDraw): each one of prog that is
+         * there, from the arena's buffer PixiJS bound, at byte offset off with stride bytes per instance */
+        _lmRawGlInstPointers(gl, prog, inst, stride, off) {
+            var ad = (prog as LmPixiWorldProgram & { _attributeData: Record<string, { location: number }> })._attributeData;
+            for (var i = 0; i < inst.length; i++) {
+                var a = inst[i], d = ad[a.name];
+                if (d && d.location >= 0) gl.vertexAttribPointer(d.location, a.size, gl.FLOAT, false, stride, off + a.off);
+            }
+        },
+        /*
+         * The program cache of the raw context (the skin put program): _lmGlProgram leaves out a
+         * useProgram that would set the program the context already has. The cache is forgotten
+         * (_lmGlStReset) after an upload that saves and puts back the state itself (_lmRawGlSkinDraw,
+         * the label atlas).
+         */
+        _lmGlSt(gl) {
+            var st = this._lmGlStMain;
+            if (st && st.gl === gl) return st;
+            st = { gl: gl, prog: undefined };
+            this._lmGlStMain = st;
+            return st;
+        },
+        /* forget what the cache knows of the context */
+        _lmGlStReset(gl) {
+            this._lmGlStMain = null;
+        },
+        _lmGlProgram(gl, prog) {
+            var st = this._lmGlSt(gl);
+            if (st.prog === prog) return;
+            gl.useProgram(prog);
+            st.prog = prog;
+        },
+        /*
+         * The one shader compile + program link of the renderer, for a raw WebGL context
+         * (the PixiJS one): the linked program, or null when a shader does
+         * not compile or the program does not link; nothing it made is left behind
+         * then, and the shader objects are always deleted after the link. label
+         * names it in the message; throws: throw an Error instead of returning null.
+         * Exception-safe (#74 PX-LINK-UPLOAD B): each object is held by this function as soon as it
+         * is created, so a throw of shaderSource, compile, attach, link, detach or a log lookup
+         * still deletes the temporary shaders and the failed program (a delete that throws does not
+         * stop the others); it becomes the same null / Error as a failed compile. Only a program that
+         * linked is returned and kept.
+         * Does not use this, so it can be handed to the builders as a function.
+         */
+        _lmGlLinkProgram(gl, vsSource, fsSource, label, throws) {
+            var name = label || 'WebGL';
+            var /** @type {unknown} */ error: unknown = null;
+            var /** @type {WebGLShader | null} */ vs: WebGLShader | null = null;
+            var /** @type {WebGLShader | null} */ fs: WebGLShader | null = null;
+            var /** @type {WebGLProgram | null} */ prog: WebGLProgram | null = null;
+            var ok = false;
+            /** @param {WebGLShader | null} shader @param {string} source */
+            function compile(shader: WebGLShader | null, source: string) {
+                /* null on a lost context: no shader, the same failure as a compile error */
+                if (!shader) throw new Error(name + ' shader create failed (context lost)');
+                gl.shaderSource(shader, source);
+                gl.compileShader(shader);
+                if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+                    throw new Error(name + ' shader compile failed: ' + gl.getShaderInfoLog(shader));
+            }
+            /** @param {WebGLShader | null} shader */
+            function freeShader(shader: WebGLShader | null) {
+                if (!shader) return;
+                try { gl.deleteShader(shader); } catch (e) { /* the other objects are still deleted */ }
+            }
+            try {
+                vs = gl.createShader(gl.VERTEX_SHADER);
+                compile(vs, vsSource);
+                fs = gl.createShader(gl.FRAGMENT_SHADER);
+                compile(fs, fsSource);
+                prog = gl.createProgram();
+                /* null on a lost context: the shaders are deleted below, null or the Error is returned */
+                if (!prog) throw new Error(name + ' program create failed (context lost)');
+                gl.attachShader(prog, /** @type {WebGLShader} */ ((vs) as WebGLShader));
+                gl.attachShader(prog, /** @type {WebGLShader} */ ((fs) as WebGLShader));
+                gl.linkProgram(prog);
+                if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
+                    throw new Error(name + ' program link failed: ' + gl.getProgramInfoLog(prog));
+                gl.detachShader(prog, /** @type {WebGLShader} */ ((vs) as WebGLShader));
+                gl.detachShader(prog, /** @type {WebGLShader} */ ((fs) as WebGLShader));
+                if (gl.isContextLost && gl.isContextLost()) throw new Error(name + ' context lost during link');
+                ok = true;
+            } catch (e) {
+                error = e;
+            } finally {
+                /* the failed program first, so it holds no shader when they are deleted */
+                if (!ok && prog) {
+                    try { gl.deleteProgram(prog); } catch (e) { /* the shaders are still deleted */ }
+                }
+                freeShader(vs);
+                freeShader(fs);
+            }
+            if (ok) return prog;
+            var message = String((error instanceof Error && error.message) || error || name + ' program build failed');
+            if (throws) throw new Error(message);
+            console.warn('[LegendMod WebGL] ' + message);
+            return null;
+        },
+        /* why prog did not link on gl (its info log, at most 160 characters), or null: it linked,
+         * or the context is lost (_lmPixiLinkWatch: after every linkProgram of PixiJS's context) */
+        _lmRawGlLinkFail(gl, prog) {
+            if (gl.isContextLost() || gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+            return String(gl.getProgramInfoLog(prog) || '').slice(0, 160);
+        },
+        /* ---- texture arrays (skin layers, label atlas banks): made by PixiJS (_lmPixiTexArray),
+         * their sampling set here ---- */
+        /* linear, clamped sampling of the texture array tex (left bound; unit1: on texture unit 1,
+         * which the label atlas copies use) */
+        _lmRawGlArrayInit(gl, tex, unit1) {
+            if (unit1) gl.activeTexture(gl.TEXTURE1);
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        },
+        /* no texture array bound */
+        _lmRawGlArrayUnbind(gl) {
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+        },
+        /* src (size x size) into layer z of the texture array dst, uploaded from src itself */
+        _lmRawGlLayerPut(gl, dst, z, size, src) {
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, dst);
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, z, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, src);
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+        },
+        /* the skin upload program (_lmSkinPut) of gl: published only when every handle was made;
+         * a failure deletes what this call made (#74 PX-30), and skins are uploaded from their canvas */
+        initWebGLSkinPut(gl, createAndLinkProgram) {
+            this._lmSkinPut = null;
+            /* each handle is stored here as soon as it is made, so a throw loses none of them */
+            var /** @type {{ prog: WebGLProgram | null, vao: WebGLVertexArrayObject | null, fb: WebGLFramebuffer | null, src: WebGLTexture | null, lut: WebGLTexture | null }} */ g: { prog: WebGLProgram | null, vao: WebGLVertexArrayObject | null, fb: WebGLFramebuffer | null, src: WebGLTexture | null, lut: WebGLTexture | null } = { prog: null, vao: null, fb: null, src: null, lut: null };
+            try {
+                var vs = '#version 300 es\n' +
+                    'void main() { gl_Position = vec4(float((gl_VertexID & 1) << 2) - 1.0, float((gl_VertexID & 2) << 1) - 1.0, 0.0, 1.0); }';
+                var fs = '#version 300 es\nprecision highp float;\nuniform highp sampler2D u_src;\nuniform highp sampler2D u_lut;\nout vec4 o;\n' +
+                    'void main() {\n' +
+                    '    ivec4 q = ivec4(texelFetch(u_src, ivec2(gl_FragCoord.xy), 0) * 255.0 + 0.5);\n' +
+                    '    o = vec4(texelFetch(u_lut, ivec2(q.r, q.a), 0).r, texelFetch(u_lut, ivec2(q.g, q.a), 0).r,\n' +
+                    '        texelFetch(u_lut, ivec2(q.b, q.a), 0).r, float(q.a) / 255.0);\n' +
+                    '}';
+                var prog = createAndLinkProgram(gl, vs, fs);
+                if (!prog) return;
+                g.prog = prog;
+                g.vao = gl.createVertexArray();
+                g.fb = gl.createFramebuffer();
+                g.src = gl.createTexture();
+                g.lut = gl.createTexture();
+                /* null on a lost context: nothing is published */
+                if (!g.vao || !g.fb || !g.src || !g.lut) throw new Error('skin upload objects not created');
+                this._lmGlProgram(gl, prog);
+                gl.uniform1i(gl.getUniformLocation(prog, 'u_src'), 2);
+                gl.uniform1i(gl.getUniformLocation(prog, 'u_lut'), 3);
+                this._lmGlProgram(gl, null);
+                gl.activeTexture(gl.TEXTURE3);
+                gl.bindTexture(gl.TEXTURE_2D, g.lut);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, lmSkinUnpremulLut());
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+                gl.activeTexture(gl.TEXTURE2);
+                gl.bindTexture(gl.TEXTURE_2D, g.src);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+                gl.activeTexture(gl.TEXTURE0);
+                this._lmSkinPut = { prog: prog, vao: g.vao, fb: g.fb, src: g.src, lut: g.lut };
+            } catch (e) {
+                console.warn('[LegendMod WebGL] GPU skin upload unavailable; skins are uploaded from their canvas:', e);
+                try { gl.activeTexture(gl.TEXTURE0); } catch (e2) { }
+                /* the program state owner forgets the failed program before it is deleted */
+                try { this._lmGlProgram(gl, null); } catch (e2) { }
+                /* each delete on its own: one that throws does not keep the others */
+                try { if (g.vao) gl.deleteVertexArray(g.vao); } catch (e2) { }
+                try { if (g.fb) gl.deleteFramebuffer(g.fb); } catch (e2) { }
+                try { if (g.src) gl.deleteTexture(g.src); } catch (e2) { }
+                try { if (g.lut) gl.deleteTexture(g.lut); } catch (e2) { }
+                try { if (g.prog) gl.deleteProgram(g.prog); } catch (e2) { }
+                this._lmSkinPut = null;
+            }
+        },
+        /* The GPU skin put (_lmSkinGpuPut): src (a GPU canvas, size x size) into the scratch texture
+         * as stored (premultiplied), then one draw of the put program g turns it into colours in layer
+         * z of the texture array arr. False when the layer cannot be drawn into. The frame's GL state
+         * comes back, also when a call throws (it throws as texImage2D does: tainted canvas). */
+        _lmRawGlSkinDraw(gl, g, src, arr, z, size) {
+            /* these are kept on the JS side by the browser: no wait for the GPU */
+            var unit = gl.getParameter(gl.ACTIVE_TEXTURE), pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+            try {
+                try {
+                    gl.activeTexture(gl.TEXTURE3);
+                    gl.bindTexture(gl.TEXTURE_2D, g.lut);
+                    gl.activeTexture(gl.TEXTURE2);
+                    gl.bindTexture(gl.TEXTURE_2D, g.src);
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+                } finally {
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre);
+                    gl.activeTexture(unit);
+                }
+                var prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING), fb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+                var caps = [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST, gl.DITHER], on = [], i, drawn = false;
+                try {
+                    for (i = 0; i < caps.length; i++) {
+                        on.push(gl.isEnabled(caps[i]));
+                        if (on[i]) gl.disable(caps[i]);
+                    }
+                    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, g.fb);
+                    gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, arr, 0, z);
+                    /* WebGL reports no error by throwing: whether the layers can be drawn into is asked
+                     * once per texture array (every layer has the same format), not per skin (the
+                     * question waits for the GPU) */
+                    if (arr._lmPutOk === undefined) {
+                        arr._lmPutOk = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+                        if (!arr._lmPutOk) console.warn('[LegendMod WebGL] skin layers cannot be drawn into; skins are uploaded from their canvas');
+                    }
+                    if (arr._lmPutOk) {
+                        gl.viewport(0, 0, size, size);
+                        gl.useProgram(g.prog);
+                        gl.bindVertexArray(g.vao);
+                        gl.drawArrays(gl.TRIANGLES, 0, 3);
+                        drawn = true;
+                    }
+                } finally {
+                    /* the frame's state back, also when a call above threw */
+                    gl.bindVertexArray(vao);
+                    gl.useProgram(prog);
+                    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb);
+                    /* the viewport the resize handler sets on this canvas (this context draws nothing
+                     * with another one) */
+                    gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+                    for (i = 0; i < on.length; i++) if (on[i]) gl.enable(caps[i]);
+                }
+                return drawn;
+            } finally {
+                /* set here past the state cache: what it knows of this context is forgotten */
+                this._lmGlStReset(gl);
+            }
+        },
+        /* ---- the label atlas (render-webgl-text.js): fences, GPU copies into its banks ---- */
+        /* a fence signalled once the GPU has done what was asked so far (null without fences) */
+        _lmRawGlFence(gl) {
+            return typeof gl.fenceSync === 'function' ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+        },
+        /* the fence is signalled (asking does not wait for the GPU) */
+        _lmRawGlSyncDone(gl, sync) {
+            return gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED;
+        },
+        _lmRawGlSyncFree(gl, sync) {
+            gl.deleteSync(sync);
+        },
+        /* the GPU ran out of memory: the errors gl has collected (up to 4) include OUT_OF_MEMORY.
+         * Nothing else in the client asks getError */
+        _lmRawGlOom(gl) {
+            var oom = false;
+            for (var k = 0, err; k < 4 && (err = gl.getError()) !== gl.NO_ERROR; k++) {
+                if (err === gl.OUT_OF_MEMORY) oom = true;
+            }
+            return oom;
+        },
+        /* texture unit 0 active again after a copy on unit 1, and the program cache forgotten */
+        _lmRawGlUnit0(gl) {
+            try { gl.activeTexture(gl.TEXTURE0); } catch (e) { }
+            if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
+        },
+        /* the label's own texture e.tex (e.w x e.h) copied on the GPU into slot of bank (_lmTextAdopt).
+         * False when a step failed (the slot is the caller's to give back). The read framebuffer is
+         * unbound and unit 0 active after, while the context lives */
+        _lmRawGlAdopt(gl, a, e, slot, bank) {
+            var ok = false;
+            try {
+                if (!a.upFb) a.upFb = gl.createFramebuffer();
+                if (!a.upFb) throw new Error('adopt framebuffer unavailable');
+                /* back to no read framebuffer after: nothing else in the renderer binds one (the skin
+                 * put binds DRAW_FRAMEBUFFER only), and asking for the binding waited for the GPU */
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.upFb);
+                gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, e.tex, 0);
+                gl.activeTexture(gl.TEXTURE1);
+                gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
+                gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, e.w, e.h);
+                if (gl.isContextLost && gl.isContextLost()) throw new Error('adopt context lost');
+                ok = true;
+            } catch (err) {
+                ok = false;
+            } finally {
+                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                    try { gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0); } catch (e2) { }
+                    try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } catch (e2) { }
+                    try { gl.activeTexture(gl.TEXTURE0); } catch (e2) { }
+                    if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
+                }
+            }
+            return ok;
+        },
+        /*
+         * The text on _textCanvas (w x h) into slot of bank (null: missing, a failure) of atlas a: the
+         * canvas goes into a scratch 2D texture (a.upTex, the upload each label texture had before
+         * the atlas, done on the GPU) and the GPU copies it into the slot (_lmTextAtlasPut).
+         * texSubImage3D straight from the canvas has no GPU path in the browser: it read the canvas
+         * back and waited for the GPU to finish the frames before, 6 to 70 ms per label on an Intel
+         * UHD (developers/tests/bench.js), against 0.2 ms here. False on a failure: the scratch pair
+         * is deleted (the next upload makes both).
+         */
+        _lmRawGlAtlasPut(gl, a, bank, slot, w, h) {
+            var preSet = false, prevPre = false;
+            try {
+                if (!bank) throw new Error('text atlas bank missing');
+                gl.activeTexture(gl.TEXTURE1);
+                if (!a.upTex || !a.upFb) {
+                    if (a.upTex && typeof gl.deleteTexture === 'function') gl.deleteTexture(a.upTex);
+                    if (a.upFb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(a.upFb);
+                    a.upTex = a.upFb = null;
+                    a.upTex = gl.createTexture();
+                    if (!a.upTex) throw new Error('atlas upload texture unavailable');
+                    a.upFb = gl.createFramebuffer();
+                    if (!a.upFb) throw new Error('atlas upload framebuffer unavailable');
+                    gl.bindTexture(gl.TEXTURE_2D, a.upTex);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+                } else {
+                    gl.bindTexture(gl.TEXTURE_2D, a.upTex);
+                }
+                if (typeof gl.pixelStorei === 'function') {
+                    prevPre = typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!this._lmUpPremul);
+                    preSet = true;
+                }
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                if (preSet) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre); preSet = false; }
+                gl.bindTexture(gl.TEXTURE_2D, null);
+                /* (no read framebuffer after, as in _lmRawGlAdopt) */
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.upFb);
+                gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, a.upTex, 0);
+                gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
+                gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, w, h);
+                if (gl.isContextLost && gl.isContextLost()) throw new Error('atlas put context lost');
+                return true;
+            } catch (err) {
+                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                    try { if (a.upTex && typeof gl.deleteTexture === 'function') gl.deleteTexture(a.upTex); } catch (e) { }
+                    try { if (a.upFb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(a.upFb); } catch (e) { }
+                }
+                a.upTex = a.upFb = null;
+                return false;
+            } finally {
+                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                    if (preSet && typeof gl.pixelStorei === 'function') { try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre); } catch (e) { } }
+                    try { gl.bindTexture(gl.TEXTURE_2D, null); } catch (e) { }
+                    try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } catch (e) { }
+                    try { gl.activeTexture(gl.TEXTURE0); } catch (e) { }
+                    if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
+                }
+            }
+        },
+        /* The staged labels of atlas a (_lmTextStageFlush): the part of the stage st in use goes up
+         * once (a sub-rectangle texSubImage2D into a scratch texture of the stage's size) and each
+         * label of list whose slot was not given back is copied into its slot on the GPU, in order.
+         * Throws on a failure, after deleting the stage's scratch pair; the bindings come back while
+         * the context lives */
+        _lmRawGlStageCopy(gl, a, st, list) {
+            var preSet = false, prevPre = false;
+            try {
+                gl.activeTexture(gl.TEXTURE1);
+                if (!st.tex || !st.fb) {
+                    if (st.tex && typeof gl.deleteTexture === 'function') gl.deleteTexture(st.tex);
+                    if (st.fb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(st.fb);
+                    st.tex = st.fb = null;
+                    st.tex = gl.createTexture();
+                    if (!st.tex) throw new Error('text stage texture unavailable');
+                    gl.bindTexture(gl.TEXTURE_2D, st.tex);
+                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, st.canvas.width, st.canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+                    st.fb = gl.createFramebuffer();
+                    if (!st.fb) throw new Error('text stage framebuffer unavailable');
+                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
+                    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, st.tex, 0);
+                } else {
+                    gl.bindTexture(gl.TEXTURE_2D, st.tex);
+                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
+                }
+                if (typeof gl.pixelStorei === 'function') {
+                    prevPre = typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+                    preSet = true;
+                }
+                /* (no read framebuffer after, as in _lmRawGlAdopt) */
+                gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.w, st.y + st.rowH, gl.RGBA, gl.UNSIGNED_BYTE, st.canvas);
+                if (preSet) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre); preSet = false; }
+                gl.bindTexture(gl.TEXTURE_2D, null);
+                // This synchronous copy loop owns unit 1 until finally.
+                // Keep source/destination order; only repeated binds are removed.
+                var boundBank: WebGLTexture | null = null;
+                for (var i = 0; i < list.length; i++) {
+                    var p = list[i], sl = p.slot;
+                    if (sl.freed) continue;
+                    var bank = this._lmTextAtlasBankOf(a, sl.page);
+                    if (!bank) throw new Error('text atlas bank missing');
+                    if (boundBank !== bank.tex) {
+                        gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
+                        boundBank = bank.tex;
+                    }
+                    gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, sl.x, sl.y, sl.page - bank.start, p.x, p.y, p.w, p.h);
+                }
+            } catch (err) {
+                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                    try { if (st.tex && typeof gl.deleteTexture === 'function') gl.deleteTexture(st.tex); } catch (e) { }
+                    try { if (st.fb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(st.fb); } catch (e) { }
+                }
+                throw err;
+            } finally {
+                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
+                    if (preSet && typeof gl.pixelStorei === 'function') { try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre); } catch (e) { } }
+                    try { gl.bindTexture(gl.TEXTURE_2D, null); } catch (e) { }
+                    try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } catch (e) { }
+                    try { gl.activeTexture(gl.TEXTURE0); } catch (e) { }
+                    if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
+                }
+            }
+        },
+        /* the scratch textures and framebuffers of an emptied atlas (_lmTextIdle; its banks are
+         * PixiJS sources, destroyed by _lmTextAtlasDrop) */
+        _lmRawGlAtlasFree(gl, atl) {
+            if (atl.upTex) gl.deleteTexture(atl.upTex);
+            if (atl.upFb) gl.deleteFramebuffer(atl.upFb);
+            if (atl.stage && atl.stage.tex) gl.deleteTexture(atl.stage.tex);
+            if (atl.stage && atl.stage.fb) gl.deleteFramebuffer(atl.stage.fb);
+        },
+        /* A label's own texture (_lmPixiTextOwnPut): tex (null: make() gives a new one, from a PixiJS
+         * texture source) gets the w x h text, copied on the GPU from the atlas stage (stage: at[2],
+         * at[3] on its framebuffer) or uploaded from _textCanvas. The unit, its 2D binding, the read
+         * framebuffer and the premultiply flag come back; every restore is tried and one that throws
+         * fails the upload (#74 B4): the GL state the frame goes on with is not known then. The
+         * texture written, or null */
+        _lmRawGlOwnPut(gl, tex, make, stage, at, w, h) {
+            var fresh = !tex;
+            var pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+            var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
+            var fb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+            var binding: WebGLTexture | null = null, changedUnit = false, written = false, restored = true;
+            try {
+                gl.activeTexture(gl.TEXTURE0);
+                changedUnit = true;
+                binding = gl.getParameter(gl.TEXTURE_BINDING_2D);
+                if (fresh) {
+                    tex = make() || null;
+                    if (!tex) throw new Error('own text allocation failed');
+                }
+                gl.bindTexture(gl.TEXTURE_2D, tex);
+                if (fresh) {
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                }
+                if (stage) {
+                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, stage.fb);
+                    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, at![2], at![3], w, h);
+                } else {
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!this._lmUpPremul);
+                    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                }
+                if (gl.isContextLost && gl.isContextLost()) throw new Error('own text context lost');
+                written = true;
+            } catch (err) {
+                written = false;
+            } finally {
+                try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); } catch (e2) { restored = false; }
+                try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre); } catch (e2) { restored = false; }
+                if (changedUnit) { try { gl.bindTexture(gl.TEXTURE_2D, binding); } catch (e2) { restored = false; } }
+                try { gl.activeTexture(unit); } catch (e2) { restored = false; }
+            }
+            return written && restored ? tex : null;
+        },
+    });
+    window._lmCore_render_pixi_gl = true;
+})();

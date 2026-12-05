@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 182 | 123,883 | 11 | 32 | 4,800 |
+| now | 184 | 124,140 | 11 | 32 | 4,800 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
@@ -34,7 +34,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | `core/world/economy-handlers.js` | 4,911 | 568 |
 | `core/world/packet-dispatcher.js` | 4,644 | 2,486 |
 | `core/render/render-webgl-cells.js` | 4,328 | 2,556 |
-| `core/app/app-menu.js` | 4,269 | 1,049 |
+| `core/app/app-menu.js` | 4,269 | 1,044 |
 | `core/world/ws-client.js` | 3,996 | 1,148 |
 | `core/world/cell-model.js` | 3,906 | 2,184 |
 | `core/world/world-cell-updates.js` | 3,857 | 246 |
@@ -46,8 +46,8 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | `core/agar-config/agar-actions.js` | 3,203 | 2,032 |
 | `core/agar-config/config-index.js` | 3,122 | 555 |
 | `core/render/render-el-map.js` | 2,983 | 2,999 |
-| `core/render/render-webgl-shaders.js` | 2,980 | 3,254 |
-| `core/render/render-webgl-init.js` | 2,908 | 1,959 |
+| `core/render/render-webgl-shaders.js` | 2,980 | 3,050 |
+| `core/render/render-webgl-init.js` | 2,908 | 1,936 |
 | `core/app/app-ppv7.js` | 2,881 | 2,921 |
 | `core/render/render-frame.js` | 2,757 | 2,272 |
 | `core/app/app-skins.js` | 2,536 | 1,037 |
@@ -61,7 +61,7 @@ Files above 2,000 lines today:
 | --- | ---: | ---: |
 | `spect.ts` | 4,800 | 5,211 |
 | `core/render/render-pixi-cells.ts` | 3,550 | 816 |
-| `core/render/render-webgl-shaders.ts` | 3,254 | 2,980 |
+| `core/render/render-webgl-shaders.ts` | 3,050 | 2,980 |
 | `core/render/render-el-map.ts` | 2,999 | 2,983 |
 | `core/app/app-ppv7.ts` | 2,921 | 2,881 |
 | `core/render/render-webgl-land.ts` | 2,701 | 3,796 |
@@ -86,7 +86,7 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (209 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 304 files scanned, 2035 globals defined, 899 load-time needs): 1167 load-time edges
+From `node developers/tests/loadorder.js --report` (211 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 306 files scanned, 2038 globals defined, 901 load-time needs): 1182 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |
@@ -99,7 +99,7 @@ From `node developers/tests/loadorder.js --report` (209 play.html scripts, 47 LM
 | `engine/core/economy` | `engine/core/render` 27, `engine/core/boot` 3, `engine/core/settings` 3 |
 | `engine/core/input` | `engine/core/render` 23, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/protocols` | `engine/core/boot` 2 |
-| `engine/core/render` | `engine/core/boot` 24, `engine/core/settings` 5 |
+| `engine/core/render` | `engine/core/boot` 25, `engine/core/settings` 5 |
 | `engine/core/settings` | `engine/core/render` 14, `engine/core/boot` 1 |
 | `engine/core/spectator` | `engine/core/render` 18, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/ui` | `engine/core/render` 9, `engine/core/boot` 1, `engine/core/settings` 1 |

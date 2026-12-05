@@ -5,6 +5,16 @@
  ],
  "selftest": [
   {
+   "rule": "raw-gl",
+   "file": "LMexpress/engine/core/render/render-pixi-cells.js",
+   "insert": "gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);"
+  },
+  {
+   "rule": "raw-gl",
+   "file": "LMexpress/engine/core/world/profiler.js",
+   "insert": "gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);"
+  },
+  {
    "rule": "domain-dom",
    "file": "LMexpress/engine/core/multibox/mb-players.js",
    "insert": "document.body;"
@@ -891,6 +901,30 @@
    "debt": {
     "LMexpress/engine/core/input/input-handlers.js": 7
    }
+  },
+  {
+   "id": "raw-gl",
+   "rule": "raw WebGL calls (gl.<method>( on a context) only in engine/core/render/render-pixi-gl.js, on the PixiJS renderer's own context: PixiJS is the only game renderer (POSTR-RETIRE-A); the two GPU-name probes (profiler.js, private-rooms.js) excepted",
+   "from": [
+    "LMexpress/engine/"
+   ],
+   "owner": [
+    "LMexpress/engine/core/render/render-pixi-gl.js"
+   ],
+   "tokens": [
+    "_?gl\\s*\\.\\s*[A-Za-z_$][\\w$]*\\s*\\(",
+    "\\.\\s*_?gl\\s*\\.\\s*[A-Za-z_$][\\w$]*\\s*\\("
+   ],
+   "sample": "gl.texImage2D(t, 0); r.gl.depthFunc(r.gl.LEQUAL);",
+   "clean": "var regl = 1; regl.draw(); o.glow(); gl.TEXTURE_2D; this._lmRawGlDepth(r.gl, true); P.gl = R.gl;",
+   "fix": "Call the method of engine/core/render/render-pixi-gl.ts that does it (add one there if none does), with the context _lmSkinGl / _lmTextGl or a PixiJS draw callback gives (renderer.gl); never make or use another context for drawing.",
+   "allow": {
+    "LMexpress/engine/core/world/profiler.js|gl.getExtension(": "the GPU name of the profiler report (WEBGL_debug_renderer_info), on a scratch context of its own: a query, nothing drawn",
+    "LMexpress/engine/core/world/profiler.js|gl.getParameter(": "the GPU name of the profiler report (UNMASKED_RENDERER_WEBGL), on a scratch context of its own: a query, nothing drawn",
+    "LMexpress/engine/core/rooms/private-rooms.js|_gl.getExtension(": "the GPU name of the private room diagnostics (WEBGL_debug_renderer_info), on a scratch context of its own: a query, nothing drawn",
+    "LMexpress/engine/core/rooms/private-rooms.js|_gl.getParameter(": "the GPU name of the private room diagnostics (UNMASKED_RENDERER_WEBGL), on a scratch context of its own: a query, nothing drawn"
+   },
+   "debt": {}
   }
  ]
 }

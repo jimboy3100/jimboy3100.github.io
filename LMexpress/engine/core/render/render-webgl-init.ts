@@ -12,29 +12,6 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
-        /*
-         * The program cache of the raw WebGL context the skin and label uploads use (PixiJS's own
-         * context, _lmSkinGl / _lmTextGl): _lmGlProgram leaves out a useProgram that would set the
-         * program the context already has. The cache is forgotten (_lmGlStReset) after an upload
-         * that saves and puts back the state itself (_lmSkinGpuPut, the label atlas).
-         */
-        _lmGlSt(gl) {
-            var st = this._lmGlStMain;
-            if (st && st.gl === gl) return st;
-            st = { gl: gl, prog: undefined };
-            this._lmGlStMain = st;
-            return st;
-        },
-        /* forget what the cache knows of the context */
-        _lmGlStReset(gl) {
-            this._lmGlStMain = null;
-        },
-        _lmGlProgram(gl, prog) {
-            var st = this._lmGlSt(gl);
-            if (st.prog === prog) return;
-            gl.useProgram(prog);
-            st.prog = prog;
-        },
         /* A view a grid / ring / land pass draws with: a positive finite camera scale and canvas
          * size (_lmGridUniforms, _lmRingsPack). */
         _lmGridGlView(scale, width, height) {

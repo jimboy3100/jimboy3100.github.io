@@ -43,7 +43,7 @@
             sp.label = 'lm-gridgl-sprite';
             sp.visible = false;
             P.stage.addChildAt(sp, P.stage.getChildIndex(P.layers.bg) + 1);
-            var ca = P.gl && typeof P.gl.getContextAttributes === 'function' ? P.gl.getContextAttributes() : null;
+            var ca = this._lmRawGlAttribs(P.gl);
             P.msaa = !ca || ca.antialias !== false;
             P.gridInRT = true;
             this._lmPixiGridPlace(P, false);

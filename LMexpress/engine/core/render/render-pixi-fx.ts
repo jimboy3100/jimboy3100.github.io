@@ -319,7 +319,7 @@
             var rect = (G && G.rect) || (this._lmGhostRectTmp || (this._lmGhostRectTmp = new Float64Array(4)));
             if (!this._lmGhostMaskRect(discs, n, blur, rect)) return true;
             var x0 = rect[0], y0 = rect[1], w = rect[2], h = rect[3];
-            var maxTex = (P.gl && P.gl.getParameter && P.gl.getParameter(P.gl.MAX_TEXTURE_SIZE)) || 4096;
+            var maxTex = this._lmRawGlMaxTex(P.gl) || 4096;
             if (!G || !X || blur > 40 || w > maxTex || h > maxTex || 8 * w * h > 67108864) {
                 return this._lmPixiGhostRaster(Ly, rect, discs, n, fillStyle, shadowColor, a, blur);
             }

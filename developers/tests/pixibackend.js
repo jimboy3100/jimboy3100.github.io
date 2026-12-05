@@ -96,6 +96,8 @@ function fakePixi(o, made) {
     return { VERSION: '8.23.0', WebGLRenderer, WebGPURenderer, CanvasRenderer, isWebGPUSupported: () => Promise.resolve(!!o.gpu) };
 }
 const PIXI_INIT = R('LMexpress/engine/core/render/render-pixi-init.js');
+/* the raw WebGL2 calls render-pixi-init.js makes through (context queries, loss, instance pointers) */
+const PIXI_GL = R('LMexpress/engine/core/render/render-pixi-gl.js');
 /* the renderer the page asks for (lmRenderBackendPref of render-backend-pref.js, with its page state) */
 const RB_PREF_SRC = R('LMexpress/engine/core/settings/render-backend-pref.js');
 const RB_PREF = RB_PREF_SRC.slice(RB_PREF_SRC.indexOf('var _lmRenderBackend = '), RB_PREF_SRC.indexOf('function lmRenderBackendNote('));
@@ -124,6 +126,7 @@ function page(query, settings, stored) {
     });
     win.localStorage = ctx.localStorage;
     vm.runInContext(RB_PREF, ctx, { filename: 'render-backend-pref.js' });
+    vm.runInContext(PIXI_GL, ctx, { filename: 'render-pixi-gl.js' });
     vm.runInContext(PIXI_INIT, ctx, { filename: 'render-pixi-init.js' });
     const dr = win.drawRender;
     dr.canvas = main;

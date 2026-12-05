@@ -7,8 +7,8 @@
             P.specialMaxTextureSize = 0;
             try {
                 var gl = P.gl;
-                if (gl && !gl.isContextLost()) {
-                    var n = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+                if (gl && !this._lmRawGlLost(gl)) {
+                    var n = this._lmRawGlMaxTex(gl);
                     if (typeof n === 'number' && Number.isSafeInteger(n) && n > 0) {
                         P.specialMaxTextureSize = n;
                     }
@@ -288,7 +288,7 @@
                     self._lmPixiGpuWatch(P);
                 P.aa = aa;
                 try {
-                    var ca = R.gl && R.gl.getContextAttributes();
+                    var ca = R.gl && self._lmRawGlAttribs(R.gl);
                     if (ca && typeof ca.antialias === 'boolean')
                         P.aaGot = ca.antialias;
                 }
@@ -545,11 +545,8 @@
             }
             catch (e) { }
             try {
-                if (gl && (!gl.isContextLost || !gl.isContextLost())) {
-                    var ext = gl.getExtension('WEBGL_lose_context');
-                    if (ext)
-                        ext.loseContext();
-                }
+                if (gl && !this._lmRawGlLost(gl))
+                    this._lmRawGlRelease(gl);
             }
             catch (e) { }
         },
@@ -1029,7 +1026,7 @@
         _lmPixiPollLost(P) {
             if (P.lost)
                 return true;
-            if (P.gl && P.gl.isContextLost && P.gl.isContextLost())
+            if (this._lmRawGlLost(P.gl))
                 return this._lmPixiMarkLost(P);
             return false;
         },
@@ -1048,7 +1045,7 @@
             function restored() {
                 if (self._lmPixi !== P || P.state === 'off' || P.unwatchLoss !== unwatch || !P.lost)
                     return;
-                if (P.gl && P.gl.isContextLost && P.gl.isContextLost())
+                if (self._lmRawGlLost(P.gl))
                     return;
                 self._lmGlGen = (self._lmGlGen || 0) + 1;
                 if (self._lmSkinReady && typeof self._lmSkinPurge === 'function')
@@ -1094,7 +1091,7 @@
          * reads it itself right after, so nothing waits more), a failed one is kept in P.linkFail and
          * the present that follows hands over to WebGL (_lmPixiPresent, _lmPixiFail). */
         _lmPixiLinkWatch(P) {
-            var gl = P.gl;
+            var gl = P.gl, self = this;
             if (!gl || gl._lmPxLink || typeof gl.linkProgram !== 'function')
                 return;
             var link = gl.linkProgram;
@@ -1103,9 +1100,9 @@
             var wrapped = function (prog) {
                 var r = link.call(gl, prog);
                 try {
-                    if (P.unwatchLink === unwatch && !P.linkFail && !gl.isContextLost() && !gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-                        P.linkFail = 'shader link failed: ' + String(gl.getProgramInfoLog(prog) || '').slice(0, 160);
-                    }
+                    var why = P.unwatchLink === unwatch && !P.linkFail ? self._lmRawGlLinkFail(gl, prog) : null;
+                    if (why !== null)
+                        P.linkFail = 'shader link failed: ' + why;
                 }
                 catch (e) { }
                 return r;
@@ -1291,13 +1288,10 @@
             var prog = D.shader.glProgram;
             r.geometry.bind(A.geom, prog);
             r.state.set(D.state);
-            var gl = r.gl, ad = prog._attributeData, st = A.stride * 4, o = D.base * st;
+            var st = A.stride * 4;
             r.buffer.bind(A.buf);
-            for (var i = 0; i < A.inst.length; i++) {
-                var a = A.inst[i], d = ad[a.name];
-                if (d && d.location >= 0)
-                    gl.vertexAttribPointer(d.location, a.size, gl.FLOAT, false, st, o + a.off);
-            }
+            /* the instance attributes from this run's first instance on (render-pixi-gl.js) */
+            this._lmRawGlInstPointers(r.gl, prog, A.inst, st, D.base * st);
             r.geometry.draw('triangle-strip', 4, 0, D.n);
         },
         /* The stage without needless changes. A child added to or removed from a container, or a

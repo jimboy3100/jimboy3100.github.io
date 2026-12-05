@@ -1710,11 +1710,47 @@ interface DrawRender {
     glTextAtlasBanks: number;
     glTextAtlasData: Float32Array;
     glTextAtlasMax: number;
-    /* ---- render-webgl-init.js: the program cache, canvases (setCanvas, initOverlayCanvas,
-     * resizeCanvas) and canUseWebGLScene with its overlay mark boxes ---- */
+    /* ---- render-pixi-gl.js: the raw WebGL2 calls (on the PixiJS renderer's context only):
+     * the program cache and link, the skin arrays and put program, the label atlas copies ---- */
     _lmGlSt(gl: WebGL2RenderingContext): LmGlState;
     _lmGlStReset(gl: WebGL2RenderingContext): void;
     _lmGlProgram(gl: WebGL2RenderingContext, prog: WebGLProgram | null): void;
+    /* gl is there and lost */
+    _lmRawGlLost(gl: WebGL2RenderingContext | null | undefined): boolean;
+    /* MAX_TEXTURE_SIZE (0: not known) / MAX_ARRAY_TEXTURE_LAYERS (0: not known) */
+    _lmRawGlMaxTex(gl: WebGL2RenderingContext | null | undefined): number;
+    _lmRawGlMaxLayers(gl: WebGL2RenderingContext): number;
+    _lmRawGlAttribs(gl: WebGL2RenderingContext | null | undefined): WebGLContextAttributes | null;
+    /* why prog did not link (its info log), or null: linked or the context is lost */
+    _lmRawGlLinkFail(gl: WebGL2RenderingContext, prog: WebGLProgram): string | null;
+    /* lets go of a context PixiJS made and never adopted */
+    _lmRawGlRelease(gl: WebGL2RenderingContext): void;
+    /* depth function LEQUAL (true) or the GL default LESS */
+    _lmRawGlDepth(gl: WebGL2RenderingContext, lequal: boolean): void;
+    _lmRawGlInstPointers(gl: WebGL2RenderingContext, prog: LmPixiWorldProgram, inst: readonly LmPixiInstanceAttr[], stride: number, off: number): void;
+    _lmRawGlArrayInit(gl: WebGL2RenderingContext, tex: WebGLTexture, unit1: boolean): void;
+    _lmRawGlArrayUnbind(gl: WebGL2RenderingContext): void;
+    /* src (size x size) into layer z of the texture array dst, from src itself */
+    _lmRawGlLayerPut(gl: WebGL2RenderingContext, dst: LmSkinArray, z: number, size: number, src: LmSkinNode): void;
+    /* the GPU skin put: src into layer z of arr through the put program g; false: not drawn */
+    _lmRawGlSkinDraw(gl: WebGL2RenderingContext, g: NonNullable<DrawRender['_lmSkinPut']>, src: LmSkinNode, arr: LmSkinArray, z: number, size: number): boolean;
+    _lmRawGlFence(gl: WebGL2RenderingContext): WebGLSync | null;
+    _lmRawGlSyncDone(gl: WebGL2RenderingContext, sync: WebGLSync): boolean;
+    _lmRawGlSyncFree(gl: WebGL2RenderingContext, sync: WebGLSync): void;
+    /* the collected errors (up to 4) include OUT_OF_MEMORY */
+    _lmRawGlOom(gl: WebGL2RenderingContext): boolean;
+    _lmRawGlUnit0(gl: WebGL2RenderingContext): void;
+    /* e's own texture copied into slot of bank; false: a step failed */
+    _lmRawGlAdopt(gl: WebGL2RenderingContext, a: LmTextAtlas, e: LmTextEntry, slot: LmAtlasSlot, bank: LmTextAtlasBank): boolean;
+    /* _textCanvas (w x h) into slot of bank (null: missing); false: not done */
+    _lmRawGlAtlasPut(gl: WebGL2RenderingContext, a: LmTextAtlas, bank: LmTextAtlasBank | null, slot: LmAtlasSlot, w: number, h: number): boolean;
+    /* the stage up once and its labels copied into their slots; throws on a failure */
+    _lmRawGlStageCopy(gl: WebGL2RenderingContext, a: LmTextAtlas, st: LmTextStage, list: LmTextStage['list']): void;
+    _lmRawGlAtlasFree(gl: WebGL2RenderingContext, atl: LmTextAtlas): void;
+    /* a label's own texture written (tex null: make() gives it); the texture, or null */
+    _lmRawGlOwnPut(gl: WebGL2RenderingContext, tex: WebGLTexture | null, make: () => WebGLTexture | null | undefined, stage: LmTextStage | null | undefined, at: number[] | null | undefined, w: number, h: number): WebGLTexture | null;
+    /* ---- render-webgl-init.js: canvases (setCanvas, initOverlayCanvas, resizeCanvas) and
+     * canUseWebGLScene with its overlay mark boxes ---- */
     _lmGridGlView(scale: number, width: number, height: number): boolean;
     setCanvas(): void;
     _lmGlslGrid(): LmGlslPair;

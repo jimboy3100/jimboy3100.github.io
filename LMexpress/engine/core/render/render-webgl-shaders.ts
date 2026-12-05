@@ -988,74 +988,7 @@
                 }`
             };
         },
-
-        /*
-         * The one shader compile + program link of the renderer, for a raw WebGL context
-         * (the PixiJS one): the linked program, or null when a shader does
-         * not compile or the program does not link; nothing it made is left behind
-         * then, and the shader objects are always deleted after the link. label
-         * names it in the message; throws: throw an Error instead of returning null.
-         * Exception-safe (#74 PX-LINK-UPLOAD B): each object is held by this function as soon as it
-         * is created, so a throw of shaderSource, compile, attach, link, detach or a log lookup
-         * still deletes the temporary shaders and the failed program (a delete that throws does not
-         * stop the others); it becomes the same null / Error as a failed compile. Only a program that
-         * linked is returned and kept.
-         * Does not use this, so it can be handed to the builders as a function.
-         */
-        _lmGlLinkProgram(gl, vsSource, fsSource, label, throws) {
-            var name = label || 'WebGL';
-            var /** @type {unknown} */ error: unknown = null;
-            var /** @type {WebGLShader | null} */ vs: WebGLShader | null = null;
-            var /** @type {WebGLShader | null} */ fs: WebGLShader | null = null;
-            var /** @type {WebGLProgram | null} */ prog: WebGLProgram | null = null;
-            var ok = false;
-            /** @param {WebGLShader | null} shader @param {string} source */
-            function compile(shader: WebGLShader | null, source: string) {
-                /* null on a lost context: no shader, the same failure as a compile error */
-                if (!shader) throw new Error(name + ' shader create failed (context lost)');
-                gl.shaderSource(shader, source);
-                gl.compileShader(shader);
-                if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
-                    throw new Error(name + ' shader compile failed: ' + gl.getShaderInfoLog(shader));
-            }
-            /** @param {WebGLShader | null} shader */
-            function freeShader(shader: WebGLShader | null) {
-                if (!shader) return;
-                try { gl.deleteShader(shader); } catch (e) { /* the other objects are still deleted */ }
-            }
-            try {
-                vs = gl.createShader(gl.VERTEX_SHADER);
-                compile(vs, vsSource);
-                fs = gl.createShader(gl.FRAGMENT_SHADER);
-                compile(fs, fsSource);
-                prog = gl.createProgram();
-                /* null on a lost context: the shaders are deleted below, null or the Error is returned */
-                if (!prog) throw new Error(name + ' program create failed (context lost)');
-                gl.attachShader(prog, /** @type {WebGLShader} */ ((vs) as WebGLShader));
-                gl.attachShader(prog, /** @type {WebGLShader} */ ((fs) as WebGLShader));
-                gl.linkProgram(prog);
-                if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
-                    throw new Error(name + ' program link failed: ' + gl.getProgramInfoLog(prog));
-                gl.detachShader(prog, /** @type {WebGLShader} */ ((vs) as WebGLShader));
-                gl.detachShader(prog, /** @type {WebGLShader} */ ((fs) as WebGLShader));
-                if (gl.isContextLost && gl.isContextLost()) throw new Error(name + ' context lost during link');
-                ok = true;
-            } catch (e) {
-                error = e;
-            } finally {
-                /* the failed program first, so it holds no shader when they are deleted */
-                if (!ok && prog) {
-                    try { gl.deleteProgram(prog); } catch (e) { /* the shaders are still deleted */ }
-                }
-                freeShader(vs);
-                freeShader(fs);
-            }
-            if (ok) return prog;
-            var message = String((error instanceof Error && error.message) || error || name + ' program build failed');
-            if (throws) throw new Error(message);
-            console.warn('[LegendMod WebGL] ' + message);
-            return null;
-        },
+        /* (the program link of the raw context: _lmGlLinkProgram, render-pixi-gl.js) */
         /* GLSL of the cursor bubble program: the PixiJS bubble mesh (render-pixi-fx.js,
          * drawWebGLBubbleBatchCursor) */
         _lmGlslBubble() {
@@ -2158,15 +2091,7 @@
             };
         },
         /* own: asked for by the player's own (or a multibox unit's) cell, uploaded before other skins */
-        /* The context the skin texture arrays live in: the PixiJS renderer's (its state cache is
-         * reset before PixiJS draws again: rawGl). peek: a caller that only asks whether there is
-         * one: no reset for it */
-        _lmSkinGl(peek) {
-            var P = this._lmPixi;
-            if (!P || !P.skins || P.lost) return null;
-            if (!peek) P.rawGl = true;
-            return /** @type {WebGL2RenderingContext} */ ((P.gl) as WebGL2RenderingContext);
-        },
+        /* (the context the skin texture arrays live in: _lmSkinGl, render-pixi-gl.js) */
         uploadSkinTexture(sourceNode, keyNode, own) {
             /* no skin array while no PixiJS draws (_lmGlSkinRelease) */
             if (!this._lmSkinGl(true) || !this.glSkinArray || !sourceNode) return -1;
@@ -2254,23 +2179,7 @@
                  * pixels that may be overwritten (a failed source above keeps the old skin) */
                 this._lmSkinLayerStore(layer, node, typeof sourceNode === 'string' ? [sourceNode] : []);
 
-                gl.bindTexture(gl.TEXTURE_2D_ARRAY, dst);
-
-                gl.texSubImage3D(
-                    gl.TEXTURE_2D_ARRAY,
-                    0,
-                    0,
-                    0,
-                    layer % (this.glSkinMaxLayers || 128),
-                    size,
-                    size,
-                    1,
-                    gl.RGBA,
-                    gl.UNSIGNED_BYTE,
-                    srcCanvas
-                );
-
-                gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+                this._lmRawGlLayerPut(gl, dst, layer % (this.glSkinMaxLayers || 128), size, srcCanvas);
                 /* a context lost or a skin array replaced meanwhile: nothing is published */
                 if (!this._lmSkinPutSame(gl, gen, base, dst, layer)) return -1;
                 /* published only after the upload and the unbind */
@@ -2283,7 +2192,7 @@
                 /* a tainted scratch canvas would fail every later upload: start a fresh one */
                 this._lmSkinScratch = null;
                 try {
-                    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+                    this._lmRawGlArrayUnbind(gl);
                 } catch (unbindError) { }
                 if (typeof sourceNode === 'string' && this.glSkinMap) {
                     this.glSkinMap[sourceNode] = -1;
@@ -2388,7 +2297,7 @@
                 var keys = job.keys;
                 var i;
                 /* a job queued before a context loss (or loss and restore): dropped, the next draw asks again */
-                if (!gl || gl.isContextLost() || !this.glSkinArray || job.gen !== this._lmGlGen) return;
+                if (!gl || this._lmRawGlLost(gl) || !this.glSkinArray || job.gen !== this._lmGlGen) return;
                 if (!this.glSkinNodeMap) this.glSkinNodeMap = new WeakMap();
                 var known = this.glSkinNodeMap.get(node);
                 if (typeof known !== 'number') {
@@ -2443,16 +2352,14 @@
                         window.lmCounters && window.lmCounters.inc('textureUploads');
                         /* cv is set: the scratch above with bmp, _lmSkinSized without */
                         if (job.sync || !this._lmSkinGpuPut(/** @type {LmSkinNode} */ ((cv) as LmSkinNode), layer, !!bmp)) {
-                            gl.bindTexture(gl.TEXTURE_2D_ARRAY, dst);
-                            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer % (this.glSkinMaxLayers || 128), size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, /** @type {LmSkinNode} */ ((cv) as LmSkinNode));
-                            gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+                            this._lmRawGlLayerPut(gl, dst, layer % (this.glSkinMaxLayers || 128), size, /** @type {LmSkinNode} */ ((cv) as LmSkinNode));
                         }
                     } catch (upErr) {
                         /* as the synchronous path: a tainted canvas stays tainted, start a fresh one */
                         this._lmSkinCpuScratch = null;
                         this._lmSkinGpuScratch = null;
                         this._lmSkinScratch = null;
-                        try { gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); } catch (unbindError) { }
+                        try { this._lmRawGlArrayUnbind(gl); } catch (unbindError) { }
                         if (this.glSkinMap) {
                             for (i = 0; i < keys.length; i++) this.glSkinMap[keys[i]] = -1;
                         }
@@ -2496,15 +2403,11 @@
             var tex = px.tex;
             try {
                 if (!tex) throw new Error('skin texture allocation failed');
-                gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                this._lmRawGlArrayInit(gl, tex, false);
             } catch (e) {
                 try { px.src.destroy(); } catch (cleanup) { }
                 throw e;
-            } finally { try { gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); } catch (cleanup) { } }
+            } finally { try { this._lmRawGlArrayUnbind(gl); } catch (cleanup) { } }
             this.glSkinArray = tex;
             this._lmSkinSrc = [px.src, null];
             this.glSkinTexSize = 512;
@@ -2546,59 +2449,6 @@
         _lmGlFrameStart(now) {
             if (this._lmPixiTick) this._lmPixiTick(now);
         },
-        /* the skin upload program (_lmSkinPut) of gl: published only when every handle was made;
-         * a failure deletes what this call made (#74 PX-30), and skins are uploaded from their canvas */
-        initWebGLSkinPut(gl, createAndLinkProgram) {
-            this._lmSkinPut = null;
-            /* each handle is stored here as soon as it is made, so a throw loses none of them */
-            var /** @type {{ prog: WebGLProgram | null, vao: WebGLVertexArrayObject | null, fb: WebGLFramebuffer | null, src: WebGLTexture | null, lut: WebGLTexture | null }} */ g: { prog: WebGLProgram | null, vao: WebGLVertexArrayObject | null, fb: WebGLFramebuffer | null, src: WebGLTexture | null, lut: WebGLTexture | null } = { prog: null, vao: null, fb: null, src: null, lut: null };
-            try {
-                var vs = '#version 300 es\n' +
-                    'void main() { gl_Position = vec4(float((gl_VertexID & 1) << 2) - 1.0, float((gl_VertexID & 2) << 1) - 1.0, 0.0, 1.0); }';
-                var fs = '#version 300 es\nprecision highp float;\nuniform highp sampler2D u_src;\nuniform highp sampler2D u_lut;\nout vec4 o;\n' +
-                    'void main() {\n' +
-                    '    ivec4 q = ivec4(texelFetch(u_src, ivec2(gl_FragCoord.xy), 0) * 255.0 + 0.5);\n' +
-                    '    o = vec4(texelFetch(u_lut, ivec2(q.r, q.a), 0).r, texelFetch(u_lut, ivec2(q.g, q.a), 0).r,\n' +
-                    '        texelFetch(u_lut, ivec2(q.b, q.a), 0).r, float(q.a) / 255.0);\n' +
-                    '}';
-                var prog = createAndLinkProgram(gl, vs, fs);
-                if (!prog) return;
-                g.prog = prog;
-                g.vao = gl.createVertexArray();
-                g.fb = gl.createFramebuffer();
-                g.src = gl.createTexture();
-                g.lut = gl.createTexture();
-                /* null on a lost context: nothing is published */
-                if (!g.vao || !g.fb || !g.src || !g.lut) throw new Error('skin upload objects not created');
-                this._lmGlProgram(gl, prog);
-                gl.uniform1i(gl.getUniformLocation(prog, 'u_src'), 2);
-                gl.uniform1i(gl.getUniformLocation(prog, 'u_lut'), 3);
-                this._lmGlProgram(gl, null);
-                gl.activeTexture(gl.TEXTURE3);
-                gl.bindTexture(gl.TEXTURE_2D, g.lut);
-                gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, lmSkinUnpremulLut());
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-                gl.activeTexture(gl.TEXTURE2);
-                gl.bindTexture(gl.TEXTURE_2D, g.src);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-                gl.activeTexture(gl.TEXTURE0);
-                this._lmSkinPut = { prog: prog, vao: g.vao, fb: g.fb, src: g.src, lut: g.lut };
-            } catch (e) {
-                console.warn('[LegendMod WebGL] GPU skin upload unavailable; skins are uploaded from their canvas:', e);
-                try { gl.activeTexture(gl.TEXTURE0); } catch (e2) { }
-                /* the program state owner forgets the failed program before it is deleted */
-                try { this._lmGlProgram(gl, null); } catch (e2) { }
-                /* each delete on its own: one that throws does not keep the others */
-                try { if (g.vao) gl.deleteVertexArray(g.vao); } catch (e2) { }
-                try { if (g.fb) gl.deleteFramebuffer(g.fb); } catch (e2) { }
-                try { if (g.src) gl.deleteTexture(g.src); } catch (e2) { }
-                try { if (g.lut) gl.deleteTexture(g.lut); } catch (e2) { }
-                try { if (g.prog) gl.deleteProgram(g.prog); } catch (e2) { }
-                this._lmSkinPut = null;
-            }
-        },
         /* src (size x size) into the layer; copy: src is a CPU canvas (copied onto a GPU canvas
          * first). False when the program is missing or the layer cannot be drawn into (then the
          * caller uploads from the canvas). Throws as texImage2D does (tainted canvas). */
@@ -2624,59 +2474,9 @@
                 gc._lmCtx.drawImage(src, 0, 0);
                 src = gc;
             }
-            /* these are kept on the JS side by the browser: no wait for the GPU */
-            var unit = gl.getParameter(gl.ACTIVE_TEXTURE), pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
-            try {
-                try {
-                    gl.activeTexture(gl.TEXTURE3);
-                    gl.bindTexture(gl.TEXTURE_2D, g.lut);
-                    gl.activeTexture(gl.TEXTURE2);
-                    gl.bindTexture(gl.TEXTURE_2D, g.src);
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-                } finally {
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre);
-                    gl.activeTexture(unit);
-                }
-                var prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING), fb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
-                var caps = [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST, gl.DITHER], on = [], i, drawn = false;
-                try {
-                    for (i = 0; i < caps.length; i++) {
-                        on.push(gl.isEnabled(caps[i]));
-                        if (on[i]) gl.disable(caps[i]);
-                    }
-                    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, g.fb);
-                    /* checked at the top: the layer has its array */
-                    gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, arr, 0, layer % (this.glSkinMaxLayers || 128));
-                    /* WebGL reports no error by throwing: whether the layers can be drawn into is asked
-                     * once per texture array (every layer has the same format), not per skin (the
-                     * question waits for the GPU) */
-                    if (arr._lmPutOk === undefined) {
-                        arr._lmPutOk = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-                        if (!arr._lmPutOk) console.warn('[LegendMod WebGL] skin layers cannot be drawn into; skins are uploaded from their canvas');
-                    }
-                    if (arr._lmPutOk) {
-                        gl.viewport(0, 0, size, size);
-                        gl.useProgram(g.prog);
-                        gl.bindVertexArray(g.vao);
-                        gl.drawArrays(gl.TRIANGLES, 0, 3);
-                        drawn = true;
-                    }
-                } finally {
-                    /* the frame's state back, also when a call above threw */
-                    gl.bindVertexArray(vao);
-                    gl.useProgram(prog);
-                    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb);
-                    /* the viewport the resize handler sets on this canvas (this context draws nothing
-                     * with another one) */
-                    gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
-                    for (i = 0; i < on.length; i++) if (on[i]) gl.enable(caps[i]);
-                }
-                return drawn;
-            } finally {
-                /* set here past the state cache: what it knows of this context is forgotten */
-                this._lmGlStReset(gl);
-            }
+            /* the draw into the layer, the GL state put back (render-pixi-gl.js); checked at the top:
+             * the layer has its array */
+            return this._lmRawGlSkinDraw(gl, g, src, arr, layer % (this.glSkinMaxLayers || 128), size);
         },
 
         /* Skin layer bookkeeping around lmSkinLayersNew / lmSkinLayerPick / lmSkinLayerTake.
@@ -2719,11 +2519,7 @@
                 px = this._lmPixiTexArray(size, size, n);
                 var tex = px.tex;
                 if (!tex) throw new Error('second skin texture allocation failed');
-                gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                this._lmRawGlArrayInit(gl, tex, false);
                 (this._lmSkinSrc as (LmPixiSource | null)[])[1] = px.src;
                 this.glSkinArray2 = tex;
                 return true;
@@ -2732,17 +2528,17 @@
                 /* a failure of a context lost meanwhile says nothing about memory: that generation
                  * ends, the restored one may try again (#74 PX-30); any other failure keeps it off */
                 var lostNow = false;
-                try { lostNow = !!(gl.isContextLost && gl.isContextLost()); } catch (lostError) { }
+                try { lostNow = this._lmRawGlLost(gl); } catch (lostError) { }
                 if (!lostNow) this._lmSkinBankNo = true;
                 return false;
-            } finally { try { gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); } catch (cleanup) { } }
+            } finally { try { this._lmRawGlArrayUnbind(gl); } catch (cleanup) { } }
         },
         /* whether the second skin array can be made now (nothing is made here). The shaders take
          * layers from 128 on from it */
         _lmSkinBankCan() {
             var gl = this._lmSkinGl(true);
             return (this.glSkinMaxLayers || 128) === 128 && !!gl && !!this.glSkinArray && !this.glSkinArray2 && !this._lmSkinBankNo &&
-                !(gl.isContextLost && gl.isContextLost());
+                !this._lmRawGlLost(gl);
         },
         /* the texture array that holds skin layer l (layer l - 128 of the second one from 128 on);
          * null for anything but a whole layer of an array that exists (#74 PX-SKIN-BANK-RESIDENCY:
@@ -2757,7 +2553,7 @@
          * maps describe other arrays now: the new keys are not published (and no newer ones dropped) */
         _lmSkinPutSame(gl, gen, base, dst, layer) {
             return gen === (this._lmGlGen || 0) && base === this.glSkinArray && dst === this._lmSkinArrayOf(layer) &&
-                !(gl.isContextLost && gl.isContextLost());
+                !this._lmRawGlLost(gl);
         },
         /* a layer is drawn in this frame: it is not reused before the frame after next */
         _lmSkinLayerUsed(layer) {
@@ -2992,7 +2788,7 @@
                     throw new Error('video texture upload unavailable');
                 }
                 var gl = this._lmSkinGl(true);
-                if (!gl || (gl.isContextLost && gl.isContextLost()) || !this._lmVideoJobCurrent(j)) {
+                if (!gl || this._lmRawGlLost(gl) || !this._lmVideoJobCurrent(j)) {
                     throw new Error('video upload context changed');
                 }
                 if (!this.glSkinMap) this.glSkinMap = {};

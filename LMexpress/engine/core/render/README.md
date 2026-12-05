@@ -26,7 +26,12 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   `render-2d-rings.js` (circles, split ranges, opponent rings, bubbles, teammates indicator) and
   `render-2d-areas.js` (teams pie chart, battle royale, danger and safe areas, arc text).
 - `render-frame.js`: `setView` (camera) and `renderFrame` (one frame).
-- `render-webgl-init.js`: canvases, the program cache of the PixiJS raw context (`_lmGlProgram`), `canUseWebGLScene` and its reasons.
+- `render-pixi-gl.js`: every raw WebGL2 call of the renderer, on the PixiJS renderer's own context only
+  (`renderer.gl` through `_lmSkinGl` / `_lmTextGl`, or a draw callback's `r.gl`): the `_lmRawGl*`
+  primitives (loss, limits, texture array layers, the skin put draw, label atlas copies, fences, depth
+  function, instance pointers), the skin put program `initWebGLSkinPut`, the program link
+  `_lmGlLinkProgram` and the program cache of the raw context (`_lmGlProgram`, `_lmGlSt`).
+- `render-webgl-init.js`: canvases, `canUseWebGLScene` and its reasons.
 - `render-webgl-shaders.js` (the shared GLSL `_lmGlsl*`, skin texture uploads and arrays),
   `render-webgl-cells.js` (the body and jelly packers `_lmCellPack`, `_lmJellyPack`),
   `render-webgl-text.js` (label rasters and atlas, `drawWebGLTextQuad`), `render-webgl-shapes.js`
@@ -57,6 +62,10 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
 ## Invariants
 
 - `drawRender.render` always schedules the next frame, also when `renderFrame` throws.
+- No file of `LMexpress/engine` but `render-pixi-gl.js` calls `gl.*` (developers/tests/boundaries.js
+  `raw-gl`; the GPU name probes of `world/profiler.js` and `rooms/private-rooms.js` excepted). Each
+  upload outside a PixiJS pass takes the context from `_lmSkinGl` / `_lmTextGl`, which set `P.rawGl`
+  (PixiJS resets its state cache before it draws again); a draw callback uses its own `r.gl`.
 - The skin and label uploads on the PixiJS raw context set the program only through `_lmGlProgram`
   (cache `_lmGlSt`); the cache is forgotten (`_lmGlStReset`) after an upload that saves and puts back
   the state itself (`_lmSkinGpuPut`, the label atlas) and when PixiJS is adopted.

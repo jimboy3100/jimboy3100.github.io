@@ -233,6 +233,7 @@
     "LMexpress/engine/core/world/profiler.js",
     "LMexpress/engine/core/world/frame-step.js",
     "LMexpress/engine/core/render/render-el-map.js",
+    "LMexpress/engine/core/render/render-pixi-gl.js",
     "LMexpress/engine/core/render/render-webgl-init.js",
     "LMexpress/engine/core/render/render-webgl-shaders.js",
     "LMexpress/engine/core/render/render-pixi-skin-upload.js",

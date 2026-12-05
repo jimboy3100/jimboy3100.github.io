@@ -132,6 +132,7 @@
         ['_lmCore_profiler', 'world/profiler.js'],
         ['_lmCore_world_frame_step', 'world/frame-step.js'],
         ['_lmCore_render_el_map', 'render/render-el-map.js'],
+        ['_lmCore_render_pixi_gl', 'render/render-pixi-gl.js'],
         ['_lmCore_render_webgl_init', 'render/render-webgl-init.js'],
         ['_lmCore_render_webgl_shaders', 'render/render-webgl-shaders.js'],
         ['_lmCore_render_pixi_skin_upload', 'render/render-pixi-skin-upload.js'],
@@ -190,10 +191,8 @@
         return false;
     }
     if (requiredCoreMissing()) return;
-
     /* Preserve the original feature stubs, queued calls and observer on repeated execution. */
     if (window._lmCore_feature_loaders === true && window._lmEngineBootReady === true) return;
-
     /* Expanding Land link rewriter: initial pass over the page, then watch for new elements added to the DOM */
     function _watchExpandingLinks(): void {
         var _elRewriteMap = [
@@ -331,7 +330,6 @@
     })();
     if (!L.load) return;
     var v = function () { return window.OgVer || ''; }; /* version: no stale cached copy after an update */
-
     /* Auto-load Extended UI Features Module */
     L.load('extendedUi', 'https://www.legendmod.ml/LMexpress/lm_extended_ui.js?v=' + v());
     /* HUD helpers: merge sound, relative mass,

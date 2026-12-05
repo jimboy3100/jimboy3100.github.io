@@ -131,7 +131,7 @@ function page(query, storage, settings) {
         defaultmapsettings: Object.assign({ renderBackend: 'auto', glAntialias: true }, settings || {}),
         console: { warn: (...a) => { notes.push(a.join(' ')); }, error: (...a) => { notes.push(a.join(' ')); }, log() { } }, Promise, performance: { now: () => 0 }, LM: {}, WeakMap, Map });
     vm.runInContext(rbPrefSrc, ctx, { filename: 'render-backend-pref.js' });
-    for (const f of ['render-webgl-shaders.js', 'render-pixi-skin-upload.js', ...sourcePaths.RENDER_2D_FAMILY.map((n) => n + '.js'), 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js'])
+    for (const f of ['render-pixi-gl.js', 'render-webgl-shaders.js', 'render-pixi-skin-upload.js', ...sourcePaths.RENDER_2D_FAMILY.map((n) => n + '.js'), 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js'])
         vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
     return { win, ctx, dr: win.drawRender, main, parent, ls, notes };
 }
@@ -1158,7 +1158,11 @@ check('labels: the atlas GLSL (_lmGlslTextAtlas) and the cell pass (_lmTextPassC
     /this\._lmTextPassCells\(cellsArray\)/.test(ptext) && !/#version 300 es/.test(ptext));
 /* _lmTextGl / _lmTextOk / _lmTextFlush of render-webgl-text.js on stand-ins */
 const method = (s, name) => { const a = s.indexOf('        ' + name + '('), bEnd = s.indexOf('\n        },\n', a); return s.slice(a + 8, bEnd + 10); };
-const T = vm.runInNewContext('({' + [method(text, '_lmTextGl'), method(text, '_lmTextOk'), method(text, '_lmTextFlush'), method(text, '_lmTextStageFlush'), method(text, '_lmTextAtlasBankOf')].join(',') + '})', { defaultSettings: {}, lmTextAtlasUnit: (bk) => bk, lmClockMs: () => 0 });
+/* the label atlas's raw GL (the context, the stage upload and copies) is in render-pixi-gl.js */
+const pgl = R('LMexpress/engine/core/render/render-pixi-gl.js');
+/* every _lmRawGl* primitive of render-pixi-gl.js, for the vm objects whose methods call them */
+const RAWGL = (pgl.match(/^ {8}_lmRawGl\w+\(/gm) || []).map((h) => method(pgl, h.trim().slice(0, -1)));
+const T = vm.runInNewContext('({' + [method(pgl, '_lmTextGl'), method(pgl, '_lmRawGlLost'), method(pgl, '_lmRawGlStageCopy'), method(text, '_lmTextOk'), method(text, '_lmTextFlush'), method(text, '_lmTextStageFlush'), method(text, '_lmTextAtlasBankOf')].join(',') + '})', { defaultSettings: {}, lmTextAtlasUnit: (bk) => bk, lmClockMs: () => 0 });
 const fakeGl = { id: 'gl' };
 T.gl = fakeGl;
 T.glTextProgram = {};
@@ -1307,7 +1311,7 @@ check('helper rings: drawn by PixiJS under the food while it draws (food can sta
 check('grid layers (grid, rings, debris; the food layer stays after the help layer, W1): each mesh (and the translucent food runs) with the premultiplied blend the retired gridGl had (normal-npm) into one render texture shown premultiplied (normal)', /'grid', 'rings', 'debris'\]\.forEach/.test(pworld) && (pworld.match(/blendMode = 'normal-npm'/g) || []).length === 6 &&
     /sp\.blendMode = 'normal';/.test(pworld) && /RenderTexture\.create/.test(pworld) && !/blendMode = 'lm-|blendModesMap/.test(pworld));
 /* ---- P2: the skins ---- */
-const S2 = vm.runInNewContext('({' + [method(shaders, '_lmSkinGl'), method(shaders, '_lmGlSkinArrayMake'), method(shaders, '_lmGlSkinRelease')].join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
+const S2 = vm.runInNewContext('({' + [method(pgl, '_lmSkinGl'), method(shaders, '_lmGlSkinArrayMake'), method(shaders, '_lmGlSkinRelease'), ...RAWGL].join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
 const glCalls = [];
 const fakeGl2 = new Proxy({ TEXTURE_2D_ARRAY: 1, RGBA8: 2, TEXTURE_MIN_FILTER: 3, TEXTURE_MAG_FILTER: 4, TEXTURE_WRAP_S: 5, TEXTURE_WRAP_T: 6, LINEAR: 7, CLAMP_TO_EDGE: 8 }, { get: (t, k) => (k in t ? t[k] : (..._a) => { glCalls.push(k); return k === 'createTexture' ? { raw: true } : undefined; }) });
 S2.gl = fakeGl2;
@@ -1584,7 +1588,7 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
                 throw new Error(k + ' fixture');
             return undefined;
         } });
-    const T = vm.runInNewContext('({' + ['_lmPixiTextOwnPut', '_lmTextOwnFree'].map((n) => method(ptextSrc, n)).join(',') + '})', {
+    const T = vm.runInNewContext('({' + [...['_lmPixiTextOwnPut', '_lmTextOwnFree'].map((n) => method(ptextSrc, n)), ...RAWGL, method(pgl, '_lmGlStReset')].join(',') + '})', {
         window: { PIXI: { TextureSource: function () { made = mk(); return made; } } }
     });
     Object.assign(T, { _lmPixi: { lost: false, frameN: 5, rawGl: false, renderer: { texture: { getGlSource: () => ({ texture: {} }) } } },
@@ -1611,7 +1615,7 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
 /* PX-LINK-UPLOAD B: the shared linker deletes its temporary shaders and a failed program whatever throws,
  * null for an optional program, an Error for a mandatory one */
 {
-    const LK = vm.runInNewContext('({' + method(shaders, '_lmGlLinkProgram') + '})', { console: { warn() { } } });
+    const LK = vm.runInNewContext('({' + method(pgl, '_lmGlLinkProgram') + '})', { console: { warn() { } } });
     const linkRun = (opt) => {
         let made = 0, nulls = 0;
         const live = new Set(), seen = {}, tried = [];
@@ -1679,7 +1683,7 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
         const gl = new Proxy({ TEXTURE0: 0, TEXTURE2: 2, TEXTURE3: 3 }, { get: (t, k) => k in t ? t[k] :
                 /^create/.test(k) ? make(k) : /^delete/.test(k) ? (o) => { live.delete(o.id); } : () => { if (k === failAt)
                     throw new Error(k + ' threw'); } });
-        const P = vm.runInNewContext('({' + method(shaders, 'initWebGLSkinPut') + '})', { console: { warn() { } }, lmSkinUnpremulLut: () => new Uint8Array(1) });
+        const P = vm.runInNewContext('({' + method(pgl, 'initWebGLSkinPut') + '})', { console: { warn() { } }, lmSkinUnpremulLut: () => new Uint8Array(1) });
         P._lmGlProgram = (_g, p) => { used.push(p); };
         P.initWebGLSkinPut(gl, () => { if (failAt === 'link')
             return null; const id = 'prog' + (++n); live.add(id); return { id }; });
@@ -1693,7 +1697,7 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
 /* ---- P4: jelly ---- */
 check('jelly: the GLSL (_lmGlslJelly) and the vertex/index writer (_lmJellyPack) of the PixiJS meshes; no WebGL jelly submit (#74 R)', !/initWebGLJellyRenderer\(|drawWebGLCellBatch\(/.test(cells) && /this\._lmGlslJelly\(\)/.test(pcells) && /var jn = this\._lmJellyPack\(cellsArray\);/.test(pcells) && !/#version 300 es/.test(pcells));
 check('jelly: capacity changes are CPU only (PixiJS meshes take the arrays), no raw GL buffer resize', /if \(!this\._lmPixi\)\s+return false;/.test(method(cells, 'ensureWebGLJellyCapacity')) && !/gl\.(bindBuffer|bufferData)\(/.test(method(cells, 'ensureWebGLJellyCapacity')));
-check('jelly: PixiJS draws it with LEQUAL around its meshes and the bands without depth writes', /depthFunc\(r\.gl\.LEQUAL\)[\s\S]*P\.jellyFill = make\(false\)[\s\S]*depthFunc\(r\.gl\.LESS\)/.test(pcells) && /st\.depthMask = !stroke;/.test(pcells));
+check('jelly: PixiJS draws it with LEQUAL around its meshes and the bands without depth writes', /_lmRawGlDepth\(r\.gl, true\)[\s\S]*P\.jellyFill = make\(false\)[\s\S]*_lmRawGlDepth\(r\.gl, false\)/.test(pcells) && /st\.depthMask = !stroke;/.test(pcells));
 /* ---- the opponent-colour bands off #canvas ---- */
 const cm = RCM();
 check('opponent bands: one rule (_lmOppBand) for Cell.draw and the PixiJS band mesh; Cell.draw leaves them out in a frame PixiJS drew them', /var _lmBand = drawRender\._lmOppBand\(this\);\s+if \(_lmBand && drawRender\._lmOppBandsAt !== drawRender\._glSkinFrame\)/.test(cm) &&
@@ -3165,7 +3169,7 @@ b = adopted();
     check('allocation: missing GPU handle releases created source', rejected && !!made[1].destroyed);
 }
 {
-    const Ds = vm.runInNewContext('({' + ['_lmSkinGl', '_lmGlSkinArrayMake', '_lmGlSkinRelease', '_lmSkinBankAdd', '_lmSkinBankCan'].map((n) => method(shaders, n)).join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
+    const Ds = vm.runInNewContext('({' + [method(pgl, '_lmSkinGl'), ...['_lmGlSkinArrayMake', '_lmGlSkinRelease', '_lmSkinBankAdd', '_lmSkinBankCan'].map((n) => method(shaders, n)), ...RAWGL].join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
     let failure = true;
     const destroyed = [], binds = [];
     const gl = { TEXTURE_2D_ARRAY: 1, createTexture() { return {}; }, bindTexture(_t, x) { binds.push(x); }, texStorage3D() { }, texParameteri() { if (failure)
@@ -3214,7 +3218,8 @@ b = adopted();
     vm.runInContext('var lmClockMs = function(){ return 0; }, lmTextAtlasFree = function(al, sl){ if (sl) sl.freed = true; };' +
         'window._lmMergeDescriptors(window.drawRender, {' + [
         method(shapes, '_lmTextCached'),
-        method(text, '_lmTextGl'),
+        method(pgl, '_lmTextGl'),
+        ...RAWGL,
         method(text, '_lmTextAtlasBank'),
         method(text, '_lmTextAtlasBankOf'),
         method(text, '_lmTextStageFlush'),
@@ -4135,7 +4140,7 @@ b = adopted();
 }
 {
     const callbacks = [], gl = { isContextLost: () => true };
-    const D = vm.runInNewContext('({' + ['_lmTextIdle', '_lmTextAtlasDrop'].map(n => method(text, n)).join(',') + '})', {
+    const D = vm.runInNewContext('({' + [...['_lmTextIdle', '_lmTextAtlasDrop'].map(n => method(text, n)), ...RAWGL].join(',') + '})', {
         lmClockMs: () => 1000, setTimeout(fn) { callbacks.push(fn); return callbacks.length; }
     });
     let count = 0;
@@ -4172,7 +4177,7 @@ b = adopted();
     const owners = {};
     const make = () => {
         const S = vm.runInNewContext('({' + ['uploadSkinTexture', '_lmUploadSkinJob', '_lmSkinLayerStore', '_lmDropSkinJob', '_lmUnlinkSkinJob',
-            '_lmStaticSkinJobCurrent', '_lmSkinStale', '_lmSkinPurge', '_lmScheduleSkinUploads', '_lmSkinPutSame'].map((n) => method(shaders, n)).join(',') + '})', {
+            '_lmStaticSkinJobCurrent', '_lmSkinStale', '_lmSkinPurge', '_lmScheduleSkinUploads', '_lmSkinPutSame'].map((n) => method(shaders, n)).concat(RAWGL).join(',') + '})', {
             WeakMap, WeakRef, window: {}, requestAnimationFrame: (f) => raf.push(f),
             lmSkinLayerTake: (_st, layer, owner) => { const old = owners[layer]; owners[layer] = owner; return old; },
             lmSkinJobsRun: (q, _b, ms, _c, _n, _s, run) => { while (q.length)

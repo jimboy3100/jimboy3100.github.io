@@ -139,6 +139,7 @@
         ['_lmCore_profiler', 'world/profiler.js'],
         ['_lmCore_world_frame_step', 'world/frame-step.js'],
         ['_lmCore_render_el_map', 'render/render-el-map.js'],
+        ['_lmCore_render_pixi_gl', 'render/render-pixi-gl.js'],
         ['_lmCore_render_webgl_init', 'render/render-webgl-init.js'],
         ['_lmCore_render_webgl_shaders', 'render/render-webgl-shaders.js'],
         ['_lmCore_render_pixi_skin_upload', 'render/render-pixi-skin-upload.js'],

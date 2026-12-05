@@ -94,21 +94,13 @@
                 }`
             };
         },
-        /* the atlas of this context (made when first needed), or null: labels then keep their own
-         * textures, as before */
-        /* The context the label atlas and text textures live in: the PixiJS renderer's (its state
-         * cache is reset before PixiJS draws again: rawGl). peek: a caller that only asks (queries,
-         * no binding or upload): no reset for it */
-        _lmTextGl(peek) {
-            var P = this._lmPixi;
-            if (!P || !P.text || P.lost) return null;
-            if (!peek) P.rawGl = true;
-            return  ((P.gl) as WebGL2RenderingContext);
-        },
+        /* (the context the label atlas and text textures live in: _lmTextGl, render-pixi-gl.js) */
         /* labels can be made and drawn: the PixiJS label meshes */
         _lmTextOk() {
             return !!(this._lmPixi && this._lmPixi.text && !this._lmPixi.lost);
         },
+        /* the atlas of this context (made when first needed), or null: labels then keep their own
+         * textures, as before */
         _lmTextAtlasGet() {
             var gl = this._lmTextGl(true);
             if (!gl || this._lmTextAtlasOff) return null;
@@ -116,7 +108,7 @@
             if (a && a.gl === gl) return a;
             var budget = this._lmTextBudget || (this._lmTextBudget = lmTextTexBudget(window.navigator && Number(window.navigator.deviceMemory)));
             var W = 2048, H = 1024;
-            var maxLayers = Number(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)) || 256;
+            var maxLayers = this._lmRawGlMaxLayers(gl) || 256;
             /* no more pages than the program's banks hold (8 banks: 28 pages, above the 24 of the
              * biggest budget) */
             var pages = lmTextAtlasBankCap(lmTextAtlasMaxPages(budget, W, H, maxLayers), this.glTextAtlasBanks || 1);
@@ -143,25 +135,19 @@
                 px = this._lmPixiTexArray(a.w, a.h, n);
                 tex = px.tex;
                 if (!tex) throw new Error('atlas texture unavailable');
-                gl.activeTexture(gl.TEXTURE1);
-                gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                this._lmRawGlArrayInit(gl, tex, true);
                 /* sync: signalled once the GPU has made it; without fences, checked 3 frames on */
-                sync = typeof gl.fenceSync === 'function' ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
-                if (gl.isContextLost && gl.isContextLost()) throw new Error('atlas context lost');
+                sync = this._lmRawGlFence(gl);
+                if (this._lmRawGlLost(gl)) throw new Error('atlas context lost');
                 ok = true;
             } catch (e) {
                 return false;
             } finally {
                 if (!ok) {
-                    try { if (sync) gl.deleteSync(sync); } catch (e) { }
+                    try { if (sync) this._lmRawGlSyncFree(gl, sync); } catch (e) { }
                     try { if (px && px.src) px.src.destroy(); } catch (e) { }
                 }
-                try { gl.activeTexture(gl.TEXTURE0); } catch (e) { }
-                if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
+                this._lmRawGlUnit0(gl);
             }
             var b = a.banks.length;
             a.banks.push({ tex: tex, start: a.layers, n: n, idle: 0, sync: sync, due: (this._lmTextFrame || 0) + 3, src: px ? px.src : null });
@@ -179,21 +165,19 @@
         _lmTextAtlasCheck(a) {
             /* its one caller (_lmTextFrameBegin) checked gl and a.gl === gl */
             var gl =  ((this._lmTextGl(true)) as WebGL2RenderingContext), frame = this._lmTextFrame || 0, bad = -1;
-            if (gl.isContextLost && gl.isContextLost()) return;
+            if (this._lmRawGlLost(gl)) return;
             a.unsure = false;
             for (var b = 0; b < a.banks.length; b++) {
                 var bk = a.banks[b];
                 if (bk.due < 0) continue;
-                if (bk.sync ? gl.getSyncParameter(bk.sync, gl.SYNC_STATUS) !== gl.SIGNALED : frame < bk.due) {
+                if (bk.sync ? !this._lmRawGlSyncDone(gl, bk.sync) : frame < bk.due) {
                     a.unsure = true;
                     continue;
                 }
-                if (bk.sync) gl.deleteSync(bk.sync);
+                if (bk.sync) this._lmRawGlSyncFree(gl, bk.sync);
                 bk.sync = null;
                 bk.due = -1;
-                for (var k = 0, err; k < 4 && (err = gl.getError()) !== gl.NO_ERROR; k++) {
-                    if (err === gl.OUT_OF_MEMORY && bad < 0) bad = b;
-                }
+                if (this._lmRawGlOom(gl) && bad < 0) bad = b;
             }
             if (bad < 0) return;
             /* the nick cache and the mass pool: both hold text entries */
@@ -222,9 +206,9 @@
             var gl = this._lmTextGl();
             /* the fence belongs to the live context; the PixiJS source that holds the bank's texture
              * array (_lmPixiTexArray: every bank has one) is destroyed even when the context is lost */
-            var live = gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost());
+            var live = gl && a.gl === gl && !this._lmRawGlLost(gl);
             if (live && gl && bank.sync) {
-                try { gl.deleteSync(bank.sync); } catch (e) { }
+                try { this._lmRawGlSyncFree(gl, bank.sync); } catch (e) { }
             }
             try { if (bank.src) bank.src.destroy(); } catch (e) { }
             a.layers = bank.start;
@@ -427,103 +411,32 @@
                 lmTextAtlasFree(a.alloc, slot);
                 return;
             }
-            var ok = false;
-            try {
-                if (!a.upFb) a.upFb = gl.createFramebuffer();
-                if (!a.upFb) throw new Error('adopt framebuffer unavailable');
-                /* back to no read framebuffer after: nothing else in the renderer binds one (the skin
-                 * put binds DRAW_FRAMEBUFFER only), and asking for the binding waited for the GPU */
-                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.upFb);
-                gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, e.tex, 0);
-                gl.activeTexture(gl.TEXTURE1);
-                gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
-                gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, e.w, e.h);
-                if (gl.isContextLost && gl.isContextLost()) throw new Error('adopt context lost');
-                ok = true;
-            } catch (err) {
+            /* the GPU copy (render-pixi-gl.js); a failed one gives the slot back */
+            if (!this._lmRawGlAdopt(gl, a, e, slot, bank)) {
                 lmTextAtlasFree(a.alloc, slot);
-            } finally {
-                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
-                    try { gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0); } catch (e2) { }
-                    try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } catch (e2) { }
-                    try { gl.activeTexture(gl.TEXTURE0); } catch (e2) { }
-                    if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
-                }
+                return;
             }
-            if (!ok) return;
             this._lmTextOwnFree(e);
             e.slot = slot;
             e.atlas = a;
             e._lmAdoptFailAtlas = null;
         },
         /*
-         * Copies the text on _textCanvas (w x h) into its atlas slot: the canvas goes into a scratch
-         * 2D texture (the upload each label texture had before the atlas, done on the GPU) and the
-         * GPU copies it into the slot. texSubImage3D straight from the canvas has no GPU path in
-         * the browser: it read the canvas back and waited for the GPU to finish the frames before,
-         * 6 to 70 ms per label on an Intel UHD (developers/tests/bench.js), against 0.2 ms here.
+         * Copies the text on _textCanvas (w x h) into its atlas slot on the GPU (_lmRawGlAtlasPut,
+         * render-pixi-gl.js: through a scratch 2D texture, not texSubImage3D from the canvas). A slot
+         * that could not take it is quarantined; its one caller (_lmTextStore) gives the label its own
+         * texture or counts the miss.
          */
         _lmTextAtlasPut(a, slot, w, h) {
             /* its one caller (_lmTextStore) has the atlas of PixiJS's context */
-            var gl =  ((this._lmTextGl()) as WebGL2RenderingContext);
+            var gl = this._lmTextGl();
             /* the staged labels first: the atlas gets every label in the order it was drawn */
             this._lmTextStageFlush();
-            if (!gl || a.gl !== gl || (gl.isContextLost && gl.isContextLost())) {
+            if (!gl || a.gl !== gl || this._lmRawGlLost(gl) || !this._lmRawGlAtlasPut(gl, a, this._lmTextAtlasBankOf(a, slot.page), slot, w, h)) {
                 if (typeof this._lmTextStageQuarantine === 'function') this._lmTextStageQuarantine(a, [{ slot: slot }]);
                 return false;
             }
-            var preSet = false, prevPre = false;
-            try {
-                var bank = this._lmTextAtlasBankOf(a, slot.page);
-                if (!bank) throw new Error('text atlas bank missing');
-                gl.activeTexture(gl.TEXTURE1);
-                if (!a.upTex || !a.upFb) {
-                    if (a.upTex && typeof gl.deleteTexture === 'function') gl.deleteTexture(a.upTex);
-                    if (a.upFb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(a.upFb);
-                    a.upTex = a.upFb = null;
-                    a.upTex = gl.createTexture();
-                    if (!a.upTex) throw new Error('atlas upload texture unavailable');
-                    a.upFb = gl.createFramebuffer();
-                    if (!a.upFb) throw new Error('atlas upload framebuffer unavailable');
-                    gl.bindTexture(gl.TEXTURE_2D, a.upTex);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-                } else {
-                    gl.bindTexture(gl.TEXTURE_2D, a.upTex);
-                }
-                if (typeof gl.pixelStorei === 'function') {
-                    prevPre = typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!this._lmUpPremul);
-                    preSet = true;
-                }
-                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
-                if (preSet) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre); preSet = false; }
-                gl.bindTexture(gl.TEXTURE_2D, null);
-                /* (no read framebuffer after, as in _lmTextAdopt) */
-                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.upFb);
-                gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, a.upTex, 0);
-                gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
-                gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, w, h);
-                if (gl.isContextLost && gl.isContextLost()) throw new Error('atlas put context lost');
-                return true;
-            } catch (err) {
-                if (typeof this._lmTextStageQuarantine === 'function') this._lmTextStageQuarantine(a, [{ slot: slot }]);
-                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
-                    try { if (a.upTex && typeof gl.deleteTexture === 'function') gl.deleteTexture(a.upTex); } catch (e) { }
-                    try { if (a.upFb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(a.upFb); } catch (e) { }
-                }
-                a.upTex = a.upFb = null;
-                /* (PixiJS: its one caller, _lmTextStore, gives the label its own texture or counts the miss) */
-                return false;
-            } finally {
-                if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
-                    if (preSet && typeof gl.pixelStorei === 'function') { try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre); } catch (e) { } }
-                    try { gl.bindTexture(gl.TEXTURE_2D, null); } catch (e) { }
-                    try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } catch (e) { }
-                    try { gl.activeTexture(gl.TEXTURE0); } catch (e) { }
-                    if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
-                }
-            }
+            return true;
         },
         /*
          * Staged labels: in the text pass, _lmRasterText draws each new nick / mass text on the
@@ -570,78 +483,26 @@
         _lmTextStageFlush() {
             var a = this._lmTextAtlas, st = a && a.stage;
             if (!st || !st.n) return;
-            /* the context the atlas lives in (gl, or PixiJS's: _lmTextGl) */
+            /* the context the atlas lives in (PixiJS's: _lmTextGl) */
             var gl = this._lmTextGl();
             var list = st.list;
-            var preSet = false, prevPre = false;
             try {
                 /* st is set only with a */
-                if (!gl ||  ((a) as LmTextAtlas).gl !== gl || (gl.isContextLost && gl.isContextLost())) {
+                if (!gl ||  ((a) as LmTextAtlas).gl !== gl || this._lmRawGlLost(gl)) {
                     throw new Error('text stage context unavailable');
                 }
                 var t0 = lmClockMs();
-                gl.activeTexture(gl.TEXTURE1);
-                if (!st.tex || !st.fb) {
-                    if (st.tex && typeof gl.deleteTexture === 'function') gl.deleteTexture(st.tex);
-                    if (st.fb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(st.fb);
-                    st.tex = st.fb = null;
-                    st.tex = gl.createTexture();
-                    if (!st.tex) throw new Error('text stage texture unavailable');
-                    gl.bindTexture(gl.TEXTURE_2D, st.tex);
-                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, st.canvas.width, st.canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-                    st.fb = gl.createFramebuffer();
-                    if (!st.fb) throw new Error('text stage framebuffer unavailable');
-                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
-                    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, st.tex, 0);
-                } else {
-                    gl.bindTexture(gl.TEXTURE_2D, st.tex);
-                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
-                }
-                if (typeof gl.pixelStorei === 'function') {
-                    prevPre = typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-                    preSet = true;
-                }
-                /* (no read framebuffer after, as in _lmTextAdopt) */
-                gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.w, st.y + st.rowH, gl.RGBA, gl.UNSIGNED_BYTE, st.canvas);
-                if (preSet) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre); preSet = false; }
-                gl.bindTexture(gl.TEXTURE_2D, null);
-                // This synchronous copy loop owns unit 1 until finally.
-                // Keep source/destination order; only repeated binds are removed.
-                var boundBank: WebGLTexture | null = null;
-                for (var i = 0; i < list.length; i++) {
-                    var p = list[i], sl = p.slot;
-                    if (sl.freed) continue;
-                    var bank = this._lmTextAtlasBankOf(((a) as LmTextAtlas), sl.page);
-                    if (!bank) throw new Error('text atlas bank missing');
-                    if (boundBank !== bank.tex) {
-                        gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
-                        boundBank = bank.tex;
-                    }
-                    gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, sl.x, sl.y, sl.page - bank.start, p.x, p.y, p.w, p.h);
-                }
+                /* one upload of the stage, then a GPU copy per label (render-pixi-gl.js) */
+                this._lmRawGlStageCopy(gl, ((a) as LmTextAtlas), st, list);
                 /* per label: what _lmMassTexture counts for each staged mass text */
                 var per = (lmClockMs() - t0) / st.n;
                 st.cost = st.cost ? st.cost * 0.8 + per * 0.2 : per;
             } catch (err) {
                 if (typeof this._lmTextStageQuarantine === 'function' && a) this._lmTextStageQuarantine(a, list);
-                if (gl && a && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
-                    try { if (st.tex && typeof gl.deleteTexture === 'function') gl.deleteTexture(st.tex); } catch (e) { }
-                    try { if (st.fb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(st.fb); } catch (e) { }
-                }
                 st.tex = st.fb = null;
                 if (this._lmPixi) this._lmPixiTextMiss = true;
                 throw err;
             } finally {
-                if (gl && a && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
-                    if (preSet && typeof gl.pixelStorei === 'function') { try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre); } catch (e) { } }
-                    try { gl.bindTexture(gl.TEXTURE_2D, null); } catch (e) { }
-                    try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } catch (e) { }
-                    try { gl.activeTexture(gl.TEXTURE0); } catch (e) { }
-                    if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
-                }
                 list.length = 0;
                 st.x = st.y = st.rowH = st.w = st.n = 0;
             }
@@ -1037,7 +898,7 @@
                 return;
             }
             var gl = this._lmTextGl();
-            var live = gl && !(gl.isContextLost && gl.isContextLost());
+            var live = gl && !this._lmRawGlLost(gl);
             /* the mass pool and the nick cache: both hold text entries */
             var maps =  (([pool, cache]) as (Map<unknown, LmTextEntry> | null)[]), bytesKey =  ((['_lmMassBytes', '_lmTextBytes']) as ('_lmMassBytes' | '_lmTextBytes')[]), n = 0;
             for (var m = 0; m < 2; m++) {
@@ -1060,12 +921,7 @@
                 /* Nothing left in it: release all banks using the same
                  * owner as normal bank shrink, including lost Pixi sources. */
                 while (atl.banks.length) this._lmTextAtlasDrop(atl);
-                if (live && atl.gl === gl) {
-                    if (atl.upTex) gl.deleteTexture(atl.upTex);
-                    if (atl.upFb) gl.deleteFramebuffer(atl.upFb);
-                    if (atl.stage && atl.stage.tex) gl.deleteTexture(atl.stage.tex);
-                    if (atl.stage && atl.stage.fb) gl.deleteFramebuffer(atl.stage.fb);
-                }
+                if (live && gl && atl.gl === gl) this._lmRawGlAtlasFree(gl, atl);
                 this._lmTextAtlas = null;
             }
             if (this._lmTextIdleDraining) {

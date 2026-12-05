@@ -17,7 +17,7 @@
                 this._textCanvas = document.createElement('canvas');
                 this._textCtx = this._textCanvas.getContext('2d');
             }
-            var G = this._lmGlslTextAtlas(banks);
+            var G = this._lmGlslTextAtlas(banks), self = this;
             P.textProg = new X.GlProgram({ vertex: G.vs, fragment: G.fs, name: 'lm-text' });
             var OG = this._lmGlslTextOwn(G.vs);
             P.textOwnProg = new X.GlProgram({ vertex: OG.vs, fragment: OG.fs, name: 'lm-text-own' });
@@ -31,10 +31,10 @@
             /* the depth test of the text pass: LEQUAL (a label on its own body's depth);
              * PixiJS keeps the GL default LESS and never sets the function itself */
             var layer = P.layers.text;
-            layer.addChild(new X.RenderContainer({ render: function (r) { r.gl.depthFunc(r.gl.LEQUAL); } }));
+            layer.addChild(new X.RenderContainer({ render: function (r) { self._lmRawGlDepth(r.gl, true); } }));
             P.textPool = new X.Container();
             layer.addChild(P.textPool);
-            layer.addChild(new X.RenderContainer({ render: function (r) { r.gl.depthFunc(r.gl.LESS); } }));
+            layer.addChild(new X.RenderContainer({ render: function (r) { self._lmRawGlDepth(r.gl, false); } }));
             P.text = true;
         },
         /* the text caches of a new context */
@@ -116,80 +116,20 @@
             var P = this._lmPixi, X = window.PIXI, gl = this._lmTextGl();
             if (!P || !gl || P.lost || !(w > 0 && h > 0))
                 return false;
-            var gen = this._lmGlGen || 0;
+            var gen = this._lmGlGen || 0, R = P.renderer;
             var reuse = !!(e.pxSrc && e.tex && e.pxGen === gen && e.pxW === w && e.pxH === h && e.pxPinned !== P.frameN);
-            var src = reuse ? e.pxSrc : null, tex = reuse ? e.tex : null;
-            var pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
-            var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
-            var fb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
-            var binding = null, changedUnit = false, written = false, restored = true;
-            try {
-                gl.activeTexture(gl.TEXTURE0);
-                changedUnit = true;
-                binding = gl.getParameter(gl.TEXTURE_BINDING_2D);
-                if (!reuse) {
-                    src = new X.TextureSource({
-                        width: w, height: h, format: 'rgba8unorm',
-                        viewDimension: '2d', dimensions: '2d', autoGarbageCollect: false
-                    });
-                    tex = P.renderer.texture.getGlSource(src).texture;
-                    if (!tex)
-                        throw new Error('own text allocation failed');
-                }
-                gl.bindTexture(gl.TEXTURE_2D, tex);
-                if (!reuse) {
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-                }
-                if (stage) {
-                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, stage.fb);
-                    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, at[2], at[3], w, h);
-                }
-                else {
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!this._lmUpPremul);
-                    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
-                }
-                if (gl.isContextLost && gl.isContextLost())
-                    throw new Error('own text context lost');
-                written = true;
-            }
-            catch (err) {
-                written = false;
-            }
-            finally {
-                /* every restore is tried; one that throws fails the upload (#74 B4): the GL state the
-                 * frame goes on with is not known then */
-                try {
-                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
-                }
-                catch (e2) {
-                    restored = false;
-                }
-                try {
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre);
-                }
-                catch (e2) {
-                    restored = false;
-                }
-                if (changedUnit) {
-                    try {
-                        gl.bindTexture(gl.TEXTURE_2D, binding);
-                    }
-                    catch (e2) {
-                        restored = false;
-                    }
-                }
-                try {
-                    gl.activeTexture(unit);
-                }
-                catch (e2) {
-                    restored = false;
-                }
-                P.rawGl = true;
-            }
-            if (written && restored) {
+            var src = reuse ? e.pxSrc : null;
+            /* the text into the texture (a new one: a PixiJS texture source of its own), the GL state
+             * put back (render-pixi-gl.js); null: not written, or a restore failed (#74 B4) */
+            var tex = this._lmRawGlOwnPut(gl, reuse ? e.tex : null, function () {
+                src = new X.TextureSource({
+                    width: w, height: h, format: 'rgba8unorm',
+                    viewDimension: '2d', dimensions: '2d', autoGarbageCollect: false
+                });
+                return R.texture.getGlSource(src).texture;
+            }, stage, at, w, h);
+            P.rawGl = true;
+            if (tex) {
                 /* published only now: the entry's previous texture goes once the new one is complete */
                 if (!reuse) {
                     this._lmTextOwnFree(e);

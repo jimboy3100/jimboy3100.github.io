@@ -12,7 +12,6 @@
         if (markRequiredFailure('', true)) window._lmEngineBootReady = false;
         return;
     }
-
     /* lm-core-modules:begin */
     var MODULES: [string, string][] = [
         ['_lmCore_boot_lib_guard', 'boot/lib-guard.js'],
@@ -138,6 +137,7 @@
         ['_lmCore_profiler', 'world/profiler.js'],
         ['_lmCore_world_frame_step', 'world/frame-step.js'],
         ['_lmCore_render_el_map', 'render/render-el-map.js'],
+        ['_lmCore_render_pixi_gl', 'render/render-pixi-gl.js'],
         ['_lmCore_render_webgl_init', 'render/render-webgl-init.js'],
         ['_lmCore_render_webgl_shaders', 'render/render-webgl-shaders.js'],
         ['_lmCore_render_pixi_skin_upload', 'render/render-pixi-skin-upload.js'],
@@ -172,7 +172,6 @@
         ['_lmCore_feature_loaders', 'loader/feature-loaders.js']
     ];
     /* lm-core-modules:end */
-
     /* lm-loader bootstrap (begin): the same block in every public loader (LMexpress.js,
      * LMexpress.sniff*.js, legend.sniff2.js, lm_extended_ui.js, engine/ogario.v4.js) and in
      * engine/core/loader/feature-loaders.js. Each of them can be the first Legend Mod file a page,

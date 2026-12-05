@@ -99,7 +99,7 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
     vm.runInContext(['lmSkinLayersNew', 'lmSkinLayerPick', 'lmSkinLayerTake', 'lmSkinLayerTouch', 'lmSkinLayersGrow'].map((n) => grab(NEW_SRC, n)).join('\n') +
         '\nvar application = null; var adds = 0; var gl = { isContextLost: function () { return false; } };\nvar R = {' +
         ['_lmSkinLayers', '_lmSkinLayerFree', '_lmSkinBankCan', '_lmSkinArrayOf'].map((n) => grab(NEW_SRC, n, true)).join(',') +
-        ', _lmSkinGl: function () { return gl; }, _lmSkinBankAdd: function () { if (!this._lmSkinBankCan()) return false; adds++; this.glSkinArray2 = { second: 1 }; return true; } };', B);
+        ', _lmSkinGl: function () { return gl; }, _lmRawGlLost: function (g) { return !!(g && g.isContextLost && g.isContextLost()); }, _lmSkinBankAdd: function () { if (!this._lmSkinBankCan()) return false; adds++; this.glSkinArray2 = { second: 1 }; return true; } };', B);
     const R = B.R, A = { first: 1 };
     Object.assign(R, { glSkinArray: A, glSkinArray2: null, glSkinMap: {}, _glSkinFrame: 10, _glSkinLayers: null });
     const st = B.lmSkinLayersNew(128);

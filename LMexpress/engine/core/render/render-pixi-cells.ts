@@ -125,12 +125,12 @@
                 return { mesh: m, geom: geom, vb: vb, ib: ib };
             };
             var layer = P.layers.cells;
-            layer.addChild(new X.RenderContainer({ render: function (r) { r.gl.depthFunc(r.gl.LEQUAL); } }));
+            layer.addChild(new X.RenderContainer({ render: function (r) { self._lmRawGlDepth(r.gl, true); } }));
             P.jellyFill = make(false);
             P.jellyBand = make(true);
             layer.addChild(P.jellyFill.mesh);
             layer.addChild(P.jellyBand.mesh);
-            layer.addChild(new X.RenderContainer({ render: function (r) { r.gl.depthFunc(r.gl.LESS); } }));
+            layer.addChild(new X.RenderContainer({ render: function (r) { self._lmRawGlDepth(r.gl, false); } }));
             P.jelly = true;
         },
         /* The opponent-colour bands of the GPU cells (_lmOppBand), which Cell.draw strokes on #canvas under

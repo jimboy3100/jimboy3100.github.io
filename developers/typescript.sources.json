@@ -606,6 +606,10 @@
       "output": "LMexpress/engine/core/render/render-el-map.js"
     },
     {
+      "source": "LMexpress/engine/core/render/render-pixi-gl.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-gl.js"
+    },
+    {
       "source": "LMexpress/engine/core/render/render-webgl-shaders.ts",
       "output": "LMexpress/engine/core/render/render-webgl-shaders.js"
     },
