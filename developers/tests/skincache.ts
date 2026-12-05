@@ -311,15 +311,15 @@ async function secondFrame(): Promise<void> {
         ogarcopythelb: { color: '#01d9cc' }, ogario: { viewScale: 1 } };
     class HTMLImageElement { }
     class HTMLCanvasElement { }
-    const raf: Array<(t: number) => void> = [], rafFns = new Set<unknown>(), decodes: Array<{ bmp: { closed: boolean; close(): void }; done(): void }> = [], saved: Record<string, unknown> = {};
+    const raf: Array<(t: number) => void> = [], rafFns = new Set<unknown>(), decodes: Array<{ bmp: { closed: boolean; close(): void }; args: unknown[]; done(): void }> = [], saved: Record<string, unknown> = {};
     const globals: Record<string, unknown> = {
         HTMLImageElement, HTMLCanvasElement,
         requestAnimationFrame(f: (t: number) => void) { raf.push(f); rafFns.add(f); return raf.length; },
-        createImageBitmap() {
+        createImageBitmap(...args: unknown[]) {
             let res!: (b: { closed: boolean; close(): void }) => void;
             const p = new Promise<{ closed: boolean; close(): void }>((r) => { res = r; });
             const bmp = { closed: false, close() { this.closed = true; } };
-            decodes.push({ bmp, done: () => res(bmp) });
+            decodes.push({ bmp, args, done: () => res(bmp) });
             return p;
         }
     };
@@ -338,7 +338,8 @@ async function secondFrame(): Promise<void> {
         const used: number[] = [], realUsed = R._lmSkinLayerUsed;
         R._lmSkinLayerUsed = function (l: number) { used.push(l); return realUsed.call(this, l); };
         const src3 = Object.assign(new HTMLImageElement(), { complete: true, naturalWidth: 128, naturalHeight: 64 });
-        const c3 = Object.assign(new HTMLCanvasElement(), { width: 512, height: 512, _lmSrc: src3, _lmSrcRect: [64, 0, 64, 64], _lmCircle: true });
+        const c3 = Object.assign(new HTMLCanvasElement(), { width: 512, height: 512, _lmCircle: true,
+            _lmVariant: { purpose: 'cell-second', src: src3, crop: [64, 0, 64, 64], depth: 512, rev: 512, sheet: true } });
         app.customSkinsCache['key:anim_cached3'] = c3;
         const cell = { x: 0, y: 0, size: 60, color: '#3388ff', targetNick: 'anim', skin: '', isPlayerCell: false, isPlayerCellMulti: false,
             isFood: false, isEjected: false, isVirus: false, removed: false, invisible: false, isInView() { return true; } };
@@ -373,12 +374,37 @@ async function secondFrame(): Promise<void> {
         /* a decode that ends after a context loss and restore (the same gl object): closed, not queued for the new context */
         R._glSkinFrame = 110;
         const nDec = decodes.length, lostImg = Object.assign(new HTMLImageElement(), { complete: true, naturalWidth: 64, naturalHeight: 64 });
-        R.uploadSkinTexture('key:lost', Object.assign(new HTMLCanvasElement(), { width: 64, height: 64, _lmSrc: lostImg }));
+        R.uploadSkinTexture('key:lost', Object.assign(new HTMLCanvasElement(), { width: 64, height: 64,
+            _lmVariant: { purpose: 'cell-first', src: lostImg, crop: null, depth: 64, rev: 64, sheet: false } }));
         const gen0 = R._lmGlGen;
         R._lmGlGen = gen0 + 2;
         decodes[nDec].done(); await flush(); runRaf();
         check('context generation: a skin decoded across a context loss and restore is closed and not uploaded (the next draw asks again)',
             gen0 === 0 && decodes.length === nDec + 1 && decodes[nDec].bmp.closed && !R._lmSkinPend.keys['key:lost'] && R.glSkinMap['key:lost'] === undefined);
+        /* #74 PX-SKIN-VARIANT-DEMAND 4: the GPU upload builds from the variant (picture, crop, size), one decode per variant */
+        const sheetImg = Object.assign(new HTMLImageElement(), { complete: true, naturalWidth: 128, naturalHeight: 64 });
+        const variant = (purpose: string, crop: number[] | null, depth: number) => Object.assign(new HTMLCanvasElement(), { width: depth, height: depth, _lmCircle: true,
+            _lmVariant: { purpose, src: sheetImg, crop, depth, rev: depth, sheet: true } });
+        const argsOf = (d: { args: unknown[] }): string => JSON.stringify(d.args.map((a) => a === sheetImg ? 'sheet' : a));
+        const first = variant('cell-first', [0, 0, 64, 64], 256), second = variant('cell-second', [64, 0, 64, 64], 256), nV = decodes.length;
+        R._glSkinFrame = 120;
+        R.uploadSkinTexture('key:v', first); R.uploadSkinTexture('key:v', first); R.uploadSkinTexture('key:v_cached3', second);
+        R._glSkinFrame = 121;
+        R.uploadSkinTexture('key:v', first); R.uploadSkinTexture('key:v_cached3', second);
+        check('one source decode per variant upload: its picture, crop and size come from the variant, asked again it is not decoded again',
+            decodes.length === nV + 2 && argsOf(decodes[nV]) === '["sheet",0,0,64,64,{"resizeWidth":256,"resizeHeight":256,"resizeQuality":"high"}]' &&
+            argsOf(decodes[nV + 1]) === '["sheet",64,0,64,64,{"resizeWidth":256,"resizeHeight":256,"resizeQuality":"high"}]' &&
+            !!R._lmSkinPend.keys['key:v'] && (R._lmSkinPend.keys['key:v'] as { clip?: boolean }).clip === true, decodes.slice(nV).map(argsOf).join(' '));
+        decodes[nV].done(); decodes[nV + 1].done(); await flush(); runRaf();
+        const swap = variant('cell-first', [0, 0, 64, 64], 512);
+        R._glSkinFrame = 122; R.uploadSkinTexture('key:v@512', swap);
+        R._glSkinFrame = 123; R.uploadSkinTexture('key:v@512', swap);
+        check('  a variant made again at another quality: one more decode, at its own size',
+            R.glSkinMap['key:v'] === 9 && R.glSkinMap['key:v_cached3'] === 9 && decodes.length === nV + 3 &&
+            argsOf(decodes[nV + 2]) === '["sheet",0,0,64,64,{"resizeWidth":512,"resizeHeight":512,"resizeQuality":"high"}]', decodes.slice(nV).map(argsOf).join(' '));
+        const whole = Object.assign(new HTMLCanvasElement(), { width: 64, height: 64, _lmVariant: { purpose: 'legacy-whole', src: sheetImg, crop: null, depth: 64, rev: 64, sheet: false } });
+        R.uploadSkinTexture('key:whole', whole);
+        check('  a canvas that is not a cell frame is uploaded itself, not decoded from its picture', decodes.length === nV + 3);
     } finally {
         for (const k in saved) { if (saved[k] === undefined) delete gRec[k]; else gRec[k] = saved[k]; }
     }
@@ -574,7 +600,7 @@ async function secondFrame(): Promise<void> {
 /* #74 PX-SKIN-RASTER-PUBLICATION: a skin canvas is published only when it was made and drawn from the current source;
  * the GPU warm-up runs apart, its failure keeps the drawn canvas; crops and keys as before */
 {
-    interface Cv { width: number; height: number; draws: unknown[][]; _lmSrc?: unknown; _lmSrcRect?: number[]; _lmCircle?: boolean; _lmDrawn?: number }
+    interface Cv { width: number; height: number; draws: unknown[][]; _lmVariant?: { src: unknown; crop: number[] | null }; _lmCircle?: boolean; _lmDrawn?: number }
     let failAt = '';
     const uploads: string[] = [], finished: unknown[] = [];
     const sb = { Date, lmSkinSuffix, lmFinishedGameSkinCanvases: { add: (c: unknown) => finished.push(c) },
@@ -617,14 +643,14 @@ async function secondFrame(): Promise<void> {
             /* alloc / ctx fail every canvas of the drain; the others only the first */
             const bDrawn = fail === 'alloc' || fail === 'ctx' ? !b : !!b && b.draws.length === 1;
             if (threw || (fail ? !!a || !bDrawn : !a || a.draws.length !== 1 || !b)) bad.push(name + '/' + (fail || 'healthy'));
-            if (!fail && a) crops[name] = JSON.stringify(a.draws[0]) + (a._lmSrcRect ? ' rect ' + a._lmSrcRect.join() : '') + (a._lmSrc === sheet && a._lmCircle ? ' src' : '') + ' up ' + uploads.join('|');
+            if (!fail && a) crops[name] = JSON.stringify(a.draws[0]) + (a._lmVariant && a._lmVariant.crop ? ' rect ' + a._lmVariant.crop.join() : '') + (a._lmVariant && a._lmVariant.src === sheet && a._lmCircle ? ' src' : '') + ' up ' + uploads.join('|');
         }
     }
     check('PX-SKIN-RASTER-PUBLICATION: a failed draw, canvas, context, absent / rejected / replaced source publishes nothing for any variant, and the next queued skin is still drawn',
         bad.length === 0, bad.join(', '));
     check('PX-SKIN-RASTER-PUBLICATION: crops, metadata and GPU warm-up keys unchanged (first half, 64 px thumbnail, second half, whole pictures without metadata)',
         crops['primary half'] === '[0,0,512,512,0,0,512,512] rect 0,0,512,512 src up a|b' &&
-        crops['thumbnail'] === '[0,0,512,512,0,0,64,64] up ' && crops['second half'] === '[512,0,512,512,0,0,512,512] rect 512,0,512,512 src up a_cached3|b_cached3' &&
+        crops['thumbnail'] === '[0,0,512,512,0,0,64,64] rect 0,0,512,512 up ' && crops['second half'] === '[512,0,512,512,0,0,512,512] rect 512,0,512,512 src up a_cached3|b_cached3' &&
         crops['whole'] === '[0,0,512,512] up ' && crops['animated whole'] === '[0,0,512,512] up ', JSON.stringify(crops));
     const gpu: string[] = [];
     for (const [name, run, suffix] of [variants[0], variants[2]]) {
@@ -1000,8 +1026,8 @@ async function secondFrame(): Promise<void> {
         _lmSkinCircle(d: number): Cv { return { width: d, height: d, getContext: () => ({ drawImage() { } }) }; } });
     const sheet = { width: 1024, height: 512 }, C = A.customSkinsCache;
     C.a = sheet;
-    /* what a finished download of a 2-frame sheet and of its badge make (_lmSkinJobRun), and its thumbnail asked for */
-    A._lmSkinCanvases('a', true); A._lmSkinCanvases('a', 'fbSkin'); A._lmSkinCanvases('a', undefined, lmSkinWant.thumbnail);
+    /* what a finished download of a 2-frame sheet and of its badge make (_lmSkinJobRun), and its second frame and thumbnail asked for */
+    A._lmSkinCanvases('a', true); A._lmSkinCanvases('a', 'fbSkin'); A._lmSkinCanvases('a', true, lmSkinWant['cell-second']); A._lmSkinCanvases('a', undefined, lmSkinWant.thumbnail);
     const old = { first: C.a_cached as Cv, second: C.a_cached3 as Cv, badge: C.a_cached4 as Cv, thumb: C.a_cached2 as Cv };
     const desc = (c: Cv) => c && c._lmVariant ? [c._lmVariant.purpose, c._lmVariant.src === sheet, JSON.stringify(c._lmVariant.crop), c._lmVariant.depth, c._lmVariant.rev, c._lmVariant.sheet].join(':') : 'none';
     check('PX-SKIN-VARIANT-DEMAND 2: each skin canvas carries its variant: purpose, picture, part (sheet halves, the thumbnail\'s first half, the whole badge), size, quality revision (0: the fixed thumbnail)',
@@ -1089,11 +1115,65 @@ async function secondFrame(): Promise<void> {
     A._lmSkinThumb('s');
     const waiting = A._lmSkinJobs.length, want = A._lmSkinJobs[0] && A._lmSkinJobs[0].want;
     run();
-    check('  an ask while a job of the URL waits is merged into it: one job makes the cell frames and the thumbnail',
-        waiting === 1 && want === (lmSkinWant['cell-first'] | lmSkinWant['cell-second'] | lmSkinWant.thumbnail) && !!C.s_cached && !!C.s_cached2,
+    check('  an ask while a job of the URL waits is merged into it: one job makes the cell frame and the thumbnail',
+        waiting === 1 && want === (lmSkinWant['cell-first'] | lmSkinWant.thumbnail) && !!C.s_cached && !!C.s_cached2 && !C.s_cached3,
         JSON.stringify({ waiting, want }));
     check('  the teamboard and the target panel ask for a ready picture through _lmSkinShown (no thumbnail key of their own)',
         ['_lmTeamboardSkinSrc', 'updateTarget'].every((n) => { const m = differential.method(src, n); return /this\._lmSkinShown\(/.test(m) && m.indexOf('_cached2') < 0; }));
+}
+/* #74 PX-SKIN-VARIANT-DEMAND 5: the second frame of a 2-frame sheet ('url_cached3') is made only when a cell
+ * draws it (the second half minute, _skinHalf), through the one frame lookup of Canvas2D (getCachedSkin) and both
+ * PixiJS packers (drawRender._lmSkinFrame), from the loaded picture (no download); a skin that is not a sheet never
+ * makes one, and neither does a sheet that is drawn only in the first half minute */
+{
+    interface Cv { width: number; height: number; _lmVariant?: { purpose: string; sheet: boolean }; getContext(): unknown }
+    const made: string[] = [];
+    const dr = vm.runInNewContext('({ _skinHalf: false, ' + differential.method(src, '_lmSkinFrame') + '})', {}) as { _skinHalf: boolean };
+    const sb = { Date, isFinite, Map, WeakMap, String, defaultSettings: { graphics: 'high' }, drawRender: dr, lmSkinSuffix, lmSkinWant, lmFinishedGameSkinCanvases: { add() { } }, window: {} };
+    const A = vm.runInNewContext('({' + ['_lmSkinJobAdd', '_lmSkinJobRun', '_lmSkinWantOf', '_lmSkinCanvases', '_lmCacheGameSkin', '_lmSkinVariantOf', '_lmBuildSkinRaster',
+        'cacheSkin', 'cacheSkin2', 'cacheSkin3', 'cacheSkin4', 'cacheSkinAnimated', '_lmCacheWholeSkin', '_lmSkinVariantAsk', 'getCachedSkin',
+        '_lmSkinDepthNow', '_lmSkinRedepth', '_lmSkinFrameNeed', '_lmUrlKeys']
+        .map((n) => differential.method(src, n)).join(',') + '})', sb) as Record<string, unknown> & {
+        customSkinsCache: Record<string, unknown>; _lmSkinJobs: unknown[]; _pendingSkinLoads: Set<string>;
+        _lmSkinJobAdd(c: unknown, u: string, o: unknown, a: unknown, p: boolean, w?: number): void; _lmSkinJobRun(j: unknown): void; getCachedSkin(c: unknown, u: string): unknown;
+    };
+    Object.assign(A, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [], _pendingSkinLoads: new Set<string>(),
+        _lmSkinDepth: () => 512, _lmTouchSkin() { }, _lmTrimSkinCache() { }, _lmSkinJobTrim() { }, _lmSkinDecodeNext() { }, _lmSkinJobsSchedule() { },
+        _lmSkinJobs: [], _lmSkinDecodeWait: [],
+        _lmSkinCircle(d: number): Cv { return { width: d, height: d, getContext: () => ({ drawImage() { } }) }; } });
+    const build = A._lmBuildSkinRaster as (e: string, p: string, s: boolean, k: string | null) => void;
+    A._lmBuildSkinRaster = function (e: string, p: string, s: boolean, k: string | null) { made.push(e + ':' + p); return build.call(this, e, p, s, k); };
+    const run = (): number => { const js = A._lmSkinJobs.splice(0); for (const j of js) A._lmSkinJobRun(j); return js.length; };
+    const C = A.customSkinsCache, pic = { width: 512, height: 512 }, sheet = { width: 1024, height: 512 };
+    /* finished downloads: a plain skin and a 2-frame sheet, drawn for a whole minute */
+    C.p = pic; C.s = sheet;
+    A._lmSkinJobAdd(C, 'p', pic, undefined, true); A._lmSkinJobAdd(C, 's', sheet, true, true);
+    run();
+    const first = [A.getCachedSkin(C, 'p'), A.getCachedSkin(C, 's')], askedFirst = run();
+    dr._skinHalf = true;
+    const plain = A.getCachedSkin(C, 'p'), askedPlain = run();
+    check('PX-SKIN-VARIANT-DEMAND 5: a skin that is not a 2-frame sheet never makes a second frame (download, both half minutes)',
+        plain === C.p_cached && !C.p_cached3 && askedPlain === 0 && made.filter((m) => m.indexOf('p:') === 0).join() === 'p:cell-first', made.join());
+    check('  a 2-frame sheet makes only its first frame at download, and nothing more while the first half minute is drawn',
+        first[0] === C.p_cached && first[1] === C.s_cached && !C.s_cached3 && askedFirst === 0 && (C.s_cached as Cv)._lmVariant!.sheet === true, made.join());
+    dr._skinHalf = true;
+    const atSwitch = A.getCachedSkin(C, 's'), again = A.getCachedSkin(C, 's'), jobs = A._lmSkinJobs.length;
+    run();
+    const second = A.getCachedSkin(C, 's'), later = run();
+    check('  drawn in the second half minute: its first frame is drawn while one job (no download) makes the second frame once, which is drawn from then on',
+        atSwitch === C.s_cached && again === C.s_cached && jobs === 1 && !!second && second === C.s_cached3 && (second as Cv)._lmVariant!.purpose === 'cell-second' &&
+        later === 0 && made.filter((m) => m === 's:cell-second').length === 1, JSON.stringify({ jobs, later, made }));
+    /* the PixiJS packers' frame lookup (the real renderer) tells the application the same */
+    const F = glbatch.rendererFactory(src);
+    const R = (new Function('return (' + F.factory + ')') as () => (e: unknown) => RendererStub)()({ window: {}, LM: {}, application: {}, defaultSettings: {}, defaultmapsettings: {}, ogarcopythelb: {}, ogario: {} }) as RendererStub & {
+        _skinHalf: boolean; _lmSkinFrame(u: string, c: unknown, a: unknown): string };
+    const needs: string[] = [], spy = { _lmSkinFrameNeed(u: string, n: unknown, s: boolean) { needs.push(u + ':' + (n === C.s_cached ? 'first' : n === C.s_cached3 ? 'second' : 'other') + ':' + s); } };
+    const C2 = { s: sheet, s_cached: C.s_cached };
+    R._skinHalf = false; R._lmSkinFrame('s', C2, spy);
+    R._skinHalf = true; R._lmSkinFrame('s', C2, spy);
+    R._lmSkinFrame('s', C, spy);
+    check('  the PixiJS frame lookup (_lmSkinFrame, both packers) asks for the second frame only in the second half minute and only while it is not made',
+        needs.join() === 's:first:false,s:first:true,s:second:false', needs.join());
 }
 /* #74 PX-SKIN-VARIANT-DEMAND B: a canvas wanted while its picture is loaded is made from it through the job
  * queue (no download), at most every 30 s per picture and purpose, at once for a new picture; a job of the

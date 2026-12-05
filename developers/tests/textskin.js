@@ -255,7 +255,7 @@ async function skinMethods() {
     realApp._lmSkinJobAdd(realApp.customSkinsCache, 'u4', {}, 'animatedSkins', false);
     check('jobs added in one burst share one rAF', raf.length === 1);
     runRaf();
-    check('2-frame sheet: both frames; fbSkin: the badge; animatedSkins: the whole picture (no thumbnail)', made.join() === 'c:u2,c3:u2,c4:u3,ca:u4');
+    check('2-frame sheet: its first frame (the second only when drawn, #74 PX-SKIN-VARIANT-DEMAND 5); fbSkin: the badge; animatedSkins: the whole picture (no thumbnail)', made.join() === 'c:u2,c4:u3,ca:u4');
     /* image.decode(): queued only after it settles */
     let resolve;
     realApp._lmSkinJobAdd(realApp.customSkinsCache, 'u5', { decode: () => new Promise((r) => { resolve = r; }) }, undefined, false);

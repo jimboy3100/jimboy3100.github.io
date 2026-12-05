@@ -81,12 +81,16 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
    picture is loaded (the Facebook badge `_cached4`) is made from it, no download (`_lmSkinVariantAsk`;
    a job of the URL that waits takes the ask: one job per URL, its demand merged). A download makes only
    what its kind draws: the 64 px thumbnail (`_cached2`) is made when asked for (`_lmSkinThumb`); the
-   teamboard and the target panel show the URL and test readiness with `_lmSkinShown`, which makes nothing.
+   teamboard and the target panel show the URL and test readiness with `_lmSkinShown`, which makes nothing;
+   the second frame of a 2-frame sheet (`_cached3`) is made only when a cell draws it in its half minute
+   (`_lmSkinFrameNeed`, asked by `_lmSkinFrame`): a skin that is not a sheet never makes one.
    `_lmTrimSkinCache` bounds it after a job's canvases exist, counting every picture once by object
    (published skins, job pictures, memory-cache pictures nothing else holds, which go first); a pass
    left over a limit by skins drawn in the last second runs once more when that second is over.
 5. GPU: `drawRender._lmScheduleSkinUploads` and `_lmSkinGpuPut` put them into the skin texture array
-   layers (`../render/render-webgl-shaders.js`, [render README](../render/README.md)).
+   layers (`../render/render-webgl-shaders.js`, [render README](../render/README.md)). A cell frame's
+   upload is built from its variant (`_lmQueueSkinUpload`: its picture, crop and size, cut to its
+   circle), one decode per variant; any other canvas is uploaded itself.
    Video skins: `lmVideoSkinRegistry` (`video-skins.js`): an element is registered only once made (a failed
    creation backs off 250 ms to 8 s, at most 200 URLs remembered), a play() not settled in 8 s is given up
    and its late settlement ignored, a media error (`element.error`) waits for a reload instead of play(),

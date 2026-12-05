@@ -1303,7 +1303,7 @@ interface LmFxGrid {
 /* ---- skins on the GPU (render-webgl-shaders.js) ---- */
 /* a skin image or canvas as the skin cache holds it (application.customSkinsCache) */
 type LmSkinNode = LmMarkSource & {
-    _lmSrc?: LmSkinNode; _lmBmpFail?: boolean; _lmCircle?: boolean; _lmSrcRect?: number[]; _lmBlob?: Blob;
+    _lmVariant?: LmSkinVariant; _lmBmpFail?: boolean; _lmCircle?: boolean; _lmBlob?: Blob;
 };
 /* a scratch canvas with its 2D context kept on it */
 type LmSkinCanvas = HTMLCanvasElement & { _lmCtx?: CanvasRenderingContext2D | null };

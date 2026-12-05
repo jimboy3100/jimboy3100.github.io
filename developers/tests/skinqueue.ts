@@ -87,6 +87,9 @@ interface SqCanvas2D {
 interface SqCanvas {
     width: number;
     height: number;
+    /* the skin variant (app-skin-jobs.js _lmSkinVariantOf): the GPU upload decodes src at depth */
+    _lmVariant?: { purpose: string; src: SqImg; crop: number[] | null; depth: number; rev: number; sheet: boolean };
+    /* the same picture as the previous version (the oracle) reads it */
     _lmSrc?: SqImg | null;
     _lmCircle?: boolean;
     getContext(kind: '2d'): SqCanvas2D;
@@ -388,7 +391,7 @@ function pageLib() {
         var x = c.getContext('2d');
         x.beginPath(); x.arc(256, 256, 256, 0, 2 * Math.PI, false); x.clip();
         x.drawImage(im, 0, 0, 512, 512);
-        c._lmSrc = im; c._lmCircle = true;
+        c._lmVariant = { purpose: 'cell-first', src: im, crop: null, depth: 512, rev: 512, sheet: false }; c._lmSrc = im; c._lmCircle = true;
         return c;
     }
     var imgs: SqImg[] | null = null;
@@ -514,7 +517,7 @@ function pageLib() {
         var plain: SqCanvas[] = [], purls: string[] = [];
         for (var p = 0; p < 6; p++) {
             var pc = cut(list[p]);
-            pc._lmSrc = null;
+            delete pc._lmVariant; pc._lmSrc = null;
             plain.push(pc);
             purls.push('https://skins.test/p' + p + '.png');
         }

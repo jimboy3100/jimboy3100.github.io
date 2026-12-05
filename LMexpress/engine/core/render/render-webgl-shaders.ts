@@ -2335,7 +2335,12 @@
         _lmGlGen: 0,
         _lmQueueSkinUpload(node, key, own) {
             if (!node) return false;
-            var src = node._lmSrc || node;
+            /* a cell frame decodes its own part of its picture, at its size, cut to its circle: all
+             * from its variant (#74 PX-SKIN-VARIANT-DEMAND 4, _lmVariant); one decode per variant
+             * (pend.nodes: one job per canvas, and a canvas is one variant) */
+            var v = node._lmVariant;
+            var cell = v && (v.purpose === 'cell-first' || v.purpose === 'cell-second') && v.src ? v : null;
+            var src: LmSkinNode = cell ? cell.src : node;
             var bitmap = typeof createImageBitmap === 'function' && !node._lmBmpFail && typeof HTMLImageElement !== 'undefined' &&
                 src instanceof HTMLImageElement && src.complete && src.naturalWidth > 0 && !src._failed;
             var canvas = !bitmap && typeof HTMLCanvasElement !== 'undefined' && node instanceof HTMLCanvasElement && node.width > 0 && node.height > 0;
@@ -2343,15 +2348,15 @@
             if (!bitmap && !canvas && !sync) return false;
             var size = this.glSkinTexSize || 512;
             /* same intermediate size as before: the cacheSkin canvas (512 / graphics) */
-            var w = node !== src && node.width > 0 ? node.width : size;
-            var h = node !== src && node.height > 0 ? node.height : size;
+            var w = cell && cell.depth > 0 ? cell.depth : size;
+            var h = w;
             var bytes = bitmap ? w * h * 4 : 0;
             if (bitmap && ((this._lmSkinBmpN || 0) >= this._lmSkinBmpMax ||
                 (this._lmSkinQBytes || 0) > 0 && this._lmSkinQBytes + bytes > this._lmSkinQueueBytesMax)) return true;
             var pend = this._lmSkinPend || (this._lmSkinPend = { nodes: new WeakMap(), keys: {} });
             /* seen: the last frame a draw asked for it (_lmSkinStale); gen: the context it was asked in (_lmGlGen) */
             /** @type {LmSkinJob} */
-            var job: LmSkinJob = { node: node, keys: key ? [key] : [], clip: !!node._lmCircle && node !== src, seen: this._glSkinFrame || 0, bytes: bytes, sync: sync, bmp: null, own: !!own, gen: this._lmGlGen };
+            var job: LmSkinJob = { node: node, keys: key ? [key] : [], clip: !!cell && !!node._lmCircle, seen: this._glSkinFrame || 0, bytes: bytes, sync: sync, bmp: null, own: !!own, gen: this._lmGlGen };
             pend.nodes.set(node, job);
             if (key) pend.keys[key] = job;
             var self = this;
@@ -2362,7 +2367,7 @@
                 return true;
             }
             var opts = /** @type {ImageBitmapOptions} */ (({ resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }) as ImageBitmapOptions);
-            var r = node !== src && node._lmSrcRect;
+            var r = cell ? cell.crop : null;
             /** @param {ImageBitmapSource} from */
             var make = function (from: ImageBitmapSource) {
                 try {

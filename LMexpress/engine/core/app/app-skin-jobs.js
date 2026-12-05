@@ -254,15 +254,15 @@
             }
         },
         /* what a finished download of each kind makes (bits of lmSkinWant): the whole picture for
-         * 'animatedSkins', the badge for 'fbSkin', else a cell's frames (the second only of a 2-frame
-         * sheet). The 64 px thumbnail is made only when asked for (_lmSkinThumb, #74
-         * PX-SKIN-VARIANT-DEMAND 3). */
+         * 'animatedSkins', the badge for 'fbSkin', else a cell's first frame. The 64 px thumbnail is
+         * made only when asked for (_lmSkinThumb, #74 PX-SKIN-VARIANT-DEMAND 3), the second frame of
+         * a 2-frame sheet only when a cell draws it (_lmSkinFrameNeed, 5). */
         _lmSkinWantOf(animated) {
             if (animated === "animatedSkins")
                 return lmSkinWant['legacy-whole'];
             if (animated === "fbSkin")
                 return lmSkinWant.badge;
-            return lmSkinWant['cell-first'] | (animated === true ? lmSkinWant['cell-second'] : 0);
+            return lmSkinWant['cell-first'];
         },
         /* the canvases of url a job makes: want (bits of lmSkinWant), 0 what its kind makes (_lmSkinWantOf) */
         _lmSkinCanvases(url, animated, want) {
@@ -328,7 +328,7 @@
          * source as for a canvas not made yet). The optional GPU upload (uploadKey) runs after it in
          * its own try: its failure keeps the drawn canvas. purpose and sheet (src is a 2-frame
          * sheet) give its variant (_lmSkinVariantOf, kept as cv._lmVariant); the cell frames are game
-         * skins (_lmSrc, _lmCircle, _lmDrawn; the sheet halves also _lmSrcRect).
+         * skins (_lmCircle, _lmDrawn); the GPU upload reads its picture and part from the variant.
          * Its size: the graphics size (_lmSkinDepth) or 64 for the thumbnail, read inside the try, so
          * a throw there or a size that is not a finite positive number publishes nothing and the
          * queue goes on (#74 PX-SKIN-RASTER-PUBLICATION). A canvas of another quality revision (made
@@ -368,9 +368,6 @@
                     return;
                 cv._lmVariant = v;
                 if (purpose === 'cell-first' || purpose === 'cell-second') {
-                    cv._lmSrc = src; /* source for the WebGL skin upload (uploadSkinTexture) */
-                    if (r)
-                        cv._lmSrcRect = r;
                     cv._lmCircle = true; /* already cut to a circle: no clip needed when drawn */
                     cv._lmDrawn = (cv._lmDrawn || 0) + 1;
                     lmFinishedGameSkinCanvases.add(cv);
@@ -476,10 +473,17 @@
          * What the frame of url a cell draws needs (#74 PX-SKIN-VARIANT-DEMAND 2; drawRender._lmSkinFrame,
          * the one frame lookup of Canvas2D and both PixiJS packers; node: its picture): a canvas of
          * another graphics size is made again (_lmSkinRedepth; the old one is drawn meanwhile).
+         * second: the cell draws the second frame of the sheet now, which is not made yet; it is
+         * made then, from the first frame's picture (#74 PX-SKIN-VARIANT-DEMAND 5: a skin that is
+         * not a sheet, or a sheet no cell shows in its second half minute, never makes it).
          */
-        _lmSkinFrameNeed(url, node) {
-            if (node && node._lmVariant)
-                this._lmSkinRedepth(url, /** @type {LmAppSkinCanvas} */ (node));
+        _lmSkinFrameNeed(url, node, second) {
+            var v = node ? node._lmVariant : undefined;
+            if (!v)
+                return;
+            this._lmSkinRedepth(url, /** @type {LmAppSkinCanvas} */ (node));
+            if (second && v.sheet && v.purpose === 'cell-first')
+                this._lmSkinVariantAsk(url, 'cell-second');
         },
         /*
          * A canvas of url is wanted (purpose: which) while its picture is loaded without it, e.g. a

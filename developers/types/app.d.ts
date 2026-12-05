@@ -410,10 +410,10 @@ interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown; epoch: number
 /* a picture of customSkinsCache: the downloaded image (_failed: this candidate was rejected, _lmBlob:
  * the blob it was decoded from, which lets the WebGL skin upload decode off the main thread;
  * videoWidth / videoHeight: it is a <video> of loadSkin's video branch, see Video below) or one
- * of its circle canvases (_lmSrc / _lmSrcRect: the source picture and the part of it drawn, for the
+ * of its circle canvases (_lmVariant: the source picture and the part of it drawn, also for the
  * WebGL upload; _lmCircle: already cut to a circle). never: a field the other kind has not (reads as
  * undefined: the readers compare naturalWidth / videoWidth > 0, false on a canvas) */
-interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number; _lmCircle?: never; _lmSrcRect?: never; _lmVariant?: never }
+interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number; _lmCircle?: never; _lmVariant?: never }
 /* #74 PX-SKIN-VARIANT-DEMAND 2: what a skin canvas is for (its customSkinsCache suffix): the first frame
  * a cell draws ('_cached'), the second frame of a 2-frame sheet ('_cached3'), the 64 px thumbnail
  * ('_cached2'), the Facebook badge ('_cached4') and the whole picture of loadSkin's 'animatedSkins'
@@ -425,7 +425,7 @@ type LmSkinPurpose = 'cell-first' | 'cell-second' | 'thumbnail' | 'badge' | 'leg
  * graphics size it follows, 0 for a fixed size: the thumbnail) and whether src is a 2-frame sheet */
 interface LmSkinVariant { purpose: LmSkinPurpose; src: LmSkinPic; crop: [number, number, number, number] | null; depth: number; rev: number; sheet: boolean }
 /* _lmVariant: what it is (above); _lmDepthAsk: the size it was asked to be made again at (_lmSkinRedepth) */
-interface LmAppSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmSrc?: LmSkinPic; _lmSrcRect?: number[]; _lmCircle?: boolean; _lmDrawn?: number; _lmVariant?: LmSkinVariant; _lmDepthAsk?: number; naturalWidth?: never; naturalHeight?: never; videoWidth?: never; videoHeight?: never }
+interface LmAppSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmCircle?: boolean; _lmDrawn?: number; _lmVariant?: LmSkinVariant; _lmDepthAsk?: number; naturalWidth?: never; naturalHeight?: never; videoWidth?: never; videoHeight?: never }
 type LmSkinPic = LmSkinImage | LmAppSkinCanvas;
 /* url (+ '_cached', '_cached2', '_cached3', '_cached4') -> picture */
 type LmSkinCache = Record<string, LmSkinPic>;
@@ -506,7 +506,7 @@ interface LmApplication {
     /* makes raster (a canvas of url) again when it was made at another graphics size */
     _lmSkinRedepth(url: string, raster: LmAppSkinCanvas): void;
     /* what the frame of url a cell draws needs (drawRender._lmSkinFrame): node, its picture */
-    _lmSkinFrameNeed(url: string, node: LmSkinPic | null): void;
+    _lmSkinFrameNeed(url: string, node: LmSkinPic | null, second?: boolean): void;
     _lmSkinCircle(depth: number): LmAppSkinCanvas;
     _lmSkinCacheMax: number;
     _lmTouchSkin(url: string): void;

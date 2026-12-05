@@ -244,6 +244,7 @@ function pageLib() {
         x.arc(256, 256, 256, 0, 2 * Math.PI, false);
         x.clip();
         x.drawImage(im, 0, 0, 512, 512);
+        c._lmVariant = { purpose: 'cell-first', src: im, crop: null, depth: 512, rev: 512, sheet: false };
         c._lmSrc = im;
         c._lmCircle = true;
         return c;
@@ -394,6 +395,7 @@ function pageLib() {
         var plain = [], purls = [];
         for (var p = 0; p < 6; p++) {
             var pc = cut(list[p]);
+            delete pc._lmVariant;
             pc._lmSrc = null;
             plain.push(pc);
             purls.push('https://skins.test/p' + p + '.png');

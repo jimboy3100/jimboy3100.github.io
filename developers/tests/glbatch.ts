@@ -161,9 +161,12 @@ interface GlMediaStream {
 interface GlCanvas {
     width: number;
     height: number;
+    /* the skin variant (app-skin-jobs.js _lmSkinVariantOf): the GPU upload decodes src's crop at depth */
+    _lmVariant?: { purpose: string; src: GlImg; crop: number[] | null; depth: number; rev: number; sheet: boolean };
+    /* the same picture and part as an older renderer (a reference version) reads them */
     _lmSrc?: GlImg | null;
-    _lmCircle?: boolean;
     _lmSrcRect?: number[];
+    _lmCircle?: boolean;
     _lmDrawn?: number;
     _lmCtx?: GlCanvas2D;
     getContext(kind: '2d', opts?: { willReadFrequently?: boolean }): GlCanvas2D;
@@ -1686,7 +1689,7 @@ function pageLib() {
      * renderer, _lmSkinGl) (decoded off the main thread, cut to the circle, put into a layer from a
      * requestAnimationFrame job; the canvas path for nodes without an image behind them) and
      * every layer must hold the same texels in both. Skins: opaque, with soft transparency, an
-     * odd-sized one (resized), a 2-frame sheet (_lmSrcRect), one decoded from its Blob, a 256 px
+     * odd-sized one (resized), a 2-frame sheet (_lmVariant.crop), one decoded from its Blob, a 256 px
      * cacheSkin canvas (graphics medium), an image without a canvas (no circle cut) and a canvas
      * without an image behind it. Also counts texSubImage3D / texImage2D calls that read a canvas
      * the browser keeps in CPU memory (that upload waits for the GPU: 20-70 ms per skin). */
@@ -1726,8 +1729,9 @@ function pageLib() {
             x.beginPath(); x.arc(depth / 2, depth / 2, depth / 2, 0, 2 * Math.PI, false); x.clip();
             if (rect) x.drawImage(im, rect[0], rect[1], rect[2], rect[3], 0, 0, depth, depth);
             else x.drawImage(im, 0, 0, depth, depth);
-            c._lmSrc = im; c._lmCircle = true;
+            c._lmCircle = true; c._lmSrc = im;
             if (rect) c._lmSrcRect = rect;
+            c._lmVariant = { purpose: rect && rect[0] > 0 ? 'cell-second' : 'cell-first', src: im, crop: rect || null, depth: depth, rev: depth, sheet: !!rect };
             return c;
         }
         var specs: Array<[number, number, number, string]> = [[512, 512, 0, 'canvas'], [512, 512, 1, 'canvas'], [300, 220, 2, 'canvas'], [1024, 512, 3, 'sheet'], [512, 512, 4, 'blob'],
@@ -1738,7 +1742,7 @@ function pageLib() {
             return specs.map(function (sp, i) {
                 var im = imgs[i].img;
                 if (sp[3] === 'image') return im;
-                if (sp[3] === 'plain') { var p = cutCanvas(im, 512); p._lmSrc = null; p._lmCircle = true; return p; }
+                if (sp[3] === 'plain') { var p = cutCanvas(im, 512); delete p._lmVariant; p._lmSrc = null; p._lmCircle = true; return p; }
                 if (sp[3] === 'sheet') return cutCanvas(im, 512, [0, 0, sp[0] / 2, sp[1]]);
                 if (sp[3] === 'blob') { var b = new Image(); b.src = im.src; b._lmBlob = imgs[i].blob; return b.decode().then(function () { return cutCanvas(b, 512); }); }
                 return cutCanvas(im, sp[3] === 'canvas256' ? 256 : 512);

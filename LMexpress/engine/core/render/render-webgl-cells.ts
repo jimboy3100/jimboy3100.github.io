@@ -19,7 +19,8 @@
          * ('url_cached') or, before it, the picture itself ('url'). Returns the cache key of that
          * frame, also its GPU layer key ('url' or 'url_cached3'); _lmSkinFrameNode is its picture
          * (null: none can be drawn yet). app: the application whose cache this is, told what the
-         * frame needs (_lmSkinFrameNeed); keys: its _lmUrlKeys(url) (built here when not given).
+         * frame needs (_lmSkinFrameNeed: also that the second frame is drawn now but not made yet);
+         * keys: its _lmUrlKeys(url) (built here when not given).
          */
         _lmSkinFrame(url, cache, app, keys) {
             var key = keys ? keys.c3 : url + '_cached3';
@@ -31,7 +32,7 @@
                 node = i === 0 ? cache[keys ? keys.c : url + '_cached'] : i === 1 ? cache[url] : null;
             }
             node = node || null;
-            if (app && typeof app._lmSkinFrameNeed === 'function') app._lmSkinFrameNeed(url, node);
+            if (app && typeof app._lmSkinFrameNeed === 'function') app._lmSkinFrameNeed(url, node, !!this._skinHalf && key === url);
             this._lmSkinFrameNode = node;
             return key;
         },
