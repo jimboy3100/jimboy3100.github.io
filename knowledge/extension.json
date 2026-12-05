@@ -16,8 +16,7 @@
     "jimboy3100.github.io",
     "legendmod.ml",
     "sigmally.com",
-    "senpa.io",
-    "mi.com"
+    "senpa.io"
   ],
   "contentScripts": {
     "runAt": "document_start",

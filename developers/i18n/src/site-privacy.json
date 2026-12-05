@@ -342,7 +342,7 @@
     "it": ""
   },
   "site.privacy.hostPermissionsUsedTo": {
-    "en": "<strong>Host and network-rule permissions:</strong> Allow the extension to load Legend Mod on Agar.io, retrieve approved public HTML from www.legendmod.ml and jimboy3100.github.io, and apply the existing page-routing and compatible-server WebSocket header rules. The latter rules target Sigmally, Senpa and mi.com.",
+    "en": "<strong>Host and network-rule permissions:</strong> Allow the extension to load Legend Mod on Agar.io, retrieve approved public HTML from www.legendmod.ml and jimboy3100.github.io, and apply the existing page-routing and compatible-server WebSocket header rules. The latter rules apply only to WebSocket connections that Agar.io pages open to Sigmally and Senpa.",
     "el": "",
     "es": "",
     "bg": "",
