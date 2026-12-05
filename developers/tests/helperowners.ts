@@ -863,7 +863,7 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
  *   the boot inline scripts (modules/boot/inline/*) or a file listed with its count and a reason in
  *   fixtures/script-injectors.json (an on-demand script goes through window._lmLoader.load).
  * - the clipboard: navigator.clipboard.writeText(...) and execCommand('copy') only in its owner
- *   modules/utils/clipboard.ts (take LM.utils.copyText); CLIPBOARD lists the engine copies still to move.
+ *   modules/utils/clipboard.ts (take LM.utils.copyText); none left elsewhere (the engine copies moved: DUP-05).
  * - toasts: no local `function toast(` in LMexpress/modules or LMmobile unless it calls LM.ui.toast
  *   (theme/ui-kit.js: escaped plain text, fails closed); TOASTS lists the ones still to move. */
 {
@@ -920,8 +920,7 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
         scope: (f) => f !== LOADER && f.indexOf(INLINE) !== 0, measure: occurrences(/\bcreateElement\s*\(\s*(['"`])script\1\s*\)/gi) };
     const CLIPBOARD: Gate = { name: 'clipboard writes', scope: (f) => f !== 'LMexpress/modules/utils/clipboard.ts',
         measure: occurrences(/\bclipboard\s*\.\s*writeText\s*\(|\bexecCommand\s*\(\s*(['"`])copy\1/gi),
-        known: { 'LMexpress/engine/core/app/app-spectator-controls.ts': 1, 'LMexpress/engine/core/rooms/private-rooms.ts': 4,
-            'LMexpress/engine/core/ui/match-results.ts': 5 } };
+        known: {} };
     /* a local toast() that does not call LM.ui.toast (its body: from the parameter list's end to the matching
      * brace, counted in the code, where strings, regex literals and comments hold no bracket) */
     const localToasts = (text: string): number => {

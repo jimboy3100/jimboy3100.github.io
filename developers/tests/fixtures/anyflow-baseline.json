@@ -309,7 +309,7 @@
   "LMexpress/engine/core/app/app-spectator-controls.ts": {
    "window": 1,
    "lmIndex": 3,
-   "anyReceiver": 6
+   "anyReceiver": 2
   },
   "LMexpress/engine/core/app/app-targeting.ts": {
    "window": 6,
@@ -589,7 +589,7 @@
   "LMexpress/engine/core/ui/match-results.ts": {
    "window": 2,
    "lmIndex": 14,
-   "anyReceiver": 23
+   "anyReceiver": 22
   },
   "LMexpress/engine/core/ui/server-browser.ts": {
    "window": 7,

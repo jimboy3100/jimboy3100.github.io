@@ -31,14 +31,10 @@
             return rows.join('\n');
         },
         copyLb() {
-            /* a textarea keeps the line breaks (an input drops them) */
-            var input = $('<textarea style="position:fixed;left:-9999px;top:0;">');
-            $('body').append(input);
-            input.val(this.boardText('leaderboard-positions')).select();
-            try {
-                document.execCommand('copy');
-            } catch (ogarcopierlbcather) { }
-            input.remove();
+            /* the one clipboard write, LM.utils.copyText (modules/utils/clipboard.js, loaded before the
+             * engine): the clipboard API, else a hidden textarea (it keeps the line breaks) */
+            var copy = window.LM && window.LM.utils && window.LM.utils.copyText;
+            if (typeof copy === 'function') copy(this.boardText('leaderboard-positions'));
         },
         changeSpectatorMode() {
             /* the in-game spectator when one is open (a multibox unit opened before it is spects[0]),

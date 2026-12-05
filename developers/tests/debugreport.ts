@@ -1,6 +1,7 @@
 /* "Copy debug info": one report for a bug report, with the real lmDebugReport / lmCopyDebugInfo of
  * LMexpress/engine/core/rooms/private-rooms.js (Settings > Copy debug info in app-menu.js), with
- * private data taken out (LMSmallTools.redactReport). No performance report any more.
+ * private data taken out (LMSmallTools.redactReport). No performance report any more. The copy goes
+ * through the real LM.utils.copyText (modules/utils/clipboard.js), loaded first as on the page.
  * node developers/tests/debugreport.js */
 'use strict';
 import vm = require('vm');
@@ -8,6 +9,7 @@ import sourcePaths = require('./lib/source-paths');
 const { readSource: _lmReadSource } = sourcePaths;
 
 const roomsSrc = _lmReadSource('LMexpress/engine/core/rooms/private-rooms.js');
+const clipboardSrc = _lmReadSource('LMexpress/modules/utils/clipboard.js');
 /* setUI binds the Settings link (app-ui-bindings.js, out of app-menu.js: #80 E2) */
 const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-ui-bindings.js');
 let fail = 0;
@@ -53,7 +55,7 @@ function page(opts: PageOpts = {}) {
             readyState: 'loading',
             addEventListener() { },
             querySelector: (s: string) => selectorMap[s] || null,
-            createElement: () => ({ style: {}, select() { } }), body: { appendChild() { }, removeChild() { } }, execCommand: () => !!opts.execOk
+            createElement: () => ({ style: {}, select() { }, remove() { } }), body: { appendChild() { }, removeChild() { } }, execCommand: () => !!opts.execOk
         },
         console: { log: (t) => logs.push(t) },
         toastr: { success: (t) => toasts.push(['success', t]), warning: (t) => toasts.push(['warning', t]) },
@@ -66,6 +68,7 @@ function page(opts: PageOpts = {}) {
     if (opts.clip) ctx.navigator.clipboard = { writeText: (t) => { ctx._clip = t; return opts.clip === 'refuse' ? Promise.reject(new Error('no')) : Promise.resolve(); } };
     ctx.window = ctx;
     vm.createContext(ctx);
+    vm.runInContext(clipboardSrc, ctx);
     vm.runInContext(roomsSrc, ctx);
     return { ctx, toasts, logs };
 }

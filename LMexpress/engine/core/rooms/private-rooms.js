@@ -404,32 +404,15 @@ function _lmRoomButton() {
     }
     b.textContent = '🔒 ' + _lmMhT('room', 'Private room') + ' ' + _lmRoomState.code;
 }
+/* through the one clipboard write, LM.utils.copyText (modules/utils/clipboard.js: the clipboard API,
+ * else a hidden text box; loaded before the engine): 'Copied' on the button once it answers ok */
 function _lmRoomCopy(text, btn, label) {
-    var ok = function () { if (btn) {
-        btn.textContent = _lmMhT('roomCopied', 'Copied');
-        setTimeout(function () { btn.textContent = label; }, 1500);
-    } };
-    var fallback = function () {
-        var i = document.createElement('textarea');
-        i.value = text;
-        i.style.cssText = 'position:fixed;left:-9999px;top:0;';
-        document.body.appendChild(i);
-        i.select();
-        try {
-            document.execCommand('copy');
-            ok();
-        }
-        catch (e) { }
-        document.body.removeChild(i);
-    };
-    try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(ok, fallback);
-            return;
-        }
-    }
-    catch (e) { }
-    fallback();
+    var copy = window.LM && window.LM.utils && window.LM.utils.copyText;
+    if (typeof copy === 'function')
+        copy(text, function (ok) { if (ok && btn) {
+            btn.textContent = _lmMhT('roomCopied', 'Copied');
+            setTimeout(function () { btn.textContent = label; }, 1500);
+        } });
 }
 /* the room window: tab 'create' | 'join' | 'list' | 'rejoin' (join tab, room box first); code prefills Join */
 function _lmRoomOpen(tab, code) {
@@ -1137,31 +1120,13 @@ function lmCopyDebugInfo() {
         if (!ok)
             console.log(text);
     };
-    /* where the clipboard API is missing or refused (http, iframes): a hidden text box and copy */
-    var fallback = function () {
-        var ok = false;
-        try {
-            var ta = document.createElement('textarea');
-            ta.value = text;
-            ta.style.cssText = 'position:fixed;left:-9999px;top:0;';
-            document.body.appendChild(ta);
-            ta.select();
-            ok = document.execCommand('copy');
-            document.body.removeChild(ta);
-        }
-        catch (e) {
-            ok = false;
-        }
-        done(!!ok);
-    };
-    try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
-            return;
-        }
-    }
-    catch (e) { }
-    fallback();
+    /* LM.utils.copyText (modules/utils/clipboard.js) takes a hidden text box where the clipboard API
+     * is missing or refused (http, iframes) */
+    var copy = window.LM && window.LM.utils && window.LM.utils.copyText;
+    if (typeof copy === 'function')
+        copy(text, done);
+    else
+        done(false);
 }
 window.lmCopyDebugInfo = lmCopyDebugInfo;
 /*

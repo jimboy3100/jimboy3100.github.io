@@ -351,7 +351,7 @@
     "LMexpress/engine/core/agar-config/config-evaluators.js": 21,
     "LMexpress/engine/core/agar-config/config-party.js": 5,
     "LMexpress/engine/core/agar-config/config-products.js": 10,
-    "LMexpress/engine/core/rooms/private-rooms.js": 45,
+    "LMexpress/engine/core/rooms/private-rooms.js": 37,
     "LMexpress/engine/core/stats/history-badges.js": 24
    }
   },

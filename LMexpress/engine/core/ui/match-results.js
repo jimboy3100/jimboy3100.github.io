@@ -282,15 +282,13 @@
                     /** @param {boolean} ok */
                     var done = function (ok) { if (window.toastr)
                         ok ? toastr.success(_lmTH('copyStats', '') + ' ✓') : toastr.warning(_lmTH('game2.copyFailed', '')); };
-                    try {
-                        if (navigator.clipboard && navigator.clipboard.writeText)
-                            navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
-                        else
-                            done(false);
-                    }
-                    catch (err) {
+                    /* the one clipboard write, LM.utils.copyText (modules/utils/clipboard.js: the clipboard
+                     * API, else a hidden text box; loaded before the engine) */
+                    var copy = window.LM && window.LM.utils && window.LM.utils.copyText;
+                    if (typeof copy === 'function')
+                        copy(text, done);
+                    else
                         done(false);
-                    }
                 });
             /* Share (the one share button; there was also a "Share match card" button): the match card
              * image with the text and your link through the phone/browser share sheet, the text and
@@ -625,32 +623,23 @@
                 refUrlEl.value = _refUrl;
                 refLinkEl.addEventListener('click', function (e) {
                     e.stopPropagation();
-                    try {
-                        if (navigator.clipboard && navigator.clipboard.writeText) {
-                            navigator.clipboard.writeText(_refUrl).then(function () {
-                                if (window.toastr)
-                                    toastr.success(_lmTH('game2.inviteCopiedShare', ''));
-                            }, function () {
-                                /** @type {HTMLInputElement} */ ((refUrlEl)).select();
-                                document.execCommand('copy');
-                                if (window.toastr)
-                                    toastr.success(_lmTH('game2.inviteCopied', '') + ' 🔗');
-                            });
-                        }
-                        else {
-                            /** @type {HTMLInputElement} */ ((refUrlEl)).select();
-                            document.execCommand('copy');
+                    /* LM.utils.copyText (modules/utils/clipboard.js: the clipboard API, else a hidden
+                     * text box); where both fail the link stays selected in its box to copy by hand */
+                    var done = function (ok) {
+                        if (ok) {
                             if (window.toastr)
-                                toastr.success(_lmTH('game2.inviteCopied', '') + ' 🔗');
+                                toastr.success(_lmTH('game2.inviteCopiedShare', ''));
+                            return;
                         }
-                    }
-                    catch (err) {
                         /** @type {HTMLInputElement} */ ((refUrlEl)).select();
-                        try {
-                            document.execCommand('copy');
-                        }
-                        catch (e2) { }
-                    }
+                        if (window.toastr)
+                            toastr.warning(_lmTH('game2.copyFailed', ''));
+                    };
+                    var copy = window.LM && window.LM.utils && window.LM.utils.copyText;
+                    if (typeof copy === 'function')
+                        copy(_refUrl, done);
+                    else
+                        done(false);
                 });
             }
             /* Auto-dismiss after 12 seconds. Cancel the previous modal's timer so it
