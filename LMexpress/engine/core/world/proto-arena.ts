@@ -94,9 +94,9 @@
                  * writes x, y and radius always (protohx writeToBuffer): a missing one is a
                  * broken message, not a centre or radius of 0. */
                 var saOwn = Object.prototype.hasOwnProperty;
-                if (saCenter && saOwn.call(saCenter, 'x') && saOwn.call(saCenter, 'y') && saOwn.call(saArea, 'radius') &&
-                    Number.isFinite(saCenter.x) && Number.isFinite(saCenter.y) &&
-                    Number.isFinite(saArea.radius) && saArea.radius >= 0) {
+                if (saArea && saCenter && saOwn.call(saCenter, 'x') && saOwn.call(saCenter, 'y') && saOwn.call(saArea, 'radius') &&
+                    typeof saCenter.x === 'number' && Number.isFinite(saCenter.x) && typeof saCenter.y === 'number' && Number.isFinite(saCenter.y) &&
+                    typeof saArea.radius === 'number' && Number.isFinite(saArea.radius) && saArea.radius >= 0) {
                     this._lmNativeSafeArea = { seq: this._connectSeq || 0, at: performance.now(),
                         x: saCenter.x, y: saCenter.y, radius: saArea.radius };
                 }

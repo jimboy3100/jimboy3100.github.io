@@ -36,24 +36,173 @@ interface LmFbOnlineUser extends LmFbFriend {
     nick?: string;
 }
 
-/* A protobuf message as proto.decoder.js decodes it (window.decodeMobileData: the envelope;
- * decodeCompressedMobileData, world/native-proto.js: the inflated message): its type number and
- * the fields the server sent. The server's message is not typed here: every field of it is `any`
- * (the compatibility boundary: untyped server data, read with the checks the dispatcher makes). */
-interface LmProtoFields {
-    [field: string]: any;
-}
-interface LmProtoMessage extends LmProtoFields {
+/* A protobuf message as proto.decoder.js decodes it (window.decodeMobileData: the envelope, LmProtoEnvelope;
+ * decodeCompressedMobileData, world/native-proto.js: the inflated message, LmProtoMessage, with its type
+ * number). One record types every message of the schema (proto.decoder.js `proto`, the `Data` message
+ * and the messages under it): the schema's fields the client reads, each optional (a field of another
+ * message is not there), with its schema type (int32 / uint32 / float: number, bool: boolean, a
+ * message: LmProtoFields or null, repeated: an array). protobufjs gives a field the message has but
+ * the wire left out its default (0, '', false, null, []). */
+/* a uint64 field: a number, or a Long when the page has long.js (protobufjs util.Long) */
+interface LmProtoLong { toNumber(): number; }
+type LmProtoFields = {
+    __for?: number;
+    actionCountersUpdateField?: LmProtoFields | null;
+    activateBoostResponseField?: LmProtoFields | null;
+    activateQuestResponseField?: LmProtoFields | null;
+    activateRewardLinkResponseField?: LmProtoFields | null;
+    activateTimedEventResponseField?: LmProtoFields | null;
+    activateUserRewardsResponseField?: LmProtoFields | null;
+    active?: boolean | number[];
+    allTimeScore?: number | LmProtoLong;
+    area?: LmProtoFields | null;
+    auth?: string;
+    avatarUrl?: string | undefined;
+    bot?: boolean;
+    brewPotionForSlotResponseField?: LmProtoFields | null;
+    cellId?: number;
+    center?: LmProtoFields | null;
+    claimGiftsResponseField?: LmProtoSingleUpdate | null;
+    code?: string;
+    configurationChangeField?: LmProtoFields | null;
+    consumeRequestsField?: LmProtoFields | null;
+    country?: LmProtoFields[];
+    deltaAmount?: number;
+    disconnectField?: LmProtoFields | null;
+    displayName?: string;
+    eventId?: string;
+    events?: LmProtoFields[];
+    expiresInSeconds?: number;
+    facebookInvitationRewardUpdatesField?: LmProtoSingleUpdate | null;
+    finalLevel?: number;
+    finalXpForLevel?: number;
+    friends?: LmProtoFields[];
+    gameArenaCurrentSafeAreaField?: LmProtoFields | null;
+    gameBattleRoyaleArenaPhaseField?: LmProtoFields | null;
+    gameOverField?: LmProtoFields | null;
+    gameSessionStats?: LmProtoFields | null;
+    games?: LmProtoFields[];
+    gamesPlayed?: number;
+    genericVideoAdRewardTokenResponseField?: LmProtoFields | null;
+    goal?: number;
+    highestMass?: number;
+    inappPurchaseResponseField?: LmProtoFields | null;
+    isNewUser?: boolean;
+    latestConfiguration?: number;
+    league?: LmProtoFields[];
+    leagueRequestType?: number;
+    leagueType?: number;
+    level?: number;
+    lmDailyChallengesField?: LmProtoFields | null;
+    lmKiller?: LmProtoFields | null;
+    lmMatchHistoryResponseField?: LmProtoFields | null;
+    lmServerEventsField?: LmProtoFields | null;
+    loginResponseField?: LmProtoFields | null;
+    longestTimeAlive?: number;
+    mass?: number;
+    massConsumed?: number | LmProtoLong;
+    member?: LmProtoFields | null;
+    mostCellsEaten?: number;
+    newUserPotion?: LmProtoFields | null;
+    nextAvailableInSeconds?: number;
+    nick?: string;
+    noProperResponseField?: LmProtoFields | null;
+    offerBundleResponseField?: LmProtoFields | null;
+    openPotionForProductResponseField?: LmProtoFields | null;
+    openPotionForSlotResponseField?: LmProtoFields | null;
+    origin?: number;
+    pingId?: number;
+    playerThatPassed?: LmProtoFields | null;
+    playerThatWasPassed?: LmProtoFields | null;
+    pongField?: LmProtoFields | null;
+    potionInfo?: LmProtoFields | null;
+    potionsObtained?: number;
+    productId?: string;
+    productUpdates?: LmProtoFields[];
+    purchaseId?: string;
+    purchaseWalletUpdatesField?: LmProtoFields | null;
+    questsCompleted?: number;
+    radius?: number;
+    rank?: number;
+    realm?: number | undefined;
+    realmId?: string | undefined;
+    realmInfo?: LmProtoFields | null;
+    reason?: number;
+    requestGiftsField?: LmProtoFields | null;
+    result?: number;
+    serverTime?: number;
+    skinId?: string;
+    skinsCreated?: number;
+    softPurchaseResponseField?: LmProtoFields | null;
+    token?: string;
+    tokens?: LmProtoFields | null;
+    totalOnlineFriends?: number;
+    transactionId?: number | LmProtoLong;
+    type?: number | string;
+    updateType?: number;
+    updateUserSettingsResponseField?: LmProtoFields | null;
+    updatedUserSettings?: LmProtoFields[];
+    userActiveQuests?: LmProtoFields[];
+    userBoostItem?: LmProtoFields | null;
+    userBoosts?: LmProtoFields[];
+    userFriendListUpdateField?: LmProtoFields | null;
+    userFriends?: LmProtoFields[];
+    userGifts?: LmProtoFields | null;
+    userId?: string;
+    userInfo?: LmProtoFields | null;
+    userLeaguesInfo?: LmProtoFields | null;
+    userLeaguesInfoResponseField?: LmProtoFields | null;
+    userLeaguesPassUpdateField?: LmProtoFields | null;
+    userPartyMembershipUpdateField?: LmProtoFields | null;
+    userPotions?: LmProtoFields[];
+    userQuest?: LmProtoFields | null;
+    userSessionId?: string;
+    userSettings?: LmProtoFields[];
+    userSkinsCreateResponseField?: LmProtoFields | null;
+    userSkinsDeleteField?: LmProtoFields | null;
+    userStats?: LmProtoFields | null;
+    userStatsResponseField?: LmProtoFields | null;
+    userSubscriptions?: LmProtoFields | null;
+    userTimedEvent?: LmProtoFields | null;
+    userTimedEventUpdatesField?: LmProtoFields | null;
+    userTimedEvents?: LmProtoFields[];
+    userUnapprovedSkinsIds?: string[];
+    userWallet?: LmProtoFields[];
+    userWalletItem?: LmProtoFields | null;
+    virus?: boolean;
+    walletUpdates?: LmProtoFields | null;
+    walletUpdatesField?: LmProtoFields | null;
+    world?: LmProtoFields[];
+    x?: number;
+    xpLevelUpdates?: LmProtoFields[];
+    xsolla?: string;
+    y?: number;
+    /* not schema fields: the leagues list sets isLastWeek on the response it dispatches
+     * (leaguesInfoUpdate); the agar.io core's own decoded subscriptions object has a getter for
+     * active (get_active); a product update's wallet item and its product id under the older names
+     * (walletItem, id) */
+    isLastWeek?: boolean;
+    get_active?: () => number[] | null | undefined;
+    walletItem?: LmProtoFields | null;
+    id?: string;
+};
+type LmProtoMessage = LmProtoFields & {
     type: number;
-}
-/* the envelope unpackageMessage takes: the decoded one (onMobileData), or the one it makes around an
- * inflated message (contentType 1, with the protocol inventory's session of that inflation) */
-interface LmProtoEnvelope extends LmProtoFields {
+};
+/* claimGiftsResponseField and facebookInvitationRewardUpdatesField: one product update, not a list */
+type LmProtoSingleUpdate = Omit<LmProtoFields, 'productUpdates'> & {
+    productUpdates?: LmProtoFields | null;
+};
+/* the envelope unpackageMessage takes (the schema's Data message): the decoded one (onMobileData), or
+ * the one it makes around an inflated message (contentType 1, with the protocol inventory's session of
+ * that inflation) */
+type LmProtoEnvelope = {
     contentType?: number;
     uncompressedData?: LmProtoMessage | null;
     compressedData?: Uint8Array | null;
+    uncompressedSize?: number;
     _lmAuditEpoch?: number | undefined;
-}
+};
 
 interface LmConnection {
     /* opcode 178 read into a new record; null when the packet is cut inside a part its flags announce */
@@ -67,8 +216,8 @@ interface LmConnection {
     /* opcode 102: the protobuf bytes after the opcode (null / undefined: nothing to read) */
     onMobileData(msg: Uint8Array | null | undefined): void;
     unpackageMessage(r: LmProtoEnvelope | null | undefined): void;
-    /* a disconnect reason of the protobuf messages (1-16; any other number: unknown) */
-    disconnectMessage(type: number): void;
+    /* a disconnect reason of the protobuf messages (1-16; any other number or none: unknown) */
+    disconnectMessage(type: number | undefined): void;
     /* the product updates of a protobuf message (the wallet items among them) */
     updateProducts(prod: ArrayLike<LmProtoFields> | null | undefined): void;
     _lmProtoStillCurrent(seq: number, sock: unknown, epoch: number): boolean;
@@ -86,10 +235,10 @@ interface LmConnection {
     _lmProtoConfigChange(cc: LmProtoFields | null | undefined): void;
     _lmProtoUserSettings(u: LmProtoFields | null | undefined): void;
     _lmProtoUserStats(st: LmProtoFields | null | undefined): void;
-    _lmProtoClaimGifts(cg: LmProtoFields | null | undefined): void;
+    _lmProtoClaimGifts(cg: LmProtoSingleUpdate | null | undefined): void;
     _lmProtoConsumeGifts(cgr: LmProtoFields | null | undefined): void;
     _lmProtoRequestGifts(rgr: LmProtoFields | null | undefined): void;
-    _lmProtoInviteReward(fbr: LmProtoFields | null | undefined): void;
+    _lmProtoInviteReward(fbr: LmProtoSingleUpdate | null | undefined): void;
     _lmProtoTimedEvent(te: LmProtoFields | null | undefined): void;
     _lmProtoBoost(ba: LmProtoFields | null | undefined): void;
     _lmProtoQuest(qa: LmProtoFields | null | undefined): void;

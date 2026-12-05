@@ -3,12 +3,18 @@
  * with the file that defines them. */
 
 /* LMexpress/vendor/protobuf.min.js (protobufjs): the part proto.decoder.js uses */
-interface LmProtobufType {
-    /* a decoded message: the fields of the proto schema as the server sent them (server data, any) */
-    decode(data: Uint8Array): { [field: string]: any };
+interface LmProtobufType<T = LmProtoFields> {
+    /* a decoded message: the fields of the proto schema as the server sent them (packets.d.ts) */
+    decode(data: Uint8Array): T;
+}
+/* a message type of the parsed schema: Data is the envelope, uncompressedData the message under it */
+interface LmProtobufRoot {
+    lookupType(name: 'Data'): LmProtobufType<LmProtoEnvelope>;
+    lookupType(name: 'uncompressedData'): LmProtobufType<LmProtoMessage>;
+    lookupType(name: string): LmProtobufType;
 }
 declare var protobuf: {
-    parse(source: string, options?: { keepCase?: boolean }): { root: { lookupType(name: string): LmProtobufType } };
+    parse(source: string, options?: { keepCase?: boolean }): { root: LmProtobufRoot };
     Root: unknown; Type: unknown; Field: unknown;
 };
 

@@ -16,7 +16,7 @@ function decodeMobileData(data: Uint8Array): LmProtoEnvelope {
      * Never hide a malformed packet by
      * deleting bytes from its tail.
      */
-    return ((window.mesega as LmProtobufType)).decode(data);
+    return ((window.mesega as LmProtobufType<LmProtoEnvelope>)).decode(data);
 }
 
 /*

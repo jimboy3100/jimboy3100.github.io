@@ -295,7 +295,7 @@
                     // Update free coins timer display if visible
                     for (var tei = 0; tei < teu.userTimedEvents.length; tei++) {
                         var evt = teu.userTimedEvents[tei];
-                        if (evt.eventId === 'hourlyBonus' && evt.nextAvailableInSeconds > 0) {
+                        if (evt.eventId === 'hourlyBonus' && typeof evt.nextAvailableInSeconds === 'number' && evt.nextAvailableInSeconds > 0) {
                             var mins = Math.floor(evt.nextAvailableInSeconds / 60);
                             var secs = evt.nextAvailableInSeconds % 60;
                             console.log('[LM] Hourly bonus next in: ' + mins + 'm ' + secs + 's');
@@ -346,9 +346,9 @@
                     if (opprResult === 1) {
                         /* Official getPotionRewards shows the rewards dialog with the
                          * response's product updates: reuse the slot-open reveal. */
-                        var opprRewards = [];
-                        for (var opri = 0; opri < (oppr.productUpdates || []).length; opri++) {
-                            var opu = oppr.productUpdates[opri];
+                        var opprRewards = [], opprList = oppr.productUpdates || [];
+                        for (var opri = 0; opri < opprList.length; opri++) {
+                            var opu = opprList[opri];
                             if (opu && opu.userWalletItem && Number(opu.deltaAmount) > 0) {
                                 opprRewards.push({
                                     productId: opu.userWalletItem.productId || '',
@@ -535,11 +535,11 @@
             try {
                 var prev = (this.user && this.user.actionCounters) || {};
                 if (u) {
-                    if (u.potionsObtained > (prev.potionsObtained || 0))
+                    if (typeof u.potionsObtained === 'number' && u.potionsObtained > (prev.potionsObtained || 0))
                         toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.newPotion'));
-                    if (u.questsCompleted > (prev.questsCompleted || 0))
+                    if (typeof u.questsCompleted === 'number' && u.questsCompleted > (prev.questsCompleted || 0))
                         toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.questCompleted'));
-                    if (u.skinsCreated > (prev.skinsCreated || 0))
+                    if (typeof u.skinsCreated === 'number' && u.skinsCreated > (prev.skinsCreated || 0))
                         toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.skinCreatedShort'));
                     this.user.actionCounters = u;
                     if (this.user.info)

@@ -1042,7 +1042,7 @@ message userRewards{
 
 /* without protobuf only the error above is logged: root and AwesomeMessage stay undefined */
 var root: ReturnType<typeof protobuf.parse>["root"] | undefined = typeof protobuf !== "undefined" ? protobuf.parse(proto, { keepCase: true }).root : undefined;
-var AwesomeMessage: LmProtobufType | undefined = root ? root.lookupType("Data") : undefined;
+var AwesomeMessage: LmProtobufType<LmProtoEnvelope> | undefined = root ? root.lookupType("Data") : undefined;
 
 
   //var buffer = AwesomeMessage.encode(message).finish();

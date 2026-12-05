@@ -711,7 +711,7 @@
             if (u.latestConfiguration && this.serverType === 'agario' && !LM.isLegendWorld) {
                 var freshVersion = "v" + (window.getLatestconfigVersion || "15") + "/" + u.latestConfiguration + "/";
                 window.agarversion = freshVersion;
-                window.localStorage.setItem("getLatestID", u.latestConfiguration);
+                window.localStorage.setItem("getLatestID", String(u.latestConfiguration));
                 window.localStorage.setItem("EnvConfig.configVersion", window.getLatestconfigVersion || "15");
                 if (typeof window._lmAddAgarVersion === 'function')
                     window._lmAddAgarVersion(freshVersion);

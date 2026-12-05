@@ -441,7 +441,7 @@
                         window.lastLeaguesResponse = lr;
                     }
                     /* Field 8 is a realmInfo message; keep the flat avatarUrl/realm/realmId the UI reads. */
-                    ['league', 'country', 'world', 'friends'].forEach(function (listName) {
+                    (['league', 'country', 'world', 'friends'] as const).forEach(function (listName) {
                         (lr[listName] || []).forEach(/** @param {LmProtoFields} entry a decoded list entry */ function (entry: LmProtoFields) {
                             var ri = entry && entry.realmInfo;
                             if (!ri) return;
@@ -652,7 +652,7 @@
             if (u.latestConfiguration && this.serverType === 'agario' && !LM.isLegendWorld) {
                 var freshVersion = "v" + (window.getLatestconfigVersion || "15") + "/" + u.latestConfiguration + "/";
                 window.agarversion = freshVersion;
-                window.localStorage.setItem("getLatestID", u.latestConfiguration);
+                window.localStorage.setItem("getLatestID", String(u.latestConfiguration));
             window.localStorage.setItem("EnvConfig.configVersion", window.getLatestconfigVersion || "15");
                 if (typeof window._lmAddAgarVersion === 'function') window._lmAddAgarVersion(freshVersion);
                 /* the login brings the current configuration id: build the skin map again */

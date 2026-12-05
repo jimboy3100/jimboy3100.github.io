@@ -758,23 +758,23 @@
   },
   "LMexpress/engine/core/world/proto-account.ts": {
    "window": 64,
-   "lmIndex": 175,
-   "anyReceiver": 107
+   "lmIndex": 33,
+   "anyReceiver": 53
   },
   "LMexpress/engine/core/world/proto-arena.ts": {
    "window": 35,
-   "lmIndex": 58,
-   "anyReceiver": 35
+   "lmIndex": 32,
+   "anyReceiver": 11
   },
   "LMexpress/engine/core/world/proto-economy.ts": {
    "window": 21,
-   "lmIndex": 122,
-   "anyReceiver": 117
+   "lmIndex": 25,
+   "anyReceiver": 62
   },
   "LMexpress/engine/core/world/proto-skins.ts": {
    "window": 22,
-   "lmIndex": 20,
-   "anyReceiver": 45
+   "lmIndex": 8,
+   "anyReceiver": 36
   },
   "LMexpress/engine/core/world/world-cell-updates.ts": {
    "window": 8,
