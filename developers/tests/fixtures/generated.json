@@ -1415,7 +1415,8 @@
         "developers/tests/lib/test-entrypoints.js",
         "developers/tests/doctor.test.cjs",
         "developers/tests/known-failures.js",
-        "developers/tests/lib/known-failures.js"
+        "developers/tests/lib/known-failures.js",
+        "developers/tests/userscriptapi.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1625,7 +1626,8 @@
         "developers/tests/lib/test-entrypoints.ts",
         "developers/tests/doctor.test.cts",
         "developers/tests/known-failures.ts",
-        "developers/tests/lib/known-failures.ts"
+        "developers/tests/lib/known-failures.ts",
+        "developers/tests/userscriptapi.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
