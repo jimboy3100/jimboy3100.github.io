@@ -15,8 +15,8 @@
  *        Server → Client:
  *          { type: "ping" }
  *          { type: "players_list", data: [ ...players ] } ← response to search
-            (nickname, server, agario_level, country, isPlaying, updated, hidecountry,
-             extra.ip_info.country; no clan tag)
+ *            (nickname, server, agario_level, country, isPlaying, updated, hidecountry,
+ *             extra.ip_info.country; no clan tag)
  *
  * Database: SQLite via better-sqlite3
  *   - kv_store:  username/password-hashed key-value pairs
