@@ -25,4 +25,9 @@ A file found to be live moves back out to its public address, and its references
 `LMexpress/utils/LcHistory/LcHistory.html`, `LMexpress/utils/legendhelper.js`): the files they name are
 live, not dead code.
 
+`server-side/server-side/lm-server/server.ts` is the source of the deployed player relay and monitor backend
+(its own project `developers/tsconfig.lm-server.json`): edit `server.ts`, then run
+`node developers/tools/build-node-typescript.js --write`; `server.js`, which the server host runs, is generated.
+See [server-side/server-side/lm-server/README.md](server-side/server-side/lm-server/README.md).
+
 See [developers/REPOSITORY.md](../developers/REPOSITORY.md) for the folder map and the public URL rules.
