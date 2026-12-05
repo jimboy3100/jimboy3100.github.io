@@ -3444,7 +3444,7 @@
             var alpha = 0.6;
             var width = 6;
             /* Same WebGL2 fast path and 2D fallback as the cursor tracking line. */
-            if (!this._lmGlOff() && this.drawWebGLLineBatch(this._lmOneCell(cell), target.x, target.y, color, alpha, width)) {
+            if (!this._lmPixiCanvasActive() && this.drawWebGLLineBatch(this._lmOneCell(cell), target.x, target.y, color, alpha, width)) {
                 return;
             }
             /* EXPANDING LAND: both ends as map events draw them, as the WebGL line */
@@ -5240,7 +5240,7 @@
             var alpha = defaultSettings.darkTheme ? 0.75 : 0.35;
             var color = defaultSettings.cursorTrackingColor;
             /* WebGL2 fast path for cursor-tracking bubbles */
-            if (!this._lmGlOff() && this.drawWebGLBubbleBatchCursor(players, cursorX, cursorY, color, alpha)) {
+            if (!this._lmPixiCanvasActive() && this.drawWebGLBubbleBatchCursor(players, cursorX, cursorY, color, alpha)) {
                 return;
             }
             for (let length = 0; length < players.length; length++) {

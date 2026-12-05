@@ -15,8 +15,9 @@
 // SMOKE_CHROME_FLAGS='--disable-webgl --force-device-scale-factor=2': more Chrome command line flags
 // (separated by spaces, each --name or --name=value), e.g. a device without WebGL or WebGL2.
 // SMOKE_DPR=N (mobile only): the emulated device pixel ratio (default 2.6).
-// result.json render: what draws the game (backend 'pixi-webgl', 'pixi-webgpu', 'pixi-canvas', 'webgl'
-// or 'canvas', as render-pixi-init.js _lmPixiBackendLabel decides it) when the probe starts and at the
+// result.json render: what draws the game (backend 'pixi-webgl', 'pixi-webgpu', 'pixi-canvas' or 'canvas'
+// (the Canvas2D painters without PixiJS), as render-pixi-init.js _lmPixiBackendLabel decides it; 'webgl'
+// only for a custom WebGL context, none since #74 R) when the probe starts and at the
 // end, the frame counts by reason (GLW_IDS), and every '[LM PixiJS]' console note (pixiFails: those
 // of _lmPixiFail, 'not available').
 // Needs Node 22+ (global fetch and WebSocket) and Chrome/Chromium.
@@ -176,13 +177,13 @@ const pixiNotes: string[] = [];
 let renderAtProbe: unknown = null, renderAtEnd: unknown = null;
 /* what draws the game now (result.json render; the label logic of render-pixi-init.js _lmPixiBackendLabel) */
 const RENDER_EXPR = '(function () { try { var d = window.drawRender; if (!d) return null;' +
-  ' var P = d._lmPixi || null, off = typeof d._lmGlOff === "function" ? !!d._lmGlOff() : null;' +
+  ' var P = d._lmPixi || null;' +
   ' var act = !!(P && typeof d._lmPixiActive === "function" && d._lmPixiActive());' +
   ' var kind = P ? (typeof d._lmPixiBackendOf === "function" ? d._lmPixiBackendOf(P) : (P.backend || P.kind || "")) : "";' +
   ' var why = {}, n = d._lmGlWhyN, ids = d.GLW_IDS || []; if (n) for (var i = 0; i < n.length; i++) if (n[i]) why[ids[i] || ("#" + i)] = n[i];' +
-  ' return { backend: act ? "pixi-" + kind : (d.gl && !off ? "webgl" : "canvas"), pixiState: P ? P.state || null : null, pixiKind: kind || null,' +
+  ' return { backend: act ? "pixi-" + kind : (d.gl ? "webgl" : "canvas"), pixiState: P ? P.state || null : null, pixiKind: kind || null,' +
   ' rendererName: P && P.renderer && typeof P.renderer.name === "string" ? P.renderer.name : null, pixiErr: P && P.err ? String(P.err) : null,' +
-  ' pixiOff: !!d._lmPixiOff, pixiStep: d._lmPixiStep || 0, glOff: off, gl2: d._lmGl2Has === undefined ? null : !!d._lmGl2Has,' +
+  ' pixiOff: !!d._lmPixiOff, pixiStep: d._lmPixiStep || 0, gl2: d._lmGl2Has === undefined ? null : !!d._lmGl2Has,' +
   ' query: d._lmRendererQ === undefined ? null : d._lmRendererQ, dpr: window.devicePixelRatio, view: [innerWidth, innerHeight], why: why }; }' +
   ' catch (e) { return { error: String(e && e.message || e) }; } })()';
 /* every repository file the page loaded (result.json servedPaths: runtime evidence for developers/audit/network.js) */

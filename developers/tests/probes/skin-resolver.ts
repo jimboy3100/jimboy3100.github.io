@@ -9,7 +9,7 @@
   const R = window.LMSkinResolver as unknown as { version: number; registryLoaded(): boolean; vanilla(name: string): string; key(url: string): string } | undefined;
   const A = window.application as unknown as typeof application & { _failedSkinURLs?: Record<string, unknown> };
   const D = window.drawRender as unknown as { gl?: unknown; uploadSkinTexture?: (k: string, c: HTMLCanvasElement) => void; glSkinMap?: Record<string, number | undefined>;
-    _lmSkinGl?: (peek?: boolean) => unknown; glSkinArray?: unknown; _lmGlOff?: () => boolean } | undefined;
+    _lmSkinGl?: (peek?: boolean) => unknown; glSkinArray?: unknown } | undefined;
   if (!R || !(R.version >= 1)) return { fail: ['skin resolver not loaded'], info };
   if (!R.registryLoaded()) fail.push('skin registry not loaded');
   if (!A || typeof A.loadSkin !== 'function') return { fail: fail.concat(['application.loadSkin missing']), info };
@@ -57,7 +57,7 @@
   /* WebGL: one texture layer for the picture, none for its other spellings. The skin array of the
    * GPU renderer that draws (PixiJS WebGL2's or the custom WebGL renderer's: _lmSkinGl); none while
    * WebGL acceleration is off (a Canvas2D page: the skin array is released, _lmGlSkinRelease) */
-  const gpuSkins = !!(D && !(typeof D._lmGlOff === 'function' && D._lmGlOff()) && (typeof D._lmSkinGl === 'function' ? D._lmSkinGl(true) : D.gl) && D.glSkinArray);
+  const gpuSkins = !!(D && (typeof D._lmSkinGl === 'function' ? D._lmSkinGl(true) : D.gl) && D.glSkinArray);
   info.webgl = gpuSkins;
   if (D && gpuSkins && typeof D.uploadSkinTexture === 'function') {
     keys.forEach((k) => { const cv = C[k + '_cached']; if (cv) D.uploadSkinTexture!(k, cv); });

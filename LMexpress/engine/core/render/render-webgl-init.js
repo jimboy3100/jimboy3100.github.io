@@ -255,31 +255,15 @@
             if (!this.ctx)
                 return;
             /*
-             * PixiJS (the default renderer) wanted with WebGL acceleration on: its load starts now
-             * and no custom WebGL renderer is set up; Canvas2D draws until PixiJS is adopted
-             * (_lmPixiBoot, render-pixi-init.js, #74 B3). #canvas is transparent over the
-             * background canvas, as initWebGL leaves it.
+             * PixiJS, the only game renderer (#74 R): its load starts now on its hidden canvas, the
+             * backend of the renderer setting first (_lmPixiBoot, render-pixi-init.js, #74 B3); the
+             * Canvas2D painters draw on #canvas until it is adopted, and for the page when no PixiJS
+             * backend can run (_lmPixiTick tries again at a frame start while one is left). #canvas
+             * is transparent over the background canvas.
              */
-            var pixiBoot = typeof this._lmPixiBoot === 'function' && this._lmPixiBoot();
-            if (pixiBoot) {
-                this.canvas.style.background = 'transparent';
-            }
-            else {
-                /*
-                 * Main WebGL:
-                 * cells / skins / GPU world primitives (PixiJS not wanted, or WebGL acceleration
-                 * off). PixiJS turned on later loads beside it and takes its place (_lmPixiTick).
-                 */
-                this.initWebGL();
-                /*
-                 * Dedicated WebGL background-grid renderer.
-                 *
-                 * The grid MUST NOT share the main WebGL DOM canvas because
-                 * the main GL canvas must remain above legacy Canvas2D world
-                 * objects.
-                 */
-                this.initGridWebGL();
-            }
+            if (typeof this._lmPixiBoot === 'function')
+                this._lmPixiBoot();
+            this.canvas.style.background = 'transparent';
             /*
              * Creates:
              *
@@ -1317,13 +1301,6 @@
                 cell.y + radius < this.camY - halfH ||
                 cell.y - radius > this.camY + halfH);
         },
-        /* WebGL acceleration off on this page: the renderer it asks for is canvas (lmRenderBackendPref,
-         * map-settings.js: the setting renderBackend, or ?renderer=canvas for this page only). Every
-         * "acceleration off" test asks this: no GPU frame, glCanvas hidden (_lmGlFrameStart), no GPU
-         * food, lines or bubbles, PixiJS not loaded. */
-        _lmGlOff() {
-            return lmRenderBackendPref() === 'canvas';
-        },
         canUseWebGLScene(cellsArray) {
             /* once per rendered frame: skin layers drawn in this frame are never reused in it */
             this._glSkinFrame = (this._glSkinFrame || 0) + 1;
@@ -1370,9 +1347,9 @@
             this._webglBackgroundActive =
                 false;
             /*
-             * User explicitly disabled raw WebGL2 acceleration (or ?renderer=canvas: _lmGlOff).
+             * The PixiJS canvas backend (#74 B6): the Canvas2D painters draw the whole frame.
              */
-            if (this._lmGlOff()) {
+            if (this._lmPixiCanvasActive()) {
                 return this._lmNoGL(this.GLW.OFF);
             }
             /*

@@ -239,9 +239,10 @@ function gate(base: BenchRun, cur: BenchRun): { fail: string[]; info: string[] }
 
 const COMPARE_DEFAULTS = ['b100-f2000-s1', 'b1000-f10000-s2', 'b400-f10000-s16-fullmap-ids'];
 /* --backends key (?renderer= value) -> the backend bench-scene.js detectBackend must report. PixiJS
- * is the only game renderer (#74 R): webgl is an alias of PixiJS WebGL2 (pixi), so a run on the
- * custom WebGL renderer (webgl2) is a fallback, not the backend asked for */
-const EXPECTED_BACKEND: Record<string, string> = { webgl: 'pixi', pixi: 'pixi', 'pixi-webgpu': 'pixi-webgpu', 'pixi-canvas': 'pixi-canvas', canvas: 'canvas2d' };
+ * is the only game renderer (#74 R): webgl is an alias of PixiJS WebGL2 (pixi) and canvas of the
+ * PixiJS canvas backend (pixi-canvas), so a run drawn by anything else (the Canvas2D painters alone:
+ * canvas2d) is a fallback, not the backend asked for */
+const EXPECTED_BACKEND: Record<string, string> = { webgl: 'pixi', pixi: 'pixi', 'pixi-webgpu': 'pixi-webgpu', 'pixi-canvas': 'pixi-canvas', canvas: 'pixi-canvas' };
 
 function sameCompareEnv(list: BenchRun[]): boolean {
     if (!list.length) return false;
@@ -589,7 +590,7 @@ async function selfCheck(): Promise<number> {
     const d1 = pSc.b('render'); scT += 3; pSc.e(d1);
     const d2 = pSc.b('pixi present'); scT += 5; pSc.e(d2);
     ok(pSc.acc[0] === 3 && pSc.acc[1] === 5 && (pSc.acc[0] + pSc.acc[1]) === 8, 'pixi present sibling timing adds to 8 ms without double count');
-    ok(B.detectBackend({ _lmGlOff: () => true, gl: { isContextLost: () => false } }) === 'canvas2d', 'detectBackend reports canvas2d when GL acceleration is off');
+    ok(B.detectBackend({ _lmPixi: null, gl: null }) === 'canvas2d', 'detectBackend reports canvas2d when no PixiJS backend draws (the Canvas2D painters alone)');
     ok(B.matrix('quick').some((s) => s.name === COMPARE_DEFAULTS[2]), 'compare default fullmap scene resolves under quick preset');
     /* B2: compareSummary validity, % delta vs the first backend, 5% tie tolerance, backend mismatch */
     const mkBe = (be: string, q: string, p95: number, rp50: number, fps: number): BenchRun => ({
@@ -599,36 +600,39 @@ async function selfCheck(): Promise<number> {
     const cmpOk = compareSummary({
         'pixi-canvas': mkBe('pixi-canvas', 'renderer=pixi-canvas', 20, 10, 100),
         pixi: mkBe('pixi', 'renderer=pixi', 15, 8, 120),
-        canvas: mkBe('canvas2d', 'renderer=canvas', 40, 25, 50)
+        canvas: mkBe('pixi-canvas', 'renderer=canvas', 40, 25, 50)
     }, { backends: ['pixi-canvas', 'pixi', 'canvas'], label: 't' });
     ok(cmpOk.meta.comparable && cmpOk.scenes[0].winners.join(',') === 'pixi' &&
         cmpOk.scenes[0].rows.pixi.deltaFrameP95Pct === -25 && cmpOk.scenes[0].rows.canvas.status === 'VALID',
     'compareSummary ranks valid backends and computes % deltas');
     const cmpBad = compareSummary({
-        canvas: mkBe('canvas2d', 'renderer=canvas', 20, 10, 100),
+        canvas: mkBe('pixi-canvas', 'renderer=canvas', 20, 10, 100),
         pixi: mkBe('webgl2', 'renderer=pixi', 10, 5, 140)
     }, { backends: ['canvas', 'pixi'], label: 'bad' });
     ok(!cmpBad.scenes[0].rows.pixi.valid && /backend=webgl2!=expected:pixi/.test(cmpBad.scenes[0].rows.pixi.status), 'compareSummary rejects fallback run claiming wrong backend');
     /* #74 R: ?renderer=webgl is PixiJS WebGL2; the custom WebGL renderer drawing it is a fallback */
     const cmpAlias = compareSummary({
         webgl: mkBe('pixi', 'renderer=webgl', 15, 8, 120),
-        canvas: mkBe('canvas2d', 'renderer=canvas', 40, 25, 50)
+        canvas: mkBe('pixi-canvas', 'renderer=canvas', 40, 25, 50)
     }, { backends: ['webgl', 'canvas'], label: 'alias' });
     const cmpLegacy = compareSummary({ webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100) }, { backends: ['webgl'], label: 'legacy' });
     ok(EXPECTED_BACKEND.webgl === 'pixi' && cmpAlias.scenes[0].rows.webgl.valid && !cmpLegacy.scenes[0].rows.webgl.valid &&
         /backend=webgl2!=expected:pixi/.test(cmpLegacy.scenes[0].rows.webgl.status), 'compareSummary: webgl is an alias of PixiJS WebGL2, a custom WebGL run is invalid');
+    const cmpCv = compareSummary({ canvas: mkBe('canvas2d', 'renderer=canvas', 40, 25, 50) }, { backends: ['canvas'], label: 'cv' });
+    ok(EXPECTED_BACKEND.canvas === 'pixi-canvas' && cmpAlias.scenes[0].rows.canvas.valid && !cmpCv.scenes[0].rows.canvas.valid &&
+        /backend=canvas2d!=expected:pixi-canvas/.test(cmpCv.scenes[0].rows.canvas.status), 'compareSummary: canvas is an alias of the PixiJS canvas backend, a run of the Canvas2D painters alone is invalid');
     /* B1: 'no WebGL' or '?' must never count as comparable GPU identity across runs */
     ok(!sameMachine({ gpu: 'no WebGL', browser: '150.0' }, { gpu: 'no WebGL', browser: '150.0' }), 'sameMachine treats no-WebGL GPUs as incomparable');
     const noGpuA = mkBe('canvas2d', 'renderer=canvas', 40, 25, 50); noGpuA.meta.gpu = 'no WebGL';
     const noGpuB = mkBe('canvas2d', 'renderer=canvas', 42, 26, 48); noGpuB.meta.gpu = 'no WebGL';
     ok(!compareSummary({ canvasA: noGpuA, canvasB: noGpuB }, { backends: ['canvasA', 'canvasB'], label: 'nogpu' }).meta.comparable, 'compareSummary marks no-WebGL runs as incomparable');
     /* V2: benchmark identity of the PixiJS backends (renderer.name) */
-    const pxDr = (name: string, extra?: Record<string, unknown>) => Object.assign({ _lmGlOff: () => false, _lmPixiActive: () => true, _lmPixi: { renderer: { name } }, gl: null }, extra || {});
+    const pxDr = (name: string, extra?: Record<string, unknown>) => Object.assign({ _lmPixiActive: () => true, _lmPixi: { renderer: { name } }, gl: null }, extra || {});
     ok(B.detectBackend(pxDr('webgl')) === 'pixi', 'detectBackend: PixiJS WebGL2 is pixi');
     ok(B.detectBackend(pxDr('webgpu')) === 'pixi-webgpu', 'detectBackend: PixiJS WebGPU is pixi-webgpu');
-    ok(B.detectBackend(pxDr('canvas', { _lmGlOff: () => true })) === 'pixi-canvas', 'detectBackend: PixiJS canvas is pixi-canvas, also with WebGL off');
-    ok(B.detectBackend(pxDr('webgpu', { _lmGlOff: () => true })) === 'canvas2d', 'detectBackend: WebGL off is canvas2d unless PixiJS canvas draws');
-    ok(B.detectBackend({ _lmGlOff: () => false, _lmPixiActive: () => true, _lmPixi: { backend: 'webgpu' }, gl: null }) === 'pixi-webgpu', 'detectBackend falls back to P.backend');
+    ok(B.detectBackend(pxDr('canvas')) === 'pixi-canvas', 'detectBackend: PixiJS canvas is pixi-canvas');
+    ok(B.detectBackend(pxDr('webgl', { _lmPixiActive: () => false })) === 'canvas2d', 'detectBackend: an inactive PixiJS without a WebGL context is canvas2d (the Canvas2D painters)');
+    ok(B.detectBackend({ _lmPixiActive: () => true, _lmPixi: { backend: 'webgpu' }, gl: null }) === 'pixi-webgpu', 'detectBackend falls back to P.backend');
     ok(B.detectBackend(pxDr('webgpu', { _lmPixiActive: () => false, gl: { isContextLost: () => false } })) === 'webgl2', 'detectBackend: an inactive PixiJS is not the backend');
     ok(EXPECTED_BACKEND['pixi-webgpu'] === 'pixi-webgpu' && EXPECTED_BACKEND['pixi-canvas'] === 'pixi-canvas', 'EXPECTED_BACKEND knows pixi-webgpu and pixi-canvas');
     const cmpGpu = compareSummary({ pixi: mkBe('pixi', 'renderer=pixi', 15, 8, 120), 'pixi-webgpu': mkBe('pixi', 'renderer=pixi-webgpu', 12, 6, 150) }, { backends: ['pixi', 'pixi-webgpu'], label: 'gpu' });
@@ -682,7 +686,7 @@ async function selfCheck(): Promise<number> {
     const gA = mkBe('pixi-webgpu', 'renderer=pixi-webgpu', 12, 6, 150); gA.meta.adapter = adA;
     const gB = mkBe('pixi-webgpu', 'renderer=pixi-webgpu', 12, 6, 150); gB.meta.adapter = adB;
     ok(!compareSummary({ a: gA, b: gB }, { backends: ['a', 'b'], label: 'ad' }).meta.comparable, 'compareSummary marks runs on two adapters incomparable');
-    const aaOn = mkBe('pixi', 'renderer=pixi', 15, 8, 120), aaOff = mkBe('pixi-webgpu', 'renderer=pixi-webgpu', 12, 6, 150), aaCv = mkBe('canvas2d', 'renderer=canvas', 20, 9, 90);
+    const aaOn = mkBe('pixi', 'renderer=pixi', 15, 8, 120), aaOff = mkBe('pixi-webgpu', 'renderer=pixi-webgpu', 12, 6, 150), aaCv = mkBe('pixi-canvas', 'renderer=canvas', 20, 9, 90);
     aaOn.meta.aa = { asked: true, got: true }; aaOff.meta.aa = { asked: false, got: null }; aaCv.meta.aa = null;
     ok(!compareSummary({ pixi: aaOn, 'pixi-webgpu': aaOff }, { backends: ['pixi', 'pixi-webgpu'], label: 'aa' }).meta.comparable, 'compareSummary marks runs with different anti-aliasing incomparable');
     aaOff.meta.aa = { asked: true, got: null };
@@ -715,7 +719,7 @@ async function selfCheck(): Promise<number> {
         ok(/bridge uploads 25 \(25% of presents, 0\.36 MPx\/present\)/.test(pixiLine(pc)) && /fxMiss 4 \(clip path 2, tainted image 2\)/.test(pixiLine(pc)), 'pixiLine: ' + pixiLine(pc));
         const pxRun = mkBe('pixi', 'renderer=pixi', 15, 8, 120);
         pxRun.results[0].pixi = pc;
-        const cmpPx = compareSummary({ canvas: mkBe('canvas2d', 'renderer=canvas', 20, 10, 100), pixi: pxRun }, { backends: ['canvas', 'pixi'], label: 'px' });
+        const cmpPx = compareSummary({ canvas: mkBe('pixi-canvas', 'renderer=canvas', 20, 10, 100), pixi: pxRun }, { backends: ['canvas', 'pixi'], label: 'px' });
         ok(!!cmpPx.scenes[0].rows.pixi.pixi && cmpPx.scenes[0].rows.canvas.pixi === null && /## PixiJS fallback and bridge counters/.test(cmpPx.md) &&
             /\| b100-f2000-s1 \| pixi \| 100 \| 1\.6 \(4\) \| 5 \/ 2 \/ 15\.26 \| 1 \| 120 \(50%\) \| 0\.03 \| 25 \(25%\) \| 0\.36 \| 33 \(3\) \| 4 \(clip path 2, tainted image 2\) \|/.test(cmpPx.md) &&
             !/## PixiJS fallback/.test(cmpOk.md), 'compareSummary lists the PixiJS counters of the Pixi runs only');
@@ -737,10 +741,10 @@ async function selfCheck(): Promise<number> {
     const mixed = mod((x) => { x.backend = 'webgl2'; }); mixed.meta.backend = 'pixi';
     ok(gate(base, mixed).fail.some((m) => /mixed fallback/.test(m)), 'gate fails a scene that fell back to another backend');
     const sockRun = mkBe('pixi', 'renderer=pixi', 15, 8, 120); sockRun.results[0].sockets = { requested: 16, actual: 1 };
-    ok(/sockets:1\/16/.test(compareSummary({ canvas: mkBe('canvas2d', 'renderer=canvas', 20, 10, 100), pixi: sockRun }, { backends: ['canvas', 'pixi'], label: 'so' }).scenes[0].rows.pixi.status), 'compareSummary marks fewer sockets invalid');
+    ok(/sockets:1\/16/.test(compareSummary({ canvas: mkBe('pixi-canvas', 'renderer=canvas', 20, 10, 100), pixi: sockRun }, { backends: ['canvas', 'pixi'], label: 'so' }).scenes[0].rows.pixi.status), 'compareSummary marks fewer sockets invalid');
     /* Chrome flags and repeats of the driver (lib/bench-client.js) */
     const cl = require('./lib/bench-client.js') as typeof BenchClientMod;
-    ok(cl.queryBackend('renderer=pixi-webgpu') === 'pixi-webgpu' && cl.queryBackend('a=1&renderer=canvas') === 'canvas2d' && cl.queryBackend('') === 'pixi' && cl.queryBackend('renderer=webgl') === 'pixi' && cl.queryBackend('renderer=pixi') === 'pixi' && cl.queryBackend('renderer=webgpu') === 'pixi-webgpu', 'queryBackend names the backend a query asks for');
+    ok(cl.queryBackend('renderer=pixi-webgpu') === 'pixi-webgpu' && cl.queryBackend('a=1&renderer=canvas') === 'pixi-canvas' && cl.queryBackend('') === 'pixi' && cl.queryBackend('renderer=webgl') === 'pixi' && cl.queryBackend('renderer=pixi') === 'pixi' && cl.queryBackend('renderer=webgpu') === 'pixi-webgpu', 'queryBackend names the backend a query asks for');
     ok(cl.webgpuFlags(false, 'linux').length === 0 && cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi', false), 'win32').length === 0, 'no WebGPU Chrome flags unless WebGPU is wanted');
     ok(cl.webgpuFlags(cl.wantsWebGPU('renderer=pixi-webgpu', false), 'win32').join() === '--enable-unsafe-webgpu' && cl.wantsWebGPU('renderer=webgpu', false) &&
         cl.webgpuFlags(cl.wantsWebGPU('', true), 'linux').join() === '--enable-unsafe-webgpu,--enable-features=Vulkan,--use-angle=vulkan', 'WebGPU Chrome flags (Vulkan on Linux)');

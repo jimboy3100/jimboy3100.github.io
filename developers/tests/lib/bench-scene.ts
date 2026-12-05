@@ -760,10 +760,8 @@ interface BenchWindowRoot {
         if (!dr) return 'canvas2d';
         var px = dr._lmPixi as PixiStateView | null | undefined;
         var pxBackend = px && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive() ? pixiBackend(px) : '';
-        /* the PixiJS canvas backend may draw while WebGL is off; the other ones never do */
-        if (pxBackend === 'pixi-canvas') return pxBackend;
-        if (typeof dr._lmGlOff === 'function' && dr._lmGlOff()) return 'canvas2d';
         if (pxBackend) return pxBackend;
+        /* a custom WebGL context (none since #74 R), else the Canvas2D painters without PixiJS */
         var gl = dr.gl || dr.gridGl;
         if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost())) return 'webgl2';
         return 'canvas2d';

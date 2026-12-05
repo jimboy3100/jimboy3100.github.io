@@ -1924,7 +1924,7 @@
                  */
                 /* the reason when canUseWebGLScene is not reached (it sets its own) */
                 this._lmGlWhy = this.gl ? this.GLW.NOT_READY :
-                    this._lmGlOff() ? this.GLW.OFF :
+                    this._lmPixiCanvasActive() ? this.GLW.OFF :
                         this._lmGlLost ? this.GLW.LOST :
                             /* no WebGL renderer while PixiJS loads (booted for it, #74 B3) */
                             this._lmPixiWait && !this._lmPixi ? this.GLW.PIXI_LOADING : this.GLW.NO_GL;

@@ -19,28 +19,22 @@
             }
         },
         /* The renderer is the setting renderBackend (Settings > Animation "Renderer"), with ?renderer=
-         * over it for one page (lmRenderBackendPref, map-settings.js): auto (the default) and webgpu are
-         * PixiJS (?renderer=pixi-canvas: PixiJS's canvas backend alone, this page only), webgl the
-         * WebGL renderer, canvas a Canvas2D page: WebGL acceleration off for it (_lmGlOff,
-         * render-webgl-init.js), so PixiJS is not loaded either.
+         * over it for one page (lmRenderBackendPref, map-settings.js). PixiJS is the only game renderer
+         * (#74 R): auto (the default) and webgl are PixiJS WebGL2, webgpu PixiJS WebGPU first (opt-in),
+         * canvas (also ?renderer=pixi-canvas) PixiJS's canvas backend (#74 B6).
          *
          * PixiJS (LMexpress/vendor/pixi-8.23.0.min.js) is loaded by the feature loader (L.load('pixi'))
-         * on a hidden canvas of its own: PixiJS WebGL2, or on a device without WebGL2 (_lmGl2Ok) the
-         * canvas backend (#74 B6, _lmPixiChain); with WebGL acceleration off nothing is downloaded and
-         * no canvas added. Wanted at boot with acceleration on, its load starts in setCanvas and no
-         * custom WebGL renderer is set up (_lmPixiBoot, #74 B3): the Canvas2D painters (those of the
-         * canvas backend) draw the frames until PixiJS is adopted. Else setCanvas sets up the WebGL
-         * renderer, and PixiJS (the switch turned on later) loads beside it at a frame start
-         * (_lmPixiTick); once its async init is done, the start of the next frame hands over
-         * (_lmPixiAdopt): the WebGL contexts are let go, and that frame is already drawn and shown by
-         * PixiJS, so no frame is blank. The PixiJS canvas takes the place of glCanvas (base z + 3,
-         * pointer-events none, so taps still reach #canvas; it is also this.glCanvas, so the shake, join
-         * entrance, sizing and the WebGL-off hiding treat it as the GPU world layer), and there is no
-         * gl / gridGl context. If PixiJS cannot run (the library does not load, its init throws, no
-         * WebGL2, a lost context not restored within 5 s of shown frames) the WebGL renderer draws for
-         * the rest of the page (_lmPixiFail: one console note); a load or init not done within 15 s
-         * goes to the canvas backend instead (_lmPixiStalled; without the library Canvas2D draws);
-         * the switch set to WebGL goes back to it at the next frame (_lmPixiDrop).
+         * on a hidden canvas of its own: the backends of _lmPixiChain in order (on a device without
+         * WebGL2, _lmGl2Ok, the canvas backend in the place of PixiJS WebGL2). Its load starts in
+         * setCanvas (_lmPixiBoot, #74 B3): the Canvas2D painters draw the frames on #canvas until
+         * PixiJS is adopted (_lmPixiAdopt, as soon as its async init is done). The PixiJS canvas is
+         * glCanvas (base z + 3, pointer-events none, so taps still reach #canvas; the shake, join
+         * entrance and sizing treat it as the GPU world layer). If a backend cannot run (its init
+         * throws or times out, no WebGL2, a lost context not restored within 5 s of shown frames, a
+         * failed present) it is made once more, then the next backend of the chain is tried
+         * (_lmPixiFail); the chain always ends with the canvas backend, and the Canvas2D painters draw
+         * meanwhile and after it (also when the library itself does not load). A change of the
+         * setting goes to its backend at the next frame (_lmPixiTick, _lmPixiDrop).
          *
          * One stage, in the WebGL order (the background picture stays on backgroundCanvas, under it): the
          * layers of gridGl (grid and
@@ -61,21 +55,19 @@
         _lmPixiVer: '8.23.0',
         _lmPixiUrl: 'https://www.legendmod.ml/LMexpress/vendor/pixi-8.23.0.min.js',
         /* The PixiJS backends this page tries, in order (render README, PixiJS): PixiJS WebGL2 by
-         * default; webgpu (opt-in until WebGPU measurably wins: ?renderer=webgpu or =pixi-webgpu for
-         * one page, not in the menu) tries WebGPU first; ?renderer=pixi-canvas (this page only) the
-         * CanvasRenderer backend (#74 B6: the Canvas2D painters draw the frame on #canvas, PixiJS shows
-         * it). A device without WebGL2 (WebGL1 only, or none: _lmGl2Ok, asked only while PixiJS is
-         * wanted) has the canvas backend in the place of PixiJS WebGL2. After the last one the custom
-         * WebGL renderer draws (_lmPixiFail; without WebGL: Canvas2D). */
+         * default (auto, webgl); webgpu (opt-in until WebGPU measurably wins: the setting by import,
+         * or ?renderer=webgpu / =pixi-webgpu for one page, not in the menu) tries WebGPU first; canvas
+         * (?renderer=canvas or =pixi-canvas) the canvas backend alone (#74 B6: the Canvas2D painters
+         * draw the frame on #canvas, PixiJS shows it). A device without WebGL2 (WebGL1 only, or none:
+         * _lmGl2Ok) has the canvas backend in the place of PixiJS WebGL2. The canvas backend always
+         * ends the chain; after it the Canvas2D painters draw (_lmPixiFail). */
         _lmPixiChain() {
-            var b = lmRenderBackendPref(), wanted = b === 'auto' || b === 'webgpu';
-            if (b === 'auto' && _lmRenderBackend.pixiCanvas)
+            var b = lmRenderBackendPref();
+            if (b === 'canvas')
                 return ['canvas'];
-            var gl = wanted && !this._lmGl2Ok() ? 'canvas' : 'webgl';
+            var gl = this._lmGl2Ok() ? 'webgl' : 'canvas';
             var C = b === 'webgpu' ? ['webgpu', gl] : [gl];
-            /* a backend whose load or init did not finish within 15 s (_lmPixiStalled, #74 B3): the
-             * canvas backend ends the chain, in the place of the custom WebGL renderer */
-            if (this._lmPixiStalled && C[C.length - 1] !== 'canvas')
+            if (gl !== 'canvas')
                 C.push('canvas');
             return C;
         },
@@ -88,49 +80,28 @@
             var k = P.backend || P.kind;
             return k === 'webgpu' || k === 'canvas' ? k : 'webgl';
         },
-        /* PixiJS wanted: the renderer this page asks for (lmRenderBackendPref: ?renderer= of the page,
-         * else the setting, read live) is auto or webgpu; webgl and canvas are the custom renderers
-         * as long as they exist */
-        _lmPixiWanted() {
-            var b = lmRenderBackendPref();
-            return b === 'auto' || b === 'webgpu';
-        },
         /* the renderer setting changed (app-menu.js; it decides from now on, over this page's
-         * ?renderer=: lmRenderBackendPref(true)): PixiJS may be tried again after a failure;
-         * _lmPixiTick applies it */
+         * ?renderer=: lmRenderBackendPref(true)): the chain starts again, also after a failure;
+         * _lmPixiTick goes to its first backend (_lmPixiRechain: a PixiJS of another backend is let go) */
         _lmPixiSettingChanged() {
             this._lmPixiOff = false;
             this._lmPixiStep = 0;
             this._lmPixiRebuilt = false;
             this._lmPixiRetryAt = 0;
-            this._lmPixiStalled = false;
+            this._lmPixiRechain = true;
         },
-        /* setCanvas at boot (#74 B3): PixiJS wanted, WebGL acceleration on and a backend of
-         * _lmPixiChain to try: its hidden canvas is added and its load starts now, and the custom WebGL
-         * renderer is not set up (true; _lmGlLate). The Canvas2D painters (those of the canvas backend)
-         * draw the frames until PixiJS is adopted (_lmPixiAdopt, at once: no WebGL renderer to take
-         * over from). The custom WebGL renderer is set up later only when the switch turns PixiJS off
-         * before that (_lmPixiTick) or the chain ends without a timeout (_lmPixiFail). */
+        /* setCanvas at boot (#74 B3): a backend of _lmPixiChain to try: its hidden canvas is added
+         * and its load starts now (true). The Canvas2D painters (those of the canvas backend) draw
+         * the frames until PixiJS is adopted (_lmPixiAdopt, at once when its init is done). The page's
+         * layers are set up (_lmPixiLayers): every adopted backend gets their z order and sizes. */
         _lmPixiBoot() {
-            if (this._lmPixi || this._lmPixiWait || this.gl || this._lmGlOff() || !this._lmPixiWanted() || !this._lmPixiKind())
+            this._lmPixiLayers = true;
+            if (this._lmPixi || this._lmPixiWait || !this._lmPixiKind())
                 return false;
             if (!this._lmPixiSetCanvas())
                 return false;
-            this._lmGlLate = true;
             this._lmPixiStart();
             return true;
-        },
-        /* the custom WebGL renderer set up as setCanvas does (PixiJS dropped, or it cannot run) */
-        _lmPixiWebglSetup() {
-            try {
-                this.initWebGL();
-                this.initGridWebGL();
-                this.initOverlayCanvas();
-                this.resizeCanvas();
-            }
-            catch (e3) {
-                console.error('[LM PixiJS] WebGL renderer setup failed:', e3);
-            }
         },
         /* WebGL2 here (the LM shaders need it): the WebGL renderer made a context (this.gl, or one
          * lost since: _lmGlLost; remembered, so the backend chain stays the same once PixiJS took gl's
@@ -167,18 +138,29 @@
             this._lmPixiWait = { state: 'idle', kind: kind || this._lmPixiKind() || 'webgl', canvas: c, renderer: null, stage: null, layers: null, parts: [], bridge: null, lost: false, w: 0, h: 0, res: 0, promise: null, err: '' };
             return true;
         },
-        /* Every frame (_lmGlFrameStart): the renderer the player wants. PixiJS active: back to WebGL
-         * when the switch says so, or when its context was lost and not restored within 5 s of
-         * frames (frames stop while a phone app or tab is in the background: that time is not
-         * counted); else its frame start. Waiting: loaded with WebGL acceleration on, adopted at the
-         * start of the first frame after its init. now: Date.now() of the frame. */
+        /* Every frame (_lmGlFrameStart): the backend the player wants. The renderer setting changed
+         * (_lmPixiRechain): a PixiJS drawing or waiting on another backend than the first of the new
+         * chain is let go (the Canvas2D painters draw until the new one is adopted). PixiJS active:
+         * failed when its context was lost and not restored within 5 s of frames (frames stop while a
+         * phone app or tab is in the background: that time is not counted); else its frame start.
+         * Waiting: loaded, adopted at the start of the first frame after its init (or at once). now:
+         * Date.now() of the frame. */
         _lmPixiTick(now) {
             var P = this._lmPixi;
-            if (P) {
-                if (!this._lmPixiWanted()) {
+            var W = this._lmPixiWait;
+            if (this._lmPixiRechain) {
+                this._lmPixiRechain = false;
+                var want = this._lmPixiKind();
+                if (P && this._lmPixiBackendOf(P) !== want) {
                     this._lmPixiDrop();
-                    return;
+                    P = null;
                 }
+                else if (W && this._lmPixiBackendOf(W) !== want) {
+                    this._lmPixiWaitEnd(W);
+                    W = null;
+                }
+            }
+            if (P) {
                 if (this._lmPixiPollLost(P)) {
                     if (!P.lostAt || !(now - P.tickAt < 1000))
                         P.lostAt = now;
@@ -193,9 +175,9 @@
                 this._lmPixiFrameStart();
                 return;
             }
-            var W = this._lmPixiWait;
+            W = this._lmPixiWait;
             /* a failed backend is made again (or the next one tried) _lmPixiRetryMs of frames after
-             * its failure (_lmPixiFail); the WebGL renderer draws meanwhile */
+             * its failure (_lmPixiFail); the Canvas2D painters draw meanwhile */
             if (this._lmPixiOff && this._lmPixiRetryAt && !W) {
                 if (this._lmPixiRetryAt < 0)
                     this._lmPixiRetryAt = now + this._lmPixiRetryMs;
@@ -205,46 +187,31 @@
                         this._lmPixiOff = false;
                 }
             }
-            if (!this._lmPixiWanted() || this._lmPixiOff || this._lmGlOff()) {
+            if (this._lmPixiOff) {
                 if (W)
                     this._lmPixiWaitEnd(W);
-                /* booted without the WebGL renderer for PixiJS (_lmPixiBoot) and the switch turned
-                 * PixiJS off before it was adopted: the WebGL renderer is set up now */
-                if (this._lmGlLate && !this._lmPixiWanted() && !this._lmGlOff()) {
-                    this._lmGlLate = false;
-                    if (!this.gl && this.canvas && this.canvas.parentNode)
-                        this._lmPixiWebglSetup();
-                }
                 return;
             }
             if (!W) {
-                /* WebGL acceleration off (or a Canvas2D page): the bundle is not downloaded and no PixiJS
-                 * canvas is added. No WebGL2 (old iOS / Android): the chain has the canvas backend instead
-                 * of the WebGL2 one (_lmPixiChain); WebGPU and the canvas backend need no WebGL2 */
+                /* the next backend of the chain (none left: the Canvas2D painters draw for the page) */
                 var nk = this._lmPixiKind();
-                if (this._lmGlOff() || (nk !== 'webgpu' && nk !== 'canvas' && !this._lmGl2Ok()))
-                    return;
-                if (this._lmPixiFlightBlocks(null, nk))
+                if (!nk || this._lmPixiFlightBlocks(null, nk))
                     return;
                 if (!this._lmPixiSetCanvas())
                     return;
                 W = this._lmPixiWait;
             }
-            if (W.state === 'idle' && !this._lmGlOff())
+            if (W.state === 'idle')
                 this._lmPixiStart();
             if (W.state === 'made') {
-                if (this._lmGlOff()) {
-                    this._lmPixiWaitEnd(W);
-                    return;
-                }
                 this._lmPixiAdopt(W);
                 if (this._lmPixi === W)
                     this._lmPixiFrameStart();
             }
         },
-        /* load PixiJS and make its WebGL2 renderer on the waiting canvas (async); a failure leaves
-         * the WebGL renderer (_lmPixiFail). With no WebGL renderer running (none could be made, or a
-         * test page) it is adopted at once, else at the next frame start (state 'made'). */
+        /* load PixiJS and make the renderer of the waiting candidate's backend on its canvas (async);
+         * a failure goes on in the failure chain (_lmPixiFail). Made, it is adopted at once (the
+         * Canvas2D painters drew until then). */
         _lmPixiStart() {
             var P = this._lmPixiWait, self = this;
             if (!P || P.state !== 'idle')
@@ -258,7 +225,7 @@
                     clearTimeout(P[k]);
                 P[k] = 0;
             };
-            var stale = function () { return self._lmPixiWait !== P || !self._lmPixiWanted() || self._lmGlOff(); };
+            var stale = function () { return self._lmPixiWait !== P; };
             var disposeCand = function () { self._lmPixiDisposeInit(P); };
             var settle = function () {
                 P.initPending = false;
@@ -267,12 +234,12 @@
             };
             /* a PIXI already on the page (a userscript's) is used only when it is our version; another
              * one is left as it is: loading ours would replace window.PIXI as LmPixiInitApi under it, and the render-pixi
-             * files read window.PIXI as LmPixiInitApi. The WebGL renderer draws then (render README, PixiJS) */
+             * files read window.PIXI as LmPixiInitApi. The Canvas2D painters draw then (render README, PixiJS) */
             var load = theirs ? (theirs.VERSION === ver ? Promise.resolve() :
                 Promise.reject(new Error('another PixiJS on the page (' + String(theirs.VERSION).slice(0, 24) + '), not ' + ver))) :
                 (L && typeof L.load === 'function' ? L.load('pixi', self._lmPixiUrl) : Promise.reject(new Error('no script loader')));
             /* the library not loaded within 15 s (a request that stalls): let go (P.timedOut: no
-             * PixiJS backend, and no custom WebGL renderer set up for it: _lmPixiFail) */
+             * PixiJS backend can run, the Canvas2D painters draw: _lmPixiFail) */
             P.loadTimer = setTimeout(function () {
                 if (self._lmPixiWait === P && P.state === 'loading') {
                     P.timedOut = true;
@@ -327,8 +294,7 @@
                 }
                 catch (e) { }
                 P.state = 'made';
-                if (!self.gl && !self._lmGlOff() && self._lmPixiWanted())
-                    self._lmPixiAdopt(P);
+                self._lmPixiAdopt(P);
                 return R;
             }).catch(function (e) {
                 clearT('loadTimer');
@@ -337,11 +303,6 @@
                 disposeCand();
                 if (self._lmPixiWait !== P && self._lmPixi !== P)
                     return;
-                if (!self._lmPixiWanted() || self._lmGlOff()) {
-                    if (self._lmPixiWait === P)
-                        self._lmPixiWaitEnd(P);
-                    return;
-                }
                 self._lmPixiFail(e);
             });
             return P.promise;
@@ -487,20 +448,18 @@
                         self._lmPixiFail(new Error('WebGPU device lost' + (info && info.message ? ': ' + String(info.message).slice(0, 120) : '')));
                 }, function () { });
         },
-        /* PixiJS takes over from the WebGL renderer (the start of a frame, or no WebGL running): the
-         * WebGL contexts are let go (their skin arrays freed, contexts lost, canvases removed, every GL
-         * object of them dropped), the caches of what lived in them (skin layers, label atlas, text
-         * textures) start empty, and the PixiJS canvas is glCanvas. A stage that cannot be built:
-         * _lmPixiFail (WebGL again). */
+        /* PixiJS takes over from the Canvas2D painters (its init done, or the start of a frame): any
+         * WebGL context still held is let go (skin arrays freed, contexts lost, canvases removed, every
+         * GL object dropped), the caches of what lived in a GPU context (skin layers, label atlas, text
+         * textures) start empty, and the PixiJS canvas is glCanvas, with the layers' z order and sizes
+         * set as setCanvas and resizeCanvas set them. A stage that cannot be built: _lmPixiFail (the
+         * failure chain). */
         _lmPixiAdopt(P) {
-            if (this._lmPixiWait !== P || P.state !== 'made' || !P.renderer || this._lmGlOff() || !this._lmPixiWanted()) {
-                if (this._lmPixiWait === P && (!this._lmPixiWanted() || this._lmGlOff()))
-                    this._lmPixiWaitEnd(P);
+            if (this._lmPixiWait !== P || P.state !== 'made' || !P.renderer)
                 return;
-            }
             var oc = this.glCanvas, og = this.gridCanvas, gl = this.gl, gg = this.gridGl;
-            /* preflight while the WebGL renderer still draws: the candidate's context and its canvas
-             * beside #canvas (a candidate that lost them is let go, nothing of WebGL retired) */
+            /* preflight: the candidate's context and its canvas beside #canvas (a candidate that lost
+             * them is let go, nothing retired) */
             try {
                 if (this._lmPixiCtxGone(P))
                     throw new Error('PixiJS context unavailable before adoption');
@@ -511,16 +470,13 @@
                 this._lmPixiFail(e);
                 return;
             }
-            /* the stage is built on the shared caches, not beside a live WebGL stage: P owns the
-             * failure (_lmPixiFail drops it, WebGL set up again) before the first retirement step;
-             * it stays hidden and not ready until its stage and size are done */
+            /* the stage is built on the shared caches: P owns the failure (_lmPixiFail drops it, the
+             * failure chain goes on) before the first retirement step; it stays hidden and not ready
+             * until its stage and size are done */
             this._lmPixiWait = null;
             this._lmPixi = P;
             P.state = 'adopting';
             P.canvas.style.display = 'none';
-            /* booted without the WebGL renderer (_lmPixiBoot): no WebGL canvas, the layers set up all the same */
-            var late = !!this._lmGlLate;
-            this._lmGlLate = false;
             var firstError = null, self = this;
             /* every retirement step runs; the first error refuses the adoption afterwards */
             var step = function (fn) {
@@ -575,16 +531,14 @@
                 });
             });
             this.pixiCanvas = this.glCanvas = P.canvas;
-            this._lmGlHidden = false;
             try {
                 if (firstError)
                     throw firstError;
                 this._lmPixiBuild(P);
                 P.w = P.h = P.res = 0;
-                /* the layers' z order and sizes, as setCanvas and resizeCanvas set them for glCanvas
-                 * (a page without WebGL canvases that did not boot for PixiJS, a test page: its sizes as
-                 * they are) */
-                if (oc || og || late) {
+                /* the layers' z order and sizes, as setCanvas and resizeCanvas set them for glCanvas (a
+                 * page whose layers setCanvas did not set up, a test page: its sizes as they are) */
+                if (oc || og || this._lmPixiLayers) {
                     this.initOverlayCanvas();
                     this.resizeCanvas();
                 }
@@ -889,9 +843,10 @@
                     P.ringQuad = P.ringAnn = null;
             P.skinNone = P.textNone = P.textPool = null;
         },
-        /* back to the WebGL renderer (the switch, or _lmPixiFail, also after PixiJS drew): the PixiJS
+        /* PixiJS let go (another backend chosen, or _lmPixiFail, also after PixiJS drew): the PixiJS
          * skin arrays and layers, skin upload program, label atlas and caches, the #canvas counters,
-         * stage, renderer and canvas go; WebGL is set up as setCanvas does, its next frame draws */
+         * stage, renderer and canvas go; the Canvas2D painters draw the next frames on #canvas until
+         * the next backend is adopted (_lmPixiTick) */
         _lmPixiDrop() {
             var P = this._lmPixi;
             if (!P)
@@ -1000,25 +955,19 @@
                 this.glCanvas = null;
             this.pixiCanvas = null;
             this._lmPixi = null;
-            this._lmGlHidden = false;
-            /* the WebGL fallback reads _lmPxOrd raw (overlap tests of marks): no PixiJS ordered frame now */
+            /* the Canvas2D frames read _lmPxOrd raw (overlap tests of marks): no PixiJS ordered frame now */
             this._lmPxOrd = false;
             this._lmPxSlots = false;
-            /* the new WebGL context records the Anti-aliasing it is made with (initWebGL) */
-            this._lmGlAA = undefined;
-            this._lmGlAAGot = undefined;
             if (this.canvas)
                 this.canvas.style.filter = '';
-            this._lmPixiWebglSetup();
         },
-        /* PixiJS cannot run on this backend: the WebGL renderer (else Canvas2D) draws, one console
-         * note. Then the failure chain (_lmPixiFailStep): the same backend is made once more on a
-         * fresh canvas (its skins and label atlas uploaded again: the caches dropped with it), then
-         * the next backend of _lmPixiChain, each _lmPixiRetryMs of frames later (_lmPixiTick); after
-         * the last one the WebGL renderer stays for the rest of the page. A page booted for PixiJS
-         * (_lmPixiBoot, #74 B3) keeps Canvas2D meanwhile and sets the WebGL renderer up only when the
-         * chain ends without a timeout (after one, Canvas2D stays). A change of backend is told once
-         * per page (_lmPixiNotice). */
+        /* PixiJS cannot run on this backend: it is let go and the Canvas2D painters draw on #canvas,
+         * one console note. Then the failure chain (_lmPixiFailStep): the same backend is made once
+         * more on a fresh canvas (its skins and label atlas uploaded again: the caches dropped with
+         * it), then the next backend of _lmPixiChain, each _lmPixiRetryMs of frames later
+         * (_lmPixiTick). The chain ends with the canvas backend; after it (or when the library itself
+         * does not load) the Canvas2D painters draw for the rest of the page. A change of backend is
+         * told once per page (_lmPixiNotice). */
         _lmPixiFail(e) {
             var P = this._lmPixi || this._lmPixiWait;
             this._lmPixiOff = true;
@@ -1027,32 +976,22 @@
             P.err = String((e && e.message) || e).slice(0, 200);
             var step = this._lmPixiFailStep(P), next = this._lmPixiKind();
             this._lmPixiRetryAt = step ? -1 : 0;
-            var was = this._lmPixiWait !== P, late = !!this._lmGlLate;
-            /* no WebGL renderer either (none could be made, a test page, or booted for PixiJS: at the
-             * end of the chain, not after a timeout): it is set up now */
-            var glUp = !was && !this.gl && !!this.canvas && !!this.canvas.parentNode && (!late || (!step && !this._lmPixiStalled));
-            console.warn('[LM PixiJS] not available, ' + (was || this.gl || glUp ? 'the WebGL renderer' : 'Canvas2D') + ' draws:', P.err +
+            console.warn('[LM PixiJS] not available, Canvas2D draws:', P.err +
                 (step === 'rebuild' ? ' (made again once)' : step === 'next' ? ' (next: ' + next + ')' : ''));
-            if (was)
+            if (this._lmPixiWait !== P)
                 this._lmPixiDrop();
             else
                 this._lmPixiWaitEnd(P);
             P.state = 'failed';
-            if (glUp) {
-                this._lmGlLate = false;
-                this._lmPixiWebglSetup();
-            }
             if (step !== 'rebuild')
-                this._lmPixiNotice(step === 'next' ? 'pixi-' + next : '');
+                this._lmPixiNotice(step === 'next' ? 'pixi-' + next : 'canvas');
         },
         /* the failure chain after P failed: 'rebuild' (its backend once more), 'next' (_lmPixiStep
          * moved to the next backend) or '' (none left: the library did not load, or the chain is used
-         * up). A load or init not done within 15 s (P.timedOut, #74 B3) is not made again: the
-         * canvas backend ends the chain from now on (_lmPixiStalled) and is the next one after a GPU
-         * backend (the one after WebGPU is WebGL2 first). */
+         * up). A load or init not done within 15 s (P.timedOut, #74 B3) is not made again: the next
+         * backend is tried (after a GPU backend that stalled, its init may never settle: the canvas
+         * backend asks no GPU, _lmPixiFlightBlocks). */
         _lmPixiFailStep(P) {
-            if (P.timedOut)
-                this._lmPixiStalled = true;
             var C = this._lmPixiChain(), at = this._lmPixiStep || 0;
             if (!P.libOk) {
                 this._lmPixiStep = C.length;
@@ -1067,18 +1006,18 @@
             return at + 1 < C.length ? 'next' : '';
         },
         /* frames between a failure and the next PixiJS candidate (the GPU process settles; the
-         * WebGL renderer draws meanwhile) */
+         * Canvas2D painters draw meanwhile) */
         _lmPixiRetryMs: 2000,
-        /* what draws the game: 'pixi-webgl', 'pixi-webgpu', 'pixi-canvas', 'webgl' (the custom WebGL
-         * renderer) or 'canvas' (Canvas2D); kind: that one, else the one drawing now */
+        /* what draws the game: 'pixi-webgl', 'pixi-webgpu', 'pixi-canvas' or 'canvas' (the Canvas2D
+         * painters without PixiJS); kind: that one, else the one drawing now */
         _lmPixiBackendLabel(kind) {
             var P = this._lmPixi;
-            var k = kind || (P && this._lmPixiActive() ? 'pixi-' + this._lmPixiBackendOf(P) : this.gl && !this._lmGlOff() ? 'webgl' : 'canvas');
-            var key = k === 'pixi-webgpu' ? 'pkg.pixibackend.pixiWebgpu' : k === 'pixi-canvas' ? 'pkg.pixibackend.pixiCanvas' : k === 'pixi-webgl' ? 'pkg.pixibackend.pixiWebgl' : k === 'webgl' ? 'pkg.pixibackend.webgl' : 'pkg.pixibackend.canvas';
+            var k = kind || (P && this._lmPixiActive() ? 'pixi-' + this._lmPixiBackendOf(P) : 'canvas');
+            var key = k === 'pixi-webgpu' ? 'pkg.pixibackend.pixiWebgpu' : k === 'pixi-canvas' ? 'pkg.pixibackend.pixiCanvas' : k === 'pixi-webgl' ? 'pkg.pixibackend.pixiWebgl' : 'pkg.pixibackend.canvas';
             return typeof lmT === 'function' ? lmT(key) : k;
         },
         /* the game is drawn by another backend from now on: one toast per page naming it (kind: as
-         * _lmPixiBackendLabel; '' the custom WebGL renderer, else Canvas2D) */
+         * _lmPixiBackendLabel) */
         _lmPixiNotice(kind) {
             if (this._lmPixiNoticed)
                 return;
@@ -1086,8 +1025,7 @@
             try {
                 if (typeof toastr === 'undefined' || !toastr || typeof toastr.warning !== 'function' || typeof lmT !== 'function')
                     return;
-                var name = this._lmPixiBackendLabel(kind || (this.gl && !this._lmGlOff() ? 'webgl' : 'canvas'));
-                toastr.warning(lmT('pkg.pixibackend.changed', { name: name }));
+                toastr.warning(lmT('pkg.pixibackend.changed', { name: this._lmPixiBackendLabel(kind) }));
             }
             catch (e) { }
         },
@@ -1138,7 +1076,7 @@
             this._lmPixiLossWatch(P);
         },
         /* PixiJS restores its own objects (runners.contextChange); frames are Canvas2D meanwhile (not
-         * restored within 5 s of frames: _lmPixiTick, the WebGL renderer). Skin jobs of the lost
+         * restored within 5 s of frames: _lmPixiTick, the failure chain). Skin jobs of the lost
          * context are dropped (_lmGlGen, as on gl); a PixiJS let go: nothing. Restored: the label
          * atlas and text textures of the lost context are gone, and the atlas may be made again (a
          * bank out of memory in the lost context turned it off: as initWebGL's restore on gl) */
@@ -1793,7 +1731,13 @@
         /* the PixiJS scene can be drawn this frame */
         _lmPixiActive() {
             var P = this._lmPixi;
-            return !!(P && P.state === 'ready' && !P.lost && !this._lmGlOff());
+            return !!(P && P.state === 'ready' && !P.lost);
+        },
+        /* the PixiJS canvas backend draws this frame (#74 B6): the Canvas2D painters draw the whole
+         * frame on #canvas, so no GPU part (mesh, GL pass) is asked for */
+        _lmPixiCanvasActive() {
+            var P = this._lmPixi;
+            return !!P && this._lmPixiActive() && this._lmPixiBackendOf(P) === 'canvas';
         },
         /* canUseWebGLScene with PixiJS chosen: 0 when its cell scene may be tried, else the reason */
         _lmPixiCan() {
@@ -1802,8 +1746,8 @@
                 return this.GLW.PIXI_LOADING;
             if (P.lost)
                 return this.GLW.LOST;
-            /* the canvas backend has no GPU scene: the Canvas2D painters draw every frame (OFF, as
-             * with WebGL acceleration off), PixiJS shows it through the bridge (#74 B6) */
+            /* the canvas backend has no GPU scene: the Canvas2D painters draw every frame (OFF), PixiJS
+             * shows it through the bridge (#74 B6) */
             if (this._lmPixiBackendOf(P) === 'canvas')
                 return this.GLW.OFF;
             /* the LM programs are GLSL on raw WebGL2: on another backend none is built (_lmPixiBuild),
@@ -1969,7 +1913,7 @@
                 }
                 catch (e) {
                     /* #canvas is shown for this frame; non-loss submission failure hands over immediately to
-                     * the WebGL renderer from the next frame on */
+                     * the failure chain from the next frame on (_lmPixiFail) */
                     on = false;
                     failed = true;
                     failure = e;

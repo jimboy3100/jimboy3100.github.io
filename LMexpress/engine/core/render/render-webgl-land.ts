@@ -3076,7 +3076,7 @@
         _lmFoodGpuOk() {
             var gl = this.gridGl, s = this.scale;
             if (this._lmPixi) {
-                if (!this._lmPixiActive() || !this._lmPixi.food || !(s > 0) || this._lmGlOff()) return false;
+                if (!this._lmPixiActive() || !this._lmPixi.food || !(s > 0) || this._lmPixiCanvasActive()) return false;
                 /* The PixiJS food layer lies in the Canvas2D order: over the layers of what is drawn
                  * before the food (the grid; the sectors, borders with their glow, virus ranges,
                  * waves and Battle Royale of the map layer; the helpers of the help layer:
@@ -3091,7 +3091,7 @@
                 return true;
             }
             if (!gl || (gl.isContextLost && gl.isContextLost()) || !(s > 0)) return false;
-            if (this._lmGlOff() || defaultmapsettings.showBgSectors || defaultmapsettings.virusesRange ||
+            if (defaultmapsettings.showBgSectors || defaultmapsettings.virusesRange ||
                 LM.gameMode === ':battleroyale' || (LM.Waves && LM.Waves.length)) return false;
             if (defaultmapsettings.showMapBorders && LM.mapOffsetFixed) {
                 var w = defaultSettings.bordersWidth || 20, lw = Math.max(w, 3 / Math.max(s, 0.001));

@@ -628,28 +628,25 @@ function lmGlAAPending() { return lmGlAAState() === 'reload'; }
  *   page  ?renderer= of the page, else a choice an older version stored (localStorage.lmRenderer, read
  *         once and removed); '' none (or ended by a change of the setting); undefined: not read yet
  *   note  lmFoldLegacySettings made "Renderer: PixiJS" off Automatic (lmRenderBackendNote) */
-var _lmRenderBackend = { page: undefined, pixiCanvas: false, note: false };
-/* The renderer this page asks for: ?renderer= of the page (pixi: auto; webgl; canvas; webgpu or
- * pixi-webgpu: webgpu; any other value is ignored), else an older version's localStorage.lmRenderer
- * (the same values; it counts once, for this page, and is removed), else the setting, read live. The
- * page's choice is never stored. changed: the setting was just changed on the page (setSettings,
- * app-menu.js): the page's choice ends, the setting decides from then on. The one reader for the
- * renderer (render-pixi-init.js _lmPixiWanted / _lmPixiChain, render-webgl-init.js _lmGlOff): 'auto'
- * and 'webgpu' are PixiJS (webgpu: WebGPU first, opt-in), 'webgl' the custom WebGL renderer and
- * 'canvas' the Canvas2D page, as long as those exist. ?renderer=pixi-canvas is auto with PixiJS's
- * canvas backend alone for this page (pixiCanvas, _lmPixiChain; #74 B6), until the page's choice ends. */
+var _lmRenderBackend = { page: undefined, note: false };
+/* The renderer this page asks for: ?renderer= of the page (pixi: auto; webgl; canvas or pixi-canvas:
+ * canvas; webgpu or pixi-webgpu: webgpu; any other value is ignored), else an older version's
+ * localStorage.lmRenderer (the same values; it counts once, for this page, and is removed), else the
+ * setting, read live. The page's choice is never stored. changed: the setting was just changed on the
+ * page (setSettings, app-menu.js): the page's choice ends, the setting decides from then on. The one
+ * reader for the renderer (render-pixi-init.js _lmPixiChain). PixiJS is the only game renderer
+ * (#74 R): 'auto' and 'webgl' are PixiJS WebGL2, 'webgpu' PixiJS WebGPU first (opt-in), 'canvas'
+ * PixiJS's canvas backend (#74 B6). */
 /** @param {boolean} [changed] */
 function lmRenderBackendPref(changed) {
     var S = _lmRenderBackend, set = defaultmapsettings.renderBackend;
-    if (changed) {
+    if (changed)
         S.page = '';
-        S.pixiCanvas = false;
-    }
     if (S.page === undefined) {
         /** @param {unknown} v */
         var of = function (v) {
             var q = typeof v === 'string' ? v.toLowerCase() : '';
-            return q === 'pixi' || q === 'pixi-canvas' ? 'auto' : q === 'pixi-webgpu' ? 'webgpu' : q === 'webgl' || q === 'canvas' || q === 'webgpu' ? q : '';
+            return q === 'pixi' ? 'auto' : q === 'pixi-webgpu' ? 'webgpu' : q === 'pixi-canvas' ? 'canvas' : q === 'webgl' || q === 'canvas' || q === 'webgpu' ? q : '';
         };
         var q = '', m = null;
         try {
@@ -663,7 +660,6 @@ function lmRenderBackendPref(changed) {
         }
         catch (e) { }
         S.page = of(q) || of(m);
-        S.pixiCanvas = typeof q === 'string' && q.toLowerCase() === 'pixi-canvas';
     }
     return S.page || (set === 'webgl' || set === 'canvas' || set === 'webgpu' ? set : 'auto');
 }

@@ -3436,35 +3436,13 @@
             }
             return this._frameHours;
         },
-        /* Start of every frame. WebGL on: the GL canvas is cleared to transparent black (the
-         * Canvas2D background and grid show through). WebGL acceleration
-         * turned off: the empty GL canvas is cleared once and hidden (not cleared and composited
-         * every frame), and after 10 s off the skin texture arrays (128-256 MB) are freed; turned
-         * on again, it shows and the skin array is made again. */
+        /* Start of every frame: PixiJS loaded, adopted, let go, or its layers start empty
+         * (_lmPixiTick, render-pixi-init.js). A custom WebGL context (none since #74 R; it goes
+         * with that renderer's code) is cleared to transparent black. */
         _lmGlFrameStart(now) {
-            /* PixiJS: loaded beside WebGL, adopted, dropped, or its layers start empty (render-pixi-init.js) */
             if (this._lmPixiTick)
                 this._lmPixiTick(now);
             var gl = this.gl;
-            if (this._lmGlOff()) {
-                if (!this._lmGlHidden && this.glCanvas) {
-                    if (gl) {
-                        gl.clearColor(0, 0, 0, 0.0);
-                        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-                    }
-                    this.glCanvas.style.display = 'none';
-                    this._lmGlHidden = true;
-                    this._lmGlOffAt = now;
-                }
-                if (this.glSkinArray && this._lmGlHidden && now - this._lmGlOffAt > 10000)
-                    this._lmGlSkinRelease();
-                return;
-            }
-            if (this._lmGlHidden) {
-                this._lmGlHidden = false;
-                if (this.glCanvas)
-                    this.glCanvas.style.display = '';
-            }
             if (!gl)
                 return;
             if (!this.glSkinArray && !(gl.isContextLost && gl.isContextLost()))

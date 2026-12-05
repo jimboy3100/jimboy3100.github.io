@@ -538,6 +538,8 @@ interface DrawRenderObj {
     _lmGlWhy: number;
     _lmGlWhyN: number[] | null;
     _lmGlLost?: boolean;
+    /* the PixiJS canvas backend draws this frame (render-pixi-init.js) */
+    _lmPixiCanvasActive(): boolean;
     _glFbArrowActive?: boolean;
     _elEntranceAlpha?: number;
     _frameSeconds?: number;
@@ -2294,9 +2296,12 @@ const glKeep = R.gl;
 R.gl = null; R._lmGlLost = true;
 r = frame(S1);
 check('context lost (no context): Canvas2D, equal', !r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + r.d.n + ' px');
-setSettings({ map: { renderBackend: 'canvas' } });
+/* the PixiJS canvas backend drawing: the Canvas2D painters draw its frame (OFF) */
+const canvasActive = R._lmPixiCanvasActive;
+R._lmPixiCanvasActive = () => true;
 team(['mate']);
 frame(S1);
+R._lmPixiCanvasActive = canvasActive;
 setSettings(); team(['mate']);
 R.gl = glKeep;
 frame(S1);
@@ -2304,7 +2309,7 @@ const C = R._lmGlWhyN as number[] | null, GLW = R.GLW || {};
 check('renderer counters exist (real renderFrame lines)', !!(runWhy && runCount && C && C.length === 32), 'why ' + !!runWhy + ' count ' + !!runCount);
 if (C) {
     const named = (k: string): number => C[GLW[k]];
-    check('  4 WebGL frames, 2 coveredEffect, 1 batch, 1 contextLost, 1 off, no reset (the cooldown is gone)', named('WEBGL') === 4 && named('COVER_FX') === 2 && named('BATCH') === 1 &&
+    check('  4 WebGL frames, 2 coveredEffect, 1 batch, 1 contextLost, 1 off (the PixiJS canvas backend), no reset (the cooldown is gone)', named('WEBGL') === 4 && named('COVER_FX') === 2 && named('BATCH') === 1 &&
         named('LOST') === 1 && named('OFF') === 1 && named('RESET') === 0, Array.from(C).map((v, i) => v ? R.GLW_IDS[i] + ' ' + v : '').filter(Boolean).join(', '));
     check('  context back: no longer counted as lost', (R._lmGlLost as boolean | undefined) === false);
     check('  one counter array for all frames (no per-frame allocation)', C === counts);

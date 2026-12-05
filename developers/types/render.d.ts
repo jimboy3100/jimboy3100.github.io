@@ -1838,8 +1838,6 @@ interface DrawRender {
     initOverlayCanvas(): void;
     /* padding: world units around the view (none: 250) */
     _isCellInsideFrame(cell: LmCell | null | undefined, padding?: number): boolean;
-    /* WebGL acceleration off on this page: the setting, or ?renderer=canvas (the saved setting unchanged) */
-    _lmGlOff(): boolean;
     /* the cells of this frame can be drawn by WebGL (else why: _lmGlWhy, a GLW value) */
     canUseWebGLScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     /* why WebGL did not draw a frame (diagnostics); GLW_IDS: their names */
@@ -1847,7 +1845,7 @@ interface DrawRender {
     /* ---- the PixiJS renderer: render-pixi-init.js, render-pixi-cells.js, render-pixi-world.js
      * (unchecked files; the PixiJS objects are unknown here: the vendored bundle has no types) ---- */
     _lmPixi: LmPixiState | null | undefined;
-    /* PixiJS loading beside the WebGL renderer, until it is adopted (_lmPixiAdopt) */
+    /* the PixiJS candidate loading (the Canvas2D painters draw), until it is adopted (_lmPixiAdopt) */
     _lmPixiWait: LmPixiState | null | undefined;
     _lmPixiInitFlight?: LmPixiState | null;
     /* another init in flight holds a candidate of kind back (a timed-out one: not the canvas backend) */
@@ -1885,7 +1883,6 @@ interface DrawRender {
     /* PixiJS failed on this page */
     _lmPixiOff: boolean | undefined;
     pixiCanvas: HTMLCanvasElement | null;
-    _lmPixiWanted(): boolean;
     /* PIXI.VERSION of the vendored bundle: a window.PIXI of another version is not used */
     _lmPixiVer: string;
     _lmPixiSetCanvas(kind?: LmPixiBackendKind): boolean;
@@ -1905,16 +1902,14 @@ interface DrawRender {
     _lmPixiFailStep(P: LmPixiInitState): 'rebuild' | 'next' | '';
     _lmPixiRebuilt?: boolean;
     _lmPixiRetryAt?: number;
-    /* a load or init timed out: the canvas backend ends the chain (#74 B3) */
-    _lmPixiStalled?: boolean;
-    /* setCanvas at boot: PixiJS loads now and no custom WebGL renderer is set up (true; _lmGlLate
-     * until PixiJS is adopted or the WebGL renderer is set up after all) (#74 B3) */
+    /* the renderer setting changed: _lmPixiTick lets a PixiJS of another backend go */
+    _lmPixiRechain?: boolean;
+    /* setCanvas at boot: PixiJS's load starts now (true), the Canvas2D painters draw until it is adopted (#74 B3) */
     _lmPixiBoot(): boolean;
-    _lmGlLate?: boolean;
-    /* the custom WebGL renderer set up as setCanvas does */
-    _lmPixiWebglSetup(): void;
+    /* setCanvas set the page's layers up (_lmPixiBoot): an adopted PixiJS gets their z order and sizes */
+    _lmPixiLayers?: boolean;
     _lmPixiRetryMs: number;
-    /* 'pixi-webgl', 'pixi-webgpu', 'webgl' or 'canvas' as its text (the one drawing now without kind) */
+    /* 'pixi-webgl', 'pixi-webgpu', 'pixi-canvas' or 'canvas' as its text (the one drawing now without kind) */
     _lmPixiBackendLabel(kind?: string): string;
     /* one toast per page when another backend draws from now on (_lmPixiNoticed) */
     _lmPixiNotice(kind: string): void;
@@ -1923,6 +1918,8 @@ interface DrawRender {
     _lmGl2Ok(): boolean;
     _lmGl2Has: boolean | undefined;
     _lmPixiActive(): boolean;
+    /* the PixiJS canvas backend draws this frame (no GPU part is asked for) */
+    _lmPixiCanvasActive(): boolean;
     /* 0, or the GLW reason the PixiJS scene cannot be tried */
     _lmPixiCan(): number;
     _lmPixiResize(): void;
@@ -2374,7 +2371,6 @@ interface DrawRender {
     _lmGlAA: boolean | undefined;
     _lmGlAAGot: boolean | undefined;
     _lmGlHidden: boolean;
-    _lmGlOffAt: number;
     _lmGridGlClear: boolean;
     _lmSkinBankNo: boolean;
     _lmSkinBmpN: number;

@@ -2488,14 +2488,14 @@ reset();
     };
     const G = vm.runInNewContext('({' + member('_lmFoodGpuOk') + '})', gateEnv) as {
         _lmFoodGpuOk(): boolean; _lmPixi: unknown; ctx: unknown; scale: number; gridGl: unknown; camX: number; camY: number; canvasWidth: number; canvasHeight: number;
-        _lmPixiActive(): boolean; _lmGlOff(): boolean; ensureLegendWorldMapMaterialWebGL(): boolean;
+        _lmPixiActive(): boolean; _lmPixiCanvasActive(): boolean; ensureLegendWorldMapMaterialWebGL(): boolean;
     };
     const PP: { food: unknown[]; inkCtx: unknown; ink: number } = { food: [{}], inkCtx: null, ink: 0 };
     const ink: { _lmPxInk: boolean; _lmPxInkOwner: unknown } = { _lmPxInk: true, _lmPxInkOwner: PP };
     PP.inkCtx = ink;
-    let glOff = false;
+    let canvasBackend = false;
     Object.assign(G, { _lmPixi: PP, ctx: ink, scale: 1, gridGl: null, camX: 0, camY: 0, canvasWidth: 1920, canvasHeight: 1080,
-        _lmPixiActive: () => true, _lmGlOff: () => glOff, ensureLegendWorldMapMaterialWebGL: () => true });
+        _lmPixiActive: () => true, _lmPixiCanvasActive: () => canvasBackend, ensureLegendWorldMapMaterialWebGL: () => true });
     const clean = G._lmFoodGpuOk();
     PP.ink = 3;
     const inked = G._lmFoodGpuOk();
@@ -2506,12 +2506,12 @@ reset();
     PP.inkCtx = null;
     const unproved = G._lmFoodGpuOk();
     PP.inkCtx = ink;
-    glOff = true;
+    canvasBackend = true;
     const off = G._lmFoodGpuOk();
-    glOff = false;
+    canvasBackend = false;
     check('W2: PixiJS food is native with sectors, virus ranges, border glow, Battle Royale and waves on while #canvas has no ink this frame',
         clean === true, clean);
-    check('W2: ... and goes to Canvas2D when #canvas has ink, its context is not proved ours or absent, or acceleration is off',
+    check('W2: ... and goes to Canvas2D when #canvas has ink, its context is not proved ours or absent, or the PixiJS canvas backend draws',
         !inked && !stranger && !unproved && !off, [inked, stranger, unproved, off].join());
     G._lmPixi = null;
     G.gridGl = { isContextLost: () => false };

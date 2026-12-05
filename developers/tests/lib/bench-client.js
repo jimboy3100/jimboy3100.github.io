@@ -36,8 +36,8 @@
  *   --eval FILE                   an expression evaluated in the page after each scene's measurement
  *                                 (it may return a promise); its value is stored as the scene's extra
  *   --boot MS                     wait after the game started, before the first scene (default 5000)
- *   --disable-webgl               Chrome without WebGL (a device without it: renderer=pixi-canvas against
- *                                 renderer=canvas, #74 B6)
+ *   --disable-webgl               Chrome without WebGL (a device without it: the PixiJS canvas backend,
+ *                                 #74 B6)
  *   --size WxH / --dpr N          window size in CSS pixels and device pixel ratio (default 1600x900 at 1;
  *                                 a phone in landscape: --size 915x412 --dpr 2)
  *   --settings JSON               game settings merged into the stored ones (localStorage ogarioSettings)
@@ -154,12 +154,12 @@ function topFunctions(profile, max) {
 }
 /* the backend a ?renderer= query asks for, as bench-scene.js detectBackend names it; without
  * one (or with a value the page does not know) the page's default, PixiJS WebGL2 (renderBackend auto;
- * =webgl is PixiJS WebGL2 too, #74 R; =webgpu is the same opt-in as =pixi-webgpu:
- * lmRenderBackendPref, map-settings.js) */
+ * =webgl is PixiJS WebGL2 too, =canvas the PixiJS canvas backend as =pixi-canvas, #74 R; =webgpu is
+ * the same opt-in as =pixi-webgpu: lmRenderBackendPref, map-settings.js) */
 function queryBackend(query) {
     const m = /(?:^|&)renderer=([a-z0-9-]+)/.exec(query || '');
     const v = m ? m[1] : '';
-    return v === 'canvas' ? 'canvas2d' : v === 'webgpu' ? 'pixi-webgpu' : v === 'pixi-webgpu' || v === 'pixi-canvas' ? v : 'pixi';
+    return v === 'canvas' ? 'pixi-canvas' : v === 'webgpu' ? 'pixi-webgpu' : v === 'pixi-webgpu' || v === 'pixi-canvas' ? v : 'pixi';
 }
 function wantsWebGPU(query, flag) {
     return flag || queryBackend(query) === 'pixi-webgpu';
