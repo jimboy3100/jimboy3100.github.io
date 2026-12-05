@@ -31,13 +31,13 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | World update | `core/protocols/world-reader.ts`, `core/world/agar-world-updates.ts`, `core/world/private-world-updates.ts` | 6 | 6 | cellparsers.js, lib/differential.js, elidentity.js |
 | Coordinates | `spect/coords.ts`, `spect.ts`, `core/world/world-cell-updates.ts` | 8 | 9 | spectcoords.js, debugviewports.js, weightcamera.js |
 | Ghost identity | `core/multibox/mb-ghosts.ts` | 14 | 11 | lbbots.js, fullmaplifecycle.js, clickfollow.js |
-| Cell model | `core/world/cell-index.ts`, `core/world/cell-pool.ts`, `core/world/cell-entity.ts`, `core/world/cell-motion.ts` | 11 | 15 | cellindex.js, cellcolors.js, fullmapfood.js |
+| Cell model | `core/world/cell-index.ts`, `core/world/cell-pool.ts`, `core/world/cell-entity.ts`, `core/world/cell-motion.ts` | 11 | 13 | cellindex.js, cellcolors.js, fullmapfood.js |
 | Food reconciliation | `core/multibox/mb-food-store.ts`, `core/multibox/mb-food-frame.ts`, `core/multibox/mb-food-dedup.ts` | 6 | 6 | profiles.js, fullmapfood.js, cellcolors.js |
 | Multibox rings | `core/multibox/mb-camera-hud.ts` | 2 | 4 | mbring.js, cellcolors.js, gamepad.js |
 | Full Map coverage | `core/spectator/spect-controller.ts`, `spect/factories.ts`, `spect.ts`, `core/multibox/mb-feed-match.ts` | 5 | 9 | ingamespect.js, debugviewports.js, loader-contract.js |
 | Spectator follow target | `core/spectator/follow-target.ts` | 6 | 4 | clickfollow.js, phoneextras.js, deadhotkeys.js |
 | Map borders | `core/world/map-bounds.ts` | 7 | 6 | mapborder.js, lib/senpa-world.js, teamscale.js |
-| World flush | `core/world/world-session.ts` | 4 | 8 | mergetimer.js, replaystudio.js, packets.js |
+| World flush | `core/world/world-session.ts` | 4 | 10 | mbdeath.js, mainflush.js, mergetimer.js |
 | Leaderboard | `core/world/leaderboard.ts` | 3 | 3 | lbbots.js, packets.js, teamskins.js |
 | Account and economy packets | `core/world/economy-handlers.ts`, `core/ui/match-results.ts` | 4 | 2 | claimremind.js, helperowners.js, nativeproto.js |
 | Keyboard bindings | `hotkeysCommand.ts`, `core/input/hotkeys-setup.ts`, `core/input/input-handlers.ts` | 6 | 8 | deadhotkeys.js, hudhide.js, lib/source-paths.js |
@@ -191,8 +191,8 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `indexedPush`: defined here (also engine/core/world/cell-model.ts); callers 5: engine/core/protocols/senpa.ts, engine/core/render/render-frame.ts, engine/core/world/agar-world-updates.ts, engine/core/world/own-cell-lifecycle.ts, engine/core/world/private-world-updates.ts
   - `lmIdxOf`: defined here (also engine/core/world/cell-model.ts); callers 5: engine/core/protocols/senpa.ts, engine/core/render/render-frame.ts, engine/core/world/agar-world-updates.ts, engine/core/world/own-cell-lifecycle.ts, engine/core/world/private-world-updates.ts
   - `lmIdxRemove`: defined here (also engine/core/world/cell-model.ts); callers 1: engine/core/world/cell-motion.ts
-  - `lmIdxFilter`: defined here (also engine/core/world/cell-model.ts); callers 4: engine/core/app/app-life-events.ts, engine/core/app/app-play-entry.ts, engine/core/world/packet-dispatcher.ts, engine/core/world/world-session.ts
-  - `lmIdxClear`: defined here (also engine/core/world/cell-model.ts); callers 4: engine/core/app/app-life-events.ts, engine/core/app/app-play-entry.ts, engine/core/world/packet-dispatcher.ts, engine/core/world/world-session.ts
+  - `lmIdxFilter`: defined here (also engine/core/world/cell-model.ts); callers 2: engine/core/world/packet-dispatcher.ts, engine/core/world/world-session.ts
+  - `lmIdxClear`: defined here (also engine/core/world/cell-model.ts); callers 2: engine/core/world/packet-dispatcher.ts, engine/core/world/world-session.ts
 - `LMexpress/engine/core/world/cell-pool.ts`
   - order: play.html #106, LMexpress.html #106; timers: none
   - `ogarCellPool`: defined here (also engine/core/world/cell-model.ts); callers none outside its definers
@@ -279,10 +279,10 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/world/world-session.ts`
   - order: play.html #140, LMexpress.html #140; timers: none
   - `flushCellsData`: defined here (also engine/spect.ts); callers 6: engine/core/protocols/sigmally.ts, engine/core/world/packet-dispatcher.ts, engine/core/world/ws-client.ts, engine/core/world/ws-lifecycle.ts, engine/core/world/ws-spawn.ts, modules/practice.ts
-  - `_lmWorldReset`: defined here (also engine/spect.ts); callers 1: engine/core/replay/replay-runtime.ts
+  - `_lmWorldReset`: defined here (also engine/spect.ts); callers 3: engine/core/app/app-life-events.ts, engine/core/app/app-play-entry.ts, engine/core/replay/replay-runtime.ts
   - `_lmMbStop`: defined here; callers 1: engine/core/app/app-multibox.ts
   - `flushSpecsData`: defined here; callers none outside its definers
-- tests: mergetimer.js, replaystudio.js, packets.js, gridclear.js, ingamespect.js, mbdeath.js, soak.js, cellcolors.js
+- tests: mbdeath.js, mainflush.js, mergetimer.js, reconnect.js, replaystudio.js, packets.js, gridclear.js, ingamespect.js
 
 ## Leaderboard
 

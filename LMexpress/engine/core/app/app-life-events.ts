@@ -352,31 +352,11 @@
                          * added with is kept in the connection's cell identities (updateCells _lmIdMem,
                          * kept current while dropped by _lmCellIdentityScan). Expanding Land keeps them
                          * anyway; on agar.io (same record format) they start here. */
-                        var _lmIdKeep = legendmod._lmCellIdentity || (legendmod.connectionIntegrity && !legendmod.isLegendWorld ? (legendmod._lmCellIdentity = new Map()) : null);
-                        legendmod.playerCells = lmIdxClear(legendmod.playerCells, '_playerIdx');
-                        /* an empty entry (null hole) goes with the main connection's cells (it threw here
-                         * and the switch to the living unit stopped half way) */
-                        legendmod.cells = lmIdxFilter(legendmod.cells, '_cellsIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
-                        for (var _cid in legendmod.indexedCells) {
-                            var _lmDc = legendmod.indexedCells[_cid];
-                            if (!_lmDc) { delete legendmod.indexedCells[_cid]; continue; }
-                            if (!_lmDc.spectator || _lmDc.spectator === 0) {
-                                if (_lmIdKeep && !_lmDc.isFood && !_lmDc.isVirus && !_lmDc.isEjected && !_lmIdKeep.has(+_cid)) {
-                                    var _lmDn = _lmDc._lmSrvName || _lmDc.targetNick || '';
-                                    _lmIdKeep.set(+_cid, { color: _lmDc.color || null, skin: _lmDc.skin || null, name: _lmDn, named: !!_lmDn });
-                                }
-                                delete legendmod.indexedCells[_cid];
-                            }
-                        }
-                        legendmod.food = lmIdxClear(legendmod.food, '_foodIdx');
-                        if (typeof lmFoodRebuild === 'function') lmFoodRebuild(); /* the units' pellets stay in the food list */
-                        /* the units' viruses stay listed (spect.js lists a virus once, when it is added) */
-                        legendmod.viruses = lmIdxFilter(legendmod.viruses, '_virusIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
-                        /* with their slots (_removedIdx): a kept copy with a stale slot never left the list (its
-                         * fade end and the hidden-copy clean-up check the slot) */
-                        legendmod.removedCells = legendmod.removedCells ? lmIdxFilter(legendmod.removedCells, '_removedIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; }) : [];
-                        if (typeof legendmod.clearJellyIndex === 'function') legendmod.clearJellyIndex();
-                        if (legendmod._cellsDirty !== undefined) legendmod._cellsDirty = true;
+                        /* The world reset's scope 'main-only' (world-session.js) applies that identity keep
+                         * rule, keeps the units' cells, pellets, viruses and fading removed cells, and drops
+                         * an empty entry (null hole) with the main connection's cells (it threw here and the
+                         * switch to the living unit stopped half way). */
+                        legendmod._lmWorldReset('main-only', 'main death beside a living unit');
                         // Flag to suppress main client adding spectator cells
                         window.mainPlayerDeadMbActive = true;
                         legendmod._lmMultiCellsSeenAt = Date.now();

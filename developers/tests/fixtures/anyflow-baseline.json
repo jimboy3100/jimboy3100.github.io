@@ -198,8 +198,8 @@
   },
   "LMexpress/engine/core/app/app-life-events.ts": {
    "window": 30,
-   "lmIndex": 63,
-   "anyReceiver": 19
+   "lmIndex": 44,
+   "anyReceiver": 18
   },
   "LMexpress/engine/core/app/app-menu-build.ts": {
    "window": 13,
@@ -253,8 +253,8 @@
   },
   "LMexpress/engine/core/app/app-play-entry.ts": {
    "window": 4,
-   "lmIndex": 32,
-   "anyReceiver": 7
+   "lmIndex": 16,
+   "anyReceiver": 3
   },
   "LMexpress/engine/core/app/app-ppv7.ts": {
    "window": 26,
@@ -713,7 +713,7 @@
   },
   "LMexpress/engine/core/world/world-session.ts": {
    "window": 4,
-   "lmIndex": 92,
+   "lmIndex": 91,
    "anyReceiver": 11
   },
   "LMexpress/engine/core/world/world-state.ts": {

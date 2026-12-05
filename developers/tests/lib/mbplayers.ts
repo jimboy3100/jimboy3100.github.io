@@ -247,7 +247,9 @@ function load(o?: SceneOpts): LoadedBundle {
     const addBox = need(block(sp, 'function addBox() {'), 'spect.js addBox');
     const threshFn = need(block(v4, 'function lmApplyMassThresholds('), 'lmApplyMassThresholds');
     const slotsPackFn = need(block(v4, 'function lmMbSlotsPack('), 'lmMbSlotsPack');
-    const flush = need(block(v4, '        flushSpecsData() {'), 'flushSpecsData') + ',\n' + need(block(v4, '        _lmMbStop() {'), '_lmMbStop');
+    const flush = need(block(v4, '        flushSpecsData() {'), 'flushSpecsData') + ',\n' + need(block(v4, '        _lmMbStop() {'), '_lmMbStop') +
+        /* the world reset the death switch empties the main connection's world through (scope 'main-only') */
+        ',\n' + need(block(v4, '        _lmWorldReset(scope, why) {'), '_lmWorldReset');
     const r: LoadedBundle = {
         events: v4.slice(ea, eb), twin: v4.slice(ta, tb + 3),
         frame: 'function _lmFrame() { var LM = window.legendmod, i, cell;\nlmMbFrameHide();\n' + compact + '\n}',

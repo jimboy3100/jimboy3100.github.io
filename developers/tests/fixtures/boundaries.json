@@ -580,9 +580,7 @@
    "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
    "allow": {},
    "debt": {
-    "LMexpress/engine/core/app/app-life-events.js": 5,
     "LMexpress/engine/core/app/app-party-state.js": 1,
-    "LMexpress/engine/core/app/app-play-entry.js": 6,
     "LMexpress/engine/core/multibox/mb-ghosts.js": 1,
     "LMexpress/engine/core/render/": 5,
     "LMexpress/engine/core/world/packet-dispatcher.js": 7,

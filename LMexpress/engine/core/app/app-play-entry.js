@@ -77,25 +77,13 @@
             var _lmInReplay = String(legendmod.ws || '').indexOf('replay') !== -1;
             if (!_lmInReplay && !legendmod.play && (_lmIsLegend || legendmod._isWorldSpectating)) {
                 legendmod._spawnTransitGate = true;
-                /* Keep the multibox/spectator units' cells (spectator > 0): their sockets are not
-                 * respawning, and wiping them made a living unit look dead (playerCellsMulti stale). */
-                legendmod.cells = lmIdxFilter(legendmod.cells, '_cellsIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
-                /** @type {Record<string, LmCell>} */
-                var _lmKeptCells = {};
-                for (var _lmK in legendmod.indexedCells) {
-                    if (legendmod.indexedCells[_lmK] && legendmod.indexedCells[_lmK].spectator > 0)
-                        _lmKeptCells[_lmK] = legendmod.indexedCells[_lmK];
-                }
-                legendmod.indexedCells = _lmKeptCells;
-                legendmod.removedCells = [];
-                legendmod.food = lmIdxClear(legendmod.food, '_foodIdx');
-                if (typeof lmFoodRebuild === 'function')
-                    lmFoodRebuild(); /* the units' pellets stay in the food list, the main socket's go */
-                /* the units' viruses stay listed (spect.js lists a virus once, when it is added) */
-                legendmod.viruses = lmIdxFilter(legendmod.viruses, '_virusIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
-                legendmod.playerCells = lmIdxClear(legendmod.playerCells, '_playerIdx');
-                if (legendmod._cellsDirty !== undefined)
-                    legendmod._cellsDirty = true;
+                /* the main connection's world goes through the world reset (world-session.js, scope
+                 * 'main-only'): the multibox/spectator units' cells (spectator > 0) stay, their sockets
+                 * are not respawning, and wiping them made a living unit look dead (playerCellsMulti
+                 * stale); their pellets stay in the food list and their viruses stay listed (spect.js
+                 * lists a virus once, when it is added); what each main player cell was added with is
+                 * kept in the cell identities (the identity keep rule) */
+                legendmod._lmWorldReset('main-only', 'spawn gate');
                 /* Safety timeout: auto-clear the gate after 3s in case the server
                  * never responds with opcode 32 (e.g. spawn failure, packet loss).
                  * Without this, a failed spawn would permanently block cell updates.

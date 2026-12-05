@@ -83,8 +83,10 @@ const k = v4.indexOf('ALL OTHER SERVERS');
 const ucElse = k < 0 ? null : block(v4, 'else {', k);
 const isElClient = block(v4, 'function _isExpandingLandClient(');
 const idxFilter = block(v4, '    function lmIdxFilter(');
+/* the world reset the death switch empties the main connection's world through (world-session.js, scope 'main-only') */
+const worldReset = block(v4, '        _lmWorldReset(scope, why) {');
 const spawnGap = (sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0];
-if (a < 0 || b < 0 || !respawn || !spawnGap || appMethods.some((m) => !m) || !deathSwitch || !ucElse || !idxFilter || !isElClient) { console.log('FAIL code not found'); process.exit(1); }
+if (a < 0 || b < 0 || !respawn || !spawnGap || appMethods.some((m) => !m) || !deathSwitch || !ucElse || !idxFilter || !isElClient || !worldReset) { console.log('FAIL code not found'); process.exit(1); }
 
 interface DeathCellStub {
     spectator: number;
@@ -131,7 +133,7 @@ function death(o: { unitAlive: boolean; focus?: number; switchOff?: boolean; rem
         'var application = window.application = { hideMenu() { window.menuHidden++; }, showMenu() { if (_isExpandingLandClient(legendmod) && Number(window._elDeathUiLockedUntil) > Date.now()) window.menuDropped = (window.menuDropped || 0) + 1; else window.menuShown++; }, mbSlots: [0, 1], selectedOldProfile: 0,\n' +
         'onPlayerDeath() {\n' + deathSwitch + '\n},\n' + appMethods.join(',\n') + '};\n' +
         'function lmIdxClear(a) { return []; }\n' + idxFilter + '\n' +
-        'var legendmod = window.legendmod = { play: true, multiBoxPlayerExists: true, playerCells: [], cells: [], food: [], viruses: [], removedCells: [], indexedCells: {} }, LM = legendmod;\n' +
+        'var legendmod = window.legendmod = { play: true, multiBoxPlayerExists: true, playerCells: [], cells: [], food: [], viruses: [], removedCells: [], indexedCells: {},\n' + worldReset + ' }, LM = legendmod;\n' +
         'var profiles = [], ogarcopythelb = {}; function play() { legendmod.play = true; }\n' + isElClient + '\n' +
         'window.mainDies = function () { legendmod.play = false; ' + ucElse!.slice(4) + ' };', ctx);
     const u = new ctx.Unit!(1); u.active = o.unitAlive;

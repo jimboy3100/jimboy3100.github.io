@@ -47,6 +47,7 @@ interface FlushCell {
     skin: string | null;
     removed?: boolean;
     spectator?: number;
+    _removedIdx?: number;
     removeCell(): void;
 }
 interface FlushCtx {
@@ -106,6 +107,10 @@ interface FlushHandle {
     handleMessage(dv: DataView): void;
     flushCellsData(preserve?: boolean): void;
     _lmKeepMainSuppressed: () => boolean;
+    /* the world reset (world-session.js) and what it last did, the cell identities it keeps */
+    _lmWorldReset?: (scope: string, why: string) => void;
+    _lmWorldResetLast?: { scope: string; why: string };
+    _lmCellIdentity?: Map<number, { name: string }> | null;
     [k: string]: unknown;
 }
 
@@ -239,6 +244,46 @@ const mainGone = (L: FlushHandle) => !L.indexedCells[11] && !L.indexedCells[13] 
     check('spawn under the gate: the unit\'s cell, pellet and virus stay (its virus left LM.viruses)', unitKept(M, u), { viruses: M.viruses.map(c => c.id) });
 }
 
+/* ---- 1b. STATE-4: the main death wipe (onPlayerDeath) and the spawn gate (onPlay) go through the
+ * world reset's scope 'main-only' (world-session.js _lmWorldReset): the main socket's world goes; the
+ * units' cells, fading removed unit copies (with their slots), the own cell ids and the colours per nick
+ * stay; the identity keep rule keeps what each main player cell was added with ---- */
+{
+    const L = client();
+    mainWorld(L);
+    const u = addUnit(L);
+    Object.assign(L, { serverType: 'agario', isLegendWorld: false, connectionIntegrity: true, _lmCellIdentity: undefined });
+    L.playerCellIDs = [11]; L.cellcolors = { Alpha: '#c83232' };
+    const G = L.g.ogarbasicassembly, push = L.g.indexedPush;
+    const fadeMain = new G(40, 0, 0, 50, '#ffffff', false, false), fadeUnit = new G('u1:41', 0, 0, 50, '#ffffff', false, false);
+    fadeUnit.spectator = 1;
+    if (push) { push(L.removedCells, fadeMain, '_removedIdx'); push(L.removedCells, fadeUnit, '_removedIdx'); }
+    vm.runInContext('(function(){' + wipe + '})()', L.g);
+    const last = L._lmWorldResetLast, ident = L._lmCellIdentity, id11 = ident ? ident.get(11) : undefined;
+    check('STATE-4: the main death wipe is the world reset' + Q + 's main-only scope', !!last && last.scope === 'main-only', last);
+    check('STATE-4: main-only drops the main socket' + Q + 's world and keeps the unit' + Q + 's cell, pellet and virus', mainGone(L) && unitKept(L, u));
+    check('STATE-4: main-only keeps the own cell ids and the colours per nick',
+        L.playerCellIDs.join() === '11' && L.cellcolors.Alpha === '#c83232');
+    check('STATE-4: main-only keeps the unit' + Q + 's fading copy with its new slot, the main one leaves the list',
+        !!push && L.removedCells.length === 1 && L.removedCells[0] === fadeUnit && fadeUnit._removedIdx === 0 && fadeMain._removedIdx === -1);
+    check('STATE-4: the identity keep rule (agar.io): the main player cell' + Q + 's identity is kept, no pellet' + Q + 's',
+        !!ident && !!id11 && id11.name === 'Alpha' && !ident.has(900) && !ident.has(77));
+    let threw = '';
+    try { if (L._lmWorldReset) L._lmWorldReset('main-everything', 'test'); } catch (e) { threw = String(e); }
+    check('STATE-4: an unknown reset scope throws', threw.indexOf('unknown reset scope') >= 0);
+}
+{
+    /* the spawn gate of onPlay (Play pressed while dead on Expanding Land) */
+    const gateSrc = cut('            var _lmIsLegend = legendmod.serverType === "expandingland"', '            this.play();');
+    const L = client();
+    mainWorld(L);
+    const u = addUnit(L);
+    Object.assign(L, { ws: 'wss://ffa.legendmod.ml:8080', socket: { id: 1 } });
+    if (gateSrc) vm.runInContext('(function () {' + gateSrc + '}).call({ ws: legendmod.ws })', L.g);
+    const last = L._lmWorldResetLast;
+    check('STATE-4: the spawn gate opens and empties the main world through the main-only scope, the unit' + Q + 's cells stay',
+        !!gateSrc && L._spawnTransitGate === true && !!last && last.scope === 'main-only' && mainGone(L) && unitKept(L, u), last);
+}
 /* ---- 2. the Expanding Land spawn gate and a new connection ---- */
 {
     const L = client();

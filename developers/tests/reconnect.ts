@@ -1901,7 +1901,9 @@ pending.push((async () => {
         const onPlaySrc = cut(playSrc, '        onPlay() {', '        onSpectate() {');
         const testMenu = (wsUrl: string, typedWs: string, typedTok: string) => {
             const handlers: Record<string, () => void> = {}; let hidMenu = 0, played = 0, worldSpecShown = false, wsCalls = 0, btnCreated = false, statsToggled = 0;
-            const lm: Record<string, unknown> = { serverType: 'agario', isLegendWorld: false, play: true, ws: wsUrl, cells: [], indexedCells: {}, removedCells: [], food: [], viruses: [], playerCells: [], isSocketOpen: () => false, _lmConnIs: () => false, connectionOpened: false, sendAction() {}, flushCellsData() {} };
+            const lm: Record<string, unknown> = { serverType: 'agario', isLegendWorld: false, play: true, ws: wsUrl, cells: [], indexedCells: {}, removedCells: [], food: [], viruses: [], playerCells: [], isSocketOpen: () => false, _lmConnIs: () => false, connectionOpened: false, sendAction() {}, flushCellsData() {},
+                /* the world reset the spawn gate empties the main connection's world through (world-session.js) */
+                _lmWorldReset(scope: string) { lm._lmResetScope = scope; } };
             const docObj = {
                 on(ev: string, sel: string, fn: () => void) { handlers[ev + ' ' + sel] = fn; }
             };
@@ -1940,7 +1942,7 @@ pending.push((async () => {
             wsCalls = lm._worldSpectatePending ? 1 : 0;
             lm.play = false; lm._spawnTransitGate = false;
             app.onPlay();
-            return { playHidMenu, playTriggered, guestTriggered, contTriggered, statsToggled, worldSpecShown, wsCalls, gate: !!lm._spawnTransitGate };
+            return { playHidMenu, playTriggered, guestTriggered, contTriggered, statsToggled, worldSpecShown, wsCalls, gate: !!lm._spawnTransitGate, reset: lm._lmResetScope || '' };
         };
         const mSpoofQ = testMenu('wss://live-arena-123.agar.io:443/?sip=expanding.land', 'wss://evil.tld/?sip=legendmod.ml', '');
         const mSpoofTok = testMenu('wss://live-arena-123.agar.io:443/', '', 'wss://evil.tld/?sip=expanding.land');
@@ -1950,12 +1952,12 @@ pending.push((async () => {
         const mEl = testMenu('wss://eu.expanding.land/ws.lm', '', '');
         const mTokOnly = testMenu('wss://live-arena-123.agar.io:443/', '', 'wss://ffa.legendmod.ml:8080');
         check('AI-14: app-menu rejects ?sip=, userinfo@, and subdomain spoofs in setMainButtons / updateWorldSpecButton / onPlay()',
-            mSpoofQ.playTriggered === 1 && mSpoofQ.guestTriggered === 1 && mSpoofQ.contTriggered === 0 && mSpoofQ.statsToggled === 1 && !mSpoofQ.worldSpecShown && mSpoofQ.wsCalls === 0 && !mSpoofQ.gate &&
+            mSpoofQ.playTriggered === 1 && mSpoofQ.guestTriggered === 1 && mSpoofQ.contTriggered === 0 && mSpoofQ.statsToggled === 1 && !mSpoofQ.worldSpecShown && mSpoofQ.wsCalls === 0 && !mSpoofQ.gate && !mSpoofQ.reset &&
             mSpoofTok.playTriggered === 1 && mSpoofTok.guestTriggered === 1 && !mSpoofTok.worldSpecShown && mSpoofTok.wsCalls === 0 && !mSpoofTok.gate &&
             mSpoofSub.playTriggered === 1 && mSpoofSub.guestTriggered === 1 && !mSpoofSub.worldSpecShown && mSpoofSub.wsCalls === 0 && !mSpoofSub.gate &&
             mSpoofUser.playTriggered === 1 && mSpoofUser.guestTriggered === 1 && !mSpoofUser.worldSpecShown && mSpoofUser.wsCalls === 0 && !mSpoofUser.gate &&
-            mLeg.playHidMenu === 1 && mLeg.playTriggered === 0 && mLeg.guestTriggered === 0 && mLeg.contTriggered === 1 && mLeg.statsToggled === 0 && mLeg.worldSpecShown && mLeg.wsCalls === 1 && mLeg.gate &&
-            mEl.playHidMenu === 1 && mEl.playTriggered === 0 && mEl.guestTriggered === 0 && mEl.contTriggered === 1 && mEl.statsToggled === 0 && mEl.worldSpecShown && mEl.wsCalls === 1 && mEl.gate &&
+            mLeg.playHidMenu === 1 && mLeg.playTriggered === 0 && mLeg.guestTriggered === 0 && mLeg.contTriggered === 1 && mLeg.statsToggled === 0 && mLeg.worldSpecShown && mLeg.wsCalls === 1 && mLeg.gate && mLeg.reset === 'main-only' &&
+            mEl.playHidMenu === 1 && mEl.playTriggered === 0 && mEl.guestTriggered === 0 && mEl.contTriggered === 1 && mEl.statsToggled === 0 && mEl.worldSpecShown && mEl.wsCalls === 1 && mEl.gate && mEl.reset === 'main-only' &&
             mTokOnly.worldSpecShown && mTokOnly.wsCalls === 1,
             JSON.stringify({ mSpoofQ, mSpoofTok, mSpoofSub, mSpoofUser, mLeg, mEl, mTokOnly }));
     }
