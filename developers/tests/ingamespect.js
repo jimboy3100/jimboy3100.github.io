@@ -2399,8 +2399,7 @@ for (const withUnit of [false, true]) {
         unit.isSpectateEnabled = false;
         unit.isFreeSpectate = false;
         unit.staticX = null;
-        if (unit.positionController)
-            e.ctx.clearInterval(unit.positionController);
+        e.ctx.lmNetTick.remove(unit.positionController); /* its cursor: an entry of the shared run (net-tick.js), not a timer id */
         unit.positionController = null;
         const sa = unit.sendAction(18), ss = unit.sendSpectate(), sf = unit.sendFreeSpectate(true);
         check('    ... sendAction false; sendSpectate / sendFreeSpectate(true) failed: flags off, no cursor loop started', sa === false && ss === false && sf === false && unit.isSpectateEnabled === false && unit.isFreeSpectate === false && unit.positionController === null, [sa, ss, sf, unit.isSpectateEnabled, unit.isFreeSpectate, unit.positionController].join());

@@ -636,7 +636,7 @@ interface RealCtxMock extends vm.Context {
     vis: Record<string, boolean>;
     spects: SpectMock[];
     /* spect/net-tick.js, part of the real spect.js unit */
-    lmNetTick: { size(): number };
+    lmNetTick: { size(): number; remove(id: number | null | undefined): void };
     fullSpectator?: boolean;
     ingameSpectator?: boolean;
     toasts?: number;
@@ -2488,7 +2488,7 @@ for (const withUnit of [false, true]) {
         check('23c. MB-R31: sendPosition with sendMessage failing: false, target unchanged (a sent one: true, target set)',
             okSend === true && t0.join() === '100,200' && bad === false && unit.targetX === 100 && unit.targetY === 200, [okSend, t0.join(), bad, unit.targetX, unit.targetY].join());
         unit.isSpectateEnabled = false; unit.isFreeSpectate = false; unit.staticX = null;
-        if (unit.positionController) e.ctx.clearInterval(unit.positionController);
+        e.ctx.lmNetTick.remove(unit.positionController); /* its cursor: an entry of the shared run (net-tick.js), not a timer id */
         unit.positionController = null;
         const sa = unit.sendAction(18), ss = unit.sendSpectate(), sf = unit.sendFreeSpectate(true);
         check('    ... sendAction false; sendSpectate / sendFreeSpectate(true) failed: flags off, no cursor loop started',
