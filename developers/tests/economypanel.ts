@@ -283,6 +283,15 @@ for (const action of ['brew', 'open']) {
     check('ARCH-A9: config-index gives the recorded index of the old rebuildAgarConfigIndex (diff-configindex.json)',
         JSON.stringify(run) === JSON.stringify(fx.result),
         differs.length ? 'index fields differ: ' + differs.join(', ') : 'calls, key order, stored or withoutAccessor differ');
+    /* the fixture leaves Default Settings - Battle R. out (the missing-section case), so its builder's field is
+     * checked here: a served row lands in battleRoyaleSettingByKey and nowhere else */
+    const br = 'Default Settings - Battle R.';
+    const brRun = differential.runConfigIndex(ciSrc, { [br]: [{ key: ' br ', value: 1 }] });
+    const brFields = fieldsOf(brRun.index);
+    const filled = Object.keys(brFields).filter((k) => Object.keys(fieldsOf(brFields[k])).some((x) => x !== '$plain'));
+    check('ARCH-A9: Default Settings - Battle R. rows go to battleRoyaleSettingByKey only',
+        filled.join() === 'battleRoyaleSettingByKey' && fieldsOf(brFields.battleRoyaleSettingByKey).br === '@' + br + '#0',
+        'filled: ' + filled.join(', '));
 }
 
 console.log(fail ? fail + ' failed' : 'all economy panel checks passed');
