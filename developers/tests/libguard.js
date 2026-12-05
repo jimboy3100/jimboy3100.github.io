@@ -386,6 +386,82 @@ function make(present) {
         con.log('hello');
         check('AY7.2: the console ad filter wraps once when the file runs again, and still filters', adStart > 0 && adEnd > adStart && con.log === once && said.join() === 'log:hello');
     }
+    /* STATE-1 lmStateCell (lib-guard.js, after LMEvents): the same value is a no-op, each change
+     * raises the generation, an invalid value or a step not in the table is refused and counted,
+     * and the event is emitted once per change, only while LMEvents has a listener for it */
+    {
+        const evStart = src.indexOf('/* LMEvents:'), cellEnd = src.indexOf('var legendmod = window.legendmod');
+        check('STATE-1: lmStateCell follows LMEvents in lib-guard.js', evStart > 0 && cellEnd > evStart);
+        const block = src.slice(evStart, cellEnd);
+        const mk = (bus) => {
+            const counted = {}, warns = [];
+            const ctx = {
+                console: { warn: (...a) => { warns.push(a.join(' ')); } },
+                lmCounters: { inc(n, by) { counted[n] = (counted[n] || 0) + (by === undefined ? 1 : by); } },
+                Object, Date
+            };
+            ctx.window = ctx;
+            if (bus)
+                ctx.LMEvents = Object.assign(bus, { _lm: 1 });
+            vm.createContext(ctx);
+            vm.runInContext(block, ctx);
+            return { ctx, cell: ctx.lmStateCell, E: ctx.LMEvents, counted, warns };
+        };
+        const a = mk(), c = a.cell('test', 'idle');
+        const changes = [];
+        const stop = c.onChange((v, prev, why) => { changes.push(prev + '>' + v + ':' + why); });
+        check('STATE-1: a new cell holds its initial value, generation 0, why "initial"', typeof a.cell === 'function' && c.get() === 'idle' && c.generation === 0 && c.why === 'initial' && typeof c.at === 'number' && c.name === 'test');
+        const same = c.set('idle', 'again');
+        check('STATE-1: setting the same value is a no-op (not applied, same generation and why, no listener call)', same === false && c.generation === 0 && c.why === 'initial' && changes.length === 0 && !Object.keys(a.counted).length);
+        const s1 = c.set('run', 'start'), g1 = c.generation, s2 = c.set('stop', 'end'), g2 = c.generation;
+        check('STATE-1: the generation rises by one on each change; why, get and onChange follow', s1 === true && s2 === true && g1 === 1 && g2 === 2 && c.get() === 'stop' && c.why === 'end' && changes.join() === 'idle>run:start,run>stop:end');
+        stop();
+        c.set('idle', 'reset');
+        check('STATE-1: a removed onChange listener is not called again', changes.length === 2 && c.generation === 3);
+        let generationWritable = true;
+        try {
+            c.generation = 99;
+            generationWritable = c.generation === 99;
+        }
+        catch (e) {
+            generationWritable = false;
+        }
+        check('STATE-1: the cell is frozen (its generation cannot be written from outside)', Object.isFrozen(c) && !generationWritable && c.generation === 3);
+        const n = a.cell('count', 0, { validate: (v) => { if (v === 'boom')
+                throw new Error('boom'); return typeof v === 'number' && v >= 0; } });
+        const bad1 = n.set(-1, 'minus'), bad2 = n.set('boom', 'throws'), good = n.set(5, 'ok');
+        check('STATE-1: an invalid value (validate false or throwing) is refused, counted in lmCounters, warned once; the value stays', bad1 === false && bad2 === false && good === true && n.get() === 5 && n.generation === 1 && n.why === 'ok' &&
+            a.counted.stateCellRefused === 2 && a.warns.filter(w => /state count: invalid value/.test(w)).length === 1);
+        const t = a.cell('conn', 'idle', { table: [['*', 'connect', 'connecting'], ['connecting', 'open', 'live'], ['live', 'close', 'idle']], counter: 'illegalConnTransitions' });
+        const st1 = t.set('live', 'open'), st2 = t.set('connecting', 'connect'), st3 = t.set('live', 'wrong why'), st4 = t.set('live', 'open'), st5 = t.set('idle', 'close');
+        check('STATE-1: table mode applies the listed steps and refuses the others, counted under the counter named', st1 === false && st2 === true && st3 === false && st4 === true && st5 === true && t.get() === 'idle' && t.generation === 3 &&
+            a.counted.illegalConnTransitions === 2 && a.counted.stateCellRefused === 2);
+        const fired = [];
+        const listen = (d) => { fired.push(d); };
+        const ev = a.cell('mode', 'a', { event: 'stateTest' });
+        ev.set('b', 'quiet');
+        a.E.on('stateTest', listen);
+        ev.set('c', 'heard');
+        ev.set('c', 'same');
+        ev.set('d', 'heard again');
+        a.E.off('stateTest', listen);
+        ev.set('e', 'quiet again');
+        const d0 = fired[0] || {};
+        check('STATE-1: the event fires once per change and only while it has a listener (no-op and unlistened changes emit nothing)', fired.length === 2 && d0.cell === 'mode' && d0.value === 'c' && d0.from === 'b' && d0.why === 'heard' && d0.generation === 2 &&
+            d0.context === 'live' && Object.isFrozen(d0) && (fired[1] || {}).generation === 3 && ev.generation === 4);
+        const objVal = { x: 1 }, ob = a.cell('obj', null, { event: 'stateObj' }), seenObj = [];
+        a.E.on('stateObj', d => { seenObj.push(d); });
+        ob.set(objVal, 'object');
+        check('STATE-1: an object value is not passed to the event (LMEvents freezes its data), the cell value stays unfrozen', seenObj.length === 1 && seenObj[0].value === undefined && seenObj[0].from === null && !Object.isFrozen(objVal) && ob.get() === objVal);
+        let emits = 0, hasAsked = 0, listened = false;
+        const spy = { on() { return spy; }, off() { return spy; }, _has() { hasAsked++; return listened; }, emit() { emits++; } };
+        const b = mk(spy), sc = b.cell('spy', 0, { event: 'spyEvent' });
+        sc.set(1, 'nobody');
+        listened = true;
+        sc.set(2, 'someone');
+        sc.set(2, 'same');
+        check('STATE-1: emit is not called while the event has no listener (_has asked first), once per change while it has one', hasAsked === 2 && emits === 1);
+    }
     console.log(fail ? fail + ' FAILED' : 'all library guard checks passed');
     process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
