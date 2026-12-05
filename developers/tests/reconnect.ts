@@ -214,6 +214,11 @@ function world(opts: { loggedIn?: boolean }): WorldResult {
         Object, Array, String, Number, Boolean, JSON, parseInt, URL, URLSearchParams, Promise, undefined, Error,
         _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
     };
+    /* the real writer onClose resets isLegendWorld through (world-state.js lmSetLegendWorld, STATE-7),
+     * over this window: a stub would hide a reset that is lost */
+    const setters: { window: unknown; lmSetLegendWorld?: unknown } = { window: win };
+    vm.runInNewContext(sourcePaths.readWorldSetters(), setters);
+    base.lmSetLegendWorld = setters.lmSetLegendWorld;
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
     win.lmProtocolAdapters = undefined; /* own, not the stub of a missing key: the adapters make their own */
     installAdapters(scope);
@@ -334,9 +339,10 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 (() => {
     const w = world({ loggedIn: false }), PX = 'wss://el-proxy.example.net:443';
     w.LM.connect(PX); const s = w.LM.socket!; s.readyState = 1;
-    w.LM.serverType = 'expandingland'; w.LM.gameMode = ':teams';
+    w.LM.serverType = 'expandingland'; w.LM.gameMode = ':teams'; Object.assign(w.LM, { isLegendWorld: true });
     w.now = 5000; s.readyState = 3; s.onclose!({ code: 1006 });
     check('proxied Expanding Land (beacon seen): auto-reconnect is armed', !!w.LM._reconnTimer);
+    check('    ... the closed connection is no Expanding Land world any more (onClose: lmSetLegendWorld)', w.LM.isLegendWorld === false, String(w.LM.isLegendWorld));
     w.LM.connect('wss://some-other.example.org:443');
     check('the Expanding Land game mode is reset on the next connect', w.LM.gameMode !== ':teams', w.LM.gameMode);
     w.LM.serverType = 'private'; const t = w.LM.socket!; t.readyState = 3; t.onclose!({ code: 1006 });

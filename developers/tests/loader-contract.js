@@ -1506,6 +1506,7 @@ async function verifyBootHardening() {
         awOpt.ctx.userLanguage = 'fr';
         awOpt.ctx.LM.boot.runImmediateStartup();
         assert.equal(awOpt.ctx.LM.boot.initState, 'ready', 'AW3: optional failures do not fail main boot');
+        assert.equal(awOpt.ctx.legendmod.gameMode, ':party', 'AW3: the website start sets the Party mode (lmSetGameMode)');
         assert.equal(awOpt.warns.length, 8, 'AW3: all 8 optional failures warned once each');
         assert.equal(awOpt.modeChanges.length, 1, 'AW3: #gamemode binding still registered');
         awOpt.ctx.legendmod.gameMode = ':ffa';
