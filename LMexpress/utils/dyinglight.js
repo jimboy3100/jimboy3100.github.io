@@ -1782,15 +1782,15 @@
         if (p.toasts)
             toast(tx('pkg.dlv3dir.nightfall'));
     }
-    /* a short story line in the Legend toasts (info, its own colours while on) */
+    function isToastEl(r) { return typeof r === 'object' && r !== null && 'length' in r && typeof r.length === 'number'; } /* toastr's jQuery set */
+    /* a short story line in the Legend toasts (info, its own colours while on): plain text through LM.ui.toast (fails closed) */
     /** @param {string} text */
     function toast(text) {
-        var t = W.toastr;
+        var t = W.toastr, u = W.LM && W.LM.ui;
         /* none in Stream mode (the sound alone) */
-        if (!t || typeof t.info !== 'function' || !text || setting('streamMode'))
+        if (!t || typeof t.info !== 'function' || !u || typeof u.toast !== 'function' || !text || setting('streamMode'))
             return;
-        var s = String(text).slice(0, 200).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        var el = null;
+        var s = String(text).slice(0, 200);
         /* on a phone the popups sit at the bottom left over the menu and chat buttons and the
          * joystick's side: a story line takes no taps there and, unless the popups were given a
          * place of their own (a transform from the HUD layout), shows at the top centre instead */
@@ -1815,10 +1815,7 @@
             }
             catch (e) { }
         }
-        try {
-            el = t.info(s, '', { toastClass: cls, timeOut: 6000 });
-        }
-        catch (e) { }
+        var r = u.toast('info', s, { toastClass: cls, timeOut: 6000 }), el = isToastEl(r) ? r : null;
         if (top && el && el.length > 0 && el[0])
             topEl = el;
         /* its own toasts are kept (the ones still on the page) to go with the turn-off */

@@ -170,6 +170,9 @@ vm.runInContext('var defaultSettings = { menuMainColor: "#01d9cc", menuPanelColo
 ctx.Settings = { setMenuMainColor() { painted.push(ctx.lmThemeEffective()); }, setMenuPanelColor() { }, setMenuTextColor() { }, setHudColors() { } };
 let R = 0;
 vm.runInContext('Math.random = function () { return __r(); };', Object.assign(ctx, { __r: () => R }));
+/* the story lines go through the toast owner, LM.ui.toast (utils/html-escape.js, theme/ui-kit.js) */
+for (const f of ['utils/html-escape.js', 'theme/ui-kit.js'])
+    vm.runInContext(rd('LMexpress/modules/' + f), ctx);
 vm.runInContext(dl, ctx);
 const D = ctx.defaultmapsettings, L = ctx.LMDyingLight, Dir = ctx.LMDyingLightDirector, info = () => Dir.info();
 /* ═══ phases of the 10 minute cycle ═══ */
@@ -415,6 +418,22 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
         check('...placed by the HUD layout or not a phone: none dismissed for the next', later === 0);
         check('...popups placed by the HUD layout: no taps, left where they are', placed.length > 0 && placed.every((x) => cl(x).includes('lm-dl-toast-ph') && !cl(x).includes('lm-dl-toast-top')));
         check('...not a phone: as before', desk.length > 0 && desk.every((x) => x.o.toastClass === 'toast lm-dl-toast'));
+        seed = seed0;
+    }
+    /* ═══ the toast owner without its escaper: no story line (LM.ui.toast fails closed), the sounds stay ═══ */
+    {
+        const seed0 = seed, u = ctx.LM && ctx.LM.utils, esc = u ? u.escapeBasic : undefined;
+        if (u)
+            u.escapeBasic = undefined;
+        toasts.length = 0;
+        plays.length = 0;
+        for (let i = 0; i < 180; i++) {
+            endSounds();
+            advance(10000);
+        }
+        if (u)
+            u.escapeBasic = esc;
+        check('no escaper (LM.utils.escapeBasic): no story line in 30 min, the radio still heard', !!u && toasts.length === 0 && plays.some((pl) => /^radio-/.test(pl.id)));
         seed = seed0;
     }
     /* ═══ the light of the hour: gradual, darker towards deep night, the background's only ═══ */
