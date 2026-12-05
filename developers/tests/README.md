@@ -114,7 +114,10 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   members; each rule is self-tested on a sample first), `publicapi.js`
   (the globals, members and LMEvents events outside code uses, `fixtures/public-api.json`: `public`, the
   names addons, examples, LMEvents.md, the mobile app, the extension and the loaders use, never removed;
-  `testHooks`, the names only the tests use, removable once no test uses them), `generated.js`
+  `testHooks`, the names only the tests use, removable once no test uses them), `userscriptapi.js`
+  (the `ExampleScripts/` userscripts run in a vm against a stub page built from `fixtures/public-api.json`:
+  a window name they read that neither the stub browser nor that file provides fails, unless the test lists it
+  as the script's own or another host's; `--api FILE` checks a copy), `generated.js`
   (generated files equal their generator's output, `fixtures/generated.json`; `--all` also runs the ones
   whose inputs did not change; a missing output, two owners of one output or a generated-marked file no
   generator lists fails, `lib/generated-plan.ts`), `unsafetypes.js` (no `@ts-ignore` / `@ts-expect-error` /
