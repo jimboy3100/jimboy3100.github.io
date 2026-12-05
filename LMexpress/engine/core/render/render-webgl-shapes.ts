@@ -278,7 +278,7 @@
             return this._lmGridRingsBatch(false, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent);
         },
         /*
-         * The alpha of an opponent ring (WebGL batch, its Canvas2D fallback and the Canvas2D
+         * The alpha of an opponent ring (GPU rings, their Canvas2D fallback and the Canvas2D
          * bubbles alike): a player that its observed speed brings into split reach of an own piece
          * within the horizon (LM.compareCells' record: threatLevel 2, motionConfidence > 0) up to
          * full alpha by that trust; any other one (unknown speed, standing, moving away) the

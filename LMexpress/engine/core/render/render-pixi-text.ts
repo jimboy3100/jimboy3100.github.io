@@ -1,4 +1,4 @@
-/* PixiJS label renderer: shared text atlas, standalone textures, ordered runs and frame-owned resources. The WebGL text pass supplies glyph instances; missing labels retain the Canvas2D fallback. */
+/* PixiJS label renderer: shared text atlas, standalone textures, ordered runs and frame-owned resources. The text pass (_lmTextPassCells) supplies glyph instances; missing labels retain the Canvas2D fallback. */
 (function () {
     var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {}) as DrawRender;
 
@@ -28,7 +28,7 @@
             P.textN = 0;
             P.textOwnSegs = [];
             P.textOwnN = 0;
-            /* the depth test of the WebGL text pass: LEQUAL (a label on its own body's depth);
+            /* the depth test of the text pass: LEQUAL (a label on its own body's depth);
              * PixiJS keeps the GL default LESS and never sets the function itself */
             var layer = P.layers.text;
             layer.addChild(new X.RenderContainer({ render: function (r) { r.gl.depthFunc(r.gl.LEQUAL); } }));

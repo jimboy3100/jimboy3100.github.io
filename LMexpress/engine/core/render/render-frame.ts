@@ -454,11 +454,11 @@
                     cell.y + r < LM.camMinY - pad || cell.y - r > LM.camMaxY + pad)));
         },
         /* The reach (world units from the cell centre) of the labels of a cell whose nick was
-         * never laid out: the WebGL cells (and the jelly bodies) lay it out only for a chat
+         * never laid out: the GPU cells (and the jelly bodies) lay it out only for a chat
          * bubble or merge timer, so most of them never have one. The larger of the extents
-         * the WebGL label (_lmLabelExt) and the Canvas2D raster (_lmLabelExt2D) can take, both
+         * the GPU label (_lmLabelExt) and the Canvas2D raster (_lmLabelExt2D) can take, both
          * from the nick measured once with the label font (_lmNickEm) and room for the raster
-         * rounding and stroke. -1 without the text canvas of the WebGL renderer (nothing
+         * rounding and stroke. -1 without the label text canvas (nothing
          * measured: the cull keeps its 600 screen pixels). */
         _lmCullNickReach(cell) {
             if (!this._textCtx || typeof this._lmLabelExt !== 'function') return -1;

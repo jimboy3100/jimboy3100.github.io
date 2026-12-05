@@ -37,7 +37,7 @@
              * shaders by hand (_lmPxRunDraw). With one program for both, the glow run of an ordered
              * frame threw in that sync ('resources') when the body Mesh had been drawn first and the
              * glow Mesh never (Virus glow turned on while transparency or shadows keep the frames
-             * ordered), and the frame failed over to the WebGL renderer. */
+             * ordered), and the frame failed (then over to the custom WebGL renderer, retired in #74 R). */
             var prog = new X.GlProgram({ vertex: G.vs, fragment: G.fs, name: 'lm-cell' });
             var progGlow = new X.GlProgram({ vertex: G.vs + '\n/* lm-cell-glow */\n', fragment: G.fs, name: 'lm-cell-glow' });
             /* P2 puts the two 512 px skin arrays here */
@@ -278,7 +278,7 @@
             this._glSkinLayers = null;
             this._lmSkinPut = null;
         },
-        /* P7, ordered mode. The frames the WebGL renderer hands to Canvas2D for the order of what is
+        /* P7, ordered mode. The frames canUseWebGLScene hands to Canvas2D for the order of what is
          * drawn (transparent cells or skins, cell shadows, the replay colour filter, and the marks
          * that go on the overlay above every GPU cell: COVER_*, MB_SHADOW, MERGE, CHAT_NEW, OWN_LABEL,
          * CINEMATIC) are drawn by PixiJS in the cell order of Cell.draw: shadow, body, ring, labels and
@@ -757,7 +757,7 @@
                  * built for the first shader bound. fxProg.sdisc also feeds the soft-disc Meshes of
                  * the FX layers (removed-cell shadows, _lmPixiFxMesh), whose groups 100 / 101 these
                  * shaders lack: when such a Mesh was bound first, this run threw in the sync
-                 * ('resources') and the frame failed over to the WebGL renderer. The comment only
+                 * ('resources') and the frame failed (then over to the retired custom WebGL renderer). The comment only
                  * makes the source, and so the key, differ. */
                 var Sd = this._lmGlslSoftDisc();
                 var prog = new X.GlProgram({ vertex: Sd.vs + '\n/* lm-ord-sdisc */\n', fragment: Sd.fs, name: 'lm-ord-sdisc' });
@@ -1317,7 +1317,7 @@
              * the same label batch the cell pass uses) */
             if (P.fx)
                 this._lmPixiFxClose();
-            /* jelly bodies (P4): the jelly half of the WebGL batch, its meshes here */
+            /* jelly bodies (P4): the jelly pack (_lmJellyPack), its meshes here */
             if (defaultmapsettings.jellyPhisycs) {
                 if (!P.jelly)
                     return false;

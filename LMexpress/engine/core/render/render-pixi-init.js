@@ -36,7 +36,7 @@
          * meanwhile and after it (also when the library itself does not load). A change of the
          * setting goes to its backend at the next frame (_lmPixiTick, _lmPixiDrop).
          *
-         * One stage, in the WebGL order (the background picture stays on backgroundCanvas, under it): the
+         * One stage, in the page's layer order (the background picture stays on backgroundCanvas, under it): the
          * grid layers (grid and
          * Expanding Land land, helper rings, food, land debris, premultiplied; a frame with rings
          * or land on a multisampled canvas: through one render texture, render-pixi-world.js), sectors,
@@ -1005,7 +1005,7 @@
         },
         /* PixiJS restores its own objects (runners.contextChange); frames are Canvas2D meanwhile (not
          * restored within 5 s of frames: _lmPixiTick, the failure chain). Skin jobs of the lost
-         * context are dropped (_lmGlGen, as on gl); a PixiJS let go: nothing. Restored: the label
+         * context are dropped (_lmGlGen); a PixiJS let go: nothing. Restored: the label
          * atlas and text textures of the lost context are gone, and the atlas may be made again (a
          * bank out of memory in the lost context turned it off) */
         _lmPixiMarkLost(P) {
@@ -1758,7 +1758,7 @@
             if (P.arenas)
                 for (var an in P.arenas)
                     this._lmPxArenaReset(P.arenas[an]);
-            /* the skin arrays: made again after WebGL was off for a while (_lmGlSkinRelease) */
+            /* the skin arrays: made again after a PixiJS was let go (_lmGlSkinRelease) */
             if (P.skins && !this.glSkinArray && this._lmPixiActive())
                 this._lmPixiSkinsMake();
             P.ringN = 0;

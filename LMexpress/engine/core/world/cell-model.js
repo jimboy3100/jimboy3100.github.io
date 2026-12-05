@@ -735,7 +735,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                     var y = this.isFood ? this.size + defaultSettings.foodSize : this.size;
                     /* ── Eater scale pulse ──
                      * Brief visual size overshoot when this cell eats another (not viruses),
-                     * the rule of the WebGL batch (drawRender._lmEatPulseK).
+                     * the rule of the GPU cells (drawRender._lmEatPulseK).
                      * Purely cosmetic — does not affect this.size or game logic. */
                     if (this._eatPulseTime)
                         y *= drawRender._lmEatPulseK(this, Date.now());
@@ -838,7 +838,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                         }
                         var node2, node2IsVideo = false;
                         /* The video skin is the cell's skin from that same lookup (no name: none), the one
-                         * the WebGL batch hands to this renderer for a video. The name-only map lookup
+                         * the GPU cell pass hands to this painter for a video. The name-only map lookup
                          * here missed a video sent with the cell (Expanding Land skin URLs), so such a
                          * cell showed no video in either renderer, and it played custom video skins
                          * with Custom skins off. */
@@ -850,7 +850,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                                 var _lmVc = window._lmVideoUrlCache || (window._lmVideoUrlCache = new Map());
                                 node2IsVideo = _lmVc.get(node2);
                                 if (node2IsVideo === undefined) {
-                                    /* the WebGL batch's test for a video skin */
+                                    /* the GPU cell pass's test for a video skin */
                                     node2IsVideo = /\.(mp4|webm|ogv)(?:[?#]|$)/i.test(node2);
                                     if (_lmVc.size > 2000)
                                         _lmVc.clear();
@@ -1673,7 +1673,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                                     }
                                 }
                             }
-                            /* effects only with custom skins on, as in the WebGL renderer (skins
+                            /* effects only with custom skins on, as on the GPU cells (skins
                              * shown by Vanilla skins alone drew them here only) */
                             if (defaultmapsettings.customSkins) {
                                 this.drawSpecialSkin(style, y);

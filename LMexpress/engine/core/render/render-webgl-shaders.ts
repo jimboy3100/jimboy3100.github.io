@@ -2168,7 +2168,7 @@
             return /** @type {WebGL2RenderingContext} */ ((P.gl) as WebGL2RenderingContext);
         },
         uploadSkinTexture(sourceNode, keyNode, own) {
-            /* no skin array while WebGL is off for a while (_lmGlSkinRelease) */
+            /* no skin array while no PixiJS draws (_lmGlSkinRelease) */
             if (!this._lmSkinGl(true) || !this.glSkinArray || !sourceNode) return -1;
 
             /* a string sourceNode: node becomes keyNode (the canvas) below, or it returns */
@@ -2631,8 +2631,8 @@
             /* which skin owns each layer and when it was last drawn (lmSkinLayerPick) */
             this._glSkinLayers = lmSkinLayersNew(this.glSkinMaxLayers);
         },
-        /* both skin texture arrays freed (WebGL off for a while): the skins are uploaded again
-         * once WebGL draws them (_lmGlSkinArrayMake on turning it on) */
+        /* both skin texture arrays freed (PixiJS let go, _lmPixiDrop): the skins are uploaded again
+         * once a PixiJS GPU backend draws them (_lmPixiSkinsMake) */
         _lmGlSkinRelease() {
             var ps = this._lmSkinSrc;
             this._lmSkinSrc = null;

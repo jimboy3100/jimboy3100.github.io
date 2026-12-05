@@ -1056,7 +1056,7 @@
          * ones while busy), then at most 6 urgent ones (new cell, new style, value past its
          * deadline). The pool's bytes
          * (_lmMassBytes) have their own budget (half the text budget) and are trimmed by
-         * _lmTextFrameBegin; the whole pool is freed when the WebGL text pass stops (_lmTextIdle).
+         * _lmTextFrameBegin; the whole pool is freed when the text pass stops (_lmTextIdle).
          */
         _lmMassTexture(cell, text, font, fillStyle, strokeStyle, strokeWidth) {
             if (!this._lmTextOk())
@@ -1259,7 +1259,7 @@
                 this._lmTextIdleTimer = timer;
             }
         },
-        /* the WebGL text pass has not run for 2 s (Canvas2D renderer, WebGL off, no game):
+        /* the text pass has not run for 2 s (the PixiJS canvas backend, no PixiJS, no game):
          * free every text texture, 64 per timer tick (every 50 ms) until none is left, stopped
          * when the pass runs again; they are made again when it does */
         _lmTextIdle() {
