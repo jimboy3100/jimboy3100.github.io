@@ -330,12 +330,13 @@ function reformat(ts, text, file) {
 }
 const symbolCache = new Map();
 function symbols(source, file = 'source.js') {
-    const key = file + '\0' + source;
+    const reformatted = process.env.LM_AST_REFORMAT === '1';
+    const key = (reformatted ? 'R' : '') + '\0' + file + '\0' + source;
     const hit = symbolCache.get(key);
     if (hit)
         return hit;
     const ts = loadCompiler();
-    const text = process.env.LM_AST_REFORMAT === '1' ? reformat(ts, source, file) : source;
+    const text = reformatted ? reformat(ts, source, file) : source;
     const sf = sourceAst(ts, text, file);
     let index = null;
     const entries = (name) => (index || (index = indexSymbols(ts, sf))).get(name) || [];
@@ -362,7 +363,6 @@ function symbols(source, file = 'source.js') {
     };
     const api = {
         text, sf, ts, find,
-        names: (n) => selectable(ts, sf, n),
         findAs: (sel, is) => {
             const n = find(sel);
             if (!is(n))

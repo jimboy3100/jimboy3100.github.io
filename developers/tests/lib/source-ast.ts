@@ -148,7 +148,6 @@ interface SymbolSource {
     readonly ts: TsCompiler;
     find(sel: string): Node;
     findAs<T extends Node>(sel: string, is: (n: Node) => n is T): T;
-    names(n: Node): string[];
     symbol(sel: string): string;
     span(from: string, to?: string): string;
     members(from: string, to?: string): string;
@@ -379,11 +378,12 @@ function reformat(ts: TsCompiler, text: string, file: string): string {
 const symbolCache = new Map<string, SymbolSource>();
 
 function symbols(source: string, file: string = 'source.js'): SymbolSource {
-    const key = file + '\0' + source;
+    const reformatted = process.env.LM_AST_REFORMAT === '1';
+    const key = (reformatted ? 'R' : '') + '\0' + file + '\0' + source;
     const hit = symbolCache.get(key);
     if (hit) return hit;
     const ts = loadCompiler();
-    const text = process.env.LM_AST_REFORMAT === '1' ? reformat(ts, source, file) : source;
+    const text = reformatted ? reformat(ts, source, file) : source;
     const sf = sourceAst(ts, text, file);
     let index: Map<string, Entry[]> | null = null;
     const entries = (name: string): Entry[] => (index || (index = indexSymbols(ts, sf))).get(name) || [];
@@ -410,7 +410,6 @@ function symbols(source: string, file: string = 'source.js'): SymbolSource {
     };
     const api: SymbolSource = {
         text, sf, ts, find,
-        names: (n: Node): string[] => selectable(ts, sf, n),
         findAs: <T extends Node>(sel: string, is: (n: Node) => n is T): T => {
             const n = find(sel);
             if (!is(n)) throw new Error(file + ": selector '" + sel + "' is a " + ts.SyntaxKind[n.kind]);
