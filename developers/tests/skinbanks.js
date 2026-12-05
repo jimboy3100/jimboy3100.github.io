@@ -52,8 +52,9 @@ else
     }
 if (OLD_SRC)
     OLD_SRC = OLD_SRC.replace(/\r\n/g, '\n');
-function grab(src, name) {
-    const m = new RegExp('^(?:    )?function ' + name + '\\(', 'm').exec(src);
+/* a top-level function, or (asMethod) an object method name(...) { ... } */
+function grab(src, name, asMethod) {
+    const m = new RegExp(asMethod ? '^ +' + name + '\\([\\w, ]*\\) \\{' : '^(?:    )?function ' + name + '\\(', 'm').exec(src);
     if (!m)
         return null;
     let d = 0;
@@ -89,6 +90,37 @@ const check = (name, ok) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (
     C.lmSkinLayerTouch(st, 6, 12);
     check('grown: the least recently drawn layer over both arrays is reused later', C.lmSkinLayerPick(st, 12) === 0 && (C.lmSkinLayerTouch(st, 7, 12), C.lmSkinLayerTouch(st, 6, 12), true));
     check('touch covers the new layers', st.used[7] === 12);
+}
+/* ---- 1b. #74 PX-SKIN-BANK-RESIDENCY: the layer check before a job is admitted makes no second array; the
+ * layer -> array lookup takes only whole layers of an array that exists ---- */
+{
+    const B = {};
+    vm.createContext(B);
+    vm.runInContext(['lmSkinLayersNew', 'lmSkinLayerPick', 'lmSkinLayerTake', 'lmSkinLayerTouch', 'lmSkinLayersGrow'].map((n) => grab(NEW_SRC, n)).join('\n') +
+        '\nvar application = null; var adds = 0; var gl = { isContextLost: function () { return false; } };\nvar R = {' +
+        ['_lmSkinLayers', '_lmSkinLayerFree', '_lmSkinBankCan', '_lmSkinArrayOf'].map((n) => grab(NEW_SRC, n, true)).join(',') +
+        ', _lmSkinGl: function () { return gl; }, _lmSkinBankAdd: function () { if (!this._lmSkinBankCan()) return false; adds++; this.glSkinArray2 = { second: 1 }; return true; } };', B);
+    const R = B.R, A = { first: 1 };
+    Object.assign(R, { glSkinArray: A, glSkinArray2: null, glSkinMap: {}, _glSkinFrame: 10, _glSkinLayers: null });
+    const st = B.lmSkinLayersNew(128);
+    R._glSkinLayers = st;
+    for (let i = 0; i < 128; i++)
+        B.lmSkinLayerTake(st, i, { keys: ['k' + i] }, 10);
+    const peek = R._lmSkinLayerFree(true);
+    check('all 128 layers drawn this frame: the admission check answers yes (a second array could be made) but makes none', peek >= 0 && B.adds === 0 && !R.glSkinArray2 && st.max === 128);
+    R._lmSkinBankNo = true;
+    const peekOff = R._lmSkinLayerFree(true);
+    R._lmSkinBankNo = false;
+    check('no second array possible: the admission check answers no, nothing made', peekOff === -1 && B.adds === 0 && st.max === 128);
+    const take = R._lmSkinLayerFree();
+    check('the upload that takes the layer makes the second array once and gets its first layer', take === 128 && B.adds === 1 && st.max === 256 && !!R.glSkinArray2);
+    const B2 = R.glSkinArray2;
+    const routes = [0, 127, 128, 255].map((l) => R._lmSkinArrayOf(l));
+    const bad = [-1, 256, 100000, 1.5, NaN, -0.5].map((l) => R._lmSkinArrayOf(l));
+    R.glSkinArray2 = null;
+    const no2 = [128, 255].map((l) => R._lmSkinArrayOf(l));
+    R.glSkinArray = null;
+    check('layer lookup: 0-127 the first array, 128-255 the second; -1, 256, 100000, a fraction, NaN, 128 without a second array or no first array: none', routes[0] === A && routes[1] === A && routes[2] === B2 && routes[3] === B2 && bad.every((x) => x === null) && no2.every((x) => x === null) && R._lmSkinArrayOf(0) === null);
 }
 /* ---- 2. the renderer in headless Chrome ---- */
 function pageLib() {

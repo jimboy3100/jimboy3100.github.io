@@ -2302,11 +2302,15 @@ interface DrawRender {
     /* src into the layer on the GPU (copy: src is a CPU canvas), false: not done */
     _lmSkinGpuPut(src: LmSkinNode, layer: number, copy: boolean): boolean;
     _lmSkinLayers(): LmSkinLayers;
-    /* the layer the next upload may write, -1: none */
-    _lmSkinLayerFree(): number;
+    /* the layer the next upload may write, -1: none (peek: only whether there is one, no second array made) */
+    _lmSkinLayerFree(peek?: boolean): number;
     _lmSkinBankAdd(): boolean;
-    /* the texture array that holds layer l */
+    /* whether the second skin array can be made now */
+    _lmSkinBankCan(): boolean;
+    /* the texture array that holds layer l, null: no valid layer or no array for it */
     _lmSkinArrayOf(l: number): LmSkinArray | null;
+    /* after a skin write: same context generation, skin arrays and live context (else nothing is published) */
+    _lmSkinPutSame(gl: WebGL2RenderingContext, gen: number, base: LmSkinArray | null, dst: LmSkinArray, layer: number): boolean;
     _lmSkinBind(gl: WebGL2RenderingContext): void;
     _lmSkinLayerUsed(layer: number): void;
     /* the skin layer of the Dying Light virus picture, -1: none */

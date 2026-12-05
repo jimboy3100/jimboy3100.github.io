@@ -3115,9 +3115,9 @@
 
             /* every layer was drawn in this or the previous frame (over 256 skins on screen, or
              * over 128 without a second array, see _lmSkinLayerFree): this one stays body-only,
-             * nothing is queued or decoded for it */
-            var layer = this._lmSkinLayerFree();
-            if (layer < 0) return -1;
+             * nothing is queued or decoded for it. Only asked here: a second array is made by the
+             * upload that takes its layer, not for a skin that is not admitted (#74 PX-SKIN-BANK-RESIDENCY) */
+            if (this._lmSkinLayerFree(true) < 0) return -1;
 
             /* Decoded skin images and canvases go the async way: a canvas as texSubImage3D source
              * is read back from the GPU synchronously (15-65 ms main-thread stall per new skin).
@@ -3132,12 +3132,18 @@
 
             try {
                 var srcCanvas = this._lmSkinSized(node, size);
+                /* the destination once the source is ready (a second array may be made for it now);
+                 * no layer or no array for it: nothing is reserved or written, the next draw asks again */
+                var layer = this._lmSkinLayerFree();
+                var dst = this._lmSkinArrayOf(layer);
+                if (!dst) return -1;
+                var gen = this._lmGlGen || 0, base = this.glSkinArray;
                 /* reserve before the first write (#74 PX-STATIC-SKIN-OWNERSHIP): the skin that had
                  * this layer loses its keys now, so a throw from here on leaves no old key pointing at
                  * pixels that may be overwritten (a failed source above keeps the old skin) */
                 this._lmSkinLayerStore(layer, node, typeof sourceNode === 'string' ? [sourceNode] : []);
 
-                gl.bindTexture(gl.TEXTURE_2D_ARRAY, this._lmSkinArrayOf(layer));
+                gl.bindTexture(gl.TEXTURE_2D_ARRAY, dst);
 
                 gl.texSubImage3D(
                     gl.TEXTURE_2D_ARRAY,
@@ -3154,6 +3160,8 @@
                 );
 
                 gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+                /* a context lost or a skin array replaced meanwhile: nothing is published */
+                if (!this._lmSkinPutSame(gl, gen, base, dst, layer)) return -1;
                 /* published only after the upload and the unbind */
                 this.glSkinNodeMap.set(node, layer);
                 if (typeof sourceNode === 'string' && this.glSkinMap) {
@@ -3391,9 +3399,9 @@
                 var known = this.glSkinNodeMap.get(node);
                 if (typeof known !== 'number') {
                     /* every layer was drawn in this or the previous frame: dropped, the next
-                     * draw asks again */
-                    var layer = this._lmSkinLayerFree();
-                    if (layer < 0) return;
+                     * draw asks again (asked without making a second array: that is done below,
+                     * once the source is ready) */
+                    if (this._lmSkinLayerFree(true) < 0) return;
                     var size = this.glSkinTexSize || 512;
                     var cv;
                     if (bmp) {
@@ -3428,15 +3436,21 @@
                     try {
                         /* a canvas without an image: the canvas itself, at the layer size (as the synchronous upload) */
                         if (!bmp) cv = this._lmSkinSized(node, size);
-                        /* the source is ready: reserve the layer before the GPU write (as the
-                         * synchronous upload); the new skin's keys are published after it */
+                        /* the source is ready: this admitted job takes its layer (a second array may
+                         * be made for it now); none, or no array for it: dropped before any write */
+                        var layer = this._lmSkinLayerFree();
+                        var dst = this._lmSkinArrayOf(layer);
+                        if (!dst) return;
+                        var gen = this._lmGlGen || 0, base = this.glSkinArray;
+                        /* reserve the layer before the GPU write (as the synchronous upload); the new
+                         * skin's keys are published after it */
                         this._lmSkinLayerStore(layer, node, keys);
                         /* job.sync: any other picture, uploaded from itself exactly as the synchronous path did */
                         window.lmCounters && window.lmCounters.inc('textureUploads');
                         /* cv is set: the scratch above with bmp, _lmSkinSized without */
                         if (job.sync || !this._lmSkinGpuPut(/** @type {LmSkinNode} */ ((cv) as LmSkinNode), layer, !!bmp)) {
                             if (typeof this._lmGlForgetDrawArrays === 'function') this._lmGlForgetDrawArrays(gl);
-                            gl.bindTexture(gl.TEXTURE_2D_ARRAY, this._lmSkinArrayOf(layer));
+                            gl.bindTexture(gl.TEXTURE_2D_ARRAY, dst);
                             gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer % (this.glSkinMaxLayers || 128), size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, /** @type {LmSkinNode} */ ((cv) as LmSkinNode));
                             gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
                         }
@@ -3452,6 +3466,8 @@
                         }
                         return;
                     }
+                    /* a context lost or a skin array replaced meanwhile: nothing is published */
+                    if (!this._lmSkinPutSame(gl, gen, base, dst, layer)) return;
                     this.glSkinNodeMap.set(node, layer);
                     known = layer;
                 }
@@ -3631,8 +3647,8 @@
          * first). False when the program is missing or the layer cannot be drawn into (then the
          * caller uploads from the canvas). Throws as texImage2D does (tainted canvas). */
         _lmSkinGpuPut(src, layer, copy) {
-            var g = this._lmSkinPut, gl = this._lmSkinGl(), size = this.glSkinTexSize || 512;
-            if (!g || !gl || !this._lmSkinArrayOf(layer)) return false;
+            var g = this._lmSkinPut, gl = this._lmSkinGl(), size = this.glSkinTexSize || 512, arr = this._lmSkinArrayOf(layer);
+            if (!g || !gl || !arr) return false;
             if (copy) {
                 var gc = this._lmSkinGpuScratch;
                 if (!gc) {
@@ -3675,7 +3691,6 @@
                     }
                     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, g.fb);
                     /* checked at the top: the layer has its array */
-                    var arr = /** @type {LmSkinArray} */ ((this._lmSkinArrayOf(layer)) as LmSkinArray);
                     gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, arr, 0, layer % (this.glSkinMaxLayers || 128));
                     /* WebGL reports no error by throwing: whether the layers can be drawn into is asked
                      * once per texture array (every layer has the same format), not per skin (the
@@ -3715,8 +3730,10 @@
         },
         /* the layer the next upload may write, or -1. Every layer drawn in this or the previous
          * frame (more than 128 skins on screen): a second texture array instead of leaving the
-         * rest body-only; layers 128-255 are in it */
-        _lmSkinLayerFree() {
+         * rest body-only; layers 128-255 are in it. peek: only whether there is one, nothing grows
+         * (>= 0 also when the second array could still be made: the upload that takes the layer
+         * makes it, #74 PX-SKIN-BANK-RESIDENCY) */
+        _lmSkinLayerFree(peek) {
             var st = this._lmSkinLayers(), frame = this._glSkinFrame || 0, map = this.glSkinMap;
             /* every layer taken: the layers of the skins our players are assigned count as drawn
              * in this frame (application._lmActiveSkinKeys), so an off-screen unit keeps its skin */
@@ -3728,6 +3745,7 @@
                 }
             }
             var layer = lmSkinLayerPick(st, frame);
+            if (layer < 0 && peek) return st.max === (this.glSkinMaxLayers || 128) && this._lmSkinBankCan() ? st.max : -1;
             if (layer < 0 && st.max === (this.glSkinMaxLayers || 128) && this._lmSkinBankAdd()) {
                 lmSkinLayersGrow(st, this.glSkinMaxLayers || 128);
                 layer = lmSkinLayerPick(st, this._glSkinFrame || 0);
@@ -3738,8 +3756,7 @@
          * first time more than 128 skins are drawn in two frames; until then nothing is held */
         _lmSkinBankAdd() {
             var gl = this._lmSkinGl(), n = this.glSkinMaxLayers || 128, size = this.glSkinTexSize || 512;
-            /* the shaders take layers from 128 on from it */
-            if (n !== 128 || !gl || !this.glSkinArray || this.glSkinArray2 || this._lmSkinBankNo || (gl.isContextLost && gl.isContextLost())) return false;
+            if (!gl || !this._lmSkinBankCan()) return false;
             if (typeof this._lmGlForgetDrawArrays === 'function') this._lmGlForgetDrawArrays(gl);
             var px: ReturnType<DrawRender['_lmPixiTexArray']> | null = null;
             var tex: WebGLTexture | null = null;
@@ -3766,9 +3783,27 @@
                 return false;
             } finally { try { gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); } catch (cleanup) { } }
         },
-        /* the texture array that holds skin layer l (layer l - 128 of the second one from 128 on) */
+        /* whether the second skin array can be made now (nothing is made here). The shaders take
+         * layers from 128 on from it */
+        _lmSkinBankCan() {
+            var gl = this._lmSkinGl(true);
+            return (this.glSkinMaxLayers || 128) === 128 && !!gl && !!this.glSkinArray && !this.glSkinArray2 && !this._lmSkinBankNo &&
+                !(gl.isContextLost && gl.isContextLost());
+        },
+        /* the texture array that holds skin layer l (layer l - 128 of the second one from 128 on);
+         * null for anything but a whole layer of an array that exists (#74 PX-SKIN-BANK-RESIDENCY:
+         * -1, 100000 or 128 without a second array are not written into the first one) */
         _lmSkinArrayOf(l) {
-            return l >= (this.glSkinMaxLayers || 128) && this.glSkinArray2 ? this.glSkinArray2 : this.glSkinArray;
+            var n = this.glSkinMaxLayers || 128;
+            if (!Number.isInteger(l) || l < 0 || l >= 2 * n) return null;
+            return (l < n ? this.glSkinArray : this.glSkinArray2) || null;
+        },
+        /* after a skin write: still the context generation, the first skin array and the layer's
+         * array it began with, and the context not lost (#74 PX-STATIC-SKIN-OWNERSHIP D). Else the
+         * maps describe other arrays now: the new keys are not published (and no newer ones dropped) */
+        _lmSkinPutSame(gl, gen, base, dst, layer) {
+            return gen === (this._lmGlGen || 0) && base === this.glSkinArray && dst === this._lmSkinArrayOf(layer) &&
+                !(gl.isContextLost && gl.isContextLost());
         },
         /* both skin arrays for a cell or jelly draw: the first on unit 0, the second on unit 11
          * (no other program samples there; while there is none, the first again: a sampler needs
@@ -4001,7 +4036,7 @@
                 if (!this._lmVideoJobCurrent(j)) return;
                 if (!owns) {
                     layer = this._lmSkinLayerFree();
-                    if (layer < 0) return;
+                    if (!this._lmSkinArrayOf(layer)) return;
                     this._lmSkinLayerStore(layer, v, [url]);
                 }
                 if (!this._lmVideoJobCurrent(j)) return;

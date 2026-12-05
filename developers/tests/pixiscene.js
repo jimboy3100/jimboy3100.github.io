@@ -2859,7 +2859,7 @@ b = adopted();
     check('allocation: missing GPU handle releases created source', rejected && !!made[1].destroyed);
 }
 {
-    const Ds = vm.runInNewContext('({' + ['_lmSkinGl', '_lmGlSkinArrayMake', '_lmGlSkinRelease', '_lmSkinBankAdd'].map((n) => method(shaders, n)).join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
+    const Ds = vm.runInNewContext('({' + ['_lmSkinGl', '_lmGlSkinArrayMake', '_lmGlSkinRelease', '_lmSkinBankAdd', '_lmSkinBankCan'].map((n) => method(shaders, n)).join(',') + '})', { lmSkinLayersNew: (n) => ({ max: n }), WeakMap });
     let failure = true;
     const destroyed = [], binds = [];
     const gl = { TEXTURE_2D_ARRAY: 1, createTexture() { return {}; }, bindTexture(_t, x) { binds.push(x); }, texStorage3D() { }, texParameteri() { if (failure)
@@ -3845,18 +3845,23 @@ b = adopted();
  * keep their next frame and close every handed-over bitmap when something throws */
 {
     const raf = [];
-    let failAt = '';
+    let failAt = '', lost = false, writes = 0, onWrite = null;
     const gl = new Proxy({}, { get: (t, k) => k in t ? t[k] : (...a) => {
             if (k === failAt || k === 'bindTexture' && failAt === 'unbind' && a[1] === null) {
                 failAt = '';
                 throw new Error(k + ' threw');
             }
-            return k === 'isContextLost' ? false : undefined;
+            if (k === 'texSubImage3D') {
+                writes++;
+                if (onWrite)
+                    onWrite();
+            }
+            return k === 'isContextLost' ? lost : undefined;
         } });
     const owners = {};
     const make = () => {
         const S = vm.runInNewContext('({' + ['uploadSkinTexture', '_lmUploadSkinJob', '_lmSkinLayerStore', '_lmDropSkinJob', '_lmUnlinkSkinJob',
-            '_lmStaticSkinJobCurrent', '_lmSkinStale', '_lmSkinPurge', '_lmScheduleSkinUploads'].map((n) => method(shaders, n)).join(',') + '})', {
+            '_lmStaticSkinJobCurrent', '_lmSkinStale', '_lmSkinPurge', '_lmScheduleSkinUploads', '_lmSkinPutSame'].map((n) => method(shaders, n)).join(',') + '})', {
             WeakMap, WeakRef, window: {}, requestAnimationFrame: (f) => raf.push(f),
             lmSkinLayerTake: (_st, layer, owner) => { const old = owners[layer]; owners[layer] = owner; return old; },
             lmSkinJobsRun: (q, _b, ms, _c, _n, _s, run) => { while (q.length)
@@ -3865,7 +3870,8 @@ b = adopted();
         });
         return Object.assign(S, { glSkinArray: {}, glSkinMap: {}, glSkinNodeMap: new WeakMap(), _lmSkinPend: { nodes: new WeakMap(), keys: {} }, _lmGlGen: 1,
             _glSkinFrame: 1, _lmSkinQBytes: 0, _lmSkinRaf: 0, _lmSkinReady: [], _lmSkinGl: () => gl, _lmSkinLayers: () => ({}), _lmSkinLayerFree: () => 0,
-            _lmQueueSkinUpload: () => false, _lmSkinArrayOf: () => ({}), _lmSkinSized: (n) => n, _lmSkinGpuPut: () => false, _lmSkinLayerKey() { } });
+            _lmQueueSkinUpload: () => false, _dst: {}, _lmSkinArrayOf() { return this._dst; }, _lmSkinSized: (n) => n,
+            _lmSkinGpuPut: () => false, _lmSkinLayerKey() { } });
     };
     /* the skin on layer 0 before: URL 'old' and its alias 'alias', node oldNode; an unrelated skin on layer 1 */
     const seed = (S) => {
@@ -3911,6 +3917,76 @@ b = adopted();
     ownCase('async GPU put throws', true, 'gpuPut', false);
     ownCase('async success', true, '', false);
     check('PX-STATIC-SKIN-OWNERSHIP: a failed source keeps the old skin; a throw from the write on drops the old URL, alias and node and does not advertise the new owner; success publishes it (sync and queued)', own.length === 0, own.join(', '));
+    /* #74 PX-STATIC-SKIN-OWNERSHIP D: a write during which the context generation, the first skin array or the
+     * layer's array changed, or the context was lost, publishes nothing (and marks nothing failed: the next draw
+     * asks again); the reserved layer's old keys stay dropped, an unrelated skin keeps its keys */
+    const guard = [];
+    const guardCase = (name, asyncPath, change) => {
+        const S = make(), { oldNode, other } = seed(S), node = { width: 512, height: 512 };
+        if (asyncPath)
+            S._lmSkinGpuPut = () => { change(S); return true; };
+        else
+            onWrite = () => change(S);
+        let r = -2;
+        if (asyncPath)
+            S._lmUploadSkinJob({ node, keys: ['new'], gen: 1, sync: false, bmp: null, seen: 1, bytes: 0 }, null);
+        else
+            r = S.uploadSkinTexture('new', node);
+        onWrite = null;
+        lost = false;
+        const ok = !('new' in S.glSkinMap) && S.glSkinNodeMap.get(node) === undefined && (asyncPath || r === -1) &&
+            S.glSkinMap.old === undefined && S.glSkinNodeMap.get(oldNode) === undefined && S.glSkinMap.other === 1 && S.glSkinNodeMap.get(other) === 1;
+        if (!ok)
+            guard.push(name);
+    };
+    for (const a of [false, true]) {
+        const p = a ? 'async ' : 'sync ';
+        guardCase(p + 'context generation', a, (S) => { S._lmGlGen++; });
+        guardCase(p + 'first skin array replaced', a, (S) => { S.glSkinArray = {}; });
+        guardCase(p + 'layer array replaced', a, (S) => { S._dst = {}; });
+        guardCase(p + 'context lost', a, () => { lost = true; });
+    }
+    check('PX-STATIC-SKIN-OWNERSHIP D: a skin write across a context generation, a replaced skin array or a lost context publishes neither the new URL nor the node (sync and queued)', guard.length === 0, guard.join(', '));
+    /* #74 PX-SKIN-BANK-RESIDENCY 2: a layer without a valid array (128 without a second one, -1, 100000) is
+     * refused before its owner is reserved or anything is written; the URL is not marked failed */
+    const arrOf = vm.runInNewContext('({' + method(shaders, '_lmSkinArrayOf') + '})', {})._lmSkinArrayOf;
+    const refused = [];
+    for (const layer of [128, -1, 100000]) {
+        for (const a of [false, true]) {
+            const S = make(), { oldNode } = seed(S), node = { width: 512, height: 512 };
+            Object.assign(S, { glSkinArray2: null, _lmSkinArrayOf: arrOf, _lmSkinLayerFree: () => layer });
+            writes = 0;
+            let r = -2;
+            if (a)
+                S._lmUploadSkinJob({ node, keys: ['new'], gen: 1, sync: true, bmp: null, seen: 1, bytes: 0 }, null);
+            else
+                r = S.uploadSkinTexture('new', node);
+            if (!(writes === 0 && !('new' in S.glSkinMap) && S.glSkinNodeMap.get(node) === undefined && (a || r === -1) && !(layer in owners) &&
+                S.glSkinMap.old === 0 && S.glSkinNodeMap.get(oldNode) === 0))
+                refused.push((a ? 'async ' : 'sync ') + layer);
+        }
+    }
+    let putCalls = 0;
+    const putGl = new Proxy({}, { get: () => () => { putCalls++; } });
+    const Gp = vm.runInNewContext('({' + method(shaders, '_lmSkinGpuPut') + '})', {});
+    Object.assign(Gp, { _lmSkinPut: {}, _lmSkinGl: () => putGl, _lmSkinArrayOf: arrOf, glSkinArray: {}, glSkinArray2: null, _lmGlStReset() { } });
+    const putRefused = [128, -1, 100000, 0.5].every((l) => Gp._lmSkinGpuPut({}, l, false) === false) && putCalls === 0;
+    check('PX-SKIN-BANK-RESIDENCY 2: an upload (sync, queued, GPU put) to a layer with no valid skin array writes nothing, reserves nothing and marks nothing failed', refused.length === 0 && putRefused, refused.join(', ') + (putRefused ? '' : ' gpuPut'));
+    /* #74 PX-SKIN-BANK-RESIDENCY 1: before a job is admitted only the non-growing layer check runs; the layer
+     * (and a second array with it) is taken only by the upload that writes, after its source is ready */
+    const order = (asyncPath, queued) => {
+        const S = make(), calls = [];
+        S._lmSkinLayerFree = (peek) => { calls.push(peek ? 'peek' : 'take'); return 0; };
+        S._lmQueueSkinUpload = () => { calls.push('queue'); return queued; };
+        S._lmSkinSized = (n) => { calls.push('source'); return n; };
+        if (asyncPath)
+            S._lmUploadSkinJob({ node: { width: 512, height: 512 }, keys: ['new'], gen: 1, sync: true, bmp: null, seen: 1, bytes: 0 }, null);
+        else
+            S.uploadSkinTexture('new', { width: 512, height: 512 });
+        return calls.join(' ');
+    };
+    const orders = [order(false, true), order(false, false), order(true, false)];
+    check('PX-SKIN-BANK-RESIDENCY 1: the admission check does not take a layer (no second array for a skin that is not queued); a sync or queued upload takes it after its source', orders.join('|') === 'peek queue|peek queue source take|peek source take', orders.join('|') === 'peek queue|peek queue source take|peek source take' ? '' : orders.join(' | '));
     /* pending identity: an obsolete key owner under the current node's job loses only its identity */
     const P = make(), node = { width: 512, height: 512 }, cur = { node, keys: [], gen: 1, sync: false, bmp: null, seen: 1, bytes: 0 };
     const stale = { node: {}, keys: ['u'], gen: 0, sync: false, bmp: null, seen: 1, bytes: 1048576, decoding: true };
