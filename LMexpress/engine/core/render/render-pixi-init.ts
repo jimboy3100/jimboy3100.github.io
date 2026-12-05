@@ -808,6 +808,9 @@
                 for (var si = 0; si < P.slots.length; si++) this._lmPixiSlotFree!(P.slots[si]);
                 P.slots = null;
             }
+            /* the virus shadow pictures of the ordered mode (render-pixi-cells.js) */
+            if ((P as unknown as LmPixiCellState).vshPics || (P as unknown as LmPixiCellState).vshSprites)
+                this._lmPixiVirusShadowFree(P as unknown as LmPixiCellState);
             try { this._lmPixiFreeOwnedDraws(P); } catch (e) { }
             P.textOwnPreparing = false;
             if (typeof this._lmPixiOwnRetire === 'function') this._lmPixiOwnRetire(P);

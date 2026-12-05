@@ -965,6 +965,9 @@
                     this._lmPixiSlotFree(P.slots[si]);
                 P.slots = null;
             }
+            /* the virus shadow pictures of the ordered mode (render-pixi-cells.js) */
+            if (P.vshPics || P.vshSprites)
+                this._lmPixiVirusShadowFree(P);
             try {
                 this._lmPixiFreeOwnedDraws(P);
             }

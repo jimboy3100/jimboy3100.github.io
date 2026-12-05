@@ -940,6 +940,12 @@ interface LmPixiRasterSlot {
     suffixBarrierF?: number; // _glSkinFrame of irreversible raster barrier
     used?: boolean; ox?: number; oy?: number;
 }
+/* a virus's cell shadow and glow as Canvas2D draws them, side x side device pixels, the shadow's
+ * centre at lx, ly (_lmPixiVirusShadowPic); f: the frame it was last used */
+interface LmPixiVirusShadowPic {
+    key: string; canvas: HTMLCanvasElement; src: LmPixiSlotSource; tex: LmPixiSlotTexture;
+    side: number; lx: number; ly: number; f: number;
+}
 interface LmPixiReplayArea { width: number; height: number }
 interface LmPixiCellContainer extends LmPixiWorldContainer { filters: LmFxFilter[] | null; filterArea: LmPixiReplayArea | null | undefined }
 interface LmPixiCellApi extends Omit<LmPixiTextApi, 'Shader' | 'Mesh' | 'Sprite'> {
@@ -966,6 +972,9 @@ interface LmPixiOrderedState {
     tu: number[]; bu: number[]; sh: boolean; ring: boolean; shD: Float32Array; shN: number; shC: number[] | null;
     shBlur: number; shOx: number; shOy: number; px: number; segN: number; sdN: number; slotN: number;
     slotBox?: Float64Array;
+    /* the run's virus shadow sprites (vsN of them), its viruses with a picture / a disc, the last
+     * picture's box (_lmPixiVirusShadowPic) */
+    vs?: (LmPixiSlotSprite | undefined)[]; vsN?: number; vPic?: number; vDisc?: number; vb?: Float64Array;
     t: DOMMatrix | null; jelly?: boolean;
     /* the box of the last jelly body (_lmPixiJellyBounds, reused) */
     jb?: number[];
@@ -1016,6 +1025,8 @@ interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     ordSegs?: LmPixiBodyRuns[]; ordJSegs?: LmPixiJellyRuns[];
     replayArea?: LmPixiReplayArea;
     slots?: LmPixiRasterSlot[]; slotBytes?: number; mbRing?: { mesh: LmPixiWorldNode };
+    /* the virus shadow pictures by key and the frame's sprites of them (_lmPixiVirusShadowPic) */
+    vshPics?: Map<string, LmPixiVirusShadowPic> | null; vshSprites?: LmPixiSlotSprite[] | null; vshSpN?: number;
     liveEffectBudget?: LmLiveEffectBudget | null;
     liveRasterPins?: WeakSet<object>;
     liveRasterPinFrame?: number;
@@ -1970,6 +1981,11 @@ interface DrawRender {
     /* C1: the virus glow's shift by the cell shadow offsets (world units at px canvas pixels per unit),
      * its scratch pair (_lmPixiOrdAdd); C4: the 2D context measuring a chat line not drawn yet */
     _lmPixiVirusGlowShift(out: number[] | Float32Array, px: number): void;
+    _lmPixiVirusShadowPic(c: LmCell, P: LmPixiCellState, O: LmPixiOrderedState): LmPixiVirusShadowPic | null;
+    _lmPixiVirusShadowSprite(P: LmPixiCellState, e: LmPixiVirusShadowPic, b: Float64Array): LmPixiSlotSprite;
+    _lmPixiVirusShadowSweep(P: LmPixiCellState, all: boolean): void;
+    _lmPixiVirusShadowDrop(e: LmPixiVirusShadowPic): void;
+    _lmPixiVirusShadowFree(P: LmPixiCellState): void;
     _lmPixiGlowAt?: number[];
     _lmPixiChatCtx?: CanvasRenderingContext2D | null;
     _lmPixiSlotShouldResize(S: LmPixiRasterSlot, bw: number, bh: number, nw: number, nh: number, f: number, prevBytes: number): boolean;

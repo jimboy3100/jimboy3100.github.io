@@ -2391,6 +2391,14 @@ function pageLib() {
                 else if (cfg.kind === 'virus')
                     scene = scene.filter(function (s) { return s.isVirus; });
                 makeCells(env, scene);
+                /* (the viruses' own outline methods, as the page's cells have them: Cell.draw's shadow
+                 * along the outline, _lmPixiVirusShadowPic) */
+                if (cfg.kind === 'virus') {
+                    if (!window.__glbVirusFns)
+                        return { why: 'the virus outline methods could not be cut out of the source' };
+                    var vfn = (0, eval)('(' + window.__glbVirusFns + ')')(env);
+                    env.LM.cells.forEach(function (vc) { vfn(Object.assign(vc, { pi2: 2 * Math.PI })); });
+                }
                 var gl2 = P.renderer.gl;
                 var slotC = null;
                 var sx = function (c) { return Math.round(W / 2 + (c.x - R.camX) * cfg.scale); };
@@ -5259,8 +5267,9 @@ async function main() {
                 { name: 'V1-4 ordered virus shadow along the outline = Canvas2D (hard shadow, zoomed in)', kind: 'virus', maxDiff: 40, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false, showCellShadows: true, virusGlow: false, virusSpikes: true, transparentViruses: false, mbRingsP1: false, mbRingsP2: false },
                     settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 0, cellShadowOffsetX: 12, cellShadowOffsetY: 10 } }
             ];
-            /* (V1-18: Cell's label methods for the slot cell) */
+            /* (V1-18: Cell's label methods for the slot cell; V1-3 V1-4: the virus outline methods) */
             await evaluate('window.__glbC2d = ' + JSON.stringify(cellLabels(_lmReadSource('ogario/ogario.v4.js'))) + '; true');
+            await evaluate('window.__glbVirusFns = ' + JSON.stringify(cellMethods(_lmReadSource('ogario/ogario.v4.js'), ['lmStaticVirusBodyPath', 'lmVirusSpikePath'], '')) + '; true');
             for (const c of ocases) {
                 if (ONLY && c.name.indexOf(ONLY) < 0)
                     continue;

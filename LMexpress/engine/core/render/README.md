@@ -363,7 +363,11 @@ and is removed.
   canvas): the clamped one of the removed fades (`_lmPixiReplayFilters`, `_lmPixiRemovedMatrix`), as
   Canvas2D clamps the straight colour before it multiplies the alpha back (glbatch --pixi V1-13). Jelly too: its runs are ranges of the jelly index lists (`cell._lmJellyI`,
   `_lmPixiOrdJSeg`), its bands start a new run where a later body reaches them, its shadow is a soft
-  disc of the perimeter's mean radius. With cell contours a shadow is that of the stroked ring (the outer
+  disc of the perimeter's mean radius. A virus's shadow follows its outline: Cell.draw's two shadows
+  (its body fill's, then its stroke's, or with `virusGlow` the glow, which keeps the shadow's offsets)
+  drawn by Canvas2D with the cell's own outline methods on a picture of the frame's scale, kept while
+  its key holds (`_lmPixiVirusShadowPic`; the run then has no glow pass; glbatch --pixi V1-3 V1-4).
+  With cell contours a shadow is that of the stroked ring (the outer
   soft disc less the inner one, `_lmGlslSoftDisc`). A hard shadow (blur 0) of a fill has the mean of
   the two edges Chrome's GPU canvas rasters it with (a one pixel ramp, or by its place on the canvas the
   pixel square's coverage); a ring's has the ramp. Cell.draw is split into `tick`
