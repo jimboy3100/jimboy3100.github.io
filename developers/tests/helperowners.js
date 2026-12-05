@@ -745,12 +745,14 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
  * any module), the standalone utils pages (LcHistoryBanner, legendformIframe, legendhelper) that load
  * no module, dyinglight.js and the phone scripts (& < > only, the escapeBasic output). The jQuery
  * escapers of the engine's toasts (app-menu.js, config-party.js / config-products.js, hotkeys-setup.js) take _lmG1e now
- * (hotkeysautosave.js and importlive.js load it from the rebuilt source). */
+ * (hotkeysautosave.js and importlive.js load it from the rebuilt source). A replace callback that
+ * builds numeric entities ('&#' + c.charCodeAt(0) + ';') is an escaper too: the plain-text toasts of
+ * hudeditor-ui.ts and smalltools.ts are listed until they take LM.ui.toast. */
 {
     const KNOWN = {
         'LMexpress.user.js': 1, 'utils/dyinglight.js': 1, 'utils/LcHistory/LcHistoryBanner.js': 1,
         'utils/legendformIframe.js': 1, 'utils/legendhelper.js': 1,
-        'modules/hudeditor.js': 1,
+        'modules/hudeditor.js': 1, 'modules/hudeditor-ui.js': 1, 'modules/smalltools.js': 1,
         'modules/ui/copy-tools.js': 1,
         'modules/userscripts/userscripts.js': 1, 'modules/voice/voice-chat.js': 1, 'engine/autoplay.js': 1,
         'engine/core/agar-config/agar-actions.js': 1, 'engine/core/app/app-skin-upload.js': 1,
@@ -775,23 +777,38 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
     /* $(...).text(s).html() and el.textContent = s; ... el.innerHTML (read) */
     const JQ = /\.text\s*\((?:[^()\n]|\([^()\n]*\))*\)\s*\.html\s*\(\s*\)/;
     const DOM = /\b([\w$]+)\.(?:textContent|innerText)\s*=(?!=)[^\n]*(?:\n[^\n]*){0,2}?\b\1\.innerHTML\b(?!\s*[+]?=(?!=))/g;
+    /* '&#' + c.charCodeAt(0) + ';' (or '&#x' + ... codePointAt) */
+    const CHARCODE = /['"`]&#x?['"`]\s*\+[^\n]*?\.(?:charCodeAt|codePointAt)\s*\(/;
+    const escapers = (source) => {
+        const text = source.replace(/\r\n/g, '\n');
+        const hit = new Set();
+        text.split('\n').forEach((l, i) => { if ((/['"]&amp;['"]/.test(l) || CHARCODE.test(l) || JQ.test(l)) && !/owner: [\w/.-]+\.js/.test(l))
+            hit.add(i); });
+        for (const m of text.matchAll(DOM))
+            hit.add(text.slice(0, (m.index ?? 0) + m[0].length).split('\n').length - 1);
+        return hit.size;
+    };
     const extra = [];
     for (const f of files) {
         if (f === OWNER)
             continue;
-        const text = fs.readFileSync(path.join(/^LMmobile\//.test(f) ? root : LMX, f), 'utf8').replace(/\r\n/g, '\n');
-        const lines = text.split('\n'), hit = new Set();
-        lines.forEach((l, i) => { if ((/['"]&amp;['"]/.test(l) || JQ.test(l)) && !/owner: [\w/.-]+\.js/.test(l))
-            hit.add(i); });
-        for (const m of text.matchAll(DOM))
-            hit.add(text.slice(0, (m.index ?? 0) + m[0].length).split('\n').length - 1);
-        const n = hit.size;
+        const n = escapers(fs.readFileSync(path.join(/^LMmobile\//.test(f) ? root : LMX, f), 'utf8'));
         if (n > (KNOWN[f] || 0))
             extra.push(f + ' (' + n + ')');
         else if (n < (KNOWN[f] || 0))
             console.log('     fewer local escapers in ' + f + ' (' + n + '): lower KNOWN');
     }
     check('no new local HTML escaper (take LM.utils.escapeHtml, utils/html-escape.js)' + (extra.length ? ': ' + extra.join(', ') : ''), extra.length === 0);
+    /* self-test: a charCode-entity escaper added to a module that has none is caught, as is a second one in
+     * a listed file; the owner-marked fallback and the owner's call are not escapers */
+    const clean = fs.readFileSync(path.join(M, 'utils', 'object.js'), 'utf8');
+    const injected = '\n    function esc(s) { return String(s).replace(/[&<>"\']/g, function (c) { return \'&#\' + c.charCodeAt(0) + \';\'; }); }\n';
+    const hexed = '\n    var e = function (c) { return "&#x" + c.codePointAt(0).toString(16) + ";"; };\n';
+    const listed = fs.readFileSync(path.join(M, 'smalltools.js'), 'utf8');
+    check('escaper detector self-test: an injected charCode escaper fails the check (object.js 0 -> 1, smalltools.js 1 -> 2, hex form too)', escapers(clean) === (KNOWN['modules/utils/object.js'] || 0) && escapers(clean + injected) > (KNOWN['modules/utils/object.js'] || 0) &&
+        escapers(clean + hexed) === 1 && escapers(listed + injected) > (KNOWN['modules/smalltools.js'] || 0) &&
+        escapers(clean + injected.replace('\n', '').replace(/\n$/, ' /* owner: modules/utils/html-escape.js */\n')) === 0 &&
+        escapers(clean + '\n    var t = LM.utils.escapeHtml(s);\n') === 0);
 }
 /* One object test (#80 F2): LM.utils.isObject (utils/object.js). The three local isObj copies stay
  * only where the file can run before or without that owner (smalltools.js: loaded at boot by
