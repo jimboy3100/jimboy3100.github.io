@@ -169,7 +169,11 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   with times, skipped tests, total time; `out/` is ignored). `test-entrypoints.test.cjs` checks the
   ranking, the `*.md` rule, the budget and the record in a temporary repository.
 - `node developers/tools/typecheck.js` (JSDoc type check, see `developers/tools/README.md`) fails when the
-  TypeScript pinned in `developers/package.json` is not found; `--contracts-only` prints SKIP.
+  TypeScript pinned in `developers/package.json` is not found; `--contracts-only` prints SKIP. After the two
+  projects pass, its any-flow ratchet (TS-06) prints three totals (accesses through Window's any index, through
+  the any index of LmConnection / LmCell / LmProtoMessage, on an any receiver) and fails when a file of
+  `tsconfig.check.json` has more than `fixtures/anyflow-baseline.json` (`--update` only lowers it and drops
+  deleted files); `generated.js` holds its fixture contracts.
 
 ## Repository audit (before deleting or moving files)
 
