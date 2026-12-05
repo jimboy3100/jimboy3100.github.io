@@ -13,6 +13,9 @@ const { compileClassic } = require('../tools/build-typescript.js') as {
     compileClassic(ts: typeof tsApi, source: string, file: string): string;
 };
 
+/* developers/audit is outside the tests' rootDir: required at run time, typed here */
+const inventory: { globMatcher(patterns: readonly string[]): (rel: string) => unknown } = require('../audit/inventory');
+
 const root = path.resolve(__dirname, '../..');
 
 /* the scripts of the Spect unit in their page order, relative to engine/: 'spect/viewport-plan.js',
@@ -66,6 +69,84 @@ function verify(html: string, name: string): void {
     vm.runInContext('onloadRecaptcha()', captchaContext);
     assert.deepEqual(calls, ['v2', 'v3'], name + ': both callbacks invoked once in order');
     console.log('ok ' + name + ': ordered skin resolver and single captcha loader');
+}
+
+/* A20: the registration sites of an engine file. Every engine/core and Spect script that play.html
+ * loads is also a TypeScript source (typescript.sources.json), type-checked (tsconfig.check.json),
+ * owned by the classic build-typescript.js generator (generated.json, by glob or path) and, for
+ * engine/core, in the ogario.v4 readiness list (MODULES: the compatibility loader's batch and the
+ * _lmCore_* flags it waits for). A split that skips one of them fails here, not on a later page load. */
+interface Registrations {
+    playHtml: string;
+    sources: { sources: Array<{ source: string; output: string }> };
+    tsconfig: { files?: string[] };
+    generated: { generators: Array<{ id: string; outputs?: string[]; check?: string[] }> };
+    engineTs: string;
+}
+function readRegistrations(): Registrations {
+    function json<T>(rel: string): T { return JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8')); }
+    return {
+        playHtml: fs.readFileSync(path.join(root, 'play.html'), 'utf8'),
+        sources: json('developers/typescript.sources.json'),
+        tsconfig: json('developers/tsconfig.check.json'),
+        generated: json('developers/tests/fixtures/generated.json'),
+        engineTs: fs.readFileSync(path.join(root, 'LMexpress/engine/ogario.v4.ts'), 'utf8')
+    };
+}
+/* the engine/core and Spect scripts of play.html, repository paths ('LMexpress/engine/core/...js') */
+function engineScripts(html: string): string[] {
+    return [...html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*?\bsrc\s*=\s*(['"])(.*?)\1/gi)]
+        .map(m => m[2].split(/[?#]/)[0])
+        .filter(s => /\/LMexpress\/engine\/(?:core\/.+|spect(?:\/[\w.-]+)?)\.js$/.test(s))
+        .map(s => 'LMexpress/' + s.split('/LMexpress/')[1]);
+}
+/* one message per missing registration; empty when every site has every script */
+function registrationGaps(r: Registrations): string[] {
+    const scripts = engineScripts(r.playHtml);
+    const gaps: string[] = [];
+    if (!scripts.some(s => s.startsWith('LMexpress/engine/core/')) || !scripts.includes('LMexpress/engine/spect.js'))
+        gaps.push('play.html: no engine/core or Spect scripts found');
+    const sources = new Map(r.sources.sources.map(e => [e.output, e.source]));
+    const checked = new Set((r.tsconfig.files || []).map(f => path.posix.normalize('developers/' + f)));
+    const classic = r.generated.generators.filter(g => (g.check || [])[0] === 'developers/tools/build-typescript.js');
+    const owned = inventory.globMatcher(classic.flatMap(g => g.outputs || []));
+    const region = /\/\* lm-core-modules:begin \*\/([\s\S]*?)\/\* lm-core-modules:end \*\//.exec(r.engineTs);
+    const modules = new Set([...(region ? region[1] : '').matchAll(/\['_lmCore_[a-z0-9_]+', '([a-z0-9_-]+\/[a-z0-9_-]+\.js)'\]/g)].map(m => m[1]));
+    if (!modules.size) gaps.push('LMexpress/engine/ogario.v4.ts: no lm-core-modules MODULES rows');
+    for (const js of scripts) {
+        const ts = js.replace(/\.js$/, '.ts');
+        if (sources.get(js) !== ts) gaps.push(js + ': not in developers/typescript.sources.json as ' + ts);
+        if (!checked.has(ts)) gaps.push(ts + ': not in developers/tsconfig.check.json files');
+        if (!owned(js)) gaps.push(js + ': no build-typescript.js output in developers/tests/fixtures/generated.json');
+        if (js.startsWith('LMexpress/engine/core/') && !modules.has(js.slice('LMexpress/engine/core/'.length)))
+            gaps.push(js + ': not in the ogario.v4 readiness list (lm-core-modules MODULES)');
+    }
+    return gaps;
+}
+function verifyRegistrations(): void {
+    const head = readRegistrations();
+    const scripts = engineScripts(head.playHtml);
+    for (const s of ['LMexpress/engine/core/settings/render-backend-pref.js', 'LMexpress/engine/core/render/render-pixi-skin-upload.js', 'LMexpress/engine/spect/factories.js'])
+        assert(scripts.includes(s), 'play.html loads ' + s);
+    assert.deepEqual(registrationGaps(head), [], 'registration sites of the play.html engine scripts');
+    /* in-memory fixtures: one site loses one script, and only that gap is reported */
+    const clone = (): Registrations => structuredClone(head);
+    const pref = 'LMexpress/engine/core/settings/render-backend-pref';
+    const cases: Array<[string, (r: Registrations) => void, RegExp]> = [
+        ['typescript.sources.json', r => { r.sources.sources = r.sources.sources.filter(e => e.output !== pref + '.js'); }, /render-backend-pref\.js: not in developers\/typescript\.sources\.json/],
+        ['typescript.sources.json (Spect)', r => { r.sources.sources = r.sources.sources.filter(e => e.output !== 'LMexpress/engine/spect/factories.js'); }, /spect\/factories\.js: not in developers\/typescript\.sources\.json/],
+        ['tsconfig.check.json', r => { r.tsconfig.files = (r.tsconfig.files || []).filter(f => f !== '../' + pref + '.ts'); }, /render-backend-pref\.ts: not in developers\/tsconfig\.check\.json/],
+        ['generated.json', r => { for (const g of r.generated.generators) if (g.outputs) g.outputs = g.outputs.filter(o => o !== pref + '.js'); }, /render-backend-pref\.js: no build-typescript\.js output/],
+        ['readiness list', r => { r.engineTs = r.engineTs.replace(/\n\s*\['_lmCore_render_pixi_skin_upload', 'render\/render-pixi-skin-upload\.js'\],/, ''); }, /render-pixi-skin-upload\.js: not in the ogario\.v4 readiness list/]
+    ];
+    for (const [label, drop, expected] of cases) {
+        const r = clone();
+        drop(r);
+        const gaps = registrationGaps(r);
+        assert.equal(gaps.length, 1, 'A20 fixture ' + label + ': one gap, got ' + JSON.stringify(gaps));
+        assert.match(gaps[0] || '', expected, 'A20 fixture ' + label);
+    }
+    console.log('ok registrations: ' + scripts.length + ' play.html engine/core and Spect scripts in sources, tsconfig, generated.json and the readiness list; ' + cases.length + ' missing-site fixtures fail');
 }
 
 interface AddedScript {
@@ -2176,6 +2257,7 @@ if (require.main === module) {
     verifyStartupModeRegions();
     verifyStartupCoordination();
     verifyAutoJoinLifecycle();
+    verifyRegistrations();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html']) verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
 }
