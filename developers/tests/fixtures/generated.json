@@ -1707,7 +1707,7 @@
     {
       "id": "native-typescript-lm-server",
       "outputs": [
-        "quarantine/server-side/server-side/lm-server/server.js"
+        "server/lm-server/server.js"
       ],
       "inputs": [
         "developers/tsconfig.lm-server.json",
@@ -1719,7 +1719,7 @@
         "developers/tools/build-typescript.js",
         "developers/audit/inventory.js",
         "developers/tests/fixtures/generated.json",
-        "quarantine/server-side/server-side/lm-server/server.ts"
+        "server/lm-server/server.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

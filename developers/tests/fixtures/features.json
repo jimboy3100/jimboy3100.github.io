@@ -179,7 +179,7 @@
    "tests": ["mergetimer", "renderbatch", "sendbounds", "skinresolver", "jelly", "fullmapfood"]
   },
   "lmserver": {
-   "paths": ["quarantine/server-side/server-side/lm-server/**", "developers/tsconfig.lm-server.json", "developers/types/node-lm-server.d.ts", "developers/tests/lmserver.ts", "developers/tests/lmserver.js"],
+   "paths": ["server/lm-server/**", "developers/tsconfig.lm-server.json", "developers/types/node-lm-server.d.ts", "developers/tests/lmserver.ts", "developers/tests/lmserver.js"],
    "tests": ["lmserver"]
   },
   "i18nenv": {

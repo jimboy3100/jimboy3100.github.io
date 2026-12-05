@@ -12,7 +12,7 @@
     "types": [
       "node"
     ],
-    "rootDir": "../quarantine/server-side/server-side/lm-server",
+    "rootDir": "../server/lm-server",
     "outDir": "node_modules/.cache/lm-server-emit",
     "strict": true,
     "exactOptionalPropertyTypes": true,
@@ -30,6 +30,6 @@
   },
   "files": [
     "types/node-lm-server.d.ts",
-    "../quarantine/server-side/server-side/lm-server/server.ts"
+    "../server/lm-server/server.ts"
   ]
 }

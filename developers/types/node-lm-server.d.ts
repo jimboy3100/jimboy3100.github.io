@@ -1,4 +1,4 @@
-/* The parts of the npm dependencies of quarantine/server-side/server-side/lm-server/server.ts it uses
+/* The parts of the npm dependencies of server/lm-server/server.ts it uses
  * (its package.json: ws 8, better-sqlite3 11, geoip-lite 2). Only for its own project
  * (developers/tsconfig.lm-server.json); the server installs the real packages where it runs. */
 

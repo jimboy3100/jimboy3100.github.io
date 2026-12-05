@@ -44,19 +44,14 @@ Nothing live uses these; they are kept for reference and the Git history until t
 | `agarscripts-old/` | The icon of the 2017 userscripts; the two userscripts (`legendmod.user.js`, `goodoldlegendmod.user.js`) were retired on 2026-12-04 and stay in the Git history (`developers/audit/manifest.json`). |
 | `ogario-legacy/` | Notes of the old `ogario/` folder. |
 | `old-misc/` | Two old patch files. |
-| `server-side/` | `server-side/server-side/lmsettings-master/indexLM.php`, `indexLM2.php` and `server-side/server-side/website-settings.png`. |
+| `server-side/` | `server-side/server-side/lmsettings-master/indexLM.php`, `indexLM2.php` (two older variants of the PHP settings store) and `server-side/server-side/website-settings.png`. |
 
 ## Server source
 
-`server-side/` holds the source of the deployed settings store and player relay
-(`server-side/server-side/lm-server/`) and the older PHP settings store (`server-side/server-side/lmsettings-master/`);
-the site never loads them. The archived map server (`socket-master/`), Legend Clan server and extension
-(`lc/`) and settings example client were deleted on 2026-12-05 and stay in the Git history
-(`developers/audit/manifest.json`).
-
-`server-side/server-side/lm-server/server.ts` is the source of the deployed player relay and monitor backend
-(its own project `developers/tsconfig.lm-server.json`): edit `server.ts`, then run
-`node developers/tools/build-node-typescript.js --write`; `server.js`, which the server host runs, is generated.
-See [server-side/server-side/lm-server/README.md](server-side/server-side/lm-server/README.md).
+The source of the deployed player relay and monitor backend (`lm-server/`), the older PHP settings store
+(`lmsettings-master/`) and the notes on the private servers moved out of quarantine to
+[`server/`](../server/README.md) on 2026-12-06 (records in `developers/audit/manifest.json`); the archived
+map server (`socket-master/`), Legend Clan server and extension (`lc/`) and settings example client were
+deleted on 2026-12-05 and stay in the Git history.
 
 See [developers/REPOSITORY.md](../developers/REPOSITORY.md) for the folder map and the public URL rules.

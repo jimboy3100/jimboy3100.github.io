@@ -181,8 +181,8 @@ for (const e of allow)
         fail('fixtures/secrets-allowlist.json: ' + e.path + ' ' + e.rule + ' no longer matches anything; remove the entry');
 /* .gitignore keeps such files out of a commit */
 {
-    const samples = ['quarantine/server-side/server-side/lm-server/lm.db', 'quarantine/server-side/server-side/lm-server/lm.db-wal',
-        'quarantine/server-side/server-side/lm-server/lm.db-shm', 'data/x.db', 'data/x.sqlite', '.env', 'developers/.env.local',
+    const samples = ['server/lm-server/lm.db', 'server/lm-server/lm.db-wal',
+        'server/lm-server/lm.db-shm', 'data/x.db', 'data/x.sqlite', '.env', 'developers/.env.local',
         'certs/site.pem', 'certs/site.key'];
     let ignored = [];
     try {

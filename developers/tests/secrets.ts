@@ -163,8 +163,8 @@ for (const e of allow) if (!used.has(e)) fail('fixtures/secrets-allowlist.json: 
 
 /* .gitignore keeps such files out of a commit */
 {
-    const samples = ['quarantine/server-side/server-side/lm-server/lm.db', 'quarantine/server-side/server-side/lm-server/lm.db-wal',
-        'quarantine/server-side/server-side/lm-server/lm.db-shm', 'data/x.db', 'data/x.sqlite', '.env', 'developers/.env.local',
+    const samples = ['server/lm-server/lm.db', 'server/lm-server/lm.db-wal',
+        'server/lm-server/lm.db-shm', 'data/x.db', 'data/x.sqlite', '.env', 'developers/.env.local',
         'certs/site.pem', 'certs/site.key'];
     let ignored: string[] = [];
     try { ignored = git(['check-ignore', '--stdin'], samples.join('\n') + '\n').split('\n').filter(Boolean); } catch (_e) { /* exit 1: none ignored */ }

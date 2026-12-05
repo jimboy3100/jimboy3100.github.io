@@ -1,4 +1,4 @@
-![alt tag](https://jimboy3100.github.io/banners/iconmod3.png)
+![alt tag](https://jimboy3100.github.io/LMexpress/assets/icons/iconmod3.png)
 ### Legend Mod Settings 
 ### The Legend mod Project
 

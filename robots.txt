@@ -3,6 +3,7 @@
 User-agent: *
 Allow: /
 Disallow: /quarantine/
+Disallow: /server/
 Disallow: /LMexpress/engine/captcha.html
 Disallow: /Lc/auth/
 Disallow: /LMexpress/extension/

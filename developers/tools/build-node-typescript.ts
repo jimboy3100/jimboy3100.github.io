@@ -144,13 +144,13 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
         extraTracked: Object.freeze(['tsconfig.tests.json'])
     },
     {
-        /* The deployed Legend Mod player relay and monitor backend (quarantine/server-side/server-side/lm-server),
+        /* The deployed Legend Mod player relay and monitor backend (server/lm-server),
            run by Node on its own host; its npm dependencies are declared in types/node-lm-server.d.ts. */
         owner: 'native-typescript-lm-server',
         config: path.join(DEV, 'tsconfig.lm-server.json'),
-        baseDir: path.join(ROOT, 'quarantine/server-side/server-side/lm-server'),
+        baseDir: path.join(ROOT, 'server/lm-server'),
         cacheDir: path.join(DEV, 'node_modules/.cache/lm-server-emit'),
-        outPrefix: 'quarantine/server-side/server-side/lm-server/',
+        outPrefix: 'server/lm-server/',
         lib: Object.freeze(['lib.es2020.d.ts']),
         types: Object.freeze(['node']),
         sources: Object.freeze(['server.ts']),

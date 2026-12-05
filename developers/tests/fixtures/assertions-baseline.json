@@ -617,7 +617,7 @@
   "nicks/emoji/picker-page.ts": {"as":2,"unknownAs":1},
   "nicks/nick-generator.ts": {"as":1},
   "nicks/nick-ui.ts": {"as":4,"nonNull":16},
-  "quarantine/server-side/server-side/lm-server/server.ts": {"as":50,"nonNull":8},
+  "server/lm-server/server.ts": {"as":50,"nonNull":8},
   "skins/skinchecker-page.ts": {"as":2},
   "skins/skinrotator-page.ts": {"as":3},
   "skins/skinrotator-year.ts": {"as":1}
