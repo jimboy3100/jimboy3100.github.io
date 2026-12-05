@@ -432,6 +432,25 @@ const CONTRACT_FIXTURES = [{
             ["$('#x').fadeIn(300, 5);", 2345],
             ['$.fn.perfectScrollbar = 5;', 2322]
         ]
+    }, {
+        /* the custom page events (dom-events.d.ts, registry developers/tests/fixtures/dom-events.json):
+         * a listener gets the event's detail type from DocumentEventMap / WindowEventMap without a cast */
+        name: 'Custom page events typed by DocumentEventMap / WindowEventMap (EV-7)',
+        valid: [
+            "document.addEventListener('leaguesInfoUpdate', function (e) { const last: boolean | undefined = e.detail.isLastWeek; void last; });",
+            "document.addEventListener('lm-vip-status-updated', (e) => { const a: boolean = e.detail.current.active; const p: LmVipStatusDetail | null = e.detail.previous; void a; void p; });",
+            "document.addEventListener('lm-active-quests-updated', (e) => { const q: LmActiveQuest[] = e.detail; void q; });",
+            "document.addEventListener('battleRoyalePhaseUpdate', (e) => { const p = e.detail; if (p) { const id: number | undefined = p.phaseId; void id; } });",
+            "document.addEventListener('lm-engine-startup-settled', (e) => { const ev: Event = e; void ev; });",
+            "window.addEventListener('lmx-write-page', (e) => { const html: string = e.detail; void html; });"
+        ],
+        invalid: [
+            ["document.addEventListener('leaguesInfoUpdate', (e) => { const s: string = e.detail.isLastWeek; void s; });", 2322],
+            ["document.addEventListener('lm-vip-status-updated', (e) => { const n: number = e.detail.current.active; void n; });", 2322],
+            ["document.addEventListener('battleRoyalePhaseUpdate', (e) => { void e.detail.phaseId; });", 18047],
+            ["document.addEventListener('lm-engine-startup-settled', (e) => { void e.detail; });", 2339],
+            ["window.addEventListener('lmx-write-page', (e) => { const n: number = e.detail; void n; });", 2322]
+        ]
     }];
 /* a module file of the given text (its own declarations stay local, the page globals come from
  * lm-globals.d.ts) compiled alone with lm-globals.d.ts and the options of developers/tsconfig.check.json */

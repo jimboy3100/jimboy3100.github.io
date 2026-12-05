@@ -49,6 +49,7 @@
 /// <reference path="public-site.d.ts" />
 /// <reference path="addons.d.ts" />
 /// <reference path="public-api.d.ts" />
+/// <reference path="dom-events.d.ts" />
 /* window.LM: the modules' namespace, seeded by modules/utils/_namespace.js (each module fills its
  * part). The fields after VERSION are the other ones the checked files use: isLegendWorld (reset by
  * ws-client.js, master-client.js, runtime-globals.js, app-menu.js), user (profile-sync.js makes it

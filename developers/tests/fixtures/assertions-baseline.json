@@ -221,7 +221,7 @@
   "LMexpress/modules/i18n/i18n-bridge.ts": {"as":3},
   "LMexpress/modules/lab.ts": {"as":29},
   "LMexpress/modules/leagues/leagues-core.ts": {"as":3},
-  "LMexpress/modules/leagues/leagues-modal.ts": {"as":4},
+  "LMexpress/modules/leagues/leagues-modal.ts": {"as":3},
   "LMexpress/modules/leagues/leagues-views.ts": {"as":3},
   "LMexpress/modules/notifications.ts": {"as":69,"unknownAs":1},
   "LMexpress/modules/plugins.ts": {"as":58},

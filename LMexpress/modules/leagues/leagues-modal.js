@@ -770,7 +770,7 @@
     }
     // Listen to leagues update event and render real player data matching Agar.io UI
     document.addEventListener('leaguesInfoUpdate', function (e) {
-        var detail = (e).detail || {}; /* a CustomEvent from the packet handler */
+        var detail = e.detail || {}; /* typed by DocumentEventMap (developers/types/dom-events.d.ts) */
         if (detail.isLastWeek) {
             var acceptedLastWeekResponse = Number(detail.leagueRequestType) === 2 ||
                 window._hasRenderableCurrentLeagueRows(detail.leagueEntries);
