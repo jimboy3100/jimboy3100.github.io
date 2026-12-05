@@ -41,7 +41,7 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
   (a restored context is the same object, so `gl` alone cannot tell).
 - Fallback rule: `canUseWebGLScene` is a capability and safety gate, not a second renderer choice. A
   frame it refuses is drawn whole by Canvas2D; the reason is left in `_lmGlWhy` (`GLW`, names in
-  `GLW_IDS`, e.g. `off` when the renderer is `canvas` (`_lmGlOff`), `contextLost`) and counted by
+  `GLW_IDS`, e.g. `off` while the PixiJS canvas backend draws (`_lmPixiCanvasActive`), `contextLost`) and counted by
   `renderFrame` in `_lmGlWhyN`.
 - Parity: a frame drawn by WebGL plus the overlay must equal the same scene drawn in Canvas2D order
   (`overlayfx.js` checks it pixel by pixel). A visual change goes into both paths.
@@ -64,68 +64,61 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
 
 ## PixiJS (the default renderer)
 
-PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`) draws the GPU scene for every player unless the
-setting `renderBackend` (Settings > Animation "Renderer": Automatic, WebGL, Canvas 2D) says otherwise.
-The renderer files ask it only through `lmRenderBackendPref()` (`map-settings.js`): `auto` (the default)
-and `webgpu` are PixiJS (`_lmPixiWanted`), `webgl` the WebGL2 renderer, `canvas` a Canvas2D page: WebGL
-acceleration off (`_lmGlOff`, which every "acceleration off" test asks), so neither WebGL frames nor
-PixiJS. Until retirement package R, `webgl` and `canvas` keep selecting those custom renderers; R only
-retargets these two values. `?renderer=pixi` (auto), `=pixi-canvas` (auto with the PixiJS canvas
-backend alone, below), `=webgl`, `=canvas`, `=webgpu` or `=pixi-webgpu` (webgpu) chooses over the
-setting for that page only (not stored; the setting changed on the page decides again; an unknown value
-is ignored). `webgpu` is the opt-in WebGPU backend (WebGPU stays opt-in until it measurably wins, #74, so
-the menu does not offer it): PixiJS on WebGPU first, then PixiJS WebGL2 (without WebGL2: the canvas
-backend). A choice an older version stored in `localStorage.lmRenderer` (same values) counts once, for
-the next page without a query, and is removed. The old switches `pixiRenderer` and `webgl2Acceleration`
-are read-only copies of `renderBackend` (aliases): an older save or export folds into it once
+PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`) is the only game renderer (#74 R). The setting
+`renderBackend` (Settings > Animation "Renderer": Automatic, WebGL, Canvas 2D) chooses its backend, and
+the renderer files ask it only through `lmRenderBackendPref()` (`map-settings.js`, read in
+`_lmPixiChain`): `auto` (the default) and `webgl` are PixiJS WebGL2, `canvas` the PixiJS canvas backend
+(below), `webgpu` PixiJS WebGPU first. `?renderer=pixi` (auto), `=webgl`, `=canvas` or `=pixi-canvas`
+(canvas), `=webgpu` or `=pixi-webgpu` (webgpu) chooses over the setting for that page only (not stored;
+the setting changed on the page decides again; an unknown value is ignored). `webgpu` is the opt-in
+WebGPU backend (WebGPU stays opt-in until it measurably wins, #74, so the menu does not offer it). A
+choice an older version stored in `localStorage.lmRenderer` (same values) counts once, for the next page
+without a query, and is removed. The old switches `pixiRenderer` and `webgl2Acceleration` are read-only
+copies of `renderBackend` (aliases): an older save or export folds into it once
 (`lmFoldLegacySettings`: acceleration off is `canvas`, PixiJS off is `auto` with a one-time notice).
+The custom WebGL renderer is no longer set up anywhere; its code goes in the next steps of R.
 
 - Start and fallback (`render-pixi-init.js`, `_lmPixiTick` at every frame start): PixiJS is loaded
-  through the feature loader (`L.load('pixi')`, only with WebGL acceleration on: else the bundle is not
-  downloaded and no PixiJS canvas added; a device without WebGL2, `_lmGl2Ok`, gets the canvas backend
-  instead of PixiJS WebGL2, `_lmPixiChain`) on a hidden canvas of its own. Wanted at boot (#74 B3),
-  its load starts in `setCanvas` (`_lmPixiBoot`) and no custom WebGL renderer is set up: the Canvas2D
-  painters (those of the canvas backend) draw the frames until PixiJS is adopted, at once when its init
-  is done (the frames meanwhile count as `pixiLoading`). Not wanted at boot (`?renderer=webgl`, the
-  switch off, acceleration off), `setCanvas` sets up WebGL as before; PixiJS turned on later loads
-  beside it, and once its async init is done the start of the next frame hands over (`_lmPixiAdopt`:
-  the WebGL contexts lost and their canvases removed, their GL objects and skin / label caches dropped;
-  the PixiJS context and canvas are checked first, a cleanup step that throws does not stop the
-  others, and the PixiJS canvas is shown and ready only after its stage and size; booted for PixiJS
-  there is nothing to retire and the layers' z order and sizes are set as `setCanvas` does), and
-  that frame is drawn by PixiJS: no blank frame. If the library does not load,
-  its init throws, the GPU gives no WebGL2, a shader does not link (`_lmPixiLinkWatch`), a frame
-  throws (`_lmPixiPresent`), or its context is lost and not restored within 5 s of frames (time with a
-  phone app or tab in the background is not counted), the WebGL renderer draws (`_lmPixiFail`, one
-  console note; a page booted for PixiJS keeps Canvas2D until the chain ends). Then the failure chain
-  (`_lmPixiFailStep`, 2 s of frames later, `_lmPixiRetryMs`): the
-  failed backend is made once more on a fresh canvas (skins and label atlas uploaded again), then the
-  next backend of `_lmPixiChain`; after the last one (or when the library itself did not load) the
-  WebGL renderer stays for the rest of the page (set up then on a page booted for PixiJS; the switch
-  turned off before the adoption sets it up too). A load or init not done within 15 s (`P.timedOut`)
-  is not made again: the canvas backend ends the chain from then on (`_lmPixiStalled`, the next one
-  after PixiJS WebGL2; after WebGPU, WebGL2 first), its init is not held back by the stalled one
-  (`_lmPixiFlightBlocks`), and no custom WebGL renderer is set up for it; when the library itself did
-  not load within 15 s, Canvas2D draws for the rest of the page. A change of backend is told once per page in a toast
-  naming what draws now (`_lmPixiNotice`, `_lmPixiBackendLabel`). Each candidate has its own hidden
-  canvas and backend (`P.kind`; `P.backend` is the made renderer's name, checked per backend by
-  `_lmPixiBackendBad`). On WebGPU (`?renderer=pixi-webgpu`, `isWebGPUSupported` asked first; no
-  adapter: the next backend at once) a lost device is never restored (it fails into the chain) and an
-  uncaptured error fails the next present; the LM programs are GLSL on raw WebGL2, so none is built
-  there and `_lmPixiCan` declines every cell scene (Canvas2D through the bridge) until WebGPU programs
-  exist. Overlay canvases whose computed visibility is hidden (HUD hide) are left out of the stage
-  (`_lmPixiExtras`). Tests: `node developers/tests/pixibackend.js` (quick). The switch changed applies at the next frame,
-  both ways, without a reload (`_lmPixiDrop` sets WebGL up as `setCanvas` does). Frames PixiJS cannot
-  draw yet are Canvas2D, as WebGL's are.
-- The canvas backend (#74 B6; `?renderer=pixi-canvas`, and every device without WebGL2: WebGL1 only or
-  none): PixiJS's `CanvasRenderer` on a 2D context of its own canvas at glCanvas's place (`P.kind` and
+  through the feature loader (`L.load('pixi')`) on a hidden canvas of its own, for the backends of
+  `_lmPixiChain` in order: `auto` / `webgl` PixiJS WebGL2 then the canvas backend; `webgpu` WebGPU, then
+  WebGL2, then the canvas backend; `canvas` the canvas backend alone. A device without WebGL2
+  (`_lmGl2Ok`) has the canvas backend in the place of PixiJS WebGL2. Its load starts in `setCanvas`
+  (`_lmPixiBoot`, #74 B3) for every choice, and no custom WebGL renderer is set up: the Canvas2D
+  painters draw the frames on `#canvas` until PixiJS is adopted, at once when its init is done (the
+  frames meanwhile count as `pixiLoading`). The adoption (`_lmPixiAdopt`) checks the PixiJS context and
+  canvas first, lets any WebGL context still held go (a cleanup step that throws does not stop the
+  others), sets the layers' z order and sizes as `setCanvas` does, and shows the PixiJS canvas ready
+  only after its stage and size: that frame is drawn by PixiJS, no blank frame. If a backend cannot
+  run (its init throws or does not finish within 15 s, the GPU gives no WebGL2, a shader does not link,
+  `_lmPixiLinkWatch`, a frame throws, `_lmPixiPresent`, or its context is lost and not restored within
+  5 s of frames: time with a phone app or tab in the background is not counted), it is let go and the
+  Canvas2D painters draw (`_lmPixiFail`, one console note). Then the failure chain (`_lmPixiFailStep`,
+  2 s of frames later, `_lmPixiRetryMs`): the failed backend is made once more on a fresh canvas (skins
+  and label atlas uploaded again), then the next backend of `_lmPixiChain`. The chain always ends with
+  the canvas backend; after it, or when the library itself does not load (also within 15 s), the
+  Canvas2D painters draw for the rest of the page. A load or init not done within 15 s (`P.timedOut`)
+  is not made again, and the canvas backend's init is not held back by a stalled GPU one
+  (`_lmPixiFlightBlocks`). A change of backend is told once per page in a toast naming what draws now
+  (`_lmPixiNotice`, `_lmPixiBackendLabel`). Each candidate has its own hidden canvas and backend
+  (`P.kind`; `P.backend` is the made renderer's name, checked per backend by `_lmPixiBackendBad`). On
+  WebGPU (`isWebGPUSupported` asked first; no adapter: the next backend at once) a lost device is never
+  restored (it fails into the chain) and an uncaptured error fails the next present; the LM programs
+  are GLSL on raw WebGL2, so none is built there and `_lmPixiCan` declines every cell scene (Canvas2D
+  through the bridge) until WebGPU programs exist. Overlay canvases whose computed visibility is hidden
+  (HUD hide) are left out of the stage (`_lmPixiExtras`). The setting changed on the page applies at
+  the next frame without a reload (`_lmPixiSettingChanged`, `_lmPixiRechain`): a PixiJS of another
+  backend than the new chain's first is let go (`_lmPixiDrop`) and that backend loads. Frames PixiJS
+  cannot draw yet are Canvas2D. Tests: `node developers/tests/pixibackend.js` (quick).
+- The canvas backend (#74 B6; `renderBackend` `canvas`, `?renderer=canvas` or `=pixi-canvas`, the end
+  of every chain, and every device without WebGL2: WebGL1 only or none): PixiJS's `CanvasRenderer` on a 2D context of its own canvas at glCanvas's place (`P.kind` and
   `P.backend` `canvas`). The Canvas2D painters draw the whole frame on `#canvas` in the Canvas2D order
   (`_lmPixiCan` declines every cell scene as `off`), and the stage shows it as the bridge sprite every
   frame (no draw call counted or wrapped, `P.ink`), the overlays modules put at `#canvas`'s place above
   it (`_lmPixiExtras`). No GLSL part, mesh or raw-GL builder is made (`_lmPixiBuild` stops after the
   bridge), and the stage has no filter and no mask: the painters keep their own `ctx.filter` and clips,
-  so no PixiJS `Filter` subclass is needed. A 2D context is never lost (`_lmPixiCtxGone`). A failure goes
-  down the chain as on the other backends (after it, the custom WebGL renderer, without WebGL Canvas2D).
+  so no PixiJS `Filter` subclass is needed. A 2D context is never lost (`_lmPixiCtxGone`). The GPU parts
+  outside the stage (food, lines, bubbles) ask `_lmPixiCanvasActive` and stay on the painters. A failure
+  is made again once as on the other backends; after it the Canvas2D painters draw without PixiJS.
   The WebGL2 context of PixiJS WebGL2 keeps `failIfMajorPerformanceCaveat` unset (false): a software GL
   still runs PixiJS WebGL2. Measured against direct Canvas2D (B6a, `bench.js --compare-renderers
   --backends pixi-canvas,canvas --disable-webgl`): frame p95 0.97x to 1.06x (the
@@ -134,11 +127,11 @@ are read-only copies of `renderBackend` (aliases): an older save or export folds
   The present costs the main thread what the browser otherwise rasterises later (the bridge
   `drawImage` flushes `#canvas`'s recorded commands: render p50 rises, frame time does not).
 - A `window.PIXI` already on the page (a userscript's): used as it is only when its `VERSION` is ours
-  (`_lmPixiVer`, 8.23.0). Any other version is left alone and the WebGL renderer draws (one console
+  (`_lmPixiVer`, 8.23.0). Any other version is left alone and the Canvas2D painters draw (one console
   note): loading ours would replace `window.PIXI` under that script, and keeping ours privately while
   giving `window.PIXI` back would mean every `render-pixi-*.js` file reading PIXI from `drawRender`
   instead of `window.PIXI`. A script that sets another `window.PIXI` after ours loaded is not guarded.
-- `render-pixi-init.js`: the choice, the lazy load, the one PixiJS canvas in the place of `glCanvas`
+- `render-pixi-init.js`: the backend chain, the load, the one PixiJS canvas in the place of `glCanvas`
   (no `gl` / `gridGl` while it draws), resize, context loss, the bridge of `#canvas` (a sprite of it; `#canvas` itself gets
   `filter: opacity(0)`, its taps stay), frame start and present (`render()` after `renderFrame`).
 - `render-pixi-cells.js`: bodies, viruses, ejected mass: the GLSL of `initWebGL` (`_lmGlslCell`) and

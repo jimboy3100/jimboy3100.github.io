@@ -168,12 +168,14 @@ error or a failed start) Chrome is ended with all its child processes (on Window
 profile is removed; `SMOKE_KEEP_PROFILE=1` keeps it.
 
 Renderer variants (smoke.js, and run.js, which passes them on): `SMOKE_URL` (the start page, e.g.
-`https://www.legendmod.ml/play.html?renderer=canvas`), `SMOKE_STORAGE` (e.g.
-`{"ogarioSettings":"{\"pixiRenderer\":false}"}`), `SMOKE_CHROME_FLAGS` (more Chrome flags, e.g. `--disable-webgl` or
-`--disable-webgl2`: a device without WebGL / WebGL2) and `SMOKE_DPR` (the phone run's device pixel ratio, default 2.6).
-`result.json` `render` says what drew the game when the probes started and at the end (`pixi-webgl`,
-`pixi-webgpu`, `pixi-canvas`, `webgl` or `canvas`), the frame counts by reason and the `[LM PixiJS]` notes
-(`pixiFails`: the `_lmPixiFail` ones); run.js prints it as a `renderer:` line.
+`https://www.legendmod.ml/play.html?renderer=canvas`, the PixiJS canvas backend), `SMOKE_STORAGE` (e.g.
+`{"ogarioSettings":"{\"renderBackend\":\"canvas\"}"}`), `SMOKE_CHROME_FLAGS` (more Chrome flags, e.g. `--disable-webgl` or
+`--disable-webgl2`: a device without WebGL / WebGL2, which lands on the PixiJS canvas backend) and `SMOKE_DPR`
+(the phone run's device pixel ratio, default 2.6). `result.json` `render` says what drew the game when the
+probes started and at the end (`pixi-webgl`, `pixi-webgpu`, `pixi-canvas`, or `canvas`: the Canvas2D
+painters without PixiJS), the frame counts by reason and the `[LM PixiJS]` notes (`pixiFails`: the
+`_lmPixiFail` ones); run.js prints it as a `renderer:` line. PixiJS is the only game renderer (#74 R):
+every variant draws with a PixiJS backend.
 
 A probe in `probes/` is one expression that resolves to `{ fail: [...], info: {...} }`;
 any entry in `fail` (or a thrown error) fails the run.
@@ -291,7 +293,8 @@ discrete GPU of a two-GPU laptop; the default is the one Windows gives Chrome, u
 `--disable-webgl` (Chrome without WebGL: a device that has none).
 
 `--compare-renderers --backends pixi,pixi-webgpu,canvas` runs the same scenes once per `?renderer=`
-value (default `pixi,canvas`; `webgl` is an alias of `pixi`, PixiJS WebGL2; `--rotate N` starts the
+value (default `pixi,canvas`; `webgl` is an alias of `pixi`, PixiJS WebGL2, and `canvas` of `pixi-canvas`,
+the PixiJS canvas backend, #74 R; `--rotate N` starts the
 order at another backend, `--repeat N` as above; without `--scenes` the three default scenes) and
 writes one table: per scene each backend's frame p50/p95/p99, render ms, the delta to the first
 backend and status (INVALID when the page fell back to another backend; INCOMPARABLE when GPU,
@@ -326,6 +329,9 @@ numbers, and say why in the commit. Without Chrome it is skipped.
 The same scenes run from the browser console of the game page: see the top of `lib/bench-scene.js`.
 
 ### PixiJS canvas backend against direct Canvas2D (#74 B6a)
+
+Measured before #74 R, when `?renderer=canvas` was still the direct Canvas2D page (now it is the PixiJS
+canvas backend, so this comparison can no longer be run from the working tree):
 
 ```
 node developers/tests/bench.js --compare-renderers --backends pixi-canvas,canvas --disable-webgl --repeat 3   --scenes b100-f2000-s1,b1000-f10000-s2,b400-f10000-s16-fullmap-ids,b150-f2000-s1-bots0.004 [--rotate 1]
