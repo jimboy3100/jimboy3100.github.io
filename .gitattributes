@@ -285,8 +285,6 @@ developers/skins/generated/skinregistry.ts text eol=lf
 LMexpress/engine/skinregistry.js text eol=lf
 developers/loader/build.ts text eol=lf
 developers/loader/build.js text eol=lf
-developers/loader-build.ts text eol=lf
-developers/loader-build.js text eol=lf
 developers/i18n/lib.ts text eol=lf
 developers/i18n/lib.js text eol=lf
 developers/i18n/extension.ts text eol=lf
@@ -830,12 +828,6 @@ developers/i18n/html-extract.ts text eol=lf
 developers/i18n/html-extract.js text eol=lf
 developers/i18n/scan.ts text eol=lf
 developers/i18n/scan.js text eol=lf
-developers/bots-zip.ts text eol=lf
-developers/bots-zip.js text eol=lf
-developers/extension-zip.ts text eol=lf
-developers/extension-zip.js text eol=lf
-developers/knowledge-mcp.cts text eol=lf
-developers/knowledge-mcp.cjs text eol=lf
 # Node TypeScript sources found by glob (developers/tools/build-node-typescript.js) and their outputs:
 # a new tool or test needs no rule of its own.
 developers/tools/*.ts text eol=lf

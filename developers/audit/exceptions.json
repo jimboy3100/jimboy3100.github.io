@@ -12,7 +12,6 @@
         { "glob": "developers/tools/**", "class": "DEVELOPMENT", "why": "developer tools: packaging, knowledge, site maintenance, source export and releases" },
         { "glob": "developers/loader/**", "class": "DEVELOPMENT", "why": "shared bootstrap source and generator; output is embedded in the installed userscript and extension" },
         { "glob": "developers/handoffs/**", "class": "DEVELOPMENT", "why": "explicitly published development handoffs and their index" },
-        { "glob": "developers/*.js", "class": "DEVELOPMENT", "why": "build scripts: extension-zip.js writes the two extension downloads, bots-zip.js the bot server download" },
         { "glob": "developers/bench/**", "class": "DEVELOPMENT", "why": "benchmarks" },
         { "glob": "developers/skins/**", "class": "DEVELOPMENT", "why": "build-registry.js writes ogario/skinregistry.js; mirror-jimboy3000.txt is the mirror snapshot it reads (path.join(__dirname, ...), which the reference scan does not follow)" },
         { "glob": "LMexpress/LegendExpressExtension-firefox.zip", "class": "GENERATED", "why": "the Firefox build of the extension (desktop and Android), written by developers/tools/packaging/extension-zip.js" },

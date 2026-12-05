@@ -96,11 +96,10 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
         lib: Object.freeze(['lib.es2022.d.ts']),
         types: Object.freeze(['node']),
         sources: Object.freeze([
-            'loader/build.ts', 'loader-build.ts', 'i18n/lib.ts',
+            'loader/build.ts', 'i18n/lib.ts',
             'i18n/extension.ts', 'skins/build-registry.ts',
             'i18n/build.ts', 'i18n/add.ts', 'i18n/todo.ts', 'i18n/merge.ts',
             'i18n/convert.ts', 'i18n/html-extract.ts', 'i18n/scan.ts',
-            'bots-zip.ts', 'extension-zip.ts', 'knowledge-mcp.cts',
             'tools/knowledge/knowledge-mcp.cts',
             'tools/packaging/bots-zip.ts', 'tools/packaging/extension-zip.ts',
             'tools/site/editorial-news.ts',
