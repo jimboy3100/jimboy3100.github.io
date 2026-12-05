@@ -605,12 +605,12 @@ function lmFoldVideoVolume(s) {
     s.videoSkinSoundLevel = lmSchemaFit(/** @type {readonly [number, number, number]} */ (LM_SETTINGS_SCHEMA.videoSkinSoundLevel.range), lv * Math.max(0, f));
     return true;
 }
-/* the names of settings for a message (their Settings label, else the key), HTML-escaped */
+/* the names of settings for a message (their Settings label, else the key), HTML-escaped: & < > as before (_lmG1e, " ' ` kept) */
 /** @param {string[]} keys @returns {string} */
 function lmSettingNames(keys) {
     return keys.map(function (k) {
         var t = typeof textLanguage !== 'undefined' && textLanguage[k];
-        return String(typeof t === 'string' && t ? t : k).replace(/<[^>]*>/g, '').trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return _lmG1e(String(typeof t === 'string' && t ? t : k).replace(/<[^>]*>/g, '').trim()).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#96;/g, '`');
     }).join(', ');
 }
 /* Settings that became one choice: "Short mass" and "Mass format" are massFormat (1 exact, 2 12.3k,

@@ -77,10 +77,7 @@
     }
     /** @param {unknown} value @returns {string} */
     function sbEscHtml(value) {
-        return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
-            /* c is one of the five characters the pattern matches */
-            return /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-        });
+        return _lmG1e(value).replace(/&#96;/g, '`'); /* LM.utils.escapeHtml, with ` kept as before */
     }
     /** @param {number} n @returns {string} */
     function sbPlayers(n) {

@@ -1003,14 +1003,11 @@
         configurable: true,
         enumerable: true
     });
+    /* XML text of the skin data: _lmG1e (LM.utils.escapeHtml) with its output as before (' as &apos;,
+     * ` as it is); & is escaped first, so the entities are the characters' own */
     /** @param {unknown} value */
     function _lmEscapeSkinXml(value) {
-        return String(value)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&apos;");
+        return _lmG1e(String(value)).replace(/&#39;/g, '&apos;').replace(/&#96;/g, '`');
     }
     window._lmCore_app_skin_upload = true;
 })();

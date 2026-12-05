@@ -252,7 +252,7 @@ window._lmApplyDailyChallenges = function (msg) {
                 list.forEach(function (c) {
                     var was = findSlot(prev.challenges, c.slot);
                     if (c.completed && !c.claimed && was && !was.completed) {
-                        var text = String(window._lmDailyChallengeText(c)).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; });
+                        var text = _lmG1e(String(window._lmDailyChallengeText(c))).replace(/&#39;/g, "'").replace(/&#96;/g, '`'); /* & < > " as before: ' and ` kept */
                         toastr.success(/* i18n-ok: a medal emoji */ '<b>\uD83C\uDFC5</b> ' + _lmTH('chCompleted', 'Daily challenge complete: {0}. Claim it in Challenges.').replace('{0}', text), '', {
                             onclick: function () { if (typeof window.showChallengesModal === 'function')
                                 window.showChallengesModal(); }

@@ -273,11 +273,9 @@
 
     /** @param {unknown} s @returns {string} */
     function esc(s: unknown): string {
-        /** @type {Record<string, string>} */
-        var m: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '/': '&#x2F;' };
-        return String(s).replace(/[&<>"'\/]/g, function (c) {
-            return m[c];
-        });
+        /* LM.utils.escapeHtml (_lmG1e) with the output as before: '/' as &#x2F;, '`' as it is (& is escaped
+         * first, so each entity comes from its own character) */
+        return _lmG1e(String(s)).replace(/&#96;/g, '`').replace(/\//g, '&#x2F;');
     }
 
     /** @param {Gamepad | null | undefined} pad */

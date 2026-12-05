@@ -50,6 +50,8 @@ ctx.LMEvents = {
         ctx._onEmit(d); }
 };
 vm.createContext(ctx);
+/* lmSettingNames escapes with the engine's _lmG1e (stats/history-badges.js, which loads first; here without its owner module, with the same output) */
+vm.runInContext((/^function _lmG1e\(s\) \{.*$/m.exec(_lmReadSource('LMexpress/engine/core/stats/history-badges.js')) || [''])[0], ctx);
 vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage'), ctx);
 vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
 vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);

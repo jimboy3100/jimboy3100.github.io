@@ -3,13 +3,8 @@ type LmApParseValue = string | number | undefined;
 interface LmApOwnCandidate { mass?: number; x?: number; y?: number; }
 interface LmApNamedMarks extends Array<unknown> { [name: string]: unknown; }
 //v7.4
-/* Nicks and colours come from other players: escape before .html(). */
-/** @param {unknown} value */
-function _apEsc(value: unknown): string {
-    return String(value == null ? '' : value).replace(/[&<>"'`]/g, function (c) {
-        return /** @type {Record<string, string>} */ (({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }) as Record<string, string>)[c];
-    });
-}
+/* Nicks and colours come from other players: escape before .html() with _lmG1e (stats/history-badges.js:
+ * LM.utils.escapeHtml, modules/utils/html-escape.js). */
 
 window.autoteammatenicks = [];
 window.targetFood = null;
@@ -140,7 +135,7 @@ function calcTarget(): void {
 
                     if (performance.now() >= window._cooldownVirusUntil) {
                         window._cooldownVirusUntil = performance.now() + 1000;
-                        $('#pause-hud').html(lmT('game2.apVirusClose', { c: _apEsc(PlayerCell.color), x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
+                        $('#pause-hud').html(lmT('game2.apVirusClose', { c: _lmG1e(PlayerCell.color), x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
                     }
                     if (window.DistanceX[PlayerCell.id] > 0) {
                         target2.x = legendmod.mapMinX;
@@ -167,7 +162,7 @@ function calcTarget(): void {
                         doFeed = true;
                     }
                     //}
-                    $('#pause-hud').html(lmT('game2.apTeammate', { c: _apEsc(PlayerCell.color), name: _apEsc(PlayerCell.nick), mass: PlayerCell.mass, x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
+                    $('#pause-hud').html(lmT('game2.apTeammate', { c: _lmG1e(PlayerCell.color), name: _lmG1e(PlayerCell.nick), mass: PlayerCell.mass, x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
                 }
                 //window.legendmod.cells[0].isPlayerCell is our cell		
                 else if ((distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 760 && PlayerCell.mass > biggercell.mass! * 2.5) || (distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 95 && PlayerCell.mass > biggercell.mass! * 1.25)) { //avoid danger cells
@@ -208,7 +203,7 @@ function calcTarget(): void {
 
                         if (performance.now() >= window._cooldownBiggerUntil) {
                             window._cooldownBiggerUntil = performance.now() + 1000;
-                            $('#pause-hud').html(lmT('game2.apClose', { c: _apEsc(PlayerCell.color), name: _apEsc(PlayerCell.nick), mass: PlayerCell.mass, x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
+                            $('#pause-hud').html(lmT('game2.apClose', { c: _lmG1e(PlayerCell.color), name: _lmG1e(PlayerCell.nick), mass: PlayerCell.mass, x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
                         }
 
                         if (window.SandwichCellCase != null) {
@@ -243,7 +238,7 @@ function calcTarget(): void {
 
                         if (performance.now() >= window._cooldownSmallerUntil) {
                             window._cooldownSmallerUntil = performance.now() + 1000;
-                            $('#pause-hud').html(lmT('game2.apSplitEat', { c: _apEsc(PlayerCell.color), name: _apEsc(PlayerCell.nick), mass: PlayerCell.mass, x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
+                            $('#pause-hud').html(lmT('game2.apSplitEat', { c: _lmG1e(PlayerCell.color), name: _lmG1e(PlayerCell.nick), mass: PlayerCell.mass, x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
                         }
                         target2.x = PlayerCell.x;
                         target2.y = PlayerCell.y;
@@ -255,7 +250,7 @@ function calcTarget(): void {
 
                         if (performance.now() >= window._cooldownSmallerUntil) {
                             window._cooldownSmallerUntil = performance.now() + 1000;
-                            $('#pause-hud').html(lmT('game2.apFollow', { c: _apEsc(PlayerCell.color), name: _apEsc(PlayerCell.nick), mass: PlayerCell.mass, x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
+                            $('#pause-hud').html(lmT('game2.apFollow', { c: _lmG1e(PlayerCell.color), name: _lmG1e(PlayerCell.nick), mass: PlayerCell.mass, x: (parseInt as (value: LmApParseValue) => number)(window.DistanceX[PlayerCell.id]), y: (parseInt as (value: LmApParseValue) => number)(window.DistanceY[PlayerCell.id]) }));
                         }
                         target2.x = PlayerCell.x;
                         target2.y = PlayerCell.y;
@@ -534,7 +529,7 @@ function calcDistVirus(x: number, y: number, vx: number, vy: number): number {
  * @param {string} y a nick
  */
 function AnnounceDangerCellOpposite(x: string | undefined, y: string | undefined): void {
-    $('#pause-hud').html(lmT('game2.apDanger', [_apEsc(x), _apEsc(y)]));
+    $('#pause-hud').html(lmT('game2.apDanger', [_lmG1e(x), _lmG1e(y)]));
 }
 
 /* the distances come from the window.*Distance* arrays (untyped page state, any) and parseInt reads them
@@ -547,5 +542,5 @@ function AnnounceDangerCellOpposite(x: string | undefined, y: string | undefined
  * @param {LmApParseValue} y
  */
 function AnnounceBadCellShooting(vx: LmApParseValue, vy: LmApParseValue, name: string | undefined, x: LmApParseValue, y: LmApParseValue): void {
-    $('#pause-hud').html(lmT('game2.apShooting', { name: _apEsc(name), x: (parseInt as (value: LmApParseValue) => number)(x), y: (parseInt as (value: LmApParseValue) => number)(y), vx: (parseInt as (value: LmApParseValue) => number)(vx), vy: (parseInt as (value: LmApParseValue) => number)(vy) }));
+    $('#pause-hud').html(lmT('game2.apShooting', { name: _lmG1e(name), x: (parseInt as (value: LmApParseValue) => number)(x), y: (parseInt as (value: LmApParseValue) => number)(y), vx: (parseInt as (value: LmApParseValue) => number)(vx), vy: (parseInt as (value: LmApParseValue) => number)(vy) }));
 }

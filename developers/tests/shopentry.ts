@@ -557,6 +557,8 @@ async function runRest(): Promise<void> {
         /* the application object lib-guard.js creates before the engine files (#80 A10: they take it, not create it) */
         ctx.application = {} as { generateStrictFooter(a: string, c: string): number[] };
         vm.createContext(ctx);
+        /* _lmEscapeSkinXml takes the engine's _lmG1e (stats/history-badges.js; here without its owner module, with the same output) */
+        vm.runInContext((/^function _lmG1e\(s\) \{.*$/m.exec(rd('LMexpress/engine/core/stats/history-badges.js')) || [''])[0], ctx);
         const varintEncoder = differential.block(rd('LMexpress/engine/core/world/native-proto.js'), 'function encodeProtoVarint(');
         if (!varintEncoder) throw new Error('canonical encoder not found');
         vm.runInContext(varintEncoder, ctx, { filename: 'native-proto.js#encodeProtoVarint' });

@@ -98,6 +98,8 @@ check('fewer than 5 names: not judged', !S.sbSameArena(['a', 'b', 'c'], 1, ['a',
     };
     rctx.toastr = rctx.window.toastr;
     vm.createContext(rctx);
+    /* sbEscHtml takes the engine's _lmG1e (stats/history-badges.js; here without its owner module, with the same output) */
+    vm.runInContext((/^function _lmG1e\(s\) \{.*$/m.exec(_lmReadSource('LMexpress/engine/core/stats/history-badges.js')) || [''])[0], rctx);
     vm.runInContext(['sbEscHtml', 'sbWarn', 'sbInstallStyles', 'sbEnsureUI', 'sbFillOption', 'sbRender', 'sbCheckJoin'].map(grab).join('\n'), rctx);
     const live = { key: 'eu|ffa', region: 'eu', mode: ':ffa', visible: true, scannable: true, connected: true, alive: false };
     rctx.sbRender(live);
