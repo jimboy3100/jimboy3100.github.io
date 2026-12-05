@@ -675,6 +675,7 @@ for (const [name, q, st] of [['?renderer=webgl', '?renderer=webgl', {}], ['the s
     const sfInit = ast.sourceAst(ts, init, 'render-webgl-init.js');
     const canUseSrc = ast.slice(sfInit, ast.unique(ast.all(ts, sfInit, n => ts.isMethodDeclaration(n) && ast.ident(ts, n.name, 'canUseWebGLScene')), 'canUseWebGLScene'));
     const glwIds = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})');
+    const gatePages = new Map<Record<string, unknown>, PageHandle>();
     const gatePage = (pixi: boolean) => {
         const pg = page(pixi ? '?renderer=pixi' : '?renderer=webgl', makeStorage());
         const D11 = pg.dr as DrawRenderMock & Record<string, unknown>;
@@ -687,6 +688,7 @@ for (const [name, q, st] of [['?renderer=webgl', '?renderer=webgl', {}], ['the s
         });
         if (pixi) D11._lmPixi = { state: 'ready', cells: {}, fxOk: true, jelly: true } as unknown as PixiStateMock;
         else Object.assign(D11, { gl: {}, glTextProgram: {}, glCellProgram: {} });
+        gatePages.set(D11, pg);
         return D11;
     };
     const run = (D11: Record<string, unknown>, cells: unknown[]): string => {
@@ -700,6 +702,45 @@ for (const [name, q, st] of [['?renderer=webgl', '?renderer=webgl', {}], ['the s
         run(wg, []) + ' / ' + run(wg, pellets));
     check('C11: drawPixiCellScene draws a frame without cells (no early false for an empty list)',
         /if \(!P \|\| !P\.cells \|\| !this\._lmPixiActive\(\) \|\| !cellsArray\)\s*return false;/.test(R('LMexpress/engine/core/render/render-pixi-cells.js')));
+    /* C1 (#74 B40.6): jelly on (the default), Cell shadows with offsets and Virus glow. The jelly glow
+     * band has no u_glowShift, so in the PixiJS ordered mode the virus goes whole to its ordered slot
+     * (_lmFgLab and _lmGlowFg of this frame; Cell.draw paints it, shifted glow included) when
+     * _lmPixiVirusSlotSafe proves it; else, and outside the ordered mode, the frame stays on Canvas2D
+     * (SHADOWS). A circle virus keeps the native u_glowShift (no slot). Also with a visible shadow. */
+    {
+        const vd = gatePage(true), vpg = gatePages.get(vd)!, ms = vpg.ctx.defaultmapsettings as Record<string, unknown>;
+        Object.assign(ms, { showCellShadows: true, virusGlow: true, jellyPhisycs: true, virusSpikes: false });
+        vpg.ctx.defaultSettings = { cellShadowOffsetX: 4, cellShadowOffsetY: -5, cellShadowColor: 'rgba(0,0,0,0)', virusGlowSize: 15, virusStrokeSize: 6 };
+        let shColour = false;
+        vd._lmShadowSeen = (virus?: boolean) => (virus ? true : shColour);
+        vd._jellyFrameId = 7;
+        const pts = [{ x: 0, y: -100 }, { x: 87, y: 50 }, { x: -87, y: 50 }];
+        const vir = { id: 1, isVirus: true, x: 0, y: 0, size: 100, points: pts, _jellyFrameId: 7, _lmFgLab: 0, _lmGlowFg: 0, targetNick: '' };
+        const S = glwIds.GLW.SHADOWS;
+        const vrun = (ord: boolean): string => { vd._lmPxOrd = ord; vir._lmFgLab = vir._lmGlowFg = 0; return run(vd, [vir]); };
+        const stamped = () => vir._lmFgLab === vd._glSkinFrame && vir._lmGlowFg === vd._glSkinFrame;
+        const slotOrd = vrun(true), slotStamped = stamped();
+        const plain = vrun(false), plainStamped = vir._lmFgLab !== 0 || vir._lmGlowFg !== 0;
+        vir._jellyFrameId = 6;
+        const stale = vrun(true);
+        vir._jellyFrameId = 7;
+        (vpg.ctx.defaultSettings as Record<string, unknown>).cellShadowOffsetX = 40;
+        const far = vrun(true);
+        (vpg.ctx.defaultSettings as Record<string, unknown>).cellShadowOffsetX = 4;
+        shColour = true;
+        const visible = vrun(true), visibleStamped = stamped();
+        shColour = false;
+        ms.jellyPhisycs = false;
+        const circle = vrun(true), circleStamped = vir._lmFgLab !== 0 || vir._lmGlowFg !== 0;
+        ms.jellyPhisycs = true;
+        const got = [slotOrd, slotStamped, plain, plainStamped, stale, far, visible, visibleStamped, circle, circleStamped].join(' | ');
+        check('C1 (B40.6): ordered PixiJS, jelly on, shifted virus glow: the virus goes to its ordered slot (this frame\'s _lmFgLab / _lmGlowFg), not the whole frame to Canvas2D',
+            slotOrd === 'true ' + glwIds.GLW.WEBGL && slotStamped, got);
+        check('C1 (B40.6): outside the ordered mode, or when _lmPixiVirusSlotSafe refuses (points of an earlier frame, offset over 32 px), the frame stays on Canvas2D (SHADOWS), no stamp outside the ordered mode',
+            plain === 'false ' + S && !plainStamped && stale === 'false ' + S && far === 'false ' + S, got);
+        check('C1 (B40.6): with a visible cell shadow too the jelly virus takes its slot; a circle virus stays native (u_glowShift, no slot)',
+            visible === 'true ' + glwIds.GLW.WEBGL && visibleStamped && circle === 'true ' + glwIds.GLW.WEBGL && !circleStamped, got);
+    }
 }
 /* the context-loss cooldown listener of initWebGL (render-webgl-shaders.js), run alone on a page:
  * (cooldown(pg)).call(D) registers it as initWebGL does for D.glCanvas */
@@ -2175,7 +2216,8 @@ check('ordered mode: a body reaching a box of the run starts a new run, one betw
  * the glow as the stroke's shadow, moved by the offsets; the cell GLSL moves its glow by u_glowShift
  * (0 for the WebGL batch, which never sets it; the quad of a virus grows by it), PixiJS sets it from
  * the offsets in canvas pixels, and canUseWebGLScene admits such a frame as an ordered PixiJS frame
- * (circle bodies; the jelly glow has no shift) instead of sending it whole to Canvas2D */
+ * (circle bodies natively; a jelly virus, whose glow has no shift, through its ordered slot) instead of
+ * sending it whole to Canvas2D */
 {
     const g1 = method(shaders, '_lmGlslCell'), g1f = g1.indexOf('fs: `');
     const G1 = { vs: g1.slice(0, g1f), fs: g1.slice(g1f) };
@@ -2188,8 +2230,9 @@ check('ordered mode: a body reaching a box of the run starts a new run, one betw
         /u_glowShift: \{ value: new Float32Array\(2\), type: 'vec2<f32>' \}/.test(pcells) &&
         /this\._lmPixiVirusGlowShift\(u\.u_glowShift, s \* \(P\.canvas\.width \/ \(this\.canvasWidth \|\| P\.canvas\.width\)\)\);/.test(pcells) &&
         /ms\.showCellShadows && ms\.virusGlow && px > 0/.test(pcells));
-    check('C1: canUseWebGLScene keeps a shifted virus glow on Canvas2D only outside the PixiJS ordered circle mode',
-        /\(_glShadowVir && cell\.isVirus && !\(_ord && !defaultmapsettings\.jellyPhisycs\)\)/.test(init));
+    check('C1: canUseWebGLScene keeps a shifted virus glow on Canvas2D only outside the PixiJS ordered mode; a jelly virus takes its ordered slot there (_lmPixiVirusSlotSafe, run in the C11 block)',
+        /\(_glShadowVir && cell\.isVirus && !_ord\)/.test(init) && /if \(_ord && _glVirShift && cell\.isVirus && defaultmapsettings\.jellyPhisycs\) \{\s+if \(!this\._lmPixiVirusSlotSafe\(cell\)\)/.test(init) &&
+        !/jellyPhisycs\)\)\) \{/.test(init));
 }
 const wlm = OD;
 check('ordered mode: the replay colour filter only in a replay, the CSS grayscale / sepia / hue-rotate(90deg) matrices',

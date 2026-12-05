@@ -1640,9 +1640,11 @@
              * and ejected mass cast none). Fallback reason: 'cellShadows'. Settings that
              * make that shadow paint nothing keep WebGL (_lmShadowSeen). A virus with Virus
              * glow keeps the shadow offsets under the glow colour and blur: shifted, unlike the
-             * GL glow band, so a virus on screen still stays on Canvas2D then. */
+             * GL glow band, so a virus on screen still stays on Canvas2D then (PixiJS ordered
+             * mode: see the cell loop, _glVirShift). */
             var _glShadows = !!defaultmapsettings.showCellShadows && this._lmShadowSeen();
-            var _glShadowVir = !_glShadows && !!defaultmapsettings.showCellShadows && !!defaultmapsettings.virusGlow && this._lmShadowSeen(true);
+            var _glVirShift = !!defaultmapsettings.showCellShadows && !!defaultmapsettings.virusGlow && this._lmShadowSeen(true);
+            var _glShadowVir = !_glShadows && _glVirShift;
             for (var i = 0; i <
                 cellsArray.length; i++) {
                 var cell = cellsArray[i];
@@ -1703,12 +1705,25 @@
                     }
                 }
                 /* (PixiJS ordered mode: a soft disc under each body, _lmPixiOrdAdd; the virus glow
-                 * moved by the shadow offsets, u_glowShift of _lmGlslCell, #74 B40.6/B40.7 C1:
-                 * circle bodies only, the jelly glow has no shift) */
-                if ((_glShadows && !cell.isEjected && !_ord) ||
-                    (_glShadowVir && cell.isVirus && !(_ord && !defaultmapsettings.jellyPhisycs))) {
+                 * moved by the shadow offsets, #74 B40.6/B40.7 C1: a circle body by u_glowShift of
+                 * _lmGlslCell; a jelly virus, whose glow band has no shift, goes whole to its ordered
+                 * slot (Cell.draw on a 2D canvas in its place: _lmFgLab; the packers skip _lmGlowFg;
+                 * _lmPixiSlotBounds covers the shifted stroke and glow) when _lmPixiVirusSlotSafe
+                 * proves it, else the frame stays on Canvas2D. The stamps name this frame only: each
+                 * call of this gate is a new _glSkinFrame) */
+                if ((_glShadows && !cell.isEjected && !_ord) || (_glShadowVir && cell.isVirus && !_ord)) {
                     this._lmGlFallback = 'cellShadows';
                     return this._lmNoGL(this.GLW.SHADOWS);
+                }
+                if (_ord && _glVirShift && cell.isVirus && defaultmapsettings.jellyPhisycs) {
+                    if (!this._lmPixiVirusSlotSafe(cell)) {
+                        this._lmGlFallback = 'cellShadows';
+                        return this._lmNoGL(this.GLW.SHADOWS);
+                    }
+                    cell._lmFgLab = this._glSkinFrame;
+                    cell._lmGlowFg = this._glSkinFrame;
+                    visibleBodyCount++;
+                    continue;
                 }
                 /* PixiJS: without its label meshes (render-pixi-text.js), a cell of the
                  * GPU view with a nick or mass (as drawWebGLCellText shows them: _lmLabelExt) whose

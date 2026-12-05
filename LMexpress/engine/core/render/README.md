@@ -336,6 +336,11 @@ and is removed.
   `Cell.draw` draws over the cells (labels on the overlay: an effect the label pass cannot draw, a cell
   outside the GPU view, a "Player 1 & 2" glow) gets a 2D canvas of its own in its place
   (`_lmPixiSlotAdd`; renderFrame's cell loop hands it to Cell.draw, `_lmFgFor` moves it to its box).
+  A virus glow moved by the cell shadow offsets (Cell shadows and Virus glow on, #74 C1 B40.6): a
+  circle virus moves its GPU glow by `u_glowShift`; a jelly virus, whose glow band has no shift, takes
+  such a slot when `_lmPixiVirusSlotSafe` proves it (current jelly points, offsets up to 32 px, glow
+  and stroke up to 40; `_lmPixiSlotBounds` covers the shifted stroke and glow), else the frame stays on
+  Canvas2D (`cellShadows`).
   Per-cell live suffix composition (B26-B31 in `render-pixi-cells.ts` and `cell-model.ts`) journals
   ordered circular bodies, opponent bands, cell contours, verified radial live dynamic jelly
   fill/contour, circular cached skins, MB rings, and nick/mass/chat labels right after the
