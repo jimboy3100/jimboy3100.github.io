@@ -443,13 +443,11 @@
         }
         catch (er) { }
     }
-    /** @param {string} type @param {unknown} text */
+    /** plain text through LM.ui.toast (theme/ui-kit.js), looked up when shown: none without it (fails closed) @param {'success' | 'info' | 'warning' | 'error'} type @param {unknown} text */
     function toast(type, text) {
-        try {
-            if (window.toastr)
-                window.toastr[type](escapeHtml(text));
-        }
-        catch (e) { }
+        var u = window.LM && window.LM.ui;
+        if (u && typeof u.toast === 'function')
+            u.toast(type, text);
     }
     function ogVer() { return +window.OgVer || 0; }
     function jq() { return window.jQuery || null; }

@@ -183,8 +183,10 @@ check('sha256 matches the standard digest', P.sha256('abc') === crypto.createHas
     store.Userscript3 = 'null';
     check('an old "null" URL value counts as no URL', ctx._lmUsGate(3, 'five()', false) === true);
 })();
-/* ---- the Plugins view in a small fake page (plugins.js mounted on the User Scripts panel) ---- */
-function pluginsPage(store) {
+/* ---- the Plugins view in a small fake page (plugins.js mounted on the User Scripts panel) ----
+ * its messages go through the toast owner, LM.ui.toast (utils/html-escape.js, theme/ui-kit.js, loaded
+ * first unless noOwner: then they are not shown) */
+function pluginsPage(store, noOwner) {
     const timers = [], toasts = [], els = [];
     let confirms = 0;
     const mk = (tag) => {
@@ -214,6 +216,9 @@ function pluginsPage(store) {
     ctx.window = ctx;
     vm.createContext(ctx);
     i18n(ctx);
+    if (!noOwner)
+        for (const f of ['utils/html-escape.js', 'theme/ui-kit.js'])
+            vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', f), 'utf8'), ctx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'plugins.js'), 'utf8'), ctx);
     const flush = () => { for (let i = 0; i < 20 && timers.length; i++)
         timers.splice(0).forEach((f) => f()); };
@@ -271,6 +276,8 @@ function pluginsPage(store) {
     check('R8-2: turning it on anyway: refused, not asked, not stored', r === false && pg.confirms() === 0 && pg.store.UserscriptEnabled2 === '0', { r, confirms: pg.confirms(), on: pg.store.UserscriptEnabled2 });
     check('R8-2: Load of a refused URL: not run and a message says why', pg.ctx._lmUsGate(2, 'x()', true) === false && pg.confirms() === 0 &&
         pg.toasts.join('|') === 'warning:' + i18n.t('modules.plugins.badUrlToast', [2]), pg.toasts);
+    const bare = pluginsPage({ Userscript2: '//evil.example/x.js', Userscripttexture2: 'x()', UserscriptEnabled2: '0' }, true), gate = bare.ctx._lmUsGate;
+    check('R8-2: without the toast owner (LM.ui.toast) the refusal still holds and no message is shown (fails closed)', typeof gate === 'function' && gate(2, 'x()', true) === false && bare.toasts.length === 0, bare.toasts);
     const on = pluginsPage({ Userscript3: 'https://ex.com/my script.js', Userscripttexture3: 'x()', UserscriptEnabled3: '1' });
     const findOn = (t) => { const w = (e) => e._t === t || e.children.some(w); return w(on.byId('lm-us-ext')); };
     check('R8-2: a slot still on with a refused URL says it does not run and can be turned off', findOn(i18n.t('modules.plugins.stBadUrl')) &&

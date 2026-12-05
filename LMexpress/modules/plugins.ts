@@ -389,9 +389,9 @@ declare var module: { exports: unknown } | undefined;
     function setDir(e: Element | null) {
         try { if (e && window.LMi18n && window.LMi18n.dir) e.setAttribute('dir', window.LMi18n.dir()); } catch (er) { }
     }
-    /** @param {string} type @param {unknown} text */
-    function toast(type: string, text: unknown) {
-        try { if (window.toastr) window.toastr[type](escapeHtml(text)); } catch (e) { }
+    /** plain text through LM.ui.toast (theme/ui-kit.js), looked up when shown: none without it (fails closed) @param {'success' | 'info' | 'warning' | 'error'} type @param {unknown} text */
+    function toast(type: 'success' | 'info' | 'warning' | 'error', text: unknown) {
+        var u = window.LM && window.LM.ui; if (u && typeof u.toast === 'function') u.toast(type, text);
     }
     function ogVer() { return +window.OgVer || 0; }
     function jq() { return window.jQuery || null; }
