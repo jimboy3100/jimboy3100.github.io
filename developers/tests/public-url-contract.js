@@ -53,6 +53,47 @@ check('bare origin in postMessage does not protect all files by itself', () => {
     const found = R.extract('outside.js', "var origin = 'https://www.legendmod.ml';", { cfg, inv, external: true });
     assert(!found.patterns.some(p => p.prefix === ''));
 });
+check('live quarantine/extras-old files are compatibility URLs with a live referrer, and deletion-guard refuses to delete them', () => {
+    const repoRoot = path.resolve(__dirname, '../..');
+    const guard = require('../audit/deletion-guard');
+    const pu = JSON.parse(fs.readFileSync(path.join(repoRoot, 'developers/audit/public-urls.json'), 'utf8'));
+    const grep = childProcess.execFileSync('git', ['grep', '-I', '-o', '-E', 'quarantine(/|%2F)extras-old(/|%2F)[A-Za-z0-9_.%/-]+', '--',
+        '*.html', '*.js', '*.ts', '*.css', ':(exclude)quarantine', ':(exclude)languages', ':(exclude,glob)developers/*/**'], { cwd: repoRoot, encoding: 'utf8' });
+    const referrers = new Map();
+    for (const line of grep.split(/\r?\n/)) {
+        const at = line.indexOf(':');
+        if (at < 0)
+            continue;
+        const target = decodeURIComponent(line.slice(at + 1));
+        const file = path.join(repoRoot, target);
+        if (!fs.existsSync(file) || !fs.statSync(file).isFile())
+            continue;
+        const from = referrers.get(target) || new Set();
+        from.add(line.slice(0, at));
+        referrers.set(target, from);
+    }
+    const live = [...referrers.keys()].sort();
+    assert.deepEqual(live, [
+        'quarantine/extras-old/2020.html',
+        'quarantine/extras-old/LcHistory/LcSlideshow.html',
+        'quarantine/extras-old/LcHistory/LegendClanAdvertisementFinal.mp4',
+        'quarantine/extras-old/banneranimated3.html',
+        'quarantine/extras-old/banneranimated4.html',
+        'quarantine/extras-old/banneranimated9.html',
+        'quarantine/extras-old/banneranimatedLegendmod2020.html',
+        'quarantine/extras-old/bannermembers.html',
+        'quarantine/extras-old/jim.lm'
+    ], 'the live files name other quarantine/extras-old files: register them in public-urls.json compatibility and quarantine/README.md');
+    for (const p of live) {
+        const entry = (pu.compatibility || []).find(e => e.path === p);
+        const from = [...(referrers.get(p) || [])];
+        assert(entry, p + ' is not a public-urls.json compatibility entry');
+        assert(from.some(r => (entry.why || '').includes(r)), p + ': its why names none of its live referrers ' + from.join(', '));
+    }
+    const problems = guard.validate(live, pu, pu, [], []);
+    for (const p of live)
+        assert(problems.includes(p + ': protected public path; retain original address'), 'deletion-guard does not refuse to delete ' + p);
+});
 const redirectRoot = path.resolve(__dirname, '../..');
 const redirectOld = {
     features: "var target=new URL('/',location.origin);target.search=location.search;target.searchParams.delete('nav');var parts=location.hash.slice(1).split('&').filter(function(part){return part.indexOf('lm=')===0;});target.hash=['Features'].concat(parts).join('&');location.replace(target.href);",
