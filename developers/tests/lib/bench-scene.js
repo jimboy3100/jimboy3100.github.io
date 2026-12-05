@@ -563,6 +563,71 @@
             return 'webgl2';
         return 'canvas2d';
     }
+    /* #74 PX-05: the PixiJS fallback and bridge counters over the measured interval, read by the
+     * benchmark only (the client keeps no telemetry of its own for them). One frame's ordered slots
+     * (render-pixi-cells.js) as _lmPixiSlotsSync is about to sync them: the slots this frame reserved
+     * (_lmPxO.slotN), the pool (P.slots) and its backing pixels, the reserved slots whose backing
+     * covers the whole canvas, and the source.update calls the sync makes (a slot this frame
+     * reserved and painted, not the placeholder of a native body) with their pixels: the upload is
+     * the whole backing. */
+    function pixiSlotFrame(slots, f, frame, W, H) {
+        var o = { reserved: 0, pool: slots.length, backingPx: 0, fullScreen: 0, uploads: 0, uploadPx: 0 };
+        for (var k = 0; k < slots.length; k++) {
+            var S = slots[k];
+            if (!S)
+                continue;
+            var px = S.canvas ? S.cw * S.ch : 0;
+            o.backingPx += px;
+            if (!S.used || S.lastF !== f)
+                continue;
+            o.reserved++;
+            if (W > 0 && H > 0 && S.cw >= W && S.ch >= H)
+                o.fullScreen++;
+            if (S.paintF === f && S.nativeBodyF !== frame && S.src) {
+                o.uploads++;
+                o.uploadPx += px;
+            }
+        }
+        return o;
+    }
+    function pixiCounterAcc() {
+        return { slotFrames: 0, slots: 0, slotsMax: 0, slotPool: 0, slotBackingPx: 0, slotBytes: 0, fullScreen: 0, slotUploads: 0, slotUploadPx: 0, slotUploadFrames: 0, bridgeFrames: 0, bridgePx: 0 };
+    }
+    /* the cumulative counters at the start: 2D calls on #canvas (P.inkN, plus P.ink of the frame
+     * being drawn), drawImages outside it (P.inkOff), stand-in context misses (P.fxMiss) and their
+     * reasons (P.fxMissBy, while a diagnostic set the map) */
+    function pixiCounterSnap(P) {
+        var by = null;
+        if (P.fxMissBy) {
+            by = {};
+            for (var k in P.fxMissBy)
+                by[k] = P.fxMissBy[k];
+        }
+        return { P: P, ink: (P.inkN || 0) + (P.ink || 0), inkOff: P.inkOff || 0, fxMiss: P.fxMiss || 0, by: by };
+    }
+    /* the counters of the interval: null without a PixiJS state; a state made again meanwhile
+     * (context restore, renderer switch) counts from 0 */
+    function pixiCounters(s0, P, acc, frames) {
+        if (!P)
+            return null;
+        var b = s0 && s0.P === P ? s0 : null;
+        var d = function (v, v0) { return Math.max(0, v - v0); };
+        var by = null;
+        if (P.fxMissBy) {
+            by = {};
+            for (var k in P.fxMissBy) {
+                var n = d(P.fxMissBy[k], b && b.by && b.by[k] || 0);
+                if (n > 0)
+                    by[k] = n;
+            }
+        }
+        return {
+            frames: frames, slotFrames: acc.slotFrames, slots: acc.slots, slotsMax: acc.slotsMax, slotPool: acc.slotPool, slotBackingPx: acc.slotBackingPx,
+            slotBytes: acc.slotBytes, fullScreen: acc.fullScreen, slotUploads: acc.slotUploads, slotUploadPx: acc.slotUploadPx, slotUploadFrames: acc.slotUploadFrames,
+            bridgeFrames: acc.bridgeFrames, bridgePx: acc.bridgePx,
+            ink: d((P.inkN || 0) + (P.ink || 0), b ? b.ink : 0), inkOff: d(P.inkOff || 0, b ? b.inkOff : 0), fxMiss: d(P.fxMiss || 0, b ? b.fxMiss : 0), fxMissBy: by
+        };
+    }
     /* replaces the method k of o (its own property while counting, then as it was) */
     function wrapMethod(o, k, make, un) {
         var orig = o[k];
@@ -691,7 +756,8 @@
         encodeUpdate: encodeUpdate, encodeClear: encodeClear, encodeBorder: encodeBorder, encodeAddOwn: encodeAddOwn, sees: sees, seenFood: seenFood, socketId: socketId,
         percentile: percentile, dist: dist, createScopes: createScopes, STAGES: STAGES, WRAPS: WRAPS, calibrate: calibrate,
         bufferPayloadBytes: bufferPayloadBytes, rgba8TexturePayload: rgba8TexturePayload, gpuWriteBufferBytes: gpuWriteBufferBytes,
-        gpuExtent: gpuExtent, gpuTextureBytes: gpuTextureBytes, instrumentGPU: instrumentGPU, detectBackend: detectBackend
+        gpuExtent: gpuExtent, gpuTextureBytes: gpuTextureBytes, instrumentGPU: instrumentGPU, detectBackend: detectBackend,
+        pixiSlotFrame: pixiSlotFrame, pixiCounterAcc: pixiCounterAcc, pixiCounterSnap: pixiCounterSnap, pixiCounters: pixiCounters
     };
     if (typeof module === 'object' && module.exports && typeof window === 'undefined') {
         module.exports = pure;
@@ -1090,9 +1156,82 @@
             return;
         s.sc.on = false;
         removeTiming(s);
+        if (s.unPixi)
+            s.unPixi();
         var winGlobals = window;
         if (winGlobals._lmScope === s.sc)
             winGlobals._lmScope = s.prevScope || null;
+    }
+    /* #74 PX-05: the PixiJS presents' slot syncs and #canvas bridge uploads while measuring
+     * (_lmPixiSlotsSync and _lmPixiBridgeSync wrapped for the interval, nothing else changed) and
+     * the cumulative counters (pixiCounterSnap); the reasons of the stand-in misses are counted
+     * into a map of the interval when no diagnostic set one. finish() puts all back and gives the
+     * counters (null without a PixiJS state); stopMeasure puts them back when a run stops early. */
+    function pixiCountStart(s) {
+        var dr = DR(), drRec = dr, un = [];
+        var P0 = dr._lmPixi, snap = P0 ? pixiCounterSnap(P0) : null, acc = pixiCounterAcc();
+        var ownBy = !!(P0 && !P0.fxMissBy), hadBy = !!P0 && Object.prototype.hasOwnProperty.call(P0, 'fxMissBy'), prevBy = P0 ? P0.fxMissBy : null;
+        var setBy = {};
+        if (ownBy)
+            P0.fxMissBy = setBy;
+        wrapMethod(drRec, '_lmPixiSlotsSync', function (sync) {
+            return function () {
+                var P = arguments[0], f = this._glSkinFrame;
+                var fr = P && P.slots && P.canvas ? pixiSlotFrame(P.slots, f, P.frameN || 0, P.canvas.width, P.canvas.height) : null, lf0 = P ? P.linkFail : null;
+                var ret = sync.apply(this, arguments);
+                /* a sync that set a link failure (an open live-suffix journal) uploaded nothing */
+                if (fr && P && !(P.linkFail && P.linkFail !== lf0)) {
+                    acc.slotFrames++;
+                    acc.slots += fr.reserved;
+                    acc.slotsMax = Math.max(acc.slotsMax, fr.reserved);
+                    acc.slotPool = Math.max(acc.slotPool, fr.pool);
+                    acc.slotBackingPx = Math.max(acc.slotBackingPx, fr.backingPx);
+                    acc.slotBytes = Math.max(acc.slotBytes, P.slotBytes || 0);
+                    acc.fullScreen += fr.fullScreen;
+                    acc.slotUploads += fr.uploads;
+                    acc.slotUploadPx += fr.uploadPx;
+                    if (fr.uploads)
+                        acc.slotUploadFrames++;
+                }
+                return ret;
+            };
+        }, un);
+        wrapMethod(drRec, '_lmPixiBridgeSync', function (sync) {
+            return function () {
+                var B = arguments[0];
+                var ret = sync.apply(this, arguments);
+                var P = this._lmPixi;
+                /* the #canvas bridge only, not the overlays modules put at its place (_lmPixiExtras) */
+                if (B && B.canvas && P && B === P.bridge) {
+                    acc.bridgeFrames++;
+                    acc.bridgePx += B.canvas.width * B.canvas.height;
+                }
+                return ret;
+            };
+        }, un);
+        var done = false;
+        var restore = function () {
+            if (done)
+                return;
+            done = true;
+            un.forEach(function (u) { u(); });
+            if (ownBy && P0.fxMissBy === setBy) {
+                if (hadBy)
+                    P0.fxMissBy = prevBy || null;
+                else
+                    delete P0.fxMissBy;
+            }
+            if (s.unPixi === restore)
+                s.unPixi = null;
+        };
+        s.unPixi = restore;
+        return {
+            finish: function (frames) {
+                var out = pixiCounters(snap, DR()._lmPixi, acc, frames);
+                restore();
+                return out;
+            }
+        };
     }
     function measureFrames(s, ms) {
         return new Promise(function (resolve) {
@@ -1100,6 +1239,7 @@
             var drFields = dr;
             var why0 = drFields._lmGlWhyN ? Array.prototype.slice.call(drFields._lmGlWhyN) : null;
             var prep0 = s.prepareAttempts || 0, presAtt0 = s.presentAttempts || 0, presOk0 = s.presents || 0, presFail0 = s.presentFailures || 0;
+            var pxc = pixiCountStart(s);
             var lt = { n: 0, ms: 0, max: 0, supported: false }, obs = null;
             try {
                 obs = new PerformanceObserver(function (list) {
@@ -1152,7 +1292,8 @@
                     iv: iv, rt: rt, secs: secs, packetMs: s.packetIncl - pk0, ticks: s.w.tick - ticks0, glFrames: glN,
                     whyCounts: whyCounts,
                     present: { prepareAttempts: (s.prepareAttempts || 0) - prep0, presentAttempts: (s.presentAttempts || 0) - presAtt0, presents: (s.presents || 0) - presOk0, presentFailures: (s.presentFailures || 0) - presFail0, zeroRenderFrames: zeroRenderFrames },
-                    longTasks: { supported: lt.supported, count: lt.n, ms: r2(lt.ms), max: r2(lt.max), msPerSec: r2(secs ? lt.ms / secs : 0) }
+                    longTasks: { supported: lt.supported, count: lt.n, ms: r2(lt.ms), max: r2(lt.max), msPerSec: r2(secs ? lt.ms / secs : 0) },
+                    pixi: pxc.finish((s.presentAttempts || 0) - presAtt0)
                 });
             }
             requestAnimationFrame(f);
@@ -1586,7 +1727,7 @@
             sockets: { requested: s.socketsRequested, actual: s.socketsActual },
             frames: fr.iv.length, secs: r2(fr.secs), fps: r2(fr.iv.length / fr.secs), ticksPerSec: r2(fr.ticks / fr.secs),
             glShare: fr.iv.length ? r2(fr.glFrames / fr.iv.length) : 0,
-            whyCounts: fr.whyCounts, present: fr.present,
+            whyCounts: fr.whyCounts, present: fr.present, pixi: fr.pixi,
             frameMs: dist(fr.iv), renderMs: dist(fr.rt), packetMsPerSec: r2(fr.packetMs / fr.secs), longTasks: fr.longTasks,
             stages: {}, counts: cnt, world: worldEnd, foodObs: foodEnd, heapMB: { before: heap0, after: heapMB() }, errors: s.errors, missingStages: s.missing
         };

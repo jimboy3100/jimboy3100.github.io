@@ -146,6 +146,26 @@ interface GpuAdapterView { info?: GpuAdapterInfoView; isFallbackAdapter?: boolea
 interface GpuQueueView { onSubmittedWorkDone?(): Promise<unknown> }
 interface GpuDeviceView { queue?: GpuQueueView }
 interface AdapterIdentity { vendor: string; architecture: string; device: string; description: string; fallback: boolean; source: string }
+/* #74 PX-05: the parts of the PixiJS state (render-pixi-*.js) the fallback and bridge counters read */
+interface PixiSlotView { cw: number; ch: number; canvas?: unknown; src?: unknown; used?: boolean; lastF?: number; paintF?: number; nativeBodyF?: number }
+interface PixiCounterState {
+    slots?: (PixiSlotView | null)[] | null; slotBytes?: number; frameN?: number; canvas?: { width: number; height: number };
+    linkFail?: string | null | false; bridge?: { canvas: { width: number; height: number } } | null;
+    ink?: number; inkN?: number; inkOff?: number; fxMiss?: number; fxMissBy?: Record<string, number> | null;
+}
+/* one frame's ordered slots as _lmPixiSlotsSync is about to sync them */
+interface PixiSlotFrame { reserved: number; pool: number; backingPx: number; fullScreen: number; uploads: number; uploadPx: number }
+/* the slot and bridge frames summed over the measured interval */
+interface PixiCounterAcc {
+    slotFrames: number; slots: number; slotsMax: number; slotPool: number; slotBackingPx: number; slotBytes: number;
+    fullScreen: number; slotUploads: number; slotUploadPx: number; slotUploadFrames: number; bridgeFrames: number; bridgePx: number;
+}
+/* the cumulative counters of the PixiJS state at the start of the interval */
+interface PixiCounterSnap { P: PixiCounterState; ink: number; inkOff: number; fxMiss: number; by: Record<string, number> | null }
+/* the counters of a scene over the measured interval (totals; frames: PixiJS presents tried) */
+interface BenchPixiCounters extends PixiCounterAcc {
+    frames: number; ink: number; inkOff: number; fxMiss: number; fxMissBy: Record<string, number> | null;
+}
 interface PixiStateView {
     gl?: WebGL2RenderingContext | null;
     frames?: number;
@@ -169,6 +189,7 @@ interface BenchSession {
     presents?: number;
     presentFailures?: number;
     wrapped?: WrappedEntry[];
+    unPixi?: (() => void) | null;
     missing?: string[];
     unCam?: () => void;
     prevSettings?: Record<string, unknown>;
@@ -244,6 +265,7 @@ interface BenchRunResult {
     heapMB: { before: number | null; after: number | null };
     errors: number;
     missingStages: string[] | undefined;
+    pixi: BenchPixiCounters | null;
 }
 interface CaptureOut {
     png: string;
@@ -282,6 +304,10 @@ interface BenchPureApi {
     gpuTextureBytes(format: unknown, size: unknown): number | null;
     instrumentGPU(device: GpuDeviceView, st: BenchCountStats): () => void;
     detectBackend(dr: LmDrawRender | null | undefined): string;
+    pixiSlotFrame(slots: readonly (PixiSlotView | null)[], f: number, frame: number, W: number, H: number): PixiSlotFrame;
+    pixiCounterAcc(): PixiCounterAcc;
+    pixiCounterSnap(P: PixiCounterState): PixiCounterSnap;
+    pixiCounters(s0: PixiCounterSnap | null, P: PixiCounterState | null | undefined, acc: PixiCounterAcc, frames: number): BenchPixiCounters | null;
 }
 interface BenchFullApi extends BenchPureApi {
     calibrateGpu(): number;
@@ -737,6 +763,60 @@ interface BenchWindowRoot {
         if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost())) return 'webgl2';
         return 'canvas2d';
     }
+
+    /* #74 PX-05: the PixiJS fallback and bridge counters over the measured interval, read by the
+     * benchmark only (the client keeps no telemetry of its own for them). One frame's ordered slots
+     * (render-pixi-cells.js) as _lmPixiSlotsSync is about to sync them: the slots this frame reserved
+     * (_lmPxO.slotN), the pool (P.slots) and its backing pixels, the reserved slots whose backing
+     * covers the whole canvas, and the source.update calls the sync makes (a slot this frame
+     * reserved and painted, not the placeholder of a native body) with their pixels: the upload is
+     * the whole backing. */
+    function pixiSlotFrame(slots: readonly (PixiSlotView | null)[], f: number, frame: number, W: number, H: number): PixiSlotFrame {
+        var o: PixiSlotFrame = { reserved: 0, pool: slots.length, backingPx: 0, fullScreen: 0, uploads: 0, uploadPx: 0 };
+        for (var k = 0; k < slots.length; k++) {
+            var S = slots[k];
+            if (!S) continue;
+            var px = S.canvas ? S.cw * S.ch : 0;
+            o.backingPx += px;
+            if (!S.used || S.lastF !== f) continue;
+            o.reserved++;
+            if (W > 0 && H > 0 && S.cw >= W && S.ch >= H) o.fullScreen++;
+            if (S.paintF === f && S.nativeBodyF !== frame && S.src) { o.uploads++; o.uploadPx += px; }
+        }
+        return o;
+    }
+    function pixiCounterAcc(): PixiCounterAcc {
+        return { slotFrames: 0, slots: 0, slotsMax: 0, slotPool: 0, slotBackingPx: 0, slotBytes: 0, fullScreen: 0, slotUploads: 0, slotUploadPx: 0, slotUploadFrames: 0, bridgeFrames: 0, bridgePx: 0 };
+    }
+    /* the cumulative counters at the start: 2D calls on #canvas (P.inkN, plus P.ink of the frame
+     * being drawn), drawImages outside it (P.inkOff), stand-in context misses (P.fxMiss) and their
+     * reasons (P.fxMissBy, while a diagnostic set the map) */
+    function pixiCounterSnap(P: PixiCounterState): PixiCounterSnap {
+        var by: Record<string, number> | null = null;
+        if (P.fxMissBy) { by = {}; for (var k in P.fxMissBy) by[k] = P.fxMissBy[k]; }
+        return { P: P, ink: (P.inkN || 0) + (P.ink || 0), inkOff: P.inkOff || 0, fxMiss: P.fxMiss || 0, by: by };
+    }
+    /* the counters of the interval: null without a PixiJS state; a state made again meanwhile
+     * (context restore, renderer switch) counts from 0 */
+    function pixiCounters(s0: PixiCounterSnap | null, P: PixiCounterState | null | undefined, acc: PixiCounterAcc, frames: number): BenchPixiCounters | null {
+        if (!P) return null;
+        var b = s0 && s0.P === P ? s0 : null;
+        var d = function (v: number, v0: number): number { return Math.max(0, v - v0); };
+        var by: Record<string, number> | null = null;
+        if (P.fxMissBy) {
+            by = {};
+            for (var k in P.fxMissBy) {
+                var n = d(P.fxMissBy[k], b && b.by && b.by[k] || 0);
+                if (n > 0) by[k] = n;
+            }
+        }
+        return {
+            frames: frames, slotFrames: acc.slotFrames, slots: acc.slots, slotsMax: acc.slotsMax, slotPool: acc.slotPool, slotBackingPx: acc.slotBackingPx,
+            slotBytes: acc.slotBytes, fullScreen: acc.fullScreen, slotUploads: acc.slotUploads, slotUploadPx: acc.slotUploadPx, slotUploadFrames: acc.slotUploadFrames,
+            bridgeFrames: acc.bridgeFrames, bridgePx: acc.bridgePx,
+            ink: d((P.inkN || 0) + (P.ink || 0), b ? b.ink : 0), inkOff: d(P.inkOff || 0, b ? b.inkOff : 0), fxMiss: d(P.fxMiss || 0, b ? b.fxMiss : 0), fxMissBy: by
+        };
+    }
     /* replaces the method k of o (its own property while counting, then as it was) */
     function wrapMethod(o: Record<string, unknown>, k: string, make: (orig: GpuFn) => GpuFn, un: (() => void)[]): void {
         var orig = o[k];
@@ -832,7 +912,8 @@ interface BenchWindowRoot {
         encodeUpdate: encodeUpdate, encodeClear: encodeClear, encodeBorder: encodeBorder, encodeAddOwn: encodeAddOwn, sees: sees, seenFood: seenFood, socketId: socketId,
         percentile: percentile, dist: dist, createScopes: createScopes, STAGES: STAGES, WRAPS: WRAPS, calibrate: calibrate,
         bufferPayloadBytes: bufferPayloadBytes, rgba8TexturePayload: rgba8TexturePayload, gpuWriteBufferBytes: gpuWriteBufferBytes,
-        gpuExtent: gpuExtent, gpuTextureBytes: gpuTextureBytes, instrumentGPU: instrumentGPU, detectBackend: detectBackend
+        gpuExtent: gpuExtent, gpuTextureBytes: gpuTextureBytes, instrumentGPU: instrumentGPU, detectBackend: detectBackend,
+        pixiSlotFrame: pixiSlotFrame, pixiCounterAcc: pixiCounterAcc, pixiCounterSnap: pixiCounterSnap, pixiCounters: pixiCounters
     };
     if (typeof module === 'object' && module.exports && typeof window === 'undefined') { module.exports = pure; return; }
     var benchRoot = root as BenchWindowRoot;
@@ -1089,8 +1170,69 @@ interface BenchWindowRoot {
         if (!s.sc.on) return;
         s.sc.on = false;
         removeTiming(s);
+        if (s.unPixi) s.unPixi();
         var winGlobals = window as unknown as { _lmScope?: LmScope | null };
         if (winGlobals._lmScope === (s.sc as unknown as LmScope)) winGlobals._lmScope = s.prevScope || null;
+    }
+
+    /* #74 PX-05: the PixiJS presents' slot syncs and #canvas bridge uploads while measuring
+     * (_lmPixiSlotsSync and _lmPixiBridgeSync wrapped for the interval, nothing else changed) and
+     * the cumulative counters (pixiCounterSnap); the reasons of the stand-in misses are counted
+     * into a map of the interval when no diagnostic set one. finish() puts all back and gives the
+     * counters (null without a PixiJS state); stopMeasure puts them back when a run stops early. */
+    function pixiCountStart(s: BenchSession): { finish(frames: number): BenchPixiCounters | null } {
+        var dr = DR(), drRec = dr as unknown as Record<string, unknown>, un: (() => void)[] = [];
+        var P0 = dr._lmPixi as PixiCounterState | null | undefined, snap = P0 ? pixiCounterSnap(P0) : null, acc = pixiCounterAcc();
+        var ownBy = !!(P0 && !P0.fxMissBy), hadBy = !!P0 && Object.prototype.hasOwnProperty.call(P0, 'fxMissBy'), prevBy = P0 ? P0.fxMissBy : null;
+        var setBy: Record<string, number> = {};
+        if (ownBy) P0!.fxMissBy = setBy;
+        wrapMethod(drRec, '_lmPixiSlotsSync', function (sync) {
+            return function (this: unknown) {
+                var P = arguments[0] as PixiCounterState | null | undefined, f = (this as { _glSkinFrame?: number })._glSkinFrame as number;
+                var fr = P && P.slots && P.canvas ? pixiSlotFrame(P.slots, f, P.frameN || 0, P.canvas.width, P.canvas.height) : null, lf0 = P ? P.linkFail : null;
+                var ret = sync.apply(this, arguments as unknown as unknown[]);
+                /* a sync that set a link failure (an open live-suffix journal) uploaded nothing */
+                if (fr && P && !(P.linkFail && P.linkFail !== lf0)) {
+                    acc.slotFrames++;
+                    acc.slots += fr.reserved;
+                    acc.slotsMax = Math.max(acc.slotsMax, fr.reserved);
+                    acc.slotPool = Math.max(acc.slotPool, fr.pool);
+                    acc.slotBackingPx = Math.max(acc.slotBackingPx, fr.backingPx);
+                    acc.slotBytes = Math.max(acc.slotBytes, P.slotBytes || 0);
+                    acc.fullScreen += fr.fullScreen;
+                    acc.slotUploads += fr.uploads;
+                    acc.slotUploadPx += fr.uploadPx;
+                    if (fr.uploads) acc.slotUploadFrames++;
+                }
+                return ret;
+            };
+        }, un);
+        wrapMethod(drRec, '_lmPixiBridgeSync', function (sync) {
+            return function (this: unknown) {
+                var B = arguments[0] as { canvas?: { width: number; height: number } } | null | undefined;
+                var ret = sync.apply(this, arguments as unknown as unknown[]);
+                var P = (this as { _lmPixi?: PixiCounterState | null })._lmPixi;
+                /* the #canvas bridge only, not the overlays modules put at its place (_lmPixiExtras) */
+                if (B && B.canvas && P && B === P.bridge) { acc.bridgeFrames++; acc.bridgePx += B.canvas.width * B.canvas.height; }
+                return ret;
+            };
+        }, un);
+        var done = false;
+        var restore = function (): void {
+            if (done) return;
+            done = true;
+            un.forEach(function (u) { u(); });
+            if (ownBy && P0!.fxMissBy === setBy) { if (hadBy) P0!.fxMissBy = prevBy || null; else delete P0!.fxMissBy; }
+            if (s.unPixi === restore) s.unPixi = null;
+        };
+        s.unPixi = restore;
+        return {
+            finish: function (frames: number): BenchPixiCounters | null {
+                var out = pixiCounters(snap, DR()._lmPixi as PixiCounterState | null | undefined, acc, frames);
+                restore();
+                return out;
+            }
+        };
     }
 
     function measureFrames(s: BenchSession, ms: number): Promise<{
@@ -1103,12 +1245,14 @@ interface BenchWindowRoot {
         whyCounts: Record<string, number> | null;
         present: { prepareAttempts: number; presentAttempts: number; presents: number; presentFailures: number; zeroRenderFrames: number };
         longTasks: { supported: boolean; count: number; ms: number; max: number; msPerSec: number };
+        pixi: BenchPixiCounters | null;
     }> {
         return new Promise(function (resolve) {
             var iv: number[] = [], rt: number[] = [], prev = 0, t0 = now(), pk0 = s.packetIncl, ticks0 = s.w.tick, glN = 0, zeroRenderFrames = 0, dr = DR();
             var drFields = dr as LmDrawRender & { _lmGlWhyN?: ArrayLike<number>; GLW_IDS?: string[] };
             var why0 = drFields._lmGlWhyN ? Array.prototype.slice.call(drFields._lmGlWhyN) as number[] : null;
             var prep0 = s.prepareAttempts || 0, presAtt0 = s.presentAttempts || 0, presOk0 = s.presents || 0, presFail0 = s.presentFailures || 0;
+            var pxc = pixiCountStart(s);
             var lt = { n: 0, ms: 0, max: 0, supported: false }, obs: PerformanceObserver | null = null;
             try {
                 obs = new PerformanceObserver(function (list) {
@@ -1147,7 +1291,8 @@ interface BenchWindowRoot {
                     iv: iv, rt: rt, secs: secs, packetMs: s.packetIncl - pk0, ticks: s.w.tick - ticks0, glFrames: glN,
                     whyCounts: whyCounts,
                     present: { prepareAttempts: (s.prepareAttempts || 0) - prep0, presentAttempts: (s.presentAttempts || 0) - presAtt0, presents: (s.presents || 0) - presOk0, presentFailures: (s.presentFailures || 0) - presFail0, zeroRenderFrames: zeroRenderFrames },
-                    longTasks: { supported: lt.supported, count: lt.n, ms: r2(lt.ms), max: r2(lt.max), msPerSec: r2(secs ? lt.ms / secs : 0) }
+                    longTasks: { supported: lt.supported, count: lt.n, ms: r2(lt.ms), max: r2(lt.max), msPerSec: r2(secs ? lt.ms / secs : 0) },
+                    pixi: pxc.finish((s.presentAttempts || 0) - presAtt0)
                 });
             }
             requestAnimationFrame(f);
@@ -1455,7 +1600,7 @@ interface BenchWindowRoot {
             sockets: { requested: s.socketsRequested, actual: s.socketsActual },
             frames: fr.iv.length, secs: r2(fr.secs), fps: r2(fr.iv.length / fr.secs), ticksPerSec: r2(fr.ticks / fr.secs),
             glShare: fr.iv.length ? r2(fr.glFrames / fr.iv.length) : 0,
-            whyCounts: fr.whyCounts, present: fr.present,
+            whyCounts: fr.whyCounts, present: fr.present, pixi: fr.pixi,
             frameMs: dist(fr.iv), renderMs: dist(fr.rt), packetMsPerSec: r2(fr.packetMs / fr.secs), longTasks: fr.longTasks,
             stages: {}, counts: cnt, world: worldEnd, foodObs: foodEnd, heapMB: { before: heap0, after: heapMB() }, errors: s.errors, missingStages: s.missing
         };

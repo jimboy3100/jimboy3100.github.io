@@ -289,6 +289,16 @@ status (INVALID when the page fell back to another backend; INCOMPARABLE when GP
 anti-aliasing, browser, canvas or DPR differ). The WebGPU measurement and its decision rule are in the
 [render README](../../LMexpress/engine/core/render/README.md#webgpu-measurement-74-d9).
 
+On a PixiJS backend every scene also records the PixiJS fallback and bridge counters over the measured
+interval (result `pixi`, #74 PX-05; information, never gated or ranked): ordered slots per present
+(most in one frame, the pool, its backing pixels and `P.slotBytes`), slots whose backing covers the
+whole canvas, slot `source.update` calls with their pixels and the share of presents that made one,
+`#canvas` bridge uploads with their pixels and share, the 2D calls on `#canvas` (`P.inkN`, off
+screen `P.inkOff`) and the stand-in context misses `P.fxMiss` with their reasons (`P.fxMissBy`, set
+for the interval when no diagnostic set it). The benchmark reads them by wrapping `_lmPixiSlotsSync`
+and `_lmPixiBridgeSync` while it measures; the client keeps no telemetry for them. `--run` and
+`--quick` print one `pixi:` line per scene, `--compare-renderers` adds a table to its report.
+
 `--quick` runs 6 scenes (about a minute and a half after the page has loaded; one of them Full
 Map with 15 spectators, one multibox with two units) and compares them with
 `bench-baseline.json`. Every scene also records long tasks (count, ms per second, longest) and

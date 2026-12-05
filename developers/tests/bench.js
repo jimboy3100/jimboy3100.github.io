@@ -183,6 +183,31 @@ function pctDelta(cur, base) {
 function naCell(v) {
     return v === null ? 'n/a' : v === undefined ? '-' : v;
 }
+/* #74 PX-05: the PixiJS fallback and bridge counters per tried present (information: never gated
+ * or ranked). Shares: the presents that uploaded the #canvas bridge, and that uploaded at least
+ * one ordered slot (source.update); MPx: megapixels uploaded per present. */
+function pixiShares(p) {
+    const n = Math.max(1, p.frames), r2 = (v) => Math.round(v * 100) / 100, mpx = (px) => r2(px / 1e6);
+    return {
+        frames: p.frames, slotsPerFrame: r2(p.slots / n), slotsMax: p.slotsMax, slotPool: p.slotPool, slotBackingMPx: mpx(p.slotBackingPx),
+        slotMB: r2(p.slotBytes / 1048576), fullScreen: p.fullScreen, slotUploads: p.slotUploads, slotUploadsPerFrame: r2(p.slotUploads / n),
+        slotUploadSharePct: Math.round(p.slotUploadFrames / n * 1000) / 10, slotUploadMPxPerFrame: mpx(p.slotUploadPx / n),
+        bridgeFrames: p.bridgeFrames, bridgeSharePct: Math.round(p.bridgeFrames / n * 1000) / 10, bridgeMPxPerFrame: mpx(p.bridgePx / n),
+        ink: p.ink, inkPerFrame: r2(p.ink / n), inkOff: p.inkOff, fxMiss: p.fxMiss, fxMissBy: p.fxMissBy
+    };
+}
+/* the reasons of the stand-in misses, most first ('' without the map) */
+function fxMissReasons(by) {
+    return by ? Object.keys(by).sort((a, b) => (by[b] - by[a]) || (a < b ? -1 : 1)).map((k) => k + ' ' + by[k]).join(', ') : '';
+}
+/* one line of a scene's counters (bench.js --run / --quick) */
+function pixiLine(p) {
+    const x = pixiShares(p), why = fxMissReasons(p.fxMissBy);
+    return 'presents ' + x.frames + '; slots ' + x.slotsPerFrame + '/present (max ' + x.slotsMax + ', pool ' + x.slotPool + ', backing ' + x.slotBackingMPx + ' MPx, ' + x.slotMB + ' MB, full-screen ' + x.fullScreen + ')' +
+        '; slot uploads ' + x.slotUploads + ' (' + x.slotUploadSharePct + '% of presents, ' + x.slotUploadMPxPerFrame + ' MPx/present)' +
+        '; bridge uploads ' + x.bridgeFrames + ' (' + x.bridgeSharePct + '% of presents, ' + x.bridgeMPxPerFrame + ' MPx/present)' +
+        '; #canvas ink ' + x.ink + ' (off screen ' + x.inkOff + '); fxMiss ' + x.fxMiss + (why ? ' (' + why + ')' : '');
+}
 function compareSummary(runsByBackend, opts) {
     const order = (opts && opts.backends) || Object.keys(runsByBackend);
     const label = (opts && opts.label) || 'compare';
@@ -235,7 +260,8 @@ function compareSummary(runsByBackend, opts) {
                 glShare: r.glShare, longTasksMsS: r.longTasks && r.longTasks.msPerSec,
                 draws: r.counts ? r.counts.draws : undefined,
                 uploadKB: r.counts && typeof r.counts.uploadBytes === 'number' ? Math.round(r.counts.uploadBytes / 102.4) / 10 : r.counts && r.counts.uploadBytes === null ? null : undefined,
-                heapMB: r.heapMB && r.heapMB.after, gpuMs: r.counts ? r.counts.gpuMs : undefined
+                heapMB: r.heapMB && r.heapMB.after, gpuMs: r.counts ? r.counts.gpuMs : undefined,
+                pixi: r.pixi ? pixiShares(r.pixi) : null
             };
             rows[key] = entry;
             if (valid && typeof entry.frameP95 === 'number')
@@ -281,6 +307,20 @@ function compareSummary(runsByBackend, opts) {
                 e.longTasksMsS != null ? e.longTasksMsS : '-', e.heapMB != null ? e.heapMB : '-'].join(' | ') + ' |');
         });
     });
+    /* #74 PX-05: the PixiJS fallback and bridge counters (information, per tried present) */
+    const pxRows = [];
+    scenes.forEach((sc) => order.forEach((k) => {
+        const x = sc.rows[k] && sc.rows[k].pixi;
+        if (!x)
+            return;
+        pxRows.push('| ' + [sc.scene, k, x.frames, x.slotsPerFrame + ' (' + x.slotsMax + ')', x.slotPool + ' / ' + x.slotBackingMPx + ' / ' + x.slotMB, x.fullScreen,
+            x.slotUploads + ' (' + x.slotUploadSharePct + '%)', x.slotUploadMPxPerFrame, x.bridgeFrames + ' (' + x.bridgeSharePct + '%)', x.bridgeMPxPerFrame,
+            x.ink + ' (' + x.inkOff + ')', x.fxMiss + (x.fxMissBy && x.fxMiss ? ' (' + fxMissReasons(x.fxMissBy) + ')' : '')].join(' | ') + ' |');
+    }));
+    if (pxRows.length) {
+        lines.push('', '## PixiJS fallback and bridge counters (information: not ranked)', '', '| scene | backend | presents | slots/present (max) | slot pool / backing MPx / MB | full-screen slots | slot uploads (% presents) | slot upload MPx/present | bridge uploads (% presents) | bridge MPx/present | #canvas ink (off screen) | fxMiss (reasons) |', '|---|---|---|---|---|---|---|---|---|---|---|---|');
+        pxRows.forEach((l) => lines.push(l));
+    }
     lines.push('', '*Raw reports:* ' + order.map((k) => '`bench-' + label + '-' + k + '.md`').join(', '));
     return {
         meta: { label, date: new Date().toISOString(), order, comparable, version: B.VERSION, gpu: refMeta.gpu || null, browser: refMeta.browser || null,
@@ -602,6 +642,40 @@ async function selfCheck() {
     aaOff.meta.aa = { asked: true, got: null };
     const cmpAa = compareSummary({ pixi: aaOn, 'pixi-webgpu': aaOff, canvas: aaCv }, { backends: ['pixi', 'pixi-webgpu', 'canvas'], label: 'aa2' });
     ok(cmpAa.meta.comparable && /anti-aliasing: pixi on, pixi-webgpu on, canvas n\/a/.test(cmpAa.md), 'compareSummary: the same anti-aliasing (Canvas2D none) is comparable and listed');
+    /* #74 PX-05: the PixiJS fallback and bridge counters (lib/bench-scene.js) and their report */
+    {
+        const slot = (cw, ch, o) => Object.assign({ cw, ch, canvas: {}, src: {} }, o);
+        const fr = B.pixiSlotFrame([
+            slot(128, 64, { used: true, lastF: 5, paintF: 5, nativeBodyF: -1 }), /* painted: uploaded */
+            slot(1664, 960, { used: true, lastF: 5, paintF: 5, nativeBodyF: 7 }), /* full screen, a native body's placeholder: not uploaded */
+            slot(64, 64, { used: true, lastF: 5, paintF: -1 }), /* reserved, never acquired: not uploaded */
+            slot(64, 128, { used: false, lastF: 3, paintF: 3 }), /* an older frame's: backing only */
+            null
+        ], 5, 7, 1600, 900);
+        ok(fr.reserved === 3 && fr.pool === 5 && fr.backingPx === 8192 + 1664 * 960 + 4096 + 8192 && fr.fullScreen === 1 && fr.uploads === 1 && fr.uploadPx === 8192, 'pixiSlotFrame: reserved, pool, backing, full-screen and uploaded slots as _lmPixiSlotsSync syncs them ' + JSON.stringify(fr));
+        const P = { inkN: 10, ink: 2, inkOff: 1, fxMiss: 3, fxMissBy: { 'tainted image': 1 } };
+        const snap = B.pixiCounterSnap(P);
+        Object.assign(P, { inkN: 40, ink: 5, inkOff: 4, fxMiss: 7, fxMissBy: { 'tainted image': 3, 'clip path': 2 } });
+        const acc = Object.assign(B.pixiCounterAcc(), { slotFrames: 80, slots: 160, slotsMax: 4, slotPool: 5, slotBackingPx: 2e6, slotBytes: 16e6, fullScreen: 1, slotUploads: 120, slotUploadPx: 3e6, slotUploadFrames: 50, bridgeFrames: 25, bridgePx: 25 * 1440000 });
+        const pc = B.pixiCounters(snap, P, acc, 100);
+        ok(!!pc && pc.frames === 100 && pc.ink === 33 && pc.inkOff === 3 && pc.fxMiss === 4 && JSON.stringify(pc.fxMissBy) === '{"tainted image":2,"clip path":2}' && pc.slotUploads === 120 && pc.bridgePx === 36e6, 'pixiCounters: the interval\'s ink, off-screen ink, misses and their reasons ' + JSON.stringify(pc));
+        ok(B.pixiCounters(snap, { inkN: 5, fxMiss: 1 }, B.pixiCounterAcc(), 10).ink === 5 && B.pixiCounters(snap, null, acc, 10) === null, 'pixiCounters: a PixiJS state made again counts from 0; without one: null');
+        const sh = pixiShares(pc);
+        ok(sh.slotsPerFrame === 1.6 && sh.slotUploadSharePct === 50 && sh.slotUploadMPxPerFrame === 0.03 && sh.bridgeSharePct === 25 && sh.bridgeMPxPerFrame === 0.36 && sh.slotMB === 15.26 && sh.slotBackingMPx === 2, 'pixiShares: per present and shares ' + JSON.stringify(sh));
+        ok(/bridge uploads 25 \(25% of presents, 0\.36 MPx\/present\)/.test(pixiLine(pc)) && /fxMiss 4 \(clip path 2, tainted image 2\)/.test(pixiLine(pc)), 'pixiLine: ' + pixiLine(pc));
+        const pxRun = mkBe('pixi', 'renderer=pixi', 15, 8, 120);
+        pxRun.results[0].pixi = pc;
+        const cmpPx = compareSummary({ webgl: mkBe('webgl2', 'renderer=webgl', 20, 10, 100), pixi: pxRun }, { backends: ['webgl', 'pixi'], label: 'px' });
+        ok(!!cmpPx.scenes[0].rows.pixi.pixi && cmpPx.scenes[0].rows.webgl.pixi === null && /## PixiJS fallback and bridge counters/.test(cmpPx.md) &&
+            /\| b100-f2000-s1 \| pixi \| 100 \| 1\.6 \(4\) \| 5 \/ 2 \/ 15\.26 \| 1 \| 120 \(50%\) \| 0\.03 \| 25 \(25%\) \| 0\.36 \| 33 \(3\) \| 4 \(clip path 2, tainted image 2\) \|/.test(cmpPx.md) &&
+            !/## PixiJS fallback/.test(cmpOk.md), 'compareSummary lists the PixiJS counters of the Pixi runs only');
+        /* the engine code the counters mirror is still there */
+        const rd = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', f), 'utf8');
+        const cells = rd('render-pixi-cells.ts'), init = rd('render-pixi-init.ts'), ov = rd('render-2d-overlays.ts');
+        ['if (S.lastF === f && S.paintF === f) {', 'if (S.nativeBodyF === frame) {', 'S.src.update();', 'P.slotBytes = bytes;'].forEach((m) => ok(cells.indexOf(m) >= 0, 'render-pixi-cells.ts _lmPixiSlotsSync lacks ' + m + ' (bench pixiSlotFrame mirrors it)'));
+        ['_lmPixiBridgeSync(B) {', 'if (P.ink) this._lmPixiBridgeSync(P.bridge!);', 'P.inkN = (P.inkN || 0) + (P.ink || 0);', 'P.inkOff = (P.inkOff || 0) + 1;'].forEach((m) => ok(init.indexOf(m) >= 0, 'render-pixi-init.ts lacks ' + m + ' (bench PixiJS counters read it)'));
+        ok(ov.indexOf('if (by) by[why] = (by[why] || 0) + 1;') >= 0, 'render-2d-overlays.ts no longer counts P.fxMissBy reasons (bench PixiJS counters read it)');
+    }
     ok(!sameMachine(Object.assign({}, meta, { canvas: '1600x900', dpr: 1 }), Object.assign({}, meta, { canvas: '915x412', dpr: 2 })), 'sameMachine keys canvas and DPR');
     /* B1: a missing scene, fewer sockets, failed presents or a mid-run fallback are never a pass */
     const twoBase = { meta, results: [r, Object.assign({}, r, { name: 's2' })] };
@@ -764,8 +838,13 @@ async function main(argv) {
         console.log('bench: baseline written to ' + BASELINE + ' (the better of two runs per scene)');
         return 0;
     }
-    if (!has('--quick'))
+    /* #74 PX-05: the PixiJS fallback and bridge counters of each scene (information) */
+    const printPixi = () => cur.results.forEach((r) => { if (r.pixi)
+        console.log('  pixi: ' + r.name + ': ' + pixiLine(r.pixi)); });
+    if (!has('--quick')) {
+        printPixi();
         return 0;
+    }
     if (!fs.existsSync(BASELINE)) {
         console.log('bench: no baseline (' + BASELINE + '); store one with --quick --update-baseline');
         return 0;
@@ -783,12 +862,13 @@ async function main(argv) {
     }
     cur.results.forEach((r) => { if (r.attempts)
         g.info.push(r.name + ': measured twice, render p50 / frame p95 ' + r.attempts.map((a) => a.renderP50 + ' / ' + a.frameP95 + (a.chosen ? ' (judged)' : '')).join(', ')); });
+    printPixi();
     g.info.forEach((m) => console.log('  info: ' + m));
     g.fail.forEach((m) => console.log('  FAIL: ' + m));
     console.log('bench gate: ' + (g.fail.length ? 'FAILED (' + g.fail.length + ')' : 'PASS'));
     return g.fail.length ? 1 : 0;
 }
-const api = { gate, slim, decodeUpdate, compareSummary, sameMachine, EXPECTED_BACKEND, LIMITS };
+const api = { gate, slim, decodeUpdate, compareSummary, sameMachine, pixiShares, pixiLine, EXPECTED_BACKEND, LIMITS };
 if (require.main === module)
     main(process.argv.slice(2)).then((c) => process.exit(c || 0), (e) => { console.error(e); process.exit(1); });
 module.exports = api;
