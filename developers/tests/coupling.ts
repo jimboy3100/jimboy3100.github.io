@@ -95,6 +95,7 @@ const SHARED: Record<string, string> = {
     'spects': 'the spectator list container',
     'ogario': 'the old client container',
     'LMEvents': 'the event bus: the decoupled way for one part to reach another',
+    '_lmHooks': 'the internal hook bus (lib-guard.js, event-driven EV-2): LMEvents for the mod\'s own owners, the decoupled way for one owner to follow another',
     '_lmMergeDescriptors': 'the merge helper every engine file uses to fill its container',
     'lmT': 'the translation helper every part must use for user-visible text',
     '_lmxT': 'lmT under the name of its one owner (modules/i18n/i18n-bridge.ts), which every module list loads first',
