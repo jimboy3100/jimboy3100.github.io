@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 180 | 123,851 | 12 | 32 | 4,800 |
+| now | 180 | 123,848 | 12 | 32 | 4,800 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
@@ -39,7 +39,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | `core/world/cell-model.js` | 3,906 | 2,184 |
 | `core/world/world-cell-updates.js` | 3,857 | 246 |
 | `core/render/render-webgl-land.js` | 3,796 | 2,701 |
-| `core/render/render-2d-overlays.js` | 3,780 | 766 |
+| `core/render/render-2d-overlays.js` | 3,780 | 765 |
 | `core/agar-config/config-evaluators.js` | 3,688 | 1,135 |
 | `core/multibox/mb-food-dedup.js` | 3,587 | 132 |
 | `core/agar-config/config-economy.js` | 3,245 | 398 |
@@ -87,7 +87,7 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (207 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 302 files scanned, 2031 globals defined, 902 load-time needs): 1168 load-time edges
+From `node developers/tests/loadorder.js --report` (207 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 302 files scanned, 2031 globals defined, 899 load-time needs): 1167 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |
@@ -100,7 +100,7 @@ From `node developers/tests/loadorder.js --report` (207 play.html scripts, 47 LM
 | `engine/core/economy` | `engine/core/render` 27, `engine/core/boot` 3, `engine/core/settings` 3 |
 | `engine/core/input` | `engine/core/render` 23, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/protocols` | `engine/core/boot` 2 |
-| `engine/core/render` | `engine/core/boot` 24, `engine/core/settings` 6 |
+| `engine/core/render` | `engine/core/boot` 24, `engine/core/settings` 5 |
 | `engine/core/settings` | `engine/core/render` 14, `engine/core/boot` 1 |
 | `engine/core/spectator` | `engine/core/render` 18, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/ui` | `engine/core/render` 9, `engine/core/boot` 1, `engine/core/settings` 1 |

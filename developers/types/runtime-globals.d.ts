@@ -48,7 +48,7 @@ interface LmDlBackground {
      * fog (a small texture at fogA; fogStill: not drifting) */
     grade?: string | null; gradeA?: number; fog?: HTMLCanvasElement | HTMLImageElement | null; fogA?: number; fogStill?: boolean;
 }
-/* a map background picture (render-2d-overlays.js drawCustomBackgrounds): _src its URL, _failed when
+/* a map background picture (render-2d-map.js drawCustomBackgrounds): _src its URL, _failed when
  * it did not load */
 type LmBgPic = HTMLImageElement & { _src?: string; _failed?: boolean };
 

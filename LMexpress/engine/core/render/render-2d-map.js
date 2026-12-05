@@ -7,7 +7,6 @@
  */
 (function () {
     var LM = window.legendmod;
-    var ogario = window.ogario;
     var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         drawCustomBackgrounds(ctx) {

@@ -3,7 +3,7 @@
 // Time Merger v4 — the one merge timing state, armed from accepted world updates
 /* The merge timing of own cells for every merge countdown: the seconds under each own cell
  * (Merge timer, mergeTimer: cell-model.js drawMerge and the GL text pass), the merge rings
- * (render-2d-overlays.js drawMergeProgressRings) and the merge sound (modules/hudhelpers.js).
+ * (render-2d-guides.js drawMergeProgressRings) and the merge sound (modules/hudhelpers.js).
  * They only read it (remaining / progress / seconds / armSeq); this file is its one writer.
  *
  * Driven by observations, not by polling: each owner (the main player, window.legendmod, and

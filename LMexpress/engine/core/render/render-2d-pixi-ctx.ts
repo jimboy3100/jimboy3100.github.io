@@ -6,7 +6,6 @@
  * original order, loaded just before render-2d-overlays.js in the order of the render-2d-* files.
  */
 (function () {
-    var LM = window.legendmod;
     var drawRender = window.drawRender;
 
     window._lmMergeDescriptors(drawRender, {

@@ -10,7 +10,7 @@
     var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the instanced food program: the PixiJS food meshes (render-pixi-world.js,
-         * render-2d-overlays.js) */
+         * render-2d-pixi-ctx.js) */
         _lmGlslFood() {
             return {
                 vs: `#version 300 es

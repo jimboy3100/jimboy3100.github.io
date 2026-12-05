@@ -74,7 +74,7 @@ interface Spect {
     /* lmTimeAlive (history-badges.js): the life's start and end (Date.now(), 0: none) */
     _lmAliveAt?: number;
     _lmAliveEnd?: number;
-    /* the split prediction's own ids in spawn order (render-2d-overlays.js markSplitPrediction) */
+    /* the split prediction's own ids in spawn order (render-2d-guides.js markSplitPrediction) */
     _lmSplitOrd?: number[];
     /* the last Limit position direction (0 up, then clockwise in eighths) */
     _lmLineDir?: number;

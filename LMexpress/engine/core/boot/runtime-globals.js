@@ -1211,7 +1211,7 @@ function lmDlSync() {
 /* The split reach of the indicators, one place for every user: a cell of radius r reaches
  * r * mult + offset with a split. An indicator model (the ring sizes the mod always drew), not the
  * server's exact eat boundary, the same on every server. Users: the split range rings
- * (render-2d-overlays.js drawSplitRange, drawDoubleSplitRange, the triple split range and the
+ * (render-2d-rings.js drawSplitRange, drawDoubleSplitRange, the triple split range and the
  * draw2Circles wrapper: the ring batches take (offset, mult) as before), the Dying Light threat
  * level below, the special-skin split waves (cell-model.js drawSpecialSkinDancer) and the launch
  * envelope of a split piece around its parent (mergetimer.js, singleSplitReach). Plain numbers

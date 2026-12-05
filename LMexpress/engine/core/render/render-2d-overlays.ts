@@ -10,7 +10,6 @@
     var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ ((window.drawRender || {}) as DrawRender);
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
-    var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) */

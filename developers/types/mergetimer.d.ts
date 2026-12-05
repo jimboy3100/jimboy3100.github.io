@@ -133,7 +133,7 @@ interface LmMergeRec {
  * (reset: app-life-events.js death, ws-lifecycle.js close, world-session.js flushCellsData, packet-dispatcher.js
  * ClearOwned, replay-runtime.js lmReplayResetWorld; resetOwner / forgetCell: spect.js; forgetCell:
  * cell-entity.js reset, a pooled cell reused) and its own settingApplied listener (app-menu.js setSettings, settingsChanged). Readers: cell-model.js and render-webgl-init.js (seconds),
- * render-2d-overlays.js (remaining, progress), modules/hudhelpers.js (remaining, armSeq). */
+ * render-2d-guides.js (remaining, progress), modules/hudhelpers.js (remaining, armSeq). */
 interface LmMergeTimerApi {
     start(): void;
     stop(): void;
