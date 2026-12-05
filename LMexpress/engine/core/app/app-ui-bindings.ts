@@ -81,7 +81,7 @@
             /* the one handler of a region pick (the pages' #region has no inline onchange):
              * changeregion runs once, after the region and the Expanding Land flag are set */
             $(document).on("change", "#region", /** @this {HTMLSelectElement} */ function (this: HTMLSelectElement) {
-                app.region = this.value;
+                master.setRegionCopies(this.value, ['app'], app);   /* master-client.js owns the region (STATE-8) */
                 if (typeof LM !== 'undefined' && LM) LM.isLegendWorld = false;
                 if (typeof ogario !== 'undefined' && ogario) ogario.isLegendWorld = false;
                 changeregion();

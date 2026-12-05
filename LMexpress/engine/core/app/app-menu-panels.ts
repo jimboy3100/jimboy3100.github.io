@@ -70,11 +70,11 @@
                 this.getQuality(quality);
             }
             if (null !== window.localStorage.getItem("location")) {
-                this.region = /** @type {string} checked above (not null) */ ((window.localStorage.getItem("location")) as string);
-                $("#region").val(this.region);
+                /* the saved region: application.region and the #region list (master-client.js owns them, STATE-8) */
+                master.setRegionCopies(window.localStorage.getItem("location"), ['app', 'list'], this);
                 if (window.MC && window.MC.setRegion) window.MC.setRegion(this.region)
             } else {
-                this.region = $("#region").val()
+                master.setRegionCopies($("#region").val(), ['app'], this);
             }
             this.setParty();
             if (":party" === this.gameMode && window.location.hash) $("#join-party-btn-2").click();

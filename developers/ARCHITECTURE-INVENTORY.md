@@ -27,6 +27,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Profiles per player | `core/app/app-profiles.ts`, `core/multibox/mb-players.ts` | 2 | 10 | mbdeath.js, mbswap.js, importlive.js |
 | Player lifecycle | none (prose) | 0 | 0 |  |
 | Socket lifecycle | `core/world/ws-client.ts`, `core/world/ws-lifecycle.ts`, `core/world/ws-close.ts`, `spect.ts` | 7 | 7 | soak.js, mapborder.js, reconnect.js |
+| Region and server token | `master/master-client.ts` | 3 | 8 | reconnect.js, winstack.js, extension.js |
 | Protocol adapters | `core/protocols/registry.ts`, `core/world/ws-packet-guard.ts`, `core/world/packet-dispatcher.ts`, `core/world/proto-account.ts` | 5 | 5 | nativeproto.js, reconnect.js, lib/senpa-world.js |
 | World update | `core/protocols/world-reader.ts`, `core/world/agar-world-updates.ts`, `core/world/private-world-updates.ts` | 6 | 7 | cellparsers.js, lib/differential.js, elidentity.js |
 | Coordinates | `spect/coords.ts`, `spect.ts`, `core/world/world-cell-updates.ts` | 8 | 9 | spectcoords.js, debugviewports.js, weightcamera.js |
@@ -113,6 +114,17 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `onDisconnect`: written in no scanned file; read in 1 other file
   - `_lmConnState`: written in engine/core/world/ws-lifecycle.ts; read in 10 other files
 - tests: soak.js, mapborder.js, reconnect.js, ingamespect.js, replaystudio.js, cellindex.js, lib/mbplayers.js, mergetimer.js
+
+## Region and server token
+
+- `LMexpress/engine/master/master-client.ts`
+  - order: play.html #23, LMexpress.html #23; timers: setTimeout 8, setInterval 2, jQuery .on 5
+  - `setRegion`: defined here; callers 3: engine/core/app/app-menu-panels.ts, engine/core/app/app-server-session.ts, engine/core/boot/runtime-globals.ts
+  - `setRegionCopies`: defined here; callers 6: engine/core/app/app-menu-panels.ts, engine/core/app/app-ppv7.ts, engine/core/app/app-ui-bindings.ts, modules/boot/boot-state.ts, modules/server/auto-join.ts, modules/server/server-search.ts
+  - `setServerToken`: defined here; callers 2: modules/server/auto-join.ts, modules/server/server-search.ts
+- state named by the invariants:
+  - `region`: written in engine/master/master-client.ts; read in 14 other files
+- tests: reconnect.js, winstack.js, extension.js, loader-contract.js, mbswap.js, replaystudio.js
 
 ## Protocol adapters
 

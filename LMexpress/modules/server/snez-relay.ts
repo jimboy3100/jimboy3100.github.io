@@ -317,40 +317,41 @@
         if (value.length > maxLength) value = value.substring(0, maxLength);
         return value;
     }
+    /* the r= and m= of a player's server string as a search record (its own region, not window.region) */
+    function snezRegionMode(region: string | null | undefined, mode: string | null | undefined) {
+        return { region: normalizeSnezText(region, 50), mode: normalizeSnezText(mode, 50) };
+    }
     function parseSnezServer(serverValue: string | null | undefined) {
         var server = normalizeSnezText(serverValue, 500);
-        var result = { token: '', region: '', mode: '' };
+        var token = '', where = snezRegionMode('', '');
         if (!server) return null;
         /* the presence string updateDetails sends: 'live-arena-' + token + '.agar.io' [+ '&r=' + region + '&m=' + mode];
            the token can be packed, host:port, host/path or a whole wss:// arena address */
         var presence = server.match(/^live-arena-(.+?)\.agar\.io(?=&r=|&m=|$)/);
         if (presence && /^(wss?:\/\/)?[A-Za-z0-9._:\/-]{1,200}$/.test(presence[1])) {
-            result.token = presence[1];
+            token = presence[1];
             var rest = server.slice(presence[0].length);
             if (rest && typeof window.getParameterByName === 'function') {
-                result.region = normalizeSnezText(window.getParameterByName('r', rest), 50);
-                result.mode   = normalizeSnezText(window.getParameterByName('m', rest), 50);
+                where = snezRegionMode(window.getParameterByName('r', rest), window.getParameterByName('m', rest));
             }
-            return result;
+            return { token: token, region: where.region, mode: where.mode };
         }
         try {
             var parsedUrl = new URL(server.indexOf('://') === -1 ? 'wss://' + server : server);
             var host = parsedUrl.hostname;
             var arenaMatch = host.match(/^live-arena-([A-Za-z0-9._-]+)\.agar\.io$/i);
-            result.token = arenaMatch ? arenaMatch[1] : host;
-            result.region = normalizeSnezText(parsedUrl.searchParams.get('r'), 50);
-            result.mode   = normalizeSnezText(parsedUrl.searchParams.get('m'), 50);
+            token = arenaMatch ? arenaMatch[1] : host;
+            where = snezRegionMode(parsedUrl.searchParams.get('r'), parsedUrl.searchParams.get('m'));
         } catch (error) {
             var fallbackMatch = server.match(/live-arena-([A-Za-z0-9._-]+)\.agar\.io/i);
             if (!fallbackMatch) return null;
-            result.token = fallbackMatch[1];
+            token = fallbackMatch[1];
             if (typeof window.getParameterByName === 'function') {
-                result.region = normalizeSnezText(window.getParameterByName('r', server), 50);
-                result.mode   = normalizeSnezText(window.getParameterByName('m', server), 50);
+                where = snezRegionMode(window.getParameterByName('r', server), window.getParameterByName('m', server));
             }
         }
-        if (!result.token || result.token.length > 200 || !/^[A-Za-z0-9._:-]+$/.test(result.token)) return null;
-        return result;
+        if (!token || token.length > 200 || !/^[A-Za-z0-9._:-]+$/.test(token)) return null;
+        return { token: token, region: where.region, mode: where.mode };
     }
     /* a players_list entry (relay server data) */
     function parseSnezPlayerRecord(player: any): LmSnezRecord | null {
@@ -384,7 +385,7 @@
         link.style.fontSize = '14px';
         link.dataset.token  = record.token;
         link.dataset.player = record.nickname;
-        link.dataset.region = record.region;
+        link.setAttribute('data-region', record.region);   /* the record's region (dataset.region), not the region state */
         link.dataset.mode   = record.mode;
         if (record.region || record.mode) {
             link.appendChild(document.createTextNode('Region: ')); // i18n-ok: structured log line

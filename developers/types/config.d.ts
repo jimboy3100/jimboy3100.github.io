@@ -137,6 +137,10 @@ interface LmMasterDisconnectContext {
     socket?: unknown; /* identity comparison only */
     clientOutdated?: boolean;
 }
+/* master-client.ts setRegionCopies (STATE-8): the region copies it writes, and an object with a region
+ * (application) */
+type LmRegionCopy = 'launch' | 'app' | 'list' | 'master';
+interface LmRegionHolder { region: string; }
 interface LmMaster {
     ws: string | null;
     serverIP: string | null;
@@ -194,6 +198,8 @@ interface LmMaster {
     getRegionCode(): void;
     setRegionCode(segment: string): void;
     setRegion(region: string, reconnect?: boolean): void;
+    setRegionCopies(region: string | null | undefined, to: LmRegionCopy[], app?: LmRegionHolder): void;
+    setServerToken(token: string): void;
     checkRegion(): void;
     refreshRegionInfo(): void;
     getRegionNames(): void;
@@ -444,6 +450,9 @@ type LmSoftPurchaseEntry = { purchaseId: string, context: LmSoftPurchaseContext 
 interface Window {
     /* the agar.io master client (master-client.js; the bare global master) */
     master: LmMaster;
+    /* the region of a launch link or a search (null or undefined: none); written by
+     * master.setRegionCopies only (STATE-8) */
+    region: string | null | undefined;
     _lmVuePotionDetail: Record<string, { id?: string; name?: unknown; asset?: unknown; skipPrice?: unknown; [key: string]: unknown }>;
     _lmDailyChallenges: LmDailyChallengesState | null;
     _lmPendingSoftPurchases: Record<string, LmSoftPurchaseEntry | undefined>;

@@ -1028,6 +1028,26 @@ pending.push((async () => {
             playBlock: (lm) => lmPlayBlockReason(lm || selfObj.legendmod, 0, master)
         };
     }
+    /* STATE-8: master owns the region copies and the server token box. setRegionCopies writes only the
+     * copies it is given (window.region may be null: no launch region), never saves the region nor
+     * reconnects (setRegion does); 'app' takes the given object, else window.application. */
+    {
+        const h = createMasterHarness();
+        h.s.application = { region: 'old' };
+        const app = { region: '' };
+        const xhr0 = h.xhrs.length, timers0 = h.timers.length, connects0 = h.coreConnects.length;
+        h.m.setRegionCopies('EU-London', ['launch', 'master', 'list', 'app'], app);
+        const all = h.s.region === 'EU-London' && h.m.region === 'EU-London' && h.elemMap['#region'].value === 'EU-London' &&
+            app.region === 'EU-London' && h.s.application.region === 'old';
+        const quiet = h.xhrs.length === xhr0 && h.timers.length === timers0 && h.coreConnects.length === connects0 && !h.storage.has('location');
+        h.m.setRegionCopies(null, ['launch']);
+        const launchOnly = h.s.region === null && h.m.region === 'EU-London' && h.elemMap['#region'].value === 'EU-London';
+        h.m.setRegionCopies('US-Atlanta', ['app']);
+        const defaultApp = h.s.application.region === 'US-Atlanta' && app.region === 'EU-London' && h.s.region === null;
+        h.m.setServerToken('abc123');
+        const token = h.elemMap['#server-token'].value === 'abc123';
+        check('STATE-8: setRegionCopies writes exactly the named copies (window / master / application .region, #region) without saving or reconnecting; setServerToken fills #server-token', all && quiet && launchOnly && defaultApp && token, JSON.stringify({ all, quiet, launchOnly, defaultApp, token }));
+    }
     /* 6. AUTH-01: Five consecutive reason-11 rejections issue ONLY 1 findServer, stop in recoverable state, keep valid identity, deduplicate toast */
     {
         const h = createMasterHarness();
@@ -2337,12 +2357,16 @@ pending.push((async () => {
     const handlers = [];
     let runs = 0;
     const LM = { isLegendWorld: true }, ogario = { isLegendWorld: true }, app = {};
+    /* application.region goes through its owner (master-client.js setRegionCopies, STATE-8) */
+    const copies = [];
+    const master = { setRegionCopies(r, to, a) { copies.push(to.join()); if (to.indexOf('app') >= 0 && a)
+            a.region = r; } };
     if (i >= 0 && j > i)
-        new Function('$', 'document', 'app', 'LM', 'ogario', 'changeregion', src.slice(i, j))((t) => ({ on(ev, sel, fn) { if (t === 'DOC' && ev === 'change' && sel === '#region')
-                handlers.push(fn); } }), 'DOC', app, LM, ogario, () => { runs++; });
+        new Function('$', 'document', 'app', 'LM', 'ogario', 'changeregion', 'master', src.slice(i, j))((t) => ({ on(ev, sel, fn) { if (t === 'DOC' && ev === 'change' && sel === '#region')
+                handlers.push(fn); } }), 'DOC', app, LM, ogario, () => { runs++; }, master);
     const regionSel = { value: 'Private' };
     handlers.forEach((fn) => fn.call(regionSel));
-    check('AM-2: one change of #region runs changeregion once (no inline onchange on play.html / LMexpress.html, one delegated handler)', inline.every((x) => x === false) && handlers.length === 1 && runs === 1 && app.region === 'Private' && LM.isLegendWorld === false && ogario.isLegendWorld === false, JSON.stringify({ inline, handlers: handlers.length, runs, region: app.region }));
+    check('AM-2: one change of #region runs changeregion once (no inline onchange on play.html / LMexpress.html, one delegated handler)', inline.every((x) => x === false) && handlers.length === 1 && runs === 1 && app.region === 'Private' && copies.join('|') === 'app' && LM.isLegendWorld === false && ogario.isLegendWorld === false, JSON.stringify({ inline, handlers: handlers.length, runs, region: app.region, copies }));
 })();
 /* Load L7 on both pages: the Google sign-in setup (gapiAsyncInit) of our own sites runs on DOMContentLoaded
  * (at once when the page is past 'loading'), not on window load: a stalled third-party script held load and
@@ -2442,9 +2466,12 @@ pending.push((async () => {
             localStorage: { getItem: () => null, setItem() { } },
             Option: function (t, v) { this.text = t; this.value = String(v); },
             setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() { }, parseInt, String, Object, RegExp, Math, Number, Array, JSON, fetch: () => new Promise(() => { }), console: { log() { } },
-            getParameterByName: (n) => q.get(n), region: q.get('r'), realmode: q.get('m')
+            getParameterByName: (n) => q.get(n), region: q.get('r'), realmode: q.get('m'),
+            /* master-client.js (below): the owner of #region and #server-token (STATE-8) */
+            _lmMaster_config: true, LMagarioheaders: {}
         });
         vm.createContext(ctx);
+        vm.runInContext(_lmReadSource('LMexpress/engine/master/master-client.js'), ctx);
         /* the mode of a Private list entry (one helper for the list and ?sip= links) */
         const gmHelper = rg.indexOf('function _lmPrivateGameMode(val) {') >= 0 ? block(rg, 'function _lmPrivateGameMode(val) {') + '\n' : '';
         vm.runInContext(gmHelper + block(rg, 'var _lmPrivateListUrls = {') + ';\n' + block(rg, 'function deleteGamemode(temp, restoreLast) {') + '\n'

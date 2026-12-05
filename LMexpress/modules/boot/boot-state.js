@@ -51,7 +51,9 @@
         launchUrl = location.href;
     window.url = launchUrl;
     var getParam = window.getParameterByName;
-    window.region = getParam('r', launchUrl);
+    /* window.region: master-client.js owns it (STATE-8; it loads before the modules) */
+    if (window.master)
+        window.master.setRegionCopies(getParam('r', launchUrl), ['launch']);
     window.realmode = getParam('m', launchUrl);
     window.realmodePS = window.realmode;
     window.searchStr = getParam('search', launchUrl);

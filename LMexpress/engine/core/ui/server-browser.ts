@@ -354,10 +354,11 @@
     function sbContext(): LmSbContext {
         var m = window.master;
         var lm = window.legendmod;
+        var off = !m || !lm || !!window.legendModFromWebsite, region = off || !m ? '' : String(m.region || '');   /* master-client.js owns it (STATE-8) */
         var ctx = {
             visible: false,
             scannable: false,
-            region: '',
+            region: region,
             mode: '',
             key: '',
             currentHost: '',
@@ -365,8 +366,7 @@
             alive: sbAnyoneAlive(),
             mainAlive: !!(lm && lm.play)
         };
-        if (!m || !lm || window.legendModFromWebsite) return ctx;
-        ctx.region = String(m.region || '');
+        if (off || !m || !lm) return ctx;
         ctx.mode = sbNormalizeMode(m.gameMode);
         if (!ctx.region || ctx.region === 'Private' || !SB_MODE_LABELS[ctx.mode]) return ctx;
         var ws = lm.ws ? String(lm.ws) : '';

@@ -128,11 +128,13 @@
                     window.currentIP = readyToken;
                 if (window.realmode !== ':party') {
                     window.realmode = !thismode ? $('#gamemode').val() : thismode;
-                    window.region = !thisregion ? $('#region').val() : thisregion;
+                    if (window.master)
+                        window.master.setRegionCopies(!thisregion ? $('#region').val() : thisregion, ['launch']);
                     var prefix = _lmOnLegendWebsite() ? '/play' : '';
                     if (window.currentIPopened === true) {
                         history.replaceState(launch.stateObj, 'page 2', prefix + '?sip=' + window.currentIP + '&r=' + $('#region').val() + '&m=' + window.realmode);
-                        return (window.currentIPopened = false);
+                        window.currentIPopened = false;
+                        return; /* the address callback's value is not read */
                     }
                     else if (thismode != null && thisregion != null) {
                         history.replaceState(launch.stateObj, 'page 2', prefix + '?sip=' + window.currentIP + '&r=' + $('#region').val() + '&m=' + window.realmode);
@@ -140,8 +142,9 @@
                     else {
                         history.replaceState(launch.stateObj, 'page 2', prefix + '?sip=' + window.currentIP);
                         window.realmode = null;
-                        window.region = null;
-                        return window.realmode, window.region;
+                        if (window.master)
+                            window.master.setRegionCopies(null, ['launch']);
+                        return;
                     }
                 }
                 else if (window.realmode === ':party') {
@@ -207,7 +210,8 @@
             }
             else if (launch.searchSip == null) {
                 history.pushState(launch.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.currentIP) + '&r=' + _lmQv($('#region').val()) + '&m=' + _lmQv($('#gamemode').val()));
-                window.region = $('#region').val();
+                if (window.master)
+                    window.master.setRegionCopies($('#region').val(), ['launch']);
                 window.realmode = $('#gamemode').val();
                 return window.region, window.realmode;
             }
@@ -276,8 +280,8 @@
         var sipR = window.getParameterByName('r', sipLink);
         var sipM = window.getParameterByName('m', sipLink);
         if (sipR && sipR !== 'Private' && $('#region').val() !== 'Private' && _lmSelectHasValue('#region', sipR)) {
-            $('#region').val(sipR);
-            window.region = sipR;
+            if (window.master)
+                window.master.setRegionCopies(sipR, ['list', 'launch']);
             if (sipM && _lmSelectHasValue('#gamemode', sipM)) {
                 $('#gamemode').val(sipM);
                 window.realmode = sipM;
@@ -286,7 +290,8 @@
                     window.legendmod.gameMode = sipM;
             }
         }
-        $('#server-token').val(sipValue.replace('live-arena-', '').replace('.agar.io', ''));
+        if (window.master)
+            window.master.setServerToken(sipValue.replace('live-arena-', '').replace('.agar.io', ''));
         $('#server-join').click();
         $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
         if (typeof window.hideSearchHud === 'function')
@@ -317,24 +322,27 @@
         return true;
     }
     function realmodereturn() {
-        window.region = $('#region').val();
+        if (window.master)
+            window.master.setRegionCopies($('#region').val(), ['launch']);
         window.realmode = $('#gamemode').val();
         return window.realmode, window.region;
     }
     function realmodereturnfromStart() {
-        window.region = window.getParameterByName('r', launch.url);
+        if (window.master)
+            window.master.setRegionCopies(window.getParameterByName('r', launch.url), ['launch']);
         window.realmode = window.getParameterByName('m', launch.url);
         return window.region, window.realmode;
     }
     /** @param {string} str */
     function searchIPHandler(str) {
-        window.region = $('#regioncheck').length ? $('#regioncheck').val() : $('#region').val();
+        if (window.master)
+            window.master.setRegionCopies($('#regioncheck').length ? $('#regioncheck').val() : $('#region').val(), ['launch']);
         window.realmode = $('#gamemodecheck').length ? $('#gamemodecheck').val() : $('#gamemode').val();
         try {
             var _lmSearchR = window.getParameterByName('r', str);
             var _lmSearchM = window.getParameterByName('m', str);
-            if (_lmSearchR)
-                window.region = _lmSearchR;
+            if (_lmSearchR && window.master)
+                window.master.setRegionCopies(_lmSearchR, ['launch']);
             if (_lmSearchM)
                 window.realmode = _lmSearchM;
         }
@@ -518,7 +526,8 @@
      * (app-menu.js) so it keeps a pending private room request; other callers: a new choice */
     /** @param {string} message2 @param {'lm-launch'} [origin] */
     function connectto(message2, origin) {
-        $('#server-token').val(message2);
+        if (window.master)
+            window.master.setServerToken(message2);
         if (origin === 'lm-launch')
             $('#server-join').trigger('click', [origin]);
         else
@@ -539,8 +548,8 @@
     }
     /** @param {string} message3 */
     function connectto2(message3) {
-        if (_lmSelectHasValue('#region', message3))
-            $('#region').val(message3);
+        if (_lmSelectHasValue('#region', message3) && window.master)
+            window.master.setRegionCopies(message3, ['list']);
     }
     /** @param {string} message4 */
     function connectto3(message4) {

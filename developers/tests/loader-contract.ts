@@ -2133,7 +2133,9 @@ function verifyAutoJoinLifecycle(): void {
             document: { documentElement: {}, URL: o.url || 'https://legendmod.ml/play' },
             location: { href: 'https://legendmod.ml/play' },
             searchedplayer: 'alice', currentIP: 'arena', stateObj: {},
-            legendmod: { integrity: o.integrity ?? true, gameMode: ':party' }, master: {},
+            legendmod: { integrity: o.integrity ?? true, gameMode: ':party' },
+            /* the real master-client.js below: the owner of the region copies (STATE-8) */
+            _lmMaster_config: true, LMagarioheaders: {},
             addEventListener(k: string, fn: (e: { persisted: boolean }) => void) { listeners[k] = fn; },
             setTimeout(fn: () => void, ms: number) { timers.set(++id, { fn, ms }); return id; },
             clearTimeout(n: number) { timers.delete(n); },
@@ -2167,6 +2169,8 @@ function verifyAutoJoinLifecycle(): void {
         } as unknown as AutoJoinCtx;
         ctx.window = ctx;
         vm.createContext(ctx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/master/master-client.js'), 'utf8'), ctx);
+        Object.assign(ctx.master, { region: 'US', gameMode: ':party' });
         vm.runInContext(launchParams, ctx);
         vm.runInContext(script, ctx);
         return { ctx, log, clients, listeners, timers, values };
@@ -2214,7 +2218,7 @@ function verifyAutoJoinLifecycle(): void {
             assert.equal(f.values['#region'], 'EU');
             assert.equal(f.values['#gamemode'], ':ffa');
             assert.equal(f.ctx.legendmod.gameMode, ':ffa');
-            assert.deepEqual(f.ctx.master, { region: 'EU', gameMode: ':ffa' });
+            assert.deepEqual([f.ctx.master.region, f.ctx.master.gameMode], ['EU', ':ffa']);
             assert.equal(f.values['#searchInput'], 'original');
             assert.deepEqual(histories(f), [['history', '?sip=arena&r=EU&m=:ffa']]);
         }],

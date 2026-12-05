@@ -64,7 +64,7 @@
     function joinSIPonstart1() {
         if (typeof window.realmodereturnfromStart === 'function') window.realmodereturnfromStart();
         var sipValue = window.getParameterByName('sip', launch.url);
-        $('#server-token').val(sipValue ? sipValue.replace('live-arena-', '').replace('.agar.io', '') : '');
+        if (window.master) window.master.setServerToken(sipValue ? sipValue.replace('live-arena-', '').replace('.agar.io', '') : '');
         if (window.region != null && window.realmode != null) {
             window.currentIPopened = true;
             /* a Private link's m= is a Private list entry: the mode that entry plays (runtime-globals.js) */
@@ -85,7 +85,7 @@
             if (!rawSip) return;
             var sipTarget = rawSip.replace('live-arena-', '').replace('.agar.io', '');
             if (launch.realmodePS != null && window.region != null && window.region === 'Private') {
-                $('#region').val(window.region);
+                if (window.master) window.master.setRegionCopies(window.region, ['list']);
                 if (typeof window.deleteGamemode === 'function') window.deleteGamemode();
                 /* after deleteGamemode: it rebuilds the Private list and selects 5001; the link's mode
                  * (m=) is shown when the list has it */
@@ -224,7 +224,7 @@
     }
     function ModeRegionregion() {
         window.realmode = $('#gamemode').val();
-        window.region   = $('#region').val();
+        if (window.master) window.master.setRegionCopies($('#region').val(), ['launch']);
         return window.realmode, window.region;
     }
     function joinSERVERfindinfo() {
@@ -269,7 +269,7 @@
                 }
                 if (!maxRegion || !maxMode) return;
                 window.realmode = maxMode;
-                window.region   = maxRegion;
+                if (window.master) window.master.setRegionCopies(maxRegion, ['launch']);
                 if (document.URL.includes('jimboy3100.github.io')) {
                     history.pushState(launch.stateObj, 'page 2', '/play?sip=' + window.currentIP);
                 } else if (window.legendmod && window.legendmod.integrity) {
@@ -283,8 +283,7 @@
                         xE('lmx.ex.bestChoice', [esc(maxRegion), esc(maxMode)]) +
                         '</font><br>' + xE('lmx.ex.infoChanged');
                     toastr.info(finalText).css('width', '350px');
-                    $('#region').val(maxRegion);
-                    if (window.master) window.master.region = maxRegion;
+                    if (window.master) window.master.setRegionCopies(maxRegion, ['list', 'master']);
                     $('#gamemode').val(maxMode);
                     if (window.master) window.master.gameMode = maxMode;
                     if (window.legendmod) window.legendmod.gameMode = maxMode;

@@ -1362,7 +1362,7 @@
                 this.skipServerData = false;
                 return;
             }
-            this.region = $('#region').val();
+            master.setRegionCopies($('#region').val(), ['app'], this);   /* master-client.js owns the region (STATE-8) */
             this.gameMode = $('#gamemode').val();
             this.sendServerRegion();
             this.sendServerGameMode();

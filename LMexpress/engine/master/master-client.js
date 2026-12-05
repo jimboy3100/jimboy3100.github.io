@@ -7,6 +7,8 @@
     if (window._lmMaster_config !== true || (window.LM && window.LM.boot && window.LM.boot.requiredFailed))
         return;
     var headers = window.LMagarioheaders;
+    /* the page's jQuery (any) as the field setRegionCopies / setServerToken write */
+    function _lmField(sel) { return $(sel); }
     self.master = {
         ws: null,
         serverIP: null,
@@ -84,7 +86,6 @@
                         var optionMatch = sketchContents.match(/\w\[\w\+\d+>>\d\]=\w;\w+\(\w,(\d+)\);/);
                         if (optionMatch) {
                             var pluginName = optionMatch[1];
-                            //console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " Current protocol version:", pluginName);
                             window.setProtocolVersion(pluginName);
                         }
                     },
@@ -212,7 +213,6 @@
                         }
                         return;
                     }
-                    //if (userData && userData.responseJSON){
                     if (playlistCopy) {
                         console.log(playlistCopy.country);
                         canvasLayersManager.setRegionCode(playlistCopy.country);
@@ -234,7 +234,6 @@
             if (regionobj.hasOwnProperty(segment)) {
                 this.setRegion(regionobj[segment], false);
                 if (!this.checkPartyHash()) {
-                    //console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " setRegionCode called, reconnecting");
                     this.reconnect();
                 }
             }
@@ -264,13 +263,28 @@
                 return;
             }
             self.localStorage.setItem("location", items);
-            if ($("#region").val() !== items) {
+            if ($("#region").val() !== items)
                 $("#region").val(items);
-            }
             if (left) {
                 this.reconnect(false, "region-change");
             }
         },
+        /* STATE-8: master owns the region and the server token. Besides setRegion (saves, reconnects) only
+         * setRegionCopies writes a region copy, those the caller names: 'launch' window.region (r= of a link
+         * or a search; null: none), 'master' master.region, 'list' #region (no change event), 'app'
+         * application.region (app, else window.application). setServerToken fills #server-token. */
+        setRegionCopies(region, to, app) {
+            var text = region == null ? "" : region, holder = app || window.application;
+            if (to.indexOf("launch") >= 0)
+                window.region = region;
+            if (to.indexOf("master") >= 0)
+                this.region = text;
+            if (to.indexOf("list") >= 0)
+                _lmField("#region").val(text);
+            if (to.indexOf("app") >= 0 && holder)
+                holder.region = text;
+        },
+        setServerToken(token) { _lmField("#server-token").val(token); },
         checkRegion() {
             var x = $("#region");
             var options = x.val();
@@ -335,7 +349,6 @@
                             tempRegion = Premadeletter140a;
                         }
                         $('#region option').filter(function () { return this.value === i; }).text(tempRegion + " (" + regions[i].numPlayers + ")");
-                        //$('#region option[value="' + i + '').text(that.regionNames[i] + " (" + regions[i].numPlayers + ")");
                     }
                 }
             });
@@ -582,9 +595,6 @@
         },
         /* gets the reply (server data) */
         makeMasterSimpleRequest(key, dataType, success, error) {
-            //if (key){
-            //key = key = + "/";
-            //}
             var obj = this;
             $.ajax("https://" + headers.master_url + "/" + key, {
                 beforeSend(xhr) {
@@ -1216,12 +1226,10 @@
             this._lmPlayReconnect("play-after-no-server");
             this.login();
             var result = $("#nick").val();
-            //if (result && result.length > 15) {
             if (result && fancyCount2(result) > 15) {
                 while (fancyCount2(result) > 15) {
                     result = result.slice(0, -1);
                 }
-                //result = result.substring(0, 15);
             }
             if (self.core) {
                 return self.core.sendNick(result);
@@ -1501,7 +1509,6 @@
             this._unexpectedFails = 0;
             console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " logout called, not reconnecting");
             window.loggedIn = false;
-            //            this.reconnect();
         },
         setUI() {
             var chat = this;
