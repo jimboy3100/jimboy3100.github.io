@@ -4,7 +4,8 @@
  * to shared.js and writes the generated body into both lmx-shared regions: edit this TS file and run
  *   node developers/loader-build.js
  * Each loader keeps its own browser adapter around it (how it is switched on, fetches the page, writes it
- * over agar.io's and where it keeps its saved release; the release record itself is shared). Plain ES5 that only declares things and reads the page load's
+ * over agar.io's and where it keeps its saved release; the release record, dropping it through a store adapter and the failure page
+ * built from the loader's texts are shared). Plain ES5 that only declares things and reads the page load's
  * time, so it can come first in both.
  */
 
@@ -225,6 +226,47 @@ function lmxMarkFailedRelease(r: LmxReleaseFields | null | undefined): boolean {
 }
 function lmxClearFailedRelease(): void {
     try { sessionStorage.removeItem(LMX_FAILED_RELEASE_KEY); } catch (e) { }
+}
+/* Dropping the saved release: each loader passes its storage as a small adapter bound to its cache key.
+ * get answers the saved value and '' (or a problem when the storage could not be read); remove answers ''
+ * or a problem. A removal that fails is logged and handed on, so the caller shows a failure, never a loop. */
+interface LmxReleaseStore {
+    get(cb: (value: unknown, problem: string) => void): void;
+    remove(cb: (problem: string) => void): void;
+}
+function lmxDropRelease(store: LmxReleaseStore, then?: (problem: string) => void): void {
+    store.remove(function (problem) {
+        if (problem) console.error('[LMexpress] Could not remove cached release: ' + problem);
+        if (then) then(problem);
+    });
+}
+/* Drop the saved release only when it is the one that failed: a usable other release of the page (a
+ * replacement saved meanwhile) is kept, and then('', true) says so. */
+function lmxDropReleaseIfSame(store: LmxReleaseStore, page: string, failedRelease: LmxRelease | null | undefined, then?: (problem: string, preserved?: boolean) => void): void {
+    if (!failedRelease) { lmxDropRelease(store, then); return; }
+    store.get(function (cur, problem) {
+        if (!problem && cur && lmxUsableRelease(cur, page) && !lmxSameRelease(cur, failedRelease)) {
+            if (then) then('', true);
+            return;
+        }
+        lmxDropRelease(store, then);
+    });
+}
+
+/* ---- the failure page written over agar.io's (whose page is already gone) instead of a blank tab. Each
+ * loader passes its texts: the heading, the Try again link (to this address) and the way out, a link when
+ * otherUrl is given, else plain text; lang and rtl set <html lang> and dir. ---- */
+interface LmxLoadErrorTexts { couldNotLoad: string; tryAgain: string; other: string; otherUrl?: string; lang?: string; rtl?: boolean; }
+function lmxLoadErrorPage(url: string, problem: string, texts: LmxLoadErrorTexts): string {
+    var other = texts.otherUrl ? '<a style="color:#6cf;" href="' + lmxEscapeHtml(texts.otherUrl) + '">' + lmxEscapeHtml(texts.other) + '</a>' : lmxEscapeHtml(texts.other);
+    return '<!DOCTYPE html><html' + (texts.lang ? ' lang="' + lmxEscapeHtml(texts.lang) + '"' : '') + (texts.rtl ? ' dir="rtl"' : '') +
+        '><head><meta charset="utf-8"><title>Legend Express</title></head>' +
+        '<body style="background:#111;color:#eee;font:16px sans-serif;padding:40px;">' +
+        '<h2 id="lmx-error">' + lmxEscapeHtml(texts.couldNotLoad) + '</h2>' +
+        '<p>' + lmxEscapeHtml(url) + ' (' + lmxEscapeHtml(problem) + ')</p>' +
+        '<p><a style="color:#6cf;" href="' + lmxEscapeHtml(location.href) + '">' + lmxEscapeHtml(texts.tryAgain) + '</a>' +
+        ' &middot; ' + other + '</p>' +
+        '</body></html>';
 }
 
 /* ---- ordered DOM script loader: on agar.io a loader writes play.html through document.write(), where

@@ -330,23 +330,18 @@ function loadLegendPage(saved: unknown): void {
 function saveRelease(release: LmxRelease): void {
     try { chrome.storage.local.set({ [CACHE_KEY]: release }, () => { void chrome.runtime.lastError; }); } catch (e) { }
 }
-function dropRelease(then?: (problem: string) => void): void {
-    extensionCall<void>((done) => chrome.storage.local.remove(CACHE_KEY, done), 10000, (_, problem) => {
-        if (problem) console.error('[LMexpress] Could not remove cached release: ' + problem);
-        if (then) then(problem);
-    });
+/* the saved release in chrome.storage.local, for the shared lmxDropRelease / lmxDropReleaseIfSame (a function,
+ * hoisted like the ones it replaced, so a storage callback that answers at once can already use it) */
+function releaseStore(): LmxReleaseStore {
+    return {
+        get: (cb) => extensionCall<LmxExtStorageGetResult>((done) => chrome.storage.local.get({ [CACHE_KEY]: null }, done), 10000,
+            (res, problem) => cb(res ? res[CACHE_KEY] : undefined, problem)),
+        remove: (cb) => extensionCall<void>((done) => chrome.storage.local.remove(CACHE_KEY, done), 10000, (_, problem) => cb(problem))
+    };
 }
+function dropRelease(then?: (problem: string) => void): void { lmxDropRelease(releaseStore(), then); }
 function dropReleaseIfSame(failedRelease: LmxRelease | null | undefined, pageUrl: string, then?: (problem: string, preserved?: boolean) => void): void {
-    if (!failedRelease) { dropRelease(then); return; }
-    extensionCall<LmxExtStorageGetResult>((done) => chrome.storage.local.get({ [CACHE_KEY]: null }, done), 10000, (res, problem) => {
-        if (problem) { dropRelease(then); return; }
-        const cur = res ? res[CACHE_KEY] : undefined;
-        if (cur && lmxUsableRelease(cur, pageUrl) && !lmxSameRelease(cur, failedRelease)) {
-            if (then) then('', true);
-            return;
-        }
-        dropRelease(then);
-    });
+    lmxDropReleaseIfSame(releaseStore(), pageUrl, failedRelease, then);
 }
 
 /*
@@ -637,12 +632,8 @@ function showLoading(): void {
 
 /* agar.io's page is already gone, so say what failed instead of leaving a blank tab */
 function showLoadError(url: string, problem: string): void {
-    const page = '<!DOCTYPE html><html lang="' + (lang === 13 ? 'pt-BR' : lang === 7 ? 'zh-Hant' : LMX_EXT_CODES[lang - 1]) + '"' + (lang === 6 ? ' dir="rtl"' : '') + '><head><meta charset="utf-8"><title>Legend Express</title></head>' +
-        '<body style="background:#111;color:#eee;font:16px sans-serif;padding:40px;">' +
-        '<h2>' + lmxEscapeHtml(text('lmx.ext.couldNotLoad')) + '</h2>' +
-        '<p>' + lmxEscapeHtml(url) + ' (' + lmxEscapeHtml(problem) + ')</p>' +
-        '<p><a style="color:#6cf;" href="' + lmxEscapeHtml(location.href) + '">' + lmxEscapeHtml(text('lmx.ext.tryAgain')) + '</a>' +
-        ' &middot; ' + lmxEscapeHtml(text('lmx.ext.switchOff')) + '</p>' +
-        '</body></html>';
-    writePage(page);
+    writePage(lmxLoadErrorPage(url, problem, {
+        couldNotLoad: text('lmx.ext.couldNotLoad'), tryAgain: text('lmx.ext.tryAgain'), other: text('lmx.ext.switchOff'),
+        lang: lang === 13 ? 'pt-BR' : lang === 7 ? 'zh-Hant' : LMX_EXT_CODES[lang - 1], rtl: lang === 6
+    }));
 }

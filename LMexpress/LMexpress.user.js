@@ -300,6 +300,41 @@ function lmxClearFailedRelease() {
     }
     catch (e) { }
 }
+function lmxDropRelease(store, then) {
+    store.remove(function (problem) {
+        if (problem)
+            console.error('[LMexpress] Could not remove cached release: ' + problem);
+        if (then)
+            then(problem);
+    });
+}
+/* Drop the saved release only when it is the one that failed: a usable other release of the page (a
+ * replacement saved meanwhile) is kept, and then('', true) says so. */
+function lmxDropReleaseIfSame(store, page, failedRelease, then) {
+    if (!failedRelease) {
+        lmxDropRelease(store, then);
+        return;
+    }
+    store.get(function (cur, problem) {
+        if (!problem && cur && lmxUsableRelease(cur, page) && !lmxSameRelease(cur, failedRelease)) {
+            if (then)
+                then('', true);
+            return;
+        }
+        lmxDropRelease(store, then);
+    });
+}
+function lmxLoadErrorPage(url, problem, texts) {
+    var other = texts.otherUrl ? '<a style="color:#6cf;" href="' + lmxEscapeHtml(texts.otherUrl) + '">' + lmxEscapeHtml(texts.other) + '</a>' : lmxEscapeHtml(texts.other);
+    return '<!DOCTYPE html><html' + (texts.lang ? ' lang="' + lmxEscapeHtml(texts.lang) + '"' : '') + (texts.rtl ? ' dir="rtl"' : '') +
+        '><head><meta charset="utf-8"><title>Legend Express</title></head>' +
+        '<body style="background:#111;color:#eee;font:16px sans-serif;padding:40px;">' +
+        '<h2 id="lmx-error">' + lmxEscapeHtml(texts.couldNotLoad) + '</h2>' +
+        '<p>' + lmxEscapeHtml(url) + ' (' + lmxEscapeHtml(problem) + ')</p>' +
+        '<p><a style="color:#6cf;" href="' + lmxEscapeHtml(location.href) + '">' + lmxEscapeHtml(texts.tryAgain) + '</a>' +
+        ' &middot; ' + other + '</p>' +
+        '</body></html>';
+}
 /* ---- ordered DOM script loader: on agar.io a loader writes play.html through document.write(), where
  * Chrome blocks parser-inserted cross-origin <script src=...> tags. Replacing scripts from the first
  * blocking external tag onward with inert placeholders and inserting each batch dynamically via
@@ -825,27 +860,13 @@ var store = {
         }
     }
 };
-function dropRelease(then) {
-    store.remove(CACHE_KEY, function (problem) {
-        if (problem)
-            console.error('[LMexpress] Could not remove cached release: ' + problem);
-        if (then)
-            then(problem);
-    });
-}
+/* the saved release in the manager's storage, for the shared lmxDropReleaseIfSame */
+var releaseStore = {
+    get: function (cb) { store.get(CACHE_KEY, function (value) { cb(value, ''); }); },
+    remove: function (cb) { store.remove(CACHE_KEY, cb); }
+};
 function dropReleaseIfSame(failedRelease, then) {
-    if (!failedRelease) {
-        dropRelease(then);
-        return;
-    }
-    store.get(CACHE_KEY, function (cur) {
-        if (cur && lmxUsableRelease(cur, legendPage) && !lmxSameRelease(cur, failedRelease)) {
-            if (then)
-                then('', true);
-            return;
-        }
-        dropRelease(then);
-    });
+    lmxDropReleaseIfSame(releaseStore, legendPage, failedRelease, then);
 }
 function peekSyncRelease() {
     try {
@@ -1621,13 +1642,9 @@ function showLoaderPage(title, text, linkUrl, linkText) {
 /* agar.io's page is already gone, so say what failed instead of leaving a blank tab */
 function showLoadError(url, problem) {
     go('FAILED', problem);
-    var page = '<!DOCTYPE html><html' + (lmxLang === 6 ? ' dir="rtl"' : '') + '><head><meta charset="utf-8"><title>Legend Express</title></head>' +
-        '<body style="background:#111;color:#eee;font:16px sans-serif;padding:40px;">' +
-        '<h2 id="lmx-error">' + lmxEscapeHtml(lmxText('lmx.us.couldNotLoad')) + '</h2>' +
-        '<p>' + lmxEscapeHtml(url) + ' (' + lmxEscapeHtml(problem) + ')</p>' +
-        '<p><a style="color:#6cf;" href="' + lmxEscapeHtml(location.href) + '">' + lmxEscapeHtml(lmxText('lmx.ext.tryAgain')) + '</a>' +
-        ' &middot; <a style="color:#6cf;" href="https://agar.io/normal">' + lmxEscapeHtml(lmxText('lmx.us.playVanilla')) + '</a></p>' +
-        '</body></html>';
-    writePage(page);
+    writePage(lmxLoadErrorPage(url, problem, {
+        couldNotLoad: lmxText('lmx.us.couldNotLoad'), tryAgain: lmxText('lmx.ext.tryAgain'),
+        other: lmxText('lmx.us.playVanilla'), otherUrl: 'https://agar.io/normal', rtl: lmxLang === 6
+    }));
 }
 })();

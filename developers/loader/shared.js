@@ -5,7 +5,8 @@
  * to shared.js and writes the generated body into both lmx-shared regions: edit this TS file and run
  *   node developers/loader-build.js
  * Each loader keeps its own browser adapter around it (how it is switched on, fetches the page, writes it
- * over agar.io's and where it keeps its saved release; the release record itself is shared). Plain ES5 that only declares things and reads the page load's
+ * over agar.io's and where it keeps its saved release; the release record, dropping it through a store adapter and the failure page
+ * built from the loader's texts are shared). Plain ES5 that only declares things and reads the page load's
  * time, so it can come first in both.
  */
 /* ---- single owner: with both loaders installed only one takes over agar.io's page. The one that does names
@@ -249,6 +250,41 @@ function lmxClearFailedRelease() {
         sessionStorage.removeItem(LMX_FAILED_RELEASE_KEY);
     }
     catch (e) { }
+}
+function lmxDropRelease(store, then) {
+    store.remove(function (problem) {
+        if (problem)
+            console.error('[LMexpress] Could not remove cached release: ' + problem);
+        if (then)
+            then(problem);
+    });
+}
+/* Drop the saved release only when it is the one that failed: a usable other release of the page (a
+ * replacement saved meanwhile) is kept, and then('', true) says so. */
+function lmxDropReleaseIfSame(store, page, failedRelease, then) {
+    if (!failedRelease) {
+        lmxDropRelease(store, then);
+        return;
+    }
+    store.get(function (cur, problem) {
+        if (!problem && cur && lmxUsableRelease(cur, page) && !lmxSameRelease(cur, failedRelease)) {
+            if (then)
+                then('', true);
+            return;
+        }
+        lmxDropRelease(store, then);
+    });
+}
+function lmxLoadErrorPage(url, problem, texts) {
+    var other = texts.otherUrl ? '<a style="color:#6cf;" href="' + lmxEscapeHtml(texts.otherUrl) + '">' + lmxEscapeHtml(texts.other) + '</a>' : lmxEscapeHtml(texts.other);
+    return '<!DOCTYPE html><html' + (texts.lang ? ' lang="' + lmxEscapeHtml(texts.lang) + '"' : '') + (texts.rtl ? ' dir="rtl"' : '') +
+        '><head><meta charset="utf-8"><title>Legend Express</title></head>' +
+        '<body style="background:#111;color:#eee;font:16px sans-serif;padding:40px;">' +
+        '<h2 id="lmx-error">' + lmxEscapeHtml(texts.couldNotLoad) + '</h2>' +
+        '<p>' + lmxEscapeHtml(url) + ' (' + lmxEscapeHtml(problem) + ')</p>' +
+        '<p><a style="color:#6cf;" href="' + lmxEscapeHtml(location.href) + '">' + lmxEscapeHtml(texts.tryAgain) + '</a>' +
+        ' &middot; ' + other + '</p>' +
+        '</body></html>';
 }
 /* ---- ordered DOM script loader: on agar.io a loader writes play.html through document.write(), where
  * Chrome blocks parser-inserted cross-origin <script src=...> tags. Replacing scripts from the first
