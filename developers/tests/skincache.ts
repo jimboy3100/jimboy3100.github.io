@@ -1048,6 +1048,16 @@ async function secondFrame(): Promise<void> {
         now.first !== old.first && now.second !== old.second && now.badge !== old.badge && now.thumb === old.thumb &&
         [now.first, now.second, now.badge].every((c) => c.width === 512 && c._lmVariant!.rev === 512 && c._lmVariant!.src === sheet) &&
         A.getCachedSkin(C, 'a') === now.second && (dr._skinHalf = false, A.getCachedSkin(C, 'a') === now.first) && jobs.length === 0, jobs.join());
+    /* a square picture used as a cell skin and as a badge (or a legacy animated skin): a cell frame asked
+     * while the URL's badge (or whole-picture) job waits is merged into that job (_lmSkinJobAdd), which
+     * keeps its kind; the cell frame is still the whole picture, not the first half of a sheet */
+    const sq = { width: 512, height: 512 };
+    C.b = sq; C.w = sq;
+    A._lmSkinCanvases('b', 'fbSkin', lmSkinWant.badge | lmSkinWant['cell-first']);
+    A._lmSkinCanvases('w', 'animatedSkins', lmSkinWant['legacy-whole'] | lmSkinWant['cell-first']);
+    check('  a cell frame made by a merged badge or whole-picture job of a square picture is the whole picture (not half of a sheet)',
+        desc(C.b_cached as Cv) === 'cell-first:false:null:512:512:false' && desc(C.w_cached as Cv) === 'cell-first:false:null:512:512:false' &&
+        desc(C.b_cached4 as Cv) === 'badge:false:null:512:512:false', [C.b_cached, C.w_cached, C.b_cached4].map((c) => desc(c as Cv)).join(' '));
 }
 /* #74 PX-SKIN-VARIANT-DEMAND 2: the GPU side of a quality change. A key whose layer holds an older canvas of
  * the same variant uploads the new canvas on its own (_lmSkinLayerOf): the old layer is drawn until the new one

@@ -299,8 +299,10 @@
             while ((queue = queueKey === 'cacheQueue3' ? this.cacheQueue3 : this.cacheQueue) && 0 !== queue.length) {
                 var e = queue.shift();
                 /* (a canvas made at another graphics size is made again: _lmBuildSkinRaster) */
+                /* a 2-frame sheet is animated === true (loadSkin): a merged job of another kind
+                 * ('fbSkin', 'animatedSkins') of a square picture makes its whole picture */
                 if (e)
-                    this._lmBuildSkinRaster(e, purpose, !!animated, purpose === 'cell-second' ? e + lmSkinSuffix[purpose] : e);
+                    this._lmBuildSkinRaster(e, purpose, animated === true, purpose === 'cell-second' ? e + lmSkinSuffix[purpose] : e);
             }
         },
         /*
