@@ -109,13 +109,30 @@
                     return;
                 }
             }
+            /* [width, height] of a finished picture (complete where it has that flag, natural sizes,
+             * 1..2048 px each way), else null: one test for a download (processOnLoad) and a memory-cache
+             * hit (#74 PX-SKIN-MEMORY-BOUNDS). 2048 (was 2000): the common 2048 px uploads were rejected
+             * and refetched forever; cacheSkin scales them down to 512 anyway */
+            /** @param {LmSkinImage | null | undefined} o @returns {[number, number] | null} */
+            var readySize = function (o) {
+                if (!o || (typeof o.complete === 'boolean' && o.complete !== true))
+                    return null;
+                var w = o.naturalWidth || o.videoWidth || o.width || 0;
+                var h = o.naturalHeight || o.videoHeight || o.height || 0;
+                return Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0 && w <= 2048 && h <= 2048 ? [w, h] : null;
+            };
             /* 1. Zero-Latency LRU Memory Cache (Capped at 2,000 entries) */
-            window._skinMemoryCache = window._skinMemoryCache || new Map();
-            if (window._skinMemoryCache.has(url)) {
-                var memImg = window._skinMemoryCache.get(url);
+            var memCache = window._skinMemoryCache = window._skinMemoryCache || new Map();
+            if (memCache.has(url)) {
+                var memImg = memCache.get(url);
                 if (memImg && img && !img[url]) {
-                    if (memImg.complete && memImg.width > 0 && memImg.height > 0) {
-                        if (memImg.width >= memImg.height * 1.5)
+                    /* the same test as a download (#74 PX-SKIN-MEMORY-BOUNDS) */
+                    var memSize = readySize(memImg);
+                    if (memSize) {
+                        /* a hit is a use: the most recent entry again (the 2000 cap drops the oldest) */
+                        memCache.delete(url);
+                        memCache.set(url, memImg);
+                        if (memSize[0] >= memSize[1] * 1.5)
                             animated = true;
                         /* published together with its canvases from the frame budget, as a
                          * finished download (_lmSkinJobAdd); pending until then */
@@ -123,14 +140,10 @@
                         app._lmSkinJobAdd(img, url, memImg, animated, isPriority);
                         return;
                     }
-                    img[url] = memImg;
-                    if (img === app.customSkinsCache) {
-                        app._lmTouchSkin(url);
-                        app._lmTrimSkinCache();
-                    }
-                    if (app._pendingSkinLoads)
-                        app._pendingSkinLoads.delete(url);
-                    return;
+                    /* not a finished picture: never published; this entry (not a newer one) is
+                     * forgotten and the URL loads as usual, with no negative cache */
+                    if (memCache.get(url) === memImg)
+                        memCache.delete(url);
                 }
             }
             var isVideo = url.includes(".mp4") || url.includes(".webm") || url.includes(".ogv");
@@ -144,30 +157,10 @@
              */
             /** @param {LmSkinImage} imageObj */
             var processOnLoad = function (imageObj) {
-                var imageWidth = imageObj
-                    ? (imageObj.naturalWidth ||
-                        imageObj.videoWidth ||
-                        imageObj.width ||
-                        0)
-                    : 0;
-                var imageHeight = imageObj
-                    ? (imageObj.naturalHeight ||
-                        imageObj.videoHeight ||
-                        imageObj.height ||
-                        0)
-                    : 0;
-                var imageReady = !!imageObj &&
-                    (typeof imageObj.complete !== 'boolean' ||
-                        imageObj.complete === true);
-                var validImage = imageReady &&
-                    Number.isFinite(imageWidth) &&
-                    Number.isFinite(imageHeight) &&
-                    imageWidth > 0 &&
-                    imageHeight > 0 &&
-                    /* 2048 (was 2000): the common 2048 px uploads were rejected and refetched
-                     * forever; cacheSkin scales them down to 512 anyway */
-                    imageWidth <= 2048 &&
-                    imageHeight <= 2048;
+                var imageSize = readySize(imageObj);
+                var validImage = !!imageSize;
+                var imageWidth = imageSize ? imageSize[0] : 0;
+                var imageHeight = imageSize ? imageSize[1] : 0;
                 if (!validImage) {
                     /*
                      * Reject only this candidate. Another candidate for the

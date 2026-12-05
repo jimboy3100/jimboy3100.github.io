@@ -734,6 +734,65 @@ async function secondFrame() {
     };
     asyncChecks.push(run);
 }
+/* #74 PX-SKIN-MEMORY-BOUNDS 3: a memory-cache hit passes the download's picture test; a valid hit is the
+ * most recent entry again and goes to the CPU queue; an unfinished one is never published, only that
+ * entry is forgotten and the URL loads as usual (it reaches the download queue, no negative cache) */
+{
+    const NET = new Error('network');
+    const jobs = [];
+    let net = 0;
+    const mem = new Map();
+    const win = { _lmBlankSkins: {}, _skinMemoryCache: mem };
+    Object.defineProperty(win, '_skinLoadQueue', { get() { net++; throw NET; } });
+    const sb = { window: win, Date, Number, Math, console, _lmSkinRes: () => ({ resolve: (u) => ({ key: u, cands: [u] }) }) };
+    const L = vm.runInNewContext('({' + differential.method(src, 'loadSkin') + '})', sb);
+    const app = Object.assign(L, {
+        customSkinsCache: {}, _pendingSkinLoads: new Set(), _failedSkinURLs: {},
+        _lmSkinJobAdd(_i, u, _o, a) { jobs.push(u + ':' + a); }, _lmTouchSkin() { }, _lmTrimSkinCache() { }
+    });
+    const load = (u) => {
+        try {
+            app.loadSkin(app.customSkinsCache, u);
+        }
+        catch (e) {
+            if (e !== NET)
+                return String(e);
+        }
+        return '';
+    };
+    const U = (n) => 'https://skins.example.test/' + n + '.png';
+    const ok = { complete: true, naturalWidth: 512, naturalHeight: 512, width: 512, height: 512 };
+    const sheet = { complete: true, naturalWidth: 1024, naturalHeight: 512, width: 1024, height: 512 };
+    const loading = { complete: false, naturalWidth: 0, naturalHeight: 0, width: 0, height: 0 };
+    const zero = { complete: true, naturalWidth: 0, naturalHeight: 0, width: 0, height: 0 };
+    const huge = { complete: true, naturalWidth: 4096, naturalHeight: 4096, width: 4096, height: 4096 };
+    mem.set(U('a'), ok);
+    mem.set(U('b'), sheet);
+    mem.set(U('c'), ok);
+    const err1 = load(U('a'));
+    check('PX-SKIN-MEMORY-BOUNDS 3: a valid memory hit goes to the CPU queue (no download) and becomes the most recent entry', !err1 && jobs.join() === U('a') + ':undefined' && net === 0 && [...mem.keys()].join() === [U('b'), U('c'), U('a')].join() && app._pendingSkinLoads.has(U('a')), err1 || JSON.stringify({ jobs, net, keys: [...mem.keys()] }));
+    load(U('b'));
+    check('  a 2:1 sheet from the memory cache is queued as a 2-frame skin', jobs[1] === U('b') + ':true');
+    const bad = [];
+    for (const [name, pic] of [['loading', loading], ['zero size', zero], ['over 2048 px', huge]]) {
+        const u = U(name.replace(/ /g, '-'));
+        mem.set(u, pic);
+        const n0 = net, j0 = jobs.length, err = load(u);
+        if (err || app.customSkinsCache[u] !== undefined || mem.has(u) || net !== n0 + 1 || jobs.length !== j0 || app._failedSkinURLs[u] !== undefined)
+            bad.push(name + (err ? ' ' + err : ''));
+    }
+    check('PX-SKIN-MEMORY-BOUNDS 3: an unfinished, zero-size or oversized memory entry is not published, is forgotten and the URL loads as usual (no negative cache)', bad.length === 0, bad.join(', '));
+    /* a newer object stored under the URL while the hit was tested is kept */
+    const u2 = U('newer'), newer = { ...ok };
+    let reads = 0;
+    const racing = new Map([[u2, loading]]);
+    const realGet = racing.get.bind(racing);
+    racing.get = (k) => { const v = realGet(k); if (k === u2 && ++reads === 1)
+        racing.set(u2, newer); return v; };
+    win._skinMemoryCache = racing;
+    load(u2);
+    check('  only that entry is forgotten: a newer picture stored under the URL meanwhile stays', racing.get(u2) === newer && app.customSkinsCache[u2] === undefined);
+}
 secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; })
     .then(async () => { for (const fn of asyncChecks)
     await fn().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); failed++; }); }).then(() => {
