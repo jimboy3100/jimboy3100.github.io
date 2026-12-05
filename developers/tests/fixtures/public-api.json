@@ -207,6 +207,9 @@
    "extension",
    "loaders"
   ],
+  "isLegendExpress": [
+   "examples"
+  ],
   "isMobile": [
    "addons"
   ],
