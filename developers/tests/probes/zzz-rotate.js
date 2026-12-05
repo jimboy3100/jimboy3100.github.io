@@ -218,8 +218,7 @@
         lm.connectionOpened = true;
         lm.protocolKey = 0;
         lm.clientKey = null;
-        /* the mode and the Expanding Land flag through their one writers (readonly on legendmod) */
-        window.lmSetLegendWorld(false, 'rotate probe');
+        window.lmSetLegendWorld(false, 'rotate probe'); /* readonly: its writer */
         if (lm.gameMode === ':teams' || lm.gameMode === ':party' || lm.gameMode === ':battleroyale')
             window.lmSetGameMode(':ffa', 'rotate probe');
         /* a fixed zoom; the camera position is the game's own */

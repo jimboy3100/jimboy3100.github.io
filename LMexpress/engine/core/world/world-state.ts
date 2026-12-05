@@ -962,9 +962,7 @@ function lmSetGameMode(mode: string, why: string, also?: ReadonlyArray<'master' 
     if (!lm) return false;
     var prev = lm.gameMode;
     if (prev === mode) return false;
-    /* the one write of legendmod.gameMode: it is readonly on LmConnection */
-    var w: LmGameModeWrite = lm;
-    w.gameMode = mode;
+    var w: LmGameModeWrite = lm; w.gameMode = mode; /* the one write: readonly on LmConnection */
     lmSetGameMode.why = why;
     /* named LMEvents: publicapi.js finds the events the mod sends by LMEvents.emit('name') */
     var LMEvents = window.LMEvents;
@@ -990,8 +988,7 @@ lmSetGameMode.copy = function (mode: string, to: 'master' | 'app', holder?: { ga
  * namespace's copy the region and mode picks also reset). Returns whether it changed. why: the
  * caller ('practice start', 'close', ...), kept in lmSetLegendWorld.why. */
 function lmSetLegendWorld(on: boolean, why: string, conn?: { readonly isLegendWorld?: boolean | undefined } | null): boolean {
-    /* the one write of the flag: it is readonly on LmConnection and the window.LM namespace */
-    var c: LmLegendWorldWrite | null | undefined = conn || window.legendmod;
+    var c: LmLegendWorldWrite | null | undefined = conn || window.legendmod; /* the one writer: readonly on LmConnection, LM */
     if (!c) return false;
     var v = on === true;
     if (c.isLegendWorld === v) return false;

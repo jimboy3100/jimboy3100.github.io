@@ -213,9 +213,7 @@
     lm.play = false; lm._spawnTransitGate = false; lm.pause = false;
     lm.socket = fakeSocket('lm-bench://local', sends) as unknown as WebSocket; lm.ws = 'lm-bench://local';
     lm.serverType = 'private'; lm.integrity = false; lm.connectionIntegrity = false; lm.connectionOpened = true;
-    lm.protocolKey = 0; lm.clientKey = null;
-    /* the mode and the Expanding Land flag through their one writers (readonly on legendmod) */
-    window.lmSetLegendWorld(false, 'rotate probe');
+    lm.protocolKey = 0; lm.clientKey = null; window.lmSetLegendWorld(false, 'rotate probe'); /* readonly: its writer */
     if (lm.gameMode === ':teams' || lm.gameMode === ':party' || lm.gameMode === ':battleroyale') window.lmSetGameMode(':ffa', 'rotate probe');
     /* a fixed zoom; the camera position is the game's own */
     dr.setView = function (this: RenderRotExt, ...args: unknown[]): unknown {

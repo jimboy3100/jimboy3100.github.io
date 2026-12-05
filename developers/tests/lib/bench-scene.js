@@ -1022,8 +1022,7 @@
         l.protocolKey = 0;
         l.clientKey = null;
         l.vnr = 0;
-        /* the mode and the Expanding Land flag through their one writers (readonly on legendmod) */
-        window.lmSetLegendWorld(false, 'bench scene');
+        window.lmSetLegendWorld(false, 'bench scene'); /* readonly: its writer */
         if (l.gameMode === ':teams' || l.gameMode === ':party')
             window.lmSetGameMode(':ffa', 'bench scene');
         if (!l.playerNick)

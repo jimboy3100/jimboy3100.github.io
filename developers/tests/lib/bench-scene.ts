@@ -1064,9 +1064,7 @@ interface BenchWindowRoot {
         l.socket = (s.sock = fakeSocket('lm-bench://local')) as unknown as WebSocket;
         l.ws = 'lm-bench://local';
         l.serverType = 'private'; l.integrity = false; l.connectionIntegrity = false; l.connectionOpened = true;
-        l.protocolKey = 0; l.clientKey = null; l.vnr = 0;
-        /* the mode and the Expanding Land flag through their one writers (readonly on legendmod) */
-        window.lmSetLegendWorld(false, 'bench scene');
+        l.protocolKey = 0; l.clientKey = null; l.vnr = 0; window.lmSetLegendWorld(false, 'bench scene'); /* readonly: its writer */
         if (l.gameMode === ':teams' || l.gameMode === ':party') window.lmSetGameMode(':ffa', 'bench scene');
         if (!l.playerNick) l.playerNick = 'Bench';
         applySettings(s);
