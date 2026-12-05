@@ -991,7 +991,7 @@
             b = b >= 0 && b < Infinity ? b : 20;
             return b !== 0 || shift;
         },
-        /* one frame, drawn by WebGL (GLW.WEBGL) or kept on Canvas2D for that reason */
+        /* one frame, drawn by the PixiJS cell scene (GLW.PIXI) or kept on Canvas2D for that reason */
         _lmGlCount(why) {
             var c = this._lmGlWhyN || (this._lmGlWhyN = new Uint32Array(32));
             c[why >= 0 && why < 31 ? why : 31]++;
