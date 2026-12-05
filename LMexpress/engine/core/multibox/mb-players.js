@@ -952,19 +952,38 @@ window.lmMbTokenSlot = lmMbTokenSlot;
             n += counts[k];
         return n;
     }
+    /* the shared transition body (lmStateTable, lib-guard.js) over TABLE: a step to the same state is
+     * a no-op; an illegal one is refused (window._lmMbLenient: applied), counted (lmCounters
+     * 'mbIllegalUnitStep', illegalSteps, illegalLast) and warned once per pair in developer mode; made
+     * at the first step */
+    var STEP = null;
+    function steps() {
+        return STEP || (STEP = window.lmStateTable('unit', TABLE, {
+            get: function (u) { return u._lmUnitState === undefined ? ST.NONE : u._lmUnitState; },
+            set: function (u, next, why) {
+                u._lmUnitState = next;
+                u._lmUnitWhy = why;
+                u._lmUnitAt = Date.now();
+            },
+            wildcard: A,
+            counter: 'mbIllegalUnitStep',
+            lenient: function () { return window._lmMbLenient === true; },
+            pair: function (u, from, next, why) { return NAMES[from] + ' > ' + NAMES[next] + ' (' + why + ')'; },
+            illegal: function (u, pair) {
+                reg.illegalSteps++;
+                /* the last one, for "Copy debug info" and the tests */
+                reg.illegalLast = 'unit ' + u.number + ': ' + pair;
+            },
+            devOnly: true,
+            warn: function (u, pair, why, applied) {
+                return '[MB] unit ' + u.number + ' state ' + pair + ' is not in lmMbPlayers.unitTable: ' + (applied ? 'applied (window._lmMbLenient)' : 'refused');
+            }
+        }));
+    }
     /** @param {LmMbUnitState} from @param {string} why @param {LmMbUnitState} to @returns {boolean} */
     function unitStepOk(from, why, to) {
-        if (from === to)
-            return true;
-        for (var i = 0; i < TABLE.length; i++) {
-            var r = TABLE[i];
-            if (r[2] === to && r[1] === why && (r[0] === A || r[0] === from))
-                return true;
-        }
-        return false;
+        return steps().ok(from, why, to);
     }
-    /** @type {Object<string, boolean>} */
-    var stepWarned = {};
     /** The one writer of a unit's _lmUnitState (players only), enforcing as _lmConnTo: a step not in
      * the table is refused (the written state stays), counted (lmCounters 'mbIllegalUnitStep',
      * illegalSteps, illegalLast) and warned once per pair in developer mode; window._lmMbLenient =
@@ -972,30 +991,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * allocated unless an illegal pair is warned once in developer mode.
      * @param {LmMbUnit} u @param {LmMbUnitState} next @param {string} why @returns {boolean} */
     function unitTo(u, next, why) {
-        if (!u || u.player !== true)
-            return false;
-        var from = u._lmUnitState === undefined ? ST.NONE : u._lmUnitState;
-        if (from === next)
-            return false;
-        if (!unitStepOk(from, why, next)) {
-            reg.illegalSteps++;
-            if (window.lmCounters)
-                window.lmCounters.inc('mbIllegalUnitStep');
-            var lenient = window._lmMbLenient === true;
-            var pair = NAMES[from] + ' > ' + NAMES[next] + ' (' + why + ')';
-            /* the last one, for "Copy debug info" and the tests */
-            reg.illegalLast = 'unit ' + u.number + ': ' + pair;
-            if (!stepWarned[pair] && (window._lmCountersStrict === true || (window.clientProfiler && typeof window.clientProfiler.isEnabled === 'function' && window.clientProfiler.isEnabled()))) {
-                stepWarned[pair] = true;
-                console.warn('[MB] unit ' + u.number + ' state ' + pair + ' is not in lmMbPlayers.unitTable: ' + (lenient ? 'applied (window._lmMbLenient)' : 'refused'));
-            }
-            if (!lenient)
-                return false;
-        }
-        u._lmUnitState = next;
-        u._lmUnitWhy = why;
-        u._lmUnitAt = Date.now();
-        return true;
+        return u && u.player === true ? steps().to(u, next, why) : false;
     }
     /** The state the unit's flags give now, written (spect.js Spect._lmUnitSync, where they change)
      * @param {LmMbUnit} u @param {string} why @returns {boolean} */
