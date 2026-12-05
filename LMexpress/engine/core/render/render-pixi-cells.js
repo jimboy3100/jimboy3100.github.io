@@ -299,7 +299,9 @@
         },
         _lmPixiOrdOk() {
             var P = this._lmPixi, ms = defaultmapsettings;
-            return !!(P && P.fxOk && P.cells && this._lmPixiTextReady() && !(ms.jellyPhisycs && !P.jelly));
+            /* (a replay colour filter only while its filter can be made: _lmPixiReplay) */
+            return !!(P && P.fxOk && P.cells && this._lmPixiTextReady() && !(ms.jellyPhisycs && !P.jelly) &&
+                (!this._lmPixiReplayMatrix() || this._lmPixiReplayFilters()));
         },
         /* the frame's run state; the shadow of Cell.draw (the values it sets, in canvas pixels) */
         _lmPixiOrdBegin(P) {
@@ -733,25 +735,29 @@
                 return [0.213 - 0.213, 0.715 - 0.715, 0.072 + 0.928, 0.213 + 0.143, 0.715 + 0.140, 0.072 - 0.283, 0.213 - 0.787, 0.715 + 0.715, 0.072 + 0.072];
             return null;
         },
+        /* the replay colour filter of the cell layers (its Canvas2D CSS filter), or null: the
+         * clamped colour matrix the removed fades take (_lmPixiRemovedMatrix, its replay role and
+         * key): Canvas2D clamps the straight colour before it multiplies the alpha back, PixiJS's
+         * ColorMatrixFilter does not (a translucent edge of sepia or hue-rotate brighter than it);
+         * its texture antialiased as the canvas (the jelly polygons have no edge of their own) */
+        _lmPixiReplayFilters() {
+            var m = this._lmPixiReplayMatrix();
+            return m ? this._lmPixiRemovedMatrix(true, 'replay ' + this._lmReplayFilterCss(), m) : null;
+        },
         /* ordered frames: the cell layers through the replay filter while one is chosen */
         _lmPixiReplay(P) {
-            var m = this._lmPixiReplayMatrix(), on = !!m && this._lmPxFlip;
-            var X = window.PIXI, F = P.replayF;
-            if (on && !F) {
-                F = P.replayF = new X.ColorMatrixFilter();
-                /* its texture antialiased as the canvas (the jelly polygons have no edge of their own) */
-                F.antialias = 'inherit';
-                P.replayArea = new X.Rectangle(0, 0, 1, 1);
+            var F = this._lmPxFlip ? this._lmPixiReplayFilters() : null;
+            if (F && !P.replayArea) {
+                P.replayArea = new window.PIXI.Rectangle(0, 0, 1, 1);
             }
-            if (on) {
-                F.matrix = [m[0], m[1], m[2], 0, 0, m[3], m[4], m[5], 0, 0, m[6], m[7], m[8], 0, 0, 0, 0, 0, 1, 0];
+            if (F) {
                 P.replayArea.width = this.canvasWidth || 1;
                 P.replayArea.height = this.canvasHeight || 1;
             }
             var ls = [P.layers.bands, P.layers.text];
             for (var i = 0; i < ls.length; i++) {
-                ls[i].filters = on ? [F] : null;
-                ls[i].filterArea = on ? P.replayArea : null;
+                ls[i].filters = F;
+                ls[i].filterArea = F ? P.replayArea : null;
             }
         },
         _lmPixiRasterResize(S, X, nw, nh) {

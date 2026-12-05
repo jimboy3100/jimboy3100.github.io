@@ -3302,7 +3302,7 @@ b = adopted();
         fx: [{ pools: { tri: [{ geom: fxGeom, buf: quad, ib: fxIb, mesh: fxMesh }] }, sprites: [fxSp], tiles: [], removedMasked: [fxSp], removedFiltered: [fxSp], virusGraphics: [virusFill, virusOutline], c: fxC, tgt: { ownSegs: [{ shader: fxOwnSh, rc: fxOwnRc, A: { geom: arena } }] } }] as unknown as PixiPartMock[],
         ghostMask: { readyFrame: 3, maskRT: gmMaskRt, hRT: gmHRt, hProg: gmHProg, fProg: gmFProg, hMesh: gmHMesh, fMesh: gmFMesh, maskB: gmMaskB, maskContainer: gmMC, hContainer: gmHC, fbCanvas: { width: 64, height: 64 } },
         pxSeq: [fxC], parts: [mesh as unknown as PixiPartMock], mbRing: { mesh: mkRes('mbMesh', 'mesh'), geom: mkRes('mbGeom', 'geometry', { buffers: [] }), buf: mkRes('mbBuf', 'buffer') },
-        grid: mkRes('gridMesh', 'mesh'), replayF: mkRes('replayF', 'tex'),
+        grid: mkRes('gridMesh', 'mesh'),
         bandGeom: mkRes('bandGeom', 'geometry', { buffers: [quad] }), bandBuf: mkRes('bandBuf', 'buffer'), fxQuad: quad
     };
     Dd.initWebGL = () => {}; Dd.initGridWebGL = () => {}; Dd.initOverlayCanvas = () => {}; Dd.resizeCanvas = () => {};

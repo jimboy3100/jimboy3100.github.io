@@ -927,16 +927,14 @@ interface LmPixiRasterSlot {
     suffixBarrierF?: number; // _glSkinFrame of irreversible raster barrier
     used?: boolean; ox?: number; oy?: number;
 }
-interface LmPixiReplayFilter { antialias: 'inherit'; matrix: number[] }
 interface LmPixiReplayArea { width: number; height: number }
-interface LmPixiCellContainer extends LmPixiWorldContainer { filters: (LmPixiReplayFilter | undefined)[] | null; filterArea: LmPixiReplayArea | null | undefined }
+interface LmPixiCellContainer extends LmPixiWorldContainer { filters: LmFxFilter[] | null; filterArea: LmPixiReplayArea | null | undefined }
 interface LmPixiCellApi extends Omit<LmPixiTextApi, 'Shader' | 'Mesh' | 'Sprite'> {
     Shader: new (options: { glProgram: LmPixiWorldProgram; resources: LmPixiCellShader['resources'] }) => LmPixiCellShader;
     Mesh: new (options: { geometry: LmPixiWorldGeometry; shader: LmPixiCellShader }) => LmPixiCellMesh;
     CanvasSource: new (options: { resource: HTMLCanvasElement; width: number; height: number; resolution: number; autoGarbageCollect: boolean }) => LmPixiSlotSource;
     Texture: new (options: { source: LmPixiSlotSource }) => LmPixiSlotTexture;
     Sprite: new (texture: LmPixiSlotTexture) => LmPixiSlotSprite;
-    ColorMatrixFilter: new () => LmPixiReplayFilter;
     Rectangle: new (x: number, y: number, w: number, h: number) => LmPixiReplayArea;
 }
 interface LmPixiIndexedArena { indexed: true; geom: LmPixiWorldGeometry }
@@ -1003,7 +1001,7 @@ interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     fx?: unknown; fxOk?: boolean;
     ordFrames?: number; ordSh?: LmPixiCellRun[]; ordShSh: LmPixiCellShader[];
     ordSegs?: LmPixiBodyRuns[]; ordJSegs?: LmPixiJellyRuns[];
-    replayF?: LmPixiReplayFilter; replayArea?: LmPixiReplayArea;
+    replayArea?: LmPixiReplayArea;
     slots?: LmPixiRasterSlot[]; slotBytes?: number; mbRing?: { mesh: LmPixiWorldNode };
     liveEffectBudget?: LmLiveEffectBudget | null;
     liveRasterPins?: WeakSet<object>;
@@ -1283,7 +1281,7 @@ interface LmPixiInitState extends LmPixiState {
     ringQuad?: LmPixiDestroyable | null; ringAnn?: LmPixiDestroyable | null;
     gridGroup?: LmPixiInitContainer | null; gridSprite?: LmPixiDestroyable | null; gridRT?: LmPixiDestroyable | null;
     textPool?: LmPixiInitContainer | null; textProg?: LmPixiDestroyable | null; textOwnProg?: LmPixiDestroyable | null;
-    skinNone?: LmPixiDestroyable | null; textNone?: LmPixiDestroyable | null; replayF?: LmPixiDestroyable | null;
+    skinNone?: LmPixiDestroyable | null; textNone?: LmPixiDestroyable | null;
     textTo?: LmPixiTextTarget | null; textOwner?: LmFxTextOwner | null; textOwnData?: Float32Array | null;
     landN?: number[]; landTo?: number; ringN?: number; foodK?: number; ringPx?: number;
 }
@@ -1953,7 +1951,7 @@ interface DrawRender {
     _lmPixiOrdSeg(P: LmPixiCellState, k: number): LmPixiBodyRuns;
     _lmPixiOrdJSeg(P: LmPixiCellState, k: number): LmPixiJellyRuns;
     _lmPixiOrdShRun(P: LmPixiCellState): LmPixiCellRun;
-    _lmPixiReplayMatrix(): number[] | null; _lmPixiReplay(P: LmPixiCellState): void;
+    _lmPixiReplayMatrix(): number[] | null; _lmPixiReplayFilters(): LmFxFilter[] | null; _lmPixiReplay(P: LmPixiCellState): void;
     _lmPixiSlotBounds(c: LmCell, P: LmPixiCellState, O: LmPixiOrderedState, out: Float64Array): boolean;
     /* C1: the virus glow's shift by the cell shadow offsets (world units at px canvas pixels per unit),
      * its scratch pair (_lmPixiOrdAdd); C4: the 2D context measuring a chat line not drawn yet */

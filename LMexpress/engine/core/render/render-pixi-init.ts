@@ -742,7 +742,8 @@
             kill(P.gridRT, true);
             kill(P.skinNone); kill(P.textNone);
             kill(P.textProg, false); kill(P.textOwnProg, false);
-            kill(P.replayF);
+            /* the cell layers' replay filter (_lmPixiReplay) is the removed fades' one: detached first */
+            if (P.layers) P.layers.text.filters = P.layers.bands.filters = null;
             this._lmPixiRemovedFiltersFree(P);
 
             P.parts = [];
@@ -759,7 +760,7 @@
             P.cellGeom = P.bandGeom = P.cellBuf = P.cellQuad =
                 P.bandBuf = P.fxQuad = P.textQuad = P.foodQuad =
                 P.ringQuad = P.ringAnn = null;
-            P.skinNone = P.textNone = P.replayF = P.textPool = null;
+            P.skinNone = P.textNone = P.textPool = null;
         },
         /* back to the WebGL renderer (the switch, or _lmPixiFail, also after PixiJS drew): the PixiJS
          * skin arrays and layers, skin upload program, label atlas and caches, the #canvas counters,
@@ -1539,7 +1540,7 @@
              * the ones this frame does not add again go before it is drawn (_lmPxAdd, _lmPxSettle) */
             if (P.textPool) this._lmPxRestart(P, P.textPool);
             this._lmPxFlip = false;
-            if (P.replayF && P.layers!.text.filters) {
+            if (P.layers && P.layers.text.filters) {
                 P.layers!.text.filters = null;
                 P.layers!.bands.filters = null;
             }
