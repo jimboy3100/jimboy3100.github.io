@@ -89,11 +89,16 @@
     (function() {
       var urlParams = new URLSearchParams(window.location.search);
       var code = urlParams.get('code');
+      /* The game sends state = "<page origin>|<nonce>" (agar-auth.js) and accepts the result only
+       * with that nonce: the nonce goes with the code as data.nonce. */
+      var state = urlParams.get('state') || '';
+      var nonce = state.slice(state.lastIndexOf('|') + 1);
 
-      if (!code) {
+      if (!code || !nonce) {
         document.getElementById('success').style.display = 'none';
         document.getElementById('error-msg').style.display = 'block';
-        document.getElementById('error-text').textContent = window.lmT ? lmT('site.lc.auth.noCode') : 'No authorization code received.'; // i18n-ok: English when the language file could not load
+        /* without a state the login was not started by the game: the code is not sent anywhere */
+        if (!code) document.getElementById('error-text').textContent = window.lmT ? lmT('site.lc.auth.noCode') : 'No authorization code received.'; // i18n-ok: English when the language file could not load
         return;
       }
 
@@ -107,7 +112,8 @@
         globalName: 'Discord User',
         avatar: '',
         email: '',
-        token: code
+        token: code,
+        nonce: nonce
       };
       var msg = { type: 'legendmod_discord_login', data: discordData };
 
@@ -121,12 +127,15 @@
         dbg('BroadcastChannel failed: ' + e.message);
       }
 
-      /* Method 2: localStorage — works if same origin AND same storage partition */
-      try {
-        localStorage.setItem('legendmod_discord', JSON.stringify(discordData));
-        dbg('localStorage SET OK');
-      } catch(e) {
-        dbg('localStorage failed: ' + e.message);
+      /* Method 2: localStorage — works if same origin AND same storage partition.
+       * Only without an opener: with one, postMessage delivers the code and it is not left in storage. */
+      if (!window.opener) {
+        try {
+          localStorage.setItem('legendmod_discord', JSON.stringify(discordData));
+          dbg('localStorage SET OK');
+        } catch(e) {
+          dbg('localStorage failed: ' + e.message);
+        }
       }
 
       /* Method 3: postMessage to opener — the popup was opened from play.html.
@@ -134,7 +143,7 @@
        * (discord.com → expanding.land → jimboy3100.github.io), this works.
        * The message carries the one-time OAuth code, so it is posted only to our
        * own origins (never '*'): a window or iframe of any other origin gets nothing. */
-      var trustedOrigins = ['https://expanding.land', 'https://jimboy3100.github.io', 'https://legendmod.ml'];
+      var trustedOrigins = ['https://expanding.land', 'https://jimboy3100.github.io', 'https://legendmod.ml', 'https://www.legendmod.ml'];
       function postToTrusted(target) {
         for (var t = 0; t < trustedOrigins.length; t++) {
           try { target.postMessage(msg, trustedOrigins[t]); } catch (e3) { }
