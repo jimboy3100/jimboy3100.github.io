@@ -797,7 +797,8 @@ interface LmApplication {
     /* (app-ppv7.js) app-core.js: the team relay URL, the region sent to it, the mass fallback, the
      * player's position (+ the map offset) and mass, the teamboard */
     publicIP: string;
-    region: string;
+    /* written by master.setRegionCopies only (master-client.js owns the region, STATE-8) */
+    readonly region: string;
     playerMass: number;
     getPlayerX(): number;
     getPlayerY(): number;

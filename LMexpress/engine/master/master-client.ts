@@ -296,8 +296,8 @@
          * or a search; null: none), 'master' master.region, 'list' #region (no change event), 'app'
          * application.region (app, else window.application). setServerToken fills #server-token. */
         setRegionCopies(region: string | null | undefined, to: LmRegionCopy[], app?: LmRegionHolder) {
-            var text = region == null ? "" : region, holder = app || window.application;
-            if (to.indexOf("launch") >= 0) window.region = region;
+            var text = region == null ? "" : region, holder: LmRegionHolder | null | undefined = app || window.application, launch: LmRegionLaunch = window;
+            if (to.indexOf("launch") >= 0) launch.region = region;
             if (to.indexOf("master") >= 0) this.region = text;
             if (to.indexOf("list") >= 0) _lmField("#region").val(text);
             if (to.indexOf("app") >= 0 && holder) holder.region = text;

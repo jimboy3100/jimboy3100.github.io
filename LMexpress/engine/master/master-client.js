@@ -274,9 +274,9 @@
          * or a search; null: none), 'master' master.region, 'list' #region (no change event), 'app'
          * application.region (app, else window.application). setServerToken fills #server-token. */
         setRegionCopies(region, to, app) {
-            var text = region == null ? "" : region, holder = app || window.application;
+            var text = region == null ? "" : region, holder = app || window.application, launch = window;
             if (to.indexOf("launch") >= 0)
-                window.region = region;
+                launch.region = region;
             if (to.indexOf("master") >= 0)
                 this.region = text;
             if (to.indexOf("list") >= 0)

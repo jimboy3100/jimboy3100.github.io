@@ -141,6 +141,8 @@ interface LmMasterDisconnectContext {
  * (application) */
 type LmRegionCopy = 'launch' | 'app' | 'list' | 'master';
 interface LmRegionHolder { region: string; }
+/* window.region as its one writer (setRegionCopies, 'launch') sees it: on Window it is readonly */
+interface LmRegionLaunch { region: string | null | undefined; }
 interface LmMaster {
     ws: string | null;
     serverIP: string | null;
@@ -453,8 +455,8 @@ interface Window {
     /* the agar.io master client (master-client.js; the bare global master) */
     master: LmMaster;
     /* the region of a launch link or a search (null or undefined: none); written by
-     * master.setRegionCopies only (STATE-8) */
-    region: string | null | undefined;
+     * master.setRegionCopies only (STATE-8), through LmRegionLaunch */
+    readonly region: string | null | undefined;
     _lmVuePotionDetail: Record<string, { id?: string; name?: unknown; asset?: unknown; skipPrice?: unknown; [key: string]: unknown }>;
     _lmDailyChallenges: LmDailyChallengesState | null;
     _lmPendingSoftPurchases: Record<string, LmSoftPurchaseEntry | undefined>;
