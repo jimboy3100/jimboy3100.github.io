@@ -1,5 +1,5 @@
 {
- "about": "Performance budgets of the plain-Node benches (developers/bench/perf-budget.ts): node developers/bench/mbframe.js --check and node developers/bench/netbench.js --check. Each limit is a time in ms divided by calibrationMs (the bench-scene calibrate() loop, measured in the same process before the scenes): it holds on a slower machine too. The limits are generous (several times a normal run of the current code, a busy machine included); a row or metric without one is reported, not checked. --inject-ms 5 must fail the check (its self-test). Lower a limit only with the numbers of several runs; raise one only with the reason in the commit.",
+ "about": "Performance budgets of the plain-Node benches (developers/bench/perf-budget.ts): node developers/bench/mbframe.js --check and node developers/bench/netbench.js --check. Each limit is a time in ms divided by calibrationMs (the bench-scene calibrate() loop, measured in the same process before the scenes): it holds on a slower machine too. The limits are generous (several times a normal run of the current code, a busy machine included); a row or metric without one is reported, not checked. --inject-ms 5 must fail the check (its self-test). Lower a limit only with the numbers of several runs; raise one only with the reason in the commit. Not generous: netbench tileApplyMean (the Full Map tiles' updateCells a message, clientProfiler.net apply mean) and 6p-fm msPerSec, the PERF-06b gate: 0.75 x 0.35 ms and 145 ms/s at calibrationMs 32 (this machine idle).",
  "mbframe": {
   "single": { "frameP50": 0.02, "frameP95": 0.03, "gcMsPerFrame": 0.012 },
   "2P": { "frameP50": 0.1, "frameP95": 0.15, "gcMsPerFrame": 0.012 },
@@ -18,11 +18,11 @@
   "single": { "mainP50": 0.05, "mainP95": 0.2, "roundP95": 0.2, "gcMsPerRound": 0.04 },
   "2p": { "mainP50": 0.05, "mainP95": 0.2, "unitP50": 0.05, "unitP95": 0.2, "roundP95": 0.3, "gcMsPerRound": 0.04 },
   "6p": { "mainP50": 0.05, "mainP95": 0.2, "unitP50": 0.05, "unitP95": 0.2, "roundP95": 0.6, "gcMsPerRound": 0.04 },
-  "single-fm": { "mainP50": 0.05, "mainP95": 0.2, "tileP50": 0.05, "tileP95": 0.2, "roundP95": 1.2, "gcMsPerRound": 0.04 },
-  "2p-fm": { "mainP50": 0.05, "mainP95": 0.2, "unitP50": 0.05, "unitP95": 0.2, "tileP50": 0.05, "tileP95": 0.2, "roundP95": 1.2, "gcMsPerRound": 0.04 },
-  "6p-fm": { "mainP50": 0.05, "mainP95": 0.2, "unitP50": 0.05, "unitP95": 0.2, "tileP50": 0.05, "tileP95": 0.2, "roundP95": 1.5, "gcMsPerRound": 0.04 },
+  "single-fm": { "mainP50": 0.05, "mainP95": 0.2, "tileP50": 0.05, "tileP95": 0.2, "roundP95": 1.2, "gcMsPerRound": 0.04, "tileApplyMean": 0.0082 },
+  "2p-fm": { "mainP50": 0.05, "mainP95": 0.2, "unitP50": 0.05, "unitP95": 0.2, "tileP50": 0.05, "tileP95": 0.2, "roundP95": 1.2, "gcMsPerRound": 0.04, "tileApplyMean": 0.0082 },
+  "6p-fm": { "mainP50": 0.05, "mainP95": 0.2, "unitP50": 0.05, "unitP95": 0.2, "tileP50": 0.05, "tileP95": 0.2, "roundP95": 1.5, "gcMsPerRound": 0.04, "tileApplyMean": 0.0082, "msPerSec": 4.53 },
   "single-sp": { "mainP50": 0.05, "mainP95": 0.2, "spectP50": 0.05, "spectP95": 0.2, "roundP95": 0.3, "gcMsPerRound": 0.04 },
   "spect": { "mainP50": 0.05, "mainP95": 0.2, "spectP50": 0.05, "spectP95": 0.2, "roundP95": 0.3, "gcMsPerRound": 0.04 },
-  "fm-spect": { "mainP50": 0.05, "mainP95": 0.2, "tileP50": 0.05, "tileP95": 0.2, "roundP95": 1.2, "gcMsPerRound": 0.04 }
+  "fm-spect": { "mainP50": 0.05, "mainP95": 0.2, "tileP50": 0.05, "tileP95": 0.2, "roundP95": 1.2, "gcMsPerRound": 0.04, "tileApplyMean": 0.0082 }
  }
 }

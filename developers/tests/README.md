@@ -597,7 +597,10 @@ on the camera). Compare runs of one machine only.
 measured in the same process before the scenes, and compares it with the generous limits of
 `developers/bench/perf-budgets.json` (`perf-budget.ts`): mbframe the frame ms p50 / p95 per scene
 (`--food`: the food list's), netbench (`--check [--runs N]`) the message ms p50 / p95 per role and the
-update round's p95 per scenario; both the GC ms per frame / round. Garbage collections are counted
+update round's p95 per scenario, the ms per simulated second (`msPerSec`) and the Full Map tiles' apply
+step a message (`tileApplyMean`: `Spect.updateCells`, the median over the runs of `clientProfiler.net`'s
+apply mean of the role tile; PERF-06b's gate: at most 0.75 of the 0.35 ms measured before it, and
+145 ms/s for 6p-fm); both the GC ms per frame / round. Garbage collections are counted
 with `PerformanceObserver('gc')` over the measured part of every child process. `--inject-ms N` adds
 N ms of busy work to every measured frame / message: `--inject-ms 5` must make `--check` exit 1 (its
 self-test). `--json FILE` writes `calibrationMs`, `gc` (`minor`, `major`, `incremental`, `weak`,

@@ -36,8 +36,10 @@
  *        [--scenarios a,b] [--root DIR] [--json FILE]
  *   node developers/bench/netbench.js --check [--runs N] [--budget-file FILE (perf-budgets.json)] [--inject-ms N]
  *     every scenario plain and --loop, a few rounds (seconds): each runs without an error and reports
- *     its roles; then the plain rounds' message ms per role (p50, p95) and of the round (p95), divided by
- *     calibrationMs, against developers/bench/perf-budgets.json (perf-budget.ts): exit 1 over a limit
+ *     its roles; then the plain rounds' message ms per role (p50, p95) and of the round (p95), the ms per
+ *     simulated second (msPerSec) and the Full Map tiles' apply step (tileApplyMean: clientProfiler.net
+ *     apply mean of the role tile, PERF-06b), divided by calibrationMs, against
+ *     developers/bench/perf-budgets.json (perf-budget.ts): exit 1 over a limit
  *     --inject-ms N  N ms of busy work in every measured message callback (plain rounds): the
  *                    self-test of the budgets, which must then fail
  *     --json FILE (plain and --check): { calibrationMs, gc: { minor, major, incremental, weak, count,
@@ -690,6 +692,10 @@ function selfCheck(o, list) {
             }
         metrics.roundP95 = r.burst.p95;
         metrics.gcMsPerRound = r.gc.ms / CHECK_TICKS;
+        /* PERF-06b: main-thread ms per simulated second, and the tiles' apply step a message */
+        metrics.msPerSec = r.msPerSimSecond;
+        if (r.tileApplyMean !== null)
+            metrics.tileApplyMean = r.tileApplyMean;
         return { name: r.scenario, metrics };
     });
     const check = perfBudget.checkBudgets('netbench', budgetRows, calibrationMs, o.budgetFile || undefined);
@@ -716,7 +722,11 @@ function plainMain(o, list, calibrationMs) {
         const runs = raw[s], med = (get) => median(runs.map(get));
         const row = { scenario: s, conns: runs[0].conns, roles: {}, burst: { p50: 0, p95: 0, p99: 0, max: 0 }, msPerSimSecond: med((x) => x.msPerSimSecond),
             overheadPct: runs[0].hasNet ? med((x) => x.overheadPct ?? 0) : null,
-            errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs[0].consoleErrors, net: runs[0].net || null, gc: perfBudget.meanGc(runs.map((x) => x.gc)) };
+            errors: runs.reduce((n, x) => n + x.errors, 0), consoleErrors: runs[0].consoleErrors, net: runs[0].net || null, gc: perfBudget.meanGc(runs.map((x) => x.gc)),
+            tileApplyMean: null };
+        const tileApply = runs.map((x) => { const a = x.net && x.net.roles && x.net.roles.tile && x.net.roles.tile.apply; return a && a.n ? a.mean : NaN; }).filter((v) => v === v);
+        if (tileApply.length)
+            row.tileApplyMean = median(tileApply);
         runs.forEach((x) => { if (x.gc)
             perfBudget.addGc(gcAll, x.gc); });
         ['p50', 'p95', 'p99', 'max'].forEach((k) => { row.burst[k] = med((x) => x.burst[k]); });
