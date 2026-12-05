@@ -145,7 +145,10 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `@ts-nocheck`, and no file of the five compiler configs, the native templates, `developers/loader` or
   `developers/types` with more `any` in its types than `fixtures/unsafetypes-baseline.json`; a missing or
   unregistered native source fails, `lib/unsafe-inventory.ts`; `--update` only lowers it from a complete
-  scan, `--list` prints the counts; typed replacements of a removed `any` keep consumer fixtures:
+  scan, `--list` prints the counts; the type assertions of each native source, from the syntax tree:
+  `as` (not `as const`), `as unknown as` chains, `<T>` and the non-null `!`, per file and kind at or
+  below `fixtures/assertions-baseline.json`, with the production and test totals printed; `--update`
+  lowers it too, never raises a count and drops a deleted file; typed replacements of a removed `any` keep consumer fixtures:
   their valid uses compile and each invalid use gives its own expected diagnostic), `secrets.js` (no
   credential in a tracked text file: Discord webhook URLs with a token, `AIza` / `AKIA` keys, `ghp_` (and `gho_`, `ghu_`, `ghs_`, `ghr_`) /
   `github_pat_` tokens, PEM private key headers, `client_secret` values (the JSON form included), `MONITOR_KEY` assignments with a

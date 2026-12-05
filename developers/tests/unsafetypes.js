@@ -16,6 +16,11 @@
  * raises a count and refuses to write from an incomplete scan, with a directive or an unregistered
  * native source; an `any` that has to stay goes in by hand, with a comment at the code saying why
  * and the reason in the commit).
+ * Type assertions (TS-05) in each native source, from the syntax tree (lib/unsafe-inventory.ts
+ * nativeAssertions): `as` (not `as const`), `as unknown as` chains, `<T>` (not `<const>`) and the
+ * non-null `!`. Per file and kind they are compared with developers/tests/fixtures/assertions-baseline.json
+ * the same way (more fails, fewer is an improvement, --update only lowers and drops a deleted file);
+ * the production and test (developers/tests) totals are printed.
  * A typed replacement of a removed `any` keeps its consumer fixture (CONTRACT_FIXTURES): the valid
  * uses compile against developers/types, each invalid use gives exactly its expected diagnostic.
  * node developers/tests/unsafetypes.js [--update] [--list] */
@@ -25,10 +30,11 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const unsafeInventory = require("./lib/unsafe-inventory");
-const { CONFIGS, planUnsafeScan, parseBaseline, nativeAny, assertBaselineUpdate } = unsafeInventory;
+const { CONFIGS, planUnsafeScan, parseBaseline, nativeAny, assertBaselineUpdate, ASSERTION_KINDS, ASSERTION_LABELS, zeroAssertions, assertionTotal, nativeScan, nativeAssertions, assertionScope, parseAssertionBaseline, assertionRises, lowerAssertionBaseline } = unsafeInventory;
 const DEV = path.join(__dirname, '..');
 const ROOT = path.join(DEV, '..');
 const BASE = path.join(__dirname, 'fixtures', 'unsafetypes-baseline.json');
+const ASSERT_BASE = path.join(__dirname, 'fixtures', 'assertions-baseline.json');
 const args = new Set(process.argv.slice(2));
 const t0 = Date.now();
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
@@ -75,6 +81,7 @@ function jsdocTypes(src) {
 /* native TS types are counted with the pinned compiler; the JS/JSDoc and declaration lexical counts stay */
 const compiler = require('../tools/build-typescript.js').loadCompiler();
 const anyCounts = {};
+const assertionCounts = {};
 const directives = [];
 let checked = 0;
 for (const f of plan.files) {
@@ -85,12 +92,16 @@ for (const f of plan.files) {
         const d = count(src, DIRECTIVE);
         if (d)
             directives.push(f + ': ' + d);
+        /* a native source is parsed once: its `any` and its type assertions */
+        const native = /\.(?:[cm]?ts|tsx)$/i.test(f) ? nativeScan(compiler, src, f) : null;
         /* a declaration keeps its lexical count unless the syntax tree finds more (no silent lowering) */
         const n = /\.d\.[cm]?ts$/i.test(f)
-            ? Math.max(((c) => count(c, ANY) + count(c, FUNCTION))(noStrings(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''))), nativeAny(compiler, src, f))
-            : jsdocTypes(src).reduce((a, t) => a + jsdocAny(t), 0) + (/\.(?:[cm]?ts|tsx)$/i.test(f) ? nativeAny(compiler, src, f) : 0);
+            ? Math.max(((c) => count(c, ANY) + count(c, FUNCTION))(noStrings(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''))), native ? native.any : 0)
+            : jsdocTypes(src).reduce((a, t) => a + jsdocAny(t), 0) + (native ? native.any : 0);
         if (n)
             anyCounts[f] = n;
+        if (native && assertionTotal(native.assertions))
+            assertionCounts[f] = native.assertions;
         checked++;
     }
     catch (e) {
@@ -106,6 +117,18 @@ const base = parseBaseline(JSON.parse(fs.readFileSync(BASE, 'utf8')));
 const was = (f) => base[f] ?? 0;
 const rose = Object.keys(anyCounts).filter((f) => anyCounts[f] > was(f)).map((f) => f + ': ' + anyCounts[f] + ' (baseline ' + was(f) + ')');
 const fell = Object.keys(base).filter((f) => (anyCounts[f] || 0) < was(f));
+/* the assertion ratchet: per file and kind; the totals per scope (production, test) */
+const assertBase = parseAssertionBaseline(JSON.parse(fs.readFileSync(ASSERT_BASE, 'utf8')));
+const assertRose = assertionRises(assertionCounts, assertBase);
+const assertFell = Object.keys(assertBase).filter((f) => ASSERTION_KINDS.some((k) => (assertionCounts[f]?.[k] ?? 0) < assertBase[f][k]));
+function assertionTotals(rows) {
+    const sum = { production: zeroAssertions(), test: zeroAssertions() };
+    for (const [f, c] of Object.entries(rows))
+        for (const k of ASSERTION_KINDS)
+            sum[assertionScope(f)][k] += c[k];
+    const line = (c) => ASSERTION_KINDS.map((k) => '`' + ASSERTION_LABELS[k] + '` ' + c[k]).join(', ');
+    return 'production ' + line(sum.production) + '; tests ' + line(sum.test);
+}
 /* the scope, baseline and update contracts of developers/tests/lib/unsafe-inventory.ts on tiny fixtures */
 function assertInventoryContracts() {
     const { TEMPLATES } = unsafeInventory;
@@ -145,6 +168,51 @@ function assertInventoryContracts() {
         lists[i] = ['failure'];
         assert.throws(() => assertBaselineUpdate(lists[0], lists[1], lists[2], lists[3]));
     }
+    assertAssertionContracts();
+}
+/* the assertion ratchet (TS-05) on a tiny source: what counts, that one more `as X`, `as unknown as`
+ * or `!` in a file fails against its baseline, and that --update refuses to raise a count */
+function assertAssertionContracts() {
+    const counts = (src, file = 'lib/demo.ts') => nativeAssertions(compiler, src, file);
+    const demo = [
+        'declare const v: unknown, w: string | null;',
+        'const a = v as string;',
+        'const b = (v as unknown) as number[];',
+        'const c = w!.length;',
+        "const d = ['x'] as const;",
+        'let e!: number;',
+        'export { a, b, c, d, e };'
+    ].join('\n');
+    assert.deepEqual(counts(demo), { as: 3, unknownAs: 1, angle: 0, nonNull: 1 });
+    assert.deepEqual(counts('declare const v: unknown; const a = <string>v; const b = <const>[1]; export { a, b };'), { as: 0, unknownAs: 0, angle: 1, nonNull: 0 });
+    assert.deepEqual(counts('declare const v: unknown; const view = <div>{v as string}</div>; export { view };', 'a.tsx'), { as: 1, unknownAs: 0, angle: 0, nonNull: 0 });
+    assert.deepEqual(counts('const s = "x as unknown as y!"; // z as T, w!\nexport { s };'), zeroAssertions());
+    assert.throws(() => counts('const x = (;'), /Cannot parse/);
+    const base = parseAssertionBaseline({ files: { 'lib/demo.ts': lowerAssertionBaseline({ 'lib/demo.ts': counts(demo) }, { 'lib/demo.ts': counts(demo) })['lib/demo.ts'] } });
+    assert.deepEqual(base['lib/demo.ts'], counts(demo));
+    assert.deepEqual(assertionRises({ 'lib/demo.ts': counts(demo) }, base), []);
+    const added = [
+        ['declare const x: unknown; export const y = x as Date;', 'as'],
+        ['declare const x: number; export const y = x as unknown as string;', 'as unknown as'],
+        ['declare const x: Date | null; export const y = x!;', '!']
+    ];
+    for (const [line, label] of added) {
+        const more = { 'lib/demo.ts': counts(demo + '\n' + line) };
+        const rose = assertionRises(more, base);
+        assert(rose.some((r) => r.includes('`' + label + '`')), 'one more `' + label + '` fails: ' + rose.join('; '));
+        assert.throws(() => lowerAssertionBaseline(more, base), /Cannot raise the assertion baseline/);
+    }
+    assert(assertionRises({ 'lib/new.ts': counts('export const n = (1 as number)!;') }, base).length === 2, 'a new file has a baseline of 0');
+    /* --update lowers, drops a file at 0 or no longer scanned, never writes a raised kind */
+    const lower = lowerAssertionBaseline({ 'lib/demo.ts': counts('declare const v: unknown; export const a = v as string;') }, { ...base, 'lib/gone.ts': base['lib/demo.ts'] });
+    assert.deepEqual(lower, { 'lib/demo.ts': { as: 1 } });
+    assert.deepEqual(lowerAssertionBaseline({ 'lib/demo.ts': zeroAssertions() }, base), {});
+    assert.throws(() => lowerAssertionBaseline({ 'lib/demo.ts': { ...counts(demo), as: 2, angle: 1 } }, base), /<T>/);
+    for (const bad of [{ as: -1 }, { as: 1.5 }, { as: '1' }, { cast: 1 }])
+        assert.throws(() => parseAssertionBaseline({ files: { 'lib/demo.ts': bad } }));
+    for (const p of ['../x.ts', 'lib/x.js'])
+        assert.throws(() => parseAssertionBaseline({ files: { [p]: { as: 1 } } }));
+    assert.throws(() => parseAssertionBaseline({ any: {} }));
 }
 let fail = 0;
 const check = (n, c, more) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || !more ? '' : '\n       ' + more)); if (!c)
@@ -152,11 +220,13 @@ const check = (n, c, more) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || 
 console.log('scanned ' + checked + '/' + plan.files.length + ' files (the ' + CONFIGS.length + ' tsconfig roots, ' + unsafeInventory.TEMPLATES.length +
     ' native templates, developers/loader and developers/types; ' + unowned.length + ' unregistered native) in ' + (Date.now() - t0) + ' ms');
 if (args.has('--update')) {
+    let assertRows;
     try {
-        assertBaselineUpdate(scanErrors, directives, rose, unowned);
+        assertBaselineUpdate(scanErrors, directives, [...rose, ...assertRose], unowned);
+        assertRows = lowerAssertionBaseline(assertionCounts, assertBase);
     }
     catch (e) {
-        console.log('FAIL --update only lowers the baseline from a complete scan (type the files with more `any`, or raise the count in ' + rel(BASE) + ' by hand with the reason in the commit):\n       ' +
+        console.log('FAIL --update only lowers the baselines from a complete scan (type the files with more `any` or assertions, or raise the count in ' + rel(BASE) + ' or ' + rel(ASSERT_BASE) + ' by hand with the reason in the commit):\n       ' +
             (e instanceof Error ? e.message : String(e)).split('\n').join('\n       '));
         process.exit(1);
     }
@@ -165,6 +235,10 @@ if (args.has('--update')) {
         any: anyCounts
     }, null, 1) + '\n');
     console.log('baseline written: ' + total + ' `any` in ' + Object.keys(anyCounts).length + ' files');
+    /* one line per file: a diff shows which file moved */
+    fs.writeFileSync(ASSERT_BASE, '{\n "about": ' + JSON.stringify('Type assertions in each native source the type check reads (developers/tests/unsafetypes.js, TS-05): `as` (not `as const`), `as unknown as` chains (unknownAs), `<T>` (angle) and the non-null `!` (nonNull); a kind left out is 0. A file with more of a kind fails. Lower it when an assertion is removed: node developers/tests/unsafetypes.js --update (it never raises a count; a deleted file drops its entry).') +
+        ',\n "files": {\n' + Object.entries(assertRows).map(([f, row]) => '  ' + JSON.stringify(f) + ': ' + JSON.stringify(row)).join(',\n') + '\n }\n}\n');
+    console.log('assertion baseline written: ' + Object.keys(assertRows).length + ' files (' + assertionTotals(assertionCounts) + ')');
     process.exit(0);
 }
 try {
@@ -178,6 +252,7 @@ check('all required sources read and parsed', scanErrors.length === 0, scanError
 check('no unregistered native source in the unsafe-type scan', unowned.length === 0, unowned.join('\n       ') + '\n       register it in its compiler config (or a reviewed owner) first');
 check('no @' + 'ts-ignore / @' + 'ts-expect-error / @' + 'ts-nocheck (' + directives.length + ' files)', directives.length === 0, directives.join('\n       ') + '\n       fix the type with JSDoc (a cast with a comment where the code has checked the value) instead');
 check('no file has more `any` in its types than its baseline (' + total + ' now, baseline ' + Object.values(base).reduce((a, n) => a + n, 0) + ')', rose.length === 0, rose.join('\n       ') + '\n       give the value its type; an `any` that has to stay gets a comment saying why and goes into ' + rel(BASE) + ' by hand');
+check('no file has more type assertions than its baseline (' + assertionTotals(assertionCounts) + '; baseline ' + assertionTotals(assertBase) + ')', assertRose.length === 0, assertRose.join('\n       ') + '\n       check the value instead (a type guard, a typed helper); an assertion that has to stay gets a comment saying why and goes into ' + rel(ASSERT_BASE) + ' by hand');
 const CONTRACT_FIXTURES = [{
         name: 'LMDeathRecap, getAgarConfigSection, FB (#114 AA)',
         valid: [
@@ -326,6 +401,8 @@ for (const fx of CONTRACT_FIXTURES) {
 }
 if (fell.length)
     console.log('improvement: ' + fell.length + ' file(s) with fewer `any` than the baseline (' + fell.slice(0, 6).join(', ') + '); lower it: node developers/tests/unsafetypes.js --update');
+if (assertFell.length)
+    console.log('improvement: ' + assertFell.length + ' file(s) with fewer type assertions than the baseline (' + assertFell.slice(0, 6).join(', ') + '); lower it: node developers/tests/unsafetypes.js --update');
 if (fail)
     process.exit(1);
 console.log('unsafetypes ok');
