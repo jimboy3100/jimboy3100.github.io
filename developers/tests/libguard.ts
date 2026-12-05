@@ -386,7 +386,9 @@ function make(present: { perfectScrollbar?: boolean; toastr?: boolean; Switchery
       onChange(fn: (v: unknown, prev: unknown, why: string) => void): () => void;
     }
     interface EvBus { on(n: string, f: (d: Record<string, unknown>) => void): unknown; off(n: string, f: (d: Record<string, unknown>) => void): unknown; _has(n: string): boolean; emit(n: string, d: unknown): void }
-    interface CellCtx { window?: CellCtx; console: { warn(...a: unknown[]): void }; lmCounters: { inc(n: string, by?: number): void }; LMEvents?: EvBus; lmStateCell?: (n: string, v: unknown, o?: CellOpts) => Cell; Object: ObjectConstructor; Date: DateConstructor }
+    interface CellCtx { window?: CellCtx; console: { warn(...a: unknown[]): void }; lmCounters: { inc(n: string, by?: number): void }; LMEvents?: EvBus; lmStateCell?: (n: string, v: unknown, o?: CellOpts) => Cell; Object: ObjectConstructor; Date: DateConstructor;
+      /* STATE-2 below */
+      lmStateTable?: (n: string, rows: string[][], o: TableOpts) => Table; _lmCountersStrict?: boolean }
     const evStart = src.indexOf('/* LMEvents:'), cellEnd = src.indexOf('var legendmod = window.legendmod');
     check('STATE-1: lmStateCell follows LMEvents in lib-guard.js', evStart > 0 && cellEnd > evStart);
     const block = src.slice(evStart, cellEnd);
@@ -460,6 +462,89 @@ function make(present: { perfectScrollbar?: boolean; toastr?: boolean; Switchery
     sc.set(2, 'someone'); sc.set(2, 'same');
     check('STATE-1: emit is not called while the event has no listener (_has asked first), once per change while it has one',
       hasAsked === 2 && emits === 1);
+
+    /* STATE-2 lmStateTable (lib-guard.js, after lmStateCell): the state stays on each object (get /
+     * set), '*' rows, a step to the same state a no-op or (sameRows) a row that applies, an illegal
+     * step refused or (apply, lenient()) applied, counted under the domain's counter, passed to
+     * illegal(), warned once per pair (devOnly: in developer mode only), onlyFrom, a wildcard and
+     * pattern of the domain's own, and the event only while listened */
+    interface Obj { st?: string; why?: string; n: number }
+    interface TableOpts {
+      get(o: Obj): string; set(o: Obj, s: string, why: string): void; sameRows?: boolean; apply?: boolean; lenient?: () => boolean;
+      counter: string; pair(o: Obj, from: string, to: string, why: string): string; illegal?: (o: Obj, pair: string) => void;
+      warn(o: Obj, pair: string, why: string, applied: boolean): string; warned?: (o: Obj) => Record<string, boolean>; devOnly?: boolean;
+      wildcard?: string; is?: (p: string, st: string) => boolean; event?: string;
+    }
+    interface Table { name: string; generation: number; to(o: Obj, next: string, why: string, onlyFrom?: string): boolean; ok(from: string, why: string, next: string): boolean }
+    const tb = mk(), tctx = tb.ctx;
+    check('STATE-2: lmStateTable follows lmStateCell in lib-guard.js', typeof tctx.lmStateTable === 'function' && src.indexOf('function lmStateTable(') > src.indexOf('function lmStateCell('));
+    const makeTable = (n: string, r: string[][], o: TableOpts): Table => {
+      if (!tctx.lmStateTable) throw new Error('lmStateTable not found in lib-guard.js');
+      return tctx.lmStateTable(n, r, o);
+    };
+    const rows = [['*', 'connect', 'connecting'], ['connecting', 'open', 'live'], ['live', 'close', 'idle'], ['*', 'disconnect', 'idle']];
+    const sets: string[] = [], illegal: string[] = [];
+    let lenient = false;
+    const base = (extra: Partial<TableOpts>): TableOpts => Object.assign({
+      get: (o: Obj) => o.st || 'idle',
+      set: (o: Obj, s: string, why: string) => { o.st = s; o.why = why; sets.push(o.n + ':' + s); },
+      counter: 'illegalConnTransitions',
+      pair: (o: Obj, from: string, to: string) => from + ' > ' + to,
+      illegal: (o: Obj, pair: string) => { illegal.push(o.n + ' ' + pair); },
+      warn: (o: Obj, pair: string, why: string, applied: boolean) => 'conn ' + pair + ' (' + why + ') ' + (applied ? 'applied' : 'refused')
+    }, extra);
+    const conn = makeTable('conn', rows, base({ sameRows: true, lenient: () => lenient }));
+    const a1: Obj = { n: 1 }, a2: Obj = { n: 2 };
+    const c1 = conn.to(a1, 'connecting', 'connect'), c2 = conn.to(a1, 'connecting', 'connect'), c3 = conn.to(a2, 'idle', 'disconnect');
+    check('STATE-2: the state stays on each object; a \'*\' row and (sameRows) a step to the same state with its row apply again',
+      c1 && c2 && c3 && a1.st === 'connecting' && a2.st === 'idle' && sets.join() === '1:connecting,1:connecting,2:idle' && conn.generation === 3 && conn.name === 'conn');
+    const r1 = conn.to(a1, 'idle', 'close'), r2 = conn.to(a1, 'idle', 'close'), r3 = conn.to(a2, 'idle', 'open');
+    check('STATE-2: an illegal step is refused, counted under the domain\'s counter on each try, passed to illegal(), warned once per pair',
+      !r1 && !r2 && !r3 && a1.st === 'connecting' && tb.counted.illegalConnTransitions === 3 && illegal.join() === '1 connecting > idle,1 connecting > idle,2 idle > idle' &&
+      tb.warns.filter((w) => w === 'conn connecting > idle (close) refused').length === 1 && tb.warns.filter((w) => /^conn idle > idle/.test(w)).length === 1);
+    lenient = true;
+    const l1 = conn.to(a1, 'live', 'wrong'), w0 = tb.warns.length;
+    lenient = false;
+    const l2 = conn.to(a1, 'connecting', 'wrong');
+    check('STATE-2: lenient() true applies an illegal step (counted, warned "applied"); false again refuses it',
+      l1 && !l2 && a1.st === 'live' && tb.counted.illegalConnTransitions === 5 && tb.warns.indexOf('conn connecting > live (wrong) applied') >= 0 && tb.warns.length === w0 + 1);
+    const o1 = conn.to(a1, 'idle', 'close', 'connecting'), o2 = conn.to(a1, 'idle', 'close', 'live');
+    check('STATE-2: onlyFrom applies a step only from that state (otherwise nothing, not counted)', !o1 && o2 && a1.st === 'idle' && tb.counted.illegalConnTransitions === 5);
+    check('STATE-2: ok() says whether a step is legal; with sameRows a step to the same state needs its row',
+      conn.ok('idle', 'connect', 'connecting') && conn.ok('live', 'close', 'idle') && !conn.ok('live', 'open', 'idle') && !conn.ok('live', 'close', 'live'));
+
+    sets.length = 0;
+    const perObj: Record<string, boolean> = {};
+    const unit = makeTable('unit', [['-1', 'connect', 'connecting'], ['connecting', 'open', '~']], base({
+      counter: 'mbIllegalUnitStep', devOnly: true, wildcard: '-1', warned: () => perObj,
+      is: (p: string, st: string) => p === st || (p === '~' && st !== 'failed')
+    }));
+    const u1: Obj = { n: 3, st: 'live' };
+    const q1 = unit.to(u1, 'live', 'anything'), q2 = unit.to(u1, 'connecting', 'connect'), q3 = unit.to(u1, 'live', 'open'), q4 = unit.to(u1, 'failed', 'open');
+    check('STATE-2: without sameRows a step to the same state is a no-op (false, not written, not counted); the domain\'s wildcard and pattern match',
+      !q1 && q2 && q3 && !q4 && sets.join() === '3:connecting,3:live' && unit.ok('failed', 'x', 'failed') && tb.counted.mbIllegalUnitStep === 1);
+    check('STATE-2: devOnly: an illegal step is not warned outside developer mode', !Object.keys(perObj).length && !tb.warns.some((w) => /live > failed/.test(w)));
+    tctx._lmCountersStrict = true;
+    unit.to(u1, 'failed', 'open');
+    tctx._lmCountersStrict = false;
+    check('STATE-2: devOnly: warned in developer mode (window._lmCountersStrict), into the record warned() gives',
+      perObj['live > failed'] === true && tb.warns.filter((w) => w === 'conn live > failed (open) refused').length === 1 && tb.counted.mbIllegalUnitStep === 2);
+
+    sets.length = 0;
+    const tile = makeTable('tile', [['none', 'new', 'connecting']], base({ counter: 'illegalTileSteps', apply: true, event: 'tileTest' }));
+    const fired2: Record<string, unknown>[] = [];
+    const listen2 = (d: Record<string, unknown>): void => { fired2.push(d); };
+    const t1: Obj = { n: 4, st: 'none' };
+    tile.to(t1, 'connecting', 'new');
+    tb.E.on('tileTest', listen2);
+    const ap = tile.to(t1, 'failed', 'gone');
+    tile.to(t1, 'failed', 'gone');
+    tb.E.off('tileTest', listen2);
+    tile.to(t1, 'live', 'back');
+    const f0 = fired2[0] || {};
+    check('STATE-2: apply: an illegal step is counted and still applied; the event fires once per applied step, only while listened',
+      ap && t1.st === 'live' && tb.counted.illegalTileSteps === 2 && sets.join() === '4:connecting,4:failed,4:live' && fired2.length === 1 &&
+      f0.cell === 'tile' && f0.value === 'failed' && f0.from === 'connecting' && f0.why === 'gone' && f0.generation === 2 && tile.generation === 3);
   }
 
   console.log(fail ? fail + ' FAILED' : 'all library guard checks passed');

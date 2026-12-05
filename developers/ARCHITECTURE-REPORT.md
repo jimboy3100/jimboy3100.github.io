@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 166 | 125,401 | 14 | 34 | 6,234 |
+| now | 166 | 125,461 | 14 | 34 | 6,234 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
@@ -89,7 +89,7 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (193 play.html scripts, 47 LMexpress.js modules, 19 features, 24 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 288 files scanned, 2015 globals defined, 864 load-time needs): 974 load-time edges
+From `node developers/tests/loadorder.js --report` (193 play.html scripts, 47 LMexpress.js modules, 19 features, 24 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 288 files scanned, 2016 globals defined, 864 load-time needs): 974 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |

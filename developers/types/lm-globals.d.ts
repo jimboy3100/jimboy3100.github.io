@@ -129,6 +129,7 @@ interface Window {
     lmSpecAccessRefresh?: () => void;             /* engine/core/boot/runtime-globals.js */
     getParameterByName2?: (name: string | null | undefined) => string; /* modules/boot/launch-params.js */
     lmStateCell: LmStateCellFactory;              /* engine/core/boot/lib-guard.js (STATE-1) */
+    lmStateTable: LmStateTableFactory;            /* engine/core/boot/lib-guard.js (STATE-2) */
 }
 /* lmStateCell (engine/core/boot/lib-guard.js): one owned value with its one writer. An event's data
  * carries value and from only when they are plain (LMEvents freezes what it passes) */
@@ -168,6 +169,44 @@ interface LmStateCell<T> {
     onChange(fn: LmStateCellListener<T>): () => void;
 }
 type LmStateCellFactory = <T>(name: string, initial: T, opts?: LmStateCellOptions<T>) => LmStateCell<T>;
+/* lmStateTable (engine/core/boot/lib-guard.js, STATE-2): the transition writer of a state S kept on
+ * each object O (connection, multibox unit, spectator tile); P: the patterns of the table's rows */
+type LmStateTableRow<P, W extends string = string> = readonly [P, W, P];
+/* W: the whys of its steps */
+interface LmStateTableOptions<S, O, P, W extends string = string> {
+    /* the object's state (its default when unset) and the writer of an applied step */
+    get(o: O): S;
+    set(o: O, next: S, why: W): void;
+    /* the from of a row that matches every state (default '*') and the match of a pattern (default ===) */
+    wildcard?: P;
+    is?: (pattern: P, state: S) => boolean;
+    /* true: a step to the same state needs a row and is written again; else it is a no-op */
+    sameRows?: boolean;
+    /* true: an illegal step is counted, warned and still applied; else refused unless lenient() */
+    apply?: boolean;
+    lenient?: () => boolean;
+    /* the lmCounters counter of an illegal step */
+    counter: LmCounterName;
+    /* an illegal step: its key (warned once per key), the domain's own count, the warning's text */
+    pair(o: O, from: S, next: S, why: W): string;
+    illegal?: (o: O, pair: string) => void;
+    warn(o: O, pair: string, why: W, applied: boolean): string;
+    /* the record of the keys warned (default one per table); devOnly: warned in developer mode only */
+    warned?: (o: O) => Record<string, boolean>;
+    devOnly?: boolean;
+    /* emitted after each applied step, only while LMEvents has a listener for it */
+    event?: LmStateCellEventName;
+}
+interface LmStateTable<S, O, W extends string = string> {
+    readonly name: string;
+    /* whether it was applied */
+    to(o: O, next: S, why: W, onlyFrom?: S): boolean;
+    /* is from > next by why legal */
+    ok(from: S, why: W, next: S): boolean;
+    /* steps applied so far */
+    readonly generation: number;
+}
+type LmStateTableFactory = <S, O, P = S | '*', W extends string = string>(name: string, table: ReadonlyArray<LmStateTableRow<P, W>>, opts: LmStateTableOptions<S, O, P, W>) => LmStateTable<S, O, W>;
 declare var defaultSettings: any;                 /* engine/core/settings/settings-theme.js */
 declare var toastr: any;                          /* vendor/toastr.min.js */
 /* the toastr calls a typed caller makes (toastr stays any for the rest): read it into a variable of this

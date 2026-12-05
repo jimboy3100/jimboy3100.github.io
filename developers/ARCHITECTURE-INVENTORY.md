@@ -444,7 +444,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 
 - `LMexpress/engine/core/world/profiler.ts`
   - order: play.html #151, LMexpress.html #151; timers: setInterval 1, addEventListener 1
-  - `clientProfiler`: defined here; callers 7: engine/core/multibox/mb-players.ts, engine/core/render/render-frame.ts, engine/core/render/render-pixi-cells.ts, engine/core/world/leaderboard.ts, engine/core/world/packet-dispatcher.ts, engine/core/world/world-init.ts, engine/spect.ts
+  - `clientProfiler`: defined here; callers 8: engine/core/boot/lib-guard.ts, engine/core/multibox/mb-players.ts, engine/core/render/render-frame.ts, engine/core/render/render-pixi-cells.ts, engine/core/world/leaderboard.ts, engine/core/world/packet-dispatcher.ts, engine/core/world/world-init.ts, engine/spect.ts
   - `lmCounters`: defined here; callers 17: engine/core/app/app-respawn.ts, engine/core/boot/lib-guard.ts, engine/core/loader/feature-loaders.ts, engine/core/multibox/mb-feed-match.ts, engine/core/multibox/mb-ghosts.ts, engine/core/multibox/mb-looks.ts, engine/core/multibox/mb-players.ts, engine/core/multibox/mb-twins.ts, engine/core/render/render-webgl-shaders.ts, engine/core/rooms/private-rooms.ts, ...
   - `lmProtocolAudit`: defined here; callers 3: engine/core/boot/runtime-globals.ts, engine/core/world/packet-dispatcher.ts, engine/spect.ts
 - state named by the invariants:

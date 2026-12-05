@@ -424,9 +424,6 @@ function lmStateCell(name, initial, opts) {
     var value = initial, gen = 0, why = 'initial', at = Date.now();
     var subs = [];
     var warned = Object.create(null);
-    function plain(x) {
-        return x === null || typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean' ? x : undefined;
-    }
     function refuse(step, reason) {
         var c = window.lmCounters;
         if (c)
@@ -487,13 +484,8 @@ function lmStateCell(name, initial, opts) {
                     catch (e2) { }
                 }
             }
-            var E = window.LMEvents;
-            if (o.event && E && E._has(o.event)) {
-                /* LmStateCellEventName: only the events whose data is LmStateCellEvent, so this view of
-                 * the generic emit is the one that applies to them */
-                var emit = E.emit;
-                emit.call(E, o.event, { cell: name, value: plain(next), from: plain(prev), why: w, generation: g });
-            }
+            if (o.event)
+                lmStateCell._event(o.event, name, next, prev, w, g);
             return true;
         },
         get generation() { return gen; },
@@ -507,6 +499,87 @@ function lmStateCell(name, initial, opts) {
         }
     };
     return Object.freeze(cell);
+}
+/* the LMEvents event of a change, of an lmStateCell or an lmStateTable: emitted only while it has a
+ * listener (nothing is built otherwise) with { cell, value, from, why, generation }; value and from
+ * are undefined when they are objects, since LMEvents freezes what it passes */
+lmStateCell._event = function (event, cell, value, from, why, generation) {
+    var E = window.LMEvents;
+    if (!E || !E._has(event))
+        return;
+    function plain(x) {
+        return x === null || typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean' ? x : undefined;
+    }
+    /* LmStateCellEventName: only the events whose data is LmStateCellEvent, so this view of the
+     * generic emit is the one that applies to them */
+    var emit = E.emit;
+    emit.call(E, event, { cell: cell, value: plain(value), from: plain(from), why: why, generation: generation });
+};
+/* lmStateTable: the one transition writer for a state kept on each object, where lmStateCell keeps one
+ * value (centralized-state STATE-2): the main connection (_lmConnState, ws-lifecycle.js _lmConnTo), a
+ * multibox unit (_lmUnitState, mb-players.js lmMbPlayers.unitTo) and a spectator tile (_lmTileState,
+ * spect.js Spect#_lmTileTo). Each domain keeps its table, counter, escape and words in opts; get / set
+ * read and write the state on the object. to(obj, next, why, onlyFrom) returns whether it applied:
+ * nothing when onlyFrom is given and is not the state; a step to the same state is a no-op unless
+ * sameRows (then it needs a row like any other and is written again). A step not in table (rows
+ * [from, why, to]; the from wildcard (default '*') matches every state, is(pattern, state) compares,
+ * default ===) is illegal: counted in lmCounters (counter), passed to illegal(obj, pair), warned once per pair
+ * (the record warned(obj) gives, default one per table; devOnly: only in developer mode,
+ * window._lmCountersStrict or the profiler on) and refused, unless apply (the domain applies every
+ * step) or lenient() (its escape) is true. An applied step calls set, raises generation and emits the
+ * event named as lmStateCell does (cell: name), only while LMEvents has a listener. ok(from, why,
+ * next): is the step legal (a step to the same state is, unless sameRows). Nothing allocated on a
+ * legal step. A classic script's top-level function: window.lmStateTable. */
+function lmStateTable(name, table, opts) {
+    var o = opts, gen = 0, seen = Object.create(null);
+    var wildcard = o.wildcard === undefined ? '*' : o.wildcard;
+    var is = o.is || function (p, st) { return p === st; };
+    function ok(from, why, next) {
+        if (!o.sameRows && from === next)
+            return true;
+        for (var i = 0; i < table.length; i++) {
+            var r = table[i];
+            if (r[1] === why && is(r[2], next) && (r[0] === wildcard || is(r[0], from)))
+                return true;
+        }
+        return false;
+    }
+    function devMode() {
+        var p = window.clientProfiler;
+        return window._lmCountersStrict === true || !!(p && typeof p.isEnabled === 'function' && p.isEnabled());
+    }
+    function to(obj, next, why, onlyFrom) {
+        var from = o.get(obj);
+        if (onlyFrom != null && from !== onlyFrom)
+            return false;
+        if (!o.sameRows && from === next)
+            return false;
+        if (!ok(from, why, next)) {
+            var c = window.lmCounters;
+            if (c)
+                c.inc(o.counter);
+            var applied = o.apply === true || (!!o.lenient && o.lenient() === true);
+            var pair = o.pair(obj, from, next, why);
+            if (o.illegal)
+                o.illegal(obj, pair);
+            var w = o.warned ? o.warned(obj) : seen;
+            if (!w[pair] && (!o.devOnly || devMode())) {
+                w[pair] = true;
+                try {
+                    console.warn(o.warn(obj, pair, why, applied));
+                }
+                catch (e) { }
+            }
+            if (!applied)
+                return false;
+        }
+        o.set(obj, next, why);
+        var g = ++gen;
+        if (o.event)
+            lmStateCell._event(o.event, name, next, from, why, g);
+        return true;
+    }
+    return Object.freeze({ name: name, to: to, ok: ok, get generation() { return gen; } });
 }
 var legendmod = window.legendmod = (window.legendmod && typeof window.legendmod === 'object') ? window.legendmod : ({});
 if (window.ogario && window.ogario !== legendmod) {
