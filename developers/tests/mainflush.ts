@@ -29,7 +29,7 @@ const helpers = srcAst.members('quickSwapDelete', 'ogarCellPool');
 const reader = srcAst.members('lmWalkWorldLayout');
 /* the wipe of application.onPlayerDeath when it switches to a living unit */
 const Q = String.fromCharCode(39);
-const wipe = srcAst.members('_lmIdKeep', 'window.mainPlayerDeadMbActive');
+const wipe = srcAst.members("onPlayerDeath/legendmod._lmWorldReset('main-only')");
 if (!hm || !uc || !fl || !helpers || !wipe || !reader) { console.log('FAIL game handler not found in ogario.v4.js'); process.exit(1); }
 const helpersSrc = helpers;
 
@@ -276,7 +276,7 @@ const mainGone = (L: FlushHandle) => !L.indexedCells[11] && !L.indexedCells[13] 
 }
 {
     /* the spawn gate of onPlay (Play pressed while dead on Expanding Land) */
-    const gateSrc = cut('            var _lmIsLegend = legendmod.serverType === "expandingland"', '            this.play();');
+    const gateSrc = srcAst.span('onPlay/_lmIsLegend', 'this.play()');
     const L = client();
     mainWorld(L);
     const u = addUnit(L);
