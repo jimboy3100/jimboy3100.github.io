@@ -943,7 +943,11 @@ for (const raw of [false, true])
     LM.indexedCells[uid] = adopt(ctx, cell({ id: uid, spectator: 1, isPlayerCellMulti: true }));
     check('kill check: a main copy not hidden, my unit\'s cell by its id on the unit', f(lone, 777) === true && f(lone, 778) === false);
     /* both kill sites of the eat handler and the death recap's feed ("ate") use it */
-    const eatA = src.indexOf("/* LMEvents 'kill'"), eatB = src.indexOf('* EXPANDING LAND CINEMATIC EAT EFFECTS', eatA);
+    /* up to the Expanding Land eat effects: inline after the kill sites, or (since 8cc91dd2f, ARCH-A10)
+     * the _lmWuEatFx method that follows _lmWuEatEvents, which holds them */
+    const eatA = src.indexOf("/* LMEvents 'kill'");
+    const fxM = eatA < 0 ? null : /\* EXPANDING LAND CINEMATIC EAT EFFECTS|\n\s*_lmWuEatFx\(/.exec(src.slice(eatA));
+    const eatB = fxM ? eatA + fxM.index + 1 : -1;
     const eat = eatA > 0 && eatB > eatA ? src.slice(eatA, src.lastIndexOf('/*', eatB)) : '';
     check('kill check: LMEvents kill, the replay "k" bookmark and the death recap feed ask lmMbOwnUnitCell, the dead isPlayerCellMulti test is gone', /emit\('kill'/.test(eat) && /_lmRecEv\('k'/.test(eat) && (eat.match(/!lmMbOwnUnitCell\(victimID, victimRawID\)/g) || []).length === 3 && eat.indexOf('!victimID.isPlayerCellMulti') < 0);
 }
