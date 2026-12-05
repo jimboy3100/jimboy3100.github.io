@@ -386,6 +386,52 @@ const CONTRACT_FIXTURES = [{
             ["window.Settings.addColorBox('#theme-main', 'bgColor', 'noSuchSetter');", 2345],
             ['window.legendmod6.saveHotkeys(1);', 2554]
         ]
+    }, {
+        /* $ and jQuery (TS-08): the reviewed structural LmJQueryStatic / LmJQuery of config.d.ts, no longer
+         * `any`; what stays untyped (val() and text() reads, the elements, window.$ / window.jQuery) is
+         * LmJqUntypedValue there */
+        name: '$ and jQuery: LmJQueryStatic / LmJQuery, the core, statics and plugins (TS-08)',
+        valid: [
+            "const id: string = $('#x').attr('id'); void id;",
+            "const html: string = $('#x').html() + $('#x').css('color'); void html;",
+            "const n: number = $('#x').length + $('#x').outerHeight() + $('#x').scrollTop() + $('#x').index(); void n;",
+            "const on: boolean = $('#x').prop('checked') && $('#x').is(':visible') && $('#x').hasClass('a'); void on;",
+            "$('#x').css({ display: 'none', opacity: 0.5 }).addClass('a').removeClass('b').toggleClass('c', true).show().hide(200);",
+            "$('<div>', { id: 'x', text: 'y' }).appendTo('body').fadeIn(300, function () { void 0; });",
+            "$(document).on('click', '#x', function (this: HTMLElement, e: LmJqEvent) { e.preventDefault(); $(this).closest('div').find('a').first().text('b'); });",
+            "$('#x').on('keydown', function (this: HTMLInputElement, e: KeyboardEvent) { void e.key; void this.value; }).off('keyup');",
+            "$('#x').on('click', function (e) { const t: HTMLElement = e.target; void t; });",
+            "$('#x').each(function (this: HTMLElement, i: number, el: HTMLElement) { void i; void el.id; void this.id; });",
+            "$('#x').val(5).trigger('change'); $('#x').text(null).html('<b></b>').attr('title', 1).data('k', { a: 1 });",
+            "const stored: string = $('#x').data('filter'); void stored;",
+            "$('#x').perfectScrollbar('update'); $('#x').perfectScrollbar({ suppressScrollX: true }).perfectScrollbar('destroy');",
+            "$('#x').colorpicker({ format: 'hex' }).on('changeColor.colorpicker', function (ev: { color: { toHex(): string } }) { void ev.color.toHex(); });",
+            "$('#x').colorpicker('setValue', '#fff'); $('#x').tooltip({ container: 'body' }).popover('hide'); $('#x').rangeslider('update', true);",
+            "$('#x').draggable({ start: function () { $(this).addClass('dragging'); } });",
+            "if (typeof $.fn.perfectScrollbar === 'function' && !$.fn.perfectScrollbar._lmStandIn) void 0;",
+            "$.ajax({ url: '/a', dataType: 'json', success: function (data: { ok: boolean }) { void data.ok; } }).fail(function (xhr) { void xhr.status; });",
+            "$.get('/a', function (code: string) { void code.length; }, 'text');",
+            "const s: string = $.trim(' a ') + jQuery.trim(1); void s;",
+            "const o = $.extend({ a: 1 }, { b: 'c' }); const b: string = o.b; void b;",
+            "$.each(['a', 'b'], function (i: number, v: string) { void i; void v.length; });",
+            "jQuery('#x').text('a').appendTo(document.body); $(window).on('resize', function () { void 0; });",
+            "$(function ($: LmJQueryStatic) { $('#x').hide(); });",
+            "const xhr: LmUserDataXhr = $.ajax('/c', { success: function (r: unknown) { void r; } }); void xhr;"
+        ],
+        invalid: [
+            ["$('#x').noSuch();", 2339],
+            ['$.noSuch();', 2339],
+            ["const n: number = $('#x').attr('id');", 2322],
+            ["const b: boolean = $('#x').html();", 2322],
+            ["$('#x').addClass(5);", 2345],
+            ["$('#x').hasClass(true);", 2345],
+            ["$('#x').perfectScrollbar(5);", 2345],
+            ["$('#x').on(5, function () { void 0; });", 2769],
+            ['$.ajax({ url: 5 });', 2769],
+            ['jQuery.trim({});', 2345],
+            ["$('#x').fadeIn(300, 5);", 2345],
+            ['$.fn.perfectScrollbar = 5;', 2322]
+        ]
     }];
 /* a module file of the given text (its own declarations stay local, the page globals come from
  * lm-globals.d.ts) compiled alone with lm-globals.d.ts and the options of developers/tsconfig.check.json */
