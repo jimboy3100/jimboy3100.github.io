@@ -46,7 +46,7 @@
             var freeMap = function (map: ReadonlyMap<unknown, LmTextEntry> | null, self: DrawRender) {
                 if (!map) return;
                 map.forEach(function (e) {
-                    if (e && (e.pxSrc || e.tex)) self._lmTextOwnFree!(e);
+                    if (e && (e.pxSrc || e.tex)) self._lmTextOwnFree(e);
                 });
             };
             freeMap(this.glTextCache, this);
@@ -81,10 +81,8 @@
                     try { src.destroy(); } catch (err) { }
                 }
                 e.pxPinned = -1;
-            } else if (e.tex) {
-                var gl = this._lmTextGl();
-                if (gl && !(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(e.tex);
             }
+            /* tex is the GL texture of pxSrc (_lmPixiTextOwnPut sets both): PixiJS deletes it */
             e.tex = null;
         },
         _lmPixiOwnRetire(P) {
@@ -146,7 +144,7 @@
             if (written && restored) {
                 /* published only now: the entry's previous texture goes once the new one is complete */
                 if (!reuse) {
-                    this._lmTextOwnFree!(e);
+                    this._lmTextOwnFree(e);
                     e.pxSrc = src!; e.tex = tex!; e.pxGen = gen;
                     e.pxW = w; e.pxH = h; e.pxPinned = -1;
                 }
@@ -154,7 +152,7 @@
             }
             /* failed: a fresh texture is destroyed and the entry keeps the one it had; a reused one
              * may hold half its pixels, so the entry loses it */
-            if (!reuse) { if (src) { try { src.destroy(); } catch (e2) { } } } else this._lmTextOwnFree!(e);
+            if (!reuse) { if (src) { try { src.destroy(); } catch (e2) { } } } else this._lmTextOwnFree(e);
             return false;
         },
         _lmPixiTextOwnQuad(e, x, y, hw, hh, oy, z, alpha) {

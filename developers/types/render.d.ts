@@ -1611,7 +1611,6 @@ interface DrawRender {
     _lmTextGl(peek?: boolean): WebGL2RenderingContext | null;
     /* labels can be made and drawn (the PixiJS label meshes) */
     _lmTextOk(): boolean;
-    _lmTextBankFree(gl: WebGL2RenderingContext, bank: LmTextAtlasBank): void;
     /* the atlas of gl (made when first needed), null: labels keep their own textures */
     _lmTextAtlasGet(): LmTextAtlas | null;
     _lmTextAtlasBank(a: LmTextAtlas, layers: number): boolean;
@@ -1815,7 +1814,7 @@ interface DrawRender {
     drawPixiCellScene(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     _lmPixiAbortCellScene?(P: LmPixiState): void;
     _lmPixiTextBeginOnce?(): boolean;
-    _lmTextOwnFree?(e: LmTextEntry): void;
+    _lmTextOwnFree(e: LmTextEntry): void;
     _lmPixiOwnRetire?(P: LmPixiState): void;
     _lmPixiTextOwnPut?(e: LmTextEntry, w: number, h: number, at: number[] | null | undefined, stage: LmTextStage | null | undefined): boolean;
     _lmPixiTextOwnQuad?(e: LmTextEntry, x: number, y: number, hw: number, hh: number, oy: number, z: number, alpha: number): boolean;

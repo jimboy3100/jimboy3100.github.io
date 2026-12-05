@@ -26,7 +26,7 @@
   "LMexpress/engine/core/render/render-webgl-init.ts": 1959,
   "LMexpress/engine/core/render/render-webgl-land.ts": 2701,
   "LMexpress/engine/core/render/render-webgl-shaders.ts": 3254,
-  "LMexpress/engine/core/render/render-webgl-text.ts": 1832,
+  "LMexpress/engine/core/render/render-webgl-text.ts": 1807,
   "LMexpress/engine/core/settings/map-settings.ts": 1317,
   "LMexpress/engine/core/settings/theme-presets.ts": 1298,
   "LMexpress/engine/core/ui/server-browser.ts": 1245,

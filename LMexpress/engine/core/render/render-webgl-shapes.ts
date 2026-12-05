@@ -605,9 +605,10 @@
             if (!this._lmPixi) return false;
             return !!(players && players.length) && this.drawPixiLines(players, cursorX, cursorY, colorHex, alphaVal, lineWidth);
         },
-        /* ===== WebGL Text-as-Texture Rendering =====
-         * Renders nick/mass/chat text to an offscreen Canvas2D, uploads as GL texture,
-         * then draws as a textured quad on the GL canvas with correct depth Z. */
+        /* ===== Label rasters of the PixiJS label meshes =====
+         * Nick / mass / chat text is drawn on an offscreen Canvas2D and kept in the label atlas
+         * (render-webgl-text.js) or in a PixiJS texture of its own (_lmPixiTextOwnPut); the PixiJS
+         * label layer draws it at the cell's depth (render-pixi-text.js). */
         getOrCreateTextTexture(text, font, fillStyle, strokeStyle, strokeWidth, memo) {
             if (!this._lmTextOk()) return null;
             /* memo (an object kept by the caller, e.g. per cell) holds the last key: the key is

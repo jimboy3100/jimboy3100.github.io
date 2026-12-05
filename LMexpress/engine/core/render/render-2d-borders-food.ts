@@ -22,36 +22,6 @@
 
             ctx.globalAlpha = 1;
         },
-
-        /*drawGridCached() {
-            //for (var xx = 1; xx > 0; xx -= 0.025){
-                //xx = xx.toFixed(2);
-            xx = window.xx2
-            var i = document.createElement("canvas");
-            i.width = window.xx3
-            i.height = window.xx4
-            //i.width = LM.mapSize;
-            //i.height = LM.mapSize;
-            var $ = i.getContext("2d");
-            $.beginPath();			
-            $.strokeStyle = defaultSettings.gridColor;
-            $.globalAlpha = 1 * xx;
-            $.beginPath();
-            for (x = 0; x < i.width; x += 50) {
-                $.moveTo(x * xx - 0.5, 0);
-                $.lineTo(x * xx - 0.5, i.height * xx);
-            }
-            for (y = 0; y < i.height; y += 50) {
-                $.moveTo(0, y * xx - 0.5);
-                $.lineTo(i.width * xx, y * xx - 0.5);
-            }
-            $.stroke();
-            application.customSkinsCache["test" + "_cached"] = new Image;
-            application.customSkinsCache["test" + "_cached"].src = i.toDataURL();	
-            //}	
-            this.drawedGrid = true
-            console.log("test_grid_cached")
-        },		*/
         drawSectors(ctx, mapOffset, x, y, minX, minY, maxX, maxY, stroke, color, width, type) {
             /* (on a PixiJS stand-in: one feature, O1) */
             if (this._lmPixiFeature?.(ctx, (c) => this.drawSectors(c, mapOffset, x, y, minX, minY, maxX, maxY, stroke, color, width, type))) return;

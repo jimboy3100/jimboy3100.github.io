@@ -4443,7 +4443,7 @@ b = adopted();
 }
 {
     const callbacks: Array<() => void> = [], gl = { isContextLost: () => true };
-    const D = vm.runInNewContext('({' + ['_lmTextIdle', '_lmTextAtlasDrop', '_lmTextBankFree'].map(n => method(text, n)).join(',') + '})', {
+    const D = vm.runInNewContext('({' + ['_lmTextIdle', '_lmTextAtlasDrop'].map(n => method(text, n)).join(',') + '})', {
         lmClockMs: () => 1000, setTimeout(fn: () => void) { callbacks.push(fn); return callbacks.length; }
     }) as DrawRenderMock;
     let count = 0;

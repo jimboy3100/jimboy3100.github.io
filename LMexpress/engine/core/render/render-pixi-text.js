@@ -97,11 +97,7 @@
                 }
                 e.pxPinned = -1;
             }
-            else if (e.tex) {
-                var gl = this._lmTextGl();
-                if (gl && !(gl.isContextLost && gl.isContextLost()))
-                    gl.deleteTexture(e.tex);
-            }
+            /* tex is the GL texture of pxSrc (_lmPixiTextOwnPut sets both): PixiJS deletes it */
             e.tex = null;
         },
         _lmPixiOwnRetire(P) {

@@ -4135,7 +4135,7 @@ b = adopted();
 }
 {
     const callbacks = [], gl = { isContextLost: () => true };
-    const D = vm.runInNewContext('({' + ['_lmTextIdle', '_lmTextAtlasDrop', '_lmTextBankFree'].map(n => method(text, n)).join(',') + '})', {
+    const D = vm.runInNewContext('({' + ['_lmTextIdle', '_lmTextAtlasDrop'].map(n => method(text, n)).join(',') + '})', {
         lmClockMs: () => 1000, setTimeout(fn) { callbacks.push(fn); return callbacks.length; }
     });
     let count = 0;

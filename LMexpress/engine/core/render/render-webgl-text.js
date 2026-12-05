@@ -254,8 +254,8 @@
             if (!bank)
                 return;
             var gl = this._lmTextGl();
-            // Pixi sources must be destroyed even when the underlying GL
-            // context is already lost. Raw GL objects belong to that context.
+            /* the fence belongs to the live context; the PixiJS source that holds the bank's texture
+             * array (_lmPixiTexArray: every bank has one) is destroyed even when the context is lost */
             var live = gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost());
             if (live && gl && bank.sync) {
                 try {
@@ -266,22 +266,12 @@
             try {
                 if (bank.src)
                     bank.src.destroy();
-                else if (live && gl)
-                    this._lmTextBankFree(gl, bank);
             }
             catch (e) { }
             a.layers = bank.start;
             a.code.length = bank.start;
             if (a.alloc.pages.length > bank.start)
                 a.alloc.pages.length = bank.start;
-        },
-        /* deletes a bank's texture array (a PixiJS source is destroyed by PixiJS) */
-        _lmTextBankFree(gl, bank) {
-            if (bank.src)
-                bank.src.destroy();
-            else {
-                gl.deleteTexture(bank.tex);
-            }
         },
         /* the bank that holds page p */
         _lmTextAtlasBankOf(a, p) {
@@ -304,8 +294,6 @@
          * a slot gets it with the next _lmTextStageFlush, an own texture at once from there.
          */
         _lmTextStore(entry, w, h, at) {
-            /* both callers (_lmTextCached via getOrCreateTextTexture, _lmMassTexture) return early without gl */
-            var gl = (this._lmTextGl());
             var a = this._lmTextAtlasGet();
             /* staged only with a stage of this atlas (_lmTextStageAt made it) */
             var stage = at && at.length > 3 && a ? a.stage : null;
@@ -341,13 +329,7 @@
                     }
                     return true;
                 }
-                if (typeof this._lmTextOwnFree === 'function')
-                    this._lmTextOwnFree(entry);
-                else if (entry.tex) {
-                    if (gl && !(gl.isContextLost && gl.isContextLost()))
-                        gl.deleteTexture(entry.tex);
-                    entry.tex = null;
-                }
+                this._lmTextOwnFree(entry);
                 /* a slot here is one of a (a kept entry.slot only with a, a new one comes from a) */
                 if (stage)
                     stage.list.push({ slot: slot, x: (at)[2], y: (at)[3], w: w, h: h });
@@ -557,12 +539,7 @@
             }
             if (!ok)
                 return;
-            if (typeof this._lmTextOwnFree === 'function')
-                this._lmTextOwnFree(e);
-            else {
-                gl.deleteTexture(e.tex);
-                e.tex = null;
-            }
+            this._lmTextOwnFree(e);
             e.slot = slot;
             e.atlas = a;
             e._lmAdoptFailAtlas = null;
@@ -883,14 +860,7 @@
                     lmTextAtlasFree(this._lmTextAtlas.alloc, e.slot);
                 e.slot = null;
             }
-            if (typeof this._lmTextOwnFree === 'function')
-                this._lmTextOwnFree(e);
-            else if (e.tex) {
-                var gl = this._lmTextGl();
-                if (gl && !(gl.isContextLost && gl.isContextLost()))
-                    gl.deleteTexture(e.tex);
-                e.tex = null;
-            }
+            this._lmTextOwnFree(e);
         },
         /* draws the labels queued by drawWebGLTextQuad (one instanced draw, in their order) */
         _lmTextFlush(alpha) {

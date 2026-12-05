@@ -389,15 +389,20 @@ function textMethods(): void {
         setTimeout: (f) => { const t: TimerFn = () => { if (!t.dead) f(); }; timers.push(t); return t; }, clearTimeout: (t) => { if (t) t.dead = true; } };
     vm.createContext(sb);
     vm.runInContext(['lmClockMs', 'lmTextTexBudget', 'lmTextCacheEvict', 'lmMassTexDue', 'lmMassDue', 'lmMassLag', 'lmMassPoolTrim', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages'].map(grab).join('\n'), sb);
-    vm.runInContext('r = {' + ['getOrCreateTextTexture', '_lmTextCached', '_lmRasterImage', '_lmRasterText', '_lmLabelBase', '_lmMassTexture', '_lmTextFrameBegin', '_lmTextIdle', '_lmTextStore', '_lmTextRelease', '_lmTextAtlasGet', '_lmTextAtlasSlot', '_lmTextAtlasReclaim', '_lmTextAdopt', '_lmTextAtlasBankOf', '_lmTextGl', '_lmTextOk', '_lmTextBankFree', '_lmTextAtlasPut', '_lmTextAtlasDrop', '_lmTextQuadAt'].map(method).join(',\n') + '};', sb);
+    vm.runInContext('r = {' + ['getOrCreateTextTexture', '_lmTextCached', '_lmRasterImage', '_lmRasterText', '_lmLabelBase', '_lmMassTexture', '_lmTextFrameBegin', '_lmTextIdle', '_lmTextStore', '_lmTextRelease', '_lmTextAtlasGet', '_lmTextAtlasSlot', '_lmTextAtlasReclaim', '_lmTextAdopt', '_lmTextAtlasBankOf', '_lmTextGl', '_lmTextOk', '_lmTextOwnFree', '_lmTextAtlasPut', '_lmTextAtlasDrop', '_lmTextQuadAt'].map(method).join(',\n') + '};', sb);
     const r = sb.r!;
     /* the PixiJS raw context: an own label texture is a texture source there (_lmPixiTextOwnPut),
      * counted here as an upload (img: new size, sub: same size); the label atlas is tested on
      * its own below, so these labels take own textures (_lmTextAtlasOff) */
     const reset = () => Object.assign(r, { _lmPixi: { text: {}, lost: false, gl, frameN: 0 }, _lmTextAtlasOff: true,
-        _lmPixiTextOwnPut(e: { tex: { id: number } | null; w: number; h: number }, w: number, h: number) {
+        _lmPixiTextOwnPut(e: { tex: { id: number } | null; w: number; h: number; pxSrc?: { destroy(): void } | null }, w: number, h: number) {
             const fresh = !e.tex;
-            if (fresh) e.tex = gl.createTexture();
+            if (fresh) {
+                /* as in PixiJS: the texture is its source's, deleted when _lmTextOwnFree destroys the source */
+                const t = gl.createTexture();
+                e.tex = t;
+                e.pxSrc = { destroy: () => { calls.push('del' + t.id); } };
+            }
             calls.push(!fresh && e.w === w && e.h === h ? 'sub' : 'img');
             return true;
         },
@@ -645,7 +650,10 @@ function textMethods(): void {
 
     /* the label atlas with the real shelf allocator: one 64 x 32 page */
     interface AtlasSlot { page: number; x: number; y: number }
-    interface AtlasEntry { tex: { id: number } | null; slot: AtlasSlot | null; atlas?: unknown; w: number; h: number; bytes: number; frame: number }
+    interface AtlasEntry { tex: { id: number } | null; pxSrc?: { destroy(): void } | null; slot: AtlasSlot | null; atlas?: unknown; w: number; h: number; bytes: number; frame: number }
+    /* a label's own texture as _lmPixiTextOwnPut leaves it: the GL texture of a PixiJS source, deleted
+     * (logged del<id>) when _lmTextOwnFree destroys the source */
+    const own = (id: number): { tex: { id: number }; pxSrc: { destroy(): void } } => ({ tex: { id }, pxSrc: { destroy: () => { calls.push('del' + id); } } });
     interface AtlasAlloc { freed: number; maxPages: number }
     interface Atlas { gl: unknown; banks: unknown[]; code: number[]; layers: number; w: number; h: number; alloc: AtlasAlloc; reclaimFrame: number; adoptFrame: number; adoptN: number }
     interface AtlasRenderer {
@@ -699,7 +707,7 @@ function textMethods(): void {
     reset();
     wa = ra._lmTextAtlas = newAtlas() as WalkAtlas;
     ra._lmTextFrame = 10;
-    for (let i = 0; i < 200; i++) ra.glTextCache.set('S' + i, { tex: { id: 2000 + i }, slot: null, w: 16, h: 16, bytes: 1024, frame: 1 });
+    for (let i = 0; i < 200; i++) ra.glTextCache.set('S' + i, { ...own(2000 + i), slot: null, w: 16, h: 16, bytes: 1024, frame: 1 });
     for (let i = 0; i < 8; i++) ra.glTextCache.set('L' + i, { tex: null, slot: sbA.lmTextAtlasAlloc(wa.alloc, 16, 16), atlas: wa, w: 16, h: 16, bytes: 1024, frame: 1 });
     const spent = ra._lmTextAtlasSlot(wa, 16, 16, true), leftSpent = wa.walkLeftC;
     const other = ra._lmTextAtlasSlot(wa, 16, 8, true);
@@ -717,8 +725,8 @@ function textMethods(): void {
     const wide = sbA.lmTextAtlasAlloc(at.alloc, 48, 16)!, gap = sbA.lmTextAtlasAlloc(at.alloc, 16, 16)!;
     sbA.lmTextAtlasAlloc(at.alloc, 64, 16);
     sbA.lmTextAtlasFree(at.alloc, gap);
-    const big: AtlasEntry = { tex: { id: 501 }, slot: null, w: 32, h: 16, bytes: 2048, frame: 1 };
-    const small: AtlasEntry = { tex: { id: 502 }, slot: null, w: 16, h: 16, bytes: 1024, frame: 1 };
+    const big: AtlasEntry = { ...own(501), slot: null, w: 32, h: 16, bytes: 2048, frame: 1 };
+    const small: AtlasEntry = { ...own(502), slot: null, w: 16, h: 16, bytes: 1024, frame: 1 };
     ra._lmTextAdopt(big);
     ra._lmTextAdopt(small);
     check('adopt: a failed 32 x 16 adoption does not block a 16 x 16 one (moved into the free gap, own texture deleted)',
@@ -739,7 +747,7 @@ function textMethods(): void {
     calls.length = 0;
     r._lmTextFrameBegin();
     const armed = timers.length;
-    r.glTextCache.set('late', { w: 10, h: 10, bytes: 400, frame: r._lmTextFrame, tex: { id: 777 } } as TextCacheEntry);
+    r.glTextCache.set('late', { w: 10, h: 10, bytes: 400, frame: r._lmTextFrame, ...own(777) } as TextCacheEntry);
     r._lmTextBytes = 400;
     later(2100);
     while (timers.length) timers.shift()!();
@@ -822,9 +830,9 @@ function textMethods(): void {
         isContextLost: () => lost,
         deleteSync: () => { if (fault === 'syncThrow') injected('deleteSync'); cgLog.push('sync'); }
     });
-    interface CgBank { tex: { id: number } | null; start: number; n: number; idle: number; sync: unknown; due: number }
+    interface CgBank { tex: { id: number } | null; start: number; n: number; idle: number; sync: unknown; due: number; src?: { destroy(): void } | null }
     interface CgAtlas { gl: unknown; banks: CgBank[]; code: number[]; layers: number; w: number; h: number; alloc: AtlasAlloc & { pages: unknown[] }; reclaimFrame: number; adoptFrame: number; adoptN: number; upTex?: unknown; upFb?: unknown }
-    interface CgEntry { tex: { id: number } | null; slot: (AtlasSlot & { freed?: boolean }) | null; atlas?: unknown; w: number; h: number; bytes: number; frame: number; premul?: boolean }
+    interface CgEntry { tex: { id: number } | null; pxSrc?: { destroy(): void } | null; slot: (AtlasSlot & { freed?: boolean }) | null; atlas?: unknown; w: number; h: number; bytes: number; frame: number; premul?: boolean }
     interface CgRenderer {
         _lmPixi: unknown; _lmTextAtlas: CgAtlas | null; _lmTextFrame: number; _lmTextAtlasOff?: boolean;
         _lmTextStageFlush(): void; _lmTextStageQuarantine(a: CgAtlas, l: Array<{ slot: AtlasSlot }>): void;
@@ -840,7 +848,9 @@ function textMethods(): void {
     const cgAtlas = (pages: number): CgAtlas => {
         const banks: CgBank[] = [], code: number[] = [];
         for (let p = 0; p < pages; p++) {
-            banks.push({ tex: cg.createTexture() as { id: number }, start: p, n: 1, idle: 0, sync: null, due: 0 });
+            /* as _lmPixiTexArray makes them: a PixiJS source that deletes its GL texture when destroyed */
+            const tex = cg.createTexture() as { id: number };
+            banks.push({ tex, start: p, n: 1, idle: 0, sync: null, due: 0, src: { destroy: () => cg.deleteTexture(tex) } });
             code.push(p << 12);
         }
         return { gl: cg, banks, code, layers: pages, w: 64, h: 32, alloc: sbA.lmTextAtlasNew(64, 32, pages) as CgAtlas['alloc'], reclaimFrame: -1, adoptFrame: -1, adoptN: 0 };
@@ -858,7 +868,11 @@ function textMethods(): void {
         rc._lmTextAtlasOff = false;
         return (rc._lmTextAtlas = cgAtlas(pages));
     };
-    const ownEntry = (w: number, h: number): CgEntry => ({ tex: cg.createTexture() as { id: number }, slot: null, w, h, bytes: w * h * 4, frame: 1 });
+    /* a label's own texture as _lmPixiTextOwnPut makes it: the GL texture of a PixiJS source */
+    const ownEntry = (w: number, h: number): CgEntry => {
+        const tex = cg.createTexture() as { id: number };
+        return { tex, pxSrc: { destroy: () => cg.deleteTexture(tex) }, slot: null, w, h, bytes: w * h * 4, frame: 1 };
+    };
 
     /* PX-72: the adoption and the direct upload share one scratch framebuffer, in either order */
     let ca = cgReset(1);

@@ -362,7 +362,7 @@ function textMethods() {
             t.dead = true; } };
     vm.createContext(sb);
     vm.runInContext(['lmClockMs', 'lmTextTexBudget', 'lmTextCacheEvict', 'lmMassTexDue', 'lmMassDue', 'lmMassLag', 'lmMassPoolTrim', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages'].map(grab).join('\n'), sb);
-    vm.runInContext('r = {' + ['getOrCreateTextTexture', '_lmTextCached', '_lmRasterImage', '_lmRasterText', '_lmLabelBase', '_lmMassTexture', '_lmTextFrameBegin', '_lmTextIdle', '_lmTextStore', '_lmTextRelease', '_lmTextAtlasGet', '_lmTextAtlasSlot', '_lmTextAtlasReclaim', '_lmTextAdopt', '_lmTextAtlasBankOf', '_lmTextGl', '_lmTextOk', '_lmTextBankFree', '_lmTextAtlasPut', '_lmTextAtlasDrop', '_lmTextQuadAt'].map(method).join(',\n') + '};', sb);
+    vm.runInContext('r = {' + ['getOrCreateTextTexture', '_lmTextCached', '_lmRasterImage', '_lmRasterText', '_lmLabelBase', '_lmMassTexture', '_lmTextFrameBegin', '_lmTextIdle', '_lmTextStore', '_lmTextRelease', '_lmTextAtlasGet', '_lmTextAtlasSlot', '_lmTextAtlasReclaim', '_lmTextAdopt', '_lmTextAtlasBankOf', '_lmTextGl', '_lmTextOk', '_lmTextOwnFree', '_lmTextAtlasPut', '_lmTextAtlasDrop', '_lmTextQuadAt'].map(method).join(',\n') + '};', sb);
     const r = sb.r;
     /* the PixiJS raw context: an own label texture is a texture source there (_lmPixiTextOwnPut),
      * counted here as an upload (img: new size, sub: same size); the label atlas is tested on
@@ -370,8 +370,12 @@ function textMethods() {
     const reset = () => Object.assign(r, { _lmPixi: { text: {}, lost: false, gl, frameN: 0 }, _lmTextAtlasOff: true,
         _lmPixiTextOwnPut(e, w, h) {
             const fresh = !e.tex;
-            if (fresh)
-                e.tex = gl.createTexture();
+            if (fresh) {
+                /* as in PixiJS: the texture is its source's, deleted when _lmTextOwnFree destroys the source */
+                const t = gl.createTexture();
+                e.tex = t;
+                e.pxSrc = { destroy: () => { calls.push('del' + t.id); } };
+            }
             calls.push(!fresh && e.w === w && e.h === h ? 'sub' : 'img');
             return true;
         },
@@ -613,6 +617,9 @@ function textMethods() {
     r.getOrCreateTextTexture('new1', F, '#fff', '#000', 10);
     r._lmTextFrameBegin();
     check('backoff: a new texture (the set changed) is trimmed at once', countText.scans >= 1);
+    /* a label's own texture as _lmPixiTextOwnPut leaves it: the GL texture of a PixiJS source, deleted
+     * (logged del<id>) when _lmTextOwnFree destroys the source */
+    const own = (id) => ({ tex: { id }, pxSrc: { destroy: () => { calls.push('del' + id); } } });
     const sbA = sb;
     const ra = r;
     /* an atlas set here is used (reset turns the atlas off for the own-texture checks above) */
@@ -656,7 +663,7 @@ function textMethods() {
     wa = ra._lmTextAtlas = newAtlas();
     ra._lmTextFrame = 10;
     for (let i = 0; i < 200; i++)
-        ra.glTextCache.set('S' + i, { tex: { id: 2000 + i }, slot: null, w: 16, h: 16, bytes: 1024, frame: 1 });
+        ra.glTextCache.set('S' + i, { ...own(2000 + i), slot: null, w: 16, h: 16, bytes: 1024, frame: 1 });
     for (let i = 0; i < 8; i++)
         ra.glTextCache.set('L' + i, { tex: null, slot: sbA.lmTextAtlasAlloc(wa.alloc, 16, 16), atlas: wa, w: 16, h: 16, bytes: 1024, frame: 1 });
     const spent = ra._lmTextAtlasSlot(wa, 16, 16, true), leftSpent = wa.walkLeftC;
@@ -673,8 +680,8 @@ function textMethods() {
     const wide = sbA.lmTextAtlasAlloc(at.alloc, 48, 16), gap = sbA.lmTextAtlasAlloc(at.alloc, 16, 16);
     sbA.lmTextAtlasAlloc(at.alloc, 64, 16);
     sbA.lmTextAtlasFree(at.alloc, gap);
-    const big = { tex: { id: 501 }, slot: null, w: 32, h: 16, bytes: 2048, frame: 1 };
-    const small = { tex: { id: 502 }, slot: null, w: 16, h: 16, bytes: 1024, frame: 1 };
+    const big = { ...own(501), slot: null, w: 32, h: 16, bytes: 2048, frame: 1 };
+    const small = { ...own(502), slot: null, w: 16, h: 16, bytes: 1024, frame: 1 };
     ra._lmTextAdopt(big);
     ra._lmTextAdopt(small);
     check('adopt: a failed 32 x 16 adoption does not block a 16 x 16 one (moved into the free gap, own texture deleted)', !big.slot && !!big.tex && !!small.slot && small.slot.x === 48 && small.tex === null && small.atlas === at && calls.join() === 'copy,del502');
@@ -693,7 +700,7 @@ function textMethods() {
     calls.length = 0;
     r._lmTextFrameBegin();
     const armed = timers.length;
-    r.glTextCache.set('late', { w: 10, h: 10, bytes: 400, frame: r._lmTextFrame, tex: { id: 777 } });
+    r.glTextCache.set('late', { w: 10, h: 10, bytes: 400, frame: r._lmTextFrame, ...own(777) });
     r._lmTextBytes = 400;
     later(2100);
     while (timers.length)
@@ -793,7 +800,9 @@ function textMethods() {
     const cgAtlas = (pages) => {
         const banks = [], code = [];
         for (let p = 0; p < pages; p++) {
-            banks.push({ tex: cg.createTexture(), start: p, n: 1, idle: 0, sync: null, due: 0 });
+            /* as _lmPixiTexArray makes them: a PixiJS source that deletes its GL texture when destroyed */
+            const tex = cg.createTexture();
+            banks.push({ tex, start: p, n: 1, idle: 0, sync: null, due: 0, src: { destroy: () => cg.deleteTexture(tex) } });
             code.push(p << 12);
         }
         return { gl: cg, banks, code, layers: pages, w: 64, h: 32, alloc: sbA.lmTextAtlasNew(64, 32, pages), reclaimFrame: -1, adoptFrame: -1, adoptN: 0 };
@@ -811,7 +820,11 @@ function textMethods() {
         rc._lmTextAtlasOff = false;
         return (rc._lmTextAtlas = cgAtlas(pages));
     };
-    const ownEntry = (w, h) => ({ tex: cg.createTexture(), slot: null, w, h, bytes: w * h * 4, frame: 1 });
+    /* a label's own texture as _lmPixiTextOwnPut makes it: the GL texture of a PixiJS source */
+    const ownEntry = (w, h) => {
+        const tex = cg.createTexture();
+        return { tex, pxSrc: { destroy: () => cg.deleteTexture(tex) }, slot: null, w, h, bytes: w * h * 4, frame: 1 };
+    };
     /* PX-72: the adoption and the direct upload share one scratch framebuffer, in either order */
     let ca = cgReset(1);
     rc._lmTextAdopt(ownEntry(16, 16));
