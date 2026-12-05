@@ -49,7 +49,8 @@ const helpers = (() => {
 const reader = mainAst.members('_lmHandlePacket/encode', 's');
 const case99 = mainAst.members('case 99');
 const dcm = mainAst.members('displayChatMessage');
-const lookup = mainAst.members('renderFrame/_ch', '_cmd');
+/* the chat lookup of the world frame step (core/world/frame-step.js lmWorldChatLookup) */
+const lookup = mainAst.symbol('lmWorldChatLookup');
 const fancy = fnFrom(master, 'function fancyCount2(');
 /* the relay (agar.io / Delta chat) packet reader */
 const rcm = mainAst.members('readChatMessage');
@@ -182,7 +183,7 @@ function boot(lang?: string) {
     vm.runInContext('application.readChatMessage = function ' + rcm.replace(/^readChatMessage/, '') + ';', ctx);
     /* the opcode 99 case run as the packet handler runs it */
     const onChat = vm.runInContext('(function (data) {\n var textDecoder = new TextDecoder();\n' + reader + ' var s = 1;\n switch (99) {\n' + case99 + ' }\n})', ctx) as (this: unknown, dv: DataView) => void;
-    const bubbles = vm.runInContext('(function (now, myNick) {\n var _chatMap = new Map(), _now = now, _chOn = defaultmapsettings.showChat, _myNick = myNick, _lastSentNick = null, _showOwn = defaultmapsettings.showChatMyOwn;\n' + lookup + ' return _chatMap;\n})', ctx) as (now: number, myNick: string) => Map<string, ChatBubbleEntry>;
+    const bubbles = vm.runInContext(lookup + '\n(function (now, myNick) {\n var _chatMap = new Map();\n lmWorldChatLookup(_chatMap, now, myNick);\n return _chatMap;\n})', ctx) as (now: number, myNick: string) => Map<string, ChatBubbleEntry>;
     const client = { serverType: 'legendworld', isLegendWorld: true, ws: 'wss://x', socket: {}, rgb2Hex: (r: number, g: number, b: number) => '#' + [r, g, b].map(v => (v < 16 ? '0' : '') + v.toString(16)).join('') };
     return {
         ctx, app, box, toasts, client,
