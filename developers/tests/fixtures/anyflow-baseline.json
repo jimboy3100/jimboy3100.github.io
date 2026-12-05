@@ -682,7 +682,7 @@
    "anyReceiver": 27
   },
   "LMexpress/engine/core/world/packet-dispatcher.ts": {
-   "window": 239,
+   "window": 233,
    "lmIndex": 244,
    "anyReceiver": 283
   },
@@ -702,7 +702,7 @@
    "anyReceiver": 0
   },
   "LMexpress/engine/core/world/proto-account.ts": {
-   "window": 66,
+   "window": 64,
    "lmIndex": 175,
    "anyReceiver": 107
   },
@@ -712,12 +712,12 @@
    "anyReceiver": 35
   },
   "LMexpress/engine/core/world/proto-economy.ts": {
-   "window": 23,
+   "window": 21,
    "lmIndex": 122,
-   "anyReceiver": 119
+   "anyReceiver": 117
   },
   "LMexpress/engine/core/world/proto-skins.ts": {
-   "window": 28,
+   "window": 22,
    "lmIndex": 20,
    "anyReceiver": 45
   },

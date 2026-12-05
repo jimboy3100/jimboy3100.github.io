@@ -1481,11 +1481,9 @@
                                 catch (e) { }
                                 //window.UserVanillaSkin = "https://configs-web.agario.miniclippt.com/live/" + window.agarversion + temp.charAt(0).toUpperCase() + temp.slice(1) + '.png'
                             }
-                            /* Account UID is owned by the decoded type-11 response. */
-                            if (typeof window.syncProfileTabUI ===
-                                'function') {
-                                window.syncProfileTabUI();
-                            }
+                            /* Account UID is owned by the decoded type-11 response; modules/profile syncs (DEP-D3b). */
+                            if (window._lmHooks)
+                                window._lmHooks.emit('profileDataChanged', undefined);
                             if (_lmRawAgario)
                                 window.agarioID = window.testobjects2.split('$')[1].split('')[1].split('')[0].replace(/\s/g, "");
                             if (_lmRawAgario)
@@ -2113,14 +2111,14 @@
                 case 101:
                     window.testobjectsOpcode101 = data;
                     console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Opcode 101 (Claim Gifts Response)');
-                    if (typeof window.syncProfileTabUI === 'function')
-                        window.syncProfileTabUI();
+                    if (window._lmHooks)
+                        window._lmHooks.emit('profileDataChanged', undefined); /* modules/profile syncs (DEP-D3b) */
                     break;
                 case 118:
                     window.testobjectsOpcode118 = data;
                     console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Opcode 118 (Activate Rewards Response)');
-                    if (typeof window.syncProfileTabUI === 'function')
-                        window.syncProfileTabUI();
+                    if (window._lmHooks)
+                        window._lmHooks.emit('profileDataChanged', undefined); /* modules/profile syncs (DEP-D3b) */
                     break;
                 case 131:
                     window.testobjectsOpcode131 = data;

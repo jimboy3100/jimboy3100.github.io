@@ -184,12 +184,18 @@ check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league 
 /* In-flight league records and deferred refreshes share the actual account guard. */
 {
     const read = (f: string) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
-    /* _lmAccountResponseContext (proto-account.js) and _lmRefreshPurchaseUi (proto-economy.js), ARCH-A5 */
+    /* _lmAccountResponseContext (proto-account.js), _lmRefreshPurchaseUi and _lmShopHookLater (proto-economy.js),
+     * ARCH-A5; the shop refreshes on the hooks they emit (DEP-D3b), through the real _lmHooks of lib-guard.js */
     const acc = read('LMexpress/engine/core/world/proto-account.js'), eco = read('LMexpress/engine/core/world/proto-economy.js');
     const accA = acc.indexOf('        _lmAccountResponseContext() {'), accB = acc.indexOf('\n        }', accA);
     const ecoA = eco.indexOf('        _lmRefreshPurchaseUi(withSkins, withDeals) {'), ecoB = eco.indexOf('\n        }', ecoA);
-    const pd = accA < 0 || accB < 0 || ecoA < 0 || ecoB < 0 ? '' : acc.slice(accA, accB + 10) + ',\n' + eco.slice(ecoA, ecoB + 10);
+    const hlA = eco.indexOf('        _lmShopHookLater(name, delay) {'), hlB = eco.indexOf('\n        }', hlA);
+    const pd = accA < 0 || accB < 0 || ecoA < 0 || ecoB < 0 || hlA < 0 || hlB < 0 ? '' :
+        acc.slice(accA, accB + 10) + ',\n' + eco.slice(ecoA, ecoB + 10) + ',\n' + eco.slice(hlA, hlB + 10);
     const a = pd ? 0 : -1, b = pd.length;
+    const guard = read('LMexpress/engine/core/boot/lib-guard.js');
+    const hooksA = guard.indexOf('/* _lmHooks:'), hooksB = guard.indexOf('/* lmStateCell:', hooksA);
+    if (hooksA < 0 || hooksB < 0) throw new Error('lib-guard.js: the _lmHooks block not found');
     const actions = read('LMexpress/engine/core/world/native-proto.js');
     const c = actions.indexOf('window._lmPendingLeagueRequests = [];');
     const d = actions.indexOf('\n};', c) + 3;
@@ -198,27 +204,30 @@ check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league 
         master: { authGeneration: number };
         _lwAuth: { attemptId: number };
         Date: DateConstructor;
+        console: { warn(...a: unknown[]): void };
         window?: GuardCtx;
         setTimeout?: (fn: () => void, delay: number) => number;
         skinCalls?: number;
         dealCalls?: number;
+        shopOrder?: string;
         legendmod?: {
             socket: Record<string, unknown>;
             _connectSeq: number;
             _lmAccountResponseEpoch: number;
             _lmRefreshPurchaseUi(a: boolean, b?: boolean): void;
+            _lmShopHookLater(name: string, delay: number): void;
         } | undefined;
         _lmTakePendingLeagueRequest?: (a?: number, b?: number) => number;
         _lmPendingLeagueRequests?: Array<{ at: number }>;
     }
-    const w: GuardCtx = { master: { authGeneration: 1 }, _lwAuth: { attemptId: 1 }, Date };
+    const warns: string[] = [];
+    const w: GuardCtx = { master: { authGeneration: 1 }, _lwAuth: { attemptId: 1 }, Date, console: { warn: (...m: unknown[]) => { warns.push(m.map(String).join(' ')); } } };
     w.window = w;
     let next = 0;
     const timers = new Map<number, { fn: () => void; delay: number }>();
     w.setTimeout = (fn, delay) => { timers.set(++next, { fn, delay }); return next; };
     vm.createContext(w);
-    // Browser globals cross the VM boundary as the context's own global proxy.
-    vm.runInContext('window.refreshSkinGrid = function(){ window.skinCalls = (window.skinCalls || 0) + (this === window ? 1 : 100); }; window.refreshDealsTab = function(){ window.dealCalls = (window.dealCalls || 0) + (this === window ? 1 : 100); };', w);
+    vm.runInContext(guard.slice(hooksA, hooksB), w);
     w.legendmod = vm.runInContext('({' + pd.slice(a, b).trim().replace(/,$/, '') + '})', w) as GuardCtx['legendmod'];
     Object.assign(w.legendmod!, { socket: {}, _connectSeq: 1, _lmAccountResponseEpoch: 0 });
     vm.runInContext(actions.slice(c, d), w);
@@ -233,10 +242,16 @@ check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league 
     check('in-flight league queue: account reset epoch invalidates untyped reply attribution', take() === 0);
     take(0, 1); w._lmPendingLeagueRequests![0].at -= 31000;
     check('in-flight league queue: existing 30-second expiration retained', take() === 0);
+    lm._lmRefreshPurchaseUi(true); lm._lmShopHookLater('shopSkinsChanged', 750);
+    check('purchase refresh: no timer while the shop does not listen to its hooks', timers.size === 0);
+    /* the subscriptions of modules/shop/skin-equip.js and shop-deals-grid.js; browser globals cross the VM
+     * boundary as the context's own global proxy */
+    vm.runInContext('window._lmHooks.on("shopSkinsChanged", function(){ window.skinCalls = (window.skinCalls || 0) + 1; window.shopOrder = (window.shopOrder || "") + "s"; });' +
+        'window._lmHooks.on("shopDealsChanged", function(){ window.dealCalls = (window.dealCalls || 0) + 1; window.shopOrder = (window.shopOrder || "") + "d"; });', w);
     lm._lmRefreshPurchaseUi(true);
     check('purchase refresh: one timer preserves existing 500ms delay', timers.size === 1 && timers.get(next)!.delay === 500);
     timers.get(next)!.fn(); timers.clear();
-    check('purchase refresh: both callbacks run with window receiver', w.skinCalls === 1 && w.dealCalls === 1);
+    check('purchase refresh: shopSkinsChanged, then shopDealsChanged', w.skinCalls === 1 && w.dealCalls === 1 && w.shopOrder === 'sd');
     lm._lmRefreshPurchaseUi(false); lm._lmAccountResponseEpoch++; timers.get(next)!.fn(); timers.clear();
     check('purchase refresh: account reset rejects obsolete callback', w.skinCalls === 1 && w.dealCalls === 1);
     lm._lmRefreshPurchaseUi(true, false); timers.get(next)!.fn(); timers.clear();
@@ -245,10 +260,17 @@ check('LG-1: getLeagueTierFromName reads the configured tier (any case, _league 
     check('purchase refresh: provider attempt invalidates both callbacks', w.skinCalls === 2 && w.dealCalls === 1);
     lm._lmRefreshPurchaseUi(true); lm._connectSeq++; timers.get(next)!.fn(); timers.clear();
     check('purchase refresh: connection generation invalidates both callbacks', w.skinCalls === 2 && w.dealCalls === 1);
-    vm.runInContext('window.refreshSkinGrid = function(){ throw new Error("fixture"); };', w);
+    vm.runInContext('window._lmHooks.on("shopSkinsChanged", function(){ throw new Error("fixture"); });', w);
     lm._lmRefreshPurchaseUi(true); let threw = false;
     try { timers.get(next)!.fn(); } catch (_) { threw = true; }
-    check('purchase refresh: skin failure does not suppress deals callback', threw && w.dealCalls === 2);
+    timers.clear();
+    check('purchase refresh: a failing skin listener does not suppress the deals refresh (warned, not thrown)',
+        !threw && w.skinCalls === 3 && w.dealCalls === 2 && warns.length === 1 && warns[0].indexOf('shopSkinsChanged') >= 0);
+    lm._lmShopHookLater('shopSkinsChanged', 750);
+    const later = [...timers.values()];
+    check('shop hook later: one timer of the given delay (skin create 151: 750 ms)', later.length === 1 && later[0].delay === 750);
+    later.forEach(t => t.fn()); timers.clear();
+    check('shop hook later: emits that hook only', w.skinCalls === 4 && w.dealCalls === 2);
 }
 
 /* A queued request belongs to the account and connection which created it. */

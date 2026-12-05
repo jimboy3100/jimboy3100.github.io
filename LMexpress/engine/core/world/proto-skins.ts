@@ -194,27 +194,9 @@
                             .createSkinsHTML();
                     } catch (e) { }
 
-                    if (
-                        window
-                            .refreshSkinGrid
-                    ) {
-                        setTimeout(
-                            window
-                                .refreshSkinGrid,
-                            500
-                        );
-                    }
-
-                    if (
-                        window
-                            .refreshDealsTab
-                    ) {
-                        setTimeout(
-                            window
-                                .refreshDealsTab,
-                            500
-                        );
-                    }
+                    /* the shop refreshes its skin grid and deals tab (hooks, DEP-D3b) */
+                    this._lmShopHookLater('shopSkinsChanged', 500);
+                    this._lmShopHookLater('shopDealsChanged', 500);
                 } else {
                     var handledFailure =
                         false;
@@ -493,16 +475,8 @@
                             this.createSkinsHTML();
                         } catch (e) { }
 
-                        if (
-                            window
-                                .refreshSkinGrid
-                        ) {
-                            setTimeout(
-                                window
-                                    .refreshSkinGrid,
-                                750
-                            );
-                        }
+                        /* the shop refreshes its skin grid (hook, DEP-D3b) */
+                        this._lmShopHookLater('shopSkinsChanged', 750);
 
                         $('#custom-skin-uploader')
                             .fadeOut(200);

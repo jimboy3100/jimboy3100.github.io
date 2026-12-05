@@ -842,8 +842,8 @@
             /* Refresh after both identifiers and profile data have been set. */
             if (typeof window._lmRefreshIdentityUI === 'function')
                 window._lmRefreshIdentityUI();
-            else if (typeof window.syncProfileTabUI === 'function')
-                window.syncProfileTabUI();
+            else if (window._lmHooks)
+                window._lmHooks.emit('profileDataChanged', undefined); /* modules/profile syncs (DEP-D3b) */
             /* LW: Show agar.io-style login notification after confirmed
              * server login (protobuf type-11). Uses server-confirmed data. */
             if (window.expandingLand || window.legendModFromWebsite) {

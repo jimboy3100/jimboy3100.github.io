@@ -334,4 +334,10 @@
     if (typeof window.deleteCustomSkin === 'undefined') window.deleteCustomSkin = deleteCustomSkin;
     if (typeof window.openCustomSkinUploader === 'undefined') window.openCustomSkinUploader = openCustomSkinUploader;
     if (typeof window.refreshSkinGrid === 'undefined') window.refreshSkinGrid = refreshSkinGrid;
+
+    /* The engine announces a changed skin list (world/proto-economy.js and proto-skins.js: purchase,
+     * wallet update, soft purchase 71, skin created 151) and the shop refreshes its grid (DEP-D3b);
+     * window.refreshSkinGrid stays for the public API. _lmHooks: engine/core/boot/lib-guard.js,
+     * loaded before every module */
+    if (window._lmHooks) window._lmHooks.on('shopSkinsChanged', function () { refreshSkinGrid(); });
 })();

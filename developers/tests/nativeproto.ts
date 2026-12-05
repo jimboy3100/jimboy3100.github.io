@@ -866,6 +866,9 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
     const authSrc = read('LMexpress/modules/auth/auth.js');
     const normStart = identity.indexOf('    window._lmNormalizeOfficialUID = function');
     const normEnd = identity.indexOf('\n    };', normStart) + 7;
+    const guard = read('LMexpress/engine/core/boot/lib-guard.js');
+    const hooksSrc = guard.slice(guard.indexOf('/* _lmHooks:'), guard.indexOf('/* lmStateCell:'));
+    if (!hooksSrc) throw new Error('lib-guard.js: the _lmHooks block not found');
     const loginStart = pdSrc.indexOf('                case 11:\n                    this._lmProtoLogin(');
     const loginEnd = pdSrc.indexOf('                case 20:', loginStart);
     const rawStart = pdSrc.indexOf('                case 102:\n                    if (data.byteLength < 2)');
@@ -917,6 +920,10 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
         for (const k of ['updateWalletInfo', 'displayActiveBoosts', 'displayStats', 'updateEvents', 'displayActiveQuests', 'createSkinsHTML', 'updateUserSettings', 'updatePotions']) w[k] = () => { };
         w.updateUserInfo = (i: { userId?: unknown; level?: number }) => { w.user.userId = i.userId; w.user.level = i.level; };
         vm.createContext(w);
+        /* the engine announces the profile change on _lmHooks (lib-guard.js); modules/profile/profile-sync.js
+         * syncs the profile tab on it (DEP-D3b) */
+        vm.runInContext(hooksSrc, w);
+        vm.runInContext('window._lmHooks.on("profileDataChanged", function () { window.syncProfileTabUI(); });', w);
         vm.runInContext(read('LMexpress/vendor/protobuf.min.js'), w);
         vm.runInContext(read('LMexpress/proto.decoder.js'), w);
         vm.runInContext(identity.slice(normStart, normEnd), w);

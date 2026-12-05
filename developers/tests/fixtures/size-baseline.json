@@ -198,8 +198,8 @@
    "(iife) > _lmProtoGameOver": 263
   },
   "LMexpress/engine/core/world/proto-skins.ts": {
-   "(iife) > _lmProtoSkinCreate": 298,
-   "(iife) > _lmProtoSoftPurchase": 240
+   "(iife) > _lmProtoSkinCreate": 290,
+   "(iife) > _lmProtoSoftPurchase": 222
   },
   "LMexpress/engine/core/world/world-state.ts": {
    "(iife)": 315,

@@ -28,6 +28,14 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   - `proto-skins.js`: soft purchase (71), skin create (151) and delete (152);
   - `proto-arena.js`: `countPps`, compressed sub messages (`handleSubmessage`), safe area (66), arena
     phase (68) and `_lmProtoGameOver` (62).
+
+  The shop and the profile tab follow these responses through the internal hooks (`window._lmHooks`,
+  typed by `LmHookMap` in `developers/types/modules.d.ts`; DEP-D3b), not through calls into the modules:
+  `shopSkinsChanged` and `shopDealsChanged` (`_lmRefreshPurchaseUi` and `_lmShopHookLater` of
+  `proto-economy.js`, used by `proto-skins.js`; `modules/shop/skin-equip.js` and `shop-deals-grid.js`
+  refresh), `profileDataChanged` (`packet-dispatcher.js`: the raw 102 login, 101, 118; `proto-account.js`:
+  login 11 when `_lmRefreshIdentityUI` is absent; `modules/profile/profile-sync.js` syncs). The window
+  functions (`refreshSkinGrid`, `refreshDealsTab`, `syncProfileTabUI`) stay for the public API.
 - `native-proto.js`: the agar.io protobuf envelope decoders (`decodeMobileData`, `decodeCompressedMobileData`,
   `mesega`), the pending opcode-130 league requests, `encodeProtoVarint` and the native ping (`ReqPing`,
   `lmNativePongRtt`); loaded with the early core scripts, right after `../agar-config/agar-actions.js`.

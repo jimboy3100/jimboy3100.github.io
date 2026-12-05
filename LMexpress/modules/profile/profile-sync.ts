@@ -357,4 +357,10 @@
     LM.profile.initMenuButtons  = initMenuButtons;
     LM.profile.syncProfileTabUI = syncProfileTabUI;
     window.syncProfileTabUI     = syncProfileTabUI;
+
+    /* The engine announces changed profile data (world/packet-dispatcher.js: the raw 102 login, claim
+     * gifts 101, activate rewards 118; proto-account.js: login 11 without the identity refresh) and
+     * the profile tab syncs (DEP-D3b); window.syncProfileTabUI stays for the public API. _lmHooks:
+     * engine/core/boot/lib-guard.js, loaded before every module */
+    if (window._lmHooks) window._lmHooks.on('profileDataChanged', function () { syncProfileTabUI(); });
 })();

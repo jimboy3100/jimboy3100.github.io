@@ -256,10 +256,8 @@
     "LMexpress/engine/core/world/cell-model.js": 2,
     "LMexpress/engine/core/world/economy-handlers.js": 6,
     "LMexpress/engine/core/world/map-event.js": 3,
-    "LMexpress/engine/core/world/packet-dispatcher.js": 11,
-    "LMexpress/engine/core/world/proto-account.js": 8,
-    "LMexpress/engine/core/world/proto-economy.js": 2,
-    "LMexpress/engine/core/world/proto-skins.js": 6,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 5,
+    "LMexpress/engine/core/world/proto-account.js": 6,
     "LMexpress/engine/core/world/private-world-updates.js": 4,
     "LMexpress/engine/core/world/world-session.js": 3,
     "LMexpress/engine/core/world/ws-actions.js": 3,
@@ -802,7 +800,9 @@
     ]
    },
    "fix": "Read the engine state through an owner contract (LM namespace getter, LMEvents payload) instead of its private member.",
-   "allow": {},
+   "allow": {
+    "*|_lmHooks": "the internal hook channel (engine/core/boot/lib-guard.js, EV-2, typed by LmHookMap): a feature subscribes to the step its engine owner announces (DEP-D3b: shopSkinsChanged, shopDealsChanged, profileDataChanged); it is the owner contract this rule asks for, not a private member"
+   },
    "debt": {
     "LMexpress/modules/analytics.js": 7,
     "LMexpress/modules/auth/auth.js": 2,

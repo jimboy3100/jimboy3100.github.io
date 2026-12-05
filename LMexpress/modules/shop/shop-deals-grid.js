@@ -363,4 +363,10 @@
         window.populateDealsGrid = populateDealsGrid;
     if (typeof window.refreshDealsTab === 'undefined')
         window.refreshDealsTab = refreshDealsTab;
+    /* The engine announces changed offers or balance (world/proto-economy.js and proto-skins.js:
+     * purchase, wallet update, soft purchase 71) and the deals tab refreshes (DEP-D3b);
+     * window.refreshDealsTab stays for the public API. _lmHooks: engine/core/boot/lib-guard.js,
+     * loaded before every module */
+    if (window._lmHooks)
+        window._lmHooks.on('shopDealsChanged', function () { refreshDealsTab(); });
 })();

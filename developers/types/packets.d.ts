@@ -75,6 +75,7 @@ interface LmConnection {
     _lmAccountResponseEpoch?: number;
     _lmAccountResponseContext(): () => boolean;
     _lmRefreshPurchaseUi(withSkins: boolean, withDeals?: boolean): void;
+    _lmShopHookLater(name: 'shopSkinsChanged' | 'shopDealsChanged', delay: number): void;
     _lmProtoIapResponse(iap: LmProtoFields | null | undefined): void;
     _lmProtoWalletUpdate(wu: LmProtoFields | null | undefined): void;
     _lmProtoPurchaseWallet(pwu: LmProtoFields | null | undefined): void;

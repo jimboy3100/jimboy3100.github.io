@@ -101,6 +101,16 @@ interface LmHookMap {
      * (lmSettingValue), previous the one before. Listeners: mergetimer.js (mergeTimer, mergeRings,
      * hudMergeSound), app-visibility.js (noSkins). */
     settingApplied: { readonly key: LmSettingKey; readonly value: unknown; readonly previous: unknown; readonly same: boolean };
+    /* the account's skins changed (purchase, wallet update, soft purchase 71, skin created 151):
+     * world/proto-economy.js and proto-skins.js; modules/shop/skin-equip.js refreshes the skin grid */
+    shopSkinsChanged: undefined;
+    /* the offers or the balance changed (purchase, wallet update, soft purchase 71): world/proto-economy.js
+     * and proto-skins.js; modules/shop/shop-deals-grid.js refreshes the deals tab */
+    shopDealsChanged: undefined;
+    /* the account's profile data changed (login 11, the raw 102 login, claim gifts 101, activate rewards
+     * 118): world/packet-dispatcher.js and proto-account.js; modules/profile/profile-sync.js syncs the
+     * profile tab */
+    profileDataChanged: undefined;
 }
 type LmHookName = keyof LmHookMap;
 /* what lib-guard.js stores and calls: any name, any payload. An intersection, as LMEvents'

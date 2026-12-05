@@ -18,25 +18,32 @@
                     this.updateWalletInfo([prod[i].userWalletItem]);
             }
         },
-        /* #80 C2: purchase / wallet UI refresh, with account ownership. */
+        /* #80 C2: purchase / wallet UI refresh, with account ownership. The shop refreshes itself on
+         * the hooks (DEP-D3b): shopSkinsChanged (modules/shop/skin-equip.js, the skin grid), then
+         * shopDealsChanged (modules/shop/shop-deals-grid.js, the deals tab); a failing listener does
+         * not stop the other (_lmHooks). No timer while nothing listens. */
         _lmRefreshPurchaseUi(withSkins, withDeals) {
-            var skins = withSkins && window.refreshSkinGrid;
-            var deals = withDeals !== false && window.refreshDealsTab;
+            var hooks = window._lmHooks;
+            var skins = !!(withSkins && hooks && hooks.has('shopSkinsChanged'));
+            var deals = !!(withDeals !== false && hooks && hooks.has('shopDealsChanged'));
             if (!skins && !deals)
                 return;
             var current = this._lmAccountResponseContext();
             setTimeout(function () {
                 if (!current())
                     return;
-                try {
-                    if (skins)
-                        skins.call(window);
-                }
-                finally {
-                    if (deals && current())
-                        deals.call(window);
-                }
+                if (skins)
+                    hooks.emit('shopSkinsChanged', undefined);
+                if (deals && current())
+                    hooks.emit('shopDealsChanged', undefined);
             }, 500);
+        },
+        /* a shop hook (shopSkinsChanged / shopDealsChanged) after delay ms, as the soft purchase (71) and
+         * the skin create (151) responses refresh the shop (DEP-D3b); no timer while nothing listens */
+        _lmShopHookLater(name, delay) {
+            var hooks = window._lmHooks;
+            if (hooks && hooks.has(name))
+                setTimeout(function () { hooks.emit(name, undefined); }, delay);
         },
         _lmProtoIapResponse(iap) {
             try {
