@@ -1364,7 +1364,7 @@
         "webgl renderer",
         "canvas renderer"
       ],
-      "description": "Renderer (Settings > Animation) chooses Automatic (PixiJS), WebGL or Canvas 2D; it replaced the PixiJS switch, and an older save with PixiJS off becomes Automatic once, with a notice. The change is applied by the render loop, without a page reload. ?renderer= in the page address chooses for that page only. PixiJS initialization may take longer than one frame, and the renderer can fall back if initialization or rendering fails.",
+      "description": "Renderer (Settings > Animation) chooses the PixiJS backend: Automatic (the default) and WebGL draw with PixiJS on WebGL2, Canvas 2D with the PixiJS canvas backend, which devices without WebGL2 also use. It replaced the PixiJS and WebGL2 acceleration switches; an older save with PixiJS off becomes Automatic once, with a notice, and acceleration off becomes Canvas 2D. The change is applied by the render loop, without a page reload. ?renderer= in the page address chooses for that page only. PixiJS initialization may take longer than one frame; if a backend fails, PixiJS falls back to the next one, ending with its canvas backend.",
       "reload": "no",
       "source": "LMexpress/engine/core/app/app-menu.js"
     },

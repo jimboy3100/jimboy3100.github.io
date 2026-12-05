@@ -1,9 +1,12 @@
-# Render: PixiJS, WebGL2 and Canvas2D
+# Render: PixiJS and the Canvas2D painters
 
-The `window.drawRender` object (also `window.legendmod2`), spread over these files. The GPU scene is
-drawn by PixiJS (the default renderer, below) or by WebGL2 (Settings "Renderer: PixiJS" off, or when
-PixiJS cannot run), for the cell scene when a frame allows it; Canvas2D draws everything else and is
-the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
+The `window.drawRender` object (also `window.legendmod2`), spread over these files. PixiJS is the only
+game renderer (#74 R): PixiJS WebGL2 by default, PixiJS WebGPU opt-in, and the PixiJS canvas backend
+(its `CanvasRenderer`) for devices without WebGL2 and at the end of every failure chain (below). The
+Canvas2D painters (`Cell.draw`, the overlay and map painters) are its inputs: what a PixiJS frame
+cannot draw natively they paint on `#canvas`, which the stage shows as the bridge; they draw the frame
+alone only before PixiJS is adopted or when no PixiJS backend can run. There is no other WebGL or
+Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 
 ## Owner
 
@@ -11,19 +14,24 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
   guides, minimap battle area, ghosts and fallbacks.
 - `render-frame.js`: `setView` (camera) and `renderFrame` (one frame).
 - `render-webgl-init.js`: canvases, the program cache of the PixiJS raw context (`_lmGlProgram`), `canUseWebGLScene` and its reasons.
-- `render-webgl-shaders.js` (`initWebGL`, shaders, skin texture uploads), `render-webgl-cells.js`
-  (`drawWebGLCellBatch`: bodies and jelly), `render-webgl-text.js` (label atlas),
-  `render-webgl-shapes.js` (borders, rings, lines), `render-webgl-land.js` (terrain, food, debris),
-  `render-el-map.js` (Expanding Land map deformation and effects).
+- `render-webgl-shaders.js` (the shared GLSL `_lmGlsl*`, skin texture uploads and arrays),
+  `render-webgl-cells.js` (the body and jelly packers `_lmCellPack`, `_lmJellyPack`),
+  `render-webgl-text.js` (label rasters and atlas, `drawWebGLTextQuad`), `render-webgl-shapes.js`
+  (ring, line and bubble packers), `render-webgl-land.js` (Expanding Land terrain, food and debris
+  writers), `render-el-map.js` (Expanding Land map deformation and effects). The `render-webgl-*`
+  files keep their public URLs; since #74 R they hold no renderer of their own, only what the PixiJS
+  meshes take (the custom WebGL contexts `gl` and `gridGl` are gone).
+- `render-pixi-*.js`: PixiJS, its backends, stage and meshes ([below](#pixijs-the-game-renderer)).
 - Canvas2D cells: `Cell.draw` in `../world/cell-model.js`.
 
 ## Responsibilities
 
 - One `requestAnimationFrame` loop: FPS limit, Replay Studio hold, then `renderFrame`.
-- Per frame: camera (`setView`), the cell scene in WebGL or Canvas2D, the overlay marks above it.
-- GPU resources: the PixiJS context (cells, skins, labels, rings, grid, Expanding Land map, food,
-  helper rings; the custom WebGL contexts `gl` and `gridGl` are retired, #74 R); skin texture arrays
-  (`glSkinArray`, a second bank `glSkinArray2`).
+- Per frame: camera (`setView`), the cell scene in PixiJS (or by the Canvas2D painters through the
+  bridge), the overlay marks above it.
+- GPU resources: the PixiJS context only (cells, skins, labels, rings, grid, Expanding Land map, food,
+  helper rings); skin texture arrays (`glSkinArray`, a second bank `glSkinArray2`) are PixiJS texture
+  array sources. `drawRender.gl` stays `null` for addons that read it (#74 R).
 
 ## Invariants
 
@@ -31,15 +39,19 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
 - The skin and label uploads on the PixiJS raw context set the program only through `_lmGlProgram`
   (cache `_lmGlSt`); the cache is forgotten (`_lmGlStReset`) after an upload that saves and puts back
   the state itself (`_lmSkinGpuPut`, the label atlas) and when PixiJS is adopted.
-- `_lmGlGen` (render-webgl-shaders.js) goes up on every `webglcontextlost` and `webglcontextrestored`
-  of `gl`: a skin upload job carries the generation it was queued in and is dropped when it differs
-  (a restored context is the same object, so `gl` alone cannot tell).
+- `_lmGlGen` goes up when the PixiJS context is lost or restored and when PixiJS is adopted or its
+  caches reset (`_lmPixiMarkLost`, `_lmPixiLossWatch`, `_lmPixiCachesReset`, render-pixi-init.js): a
+  skin upload job carries the generation it was queued in and is dropped when it differs (a restored
+  context is the same object, so the context alone cannot tell).
 - Fallback rule: `canUseWebGLScene` is a capability and safety gate, not a second renderer choice. A
-  frame it refuses is drawn whole by Canvas2D; the reason is left in `_lmGlWhy` (`GLW`, names in
-  `GLW_IDS`, e.g. `off` while the PixiJS canvas backend draws (`_lmPixiCanvasActive`), `contextLost`) and counted by
-  `renderFrame` in `_lmGlWhyN`.
-- Parity: a frame drawn by WebGL plus the overlay must equal the same scene drawn in Canvas2D order
-  (`overlayfx.js` checks it pixel by pixel). A visual change goes into both paths.
+  frame it refuses is drawn whole by the Canvas2D painters on `#canvas` (through the bridge once PixiJS is adopted);
+  the reason is left in `_lmGlWhy` (`GLW`, names in `GLW_IDS`, e.g. `off` while the PixiJS canvas
+  backend draws (`_lmPixiCanvasActive`), `contextLost`) and counted by `renderFrame` in `_lmGlWhyN`.
+  The GLW numbers never change (`bench-scene` reads them); the ids only the retired custom WebGL
+  renderer gave stay, documented as retired where `GLW` is defined.
+- Parity: a frame drawn by PixiJS plus the overlay must equal the same scene drawn in Canvas2D order
+  (`overlayfx.js` checks it pixel by pixel, `glbatch.js` on the GPU). A visual change goes into the
+  PixiJS path and the Canvas2D painters.
 - A skin layer drawn in this or the previous frame is never reused (see `skincache.js`).
 - Labels made in the text pass are drawn on the atlas's staging canvas and reach their slots together
   (`_lmTextStageFlush`: one canvas upload, one GPU copy each); every path that draws from the atlas or
@@ -48,16 +60,21 @@ the fallback of a frame. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md
 ## Entry points
 
 `drawRender.init()`, `drawRender.render(ts)`, `renderFrame()`, `setView()`, `canUseWebGLScene(cells)`,
-`drawWebGLCellBatch(cells)`, `_lmScheduleSkinUploads()`, `_lmSkinGpuPut(src, layer, copy)`.
+`drawPixiCellScene`, `drawPixiTextPass`, `_lmScheduleSkinUploads()`, `_lmSkinGpuPut(src, layer, copy)`;
+the backend: `_lmPixiBoot()`, `_lmPixiChain()`, `lmRenderBackendPref()` (map-settings.js).
 
 ## Verification
 
 `node developers/tests/<name>.js`: `renderbatch.js`, `overlayfx.js`, `gltextstate.js`, `textskin.js`,
 `viewbounds.js`, `hotpaths.js`, `jelly.js`, `jellycadence.js`, `gridclear.js`, `spawnburst.js`,
-`frametime.js`, `weightcamera.js`, `skincache.js`, `fullmapgpu.js`, `cellcolors.js --no-chrome`, `pixiscene.js`, `pixibackend.js`. Headless Chrome checks (`glbatch.js`, `glbatch.js --pixi`,
-`skinbanks.js`, `skinqueue.js`, `bench.js`) are for releases only.
+`frametime.js`, `weightcamera.js`, `skincache.js`, `fullmapgpu.js`, `cellcolors.js --no-chrome`,
+`pixiscene.js` (stage, adoption, context loss), `pixibackend.js` (backend chain, `?renderer=`, the
+canvas backend), `fullmapfood.js`, `mapborder.js`. They check the PixiJS path and the Canvas2D
+painters; none needs the retired custom WebGL renderer (#74 R). Headless Chrome checks
+(`glbatch.js`: PixiJS against Canvas2D and the PNG goldens, `glbatch.js --pixi`, `skinbanks.js`,
+`skinqueue.js`, `bench.js`) are for releases only.
 
-## PixiJS (the default renderer)
+## PixiJS (the game renderer)
 
 PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`) is the only game renderer (#74 R). The setting
 `renderBackend` (Settings > Animation "Renderer": Automatic, WebGL, Canvas 2D) chooses its backend, and
@@ -71,7 +88,8 @@ choice an older version stored in `localStorage.lmRenderer` (same values) counts
 without a query, and is removed. The old switches `pixiRenderer` and `webgl2Acceleration` are read-only
 copies of `renderBackend` (aliases): an older save or export folds into it once
 (`lmFoldLegacySettings`: acceleration off is `canvas`, PixiJS off is `auto` with a one-time notice).
-The custom WebGL renderer is no longer set up anywhere; its code goes in the next steps of R.
+The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring passes) is deleted
+(#74 R); `?renderer=webgl` and `webgl` name PixiJS WebGL2.
 
 - Start and fallback (`render-pixi-init.js`, `_lmPixiTick` at every frame start): PixiJS is loaded
   through the feature loader (`L.load('pixi')`) on a hidden canvas of its own, for the backends of
@@ -81,8 +99,9 @@ The custom WebGL renderer is no longer set up anywhere; its code goes in the nex
   (`_lmPixiBoot`, #74 B3) for every choice, and no custom WebGL renderer is set up: the Canvas2D
   painters draw the frames on `#canvas` until PixiJS is adopted, at once when its init is done (the
   frames meanwhile count as `pixiLoading`). The adoption (`_lmPixiAdopt`) checks the PixiJS context and
-  canvas first, lets any WebGL context still held go (a cleanup step that throws does not stop the
-  others), sets the layers' z order and sizes as `setCanvas` does, and shows the PixiJS canvas ready
+  canvas first, resets the caches of a GPU context (skin layers, label atlas, text textures; an error
+  there refuses the adoption), sets the layers' z order and sizes as `setCanvas` does (only on a page
+  `setCanvas` set up, `_lmPixiLayers`), and shows the PixiJS canvas ready
   only after its stage and size: that frame is drawn by PixiJS, no blank frame. If a backend cannot
   run (its init throws or does not finish within 15 s, the GPU gives no WebGL2, a shader does not link,
   `_lmPixiLinkWatch`, a frame throws, `_lmPixiPresent`, or its context is lost and not restored within
@@ -115,8 +134,8 @@ The custom WebGL renderer is no longer set up anywhere; its code goes in the nex
   outside the stage (food, lines, bubbles) ask `_lmPixiCanvasActive` and stay on the painters. A failure
   is made again once as on the other backends; after it the Canvas2D painters draw without PixiJS.
   The WebGL2 context of PixiJS WebGL2 keeps `failIfMajorPerformanceCaveat` unset (false): a software GL
-  still runs PixiJS WebGL2. Measured against direct Canvas2D (B6a, `bench.js --compare-renderers
-  --backends pixi-canvas,canvas --disable-webgl`): frame p95 0.97x to 1.06x (the
+  still runs PixiJS WebGL2. Measured against direct Canvas2D (B6a, before #74 R, when `canvas` was
+  still the Canvas2D page: `bench.js --compare-renderers --backends pixi-canvas,canvas --disable-webgl`): frame p95 0.97x to 1.06x (the
   skins-and-labels scene's 0.75x was noise: re-measured 1.06x), pixel difference 0
   ([developers/tests/README.md](../../../../developers/tests/README.md#pixijs-canvas-backend-against-direct-canvas2d-74-b6a)).
   The present costs the main thread what the browser otherwise rasterises later (the bridge
@@ -127,16 +146,16 @@ The custom WebGL renderer is no longer set up anywhere; its code goes in the nex
   giving `window.PIXI` back would mean every `render-pixi-*.js` file reading PIXI from `drawRender`
   instead of `window.PIXI`. A script that sets another `window.PIXI` after ours loaded is not guarded.
 - `render-pixi-init.js`: the backend chain, the load, the one PixiJS canvas in the place of `glCanvas`
-  (no `gl` / `gridGl` while it draws), resize, context loss, the bridge of `#canvas` (a sprite of it; `#canvas` itself gets
+  (the only GPU canvas of the page), resize, context loss, the bridge of `#canvas` (a sprite of it; `#canvas` itself gets
   `filter: opacity(0)`, its taps stay), frame start and present (`render()` after `renderFrame`).
-- `render-pixi-cells.js`: bodies, viruses, ejected mass: the GLSL of `initWebGL` (`_lmGlslCell`) and
-  the instance writer of `drawWebGLCellBatch` (`_lmCellPack`) in one instanced Mesh.
-  Skins: the WebGL upload queue and layers (`uploadSkinTexture`, `_lmSkinGpuPut`) on PixiJS's context
+- `render-pixi-cells.js`: bodies, viruses, ejected mass: the cell GLSL (`_lmGlslCell`) and the
+  instance writer (`_lmCellPack`) in one instanced Mesh.
+  Skins: the upload queue and layers (`uploadSkinTexture`, `_lmSkinGpuPut`) on PixiJS's context
   (`_lmSkinGl`), the two skin arrays PixiJS texture array sources (`_lmGlSkinArrayMake`, `_lmSkinBankAdd`).
   Jelly: the vertex / index writer of the jelly batch (`_lmJellyPack`) and its GLSL (`_lmGlslJelly`) in an
   indexed fill mesh and a band mesh, depth LEQUAL.
-- `render-pixi-text.js`: nicks, mass, merge timer and the per-cell marks: the WebGL text pass
-  (`_lmTextPassCells`), its rasterizer and label atlas (pages as PixiJS texture array sources,
+- `render-pixi-text.js`: nicks, mass, merge timer and the per-cell marks: the text pass
+  (`_lmTextPassCells`, `drawPixiTextPass`), its rasterizer and label atlas (pages as PixiJS texture array sources,
   `_lmTextGl`), each batch one Mesh with the atlas GLSL (`_lmGlslTextAtlas`), depth LEQUAL.
   Fonts that finish loading (`window._lmFontRev`, one `loadingdone` listener in `runtime-globals.js`)
   give the nick and FX text keys, the mass style, the measured label widths (`_lmEmCheck`) and the FX
@@ -149,12 +168,12 @@ The custom WebGL renderer is no longer set up anywhere; its code goes in the nex
   when `#canvas` already holds ink this frame (its instrumented context, `P.ink`). Pellet colours are
   any CSS colour Canvas2D takes (`_lmFoodRGB`). Canvas2D fills a colour's pellets as one path, so a
   translucent colour is laid once where its pellets overlap: PixiJS draws each translucent colour's
-  pellets into an `AlphaFilter` of its alpha, in the colours' order (`_lmPixiFoodRuns`); the custom
-  WebGL renderer leaves such a list to Canvas2D. The other grid
-  layers (grid, rings, debris; the retired `gridGl` drew them) are drawn premultiplied (PixiJS's
+  pellets into an `AlphaFilter` of its alpha, in the colours' order (`_lmPixiFoodRuns`). The other grid
+  layers (grid, rings, debris) are drawn premultiplied (PixiJS's
   `normal-npm`) straight on the canvas under the map layer (`_lmPixiGridGroup`); on a
   multisampled canvas the helper rings' quads are a pixel wider with the pixels outside their own quad
-  discarded (`_lmPixiRingPad`), so they keep `gridGl`'s pixels. A frame that draws Expanding Land
+  discarded (`_lmPixiRingPad`), so their pixels stay those of the retired `gridGl` (glbatch `--pixi`
+  compares them). A frame that draws Expanding Land
   triangles on a multisampled canvas draws the layers into one render texture without multisampling
   instead, shown with the premultiplied blend (one full-screen pass more). Pixel-equal in glbatch.
   Expanding Land: the triangles
@@ -176,7 +195,7 @@ The custom WebGL renderer is no longer set up anywhere; its code goes in the nex
   (the spawn burst's flash); a picture drawn inside a clip to the circle it fills is cut to it
   (`_lmPixiDiscImg`, the death cinematic's skins), inside a clip to one polygon cut to it on a canvas
   of its box's physical pixels (`_lmPixiPolyImg`, the Dying Light picture of a jelly virus). The spawn burst is in the layer over the cells. The
-  team pie and the Expanding Land death cinematic stay on `overlayCanvas` (base z + 4) as with WebGL,
+  team pie and the Expanding Land death cinematic stay on `overlayCanvas` (base z + 4), an auxiliary canvas,
   above the overlay marks and the PixiJS canvas (z + 3): master's order (the move into the PixiJS layer
   fixed nothing; it put them under those marks). Text over 256 raster pixels, and a label the atlas
   cannot take (the text pass unavailable, the atlas full), is drawn from a raster of its own (up to
@@ -319,11 +338,11 @@ The custom WebGL renderer is no longer set up anywhere; its code goes in the nex
   canvas is not counted: `P.inkOff`, `_lmPixiInkOut`).
 - Layers of the page (PX-3): the background picture (custom background, Dying Light's scene) stays on
   `backgroundCanvas`, so what modules put above it (Dying Light's side figures) stays under the grid
-  as with WebGL. A canvas a module puts right after `#canvas` at its z-index (the Practice overlay,
-  the Replay Studio cursor and split overlay) lies with WebGL above the grid, food and sectors and
+  as before PixiJS. A canvas a module puts right after `#canvas` at its z-index (the Practice overlay,
+  the Replay Studio cursor and split overlay) lies above the grid, food and sectors and
   under the cells; PixiJS shows it in the stage right above the `#canvas` bridge (`_lmPixiExtras`,
   its element `opacity(0)` meanwhile), so the order is the same.
-- Ordered mode (P7, `render-pixi-cells.js`): a frame WebGL hands to Canvas2D for the order of what is
+- Ordered mode (P7, `render-pixi-cells.js`): a frame `canUseWebGLScene` hands to Canvas2D for the order of what is
   drawn (`alpha`, `cellShadows`, `replay`, the `covered*` marks, `mbShadow`, `merge`, `chatNew`,
   `ownLabel`, `cinematic`) is checked again as an ordered one (`_lmPixiCanScene`, `_lmPxOrd`) and drawn
   by PixiJS in the cell order of Cell.draw: shadow (a soft disc), body, ring, labels and marks of a
@@ -374,11 +393,13 @@ The custom WebGL renderer is no longer set up anywhere; its code goes in the nex
   and `pixiTodo` while a part is not made (label meshes, skin arrays, jelly meshes) (those frames are Canvas2D on `#canvas`, seen through the
   bridge). PixiJS frames count as `pixi` in `_lmGlWhyN`.
 - Tests: `node developers/tests/pixiscene.js` (quick), `node developers/tests/glbatch.js --pixi`
-  (Chrome: bodies against the WebGL batch, grid and food against `gridGl`, the stand-in context's
-  layers against Canvas2D, the Expanding Land land against `gridGl`, the ordered mode, Full Map rounds:
-  no GL object, PixiJS texture, mesh or atlas page more from round to round; `--only TEXT` for some
-  cases), `node developers/tests/fullmapgpu.js --pixi` (those Full Map rounds). Play it locally:
-  `node developers/tests/lib/bench-client.js --visible` (WebGL: `--query renderer=webgl`).
+  (Chrome: bodies, grid, food and the Expanding Land land against the custom WebGL renderer of a
+  frozen reference read from git (`PIXI_REF`; the working copy has none), the stand-in context's
+  layers against Canvas2D, the ordered mode, Full Map rounds: no GL object, PixiJS texture, mesh or
+  atlas page more from round to round; `--only TEXT` for some cases), `node developers/tests/glbatch.js`
+  (PixiJS against Canvas2D and the PNG goldens), `node developers/tests/fullmapgpu.js --pixi` (those
+  Full Map rounds). Play it locally: `node developers/tests/lib/bench-client.js --visible`
+  (another backend: `--query renderer=webgpu` or `renderer=canvas`).
 
 ### WebGPU measurement (#74, D9)
 
@@ -472,7 +493,8 @@ depth, `firstInstance` draws, WGSL twins of the world, FX, cell, jelly, text and
 texture-upload layer, limits and compile errors; then this measurement again (plus the glbatch
 `--pixi` cases on WebGPU and the soak) on the Intel iGPU and at least one other adapter.
 
-Canvas2D baseline for B6: the Canvas2D column is direct Canvas2D (`?renderer=canvas`) in the same
+Canvas2D baseline for B6: the Canvas2D column is direct Canvas2D (`?renderer=canvas`, which before
+#74 R drew with the Canvas2D painters alone; now it is the PixiJS canvas backend) in the same
 runs. B6's CanvasRenderer passes when `pixi-canvas` p95 <= 1.10x direct Canvas2D on these scenes;
 compare both in one run (`--backends canvas,pixi-canvas`, same adapter and view), not against the
 numbers above, which a busy machine made noisy (Intel's Canvas2D rows above all). The plan's pass

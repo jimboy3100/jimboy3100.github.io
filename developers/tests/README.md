@@ -1,6 +1,6 @@
 # Legend Mod tests
 
-A small core set: loading, the renderers (WebGL and Canvas2D), packets and parsers, settings and
+A small core set: loading, the renderer (PixiJS and the Canvas2D painters), packets and parsers, settings and
 profiles, translations, skins, bots, the phone controls and the userscript / extension loaders.
 Tests of removed features, duplicates, source-text comparisons, slow checks of minor things and
 one-off investigation harnesses were deleted (2026-11-27); the git history has them. Before adding a
@@ -270,8 +270,9 @@ churn, 1 or 2 sockets, crowded and wide layouts. Every scene has the same settin
 DPR 1, zoom 0.4, camera fixed, jelly on (the default) unless the name says `nojelly`. Per scene:
 frame time p50/p95/p99 and FPS (frames unthrottled), renderFrame CPU p50/p95, CPU self time per
 frame of the timed parts (the core's part timers plus jelly prepare / build /
-move, food, eligibility), the share of frames drawn by the WebGL scene (renderer fallback), and
-from a separate untimed pass the WebGL draw calls, time inside GL upload calls (a GPU wait shows
+move, food, eligibility), the share of frames PixiJS draws itself (`glShare`; the rest are the
+Canvas2D painters through the bridge), and from a separate untimed pass the draw calls of the
+PixiJS context, time inside GL upload calls (a GPU wait shows
 there), label rasters, jelly points submitted / indexed, cells / food and the JS heap. It writes
 `out/bench-<label>.json` (every number) and `.md` (a table), and per scene a deterministic world
 frame `<scene>.png` for pixel comparisons.
@@ -317,7 +318,7 @@ Map with 15 spectators, one multibox with two units) and compares them with
 `bench-baseline.json`. Every scene also records long tasks (count, ms per second, longest) and
 food observations (pellet copies on every connection, pellets drawn, unique pellets the
 connections see). The limits are generous so it does not flake: GL draw calls, jelly points
-(fewer points means less jelly detail), the WebGL frame share, the world size and pellets drawn
+(fewer points means less jelly detail), the PixiJS frame share (`glShare`), the world size and pellets drawn
 against unique pellets (drawn twice or lost) always count; render p50 / frame p95 and long tasks
 only when the baseline comes from the same GPU and Chrome major version
 and the machine is not busy (fixed CPU and GPU workloads in the page, run around the scenes, are
@@ -379,8 +380,9 @@ node developers/tests/glbatch.js --pixi            # the #74 gate cases (see the
 Loads the real renderer (`window.drawRender` of ogario.v4.js) into one headless Chrome page and draws
 seeded scenes (real jelly points from bench-dense.js, skins, transparent skins, viruses, own and
 multibox cells, Unicode nicks and mass) with the working copy's PixiJS renderer: the custom WebGL
-renderer is retired (#74 R), so no check of the default mode, `--fx`, `--labels` or `--dlvirus` draws
-with it. References:
+renderer is deleted (#74 R), so no check of the default mode, `--fx`, `--labels` or `--dlvirus` draws
+with it (`--pixi` compares with the custom WebGL renderer of a frozen reference read from git,
+`PIXI_REF`, never the working copy). References:
 
 - Canvas2D drawing the same thing: the labels (`Cell.draw`'s nick and mass, where their ink is), the
   Dying Light virus picture, the teammate marks, chat bubble, merge timer, FB badge and effects
@@ -445,11 +447,12 @@ second. Prints per role the message ms (p50/p95/p99/max), the cost of one update
 connections and per simulated second, and the overhead of `clientProfiler.net`; `--root` runs
 another checkout for before/after numbers.
 
-`overlayfx.js` checks the marks drawn above WebGL cells on the overlay canvas (teammate indicator,
+`overlayfx.js` checks the marks drawn above the PixiJS cells on the overlay canvas (teammate indicator,
 chat bubble, FB badge and arrow, special effects): the real frame block of renderFrame, its late
-overlay pass, canUseWebGLScene and the cell methods run on a small software 2D canvas, and each
-frame (main + GL + overlay) must equal, pixel by pixel, the same scene in Canvas2D order. Covers
-overlapping cells, Canvas2D/WebGL switches, frames without marks, DPR 2, resize and context loss.
+overlay pass, canUseWebGLScene and the cell methods run on a small software 2D canvas with a stand-in
+PixiJS state, and each frame (main + GPU layer + overlay) must equal, pixel by pixel, the same scene in
+Canvas2D order. Covers overlapping cells, switches between PixiJS frames and frames of the Canvas2D
+painters, frames without marks, DPR 2, resize and a lost PixiJS context.
 The Canvas2D gradient bubbles (opponents, cursor) are checked call by call against their old loops,
 and which look of Cursor tracking (line, bubble) draws for its two switches. The dedicated background
 canvas branch (PX-50) runs on a recording context: a throwing transform or background draw leaves
@@ -462,12 +465,12 @@ keeps the known colour, a new cell without colour has none (drawn grey, never bl
 black stays black, channels below 16 are padded, a cut packet changes no colour; team colours
 (real minimapCell) colour cells only when the teammate sent one and do not reach a stranger's
 nameless pieces; the colour remembered per nick is forgotten on the next server; "My custom
-colour" turned off gives the own cells their colour back; the WebGL colour settings keep black.
-In headless Chrome the real WebGL batch and the real cell.draw
+colour" turned off gives the own cells their colour back; the GPU colour settings keep black.
+In headless Chrome the real PixiJS scene and the real cell.draw
 (jelly on/off) draw the same colour for valid colours, black, strings that are no colour and no
 colour, and the own custom colour without writing it into the cell. FM-C07 T12 (#112): a Full Map
 scene resolved by the real hide step and looks (`lib/mbplayers.js`, 3 players, 4 tiles) is drawn by
-WebGL, Canvas2D and PixiJS (the vendored bundle), jelly and skins on and off, also with every hidden
+Canvas2D and PixiJS (the vendored bundle), jelly and skins on and off, also with every hidden
 copy painted magenta and moved: each drawn body in its resolved colour or skin at its place, nothing
 of a hidden copy, and no renderer reads look or twin state. The Chrome part is skipped
 without Chrome. `node developers/tests/cellcolors.js [ogario.v4.js] [--no-chrome]`

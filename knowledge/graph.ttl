@@ -89,7 +89,7 @@
 
 <https://www.legendmod.ml/knowledge/#feature-performance> a schema:DefinedTerm, lm:Feature ;
   schema:name "WebGL rendering" ;
-  schema:description "WebGL2 acceleration, FPS cap." .
+  schema:description "PixiJS on WebGL2 (a canvas backend without WebGL2), FPS cap." .
 
 <https://www.legendmod.ml/knowledge/#feature-accessibility> a schema:DefinedTerm, lm:Feature ;
   schema:name "Accessibility features" ;

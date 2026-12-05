@@ -39,7 +39,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   through `application.saveSettings(defaultmapsettings, 'ogarioSettings')`; `lmSettingsCommit` compares
   with the last save and emits `settingsChange` only for changed keys.
 - The renderer is one choice, `renderBackend` (`auto`, `webgl`, `webgpu`, `canvas`; the menu offers
-  no `webgpu` while WebGPU stays opt-in). The old `pixiRenderer` and `webgl2Acceleration` are read-only
+  no `webgpu` while WebGPU stays opt-in). Every value is a PixiJS backend, the only game renderer
+  (#74 R): `auto` and `webgl` PixiJS WebGL2, `webgpu` PixiJS WebGPU first, `canvas` the PixiJS canvas
+  backend; each chain ends with the canvas backend ([render README](../render/README.md#pixijs-the-game-renderer)).
+  The old `pixiRenderer` and `webgl2Acceleration` are read-only
   aliases written from it; the renderer reads the choice only through `lmRenderBackendPref()`, which
   puts `?renderer=` (this page only) and an older `localStorage.lmRenderer` (once) over it.
 - Control bindings are not settings: they live in the Hotkeys window only.

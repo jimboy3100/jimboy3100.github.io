@@ -20,7 +20,7 @@ LegendWorld, deltav4) and record the removal in `developers/audit/manifest.json`
 | GSAP TweenMax | `TweenMax.min.js` | 1.20.2 | play.html, LMexpress/LMexpress.html (HUD tilt effect) |
 | context-menu | `context-menu.min.js` / `.css` | | play.html, LMexpress/LMexpress.html |
 | YouTube iframe API loader | `LMexpress/vendor/Youtubeiframe_api.js` (own code, generated from `Youtubeiframe_api.ts`; it loads https://www.youtube.com/iframe_api) | | no Legend page since the Youtube & Sounds tab was removed (d40101764); kept at its public address |
-| PixiJS | `LMexpress/vendor/pixi-8.23.0.min.js` (MIT, notice in `pixi-8.23.0.LICENSE.txt`) | 8.23.0, `dist/pixi.min.js` of the npm package without its source map line | the default renderer: loaded lazily by `L.load('pixi')` (render-pixi-init.js) on the first frame unless WebGL is chosen (Settings "Renderer: PixiJS" off, `?renderer=webgl`) |
+| PixiJS | `LMexpress/vendor/pixi-8.23.0.min.js` (MIT, notice in `pixi-8.23.0.LICENSE.txt`) | 8.23.0, `dist/pixi.min.js` of the npm package without its source map line | the only game renderer (#74 R): loaded lazily by `L.load('pixi')` (render-pixi-init.js `_lmPixiBoot`, started by `setCanvas`) for every `renderBackend` choice: WebGL2 by default (`auto`, `webgl`), WebGPU opt-in (`webgpu`), its canvas backend (`canvas`, and devices without WebGL2) |
 | Legend language packs | `lm-i18n.js` | generated | the site pages, expanding.land, help.expanding.land |
 | Legend theme bridge | `lm-theme-bridge.js` | own code | the site pages, expanding.land, help.expanding.land |
 
@@ -38,6 +38,6 @@ Waypoints, countTo, Magnific Popup, Modernizr) were deleted on 2026-12-05: no pa
 The old jQuery 1.11.1 copy of the site pages, the jQuery 3.2.1 copy `jquery.min.js` (the game page's address until
 3.561, named last by the retired service worker's precache list), Bootstrap 3.3.7, the full jQuery UI 1.12.1 build and the
 unused renderer libraries (PixiJS 3.0.10 with its canvas helper, litegl, Canvas2DtoWebGL and gl-matrix) are
-removed; `developers/audit/manifest.json` says where each one went and why it was safe. None of the current
-renderers (Canvas 2D, Legend Mod's own WebGL / WebGL2 batches) used them, and no page, script or other
-repository loaded them.
+removed; `developers/audit/manifest.json` says where each one went and why it was safe. None of the
+renderers of that time (Canvas 2D, Legend Mod's own WebGL / WebGL2 batches, since replaced by PixiJS in
+#74 R) used them, and no page, script or other repository loaded them.

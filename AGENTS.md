@@ -39,9 +39,12 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
   never add a parallel system or another local forwarding wrapper (translation, escaping (one owner:
   `LM.utils.escapeHtml`, `modules/utils/html-escape.js`), shop helpers, script loaders (feature and
   on-demand scripts: `window._lmLoader.load`), ghost identity, skin resolution, ring or shader setup). Merge shared
-  behaviour, not independent state: P1-P6, Full Map sources, Practice and Replay, protocol families,
-  PixiJS, Canvas2D and WebGL, and public userscript URLs stay separate. Keep independent WebGL2 and
-  full Canvas2D fallbacks until #74 parity, verification and explicit owner retirement approval.
+  behaviour, not independent state: P1-P6, Full Map sources, Practice and Replay, protocol families
+  and public userscript URLs stay separate. PixiJS is the only game renderer (WebGL2 default; WebGPU
+  opt-in and measured; CanvasRenderer for devices without WebGL2). Its backends stay separate. Do not
+  add another WebGL or Canvas2D game renderer. The Canvas2D painters and auxiliary canvases are Pixi
+  inputs and stay. Keep the Pixi fallback chain working down to the CanvasRenderer; removing a
+  backend needs owner approval.
   One place per purpose: every input binding lives in the Hotkeys window only.
 - **No new features** unless the owner asked for them.
 - **Minimal active context and complete issue-discussion ingestion (#68).** Read relevant open issues and canonical source only, but ALWAYS retrieve every issue's full body AND all paginated comments in chronological order (`gh issue view N --json number,title,body,comments,state,updatedAt` and `gh api --paginate repos/<owner>/<repo>/issues/N/comments --jq '.[]'`) with no head/tail truncation or body-only snapshots. Reconcile later comments against source/commits and record the last reviewed comment ID/timestamp plus each unique requirement's disposition (`implemented`, `outstanding`, `superseded`, `duplicate`, `deferred/owner decision`) with commit/test evidence; delegate complete relevant sections to workers rather than duplicating huge threads. Before closing any issue, re-fetch its full comment thread and verify no new in-scope requirements landed during implementation (do not treat GitHub `CLOSED` as proof; reopen only for reproduced/unimplemented defects). Mark implemented work Done with commit/source and existing test evidence; archive finished handoffs. Reuse existing results and one writer per shared owner. No Senpa/Garix-specific work; preserve shared compatibility.
@@ -83,7 +86,7 @@ Every changed JS file: `node --check <file>`. Then the node tests of the area (e
 | --- | --- |
 | Multibox, Full Map, spectators | [multibox README](LMexpress/engine/core/multibox/README.md#verification) |
 | Connection, protocol, world update | [world README](LMexpress/engine/core/world/README.md#verification) |
-| Rendering (PixiJS, WebGL2, Canvas2D) | [render README](LMexpress/engine/core/render/README.md#verification) |
+| Rendering (PixiJS: WebGL2, WebGPU, canvas backend; Canvas2D painters) | [render README](LMexpress/engine/core/render/README.md#verification) |
 | Settings, themes, profiles | [settings README](LMexpress/engine/core/settings/README.md#verification) |
 | Skins, application | [app README](LMexpress/engine/core/app/README.md#verification) |
 | Feature loading, loaders, public URLs | [loader README](LMexpress/engine/core/loader/README.md#verification) |
