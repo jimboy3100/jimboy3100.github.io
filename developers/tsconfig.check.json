@@ -408,6 +408,7 @@
     "../LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts",
     "i18n/runtime.ts",
     "bench/pixi-mesh-page.ts",
+    "tests/lib/bench-scene-types.d.ts",
     "tests/lib/bench-scene.ts"
   ]
 }
