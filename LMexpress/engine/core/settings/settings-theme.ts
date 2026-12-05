@@ -527,7 +527,10 @@
             this.setMenuBg();
         },
         changeIndicators(value: string) { },
+        /* the skin canvas size follows at once: canvases made at another size are made again as
+         * they are drawn (application._lmSkinRedepth, #74 PX-SKIN-VARIANT-DEMAND A) */
         changeGraphics(value: string) {
+            if (application && typeof application._lmSkinDepthNow === 'function') application._lmSkinDepthNow(true);
         },
         setMenuOpacity() {
             /* the menu fades; Hotkeys and Export/Import open over it, so they stay opaque

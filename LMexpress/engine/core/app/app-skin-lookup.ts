@@ -173,19 +173,20 @@
         },
         getCachedSkin(skinCache, skinMap) {
             if (!skinMap) return null;
-            if (skinCache === this.customSkinsCache) this._lmTouchSkin(skinMap);
+            var own = skinCache === this.customSkinsCache;
+            if (own) this._lmTouchSkin(skinMap);
             var _uk = this._lmUrlKeys(skinMap);
-            if (skinCache[_uk.c3]) {
-                /* Use per-frame _skinHalf (set in renderFrame) instead of new Date() per cell */
-                if (drawRender._skinHalf) {
-                    if (_isValidSkin(skinCache[_uk.c3])) return skinCache[_uk.c3];
-                } else {
-                    if (_isValidSkin(skinCache[_uk.c])) return skinCache[_uk.c];
-                }
+            var r: LmSkinPic | null = null;
+            /* Use per-frame _skinHalf (set in renderFrame) instead of new Date() per cell */
+            if (skinCache[_uk.c3] && drawRender._skinHalf && _isValidSkin(skinCache[_uk.c3])) r = skinCache[_uk.c3];
+            else if (_isValidSkin(skinCache[_uk.c])) r = skinCache[_uk.c];
+            else return _isValidSkin(skinCache[skinMap]) ? skinCache[skinMap] : null;
+            /* a canvas made at another graphics size is made again (the old one is drawn meanwhile) */
+            if (own && r._lmDepth && r._lmDepth !== this._lmSkinDepthNow()) {
+                var main = skinCache[_uk.c];
+                this._lmSkinRedepth(skinMap, /** @type {LmAppSkinCanvas} */ ((r) as LmAppSkinCanvas), main && main._lmSrcRect ? true : undefined);
             }
-            if (_isValidSkin(skinCache[_uk.c])) return skinCache[_uk.c];
-            if (_isValidSkin(skinCache[skinMap])) return skinCache[skinMap];
-            return null;
+            return r;
         },
         /* cacheCustomSkin ignores an empty URL, so the own nick kept its previous custom
          * skin (and blocked the owned vanilla skin) after the skin field was cleared. */

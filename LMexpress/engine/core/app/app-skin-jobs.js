@@ -274,9 +274,9 @@
             var queue;
             while ((queue = queueKey === 'cacheQueue3' ? this.cacheQueue3 : this.cacheQueue) && 0 !== queue.length) {
                 var e = queue.shift();
-                if (e && !this.customSkinsCache[e + suffix]) {
+                /* (a canvas made at another graphics size is made again: _lmBuildSkinRaster) */
+                if (e)
                     this._lmBuildSkinRaster(e, suffix, 0, second ? 2 : animated ? 1 : 0, second ? e + suffix : e);
-                }
             }
         },
         /*
@@ -290,20 +290,28 @@
          * is >= 1.5 x as wide as high), 4 the whole picture (cacheSkin4, cacheSkinAnimated).
          * depth: the canvas size; 0 is the graphics size (_lmSkinDepth), read inside the try, so a
          * throw there or a size that is not a finite positive number publishes nothing and the
-         * queue goes on (#74 PX-SKIN-RASTER-PUBLICATION).
+         * queue goes on (#74 PX-SKIN-RASTER-PUBLICATION). A graphics-size canvas records its size
+         * (_lmDepth): one made at another size is made again, and replaced only once the new one
+         * is drawn (#74 PX-SKIN-VARIANT-DEMAND A); a fixed-size one (the thumbnail) is kept.
          */
         _lmBuildSkinRaster(e, suffix, depth, mode, uploadKey) {
             var cache = this.customSkinsCache, key = e + suffix;
-            if (!e || cache[key])
+            if (!e)
+                return;
+            var old = cache[key];
+            if (old && (depth || old._lmDepth === undefined))
                 return;
             var src = cache[e];
             if (!src || src._failed)
                 return;
             var cv;
             try {
-                if (!depth)
+                var sized = !depth;
+                if (sized)
                     depth = this._lmSkinDepth();
                 if (!(typeof depth === 'number' && isFinite(depth) && depth > 0))
+                    return;
+                if (old && old._lmDepth === depth)
                     return;
                 cv = this._lmSkinCircle(depth);
                 var ctx = cv.getContext("2d");
@@ -320,6 +328,8 @@
                 /* replaced while it was drawn: not published under the new source */
                 if (cache[e] !== src)
                     return;
+                if (sized)
+                    cv._lmDepth = depth;
                 if (mode <= 2) {
                     cv._lmSrc = src; /* source for the WebGL skin upload (uploadSkinTexture) */
                     if (mode)
@@ -378,9 +388,43 @@
         _lmCacheWholeSkin(queue, suffix) {
             while (0 !== queue.length) {
                 var e = queue.shift();
-                if (e && !this.customSkinsCache[e + suffix])
+                if (e)
                     this._lmBuildSkinRaster(e, suffix, 0, 4, null);
             }
+        },
+        /* the skin canvas size now, kept per graphics value (one property read per skin lookup);
+         * force: read again (changeGraphics). 0 when it cannot be read. */
+        _lmSkinDepthNow(force) {
+            var g = defaultSettings.graphics;
+            if (force || this._lmSkinDepthV === undefined || this._lmSkinDepthG !== g) {
+                var d = 0;
+                try {
+                    d = this._lmSkinDepth();
+                }
+                catch (e) {
+                    d = 0;
+                }
+                this._lmSkinDepthG = g;
+                this._lmSkinDepthV = typeof d === 'number' && isFinite(d) && d > 0 ? d : 0;
+            }
+            return this._lmSkinDepthV;
+        },
+        /*
+         * A skin canvas looked up for drawing was made at another graphics size (#74
+         * PX-SKIN-VARIANT-DEMAND A): its URL's canvases are made again through the skin job queue
+         * (the frame budget, as a finished download; no download), once per canvas and size. The
+         * old canvas is drawn until the new one is published.
+         */
+        _lmSkinRedepth(url, raster, animated) {
+            var d = this._lmSkinDepthNow();
+            if (!d || raster._lmDepthAsk === d)
+                return;
+            raster._lmDepthAsk = d;
+            var src = this.customSkinsCache[url];
+            /* a job of the URL already makes its canvases again */
+            if (!src || src._failed || (this._lmSkinJobMap && this._lmSkinJobMap.has(url)))
+                return;
+            this._lmSkinJobAdd(this.customSkinsCache, url, /** @type {LmSkinImage} */ (src), animated, true);
         },
         /* skin canvas size: 512 px divided by the graphics quality */
         _lmSkinDepth() {

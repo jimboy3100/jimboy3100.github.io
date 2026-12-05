@@ -413,8 +413,10 @@ interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown; epoch: number
  * of its circle canvases (_lmSrc / _lmSrcRect: the source picture and the part of it drawn, for the
  * WebGL upload; _lmCircle: already cut to a circle). never: a field the other kind has not (reads as
  * undefined: the readers compare naturalWidth / videoWidth > 0, false on a canvas) */
-interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number; _lmCircle?: never }
-interface LmAppSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmSrc?: LmSkinPic; _lmSrcRect?: number[]; _lmCircle?: boolean; _lmDrawn?: number; naturalWidth?: never; naturalHeight?: never; videoWidth?: never; videoHeight?: never }
+interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number; _lmCircle?: never; _lmSrcRect?: never; _lmDepth?: never }
+/* _lmDepth: the graphics size it was made at (graphics-size canvases only); _lmDepthAsk: the size it was
+ * asked to be made again at (_lmSkinRedepth) */
+interface LmAppSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmSrc?: LmSkinPic; _lmSrcRect?: number[]; _lmCircle?: boolean; _lmDrawn?: number; _lmDepth?: number; _lmDepthAsk?: number; naturalWidth?: never; naturalHeight?: never; videoWidth?: never; videoHeight?: never }
 type LmSkinPic = LmSkinImage | LmAppSkinCanvas;
 /* url (+ '_cached', '_cached2', '_cached3', '_cached4') -> picture */
 type LmSkinCache = Record<string, LmSkinPic>;
@@ -478,6 +480,12 @@ interface LmApplication {
     _lmIsFinishedGameSkin(src: unknown): boolean;
     _lmCacheWholeSkin(queue: string[], suffix: string): void;
     _lmSkinDepth(): number;
+    /* the skin canvas size now (kept per graphics value; force: read again); 0 when unreadable */
+    _lmSkinDepthNow(force?: boolean): number;
+    _lmSkinDepthG?: unknown;
+    _lmSkinDepthV?: number;
+    /* makes the canvases of url again (a canvas of another graphics size was looked up) */
+    _lmSkinRedepth(url: string, raster: LmAppSkinCanvas, animated: LmSkinAnim): void;
     _lmSkinCircle(depth: number): LmAppSkinCanvas;
     _lmSkinCacheMax: number;
     _lmTouchSkin(url: string): void;

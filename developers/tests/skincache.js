@@ -935,6 +935,60 @@ async function secondFrame() {
     a3._lmTrimSkinCache();
     check('  one picture under two URLs and in the memory cache is counted once (16 MiB under a 20 MiB budget: nothing dropped)', !!a3.customSkinsCache.x && !!a3.customSkinsCache.y && mem3.get('x') === shared);
 }
+/* #74 PX-SKIN-VARIANT-DEMAND A: a skin canvas records the graphics size it was made at; a lookup of one
+ * made at another size asks once for its URL's canvases again (the job queue, no download) and draws the
+ * old one until the new one is published; the 64 px thumbnail is kept; changeGraphics reads the size again */
+{
+    let depth = 64, failDraw = false;
+    const jobs = [];
+    const ds = { graphics: 'very_low' };
+    const sb = { Date, isFinite, defaultSettings: ds, drawRender: { _skinHalf: false }, lmFinishedGameSkinCanvases: { add() { } }, window: {},
+        _isValidSkin: (o) => !!o && (o.width || 0) > 0 };
+    const A = vm.runInNewContext('({' + ['_lmCacheGameSkin', '_lmBuildSkinRaster', 'cacheSkin', 'cacheSkin2', 'cacheSkin3', 'getCachedSkin', '_lmSkinDepthNow', '_lmSkinRedepth', '_lmUrlKeys']
+        .map((n) => differential.method(src, n)).join(',') + '})', sb);
+    Object.assign(A, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], _lmSkinJobMap: new Map(),
+        _lmSkinDepth: () => depth, _lmTouchSkin() { },
+        _lmSkinJobAdd(_c, u, _o, a, prio) { jobs.push(u + ':' + a + ':' + prio); },
+        _lmSkinCircle(d) { return { width: d, height: d, getContext: () => ({ drawImage() { if (failDraw)
+                    throw new Error('draw'); } }) }; } });
+    const sheet = { width: 1024, height: 512 }, sq = { width: 512, height: 512 };
+    A.customSkinsCache.a = sq;
+    A.customSkinsCache.s = sheet;
+    const make = () => { A.cacheQueue.push('a', 's'); A.cacheSkin(A.customSkinsCache); A.cacheQueue2.push('a'); A.cacheSkin2(A.customSkinsCache); };
+    make();
+    const low = A.customSkinsCache.a_cached, thumb = A.customSkinsCache.a_cached2;
+    /* the user picks high: the next lookup asks once, the low canvas is drawn until then */
+    ds.graphics = 'high';
+    depth = 512;
+    const drawn1 = A.getCachedSkin(A.customSkinsCache, 'a'), drawn2 = A.getCachedSkin(A.customSkinsCache, 'a');
+    check('PX-SKIN-VARIANT-DEMAND A: a canvas made at another graphics size is still drawn, and its canvases are asked for again once (job queue, on-screen, no download)', low.width === 64 && low._lmDepth === 64 && drawn1 === low && drawn2 === low && jobs.join() === 'a:undefined:true', jobs.join());
+    failDraw = true;
+    make();
+    failDraw = false;
+    const keptOnFail = A.customSkinsCache.a_cached === low;
+    make();
+    const high = A.customSkinsCache.a_cached;
+    check('  the job makes it again at the new size (a draw that fails keeps the old one); the 64 px thumbnail is kept; same size again: nothing made', keptOnFail && high !== low && high.width === 512 && high._lmDepth === 512 && A.customSkinsCache.a_cached2 === thumb && thumb._lmDepth === undefined &&
+        (make(), A.customSkinsCache.a_cached === high));
+    jobs.length = 0;
+    A.getCachedSkin(A.customSkinsCache, 'a');
+    check('  a canvas of the current size asks for nothing', jobs.length === 0);
+    /* a 2-frame sheet asks again as a sheet (both halves); a source without canvases asks nothing */
+    A.customSkinsCache.s_cached._lmSrcRect = [0, 0, 512, 512];
+    ds.graphics = 'low';
+    depth = 128;
+    A.getCachedSkin(A.customSkinsCache, 's');
+    A.customSkinsCache.plain = sq;
+    A.getCachedSkin(A.customSkinsCache, 'plain');
+    check('  a 2-frame sheet is asked again as a sheet; a picture with no canvas asks nothing', jobs.join() === 's:true:true', jobs.join());
+    /* import or preset: the size is read per graphics value, without changeGraphics */
+    check('  the size follows the graphics value (import, preset) and changeGraphics reads it again', A._lmSkinDepthNow() === 128 && (depth = 256, A._lmSkinDepthNow() === 128) && A._lmSkinDepthNow(true) === 256);
+    const cg = differential.method(src, 'changeGraphics');
+    let forced = 0;
+    new Function('application', 'return ({' + cg + '});')({ _lmSkinDepthNow: (f) => { if (f)
+            forced++; return 0; } }).changeGraphics('high');
+    check('  changeGraphics asks the skin canvas size again', forced === 1);
+}
 secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; })
     .then(async () => { for (const fn of asyncChecks)
     await fn().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); failed++; }); }).then(() => {
