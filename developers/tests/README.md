@@ -115,7 +115,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   members; each rule is self-tested on a sample first), `publicapi.js`
   (the globals, members and LMEvents events outside code uses, `fixtures/public-api.json`: `public`, the
   names addons, examples, LMEvents.md, the mobile app, the extension and the loaders use, never removed;
-  `testHooks`, the names only the tests use, removable once no test uses them), `userscriptapi.js`
+  `testHooks`, the names only the tests use, removable once no test uses them; the keys of `LmEventMap`,
+  `developers/types/modules.d.ts`, equal the documented and the snapshot's events), `userscriptapi.js`
   (the `ExampleScripts/` userscripts run in a vm against a stub page built from `fixtures/public-api.json`:
   a window name they read that neither the stub browser nor that file provides fails, unless the test lists it
   as the script's own or another host's; `--api FILE` checks a copy), `generated.js`

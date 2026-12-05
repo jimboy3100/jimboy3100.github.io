@@ -12,13 +12,14 @@
  *            lmMbPlayers, application.mb*, LMDyingLight, LMPlugins, LMLab);
  *   addonGlobals  the globals of those lists an addon creates for itself (LMexpress/addons/, standalone
  *            userscripts the examples read), with the addon files that create them;
- *   events   the LMEvents event names (LMEvents.md and every event the code sends).
+ *   events   the LMEvents event names (LMEvents.md and every event the code sends); they equal the
+ *            keys of LmEventMap (developers/types/modules.d.ts), the payloads emit() is typed with.
  * The check fails when a listed name is no longer there: a public global no LMexpress/ file outside
  * addons/ creates any more (globals.js collect; an addon global: its addon files), a test hook nothing
  * creates any more while a test still uses it (one no test uses either is dropped by --update), a member
  * no LMexpress/ code defines (a key of the object assigned to the global, X.name =; see memberDefined), an event the mod no longer sends (LMexpress/ outside
- * addons/: LMEvents.emit('name'), lmMbPlayerEvent('name') of its _lmMbEvBy table, the replayStart /
- * replayStop of _lmEvReplay). Adding is fine (--update adds what the
+ * addons/: LMEvents.emit('name'), lmMbPlayerEvent('name') of its _lmMbEvBy table), or LmEventMap, the
+ * documented events and the snapshot's events no longer name the same events. Adding is fine (--update adds what the
  * sources use now and moves a test hook outside code starts to use to public; it never removes a public
  * name). A name only the tests use is never public. The public loader and asset URLs are not repeated here:
  * developers/audit/public-urls.json is their contract (developers/audit/deletion-guard.js,
@@ -34,6 +35,7 @@ const { collect } = globalsMod;
 const ROOT = path.join(__dirname, '..', '..');
 const SNAP = path.join(__dirname, 'fixtures', 'public-api.json');
 const DOC = 'developers/LMEvents.md';
+const EVENT_TYPES = 'developers/types/modules.d.ts';
 const args = new Set(process.argv.slice(2));
 const t0 = Date.now();
 const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
@@ -252,12 +254,11 @@ const ADDON = 'LMexpress/addons/';
 const creators = (n) => [...new Set((found.get(n) || []).map((w) => w.replace(/:\d+$/, '')))];
 const modCreates = (n) => creators(n).some((f) => f.indexOf(ADDON) !== 0);
 const addonFiles = (n) => creators(n).filter((f) => f.indexOf(ADDON) === 0).sort();
-/* the events the mod sends (not addons/): LMEvents.emit('name'), the multibox player events
- * lmMbPlayerEvent('name') (the names of its _lmMbEvBy table it is called with; it emits its type) and
- * the replay events of replay-runtime.js (_lmEvReplay: var name = on ? 'replayStart' : 'replayStop') */
-const quoted = (s) => [...s.matchAll(/'([A-Za-z]+)'|"([A-Za-z]+)"/g)].map((m) => m[1] || m[2]);
+/* the events the mod sends (not addons/): LMEvents.emit('name') (emit is typed: a name is always a
+ * literal or lmMbPlayerEvent's type) and the multibox player events lmMbPlayerEvent('name') (the names
+ * of its _lmMbEvBy table it is called with; it emits its type) */
 const emitted = new Set(), mbCalled = new Set();
-let mbTable = null, replayNames = null;
+let mbTable = null;
 for (const [f, r] of scans) {
     if (f.indexOf(ADDON) === 0)
         continue;
@@ -270,19 +271,14 @@ for (const [f, r] of scans) {
     const t = /\bvar _lmMbEvBy\s*=\s*\{[^}]*\}/.exec(r.code);
     if (t)
         mbTable = [...r.code.slice(t.index, t.index + t[0].length).matchAll(/[{,]\s*([A-Za-z_$][\w$]*)\s*:/g)].map((m) => m[1]);
-    if (/\/replay\/replay-runtime\.js$/.test(f)) {
-        const fn = r.fns.find((x) => x.name === '_lmEvReplay');
-        const v = fn && /\bvar name\s*=[^;]*;/.exec(r.code.slice(fn.start, fn.end));
-        if (fn && v)
-            replayNames = quoted(r.src.slice(fn.start + v.index, fn.start + v.index + v[0].length));
-    }
 }
 for (const n of mbCalled)
     if (mbTable && mbTable.indexOf(n) !== -1)
         emitted.add(n);
-for (const n of replayNames || [])
-    emitted.add(n);
 const docEvents = [...doc.matchAll(/^\| `([A-Za-z]+)` \| (?:`\{|same)/gm)].map((m) => m[1]);
+/* the keys of interface LmEventMap (one event per line, its payload type on the same line) */
+const mapBody = /^interface LmEventMap \{\n([\s\S]*?)^\}/m.exec(rd(EVENT_TYPES).replace(/\/\*[\s\S]*?\*\//g, ''));
+const mapEvents = mapBody ? [...mapBody[1].matchAll(/^\s*([A-Za-z_$][\w$]*)\s*:/gm)].map((m) => m[1]) : [];
 const snap = (fs.existsSync(SNAP) ? JSON.parse(fs.readFileSync(SNAP, 'utf8')) : { members: {} });
 /* the tiers: public, the names outside code uses (a name only the tests use never is), and testHooks,
  * the names only the tests use */
@@ -366,8 +362,16 @@ for (const [obj, list] of Object.entries(snap.members)) {
             goneMembers.push(obj + '.' + m);
 }
 check('every public member is still defined (' + Object.values(snap.members).reduce((a, l) => a + l.length, 0) + ' of ' + Object.keys(snap.members).length + ' objects)', goneMembers.length === 0, goneMembers.join('\n       ') + HOW);
-check('the event emitters were read (_lmMbEvBy of mb-players.js, _lmEvReplay of replay-runtime.js)', !!(mbTable && mbTable.length && replayNames && replayNames.length), 'update publicapi.js for their new shape: it reads the names lmMbPlayerEvent and _lmEvReplay send from them');
+check('the event emitters were read (_lmMbEvBy of mb-players.js)', !!(mbTable && mbTable.length), 'update publicapi.js for its new shape: it reads the names lmMbPlayerEvent sends from it');
 const snapEvents = snap.events || [];
+/* the typed events (LmEventMap: what on() and emit() accept), the documented ones and the snapshot's are one list */
+const setDiff = (a, b) => a.filter((e) => b.indexOf(e) === -1);
+const mapDrift = [
+    ['in LmEventMap, not in ' + DOC, setDiff(mapEvents, docEvents)], ['in ' + DOC + ', not in LmEventMap', setDiff(docEvents, mapEvents)],
+    ['in LmEventMap, not in the snapshot', setDiff(mapEvents, snapEvents)], ['in the snapshot, not in LmEventMap', setDiff(snapEvents, mapEvents)]
+].filter((d) => d[1].length).map((d) => d[0] + ': ' + d[1].join(', '));
+check('LmEventMap keys equal the documented events (' + mapEvents.length + ')', mapEvents.length > 0 && new Set(mapEvents).size === mapEvents.length && !mapDrift.length, (mapEvents.length ? mapDrift.join('\n       ') || 'an event is twice in LmEventMap' : 'interface LmEventMap was not found in ' + EVENT_TYPES) +
+    '\n       Type every event in LmEventMap (' + EVENT_TYPES + '), document it in the events table of ' + DOC + ' and keep it in developers/tests/fixtures/public-api.json.');
 const goneEvents = snapEvents.filter((e) => !emitted.has(e));
 check('every LMEvents event is still sent (' + snapEvents.length + ')', goneEvents.length === 0, goneEvents.join(', ') + ' (no LMEvents.emit, lmMbPlayerEvent or replay event sends it)' + HOW);
 const undocumented = [...emitted].filter((e) => docEvents.indexOf(e) === -1);
