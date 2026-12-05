@@ -62,6 +62,7 @@ interface LmUtils {
     rgbLuminance?: (r: number, g: number, b: number) => number;
     hexToRgb?: (hex: number | string) => string; /* modules/utils/css-color.js */
     inject?: (type: string, code: string) => void; /* modules/utils/inject.js: a script ('javascript') or style ('stylesheet') */
+    copyText?: (text: string, done?: (ok: boolean) => void) => boolean; /* modules/utils/clipboard.js: the one clipboard write */
 }
 /* LM.ui shared panel/control helpers (modules/theme/ui-kit.js; modal chrome in theme/modal-chrome.js) */
 interface LmUiLocalizedControls {

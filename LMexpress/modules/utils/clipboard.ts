@@ -23,19 +23,26 @@
 
     /**
      * Copy plain text to the clipboard.
+     * done (optional) gets the final answer once: true when the clipboard API wrote the text, else
+     * the answer of the hidden text box copy (where the API is missing, throws or refuses: http,
+     * iframes); the callers show their 'Copied' / 'Could not copy' feedback from it.
      * @param {string} text
-     * @returns {boolean} true if the copy succeeded (best-effort)
+     * @param {(ok: boolean) => void} [done]
+     * @returns {boolean} true if the copy succeeded (best-effort: true once the API write started)
      */
-    function copyText(text: string): boolean {
+    function copyText(text: string, done?: (ok: boolean) => void): boolean {
+        var report = function (ok: boolean): boolean { if (typeof done === 'function') done(ok); return ok; };
         /* Modern path */
         if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            navigator.clipboard.writeText(text).catch(function () {
-                legacyCopy(text);
-            });
-            return true;
+            var started = false;
+            try {
+                navigator.clipboard.writeText(text).then(function () { report(true); }, function () { report(legacyCopy(text)); });
+                started = true;
+            } catch (e) { started = false; }
+            if (started) return true;
         }
         /* Legacy path */
-        return legacyCopy(text);
+        return report(legacyCopy(text));
     }
 
     /**
