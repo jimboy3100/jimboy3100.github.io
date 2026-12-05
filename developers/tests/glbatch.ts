@@ -48,6 +48,9 @@
  *                                 (lmVideoSkinRegistry) with requestVideoFrameCallback held while the
  *                                 decoder plays on: the PixiJS picture must follow the video under the
  *                                 same frame serial (needs the playback count freshness of eeed581ac)
+ *     --pixi --font-face          PX-69..71: the font revision watcher (runtime-globals.js) with a local
+ *                                 face loaded between frames, a failed load and no document.fonts; the
+ *                                 labels against a renderer made after the load
  *     --pixi --standalone-labels  B4: labels from textures of their own, forced direct and staged, from
  *                                 cold entries, against the atlas frame
  *     --ref REF      git revision of the reference version (default c677d1ba = 3.608; --pixi: PIXI_REF), with
@@ -5271,9 +5274,94 @@ const VIDEO_PAGE = String.raw`
         return { checks: C.list };
     }
 
+    /* ---- --font-face (#74 PX-69..71): label rasters and the font revision (_lmFontRev, the
+     * FontFaceSet loadingdone watcher of runtime-globals.js) on PixiJS: a local face loaded
+     * between frames, a load that fails, and a page without document.fonts ---- */
+    async function fontFace(newSrc, defaults, o) {
+        var C = Checks(), worlds = [], urls = [];
+        var watch = (0, eval)('(function (window) {\n' + o.watcher + '\n})');
+        var ttf = Uint8Array.from(atob(o.ttf), function (ch) { return ch.charCodeAt(0); });
+        var faceUrl = function (bytes, type) { var u = URL.createObjectURL(new Blob([bytes], { type: type })); urls.push(u); return u; };
+        var event = function (name, ms) { return within(new Promise(function (r) { document.fonts.addEventListener(name, r, { once: true }); }), ms || 4000, name); };
+        var mk = async function (fam, watcher) {
+            var w = await pixiWorld(newSrc, defaults, { scale: 1, map: { showGrid: false, noNames: false, showMass: true, namesStroke: true, massStroke: true, shortMass: false,
+                showCellShadows: false, cellContours: false, virusGlow: false, customSkins: false },
+                settings: { namesColor: '#ff0000', namesStrokeColor: '#800000', massColor: '#0000ff', massStrokeColor: '#000080', textAlpha: 1, namesFontFamily: fam, massFontFamily: fam } });
+            worlds.push(w);
+            w.env.application.setAutoHideCellInfo = function () { return false; };
+            w.env.window.LM_DPR = 1;
+            w.env.window.legendmod5 = { mergeTimer: false };
+            if (watcher) watch(w.env.window);
+            w.cellsNow = w.cells([sceneCell(1, -260, 0, 170, '#000000', 'Legend Wq', false), sceneCell(2, 260, 40, 120, '#000000', 'agar fox', false)]);
+            return w;
+        };
+        var shot = async function (w) {
+            var r = await w.settle(w.cellsNow, 3);
+            var ink = 0;
+            for (var q = 0; q < r.px.length; q += 4) if (r.px[q] > 64 || r.px[q + 2] > 64) ink++;
+            return { r: r, px: r.px, ink: ink, ok: r.gate && r.ok && r.presented && r.glError === 0 && !r.err && r.native === w.cellsNow.length };
+        };
+        var diff = function (a, b) {
+            var max = 0, n = 0;
+            for (var q = 0; q < a.length; q++) { var d = Math.abs(a[q] - b[q]); if (d > max) max = d; if (d > 1) n++; }
+            return { max: max, over1: n };
+        };
+        var keepFonts = Object.getOwnPropertyDescriptor(document, 'fonts');
+        try {
+            /* 1: no watcher (the revision never moves): the face loaded between frames, the cached
+             * labels keep the fallback font, while a renderer made after the load shows the face */
+            var w1 = await mk('LmFaceA', false), a1 = await shot(w1);
+            var fa = new FontFace('LmFaceA', 'url(' + faceUrl(ttf, 'font/ttf') + ')');
+            document.fonts.add(fa);
+            var done = event('loadingdone');
+            await fa.load(); await done;
+            var b1 = await shot(w1), c1 = await shot(await mk('LmFaceA', false));
+            var stale = diff(a1.px, b1.px), face = diff(b1.px, c1.px);
+            C.add('without the watcher (negative control): the labels cached before the load keep the fallback font, a renderer made after it shows the face',
+                a1.ok && b1.ok && c1.ok && a1.ink > 200 && fa.status === 'loaded' && w1.env.window._lmFontRev === undefined && stale.max <= 1 && face.over1 > 200,
+                { status: fa.status, rev: w1.env.window._lmFontRev, staleVsBefore: stale, staleVsFresh: face, ink: a1.ink });
+            /* 2: the watcher on: the load between frames moves the revision, the next frame has the
+             * face in every label (nick and mass), as a renderer made after the load */
+            var w2 = await mk('LmFaceB', true), a2 = await shot(w2), rev0 = w2.env.window._lmFontRev || 0;
+            var fb = new FontFace('LmFaceB', 'url(' + faceUrl(ttf, 'font/ttf') + ')');
+            document.fonts.add(fb);
+            done = event('loadingdone');
+            await fb.load(); await done;
+            var rev1 = w2.env.window._lmFontRev || 0, b2 = await shot(w2), c2 = await shot(await mk('LmFaceB', false));
+            var moved = diff(a2.px, b2.px), same = diff(b2.px, c2.px);
+            C.add('a local face loaded between frames: one more revision, the next frame\'s labels in the face (each byte within 1 of a renderer made after the load)',
+                a2.ok && b2.ok && c2.ok && rev1 === rev0 + 1 && moved.over1 > 200 && same.max <= 1, { rev: [rev0, rev1], beforeVsAfter: moved, afterVsFresh: same });
+            /* 3: a load that fails: loadingdone counted once (loadingerror is not), frames go on, labels as before */
+            var bad = new FontFace('LmBadFace', 'url(' + faceUrl(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]), 'font/ttf') + ')');
+            document.fonts.add(bad);
+            var err = event('loadingerror'), threw = false;
+            await bad.load().catch(function () { threw = true; });
+            await err.catch(function () { });
+            await wait(50);
+            var rev2 = w2.env.window._lmFontRev || 0, b3 = await shot(w2), kept = diff(b2.px, b3.px);
+            C.add('a failed load: one revision (loadingdone; loadingerror not counted), the frames on PixiJS, the labels unchanged (each byte within 1)',
+                threw && bad.status === 'error' && rev2 === rev1 + 1 && b3.ok && kept.max <= 1, { status: bad.status, rev: [rev1, rev2], vsBefore: kept });
+            document.fonts.delete(bad);
+            /* 4: no FontFaceSet (document.fonts shadowed by an own property): no watcher, revision 0,
+             * the labels drawn */
+            Object.defineProperty(document, 'fonts', { value: undefined, configurable: true });
+            var w4 = await mk('LmFaceB', true), a4 = await shot(w4), rev4 = w4.env.window._lmFontRev, watch4 = w4.env.window._lmFontWatch;
+            if (keepFonts) Object.defineProperty(document, 'fonts', keepFonts); else delete document.fonts;
+            C.add('no FontFaceSet: no watcher, the revision stays unset, the labels drawn on PixiJS', a4.ok && a4.ink > 200 && rev4 === undefined && watch4 === undefined && !!document.fonts,
+                { rev: rev4, watch: watch4 === undefined ? 'none' : 'set', ink: a4.ink });
+        } catch (e) {
+            C.add('the case ran to its end', false, String(e && e.stack || e));
+        } finally {
+            if (Object.getOwnPropertyDescriptor(document, 'fonts')) { if (keepFonts) Object.defineProperty(document, 'fonts', keepFonts); else delete document.fonts; }
+            worlds.forEach(function (w) { w.close(); });
+            urls.forEach(function (u) { URL.revokeObjectURL(u); });
+        }
+        return { checks: C.list };
+    }
+
     return { wait: wait, within: within, Checks: Checks, filtered: filtered, streamSource: streamSource, sources: sources, stopAll: stopAll,
         pixiWorld: pixiWorld, sceneCell: sceneCell, jellyPts: jellyPts, sampleCells: sampleCells, hexRgb: hexRgb, near: near, css: css,
-        videoModes: videoModes, videoEl: videoEl, videoCombined: videoCombined, videoReconcile: videoReconcile, freshnessControlled: freshnessControlled, refPicture: refPicture, cmpInside: cmpInside };
+        videoModes: videoModes, videoEl: videoEl, videoCombined: videoCombined, videoReconcile: videoReconcile, freshnessControlled: freshnessControlled, fontFace: fontFace, refPicture: refPicture, cmpInside: cmpInside };
 })()
 `;
 
@@ -5840,6 +5928,15 @@ async function main(): Promise<void> {
                         const regSrc = grabFn(_lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n'), 'lmVideoSkinRegistry');
                         if (!regSrc) { console.log('FAIL --freshness-controlled: lmVideoSkinRegistry could not be cut out of the engine core'); pf2++; continue; }
                         pf2 += await pageCase('freshness of a file video with requestVideoFrameCallback held:', '__glbV.freshnessControlled(__glbNew, __glbDefaults, ' + JSON.stringify(regSrc) + ')');
+                    } else if (flag === '--font-face') {
+                        /* the font revision watcher of runtime-globals.js (its IIFE, run with the page
+                         * stand-in's window) and a local face (OpenSans, from the repository) */
+                        const core = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+                        const wi = core.indexOf("(function () {\n    var fs = typeof document !== 'undefined' && document ? document.fonts : null;");
+                        if (wi < 0) { console.log('FAIL --font-face: the font revision watcher could not be cut out of the engine core'); pf2++; continue; }
+                        const watcher = block(core, wi) + ')();';
+                        const ttf = fs.readFileSync(path.join(root, 'LMexpress', 'assets', 'fonts', 'OpenSans-Regular-webfont.ttf')).toString('base64');
+                        pf2 += await pageCase('PX-69..71 font faces and the label rasters:', '__glbV.fontFace(__glbNew, __glbDefaults, ' + JSON.stringify({ watcher: watcher, ttf: ttf }) + ')');
                     } else if (flag === '--standalone-labels') pf2 += await standaloneLabels();
                 }
                 if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
