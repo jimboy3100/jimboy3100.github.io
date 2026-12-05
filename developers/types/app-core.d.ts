@@ -207,7 +207,7 @@ interface LmApplication {
     agarStatsAfterDeath(): boolean;
     showSplitInd: boolean;
     spectatorFollow: boolean;
-    /* the "No skins" setting (app-menu.js setSettings) */
+    /* the "No skins" setting: set by its settingApplied listener (app-visibility.js) and at the menu's start (app-menu-panels.js) */
     noSkins: boolean;
     /* multibox: the unit opened (null: none), the players (P1 the main one, slot numbers) */
     _lmMbStart(): LmMbUnit | null;

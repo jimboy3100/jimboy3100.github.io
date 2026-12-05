@@ -81,7 +81,8 @@ vm.runInContext(skinRes.accessor + [fn('lmLooseNick'), fn('lmTeamSkinMap'), fn('
     '\nfunction animateSkinsStop() { } function animateSkincheck() { }' +
     '\nvar RecordedArenasSpecifications = {};' +
     /* the settings checkbox: a bubbling change (a click) runs the menu's change handler,
-     * setSettings, whose vanillaSkins / noSkins cases are these; setSettings shows the value on
+     * setSettings: its vanillaSkins case and the noSkins settingApplied listener of
+     * app-visibility.js are these; setSettings shows the value on
      * the checkbox silently (the real _lmOptionUi: a change that does not bubble) */
     '\nvar boxes = {};' +
     '\nvar document = { getElementById: function (id) { return boxes[id] || (boxes[id] = { type: "checkbox", id: id, checked: false, dispatchEvent: function (ev) { if (ev.bubbles) application.setSettings(id, this.checked); } }); } };' +
