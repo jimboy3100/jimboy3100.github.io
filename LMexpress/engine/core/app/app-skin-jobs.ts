@@ -347,15 +347,22 @@
          * A skin canvas looked up for drawing was made at another graphics size (#74
          * PX-SKIN-VARIANT-DEMAND A): its URL's canvases are made again through the skin job queue
          * (the frame budget, as a finished download; no download), once per canvas and size. The
-         * old canvas is drawn until the new one is published.
+         * old canvas is drawn until the new one is published. While a job of the URL waits (it may
+         * make other canvases only, e.g. the badge), it is kept wanted and this canvas is asked for
+         * after it, so a shared URL's game skin and badge are both made again.
          */
         _lmSkinRedepth(url, raster, animated) {
             var d = this._lmSkinDepthNow();
-            if (!d || raster._lmDepthAsk === d) return;
+            if (!d) return;
+            var job = this._lmSkinJobMap && this._lmSkinJobMap.get(url);
+            if (job) {
+                job.seen = Date.now();
+                return;
+            }
+            if (raster._lmDepthAsk === d) return;
             raster._lmDepthAsk = d;
             var src = this.customSkinsCache[url];
-            /* a job of the URL already makes its canvases again */
-            if (!src || src._failed || (this._lmSkinJobMap && this._lmSkinJobMap.has(url))) return;
+            if (!src || src._failed) return;
             this._lmSkinJobAdd(this.customSkinsCache, url, /** @type {LmSkinImage} */ ((src) as LmSkinImage), animated, true);
         },
         /*

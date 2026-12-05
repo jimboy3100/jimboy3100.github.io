@@ -943,6 +943,17 @@ async function secondFrame(): Promise<void> {
     jobs.length = 0;
     A.getCachedSkin(A.customSkinsCache, 'a');
     check('  a canvas of the current size asks for nothing', jobs.length === 0);
+    /* a job of the URL is waiting (its badge's, say): kept wanted, and this canvas is asked for after it */
+    ds.graphics = 'medium'; depth = 256;
+    const waiting = { seen: 0 }, jmap = A._lmSkinJobMap as Map<string, unknown>;
+    jmap.set('a', waiting);
+    A.getCachedSkin(A.customSkinsCache, 'a');
+    const whileJob = jobs.length, seenSet = waiting.seen > 0;
+    jmap.clear();
+    A.getCachedSkin(A.customSkinsCache, 'a');
+    check('  while a job of the URL waits (e.g. only its badge): the job stays wanted and the canvas is asked for after it',
+        whileJob === 0 && seenSet && jobs.join() === 'a:undefined:true', jobs.join());
+    jobs.length = 0;
     /* a 2-frame sheet asks again as a sheet (both halves); a source without canvases asks nothing */
     (A.customSkinsCache.s_cached as Cv)._lmSrcRect = [0, 0, 512, 512];
     ds.graphics = 'low'; depth = 128;
