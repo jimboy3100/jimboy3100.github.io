@@ -155,9 +155,12 @@
         if (s == null) return '';
         return String(s).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
     }
-    /** @param {string} kind @param {unknown} msg */
-    function toast(kind: string, msg: unknown) {
-        try { if (W.toastr && W.toastr[kind]) W.toastr[kind](String(msg).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; })); } catch (e) { }
+    /* plain text through the one owner, LM.ui.toast (theme/ui-kit.js), looked up when shown (this file can
+     * load before it): escaped for toastr's HTML, nothing shown without toastr or its escaper (fails closed) */
+    /** @param {'success' | 'info' | 'error'} kind @param {unknown} msg */
+    function toast(kind: 'success' | 'info' | 'error', msg: unknown) {
+        var u = W.LM && W.LM.ui;
+        if (u && typeof u.toast === 'function') u.toast(kind, msg);
     }
     /** @param {string} k @returns {unknown} stored JSON (untrusted, checked by the callers) */
     function lsGet(k: string): unknown {
