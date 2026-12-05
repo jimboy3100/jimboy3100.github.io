@@ -436,6 +436,9 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
         function fail() {
             if (!live()) return;
             st.pending = false;
+            /* the source failed (element.error is set before pending play() promises reject): no
+             * autoplay refusal, the tick reloads it after its own backoff */
+            if (v.error) return;
             st.fails++;
             st.retryAt = env.now() + backoff(st.fails);
         }

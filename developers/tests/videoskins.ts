@@ -590,6 +590,15 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
         const loads = v.loads;
         t.now += 4000; t.reg.tick();
         check('an element not drawn for 3 s is not reloaded', v.loads === loads);
+        const t2 = setup();
+        const w = t2.reg.draw('e.mp4', 'p')!;
+        w.readyState = 3; t2.reg.draw('e.mp4', 'p');
+        const wp = w.next!;
+        w.error = { code: 4 }; wp.rej(new Error('NotSupportedError')); await flush();
+        check('a play() rejected by a source failure before the tick is no autoplay failure either',
+            !t2.reg.state('e.mp4')!.pending && t2.reg.state('e.mp4')!.fails === 0 && t2.reg.state('e.mp4')!.retryAt === 0);
+        t2.reg.tick();
+        check('... the tick then counts it as a media error', t2.reg.state('e.mp4')!.errors === 1 && w.plays === 1);
     }
     /* 18. PX-VIDEO-RESOURCE-BOUNDS: an association not drawn for 3 s */
     {
