@@ -397,11 +397,15 @@
              * 3 px on both sides; the quad (no annulus: _lmPixiRingPad found no lines) its whole square,
              * 2r a side, as the fragments of its inside are run before they are discarded */
             var rp = s * (P.canvas.width / (this.canvasWidth || P.canvas.width)), scr = P.canvas.width * P.canvas.height, rd = S.data;
+            /* summed in a local and stored once: each number stored on P (a dictionary object) is a
+             * new heap number, so += on P allocated one per ring per frame (same sum, same order) */
+            var ringPx = P.ringPx;
             for (var ri = 0; ri < n; ri++) {
                 var rr = rd[ri * 8 + 2] * rp;
-                if (P.ringAnn) P.ringPx += Math.min(scr, 2 * Math.PI * rr * (rr * Math.min(1, rd[ri * 8 + 7]) + 6));
-                else P.ringPx += Math.min(scr, 4 * rr * rr);
+                if (P.ringAnn) ringPx += Math.min(scr, 2 * Math.PI * rr * (rr * Math.min(1, rd[ri * 8 + 7]) + 6));
+                else ringPx += Math.min(scr, 4 * rr * rr);
             }
+            P.ringPx = ringPx;
             u.u_viewCenter[0] = this.camX;
             u.u_viewCenter[1] = this.camY;
             u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
