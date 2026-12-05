@@ -501,13 +501,7 @@
                                     application.loadSkin(this.customSkinsCache, /** @type {string} */ ((skinUrl) as string));
                                 }
                             }
-                            var teamboardskin = isValidSkinUrl ? (this.customSkinsCache[tbKey + "_cached2"] || this.customSkinsCache[tbKey + "_cached"] || this.customSkinsCache[/** @type {string} */ ((tbKey) as string)]) : null;
-                            var teamboardImgSrc;
-                            if (teamboardskin && teamboardskin.complete && teamboardskin.width) {
-                                teamboardImgSrc = teamboardskin.src;
-                            } else {
-                                teamboardImgSrc = isValidSkinUrl ? skinUrl : "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif";
-                            }
+                            var teamboardImgSrc = isValidSkinUrl ? this._lmTeamboardSkinSrc(/** @type {string} */ ((skinUrl) as string), /** @type {string} */ ((tbKey) as string)) : "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif";
                             var rowColor = typeof p.color === 'string' && LM_THEME_COLOR.test(p.color) ? p.color : 'transparent';
                             t = t + ('<li><a href="#" id="pos-skin" class="set-target" data-user-id="' + this.escapeHTML(p.id) + '" style="background-color: ' + this.escapeHTML(rowColor) +
                                 '; width: 30px; height:30px; display: inline-block;"><span style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;" alt=""><img src="' + this.escapeHTML(teamboardImgSrc) + '" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover;" alt=""/></span></a><div style="margin-top: -30px; margin-left: 32px;">');
@@ -584,6 +578,19 @@
                     this._lmTop5Write(t, e, s);
                 }
             }
+        },
+        /*
+         * The URL the teamboard <img> of a skin shows (#74 PX-SKIN-VARIANT-DEMAND D): once a picture
+         * or canvas of it (the 64 px thumbnail first) is ready, the picture's own http(s) or data: URL,
+         * else the canonical key; a canvas has no complete or src, and a picture read from a Blob has a
+         * revoked blob: URL. Before that, the URL as given.
+         */
+        _lmTeamboardSkinSrc(skinUrl, key) {
+            var c = this.customSkinsCache;
+            var pic = c[key + "_cached2"] || c[key + "_cached"] || c[key];
+            if (!pic || pic._failed || pic.complete === false || !((pic.naturalWidth || pic.width || 0) > 0)) return skinUrl;
+            var src = c[key], own = src && typeof src.src === 'string' ? src.src : '';
+            return /^(https?:\/\/|data:image\/)/i.test(own) ? own : key;
         },
         /* Teamboard DOM writes, skipped when nothing changed: rebuilding the list destroys and
          * recreates the skin images (blinking) and costs a layout each second. The totals are

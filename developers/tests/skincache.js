@@ -1058,6 +1058,27 @@ async function secondFrame() {
     L.loadSkin(L.customSkinsCache, u, 'fbSkin');
     check('  loadSkin of a loaded picture asks for its missing badge canvas (only for a badge, only when missing)', asked.join() === u + ':fbSkin', asked.join());
 }
+/* #74 PX-SKIN-VARIANT-DEMAND D: the teamboard shows a ready skin by a URL: its picture's own http(s) or data:
+ * URL, else the canonical key (a canvas has no complete / src; a picture read from a Blob has a revoked
+ * blob: URL); before it is ready, the URL as given */
+{
+    const T = vm.runInNewContext('({' + differential.method(src, '_lmTeamboardSkinSrc') + '})', {});
+    const K = 'https://skins.example.test/k.png', given = 'https://skins.example.test/K.png';
+    const cv = (w) => ({ width: w, height: w });
+    const img = (src, done = true) => ({ complete: done, naturalWidth: done ? 512 : 0, width: done ? 512 : 0, src });
+    const at = (cache) => { T.customSkinsCache = cache; return T._lmTeamboardSkinSrc(given, K); };
+    const got = [
+        at({ [K]: img('blob:https://www.legendmod.ml/1'), [K + '_cached2']: cv(64), [K + '_cached']: cv(512) }),
+        at({ [K]: img('https://cdn.example.test/k.png'), [K + '_cached2']: cv(64) }),
+        at({ [K]: img('data:image/png;base64,AAAA') }),
+        at({ [K + '_cached']: cv(512) }),
+        at({ [K]: img('https://cdn.example.test/k.png', false) }),
+        at({ [K]: { ...img('https://cdn.example.test/k.png'), _failed: true } }),
+        at({})
+    ];
+    check('PX-SKIN-VARIANT-DEMAND D: the teamboard shows a ready thumbnail canvas by the canonical key (not a revoked blob: URL), a picture by its own http(s) / data: URL, nothing ready by the URL as given', got.join('|') === [K, 'https://cdn.example.test/k.png', 'data:image/png;base64,AAAA', K, given, given, given].join('|'), got.join(' | '));
+    check('  displayTop5 takes the teamboard skin URL from it (no .complete / .src of a canvas)', /var teamboardImgSrc = isValidSkinUrl \? this\._lmTeamboardSkinSrc\(/.test(src) && !/teamboardskin\.complete/.test(src));
+}
 secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; })
     .then(async () => { for (const fn of asyncChecks)
     await fn().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); failed++; }); }).then(() => {

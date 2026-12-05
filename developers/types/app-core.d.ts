@@ -119,7 +119,7 @@ interface LmMbRosterTap {
 /* a leaderboard column element with the HTML last written to it */
 type LmLbHud = HTMLElement & { _lmHtml?: string };
 /* engine/core/app/app-skins.js: a teamboard picture is an image or a cached canvas; a canvas has no
- * complete / src (displayTop5 reads them, undefined: the Legend icon) */
+ * complete / src (_lmTeamboardSkinSrc reads them: undefined on a canvas) */
 interface LmAppSkinCanvas { complete?: undefined; src?: undefined }
 /* app-ppv7.js updateTeamPlayers / team-panels.js: the teamboard row's skin as resolved (displayTop5)
  * and a teammate shown from the temporary socket */
@@ -264,6 +264,8 @@ interface LmApplication {
     _lmLbFitRo?: ResizeObserver;
     _lastTop5Html?: string;
     _lmTop5Write(html: string, mass: number, players: number): void;
+    /* the URL the teamboard shows for a skin (its picture's own URL or the canonical key once ready) */
+    _lmTeamboardSkinSrc(skinUrl: string, key: string): string;
     displayChatHistory(on: boolean): void;
     clearChatHistory(on: boolean): void;
     setHideChat(): void;
