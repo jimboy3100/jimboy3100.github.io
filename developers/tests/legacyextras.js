@@ -111,8 +111,8 @@ function makeDom() {
     const ebEggsStart = eb.indexOf("            if ($('#nick').val() === 'EasterEgg1') {");
     const ebEggsInput = ebEggsStart >= 0 ? eb.indexOf("$('#nick').on('input'", ebEggsStart) : -1;
     const ebEggsEnd = ebEggsInput >= 0 ? eb.lastIndexOf('\n        });', ebEggsInput) : -1;
-    /* the eggs call their loaders through LM.ui (ui/effects.js) with event-bindings.js's ui() */
-    const ebUi = /\n( *)function ui\(name\) \{[\s\S]*?\n\1\}\n/.exec(eb.replace(/\r\n/g, '\n'));
+    /* the eggs call their loaders through LM.ui (ui/effects.js) with event-bindings.js's callUi() */
+    const ebUi = /\n( *)function callUi\(name\) \{[\s\S]*?\n\1\}\n/.exec(eb.replace(/\r\n/g, '\n'));
     const eggs = (ebUi ? ebUi[0] : '') + 'function nickPlay(nick) { $("#nick").val(nick); ' + (ebEggsStart >= 0 && ebEggsEnd > ebEggsStart ? eb.slice(ebEggsStart, ebEggsEnd) : '') + ' }';
     vm.runInContext(eggs, ctx);
     d.log.scripts.length = 0;
