@@ -120,8 +120,9 @@ for (const [q, key] of [
 }
 assert.equal(planAnswer(ix, 'Does high DPI depend on multiboxAmount?').docs.length, 0);
 assert.notEqual(planAnswer(ix, 'What does Teams do?').intro, 'PresetExact');
-assert.match(read('LMexpress/engine/core/settings/map-settings.js'), /return want && asked \? 'refused' : 'reload'/);
-assert.match(read('LMexpress/engine/core/app/app-menu.js'), /case 'renderBackend':[\s\S]{0,400}_lmPixiSettingChanged/);
+assert.match(read('LMexpress/engine/core/settings/render-backend-pref.js'), /return want && asked \? 'refused' : 'reload'/);
+assert.match(read('LMexpress/engine/core/app/app-menu.js'), /case 'renderBackend':[\s\S]{0,400}lmRenderBackendSet\(/);
+assert.match(read('LMexpress/engine/core/settings/render-backend-pref.js'), /function lmRenderBackendSet\([\s\S]{0,400}_lmPixiSettingChanged/);
 assert.match(read('LMexpress/engine/core/render/render-webgl-init.js'), /defaultmapsettings\.highDPI \|\|\s*window\.LM_IS_MOBILE/);
 assert.match(read('LMexpress/modules/hudhelpers.js'), /if \(!s\.mbOffscreenArrows \|\| !LM\.multiBoxPlayerExists/);
 assert.match(read('LMexpress/engine/core/render/render-frame.js'), /defaultmapsettings\.middleMultiView \? 2 : defaultmapsettings\.middleMultiViewWhenClose \? 1 : 0/);

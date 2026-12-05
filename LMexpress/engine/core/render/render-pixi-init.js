@@ -19,7 +19,7 @@
             }
         },
         /* The renderer is the setting renderBackend (Settings > Animation "Renderer"), with ?renderer=
-         * over it for one page (lmRenderBackendPref, map-settings.js). PixiJS is the only game renderer
+         * over it for one page (lmRenderBackendPref, render-backend-pref.js). PixiJS is the only game renderer
          * (#74 R): auto (the default) and webgl are PixiJS WebGL2, webgpu PixiJS WebGPU first (opt-in),
          * canvas (also ?renderer=pixi-canvas) PixiJS's canvas backend (#74 B6).
          *

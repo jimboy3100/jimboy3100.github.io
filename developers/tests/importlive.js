@@ -23,6 +23,8 @@ const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js') + '\n'
 const appCoreSrc = ['app-core', 'app-input-actions', 'app-visibility', 'app-respawn', 'app-spectator-controls', 'app-multibox', 'app-multibox-roster', 'app-visual-controls', 'app-hud', 'app-chat-state', 'app-menu-visibility', 'app-settings-storage'].map((n) => _lmReadSource('LMexpress/engine/core/app/' + n + '.js')).join('\n');
 const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-settings.js');
 const themePresetsSrc = _lmReadSource('LMexpress/engine/core/settings/theme-presets.js');
+/* the renderer setting's code (its fold, page state and notice), loaded just after map-settings.js */
+const rbPrefSrc = _lmReadSource('LMexpress/engine/core/settings/render-backend-pref.js');
 const agarIdentitySrc = _lmReadSource('LMexpress/engine/core/agar-config/agar-identity.js');
 const libGuardSrc = _lmReadSource('LMexpress/engine/core/boot/lib-guard.js');
 const settingsIoSrc = _lmReadSource('LMexpress/modules/settings/settings-io.js');
@@ -206,8 +208,9 @@ check('extras: an older export without the Multibox players\' profiles leaves th
 /* inactive players & high DPI folds */
 {
     const helpers = ['lmSchemaDecimals', 'lmSchemaFit', 'lmSchemaBoolean', 'lmSchemaNumber', 'lmSettingValue', 'lmFoldVideoVolume',
-        'lmFoldLegacySettings', 'lmFoldMbInactive', 'lmMbInactiveMoves', 'lmMbInactiveMode', 'lmFoldClickFollow', 'lmFoldHiDpiOn', 'lmStoredObjectView', 'lmRenderBackendNote'].map((n) => extractFn(mapSettingsSrc, n))
-        .concat([themeEqSrc, extractVar(mapSettingsSrc, '_lmRenderBackend')]);
+        'lmFoldLegacySettings', 'lmFoldMbInactive', 'lmMbInactiveMoves', 'lmMbInactiveMode', 'lmFoldClickFollow', 'lmFoldHiDpiOn', 'lmStoredObjectView'].map((n) => extractFn(mapSettingsSrc, n))
+        .concat(['lmRenderBackendNote', 'lmFoldRenderBackend'].map((n) => extractFn(rbPrefSrc, n)))
+        .concat([themeEqSrc, extractVar(rbPrefSrc, '_lmRenderBackend')]);
     const impAt = imp.indexOf("if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioSettings')");
     const impLoop = impAt >= 0 ? imp.slice(impAt, scanBalancedEnd(imp, imp.indexOf('{', impAt))) : '';
     const liveSrc = liveMethod;
@@ -583,6 +586,8 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     const cStart = setSettingsSrc.indexOf("                    case 'glAntialias':");
     const cEnd = cStart >= 0 ? setSettingsSrc.indexOf('                        break;', cStart) : -1;
     const caseSrc = cStart >= 0 && cEnd > cStart ? setSettingsSrc.slice(cStart, cEnd).replace("case 'glAntialias':", '') : '';
+    /* the case calls lmGlAASet of render-backend-pref.js (loaded just after map-settings.js) */
+    const aaSetSrc = extractFn(rbPrefSrc, 'lmGlAASet');
     const toasts = [];
     const c2 = {
         window: {}, toasts, clearTimeout: () => { },
@@ -594,9 +599,9 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
     c2.window.lmGlAAPending = c2.lmGlAAPending;
     c2.window.localStorage = { getItem: () => null, setItem() { }, removeItem() { } };
     vm.createContext(c2);
-    vm.runInContext(themeEqSrc + '\n' + storedViewSrc + '\nthis.app = { ' + liveSrc + ', saveSettings() { },' +
+    vm.runInContext(themeEqSrc + '\n' + storedViewSrc + '\n' + aaSetSrc + '\nthis.app = { ' + liveSrc + ', saveSettings() { },' +
         ' setSettings(id, checked) { var _lmSame = defaultmapsettings[id] === checked; defaultmapsettings[id] = checked; if (id === "glAntialias") {' + caseSrc + '} } };', c2);
-    check('live import: the real methods found', liveSrc.length > 100 && caseSrc.indexOf('aaReload') > 0);
+    check('live import: the real methods found', liveSrc.length > 100 && caseSrc.indexOf('lmGlAASet(this, _lmSame)') > 0 && aaSetSrc.indexOf('aaReload') > 0);
     const need = c2.app._lmImportLive({ ogarioSettings: { glAntialias: false, jellyPhisycs: false } }, (k) => k === 'ogarioSettings', {}, []);
     check('live import: anti-aliasing changed gives the Reload notice only, no second toast', need.indexOf('glAntialias') !== -1 && toasts.length === 0 &&
         c2.defaultmapsettings.glAntialias === false && c2.defaultmapsettings.jellyPhisycs === false && !c2.app._lmImporting, { need, toasts });

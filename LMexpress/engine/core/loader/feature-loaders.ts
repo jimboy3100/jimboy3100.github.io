@@ -41,6 +41,7 @@
         ['_lmCore_config_economy', 'agar-config/config-economy.js'],
         ['_lmCore_theme_presets', 'settings/theme-presets.js'],
         ['_lmCore_map_settings', 'settings/map-settings.js'],
+        ['_lmCore_render_backend_pref', 'settings/render-backend-pref.js'],
         ['_lmCore_settings_theme', 'settings/settings-theme.js'],
         ['_lmCore_app_helpers', 'app/app-helpers.js'],
         ['_lmCore_app_core', 'app/app-core.js'],
@@ -195,7 +196,6 @@
         if (root.nodeType === 1 && 'matches' in root && typeof root.matches === 'function' && root.matches(_elRewriteSelector)) _rewriteElement(root);
         root.querySelectorAll(_elRewriteSelector).forEach(_rewriteElement);
     }
-    /* Initial pass */
     _rewriteExpandingLinks();
     /* Watch for new elements added to the DOM */
     if (typeof MutationObserver !== 'undefined') {

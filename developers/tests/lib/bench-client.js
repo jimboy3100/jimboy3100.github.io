@@ -155,7 +155,7 @@ function topFunctions(profile, max) {
 /* the backend a ?renderer= query asks for, as bench-scene.js detectBackend names it; without
  * one (or with a value the page does not know) the page's default, PixiJS WebGL2 (renderBackend auto;
  * =webgl is PixiJS WebGL2 too, =canvas the PixiJS canvas backend as =pixi-canvas, #74 R; =webgpu is
- * the same opt-in as =pixi-webgpu: lmRenderBackendPref, map-settings.js) */
+ * the same opt-in as =pixi-webgpu: lmRenderBackendPref, render-backend-pref.js) */
 function queryBackend(query) {
     const m = /(?:^|&)renderer=([a-z0-9-]+)/.exec(query || '');
     const v = m ? m[1] : '';

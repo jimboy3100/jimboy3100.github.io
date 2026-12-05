@@ -447,4 +447,5 @@ interface Window {
     _lmPendingSoftPurchases: Record<string, LmSoftPurchaseEntry | undefined>;
     _lmSkinUploadState: { busy: boolean; originalButtonText: string | null };
     _lmPendingLeagueRequests: Array<{ type: number; at: number; current: () => boolean }>;
+    _lmCore_render_backend_pref?: boolean;        /* the loaded flag of engine/core/settings/render-backend-pref.js */
 }

@@ -216,6 +216,8 @@ vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent S
 vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
 vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
 vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
+/* render-backend-pref.js (loaded just after map-settings.js): the renderer setting's fold, page choice and Settings change */
+vm.runInContext(cut('var _lmRenderBackend = ', 'window._lmCore_render_backend_pref'), ctx);
 vm.runInContext('var profiles = [];', ctx);
 const D = ctx.LM_SETTINGS_DEFAULTS, SCH = ctx.LM_SETTINGS_SCHEMA, V = ctx.lmSettingValue;
 

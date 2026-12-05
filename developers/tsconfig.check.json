@@ -120,6 +120,7 @@
     "../LMexpress/engine/core/replay/replay-runtime.ts",
     "../LMexpress/engine/core/rooms/private-rooms.ts",
     "../LMexpress/engine/core/settings/map-settings.ts",
+    "../LMexpress/engine/core/settings/render-backend-pref.ts",
     "../LMexpress/engine/core/settings/settings-theme.ts",
     "../LMexpress/engine/core/settings/theme-presets.ts",
     "../LMexpress/engine/core/spectator/follow-target.ts",

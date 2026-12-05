@@ -6,7 +6,7 @@
  * stage, the WebGPU candidate (?renderer=pixi-webgpu, opt-in), the canvas backend (?renderer=canvas or
  * =pixi-canvas, #74 B6), the start at boot (#74 B3), a change of the renderer setting on the page, and
  * the renderer the page asks for (renderBackend, ?renderer=, an old localStorage.lmRenderer: PM-4).
- * Quick: render-pixi-init.js alone (with lmRenderBackendPref of map-settings.js) in a vm with a
+ * Quick: render-pixi-init.js alone (with lmRenderBackendPref of render-backend-pref.js) in a vm with a
  * stand-in PixiJS, no browser.
  *   node developers/tests/pixibackend.js
  */
@@ -96,9 +96,9 @@ function fakePixi(o, made) {
     return { VERSION: '8.23.0', WebGLRenderer, WebGPURenderer, CanvasRenderer, isWebGPUSupported: () => Promise.resolve(!!o.gpu) };
 }
 const PIXI_INIT = R('LMexpress/engine/core/render/render-pixi-init.js');
-/* the renderer the page asks for (lmRenderBackendPref of map-settings.js, with its page state) */
-const MAP_SETTINGS = R('LMexpress/engine/core/settings/map-settings.js');
-const RB_PREF = MAP_SETTINGS.slice(MAP_SETTINGS.indexOf('var _lmRenderBackend = '), MAP_SETTINGS.indexOf('function lmRenderBackendNote('));
+/* the renderer the page asks for (lmRenderBackendPref of render-backend-pref.js, with its page state) */
+const RB_PREF_SRC = R('LMexpress/engine/core/settings/render-backend-pref.js');
+const RB_PREF = RB_PREF_SRC.slice(RB_PREF_SRC.indexOf('var _lmRenderBackend = '), RB_PREF_SRC.indexOf('function lmRenderBackendNote('));
 function page(query, settings, stored) {
     const parent = el('div'), main = el('canvas');
     main.id = 'canvas';
@@ -123,7 +123,7 @@ function page(query, settings, stored) {
         Promise, Map, Set, WeakMap, Error, String, Math, Number, JSON, Object
     });
     win.localStorage = ctx.localStorage;
-    vm.runInContext(RB_PREF, ctx, { filename: 'map-settings.js' });
+    vm.runInContext(RB_PREF, ctx, { filename: 'render-backend-pref.js' });
     vm.runInContext(PIXI_INIT, ctx, { filename: 'render-pixi-init.js' });
     const dr = win.drawRender;
     dr.canvas = main;

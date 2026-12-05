@@ -1123,34 +1123,15 @@
                     case 'blockPopups':
                         this.setBlockPopups();
                         break;
+                    /* the GPU context's anti-aliasing and the renderer with its read-only copies
+                     * pixiRenderer and webgl2Acceleration (render-backend-pref.js) */
                     case 'glAntialias':
-                        /* switched back to what the running GPU context has, no reload is needed;
-                         * an import names it in its own Reload notice */
-                        if (!_lmSame && window.toastr && !this._lmImporting) {
-                            var _lmAA = lmGlAAState();
-                            if (_lmAA === 'reload')
-                                toastr.info(lmT('game1.perf.aaReload'));
-                            /* on, but the browser or GPU gave the context none */
-                            else if (_lmAA === 'refused')
-                                toastr.warning(lmT('pkg.hor9w.aaRefused'));
-                        }
+                        lmGlAASet(this, _lmSame);
                         break;
-                    /* the renderer from the next frame on (over this page's ?renderer=: lmRenderBackendPref;
-                     * render-pixi-init.js _lmPixiTick switches, no reload); its copies pixiRenderer and
-                     * webgl2Acceleration follow it */
                     case 'renderBackend':
-                        this._lmChoiceSync('renderBackend');
-                        if (_lmSame)
-                            break;
-                        lmRenderBackendPref(true);
-                        if (window.drawRender && typeof window.drawRender._lmPixiSettingChanged === 'function')
-                            window.drawRender._lmPixiSettingChanged();
-                        break;
-                    /* the old renderer switches are read-only copies of renderBackend (older scripts and
-                     * versions read them): setting one gets back the value the choice gives it */
                     case 'pixiRenderer':
                     case 'webgl2Acceleration':
-                        this._lmChoiceSync('renderBackend');
+                        lmRenderBackendSet(this, id === 'renderBackend' && !_lmSame);
                         break;
                     case 'multiBoxShadow':
                         if (checked)

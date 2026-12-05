@@ -8,7 +8,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
  *   render-pixi-*.js files are in every load list in the same place (between render-webgl-cells.js
  *   and render-frame.js);
  * - the choice: the backend chain of the Settings choice (renderBackend) read live, ?renderer=pixi /
- *   webgl / canvas over it for its page only (lmRenderBackendPref of map-settings.js: not stored, the
+ *   webgl / canvas over it for its page only (lmRenderBackendPref of render-backend-pref.js: not stored, the
  *   setting changed on the page decides again; an old stored lmRenderer counts once);
  * - setCanvas starts PixiJS's load at boot for every choice and sets up no custom WebGL renderer
  *   (#74 B3: Canvas2D draws until PixiJS is adopted, which then sets the layers up); PixiJS waits on a
@@ -108,9 +108,9 @@ function el(tag) {
 class FakeProgram {
 }
 const init = R('LMexpress/engine/core/render/render-webgl-init.js');
-/* the renderer the page asks for (lmRenderBackendPref of map-settings.js, with its page state) */
-const mapSettings = R('LMexpress/engine/core/settings/map-settings.js');
-const rbPrefSrc = mapSettings.slice(mapSettings.indexOf('var _lmRenderBackend = '), mapSettings.indexOf('function lmRenderBackendNote('));
+/* the renderer the page asks for (lmRenderBackendPref of render-backend-pref.js, with its page state) */
+const rbPrefFile = R('LMexpress/engine/core/settings/render-backend-pref.js');
+const rbPrefSrc = rbPrefFile.slice(rbPrefFile.indexOf('var _lmRenderBackend = '), rbPrefFile.indexOf('function lmRenderBackendNote('));
 /* a fresh page: window, document with #canvas in a parent, the render-pixi files merged */
 function page(query, storage, settings) {
     const parent = el('div'), main = el('canvas');
@@ -127,7 +127,7 @@ function page(query, storage, settings) {
     const ctx = vm.createContext({ window: win, document: { createElement: el, getElementById: (id) => (id === 'canvas' ? main : null) }, localStorage: ls,
         defaultmapsettings: Object.assign({ renderBackend: 'auto', glAntialias: true }, settings || {}),
         console: { warn: (...a) => { notes.push(a.join(' ')); }, error: (...a) => { notes.push(a.join(' ')); }, log() { } }, Promise, performance: { now: () => 0 }, LM: {}, WeakMap, Map });
-    vm.runInContext(rbPrefSrc, ctx, { filename: 'map-settings.js' });
+    vm.runInContext(rbPrefSrc, ctx, { filename: 'render-backend-pref.js' });
     for (const f of ['render-webgl-shaders.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js'])
         vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
     return { win, ctx, dr: win.drawRender, main, parent, ls, notes };
@@ -931,7 +931,7 @@ b = adopted();
 }
 /* PX-9: Settings > Anti-aliasing under PixiJS: its context's state, not "reload" every time */
 {
-    const ms = R('LMexpress/engine/core/settings/map-settings.js');
+    const ms = R('LMexpress/engine/core/settings/render-backend-pref.js');
     const aaSrc = ms.slice(ms.indexOf('function lmGlAAState()'), ms.indexOf('function lmGlAAPending()'));
     const aaRun = (dr, want) => { const c = vm.createContext({ window: { drawRender: dr }, defaultmapsettings: { glAntialias: want } }); vm.runInContext(aaSrc, c); return vm.runInContext('lmGlAAState()', c); };
     const px = (aa, got) => ({ gl: null, _lmPixi: { renderer: {}, aa, aaGot: got } });

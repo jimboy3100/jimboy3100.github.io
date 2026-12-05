@@ -61,7 +61,7 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
 
 `drawRender.init()`, `drawRender.render(ts)`, `renderFrame()`, `setView()`, `canUseWebGLScene(cells)`,
 `drawPixiCellScene`, `drawPixiTextPass`, `_lmScheduleSkinUploads()`, `_lmSkinGpuPut(src, layer, copy)`;
-the backend: `_lmPixiBoot()`, `_lmPixiChain()`, `lmRenderBackendPref()` (map-settings.js).
+the backend: `_lmPixiBoot()`, `_lmPixiChain()`, `lmRenderBackendPref()` (settings/render-backend-pref.js).
 
 ## Verification
 
@@ -78,7 +78,7 @@ painters; none needs the retired custom WebGL renderer (#74 R). Headless Chrome 
 
 PixiJS 8.23.0 (`LMexpress/vendor/pixi-8.23.0.min.js`) is the only game renderer (#74 R). The setting
 `renderBackend` (Settings > Animation "Renderer": Automatic, WebGL, Canvas 2D) chooses its backend, and
-the renderer files ask it only through `lmRenderBackendPref()` (`map-settings.js`, read in
+the renderer files ask it only through `lmRenderBackendPref()` (`settings/render-backend-pref.js`, read in
 `_lmPixiChain`): `auto` (the default) and `webgl` are PixiJS WebGL2, `canvas` the PixiJS canvas backend
 (below), `webgpu` PixiJS WebGPU first. `?renderer=pixi` (auto), `=webgl`, `=canvas` or `=pixi-canvas`
 (canvas), `=webgpu` or `=pixi-webgpu` (webgpu) chooses over the setting for that page only (not stored;
@@ -87,7 +87,7 @@ WebGPU backend (WebGPU stays opt-in until it measurably wins, #74, so the menu d
 choice an older version stored in `localStorage.lmRenderer` (same values) counts once, for the next page
 without a query, and is removed. The old switches `pixiRenderer` and `webgl2Acceleration` are read-only
 copies of `renderBackend` (aliases): an older save or export folds into it once
-(`lmFoldLegacySettings`: acceleration off is `canvas`, PixiJS off is `auto` with a one-time notice).
+(`lmFoldLegacySettings` with `lmFoldRenderBackend`: acceleration off is `canvas`, PixiJS off is `auto` with a one-time notice).
 The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring passes) is deleted
 (#74 R); `?renderer=webgl` and `webgl` name PixiJS WebGL2.
 

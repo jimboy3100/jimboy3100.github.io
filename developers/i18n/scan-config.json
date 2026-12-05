@@ -143,6 +143,7 @@
     "LMexpress/engine/core/agar-config/config-economy.js",
     "LMexpress/engine/core/settings/theme-presets.js",
     "LMexpress/engine/core/settings/map-settings.js",
+    "LMexpress/engine/core/settings/render-backend-pref.js",
     "LMexpress/engine/core/settings/settings-theme.js",
     "LMexpress/engine/core/app/app-helpers.js",
     "LMexpress/engine/core/app/app-core.js",

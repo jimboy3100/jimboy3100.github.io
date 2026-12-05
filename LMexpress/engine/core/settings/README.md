@@ -8,6 +8,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 - `map-settings.js`: `defaultmapsettings`, `LM_SETTINGS_DEFAULTS` (frozen shipped defaults),
   `LM_SETTINGS_SCHEMA`, `lmSettingValue`, the folds of old keys (`lmFoldLegacySettings` and the other
   `lmFold*` functions), `lmSettingsCommit`, export keys (`LM_EXPORT_KEYS`).
+- `render-backend-pref.js` (loaded just after `map-settings.js`): the renderer setting `renderBackend`:
+  `lmRenderBackendPref`, its fold `lmFoldRenderBackend` (called by `lmFoldLegacySettings`) and notice
+  `lmRenderBackendNote`, the Renderer select and change (`lmRenderBackendMenu`, `lmRenderBackendSet`),
+  the anti-aliasing state and notice (`lmGlAAState`, `lmGlAASet`).
 - `theme-presets.js`: theme presets, `LM_THEME_SCHEMA`, `lmThemeValue`.
 - `settings-theme.js`: `window.Settings` (theme load, save, apply).
 - Saving: `application.saveSettings(option, name)` in `../app/app-settings-storage.js`.

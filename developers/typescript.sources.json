@@ -1106,6 +1106,10 @@
       "output": "LMexpress/engine/core/settings/map-settings.js"
     },
     {
+      "source": "LMexpress/engine/core/settings/render-backend-pref.ts",
+      "output": "LMexpress/engine/core/settings/render-backend-pref.js"
+    },
+    {
       "source": "LMexpress/engine/core/input/hotkeys-setup.ts",
       "output": "LMexpress/engine/core/input/hotkeys-setup.js"
     },

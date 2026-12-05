@@ -593,15 +593,12 @@
                     document.head.appendChild(st2);
                 }
             })();
-            //this.addOptions(["unlockedFPS"], "animationGroup");
             /* Settings menu layout: one place per option. Ids and stored keys did not change when
              * options moved (reducedMotion to Expanding Land, the gameplay
              * sounds to Sounds, merge options to Merging, click spectate and the stream overlay to
              * Spectating, jelly physics and the eat animation from Skins to Animation). */
             this.addOptions(["highDPI", "glAntialias", "jellyPhisycs", "suckAnimation"], "animationGroup");
-            /* the renderer, one choice (renderBackend; it was the switch "Renderer: PixiJS"). WebGPU is not
-             * offered until it measurably wins (#74): ?renderer=webgpu asks for it on one page */
-            this.addChoiceBox(".animationGroup", "renderBackend", "settings.renderBackend", [['auto', 'settings.renderBackendAuto'], ['webgl', 'settings.renderBackendWebgl'], ['canvas', 'settings.renderBackendCanvas']]);
+            lmRenderBackendMenu(this); /* the Renderer select (render-backend-pref.js) */
             this.addOptions(["autoZoom", "centerWeightCamera"], "zoomGroup");
             this.addOptions([], "boardGroup");
             /* "Spawn special effects" is gone: its effect was taken out, and the switch only made every frame use the Canvas renderer */
