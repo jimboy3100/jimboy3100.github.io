@@ -113,6 +113,16 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   vendor file or page script, a consumer that does not reference its file and a stale README version fail;
   `--root DIR` checks another tree. A script, style sheet or map in `lib/` that no TypeScript source or
   `developers/` generator owns must be listed too.
+- `release-identity.js`: the version strings of one release agree. Every non-hash `www.legendmod.ml` `?v=` of
+  play.html equals `window.OgVer` of `LMexpress/engine/core/stats/history-badges.ts`; every content-hash vendor
+  ref (`?v=` and 12 hex digits) of play.html, LMexpress/LMexpress.html and `engine/core/boot/lib-guard.ts` equals
+  sha256[0:12] of the file's LF bytes; OgVer is not lower than the latest "Version 3.xxx" commit (skipped in a
+  shallow clone); `VERSION.txt` equals `pageVersion` of `developers/loader/userscript.ts` and
+  `extension-content.ts`; the extension manifest version equals `knowledge/extension.json`; every legendmod.ml
+  script that `LMexpress/**/*.ts` loads through `_lmLoader.load` or a `.src` assignment carries `?v=`, unless its
+  name pins a vendor version or `fixtures/release-identity-allowlist.json` lists it with a reason (an entry
+  whose load is gone or versioned fails, so the list only shrinks). A self-test on in-memory pages and sources
+  first proves that a stale play.html `?v=`, a lower OgVer, a stale vendor hash and an extra unversioned load fail.
 - `auditmedia.js`: deleted, replaced and re-encoded media: nothing names a removed or no longer used
   picture or video (also relatively from a page of its folder), the copies kept for outside links are still
   there, the animated WebP that replaced a GIF keeps its size, frames, timing and loop, and the pictures
