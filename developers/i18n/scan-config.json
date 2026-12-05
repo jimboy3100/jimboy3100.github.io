@@ -142,6 +142,7 @@
     "LMexpress/engine/core/agar-config/config-events.js",
     "LMexpress/engine/core/agar-config/config-economy.js",
     "LMexpress/engine/core/settings/theme-presets.js",
+    "LMexpress/engine/core/world/el-teams.js",
     "LMexpress/engine/core/settings/map-settings.js",
     "LMexpress/engine/core/settings/render-backend-pref.js",
     "LMexpress/engine/core/settings/settings-theme.js",

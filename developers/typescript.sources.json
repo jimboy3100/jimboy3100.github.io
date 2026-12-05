@@ -506,6 +506,10 @@
       "output": "LMexpress/engine/core/world/frame-step.js"
     },
     {
+      "source": "LMexpress/engine/core/world/el-teams.ts",
+      "output": "LMexpress/engine/core/world/el-teams.js"
+    },
+    {
       "source": "LMexpress/engine/gamepad.ts",
       "output": "LMexpress/engine/gamepad.js"
     },

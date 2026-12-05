@@ -78,6 +78,11 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   a frame by `drawRender.renderFrame` before it draws: cell moves, camera and view box,
   cursor, cell sort, multibox hide step, Dying Light, `compareCells`, the chat lookup `lmWorldChatLookup`;
   `gameModeChange` is sent by the game mode's writer `lmSetGameMode` in `world-state.js`, not per frame).
+- `el-teams.js` (loaded right after `../settings/theme-presets.js`): the Expanding Land Teams state of a
+  connection `_lmElTeamsActive`, the label of a nickless guest's chat lines (`_lmElChatSender`,
+  `_lmElChatRelabel`), the team chat choice `_lmElTeamChat` and the one Expanding Land client test
+  `_isExpandingLandClient`. No DOM and no application call; the Teams board in the Leaderboard box and
+  the team pie position stay in `theme-presets.js`.
 - Spectators: `../spectator/follow-target.js` (follow target: `targetingLead`, `_lmSpecCellPick`, ...),
   `../spectator/spect-controller.js` (spectator and Full Map mode: `_lmSpecSetMode`, `_lmSpecReconcile`,
   `addSpect`, `_lmSpecEligible`).

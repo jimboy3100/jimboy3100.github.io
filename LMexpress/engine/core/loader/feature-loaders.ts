@@ -40,6 +40,7 @@
         ['_lmCore_config_events', 'agar-config/config-events.js'],
         ['_lmCore_config_economy', 'agar-config/config-economy.js'],
         ['_lmCore_theme_presets', 'settings/theme-presets.js'],
+        ['_lmCore_world_el_teams', 'world/el-teams.js'],
         ['_lmCore_map_settings', 'settings/map-settings.js'],
         ['_lmCore_render_backend_pref', 'settings/render-backend-pref.js'],
         ['_lmCore_settings_theme', 'settings/settings-theme.js'],
@@ -431,24 +432,29 @@
      * experiment off until turned on) */
     L.load('plugins', 'https://www.legendmod.ml/LMexpress/modules/plugins.js?v=' + v());
     L.load('lab', 'https://www.legendmod.ml/LMexpress/modules/lab.js?v=' + v());
-    /* Discover features guide (its entry: the button in the footer of the Mod Info window; scripts
-     * open it the same way): loaded the first time it is opened. The file puts its own
-     * LMDiscovery in place of this one. */
-    var _lmDcRun = lazy(function () {
-        if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
-        return L.load('discovery', 'https://www.legendmod.ml/LMexpress/modules/discovery.js?v=' + v());
-    }, function () { return !!window._lmDiscoveryLoaded && !!window.LMDiscovery && typeof window.LMDiscovery.open === 'function'; },
-    function (action) { return window.LMDiscovery[action](); }, 'game2.discoveryFailed');
-    if (!window._lmDiscoveryLoaded) window.LMDiscovery = { open: function () { _lmDcRun('open'); } };
-    /* Theme workshop window (its button at the top of the Theme tab, app-menu.js): loaded the
-     * first time it is opened. The file puts its own LMThemeWorkshop in place of this one (no theme
-     * preview can run before, so callers of LMThemeWorkshop.settle have nothing to end). */
-    var _lmTwRun = lazy(function () {
-        if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
-        return L.load('themeWorkshop', 'https://www.legendmod.ml/LMexpress/modules/themeworkshop.js?v=' + v());
-    }, function () { return !!window._lmThemeWorkshopLoaded && !!window.LMThemeWorkshop && typeof window.LMThemeWorkshop.open === 'function'; },
-    function (action) { return window.LMThemeWorkshop[action](); }, 'game2.themeWorkshopFailed');
-    if (!window._lmThemeWorkshopLoaded) window.LMThemeWorkshop = { open: function () { _lmTwRun('open'); }, toggle: function () { _lmTwRun('toggle'); } };
+    /* the stand-ins of the windows whose scripts load the first time they are opened (their own
+     * step: the IIFE stays under the size ratchet while the core list grows) */
+    function lazyWindowStandIns(): void {
+        /* Discover features guide (its entry: the button in the footer of the Mod Info window; scripts
+         * open it the same way): loaded the first time it is opened. The file puts its own
+         * LMDiscovery in place of this one. */
+        var _lmDcRun = lazy(function () {
+            if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
+            return L.load('discovery', 'https://www.legendmod.ml/LMexpress/modules/discovery.js?v=' + v());
+        }, function () { return !!window._lmDiscoveryLoaded && !!window.LMDiscovery && typeof window.LMDiscovery.open === 'function'; },
+        function (action) { return window.LMDiscovery[action](); }, 'game2.discoveryFailed');
+        if (!window._lmDiscoveryLoaded) window.LMDiscovery = { open: function () { _lmDcRun('open'); } };
+        /* Theme workshop window (its button at the top of the Theme tab, app-menu.js): loaded the
+         * first time it is opened. The file puts its own LMThemeWorkshop in place of this one (no theme
+         * preview can run before, so callers of LMThemeWorkshop.settle have nothing to end). */
+        var _lmTwRun = lazy(function () {
+            if (!L.load) return Promise.reject(new Error('[LM] loader missing'));
+            return L.load('themeWorkshop', 'https://www.legendmod.ml/LMexpress/modules/themeworkshop.js?v=' + v());
+        }, function () { return !!window._lmThemeWorkshopLoaded && !!window.LMThemeWorkshop && typeof window.LMThemeWorkshop.open === 'function'; },
+        function (action) { return window.LMThemeWorkshop[action](); }, 'game2.themeWorkshopFailed');
+        if (!window._lmThemeWorkshopLoaded) window.LMThemeWorkshop = { open: function () { _lmTwRun('open'); }, toggle: function () { _lmTwRun('toggle'); } };
+    }
+    lazyWindowStandIns();
     /* Window stacking: the window opened or touched last comes in front of the other open ones */
     L.load('winStack', 'https://www.legendmod.ml/LMexpress/modules/winstack.js?v=' + v());
     window._lmCore_feature_loaders = true;

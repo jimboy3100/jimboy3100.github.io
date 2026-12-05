@@ -115,4 +115,6 @@ interface LmConnection {
 interface Window {
     /* the loaded flag of engine/core/world/frame-step.js */
     _lmCore_world_frame_step?: boolean;
+    /* the loaded flag of engine/core/world/el-teams.js */
+    _lmCore_world_el_teams?: boolean;
 }

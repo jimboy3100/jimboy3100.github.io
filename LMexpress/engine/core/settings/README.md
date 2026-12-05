@@ -13,8 +13,9 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   `lmRenderBackendNote`, the Renderer select (`lmRenderBackendMenu`) and its change (a `settingApplied` listener of
   `renderBackend` and its copies `pixiRenderer` / `webgl2Acceleration`; `setSettings` has no case for them),
   the anti-aliasing state and notice (`lmGlAAState`, `lmGlAASet`).
-- `theme-presets.js`: theme presets, `LM_THEME_SCHEMA`, `lmThemeValue`, the Expanding Land teams board
-  and chat helpers (the death FX: `../render/render-pixi-deathfx.js`).
+- `theme-presets.js`: theme presets, `LM_THEME_SCHEMA`, `lmThemeValue`, the Expanding Land Teams board in
+  the Leaderboard box and the team pie position (`_lmElTeamsBoard`, `_lmPieX`; the Teams state and chat
+  helpers: `../world/el-teams.js`; the death FX: `../render/render-pixi-deathfx.js`).
 - `settings-theme.js`: `window.Settings` (theme load, save, apply).
 - Saving: `application.saveSettings(option, name)` in `../app/app-settings-storage.js`.
 - Export / import and cloud copies: `LMexpress/modules/settings/` (`settings-io.js`, `settings-ui.js`,

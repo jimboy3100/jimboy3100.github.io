@@ -109,8 +109,8 @@ interface ElDeathCtx {
     state?: () => { visual: ElVisualStub | null; shake: number; lock: number; particles: unknown[] };
 }
 {
-    /* _isExpandingLandClient stays in theme-presets.js, the death cinematic is in render-pixi-deathfx.js */
-    const elHelpers = cutIn(main, 'function _isExpandingLandClient(', '\n/* ─── §3.2 defaultmapsettings') + '\n' +
+    /* _isExpandingLandClient is in world/el-teams.js (its last function), the death cinematic in render-pixi-deathfx.js */
+    const elHelpers = cutIn(main, 'function _isExpandingLandClient(', '\nwindow._lmCore_world_el_teams') + '\n' +
         cutIn(main, 'function _elCanDrawImageNode(', 'function _drawExpandingLandDeathSnapshotCell(');
     const elHarness = (o: { pulse?: boolean; quiet?: boolean } = {}): ElDeathCtx => {
         const c: ElDeathCtx = { env: { now: 10000, skin: { naturalWidth: 64 }, quiet: !!o.quiet, settings: { deathParticles: true, eatPulse: o.pulse !== false } } };

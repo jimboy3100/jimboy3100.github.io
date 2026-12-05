@@ -1,5 +1,5 @@
 // @ts-check
-/* theme-presets.js — Theme presets, defaultSettings, LM_THEME_SCHEMA, the Expanding Land teams board and chat helpers (the death FX: render/render-pixi-deathfx.js).
+/* theme-presets.js — Theme presets, defaultSettings, LM_THEME_SCHEMA, the Expanding Land teams board (its Teams state and chat helpers: world/el-teams.js; the death FX: render/render-pixi-deathfx.js).
  * Extracted from LMexpress/engine/ogario.v4.js (L21966-L24324).
  */
 window.playerCellsId = [];
@@ -1201,10 +1201,8 @@ iconSpecialSkinEffectsPanicAtDisco.src = 'https://www.legendmod.ml/LMexpress/ass
 */
 /* The death FX (particles, eat pulse and screen shake settings, the Expanding Land death cinematic):
  * render/render-pixi-deathfx.js. */
-/* Expanding Land Teams: SetBorder (opcode 64) carries a u32 gameType after the four
- * doubles (0 = FFA, 1 = Teams). On Teams the connection uses LM's ':teams' display
- * (pie, team colours); every Expanding Land check still goes through serverType and
- * isLegendWorld, which stay set. Bound to the socket, so a new connection starts clean. */
+/* The Expanding Land Teams state (_lmElTeamsActive), chat helpers and _isExpandingLandClient:
+ * world/el-teams.js (loaded right after this file). */
 /* Expanding Land Teams sends no player leaderboard (only the 0x32 team shares), so the
  * Leaderboard box stayed empty: list the teams there, biggest first, own team in the
  * "me" colour. Server team order: red, green, blue. Own team = the dominant channel of
@@ -1252,47 +1250,6 @@ function _lmElTeamsBoard(client: LmElClient): void {
         }
         application.displayLeaderboard(html);
     } catch (e) { }
-}
-function _lmElTeamsActive(client: LmElClient | null | undefined): boolean {
-    return !!(client && client.socket && client._lmElTeamsSocket === client.socket &&
-        (client.serverType === 'expandingland' || client.isLegendWorld === true));
-}
-/* Expanding Land chat (opcode 99) carries the sender's name, flags and the colour of one of their
- * cells, but no player or cell id (LegendWorld pkt_chat_message). A guest with no nick is sent as
- * the placeholder "An unnamed cell" (a logged-in player without a nick gets the account name, on
- * the cells too). Nothing tells which cells are a guest's, so such lines get a translated label in
- * the chat box and popups and are never drawn over a cell (else a player really named "An unnamed
- * cell" would show every guest's lines). Returns the label, or null for any other sender. */
-var LM_EL_UNNAMED_SENDER = 'An unnamed cell';
-function _lmElChatSender(name: string, official: unknown, isLegendWorld: unknown): string | null {
-    if (!isLegendWorld || official || name !== LM_EL_UNNAMED_SENDER) return null;
-    var label = typeof lmT === 'function' ? lmT('pkg.z2.unnamedSender') : '';
-    return label && label !== 'pkg.z2.unnamedSender' ? label : name;
-}
-/* "An unnamed cell: text" with the label in front instead (other lines unchanged) */
-function _lmElChatRelabel(line: string, label: string | null): string {
-    var pre = LM_EL_UNNAMED_SENDER + ': ';
-    return label && line.indexOf(pre) === 0 ? label + ': ' + line.slice(pre.length) : line;
-}
-/* Expanding Land team chat (opcode 202, no public chat 99): with a clan tag (same-tag players),
- * or in Teams mode without one (the server sends it to your own team) */
-function _lmElTeamChat(client: LmElClient | null | undefined): boolean {
-    return !!(client && client.isLegendWorld && ((ogarcopythelb.clanTag && ogarcopythelb.clanTag.length > 0) || _lmElTeamsActive(client)));
-}
-function _isExpandingLandClient(
-    client: LmElClient | null | undefined
-): boolean {
-    return !!(
-        client &&
-        (
-            client.serverType ===
-                'expandingland' ||
-            client.isLegendWorld ===
-                true ||
-            client.gameMode ===
-                ':expandingland'
-        )
-    );
 }
 /* ─── §3.2 defaultmapsettings — Gameplay Toggles ─── */
 window._lmCore_theme_presets = true;

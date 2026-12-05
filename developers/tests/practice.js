@@ -699,7 +699,7 @@ S.SPLIT_MODES.forEach(mode => {
     check('practice: an import during a run survives the restart, which uses it (' + runEx + ' -> ' + afterImport.join('/') + ', again ' + again.join('/') + ')', runEx === 'split' && afterImport.join() === 'dodge,dodge,dodge' && again.join() === 'escape,dodge');
     /* EL2-4: entered from Expanding Land, Practice is no Expanding Land client (its eat FX, death
      * cinematic, shake and 650 ms death UI lock that dropped showMenu); the end restores the mode */
-    const tp = fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/theme-presets.js'), 'utf8').replace(/\r\n/g, '\n');
+    const tp = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/el-teams.js'), 'utf8').replace(/\r\n/g, '\n');
     const isElA = tp.indexOf('function _isExpandingLandClient('), isElB = tp.indexOf('\n}\n', isElA);
     vm.runInContext(tp.slice(isElA, isElB) + '\n}\nwindow._isExpandingLandClient = _isExpandingLandClient;', wObj);
     Object.assign(w.legendmod, { ws: 'wss://ffa.legendmod.ml:8080', serverType: 'expandingland', isLegendWorld: true, gameMode: ':expandingland', play: false });

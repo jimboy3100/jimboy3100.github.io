@@ -47,6 +47,7 @@
         ['_lmCore_config_events', 'agar-config/config-events.js'],
         ['_lmCore_config_economy', 'agar-config/config-economy.js'],
         ['_lmCore_theme_presets', 'settings/theme-presets.js'],
+        ['_lmCore_world_el_teams', 'world/el-teams.js'],
         ['_lmCore_map_settings', 'settings/map-settings.js'],
         ['_lmCore_render_backend_pref', 'settings/render-backend-pref.js'],
         ['_lmCore_settings_theme', 'settings/settings-theme.js'],
@@ -283,17 +284,22 @@
     catch (e) {
         console.warn('[LM] Optional skin resolver scheduling failed:', e);
     }
-    try {
-        /* entries are [flag, path] */
-        var added = L.add(me.dir + 'core/', MODULES.map(function (m) { return [m[1], m[0]]; }), me.ver);
-        MODULES.forEach(function (m) { watchCore(added[m[1]], m[0], 'core/' + m[1]); });
+    /* the ordered core batch, each tag watched (its own step: the IIFE stays under the size ratchet
+     * while MODULES grows) */
+    function scheduleCoreBatch() {
+        try {
+            /* entries are [flag, path] */
+            var added = L.add(me.dir + 'core/', MODULES.map(function (m) { return [m[1], m[0]]; }), me.ver);
+            MODULES.forEach(function (m) { watchCore(added[m[1]], m[0], 'core/' + m[1]); });
+        }
+        catch (e) {
+            /* A partially appended batch cannot safely be replayed. */
+            window._lmEngineBootReady = false;
+            markRequiredFailure('engine/ogario.v4.js');
+            console.error('[LM] Core batch scheduling failed:', e);
+        }
     }
-    catch (e) {
-        /* A partially appended batch cannot safely be replayed. */
-        window._lmEngineBootReady = false;
-        markRequiredFailure('engine/ogario.v4.js');
-        console.error('[LM] Core batch scheduling failed:', e);
-    }
+    scheduleCoreBatch();
     if (!remaining)
         L.coreBatchPending = false;
 })();

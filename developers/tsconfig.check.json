@@ -162,6 +162,7 @@
     "../LMexpress/engine/core/world/proto-arena.ts",
     "../LMexpress/engine/core/world/profiler.ts",
     "../LMexpress/engine/core/world/frame-step.ts",
+    "../LMexpress/engine/core/world/el-teams.ts",
     "../LMexpress/engine/core/world/world-cell-updates.ts",
     "../LMexpress/engine/core/world/private-world-updates.ts",
     "../LMexpress/engine/core/world/cell-identity-scan.ts",

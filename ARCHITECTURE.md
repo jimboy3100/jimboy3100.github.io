@@ -64,7 +64,7 @@ All tags are parser-blocking classic scripts, in this order:
    `mb-camera-hud.js`, `agar-config/agar-identity.js`, `agar-auth.js`,
    `boot/runtime-globals.js`, `agar-config/agar-actions.js`, `world/native-proto.js`, `app/xp-panel.js`,
    `app/video-skins.js`, `agar-config/config-*.js` (index, values, catalog, evaluators, party, challenges,
-   products, events, economy), `settings/theme-presets.js`,
+   products, events, economy), `settings/theme-presets.js`, `world/el-teams.js`,
    `map-settings.js`, `render-backend-pref.js`, `settings-theme.js`, `app/*` (helpers, core, menu, skins, ppv7, chat-upload),
    `world/*` (cell-index, cell-pool, cell-entity, cell-jelly, cell-motion, cell-labels, cell-model),
    `protocols/*` (world-reader, opcode-readers, then the protocol adapters registry, agario, garix, sigmally, senpa),
