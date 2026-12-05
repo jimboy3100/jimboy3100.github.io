@@ -6204,7 +6204,8 @@ check('C2: _lmPixiBuild turns the live suffix route on (liveJellyRasterProbe and
                 }
             };
             const dmFn = new Function('defaultSettings', 'defaultmapsettings', 'drawRender', 'CellTimerTrigger', 'window',
-                'const o = {}; o' + dmBody.slice(dmBody.indexOf('.drawMerge')) + ' return o.drawMerge;') as (
+                /* labelPainter: cell-labels.js's typed view of drawRender (the same object), which the label painters are called through */
+                'const o = {}; var labelPainter = drawRender; o' + dmBody.slice(dmBody.indexOf('.drawMerge')) + ' return o.drawMerge;') as (
                     ds: unknown, dms: unknown, dr: unknown, ctt: unknown, w: unknown) => (this: unknown, ctx: unknown) => void;
             const mergeHandler = dmFn(
                 { massColor: '#fff', massFontFamily: 'sans', massFontWeight: 700, massStrokeColor: '#000' },
