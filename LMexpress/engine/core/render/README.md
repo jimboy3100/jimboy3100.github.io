@@ -21,7 +21,9 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   writers), `render-el-map.js` (Expanding Land map deformation and effects). The `render-webgl-*`
   files keep their public URLs; since #74 R they hold no renderer of their own, only what the PixiJS
   meshes take (the custom WebGL contexts `gl` and `gridGl` are gone).
-- `render-pixi-*.js`: PixiJS, its backends, stage and meshes ([below](#pixijs-the-game-renderer)).
+- `render-pixi-*.js`: PixiJS, its backends, stage and meshes ([below](#pixijs-the-game-renderer));
+  `render-pixi-skin-upload.js` the skin upload queue (`_lmQueueSkinUpload`, `_lmDropSkinJob`: the
+  off-main-thread decode and the pending job of each skin, emptied by `_lmScheduleSkinUploads`).
 - Canvas2D cells: `Cell.draw` in `../world/cell-model.js`.
 
 ## Responsibilities

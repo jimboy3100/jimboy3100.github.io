@@ -128,6 +128,7 @@
         ['_lmCore_render_el_map', 'render/render-el-map.js'],
         ['_lmCore_render_webgl_init', 'render/render-webgl-init.js'],
         ['_lmCore_render_webgl_shaders', 'render/render-webgl-shaders.js'],
+        ['_lmCore_render_pixi_skin_upload', 'render/render-pixi-skin-upload.js'],
         ['_lmCore_render_webgl_land', 'render/render-webgl-land.js'],
         ['_lmCore_render_webgl_shapes', 'render/render-webgl-shapes.js'],
         ['_lmCore_render_webgl_text', 'render/render-webgl-text.js'],
@@ -196,9 +197,10 @@
         if (root.nodeType === 1 && 'matches' in root && typeof root.matches === 'function' && root.matches(_elRewriteSelector)) _rewriteElement(root);
         root.querySelectorAll(_elRewriteSelector).forEach(_rewriteElement);
     }
-    _rewriteExpandingLinks();
-    /* Watch for new elements added to the DOM */
-    if (typeof MutationObserver !== 'undefined') {
+    /* Initial pass over the page, then watch for new elements added to the DOM */
+    function _watchExpandingLinks(): void {
+        _rewriteExpandingLinks();
+        if (typeof MutationObserver === 'undefined') return;
         new MutationObserver(function (mutations) {
             mutations.forEach(function (m) {
                 m.addedNodes.forEach(function (n) {
@@ -208,6 +210,7 @@
             });
         }).observe(document.documentElement, { childList: true, subtree: true });
     }
+    _watchExpandingLinks();
 
     /* lm-loader bootstrap (begin): the same block in every public loader (LMexpress.js,
      * LMexpress.sniff*.js, legend.sniff2.js, lm_extended_ui.js, engine/ogario.v4.js) and in

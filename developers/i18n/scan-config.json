@@ -229,6 +229,7 @@
     "LMexpress/engine/core/render/render-el-map.js",
     "LMexpress/engine/core/render/render-webgl-init.js",
     "LMexpress/engine/core/render/render-webgl-shaders.js",
+    "LMexpress/engine/core/render/render-pixi-skin-upload.js",
     "LMexpress/engine/core/render/render-webgl-land.js",
     "LMexpress/engine/core/render/render-webgl-shapes.js",
     "LMexpress/engine/core/render/render-webgl-text.js",

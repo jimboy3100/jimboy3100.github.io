@@ -128,7 +128,7 @@ function page(query, storage, settings) {
         defaultmapsettings: Object.assign({ renderBackend: 'auto', glAntialias: true }, settings || {}),
         console: { warn: (...a) => { notes.push(a.join(' ')); }, error: (...a) => { notes.push(a.join(' ')); }, log() { } }, Promise, performance: { now: () => 0 }, LM: {}, WeakMap, Map });
     vm.runInContext(rbPrefSrc, ctx, { filename: 'render-backend-pref.js' });
-    for (const f of ['render-webgl-shaders.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js'])
+    for (const f of ['render-webgl-shaders.js', 'render-pixi-skin-upload.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js'])
         vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
     return { win, ctx, dr: win.drawRender, main, parent, ls, notes };
 }
@@ -1138,7 +1138,8 @@ check('PixiJS fails before its adoption: its waiting canvas removed, no custom W
 }
 /* ---- one implementation: shaders and instance writers shared ---- */
 const cells = R('LMexpress/engine/core/render/render-webgl-cells.js'), pcells = R('LMexpress/engine/core/render/render-pixi-cells.js');
-const pworld = R('LMexpress/engine/core/render/render-pixi-world.js'), shaders = R('LMexpress/engine/core/render/render-webgl-shaders.js');
+/* shaders: render-webgl-shaders.js with the skin upload queue it hands its skins to (render-pixi-skin-upload.js) */
+const pworld = R('LMexpress/engine/core/render/render-pixi-world.js'), shaders = R('LMexpress/engine/core/render/render-webgl-shaders.js') + R('LMexpress/engine/core/render/render-pixi-skin-upload.js');
 const land = R('LMexpress/engine/core/render/render-webgl-land.js');
 check('the PixiJS scene uses the one instance writer (_lmCellPack); the custom WebGL cell batch is gone (#74 R)', !/drawWebGLCellBatch\(|initWebGLJellyRenderer\(/.test(cells) && /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, /.test(pcells));
 check('one GLSL: the body mesh (_lmGlslCell), the grid quad (_lmGlslGrid), the food mesh (_lmGlslFood); no gridGl programs (initGridWebGL, #74 R)', !/initWebGL\(\)|_lmLegacyMain/.test(shaders) && /this\._lmGlslCell\(\)/.test(pcells) && !/initGridWebGL\(\)|this\._lmGlslGrid\(\)/.test(init) && /this\._lmGlslGrid\(\)/.test(pworld) &&
@@ -3323,7 +3324,7 @@ b = adopted();
     const cellSrc = R('LMexpress/engine/core/render/render-webgl-cells.js');
     check('PX-15A/15B: _lmFoodGpuOk checks ink owner for waves/BR and early raw-map video veto removed', /!ink\._lmPxInk \|\| ink\._lmPxInkOwner !== P/.test(landSrc) && !/_vsUrl/.test(cellSrc));
     /* PX-41..44 + PX-18C + PX-19: native video layer, ownership, purge, raw GPU put, jelly sentinel */
-    const shSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js');
+    const shSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js') + R('LMexpress/engine/core/render/render-pixi-skin-upload.js');
     const cSrc = R('LMexpress/engine/core/render/render-webgl-cells.js');
     vm.runInContext('var lmClockMs = function(){ return 1000; }, checkVideos = function(){ return true; }, _lmVideoSkins = { frameClock: function(u, v){ return v._clk || null; } };' +
         'window.videoSkinPlayer = window.videoSkinPlayer || {}; window.legendmod = { gameMode: ":ffa" };' +

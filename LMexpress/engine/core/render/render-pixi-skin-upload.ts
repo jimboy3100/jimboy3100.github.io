@@ -1,0 +1,137 @@
+// @ts-check
+/* render-pixi-skin-upload.js — the skin upload queue of the PixiJS skin layers: a skin asked for by a
+ * draw is decoded off the main thread (createImageBitmap) or queued as it is, then put into its layer
+ * by the frame job (_lmScheduleSkinUploads, _lmUploadSkinJob in render-webgl-shaders.js). Taken out of
+ * render-webgl-shaders.js unchanged. Loaded just after it; every method here runs at draw time. */
+(function () {
+    /* drawRender is made by the render files before it (render-webgl-shaders.js and its siblings) */
+    var drawRender = window.drawRender as DrawRender;
+
+    window._lmMergeDescriptors(drawRender, {
+        /* Off-main-thread skin upload: createImageBitmap decodes and resizes the source image
+         * in the background (from the skin's Blob when loadSkin kept it: decoding from an
+         * image element still costs ~4 ms on the main thread), then the bitmap is cut to the same circle as cacheSkin into a
+         * CPU-backed canvas, and _lmSkinGpuPut puts that into the layer (about 1 ms instead of 20-70 ms).
+         * A canvas with no decodable image behind it is put into its layer the same way, from
+         * the same frame job. Uploads run from requestAnimationFrame with a small time budget per
+         * frame. The cell is drawn body-only (as while its skin loads) until its layer is ready.
+         * At most _lmSkinBmpMax decodes run at once and at most _lmSkinQueueBytesMax of decoded
+         * bitmaps wait for their layer (before, every new skin on screen started its decode at
+         * once: 200 skins held about 200 MB of bitmaps); past either a skin is not queued in this
+         * frame and its next draw asks again. Any other picture (an image createImageBitmap cannot
+         * decode, or no createImageBitmap) is uploaded as before, texSubImage3D from the picture,
+         * but from the same frame job instead of inside the draw (it waits for the GPU: 15-65 ms,
+         * once for every such skin of a frame before; measured again with skinqueue.js: 3-10 ms
+         * each, the first one into a new skin array 70-330 ms). A picture whose width reads 0
+         * but that has a natural size is uploaded the same way (it was uploaded inside the draw).
+         * Returns false when the node has no size at all (the synchronous upload is used then). */
+        _lmSkinBmpMax: 8,
+        _lmSkinQueueBytesMax: 32 * 1048576,
+        _lmQueueSkinUpload(node, key, own) {
+            if (!node) return false;
+            /* a cell frame decodes its own part of its picture, at its size, cut to its circle: all
+             * from its variant (#74 PX-SKIN-VARIANT-DEMAND 4, _lmVariant); one decode per variant
+             * (pend.nodes: one job per canvas, and a canvas is one variant) */
+            var v = node._lmVariant;
+            var cell = v && (v.purpose === 'cell-first' || v.purpose === 'cell-second') && v.src ? v : null;
+            var src: LmSkinNode = cell ? cell.src : node;
+            var bitmap = typeof createImageBitmap === 'function' && !node._lmBmpFail && typeof HTMLImageElement !== 'undefined' &&
+                src instanceof HTMLImageElement && src.complete && src.naturalWidth > 0 && !src._failed;
+            var canvas = !bitmap && typeof HTMLCanvasElement !== 'undefined' && node instanceof HTMLCanvasElement && node.width > 0 && node.height > 0;
+            var sync = !bitmap && !canvas && (node.width > 0 && node.height > 0 || /* undefined on a canvas: > 0 is false then */ /** @type {number} */ ((node.naturalWidth) as number) > 0 && /** @type {number} */ ((node.naturalHeight) as number) > 0);
+            if (!bitmap && !canvas && !sync) return false;
+            var size = this.glSkinTexSize || 512;
+            /* same intermediate size as before: the cacheSkin canvas (512 / graphics) */
+            var w = cell && cell.depth > 0 ? cell.depth : size;
+            var h = w;
+            var bytes = bitmap ? w * h * 4 : 0;
+            if (bitmap && ((this._lmSkinBmpN || 0) >= this._lmSkinBmpMax ||
+                (this._lmSkinQBytes || 0) > 0 && this._lmSkinQBytes + bytes > this._lmSkinQueueBytesMax)) return true;
+            var pend = this._lmSkinPend || (this._lmSkinPend = { nodes: new WeakMap(), keys: {} });
+            /* seen: the last frame a draw asked for it (_lmSkinStale); gen: the context it was asked in (_lmGlGen) */
+            /** @type {LmSkinJob} */
+            var job: LmSkinJob = { node: node, keys: key ? [key] : [], clip: !!cell && !!node._lmCircle, seen: this._glSkinFrame || 0, bytes: bytes, sync: sync, bmp: null, own: !!own, gen: this._lmGlGen };
+            pend.nodes.set(node, job);
+            if (key) pend.keys[key] = job;
+            var self = this;
+            if (!bitmap) {
+                /* the canvas (or picture) itself is uploaded, as the synchronous upload used it */
+                (this._lmSkinReady || (this._lmSkinReady = [])).push(job);
+                this._lmScheduleSkinUploads();
+                return true;
+            }
+            var opts = /** @type {ImageBitmapOptions} */ (({ resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }) as ImageBitmapOptions);
+            var r = cell ? cell.crop : null;
+            /** @param {ImageBitmapSource} from */
+            var make = function (from: ImageBitmapSource) {
+                try {
+                    return r ? createImageBitmap(from, r[0], r[1], r[2], r[3], opts) : createImageBitmap(from, opts);
+                } catch (e) {
+                    return Promise.reject(e);
+                }
+            };
+            this._lmSkinBmpN = (this._lmSkinBmpN || 0) + 1;
+            this._lmSkinQBytes = (this._lmSkinQBytes || 0) + bytes;
+            job.decoding = true;
+            function current() {
+                return job.gen === self._lmGlGen && pend.nodes.get(node) === job &&
+                    self._lmSkinPend === pend && !self._lmSkinStale(job) && !!self._lmSkinGl(true);
+            }
+            var p = src._lmBlob ? make(src._lmBlob).catch(function (error) {
+                if (!current()) throw error;
+                return make(src);
+            }) : make(src);
+            p.then(function (bmp) {
+                self._lmSkinBmpN--;
+                job.decoding = false;
+                /* no context, the context was lost (or lost and restored) while it decoded, or no
+                 * draw asked for it lately: closed now, not kept in the queue (the next draw asks again) */
+                if (!current()) {
+                    self._lmDropSkinJob(job);
+                    try { bmp.close(); } catch (e) { }
+                    return;
+                }
+                job.bmp = bmp;
+                (self._lmSkinReady || (self._lmSkinReady = [])).push(job);
+                self._lmScheduleSkinUploads();
+            }, function () {
+                self._lmSkinBmpN--;
+                job.decoding = false;
+                /* An obsolete failure must not disable bitmap decoding for
+                 * a replacement job on the current context. */
+                if (current()) node._lmBmpFail = true;
+                self._lmDropSkinJob(job);
+            });
+            return true;
+        },
+        _lmDropSkinJob(job) {
+            if (job.video) {
+                if (job.e && job.e.pending === job) job.e.pending = null;
+                return;
+            }
+            // Removing a pending-map entry cannot cancel createImageBitmap.
+            // Keep its reservation until the underlying decode settles.
+            if (job.bytes && !job.decoding) {
+                this._lmSkinQBytes -= job.bytes;
+                job.bytes = 0;
+            }
+            this._lmUnlinkSkinJob(job);
+        },
+        /* a static job's pending identity only (its node and keys, where they still name it): no
+         * byte, decode count or bitmap change, those stay with its decode callback or the ready queue */
+        _lmUnlinkSkinJob(job) {
+            var pend = this._lmSkinPend;
+            if (!pend) return;
+            if (pend.nodes.get(job.node) === job) pend.nodes.delete(job.node);
+            for (var i = 0; i < job.keys.length; i++) {
+                if (pend.keys[job.keys[i]] === job) delete pend.keys[job.keys[i]];
+            }
+        },
+        /* a static job of the current context that is still the pending job of its node */
+        _lmStaticSkinJobCurrent(job) {
+            var p = this._lmSkinPend;
+            return job.gen === this._lmGlGen && !!p && p.nodes.get(job.node) === job;
+        },
+    });
+    window._lmCore_render_pixi_skin_upload = true;
+})();

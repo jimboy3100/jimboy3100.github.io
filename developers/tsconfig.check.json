@@ -115,6 +115,7 @@
     "../LMexpress/engine/core/render/render-webgl-init.ts",
     "../LMexpress/engine/core/render/render-webgl-land.ts",
     "../LMexpress/engine/core/render/render-webgl-shaders.ts",
+    "../LMexpress/engine/core/render/render-pixi-skin-upload.ts",
     "../LMexpress/engine/core/render/render-webgl-shapes.ts",
     "../LMexpress/engine/core/render/render-webgl-text.ts",
     "../LMexpress/engine/core/replay/replay-runtime.ts",

@@ -448,4 +448,5 @@ interface Window {
     _lmSkinUploadState: { busy: boolean; originalButtonText: string | null };
     _lmPendingLeagueRequests: Array<{ type: number; at: number; current: () => boolean }>;
     _lmCore_render_backend_pref?: boolean;        /* the loaded flag of engine/core/settings/render-backend-pref.js */
+    _lmCore_render_pixi_skin_upload?: boolean;    /* the loaded flag of engine/core/render/render-pixi-skin-upload.js */
 }

@@ -614,6 +614,10 @@
       "output": "LMexpress/engine/core/render/render-webgl-shaders.js"
     },
     {
+      "source": "LMexpress/engine/core/render/render-pixi-skin-upload.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-skin-upload.js"
+    },
+    {
       "source": "LMexpress/engine/core/render/render-2d-overlays.ts",
       "output": "LMexpress/engine/core/render/render-2d-overlays.js"
     },

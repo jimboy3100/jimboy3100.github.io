@@ -135,6 +135,7 @@
         ['_lmCore_render_el_map', 'render/render-el-map.js'],
         ['_lmCore_render_webgl_init', 'render/render-webgl-init.js'],
         ['_lmCore_render_webgl_shaders', 'render/render-webgl-shaders.js'],
+        ['_lmCore_render_pixi_skin_upload', 'render/render-pixi-skin-upload.js'],
         ['_lmCore_render_webgl_land', 'render/render-webgl-land.js'],
         ['_lmCore_render_webgl_shapes', 'render/render-webgl-shapes.js'],
         ['_lmCore_render_webgl_text', 'render/render-webgl-text.js'],

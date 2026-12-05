@@ -27,7 +27,7 @@
   "LMexpress/engine/core/render/render-webgl-cells.ts": 2556,
   "LMexpress/engine/core/render/render-webgl-init.ts": 1959,
   "LMexpress/engine/core/render/render-webgl-land.ts": 2701,
-  "LMexpress/engine/core/render/render-webgl-shaders.ts": 3371,
+  "LMexpress/engine/core/render/render-webgl-shaders.ts": 3254,
   "LMexpress/engine/core/render/render-webgl-text.ts": 1832,
   "LMexpress/engine/core/settings/map-settings.ts": 1317,
   "LMexpress/engine/core/settings/theme-presets.ts": 2217,
@@ -118,7 +118,7 @@
    "(iife) > displayActiveQuests": 343
   },
   "LMexpress/engine/core/loader/feature-loaders.ts": {
-   "(iife)": 254
+   "(iife)": 253
   },
   "LMexpress/engine/core/multibox/mb-twins.ts": {
    "lmMbFrameHide": 349
@@ -159,7 +159,6 @@
    "(iife) > drawLegendWorldMapMaterialWebGL": 941
   },
   "LMexpress/engine/core/render/render-webgl-shaders.ts": {
-   "(iife)": 201,
    "(iife) > _lmGlslCell": 923
   },
   "LMexpress/engine/core/render/render-webgl-text.ts": {
