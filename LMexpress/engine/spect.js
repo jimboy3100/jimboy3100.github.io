@@ -4193,18 +4193,6 @@ class Spect {
         let id;
         /* role timing of the check + apply (clientProfiler.net; off: this one check) */
         const tApply = window.clientProfiler && window.clientProfiler.netOn ? performance.now() : -1;
-        /** @returns {string} the 0-ended text at offset (offset moves past it) */
-        const encode = () => {
-            let text;
-            for (text = '';;) {
-                const string = view.readUInt8(offset++);
-                if (string === 0) {
-                    break;
-                }
-                text += String.fromCharCode(string);
-            }
-            return text;
-        };
         /* All or nothing, as the main client's parsers (NET-03): the packet is walked whole first
          * with the one walker (LM._lmWorldWalk) and a packet cut short or malformed in any section
          * changes nothing (it used to apply its first sections and throw) and is counted
@@ -4245,6 +4233,12 @@ class Spect {
         const teamsMode = legendmod.gameMode === ':teams';
         const nickMode = !teamsMode && legendmod.gameMode !== ':party';
         const namelessSrv = !this.integrity || legendmod.serverType === 'expandingland';
+        /* the same for every record (PERF-06b): list and look helpers, own ids at all (none: a Full
+         * Map tile; nothing here adds one, opcode 32 does) */
+        const _idx = lmSpectIdx();
+        const hasLookName = typeof lmMbLookName === 'function', hasRawName = typeof lmMbRawName === 'function';
+        const hasNickOwns = typeof lmMbNickOwns === 'function', hasLookPut = typeof lmMbLookPut === 'function';
+        const ownAny = !this._lmOwnIds || this._lmOwnIds.size > 0;
         for (length = 0; length < eatEventsLength; length++) {
             const eaterRaw = view.readUInt32LE(offset), victimRaw = view.readUInt32LE(offset + 4);
             const eaterKey = this.newID(eaterRaw);
@@ -4261,9 +4255,6 @@ class Spect {
             }
             else
                 this._lmOwnForget(victimKey);
-            //remove user cell id if victim was his cell
-            //delete legendmod.indexedCells[victimID] //don't even wait for Legend mod, delete eaten cells here
-            //console.log('victim isFood',victimID.isFood)
             offset += 8;
             /* The victim is gone even when this connection does not know the eater (out of
              * its view): the server sends no removal for it afterwards, so it stayed drawn. */
@@ -4302,7 +4293,6 @@ class Spect {
             const invisible = false, remove = false;
             x = this.getX(x);
             y = this.getY(y);
-            //
             const flags = view.readUInt8(offset++);
             let extendedFlags = 0;
             if (flags & 128) {
@@ -4319,15 +4309,15 @@ class Spect {
                 const r = sr = view.readUInt8(offset++);
                 const g = sg = view.readUInt8(offset++);
                 const b = sb = view.readUInt8(offset++);
-                //snez
-                color = legendmod.rgb2Hex(~~(r * 0.9), ~~(g * 0.9), ~~(b * 0.9));
+                color = Spect._lmHex(~~(r * 0.9), ~~(g * 0.9), ~~(b * 0.9));
             }
             /* the server's colour, before the name, team, profile and food colours below (kept
              * as _lmRawColor: the shared colour of a player on this connection, lmMbLookOf; copies
              * on two connections are not matched by it, each gets its own) */
             let rawColor = color;
             if (flags & 4) {
-                skin = encode();
+                skin = Spect._lmWuText(view, offset);
+                offset += skin.length + 1;
                 if (this._lmServerType === 'expandingland') {
                     try {
                         skin = window.decodeURIComponent(escape(skin));
@@ -4336,15 +4326,14 @@ class Spect {
                 }
             }
             if (flags & 8) {
-                const rawName = encode();
+                const rawName = Spect._lmWuText(view, offset);
+                offset += rawName.length + 1;
                 try {
                     name = window.decodeURIComponent(escape(rawName));
                 }
                 catch (e) {
                     name = rawName;
                 }
-            }
-            if (flags & 10) {
             }
             const isVirus = flags & 1;
             const isEjected = !!(flags & 32);
@@ -4354,14 +4343,7 @@ class Spect {
                 if (size < 21)
                     isFood = 1;
             }
-            /*if (this.player && !this.active && !legendmod.playerCellsMulti.includes(id)){
-                invisible = true
-            }
-            else if  (this.player && this.active){
-                invisible = false
-            }*/
             id = this.newID(id);
-            //FOR COLOR
             /* The unit's own cells take the profile colour, teammates the colour they sent
              * (_lmColorSent, as on the main connection), other named cells the colour first seen
              * for the nick (LM.cellcolors, shared with the main connection, so all connections
@@ -4373,11 +4355,13 @@ class Spect {
              * painted an enemy, and lmMbShareLook spread it to the main copy. */
             let ownOrTeamColor = false, teamColour = false;
             let nickColours = nickMode;
-            const ownRec = !isVirus && !isFood && this._lmOwnsId(id);
+            const ownRec = !isVirus && !isFood && ownAny && this._lmOwnsId(id);
             /* the known cell of this record (a colour or name sent after its first record; looked
              * up once: the lookup of the cell below is the same and nothing between removes one) */
             const knownRead = !rawColor !== !name && !isVirus && !isFood;
-            const known = knownRead ? this._lmCellOf(ids, rawId, id) : null;
+            /* (_lmCellOf written out: the unit id made a key only when the index has no live cell) */
+            const knownHit = knownRead && ids !== null ? ids.get(rawId) : undefined;
+            const known = !knownRead ? null : knownHit !== undefined && !knownHit.removed ? knownHit : (legendmod.indexedCells['' + id] || null);
             const knownHere = !!known && known._lmGen === this.connectionGeneration;
             /* a name that comes later for a live piece (a piece can come nameless and get its name
              * a few packets later): its look is decided again, once, as with a colour record */
@@ -4389,7 +4373,7 @@ class Spect {
                 color = known.color || rawColor;
                 srvKnown = known._lmServerColor || null;
             }
-            const srvColor = rawColor && !isFood && !isVirus ? (srvKnown || legendmod.rgb2Hex(sr, sg, sb)) : null;
+            const srvColor = rawColor && !isFood && !isVirus ? (srvKnown || Spect._lmHex(sr, sg, sb)) : null;
             const idColour = srvColor || rawColor;
             /* a colour sent later without the name (agar.io sends the name once): the name this
              * cell already has (or the player its look was given for), under which its nick colour
@@ -4397,23 +4381,24 @@ class Spect {
             const elNameClear = this._lmServerType === 'expandingland' && !!(flags & 8) && !name;
             let colName = name;
             if (!elNameClear && !colName && rawColor && knownHere) {
-                /* (one resolver with the main parser and the share step, lmMbLookName) */
-                colName = typeof lmMbLookName === 'function' ? lmMbLookName(known, this.number, this.connectionGeneration, idColour) : (known._lmSrvName || '');
+                /* (lmMbLookName, the resolver of the main parser and the share step: the server name first) */
+                colName = known._lmSrvName || (hasLookName ? lmMbLookName(known, this.number, this.connectionGeneration, idColour) : '');
             }
             /* split pieces come without the name on private servers and Expanding Land (a piece
              * there takes its named player's look once it is known); a nameless piece is the one
              * named player of its server colour on this connection, as on the main connection */
             const namelessPieces = !isVirus && !isFood && !isEjected && !!idColour && namelessSrv;
-            if (!elNameClear && !colName && idColour && !isVirus && !isFood && !isEjected && typeof lmMbRawName === 'function') {
+            if (!elNameClear && !colName && idColour && !isVirus && !isFood && !isEjected && hasRawName) {
                 /* (only near a live piece of that player: where its split piece can be) */
                 colName = lmMbRawName(this.number, this.connectionGeneration, idColour, x, y, size);
             }
             /* ejected mass keeps its server colour; a nick's colour is one live player's on this
              * connection (lmMbNickOwns: two players of one nick are two colours) */
-            if (nickColours && (isEjected || (colName && !ownRec && idColour && typeof lmMbNickOwns === 'function' &&
+            if (nickColours && (isEjected || (colName && !ownRec && idColour && hasNickOwns &&
                 !lmMbNickOwns(this.number, this.connectionGeneration, idColour, colName, knownHere ? known : null))))
                 nickColours = false;
             let ownCustom = false;
+            let nickColour; /* LM.cellcolors[colName], read once */
             if (!isVirus && !isFood && colName !== "") {
                 if (ownRec) {
                     var _up = typeof lmUnitProfileIdx === 'function' ? profiles[lmUnitProfileIdx(this)] : profiles[application.selectedOldProfile];
@@ -4433,8 +4418,10 @@ class Spect {
                         }
                     }
                 }
-                if (nickColours && !ownOrTeamColor && legendmod.cellcolors[colName]) {
-                    color = legendmod.cellcolors[colName];
+                if (nickColours)
+                    nickColour = legendmod.cellcolors[colName];
+                if (nickColours && !ownOrTeamColor && nickColour) {
+                    color = nickColour;
                     ownOrTeamColor = true;
                 }
             }
@@ -4442,7 +4429,7 @@ class Spect {
              * first pieces' colour, or the one its copy on another connection was shown with; a
              * team colour replaces it. Not for the unit's own cells (their profile colour). */
             let look = null;
-            if (!elNameClear && !isVirus && !isFood && !isEjected && !ownRec && idColour && color && typeof lmMbLookPut === 'function') {
+            if (!elNameClear && !isVirus && !isFood && !isEjected && !ownRec && idColour && color && hasLookPut) {
                 /* (a nameless one: the look of its split group, by its cell or place) */
                 look = lmMbLookPut(this.number, this.connectionGeneration, idColour, colName, color, teamColour, knownHere ? known : null, x, y, size);
                 if (look)
@@ -4454,17 +4441,15 @@ class Spect {
              * (stored from the server colour before, the first piece showed the look and every
              * later one the server colour); the profile colour is no colour of the nick (main
              * _lmOwnColorsRestore) */
-            if (!isVirus && !isFood && colName !== "" && nickColours && !ownCustom && !legendmod.cellcolors[colName] && color)
+            if (!isVirus && !isFood && colName !== "" && nickColours && !ownCustom && !nickColour && color)
                 legendmod.cellcolors[colName] = color;
-            //
             if (isFood && !defaultmapsettings.rainbowFood) {
                 color = defaultSettings.foodColor;
             }
             /* "Simplified cell colors" (oneColoredSpectator) is drawn by the renderers
              * (lmBodyColorOverride in ogario.v4.js): the cell keeps the colours above */
             cell = null;
-            /* every list push stores the cell's slot, so removeCell() never scans */
-            var _idx = lmSpectIdx();
+            /* every list push stores the cell's slot, so removeCell() never scans (_idx) */
             /* A unit id (id + number * 2^32) is no array index: each use as a key turned the number
              * into a string. A known cell is found by its raw id (_lmCellOf); the string is made
              * only for a cell not known by it (looked up and stored in LM.indexedCells). */
@@ -4516,14 +4501,12 @@ class Spect {
                 if (look)
                     lmMbApplyLook(cell, look);
                 lmObsTrack(cell, this.number);
-                //if (!isFood) {
                 if (!isFood && !remove) {
                     if (isVirus && defaultmapsettings.virusesRange) {
                         _idx.push(legendmod.viruses, cell, '_virusIdx');
                     }
-                    //legendmod.cells.push(cell);
                     /* an id the server gave this unit (opcode 32 came first): its own cell */
-                    if (this._lmOwnsId(id))
+                    if (ownAny && this._lmOwnsId(id))
                         this._lmAdoptOwn(cell);
                 }
                 else if (isFood) {
@@ -4648,7 +4631,6 @@ class Spect {
             }
             if (extendedFlags & 2) {
                 cell.isFriend = isFriend;
-                //console.log('FB friend cell in view', isFriend)
             }
             /* Align spectator registration with main (skin-only flags & 4 and name/combined updates):
              * runs after all cell record fields are parsed, never on food/viruses/ejected mass or in :teams. */
@@ -4658,7 +4640,6 @@ class Spect {
                 legendmod.vanillaskins(regName, skin, regColor);
             }
         }
-        // var rmaxedX=rmaxedY=rminedX=rminedY=0
         eatEventsLength = view.readUInt16LE(offset);
         offset += 2;
         for (length = 0; length < eatEventsLength; length++) {
@@ -4697,6 +4678,30 @@ class Spect {
         if (tApply >= 0) /** @type {LmClientProfiler} on: tApply was taken */
             (window.clientProfiler).net.apply(this, tApply);
         return true;
+    }
+    /** @param {LmWuBuffer} view @param {number} at @returns {string} */
+    /* a record's 0-ended text at at, a character a byte (it takes its length + 1 bytes); PERF-06b: no
+     * closure of updateCells (one kept the offset of its whole record walk in a context slot) */
+    static _lmWuText(view, at) {
+        let text = '';
+        for (let c = view.readUInt8(at++); c !== 0; c = view.readUInt8(at++))
+            text += String.fromCharCode(c);
+        return text;
+    }
+    /** @param {number} r @param {number} g @param {number} b @returns {string} */
+    /* LM.rgb2Hex of colour bytes, kept in a direct-mapped table of 16384 (PERF-06b: a player's colour
+     * comes with each of its records, two strings a record); made again for another LM.rgb2Hex */
+    static _lmHex(r, g, b) {
+        const f = legendmod.rgb2Hex;
+        let m = Spect._lmHexMemo;
+        if (m === undefined || m.f !== f)
+            m = Spect._lmHexMemo = { f: f, k: new Int32Array(16384).fill(-1), v: new Array(16384).fill('') };
+        const p = (r << 16) | (g << 8) | b, i = Math.imul(p, -1640531535) >>> 18;
+        if (m.k[i] !== p) {
+            m.v[i] = f.call(legendmod, r, g, b);
+            m.k[i] = p;
+        }
+        return m.v[i];
     }
     /** @returns {'agar' | 'legacy' | 'garix'} */
     /* This connection's world update layout (a key of LM._lmWuLay): the main client's own choice
