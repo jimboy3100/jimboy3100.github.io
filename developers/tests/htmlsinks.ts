@@ -125,6 +125,8 @@ function analyse(rel: string, text: string): Site[] {
         if (isConcat(n)) return !safe(n);
         if (ts.isConditionalExpression(n)) return unsafeConcat(n.whenTrue) || unsafeConcat(n.whenFalse);
         if (ts.isBinaryExpression(n) && (n.operatorToken.kind === K.BarBarToken || n.operatorToken.kind === K.QuestionQuestionToken)) return unsafeConcat(n.left) || unsafeConcat(n.right);
+        /* a && b and a, b: the value is b (or a falsy a, no markup) */
+        if (ts.isBinaryExpression(n) && (n.operatorToken.kind === K.AmpersandAmpersandToken || n.operatorToken.kind === K.CommaToken)) return unsafeConcat(n.right);
         return false;
     };
     /* some literal piece of the argument starts a tag: '<li>' + x (jQuery's HTML string, not DOM text) */
@@ -208,7 +210,8 @@ function lowerBaseline(counts: Record<string, number>, base: Record<string, numb
 const SAMPLES: Array<[string, string]> = [
     ['innerHTML concatenation', "\nfunction lmSelfTestSink(el, nick) { el.innerHTML = '<b>' + nick + '</b>'; }\n"],
     ['innerHTML template', '\nfunction lmSelfTestSink(el, nick) { el.innerHTML = `<b>${nick}</b>`; }\n'],
-    ['innerHTML +=', '\nfunction lmSelfTestSink(el, row) { el.innerHTML += row; }\n'],
+    ['innerHTML a && concatenation', "\nfunction lmSelfTestSink(el, nick) { el.innerHTML = nick && '<b>' + nick + '</b>'; }\n"],
+    ['innerHTML +=','\nfunction lmSelfTestSink(el, row) { el.innerHTML += row; }\n'],
     ['outerHTML', "\nfunction lmSelfTestSink(el, nick) { el.outerHTML = '<i>' + (nick || '?') + '</i>'; }\n"],
     ['insertAdjacentHTML', "\nfunction lmSelfTestSink(el, nick) { el.insertAdjacentHTML('beforeend', '<li>' + nick + '</li>'); }\n"],
     ['document.write', "\nfunction lmSelfTestSink(u) { document.write('<script src=\"' + u + '\"></script>'); }\n"],
