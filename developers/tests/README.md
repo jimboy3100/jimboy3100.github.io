@@ -108,7 +108,9 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   says how to fix it or where a justified exception goes): `duplication.js` (rule 18), `loadorder.js` (and
   no new or grown load-time cycle, `fixtures/loadorder-cycles.json`),
   `globals.js` (no new global unless `fixtures/globals-allowlist.json` gives a reason), `boundaries.js`
-  (forbidden dependency directions in `fixtures/boundaries.json`, today's uses kept as debt), `publicapi.js`
+  (forbidden dependency directions in `fixtures/boundaries.json`, today's uses kept as debt: DOM tokens,
+  calls of another part's functions, state-field writes outside the owner file, cross-area private
+  members; each rule is self-tested on a sample first), `publicapi.js`
   (the globals, members and LMEvents events outside code uses, `fixtures/public-api.json`), `generated.js`
   (generated files equal their generator's output, `fixtures/generated.json`; `--all` also runs the ones
   whose inputs did not change; a missing output, two owners of one output or a generated-marked file no
