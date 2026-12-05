@@ -8,9 +8,9 @@ LegendWorld, deltav4) and record the removal in `developers/audit/manifest.json`
 
 | Library | File | Version | Loaded by |
 | --- | --- | --- | --- |
-| jQuery | `jquery-3.7.1.min.js` | 3.7.1 | play.html, LMexpress/LMexpress.html, index.html, skins/index.html, themes/index.html, Lc/Lc.html |
+| jQuery | `jquery-3.7.1.min.js` | 3.7.1 | play.html, LMexpress/LMexpress.html (the site pages run native code without jQuery) |
 | jQuery UI | `jquery-ui-1.13.3-draggable.js` | 1.13.3, Draggable only | play.html, LMexpress/LMexpress.html (Legend Mod uses only `.draggable()`) |
-| Bootstrap (JS) | `bootstrap-3.4.1.min.js` | 3.4.1 | play.html, LMexpress/LMexpress.html, themes/index.html, the library guard in LMexpress/engine/core/boot/lib-guard.js |
+| Bootstrap (JS) | `bootstrap-3.4.1.min.js` | 3.4.1 | play.html, LMexpress/LMexpress.html, the library guard in LMexpress/engine/core/boot/lib-guard.js |
 | Bootstrap Colorpicker | `bootstrap-colorpicker.min.js` / `.css` | 2.3.3 | play.html, LMexpress/LMexpress.html, library guard |
 | perfect-scrollbar | `perfect-scrollbar.jquery.min.js` / `.min.css` | 0.6.12 | play.html, LMexpress/LMexpress.html, library guard |
 | rangeslider.js | `rangeslider.min.js` / `rangeslider.css` | 2.2.1 | play.html, LMexpress/LMexpress.html, library guard |
@@ -25,7 +25,7 @@ LegendWorld, deltav4) and record the removal in `developers/audit/manifest.json`
 | Legend theme bridge | `lm-theme-bridge.js` | own code | the site pages, expanding.land, help.expanding.land |
 
 Libraries that belong to one page stay next to it: `skins/jquery.lazyload.min.js` (Lazy Load 1.9.7: the
-home page, the skins gallery, the clan pages and the shop window). The themes page's 2018 plugins (easing 1.3,
+shop window, which LMexpress/shop/shop.js loads once for LMexpress/shop/shopscript.js). The themes page's 2018 plugins (easing 1.3,
 Waypoints, countTo, Magnific Popup, Modernizr) were deleted on 2026-12-05: no page loaded them.
 
 ## Why an older version is still here
