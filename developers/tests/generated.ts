@@ -786,6 +786,50 @@ try {
 } catch (err: unknown) {
     check('engineering coverage ownership contracts pass', false, err instanceof Error ? err.message : String(err));
 }
+/* Line endings: every generated output, manifest source and output, Node output, compatibility mirror and
+ * inline-region host page resolves eol=lf in .gitattributes (or is binary / -text), so a core.autocrlf
+ * checkout keeps the LF bytes the builders compare against. */
+try {
+    const classicApi = require('../tools/build-typescript.js') as {
+        manifest(): Array<{ source: string; output: string }>;
+        compatibilityMirrorMappings(): readonly MirrorPair[];
+        INLINE_CLASSIC_REGIONS: readonly InlineRegionRow[];
+    };
+    const nodeApi = require('../tools/build-node-typescript.js') as {
+        PROJECTS: ReadonlyArray<{ outPrefix: string; sources: readonly string[] }>;
+    };
+    const lfPaths = new Set<string>();
+    for (const g of cfg.generators) {
+        for (const p of g.outputs) if (!/[*?]/.test(p)) lfPaths.add(p);
+        const matches = globMatcher(g.outputs.filter((p) => /[*?]/.test(p)));
+        for (const p of present) if (matches(p)) lfPaths.add(p);
+    }
+    for (const row of classicApi.manifest()) { lfPaths.add(row.source); lfPaths.add(row.output); }
+    for (const proj of nodeApi.PROJECTS) for (const rel of proj.sources) {
+        lfPaths.add(proj.outPrefix + rel);
+        lfPaths.add(proj.outPrefix + rel.replace(/\.([cm]?)ts$/, '.$1js'));
+    }
+    for (const m of classicApi.compatibilityMirrorMappings()) lfPaths.add(m.to);
+    for (const r of classicApi.INLINE_CLASSIC_REGIONS) lfPaths.add(r.output);
+    const list = [...lfPaths].sort();
+    const r = cp.spawnSync('git', ['check-attr', '-z', '--stdin', 'eol', 'text', 'binary'], { cwd: ROOT, input: list.join('\0'), encoding: 'utf8', maxBuffer: 1 << 26 });
+    if (r.error || r.status !== 0) throw new Error('git check-attr failed: ' + (r.error ? r.error.message : r.stderr));
+    const attrs = new Map<string, Record<string, string>>();
+    const parts = r.stdout.split('\0');
+    for (let i = 0; i + 2 < parts.length; i += 3) {
+        const rec = attrs.get(parts[i]) || {};
+        rec[parts[i + 1]] = parts[i + 2];
+        attrs.set(parts[i], rec);
+    }
+    const offenders = list.filter((p) => {
+        const a = attrs.get(p) || {};
+        return !(a.eol === 'lf' || a.binary === 'set' || a.text === 'unset');
+    });
+    check('generated outputs, sources and region hosts resolve eol=lf (' + list.length + ' paths)', offenders.length === 0,
+        offenders.join('\n       ') + '\n       Add a "text eol=lf" rule to .gitattributes for each (binary files stay binary).');
+} catch (err: unknown) {
+    check('generated outputs, sources and region hosts resolve eol=lf', false, err instanceof Error ? err.message : String(err));
+}
 console.log('(' + (Date.now() - t0) + ' ms)');
 if (fail) process.exit(1);
 console.log('generated ok');
