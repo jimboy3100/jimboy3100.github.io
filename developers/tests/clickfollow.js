@@ -89,6 +89,8 @@ vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent S
 vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
 vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
 vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
+/* render-backend-pref.js (loaded just after map-settings.js): lmFoldLegacySettings calls its lmFoldRenderBackend */
+vm.runInContext(cut('var _lmRenderBackend = ', 'window._lmCore_render_backend_pref'), ctx);
 vm.runInContext('var profiles = [];', ctx);
 vm.runInContext(cut('function lmMultiboxControlledPlayer() {', 'function lmActiveUnit('), ctx);
 let activeSpect = null;
