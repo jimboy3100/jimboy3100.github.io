@@ -407,9 +407,10 @@ node developers/bench/pixi-mesh.js --pixi path/to/pixi.min.js    # PixiJS 7 (or 
 ```
 
 Runs bench.js scenes in headless Chrome, freezes the world and draws the same snapshot every frame
-with the game's own path (drawWebGLCellBatch + Canvas2D drawFood), with a PixiJS custom mesh (one
-indexed body mesh, one instanced food mesh) and with the same packer on raw WebGL2, in alternating
-blocks: CPU, frame interval, GPU timer queries, a synchronous total, draw/GL calls, upload bytes,
+with the game's own jelly pack and GLSL (_lmJellyPack on a WebGL2 canvas of its own, plus Canvas2D
+drawFood), with a PixiJS custom mesh (one indexed body mesh, one instanced food mesh) and with the
+same packer on raw WebGL2, in alternating blocks (no labels): CPU, frame interval, GPU timer queries,
+a synchronous total, draw/GL calls, upload bytes,
 heap growth, draw order and the pixel difference of the pictures (`--scenes`, `--rounds`, `--frames`,
 `--no-images`). Writes `out/pixi-mesh-<label>.json`/`.md` and the pictures. play.html loads neither
 this nor PixiJS.

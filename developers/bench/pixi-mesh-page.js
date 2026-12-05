@@ -5,15 +5,13 @@
  * evaluates PixiJS and this file in the bench page after a scene is set up.
  *
  * Both sides draw the same snapshot (LM.cells with this frame's jelly points, LM.food), every
- * frame from scratch:
+ * frame from scratch (no labels: the prototype has none):
  *   lm    drawRender._lmJellyPack(LM.cells) (the jelly pack the PixiJS jelly meshes draw) with its
  *         GLSL (_lmGlslJelly) on a WebGL2 canvas of its own + drawFood() on the game's Canvas2D
  *         canvas (what renderFrame does for them; jelly physics not included)
  *   pixi  the same cells packed into ONE indexed mesh (fill fan + virus border band per cell, in
  *         cell order: painter's order instead of a depth buffer) and the food as ONE instanced
  *         mesh, drawn by a PIXI.Renderer on its own WebGL2 canvas of the same size
- *   lmtext  lm + drawWebGLTextPass on the game's WebGL2 canvas while the custom WebGL renderer
- *         runs (labels; the prototype has no text, shown for reference)
  * Measured: CPU ms per frame (submission), frame interval (unthrottled frames), GPU time with
  * EXT_disjoint_timer_query_webgl2 when Chrome offers it, a synchronous total (frames + 1-pixel
  * readback), draw/GL calls and bytes uploaded per frame, buffer memory, JS heap growth, and the
@@ -332,7 +330,7 @@
     var FOOD_FS = 'precision mediump float;\nvarying vec2 vUV; varying vec4 vColor; varying float vRpx;\n' +
         'void main() { float a = clamp((1.0 - length(vUV)) * vRpx + 0.5, 0.0, 1.0); if (a <= 0.0) discard; gl_FragColor = vec4(vColor.rgb, vColor.a * a); }';
     /* The shared front end: the frame's snapshot packed once per frame and side, with the same
-     * visibility rules and colour rules as drawWebGLCellBatch's jelly path (skins and the virus
+     * visibility rules and colour rules as the game's jelly pack (_lmJellyPack; skins and the virus
      * glow are not part of the prototype: they are counted in `unsupported`). */
     function Front() {
         this.body = new BodyPack();
@@ -808,11 +806,6 @@
         gl.bindVertexArray(null);
         return true;
     };
-    LmSide.prototype.text = function () {
-        var dr = window.drawRender;
-        if (dr.glTextProgram && dr.glTextVAO && dr.gl)
-            dr.drawWebGLTextPass(dr.gl, window.legendmod.cells);
-    };
     LmSide.prototype.food = function () {
         var dr = window.drawRender, ctx = dr.ctx;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -821,11 +814,9 @@
         dr.drawFood();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
-    LmSide.prototype.frame = function (t, text) {
+    LmSide.prototype.frame = function (t) {
         var t0 = now();
         var ok = this.bodies();
-        if (text)
-            this.text();
         this.gl.disable(this.gl.DEPTH_TEST);
         var t1 = now();
         this.food();
@@ -1126,25 +1117,21 @@
                 lmJellyArraysMB: r2((arrBytes(dr.glJellyVertexData) + arrBytes(dr.glJellyStrokeVertexData) + arrBytes(dr.glJellyIndexData) + arrBytes(dr.glJellyStrokeIndexData)) / 1048576),
                 meshArraysMB: r2((bp.bytes() + P.front.food.bytes()) / 1048576)
             };
-            /* -------- timed frames: blocks lm, pixi, raw, raw, pixi, lm (drift cancels), then lmtext -------- */
+            /* -------- timed frames: blocks lm, pixi, raw, raw, pixi, lm (drift cancels) -------- */
             var tm = {
                 lm: new GpuTimer(gl),
                 pixi: new GpuTimer(P.gl),
-                raw: new GpuTimer(R.gl),
-                lmtext: null
+                raw: new GpuTimer(R.gl)
             };
-            tm.lmtext = tm.lm;
             res.gpuTimer = !!(tm.lm.ext && tm.pixi.ext && tm.raw.ext);
             var rounds = opts.rounds || 3, per = opts.frames || 60, warm = opts.warm != null ? opts.warm : 5;
             var seq = [];
             for (var r = 0; r < rounds; r++)
                 seq.push('lm', 'pixi', 'raw', 'raw', 'pixi', 'lm');
-            seq.push('lmtext', 'lmtext');
             var acc = {
                 lm: { cpu: [], pack: [], draw: [], food: [], iv: [], heapPerFrame: [], blocks: 0 },
                 pixi: { cpu: [], pack: [], draw: [], food: [], iv: [], heapPerFrame: [], blocks: 0 },
-                raw: { cpu: [], pack: [], draw: [], food: [], iv: [], heapPerFrame: [], blocks: 0 },
-                lmtext: { cpu: [], pack: [], draw: [], food: [], iv: [], heapPerFrame: [], blocks: 0 }
+                raw: { cpu: [], pack: [], draw: [], food: [], iv: [], heapPerFrame: [], blocks: 0 }
             };
             for (var b = 0; b < seq.length && !res.error; b++) {
                 var m = seq[b], A = acc[m], side = m === 'pixi' ? P : m === 'raw' ? R : null;
@@ -1158,7 +1145,7 @@
                     if (k === warm)
                         hb = heap();
                     tm[m].begin();
-                    var rc = side ? meshFrame(side, t, '') : lm.frame(t, m === 'lmtext');
+                    var rc = side ? meshFrame(side, t, '') : lm.frame(t);
                     tm[m].end(k >= warm ? m : '-');
                     var dt = now() - t0;
                     if (rc < 0) {
@@ -1206,7 +1193,7 @@
                     if (sd)
                         meshFrame(sd, null, '');
                     else
-                        lm.frame(null, false);
+                        lm.frame(null);
                 }
                 if (sd)
                     sd.gl.readPixels(0, 0, 1, 1, sd.gl.RGBA, sd.gl.UNSIGNED_BYTE, px1);

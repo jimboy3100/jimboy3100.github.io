@@ -56,8 +56,8 @@ function md(meta, rows) {
         '- pixi: pack + PIXI.Renderer.render of one body mesh and one instanced food mesh (custom Shader/Geometry)',
         '- raw: the same packer and shaders on a raw WebGL2 context (no PixiJS)',
         'CPU = submission time on the main thread; iv = frame interval (unthrottled frames); GPU = EXT_disjoint_timer_query_webgl2 (lm: WebGL bodies only, its Canvas2D food is not in it); sync = N frames + 1-pixel readback, per frame (CPU + GPU). Values lm / pixi / raw, p50 unless noted.', '',
-        '| scene | bodies / jelly points / food | CPU p50 | CPU p95 | lm food (2D) | pack pixi / raw | lm + text | iv | GPU | sync | draws | GL calls | upload KB | heap B/frame | order | body px diff >64 % / alpha >128 % | food px diff >64 % / alpha >32 % |',
-        '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|'];
+        '| scene | bodies / jelly points / food | CPU p50 | CPU p95 | lm food (2D) | pack pixi / raw | iv | GPU | sync | draws | GL calls | upload KB | heap B/frame | order | body px diff >64 % / alpha >128 % | food px diff >64 % / alpha >32 % |',
+        '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|'];
     rows.forEach((r) => {
         const x = r.extra || {};
         if (!x.timed || !x.calls || !x.parity || !x.world || !x.order || !x.syncMsPerFrame) {
@@ -67,7 +67,7 @@ function md(meta, rows) {
         const t = x.timed, c = x.calls, p = x.parity;
         L.push('| ' + [r.name, x.world.drawnBodies + ' / ' + x.world.jellyPoints + ' / ' + x.world.foodDrawn,
             three(t, (o) => f2(o.cpuMs.p50)), three(t, (o) => f2(o.cpuMs.p95)), f2(t.lm.foodMs?.p50),
-            f2(t.pixi.packMs?.p50) + ' / ' + f2(t.raw.packMs?.p50), f2(t.lmtext.cpuMs.p50),
+            f2(t.pixi.packMs?.p50) + ' / ' + f2(t.raw.packMs?.p50),
             three(t, (o) => f2(o.frameIntervalMs.p50)), three(t, (o) => (o.gpuMs ? f2(o.gpuMs.p50) : 'n/a')), three(x.syncMsPerFrame, (o) => f2(o.p50)),
             c.lm.glDraws + ' (+' + (c.lm.foodCtxFills ?? 0) + ' 2D fills) / ' + c.pixi.glDraws + ' / ' + c.raw.glDraws, three(c, (o) => o.glCalls),
             three(c, (o) => Math.round(o.uploadBytes / 1024)), three(t, (o) => o.heapBytesPerFrame ?? '-'),

@@ -4,15 +4,13 @@
  * evaluates PixiJS and this file in the bench page after a scene is set up.
  *
  * Both sides draw the same snapshot (LM.cells with this frame's jelly points, LM.food), every
- * frame from scratch:
+ * frame from scratch (no labels: the prototype has none):
  *   lm    drawRender._lmJellyPack(LM.cells) (the jelly pack the PixiJS jelly meshes draw) with its
  *         GLSL (_lmGlslJelly) on a WebGL2 canvas of its own + drawFood() on the game's Canvas2D
  *         canvas (what renderFrame does for them; jelly physics not included)
  *   pixi  the same cells packed into ONE indexed mesh (fill fan + virus border band per cell, in
  *         cell order: painter's order instead of a depth buffer) and the food as ONE instanced
  *         mesh, drawn by a PIXI.Renderer on its own WebGL2 canvas of the same size
- *   lmtext  lm + drawWebGLTextPass on the game's WebGL2 canvas while the custom WebGL renderer
- *         runs (labels; the prototype has no text, shown for reference)
  * Measured: CPU ms per frame (submission), frame interval (unthrottled frames), GPU time with
  * EXT_disjoint_timer_query_webgl2 when Chrome offers it, a synchronous total (frames + 1-pixel
  * readback), draw/GL calls and bytes uploaded per frame, buffer memory, JS heap growth, and the
@@ -242,7 +240,7 @@
         'void main() { float a = clamp((1.0 - length(vUV)) * vRpx + 0.5, 0.0, 1.0); if (a <= 0.0) discard; gl_FragColor = vec4(vColor.rgb, vColor.a * a); }';
 
     /* The shared front end: the frame's snapshot packed once per frame and side, with the same
-     * visibility rules and colour rules as drawWebGLCellBatch's jelly path (skins and the virus
+     * visibility rules and colour rules as the game's jelly pack (_lmJellyPack; skins and the virus
      * glow are not part of the prototype: they are counted in `unsupported`). */
     function Front(this: FrontInstance) {
         this.body = new (BodyPack as unknown as new () => BodyPackInstance)();
@@ -590,10 +588,6 @@
         gl.bindVertexArray(null);
         return true;
     };
-    LmSide.prototype.text = function (this: LmSideInstance) {
-        var dr = window.drawRender;
-        if (dr.glTextProgram && dr.glTextVAO && dr.gl) dr.drawWebGLTextPass(dr.gl, window.legendmod.cells);
-    };
     LmSide.prototype.food = function (this: LmSideInstance) {
         var dr = window.drawRender, ctx = dr.ctx!;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -602,10 +596,9 @@
         dr.drawFood();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
     };
-    LmSide.prototype.frame = function (this: LmSideInstance, t: FrameTiming | null, text: boolean): number {
+    LmSide.prototype.frame = function (this: LmSideInstance, t: FrameTiming | null): number {
         var t0 = now();
         var ok = this.bodies();
-        if (text) this.text();
         this.gl.disable(this.gl.DEPTH_TEST);
         var t1 = now();
         this.food();
@@ -840,24 +833,20 @@
                 meshArraysMB: r2((bp.bytes() + P.front.food.bytes()) / 1048576)
             };
 
-            /* -------- timed frames: blocks lm, pixi, raw, raw, pixi, lm (drift cancels), then lmtext -------- */
+            /* -------- timed frames: blocks lm, pixi, raw, raw, pixi, lm (drift cancels) -------- */
             var tm: Record<SideMode, GpuTimerInstance> = {
                 lm: new (GpuTimer as unknown as new (g: WebGL2RenderingContext) => GpuTimerInstance)(gl),
                 pixi: new (GpuTimer as unknown as new (g: WebGL2RenderingContext) => GpuTimerInstance)(P.gl),
-                raw: new (GpuTimer as unknown as new (g: WebGL2RenderingContext) => GpuTimerInstance)(R.gl),
-                lmtext: null as unknown as GpuTimerInstance
+                raw: new (GpuTimer as unknown as new (g: WebGL2RenderingContext) => GpuTimerInstance)(R.gl)
             };
-            tm.lmtext = tm.lm;
             res.gpuTimer = !!(tm.lm.ext && tm.pixi.ext && tm.raw.ext);
             var rounds = opts.rounds || 3, per = opts.frames || 60, warm = opts.warm != null ? opts.warm : 5;
             var seq: SideMode[] = [];
             for (var r = 0; r < rounds; r++) seq.push('lm', 'pixi', 'raw', 'raw', 'pixi', 'lm');
-            seq.push('lmtext', 'lmtext');
             var acc: Record<SideMode, { cpu: number[]; pack: number[]; draw: number[]; food: number[]; iv: number[]; heapPerFrame: number[]; blocks: number }> = {
                 lm: { cpu: [], pack: [], draw: [], food: [], iv: [], heapPerFrame: [], blocks: 0 },
                 pixi: { cpu: [], pack: [], draw: [], food: [], iv: [], heapPerFrame: [], blocks: 0 },
-                raw: { cpu: [], pack: [], draw: [], food: [], iv: [], heapPerFrame: [], blocks: 0 },
-                lmtext: { cpu: [], pack: [], draw: [], food: [], iv: [], heapPerFrame: [], blocks: 0 }
+                raw: { cpu: [], pack: [], draw: [], food: [], iv: [], heapPerFrame: [], blocks: 0 }
             };
             for (var b = 0; b < seq.length && !res.error; b++) {
                 var m = seq[b], A = acc[m], side = m === 'pixi' ? P : m === 'raw' ? R : null;
@@ -870,7 +859,7 @@
                     var t: FrameTiming = { pack: 0, draw: 0, food: 0 }, t0 = now();
                     if (k === warm) hb = heap();
                     tm[m].begin();
-                    var rc = side ? meshFrame(side, t, '') : lm.frame(t, m === 'lmtext');
+                    var rc = side ? meshFrame(side, t, '') : lm.frame(t);
                     tm[m].end(k >= warm ? m : '-');
                     var dt = now() - t0;
                     if (rc < 0) { res.error = m + ' frame failed'; break; }
@@ -902,7 +891,7 @@
                 var mm = sq[q], sd = mm === 'pixi' ? P : mm === 'raw' ? R : null;
                 await raf();
                 var s0 = now();
-                for (var z = 0; z < N; z++) { if (sd) meshFrame(sd, null, ''); else lm.frame(null, false); }
+                for (var z = 0; z < N; z++) { if (sd) meshFrame(sd, null, ''); else lm.frame(null); }
                 if (sd) sd.gl.readPixels(0, 0, 1, 1, sd.gl.RGBA, sd.gl.UNSIGNED_BYTE, px1);
                 else { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px1); dr.ctx!.getImageData(0, 0, 1, 1); }
                 sync[mm].push((now() - s0) / N);
@@ -1083,9 +1072,8 @@ interface LmSideInstance {
     idxCells: number;
     upload(P: LmJellyPart, v: Float32Array, count: number, idx: Uint32Array, from: number, to: number): void;
     bodies(): boolean;
-    text(): void;
     food(): void;
-    frame(t: FrameTiming | null, text: boolean): number;
+    frame(t: FrameTiming | null): number;
 }
 interface DisjointTimerExt {
     TIME_ELAPSED_EXT: number;
@@ -1134,7 +1122,7 @@ interface DiffStats {
     alphaOver32Pct: number;
     alphaOver128Pct: number;
 }
-type SideMode = 'lm' | 'pixi' | 'raw' | 'lmtext';
+type SideMode = 'lm' | 'pixi' | 'raw';
 interface CompareOptions {
     rounds?: number;
     frames?: number;
