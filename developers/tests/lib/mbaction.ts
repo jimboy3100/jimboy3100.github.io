@@ -14,7 +14,7 @@ import sourcePaths = require('./source-paths');
 import testHelpers = require('./test-helpers');
 const { readEngineCore } = sourcePaths;
 /* a function or method from `head` to its closing brace (braces in comments and strings skipped) */
-const { codeBlock: body } = testHelpers;
+const { codeBlock: body, advanceClock } = testHelpers;
 
 const root = process.env.LM_ROOT || path.join(__dirname, '..', '..', '..');
 
@@ -110,13 +110,13 @@ function world(opt?: ActionWorldOpt): ActionWorld {
     if (ca < 0 || cb < 0) missing.push('window.core.act');
     const app = APP.map((m) => pick('\n        ' + m + '(').trim());
     const lm = LMM.map((m) => pick('\n        ' + m + '(').trim());
-    let now = 0;
-    const timers: { f: () => void; at: number }[] = [], log: string[] = [];
-    let frames: ((ts: number) => void)[] = [];
+    /* the virtual clock (test-helpers.ts advanceClock) */
+    const clk: { now: number; timers: { f: () => void; at: number }[]; frames: ((ts: number) => void)[] } = { now: 0, timers: [], frames: [] };
+    const log: string[] = [];
     const ctx = {
-        Math, Number, Object, Array, JSON, Date, console: { log() { }, warn() { } }, performance: { now: () => now },
-        setTimeout: (f: () => void, d?: number) => { timers.push({ f, at: now + Math.max(0, +(d || 0) || 0) }); return timers.length; }, clearTimeout() { },
-        requestAnimationFrame: (f: (ts: number) => void) => { frames.push(f); return frames.length; }, cancelAnimationFrame: () => { frames = []; },
+        Math, Number, Object, Array, JSON, Date, console: { log() { }, warn() { } }, performance: { now: () => clk.now },
+        setTimeout: (f: () => void, d?: number) => { clk.timers.push({ f, at: clk.now + Math.max(0, +(d || 0) || 0) }); return clk.timers.length; }, clearTimeout() { },
+        requestAnimationFrame: (f: (ts: number) => void) => { clk.frames.push(f); return clk.frames.length; }, cancelAnimationFrame: () => { clk.frames = []; },
         defaultmapsettings: { macroFeeding: 10, lineSplitCount: 2, lineSplitHold: 300 }, spects: [] as ActionPlayerStub[], $: () => ({ is: () => !!ctx._menu, show() { }, hide() { } })
     } as unknown as ActionContext;
     ctx.window = ctx;
@@ -134,7 +134,7 @@ function world(opt?: ActionWorldOpt): ActionWorld {
     const cell = (): ActionCell => ({ x: 100, y: 100, size: 120, targetSize: 120 });
     const W: ActionWorldReady = {
         ctx, log, missing: null,
-        get now() { return now; },
+        get now() { return clk.now; },
         app: () => ctx.application,
         core: () => ctx.core,
         lm: () => ctx.legendmod,
@@ -145,7 +145,7 @@ function world(opt?: ActionWorldOpt): ActionWorld {
         state(s?: ActionStateOpt) {
             const st = Object.assign({ main: 'alive', unit: 'alive', focus: 0, server: 'agario' }, s);
             /* frames are kept: a loop that ended sees its flag off; the pad's loop goes on */
-            now = 0; timers.length = 0; log.length = 0; ctx._menu = false;
+            clk.now = 0; clk.timers.length = 0; log.length = 0; ctx._menu = false;
             const L = Object.create(ctx.LMproto) as Record<string, unknown>;
             Object.assign(L, player('main', {}), {
                 play: st.main === 'alive', isSpectateEnabled: st.main === 'spectating', isFreeSpectate: false, _isWorldSpectating: false,
@@ -175,15 +175,7 @@ function world(opt?: ActionWorldOpt): ActionWorld {
         },
         /* runs the timers due and a frame every 16 ms for ms */
         advance(ms: number) {
-            const end = now + ms;
-            for (let g = 0; g < 100000 && now < end; g++) {
-                timers.sort((x, y) => x.at - y.at);
-                const nextT = timers.length ? timers[0].at : Infinity, nextF = (Math.floor(now / 16) + 1) * 16;
-                const t = Math.min(nextT, nextF, end);
-                now = Math.max(now, t);
-                if (timers.length && timers[0].at <= now) { timers.shift()!.f(); continue; }
-                if (now === nextF) { const f = frames; frames = []; f.forEach((cb) => cb(now)); }
-            }
+            advanceClock(clk, ms);
             return W;
         },
         count(who: string) { return log.filter((s) => s.indexOf(who + ':') === 0).length; },

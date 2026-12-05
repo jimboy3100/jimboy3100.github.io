@@ -907,14 +907,6 @@
    },
    {
     "members": [
-     "developers/tests/mbdeath.js#advance",
-     "developers/tests/mbswap.js#run"
-    ],
-    "lines": 15,
-    "exact": true
-   },
-   {
-    "members": [
      "developers/tests/director.js#cut",
      "developers/tests/fullmaplifecycle.js#blk",
      "developers/tests/ingamespect.js#fnOf"

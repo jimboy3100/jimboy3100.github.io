@@ -42,7 +42,7 @@ import differential = require('./lib/differential');
 
 const _lmReadSource = sourcePaths.readSource;
 const _lmResolvePath = sourcePaths.resolvePath;
-const { braceBlock: block } = testHelpers;
+const { braceBlock: block, advanceClock } = testHelpers;
 /* every context's unit machine at the end: no illegal step, no drift (lib/lifecycle-cover.js watch) */
 LCW.watch();
 const root = path.join(__dirname, '..', '..');
@@ -2780,13 +2780,14 @@ interface MbSceneCtx {
             const s = MB.scene(Object.assign({ players: 3 }, opt));
             MB.populate(s); s.step(2);
             const ctx = s.ctx as unknown as MbSceneCtx, LM = s.LM as unknown as Record<string, unknown> & { pause?: boolean; socket?: object; _connectSeq?: number; serverType?: string; flushSpecsData(): void }, log: string[] = [];
-            const timers: Array<{ id: number; f: () => void; at: number }> = [];
-            let now = 0, frames: Array<(now: number) => void> = [], tid = 0;
-            ctx.performance = { now: () => now };
-            ctx.setTimeout = (f, d) => { timers.push({ id: ++tid, f, at: now + Math.max(0, +(d || 0) || 0) }); return tid; };
-            ctx.clearTimeout = (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); };
-            ctx.requestAnimationFrame = (f) => { frames.push(f); return frames.length; };
-            ctx.cancelAnimationFrame = () => { frames = []; };
+            /* the virtual clock (lib/test-helpers.ts advanceClock) */
+            const clk: { now: number; timers: Array<{ id: number; f: () => void; at: number }>; frames: Array<(now: number) => void> } = { now: 0, timers: [], frames: [] };
+            let tid = 0;
+            ctx.performance = { now: () => clk.now };
+            ctx.setTimeout = (f, d) => { clk.timers.push({ id: ++tid, f, at: clk.now + Math.max(0, +(d || 0) || 0) }); return tid; };
+            ctx.clearTimeout = (id) => { const i = clk.timers.findIndex((t) => t.id === id); if (i >= 0) clk.timers.splice(i, 1); };
+            ctx.requestAnimationFrame = (f) => { clk.frames.push(f); return clk.frames.length; };
+            ctx.cancelAnimationFrame = () => { clk.frames = []; };
             ctx.$ = () => ({ hide: noop, show: noop });
             ctx.ogario = LM; ctx.resetonkeydown = noop; ctx.defaultmapsettings.macroFeeding = 10;
             vm.runInContext(code, s.ctx);
@@ -2799,16 +2800,7 @@ interface MbSceneCtx {
             }
             LM.socket = {}; LM._connectSeq = 1; LM.serverType = 'agario';
             ctx.application._lmLifeStartAt = 5;
-            const advance = (ms2: number): void => {
-                const end = now + ms2;
-                for (let g = 0; g < 100000 && now < end; g++) {
-                    timers.sort((x, y) => x.at - y.at);
-                    const nf = (Math.floor(now / 16) + 1) * 16, nt = timers.length ? timers[0].at : Infinity;
-                    now = Math.max(now, Math.min(nt, nf, end));
-                    if (timers.length && timers[0].at <= now) { timers.shift()!.f(); continue; }
-                    if (now === nf) { const f = frames; frames = []; f.forEach((cb2) => cb2(now)); }
-                }
-            };
+            const advance = (ms2: number): void => advanceClock(clk, ms2);
             const W = {
                 s, ctx, LM, app: ctx.application, log, advance,
                 unit: (slot: number): MbUnitObj => s.player(slot)!.unit as unknown as MbUnitObj,

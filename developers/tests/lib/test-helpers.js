@@ -7,6 +7,8 @@
  *   needBlock(src, head, file)      codeBlock, or an Error naming the file
  *   TestCell                        the fields and constructor of the game's cell class (ogarbasicassembly)
  *                                   for the stand-in cell classes of the tests
+ *   advanceClock(clock, ms)         a virtual clock { now, timers, frames } moved on: its timers in time
+ *                                   order and the animation frames every 16 ms
  * const { codeBlock } = require('./lib/test-helpers.js'); */
 'use strict';
 /* from `start` (searched from index `from`) to the brace that closes the first block that opens at or
@@ -87,5 +89,23 @@ class TestCell {
         this.targetSize = size;
     }
 }
-const api = { braceBlock, codeBlock, needBlock, TestCell };
+/* moves the clock on by ms: each timer runs at its time, the requested frames every 16 ms */
+function advanceClock(c, ms) {
+    const end = c.now + ms;
+    for (let g = 0; g < 100000 && c.now < end; g++) {
+        c.timers.sort((x, y) => x.at - y.at);
+        const nf = (Math.floor(c.now / 16) + 1) * 16, nt = c.timers.length ? c.timers[0].at : Infinity;
+        c.now = Math.max(c.now, Math.min(nt, nf, end));
+        if (c.timers.length && c.timers[0].at <= c.now) {
+            c.timers.shift().f();
+            continue;
+        }
+        if (c.now === nf) {
+            const f = c.frames;
+            c.frames = [];
+            f.forEach((cb) => cb(c.now));
+        }
+    }
+}
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock };
 module.exports = api;

@@ -21,7 +21,7 @@ import MB = require('./lib/mbplayers');
 
 LCW.watch();
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
-const { braceBlock: block } = testHelpers;
+const { braceBlock: block, advanceClock } = testHelpers;
 const read = (p: string): string => _lmReadSource(p).replace(/\r\n/g, '\n');
 const v4 = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
 const sp = read(process.argv[3] || _lmResolvePath('ogario/' + ('spect.js')));
@@ -1423,13 +1423,14 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
     else {
         const make = () => {
             const e = env({ focus: null, mainAlive: true, units: 1, slots: true }), c = e.ctx;
-            let now = 0, frames: Array<(ts: number) => void> = [];
-            const timers: Array<{ f: () => void; at: number }> = [], sent: string[] = [];
-            c.performance = { now: () => now };
-            c.setTimeout = (f: () => void, d?: number) => { timers.push({ f, at: now + Math.max(0, d || 0) }); return timers.length; };
+            /* the virtual clock (lib/test-helpers.ts advanceClock) */
+            const clk: { now: number; timers: Array<{ f: () => void; at: number }>; frames: Array<(ts: number) => void> } = { now: 0, timers: [], frames: [] };
+            const sent: string[] = [];
+            c.performance = { now: () => clk.now };
+            c.setTimeout = (f: () => void, d?: number) => { clk.timers.push({ f, at: clk.now + Math.max(0, d || 0) }); return clk.timers.length; };
             c.clearTimeout = () => { };
-            c.requestAnimationFrame = (f: (ts: number) => void) => { frames.push(f); return frames.length; };
-            c.cancelAnimationFrame = () => { frames = []; };
+            c.requestAnimationFrame = (f: (ts: number) => void) => { clk.frames.push(f); return clk.frames.length; };
+            c.cancelAnimationFrame = () => { clk.frames = []; };
             const clockFn = block(v4, 'function lmClockMs(') || '';
             vm.runInContext(au + '\n' + clockFn + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m!.trim()).join(',\n') + '\n});\n' +
                 'var defaultmapsettings = { macroFeeding: 10 }, ogario = legendmod; function resetonkeydown() { } function $() { return { show() { }, hide() { } }; }\n' +
@@ -1440,16 +1441,7 @@ for (const how of ['terminate', 'beforecalculation'] as const) {
             who('P1', c.legendmod); c.legendmod.serverType = 'agario'; c.legendmod.resetTargetPosition = () => { };
             who('P2', e.unit(1));
             c.application._lmLifeStartAt = 1;
-            const run = (ms2: number): void => {
-                const end = now + ms2;
-                for (let g = 0; g < 100000 && now < end; g++) {
-                    timers.sort((x, y) => x.at - y.at);
-                    const nf = (Math.floor(now / 16) + 1) * 16, nt = timers.length ? timers[0].at : Infinity;
-                    now = Math.max(now, Math.min(nt, nf, end));
-                    if (timers.length && timers[0].at <= now) { timers.shift()!.f(); continue; }
-                    if (now === nf) { const f = frames; frames = []; f.forEach((cb2) => cb2(now)); }
-                }
-            };
+            const run = (ms2: number): void => advanceClock(clk, ms2);
             /* the switch key (Tab): P1 <-> P2 */
             const tab = () => c.application.multiboxchange();
             return { e, c, app: c.application, sent, run, tab, n: (name: string, from?: number) => sent.slice(from || 0).filter((s) => s.indexOf(name + ':') === 0).length };

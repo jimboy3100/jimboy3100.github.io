@@ -14,7 +14,7 @@ const sourcePaths = require("./source-paths");
 const testHelpers = require("./test-helpers");
 const { readEngineCore } = sourcePaths;
 /* a function or method from `head` to its closing brace (braces in comments and strings skipped) */
-const { codeBlock: body } = testHelpers;
+const { codeBlock: body, advanceClock } = testHelpers;
 const root = process.env.LM_ROOT || path.join(__dirname, '..', '..', '..');
 const APP = ['feed', '_lmFeedTick', 'macroFeedPerm', 'macroFeed', '_lmMacroId', '_lmMacroSame', '_lmSplitRun',
     'split', 'doubleSplit', 'crazyDoubleSplit', 'popSplit', 'tripleSplit', 'split16'];
@@ -34,13 +34,13 @@ function world(opt) {
         missing.push('window.core.act');
     const app = APP.map((m) => pick('\n        ' + m + '(').trim());
     const lm = LMM.map((m) => pick('\n        ' + m + '(').trim());
-    let now = 0;
-    const timers = [], log = [];
-    let frames = [];
+    /* the virtual clock (test-helpers.ts advanceClock) */
+    const clk = { now: 0, timers: [], frames: [] };
+    const log = [];
     const ctx = {
-        Math, Number, Object, Array, JSON, Date, console: { log() { }, warn() { } }, performance: { now: () => now },
-        setTimeout: (f, d) => { timers.push({ f, at: now + Math.max(0, +(d || 0) || 0) }); return timers.length; }, clearTimeout() { },
-        requestAnimationFrame: (f) => { frames.push(f); return frames.length; }, cancelAnimationFrame: () => { frames = []; },
+        Math, Number, Object, Array, JSON, Date, console: { log() { }, warn() { } }, performance: { now: () => clk.now },
+        setTimeout: (f, d) => { clk.timers.push({ f, at: clk.now + Math.max(0, +(d || 0) || 0) }); return clk.timers.length; }, clearTimeout() { },
+        requestAnimationFrame: (f) => { clk.frames.push(f); return clk.frames.length; }, cancelAnimationFrame: () => { clk.frames = []; },
         defaultmapsettings: { macroFeeding: 10, lineSplitCount: 2, lineSplitHold: 300 }, spects: [], $: () => ({ is: () => !!ctx._menu, show() { }, hide() { } })
     };
     ctx.window = ctx;
@@ -59,7 +59,7 @@ function world(opt) {
     const cell = () => ({ x: 100, y: 100, size: 120, targetSize: 120 });
     const W = {
         ctx, log, missing: null,
-        get now() { return now; },
+        get now() { return clk.now; },
         app: () => ctx.application,
         core: () => ctx.core,
         lm: () => ctx.legendmod,
@@ -70,8 +70,8 @@ function world(opt) {
         state(s) {
             const st = Object.assign({ main: 'alive', unit: 'alive', focus: 0, server: 'agario' }, s);
             /* frames are kept: a loop that ended sees its flag off; the pad's loop goes on */
-            now = 0;
-            timers.length = 0;
+            clk.now = 0;
+            clk.timers.length = 0;
             log.length = 0;
             ctx._menu = false;
             const L = Object.create(ctx.LMproto);
@@ -108,22 +108,7 @@ function world(opt) {
         },
         /* runs the timers due and a frame every 16 ms for ms */
         advance(ms) {
-            const end = now + ms;
-            for (let g = 0; g < 100000 && now < end; g++) {
-                timers.sort((x, y) => x.at - y.at);
-                const nextT = timers.length ? timers[0].at : Infinity, nextF = (Math.floor(now / 16) + 1) * 16;
-                const t = Math.min(nextT, nextF, end);
-                now = Math.max(now, t);
-                if (timers.length && timers[0].at <= now) {
-                    timers.shift().f();
-                    continue;
-                }
-                if (now === nextF) {
-                    const f = frames;
-                    frames = [];
-                    f.forEach((cb) => cb(now));
-                }
-            }
+            advanceClock(clk, ms);
             return W;
         },
         count(who) { return log.filter((s) => s.indexOf(who + ':') === 0).length; },
