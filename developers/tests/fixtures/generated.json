@@ -469,6 +469,7 @@
         "LMexpress/addons/compatibility/LMtoAgartool.js",
         "LMexpress/addons/compatibility/LMtoAgartool.user.js",
         "LMexpress/addons/compatibility/libLM.user.js",
+        "LMexpress/addons/compatibility/Neoprivate.js",
         "LMexpress/standby-server.js",
         "LMexpress/bots/botcore.js",
         "LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.js",
@@ -931,6 +932,7 @@
         "LMexpress/addons/compatibility/LMtoAgartool.ts",
         "LMexpress/addons/compatibility/LMtoAgartool.user.ts",
         "LMexpress/addons/compatibility/libLM.user.ts",
+        "LMexpress/addons/compatibility/Neoprivate.ts",
         "LMexpress/vendor/fingerprintjs-3.4.1.min.js",
         "LMexpress/standby-server.ts",
         "LMexpress/bots/botcore.ts",
@@ -1015,7 +1017,8 @@
         "ExampleScripts/LMAgartool.user.js",
         "ExampleScripts/LMtoAgartool.js",
         "ExampleScripts/LMtoAgartool.user.js",
-        "ExampleScripts/libLM.user.js"
+        "ExampleScripts/libLM.user.js",
+        "ExampleScripts/Neoprivate.js"
       ],
       "inputs": [
         "LMexpress/addons/LmAddonForDelta.user.js",
@@ -1023,7 +1026,8 @@
         "LMexpress/addons/compatibility/LMAgartool.user.js",
         "LMexpress/addons/compatibility/LMtoAgartool.js",
         "LMexpress/addons/compatibility/LMtoAgartool.user.js",
-        "LMexpress/addons/compatibility/libLM.user.js"
+        "LMexpress/addons/compatibility/libLM.user.js",
+        "LMexpress/addons/compatibility/Neoprivate.js"
       ],
       "check": [
         "developers/tools/build-typescript.js",

@@ -370,3 +370,9 @@ declare var io: { connect(url: string, options: { query: string; reconnection?: 
 declare function isLegendExpress(): string;
 /* the Facebook /me reply (first_name, last_name, gender in key order) the bridge keeps as an implicit global */
 declare var fbresponse: Record<string, string>;
+
+/* LMexpress/addons/compatibility/Neoprivate.ts (ExampleScripts/Neoprivate.js is its copy): the userscript manager's
+ * GM_info (absent when the extension or the /neo mode loads it as a plain script) and the socket its ogarioWS
+ * setter keeps (window.ogarioWS) */
+declare var GM_info: { script?: { version?: string } } | undefined;
+interface LmNeoWebSocket extends WebSocket { _x?: unknown; }

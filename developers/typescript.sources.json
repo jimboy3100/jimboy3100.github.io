@@ -1498,6 +1498,10 @@
       "output": "LMexpress/addons/compatibility/LMtoAgartool.js"
     },
     {
+      "source": "LMexpress/addons/compatibility/Neoprivate.ts",
+      "output": "LMexpress/addons/compatibility/Neoprivate.js"
+    },
+    {
       "source": "LMexpress/addons/compatibility/LMtoAgartool.user.ts",
       "output": "LMexpress/addons/compatibility/LMtoAgartool.user.js"
     },

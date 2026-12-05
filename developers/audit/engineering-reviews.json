@@ -42,27 +42,11 @@
       "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
     },
     {
-      "path": "ExampleScripts/Neoprivate.js",
-      "blob": "4bf87c020bb1568444451db872303afba9d3af0e",
-      "kind": "external-compatibility",
-      "owner": "compatibility-copies",
-      "reason": "Kept copy at the @updateURL, @downloadURL and @require address of installed Neoprivate 4.1 userscripts (third-party author). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
-      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
-    },
-    {
       "path": "ExampleScripts/socket-io.min.js",
       "blob": "dcd947638ea60697b93dc66302b732dd4b7f1219",
       "kind": "external-compatibility",
       "owner": "compatibility-copies",
       "reason": "Kept copy at the socketIoURL address of the pre-bd316285e AgarTool bridge (socket.io client bundle). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
-      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
-    },
-    {
-      "path": "LMexpress/addons/compatibility/Neoprivate.js",
-      "blob": "4bf87c020bb1568444451db872303afba9d3af0e",
-      "kind": "external-compatibility",
-      "owner": "compatibility-copies",
-      "reason": "Third-party Neoprivate userscript loaded by the /neo mode of LMexpress.user.js (developers/tests/extension.js); same content as ExampleScripts/Neoprivate.js. Byte-pinned for installed userscripts and old addresses: not converted or modified.",
       "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
     },
     {

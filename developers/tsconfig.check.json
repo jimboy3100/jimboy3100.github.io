@@ -400,6 +400,7 @@
     "../LMexpress/addons/compatibility/LMtoAgartool.ts",
     "../LMexpress/addons/compatibility/LMtoAgartool.user.ts",
     "../LMexpress/addons/compatibility/libLM.user.ts",
+    "../LMexpress/addons/compatibility/Neoprivate.ts",
     "../LMexpress/standby-server.ts",
     "../LMexpress/bots/botcore.ts",
     "../LMexpress/bots/agario-bots2/free-agario-bots.vanilla.user.ts",
