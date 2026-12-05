@@ -505,7 +505,7 @@ declare function LoadGameConfiguration(): void;
 /* window.GameConfiguration by its bare name: only skin-grid-helpers.js populateSD / populateSDlines /
  * findSDescription read it so, without checks, after the config loaded (server JSON: any) */
 declare var GameConfiguration: any;
-/* theme/modal-chrome.js (window._lmUR / _lmUE): lmT, and lmT escaped for HTML */
+/* i18n/i18n-bridge.js (window._lmUR / _lmUE, the same functions as _lmxT / _lmxE): lmT, and lmT escaped for HTML */
 declare function _lmUR(key: string, vars?: LmShopI18nVars): string;
 declare function _lmUE(key: string, vars?: LmShopI18nVars): string;
 /* the legacy texts of the language packs (languages/*: var Premadeletter...) the shop modal prints */

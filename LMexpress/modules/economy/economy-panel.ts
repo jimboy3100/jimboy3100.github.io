@@ -11,7 +11,8 @@
  *   - 5s countdown refresh interval (_lmEconomyPanelRefreshTimer)
  *
  * Exposes: LM.economy.renderAgarEconomyPanel, window.renderAgarEconomyPanel
- * Depends on: jQuery ($), modal-chrome.js (LM.theme.getModalTheme, _lmEnsureModalCSS, _lmUR, _lmUE)
+ * Depends on: jQuery ($), modal-chrome.js (LM.theme.getModalTheme, _lmEnsureModalCSS),
+ *             i18n/i18n-bridge.js (_lmUR, _lmUE)
  */
 (function () {
     'use strict';
