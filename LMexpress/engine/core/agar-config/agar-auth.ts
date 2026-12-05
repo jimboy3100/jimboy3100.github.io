@@ -1384,38 +1384,27 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             } catch (e) { }
         }
 
-        /** @param {LmDiscordUser | null | undefined} discordUser @param {string} channel @param {boolean} [fromLoginWindow] @returns {boolean} */
-        function acceptDiscordUser(discordUser: LmDiscordUser | null | undefined, channel: string, fromLoginWindow?: boolean): boolean {
+        /** @param {LmDiscordUser | null | undefined} discordUser @param {string} channel @returns {boolean} */
+        function acceptDiscordUser(discordUser: LmDiscordUser | null | undefined, channel: string): boolean {
             if (!discordUser || !discordUser.id || !discordUser.token) return false;
-            /* CSRF nonce validation: reject if nonce is present but doesn't match */
+            /* CSRF nonce validation: the result must carry the nonce of this page's state */
             var expectedNonce = _discordNonceLive;
             try { expectedNonce = sessionStorage.getItem('discord_oauth_nonce') || _discordNonceLive; } catch (e) { }
-            /* A relay that knows the state always sends a nonce field (possibly empty):
-             * then it must match. Only a relay without the field (current Expanding Land
-             * server) is accepted without the check. */
-            if (typeof discordUser.nonce === 'string') {
-                if (!expectedNonce || discordUser.nonce !== expectedNonce) {
-                    console.warn('[LW Discord] CSRF nonce mismatch via ' + channel + ' — rejecting');
-                    return false;
-                }
-                /* Consume nonce to prevent replay */
-                _discordNonceLive = null;
-                try { sessionStorage.removeItem('discord_oauth_nonce'); } catch (e) { }
-            } else if (!fromLoginWindow) {
-                /* Without a nonce only the login popup itself (or the Expanding Land page around
-                 * this game frame) is believed: any page of these origins can post to a
-                 * BroadcastChannel or localStorage (login CSRF). The live expanding.land callback
-                 * sends no nonce yet, it posts from the popup.
-                 * TODO: the expanding.land site commit 805c409 ("Discord login callback: the code
-                 * goes only to the game page that started the login", repo expandingland) sends
-                 * data.nonce from the state. Once it is deployed there, reject a result without a
-                 * nonce here too (drop the login-window branch below); before that it would end
-                 * every Discord login. */
+            /* Every result page sends the nonce of the state as data.nonce: the expanding.land
+             * callback (expandingland 4612806) and Lc/auth/discord/relay.html. A result without it,
+             * from any channel or window, is rejected: any page of these origins can post to a
+             * BroadcastChannel, localStorage or this frame (login CSRF). */
+            if (typeof discordUser.nonce !== 'string') {
                 console.warn('[LW Discord] Login result without nonce via ' + channel + ' — rejecting');
                 return false;
-            } else {
-                console.warn('[LW Discord] Relay did not include nonce — accepted from the login window');
             }
+            if (!expectedNonce || discordUser.nonce !== expectedNonce) {
+                console.warn('[LW Discord] CSRF nonce mismatch via ' + channel + ' — rejecting');
+                return false;
+            }
+            /* Consume nonce to prevent replay */
+            _discordNonceLive = null;
+            try { sessionStorage.removeItem('discord_oauth_nonce'); } catch (e) { }
             var attemptId = window._lwAuth && window._lwAuth.discordAttemptId;
             if (!window._lwTryConsume(attemptId, 'discord')) {
                 console.log('[LW Discord] ' + channel + ' ignored (stale/consumed)');
@@ -1498,11 +1487,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 var discordUser = event.data.data;
                 if (!discordUser) return;
                 console.log('[LW Discord DBG] Received postMessage from popup!', JSON.stringify({ id: discordUser.id, hasToken: !!discordUser.token }));
-                /* the Discord popup this page opened, or expanding.land's page forwarding its result into this frame */
-                var fromLoginWindow = !!event.source && (
-                    (discordPopupRef && event.source === discordPopupRef) ||
-                    (window.parent !== window && event.source === window.parent && event.origin === 'https://expanding.land'));
-                acceptDiscordUser(discordUser, 'postMessage', fromLoginWindow);
+                acceptDiscordUser(discordUser, 'postMessage');
             });
             window._lwDiscordMessageListenerInstalled = true;
 
