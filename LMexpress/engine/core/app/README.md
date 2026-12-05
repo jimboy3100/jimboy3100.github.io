@@ -88,7 +88,7 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
    (published skins, job pictures, memory-cache pictures nothing else holds, which go first); a pass
    left over a limit by skins drawn in the last second runs once more when that second is over.
 5. GPU: `drawRender._lmScheduleSkinUploads` and `_lmSkinGpuPut` put them into the skin texture array
-   layers (`../render/render-webgl-shaders.js`, [render README](../render/README.md)). A cell frame's
+   layers (`../render/render-pixi-skin-gpu.js`, [render README](../render/README.md)). A cell frame's
    upload is built from its variant (`_lmQueueSkinUpload`: its picture, crop and size, cut to its
    circle), one decode per variant; any other canvas is uploaded itself.
    Video skins: `lmVideoSkinRegistry` (`video-skins.js`): an element is registered only once made (a failed

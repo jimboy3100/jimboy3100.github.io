@@ -675,7 +675,7 @@ interface LmApplication {
     cacheQueue4: string[];
     cacheQueueSkinAnimated: string[];
     /* (app-skins.js) render-frame.js: the frame's start time while a frame is drawn (0: none);
-     * render-webgl-shaders.js: the skin jobs' average ms (lmSkinJobsRun), shared with the GPU uploads */
+     * render-pixi-skin-gpu.js: the skin jobs' average ms (lmSkinJobsRun), shared with the GPU uploads */
     _lmTouchNow?: number;
     _lmSkinJobMs?: number;
     /* (app-skins.js) app-core.js: the minimap (null until drawMiniMap first runs; the context is read

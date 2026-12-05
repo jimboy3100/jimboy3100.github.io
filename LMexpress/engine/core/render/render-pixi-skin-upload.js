@@ -2,10 +2,10 @@
 // @ts-check
 /* render-pixi-skin-upload.js — the skin upload queue of the PixiJS skin layers: a skin asked for by a
  * draw is decoded off the main thread (createImageBitmap) or queued as it is, then put into its layer
- * by the frame job (_lmScheduleSkinUploads, _lmUploadSkinJob in render-webgl-shaders.js). Taken out of
- * render-webgl-shaders.js unchanged. Loaded just after it; every method here runs at draw time. */
+ * by the frame job (_lmScheduleSkinUploads, _lmUploadSkinJob in render-pixi-skin-gpu.js). Taken out of
+ * the skin pipeline unchanged. Loaded just after it; every method here runs at draw time. */
 (function () {
-    /* drawRender is made by the render files before it (render-webgl-shaders.js and its siblings) */
+    /* drawRender is made by the render files before it (render-pixi-skin-gpu.js and its siblings) */
     var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /* Off-main-thread skin upload: createImageBitmap decodes and resizes the source image

@@ -548,7 +548,7 @@ function page(query: string, storage?: StorageMock | null, settings?: Record<str
         defaultmapsettings: Object.assign({ renderBackend: 'auto', glAntialias: true }, settings || {}),
         console: { warn: (...a: unknown[]) => { notes.push(a.join(' ')); }, error: (...a: unknown[]) => { notes.push(a.join(' ')); }, log() { } }, Promise, performance: { now: () => 0 }, LM: {}, WeakMap, Map }) as VmCtxMock;
     vm.runInContext(rbPrefSrc, ctx, { filename: 'render-backend-pref.js' });
-    for (const f of ['render-pixi-gl.js', 'render-webgl-shaders.js', 'render-pixi-skin-upload.js', ...sourcePaths.RENDER_2D_FAMILY.map((n) => n + '.js'), 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
+    for (const f of ['render-pixi-gl.js', 'render-pixi-glsl.js', 'render-pixi-skin-gpu.js', 'render-pixi-skin-upload.js', ...sourcePaths.RENDER_2D_FAMILY.map((n) => n + '.js'), 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
     return { win, ctx, dr: win.drawRender, main, parent, ls, notes };
 }
 
@@ -684,7 +684,7 @@ for (const [name, q, st, kind] of [['?renderer=webgl', '?renderer=webgl', {}, 'w
     check('PM-3: no query, ?renderer=webgl or =pixi: PixiJS WebGL2 loaded first',
         canvasPage('').kind === 'webgl' && canvasPage('?renderer=webgl').kind === 'webgl' && canvasPage('?renderer=pixi').kind === 'webgl');
     check('PM-3: the renderer files read the renderer setting only through lmRenderBackendPref (in _lmPixiChain); no "acceleration off" test (_lmGlOff) is left, the GPU-part tests ask _lmPixiCanvasActive',
-        ['render-frame.js', 'render-webgl-shaders.js', 'render-pixi-land-pack.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-scene-gate.js'].every((f) => {
+        ['render-frame.js', 'render-pixi-glsl.js', 'render-pixi-skin-gpu.js', 'render-pixi-world.js', 'render-pixi-land-pack.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-scene-gate.js'].every((f) => {
             const s = f === 'render-2d-overlays.js' ? ROV() : R('LMexpress/engine/core/render/' + f);
             return !/_lmGlOff\b/.test(s) && !/defaultmapsettings\.(?:webgl2Acceleration|pixiRenderer|renderBackend)\b/.test(s) &&
                 (f === 'render-pixi-init.js' ? s.indexOf('var b = lmRenderBackendPref();') >= 0 : !/lmRenderBackendPref\(/.test(s));
@@ -765,7 +765,12 @@ for (const [name, q, st, kind] of [['?renderer=webgl', '?renderer=webgl', {}, 'w
             visible === 'true ' + glwIds.GLW.WEBGL && visibleStamped && circle === 'true ' + glwIds.GLW.WEBGL && !circleStamped, got);
     }
 }
-const shadersSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js');
+/* what render-webgl-shaders.js held before POSTR-RETIRE-A split it: the GLSL (render-pixi-glsl.js), the skin
+ * pipeline (render-pixi-skin-gpu.js), the FX picture sprites, removed-cell FX and polygon shadows (render-2d-pixi-ctx,
+ * -removed, -draw) and the grid uniforms (render-pixi-world.js) */
+const SHADERS_SPLIT = (): string => ['render-pixi-glsl.js', 'render-pixi-skin-gpu.js', 'render-2d-pixi-ctx.js', 'render-2d-pixi-removed.js', 'render-2d-pixi-draw.js', 'render-pixi-world.js']
+    .map((f) => R('LMexpress/engine/core/render/' + f)).join('\n');
+const shadersSrc = SHADERS_SPLIT();
 /* a canvas's listeners of kind k called, as the browser does */
 const fire = (c: ElNode, k: string): void => (c.listeners[k] || []).forEach((f) => f({ preventDefault() { } }));
 /* a page before the PixiJS adoption: the Canvas2D painters draw on #canvas, its layers set up by
@@ -1517,9 +1522,9 @@ check('PixiJS fails before its adoption: its waiting canvas removed, no custom W
 
 /* ---- one implementation: shaders and instance writers shared ---- */
 const cells = R('LMexpress/engine/core/render/render-pixi-cell-pack.js'), pcells = R('LMexpress/engine/core/render/render-pixi-cells.js');
-/* shaders: render-webgl-shaders.js with the skin upload queue it hands its skins to (render-pixi-skin-upload.js) */
+/* shaders: the split render-webgl-shaders.js (SHADERS_SPLIT) with the skin upload queue it hands its skins to (render-pixi-skin-upload.js) */
 const pworld = R('LMexpress/engine/core/render/render-pixi-world.js'),
-    shaders = R('LMexpress/engine/core/render/render-webgl-shaders.js') + R('LMexpress/engine/core/render/render-pixi-skin-upload.js');
+    shaders = shadersSrc + R('LMexpress/engine/core/render/render-pixi-skin-upload.js');
 const land = R('LMexpress/engine/core/render/render-pixi-land-pack.js');
 check('the PixiJS scene uses the one instance writer (_lmCellPack); the custom WebGL cell batch is gone (#74 R)',
     !/drawWebGLCellBatch\(|initWebGLJellyRenderer\(/.test(cells) && /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, /.test(pcells));
@@ -1570,7 +1575,7 @@ check('labels, PixiJS: asking for the context only (peek: queries, the frame beg
 check('labels, PixiJS: the atlas on its context (marked for a state reset before PixiJS draws)', T._lmTextGl() === T._lmPixi.gl && (T._lmPixi.rawGl as unknown) === true && T._lmTextOk() === true);
 check('labels / skins, PixiJS: the per-frame callers only peek (atlas lookup, frame begin, atlas check, quads, skin layer lookup, decoded skin check)',
     /_lmTextAtlasGet\(\) \{\n\s+var gl = this\._lmTextGl\(true\);/.test(text) && /_lmTextQuadAt\([^)]*\) \{\n\s+var gl = this\._lmTextGl\(true\);/.test(text) &&
-    (text.match(/this\._lmTextGl\(true\)/g) || []).length === 4 && /if \(!this\._lmSkinGl\(true\) \|\| !this\.glSkinArray \|\| !sourceNode\)\s+return -1;/.test(R('LMexpress/engine/core/render/render-webgl-shaders.js')));
+    (text.match(/this\._lmTextGl\(true\)/g) || []).length === 4 && /if \(!this\._lmSkinGl\(true\) \|\| !this\.glSkinArray \|\| !sourceNode\)\s+return -1;/.test(R('LMexpress/engine/core/render/render-pixi-skin-gpu.js')));
 T._lmTextBatchN = 3;
 T._lmTextFlush(0.5);
 check('labels, PixiJS: a flushed batch becomes a label mesh of the frame (nothing drawn on a raw program)', JSON.stringify(segs) === '[[3,0.5]]' && T._lmTextBatchN === 0);
@@ -3622,7 +3627,7 @@ b = adopted();
         /!ink\._lmPxInk \|\| ink\._lmPxInkOwner !== P/.test(landSrc) && !/_vsUrl/.test(cellSrc));
 
     /* PX-41..44 + PX-18C + PX-19: native video layer, ownership, purge, raw GPU put, jelly sentinel */
-    const shSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js') + R('LMexpress/engine/core/render/render-pixi-skin-upload.js');
+    const shSrc = shadersSrc + R('LMexpress/engine/core/render/render-pixi-skin-upload.js');
     const cSrc = R('LMexpress/engine/core/render/render-pixi-cell-pack.js');
     vm.runInContext(
         'var lmClockMs = function(){ return 1000; }, checkVideos = function(){ return true; }, _lmVideoSkins = { frameClock: function(u, v){ return v._clk || null; } };' +
@@ -6259,11 +6264,11 @@ check('C2: _lmPixiBuild turns the live suffix route on (liveJellyRasterProbe and
             const tsMod = sourceAstMod.loadCompiler();
             const rcSrc = R('LMexpress/engine/core/render/render-pixi-cells.js');
             const cmSrcAll = RCM();
-            const wsSrcAll = R('LMexpress/engine/core/render/render-webgl-shaders.js');
+            const wsSrcAll = shadersSrc;
             const piSrcAll = R('LMexpress/engine/core/render/render-pixi-init.js');
             const tpSrcAll = R('LMexpress/engine/core/settings/theme-presets.js');
             const rcSf = sourceAstMod.sourceAst(tsMod, rcSrc, 'render-pixi-cells.js');
-            const wsSf = sourceAstMod.sourceAst(tsMod, wsSrcAll, 'render-webgl-shaders.js');
+            const wsSf = sourceAstMod.sourceAst(tsMod, wsSrcAll, 'render-pixi-glsl.js');
             const cmSf = sourceAstMod.sourceAst(tsMod, cmSrcAll, 'cell-model.js');
             const sliceMethod = (sf: ReturnType<typeof sourceAstMod.sourceAst>, name: string): string =>
                 sourceAstMod.slice(sf, sourceAstMod.unique(sourceAstMod.all(tsMod, sf,
@@ -6896,7 +6901,7 @@ check('C2: _lmPixiBuild turns the live suffix route on (liveJellyRasterProbe and
             });
             b43Ck(spLoaderBox.lmSpecialStaticReady('iconSpecialSkinEffectsHero1', forgedImg) === false);
 
-            // Real render-webgl-shaders.js _lmPixiLargeSpecialBytes / _lmPixiLargeSpecialReserve / _lmPixiRemovedReserve accounting
+            // Real render-2d-pixi-removed.js _lmPixiLargeSpecialBytes / _lmPixiLargeSpecialReserve / _lmPixiRemovedReserve accounting
             const wsOwner = new Function('lmSpecialStaticReady', 'return ({' +
                 ['_lmPixiLargeSpecialBytes', '_lmPixiLargeSpecialReserve', '_lmPixiRemovedReserve'].map(name =>
                     sliceMethod(wsSf, name)

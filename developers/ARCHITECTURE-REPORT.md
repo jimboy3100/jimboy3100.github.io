@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 184 | 124,140 | 11 | 32 | 4,800 |
+| now | 185 | 124,154 | 10 | 32 | 4,800 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
@@ -46,7 +46,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | `core/agar-config/agar-actions.js` | 3,203 | 2,032 |
 | `core/agar-config/config-index.js` | 3,122 | 555 |
 | `core/render/render-el-map.js` | 2,983 | 2,999 |
-| `core/render/render-webgl-shaders.js` | 2,980 | 3,050 |
+| `core/render/render-webgl-shaders.js` | 2,980 | gone |
 | `core/render/render-webgl-init.js` | 2,908 | gone |
 | `core/app/app-ppv7.js` | 2,881 | 2,921 |
 | `core/render/render-frame.js` | 2,757 | 2,272 |
@@ -61,7 +61,6 @@ Files above 2,000 lines today:
 | --- | ---: | ---: |
 | `spect.ts` | 4,800 | 5,211 |
 | `core/render/render-pixi-cells.ts` | 3,550 | 816 |
-| `core/render/render-webgl-shaders.ts` | 3,050 | 2,980 |
 | `core/render/render-el-map.ts` | 2,999 | 2,983 |
 | `core/app/app-ppv7.ts` | 2,921 | 2,881 |
 | `core/render/render-pixi-land-pack.ts` | 2,701 | new file |
@@ -76,7 +75,7 @@ Reading: the acceptance asked for a meaningful reduction of the 24 engine files 
 not a line quota. The splits of #80 were mechanical, by owner, with every method moved whole in its
 old order (economy-handlers, ws-client, world-cell-updates, cell-model, mb-food-dedup, app-core,
 app-menu, app-skins, app-chat-upload, config-evaluators, config-economy, agar-actions, spect).
-Not reduced: the renderer files. `render-2d-overlays.ts` and `render-webgl-shaders.ts` grew with the
+Not reduced: the renderer files. `render-2d-overlays.ts` and `render-pixi-glsl.ts` grew with the
 PixiJS work (#74) and the D1 split of the WebGL renderers was not made, because package R of the
 PixiJS plan deletes the custom Canvas2D / WebGL renderers once Pixi is the only renderer; splitting
 code that is to be deleted would be churn. `packet-dispatcher.ts` grew although C2 / C4 moved its
@@ -86,7 +85,7 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (211 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 306 files scanned, 2038 globals defined, 901 load-time needs): 1182 load-time edges
+From `node developers/tests/loadorder.js --report` (212 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 307 files scanned, 2039 globals defined, 903 load-time needs): 1197 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |
@@ -99,7 +98,7 @@ From `node developers/tests/loadorder.js --report` (211 play.html scripts, 47 LM
 | `engine/core/economy` | `engine/core/render` 27, `engine/core/boot` 3, `engine/core/settings` 3 |
 | `engine/core/input` | `engine/core/render` 23, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/protocols` | `engine/core/boot` 2 |
-| `engine/core/render` | `engine/core/boot` 25, `engine/core/settings` 5 |
+| `engine/core/render` | `engine/core/boot` 26, `engine/core/settings` 5 |
 | `engine/core/settings` | `engine/core/render` 14, `engine/core/boot` 1 |
 | `engine/core/spectator` | `engine/core/render` 18, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/ui` | `engine/core/render` 9, `engine/core/boot` 1, `engine/core/settings` 1 |
@@ -285,7 +284,7 @@ invariant the change had to keep.
 | H5 settings commit semantics | kept as is | `map-settings.ts` `lmSettingsCommit` | settings state and re-entrant commit unchanged | - | `settings.js`, `importlive.js` |
 | I1-I3 game skin canvas | done | `core/app/app-skin-jobs.ts` `_lmCacheGameSkin` (from `app-skins.ts` after `8db1c52fe`) | one preparation of `cacheQueue` / `cacheQueue3` skins | `d92f8d755` | `skincache.js` |
 | I4 party reset reuse | done | `core/app/app-party-state.ts` `flushPartyData` calls `_lmResetSentPartyData` | the six sent values reset in one place | `d92f8d755` | `teamscale.js` |
-| I5 skin resource architecture | kept as is | `skinresolver.ts`, `app-skins.ts`, `render-webgl-shaders.ts` | no second skin cache or resolver | - | `teamskins.js`, `skincache.js` |
+| I5 skin resource architecture | kept as is | `skinresolver.ts`, `app-skins.ts`, `render-pixi-glsl.ts` | no second skin cache or resolver | - | `teamskins.js`, `skincache.js` |
 
 The final items of #80 that are not appendix items:
 

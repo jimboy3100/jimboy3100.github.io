@@ -773,6 +773,108 @@
             c.setTransform(1 / s, 0, 0, 1 / s, this.camX - W / (2 * s), this.camY - H / (2 * s));
             return c as unknown as CanvasRenderingContext2D;
         },
+        /* a sprite (or tiling sprite) of a picture for this frame; its texture is owned per renderer P.bigTex */
+        _lmPixiFxSprite(Ly: LmFxPictureLayer, img: LmFxPicture, tile: boolean, frameVersion?: LmFxFrameVersion): LmFxSprite | null {
+            var X: LmPixiResourceApi | undefined = window.PIXI, P = this._lmPixi;
+            if (!X || !P) return null;
+            var B = P.bigTex || (P.bigTex = new Map<LmFxPicture, LmFxTextureEntry>());
+            var w = img.naturalWidth || img.videoWidth || img.width || 0;
+            var h = img.naturalHeight || img.videoHeight || img.height || 0;
+            var v = frameVersion ? frameVersion.stamp : img._lmDrawn || 0, u = img.currentSrc || img.src || '', needTile = !!tile;
+            var vc = frameVersion && frameVersion.clock, vk = frameVersion && frameVersion.kind, ve = frameVersion && frameVersion.epoch;
+            var f = this._glSkinFrame || 0;
+            var stored = B.get(img);
+            var e = typeof stored === "number" ? undefined : stored;
+            var tex = e && e.tex;
+            if (!e || !tex || tex.destroyed || e.w !== w || e.h !== h || e.u !== u || e.tile !== needTile) {
+                var oldTex = tex && !tex.destroyed && P ? tex : null;
+                var src: LmFxImageSource | null = null, next: LmFxTexture | null = null;
+                try {
+                    /* Versioned mutable pictures and decoded video share this source.
+                     * The scheduler owns playback, not Pixi's VideoSource ticker. */
+                    src = new X.ImageSource(frameVersion ? { resource: img, width: w, height: h, autoGarbageCollect: false } :
+                        { resource: img, autoGarbageCollect: false });
+                    if (needTile && src.style) src.style.addressMode = 'repeat';
+                    next = new X.Texture({ source: src });
+                    e = { tex: next, src: src, w: w, h: h, v: v, u: u, tile: needTile, at: f, vc: vc, vk: vk, ve: ve };
+                    B.set(img, e);
+                    tex = next;
+                } catch (err) {
+                    try {
+                        if (next && !next.destroyed) next.destroy(true);
+                        else if (src && !src.destroyed) src.destroy();
+                    } catch (cleanup) { }
+                    return null;
+                }
+                if (oldTex) (P.bigTexRetire || (P.bigTexRetire = [])).push(oldTex);
+            } else {
+                if (e.v !== v || e.vc !== vc || e.vk !== vk || e.ve !== ve) {
+                    try {
+                        if (tex.source && typeof tex.source.update === 'function') tex.source.update();
+                    } catch (eu) {
+                        return null;
+                    }
+                    e.v = v; e.vc = vc; e.vk = vk; e.ve = ve;
+                }
+                e.at = f;
+            }
+            if (!tex) return null;
+            var list = tile ? Ly.tiles : Ly.sprites, k = tile ? Ly.tileN : Ly.spriteN;
+            var sp = list[k];
+            try {
+                if (!sp || sp.destroyed) sp = list[k] = tile ? new X.TilingSprite({ texture: tex, width: 1, height: 1 }) : new X.Sprite(tex);
+                if (sp.texture !== tex) sp.texture = tex;
+            } catch (e) { return null; }
+            if (tile) Ly.tileN++; else Ly.spriteN++;
+            sp.visible = true;
+            return sp;
+        },
+        /* The textures of the pictures _lmPixiFxSprite drew (big pictures, patterns: one each, about
+         * 8 MB for 1920 x 1080) not drawn for 120 frames are destroyed, checked every 60 frames: a
+         * picture shown once (a Theme or Dying Light scene change) no longer keeps its texture for
+         * the rest of the page. Drawn again, it is uploaded again. */
+        _lmPixiBigTexSweep(P: LmPixiState): void {
+            var B = P.bigTex, f = this._glSkinFrame || 0;
+            if (!B || !B.size || f - (P.bigTexAt || 0) < 60) return;
+            P.bigTexAt = f;
+            // The age policy alone can retain a large burst of backgrounds.
+            // Estimate RGBA storage, not driver memory. Keep recent textures
+            // (including the working set) even if they exceed the soft budget.
+            var bytes = 0;
+            const cache = B;
+            var cold: {img: LmFxPicture; at: number; bytes: number}[] = [];
+            function drop(img: LmFxPicture) {
+                var stored = cache.get(img);
+                var e = typeof stored === "number" ? undefined : stored;
+                cache.delete(img);
+                if (P.removedTex && P.removedTex.has(img)) {
+                    P.removedTexBytes = Math.max(0, (P.removedTexBytes || 0) - (P.removedTex.get(img) || 0));
+                    P.removedTex.delete(img);
+                }
+                var tex = e && e.tex, src = e && e.src;
+                try {
+                    if (tex && !tex.destroyed) tex.destroy(true);
+                    else if (src && !src.destroyed) src.destroy();
+                } catch (err) {
+                    try { if (src && !src.destroyed) src.destroy(); } catch (cleanup) { }
+                }
+            }
+            B.forEach(function (e, img) {
+                var at = typeof e === 'number' ? e : (e && e.at) || 0;
+                if (f - at > 120) { drop(img); return; }
+                var size = !e || typeof e === "number" ? 0 : Number(e.w) * Number(e.h) * 4 || 0;
+                bytes += size;
+                if (f - at > 30 && size > 0) cold.push({ img: img, at: at, bytes: size });
+            });
+            var budget = 128 * 1048576;
+            if (bytes > budget && cold.length) {
+                cold.sort(function (a, b) { return a.at - b.at || b.bytes - a.bytes; });
+                for (var i = 0; i < cold.length && bytes > budget; i++) {
+                    drop(cold[i].img);
+                    bytes -= cold[i].bytes;
+                }
+            }
+        },
     });
     window._lmCore_render_2d_pixi_ctx = true;
 })();

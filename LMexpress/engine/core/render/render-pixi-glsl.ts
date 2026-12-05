@@ -1,0 +1,1488 @@
+// @ts-check
+/* render-pixi-glsl.js — the GLSL of the PixiJS meshes and filters (_lmGlsl*), as vs / fs pairs.
+ */
+(function () {
+    var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ ((window.drawRender || {}) as DrawRender);
+    var Settings = window.Settings;
+    var hotkeysSetup = window.hotkeysSetup;
+    var core = window.core;
+    var ogario = window.ogario;
+
+    window._lmMergeDescriptors(drawRender, {
+
+        /* GLSL of the soft disc (PixiJS only: no WebGL program draws these, Canvas2D
+         * does): a disc with the canvas edge of the food program, a Canvas2D shadow of the same
+         * colour under it (shadowBlur in device pixels: a Gaussian of sigma blur / 2) and a linear
+         * gradient of its alpha (factor mix(a0, a1, clamp(dot(offset, g.xy) + g.z))). A blur of
+         * -1 - b: the shadow alone (blur b, 0: the hard disc), the cell shadows of the ordered mode. A
+         * gradient z of -2: radial from the centre, t = distance * y, alpha mix(a0, a1, t), rgb times
+         * mix(1, x, t) (Canvas2D's unpremultiplied colour stops, the spawn burst's flash) */
+        _lmGlslSoftDisc(): LmGlslPair {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                in vec2 a_center;
+                in float a_radius;
+                in vec4 a_color;
+                in float a_blur;
+                in vec3 a_grad;
+                in vec2 a_gradA;
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+                uniform float u_px;
+                out vec2 v_off;
+                flat out float v_r;
+                flat out float v_blur;
+                flat out vec4 v_color;
+                flat out vec3 v_grad;
+                flat out vec2 v_gradA;
+                void main() {
+                    float sig = abs(a_blur < 0.0 ? -1.0 - a_blur : a_blur) * 0.5 / u_px;
+                    float R = a_radius + 3.0 * sig + 2.0 / u_px;
+                    v_off = a_unitPos * R;
+                    v_r = a_radius;
+                    v_blur = a_blur;
+                    v_color = a_color;
+                    v_grad = a_grad;
+                    v_gradA = a_gradA;
+                    vec2 clipPos = (a_center + v_off - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
+                }`,
+                // i18n-ok: GLSL fragment shader (not UI copy)
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_off;
+                flat in float v_r;
+                flat in float v_blur;
+                flat in vec4 v_color;
+                flat in vec3 v_grad;
+                flat in vec2 v_gradA;
+                uniform float u_px;
+                out vec4 fragColor;
+                float lmErf(float x) {
+                    float t = x * x;
+                    return sign(x) * sqrt(1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t)));
+                }
+                /* a disc of radius r blurred by Canvas2D's Gaussian (sigma sg, k = 1 / (sg sqrt 2)) at
+                 * the distance d from its centre (pixels). A disc of 6 sigmas or more: the erf across
+                 * its edge; a smaller one, where that is not exact: along x the chord at y in closed
+                 * form (erf), along y six samples of the Gaussian over the chords it reaches. Deep
+                 * inside (3 sigmas): 1. */
+                float lmBlurDisc(float r, float d, float sg, float k) {
+                    float e = r - d;
+                    if (r > 6.0 * sg) return e > 3.0 * sg ? 1.0 : 0.5 * (1.0 + lmErf(e * k));
+                    float lo = max(-r, -3.0 * sg), hi = min(r, 3.0 * sg), st = (hi - lo) / 6.0, sh = 0.0;
+                    for (int i = 0; i < 6; i++) {
+                        float y = lo + (float(i) + 0.5) * st, w = sqrt(max(0.0, r * r - y * y));
+                        sh += exp(-0.5 * y * y / (sg * sg)) * 0.5 * (lmErf((d + w) * k) - lmErf((d - w) * k));
+                    }
+                    return sh * st * 0.39894228 / sg;
+                }
+                void main() {
+                    bool so = v_blur < 0.0;
+                    float bl = so ? -1.0 - v_blur : v_blur;
+                    /* shadow only: x of a_grad the inner radius of a ring (the stroke of a cell
+                     * contour), 0 a disc; the shadow of the ring is the outer disc's less the inner one's */
+                    float ri = so ? v_grad.x : 0.0;
+                    /* the edge: half a pixel each side (a hard shadow, as Canvas2D's), the body
+                     * discs of the stand-in 0.4 inside (as the WebGL bodies). The hard shadow of a
+                     * fill: Chrome's GPU canvas rasters it with that ramp, or (a fill whose right half
+                     * crosses x = 1024 k, Skia's choice) with the pixel square's coverage, a ramp
+                     * |nx| + |ny| of the edge's normal wide (1.41 diagonally): the mean of the two,
+                     * within half their difference of either. A ring's (a stroke's): the ramp. */
+                    float lo = length(v_off), e = (v_r - lo) * u_px, eb = so ? 0.5 : 0.4;
+                    float cov = clamp(e + eb, 0.0, 1.0);
+                    if (ri > 0.0) cov -= clamp((ri - lo) * u_px + eb, 0.0, 1.0);
+                    else if (so && lo > 0.0) cov = 0.5 * (cov + clamp(e * lo / (abs(v_off.x) + abs(v_off.y)) + eb, 0.0, 1.0));
+                    bool rad = !so && v_grad.z < -1.5;
+                    float gt = so ? 0.0 : rad ? clamp(length(v_off) * v_grad.y, 0.0, 1.0) : clamp(dot(v_off, v_grad.xy) + v_grad.z, 0.0, 1.0);
+                    float ga = v_color.a * mix(v_gradA.x, v_gradA.y, gt);
+                    vec3 rgb = rad ? v_color.rgb * mix(1.0, v_grad.x, gt) : v_color.rgb;
+                    float a = so && bl > 0.0 ? 0.0 : ga * cov;
+                    if (bl > 0.0) {
+                        /* the disc (or ring) blurred by Canvas2D's Gaussian (sigma: half the blur) */
+                        float sg = bl * 0.5, k = 1.0 / (sg * 1.41421356), d = length(v_off) * u_px;
+                        float sh = lmBlurDisc(v_r * u_px, d, sg, k);
+                        if (ri > 0.0) sh -= lmBlurDisc(ri * u_px, d, sg, k);
+                        a = a + ga * sh * (1.0 - a);
+                    }
+                    if (a < 0.002) discard;
+                    fragColor = vec4(rgb, a);
+                }`
+            };
+        },
+        /* The line GLSL (_lmGlslLine) with the Canvas2D edge for the strokes of the stand-in context:
+         * the coverage of each pixel by the stroke (a one pixel box against the band of half width
+         * u_lmHw, in the quad's across units), so a stroke thinner than a pixel keeps its weight and
+         * its edges lie where Canvas2D has them; the quad is a pixel wider on each side for that
+         * (_lmPixiFxSubmit). The fragment shader as it is when its alpha line is not found. */
+        _lmPixiCanvasLine(fs: string): string {
+            var m = /float alpha =[\s\S]*?edge\s*\);/.exec(fs);
+            if (!m || fs.indexOf('out vec4 fragColor;') < 0) return fs;
+            return fs.replace('out vec4 fragColor;', 'out vec4 fragColor;\n                uniform float u_lmHw;')
+                .replace(m[0], 'float lmG = max(length(vec2(dFdx(v_across), dFdy(v_across))), 1e-6);\n' +
+                    '                    float lmD = edge / lmG, lmH = u_lmHw / lmG;\n' +
+                    '                    float alpha = clamp(min(lmD + 0.5, lmH) - max(lmD - 0.5, -lmH), 0.0, 1.0);');
+        },
+        /* the programs, the view uniforms and the stand-in contexts of the layers, made once
+         * (_lmPixiBuild): 0 bg the background, 1 map (sectors, borders, virus ranges: under the helper
+         * rings and the food), 2 help (the Canvas2D parts of drawHelpers: over the helper rings, under
+         * the food), 3 under (ghosts, viewports: over the food, under the cells), 4 over (over the cells) */
+        _lmGlslWaveAnnulus(): LmGlslPair {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos, a_center, a_radii, a_gradR;
+                in vec4 a_c0, a_c1;
+                uniform vec2 u_viewCenter, u_viewScale;
+                uniform float u_px;
+                out vec2 v_off;
+                flat out vec2 v_r, v_g;
+                flat out vec4 v_c0, v_c1;
+                void main() {
+                    v_off = a_unitPos * (a_radii.y + 2.0 / max(u_px, 0.0001));
+                    v_r = a_radii; v_g = a_gradR; v_c0 = a_c0; v_c1 = a_c1;
+                    vec2 p = (a_center + v_off - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_off;
+                flat in vec2 v_r, v_g;
+                flat in vec4 v_c0, v_c1;
+                uniform float u_px;
+                out vec4 fragColor;
+                void main() {
+                    float d = length(v_off), p = max(u_px, 0.0001);
+                    float a = clamp((v_r.y - d) * p + 0.5, 0.0, 1.0);
+                    if (v_r.x > 0.0) a -= clamp((v_r.x - d) * p + 0.5, 0.0, 1.0);
+                    float t = clamp((d - v_g.x) / max(v_g.y - v_g.x, 0.0001), 0.0, 1.0);
+                    vec4 c = mix(v_c0, v_c1, t);
+                    float outA = c.a * max(0.0, a);
+                    if (outA < 0.002) discard;
+                    fragColor = vec4(c.rgb, outA);
+                }`
+            };
+        },
+        _lmGlslDangerRect(): LmGlslPair {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                in vec4 a_rect, a_color;
+                in vec3 a_safe;
+                uniform vec2 u_viewCenter, u_viewScale;
+                out vec2 v_world;
+                flat out vec3 v_safe;
+                flat out vec4 v_color;
+                void main() {
+                    v_world = a_rect.xy + a_unitPos * a_rect.zw;
+                    v_safe = a_safe; v_color = a_color;
+                    vec2 p = (v_world - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_world;
+                flat in vec3 v_safe;
+                flat in vec4 v_color;
+                uniform float u_px;
+                out vec4 fragColor;
+                void main() {
+                    float d = length(v_world - v_safe.xy) - v_safe.z;
+                    float a = clamp(d * u_px + 0.5, 0.0, 1.0);
+                    float outA = v_color.a * a;
+                    if (outA < 0.002) discard;
+                    fragColor = vec4(v_color.rgb, outA);
+                }`
+            };
+        },
+        /* PX-15B + PX-21: the blurred coverage of one butt stroke segment (axis: start and unit
+         * direction, len: its length; u_border: half width, sigma, 1 / (sigma * sqrt 2)), shared by
+         * the rectangular border glow and the polyline strips (#74 O8) */
+        _lmGlslBorderBlur(): string {
+            return `float lmErf(float x) {
+                    float t = x * x;
+                    return sign(x) * sqrt(max(0.0, 1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t))));
+                }
+                float lmRectBlurAxis(vec4 axis, float len) {
+                    if (len <= 0.0) return 0.0;
+                    vec2 d = v_world - axis.xy, u = axis.zw, n = vec2(-u.y, u.x);
+                    float t = dot(d, u), s = dot(d, n), hw = u_border.x, sg = u_border.y;
+                    if (sg <= 0.000001) {
+                        float edge = min(min(t, len - t), hw - abs(s));
+                        return clamp(edge * u_px + 0.5, 0.0, 1.0);
+                    }
+                    float pad = 4.0 * sg;
+                    if (t < -pad || t > len + pad || abs(s) > hw + pad) return 0.0;
+                    float k = u_border.z;
+                    float along = 0.5 * (lmErf((len - t) * k) - lmErf(-t * k));
+                    float across = 0.5 * (lmErf((hw - s) * k) - lmErf((-hw - s) * k));
+                    return along * across;
+                }`;
+        },
+        /* PX-15B + PX-21: disjoint border strip shadow shader with precomputed axes & lengths */
+        _lmGlslBorderShadow(): LmGlslPair {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                in vec4 a_rect;
+                uniform vec2 u_viewCenter, u_viewScale;
+                out vec2 v_world;
+                void main() {
+                    v_world = a_rect.xy + a_unitPos * a_rect.zw;
+                    vec2 p = (v_world - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_world;
+                uniform vec4 u_border;
+                uniform vec4 u_shadow;
+                uniform vec4 u_len0, u_len1;
+                uniform vec4 u_seg0, u_seg1, u_seg2, u_seg3, u_seg4, u_seg5, u_seg6, u_seg7;
+                uniform float u_px;
+                out vec4 fragColor;
+                ${this._lmGlslBorderBlur()}
+                void main() {
+                    float a = lmRectBlurAxis(u_seg0, u_len0.x) + lmRectBlurAxis(u_seg1, u_len0.y)
+                            + lmRectBlurAxis(u_seg2, u_len0.z) + lmRectBlurAxis(u_seg3, u_len0.w)
+                            + lmRectBlurAxis(u_seg4, u_len1.x) + lmRectBlurAxis(u_seg5, u_len1.y)
+                            + lmRectBlurAxis(u_seg6, u_len1.z) + lmRectBlurAxis(u_seg7, u_len1.w);
+                    float outA = u_shadow.a * clamp(a, 0.0, 1.0);
+                    if (outA < 0.001) discard;
+                    fragColor = vec4(u_shadow.rgb, outA);
+                }`
+            };
+        },
+        /* #74 O8: the glow of a closed polyline border (deformed Expanding Land), the same blurred
+         * segments summed, in strips that do not overlap (_lmBorderPolyStrips): one strip per
+         * segment between the rays from the centre through its ends, inner and outer corners
+         * (a_a: start, a_b: end, each inner xy and outer xy), a_range: the first segment and the
+         * number of segments that reach the strip (u_segs: start xy, end xy; u_border.w: their
+         * count) */
+        _lmGlslBorderStrip(): LmGlslPair {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                in vec4 a_a;
+                in vec4 a_b;
+                in vec2 a_range;
+                uniform vec2 u_viewCenter, u_viewScale;
+                out vec2 v_world;
+                flat out vec2 v_range;
+                void main() {
+                    vec4 e = a_unitPos.x < 0.0 ? a_a : a_b;
+                    v_world = a_unitPos.y < 0.0 ? e.xy : e.zw;
+                    v_range = a_range;
+                    vec2 p = (v_world - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_world;
+                flat in vec2 v_range;
+                uniform vec4 u_border;
+                uniform vec4 u_shadow;
+                uniform vec4 u_segs[64];
+                uniform float u_px;
+                out vec4 fragColor;
+                ${this._lmGlslBorderBlur()}
+                void main() {
+                    int first = int(v_range.x + 0.5), cnt = int(v_range.y + 0.5), n = int(u_border.w + 0.5);
+                    float a = 0.0;
+                    for (int k = 0; k < 64; k++) {
+                        if (k >= cnt) break;
+                        int i = first + k;
+                        if (i >= n) i -= n;
+                        vec4 g = u_segs[i];
+                        vec2 d = g.zw - g.xy;
+                        float len = length(d);
+                        if (len > 0.0) a += lmRectBlurAxis(vec4(g.xy, d / len), len);
+                    }
+                    float outA = u_shadow.a * clamp(a, 0.0, 1.0);
+                    if (outA < 0.001) discard;
+                    fragColor = vec4(u_shadow.rgb, outA);
+                }`
+            };
+        },
+        /* PX-35: paired bilinear separable Gaussian blur + union mask composite shaders */
+        _lmGlslAlphaBlur(clamped: boolean): string {
+            var tap = clamped ? 'texture(tex, clamp(uv, uInputClamp.xy, uInputClamp.zw)).a' : 'texture(tex, uv).a';
+            return `float lmBlurTap(sampler2D tex, vec2 uv) { return ${tap}; }
+                float lmBlur(sampler2D tex, vec2 uv, vec2 stepUV, float sigma, int radius) {
+                    if (sigma <= 0.0001 || radius <= 0) return lmBlurTap(tex, uv);
+                    float sum = lmBlurTap(tex, uv), ws = 1.0, den = 2.0 * sigma * sigma;
+                    for (int i = 1; i <= 79; i += 2) {
+                        if (i > radius) break;
+                        float f = float(i);
+                        float w1 = exp(-f * f / den);
+                        float w2 = i + 1 <= radius ? exp(-(f + 1.0) * (f + 1.0) / den) : 0.0;
+                        float w = w1 + w2;
+                        if (w <= 0.0000001) continue;
+                        float offset = f + w2 / w;
+                        vec2 p = stepUV * offset;
+                        sum += (lmBlurTap(tex, uv + p) + lmBlurTap(tex, uv - p)) * w;
+                        ws += 2.0 * w;
+                    }
+                    return sum / ws;
+                }`;
+        },
+        _lmGlslGhostBlur(): LmGlslGhostPair {
+            var common = this._lmGlslAlphaBlur(false);
+            return {
+                hVs: `#version 300 es
+                in vec2 a_unitPos;
+                out vec2 v_uv;
+                void main() {
+                    gl_Position = vec4(a_unitPos, 0.0, 1.0);
+                    v_uv = a_unitPos * 0.5 + 0.5;
+                }`,
+                hFs: `#version 300 es
+                precision highp float;
+                in vec2 v_uv;
+                uniform sampler2D u_mask;
+                uniform vec2 u_inv;
+                uniform float u_sigma;
+                uniform int u_radius;
+                out vec4 fragColor;
+                ${common}
+                void main() {
+                    float a = lmBlur(u_mask, v_uv, vec2(u_inv.x, 0.0), u_sigma, u_radius);
+                    fragColor = vec4(1.0, 1.0, 1.0, a);
+                }`,
+                fVs: `#version 300 es
+                in vec2 a_unitPos;
+                uniform vec4 u_rect;
+                uniform vec2 u_viewport;
+                out vec2 v_uv;
+                void main() {
+                    vec2 p = a_unitPos * 0.5 + 0.5;
+                    vec2 c = (u_rect.xy + p * u_rect.zw) / u_viewport * 2.0 - 1.0;
+                    gl_Position = vec4(c.x, -c.y, 0.0, 1.0);
+                    v_uv = vec2(p.x, 1.0 - p.y);
+                }`,
+                fFs: `#version 300 es
+                precision highp float;
+                in vec2 v_uv;
+                uniform sampler2D u_mask, u_hblur;
+                uniform vec2 u_inv;
+                uniform float u_sigma;
+                uniform int u_radius;
+                uniform vec4 u_body, u_shadow;
+                out vec4 fragColor;
+                ${common}
+                void main() {
+                    float m = texture(u_mask, v_uv).a;
+                    float b = lmBlur(u_hblur, v_uv, vec2(0.0, u_inv.y), u_sigma, u_radius);
+                    float fa = m * u_body.a, sa = b * u_shadow.a;
+                    float a = fa + sa * (1.0 - fa);
+                    if (a <= 0.00001) discard;
+                    vec3 pm = u_body.rgb * fa + u_shadow.rgb * sa * (1.0 - fa);
+                    fragColor = vec4(pm / a, a);
+                }`
+            };
+        },
+        /* (the program link of the raw context: _lmGlLinkProgram, render-pixi-gl.js) */
+        /* GLSL of the cursor bubble program: the PixiJS bubble mesh (render-pixi-fx.js,
+         * drawWebGLBubbleBatchCursor) */
+        _lmGlslBubble() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                in vec2 a_bubbleCenter;
+                in float a_radius;
+                in vec2 a_gradDir;
+                in vec4 a_color;
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+                out vec4 v_color;
+                out vec2 v_unitPos;
+                out vec2 v_gradDir;
+                void main() {
+                    v_color = a_color;
+                    v_unitPos = a_unitPos;
+                    v_gradDir = a_gradDir;
+                    vec2 worldPos = a_bubbleCenter + a_unitPos * a_radius;
+                    vec2 clipPos = (worldPos - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
+                }`,
+                // i18n-ok: GLSL fragment shader (not UI copy)
+                fs: `#version 300 es
+                precision highp float;
+                in vec4 v_color;
+                in vec2 v_unitPos;
+                in vec2 v_gradDir;
+                out vec4 fragColor;
+                void main() {
+                    float distSq = dot(v_unitPos, v_unitPos);
+                    if (distSq > 1.0) discard;
+                    float edgeAlpha = 1.0 - smoothstep(0.85, 1.0, distSq);
+                    // Linear gradient: dot product with gradient direction
+                    float gradT = dot(v_unitPos, v_gradDir) * 0.5 + 0.5;
+                    float gradAlpha = gradT;
+                    fragColor = vec4(v_color.rgb, v_color.a * edgeAlpha * gradAlpha);
+                }`
+            };
+        },
+        /* GLSL of the line program: the PixiJS line meshes (render-pixi-fx.js, drawWebGLLineBatch) */
+        _lmGlslLine() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                in vec2 a_startPos;
+                in vec2 a_endPos;
+                in vec4 a_color;
+
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+                uniform float u_halfLineWidth;
+
+                out vec4 v_color;
+                out float v_lineDistance;
+                out float v_across;
+
+                void main() {
+                    v_color = a_color;
+
+                    vec2 dir =
+                        a_endPos -
+                        a_startPos;
+
+                    float len =
+                        length(dir);
+
+                    vec2 fwd =
+                        len > 0.001
+                            ? dir / len
+                            : vec2(1.0, 0.0);
+
+                    vec2 right =
+                        vec2(
+                            -fwd.y,
+                            fwd.x
+                        );
+
+                    float t =
+                        a_unitPos.x *
+                            0.5 +
+                        0.5;
+
+                    v_lineDistance =
+                        t * len;
+
+                    v_across =
+                        a_unitPos.y;
+
+                    vec2 worldPos =
+                        mix(
+                            a_startPos,
+                            a_endPos,
+                            t
+                        ) +
+                        right *
+                            a_unitPos.y *
+                            u_halfLineWidth;
+
+                    vec2 clipPos =
+                        (
+                            worldPos -
+                            u_viewCenter
+                        ) *
+                        u_viewScale;
+
+                    gl_Position =
+                        vec4(
+                            clipPos.x,
+                            -clipPos.y,
+                            0.0,
+                            1.0
+                        );
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+
+                in vec4 v_color;
+                in float v_lineDistance;
+                in float v_across;
+
+                uniform bool u_dashed;
+                uniform float u_dashLength;
+                uniform float u_gapLength;
+
+                out vec4 fragColor;
+
+                void main() {
+                    if (u_dashed) {
+                        float period =
+                            max(
+                                0.0001,
+                                u_dashLength +
+                                    u_gapLength
+                            );
+
+                        if (
+                            mod(
+                                v_lineDistance,
+                                period
+                            ) >
+                            u_dashLength
+                        ) {
+                            discard;
+                        }
+                    }
+
+                    float edge =
+                        abs(v_across);
+
+                    float aa =
+                        max(
+                            fwidth(edge),
+                            0.0005
+                        );
+
+                    float alpha =
+                        1.0 -
+                        smoothstep(
+                            1.0 - aa,
+                            1.0 + aa,
+                            edge
+                        );
+
+                    if (alpha < 0.001) {
+                        discard;
+                    }
+
+                    fragColor =
+                        vec4(
+                            v_color.rgb,
+                            v_color.a * alpha
+                        );
+                }`
+            };
+        },
+        /* GLSL of the cell / virus program: the PixiJS body mesh (render-pixi-cells.js) */
+        _lmGlslCell() {
+            return {
+                vs: `#version 300 es
+
+                precision highp float;
+
+                in vec2 a_unitPos;
+                in vec2 a_cellPos;
+                in float a_radius;
+                in vec4 a_color;
+                in float a_skinLayer;
+                in float a_skinAlpha;
+                in float a_z;
+
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+
+                /*
+                 * Extra quad radius required by virus stroke/glow.
+                 * Ordinary cells receive zero extra radius.
+                 */
+                uniform float u_virusExtraRadius;
+
+                /*
+                 * 1.0 = second, glow-only pass for viruses (no depth write).
+                 */
+                uniform float u_glowPass;
+
+                /*
+                 * The virus glow is the shadow of its stroke: moved by the cell shadow
+                 * offsets when Cell shadows are on (world units; 0 otherwise, also for the
+                 * WebGL batch, which never sets it). The quad of a virus grows by it.
+                 */
+                uniform vec2 u_glowShift;
+
+                /*
+                 * Cell contours: x = half the Canvas2D line width (0 = off), y = how
+                 * far the quad of an ordinary cell grows for the outer half and its
+                 * antialiased edge.
+                 */
+                uniform vec2 u_contour;
+
+                out vec4 v_color;
+                out vec2 v_localWorld;
+
+                flat out float v_skinLayer;
+                flat out float v_skinAlpha;
+                flat out float v_radius;
+                flat out float v_isVirus;
+
+                void main() {
+                    float isVirus =
+                        a_skinLayer < -1.5
+                            ? 1.0
+                            : 0.0;
+
+                    float quadRadius =
+                        a_radius +
+                        isVirus *
+                        (u_virusExtraRadius + length(u_glowShift)) +
+                        (1.0 - isVirus) *
+                        u_contour.y;
+
+                    v_color =
+                        a_color;
+
+                    v_localWorld =
+                        a_unitPos *
+                        quadRadius;
+
+                    v_skinLayer =
+                        a_skinLayer;
+
+                    v_skinAlpha =
+                        a_skinAlpha;
+
+                    v_radius =
+                        a_radius;
+
+                    v_isVirus =
+                        isVirus;
+
+                    vec2 worldPos =
+                        a_cellPos +
+                        v_localWorld;
+
+                    vec2 clipPos =
+                        (
+                            worldPos -
+                            u_viewCenter
+                        ) *
+                        u_viewScale;
+
+                    gl_Position =
+                        vec4(
+                            clipPos.x,
+                            -clipPos.y,
+                            a_z,
+                            1.0
+                        );
+
+                    /* glow pass: only viruses, everything else is culled */
+                    if (
+                        u_glowPass > 0.5 &&
+                        isVirus < 0.5
+                    ) {
+                        gl_Position =
+                            vec4(
+                                2.0,
+                                2.0,
+                                2.0,
+                                1.0
+                            );
+                    }
+                }`,
+                fs: `#version 300 es
+
+                precision highp float;
+                precision highp sampler2DArray;
+
+                in vec4 v_color;
+                in vec2 v_localWorld;
+
+                flat in float v_skinLayer;
+                flat in float v_skinAlpha;
+                flat in float v_radius;
+                flat in float v_isVirus;
+
+                uniform sampler2DArray u_skinArray;
+                uniform sampler2DArray u_skinArray2;
+
+                uniform float u_virusStrokeWidth;
+                uniform float u_virusSpikesEnabled;
+                uniform float u_virusSpikesRatio;
+                uniform float u_virusSpikesSize;
+
+                uniform float u_virusGlowEnabled;
+                uniform float u_virusGlowSize;
+                uniform vec3 u_virusGlowColor;
+
+                uniform float u_glowPass;
+
+                uniform vec2 u_glowShift;
+
+                uniform vec2 u_contour;
+
+                out vec4 fragColor;
+
+                const float TAU =
+                    6.28318530717958647692;
+
+                /*
+                 * Virus stroke RGB is packed into the already-existing
+                 * skinAlpha float slot.
+                 *
+                 * Every integer <= 0xFFFFFF can be represented exactly by
+                 * highp float32.
+                 */
+                vec3 unpackRgb24(
+                    float packedValue
+                ) {
+                    float packed =
+                        floor(
+                            packedValue
+                        );
+
+                    float red =
+                        floor(
+                            packed /
+                            65536.0
+                        );
+
+                    packed -=
+                        red *
+                        65536.0;
+
+                    float green =
+                        floor(
+                            packed /
+                            256.0
+                        );
+
+                    float blue =
+                        packed -
+                        green *
+                        256.0;
+
+                    return
+                        vec3(
+                            red,
+                            green,
+                            blue
+                        ) /
+                        255.0;
+                }
+
+                /*
+                 * Reproduce createStrokeVirusPath().
+                 *
+                 * Existing Canvas implementation:
+                 *
+                 *     outer = size - 2
+                 *     inner = outer - virusSpikesSize
+                 *     spikes = floor(outer * virusSpikesRatio)
+                 *
+                 * Its edges are straight Path2D polygon edges.
+                 *
+                 * Therefore calculate the actual ray/segment intersection
+                 * instead of approximating spikes with sin().
+                 */
+                float virusStarRadius(
+                    vec2 localWorld,
+                    float radius
+                ) {
+                    float outerRadius =
+                        max(
+                            radius -
+                            2.0,
+                            0.0
+                        );
+
+                    /*
+                     * "Virus spikes" off means normal circular stroke.
+                     */
+                    if (
+                        u_virusSpikesEnabled <
+                        0.5
+                    ) {
+                        return radius;
+                    }
+
+                    float innerRadius =
+                        max(
+                            outerRadius -
+                            max(
+                                u_virusSpikesSize,
+                                0.0
+                            ),
+                            0.0
+                        );
+
+                    float spikeCount =
+                        max(
+                            floor(
+                                outerRadius *
+                                max(
+                                    u_virusSpikesRatio,
+                                    0.001
+                                )
+                            ),
+                            3.0
+                        );
+
+                    float sector =
+                        TAU /
+                        spikeCount;
+
+                    float halfSector =
+                        sector *
+                        0.5;
+
+                    /*
+                     * createStrokeVirusPath() uses:
+                     *
+                     * x = centerX + radius * sin(angle)
+                     * y = centerY + radius * cos(angle)
+                     *
+                     * therefore zero degrees is +Y.
+                     */
+                    float angle =
+                        atan(
+                            localWorld.x,
+                            localWorld.y
+                        );
+
+                    if (
+                        angle <
+                        0.0
+                    ) {
+                        angle +=
+                            TAU;
+                    }
+
+                    float localAngle =
+                        mod(
+                            angle,
+                            sector
+                        );
+
+                    float theta =
+                        localAngle <=
+                        halfSector
+                            ? localAngle
+                            : sector -
+                                localAngle;
+
+                    float sinHalf =
+                        sin(
+                            halfSector
+                        );
+
+                    float cosHalf =
+                        cos(
+                            halfSector
+                        );
+
+                    /*
+                     * Exact ray/line-segment intersection with a single
+                     * spike edge.
+                     */
+                    float numerator =
+                        innerRadius *
+                        outerRadius *
+                        sinHalf;
+
+                    float denominator =
+                        cos(theta) *
+                            outerRadius *
+                            sinHalf -
+                        sin(theta) *
+                            (
+                                outerRadius *
+                                    cosHalf -
+                                innerRadius
+                            );
+
+                    return
+                        numerator /
+                        max(
+                            denominator,
+                            0.000001
+                        );
+                }
+
+                void main() {
+                    /*
+                     * ========================================================
+                     * VIRUS
+                     * ========================================================
+                     */
+                    if (
+                        v_isVirus >
+                        0.5
+                    ) {
+                        float radial =
+                            length(
+                                v_localWorld
+                            );
+
+                        float aa =
+                            max(
+                                fwidth(
+                                    radial
+                                ),
+                                0.0001
+                            );
+
+                        /*
+                         * Normal non-jelly virus body is a circular fill.
+                         */
+                        float bodyCoverage =
+                            1.0 -
+                            smoothstep(
+                                v_radius -
+                                    aa,
+                                v_radius +
+                                    aa,
+                                radial
+                            );
+
+                        float strokeCoverage =
+                            0.0;
+
+                        float glowCoverage =
+                            0.0;
+
+                        bool hasVirusGlow =
+                            u_virusGlowEnabled >
+                                0.5 &&
+                            u_virusGlowSize >
+                                0.0;
+
+                        if (
+                            u_virusStrokeWidth >
+                                0.0 ||
+                            hasVirusGlow
+                        ) {
+                            float strokeRadius =
+                                virusStarRadius(
+                                    v_localWorld,
+                                    v_radius
+                                );
+
+                            float halfStroke =
+                                max(
+                                    u_virusStrokeWidth *
+                                    0.5,
+                                    0.0
+                                );
+
+                            float strokeDistance =
+                                abs(
+                                    radial -
+                                    strokeRadius
+                                );
+
+                            if (
+                                u_virusStrokeWidth >
+                                0.0
+                            ) {
+                                strokeCoverage =
+                                    1.0 -
+                                        smoothstep(
+                                            max(
+                                                halfStroke -
+                                                aa,
+                                                0.0
+                                            ),
+                                            halfStroke +
+                                                aa,
+                                            strokeDistance
+                                        );
+                            }
+
+                            if (
+                                hasVirusGlow
+                            ) {
+                                /* the stroke's shadow, moved by the shadow offsets (u_glowShift) */
+                                vec2 glowLocal =
+                                    v_localWorld -
+                                    u_glowShift;
+                                float glowDistance =
+                                    abs(
+                                        length(
+                                            glowLocal
+                                        ) -
+                                        virusStarRadius(
+                                            glowLocal,
+                                            v_radius
+                                        )
+                                    );
+                                glowCoverage =
+                                    (
+                                        1.0 -
+                                        smoothstep(
+                                            halfStroke,
+                                            halfStroke +
+                                                u_virusGlowSize,
+                                            glowDistance
+                                        )
+                                    ) *
+                                    (
+                                        1.0 -
+                                        strokeCoverage
+                                    );
+                            }
+                        }
+
+                        /*
+                         * VIVID-BORDER VIRUS SEMANTICS:
+                         *
+                         * virusAlpha (v_color.a) controls ONLY the
+                         * body fill, matching the Canvas2D path:
+                         *
+                         *     globalAlpha *= virusAlpha;
+                         *     fill();                       // body
+                         *     globalAlpha = savedAlpha;     // restore
+                         *     stroke();                     // border at full
+                         *
+                         * Stroke, spikes, and glow stay at full
+                         * visibility so borders remain vivid.
+                         */
+                        float virusAlpha =
+                            clamp(
+                                v_color.a,
+                                0.0,
+                                1.0
+                            );
+
+                        float bodyAlpha =
+                            virusAlpha *
+                            bodyCoverage;
+
+                        float glowAlpha =
+                            glowCoverage *
+                            0.45;
+
+                        /*
+                         * Glow-only fragments (outside the body and stroke) are drawn in
+                         * a second pass without depth writes, so the nearly transparent
+                         * halo does not hide the nick/mass of smaller cells behind it.
+                         */
+                        bool glowOnly =
+                            bodyCoverage +
+                            strokeCoverage <=
+                            0.001;
+
+                        if (
+                            glowOnly !=
+                            (u_glowPass > 0.5)
+                        ) {
+                            discard;
+                        }
+
+                        float strokeAlpha =
+                            strokeCoverage;
+
+                        vec3 strokeRgb =
+                            unpackRgb24(
+                                v_skinAlpha
+                            );
+
+                        /*
+                         * Same logical order as Canvas:
+                         *
+                         * body
+                         * -> stroke shadow/glow
+                         * -> actual stroke
+                         */
+                        vec3 premultiplied =
+                            v_color.rgb *
+                            bodyAlpha;
+
+                        float outAlpha =
+                            bodyAlpha;
+
+                        /*
+                         * Dying Light virus picture (skin layer = -3 - layer):
+                         * over the body inside it, at the body alpha times
+                         * LM_DL_VIRUS_A, as Cell.draw (lmDlVirusDraw).
+                         */
+                        if (
+                            v_skinLayer <
+                            -2.5
+                        ) {
+                            float vLayer =
+                                -v_skinLayer -
+                                3.0;
+                            vec2 vUV =
+                                clamp(
+                                    v_localWorld /
+                                    max(
+                                        v_radius,
+                                        0.0001
+                                    ) *
+                                    0.5 +
+                                    0.5,
+                                    vec2(0.0),
+                                    vec2(1.0)
+                                );
+                            vec4 vTex =
+                                vLayer >= 128.0 ?
+                                texture(
+                                    u_skinArray2,
+                                    vec3(
+                                        vUV,
+                                        vLayer - 128.0
+                                    )
+                                ) :
+                                texture(
+                                    u_skinArray,
+                                    vec3(
+                                        vUV,
+                                        vLayer
+                                    )
+                                );
+                            float vTexA =
+                                clamp(
+                                    vTex.a *
+                                    ${LM_DL_VIRUS_A.toFixed(4)} *
+                                    virusAlpha,
+                                    0.0,
+                                    1.0
+                                ) *
+                                bodyCoverage;
+                            premultiplied =
+                                vTex.rgb *
+                                vTexA +
+                                premultiplied *
+                                (
+                                    1.0 -
+                                    vTexA
+                                );
+                            outAlpha =
+                                vTexA +
+                                outAlpha *
+                                (
+                                    1.0 -
+                                    vTexA
+                                );
+                        }
+
+                        premultiplied =
+                            u_virusGlowColor *
+                            glowAlpha +
+                            premultiplied *
+                            (
+                                1.0 -
+                                glowAlpha
+                            );
+
+                        outAlpha =
+                            glowAlpha +
+                            outAlpha *
+                            (
+                                1.0 -
+                                glowAlpha
+                            );
+
+                        premultiplied =
+                            strokeRgb *
+                            strokeAlpha +
+                            premultiplied *
+                            (
+                                1.0 -
+                                strokeAlpha
+                            );
+
+                        outAlpha =
+                            strokeAlpha +
+                            outAlpha *
+                            (
+                                1.0 -
+                                strokeAlpha
+                            );
+
+                        if (
+                            outAlpha <=
+                            0.001
+                        ) {
+                            discard;
+                        }
+
+                        fragColor =
+                            vec4(
+                                premultiplied /
+                                max(
+                                    outAlpha,
+                                    0.00001
+                                ),
+                                outAlpha
+                            );
+
+                        return;
+                    }
+
+                    /*
+                     * ========================================================
+                     * ORDINARY CELL
+                     * ========================================================
+                     *
+                     * Existing cell/skin behaviour remains unchanged.
+                     */
+                    /*
+                     * Cell contours, the order of Cell.draw: the body is not filled
+                     * but stroked (a ring of u_contour.x on both sides of the edge,
+                     * at the body alpha), then the skin clipped to the circle over
+                     * it. The inside stays empty (no depth write there), so earlier
+                     * cells and their labels show through as on Canvas2D.
+                     */
+                    if (
+                        u_contour.x >
+                        0.0
+                    ) {
+                        float cRadial =
+                            length(
+                                v_localWorld
+                            );
+
+                        float cPx =
+                            max(
+                                fwidth(
+                                    cRadial
+                                ),
+                                0.0001
+                            );
+
+                        float cRingA =
+                            clamp(
+                                v_color.a,
+                                0.0,
+                                1.0
+                            ) *
+                            clamp(
+                                0.5 -
+                                (
+                                    abs(
+                                        cRadial -
+                                        v_radius
+                                    ) -
+                                    u_contour.x
+                                ) /
+                                cPx,
+                                0.0,
+                                1.0
+                            );
+
+                        vec3 cPremul =
+                            v_color.rgb *
+                            cRingA;
+
+                        float cOutA =
+                            cRingA;
+
+                        if (
+                            v_skinLayer >=
+                            0.0
+                        ) {
+                            vec2 cUV =
+                                v_localWorld /
+                                max(
+                                    v_radius,
+                                    0.0001
+                                ) *
+                                0.5 +
+                                0.5;
+
+                            vec4 cSkin =
+                                v_skinLayer >= 128.0 ?
+                                texture(
+                                    u_skinArray2,
+                                    vec3(
+                                        cUV,
+                                        v_skinLayer - 128.0
+                                    )
+                                ) :
+                                texture(
+                                    u_skinArray,
+                                    vec3(
+                                        cUV,
+                                        v_skinLayer
+                                    )
+                                );
+
+                            float cSkinA =
+                                clamp(
+                                    cSkin.a *
+                                    v_skinAlpha,
+                                    0.0,
+                                    1.0
+                                ) *
+                                clamp(
+                                    0.5 -
+                                    (
+                                        cRadial -
+                                        v_radius
+                                    ) /
+                                    cPx,
+                                    0.0,
+                                    1.0
+                                );
+
+                            cPremul =
+                                cSkin.rgb *
+                                cSkinA +
+                                cPremul *
+                                (
+                                    1.0 -
+                                    cSkinA
+                                );
+
+                            cOutA =
+                                cSkinA +
+                                cOutA *
+                                (
+                                    1.0 -
+                                    cSkinA
+                                );
+                        }
+
+                        if (
+                            cOutA <=
+                            0.001
+                        ) {
+                            discard;
+                        }
+
+                        fragColor =
+                            vec4(
+                                cPremul /
+                                cOutA,
+                                cOutA
+                            );
+
+                        return;
+                    }
+
+                    vec2 unitPos =
+                        v_localWorld /
+                        max(
+                            v_radius,
+                            0.0001
+                        );
+
+                    /*
+                     * The antialiased edge as Canvas2D's: one screen pixel
+                     * wide, centred on the radius (fwidth: world units per
+                     * pixel, taken before the discard below); the quad reaches 1.5 px
+                     * past the radius, u_contour.y). It faded over the outer
+                     * 2.5 % of the radius inside it (smoothstep 0.95-1.0 of
+                     * the squared distance): 5 px of blur on a cell of 200 px
+                     * radius and a hard edge under 40 px.
+                     */
+                    float edgeRadial =
+                        length(
+                            v_localWorld
+                        );
+
+                    float edgePx =
+                        max(
+                            fwidth(
+                                edgeRadial
+                            ),
+                            0.0001
+                        );
+
+                    float edgeAlpha =
+                        clamp(
+                            0.5 +
+                            (
+                                v_radius -
+                                edgeRadial
+                            ) /
+                            edgePx,
+                            0.0,
+                            1.0
+                        );
+
+                    if (
+                        edgeAlpha <=
+                        0.0
+                    ) {
+                        discard;
+                    }
+
+                    float bodyAlpha =
+                        clamp(
+                            v_color.a,
+                            0.0,
+                            1.0
+                        );
+
+                    vec3 outRgb =
+                        v_color.rgb;
+
+                    float outAlpha =
+                        bodyAlpha;
+
+                    if (
+                        v_skinLayer >=
+                        0.0
+                    ) {
+                        vec2 skinUV =
+                            unitPos *
+                            0.5 +
+                            0.5;
+
+                        /* layers from 128 on: the second texture array (_lmSkinBankAdd) */
+                        vec4 skinSample =
+                            v_skinLayer >= 128.0 ?
+                            texture(
+                                u_skinArray2,
+                                vec3(
+                                    skinUV,
+                                    v_skinLayer - 128.0
+                                )
+                            ) :
+                            texture(
+                                u_skinArray,
+                                vec3(
+                                    skinUV,
+                                    v_skinLayer
+                                )
+                            );
+
+                        float skinAlpha =
+                            clamp(
+                                skinSample.a *
+                                v_skinAlpha,
+                                0.0,
+                                1.0
+                            );
+
+                        /*
+                         * Skin over body.
+                         */
+                        outAlpha =
+                            skinAlpha +
+                            bodyAlpha *
+                            (
+                                1.0 -
+                                skinAlpha
+                            );
+
+                        if (
+                            outAlpha >
+                            0.00001
+                        ) {
+                            vec3 outPremultiplied =
+                                skinSample.rgb *
+                                skinAlpha +
+                                v_color.rgb *
+                                bodyAlpha *
+                                (
+                                    1.0 -
+                                    skinAlpha
+                                );
+
+                            outRgb =
+                                outPremultiplied /
+                                outAlpha;
+                        }
+                    }
+
+                    fragColor =
+                        vec4(
+                            outRgb,
+                            outAlpha *
+                            edgeAlpha
+                        );
+                }`
+            };
+        },
+    });
+    window._lmCore_render_pixi_glsl = true;
+})();

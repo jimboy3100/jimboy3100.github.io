@@ -6,6 +6,7 @@
  * virus ranges, waves, Battle Royale, helpers) and under the bridge of #canvas.
  */
 (function () {
+    var LM = window.legendmod = /** @type {LmConnection} */ ((window.legendmod || {}) as LmConnection);
     var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {}) as DrawRender;
 
     window._lmMergeDescriptors(drawRender, {
@@ -627,7 +628,229 @@
             ctr.addChild(m);
             box.addChild(ctr);
             return { data: data, buf: buf, geom: geom, mesh: m, ctr: ctr, af: null };
-        }
+        },
+        /* [r, g, b, 1] of a colour: every colour Canvas2D draws (lmColorInt; parseInt read
+         * "#00ff0080" as another colour and "rgb()" or names as the fallback), a number
+         * 0xRRGGBB or bare hex digits */
+        parseWebGLOverlayColor(colorHex, fallbackHex) {
+            var cInt = this._lmGlColorInt(colorHex);
+            if (cInt < 0) cInt = this._lmGlColorInt(fallbackHex || "#ffffff");
+            if (cInt < 0) cInt = 0xffffff;
+            return [
+                ((cInt >> 16) & 255) / 255,
+                ((cInt >> 8) & 255) / 255,
+                (cInt & 255) / 255,
+                1.0
+            ];
+        },
+        _lmGlColorInt(c) {
+            if (typeof c === "number") return Number.isFinite(c) && c >= 0 ? (c & 0xffffff) : -1;
+            if (typeof c !== "string" || !c) return -1;
+            if (c.charCodeAt(0) === 35) return lmColorInt(c);
+            /* the other strings ('abc' as hex digits, names) in a map of their own: in lmColorInt's
+             * cache 'abc' became a colour for lmColorInt too, which Canvas2D cannot draw (black) */
+            var bare = this._lmBareHexInt || (this._lmBareHexInt = new Map());
+            var v = bare.get(c);
+            if (v !== undefined) return v;
+            v = /^[0-9a-f]{3}$|^[0-9a-f]{6}$/i.test(c) ? lmColorInt("#" + c) : lmColorInt(c);
+            if (bare.size > 200) bare.clear();
+            bare.set(c, v);
+            return v;
+        },
+        /* The grid: the PixiJS grid quad (render-pixi-world.js); false without it (Canvas2D draws
+         * the grid, drawGrid) */
+        drawWebGLGridShader() {
+            return this._lmPixi ? this.drawPixiGrid() : false;
+        },
+
+        /* The grid uniforms of this frame (LOD spacing, phase, map clip, colour): the PixiJS grid
+         * quad (drawPixiGrid) draws with them. null without
+         * a positive finite camera scale and canvas size. */
+        _lmGridUniforms() {
+            var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
+            if (!this._lmGridGlView(viewScale, width, height)) {
+                return null;
+            }
+            /*
+             * ============================================================
+             * WEBGL GRID LOD
+             * ============================================================
+             *
+             * Base grid remains exactly 100 world units.
+             *
+             * At extreme zoom-out use power-of-two parent grids:
+             *
+             *     100
+             *     200
+             *     400
+             *     800
+             *     1600
+             *     ...
+             *
+             * Because every level is an exact multiple of the previous
+             * level, all retained lines stay on the same world origin.
+             *
+             * Most importantly, the shader is never allowed to reach the
+             * <= 6 px fade/discard region.
+             */
+            var gridSpacing =
+                100.0;
+
+            var gridScreenSpacing =
+                gridSpacing *
+                viewScale;
+
+            while (
+                gridScreenSpacing <
+                    14.0 &&
+                gridSpacing <
+                    104857600.0
+            ) {
+                gridSpacing *=
+                    2.0;
+
+                gridScreenSpacing *=
+                    2.0;
+            }
+
+            /*
+             * Wrapped phase keeps values tiny even on enormous private maps.
+             */
+            var gridPhaseX =
+                (
+                    (
+                        this.camX %
+                        gridSpacing
+                    ) +
+                    gridSpacing
+                ) %
+                gridSpacing;
+
+            var gridPhaseY =
+                (
+                    (
+                        this.camY %
+                        gridSpacing
+                    ) +
+                    gridSpacing
+                ) %
+                gridSpacing;
+
+            /*
+             * ============================================================
+             * MAP CLIPPING
+             * ============================================================
+             *
+             * Old Canvas grid only filled the map rectangle.
+             *
+             * Do the same on GPU.
+             */
+
+            var mapMinX =
+                LM.mapMinX != null
+                    ? LM.mapMinX
+                    : -7071;
+
+            var mapMinY =
+                LM.mapMinY != null
+                    ? LM.mapMinY
+                    : -7071;
+
+            var mapMaxX =
+                LM.mapMaxX != null
+                    ? LM.mapMaxX
+                    : 7071;
+
+            var mapMaxY =
+                LM.mapMaxY != null
+                    ? LM.mapMaxY
+                    : 7071;
+
+            /*
+             * Theme color.
+             */
+            var gridColor =
+                defaultSettings.gridColor ||
+                '#ffffff';
+
+            var rgba =
+                this.parseWebGLOverlayColor(
+                    gridColor,
+                    '#ffffff'
+                );
+
+            var alpha =
+                1.0;
+
+            /*
+             * Preserve explicit rgba() alpha.
+             * Hex colors remain full alpha exactly like Canvas strokeStyle.
+             */
+            if (
+                typeof gridColor ===
+                'string'
+            ) {
+                var alphaMatch =
+                    gridColor.match(
+                        /rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/i
+                    );
+
+                if (alphaMatch) {
+                    var parsedAlpha =
+                        Number(
+                            alphaMatch[1]
+                        );
+
+                    if (
+                        Number.isFinite(
+                            parsedAlpha
+                        )
+                    ) {
+                        alpha =
+                            Math.max(
+                                0,
+                                Math.min(
+                                    1,
+                                    parsedAlpha
+                                )
+                            );
+                    }
+                }
+            }
+
+            /*
+             * gridScreenSpacing was already calculated by the WebGL LOD
+             * selection above.
+             */
+
+            var U = this._lmGridU || (this._lmGridU = { phase: [0, 0], viewScale: [0, 0], spacing: 0, bounds: [0, 0, 0, 0], circle: 0, color: [0, 0, 0, 0], screenSpacing: 0 });
+            U.phase[0] = gridPhaseX;
+            U.phase[1] = gridPhaseY;
+            U.viewScale[0] = 2.0 * viewScale / width;
+            U.viewScale[1] = 2.0 * viewScale / height;
+            U.spacing = gridSpacing;
+            U.bounds[0] = mapMinX - this.camX;
+            U.bounds[1] = mapMinY - this.camY;
+            U.bounds[2] = mapMaxX - this.camX;
+            U.bounds[3] = mapMaxY - this.camY;
+            U.circle = LM && LM.isLegendWorld ? 1.0 : 0.0;
+            U.color[0] = rgba[0];
+            U.color[1] = rgba[1];
+            U.color[2] = rgba[2];
+            U.color[3] = alpha;
+            /*
+             * gridScreenSpacing was already calculated by the WebGL LOD
+             * selection above.
+             */
+            U.screenSpacing = Math.max(gridScreenSpacing, 0.0001);
+            return U;
+        },
+        /* The start of the grid layers of a frame (renderFrame, drawFood): PixiJS hides its grid
+         * and food layers at every frame start (_lmPixiFrameStart), so this frame's food may go
+         * there (_lmGridGlClear, read by drawFood); false without an active PixiJS stage. */
+        clearWebGLGrid() {
+            this._lmGridGlClear = !!this._lmPixi && this._lmPixiActive();
+        },
     });
     window._lmCore_render_pixi_world = true;
 })();

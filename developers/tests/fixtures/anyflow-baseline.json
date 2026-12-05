@@ -497,7 +497,12 @@
    "anyReceiver": 68
   },
   "LMexpress/engine/core/render/render-2d-pixi-ctx.ts": {
-   "window": 2,
+   "window": 3,
+   "lmIndex": 0,
+   "anyReceiver": 0
+  },
+  "LMexpress/engine/core/render/render-2d-pixi-draw.ts": {
+   "window": 1,
    "lmIndex": 0,
    "anyReceiver": 0
   },
@@ -507,7 +512,7 @@
    "anyReceiver": 19
   },
   "LMexpress/engine/core/render/render-2d-pixi-removed.ts": {
-   "window": 6,
+   "window": 10,
    "lmIndex": 5,
    "anyReceiver": 22
   },
@@ -526,6 +531,11 @@
    "lmIndex": 127,
    "anyReceiver": 101
   },
+  "LMexpress/engine/core/render/render-pixi-cell-pack.ts": {
+   "window": 2,
+   "lmIndex": 47,
+   "anyReceiver": 36
+  },
   "LMexpress/engine/core/render/render-pixi-cells.ts": {
    "window": 16,
    "lmIndex": 27,
@@ -541,10 +551,30 @@
    "lmIndex": 5,
    "anyReceiver": 0
   },
+  "LMexpress/engine/core/render/render-pixi-glsl.ts": {
+   "window": 2,
+   "lmIndex": 0,
+   "anyReceiver": 0
+  },
   "LMexpress/engine/core/render/render-pixi-init.ts": {
    "window": 10,
    "lmIndex": 1,
    "anyReceiver": 10
+  },
+  "LMexpress/engine/core/render/render-pixi-label-atlas.ts": {
+   "window": 4,
+   "lmIndex": 13,
+   "anyReceiver": 51
+  },
+  "LMexpress/engine/core/render/render-pixi-land-pack.ts": {
+   "window": 2,
+   "lmIndex": 10,
+   "anyReceiver": 19
+  },
+  "LMexpress/engine/core/render/render-pixi-shape-pack.ts": {
+   "window": 2,
+   "lmIndex": 2,
+   "anyReceiver": 0
   },
   "LMexpress/engine/core/render/render-pixi-text.ts": {
    "window": 6,
@@ -553,38 +583,13 @@
   },
   "LMexpress/engine/core/render/render-pixi-world.ts": {
    "window": 13,
-   "lmIndex": 0,
-   "anyReceiver": 0
-  },
-  "LMexpress/engine/core/render/render-pixi-cell-pack.ts": {
-   "window": 2,
-   "lmIndex": 47,
-   "anyReceiver": 36
+   "lmIndex": 8,
+   "anyReceiver": 1
   },
   "LMexpress/engine/core/render/render-scene-gate.ts": {
    "window": 17,
    "lmIndex": 53,
    "anyReceiver": 46
-  },
-  "LMexpress/engine/core/render/render-pixi-land-pack.ts": {
-   "window": 2,
-   "lmIndex": 10,
-   "anyReceiver": 19
-  },
-  "LMexpress/engine/core/render/render-webgl-shaders.ts": {
-   "window": 8,
-   "lmIndex": 8,
-   "anyReceiver": 1
-  },
-  "LMexpress/engine/core/render/render-pixi-shape-pack.ts": {
-   "window": 2,
-   "lmIndex": 2,
-   "anyReceiver": 0
-  },
-  "LMexpress/engine/core/render/render-pixi-label-atlas.ts": {
-   "window": 4,
-   "lmIndex": 13,
-   "anyReceiver": 51
   },
   "LMexpress/engine/core/replay/replay-runtime.ts": {
    "window": 38,

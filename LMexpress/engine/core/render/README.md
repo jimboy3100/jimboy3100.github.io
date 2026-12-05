@@ -32,7 +32,11 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   function, instance pointers), the skin put program `initWebGLSkinPut`, the program link
   `_lmGlLinkProgram` and the program cache of the raw context (`_lmGlProgram`, `_lmGlSt`).
 - `render-scene-gate.js`: canvases, `canUseWebGLScene` and its reasons.
-- `render-webgl-shaders.js` (the shared GLSL `_lmGlsl*`, skin texture uploads and arrays),
+- `render-pixi-glsl.js` (the shared GLSL `_lmGlsl*` of the PixiJS meshes and filters),
+  `render-pixi-skin-gpu.js` (the skin pipeline: skin and video uploads into the skin texture arrays,
+  their layers, banks and jobs; the grid uniforms are in `render-pixi-world.js`, the FX picture sprites
+  in `render-2d-pixi-ctx.js`, the removed-cell FX budgets, hue, matrix and glow filters in
+  `render-2d-pixi-removed.js`, the polygon shadows in `render-2d-pixi-draw.js`),
   `render-pixi-cell-pack.js` (the body and jelly packers `_lmCellPack`, `_lmJellyPack`),
   `render-pixi-label-atlas.js` (label rasters and atlas, `drawWebGLTextQuad`), `render-pixi-shape-pack.js`
   (ring, line and bubble packers), `render-pixi-land-pack.js` (Expanding Land terrain, food and debris
@@ -295,13 +299,13 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   before writing bounds. Existing whole-list fallback and resource rollback remain.
   B23/B24 removed-virus polygon shadows (static spike strokes and jelly-setting static
   120-pt fill/outline shadows) share the parametrized `uKernel` alpha-blur program via
-  `_lmPixiRemovedGlowOwner` / `_lmPixiRemovedGlowPass` and `_lmPixiShadowSlotReserve` in
-  `render-webgl-shaders.ts` (independent H/V pairs on full physical DPR up to 8 slots and
+  `_lmPixiRemovedGlowOwner` / `_lmPixiRemovedGlowPass` (`render-2d-pixi-removed.ts`) and
+  `_lmPixiShadowSlotReserve` (`render-2d-pixi-draw.ts`) (independent H/V pairs on full physical DPR up to 8 slots and
   1 MiB polygon / 4 MiB shared coverage budgets), rendering in `_lmRemovedVirusShape` before
   the clipped body stroke while keeping shadowed virus mass labels on the fallback route.
   Shader generation (soft disc, wave annulus, danger, border, shared alpha/ghost blur and
   Canvas line adaptation) now lives in the existing native TypeScript shader owner,
-  render-webgl-shaders.ts; typed admission policy lives in render-2d-pixi-path.ts and render-2d-pixi-removed.ts. No new
+  render-pixi-glsl.ts; typed admission policy lives in render-2d-pixi-path.ts and render-2d-pixi-removed.ts. No new
   script path or loader ordering. The original renderer owns all pulse animation and expiry:
   preflight conservatively reserves the maximum visual radius, without calling the mutating
   _lmEatPulseK helper. Nonfinite pulse timestamps still fall back, and so do, under a replay colour filter, a virus mass label and the Dying Light virus picture (they go through the label atlas, which has no filter of its own) (#74 O3: replays, Expanding Land, opponent-colour virus bands and the Dying Light picture of a virus (in its circle, or its jelly or static polygon: glbatch --pixi --dlvirus V1-9) are native; under Expanding Land's jelly deformation, which translates the context around Cell.draw, the reserved pictures, the clip circle of a video or raw skin and a circle virus contour are placed through that translation, _lmRemovedK; the replay colour filter, which Cell.paint takes from _lmReplayFilterCss, is drawn per draw as Canvas2D draws it: solid ink in the colour the CSS matrix makes of it on straight RGB, clamped (_lmRemovedTintRgba), pictures through the same clamped matrix as a filter role of their own (_lmPixiRemovedMatrix, beside an effect picture's hue), shadows and glows in their own colour, as Canvas2D draws a shadow from the filtered picture's alpha; glbatch --pixi V1-17 compares both with Canvas2D). Circular contours preserve the stroke and its annular shadow;

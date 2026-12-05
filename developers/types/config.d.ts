@@ -463,5 +463,6 @@ interface Window {
     _lmCore_render_backend_pref?: boolean;        /* the loaded flag of engine/core/settings/render-backend-pref.js */
     _lmCore_render_pixi_skin_upload?: boolean;    /* the loaded flag of engine/core/render/render-pixi-skin-upload.js */
     _lmCore_render_pixi_gl?: boolean;             /* the loaded flag of engine/core/render/render-pixi-gl.js */
+    _lmCore_render_pixi_skin_gpu?: boolean;             /* the loaded flag of engine/core/render/render-pixi-skin-gpu.js */
     _lmCore_render_pixi_deathfx?: boolean;        /* the loaded flag of engine/core/render/render-pixi-deathfx.js */
 }

@@ -1026,6 +1026,197 @@
                 return true;
             };
         },
+        /* B23/B24/B30: read-only polygon shadow plan & independent H/V filter pair slots. */
+        _lmPixiPolygonShadowPlan(kind, spec, minR, maxR, width, px, dpr, ydpr, miter, usedSlots, usedPixels, usedEffects) {
+            if (!spec || !spec.color || spec.color.length < 4)
+                return null;
+            const c = spec.color;
+            if (!Number.isFinite(c[0]) || !Number.isFinite(c[1]) || !Number.isFinite(c[2]) || !Number.isFinite(c[3]))
+                return null;
+            if (!Number.isFinite(spec.blur) || spec.blur < 0 || spec.blur > 40)
+                return null;
+            if (!Number.isFinite(spec.ox) || !Number.isFinite(spec.oy) || Math.abs(spec.ox) > 32 || Math.abs(spec.oy) > 32)
+                return null;
+            if (!Number.isFinite(px) || px <= 0 || !Number.isFinite(dpr) || dpr < 0.5 || dpr > 3 || !Number.isFinite(ydpr) || ydpr < 0.5 || ydpr > 3 || Math.abs(dpr - ydpr) > 1e-3)
+                return null;
+            if (!Number.isFinite(minR) || !Number.isFinite(maxR) || minR < 12 || maxR < minR || maxR > 256)
+                return null;
+            if (kind === 'fill') {
+                if (width !== 0 || !Number.isFinite(miter) || miter < 1 || miter > 10)
+                    return null;
+                if (spec.blur > 20 && (minR - 3) * px < 30)
+                    return null;
+            }
+            else {
+                if (!Number.isFinite(width) || width <= 0 || width > 40 || width * px < 1 || !Number.isFinite(miter) || miter < 1 || miter > 10)
+                    return null;
+                if (spec.blur > 20 && minR * px < 30)
+                    return null;
+            }
+            const sigma = spec.blur * 0.5;
+            const rad = spec.blur > 0 ? Math.min(80, Math.ceil(2 * spec.blur)) : 0;
+            const pad = Math.ceil((rad + 4) / dpr);
+            const miterMargin = kind === 'fill' ? 0 : width * miter * 0.5;
+            const side = Math.ceil(2 * (maxR + 3 + miterMargin) * px + 6 * dpr + 2 * pad * dpr + 2 * Math.max(Math.abs(spec.ox), Math.abs(spec.oy)));
+            const cost = 3 * side * side;
+            if (!Number.isFinite(cost) || cost <= 0 || usedSlots >= 8 ||
+                usedPixels + cost > 1024 * 1024 || usedEffects + cost > 4 * 1024 * 1024)
+                return null;
+            return { kind, spec, width, miter, sigma, rad, pad, dpr, ydpr, cost };
+        },
+        _lmPixiRemovedVirusShadowPair(body, stroke, jelly, spikes, minR, maxR, width, px, dpr, ydpr, miter, usedSlots, usedPixels, usedEffects) {
+            const needFill = !!jelly && !!body && body.color[3] > 0 && (body.blur !== 0 || body.ox !== 0 || body.oy !== 0);
+            const needStroke = (!!jelly || !!spikes) && !!stroke && stroke.color[3] > 0 && (stroke.blur !== 0 || stroke.ox !== 0 || stroke.oy !== 0);
+            let slots = usedSlots, pxSum = usedPixels, fxSum = usedEffects, count = 0, addedPx = 0;
+            let fillPlan = null, strokePlan = null;
+            if (needFill) {
+                fillPlan = this._lmPixiPolygonShadowPlan('fill', body, minR, maxR, 0, px, dpr, ydpr, 1, slots, pxSum, fxSum);
+                if (!fillPlan)
+                    return null;
+                slots++;
+                pxSum += fillPlan.cost;
+                fxSum += fillPlan.cost;
+                count++;
+                addedPx += fillPlan.cost;
+            }
+            if (needStroke) {
+                strokePlan = this._lmPixiPolygonShadowPlan('stroke', stroke, minR, maxR, width, px, dpr, ydpr, miter, slots, pxSum, fxSum);
+                if (!strokePlan)
+                    return null;
+                count++;
+                addedPx += strokePlan.cost;
+            }
+            return { fill: fillPlan, stroke: strokePlan, count, pixels: addedPx };
+        },
+        _lmPixiPolygonShadowMark(P) {
+            const g = P.removedGlow;
+            return g && g.polyFrame === P.frameN ? (g.polyN || 0) : 0;
+        },
+        _lmPixiPolygonShadowRollback(P, mark) {
+            const g = P.removedGlow;
+            if (g && g.polyFrame === P.frameN)
+                g.polyN = mark;
+        },
+        _lmPixiShadowSlotReserve() {
+            const P = this._lmPixi;
+            if (!P)
+                return null;
+            const g = this._lmPixiRemovedGlowOwner();
+            if (!g)
+                return null;
+            if (g.polyFrame !== P.frameN) {
+                g.polyFrame = P.frameN;
+                g.polyN = 0;
+            }
+            const idx = g.polyN || 0;
+            if (idx >= 8)
+                return null;
+            const slots = g.polySlots || (g.polySlots = []);
+            let slot = slots[idx];
+            if (!slot || slot.h.filter.destroyed || slot.v.filter.destroyed) {
+                let h = null, v = null;
+                try {
+                    h = this._lmPixiRemovedGlowPass(g.program, [1, 0], [0, 0, 0, 1], 1, 1, [0, 0], 'on');
+                    v = this._lmPixiRemovedGlowPass(g.program, [0, 1], [0, 0, 0, 1], 1, 0, [0, 0], 'off');
+                    slot = { h, v, filters: [h.filter, v.filter] };
+                    slots[idx] = slot;
+                }
+                catch (e) {
+                    try {
+                        if (h && h.filter && !h.filter.destroyed)
+                            h.filter.destroy(false);
+                    }
+                    catch (e1) { }
+                    try {
+                        if (v && v.filter && !v.filter.destroyed)
+                            v.filter.destroy(false);
+                    }
+                    catch (e2) { }
+                    return null;
+                }
+            }
+            g.polyN = idx + 1;
+            return slot;
+        },
+        _lmPixiPolygonShadowReserve(Ly, plan) {
+            const P = this._lmPixi, X = window.PIXI;
+            if (!P || !X || typeof X.Rectangle !== 'function')
+                return null;
+            const mark = this._lmPixiPolygonShadowMark(P);
+            const slot = this._lmPixiShadowSlotReserve();
+            if (!slot)
+                return null;
+            const gBefore = Ly.virusGraphicN || 0;
+            const shape = this._lmPixiRemovedGraphic(Ly, false);
+            if (!shape) {
+                this._lmPixiPolygonShadowRollback(P, mark);
+                Ly.virusGraphicN = gBefore;
+                return null;
+            }
+            try {
+                if (!shape.filterArea)
+                    shape.filterArea = new X.Rectangle(0, 0, 1, 1);
+            }
+            catch (e) {
+                this._lmPixiPolygonShadowRollback(P, mark);
+                Ly.virusGraphicN = gBefore;
+                return null;
+            }
+            return { shape, slot, filters: slot.filters, plan };
+        },
+        _lmPixiPolygonShadowDraw(reserve, points, start, end, closed, left, top, scale, paintAlpha, width, join, cap, miterLimit, canvasW, canvasH, Ly) {
+            const { shape, slot, filters, plan } = reserve;
+            if (!shape || shape.destroyed || slot.h.filter.destroyed || slot.v.filter.destroyed || !(end > start))
+                return false;
+            const ox = plan.spec.ox / plan.dpr, oy = plan.spec.oy / plan.dpr;
+            const area = shape.filterArea;
+            if (!area)
+                return false;
+            shape.clear();
+            const x0 = left + points[start] * scale + ox, y0 = top + points[start + 1] * scale + oy;
+            let minX = x0, maxX = x0, minY = y0, maxY = y0;
+            shape.moveTo(x0, y0);
+            for (let i = start + 2; i < end; i += 2) {
+                const sx = left + points[i] * scale + ox, sy = top + points[i + 1] * scale + oy;
+                if (sx < minX)
+                    minX = sx;
+                if (sx > maxX)
+                    maxX = sx;
+                if (sy < minY)
+                    minY = sy;
+                if (sy > maxY)
+                    maxY = sy;
+                shape.lineTo(sx, sy);
+            }
+            if (plan.kind === 'fill' || closed)
+                shape.closePath();
+            const areaPad = plan.kind === 'fill' ? 2 : width * Math.max(1, miterLimit) * 0.5 + 2;
+            area.x = Math.floor(minX - areaPad);
+            area.y = Math.floor(minY - areaPad);
+            area.width = Math.max(1, Math.ceil(maxX + areaPad) - area.x);
+            area.height = Math.max(1, Math.ceil(maxY + areaPad) - area.y);
+            if (area.x + area.width + plan.pad <= 0 || area.x - plan.pad >= canvasW ||
+                area.y + area.height + plan.pad <= 0 || area.y - plan.pad >= canvasH)
+                return true;
+            slot.h.filter.resolution = plan.dpr;
+            slot.h.filter.padding = plan.pad;
+            slot.h.uniforms.uniforms.uKernel.set([plan.sigma, plan.rad]);
+            slot.h.uniforms.update();
+            slot.v.filter.resolution = plan.dpr;
+            slot.v.filter.padding = 0;
+            slot.v.uniforms.uniforms.uKernel.set([plan.sigma, plan.rad]);
+            const sc = plan.spec.color;
+            slot.v.uniforms.uniforms.uGlowColor.set([sc[0], sc[1], sc[2], sc[3] * paintAlpha]);
+            slot.v.uniforms.update();
+            shape.filters = filters;
+            if (plan.kind === 'fill')
+                shape.fill({ color: 0xffffff, alpha: 1 });
+            else
+                shape.stroke({ color: 0xffffff, alpha: 1, width, alignment: 0.5, join, cap, miterLimit });
+            (Ly.removedFiltered || (Ly.removedFiltered = [])).push(shape);
+            this._lmPxAdd(Ly.c, shape);
+            return true;
+        },
     });
     window._lmCore_render_2d_pixi_draw = true;
 })();

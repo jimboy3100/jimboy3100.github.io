@@ -4151,13 +4151,13 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     check('O3: the replay filter Cell.paint sets and the PixiJS colour matrix are the same CSS filter for grey, sepia and hue; none outside a replay or without an effect', same && outside && noEffect && rows.length === 3, JSON.stringify({ rows, same, outside, noEffect }));
 }
 /* O3 (#74 PX-15B): the picture filters of a removed fade under the replay colour filter
- * (render-webgl-shaders.js): the replay matrix is a clamped colour matrix filter of its own role
+ * (render-2d-pixi-removed.js): the replay matrix is a clamped colour matrix filter of its own role
  * (_lmPixiRemovedMatrix), so an effect picture's own hue (Gladiator, _lmPixiRemovedHue) keeps its
  * filter in the same frame; the effect preview starts with the painter's filter (tint), an effect
  * that sets its own filter (Gladiator) gets its hue, the others the replay filter */
 {
     const vm = require('vm');
-    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-webgl-shaders.js'), 'utf8').replace(/\r\n/g, '\n');
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-2d-pixi-removed.js'), 'utf8').replace(/\r\n/g, '\n');
     const pick = (name) => {
         const a = src.indexOf('\n        ' + name + '(');
         const b = src.indexOf('\n        },\n', a);

@@ -15,7 +15,7 @@
  * their own files are unchecked: see LmCell.
  *
  * Checked with these types: render-el-map, render-pixi-shape-pack, render-pixi-land-pack,
- * render-pixi-cell-pack, render-scene-gate, render-webgl-shaders, render-pixi-label-atlas, render-frame and
+ * render-pixi-cell-pack, render-scene-gate, render-pixi-glsl, render-pixi-skin-gpu, render-pixi-label-atlas, render-frame and
  * render-2d-overlays (its frame drawers see this.ctx set, DrawRender2D, and the page globals it
  * reads by their bare name: render-overlays.d.ts). */
 /* any target: the old untyped call; else the target's own type (DrawRender here, LmApplication in app.d.ts) */
@@ -445,7 +445,7 @@ interface LmElMapEvent {
 }
 
 /* ---- WebGL helpers shared by the render files ---- */
-/* render-webgl-shaders.js _lmGlLinkProgram, handed to the init functions as createAndLinkProgram */
+/* render-pixi-gl.js _lmGlLinkProgram, handed to the init functions as createAndLinkProgram */
 type LmGlLinkProgram = (gl: WebGL2RenderingContext, vsSource: string, fsSource: string, label?: string, throws?: boolean) => WebGLProgram | null;
 /* the program cache of the PixiJS raw context (render-scene-gate.js _lmGlSt); undefined: not known yet */
 interface LmGlState {
@@ -1300,7 +1300,7 @@ interface LmFxGrid {
     cs: number; mask: number; head: Int32Array; stamp: Uint32Array; gen: number;
     next: Int32Array; val: Int32Array; used: number; big: Int32Array; bigN: number;
 }
-/* ---- skins on the GPU (render-webgl-shaders.js) ---- */
+/* ---- skins on the GPU (render-pixi-skin-gpu.js) ---- */
 /* a skin image or canvas as the skin cache holds it (application.customSkinsCache) */
 type LmSkinNode = LmMarkSource & {
     _lmVariant?: LmSkinVariant; _lmBmpFail?: boolean; _lmCircle?: boolean; _lmBlob?: Blob;
@@ -2182,8 +2182,8 @@ interface DrawRender {
     backgroundCanvas: HTMLCanvasElement;
     backgroundCtx: CanvasRenderingContext2D | null;
     dpr: number;
-    /* ---- render-webgl-shaders.js: shader linking, the GLSL of the PixiJS meshes, the skin
-     * texture arrays and their uploads, the grid shader ---- */
+    /* ---- render-pixi-gl.js (shader linking), render-pixi-glsl.js (the GLSL of the PixiJS meshes),
+     * render-pixi-skin-gpu.js (the skin texture arrays and their uploads), render-pixi-world.js (the grid) ---- */
     _lmGlLinkProgram: LmGlLinkProgram;
     _lmGlslCell(): LmGlslPair;
     /* the skin layer of a node (sourceNode: the node, or its URL with keyNode the node), -1: not

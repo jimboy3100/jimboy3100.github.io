@@ -423,7 +423,7 @@ ok(n(pd, 'obsoleteAsyncProto') === 3 && (pd.split('!selfLM._lmProtoStillCurrent(
     const mbf = src('multibox/mb-twins.js'), mbg = src('multibox/mb-ghosts.js'), spc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8');
     ok(g(mbf, 'mbHandoffs') === 1 && g(mbg, 'ghostRejudged') === 1 && mbg.indexOf("window.lmCounters.inc('ghostHeld', n - nd)") > 0 && g(spc, 'calibChecks') === 1, 'handoffs, ghost verdict cache hits / re-judged, calibration checks count');
 }
-ok(n(src('render/render-webgl-shaders.js'), 'textureUploads') === 1 && n(src('loader/feature-loaders.js'), 'duplicateLoadRequests') === 1, 'skin upload and loader dedupe count');
+ok(n(src('render/render-pixi-skin-gpu.js'), 'textureUploads') === 1 && n(src('loader/feature-loaders.js'), 'duplicateLoadRequests') === 1, 'skin upload and loader dedupe count');
 // connection timing: the real handleMessage of ws-client.js
 const ha = wsc.indexOf('        handleMessage(data) {'), hb = wsc.indexOf('\n    });', ha);
 const hctx = { Date, RangeError, console: { warn() { } } };

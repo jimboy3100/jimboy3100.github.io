@@ -610,8 +610,12 @@
       "output": "LMexpress/engine/core/render/render-pixi-gl.js"
     },
     {
-      "source": "LMexpress/engine/core/render/render-webgl-shaders.ts",
-      "output": "LMexpress/engine/core/render/render-webgl-shaders.js"
+      "source": "LMexpress/engine/core/render/render-pixi-glsl.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-glsl.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-pixi-skin-gpu.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-skin-gpu.js"
     },
     {
       "source": "LMexpress/engine/core/render/render-pixi-skin-upload.ts",
