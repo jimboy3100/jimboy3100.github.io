@@ -885,6 +885,56 @@ async function secondFrame() {
     small._lmTrimSkinCache();
     check('  under both limits: no timer', timers.size === 0);
 }
+/* #74 PX-SKIN-MEMORY-BOUNDS 7: the cache trim counts every picture once by object: published skins, the
+ * pictures of skin jobs (kept) and memory-cache pictures nothing else holds (the oldest go first) */
+{
+    const MiB = 1048576, now = 500000;
+    const pic = (w) => ({ width: w, height: w });
+    const make = (budget, mem) => {
+        const app = vm.runInNewContext('({' + differential.method(src, '_lmTrimSkinCache') + '})', {
+            Date: { now: () => now }, window: { navigator: {}, _skinMemoryCache: mem }, Set, Math,
+            lmSkinCachePickEvict: C.lmSkinCachePickEvict, lmSkinBytes: C.lmSkinBytes, lmSkinByteBudget: C.lmSkinByteBudget
+        });
+        return Object.assign(app, { customSkinsCache: {}, _lmSkinUse: new Map(), _lmSkinCacheMax: 400, _lmSkinBudget: budget,
+            _lmActiveSkinKeys: () => [], _lmSkinTrimLater() { } });
+    };
+    /* 1. two idle published 4 MiB skins (8 MiB) and three memory-only 16 MiB pictures, budget 40 MiB */
+    const mem1 = new Map();
+    const a1 = make(40 * MiB, mem1);
+    for (const u of ['p0', 'p1']) {
+        a1.customSkinsCache[u] = pic(1024);
+        a1._lmSkinUse.set(u, now - 5000);
+        mem1.set(u, a1.customSkinsCache[u]);
+    }
+    for (const u of ['m0', 'm1', 'm2'])
+        mem1.set(u, pic(2048));
+    a1._lmTrimSkinCache();
+    check('PX-SKIN-MEMORY-BOUNDS 7: memory-cache pictures nothing else holds are counted; over the budget the oldest of them go first, the published skins stay', [...mem1.keys()].join() === 'p0,p1,m2' && !!a1.customSkinsCache.p0 && !!a1.customSkinsCache.p1, [...mem1.keys()].join());
+    /* 2. a 16 MiB job picture (also in the memory cache) and two idle published 8 MiB skins, budget 28 MiB:
+     *    the job is counted once and kept, the oldest published skin goes */
+    const mem2 = new Map();
+    const a2 = make(28 * MiB, mem2);
+    const jobPic = pic(2048);
+    a2._lmSkinJobMap = new Map([['j', { url: 'j', obj: jobPic }]]);
+    mem2.set('j', jobPic);
+    a2.customSkinsCache.old = pic(1448);
+    a2._lmSkinUse.set('old', now - 9000);
+    a2.customSkinsCache.newer = pic(1448);
+    a2._lmSkinUse.set('newer', now - 5000);
+    a2._lmTrimSkinCache();
+    check('PX-SKIN-MEMORY-BOUNDS 7: the picture of a skin job counts once (job and memory cache) and is never dropped; the oldest idle published skin makes room', mem2.get('j') === jobPic && a2._lmSkinJobMap.has('j') && !a2.customSkinsCache.old && !!a2.customSkinsCache.newer, JSON.stringify(Object.keys(a2.customSkinsCache)));
+    /* 3. one object under a published URL, its memory-cache entry and a second URL: counted once */
+    const mem3 = new Map();
+    const a3 = make(20 * MiB, mem3);
+    const shared = pic(2048);
+    a3.customSkinsCache.x = shared;
+    a3.customSkinsCache.y = shared;
+    mem3.set('x', shared);
+    a3._lmSkinUse.set('x', now - 5000);
+    a3._lmSkinUse.set('y', now - 4000);
+    a3._lmTrimSkinCache();
+    check('  one picture under two URLs and in the memory cache is counted once (16 MiB under a 20 MiB budget: nothing dropped)', !!a3.customSkinsCache.x && !!a3.customSkinsCache.y && mem3.get('x') === shared);
+}
 secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; })
     .then(async () => { for (const fn of asyncChecks)
     await fn().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); failed++; }); }).then(() => {

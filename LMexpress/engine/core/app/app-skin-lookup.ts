@@ -75,32 +75,81 @@
              * object), counted and dropped with its URL (#74 PX-CPU-SKIN-IDENTITY) */
             var suffixes = ['', '_cached', '_cached2', '_cached3', '_cached4', '_cached[object Object]'];
             var /** @type {[string, number, number][]} */ held: [string, number, number][] = [];
+            /* every picture is counted once, by object (#74 PX-SKIN-MEMORY-BOUNDS): the same image
+             * under two URLs, in a job and in the memory cache */
+            var counted = new Set<object>();
             /* one scratch array for the whole scan, emptied for each URL and after it */
             var /** @type {LmSkinPic[]} */ objs: LmSkinPic[] = [];
             use.forEach(function (t, u) {
                 objs.length = 0;
+                var any = false;
                 for (var s = 0; s < suffixes.length; s++) {
                     var o = cache[u + suffixes[s]];
-                    if (o) objs.push(o);
+                    if (!o) continue;
+                    any = true;
+                    if (counted.has(o)) continue;
+                    counted.add(o);
+                    objs.push(o);
                 }
-                if (objs.length) held.push([u, t, lmSkinBytes(objs)]);
+                if (any) held.push([u, t, lmSkinBytes(objs)]);
                 else if (now - t > 60000) /** @type {Map<string, number>} */ ((use) as Map<string, number>).delete(u); /* checked at the top */
             });
             objs.length = 0;
+            /* the pictures of skin jobs (waiting, decoding or for their canvases): counted, never dropped here */
+            var jobBytes = 0;
+            if (this._lmSkinJobMap) {
+                this._lmSkinJobMap.forEach(function (job) {
+                    if (!job || !job.obj || counted.has(job.obj)) return;
+                    counted.add(job.obj);
+                    objs.push(job.obj);
+                    jobBytes += lmSkinBytes(objs);
+                    objs.length = 0;
+                });
+            }
+            /* the memory cache's pictures that nothing above holds (a dropped job's image, ...):
+             * counted, and the oldest go first when over the budget (asked again, they download) */
+            var mem = window._skinMemoryCache, /** @type {[string, object, number][]} */ memOnly: [string, object, number][] = [], memBytes = 0;
+            if (mem) {
+                /* (the memory cache holds the skin images of processOnLoad) */
+                mem.forEach(function (im: LmSkinImage | null | undefined, u: string) {
+                    if (!im || counted.has(im)) return;
+                    counted.add(im);
+                    objs.push(im);
+                    var b = lmSkinBytes(objs);
+                    objs.length = 0;
+                    if (b > 0) {
+                        memOnly.push([u, im, b]);
+                        memBytes += b;
+                    }
+                });
+            }
+            var heldBytes = 0;
+            for (var hb = 0; hb < held.length; hb++) heldBytes += held[hb][2];
             var budget = this._lmSkinBudget || (this._lmSkinBudget = lmSkinByteBudget(window.navigator && Number(window.navigator.deviceMemory)));
-            var drop = lmSkinCachePickEvict(held, now, this._lmSkinCacheMax, budget, 1000);
+            if (mem && memOnly.length && heldBytes + jobBytes + memBytes > budget) {
+                for (var mo = 0; mo < memOnly.length && heldBytes + jobBytes + memBytes > budget * 0.9; mo++) {
+                    /* only that entry (a newer picture stored under the URL stays) */
+                    if (mem.get(memOnly[mo][0]) === memOnly[mo][1]) mem.delete(memOnly[mo][0]);
+                    memBytes -= memOnly[mo][2];
+                }
+            }
+            /* the published skins get what the jobs and the kept memory-only pictures leave of the budget */
+            var room = Math.max(0, budget - jobBytes - memBytes);
+            var drop = lmSkinCachePickEvict(held, now, this._lmSkinCacheMax, room, 1000);
+            var dropped = new Set<string>();
             for (var i = 0; i < drop.length; i++) {
                 var u = drop[i];
+                dropped.add(u);
                 use.delete(u);
                 for (var s = 0; s < suffixes.length; s++) delete cache[u + suffixes[s]];
-                if (window._skinMemoryCache) window._skinMemoryCache.delete(u);
+                if (mem) mem.delete(u);
             }
             /* still over a limit while skins drawn in the last second (not our players' own) are
              * kept: one more pass when that second is over (#74 PX-SKIN-MEMORY-BOUNDS); only the
              * assigned skins left over the limit wait for the next load */
-            var count = held.length - drop.length, bytes = 0, graced = false;
+            var count = held.length - drop.length, bytes = jobBytes + memBytes, graced = false;
             for (var h = 0; h < held.length; h++) {
-                if (drop.indexOf(held[h][0]) >= 0) continue;
+                if (dropped.has(held[h][0])) continue;
                 bytes += held[h][2];
                 if (!graced && now - held[h][1] < 1000 && act.indexOf(held[h][0]) < 0) graced = true;
             }
