@@ -64,7 +64,9 @@ const SHARED = {
     '_lmxE': 'lmT escaped for HTML, from the same owner (modules/i18n/i18n-bridge.ts)',
     '_lmUR': 'the same function as _lmxT, under the name the storefront and extended UI modules take',
     '_lmUE': 'the same function as _lmxE, under the name the storefront and extended UI modules take',
-    'LM.launch': 'the launch state (modules/boot/launch-params.ts): frozen, read-only values of the launch link, loaded before every module list; reading it calls nothing in boot'
+    'LM.launch': 'the launch state (modules/boot/launch-params.ts): frozen, read-only values of the launch link, loaded before every module list; reading it calls nothing in boot',
+    'lmSetGameMode': 'the one writer of legendmod.gameMode (core/world/world-state.ts, STATE-5): a module that sets the game mode calls it instead of writing the shared legendmod container, which was no edge either',
+    'lmSetLegendWorld': 'the one writer of isLegendWorld (core/world/world-state.ts, STATE-7): a module that resets the flag calls it instead of writing the shared legendmod container, which was no edge either'
 };
 /* browser globals a first-party file replaces (a use is the browser API, not that file) */
 const BROWSER = {
