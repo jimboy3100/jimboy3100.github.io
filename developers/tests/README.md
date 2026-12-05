@@ -361,14 +361,13 @@ b100-f2000-s1 and b150-f2000-s1-bots0.004: frame p95 pixi-canvas / canvas 52.98 
 the captured world frames (`legendmod-pixi` against `#canvas`, each over the background canvas) are
 identical (max difference 0). The gate still passes, with less margin in the skins-and-labels scene.
 
-## Cell renderer check (PixiJS) and WebGL batching benchmark
+## Cell renderer check (PixiJS)
 
 ```
 node developers/tests/glbatch.js                   # PixiJS against Canvas2D and the PNG goldens
 node developers/tests/glbatch.js --update-goldens  # the same, writing the goldens from this run first
 node developers/tests/glbatch.js --fx | --labels | --dlvirus   # only those checks (a few seconds each)
 node developers/tests/glbatch.js --pixi            # the #74 gate cases (see the render README)
-node developers/tests/glbatch.js --bench           # custom WebGL batch: draw calls, GL calls, upload bytes, CPU ms per frame
 ```
 
 Loads the real renderer (`window.drawRender` of ogario.v4.js) into one headless Chrome page and draws
@@ -397,10 +396,9 @@ with it. References:
   from git): every layer of the PixiJS skin arrays holds the same texels, no upload reads a canvas.
 
 `--dump DIR` writes the tiles and frames as PNG, `--out DIR` the differences to the goldens as JSON.
-`--bench` (with `--bodies`, `--frames`, `--repeat`, `--simplified`; `--profile N` prints the CPU self
-time) still measures the custom WebGL batch of the working copy against the reference until #74 R
-removes it. Skipped (exit 0) without Chrome. `renderbatch.js` checks the index lists and the jelly
-batch against a recording stub WebGL context in Node, over many frames of a changing world.
+Frame times are measured by `bench.js` (above). Skipped (exit 0) without Chrome. `renderbatch.js`
+checks the index lists and the jelly pack drawn by the PixiJS jelly meshes on stand-ins in Node, over
+many frames of a changing world.
 
 ## PixiJS custom-mesh comparison (benchmark prototype, not part of the game)
 

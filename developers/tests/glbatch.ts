@@ -1,4 +1,4 @@
-/* Cell renderer check and benchmark in headless Chrome (real GPU when Chrome has one).
+/* Cell renderer check in headless Chrome (real GPU when Chrome has one).
  *
  * Loads the real renderer (the window.drawRender object of ogario/ogario.v4.js and the helper
  * functions it calls) into one page and draws seeded scenes (cells with real jelly points from
@@ -13,17 +13,11 @@
  *   - the label atlas (texels of every slot, a dense world, a full atlas), the virus colours, the
  *     Simplified cell colours and the skin layer uploads (against the WebGL upload of a reference
  *     version, --ref, default c677d1ba) on PixiJS.
- * With --bench: the custom WebGL batch of the working copy against that of the reference (until
- * #74 R removes it): draw calls, GL calls and bytes uploaded per frame (counted by wrapping the
- * context), and the CPU time of the cell batch + text pass per frame (without the wrapper; "sync"
- * adds a 1-pixel readPixels, so it also contains the GPU process / driver work), for
- * 100/500/1000/2000 bodies with labels on.
+ * The frame time of the renderer is measured by developers/tests/bench.js.
  *
  * Usage:
  *   node developers/tests/glbatch.js              PixiJS against Canvas2D and the goldens (quick)
  *   node developers/tests/glbatch.js --update-goldens   the same, writing the goldens from this run first
- *   node developers/tests/glbatch.js --bench      + benchmark table (custom WebGL batch)
- *   node developers/tests/glbatch.js --bench --simplified   + the working copy with Simplified cell colors off -> on
  *   node developers/tests/glbatch.js --fx         only the PixiJS marks, FB badge / effects, merge timer, selected ring and cell
  *                                                 contours against Canvas2D (quick)
  *   node developers/tests/glbatch.js --labels     only the nick and mass of the PixiJS scene against Cell.draw's Canvas2D ones
@@ -64,12 +58,10 @@
  *                                 labels against a renderer made after the load
  *     --pixi --standalone-labels  B4: labels from textures of their own, forced direct and staged, from
  *                                 cold entries, against the atlas frame
- *     --ref REF      git revision of the reference version (default c677d1ba = 3.608, the skin uploads and --bench;
+ *     --ref REF      git revision of the reference version (default c677d1ba = 3.608, the skin uploads;
  *                    --pixi: PIXI_REF), with
  *                    the old ogario/ogario.v4.js or the split LMexpress/engine
  *     --old FILE|DIR reference ogario.v4.js from a file, or the engine of a checkout, instead of git
- *     --bodies a,b   body counts for --bench (default 100,500,1000,2000)
- *     --frames N     timed frames per scene (default 30, after 5 warm-up frames)
  *     --out DIR      also write the differences to the goldens as JSON there
  *     --dump DIR     write both pictures of every case as PNG there
  * Needs Node 22+ and Chrome (CHROME_PATH or the usual install places); without Chrome it only
@@ -661,8 +653,6 @@ interface GlDoc {
 interface GlSetupObj {
     R: GlRenderer;
     env: GlEnv;
-    tCells?: number;
-    tText?: number;
     /* pxSetup: the working copy's PixiJS state and the element its canvas is in */
     P?: GlPixiState;
     host?: GlDiv;
@@ -708,8 +698,6 @@ interface GlCfg {
     videoRefresh?: boolean | undefined;
     strain?: number | undefined;
     debris?: boolean | undefined;
-    spect?: boolean | undefined;
-    churn?: boolean | undefined;
     cellAlpha?: number | undefined;
     band?: boolean | undefined;
     shadow?: boolean | undefined;
@@ -750,27 +738,12 @@ interface GlCompareStats {
     pngNew?: string;
     case?: string;
 }
-interface GlBenchRes {
-    draws: number;
-    calls: number;
-    bytes: number;
-    submit: number;
-    sync: number;
-    cells: number;
-    text: number;
-    renderer: unknown;
-}
 interface CdpMsg {
     id?: number;
     method?: string;
     params?: { exceptionDetails?: { exception?: { description?: string }; text?: string } };
     error?: { message: string };
-    result?: { result?: { value: unknown }; exceptionDetails?: { exception?: { description?: string }; text?: string }; profile?: CpuProf };
-}
-interface CpuProf {
-    timeDeltas: number[];
-    samples: number[];
-    nodes: Array<{ id: number; callFrame: { functionName: string; lineNumber: number } }>;
+    result?: { result?: { value: unknown }; exceptionDetails?: { exception?: { description?: string }; text?: string } };
 }
 interface FxSpec {
     name: string;
@@ -803,7 +776,6 @@ function opt(name: string, def: string | null): string | null {
     const i = args.indexOf(name);
     return i >= 0 && i + 1 < args.length ? args[i + 1] : def;
 }
-const BENCH = args.indexOf('--bench') >= 0;
 const FX = args.indexOf('--fx') >= 0;
 const DLVIRUS = args.indexOf('--dlvirus') >= 0;
 const LABELS = args.indexOf('--labels') >= 0;
@@ -1307,34 +1279,9 @@ function pageLib() {
             if (o.host) o.host.remove();
         } else o.R.gl!.getExtension('WEBGL_lose_context').loseContext();
     }
-    /* the nick/mass pass as it is inline in renderFrame before drawWebGLTextPass existed */
-    function textPassInline(R: GlRenderer, env: GlEnv): void {
-        var worldGl = R.gl!, Lm = env.LM, defaultSettings = env.defaultSettings;
-        if (!(R.glTextProgram && R.glTextVAO)) return;
-        R._lmTextFrameBegin();
-        worldGl.enable(worldGl.DEPTH_TEST);
-        worldGl.depthFunc(worldGl.LEQUAL);
-        worldGl.depthMask(false);
-        var s = R.scale || 1;
-        worldGl.useProgram(R.glTextProgram);
-        worldGl.uniform2f(R.u_text_viewCenter, R.camX, R.camY);
-        worldGl.uniform2f(R.u_text_viewScale, 2.0 * s / R.canvasWidth, 2.0 * s / R.canvasHeight);
-        worldGl.uniform1i(R.u_text_tex, 0);
-        worldGl.uniform1f(R.u_text_alpha, defaultSettings.textAlpha != null ? (defaultSettings.textAlpha as number) : 1.0);
-        worldGl.bindVertexArray(R.glTextVAO);
-        for (var i = 0; i < Lm.cells.length; i++) {
-            var c = Lm.cells[i];
-            if (!c || !c._webglRendered) continue;
-            try { R.drawWebGLCellText(c); } catch (_e) { }
-        }
-        worldGl.bindVertexArray(null);
-        worldGl.depthMask(true);
-        worldGl.depthFunc(worldGl.LESS);
-    }
-    /* One frame. PixiJS (pxSetup): frame start, the cell scene (bodies, rings, labels and marks), then
+    /* One frame of a pxSetup: frame start, the cell scene (bodies, rings, labels and marks), then
      * over(c) on the stand-in context of the layer over the cells (as renderFrame draws there), the
-     * present; false when the scene or the present failed or PixiJS was dropped. WebGL (setup): the
-     * cell batch, the multibox rings and the text pass, as renderFrame drew them. */
+     * present; false when the scene or the present failed or PixiJS was dropped (or no PixiJS). */
     function frame(o: GlSetupObj, over?: (c: GlCanvas2D) => void): boolean {
         var R = o.R, env = o.env;
         R._jellyFrameId = (R._jellyFrameId || 0) + 1;
@@ -1350,33 +1297,7 @@ function pageLib() {
             }
             return R._lmPixiPresent() !== false && R._lmPixi === o.P && okp;
         }
-        var gl = R.gl!;
-        gl.clearColor(0, 0, 0, 0);
-        /* as _lmGlFrameStart: depth writes on for the clear (a pass may leave them off) */
-        gl.depthMask(true);
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        /* older references: the frame state renderFrame set; the working copy's passes set their
-         * own through its state cache (_lmGlPass), which state set here would bypass */
-        if (!R._lmGlPass) {
-            gl.enable(gl.BLEND);
-            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        }
-        var t0 = performance.now();
-        var ok = R.drawWebGLCellBatch(env.LM.cells);
-        if (!ok) return false;
-        var t1 = performance.now();
-        /* older references set blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA) for the rings, a wrong
-         * alpha on this premultiplied canvas that also leaked into the labels: they are compared
-         * with that fixed (the working copy no longer calls blendFunc there; gltextstate.js) */
-        var bf = gl.blendFunc;
-        gl.blendFunc = function (s: number, d: number) { gl.blendFuncSeparate(s, d, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); };
-        try { R.drawWebGLMultiboxRings(); } finally { gl.blendFunc = bf; }
-        if (typeof R.drawWebGLTextPass === 'function') R.drawWebGLTextPass(gl, env.LM.cells);
-        else textPassInline(R, env);
-        if (!R._lmGlPass) gl.disable(gl.DEPTH_TEST);
-        o.tCells = t1 - t0;
-        o.tText = performance.now() - t1;
-        return true;
+        return false;
     }
     function pixels(R: GlRenderer): Uint8Array {
         var gl = R.gl!, buf = new Uint8Array(W * H * 4);
@@ -1404,37 +1325,6 @@ function pageLib() {
         }
         return { max: max, mean: sum / a.length, differing: n, over8: big, litPixels: lit, hashNew: hash };
     }
-    /* counts draw calls, GL calls and uploaded bytes by wrapping the context's methods */
-    function instrument(gl: GlContext) {
-        var st = { draws: 0, calls: 0, bytes: 0 };
-        var draw: Record<string, number> = { drawArrays: 1, drawElements: 1, drawArraysInstanced: 1, drawElementsInstanced: 1, drawRangeElements: 1 };
-        var names: string[] = [];
-        for (var k in gl) if (typeof gl[k] === 'function' && k !== 'getError') names.push(k);
-        names.forEach(function (nm) {
-            var f = gl[nm] as (...args: unknown[]) => unknown;
-            gl[nm] = function () {
-                st.calls++;
-                if (draw[nm]) st.draws++;
-                if (nm === 'bufferSubData' || nm === 'bufferData') {
-                    var d = arguments[2] as { byteLength?: number; BYTES_PER_ELEMENT?: number } | undefined;
-                    if (d && d.byteLength !== undefined) {
-                        // Five-argument WebGL2 uploads describe a range of
-                        // the original view, not its entire backing array.
-                        var stride = d.BYTES_PER_ELEMENT || 1;
-                        var from = nm === 'bufferSubData' ? (Number(arguments[3]) || 0) : 0;
-                        var count = nm === 'bufferSubData' ? (Number(arguments[4]) || 0) : 0;
-                        st.bytes += count ? count * stride : d.byteLength - from * stride;
-                    }
-                } else if (nm === 'texSubImage2D' || nm === 'texImage2D' || nm === 'texSubImage3D' || nm === 'texImage3D') {
-                    var src = arguments[arguments.length - 1] as { width?: number; height?: number } | undefined;
-                    if (src && src.width && src.height) st.bytes += src.width * src.height * 4;
-                }
-                return f.apply(gl, arguments as unknown as unknown[]);
-            };
-        });
-        return { st: st, remove: function () { names.forEach(function (nm) { delete gl[nm]; }); } };
-    }
-    function median(a: number[]): number { var s = a.slice().sort(function (x, y) { return x - y; }); return s.length ? s[(s.length - 1) >> 1] : 0; }
     /* Label atlas uploads of the working copy's PixiJS renderer (the atlas banks are texture arrays
      * PixiJS makes, _lmPixiTexArray): each label made through getOrCreateTextTexture must hold, in its
      * atlas slot, exactly the texels its own texture gets from the same raster (texImage2D, the
@@ -4177,43 +4067,6 @@ function pageLib() {
             var res = { ok: ok, glError: err, bodies: 0, hash: r.hashNew, lit: r.litPixels, tileLit: lit, tile: btoa(bin), png: cfg.dump ? png(px) : '' };
             o.env.LM.cells.forEach(function (c) { if (c._webglZ !== undefined) res.bodies++; });
             gpuEnd(o);
-            return res;
-        },
-        bench: function (src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg, scene: SceneCell[], frames: number): GlBenchRes {
-            var o = setup(src, defaults, cfg, scene), gl = o.R.gl!;
-            /* spect: the other players' cells seen through another connection (Simplified cell colors) */
-            if (cfg.spect) o.env.LM.cells.forEach(function (c) { if (!c.isPlayerCell && !c.isPlayerCellMulti) c.spectator = 2; });
-            /* churn: the smallest body loses or gets back a point in every frame, so the point
-             * counts of the whole frame change (the worst case for reusing index lists) */
-            var c0 = o.env.LM.cells[0], spare: { x: number; y: number } | null | undefined = null;
-            var churn = function (): void {
-                if (!cfg.churn || !c0.points) return;
-                if (spare) { c0.points.push(spare); spare = null; } else spare = c0.points.pop();
-            };
-            for (var w = 0; w < 5; w++) { churn(); frame(o); }
-            var ins = instrument(gl);
-            churn();
-            frame(o);
-            var st = ins.st;
-            ins.remove();
-            var px = new Uint8Array(4), submit: number[] = [], sync: number[] = [], tc: number[] = [], tt: number[] = [];
-            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-            for (var f = 0; f < frames; f++) {
-                churn();
-                var t0 = performance.now();
-                frame(o);
-                var t1 = performance.now();
-                gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-                var t2 = performance.now();
-                submit.push(t1 - t0);
-                sync.push(t2 - t0);
-                tc.push(o.tCells || 0);
-                tt.push(o.tText || 0);
-            }
-            var e = gl.getExtension('WEBGL_debug_renderer_info');
-            var res: GlBenchRes = { draws: st.draws, calls: st.calls, bytes: st.bytes, submit: median(submit), sync: median(sync), cells: median(tc), text: median(tt),
-                renderer: gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) };
-            gl.getExtension('WEBGL_lose_context').loseContext();
             return res;
         }
     };
@@ -7392,92 +7245,8 @@ async function main(): Promise<void> {
         const outDir = opt('--out', null);
         if (outDir) fs.writeFileSync(path.join(outDir, 'glbatch-diff.json'), JSON.stringify(stats, null, 2));
 
-        /* ---- CPU profile of the working copy's frames (--profile N bodies, --jelly off) ---- */
-        const profStr = opt('--profile', null);
-        if (profStr) {
-            const n = parseInt(profStr, 10);
-            const sc = await scene(n, 4242 + n);
-            const cfg = { scale: 0.35, jelly: opt('--jelly', 'on') !== 'off' };
-            await send('Profiler.enable');
-            await send('Profiler.setSamplingInterval', { interval: 100 });
-            await send('Profiler.start');
-            await evaluate('__glb.bench(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc) + ', 40)');
-            const prof = (await send('Profiler.stop')).result!.profile!;
-            const self = new Map<string, number>();
-            const dt = prof.timeDeltas, byId = new Map(prof.nodes.map((nd) => [nd.id, nd]));
-            const hits = new Map<number, number>();
-            prof.samples.forEach((sid, i) => hits.set(sid, (hits.get(sid) || 0) + (dt[i] || 0)));
-            hits.forEach((us, sid) => {
-                const cf = byId.get(sid)!.callFrame;
-                const k = (cf.functionName || '(anon)') + ' :' + cf.lineNumber;
-                self.set(k, (self.get(k) || 0) + us);
-            });
-            const total = [...self.values()].reduce((a, b) => a + b, 0);
-            console.log('\nself time, ' + n + ' bodies, jelly ' + (cfg.jelly ? 'on' : 'off') + ' (45 frames incl. setup):');
-            [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25).forEach(([k, us]) => console.log('  ' + (us / 1000).toFixed(1).padStart(8) + ' ms ' + (100 * us / total).toFixed(1).padStart(5) + '%  ' + k));
-        }
-
-        /* ---- benchmark ---- */
-        if (BENCH) {
-            const bodies = opt('--bodies', '100,500,1000,2000').split(',').map(Number);
-            const frames = parseInt(opt('--frames', '30'), 10);
-            const rows: Array<{ jelly: string; n: number; cells: number; o: GlBenchRes; nw: GlBenchRes }> = [];
-            const repeats = parseInt(opt('--repeat', '3'), 10);
-            /* the lower median of several alternating runs: background load on the machine only
-             * ever adds time */
-            const best = (a: GlBenchRes | null, b: GlBenchRes): GlBenchRes => { if (!a) return b; for (const k of ['submit', 'sync', 'cells', 'text'] as const) a[k] = Math.min(a[k], b[k]); return a; };
-            const modes = [{ label: 'on ', jelly: true }, { label: 'on*', jelly: true, churn: true }, { label: 'off', jelly: false }];
-            for (const m of modes) {
-                for (const n of bodies) {
-                    const sc = await scene(n, 4242 + n);
-                    const cfg = { scale: 0.35, jelly: m.jelly, churn: !!m.churn };
-                    let o: GlBenchRes | null = null, nw: GlBenchRes | null = null;
-                    for (let r = 0; r < repeats; r++) {
-                        o = best(o, await evaluate<GlBenchRes>('__glb.bench(__glbOld, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc) + ', ' + frames + ')'));
-                        nw = best(nw, await evaluate<GlBenchRes>('__glb.bench(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc) + ', ' + frames + ')'));
-                    }
-                    rows.push({ jelly: m.label, n, cells: sc.length, o: o!, nw: nw! });
-                }
-            }
-            console.log('\nrenderer: ' + rows[0].o.renderer);
-            console.log('per frame, labels on (reference -> working copy; on* = point counts change every frame); CPU ms = median JS time of cell batch + rings + text pass; sync = until a 1-pixel readPixels returns');
-            console.log('jelly bodies cells | draw calls     | GL calls        | upload KB         | CPU ms        | (bodies / labels)          | sync ms');
-            for (const r of rows) {
-                const f = (a: number, b: number, d?: number): string => (d !== undefined ? a.toFixed(d) : a) + ' -> ' + (d !== undefined ? b.toFixed(d) : b);
-                console.log([r.jelly.padEnd(5), String(r.n).padStart(6), String(r.cells).padStart(5), '|',
-                    f(r.o.draws, r.nw.draws).padEnd(14), '|', f(r.o.calls, r.nw.calls).padEnd(15), '|', f(r.o.bytes / 1024, r.nw.bytes / 1024, 0).padEnd(17), '|',
-                    f(r.o.submit, r.nw.submit, 2).padEnd(13), '|', (f(r.o.cells, r.nw.cells, 2) + ' / ' + f(r.o.text, r.nw.text, 2)).padEnd(26), '|', f(r.o.sync, r.nw.sync, 2)].join(' '));
-            }
-            if (args.indexOf('--json') >= 0) console.log(JSON.stringify(rows));
-            /* --simplified: the working copy with "Simplified cell colors" off -> on, the other
-             * players' cells seen through another connection (the most it can change) */
-            if (args.indexOf('--simplified') >= 0) {
-                const srows: Array<{ jelly: string; n: number; cells: number; o: GlBenchRes; nw: GlBenchRes }> = [];
-                for (const jelly of [true, false]) {
-                    for (const n of bodies) {
-                        const sc = await scene(n, 4242 + n);
-                        const base = { scale: 0.35, jelly: jelly, spect: true, settings: { foodColor: '#5000ff' } };
-                        let o: GlBenchRes | null = null, nw: GlBenchRes | null = null;
-                        for (let r = 0; r < repeats; r++) {
-                            o = best(o, await evaluate<GlBenchRes>('__glb.bench(__glbNew, __glbDefaults, ' + JSON.stringify(Object.assign({ map: { oneColoredSpectator: false } }, base)) + ', ' + JSON.stringify(sc) + ', ' + frames + ')'));
-                            nw = best(nw, await evaluate<GlBenchRes>('__glb.bench(__glbNew, __glbDefaults, ' + JSON.stringify(Object.assign({ map: { oneColoredSpectator: true } }, base)) + ', ' + JSON.stringify(sc) + ', ' + frames + ')'));
-                        }
-                        srows.push({ jelly: jelly ? 'on ' : 'off', n, cells: sc.length, o: o!, nw: nw! });
-                    }
-                }
-                console.log('\nSimplified cell colors off -> on (working copy, other players\' cells from another connection), per frame, labels on');
-                console.log('jelly bodies cells | draw calls     | GL calls        | upload KB         | CPU ms        | (bodies / labels)          | sync ms');
-                for (const r of srows) {
-                    const f = (a: number, b: number, d?: number): string => (d !== undefined ? a.toFixed(d) : a) + ' -> ' + (d !== undefined ? b.toFixed(d) : b);
-                    console.log([r.jelly.padEnd(5), String(r.n).padStart(6), String(r.cells).padStart(5), '|',
-                        f(r.o.draws, r.nw.draws).padEnd(14), '|', f(r.o.calls, r.nw.calls).padEnd(15), '|', f(r.o.bytes / 1024, r.nw.bytes / 1024, 0).padEnd(17), '|',
-                        f(r.o.submit, r.nw.submit, 2).padEnd(13), '|', (f(r.o.cells, r.nw.cells, 2) + ' / ' + f(r.o.text, r.nw.text, 2)).padEnd(26), '|', f(r.o.sync, r.nw.sync, 2)].join(' '));
-                }
-                if (args.indexOf('--json') >= 0) console.log(JSON.stringify(srows));
-            }
-        }
         if (failed) { console.log(failed + ' check(s) failed'); return done(1); }
-        console.log('glbatch ok' + (BENCH ? '' : ' (run with --bench for draw calls, upload bytes and CPU time)'));
+        console.log('glbatch ok');
         return done(0);
     } catch (e: unknown) {
         const err = e as { stack?: unknown };
