@@ -198,8 +198,8 @@
   },
   "LMexpress/engine/core/app/app-life-events.ts": {
    "window": 30,
-   "lmIndex": 65,
-   "anyReceiver": 32
+   "lmIndex": 63,
+   "anyReceiver": 30
   },
   "LMexpress/engine/core/app/app-menu-build.ts": {
    "window": 13,
@@ -413,7 +413,7 @@
   },
   "LMexpress/engine/core/multibox/mb-ghosts.ts": {
    "window": 2,
-   "lmIndex": 60,
+   "lmIndex": 58,
    "anyReceiver": 198
   },
   "LMexpress/engine/core/multibox/mb-looks.ts": {
@@ -543,8 +543,8 @@
   },
   "LMexpress/engine/core/replay/replay-runtime.ts": {
    "window": 38,
-   "lmIndex": 26,
-   "anyReceiver": 47
+   "lmIndex": 22,
+   "anyReceiver": 46
   },
   "LMexpress/engine/core/rooms/private-rooms.ts": {
    "window": 31,
@@ -603,8 +603,8 @@
   },
   "LMexpress/engine/core/world/agar-world-updates.ts": {
    "window": 11,
-   "lmIndex": 136,
-   "anyReceiver": 93
+   "lmIndex": 133,
+   "anyReceiver": 89
   },
   "LMexpress/engine/core/world/aim-controller.ts": {
    "window": 2,
@@ -618,7 +618,7 @@
   },
   "LMexpress/engine/core/world/cell-identity-scan.ts": {
    "window": 2,
-   "lmIndex": 14,
+   "lmIndex": 13,
    "anyReceiver": 5
   },
   "LMexpress/engine/core/world/cell-index.ts": {
@@ -683,8 +683,8 @@
   },
   "LMexpress/engine/core/world/packet-dispatcher.ts": {
    "window": 392,
-   "lmIndex": 631,
-   "anyReceiver": 611
+   "lmIndex": 625,
+   "anyReceiver": 610
   },
   "LMexpress/engine/core/world/player-metrics.ts": {
    "window": 3,
@@ -713,8 +713,8 @@
   },
   "LMexpress/engine/core/world/world-session.ts": {
    "window": 4,
-   "lmIndex": 94,
-   "anyReceiver": 18
+   "lmIndex": 92,
+   "anyReceiver": 17
   },
   "LMexpress/engine/core/world/world-state.ts": {
    "window": 1,

@@ -95,7 +95,9 @@ vm.runInContext([
     '};',
     'this.LM = LM;',
     /* the main socket's flush (ClearAll 18, respawn: a boolean; a connection change: none) */
-    'LM.flushCellsData = ({ ' + (() => { const a = src.indexOf('        flushCellsData(preserveMapGeometry) {'); const b = src.indexOf('        /* Spectator toggles', a); return src.slice(a, b).trim().replace(/,$/, ''); })() + ' }).flushCellsData;',
+    /* with the world reset it calls (_lmWorldReset) */
+    'var _lmWs = ({ ' + (() => { const a = src.indexOf('        flushCellsData(preserveMapGeometry) {'); const b = src.indexOf('        /* Spectator toggles', a); return src.slice(a, b).trim().replace(/,$/, ''); })() + ' });',
+    'LM.flushCellsData = _lmWs.flushCellsData; LM._lmWorldReset = _lmWs._lmWorldReset;',
     /* the orientation flip of every local coordinate store (Rotate Map, teammate orientation) */
     'this.flipper = { deathLocations: [],',
     '  ' + (() => { const a = src.indexOf('        _retranslateAllOnFlip('); const b = src.lastIndexOf('        /*', src.indexOf('        settechvnr(b) {', a)); return src.slice(a, b).trim().replace(/,$/, ''); })(),

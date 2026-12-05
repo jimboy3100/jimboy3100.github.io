@@ -65,7 +65,7 @@ function statsZero(J) {
     const st = J.WasmQuadTree.stats();
     return st.points === 0 && st.cells === 0 && st.nodes === 0 && J.WasmQuadTree.size === 0;
 }
-/* The real LM.flushCellsData method, run on the harness LM. */
+/* The real LM.flushCellsData method and the world reset it calls (_lmWorldReset), run on the harness LM. */
 function attachFlush(J) {
     const a = src.indexOf('        flushCellsData(preserveMapGeometry) {');
     const b = src.indexOf('        /* Spectator toggles', a);
@@ -75,6 +75,7 @@ function attachFlush(J) {
     /* the page-level setter of the controlled multibox unit (ogario.v4.js lmSetMbUnit) */
     const holder = new Function('LM', 'drawRender', 'spects', 'window', 'lmSetMbUnit', 'return {\n' + src.slice(a, b) + '};')(J.LM, J.drawRender, [], win, (u) => { win.multiboxPlayerEnabled = +u || null; });
     J.LM.flushCellsData = holder.flushCellsData;
+    J.LM._lmWorldReset = holder._lmWorldReset;
     J.LM.flushSpecsData = function () { };
 }
 (async function main() {

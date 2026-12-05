@@ -49,17 +49,6 @@
                 if (window.application) window.application._lmLifeStartAt = 0;
                 lmTimeAlive(this, -1);
             }
-            /* cell identities (updateCells _lmIdMem) belong to this connection; the Expanding Land
-             * respawn wipe (true) keeps them: the server still counts those cells as ours */
-            if (_connectionLevelFlush && this._lmCellIdentity) {
-                /* elsewhere they exist only from a multibox death switch on this connection */
-                if (_isExpandingLandClient(this)) this._lmCellIdentity.clear();
-                else this._lmCellIdentity = null;
-            }
-            /* the colour remembered per nick (updateCells, spect.js) belongs to this server: on the
-             * next one the same nick is mostly someone else, and a colour once wrong (black) stayed
-             * for the whole page session. A respawn on this server keeps it. */
-            if (_connectionLevelFlush) this.cellcolors = Object.create(null);
             /* Reset camera so the render view doesn't stay at the old server's position.
              * Without this, the camera drifts slowly (1/30 per frame) to the new view
              * which causes "ghost" old content when the tab is backgrounded. */
@@ -69,33 +58,10 @@
                 /* Invalidate cached grid pattern — canvas context may change on reconnect */
                 drawRender._staticGridPattern = null;
             }
-            /* A ClearAll packet or a respawn flush clears only this socket's world: the multibox
-             * and spectator sockets stay open and their servers cleared nothing (each sends a
-             * pellet, a virus, a name once), so their cells stay, as the spawn gate keeps them.
-             * Dropped here, a static Full Map tile showed no food, viruses or names again. */
-            var _lmKeepSp = !_connectionLevelFlush && this === window.legendmod;
-            /** @param {LmCell | null | undefined} c */
-            var _lmIsSp = function (c: LmCell | null | undefined) { return c && typeof c.spectator === 'number' && c.spectator > 0; };
-            if (_lmKeepSp) {
-                var _lmKeptIdx = /** @type {Record<string, LmCell>} */ (({}) as Record<string, LmCell>);
-                for (var _lmKi in this.indexedCells) {
-                    if (_lmIsSp(this.indexedCells[_lmKi])) _lmKeptIdx[_lmKi] = this.indexedCells[_lmKi];
-                }
-                this.indexedCells = _lmKeptIdx;
-                this.cells = lmIdxFilter(this.cells || [], '_cellsIdx', _lmIsSp);
-            } else {
-                this.indexedCells = {};
-                this.cells = [];
-            }
-            /* the jelly point grid (and the frame's jelly list) still hold the old world's
-             * cells; a tab that is hidden or disconnected may not draw another frame */
-            if (typeof this.clearJellyIndex === 'function') this.clearJellyIndex();
-            if (typeof drawRender !== 'undefined' && drawRender && drawRender._jellyCellsScratch) drawRender._jellyCellsScratch.length = 0;
-            if (_lmKeepSp) this.playerCells = lmIdxClear(this.playerCells, '_playerIdx');
-            else this.playerCells = [];
-            if (!_lmKeepSp) this.playerCellsMulti = []; //for multi fix
-            this.playerCellIDs = [];
-            if (this._playerCellIDSet) this._playerCellIDSet.clear();
+            /* the world collections, the cell identities, the colours per nick and the jelly index:
+             * their one reset (_lmWorldReset below); a ClearAll or respawn flush keeps the multibox
+             * and spectator sockets' cells */
+            this._lmWorldReset(_connectionLevelFlush ? 'connection' : 'connection-keep-spect', _connectionLevelFlush ? 'connection flush' : 'packet flush');
             /* the Sticky cell target (a cell id) was of this world: the next one (a server change,
              * ClearAll, a respawn wipe) reuses ids, and its ring and right-button aim went to
              * whatever cell got that id */
@@ -115,19 +81,7 @@
                 this._lmLbExpT = null;
             }
             this.ghostCells = [];
-            if (_lmKeepSp) {
-                this.food = lmIdxClear(this.food, '_foodIdx');
-                /* the other connections' pellets stay in the food list, this socket's go */
-                if (typeof lmFoodRebuild === 'function') lmFoodRebuild();
-                this.viruses = lmIdxFilter(this.viruses || [], '_virusIdx', _lmIsSp);
-            } else {
-                this.food = [];
-                this.foodMulti = []; //for multi fix
-                /* every connection's cells left the world above: per-connection index and food list too */
-                if (typeof lmObsResetAll === 'function') lmObsResetAll();
-                this.viruses = [];
-            }
-            /* The main observation store was replaced above; invalidate published viewport coverage
+            /* The main observation store was replaced above (_lmWorldReset); invalidate published viewport coverage
              * immediately instead of letting the previous bounding box linger until the next frame. */
             if (this === window.legendmod) {
                 this.srvViewMinX = this.srvViewMinY = this.srvViewMaxX = this.srvViewMaxY = NaN;
@@ -138,7 +92,6 @@
                     _lmFoodBox.rev++;
                 }
             }
-            this.removedCells = [];
             /* Only a connection-level flush resets the multibox units. A ClearAll packet or
              * the Expanding Land respawn flush keeps their sockets, so their own-cell IDs
              * and spectate state must survive (they come back only with opcode 32). */
@@ -201,6 +154,97 @@
             if (_connectionLevelFlush) {
                 this.flushSpecsData();
             }
+        },
+        /* The world reset: the one place that empties the world collections (indexedCells, cells,
+         * food with the per-connection index and food list, viruses, playerCells, playerCellIDs with
+         * _playerCellIDSet, removedCells), the colours per nick (cellcolors), the cell identities
+         * (_lmCellIdentity), the jelly point grid with the frame's jelly list (the PixiJS frame draws
+         * from these collections and keeps no cell of its own), and for a replay the ghost list's
+         * board rows (_lmGhostRows) and the world epoch (_lmProtoEpoch). why: what asked for it
+         * (kept in _lmWorldResetLast with the scope).
+         * scope
+         *   'connection'             a connection change (flushCellsData without an argument: connect,
+         *                            socket error or close, Practice): everything of the old server
+         *                            goes, also the colours per nick (on the next server the same nick
+         *                            is mostly someone else, and a colour once wrong stayed for the
+         *                            whole page) and the cell identities (an Expanding Land client
+         *                            empties its map, elsewhere they exist only from a multibox death
+         *                            switch on this connection and go). The world epoch stays: a new
+         *                            connection raises _connectSeq and a late reply also checks its
+         *                            socket.
+         *   'connection-keep-spect'  a packet flush of this socket (ClearAll 18/20, the Expanding Land
+         *                            respawn wipe): only this socket's world goes. On the main client
+         *                            the multibox and spectator sockets' cells, pellets and viruses
+         *                            stay (their servers cleared nothing and each sends a pellet, a
+         *                            virus, a name once; dropped, a static Full Map tile showed no
+         *                            food, viruses or names again) and so do the units' own cells
+         *                            (playerCellsMulti). The colours per nick and the cell identities
+         *                            stay (the server still counts those cells as ours).
+         *   'replay'                 a replay starts or Replay Studio seeks (lmReplayResetWorld):
+         *                            every collection, the colours per nick and the cell identities go
+         *                            (the cells come again from the first packet, as a ClearAll does),
+         *                            the ghost list's board rows were of the world before (no ghost is
+         *                            anybody's until the next list, lmGhostRowLevel 0), and the world
+         *                            epoch rises (AP-01: a compressed 102 message still inflating
+         *                            belongs to the world before, onMobileData drops its reply; the
+         *                            merge timing readers see the new epoch as unknown). */
+        /**
+         * @param {LmWorldResetScope} scope
+         * @param {string} why
+         */
+        _lmWorldReset(scope: LmWorldResetScope, why: string) {
+            if (scope !== 'connection' && scope !== 'connection-keep-spect' && scope !== 'replay') throw new Error('[world] unknown reset scope: ' + scope);
+            var keepSp = scope === 'connection-keep-spect' && this === window.legendmod;
+            /** @param {LmCell | null | undefined} c */
+            var isSp = function (c: LmCell | null | undefined) { return c && typeof c.spectator === 'number' && c.spectator > 0; };
+            if (this._lmCellIdentity) {
+                if (scope === 'replay') this._lmCellIdentity.clear();
+                else if (scope === 'connection') {
+                    if (_isExpandingLandClient(this)) this._lmCellIdentity.clear();
+                    else this._lmCellIdentity = null;
+                }
+            }
+            if (scope !== 'connection-keep-spect') this.cellcolors = Object.create(null);
+            if (keepSp) {
+                var keptIdx = /** @type {Record<string, LmCell>} */ (({}) as Record<string, LmCell>);
+                for (var ki in this.indexedCells) {
+                    if (isSp(this.indexedCells[ki])) keptIdx[ki] = this.indexedCells[ki];
+                }
+                this.indexedCells = keptIdx;
+                this.cells = lmIdxFilter(this.cells || [], '_cellsIdx', isSp);
+            } else {
+                this.indexedCells = {};
+                this.cells = [];
+            }
+            /* the jelly point grid (and the frame's jelly list) still hold the old world's
+             * cells; a tab that is hidden or disconnected may not draw another frame */
+            if (typeof this.clearJellyIndex === 'function') this.clearJellyIndex();
+            if (typeof drawRender !== 'undefined' && drawRender && drawRender._jellyCellsScratch) drawRender._jellyCellsScratch.length = 0;
+            if (keepSp) this.playerCells = lmIdxClear(this.playerCells, '_playerIdx');
+            else {
+                this.playerCells = [];
+                this.playerCellsMulti = []; //for multi fix
+            }
+            this.playerCellIDs = [];
+            if (this._playerCellIDSet) this._playerCellIDSet.clear();
+            if (keepSp) {
+                this.food = lmIdxClear(this.food, '_foodIdx');
+                /* the other connections' pellets stay in the food list, this socket's go */
+                if (typeof lmFoodRebuild === 'function') lmFoodRebuild();
+                this.viruses = lmIdxFilter(this.viruses || [], '_virusIdx', isSp);
+            } else {
+                this.food = [];
+                if (scope !== 'replay') this.foodMulti = []; //for multi fix
+                /* every connection's cells left the world above: per-connection index and food list too */
+                if (typeof lmObsResetAll === 'function') lmObsResetAll();
+                this.viruses = [];
+            }
+            this.removedCells = [];
+            if (scope === 'replay') {
+                this._lmGhostRows = null;
+                this._lmProtoEpoch = (this._lmProtoEpoch || 0) + 1;
+            }
+            this._lmWorldResetLast = { scope: scope, why: why };
         },
         /* Ends multibox: closes the multibox units only (player true) and gives the focus back to
          * the main player. Full Map tiles and the in-game spectator stay open, and so does the

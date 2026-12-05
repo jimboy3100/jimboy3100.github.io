@@ -77,6 +77,21 @@ interface Window {
     /* the stream families' message step: the agar.io cipher when keyed, then handleMessage */
     lmProtocolStreamMessage(conn: LmConnection, message: LmSocketMessage): void;
 }
+/* The world reset (world-session.js _lmWorldReset, the one place that empties the world collections):
+ * 'connection' a connection change, 'connection-keep-spect' a packet flush of this socket (the main
+ * client keeps the multibox and spectator sockets' cells), 'replay' a replay start or Replay Studio
+ * seek (also raises _lmProtoEpoch). */
+type LmWorldResetScope = 'connection' | 'connection-keep-spect' | 'replay';
+interface LmConnection {
+    _lmWorldReset(scope: LmWorldResetScope, why: string): void;
+    /* the last reset's scope and reason */
+    _lmWorldResetLast?: { scope: LmWorldResetScope, why: string };
+    /* the cell identities of this connection (updateCells _lmIdMem, _lmCellIdentityScan; emptied by the reset) */
+    _lmCellIdentity?: Map<number, LmCellIdentity> | null;
+    /* the replay world epoch: one more at each 'replay' reset (a late compressed 102 reply, the merge timing
+     * and the ghost list compare it) */
+    _lmProtoEpoch?: number;
+}
 /* The members ws-client.js defines (its _lmMergeDescriptors block: the methods take these parameter
  * types) and the fields only it writes; its records: ws-client.d.ts. */
 interface LmConnection {

@@ -54,6 +54,7 @@ interface JellyEnv {
         updateQuadtree(jc: JellyCellObj[]): void;
         clearJellyIndex(): void;
         flushCellsData?: (preserve?: boolean) => void;
+        _lmWorldReset?: (scope: string, why: string) => void;
         flushSpecsData?: () => void;
     };
     drawRender: { _jellyFrameId: number; _jellyCellsScratch?: JellyCellObj[] };
@@ -87,7 +88,7 @@ function statsZero(J: JellyEnv): boolean {
     return st.points === 0 && st.cells === 0 && st.nodes === 0 && J.WasmQuadTree.size === 0;
 }
 
-/* The real LM.flushCellsData method, run on the harness LM. */
+/* The real LM.flushCellsData method and the world reset it calls (_lmWorldReset), run on the harness LM. */
 function attachFlush(J: JellyEnv): void {
     const a = src.indexOf('        flushCellsData(preserveMapGeometry) {');
     const b = src.indexOf('        /* Spectator toggles', a);
@@ -95,9 +96,10 @@ function attachFlush(J: JellyEnv): void {
     const win: { multiboxPlayerEnabled?: number | null } = {};
     /* the page-level setter of the controlled multibox unit (ogario.v4.js lmSetMbUnit) */
     const holder = (new Function('LM', 'drawRender', 'spects', 'window', 'lmSetMbUnit', 'return {\n' + src.slice(a, b) + '};') as
-        (lm: unknown, dr: unknown, sp: unknown[], w: unknown, fn: (u: number) => void) => { flushCellsData(preserve?: boolean): void })(
+        (lm: unknown, dr: unknown, sp: unknown[], w: unknown, fn: (u: number) => void) => { flushCellsData(preserve?: boolean): void; _lmWorldReset(scope: string, why: string): void })(
         J.LM, J.drawRender, [], win, (u: number) => { win.multiboxPlayerEnabled = +u || null; });
     J.LM.flushCellsData = holder.flushCellsData;
+    J.LM._lmWorldReset = holder._lmWorldReset;
     J.LM.flushSpecsData = function () { };
 }
 
