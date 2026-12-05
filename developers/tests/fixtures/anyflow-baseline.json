@@ -473,8 +473,8 @@
   },
   "LMexpress/engine/core/render/render-2d-overlays.ts": {
    "window": 28,
-   "lmIndex": 392,
-   "anyReceiver": 361
+   "lmIndex": 387,
+   "anyReceiver": 349
   },
   "LMexpress/engine/core/render/render-el-map.ts": {
    "window": 2,
@@ -482,9 +482,9 @@
    "anyReceiver": 22
   },
   "LMexpress/engine/core/render/render-frame.ts": {
-   "window": 26,
-   "lmIndex": 172,
-   "anyReceiver": 116
+   "window": 22,
+   "lmIndex": 169,
+   "anyReceiver": 114
   },
   "LMexpress/engine/core/render/render-pixi-cells.ts": {
    "window": 16,
@@ -497,7 +497,7 @@
    "anyReceiver": 0
   },
   "LMexpress/engine/core/render/render-pixi-init.ts": {
-   "window": 12,
+   "window": 10,
    "lmIndex": 1,
    "anyReceiver": 10
   },
@@ -523,8 +523,8 @@
   },
   "LMexpress/engine/core/render/render-webgl-land.ts": {
    "window": 2,
-   "lmIndex": 24,
-   "anyReceiver": 22
+   "lmIndex": 10,
+   "anyReceiver": 19
   },
   "LMexpress/engine/core/render/render-webgl-shaders.ts": {
    "window": 8,
@@ -533,13 +533,13 @@
   },
   "LMexpress/engine/core/render/render-webgl-shapes.ts": {
    "window": 2,
-   "lmIndex": 9,
-   "anyReceiver": 1
+   "lmIndex": 2,
+   "anyReceiver": 0
   },
   "LMexpress/engine/core/render/render-webgl-text.ts": {
    "window": 4,
-   "lmIndex": 15,
-   "anyReceiver": 57
+   "lmIndex": 14,
+   "anyReceiver": 51
   },
   "LMexpress/engine/core/replay/replay-runtime.ts": {
    "window": 38,
@@ -549,12 +549,12 @@
   "LMexpress/engine/core/rooms/private-rooms.ts": {
    "window": 31,
    "lmIndex": 1,
-   "anyReceiver": 84
+   "anyReceiver": 80
   },
   "LMexpress/engine/core/settings/map-settings.ts": {
    "window": 15,
    "lmIndex": 1,
-   "anyReceiver": 28
+   "anyReceiver": 25
   },
   "LMexpress/engine/core/settings/settings-theme.ts": {
    "window": 18,
@@ -937,7 +937,7 @@
    "anyReceiver": 26
   },
   "LMexpress/modules/boot/launch-params.ts": {
-   "window": 7,
+   "window": 5,
    "lmIndex": 0,
    "anyReceiver": 0
   },
@@ -1299,7 +1299,7 @@
   "LMexpress/modules/smalltools.ts": {
    "window": 25,
    "lmIndex": 6,
-   "anyReceiver": 56
+   "anyReceiver": 55
   },
   "LMexpress/modules/social/friends.ts": {
    "window": 17,
@@ -1538,8 +1538,8 @@
   },
   "developers/bench/pixi-mesh-page.ts": {
    "window": 5,
-   "lmIndex": 26,
-   "anyReceiver": 188
+   "lmIndex": 25,
+   "anyReceiver": 182
   },
   "developers/i18n/runtime.ts": {
    "window": 0,

@@ -19,17 +19,16 @@
   "LMexpress/engine/core/economy/potions.ts": 1124,
   "LMexpress/engine/core/multibox/mb-ghosts.ts": 1501,
   "LMexpress/engine/core/multibox/mb-twins.ts": 1407,
-  "LMexpress/engine/core/render/render-2d-overlays.ts": 6433,
-  "LMexpress/engine/core/render/render-el-map.ts": 3003,
-  "LMexpress/engine/core/render/render-frame.ts": 2568,
-  "LMexpress/engine/core/render/render-pixi-cells.ts": 3551,
-  "LMexpress/engine/core/render/render-pixi-init.ts": 2034,
-  "LMexpress/engine/core/render/render-webgl-cells.ts": 3427,
-  "LMexpress/engine/core/render/render-webgl-init.ts": 3050,
-  "LMexpress/engine/core/render/render-webgl-land.ts": 3285,
-  "LMexpress/engine/core/render/render-webgl-shaders.ts": 4458,
-  "LMexpress/engine/core/render/render-webgl-shapes.ts": 1147,
-  "LMexpress/engine/core/render/render-webgl-text.ts": 2028,
+  "LMexpress/engine/core/render/render-2d-overlays.ts": 6234,
+  "LMexpress/engine/core/render/render-el-map.ts": 2999,
+  "LMexpress/engine/core/render/render-frame.ts": 2362,
+  "LMexpress/engine/core/render/render-pixi-cells.ts": 3550,
+  "LMexpress/engine/core/render/render-pixi-init.ts": 1905,
+  "LMexpress/engine/core/render/render-webgl-cells.ts": 2567,
+  "LMexpress/engine/core/render/render-webgl-init.ts": 1959,
+  "LMexpress/engine/core/render/render-webgl-land.ts": 2701,
+  "LMexpress/engine/core/render/render-webgl-shaders.ts": 3371,
+  "LMexpress/engine/core/render/render-webgl-text.ts": 1832,
   "LMexpress/engine/core/settings/map-settings.ts": 1328,
   "LMexpress/engine/core/settings/theme-presets.ts": 2217,
   "LMexpress/engine/core/ui/server-browser.ts": 1248,
@@ -55,8 +54,8 @@
   "LMexpress/utils/dyinglight.ts": 2381,
   "LMmobile/LMmobile-editor.ts": 1072,
   "LMmobile/LMmobile.ts": 3790,
-  "developers/bench/pixi-mesh-page.ts": 1173,
-  "developers/tests/lib/bench-scene.ts": 1725,
+  "developers/bench/pixi-mesh-page.ts": 1161,
+  "developers/tests/lib/bench-scene.ts": 1719,
   "nicks/nick-generator.ts": 1857
  },
  "functions": {
@@ -128,46 +127,40 @@
    "(iife) > onMessage": 319
   },
   "LMexpress/engine/core/render/render-2d-overlays.ts": {
-   "(iife)": 298,
+   "(iife)": 293,
    "(iife) > _lmPixiRemovedCtx": 400,
    "(iife) > drawBattleAreaOnMinimap": 268,
    "(iife) > drawGhostCells": 320
   },
   "LMexpress/engine/core/render/render-el-map.ts": {
-   "(iife)": 407,
-   "(iife) > getLegendWorldLandMaterialAlpha": 742,
+   "(iife)": 405,
+   "(iife) > getLegendWorldLandMaterialAlpha": 740,
    "(iife) > onLegendWorldConnected": 570,
    "(iife) > spawnLegendWorldMapDebris": 414,
    "(iife) > updateLegendWorldMapDeformation": 282
   },
   "LMexpress/engine/core/render/render-frame.ts": {
-   "(iife) > renderFrame": 2016
+   "(iife) > renderFrame": 1810
   },
   "LMexpress/engine/core/render/render-pixi-init.ts": {
-   "(iife)": 239
+   "(iife)": 226
   },
   "LMexpress/engine/core/render/render-webgl-cells.ts": {
    "(iife) > _lmCellPack": 669,
    "(iife) > _lmJellyPack": 835,
-   "(iife) > drawWebGLCellBatch": 375,
-   "(iife) > initWebGLJellyRenderer": 465,
    "(iife) > writeWebGLJellyStrokeBand": 268
   },
   "LMexpress/engine/core/render/render-webgl-init.ts": {
-   "(iife)": 211,
    "(iife) > _lmGlslGrid": 288,
-   "(iife) > canUseWebGLScene": 620,
-   "(iife) > initGridWebGL": 705
+   "(iife) > canUseWebGLScene": 526
   },
   "LMexpress/engine/core/render/render-webgl-land.ts": {
    "(iife) > drawLegendWorldMapFoodWebGL": 329,
-   "(iife) > drawLegendWorldMapMaterialWebGL": 941,
-   "(iife) > ensureLegendWorldMapMaterialWebGL": 340
+   "(iife) > drawLegendWorldMapMaterialWebGL": 941
   },
   "LMexpress/engine/core/render/render-webgl-shaders.ts": {
-   "(iife)": 268,
-   "(iife) > _lmGlslCell": 923,
-   "(iife) > initWebGL": 808
+   "(iife)": 201,
+   "(iife) > _lmGlslCell": 923
   },
   "LMexpress/engine/core/render/render-webgl-text.ts": {
    "(iife) > drawWebGLCellText": 337
