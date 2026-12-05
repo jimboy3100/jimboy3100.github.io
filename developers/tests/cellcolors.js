@@ -35,6 +35,7 @@ const offline = require("./lib/offline");
 const glbatch = require("./glbatch");
 const MB = require("./lib/mbplayers");
 const sourceAst = require("./lib/source-ast");
+const cellProto = require("./lib/cell-proto");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { spawn } = cp;
 const { rendererFactory, findChrome } = glbatch;
@@ -568,49 +569,10 @@ check('the next server: the nick has its server colour, not the previous server\
     check('... and lmColorInt still says \'abc\' is no colour (Canvas2D cannot draw it)', R0.__lmColorInt('abc') === -1, R0.__lmColorInt('abc'));
 }
 /* ---------------- headless Chrome: real PixiJS (WebGL2) + real Canvas2D ---------------- */
-const cellStart = src.indexOf('function ogarbasicassembly(');
-const cellEnd = src.indexOf('}).call(ogarbasicassembly.prototype)');
-function cellMethod(name) {
-    /* (a JSDoc comment may sit between "=" and "function") */
-    const re = new RegExp('\\n\\s*this\\.' + name + ' = (?:\\/\\*\\*[^]*?\\*\\/ )?function', 'g');
-    re.lastIndex = cellStart;
-    let m = null;
-    for (let x; (x = re.exec(src)) && x.index < cellEnd;)
-        m = x;
-    if (!m)
-        throw new Error('cell method ' + name + ' not found');
-    return block(src.indexOf('function', m.index));
-}
 const F = rendererFactory(src);
-/* the gradient avatar of a cell without a valid colour (runtime-globals: its cache, hash and painter) */
-const gradSrc = ['\nvar _fallbackGradientCache', '\nvar _FALLBACK_GRADIENT_MAX', '\nvar _FALLBACK_GRADIENT_SIZE'].map((k) => {
-    const a = src.indexOf(k);
-    return a < 0 ? '' : src.slice(a + 1, src.indexOf('\n', a + 1));
-}).join('\n') + '\n' + (block('\nfunction _djb2Hash(') || '').slice(1) + '\n' + (block('\nfunction _getFallbackGradient(') || '').slice(1) + '\n';
-/* the whole cell prototype (draw with its labels, skins and rings) and the text canvases, when found */
-/* the prototype block's head; its JSDoc (@this on the function, the doc of reset) may sit in it */
-const protoM = /\n    \((?:\/\*\*[^\n]*?\*\/ )?function \(\) \{\n(?: *\/\*\*[^]*?\*\/\n)? *this\.reset = function/.exec(src);
-const protoA = protoM ? protoM.index + 1 : -1, txtA = src.indexOf('    function irenderfromagario() {');
-const wholeProto = protoA > 0 && protoA < cellEnd && txtA > 0 && txtA < cellStart;
-const protoSrc = '(function (env) {\n' +
-    'var window = env.window, LM = env.LM, legendmod = env.LM, application = env.application, defaultSettings = env.defaultSettings,\n' +
-    '  defaultmapsettings = env.defaultmapsettings, drawRender = env.drawRender, ogario = env.ogario, ogarcopythelb = env.ogarcopythelb,\n' +
-    '  SpecialEffectPlayers = {}, profiles = env.profiles || [], dyinglight1load = "no", _EAT_PULSE_DURATION = 150, _EAT_PULSE_MAGNITUDE = 0.08;\n' +
-    block('\nfunction lmSkinsShown(').slice(1) + '\n' + lmc.slice(1) + '\nvar _lmColorIntCache = new Map(), _lmColorCtx = null;\n' +
-    /* the own colour and "Player 1 & 2" glow rules (absent in older versions) */
-    ['lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', '_lmMbOwnLive', 'lmMbUnitValid', 'lmLabelFamily'].map((n) => src.includes('\nfunction ' + n + '(') ? block('\nfunction ' + n + '(').slice(1) + '\n' : '').join('') +
-    /* the world skin key, Dying Light off: the cell's own key, no virus picture (absent in older versions) */
-    (src.includes('\nfunction lmWorldSkinKey(') ? block('\nfunction lmWorldSkinKey(').slice(1) + '\nvar _lmDl = false, _lmDlVirus = null;\n' : '') +
-    /* the gradient avatar of a cell without colour: the real one (gradSrc), a page global as in the game */
-    /* the multibox ring of the cell you control (unit 1 while multiboxPlayerEnabled is set) */
-    'function checkVideos() { }\nfunction lmMultiboxControlledPlayer() { return window.multiboxPlayerEnabled ? 2 : 1; }\n' +
-    ['LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_SIZE', '_lmMbRingOut'].map((n) => {
-        const m = new RegExp('\\nvar ' + n + ' = [^\\n]*').exec(src);
-        return m ? m[0].slice(1) : '';
-    }).join('\n') + '\n' +
-    ['lmMultiboxRingPlayer', 'lmMbSlotColor', 'lmMultiboxRing'].map((n) => (block('\nfunction ' + n + '(') || '').slice(1)).join('\n') + '\n' +
-    (wholeProto ? src.slice(txtA, cellStart) + '\nvar proto = {};\n' + src.slice(protoA, cellEnd) + '}).call(proto);\nreturn proto;\n})'
-        : 'return { draw: ' + cellMethod('draw') + ' };\n})');
+/* the gradient avatar of a cell without a valid colour (runtime-globals: its cache, hash and painter) and
+ * the whole cell prototype (draw with its labels, skins and rings) with the text canvases (lib/cell-proto.ts) */
+const { proto: protoSrc, grad: gradSrc } = cellProto.sources(src);
 /* the skin lookup of the game (getCachedSkin over the URL's cache keys; the frame lookup it shares with
  * the PixiJS packers, drawRender._lmSkinFrame, comes with the renderer; older versions: _isValidSkin) */
 const skinAppSrc = '(function (env) {\nvar drawRender = env.drawRender;\n' + (src.includes('\nfunction _isValidSkin(') ? block('\nfunction _isValidSkin(').slice(1) : '') +

@@ -35,7 +35,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Ghost identity | `core/multibox/mb-ghosts.ts` | 14 | 11 | lbbots.js, fullmaplifecycle.js, clickfollow.js |
 | Cell model | `core/world/cell-index.ts`, `core/world/cell-pool.ts`, `core/world/cell-entity.ts`, `core/world/cell-motion.ts` | 11 | 13 | cellindex.js, cellcolors.js, fullmapfood.js |
 | Food reconciliation | `core/multibox/mb-food-store.ts`, `core/multibox/mb-food-frame.ts`, `core/multibox/mb-food-dedup.ts` | 6 | 6 | profiles.js, fullmapfood.js, cellcolors.js |
-| Multibox rings | `core/multibox/mb-camera-hud.ts` | 2 | 4 | mbring.js, cellcolors.js, gamepad.js |
+| Multibox rings | `core/multibox/mb-camera-hud.ts` | 2 | 4 | mbring.js, gamepad.js, glbatch.js |
 | Full Map coverage | `core/spectator/spect-controller.ts`, `spect/factories.ts`, `spect.ts`, `core/multibox/mb-feed-match.ts` | 5 | 9 | ingamespect.js, debugviewports.js, loader-contract.js |
 | Spectator follow target | `core/spectator/follow-target.ts` | 6 | 4 | clickfollow.js, phoneextras.js, deadhotkeys.js |
 | Map borders | `core/world/map-bounds.ts` | 7 | 7 | mapborder.js, lib/senpa-world.js, teamscale.js |
@@ -258,7 +258,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `lmMultiboxRingPlayer`: defined here; callers 3: engine/core/render/render-webgl-init.ts, engine/core/render/render-webgl-shaders.ts, engine/core/world/cell-model.ts
 - state named by the invariants:
   - `draw`: written in engine/core/world/cell-model.ts; read in 3 other files
-- tests: mbring.js, cellcolors.js, gamepad.js, glbatch.js, hudhelpers.js, mboffscreen.js, overlayfx.js, phonejoystick.js
+- tests: mbring.js, gamepad.js, glbatch.js, hudhelpers.js, lib/cell-proto.js, mboffscreen.js, overlayfx.js, phonejoystick.js
 
 ## Full Map coverage
 
