@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.5
+// @version      1.6
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -880,7 +880,6 @@
         function refreshHUD() {
             const rawQuery = document.getElementById('lm-search-in').value;
             const query = rawQuery.toLowerCase();
-            const queryTag = lmTagHash(rawQuery);
             const log = document.getElementById('lm-log');
             if (!query) {
                 log.innerHTML = '<div style="text-align:center; color:#333; padding-top:140px;">Network active. Start typing.</div>';
@@ -888,7 +887,7 @@
             }
             log.innerHTML = "";
             win.LM_MASTER.playerCache.forEach(p => {
-                if ((p.nickname || "").toLowerCase().includes(query) || (p.tag && p.tag === queryTag) || (p.server || "").includes(query)) {
+                if ((p.nickname || "").toLowerCase().includes(query) || (p.server || "").includes(query)) {
                     const srv = p.server || "";
                     const token = srv.split('live-arena-').pop().split('.agar.io')[0];
                     const region = (new RegExp('[\\?&]\\??r=([^&#]*)').exec(srv)?.[1]) || "Unknown";

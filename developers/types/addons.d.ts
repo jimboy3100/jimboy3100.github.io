@@ -95,7 +95,6 @@ interface LmDeltaSession {
 }
 interface LmDeltaPlayerRecord {
     nickname?: string;
-    tag?: string;
     server?: string;
     country?: string;
     c?: string;
