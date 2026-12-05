@@ -1,6 +1,8 @@
 /* A small fake document for running a module in a vm (developers/tests/ccpoll.js and the other
  * *poll.js tests): elements with children, ids, attributes and listeners; getElementById searches
- * the tree, querySelector finds '#id' selectors only. */
+ * the tree, querySelector finds '#id' selectors only. removeEventListener really removes, and
+ * listenerCount(type?) on an element or the document counts what is still added (all types without
+ * an argument), so a test can see a listener that is never taken off. */
 'use strict';
 import vm = require('vm');
 
@@ -46,6 +48,7 @@ interface FakeElement {
     hasAttribute(k: string): boolean;
     addEventListener(t: string, f: (ev?: unknown) => void): void;
     removeEventListener(t: string, f?: (ev?: unknown) => void): void;
+    listenerCount(t?: string): number;
     querySelector(sel: string): FakeElement | null;
     querySelectorAll(sel: string): FakeElement[];
     contains(x: FakeChild | null): boolean;
@@ -71,6 +74,7 @@ interface FakeDocument {
     querySelectorAll(sel?: string): FakeElement[];
     addEventListener(t: string, f: (ev?: unknown) => void): void;
     removeEventListener(t?: string, f?: (ev?: unknown) => void): void;
+    listenerCount(t?: string): number;
     activeElement: FakeElement;
 }
 interface FakeEvents {
@@ -88,6 +92,19 @@ interface FakeEnvResult {
     tick(): void;
     evs: Record<string, ((d?: unknown) => void)[]>;
     run(src: string): unknown;
+}
+
+type FakeListeners = Record<string, ((ev?: unknown) => void)[]>;
+/* a new list without f (the handlers being run keep their own copy), like the DOM's removeEventListener */
+function removeListener(ls: FakeListeners, t: string | undefined, f: ((ev?: unknown) => void) | undefined): void {
+    if (t === undefined || !f || !ls[t]) return;
+    ls[t] = ls[t].filter(x => x !== f);
+}
+function countListeners(ls: FakeListeners, t?: string): number {
+    if (t !== undefined) return (ls[t] || []).length;
+    let n = 0;
+    for (const k of Object.keys(ls)) n += (ls[k] || []).length;
+    return n;
 }
 
 function makeEl(_doc: FakeDocument, tag?: string): FakeElement {
@@ -111,7 +128,8 @@ function makeEl(_doc: FakeDocument, tag?: string): FakeElement {
         removeAttribute(k: string) { delete el.attrs[k]; },
         hasAttribute(k: string) { return Object.prototype.hasOwnProperty.call(el.attrs, k); },
         addEventListener(t: string, f: (ev?: unknown) => void) { (el._ls[t] = el._ls[t] || []).push(f); },
-        removeEventListener() { },
+        removeEventListener(t: string, f?: (ev?: unknown) => void) { removeListener(el._ls, t, f); },
+        listenerCount(t?: string) { return countListeners(el._ls, t); },
         querySelector() { return null; }, querySelectorAll() { return []; },
         contains(x: FakeChild | null) { for (; x; x = x.parentNode) if (x === el) return true; return false; },
         closest() { return null; },
@@ -146,7 +164,8 @@ function makeDoc(): FakeDocument {
     doc.querySelector = (sel: string) => (/^#[\w-]+$/.test(sel) ? doc.getElementById(sel.slice(1)) : null);
     doc.querySelectorAll = () => [];
     doc.addEventListener = (t: string, f: (ev?: unknown) => void) => { (doc._ls[t] = doc._ls[t] || []).push(f); };
-    doc.removeEventListener = () => { };
+    doc.removeEventListener = (t?: string, f?: (ev?: unknown) => void) => { removeListener(doc._ls, t, f); };
+    doc.listenerCount = (t?: string) => countListeners(doc._ls, t);
     doc.activeElement = doc.body;
     return doc;
 }
