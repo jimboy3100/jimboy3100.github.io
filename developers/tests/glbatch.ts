@@ -77,6 +77,7 @@ import bench = require('./bench-dense');
 /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
 import offline = require('./lib/offline');
 import MB = require('./lib/mbplayers');
+import cellProto = require('./lib/cell-proto');
 
 const { readSource: _lmReadSource } = sourcePaths;
 const { spawn, execFileSync } = cp;
@@ -282,6 +283,9 @@ interface GlAtlas {
 interface GlPixiState {
     state: string;
     canvas?: GlCanvas;
+    /* the backend asked for and the one PixiJS made (render-pixi-init.js) */
+    kind?: string;
+    backend?: string;
     err?: string;
     renderer: { gl: GlContext; resetState(): void; destroy(): void; texture: { managedTextures?: unknown[] } };
     rawGl?: boolean;
@@ -359,6 +363,8 @@ interface GlPageCell {
     drawMass?(): void;
     lmFbBadge?(): GlCanvas | null;
     drawSpecialSkin?(ctx: GlCanvas2D, y: number, cb?: (name: string) => void): void;
+    /* TEST-GOLDENS2: Cell.draw of the real prototype (lib/cell-proto.js) */
+    draw?(ctx: GlCanvas2D, moved?: boolean): void;
     drawImageSpecialSkin?: unknown;
     lmDrawSpecialArrow?: unknown;
     lmPaintNormalSkinKey?(): string | null;
@@ -462,7 +468,7 @@ interface GlRenderer {
     drawRing(x: GlCanvas2D, cx: number, cy: number, size: number, a: number, col: string): void;
     _lmGlFgDone(c: GlPageCell): boolean;
     _lmMbRingPut(c: GlPageCell, out: Float32Array, off: number, s: number): boolean;
-    _lmPixiSetCanvas?(): boolean;
+    _lmPixiSetCanvas?(kind?: string): boolean;
     _lmPixiStart(): Promise<void>;
     _lmPixiResize(): void;
     _lmPixiFrameStart(): void;
@@ -595,6 +601,8 @@ interface GlWindow {
     legendmod5?: Record<string, unknown>;
     teammatenicks?: string[];
     _lmTeammateNickSet?: Set<string>;
+    /* (TEST-GOLDENS2: the renderer the real Cell.draw calls) */
+    drawRender?: GlRenderer;
     SpecialEffectPlayers?: Record<string, string> | undefined;
     replayGreyScale?: boolean;
     replaySepia?: boolean;
@@ -687,6 +695,9 @@ interface GlCfg {
     kind?: string | undefined;
     cell?: Record<string, unknown> | undefined;
     mode?: string | undefined;
+    /* TEST-GOLDENS2: the PixiJS backend of pxSetup ('canvas': the canvas backend) and the world points read */
+    backend?: string | undefined;
+    pts?: Array<[number, number]> | undefined;
     mates?: string[] | undefined;
     off?: boolean | undefined;
     rounds?: number | undefined;
@@ -1046,6 +1057,138 @@ function rgbaDiff(a: Buffer, b: Buffer): { max: number; mean: number; differing:
     }
     return { max: max, mean: sum / a.length, differing: n, over8: big };
 }
+/* A tile (GOLDEN_TILE) against its golden fixtures/glbatch/<golden>.png, through check; write: written
+ * from this tile first (--update-goldens). The differences, or null without a readable golden. A case
+ * passes with a max channel difference of 8 or fewer than 0.05 % of the channels over 8. */
+function goldenAgainst(name: string, golden: string, got: Buffer, write: boolean, check: (name: string, ok: boolean) => void): ReturnType<typeof rgbaDiff> | null {
+    const file = path.join(GOLDEN_DIR, golden + '.png'), rel = path.relative(root, file).replace(/\\/g, '/');
+    if (write) {
+        fs.mkdirSync(GOLDEN_DIR, { recursive: true });
+        fs.writeFileSync(file, pngEncode(GOLDEN_TILE[2], GOLDEN_TILE[3], got));
+        console.log('     ' + name + ': golden written (' + rel + ')');
+    }
+    let want: Buffer | null = null, why = '';
+    try { const g = pngDecode(fs.readFileSync(file)); if (g.w === GOLDEN_TILE[2] && g.h === GOLDEN_TILE[3]) want = g.rgba; else why = 'golden is ' + g.w + 'x' + g.h; }
+    catch (e: unknown) { why = (e instanceof Error ? e.message : String(e)).split('\n')[0]; }
+    if (!want) { check(name + ': golden ' + rel + ' readable (' + why + '; --update-goldens writes it)', false); return null; }
+    const d = rgbaDiff(want, got), chans = GOLDEN_TILE[2] * GOLDEN_TILE[3] * 4;
+    console.log('     ' + name + ': against the golden max diff ' + d.max + ', mean ' + d.mean.toFixed(5) + ', channels differing ' + d.differing + ' (' + (100 * d.differing / chans).toFixed(3) + '%), >8: ' + d.over8);
+    /* the golden is this picture of the same renderer (only GPU rounding may differ) */
+    check(name + ': same picture as the golden (max channel diff <= 8, < 0.05% channels over 8)', d.max <= 8 || d.over8 < chans * 0.0005);
+    return d;
+}
+
+/* ---- TEST-GOLDENS2: Full Map hidden copies and Teams colours, on PixiJS WebGL2 and the PixiJS canvas
+ * backend (glbatch default and --pixi). Each scene is laid out on a 4 x 3 grid in the golden tile (scale 1,
+ * the world origin in the tile's middle) and comes with its own list of the bodies it must show: their
+ * place, size and colour, checked at five points of each body before the frame is compared with (or,
+ * with --update-goldens, written as) its golden fixtures/glbatch/<scene>-<backend>.png. ---- */
+interface GoldenBody { what: string; x: number; y: number; r: number; rgb: number[] }
+interface GoldenScene { name: string; golden: string; cfg: GlCfg; cells: Array<Record<string, unknown>>; bodies: GoldenBody[]; info: string; ok: boolean }
+const GOLDEN_VIRUS = '#33cc66';
+const goldenRgb = (s: string): number[] => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+/* the grid square of the i-th thing (4 columns of 150, 3 rows of 115 world units) */
+const goldenAt = (i: number): [number, number] => [-225 + (i % 4) * 150, -115 + Math.floor(i / 4) * 115];
+/* labels, skins, glows and rings off: the bodies and their colours alone */
+const GOLDEN_MAP = { noNames: true, showMass: false, customSkins: false, virusGlow: false, virColors: false, mbRingsP1: false, mbRingsP2: false, transparentCells: false, transparentViruses: false, showCellShadows: false, multiBoxShadow: false };
+const GOLDEN_CFG = { scale: 1, camX: -(GOLDEN_TILE[0] + GOLDEN_TILE[2] / 2 - 960), camY: 540 - (GOLDEN_TILE[1] + GOLDEN_TILE[3] / 2), jelly: false };
+
+/* Full Map with 16 connections (the main one and 15 tiles, lib/mbplayers.js) after the real hide step
+ * (lmMbFrameHide): each player seen by up to 16 connections, one copy drawn, the others hidden
+ * (invisible, _lmMbPosDup). Every copy keeps the server colour of its own connection (no look applied),
+ * so a hidden copy drawn over its drawn twin shows. Every live copy goes to the page in LM.cells'
+ * order (the draw order), its offset from its entity kept; radii scaled to at most 50. */
+function fullMapGoldenScene(): GoldenScene {
+    const s = MB.scene({ players: 1, fullMap: true, tileIds: [3, 4, 20, 21, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17] });
+    MB.populate(s);
+    s.step(4);
+    const live = s.LM.cells.filter((c) => c && !c.removed && !c.isFood);
+    const ents = s.ents.filter((e) => !e.gone && e.kind !== 'food' && live.some((c) => c._ent === e));
+    const k = 50 / Math.max(...ents.map((e) => e.size)), cells: Array<Record<string, unknown>> = [], bodies: GoldenBody[] = [];
+    let hidden = 0, showing = 0;
+    for (const c of live) {
+        const i = ents.indexOf(c._ent);
+        if (i < 0 || i >= 12) continue;
+        const e = c._ent, g = goldenAt(i), x = g[0] + (c.x - e.x) * k, y = g[1] + (c.y - e.y) * k, r = c.size * k;
+        cells.push({ id: c.id, x: x, y: y, size: r, color: c.color, invisible: !!c.invisible, _lmMbPosDup: !!c._lmMbPosDup, isVirus: c.isVirus, isEjected: c.isEjected,
+            isPlayerCell: c.isPlayerCell, isPlayerCellMulti: c.isPlayerCellMulti, spectator: c.spectator || 0, targetNick: c.isVirus ? '' : c.targetNick });
+        if (!c.invisible) bodies.push({ what: e.kind + ' ' + e.key + ' (connection ' + c._lmSrc + ')', x: x, y: y, r: r, rgb: goldenRgb(c.isVirus ? GOLDEN_VIRUS : c.color) });
+        else {
+            hidden++;
+            const shown = live.find((t) => t._ent === e && !t.invisible);
+            if (shown && shown.color !== c.color && live.indexOf(c) > live.indexOf(shown)) showing++;
+        }
+    }
+    const sockets = s.allSources().length, drawnOnce = s.audit().dup.length === 0;
+    return { name: 'Full Map hidden copies (16 connections)', golden: 'fullmap-hidden', cells: cells, bodies: bodies,
+        cfg: Object.assign({ map: GOLDEN_MAP, settings: { virusColor: GOLDEN_VIRUS, virusStrokeColor: GOLDEN_VIRUS } }, GOLDEN_CFG),
+        info: sockets + ' connections, ' + ents.length + ' entities, ' + bodies.length + ' copies drawn, ' + hidden + ' hidden (' + showing + ' of them in another colour over their drawn copy)',
+        ok: sockets === 16 && ents.length === 12 && bodies.length === 12 && drawnOnce && showing > 100 };
+}
+/* Teams: each cell drawn in its team's colour (the server's), with every setting on that would draw a
+ * cell in another colour outside Teams: "My custom colour" (my cells and a multibox unit's own cell),
+ * "Simplified cell colors" (another player's cell seen through the unit or a Full Map tile: the food
+ * colour) and opponent colours (a band). The same scene in FFA must draw those other colours
+ * (GOLDEN_TEAMS_FFA: the Teams rule is what keeps the team colours). */
+const GOLDEN_RED = '#e53935', GOLDEN_BLUE = '#1e88e5', GOLDEN_GREEN = '#43a047', GOLDEN_FOOD = '#5000ff', GOLDEN_OWN = '#01d9cc';
+const GOLDEN_TEAMS: Array<[string, Record<string, unknown>, string, string]> = [
+    /* what, the cell, its team colour, its FFA colour */
+    ['my cell', { isPlayerCell: true, size: 50 }, GOLDEN_RED, GOLDEN_OWN],
+    ['my split piece', { isPlayerCell: true, size: 30 }, GOLDEN_RED, GOLDEN_OWN],
+    ['a multibox unit\'s own cell', { isPlayerCell: true, isPlayerCellMulti: true, spectator: 2, size: 45 }, GOLDEN_RED, GOLDEN_OWN],
+    ['a teammate', { targetNick: 'Mate', size: 40 }, GOLDEN_RED, GOLDEN_RED],
+    ['an opponent with an opponent colour', { oppColor: '#ffff00', size: 48 }, GOLDEN_BLUE, GOLDEN_BLUE],
+    ['an opponent seen through the unit', { spectator: 2, size: 42 }, GOLDEN_BLUE, GOLDEN_FOOD],
+    ['an opponent seen through a Full Map tile', { spectator: 17, size: 46 }, GOLDEN_GREEN, GOLDEN_FOOD],
+    ['an opponent of the third team', { size: 36 }, GOLDEN_GREEN, GOLDEN_GREEN],
+    ['ejected mass', { isEjected: true, size: 18 }, GOLDEN_BLUE, GOLDEN_BLUE],
+    ['a virus', { isVirus: true, size: 50 }, GOLDEN_VIRUS, GOLDEN_VIRUS]
+];
+function teamsGoldenScene(mode: string): GoldenScene {
+    const cells: Array<Record<string, unknown>> = [], bodies: GoldenBody[] = [];
+    GOLDEN_TEAMS.forEach(([what, cell, team, ffa], i) => {
+        const g = goldenAt(i), r = cell.size as number;
+        cells.push(Object.assign({ id: 100 + i, x: g[0], y: g[1], color: cell.isVirus ? GOLDEN_VIRUS : team }, cell));
+        bodies.push({ what: what, x: g[0], y: g[1], r: r, rgb: goldenRgb(mode === ':teams' ? team : ffa) });
+    });
+    return { name: mode === ':teams' ? 'Teams colours' : 'the Teams scene in FFA', golden: 'teams', cells: cells, bodies: bodies, info: cells.length + ' cells', ok: true,
+        cfg: Object.assign({ mode: mode, mates: ['Mate'], map: Object.assign({}, GOLDEN_MAP, { myCustomColor: true, oneColoredSpectator: true, oppColors: true, oppRings: false }),
+            settings: { foodColor: GOLDEN_FOOD, virusColor: GOLDEN_VIRUS, virusStrokeColor: GOLDEN_VIRUS } }, GOLDEN_CFG) };
+}
+interface GoldenFrameRes { ok: boolean; backend: string; glError: number; tile: string; tileLit: number; pts: number[][]; colors: string[] }
+/* the scenes on both backends; evaluate runs a page expression (window.__glb, __glbNew, __glbProto,
+ * __glbDefaults set); returns the failed checks */
+async function cellGoldens(evaluate: (expr: string) => Promise<unknown>, only: string | null): Promise<number> {
+    let failed = 0;
+    const check = (name: string, ok: boolean): void => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) failed++; };
+    const near = (a: number[], b: number[]): boolean => b.every((v, i) => Math.abs(v - a[i]) <= 4);
+    for (const sc of [fullMapGoldenScene(), teamsGoldenScene(':teams'), teamsGoldenScene(':ffa')]) {
+        if (only && sc.name.indexOf(only) < 0) continue;
+        check(sc.name + ': the scene (' + sc.info + ')', sc.ok);
+        for (const backend of ['webgl', 'canvas']) {
+            const nm = sc.name + ' on PixiJS ' + (backend === 'canvas' ? 'canvas backend' : 'WebGL2');
+            /* five points of each body: the middle and 0.35 r each way */
+            const pts: Array<[number, number]> = [];
+            for (const b of sc.bodies) pts.push([b.x, b.y], [b.x + 0.35 * b.r, b.y], [b.x - 0.35 * b.r, b.y], [b.x, b.y + 0.35 * b.r], [b.x, b.y - 0.35 * b.r]);
+            const cfg = Object.assign({}, sc.cfg, { backend: backend, pts: pts });
+            let r: GoldenFrameRes;
+            try { r = await evaluate('__glb.goldenFrame(__glbNew, __glbProto, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc.cells) + ', ' + JSON.stringify(GOLDEN_TILE) + ')') as GoldenFrameRes; }
+            catch (e: unknown) { check(nm + ': drawn (' + (e instanceof Error ? e.message : String(e)).split('\n')[0] + ')', false); continue; }
+            check(nm + ': drawn by that backend (' + r.backend + '), no GL error, the tile is not empty', r.ok && r.backend === backend && r.glError === 0 && r.tileLit > GOLDEN_TILE[2] * GOLDEN_TILE[3] * 0.05);
+            const wrong: string[] = [];
+            sc.bodies.forEach((b, i) => {
+                for (let k = 0; k < 5; k++) if (!near(r.pts[i * 5 + k], b.rgb)) wrong.push(b.what + ' point ' + k + ': ' + r.pts[i * 5 + k].join(',') + ', want ' + b.rgb.join(','));
+            });
+            if (wrong.length) console.log('     ' + wrong.slice(0, 6).join('\n     '));
+            const listed = wrong.length === 0;
+            check(nm + ': every body of the scene\'s list in its colour at its place and size (' + sc.bodies.length + ' bodies, ' + wrong.length + ' points wrong)', listed);
+            check(nm + ': no cell\'s colour changed by the renderer', r.colors.join() === sc.cells.map((c) => c.color).join());
+            /* (the FFA run of the Teams scene has no golden: its body colours above are its check) */
+            if (sc.cfg.mode !== ':ffa') goldenAgainst(nm, sc.golden + '-' + backend, Buffer.from(r.tile, 'base64'), UPDATE_GOLDENS && r.ok && listed, check);
+        }
+    }
+    return failed;
+}
 
 /* A split engine (LMexpress/engine/ogario.v4.js loading LMexpress/engine/core/**) at a git revision:
  * its files written into a temporary root and put together as the working copy's are (source-paths) */
@@ -1245,11 +1388,17 @@ function pageLib() {
         R.canvasWidth = W / dpr; R.canvasHeight = H / dpr; R.dpr = dpr;
         R.scale = cfg.scale; R.camX = cfg.camX || 0; R.camY = cfg.camY || 0;
         R._skinHalf = false;
-        if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas()) { host.remove(); throw new Error('PixiJS: no _lmPixiSetCanvas'); }
+        /* (cfg.backend 'canvas': the PixiJS canvas backend, no GPU part and no skin array) */
+        var cvb = cfg.backend === 'canvas';
+        if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas(cvb ? 'canvas' : undefined)) { host.remove(); throw new Error('PixiJS: no _lmPixiSetCanvas'); }
         await R._lmPixiStart();
         var P = R._lmPixi;
-        if (!P || P.state !== 'ready' || !R.glSkinArray) { host.remove(); throw new Error('PixiJS not ready: ' + (P ? P.state + ' ' + P.err : 'failed') + (R.glSkinArray ? '' : ', no skin array')); }
+        if (!P || P.state !== 'ready' || !(cvb || R.glSkinArray)) { host.remove(); throw new Error('PixiJS not ready: ' + (P ? P.state + ' ' + P.err : 'failed') + (cvb || R.glSkinArray ? '' : ', no skin array')); }
         R._lmPixiResize();
+        if (cvb) {
+            makeCells(env, scene);
+            return { R: R, env: env, P: P, host: host };
+        }
         var sg = R._lmSkinGl(), urls: string[] = [];
         sg.bindTexture(sg.TEXTURE_2D_ARRAY, R.glSkinArray);
         for (var k = 0; k < 4; k++) {
@@ -1301,6 +1450,24 @@ function pageLib() {
             return R._lmPixiPresent() !== false && R._lmPixi === o.P && okp;
         }
         return false;
+    }
+    /* One frame of a pxSetup on the PixiJS canvas backend, as renderFrame draws it there: the frame
+     * start, every cell's real Cell.draw (cell-proto.js) on #canvas in the world transform, the present
+     * (PixiJS shows #canvas through its bridge); false when the present failed or PixiJS was dropped. */
+    function canvasFrame(o: GlSetupObj): boolean {
+        var R = o.R, ctx = R.canvas!.getContext('2d'), cells = o.env.LM.cells, s = R.scale;
+        R._jellyFrameId = (R._jellyFrameId || 0) + 1;
+        R._lmPixiFrameStart();
+        R.ctx = ctx;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        ctx.setTransform(s, 0, 0, s, W / 2 - R.camX * s, H / 2 - R.camY * s);
+        for (var i = 0; i < cells.length; i++) {
+            cells[i]._jellyFrameId = R._jellyFrameId;
+            if (!cells[i].removed) cells[i].draw!(ctx, false);
+        }
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        return R._lmPixiPresent() !== false && R._lmPixi === o.P;
     }
     function pixels(R: GlRenderer): Uint8Array {
         var gl = R.gl!, buf = new Uint8Array(W * H * 4);
@@ -4076,6 +4243,53 @@ function pageLib() {
             o.env.LM.cells.forEach(function (c) { if (c._webglZ !== undefined) res.bodies++; });
             gpuEnd(o);
             return res;
+        },
+        /* TEST-GOLDENS2: a scene of whole cells (cells: the fields of each over a Cell of the real
+         * prototype, protoSrc of lib/cell-proto.js; cfg.mode the game mode, the main player playing)
+         * drawn as the game draws it on a PixiJS backend, two frames: cfg.backend 'webgl' PixiJS WebGL2
+         * (the cell scene, drawPixiCellScene), 'canvas' the PixiJS canvas backend (every cell's
+         * Cell.draw on #canvas, shown through the bridge). Read back from PixiJS's canvas: the rows of
+         * the tile as base64 (top-down; WebGL2 premultiplied as readPixels gives them, the canvas
+         * backend as getImageData gives them), the RGBA at each world point of cfg.pts. */
+        goldenFrame: async function (newSrc: string, protoSrc: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg, cells: Array<Record<string, unknown>>, tile: number[]) {
+            var o = await pxSetup(newSrc, defaults, cfg, []), R = o.R, env = o.env, cvb = cfg.backend === 'canvas';
+            try {
+                env.LM.gameMode = env.application.gameMode = cfg.mode || ':ffa';
+                if (cfg.mates) { env.window.teammatenicks = cfg.mates; env.window._lmTeammateNickSet = new Set(cfg.mates); }
+                env.window.drawRender = R;
+                var proto = ((0, eval)(protoSrc) as (e: object) => object)(Object.assign({ drawRender: R }, env));
+                var list = cells.map(function (s) {
+                    return Object.assign(Object.create(proto) as GlPageCell, { isFood: false, isEjected: false, isVirus: false, invisible: false, removed: false, alpha: 0, redrawed: 0,
+                        _eatPulseTime: 0, targetNick: '', nick: '', skin: '', mass: 0, pi2: 2 * Math.PI, points: [], maxPointRad: s.size,
+                        isInView: function () { return true; }, lmChatLine: function () { return null; } }, s);
+                });
+                env.LM.cells = list;
+                env.LM.playerCells = list.filter(function (c) { return c.isPlayerCell && !c.spectator; });
+                env.LM.playerCellsMulti = list.filter(function (c) { return c.isPlayerCellMulti; });
+                var ok = false;
+                for (var f = 0; f < 2; f++) {
+                    R._glSkinFrame = (R._glSkinFrame || 0) + 1;
+                    ok = cvb ? canvasFrame(o) : frame(o);
+                }
+                var P = o.P!, err = cvb ? 0 : gpuGl(o).getError();
+                var px: ArrayLike<number> = cvb ? P.canvas!.getContext('2d').getImageData(0, 0, W, H).data : gpuPixels(o);
+                /* (readPixels starts at the bottom row) */
+                var at = function (x: number, y: number): number { return ((cvb ? y : H - 1 - y) * W + x) * 4; };
+                var bin = '', lit = 0, tx = tile[0], ty = tile[1], tw = tile[2], th = tile[3];
+                for (var y = 0; y < th; y++) {
+                    for (var i = 0, q = at(tx, ty + y); i < tw * 4; i++) {
+                        bin += String.fromCharCode(px[q + i]);
+                        if ((i & 3) === 3 && px[q + i]) lit++;
+                    }
+                }
+                var s = R.scale, pts = (cfg.pts || []).map(function (p) {
+                    var q = at(Math.round(W / 2 + (p[0] - R.camX) * s), Math.round(H / 2 + (p[1] - R.camY) * s));
+                    return [px[q], px[q + 1], px[q + 2], px[q + 3]];
+                });
+                return { ok: ok, backend: P.backend || P.kind || '', glError: err, tile: btoa(bin), tileLit: lit, pts: pts, colors: list.map(function (c) { return c.color; }) };
+            } finally {
+                gpuEnd(o);
+            }
         }
     };
 }
@@ -5249,6 +5463,8 @@ async function main(): Promise<void> {
     }).join(',');
     const specialFactory = 'function(window,drawRender,SpecialEffectPlayers){function loadIconSpecialSkins(){throw Error("unexpected asset load");}return {' + fxMethods + '};}';
     const OLD = labelsAsNow(rendererFactory(oldText), NEW);
+    /* the real Cell prototype the canvas backend's cells draw with (TEST-GOLDENS2) */
+    const CELL = cellProto.sources(fxSource);
     /* (the reference's name in the --pixi results) */
     const refName = opt('--old', null) || opt('--ref', PIXI ? PIXI_REF : 'c677d1ba');
 
@@ -5295,7 +5511,10 @@ async function main(): Promise<void> {
         await send('Runtime.enable');
         await evaluate('window.__glbSkinned = ' + JSON.stringify(SKINNED) + '; window.__glb = (' + pageLib.toString() + ')(); ' +
             'window.__glbSpecialFactory = (' + specialFactory + '); window.__glbOld = ' + JSON.stringify(OLD.factory) + '; window.__glbNew = ' + JSON.stringify(NEW.factory) + '; ' +
-            'window.__glbDefaults = ' + NEW.defaults + '; true');
+            'window.__glbDefaults = ' + NEW.defaults + '; ' +
+            /* (TEST-GOLDENS2: the real Cell prototype, and the page globals its draw reads, as cellcolors.js) */
+            'window.dyinglight1load = "no"; window.checkVideos = function () { }; ' + CELL.grad + 'window._getFallbackGradient = _getFallbackGradient; ' +
+            'window.__glbProto = ' + JSON.stringify(CELL.proto) + '; true');
 
         /* nick and mass where Cell.draw's Canvas2D puts them (c2d: cellLabels of the working copy): the
          * GPU text pass, or (pixi) the PixiJS scene's labels; returns the failed checks */
@@ -7037,6 +7256,8 @@ async function main(): Promise<void> {
             }
             pf2 += await pixiDl();
             if (!ONLY || 'labels where Canvas2D has them'.indexOf(ONLY) >= 0) pf2 += await pixiLabels();
+            /* Full Map hidden copies and Teams colours on PixiJS WebGL2 and the canvas backend (TEST-GOLDENS2) */
+            pf2 += await cellGoldens(evaluate, ONLY);
             if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
             console.log(pf2 ? pf2 + ' check(s) failed (--pixi)' : 'glbatch ok (--pixi)');
             return done(pf2 ? 1 : 0);
@@ -7092,30 +7313,19 @@ async function main(): Promise<void> {
             const r = await evaluate<{ ok: boolean; glError: number; bodies: number; hash: number; lit: number; tileLit: number; tile: string; png: string }>(
                 '__glb.pixiFrame(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(await scene(500, 777)) + ', ' + JSON.stringify(GOLDEN_TILE) + ')');
             hashes[c.golden] = r.hash;
-            const got = Buffer.from(r.tile, 'base64'), file = path.join(GOLDEN_DIR, c.golden + '.png');
-            if (UPDATE_GOLDENS && r.ok && r.glError === 0) {
-                fs.mkdirSync(GOLDEN_DIR, { recursive: true });
-                fs.writeFileSync(file, pngEncode(GOLDEN_TILE[2], GOLDEN_TILE[3], got));
-                console.log('     ' + c.name + ': golden written (' + path.relative(root, file).replace(/\\/g, '/') + ')');
-            }
-            let want: Buffer | null = null, why = '';
-            try { const g = pngDecode(fs.readFileSync(file)); if (g.w === GOLDEN_TILE[2] && g.h === GOLDEN_TILE[3]) want = g.rgba; else why = 'golden is ' + g.w + 'x' + g.h; }
-            catch (e: unknown) { why = (e instanceof Error ? e.message : String(e)).split('\n')[0]; }
+            const got = Buffer.from(r.tile, 'base64');
             if (dumpDir) {
                 fs.writeFileSync(path.join(dumpDir, 'golden-' + c.golden + '-pixi.png'), pngEncode(GOLDEN_TILE[2], GOLDEN_TILE[3], got));
                 if (r.png) fs.writeFileSync(path.join(dumpDir, 'golden-' + c.golden + '-frame.png'), Buffer.from(r.png.split(',')[1], 'base64'));
             }
             check(c.name + ': drawn on PixiJS (' + r.bodies + ' GPU bodies), no GL error, the frame is not empty', r.ok && r.glError === 0 && r.bodies > 0 && r.lit > 1920 * 1080 * 0.05 && r.tileLit > GOLDEN_TILE[2] * GOLDEN_TILE[3] * 0.05);
-            if (!want) { check(c.name + ': golden ' + path.relative(root, file).replace(/\\/g, '/') + ' readable (' + why + '; --update-goldens writes it)', false); continue; }
-            const d = rgbaDiff(want, got);
-            stats.push(Object.assign({ case: c.name }, d));
-            const chans = GOLDEN_TILE[2] * GOLDEN_TILE[3] * 4;
-            console.log('     ' + c.name + ': against the golden max diff ' + d.max + ', mean ' + d.mean.toFixed(5) + ', channels differing ' + d.differing + ' (' + (100 * d.differing / chans).toFixed(3) + '%), >8: ' + d.over8);
-            /* the golden is this picture of the same renderer (only GPU rounding may differ) */
-            check(c.name + ': same picture as the golden (max channel diff <= 8, < 0.05% channels over 8)', d.max <= 8 || d.over8 < chans * 0.0005);
+            const d = goldenAgainst(c.name, c.golden, got, UPDATE_GOLDENS && r.ok && r.glError === 0, check);
+            if (d) stats.push(Object.assign({ case: c.name }, d));
         }
         /* the labels are really drawn: labels on and off give different pictures */
         if (!FX) check('labels are drawn (labels on and off differ)', hashes['jelly-labels'] !== hashes['jelly-nolabels'] && hashes['circles-labels'] !== hashes['circles-nolabels']);
+        /* Full Map hidden copies and Teams colours on PixiJS WebGL2 and the canvas backend (TEST-GOLDENS2) */
+        if (!FX) failed += await cellGoldens(evaluate, null);
         /* teammate indicator, chat bubble and merge timer in the PixiJS label pass (_lmGlMarks, _lmGlMerge) against Canvas2D */
         for (const mc of ([{ scale: 1, jelly: true }, { scale: 0.6, jelly: false }, { scale: 1.3, jelly: true, dpr: 2 }, { scale: 1, jelly: true, textAlpha: 0.6 }, { scale: 0.6, jelly: true, noAtlas: true, textAlpha: 0.8 },
             { scale: 1, jelly: true, merge: true }, { scale: 0.6, jelly: false, merge: true, textAlpha: 0.7 }, { scale: 1.3, jelly: true, dpr: 2, merge: true }, { scale: 1, jelly: true, merge: true, noAtlas: true }] as Array<Record<string, unknown>>)) {
