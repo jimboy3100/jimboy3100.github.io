@@ -71,9 +71,14 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
    `decode()` starts again in the session. A `_skinMemoryCache` hit passes the same picture test as a
    download (an unfinished entry is forgotten and the URL loads as usual) and becomes the most recent.
 4. CPU cache: `cacheSkin` draws the canvases into `customSkinsCache` (`_lmBuildSkinRaster`: published
-   only when drawn; a graphics-size canvas records its size, `_lmDepth`, and one of another size is made
-   again through the job queue when it is looked up, `_lmSkinRedepth`); a canvas missing while its picture
-   is loaded (the Facebook badge `_cached4`) is made from it, no download (`_lmSkinVariantAsk`).
+   only when drawn). Every canvas carries its variant (`_lmVariant`, #74 PX-SKIN-VARIANT-DEMAND: purpose
+   `cell-first` / `cell-second` / `thumbnail` / `badge` / `legacy-whole`, the picture, the part of it,
+   the size and the quality revision, `_lmSkinVariantOf`); one of another graphics size is made again
+   through the job queue when it is looked up (`_lmSkinRedepth`; on the GPU the new canvas takes its
+   key's layer once it is uploaded, the old layer drawn until then: `drawRender._lmSkinLayerOf`). Which
+   frame a cell draws (the second of an animated skin in its half minute): `drawRender._lmSkinFrame`,
+   the one lookup of Canvas2D (`getCachedSkin`) and both PixiJS packers. A canvas missing while its
+   picture is loaded (the Facebook badge `_cached4`) is made from it, no download (`_lmSkinVariantAsk`).
    `_lmTrimSkinCache` bounds it after a job's canvases exist, counting every picture once by object
    (published skins, job pictures, memory-cache pictures nothing else holds, which go first); a pass
    left over a limit by skins drawn in the last second runs once more when that second is over.

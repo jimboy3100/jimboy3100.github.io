@@ -520,9 +520,10 @@ function irenderfromagario() {
             }
             if (img._failed || !((img.naturalWidth) > 0 || img.width > 0))
                 return null;
-            /* a badge canvas made at another graphics size is made again (#74 PX-SKIN-VARIANT-DEMAND A) */
-            if (img._lmDepth && typeof app._lmSkinDepthNow === 'function' && img._lmDepth !== app._lmSkinDepthNow())
-                app._lmSkinRedepth(ck, /** @type {LmAppSkinCanvas} */ (img), "fbSkin");
+            /* a badge canvas made at another graphics size is made again (#74 PX-SKIN-VARIANT-DEMAND A:
+             * its variant's quality revision, _lmSkinRedepth) */
+            if (img._lmVariant && typeof app._lmSkinRedepth === 'function')
+                app._lmSkinRedepth(ck, /** @type {LmAppSkinCanvas} */ (img));
             /* drawn: in use for the cache trim (_lmTrimSkinCache), as getCachedSkin does for skins */
             app._lmTouchSkin(ck);
             return img;

@@ -2274,6 +2274,14 @@ interface DrawRender {
     _isDuplicateWebGLSpectatorCell(cell: LmCell | null | undefined): boolean;
     /* the skin of a jelly cell (one reused result object) */
     _resolveWebGLJellySkin(cell: LmCell, isParty: boolean, skinArrayAtStart: LmSkinArray | null): LmJellySkinResult;
+    /* the frame of skin url a cell draws now (#74 PX-SKIN-VARIANT-DEMAND 2), the one lookup of both
+     * packers and getCachedSkin: its cache and GPU key ('url' or 'url_cached3'); _lmSkinFrameNode: its
+     * picture (null: none ready); app: the application of cache (told what the frame needs) */
+    _lmSkinFrame(url: string, cache: LmSkinCache, app: LmApplication | null, keys?: { c3: string; c: string }): string;
+    _lmSkinFrameNode: LmSkinPic | null;
+    /* the GPU layer of a skin frame: mapped, uploaded (-1 until up) or, for a skin canvas made again,
+     * the new one uploaded on its own while the old layer is drawn */
+    _lmSkinLayerOf(key: string, node: LmSkinPic | null, own: boolean): number;
     _lmSkinFades(cell: LmCell): boolean;
     /* the eat pulse scale of a body (1 when none; viruses do not pulse; clears an expired pulse) */
     _lmEatPulseK(cell: LmCell, now: number): number;

@@ -8,6 +8,11 @@
 (function () {
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
     const lmFinishedGameSkinCanvases = new WeakSet<HTMLCanvasElement>();
+    /* the customSkinsCache suffix of each skin canvas purpose (#74 PX-SKIN-VARIANT-DEMAND 2): the keys
+     * every reader, addon and the cache trim know */
+    const lmSkinSuffix: Record<LmSkinPurpose, string> = {
+        'cell-first': '_cached', 'cell-second': '_cached3', thumbnail: '_cached2', badge: '_cached4', 'legacy-whole': '_cached[object Object]'
+    };
 
     window._lmMergeDescriptors(application, {
         checkgraphics() {
@@ -226,58 +231,71 @@
             }
         },
         /* #80 I1-I3 + X2: shared circle-cropped game skin cache & optional GPU upload for cacheSkin / cacheSkin3 */
-        _lmCacheGameSkin(queueKey, suffix, animated, second) {
+        _lmCacheGameSkin(queueKey, purpose, animated) {
             var queue;
             while ((queue = queueKey === 'cacheQueue3' ? this.cacheQueue3 : this.cacheQueue) && 0 !== queue.length) {
                 var e = queue.shift();
                 /* (a canvas made at another graphics size is made again: _lmBuildSkinRaster) */
-                if (e) this._lmBuildSkinRaster(e, suffix, 0, second ? 2 : animated ? 1 : 0, second ? e + suffix : e);
+                if (e) this._lmBuildSkinRaster(e, purpose, !!animated, purpose === 'cell-second' ? e + lmSkinSuffix[purpose] : e);
             }
         },
         /*
-         * One skin canvas of customSkinsCache[e + suffix] (#74 PX-SKIN-RASTER-PUBLICATION): made and
+         * The semantic variant of a skin canvas (#74 PX-SKIN-VARIANT-DEMAND 2): purpose, the picture,
+         * the part of it drawn, the size and the quality revision, for the canvas (_lmBuildSkinRaster)
+         * and for the GPU upload, which decodes that part of the picture itself. The parts: the first /
+         * second half of a 2-frame sheet for a cell's first / second frame (the second is only made of
+         * a sheet), the first half for the thumbnail of a picture >= 1.5 x as wide as high, else the
+         * whole picture. rev: the graphics size it follows (a canvas made at another one is made
+         * again); 0 for the fixed 64 px thumbnail.
+         */
+        _lmSkinVariantOf(src, purpose, depth, sheet) {
+            var w = src.width || depth, h = src.height || depth;
+            var crop: [number, number, number, number] | null = null;
+            if (purpose === 'cell-second') crop = [w / 2, 0, w / 2, h];
+            else if (purpose === 'cell-first' && sheet || purpose === 'thumbnail' && w >= 1.5 * h) crop = [0, 0, w / 2, h];
+            return { purpose: purpose, src: src, crop: crop, depth: depth, rev: purpose === 'thumbnail' ? 0 : depth, sheet: !!sheet };
+        },
+        /*
+         * One skin canvas of customSkinsCache[e + its suffix] (#74 PX-SKIN-RASTER-PUBLICATION): made and
          * drawn inside one try, published only when the source picture exists, was drawn and is
          * still customSkinsCache[e] (a failed one stays absent: getCachedSkin falls back to the
          * source as for a canvas not made yet). The optional GPU upload (uploadKey) runs after it in
-         * its own try: its failure keeps the drawn canvas. mode: 0 the whole picture, 1 / 2 the
-         * first / second half of a 2-frame sheet (these three are game skins: _lmSrc, _lmCircle,
-         * _lmDrawn; the halves also _lmSrcRect), 3 the minimap thumbnail (first half of a sheet that
-         * is >= 1.5 x as wide as high), 4 the whole picture (cacheSkin4, cacheSkinAnimated).
-         * depth: the canvas size; 0 is the graphics size (_lmSkinDepth), read inside the try, so a
-         * throw there or a size that is not a finite positive number publishes nothing and the
-         * queue goes on (#74 PX-SKIN-RASTER-PUBLICATION). A graphics-size canvas records its size
-         * (_lmDepth): one made at another size is made again, and replaced only once the new one
-         * is drawn (#74 PX-SKIN-VARIANT-DEMAND A); a fixed-size one (the thumbnail) is kept.
+         * its own try: its failure keeps the drawn canvas. purpose and sheet (src is a 2-frame
+         * sheet) give its variant (_lmSkinVariantOf, kept as cv._lmVariant); the cell frames are game
+         * skins (_lmSrc, _lmCircle, _lmDrawn; the sheet halves also _lmSrcRect).
+         * Its size: the graphics size (_lmSkinDepth) or 64 for the thumbnail, read inside the try, so
+         * a throw there or a size that is not a finite positive number publishes nothing and the
+         * queue goes on (#74 PX-SKIN-RASTER-PUBLICATION). A canvas of another quality revision (made
+         * at another graphics size) or of another picture is made again, and replaced only once the
+         * new one is drawn (#74 PX-SKIN-VARIANT-DEMAND A); a fixed-size one (the thumbnail) is kept.
          */
-        _lmBuildSkinRaster(e, suffix, depth, mode, uploadKey) {
-            var cache = this.customSkinsCache, key = e + suffix;
+        _lmBuildSkinRaster(e, purpose, sheet, uploadKey) {
+            var cache = this.customSkinsCache, key = e + lmSkinSuffix[purpose];
             if (!e) return;
-            var old = cache[key];
-            if (old && (depth || old._lmDepth === undefined)) return;
+            var old = cache[key], ov = old ? old._lmVariant : undefined;
+            if (old && (!ov || !ov.rev)) return;
             var src = cache[e];
             if (!src || src._failed) return;
             var cv;
             try {
-                var sized = !depth;
-                if (sized) depth = this._lmSkinDepth();
+                var depth = purpose === 'thumbnail' ? 64 : this._lmSkinDepth();
                 if (!(typeof depth === 'number' && isFinite(depth) && depth > 0)) return;
-                if (old && old._lmDepth === depth) return;
+                if (ov && ov.rev === depth && ov.src === src) return;
                 cv = this._lmSkinCircle(depth);
                 var ctx = cv.getContext("2d");
                 if (!ctx) return;
-                var w = src.width || depth, h = src.height || depth;
-                var x = mode === 2 ? w / 2 : 0;
-                if (mode === 1 || mode === 2 || mode === 3 && w >= 1.5 * h) {
-                    ctx.drawImage(src, x, 0, w / 2, h, 0, 0, depth, depth);
+                var v = this._lmSkinVariantOf(src, purpose, depth, sheet), r = v.crop;
+                if (r) {
+                    ctx.drawImage(src, r[0], r[1], r[2], r[3], 0, 0, depth, depth);
                 } else {
                     ctx.drawImage(src, 0, 0, depth, depth);
                 }
                 /* replaced while it was drawn: not published under the new source */
                 if (cache[e] !== src) return;
-                if (sized) cv._lmDepth = depth;
-                if (mode <= 2) {
+                cv._lmVariant = v;
+                if (purpose === 'cell-first' || purpose === 'cell-second') {
                     cv._lmSrc = src; /* source for the WebGL skin upload (uploadSkinTexture) */
-                    if (mode) cv._lmSrcRect = [x, 0, w / 2, h];
+                    if (r) cv._lmSrcRect = r;
                     cv._lmCircle = true; /* already cut to a circle: no clip needed when drawn */
                     cv._lmDrawn = (cv._lmDrawn || 0) + 1;
                     lmFinishedGameSkinCanvases.add(cv);
@@ -305,30 +323,30 @@
                 lmFinishedGameSkinCanvases.has(src);
         },
         cacheSkin(skinCache, animated) {
-            this._lmCacheGameSkin('cacheQueue', "_cached", animated, false);
+            this._lmCacheGameSkin('cacheQueue', 'cell-first', animated);
         },
         cacheSkin2(skinCache) {
             while (0 !== this.cacheQueue2.length) {
                 var e = this.cacheQueue2.shift();
                 /* 2-frame sheets (width >= 1.5 x height, as in processOnLoad): first frame only */
-                if (e) this._lmBuildSkinRaster(e, "_cached2", 64, 3, null);
+                if (e) this._lmBuildSkinRaster(e, 'thumbnail', false, null);
             }
         },
         cacheSkin3(skinCache) {
-            this._lmCacheGameSkin('cacheQueue3', "_cached3", true, true);
+            this._lmCacheGameSkin('cacheQueue3', 'cell-second', true);
         },
         cacheSkin4(skinCache) {
             /* fbSkin pictures are square (never 2-frame sheets): the whole image */
-            this._lmCacheWholeSkin(this.cacheQueue4, "_cached4");
+            this._lmCacheWholeSkin(this.cacheQueue4, 'badge');
         },
         cacheSkinAnimated(skinCache, animated) {
-            this._lmCacheWholeSkin(this.cacheQueueSkinAnimated, "_cached" + skinCache);
+            this._lmCacheWholeSkin(this.cacheQueueSkinAnimated, 'legacy-whole');
         },
-        /* the whole picture in a circle canvas, kept as url + suffix (cacheSkin4, cacheSkinAnimated) */
-        _lmCacheWholeSkin(queue, suffix) {
+        /* the whole picture in a circle canvas, kept as url + the purpose's suffix (cacheSkin4, cacheSkinAnimated) */
+        _lmCacheWholeSkin(queue, purpose) {
             while (0 !== queue.length) {
                 var e = queue.shift();
-                if (e) this._lmBuildSkinRaster(e, suffix, 0, 4, null);
+                if (e) this._lmBuildSkinRaster(e, purpose, false, null);
             }
         },
         /* the skin canvas size now, kept per graphics value (one property read per skin lookup);
@@ -344,16 +362,20 @@
             return this._lmSkinDepthV;
         },
         /*
-         * A skin canvas looked up for drawing was made at another graphics size (#74
-         * PX-SKIN-VARIANT-DEMAND A): its URL's canvases are made again through the skin job queue
-         * (the frame budget, as a finished download; no download), once per canvas and size. The
-         * old canvas is drawn until the new one is published. While a job of the URL waits (it may
-         * make other canvases only, e.g. the badge), it is kept wanted and this canvas is asked for
-         * after it, so a shared URL's game skin and badge are both made again.
+         * A skin canvas looked up for drawing (raster, a canvas of url) of another quality revision:
+         * made at another graphics size (#74 PX-SKIN-VARIANT-DEMAND A); a canvas of the current size
+         * or of a fixed one (the thumbnail) asks nothing. Its URL's canvases of its kind (its variant:
+         * a cell's frames of a sheet or not, the badge, the whole picture) are made again through the
+         * skin job queue (the frame budget, as a finished download; no download), once per canvas
+         * and size. The old canvas is drawn until the new one is published. While a job of the URL
+         * waits (it may make other canvases only, e.g. the badge), it is kept wanted and this canvas
+         * is asked for after it, so a shared URL's game skin and badge are both made again.
          */
-        _lmSkinRedepth(url, raster, animated) {
+        _lmSkinRedepth(url, raster) {
+            var v = raster._lmVariant;
+            if (!v || !v.rev) return;
             var d = this._lmSkinDepthNow();
-            if (!d) return;
+            if (!d || v.rev === d) return;
             var job = this._lmSkinJobMap && this._lmSkinJobMap.get(url);
             if (job) {
                 job.seen = Date.now();
@@ -363,7 +385,16 @@
             raster._lmDepthAsk = d;
             var src = this.customSkinsCache[url];
             if (!src || src._failed) return;
+            var animated: LmSkinAnim = v.purpose === 'badge' ? 'fbSkin' : v.purpose === 'legacy-whole' ? 'animatedSkins' : v.sheet ? true : undefined;
             this._lmSkinJobAdd(this.customSkinsCache, url, /** @type {LmSkinImage} */ ((src) as LmSkinImage), animated, true);
+        },
+        /*
+         * What the frame of url a cell draws needs (#74 PX-SKIN-VARIANT-DEMAND 2; drawRender._lmSkinFrame,
+         * the one frame lookup of Canvas2D and both PixiJS packers; node: its picture): a canvas of
+         * another graphics size is made again (_lmSkinRedepth; the old one is drawn meanwhile).
+         */
+        _lmSkinFrameNeed(url, node) {
+            if (node && node._lmVariant) this._lmSkinRedepth(url, /** @type {LmAppSkinCanvas} */ ((node) as LmAppSkinCanvas));
         },
         /*
          * A canvas of url is wanted (animated: which, as for loadSkin) while its picture is loaded

@@ -413,10 +413,19 @@ interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown; epoch: number
  * of its circle canvases (_lmSrc / _lmSrcRect: the source picture and the part of it drawn, for the
  * WebGL upload; _lmCircle: already cut to a circle). never: a field the other kind has not (reads as
  * undefined: the readers compare naturalWidth / videoWidth > 0, false on a canvas) */
-interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number; _lmCircle?: never; _lmSrcRect?: never; _lmDepth?: never }
-/* _lmDepth: the graphics size it was made at (graphics-size canvases only); _lmDepthAsk: the size it was
- * asked to be made again at (_lmSkinRedepth) */
-interface LmAppSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmSrc?: LmSkinPic; _lmSrcRect?: number[]; _lmCircle?: boolean; _lmDrawn?: number; _lmDepth?: number; _lmDepthAsk?: number; naturalWidth?: never; naturalHeight?: never; videoWidth?: never; videoHeight?: never }
+interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number; _lmCircle?: never; _lmSrcRect?: never; _lmVariant?: never }
+/* #74 PX-SKIN-VARIANT-DEMAND 2: what a skin canvas is for (its customSkinsCache suffix): the first frame
+ * a cell draws ('_cached'), the second frame of a 2-frame sheet ('_cached3'), the 64 px thumbnail
+ * ('_cached2'), the Facebook badge ('_cached4') and the whole picture of loadSkin's 'animatedSkins'
+ * ('_cached[object Object]') */
+type LmSkinPurpose = 'cell-first' | 'cell-second' | 'thumbnail' | 'badge' | 'legacy-whole';
+/* the semantic variant of a skin canvas (_lmSkinVariantOf), kept on the canvas (_lmVariant): its purpose,
+ * the picture it is cut from (src: customSkinsCache[url] when it was made), the part of it (crop: x, y,
+ * w, h in its pixels; null: the whole picture), its side (depth), its quality revision (rev: the
+ * graphics size it follows, 0 for a fixed size: the thumbnail) and whether src is a 2-frame sheet */
+interface LmSkinVariant { purpose: LmSkinPurpose; src: LmSkinPic; crop: [number, number, number, number] | null; depth: number; rev: number; sheet: boolean }
+/* _lmVariant: what it is (above); _lmDepthAsk: the size it was asked to be made again at (_lmSkinRedepth) */
+interface LmAppSkinCanvas extends HTMLCanvasElement { _failed?: boolean; _lmSrc?: LmSkinPic; _lmSrcRect?: number[]; _lmCircle?: boolean; _lmDrawn?: number; _lmVariant?: LmSkinVariant; _lmDepthAsk?: number; naturalWidth?: never; naturalHeight?: never; videoWidth?: never; videoHeight?: never }
 type LmSkinPic = LmSkinImage | LmAppSkinCanvas;
 /* url (+ '_cached', '_cached2', '_cached3', '_cached4') -> picture */
 type LmSkinCache = Record<string, LmSkinPic>;
@@ -473,12 +482,14 @@ interface LmApplication {
     cacheSkin3(skinCache: LmSkinCache): void;
     cacheSkin4(skinCache: LmSkinCache): void;
     cacheSkinAnimated(skinCache: LmSkinCache, animated: LmSkinAnim): void;
-    _lmCacheGameSkin(queueKey: 'cacheQueue' | 'cacheQueue3', suffix: string, animated: LmSkinAnim, second: boolean): void;
-    /* one skin canvas, published only when drawn (mode 0-4: whole, sheet halves, thumbnail, whole without
-     * metadata; depth 0: the graphics size, _lmSkinDepth, read inside its try) */
-    _lmBuildSkinRaster(e: string, suffix: string, depth: number, mode: 0 | 1 | 2 | 3 | 4, uploadKey: string | null): void;
+    _lmCacheGameSkin(queueKey: 'cacheQueue' | 'cacheQueue3', purpose: 'cell-first' | 'cell-second', animated: LmSkinAnim): void;
+    /* the variant of src for purpose at depth (sheet: src is a 2-frame sheet); a pure function */
+    _lmSkinVariantOf(src: LmSkinPic, purpose: LmSkinPurpose, depth: number, sheet: boolean): LmSkinVariant;
+    /* one skin canvas of url for purpose, published only when drawn (its size, the graphics size
+     * _lmSkinDepth or 64 for the thumbnail, read inside its try) */
+    _lmBuildSkinRaster(e: string, purpose: LmSkinPurpose, sheet: boolean, uploadKey: string | null): void;
     _lmIsFinishedGameSkin(src: unknown): boolean;
-    _lmCacheWholeSkin(queue: string[], suffix: string): void;
+    _lmCacheWholeSkin(queue: string[], purpose: LmSkinPurpose): void;
     _lmSkinDepth(): number;
     /* the skin canvas size now (kept per graphics value; force: read again); 0 when unreadable */
     _lmSkinDepthNow(force?: boolean): number;
@@ -489,8 +500,10 @@ interface LmApplication {
     _lmSkinVarAsked?: WeakMap<object, Record<string, number>>;
     /* lmFbBadge: when each failed badge picture was last asked again */
     _lmFbRetryAt?: Map<string, number>;
-    /* makes the canvases of url again (a canvas of another graphics size was looked up) */
-    _lmSkinRedepth(url: string, raster: LmAppSkinCanvas, animated: LmSkinAnim): void;
+    /* makes raster (a canvas of url) again when it was made at another graphics size */
+    _lmSkinRedepth(url: string, raster: LmAppSkinCanvas): void;
+    /* what the frame of url a cell draws needs (drawRender._lmSkinFrame): node, its picture */
+    _lmSkinFrameNeed(url: string, node: LmSkinPic | null): void;
     _lmSkinCircle(depth: number): LmAppSkinCanvas;
     _lmSkinCacheMax: number;
     _lmTouchSkin(url: string): void;

@@ -1033,8 +1033,9 @@ const protoSrc = '(function (env) {\n' +
     ['lmMultiboxRingPlayer', 'lmMbSlotColor', 'lmMultiboxRing'].map((n) => (block('\nfunction ' + n + '(') || '').slice(1)).join('\n') + '\n' +
     (wholeProto ? src.slice(txtA, cellStart) + '\nvar proto = {};\n' + src.slice(protoA, cellEnd) + '}).call(proto);\nreturn proto;\n})'
         : 'return { draw: ' + cellMethod('draw') + ' };\n})');
-/* the skin lookup of the game (getCachedSkin over the URL's cache keys) */
-const skinAppSrc = '(function (env) {\nvar drawRender = env.drawRender;\n' + block('\nfunction _isValidSkin(')!.slice(1) +
+/* the skin lookup of the game (getCachedSkin over the URL's cache keys; the frame lookup it shares with
+ * the PixiJS packers, drawRender._lmSkinFrame, comes with the renderer; older versions: _isValidSkin) */
+const skinAppSrc = '(function (env) {\nvar drawRender = env.drawRender;\n' + (src.includes('\nfunction _isValidSkin(') ? block('\nfunction _isValidSkin(')!.slice(1) : '') +
     '\nreturn {\n' + block('        getCachedSkin(skinCache, skinMap) {') + ',\n' + block('        _lmUrlKeys(url) {') + '\n};\n})';
 
 function pageLib() {

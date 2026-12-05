@@ -190,27 +190,17 @@
                 }
             }, ms);
         },
+        /* the picture Canvas2D draws for skin URL skinMap now: the frame lookup the PixiJS packers use
+         * too (drawRender._lmSkinFrame: the second frame of an animated skin in its half minute, else the
+         * first; null when none is ready); in our own cache it is also told what that frame needs */
         getCachedSkin(skinCache, skinMap) {
             if (!skinMap)
                 return null;
             var own = skinCache === this.customSkinsCache;
             if (own)
                 this._lmTouchSkin(skinMap);
-            var _uk = this._lmUrlKeys(skinMap);
-            var r = null;
-            /* Use per-frame _skinHalf (set in renderFrame) instead of new Date() per cell */
-            if (skinCache[_uk.c3] && drawRender._skinHalf && _isValidSkin(skinCache[_uk.c3]))
-                r = skinCache[_uk.c3];
-            else if (_isValidSkin(skinCache[_uk.c]))
-                r = skinCache[_uk.c];
-            else
-                return _isValidSkin(skinCache[skinMap]) ? skinCache[skinMap] : null;
-            /* a canvas made at another graphics size is made again (the old one is drawn meanwhile) */
-            if (own && r._lmDepth && r._lmDepth !== this._lmSkinDepthNow()) {
-                var main = skinCache[_uk.c];
-                this._lmSkinRedepth(skinMap, /** @type {LmAppSkinCanvas} */ (r), main && main._lmSrcRect ? true : undefined);
-            }
-            return r;
+            drawRender._lmSkinFrame(skinMap, skinCache, own ? this : null, this._lmUrlKeys(skinMap));
+            return drawRender._lmSkinFrameNode;
         },
         /* cacheCustomSkin ignores an empty URL, so the own nick kept its previous custom
          * skin (and blocked the owned vanilla skin) after the skin field was cleared. */

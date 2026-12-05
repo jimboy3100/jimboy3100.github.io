@@ -11,6 +11,48 @@
     var core = window.core;
     var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
+        /*
+         * The frame of skin url a cell draws now (#74 PX-SKIN-VARIANT-DEMAND 2): the one lookup of the
+         * PixiJS circle pack (_lmCellPack), the jelly skin resolver and Canvas2D
+         * (application.getCachedSkin). In the second half minute (_skinHalf) the second frame of a
+         * 2-frame sheet ('url_cached3') once it is made, else the first: the cell canvas
+         * ('url_cached') or, before it, the picture itself ('url'). Returns the cache key of that
+         * frame, also its GPU layer key ('url' or 'url_cached3'); _lmSkinFrameNode is its picture
+         * (null: none can be drawn yet). app: the application whose cache this is, told what the
+         * frame needs (_lmSkinFrameNeed); keys: its _lmUrlKeys(url) (built here when not given).
+         */
+        _lmSkinFrame(url, cache, app, keys) {
+            var key = keys ? keys.c3 : url + '_cached3';
+            var node: LmSkinPic | null | undefined = this._skinHalf ? cache[key] : undefined;
+            /* the candidates in order (the second frame, the cell canvas, the picture): the first one
+             * that can be drawn (not failed, with a size: a video, an image or a canvas) */
+            for (var i = 0; i < 3 && !(node && !node._failed && ((node.videoWidth || 0) > 0 || (node.naturalWidth || 0) > 0 || node.width > 0)); i++) {
+                key = url;
+                node = i === 0 ? cache[keys ? keys.c : url + '_cached'] : i === 1 ? cache[url] : null;
+            }
+            node = node || null;
+            if (app && typeof app._lmSkinFrameNeed === 'function') app._lmSkinFrameNeed(url, node);
+            this._lmSkinFrameNode = node;
+            return key;
+        },
+        /*
+         * The GPU layer of a skin frame (key and node from _lmSkinFrame) for both packers: the layer
+         * the key maps to; none yet: the node is uploaded (-1 until it is up). A key whose layer holds
+         * another picture of a skin canvas's variant (one made again at another graphics size, #74
+         * PX-SKIN-VARIANT-DEMAND 2): the new canvas is uploaded on its own and takes the key once it
+         * is up; the old layer is drawn until then. -1 (cannot be uploaded) is kept.
+         */
+        _lmSkinLayerOf(key, node, own) {
+            var layer = this.glSkinMap[key];
+            if (!node || node._failed || !(/** @type {number} */ ((node.naturalWidth) as number) > 0 || node.width > 0)) return layer;
+            if (layer === undefined) return this.uploadSkinTexture(key, node, own);
+            if (!(layer >= 0) || !node._lmVariant || !this.glSkinNodeMap || this.glSkinNodeMap.get(node) === layer) return layer;
+            var next = this.uploadSkinTexture(node, null, own);
+            if (!(next >= 0)) return layer;
+            this.glSkinMap[key] = next;
+            this._lmSkinLayerKey(next, key);
+            return next;
+        },
         /* the cull pad of the Expanding Land map deformation (it moves cells up to ~700): the
          * Canvas cell pass (renderFrame) and drawCachedFood pad 1000 while it shows; the GL
          * culls pad the same, or a cell deformed onto the screen is left to Canvas2D under GL */
@@ -887,63 +929,13 @@
                 );
             }
             /*
-             * Pick the node from the key (see the instanced path): 'url' is
-             * the first frame, 'url_cached3' the second frame of an animated
-             * skin, uploaded lazily if the key is not in glSkinMap yet.
+             * The frame and its layer as the instanced path (_lmSkinFrame: 'url' the first frame,
+             * 'url_cached3' the second of an animated skin; _lmSkinLayerOf: uploaded lazily if
+             * the key is not in glSkinMap yet).
              */
             application._lmTouchSkin(skinUrl);
-            var cache3 =
-                application
-                    .customSkinsCache[
-                        skinUrl +
-                        '_cached3'
-                    ];
-            var activeKey =
-                (
-                    this._skinHalf &&
-                    cache3
-                )
-                    ? (
-                        skinUrl +
-                        '_cached3'
-                    )
-                    : skinUrl;
-            var node =
-                activeKey !== skinUrl
-                    ? cache3
-                    : (
-                        application
-                            .customSkinsCache[
-                                skinUrl +
-                                '_cached'
-                            ] ||
-                        application
-                            .customSkinsCache[
-                                skinUrl
-                            ]
-                    );
-            var layer =
-                this.glSkinMap[
-                    activeKey
-                ];
-            if (
-                layer ===
-                    undefined &&
-                node &&
-                !node._failed &&
-                (((node.naturalWidth) as number) >
-                        0 ||
-                    node.width >
-                        0
-                )
-            ) {
-                layer =
-                    this.uploadSkinTexture(
-                        activeKey,
-                        node,
-                        !!(cell.isPlayerCell || cell.isPlayerCellMulti)
-                    );
-            }
+            var activeKey = this._lmSkinFrame(skinUrl, application.customSkinsCache, application);
+            var layer = this._lmSkinLayerOf(activeKey, this._lmSkinFrameNode, !!(cell.isPlayerCell || cell.isPlayerCellMulti));
             if (!(layer >= 0) && activeKey !== skinUrl && this.glSkinMap[skinUrl] >= 0) {
                 layer = this.glSkinMap[skinUrl];
             }
@@ -2343,20 +2335,16 @@
                             if (!application.customSkinsCache.hasOwnProperty(skinUrl)) {
                                 application.loadSkin(application.customSkinsCache, skinUrl, undefined, true);
                             }
-                            /* Pick the node from the key: the "url" key must get the
-                             * first frame, "url_cached3" the second (animated skins),
-                             * and the second-frame key is uploaded lazily after any
-                             * layer reuse (lmSkinLayerPick) or context restore. */
+                            /* The frame from its key (_lmSkinFrame, the lookup of the jelly
+                             * resolver and Canvas2D too): "url" the first frame, "url_cached3"
+                             * the second (animated skins); a key without a layer is uploaded
+                             * lazily (_lmSkinLayerOf), also after any layer reuse
+                             * (lmSkinLayerPick) or context restore. */
                             application._lmTouchSkin(skinUrl);
-                            var _skinCache3 = application.customSkinsCache[skinUrl + "_cached3"];
-                            activeKey = (this._skinHalf && _skinCache3) ? (skinUrl + "_cached3") : skinUrl;
-                            var skinNode = activeKey !== skinUrl ? _skinCache3 : (application.customSkinsCache[skinUrl + "_cached"] || application.customSkinsCache[skinUrl]);
-                            mappedLayer = this.glSkinMap[activeKey];
-                            if (mappedLayer === undefined && skinNode && !skinNode._failed && (((skinNode.naturalWidth) as number) > 0 || skinNode.width > 0)) {
-                                mappedLayer = this.uploadSkinTexture(activeKey, skinNode, !!(cell.isPlayerCell || cell.isPlayerCellMulti));
-                                if (this.glSkinArray !== skinArrayAtStart) {
-                                    return this._lmAbortCellBatch(cellsArray);
-                                }
+                            activeKey = this._lmSkinFrame(skinUrl, application.customSkinsCache, application);
+                            mappedLayer = this._lmSkinLayerOf(activeKey, this._lmSkinFrameNode, !!(cell.isPlayerCell || cell.isPlayerCellMulti));
+                            if (this.glSkinArray !== skinArrayAtStart) {
+                                return this._lmAbortCellBatch(cellsArray);
                             }
                             if (!(mappedLayer >= 0) && activeKey !== skinUrl && this.glSkinMap[skinUrl] >= 0) {
                                 mappedLayer = this.glSkinMap[skinUrl];

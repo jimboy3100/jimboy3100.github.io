@@ -926,15 +926,6 @@ var _RE_EMOJI = /(?:[\u2700-\u27bf]|(?:\ud83c[\udde6-\uddff]){2}|[\ud800-\udbff]
 /* Hoisted clan-tag strip regex — compiled once instead of per-cell per-frame */
 var _RE_CLAN_TAG = /^\[.*?\]\s*|^℄[^\s]*\s*/g;
 
-/* Hoisted skin validity check — was re-created as a closure per getCachedSkin call */
-/** @param {(LmSkinPic & { videoWidth?: number, naturalWidth?: number }) | null | undefined} s @returns {boolean} */
-function _isValidSkin(s: (LmSkinPic & { videoWidth?: number, naturalWidth?: number }) | null | undefined): boolean {
-    if (!s || s._failed) return false;
-    if (typeof s.videoWidth === "number" && s.videoWidth > 0) return true;
-    if (typeof s.naturalWidth === "number" && s.naturalWidth > 0) return true;
-    if (typeof s.width === "number" && s.width > 0) return true;
-    return false;
-}
 /* "My custom colour" in both renderers. Drawn while I play: the main player in the game or a
  * multibox unit alive (Cell.draw tested that, the WebGL batch the main player's cells or the
  * selected unit's, so with the main player dead and no unit selected only Canvas2D drew it).
