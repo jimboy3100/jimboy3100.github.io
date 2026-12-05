@@ -2114,6 +2114,15 @@
              */
             var _eatPulseRenderNow = Date.now();
             var isPlaying = lmOwnColorPlaying();
+            /* PixiJS: the screen cull of the Canvas2D cell pass (_lmCellOffScreen: body, rings, hats,
+             * indicator and labels). A cell this box leaves out but that pass keeps (its centre a few
+             * radii or a nick off the screen) was painted whole on #canvas: with cell contours its
+             * stroke counted as bridge ink, a full #canvas upload every frame for pixels nobody sees
+             * (#74 gate 5, circles + contours). Such a cell is packed, as the jelly batch does; the
+             * WebGL batch keeps its box. */
+            var _pxCull = _pxPack && typeof this._lmCellCullFrame === 'function' ? this._lmCellCullFrame() : null;
+            if (_pxCull && !_pxCull.on)
+                _pxCull = null;
             for (var i = 0; i < cellsArray.length; i++) {
                 var cell = cellsArray[i];
                 if (!cell ||
@@ -2166,7 +2175,8 @@
                         minY ||
                     y - _cullRadius >
                         maxY) {
-                    continue;
+                    if (!_pxCull || this._lmCellOffScreen(cell, _pxCull))
+                        continue;
                 }
                 /* Resolve video only through the canonical skin lookup below. */
                 /* Never silently truncate the sorted array at 2000 instances. */

@@ -1413,6 +1413,50 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
     check('C3: the WebGL batch keeps its atomic fallback for that skin', pack(cs) === -1 && cs[1]._lmFgLab !== 41);
     check('C3: drawPixiCellScene checks a packSlot frame again as an ordered one (both body packs)', (pcells.match(/P\.packSlot === true && this\._lmPixiOrdOk\(\)\)/g) || []).length === 2);
 }
+/* #74 gate 5 (circles + contours): the PixiJS circle pack culls as the Canvas2D cell pass does
+ * (_lmCellOffScreen). A cell outside the batch box (the screen + 200) that the Canvas2D pass keeps
+ * (its rings and hats reach 4 radii) was left to Canvas2D and painted whole on #canvas: its contour
+ * stroke counted as bridge ink, a full #canvas upload in every frame. It is packed now; a cell of
+ * which nothing reaches the screen is still left out, and the WebGL batch keeps its box. */
+{
+    const pq = page('?renderer=pixi', makeStorage());
+    const app = { gameMode: ':ffa', customSkinsCache: {}, customSkinKey: () => null, loadSkin() { }, _lmTouchSkin() { }, top5: [] };
+    Object.assign(pq.win, { legendmod: { gameMode: ':ffa', hideSmallBots: false }, application: app });
+    Object.assign(pq.ctx, {
+        defaultSettings: { virusStrokeSize: 0, virusSpikesSize: 0, virusSpikesRatio: 0.46, cellsAlpha: 1, skinsAlpha: 1, namesScale: 1 },
+        defaultmapsettings: { virusGlow: false, transparentCells: false, cellContours: true, virusSpikes: false, videoSkins: false, noNames: false, autoHideNames: false },
+        lmSkinsShown: () => true, lmOwnColorPlaying: () => false, lmOwnBodyColor: () => null, lmBodyColorOverride: () => null,
+        lmColorInt: (c) => (/^#[0-9a-f]{6}$/i.test(c) ? parseInt(c.slice(1), 16) : -1), lmWorldSkinKey: (_c, k) => k,
+        _lmDlVirus: null, application: app, Date, LM: { gameMode: ':ffa', hideSmallBots: false }
+    });
+    vm.runInContext(R('LMexpress/engine/core/render/render-webgl-cells.js'), pq.ctx, { filename: 'render-webgl-cells.js' });
+    const frameJs = R('LMexpress/engine/core/render/render-frame.js');
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + method(frameJs, '_lmCellCullFrame') + ',' + method(frameJs, '_lmCellOffScreen') + '});', pq.ctx);
+    const D = pq.dr;
+    Object.assign(D, {
+        scale: 1, canvasWidth: 800, canvasHeight: 600, camX: 0, camY: 0, _glSkinFrame: 7, glSkinArray: { id: 'skins' }, glSkinMap: {},
+        parseWebGLOverlayColor: () => [0, 1, 0], getLegendWorldAttachedRenderPoint: (x, y) => ({ x, y }),
+        _lmSkinFades: () => false, _lmSkinLayerUsed() { }, uploadSkinTexture: () => -1
+    });
+    /* on screen; centre 750: out of the box (650 > 600) but its 4-radius reach (350 < 400) on the screen; centre 2000: neither */
+    const mk = () => [{ id: 1, x: 0, y: 0, size: 60, color: '#ff0000', targetNick: '', lmChatLine: () => null },
+        { id: 2, x: 750, y: 0, size: 100, color: '#00ff00', targetNick: '', lmChatLine: () => null },
+        { id: 3, x: 2000, y: 0, size: 100, color: '#0000ff', targetNick: '', lmChatLine: () => null }];
+    const data = new Float32Array(100);
+    const pack = (cs) => D._lmCellPack(cs, data, 10, false);
+    D.gl = null;
+    D._lmPixi = { frameN: 1 };
+    D._lmPxOrd = false;
+    let cs = mk();
+    const nPx = pack(cs);
+    const offs = cs.map((c) => D._lmCellOffScreen(c, D._lmCellCullFrame()));
+    check('gate 5: PixiJS circle pack: a cell the Canvas2D pass keeps (4-radius reach on screen) is packed though out of the batch box; one wholly off screen is not', nPx === 2 && cs[0]._webglRendered === true && cs[1]._webglRendered === true && cs[2]._webglRendered !== true && offs.join() === 'false,false,true', [nPx, offs.join()].join(' '));
+    D.gl = {};
+    D._lmPixi = null;
+    cs = mk();
+    const nGl = pack(cs);
+    check('gate 5: the WebGL batch keeps its box cull (only the on-screen cell packed)', nGl === 1 && cs[1]._webglRendered !== true, String(nGl));
+}
 /* Native video skins in both body geometries, on the real _lmCellPack and the jelly packer's skin
  * step (_resolveWebGLJellySkin, whose result the jelly pack follows): V0 with cell contours and
  * transparent skins (the video layer kept, its opacity Canvas2D's, a static skin faded); C91 with
