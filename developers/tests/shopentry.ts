@@ -8,6 +8,9 @@
  *      missing-uploader error toast.
  *   3. LMexpress/modules/shop/shop-payment.js fails closed when the config validator is missing
  *      and LMexpress/modules/shop/shop-buy-skin.js no longer carries the dead 0-arg bridge.
+ *   ...
+ *  14. LMexpress/modules/skins/skin-utils.js LM.skins.resolveSkinAssetUrl / parseCellColor are
+ *      adapters onto LM.shop.resolveSkinAssetUrl and LM.utils.hexToRgb (DUP-01).
  * node developers/tests/shopentry.js */
 import fs = require('fs');
 import path = require('path');
@@ -2436,6 +2439,91 @@ async function runRest(): Promise<void> {
             check('#114 AD: _initGameConfigSections keeps the canonical references, FreeSkins / FreskinsMap / SpineSkinMap projections, failures and retries over ' + initRuns + ' configurations',
                 initRuns === 22 && !initBad, initBad);
         }
+    }
+
+    /* ═══ 14. DUP-01: LM.skins.resolveSkinAssetUrl is an adapter onto LM.shop.resolveSkinAssetUrl, and
+     * LM.skins.parseCellColor converts through LM.utils.hexToRgb. The real files load in the
+     * page's order (css-color, skin-utils, then skin-config-resolver), so the adapter must find
+     * the shop resolver at call time. ═══ */
+    {
+        type SkinArg = { productId: string; image?: string };
+        const uCtx: {
+            LM: {
+                skins: { resolveSkinAssetUrl?: (skin: SkinArg | null) => string; parseCellColor?: (c: number | string | null) => string };
+                shop?: { resolveSkinAssetUrl?: (productId: unknown, image: unknown) => string };
+                utils?: { hexToRgb?: (hex: number | string) => string };
+            };
+            LM_CUSTOM_SKINS_CDN: string; LM_CDN_BASE: () => string; agarversion: string;
+            SpineSkinMap: Record<string, string>; GameConfiguration: { gameConfig: Record<string, string> };
+            resolveSkinAssetUrl?: (productId: unknown, image: unknown) => string;
+            window?: unknown;
+        } = {
+            LM: { skins: {} },
+            LM_CUSTOM_SKINS_CDN: 'https://custom.test/skins',
+            LM_CDN_BASE: () => 'https://cdn.test/' + uCtx.agarversion + '/',
+            agarversion: '15',
+            /* the old LM.skins copy read these; the one resolver does not */
+            SpineSkinMap: { skin_spined: 'spined_preview' },
+            GameConfiguration: { gameConfig: { 'Asset CDN': 'https://other-cdn.test/' } }
+        };
+        uCtx.window = uCtx;
+        vm.createContext(uCtx);
+        vm.runInContext(rd('LMexpress/modules/utils/css-color.js'), uCtx, { filename: 'css-color.js' });
+        vm.runInContext(rd('LMexpress/modules/skins/skin-utils.js'), uCtx, { filename: 'skin-utils.js' });
+        const skinsApi = uCtx.LM.skins;
+        const beforeShop = skinsApi.resolveSkinAssetUrl!({ productId: 'skin_a', image: 'a.png' });
+        vm.runInContext(rd('LMexpress/modules/shop/skin-config-resolver.js'), uCtx, { filename: 'skin-config-resolver.js' });
+        const shopResolve = uCtx.LM.shop!.resolveSkinAssetUrl!;
+        const table: Array<[string, string | undefined, string]> = [
+            /* custom: by productId, by image path (query dropped), uses_spine and no image fall back to the id */
+            ['skin_custom_42', 'skin_custom_42.png', 'https://custom.test/skins/skin_custom_42.png'],
+            ['skin_x', 'dir/skin_custom_9.webp?v=3', 'https://custom.test/skins/skin_custom_9.webp'],
+            ['skin_custom_7', 'uses_spine', 'https://custom.test/skins/skin_custom_7.png'],
+            ['skin_custom_8', undefined, 'https://custom.test/skins/skin_custom_8.png'],
+            /* http(s): as it is */
+            ['skin_http', 'https://img.test/a.png', 'https://img.test/a.png'],
+            ['skin_http2', 'HTTP://img.test/b.png', 'HTTP://img.test/b.png'],
+            /* relative: on the config CDN, leading slashes dropped */
+            ['skin_rel', 'skins/rel.png', 'https://cdn.test/15/skins/rel.png'],
+            ['skin_rel2', '//rel2.png', 'https://cdn.test/15/rel2.png'],
+            /* uses_spine and no image: '' */
+            ['skin_spined', 'uses_spine', ''],
+            ['skin_none', '', ''],
+            ['skin_undef', undefined, '']
+        ];
+        const urlBad: unknown[] = [];
+        for (const [productId, image, want] of table) {
+            const skin: SkinArg = image === undefined ? { productId } : { productId, image };
+            const viaSkins = skinsApi.resolveSkinAssetUrl!(skin);
+            const viaShop = shopResolve(productId, image);
+            if (viaSkins !== viaShop || viaShop !== want) urlBad.push({ productId, image, viaSkins, viaShop, want });
+        }
+        check('DUP-01: LM.skins.resolveSkinAssetUrl({productId,image}) === LM.shop.resolveSkinAssetUrl(productId,image) over ' + table.length + ' rows (custom, http, relative, uses_spine)',
+            urlBad.length === 0, urlBad);
+        const missingOk = beforeShop === '' && skinsApi.resolveSkinAssetUrl!(null) === '' &&
+            skinsApi.resolveSkinAssetUrl!({ productId: 'skin_a', image: 'a.png' }) === 'https://cdn.test/15/a.png' &&
+            uCtx.resolveSkinAssetUrl === shopResolve;
+        check('DUP-01: the adapter finds the shop resolver at call time (\'\' before skin-config-resolver.js loads, and for no skin)',
+            missingOk, { beforeShop });
+
+        const hex = uCtx.LM.utils!.hexToRgb!;
+        const colorRows: Array<[number | string | null, string]> = [
+            [0xff00aa, 'rgb(255,0,170)'], ['0xFF00AA', 'rgb(255,0,170)'], ['00ff00', 'rgb(0,255,0)'], [0, 'rgb(0,0,0)'],
+            [0x1000001, 'rgb(0,0,1)'], [null, ''], ['', ''], ['zz', ''], [-1, ''], [NaN, ''], [Infinity, '']
+        ];
+        const colorBad: unknown[] = [];
+        for (const [input, want] of colorRows) {
+            const got = skinsApi.parseCellColor!(input);
+            if (got !== want) colorBad.push({ input, got, want });
+        }
+        /* a valid colour is exactly hexToRgb's result; the conversion goes through LM.utils.hexToRgb */
+        const seen: unknown[] = [];
+        uCtx.LM.utils!.hexToRgb = (h) => { seen.push(h); return 'spy'; };
+        const delegated = skinsApi.parseCellColor!(0x123456) === 'spy' && seen.length === 1 && seen[0] === 0x123456 &&
+            skinsApi.parseCellColor!(-5) === '' && seen.length === 1;
+        uCtx.LM.utils!.hexToRgb = hex;
+        check('DUP-01: LM.skins.parseCellColor converts through LM.utils.hexToRgb over ' + colorRows.length + ' rows, \'\' for no value or an invalid one',
+            colorBad.length === 0 && delegated, { colorBad, delegated, seen });
     }
 
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
