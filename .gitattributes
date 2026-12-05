@@ -1461,6 +1461,8 @@ developers/tests/lib/process-supervision.ts text eol=lf
 css/website/public-icons.css text eol=lf
 releases/v*.html text eol=lf
 news/*.html text eol=lf
+# Architecture docs generator output (generated.json architecture-docs): LF like architecture-inventory.js --write
+developers/ARCHITECTURE-INVENTORY.md text eol=lf
 # Historical Socket.IO public compatibility distributions: preserve exact bytes.
 ExampleScripts/socket-io.min.js -text
 LMexpress/addons/compatibility/socket-io.min.js -text

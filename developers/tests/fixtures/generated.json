@@ -2075,6 +2075,40 @@
       ],
       "history": "full",
       "fix": "run after a \"Version 3.xxx\" commit, with full Git history: node developers/tools/changelog-releases.js (its pages follow the version commits, so --all runs it after a release)"
+    },
+    {
+      "id": "architecture-docs",
+      "outputs": [
+        "developers/ARCHITECTURE-INVENTORY.md"
+      ],
+      "edits": [
+        "developers/ARCHITECTURE-REPORT.md"
+      ],
+      "inputs": [
+        "ARCHITECTURE.md",
+        "play.html",
+        "developers/typescript.sources.json",
+        "developers/tools/architecture-inventory.ts",
+        "developers/tools/architecture-inventory.js",
+        "developers/tests/lib/jsscan.js",
+        "developers/tests/loadorder.js",
+        "developers/tests/*.ts",
+        "developers/tests/lib/*.ts",
+        "developers/tests/probes/*.ts",
+        "LMexpress/**",
+        "LMmobile/**",
+        "lib/**",
+        "nicks/**",
+        "skins/**",
+        "themes/**",
+        "languages/**"
+      ],
+      "check": [
+        "developers/tools/architecture-inventory.js",
+        "--check"
+      ],
+      "history": "full",
+      "fix": "change the State ownership table of ARCHITECTURE.md or the code, then run: node developers/tools/architecture-inventory.js --write (it rewrites developers/ARCHITECTURE-INVENTORY.md and the generated regions of developers/ARCHITECTURE-REPORT.md; the size table reads the #80 baseline commit, so it needs the full Git history)"
     }
   ]
 }
