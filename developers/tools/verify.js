@@ -19,7 +19,10 @@
  *                                                                the feature tests, then repo-integrity and
  *                                                                the architecture checks
  *   node developers/tools/verify.js --list                       the features and their tests
- *   --chrome   also the feature's headless Chrome tests (never without it)
+ *   --chrome   also the feature's headless Chrome tests (never without it) and its page probes ("probes":
+ *              developers/tests/probes, run after the node tests in one developers/tests/run.js --probes a,b;
+ *              --changed --chrome: the probes of the planned features, architecture's boot-screen
+ *              included, and a changed probe itself)
  *   --dry      only print what would run (default for --changed)
  *   --run      execute the ranked --changed plan (refused without a merge base with the base, like --integration)
  *   --integration  explicitly execute the broad --changed plan at the integration gate (refused
@@ -39,8 +42,9 @@
  * Each test runs once (each at most 300 s, as in run.js --node: generated.js alone takes about 100 s) and prints its time. A failing test listed
  * in fixtures/known-failures.json (developers/tests/lib/known-failures.ts) is reported as KNOWN and does
  * not fail the run; any other failure is a FAIL, and so is a listed test that passes (a stale known
- * failure), one run after its expiry or one failing outside its listed FAIL lines. No test runner,
- * smoke run or benchmark is started here (developers/tests/run.js is for full runs).
+ * failure), one run after its expiry or one failing outside its listed FAIL lines. No benchmark is
+ * started here, and the test runner (developers/tests/run.js, for full runs) only with --chrome for the
+ * page probes of the plan (run.js --probes a,b: its desktop and mobile smoke with those probes only).
  * A test name is a test of developers/tests (`loadorder`, `public-theme.test`: its .js or registered .cjs
  * runtime file, developers/tests/lib/test-entrypoints.ts) or, with a slash, a .js file of developers/
  * (`tools/typecheck`). A feature's "tsconfig" also selects it for the files that tsconfig checks,
@@ -82,8 +86,10 @@ if (budget !== null && !(budget > 0)) {
 }
 const execute = flag('--run') || flag('--integration');
 if (flag('--list') || (!names.length && !flag('--changed'))) {
-    for (const [n, f] of Object.entries(features))
-        console.log(n + ': ' + f.tests.join(', ') + (f.chrome ? '  [--chrome: ' + f.chrome.join(', ') + ']' : ''));
+    for (const [n, f] of Object.entries(features)) {
+        const chromeAll = (f.chrome || []).concat((f.probes || []).map((p) => 'probe ' + p));
+        console.log(n + ': ' + f.tests.join(', ') + (chromeAll.length ? '  [--chrome: ' + chromeAll.join(', ') + ']' : ''));
+    }
     if (!flag('--list')) {
         console.log('\nusage: node developers/tools/verify.js <feature> ... | --changed [--base <ref>] [--chrome] [--dry] [--run | --integration] [--jobs N] [--budget S]');
         process.exit(1);
@@ -124,6 +130,12 @@ if (unknown.length) {
     process.exit(1);
 }
 const loose = [];
+/* the page probes of developers/tests/probes a changed file is (only with --chrome): its .ts source or .js output */
+const changedProbes = new Set();
+const probeOwners = new Set();
+for (const f of Object.values(features))
+    for (const p of f.probes || [])
+        probeOwners.add(p);
 /* quick tests picked by --changed outside the features: the ones naming a changed file, a changed test, repo-integrity */
 const extra = [];
 const direct = new Set();
@@ -218,6 +230,13 @@ if (flag('--changed')) {
                 any = true;
             }
         }
+        /* a changed probe a feature lists runs itself (with --chrome) */
+        const probe = /^developers\/tests\/probes\/([A-Za-z0-9_-]+)\.(?:ts|js)$/.exec(p);
+        if (probe && probe[1] && probeOwners.has(probe[1])) {
+            any = true;
+            if (flag('--chrome'))
+                changedProbes.add(probe[1]);
+        }
         const named = [...new Set(aliases.flatMap(naming))];
         /* a hub most tests name (source-paths, ogario.v4.js: a name, not a read of that file) keeps to its feature's set */
         if (any && named.length > HUB)
@@ -288,11 +307,21 @@ else {
         for (const t of testsOf(n))
             rank(t, n === ALWAYS ? 'architecture' : 'feature');
 }
+/* the page probes (--chrome only): those of the planned features and a changed probe, sorted as run.js runs them */
+const probeList = flag('--chrome')
+    ? [...new Set(pick.flatMap((n) => features[n].probes || []).concat([...changedProbes]))].sort()
+    : [];
 const missing = list.filter((t) => !testPath(t));
 if (missing.length) {
     console.log('missing test file(s) in developers/tests: ' + missing.join(', ') + ' (fix developers/tests/fixtures/features.json)');
     process.exit(1);
 }
+const missingProbes = probeList.filter((p) => !fs.existsSync(path.join(TESTS, 'probes', p + '.js')));
+if (missingProbes.length) {
+    console.log('missing probe(s) in developers/tests/probes: ' + missingProbes.join(', ') + ' (fix developers/tests/fixtures/features.json)');
+    process.exit(1);
+}
+const probesNote = probeList.length ? 'Chrome probes (run.js --probes): ' + probeList.join(', ') : '';
 const OUT = path.join(TESTS, 'out', 'verify-last.json');
 /* the record of an executed run (developers/tests/out/ is ignored by git) */
 function writeLast(results, skipped, started) {
@@ -306,14 +335,14 @@ function writeLast(results, skipped, started) {
     const record = {
         sha, base: changedInfo ? base : null, mergeBase: changedInfo ? changedInfo.from : null,
         changedFiles: changedInfo ? changedInfo.count : null, docsOnly, features: pick, jobs, budget,
-        tests: list.map((t) => ({ test: t, tier: tierOf.get(t) || 'feature' })), results, skipped,
+        tests: list.map((t) => ({ test: t, tier: tierOf.get(t) || 'feature' })), probes: probeList, results, skipped,
         times: { started: new Date(started).toISOString(), finished: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 100) / 10 },
         ok: results.every((r) => r.verdict !== 'FAIL')
     };
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(OUT, JSON.stringify(record, null, 2) + '\n');
 }
-if (!list.length) {
+if (!list.length && !probeList.length) {
     console.log(docsOnly ? '0 runtime tests selected: only *.md changed' : 'nothing to run');
     if (execute && !flag('--dry'))
         writeLast([], [], Date.now());
@@ -333,6 +362,8 @@ if (flag('--dry') || (flag('--changed') && !execute)) {
     }
     else
         console.log('NOT RUN (plan only): ' + list.length + ' candidate tests' + (flag('--changed') ? ' (ranked)' : '') + ': ' + list.join(', ') + looseNote);
+    if (probesNote)
+        console.log(probesNote);
     if (flag('--changed'))
         console.log('Choose 1–3 relevant existing tests directly; --changed --run [--budget S] runs the ranked plan, --changed --integration the complete plan at the integration gate.');
     process.exit(0);
@@ -367,11 +398,30 @@ async function main() {
     /* in plan order, whatever order the jobs finished in */
     results.sort((a, b) => list.indexOf(a.test) - list.indexOf(b.test));
     skipped.sort((a, b) => list.indexOf(a) - list.indexOf(b));
-    const ran = list.length - skipped.length;
+    /* the page probes last, in one run.js (desktop and mobile headless Chrome; no known-failure entry) */
+    if (probeList.length) {
+        if (budget !== null && (Date.now() - t0) / 1000 >= budget)
+            skipped.push('probes');
+        else {
+            const s = Date.now();
+            const r = await nodeRun.runNode([path.join(TESTS, 'run.js'), '--probes', probeList.join(',')], { cwd: ROOT, timeout: 1800000 });
+            const output = (r.stdout || '') + (r.stderr || '');
+            const seconds = Math.round((Date.now() - s) / 100) / 10;
+            const verdict = r.status === 0 ? 'ok' : 'FAIL';
+            results.push({ test: 'probes', tier: 'probes', verdict, status: r.status, seconds });
+            console.log((verdict === 'ok' ? 'ok   ' : 'FAIL ') + 'probes ' + probeList.join(',') + ' (' + seconds + ' s)');
+            if (verdict === 'FAIL') {
+                bad.push('probes');
+                console.log((output + (r.error ? r.error.message : '')).trim().split('\n').slice(-20).map((l) => '       ' + l).join('\n'));
+            }
+        }
+    }
+    const units = list.length + (probeList.length ? 1 : 0);
+    const ran = units - skipped.length;
     if (skipped.length)
         console.log('SKIPPED (budget ' + budget + ' s): ' + skipped.length + ' test(s) not run: ' + skipped.join(', '));
     console.log((ran - bad.length - knownHit.length) + ' of ' + ran + ' ok in ' + Math.round((Date.now() - t0) / 100) / 10 + ' s' +
-        (skipped.length ? ' (' + skipped.length + ' of ' + list.length + ' skipped by the budget)' : '') +
+        (skipped.length ? ' (' + skipped.length + ' of ' + units + ' skipped by the budget)' : '') +
         (knownHit.length ? '; KNOWN ' + knownHit.join(', ') : '') + (bad.length ? ': FAIL ' + bad.join(', ') : '') + looseNote);
     writeLast(results, skipped, t0);
     return bad.length ? 1 : 0;

@@ -168,8 +168,13 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   unless `fixtures/size-baseline.json` lists it, and a listed one never grows; a deleted or renamed one
   passes; `--update` only lowers it, `--self-test` runs the ratchet on changed copies of the sources).
 - `node developers/tools/verify.js <feature>` runs a feature's quick tests from
-  `fixtures/features.json`; `--list` shows them, `--chrome` adds the feature's headless Chrome tests,
-  `--dry` only prints them. `--changed` (since the merge base with `origin/master`, or `--base REF`;
+  `fixtures/features.json`; `--list` shows them, `--chrome` adds the feature's headless Chrome tests
+  and its page probes (`probes`: run after the node tests in one `run.js --probes a,b`, printed as
+  `Chrome probes (run.js --probes): ...`; `--changed --chrome` takes the probes of the planned features,
+  `architecture`'s `boot-screen` with every plan, and a changed probe itself),
+  `--dry` only prints them. Every probe of `probes/` but the opt-in `expanding-land-local` is in exactly
+  one feature's `probes`, and every canonical node test is in a feature or in the `releaseOnly` list (the
+  benchmarks); `test-entrypoints.test.cjs` asserts both. `--changed` (since the merge base with `origin/master`, or `--base REF`;
   `developers/audit/inventory.js` `changedFiles` lists every path that differs at one of the committed,
   staged and unstaged boundaries plus new files, so a change a later stage reverses still counts,
   `change-inventory.js` checks it in temporary repositories; without a merge base the committed part is
@@ -184,7 +189,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `lib/source-paths.js`, keeps to its feature's set). Being checked by a `tsconfig` alone does not cover a
   file: changed files no feature path and no test name covers are listed. Features: one per area and per feature module, plus `types`, `app`,
   `hud`, `director`, `public-site` (the public page scripts of the site's `lib/`), `expanding-land-tools` (the opt-in
-  Expanding Land runners and their process supervision), and `sourcepaths`, `differential`,
+  Expanding Land runners and their process supervision), `origins` (the inline trusted origin lists that
+  `origins.js` compares with `fixtures/trusted-origins.json`), and `sourcepaths`, `differential`,
   `i18nenv` for the shared helpers of `lib/`.
   `--changed --run` executes that plan ranked: the changed tests, then the tests naming a changed file,
   then the feature tests, then `repo-integrity` and the architecture checks. Changed `*.md` files select
