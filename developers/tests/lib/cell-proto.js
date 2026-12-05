@@ -53,9 +53,10 @@ function sources(text) {
         let m = null;
         for (let x; (x = re.exec(src)) && x.index < cellEnd;)
             m = x;
-        if (!m)
+        const b = m ? blockOf(src, src.indexOf('function', m.index)) : null;
+        if (!b)
             throw new Error('cell method ' + name + ' not found');
-        return blockOf(src, src.indexOf('function', m.index));
+        return b;
     };
     const lmc = blockOf(src, '\nfunction lmColorInt(');
     const skins = blockOf(src, '\nfunction lmSkinsShown(');

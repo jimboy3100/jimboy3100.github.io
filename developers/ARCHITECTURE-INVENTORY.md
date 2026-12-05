@@ -47,7 +47,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Textures | `core/app/app-skins.ts`, `core/app/app-skin-jobs.ts`, `core/app/app-core.ts`, `skinresolver.ts`, `core/render/render-pixi-skin-upload.ts`, `core/render/render-webgl-shaders.ts`, `core/render/render-pixi-text.ts` | 8 | 24 | pixiscene.js, glbatch.js, probes/skin-resolver.js |
 | Camera | `core/render/render-frame.ts` | 1 | 0 | viewbounds.js, weightcamera.js, knowledge-assistant.js |
 | Cell labels | `core/world/cell-labels.ts`, `core/render/render-webgl-text.ts`, `core/render/render-webgl-init.ts` | 6 | 5 | pixiscene.js, overlayfx.js, glbatch.js |
-| Frame scheduling | `core/render/render-2d-overlays.ts`, `core/render/render-frame.ts`, `core/render/render-pixi-init.ts` | 6 | 2 | pixiscene.js, overlayfx.js, bench.js |
+| Frame scheduling | `core/render/render-2d-overlays.ts`, `core/render/render-frame.ts`, `core/render/render-pixi-init.ts` | 6 | 2 | pixiscene.js, overlayfx.js, glbatch.js |
 | Feature loading | `core/loader/feature-loaders.ts` | 5 | 1 | loader-contract.js, libguard.js, pixiscene.js |
 | Replay recording | `core/world/packet-dispatcher.ts`, `core/replay/replay-runtime.ts` | 2 | 4 | mergetimer.js, nativeproto.js, reconnect.js |
 | HTML escaping | `LMexpress/modules/utils/html-escape.ts` | 2 | 3 | helperowners.js, htmlsinks.js, copytools.js |
@@ -426,7 +426,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `_lmPixiChain`: defined here; callers none outside its definers
   - `_lmPixiAdopt`: defined here; callers none outside its definers
   - `_lmPixiFrameStart`: defined here; callers none outside its definers
-- tests: pixiscene.js, overlayfx.js, bench.js, pixibackend.js, glbatch.js, viewbounds.js, cellcolors.js, knowledge-assistant.js
+- tests: pixiscene.js, overlayfx.js, glbatch.js, bench.js, pixibackend.js, viewbounds.js, cellcolors.js, knowledge-assistant.js
 
 ## Feature loading
 

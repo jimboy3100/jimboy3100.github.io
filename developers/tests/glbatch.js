@@ -9,6 +9,10 @@
  *   - the scene cases (jelly on/off x labels on/off, transparency, zoom, hidden labels) with their
  *     PNG goldens (fixtures/glbatch/<case>.png: a 640 x 360 tile of the frame, frozen on 576998d9d
  *     where it equals the custom WebGL renderer's; --update-goldens writes them from the run);
+ *   - (also with --pixi) Full Map hidden copies (16 connections after the real hide step) and Teams
+ *     colours on PixiJS WebGL2 and the PixiJS canvas backend (the real Cell.draw, lib/cell-proto.js)
+ *     with the scene's own list of bodies and their goldens (fixtures/glbatch/fullmap-hidden-*.png,
+ *     teams-*.png; TEST-GOLDENS2);
  *   - the labels, the Dying Light virus picture, the teammate marks, chat bubble, merge timer, FB
  *     badge and effects, the selected ring and the cell contours with Canvas2D drawing them;
  *   - the label atlas (texels of every slot, a dense world, a full atlas), the virus colours, the
@@ -477,26 +481,26 @@ function fullMapGoldenScene() {
  * cell in another colour outside Teams: "My custom colour" (my cells and a multibox unit's own cell),
  * "Simplified cell colors" (another player's cell seen through the unit or a Full Map tile: the food
  * colour) and opponent colours (a band). The same scene in FFA must draw those other colours
- * (GOLDEN_TEAMS_FFA: the Teams rule is what keeps the team colours). */
+ * (teamsGoldenScene(':ffa'): the Teams rules are what keep the team colours). */
 const GOLDEN_RED = '#e53935', GOLDEN_BLUE = '#1e88e5', GOLDEN_GREEN = '#43a047', GOLDEN_FOOD = '#5000ff', GOLDEN_OWN = '#01d9cc';
 const GOLDEN_TEAMS = [
-    /* what, the cell, its team colour, its FFA colour */
-    ['my cell', { isPlayerCell: true, size: 50 }, GOLDEN_RED, GOLDEN_OWN],
-    ['my split piece', { isPlayerCell: true, size: 30 }, GOLDEN_RED, GOLDEN_OWN],
-    ['a multibox unit\'s own cell', { isPlayerCell: true, isPlayerCellMulti: true, spectator: 2, size: 45 }, GOLDEN_RED, GOLDEN_OWN],
-    ['a teammate', { targetNick: 'Mate', size: 40 }, GOLDEN_RED, GOLDEN_RED],
-    ['an opponent with an opponent colour', { oppColor: '#ffff00', size: 48 }, GOLDEN_BLUE, GOLDEN_BLUE],
-    ['an opponent seen through the unit', { spectator: 2, size: 42 }, GOLDEN_BLUE, GOLDEN_FOOD],
-    ['an opponent seen through a Full Map tile', { spectator: 17, size: 46 }, GOLDEN_GREEN, GOLDEN_FOOD],
-    ['an opponent of the third team', { size: 36 }, GOLDEN_GREEN, GOLDEN_GREEN],
-    ['ejected mass', { isEjected: true, size: 18 }, GOLDEN_BLUE, GOLDEN_BLUE],
-    ['a virus', { isVirus: true, size: 50 }, GOLDEN_VIRUS, GOLDEN_VIRUS]
+    /* what, its size, the cell, its team colour, its FFA colour */
+    ['my cell', 50, { isPlayerCell: true }, GOLDEN_RED, GOLDEN_OWN],
+    ['my split piece', 30, { isPlayerCell: true }, GOLDEN_RED, GOLDEN_OWN],
+    ['a multibox unit\'s own cell', 45, { isPlayerCell: true, isPlayerCellMulti: true, spectator: 2 }, GOLDEN_RED, GOLDEN_OWN],
+    ['a teammate', 40, { targetNick: 'Mate' }, GOLDEN_RED, GOLDEN_RED],
+    ['an opponent with an opponent colour', 48, { oppColor: '#ffff00' }, GOLDEN_BLUE, GOLDEN_BLUE],
+    ['an opponent seen through the unit', 42, { spectator: 2 }, GOLDEN_BLUE, GOLDEN_FOOD],
+    ['an opponent seen through a Full Map tile', 46, { spectator: 17 }, GOLDEN_GREEN, GOLDEN_FOOD],
+    ['an opponent of the third team', 36, {}, GOLDEN_GREEN, GOLDEN_GREEN],
+    ['ejected mass', 18, { isEjected: true }, GOLDEN_BLUE, GOLDEN_BLUE],
+    ['a virus', 50, { isVirus: true }, GOLDEN_VIRUS, GOLDEN_VIRUS]
 ];
 function teamsGoldenScene(mode) {
     const cells = [], bodies = [];
-    GOLDEN_TEAMS.forEach(([what, cell, team, ffa], i) => {
-        const g = goldenAt(i), r = cell.size;
-        cells.push(Object.assign({ id: 100 + i, x: g[0], y: g[1], color: cell.isVirus ? GOLDEN_VIRUS : team }, cell));
+    GOLDEN_TEAMS.forEach(([what, r, cell, team, ffa], i) => {
+        const g = goldenAt(i);
+        cells.push(Object.assign({ id: 100 + i, x: g[0], y: g[1], size: r, color: team }, cell));
         bodies.push({ what: what, x: g[0], y: g[1], r: r, rgb: goldenRgb(mode === ':teams' ? team : ffa) });
     });
     return { name: mode === ':teams' ? 'Teams colours' : 'the Teams scene in FFA', golden: 'teams', cells: cells, bodies: bodies, info: cells.length + ' cells', ok: true,
@@ -877,7 +881,10 @@ function pageLib() {
      * start, every cell's real Cell.draw (cell-proto.js) on #canvas in the world transform, the present
      * (PixiJS shows #canvas through its bridge); false when the present failed or PixiJS was dropped. */
     function canvasFrame(o) {
-        var R = o.R, ctx = R.canvas.getContext('2d'), cells = o.env.LM.cells, s = R.scale;
+        var R = o.R, cells = o.env.LM.cells, s = R.scale;
+        if (!R.canvas)
+            return false;
+        var ctx = R.canvas.getContext('2d');
         R._jellyFrameId = (R._jellyFrameId || 0) + 1;
         R._lmPixiFrameStart();
         R.ctx = ctx;
@@ -885,9 +892,10 @@ function pageLib() {
         ctx.clearRect(0, 0, W, H);
         ctx.setTransform(s, 0, 0, s, W / 2 - R.camX * s, H / 2 - R.camY * s);
         for (var i = 0; i < cells.length; i++) {
-            cells[i]._jellyFrameId = R._jellyFrameId;
-            if (!cells[i].removed)
-                cells[i].draw(ctx, false);
+            var c = cells[i];
+            c._jellyFrameId = R._jellyFrameId;
+            if (!c.removed && c.draw)
+                c.draw(ctx, false);
         }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         return R._lmPixiPresent() !== false && R._lmPixi === o.P;
@@ -4713,6 +4721,8 @@ function pageLib() {
                     ok = cvb ? canvasFrame(o) : frame(o);
                 }
                 var P = o.P, err = cvb ? 0 : gpuGl(o).getError();
+                if (!P || !P.canvas)
+                    throw new Error('PixiJS gone');
                 var px = cvb ? P.canvas.getContext('2d').getImageData(0, 0, W, H).data : gpuPixels(o);
                 /* (readPixels starts at the bottom row) */
                 var at = function (x, y) { return ((cvb ? y : H - 1 - y) * W + x) * 4; };

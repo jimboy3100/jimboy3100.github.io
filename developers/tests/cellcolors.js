@@ -52,34 +52,8 @@ const check = (name, ok, info) => {
     if (!ok)
         failed++;
 };
-function block(from) {
-    const a = typeof from === 'number' ? from : src.indexOf(from);
-    if (a < 0)
-        return null;
-    let i = src.indexOf('{', a), depth = 0;
-    for (; i < src.length; i++) {
-        const ch = src[i], nx = src[i + 1];
-        if (ch === '/' && nx === '/') {
-            i = src.indexOf('\n', i);
-            continue;
-        }
-        if (ch === '/' && nx === '*') {
-            i = src.indexOf('*/', i + 2) + 1;
-            continue;
-        }
-        if (ch === '"' || ch === "'" || ch === '`') {
-            for (i++; src[i] !== ch; i++)
-                if (src[i] === '\\')
-                    i++;
-            continue;
-        }
-        if (ch === '{')
-            depth++;
-        else if (ch === '}' && --depth === 0)
-            return src.slice(a, i + 1);
-    }
-    return null;
-}
+/* a block of the source (comments and strings skipped: lib/cell-proto.ts) */
+const block = (from) => cellProto.blockOf(src, from);
 /* ---------------- node: the real packet parser ---------------- */
 const hm = srcAst.members('LM/handleMessage', 'countPps');
 const uc = srcAst.members(/_lmCellIdentityScan\s*\(view, offset\)/.test(src) ? '_lmCellIdentityScan' : 'updateCells', 'sortCells');

@@ -8,6 +8,10 @@
  *   - the scene cases (jelly on/off x labels on/off, transparency, zoom, hidden labels) with their
  *     PNG goldens (fixtures/glbatch/<case>.png: a 640 x 360 tile of the frame, frozen on 576998d9d
  *     where it equals the custom WebGL renderer's; --update-goldens writes them from the run);
+ *   - (also with --pixi) Full Map hidden copies (16 connections after the real hide step) and Teams
+ *     colours on PixiJS WebGL2 and the PixiJS canvas backend (the real Cell.draw, lib/cell-proto.js)
+ *     with the scene's own list of bodies and their goldens (fixtures/glbatch/fullmap-hidden-*.png,
+ *     teams-*.png; TEST-GOLDENS2);
  *   - the labels, the Dying Light virus picture, the teammate marks, chat bubble, merge timer, FB
  *     badge and effects, the selected ring and the cell contours with Canvas2D drawing them;
  *   - the label atlas (texels of every slot, a dense world, a full atlas), the virus colours, the
@@ -1129,26 +1133,26 @@ function fullMapGoldenScene(): GoldenScene {
  * cell in another colour outside Teams: "My custom colour" (my cells and a multibox unit's own cell),
  * "Simplified cell colors" (another player's cell seen through the unit or a Full Map tile: the food
  * colour) and opponent colours (a band). The same scene in FFA must draw those other colours
- * (GOLDEN_TEAMS_FFA: the Teams rule is what keeps the team colours). */
+ * (teamsGoldenScene(':ffa'): the Teams rules are what keep the team colours). */
 const GOLDEN_RED = '#e53935', GOLDEN_BLUE = '#1e88e5', GOLDEN_GREEN = '#43a047', GOLDEN_FOOD = '#5000ff', GOLDEN_OWN = '#01d9cc';
-const GOLDEN_TEAMS: Array<[string, Record<string, unknown>, string, string]> = [
-    /* what, the cell, its team colour, its FFA colour */
-    ['my cell', { isPlayerCell: true, size: 50 }, GOLDEN_RED, GOLDEN_OWN],
-    ['my split piece', { isPlayerCell: true, size: 30 }, GOLDEN_RED, GOLDEN_OWN],
-    ['a multibox unit\'s own cell', { isPlayerCell: true, isPlayerCellMulti: true, spectator: 2, size: 45 }, GOLDEN_RED, GOLDEN_OWN],
-    ['a teammate', { targetNick: 'Mate', size: 40 }, GOLDEN_RED, GOLDEN_RED],
-    ['an opponent with an opponent colour', { oppColor: '#ffff00', size: 48 }, GOLDEN_BLUE, GOLDEN_BLUE],
-    ['an opponent seen through the unit', { spectator: 2, size: 42 }, GOLDEN_BLUE, GOLDEN_FOOD],
-    ['an opponent seen through a Full Map tile', { spectator: 17, size: 46 }, GOLDEN_GREEN, GOLDEN_FOOD],
-    ['an opponent of the third team', { size: 36 }, GOLDEN_GREEN, GOLDEN_GREEN],
-    ['ejected mass', { isEjected: true, size: 18 }, GOLDEN_BLUE, GOLDEN_BLUE],
-    ['a virus', { isVirus: true, size: 50 }, GOLDEN_VIRUS, GOLDEN_VIRUS]
+const GOLDEN_TEAMS: Array<[string, number, Record<string, unknown>, string, string]> = [
+    /* what, its size, the cell, its team colour, its FFA colour */
+    ['my cell', 50, { isPlayerCell: true }, GOLDEN_RED, GOLDEN_OWN],
+    ['my split piece', 30, { isPlayerCell: true }, GOLDEN_RED, GOLDEN_OWN],
+    ['a multibox unit\'s own cell', 45, { isPlayerCell: true, isPlayerCellMulti: true, spectator: 2 }, GOLDEN_RED, GOLDEN_OWN],
+    ['a teammate', 40, { targetNick: 'Mate' }, GOLDEN_RED, GOLDEN_RED],
+    ['an opponent with an opponent colour', 48, { oppColor: '#ffff00' }, GOLDEN_BLUE, GOLDEN_BLUE],
+    ['an opponent seen through the unit', 42, { spectator: 2 }, GOLDEN_BLUE, GOLDEN_FOOD],
+    ['an opponent seen through a Full Map tile', 46, { spectator: 17 }, GOLDEN_GREEN, GOLDEN_FOOD],
+    ['an opponent of the third team', 36, {}, GOLDEN_GREEN, GOLDEN_GREEN],
+    ['ejected mass', 18, { isEjected: true }, GOLDEN_BLUE, GOLDEN_BLUE],
+    ['a virus', 50, { isVirus: true }, GOLDEN_VIRUS, GOLDEN_VIRUS]
 ];
 function teamsGoldenScene(mode: string): GoldenScene {
     const cells: Array<Record<string, unknown>> = [], bodies: GoldenBody[] = [];
-    GOLDEN_TEAMS.forEach(([what, cell, team, ffa], i) => {
-        const g = goldenAt(i), r = cell.size as number;
-        cells.push(Object.assign({ id: 100 + i, x: g[0], y: g[1], color: cell.isVirus ? GOLDEN_VIRUS : team }, cell));
+    GOLDEN_TEAMS.forEach(([what, r, cell, team, ffa], i) => {
+        const g = goldenAt(i);
+        cells.push(Object.assign({ id: 100 + i, x: g[0], y: g[1], size: r, color: team }, cell));
         bodies.push({ what: what, x: g[0], y: g[1], r: r, rgb: goldenRgb(mode === ':teams' ? team : ffa) });
     });
     return { name: mode === ':teams' ? 'Teams colours' : 'the Teams scene in FFA', golden: 'teams', cells: cells, bodies: bodies, info: cells.length + ' cells', ok: true,
@@ -1158,7 +1162,7 @@ function teamsGoldenScene(mode: string): GoldenScene {
 interface GoldenFrameRes { ok: boolean; backend: string; glError: number; tile: string; tileLit: number; pts: number[][]; colors: string[] }
 /* the scenes on both backends; evaluate runs a page expression (window.__glb, __glbNew, __glbProto,
  * __glbDefaults set); returns the failed checks */
-async function cellGoldens(evaluate: (expr: string) => Promise<unknown>, only: string | null): Promise<number> {
+async function cellGoldens(evaluate: <T>(expr: string) => Promise<T>, only: string | null): Promise<number> {
     let failed = 0;
     const check = (name: string, ok: boolean): void => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) failed++; };
     const near = (a: number[], b: number[]): boolean => b.every((v, i) => Math.abs(v - a[i]) <= 4);
@@ -1172,7 +1176,7 @@ async function cellGoldens(evaluate: (expr: string) => Promise<unknown>, only: s
             for (const b of sc.bodies) pts.push([b.x, b.y], [b.x + 0.35 * b.r, b.y], [b.x - 0.35 * b.r, b.y], [b.x, b.y + 0.35 * b.r], [b.x, b.y - 0.35 * b.r]);
             const cfg = Object.assign({}, sc.cfg, { backend: backend, pts: pts });
             let r: GoldenFrameRes;
-            try { r = await evaluate('__glb.goldenFrame(__glbNew, __glbProto, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc.cells) + ', ' + JSON.stringify(GOLDEN_TILE) + ')') as GoldenFrameRes; }
+            try { r = await evaluate<GoldenFrameRes>('__glb.goldenFrame(__glbNew, __glbProto, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc.cells) + ', ' + JSON.stringify(GOLDEN_TILE) + ')'); }
             catch (e: unknown) { check(nm + ': drawn (' + (e instanceof Error ? e.message : String(e)).split('\n')[0] + ')', false); continue; }
             check(nm + ': drawn by that backend (' + r.backend + '), no GL error, the tile is not empty', r.ok && r.backend === backend && r.glError === 0 && r.tileLit > GOLDEN_TILE[2] * GOLDEN_TILE[3] * 0.05);
             const wrong: string[] = [];
@@ -1455,7 +1459,9 @@ function pageLib() {
      * start, every cell's real Cell.draw (cell-proto.js) on #canvas in the world transform, the present
      * (PixiJS shows #canvas through its bridge); false when the present failed or PixiJS was dropped. */
     function canvasFrame(o: GlSetupObj): boolean {
-        var R = o.R, ctx = R.canvas!.getContext('2d'), cells = o.env.LM.cells, s = R.scale;
+        var R = o.R, cells = o.env.LM.cells, s = R.scale;
+        if (!R.canvas) return false;
+        var ctx = R.canvas.getContext('2d');
         R._jellyFrameId = (R._jellyFrameId || 0) + 1;
         R._lmPixiFrameStart();
         R.ctx = ctx;
@@ -1463,8 +1469,9 @@ function pageLib() {
         ctx.clearRect(0, 0, W, H);
         ctx.setTransform(s, 0, 0, s, W / 2 - R.camX * s, H / 2 - R.camY * s);
         for (var i = 0; i < cells.length; i++) {
-            cells[i]._jellyFrameId = R._jellyFrameId;
-            if (!cells[i].removed) cells[i].draw!(ctx, false);
+            var c = cells[i];
+            c._jellyFrameId = R._jellyFrameId;
+            if (!c.removed && c.draw) c.draw(ctx, false);
         }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         return R._lmPixiPresent() !== false && R._lmPixi === o.P;
@@ -4257,9 +4264,9 @@ function pageLib() {
                 env.LM.gameMode = env.application.gameMode = cfg.mode || ':ffa';
                 if (cfg.mates) { env.window.teammatenicks = cfg.mates; env.window._lmTeammateNickSet = new Set(cfg.mates); }
                 env.window.drawRender = R;
-                var proto = ((0, eval)(protoSrc) as (e: object) => object)(Object.assign({ drawRender: R }, env));
-                var list = cells.map(function (s) {
-                    return Object.assign(Object.create(proto) as GlPageCell, { isFood: false, isEjected: false, isVirus: false, invisible: false, removed: false, alpha: 0, redrawed: 0,
+                var proto: object = (0, eval)(protoSrc)(Object.assign({ drawRender: R }, env));
+                var list = cells.map(function (s): GlPageCell {
+                    return Object.assign(Object.create(proto), { isFood: false, isEjected: false, isVirus: false, invisible: false, removed: false, alpha: 0, redrawed: 0,
                         _eatPulseTime: 0, targetNick: '', nick: '', skin: '', mass: 0, pi2: 2 * Math.PI, points: [], maxPointRad: s.size,
                         isInView: function () { return true; }, lmChatLine: function () { return null; } }, s);
                 });
@@ -4271,8 +4278,9 @@ function pageLib() {
                     R._glSkinFrame = (R._glSkinFrame || 0) + 1;
                     ok = cvb ? canvasFrame(o) : frame(o);
                 }
-                var P = o.P!, err = cvb ? 0 : gpuGl(o).getError();
-                var px: ArrayLike<number> = cvb ? P.canvas!.getContext('2d').getImageData(0, 0, W, H).data : gpuPixels(o);
+                var P = o.P, err = cvb ? 0 : gpuGl(o).getError();
+                if (!P || !P.canvas) throw new Error('PixiJS gone');
+                var px: ArrayLike<number> = cvb ? P.canvas.getContext('2d').getImageData(0, 0, W, H).data : gpuPixels(o);
                 /* (readPixels starts at the bottom row) */
                 var at = function (x: number, y: number): number { return ((cvb ? y : H - 1 - y) * W + x) * 4; };
                 var bin = '', lit = 0, tx = tile[0], ty = tile[1], tw = tile[2], th = tile[3];

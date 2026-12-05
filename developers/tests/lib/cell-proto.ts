@@ -40,8 +40,9 @@ function sources(text: string): { proto: string; grad: string } {
         re.lastIndex = cellStart;
         let m: RegExpExecArray | null = null;
         for (let x: RegExpExecArray | null; (x = re.exec(src)) && x.index < cellEnd;) m = x;
-        if (!m) throw new Error('cell method ' + name + ' not found');
-        return blockOf(src, src.indexOf('function', m.index))!;
+        const b = m ? blockOf(src, src.indexOf('function', m.index)) : null;
+        if (!b) throw new Error('cell method ' + name + ' not found');
+        return b;
     };
     const lmc = blockOf(src, '\nfunction lmColorInt(');
     const skins = blockOf(src, '\nfunction lmSkinsShown(');

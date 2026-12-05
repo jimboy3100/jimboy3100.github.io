@@ -331,7 +331,7 @@
   "developers/tests/bot-update-check.test.cts": {"as":1},
   "developers/tests/bots.ts": {"as":32,"unknownAs":3,"nonNull":114},
   "developers/tests/boundaries.ts": {"as":1},
-  "developers/tests/cellcolors.ts": {"as":52,"unknownAs":7,"nonNull":43},
+  "developers/tests/cellcolors.ts": {"as":52,"unknownAs":7,"nonNull":39},
   "developers/tests/cellindex.ts": {"as":20,"unknownAs":3,"nonNull":16},
   "developers/tests/cellparsers.ts": {"as":12,"unknownAs":3,"nonNull":37},
   "developers/tests/change-inventory.ts": {"as":1},
