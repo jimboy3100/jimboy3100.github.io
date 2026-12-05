@@ -677,6 +677,9 @@ function selfCheck(o, list) {
     for (const s of list) {
         const want = new Set(plan(s).map((c) => c.role)), p = plain.rows.find((r) => r.scenario === s);
         ok('plain ' + s + ': roles ' + [...want].join(',') + ', no error', !!p && !p.errors && !p.consoleErrors.length && [...want].every((k) => p.roles[k] && p.roles[k].n > 0 && p.roles[k].n % plan(s).filter((c) => c.role === k).length === 0));
+        /* the tiles' apply step is timed, so its budget (tileApplyMean) is checked, not skipped */
+        if (want.has('tile'))
+            ok('plain ' + s + ': the tiles\' apply step timed (clientProfiler.net)', !!p && p.tileApplyMean !== null);
         for (const r of loop.filter((x) => x.scenario === s)) {
             ok('--loop ' + s + ' budget ' + r.budget + ': input, frame and every role\'s lag measured, no error', !r.errors && !r.consoleErrors.length && r.inputDelay.p95 >= 0 && r.frameDelay.p95 >= 0 &&
                 ['main', 'unit', 'spect', 'tile'].every((k) => want.has(k) === (r[k].p95 >= 0)));
