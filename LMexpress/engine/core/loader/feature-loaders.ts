@@ -178,31 +178,32 @@
     /* Preserve the original feature stubs, queued calls and observer on repeated execution. */
     if (window._lmCore_feature_loaders === true && window._lmEngineBootReady === true) return;
 
-    var _elRewriteMap = [
-        { match: /(?:www\.)?legendmod\.ml\/vanillaskins/g, replace: 'www.legendmod.ml/LMexpress/skins/vanilla' },
-        { match: /(?:www\.)?legendmod\.ml\/lowresskins/g, replace: 'www.legendmod.ml/LMexpress/skins/lowres' },
-        { match: /jimboy3100\.github\.io/g, replace: 'www.legendmod.ml' },
-        { match: /(?:www\.)?legendmod\.ml\/agario\/live\/flags/g, replace: 'www.legendmod.ml/agario/live/flags' }
-    ];
-    var _elRewriteSelector = 'a[href*="legendmod.ml"], [src*="legendmod.ml"], [style*="legendmod.ml"]';
-    function _rewriteValue(value: string): string {
-        _elRewriteMap.forEach(function (r) { value = value.replace(r.match, r.replace); });
-        return value;
-    }
-    /* Assign only when the value really changes: setting iframe.src (even to the same URL) reloads the frame. */
-    function _rewriteElement(el: Element & { href?: string; src?: string; style?: CSSStyleDeclaration }): void {
-        var v: string;
-        if (el.href && (v = _rewriteValue(el.href)) !== el.href) el.href = v;
-        if (el.src && (v = _rewriteValue(el.src)) !== el.src) el.src = v;
-        if (el.style && el.style.cssText && (v = _rewriteValue(el.style.cssText)) !== el.style.cssText) el.style.cssText = v;
-    }
-    function _rewriteExpandingLinks(root?: Document | Element): void {
-        root = root || document;
-        if (root.nodeType === 1 && 'matches' in root && typeof root.matches === 'function' && root.matches(_elRewriteSelector)) _rewriteElement(root);
-        root.querySelectorAll(_elRewriteSelector).forEach(_rewriteElement);
-    }
-    /* Initial pass over the page, then watch for new elements added to the DOM */
+    /* Expanding Land link rewriter: initial pass over the page, then watch for new elements added to the DOM */
     function _watchExpandingLinks(): void {
+        var _elRewriteMap = [
+            { match: /(?:www\.)?legendmod\.ml\/vanillaskins/g, replace: 'www.legendmod.ml/LMexpress/skins/vanilla' },
+            { match: /(?:www\.)?legendmod\.ml\/lowresskins/g, replace: 'www.legendmod.ml/LMexpress/skins/lowres' },
+            { match: /jimboy3100\.github\.io/g, replace: 'www.legendmod.ml' },
+            { match: /(?:www\.)?legendmod\.ml\/agario\/live\/flags/g, replace: 'www.legendmod.ml/agario/live/flags' }
+        ];
+        var _elRewriteSelector = 'a[href*="legendmod.ml"], [src*="legendmod.ml"], [style*="legendmod.ml"]';
+        function _rewriteValue(value: string): string {
+            _elRewriteMap.forEach(function (r) { value = value.replace(r.match, r.replace); });
+            return value;
+        }
+        /* Assign only when the value really changes: setting iframe.src (even to the
+         * same URL) reloads the frame. */
+        function _rewriteElement(el: Element & { href?: string; src?: string; style?: CSSStyleDeclaration }): void {
+            var v: string;
+            if (el.href && (v = _rewriteValue(el.href)) !== el.href) el.href = v;
+            if (el.src && (v = _rewriteValue(el.src)) !== el.src) el.src = v;
+            if (el.style && el.style.cssText && (v = _rewriteValue(el.style.cssText)) !== el.style.cssText) el.style.cssText = v;
+        }
+        function _rewriteExpandingLinks(root?: Document | Element): void {
+            root = root || document;
+            if (root.nodeType === 1 && 'matches' in root && typeof root.matches === 'function' && root.matches(_elRewriteSelector)) _rewriteElement(root);
+            root.querySelectorAll(_elRewriteSelector).forEach(_rewriteElement);
+        }
         _rewriteExpandingLinks();
         if (typeof MutationObserver === 'undefined') return;
         new MutationObserver(function (mutations) {
