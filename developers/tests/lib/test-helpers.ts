@@ -4,6 +4,8 @@
  *                                   every brace counted (also those in strings and comments)
  *   codeBlock(src, head, from?)     the same, braces in comments and strings skipped
  *   needBlock(src, head, file)      codeBlock, or an Error naming the file
+ *   TestCell                        the fields and constructor of the game's cell class (ogarbasicassembly)
+ *                                   for the stand-in cell classes of the tests
  * const { codeBlock } = require('./lib/test-helpers.js'); */
 'use strict';
 
@@ -46,5 +48,17 @@ function needBlock(src: string, head: string, file: string): string {
     return b;
 }
 
-const api = { braceBlock, codeBlock, needBlock };
+/* the fields and constructor of the game's cell class (ogarbasicassembly); a test's stand-in class
+ * extends it with its own removeCell */
+class TestCell<Id = number> {
+    id: Id; x: number; y: number; size: number; color: string; isFood: boolean; isVirus: boolean;
+    targetX: number; targetY: number; targetSize: number; isPlayerCell = false; targetNick = ''; skin: string | null = null;
+    removed?: boolean;
+    constructor(id: Id, x: number, y: number, size: number, color: string, isFood: boolean, isVirus: boolean) {
+        this.id = id; this.x = x; this.y = y; this.size = size; this.color = color; this.isFood = isFood; this.isVirus = isVirus;
+        this.targetX = x; this.targetY = y; this.targetSize = size;
+    }
+}
+
+const api = { braceBlock, codeBlock, needBlock, TestCell };
 export = api;

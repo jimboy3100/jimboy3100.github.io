@@ -5,6 +5,8 @@
  *                                   every brace counted (also those in strings and comments)
  *   codeBlock(src, head, from?)     the same, braces in comments and strings skipped
  *   needBlock(src, head, file)      codeBlock, or an Error naming the file
+ *   TestCell                        the fields and constructor of the game's cell class (ogarbasicassembly)
+ *                                   for the stand-in cell classes of the tests
  * const { codeBlock } = require('./lib/test-helpers.js'); */
 'use strict';
 /* from `start` (searched from index `from`) to the brace that closes the first block that opens at or
@@ -66,5 +68,24 @@ function needBlock(src, head, file) {
         throw new Error('unclosed block: ' + head);
     return b;
 }
-const api = { braceBlock, codeBlock, needBlock };
+/* the fields and constructor of the game's cell class (ogarbasicassembly); a test's stand-in class
+ * extends it with its own removeCell */
+class TestCell {
+    constructor(id, x, y, size, color, isFood, isVirus) {
+        this.isPlayerCell = false;
+        this.targetNick = '';
+        this.skin = null;
+        this.id = id;
+        this.x = x;
+        this.y = y;
+        this.size = size;
+        this.color = color;
+        this.isFood = isFood;
+        this.isVirus = isVirus;
+        this.targetX = x;
+        this.targetY = y;
+        this.targetSize = size;
+    }
+}
+const api = { braceBlock, codeBlock, needBlock, TestCell };
 module.exports = api;

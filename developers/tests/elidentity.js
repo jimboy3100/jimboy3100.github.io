@@ -15,7 +15,7 @@ const vm = require("vm");
 const sourceAst = require("./lib/source-ast");
 const testHelpers = require("./lib/test-helpers");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
-const { codeBlock } = testHelpers;
+const { codeBlock, TestCell } = testHelpers;
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 /* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
 const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
@@ -54,22 +54,7 @@ const g = {
     __env: {}
 };
 g.window = g;
-g.ogarbasicassembly = class {
-    constructor(id, x, y, size, color, isFood, isVirus) {
-        this.isPlayerCell = false;
-        this.targetNick = '';
-        this.skin = null;
-        this.id = id;
-        this.x = x;
-        this.y = y;
-        this.size = size;
-        this.color = color;
-        this.isFood = isFood;
-        this.isVirus = isVirus;
-        this.targetX = x;
-        this.targetY = y;
-        this.targetSize = size;
-    }
+g.ogarbasicassembly = class extends TestCell {
     removeCell() {
         this.removed = true;
         const L = g.LM;

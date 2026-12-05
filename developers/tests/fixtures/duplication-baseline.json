@@ -915,14 +915,6 @@
    },
    {
     "members": [
-     "developers/tests/elidentity.js#constructor",
-     "developers/tests/mainflush.js#constructor"
-    ],
-    "lines": 13,
-    "exact": true
-   },
-   {
-    "members": [
      "developers/tests/director.js#cut",
      "developers/tests/fullmaplifecycle.js#blk",
      "developers/tests/ingamespect.js#fnOf"

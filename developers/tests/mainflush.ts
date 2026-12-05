@@ -13,7 +13,9 @@
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
 import sourceAst = require('./lib/source-ast');
+import testHelpers = require('./lib/test-helpers');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const { TestCell } = testHelpers;
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 /* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
@@ -139,14 +141,7 @@ function client(): FlushHandle {
         spects: [],
         __h: null,
         __env: {},
-        ogarbasicassembly: class implements FlushCell {
-            id: number | string; x: number; y: number; size: number; color: string; isFood: boolean; isVirus: boolean;
-            targetX: number; targetY: number; targetSize: number; isPlayerCell = false; targetNick = ''; skin: string | null = null;
-            removed?: boolean;
-            constructor(id: number | string, x: number, y: number, size: number, color: string, isFood: boolean, isVirus: boolean) {
-                this.id = id; this.x = x; this.y = y; this.size = size; this.color = color; this.isFood = isFood; this.isVirus = isVirus;
-                this.targetX = x; this.targetY = y; this.targetSize = size;
-            }
+        ogarbasicassembly: class extends TestCell<number | string> implements FlushCell {
             removeCell(): void {
                 const LM = g.LM!;
                 this.removed = true;
