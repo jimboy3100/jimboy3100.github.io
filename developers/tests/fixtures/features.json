@@ -208,6 +208,10 @@
    "paths": ["developers/tests/fixtures/trusted-origins.json", "developers/tests/origins.ts", "developers/tests/origins.js", "LMexpress/engine/core/agar-config/agar-auth.ts", "LMexpress/engine/core/agar-config/agar-auth.js", "LMexpress/extension/background.ts", "LMexpress/extension/background.js", "LMexpress/modules/theme/theme-data.ts", "LMexpress/modules/theme/theme-data.js", "Lc/auth/discord/relay.html", "developers/i18n/runtime.ts", "developers/i18n/runtime.js", "lib/lm-theme-bridge.ts", "lib/lm-theme-bridge.js"],
    "tests": ["origins"]
   },
+  "thirdparty": {
+   "paths": ["**/*.html", "developers/audit/vendor.json", "developers/audit/html-execution.ts", "developers/audit/html-execution.js", "developers/tests/fixtures/thirdparty-scripts.json", "developers/tests/thirdparty.ts", "developers/tests/thirdparty.js", "LMexpress/modules/shop/shop-uploader.ts", "LMexpress/modules/shop/shop-uploader.js"],
+   "tests": ["thirdparty"]
+  },
   "hooks": {
    "paths": ["developers/hooks/*", "developers/tools/hooks.ts", "developers/tools/hooks.js", "developers/tests/hooks.test.cts", "developers/tests/hooks.test.cjs"],
    "tests": ["hooks.test"]

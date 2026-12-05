@@ -229,6 +229,7 @@
     "tests/resourceledger.ts",
     "tests/lib/resource-ledger.ts",
     "tests/coupling.ts",
-    "tests/lmhooks.ts"
+    "tests/lmhooks.ts",
+    "tests/thirdparty.ts"
   ]
 }

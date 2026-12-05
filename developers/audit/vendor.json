@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Third-party files Legend Mod serves or loads. sha256 is of the committed bytes (LF line ends, what GitHub Pages serves). match: exact = the upstream file; final-newline = the upstream file plus a final newline; whitespace = the upstream file re-indented; modified / custom-build = see changes; unverified = no published file has these bytes. Checked by developers/tests/vendor.js.",
+  "about": "Third-party files Legend Mod serves or loads. sha256 is of the committed bytes (LF line ends, what GitHub Pages serves). match: exact = the upstream file; final-newline = the upstream file plus a final newline; whitespace = the upstream file re-indented; modified / custom-build = see changes; unverified = no published file has these bytes. Checked by developers/tests/vendor.js. An external entry's integrity is the sha384 of the exact upstream file: the bytes its URL serves (curl -sSf URL | openssl dgst -sha384 -binary | openssl base64 -A), checked equal to the same file of the npm tarball and to the hash its CDN publishes; developers/tests/thirdparty.js requires it on every page that loads the URL.",
   "files": [
     {
       "path": "lib/jquery-3.7.1.min.js",
@@ -463,7 +463,68 @@
       "notice": "Google reCAPTCHA terms of service",
       "consumers": [
         "play.html",
-        "LMexpress/LMexpress.html"
+        "LMexpress/LMexpress.html",
+        "LMexpress/engine/captcha.html"
+      ]
+    },
+    {
+      "url": "https://cdn.jsdelivr.net/npm/axios@1.22.0/dist/axios.min.js",
+      "name": "Axios",
+      "version": "1.22.0",
+      "upstream": "npm:axios@1.22.0/dist/axios.min.js",
+      "integrity": "sha384-fwqZ41RyKyKqHok2nJs3RlvbhfnG5NBrBq4PIf4CYkgMCyu/EVjQbXg2tvBcrEt2",
+      "license": "MIT",
+      "notice": "header",
+      "consumers": [
+        "nicks/nicknamechars.html"
+      ]
+    },
+    {
+      "url": "https://code.jquery.com/jquery-3.5.1.js",
+      "name": "jQuery",
+      "version": "3.5.1",
+      "upstream": "npm:jquery@3.5.1/dist/jquery.js",
+      "integrity": "sha384-/LjQZzcpTzaYn7qWqRIWYC5l8FWEZ2bIHIz0D73Uzba4pShEcdLdZyZkI4Kv676E",
+      "license": "MIT",
+      "notice": "header",
+      "consumers": [
+        "nicks/emoji/index.html"
+      ]
+    },
+    {
+      "url": "https://cdnjs.cloudflare.com/ajax/libs/jquery/2.1.3/jquery.min.js",
+      "name": "jQuery",
+      "version": "2.1.3",
+      "upstream": "npm:jquery@2.1.3/dist/jquery.min.js",
+      "integrity": "sha384-CgeP3wqr9h5YanePjYLENwCTSSEz42NJkbFpAFgHWQz7u3Zk8D00752ScNpXqGjS",
+      "license": "MIT",
+      "notice": "header",
+      "consumers": [
+        "Lc/members.html"
+      ]
+    },
+    {
+      "url": "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako.min.js",
+      "name": "pako",
+      "version": "1.0.11",
+      "upstream": "npm:pako@1.0.11/dist/pako.min.js",
+      "integrity": "sha384-4NCF4sE5VX/W8Juvr+V9At6hCk146OuwgRSD6r857Tlar3RMK6IkyQ7W0xnNCZnG",
+      "license": "MIT AND Zlib",
+      "notice": "LICENSE of npm:pako@1.0.11",
+      "consumers": [
+        "LMexpress/modules/shop/shop-uploader.ts"
+      ]
+    },
+    {
+      "url": "https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.js",
+      "name": "UPNG.js",
+      "version": "2.1.0",
+      "upstream": "npm:upng-js@2.1.0/UPNG.js",
+      "integrity": "sha384-5zRBkJ6IHy9ezWHX/cBuwC0SnrK23Cfx6G6kIjwR5no9khaSv2md2ZHMXphI3UCB",
+      "license": "MIT",
+      "notice": "LICENSE of npm:upng-js@2.1.0",
+      "consumers": [
+        "LMexpress/modules/shop/shop-uploader.ts"
       ]
     }
   ],

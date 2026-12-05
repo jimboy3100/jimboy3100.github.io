@@ -1,0 +1,14 @@
+{
+  "about": "External <script src> that may load without SRI (developers/tests/thirdparty.js). Every other external script of the tracked pages outside quarantine/ and monitor/ carries integrity and crossorigin, names a fixed release in its URL and has the integrity developers/audit/vendor.json external records for that URL. An exception names the URL (query ignored), each page that loads it and why it cannot be pinned; an exception no page uses any more fails, so it can go.",
+  "exceptions": [
+    {
+      "url": "https://www.google.com/recaptcha/api.js",
+      "pages": [
+        "LMexpress/LMexpress.html",
+        "LMexpress/engine/captcha.html",
+        "play.html"
+      ],
+      "reason": "Google reCAPTCHA service loader: Google serves no fixed release and changes the file without notice (it then loads its own versioned files), so no SRI hash can stay valid; agar.io login needs the live script. developers/audit/vendor.json external lists it with integrity null."
+    }
+  ]
+}

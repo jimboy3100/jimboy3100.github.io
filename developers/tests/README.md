@@ -114,6 +114,15 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   vendor file or page script, a consumer that does not reference its file and a stale README version fail;
   `--root DIR` checks another tree. A script, style sheet or map in `lib/` that no TypeScript source or
   `developers/` generator owns must be listed too.
+- `thirdparty.js`: third-party scripts are pinned (SEC-03). Every external `<script src>` of the tracked pages
+  outside `quarantine/` and `monitor/` (found by `developers/audit/html-execution.js`) carries `integrity` and
+  `crossorigin`, names a fixed release (x.y.z) and has the integrity `developers/audit/vendor.json` `external`
+  records for its URL (where vendor.json says how each hash was taken), or it has a reasoned exception for that
+  page in `fixtures/thirdparty-scripts.json` (an unused exception fails). The shop skin encoder
+  (`LMexpress/modules/shop/shop-uploader.ts`) loads pako and UPNG.js with the same SRI, and its PNG8 worker
+  runs a library only after its SHA-384 matches (run in a vm with forged, missing and matching bytes). A
+  self-test first proves that an unpinned CDN script, a missing crossorigin, an unversioned URL and a hash
+  other than the recorded one fail; `--page FILE...` checks only those pages.
 - `release-identity.js`: the version strings of one release agree. Every non-hash `www.legendmod.ml` `?v=` of
   play.html equals `window.OgVer` of `LMexpress/engine/core/stats/history-badges.ts`; every content-hash vendor
   ref (`?v=` and 12 hex digits) of play.html, LMexpress/LMexpress.html and `engine/core/boot/lib-guard.ts` equals

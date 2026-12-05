@@ -113,7 +113,7 @@ Every change to a `.ts` source:
 | Phones (`LMmobile/`) | `phonejoystick.js`, `phoneextras.js`, `mobileeditor.js`, `minimaprows.js`, `mobilestatsping.js`, `shortcutrows.js`, `clickfollow.js`; emulated mouse events (`window.lmIsEmulatedMouse`): `scantrick.js` |
 | Translations | `i18n.js` and `node developers/i18n/scan.js --strict` |
 | Deleting or moving files | `repo-integrity.js` and the audit in [developers/REPOSITORY.md](developers/REPOSITORY.md#public-url-and-deletion-safety-gate) |
-| Third-party files (`LMexpress/vendor/`, `lib/jquery-*`, CDN scripts of the game pages) | `vendor.js` (`developers/audit/vendor.json`, `lib/README.md`) |
+| Third-party files (`LMexpress/vendor/`, `lib/jquery-*`, CDN scripts of the game pages) | `vendor.js` (`developers/audit/vendor.json`, `lib/README.md`); CDN scripts of any page: `thirdparty.js` |
 
 Chrome tests (`glbatch.js`, `skinbanks.js`, `skinqueue.js`, `agarloader.js`, `menuhudtaps.js`,
 `dlphones.js`, `bench.js`, `smoke.js`, `run.js`) are for releases, not for each change.
