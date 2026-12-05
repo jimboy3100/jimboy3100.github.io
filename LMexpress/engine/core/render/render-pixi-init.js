@@ -716,10 +716,19 @@
             geom(P.bandGeom);
             each([P.cellBuf, P.cellQuad, P.bandBuf, P.fxQuad, P.textQuad,
                 P.foodQuad, P.ringQuad, P.ringAnn], function (b) { add(bufs, b); });
+            /* LIFE-PIXI-SOAK: P's GlPrograms (its shaders' ones, kept by Shader.destroy(false), and its program tables), each destroyed once */
+            var progs = new Set([P.foodProg, P.landProg, P.textProg, P.textOwnProg, gm && gm.hProg, gm && gm.fProg].concat(P.fxProg ? Object.values(P.fxProg) : [], Array.isArray(P.ringProg) ? P.ringProg : []));
+            shaders.forEach(function (s) { if ('glProgram' in s)
+                progs.add(s.glProgram); });
             nodes.forEach(function (n) { kill(n, false); });
             shaders.forEach(function (s) { kill(s, false); });
             geoms.forEach(function (g) { kill(g, false); });
             bufs.forEach(function (b) { kill(b); });
+            progs.forEach(function (p) { try {
+                if (p && typeof p === 'object' && 'destroy' in p && typeof p.destroy === 'function')
+                    p.destroy();
+            }
+            catch (e) { } });
             var groups = new Set();
             each(P.fx, function (ly) {
                 each(ly.groups, function (g) { add(groups, g); });
@@ -736,8 +745,6 @@
             if (gm) {
                 kill(gm.maskRT, true);
                 kill(gm.hRT, true);
-                kill(gm.hProg, false);
-                kill(gm.fProg, false);
                 if (gm.fbCanvas)
                     gm.fbCanvas.width = gm.fbCanvas.height = 0;
                 P.ghostMask = null;
@@ -746,8 +753,6 @@
             kill(P.gridRT, true);
             kill(P.skinNone);
             kill(P.textNone);
-            kill(P.textProg, false);
-            kill(P.textOwnProg, false);
             /* the cell layers' replay filter (_lmPixiReplay) is the removed fades' one: detached first */
             if (P.layers)
                 P.layers.text.filters = P.layers.bands.filters = null;
