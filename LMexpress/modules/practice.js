@@ -51,7 +51,7 @@
     function toast(kind, text) {
         /* the one plain-text toast, LM.ui.toast (theme/ui-kit.js: escaped, fails closed); this window
          * is built with LM.ui (el, LocalizedControls), so it keeps no copy of the toastr fallback */
-        var u = /** @type {LmUi | undefined} */ (window.LM && window.LM.ui);
+        var u = window.LM && window.LM.ui;
         if (u && typeof u.toast === 'function')
             u.toast(kind, text);
     }
@@ -359,7 +359,7 @@
             return;
         var l = LM(), s = ses;
         clearInterval(s.timer);
-        /** @type {PrSocket} */ (s.sock).readyState = 3;
+        s.sock.readyState = 3;
         setRecording(false);
         ses = null;
         P.on = false;
@@ -422,7 +422,7 @@
         var app = window.application;
         if (prev && isRealWs(prev.ws) && app && app.gameServerJoin) {
             try {
-                if (prev.gm && $('#gamemode option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === /** @type {PrPrev} */ (prev).gm; }).length)
+                if (prev.gm && $('#gamemode option').filter(/** @this {HTMLOptionElement} */ function () { return this.value === prev.gm; }).length)
                     $('#gamemode').val(prev.gm);
             }
             catch (e) { }
@@ -456,7 +456,7 @@
     /* ------------------------------------------------------------------ */
     /* Overlay: ghost, goals, path, aim line                               */
     /* ------------------------------------------------------------------ */
-    var ov = /** @type {HTMLCanvasElement | null} */ (null), ovRaf = 0;
+    var ov = null, ovRaf = 0;
     function overlayOn() { if (!ovRaf)
         ovRaf = requestAnimationFrame(drawOverlay); }
     function overlayClear() { if (ov) /** @type {CanvasRenderingContext2D} */
@@ -570,7 +570,7 @@
     /* ------------------------------------------------------------------ */
     /* HUD: exercise, progress, current vs best mass graph, quick buttons  */
     /* ------------------------------------------------------------------ */
-    var H = /** @type {PrHud | null} */ (null), hudTimer = 0;
+    var H = null, hudTimer = 0;
     /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string | null} [text] @param {Record<string, string>} [attrs] @returns {HTMLElementTagNameMap[K]} */
     function el(tag, css, text, attrs) {
         return /** @type {NonNullable<LmUi['el']>} */ ( /** @type {LmUi} */(window.LM && window.LM.ui).el)(tag, css, text, attrs);
@@ -750,7 +750,7 @@
         var f = S.FIELDS[key];
         var inp = el('input', '', null, { type: 'number', min: String(f.min), max: String(f.max), step: '1', inputmode: 'numeric' });
         inp.addEventListener('change', function () {
-            var o = /** @type {Record<string, unknown>} */ ({});
+            var o = {};
             o[key] = +inp.value;
             setCfg(o);
         });
@@ -761,7 +761,7 @@
         var s = el('select');
         /* opts: [value, text key] */
         opts.forEach(function (o) { var op = el('option'); op.value = String(o[0]); s.appendChild(op); L(function () { op.textContent = T(/** @type {string} */ (o[1])); }); });
-        s.addEventListener('change', function () { var o = /** @type {Record<string, unknown>} */ ({}); o[key] = key === 'splitMode' ? s.value : +s.value; setCfg(o); });
+        s.addEventListener('change', function () { var o = {}; o[key] = key === 'splitMode' ? s.value : +s.value; setCfg(o); });
         return s;
     }
     /** @param {Record<string, unknown>} o */

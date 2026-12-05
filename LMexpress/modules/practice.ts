@@ -95,7 +95,7 @@
     function toast(kind: 'success' | 'info' | 'warning' | 'error', text: unknown) {
         /* the one plain-text toast, LM.ui.toast (theme/ui-kit.js: escaped, fails closed); this window
          * is built with LM.ui (el, LocalizedControls), so it keeps no copy of the toastr fallback */
-        var u = /** @type {LmUi | undefined} */ ((window.LM && window.LM.ui) as LmUi | undefined);
+        var u: LmUi | undefined = window.LM && window.LM.ui;
         if (u && typeof u.toast === 'function') u.toast(kind, text);
     }
     function LM() { return window.legendmod || null; }
@@ -266,7 +266,7 @@
             try { l.closeConnection(); } catch (e) { }
             if (tok) tok.value = '';
         }
-        ses = /** @type {PrSession} */ (({ cfg: (c as PrConfig), prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: false }) as PrSession);
+        ses = /** @type {PrSession} */ (({ cfg: c, prev: prev, errors: 0, acc: 0, last: performance.now(), idleAt: 0, done: false, paused: false }) as PrSession);
         setRecording(true);
         try { l.flushCellsData(); } catch (e) { }
         /* back to P1 through the one selection operation (an automatic why: no spawn; it calls
@@ -291,9 +291,9 @@
          * FX, death cinematic, shake and death UI lock (showMenu dropped); teardown restores it */
         if (l.gameMode === ':teams' || l.gameMode === ':party' || l.gameMode === ':expandingland') window.lmSetGameMode(':ffa', 'practice start');
         if (!l.playerNick) l.playerNick = (c as PrConfig).name;
-        ses.w = S.createWorld(c as PrConfig);
+        ses.w = S.createWorld(c);
         ses.view = S.createView();
-        ses.key = S.bestKey(c as PrConfig);
+        ses.key = S.bestKey(c);
         var b = loadStore().best[ses.key];
         ses.best = b ? { s: b.s, g: b.g } : null;
         P.on = true;
@@ -319,7 +319,7 @@
         if (!ses) return;
         var l = LM(), s = ses;
         clearInterval(s.timer);
-        /** @type {PrSocket} */ ((s.sock) as PrSocket).readyState = 3;
+        s.sock.readyState = 3;
         setRecording(false);
         ses = null;
         P.on = false;
@@ -357,7 +357,7 @@
     function rejoinPrev(prev: PrPrev | null) {
         var app = window.application;
         if (prev && isRealWs(prev.ws) && app && app.gameServerJoin) {
-            try { if (prev.gm && $('#gamemode option').filter(/** @this {HTMLOptionElement} */ function (this: HTMLOptionElement) { return this.value === /** @type {PrPrev} */ ((prev) as PrPrev).gm; }).length) $('#gamemode').val(prev.gm); } catch (e) { }
+            try { if (prev.gm && $('#gamemode option').filter(/** @this {HTMLOptionElement} */ function (this: HTMLOptionElement) { return this.value === prev.gm; }).length) $('#gamemode').val(prev.gm); } catch (e) { }
             app.gameServerJoin(prev.ws);
             return;
         }
@@ -386,7 +386,7 @@
     /* ------------------------------------------------------------------ */
     /* Overlay: ghost, goals, path, aim line                               */
     /* ------------------------------------------------------------------ */
-    var ov = /** @type {HTMLCanvasElement | null} */ ((null) as HTMLCanvasElement | null), ovRaf = 0;
+    var ov: HTMLCanvasElement | null = null, ovRaf = 0;
     function overlayOn() { if (!ovRaf) ovRaf = requestAnimationFrame(drawOverlay); }
     function overlayClear() { if (ov) /** @type {CanvasRenderingContext2D} */ ((ov.getContext('2d')) as CanvasRenderingContext2D).clearRect(0, 0, ov.width, ov.height); }
     /* leaving practice: the overlay canvas goes away (made again by the next session) */
@@ -472,7 +472,7 @@
     /* ------------------------------------------------------------------ */
     /* HUD: exercise, progress, current vs best mass graph, quick buttons  */
     /* ------------------------------------------------------------------ */
-    var H = /** @type {PrHud | null} */ ((null) as PrHud | null), hudTimer = 0;
+    var H: PrHud | null = null, hudTimer = 0;
     /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string | null} [text] @param {Record<string, string>} [attrs] @returns {HTMLElementTagNameMap[K]} */
     function el<K extends keyof HTMLElementTagNameMap>(tag: K, css?: string, text?: string | null, attrs?: Record<string, string>): HTMLElementTagNameMap[K] {
         return /** @type {NonNullable<LmUi['el']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).el) as NonNullable<LmUi['el']>)(tag, css, text, attrs);
@@ -628,7 +628,7 @@
         var f = S.FIELDS[key];
         var inp = el('input', '', null, { type: 'number', min: String(f.min), max: String(f.max), step: '1', inputmode: 'numeric' });
         inp.addEventListener('change', function () {
-            var o = /** @type {Record<string, unknown>} */ (({}) as Record<string, unknown>); o[key] = +inp.value;
+            var o: Record<string, unknown> = {}; o[key] = +inp.value;
             setCfg(o);
         });
         return inp;
@@ -638,7 +638,7 @@
         var s = el('select');
         /* opts: [value, text key] */
         opts.forEach(function (o) { var op = el('option'); op.value = String(o[0]); s.appendChild(op); L(function () { op.textContent = T(/** @type {string} */ ((o[1]) as string)); }); });
-        s.addEventListener('change', function () { var o = /** @type {Record<string, unknown>} */ (({}) as Record<string, unknown>); o[key] = key === 'splitMode' ? s.value : +s.value; setCfg(o); });
+        s.addEventListener('change', function () { var o: Record<string, unknown> = {}; o[key] = key === 'splitMode' ? s.value : +s.value; setCfg(o); });
         return s;
     }
     /** @param {Record<string, unknown>} o */

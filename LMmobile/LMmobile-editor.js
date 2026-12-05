@@ -100,7 +100,7 @@
     function cleanLayout(l) {
         if (!isObj(l) || !isObj(l.controls))
             return null;
-        var out = ({ controls: {} }), n = 0;
+        var out = { controls: {} }, n = 0;
         CONTROLS.forEach(function (c) {
             if (!own(l.controls, c.id))
                 return;
@@ -461,7 +461,7 @@
     /* ═══ Editor ═══ */
     /* the overlay, its bar and the named layouts dialog: there only while the editor is open
      * (the casts to HTMLElement below: places that only run inside the open editor) */
-    var ov = (null), bar = (null), layDlg = (null);
+    var ov = null, bar = null, layDlg = null;
     var work = null; /* { landscape, portrait } being edited */
     var orient = 'landscape';
     var defs = {}; /* id -> default rectangle (where LMmobile.js puts it) in this orientation */
@@ -471,7 +471,7 @@
     var sel = null;
     var drag = null;
     function present() {
-        var els = H.controls(), out = ([]);
+        var els = H.controls(), out = [];
         CONTROLS.forEach(function (c) { if (c.zone || els[c.id])
             out.push(c); });
         return out;
@@ -481,7 +481,7 @@
         return { x: r.left, y: r.top, w: r.width, h: r.height };
     }
     function measure() {
-        var v = vwh(), els = H.controls(), off = ([]);
+        var v = vwh(), els = H.controls(), off = [];
         defs = {};
         fixedRects = [];
         ctxOff = {};
@@ -528,7 +528,7 @@
             if (lr.w >= 10 && lr.h >= 10 && lr.x < v.w && lr.y < v.h)
                 fixedRects.push({ id: 'leaderboard', lk: 'modules.hudeditor.comp.leaderboard', x: lr.x, y: lr.y, w: lr.w, h: lr.h, fixed: true });
         }
-        var mine = ([]);
+        var mine = [];
         for (var k in els)
             if (els[k])
                 mine.push(els[k]);
@@ -821,7 +821,7 @@
                 d.style.borderRadius = '50%';
             (ov).insertBefore(d, (ov).firstChild);
         });
-        var items = ([]);
+        var items = [];
         var mbSmall = false;
         list.forEach(function (c) {
             var r = rectFor(c.id), e = entryOf(c.id), p = px[c.id];

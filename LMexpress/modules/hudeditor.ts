@@ -86,7 +86,7 @@
         if ((e as Record<string, unknown>).lock === true) out.lock = true;
         if ((e as Record<string, unknown>).hide === true) out.hide = true;
         /* h, x, v, y and s are set together */
-        return out.h || out.lock || out.hide ? /** @type {HeEntry} */ ((out) as HeEntry) : null;
+        return out.h || out.lock || out.hide ? out : null;
     }
     /** @param {unknown} c untrusted (storage, scripts): checked below @returns {HeComps} */
     function cleanComps(c: unknown): HeComps {
@@ -249,7 +249,7 @@
      * Returns [{ left, top }] (screen px) or null per item. */
     /** @param {Array<{ f: HeRect, w: number, h: number } | null>} items @param {HeRect[] | null | undefined} obstacles @param {HeView} view */
     function labelSpots(items: Array<{ f: HeRect, w: number, h: number } | null>, obstacles: HeRect[] | null | undefined, view: HeView) {
-        var placed = /** @type {HeRect[]} */ (([]) as HeRect[]), out = [];
+        var placed: HeRect[] = [], out = [];
         /** @param {HeRect} a @param {HeRect} b */
         var hit = function (a: HeRect, b: HeRect) { return a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height; };
         /** @param {HeRect} r */
@@ -363,7 +363,7 @@
     var boosts: Record<string, number> = {};    /* temporary size factors (phone minimap tap) */
     /** @type {Record<string, HeEntry | null | undefined>} */
     var eff: Record<string, HeEntry | null | undefined> = {};       /* the entries as drawn: clamped to the screen */
-    var styleEl = /** @type {HTMLElement | null} */ ((null) as HTMLElement | null), timer = 0, rafId = 0;
+    var styleEl: HTMLElement | null = null, timer = 0, rafId = 0;
 
     function comps() {
         if (preview) return preview.c;
@@ -455,7 +455,7 @@
         if (!(v.w > 0 && v.h > 0)) return;
         for (var i = 0; i < COMPONENTS.length; i++) {
             var comp = COMPONENTS[i], e = c[comp.id];
-            var el = /** @type {HTMLElement | null} */ ((D.querySelector(comp.sel)) as HTMLElement | null);
+            var el: HTMLElement | null = D.querySelector(comp.sel);
             if (el && e && e.h) stashInline(el, true);
             if (!e || !e.h || !el) continue;
             var box = measureBox(el, comp);
@@ -508,7 +508,7 @@
         for (var i = 0; i < COMPONENTS.length; i++) {
             var id = COMPONENTS[i].id;
             if (c && c[id] && c[id].h) continue;
-            var el = /** @type {HTMLElement | null} */ ((D.querySelector(COMPONENTS[i].sel)) as HTMLElement | null);
+            var el: HTMLElement | null = D.querySelector(COMPONENTS[i].sel);
             if (el && stashInline(el, false)) back = true;
         }
         return back;
@@ -602,7 +602,7 @@
     /* the editor UI is its own file, loaded on first use by the one feature loader
      * (window._lmLoader.load, engine/core/loader/feature-loaders.js; a failed load is tried again
      * on the next open) */
-    var uiLoading = false, uiQueue = /** @type {Array<(ui: HeUi) => void>} */ (([]) as Array<(ui: HeUi) => void>);
+    var uiLoading = false, uiQueue: Array<(ui: HeUi) => void> = [];
     /** @param {(ui: HeUi) => void} cb */
     function withUI(cb: (ui: HeUi) => void) {
         if (W.LMHudEditorUI) { cb(W.LMHudEditorUI); return; }
@@ -640,7 +640,7 @@
         }
         var st = load();
         if (storeReadBlocked) return false;
-        var cur = layoutByName(st.active), c = /** @type {HeComps} */ ((cur ? clone(cur.c) : {}) as HeComps), n = 0;
+        var cur = layoutByName(st.active), c: HeComps = cur ? clone(cur.c) : {}, n = 0;
         for (var id in add) {
             if (!own.call(add, id) || !add[id].h || (c[id] && c[id].h)) continue;
             if (c[id] && c[id].lock) add[id].lock = true;
@@ -681,7 +681,7 @@
      * an open editor change nothing (false). true when saved and drawn. */
     api.place = function (id, e) {
         if (!own.call(BY_ID, id) || preview) return false;
-        var cur = layoutByName(load().active), c = /** @type {HeComps} */ ((cur ? clone(cur.c) : {}) as HeComps), old = c[id];
+        var cur = layoutByName(load().active), c: HeComps = cur ? clone(cur.c) : {}, old = c[id];
         if (old && old.lock) return false;
         if (e) {
             var ne = cleanEntry(e);

@@ -91,7 +91,7 @@
     }
     function cleanLayout(l: unknown): LmMobileLayout | null {
         if (!isObj(l) || !isObj(l.controls)) return null;
-        var out =  (({ controls: {} }) as LmMobileLayout), n = 0;
+        var out: LmMobileLayout =  { controls: {} }, n = 0;
         CONTROLS.forEach(function (c) {
             if (!own(l.controls, c.id)) return;
             /* l.controls: an object (isObj above) */
@@ -389,7 +389,7 @@
     /* ═══ Editor ═══ */
     /* the overlay, its bar and the named layouts dialog: there only while the editor is open
      * (the casts to HTMLElement below: places that only run inside the open editor) */
-    var ov =  ((null) as HTMLElement | null), bar =  ((null) as HTMLElement | null), layDlg =  ((null) as HTMLElement | null);
+    var ov: HTMLElement | null =  null, bar: HTMLElement | null =  null, layDlg: HTMLElement | null =  null;
     var work: LmMobileLayoutPair | null = null;      /* { landscape, portrait } being edited */
     var orient: LmMobileOrient = 'landscape';
     var defs: { [id: string]: LmMobileRect } = {};        /* id -> default rectangle (where LMmobile.js puts it) in this orientation */
@@ -399,7 +399,7 @@
     var sel: string | null = null;
     var drag: LmMobileDrag | null = null;
     function present(): LmMobileControlDef[] {
-        var els = H.controls(), out =  (([]) as LmMobileControlDef[]);
+        var els = H.controls(), out: LmMobileControlDef[] =  [];
         CONTROLS.forEach(function (c) { if (c.zone || els[c.id]) out.push(c); });
         return out;
     }
@@ -408,7 +408,7 @@
         return { x: r.left, y: r.top, w: r.width, h: r.height };
     }
     function measure() {
-        var v = vwh(), els = H.controls(), off =  (([]) as string[]);
+        var v = vwh(), els = H.controls(), off: string[] =  [];
         defs = {};
         fixedRects = [];
         ctxOff = {};
@@ -447,7 +447,7 @@
             }
             if (lr.w >= 10 && lr.h >= 10 && lr.x < v.w && lr.y < v.h) fixedRects.push({ id: 'leaderboard', lk: 'modules.hudeditor.comp.leaderboard', x: lr.x, y: lr.y, w: lr.w, h: lr.h, fixed: true });
         }
-        var mine =  (([]) as (Element | null)[]);
+        var mine: (Element | null)[] =  [];
         for (var k in els) if (els[k]) mine.push(els[k]);
         var left = H.root && H.root.drawer ? H.root.drawer.children : [];
         for (var i = 0; i < left.length; i++) {
@@ -673,7 +673,7 @@
             if (f.round) d.style.borderRadius = '50%';
              ((ov) as HTMLElement).insertBefore(d, ((ov) as HTMLElement).firstChild);
         });
-        var items =  (([]) as LmMobileOverlapItem[]);
+        var items: LmMobileOverlapItem[] =  [];
         var mbSmall = false;
         list.forEach(function (c) {
             var r = rectFor(c.id), e = entryOf(c.id), p = px[c.id];

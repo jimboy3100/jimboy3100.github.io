@@ -143,7 +143,7 @@
     /* Stored list -> clean list: anything malformed is dropped, text re-capped, ids unique. */
     /** @param {unknown} arr @returns {NfItem[]} */
     function sanitizeItems(arr) {
-        var out = /** @type {NfItem[]} */ ([]), seen = /** @type {Record<number, number>} */ ({});
+        var out = [], seen = {};
         if (!Array.isArray(arr))
             return out;
         for (var i = 0; i < arr.length; i++) {
@@ -270,7 +270,7 @@
     } }
     function now() { return Date.now(); }
     /* state, prefs: set by load(), which every user calls first (the casts below: after load()) */
-    var state = /** @type {NfState | null} */ (null), prefs = /** @type {NfPrefs | null} */ (null), saveTimer = /** @type {number | null} */ (null);
+    var state = null, prefs = null, saveTimer = null;
     function load() {
         if (state)
             return;
@@ -681,7 +681,7 @@
         build: function () {
             var d = root.document;
             this.css();
-            var p = /** @type {HTMLDivElement & { _lmEsc?: boolean }} */ (d.createElement('div'));
+            var p = d.createElement('div');
             p.id = 'lm-notif-panel';
             p.classList.add('lm-modal-container', 'lm-w');
             p.setAttribute('role', 'dialog');
@@ -929,7 +929,7 @@
         return true;
     }
     function avoidRects() {
-        var d = root.document, out = /** @type {{ left: number, top: number, right: number, bottom: number }[]} */ ([]);
+        var d = root.document, out = [];
         var w = root.innerWidth || 0, h = root.innerHeight || 0, area = w * h;
         var budget = 1500;
         /** @param {Element} parent @param {number} depth */

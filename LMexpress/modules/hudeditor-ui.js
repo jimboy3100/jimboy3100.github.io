@@ -103,11 +103,11 @@
     }
     /* ═══ State ═══ */
     /* the elements exist while the editor is open (root in the page); null when it is closed */
-    var root = /** @type {HeRoot | null} */ (null), panel = /** @type {HTMLDivElement | null} */ (null), frames = /** @type {Record<string, HTMLDivElement>} */ ({}), guideX = /** @type {HTMLDivElement | null} */ (null), guideY = /** @type {HTMLDivElement | null} */ (null);
-    var draft = /** @type {HeComps} */ ({}), curName = '', baseSig = '', selected = '', drag = /** @type {HeDrag | null} */ (null), pdrag = /** @type {{ id: number, x0: number, y0: number, l: number, t: number } | null} */ (null);
+    var root = null, panel = null, frames = {}, guideX = null, guideY = null;
+    var draft = {}, curName = '', baseSig = '', selected = '', drag = null, pdrag = null;
     /* hint: the toastr element of the hint (jQuery, untyped: only handed back to toastr.clear) */
     var menuWasOpen = false, /** @type {unknown} */ hint = null, escAt = 0, delArm = 0, userMoved = false;
-    var listEl = /** @type {HTMLDivElement | null} */ (null), layoutSel = /** @type {HTMLSelectElement | null} */ (null), nameIn = /** @type {HTMLInputElement | null} */ (null), snapCb = /** @type {HTMLInputElement | null} */ (null), gridSel = /** @type {HTMLSelectElement | null} */ (null), delBtn = /** @type {HTMLButtonElement | null} */ (null);
+    var listEl = null, layoutSel = null, nameIn = null, snapCb = null, gridSel = null, delBtn = null;
     function isOpen() { return !!(root && root.parentNode); }
     function sig() { return JSON.stringify(core.cleanComps(draft)); }
     function dirty() { return sig() !== baseSig; }
@@ -135,7 +135,7 @@
      * can show it with a tap (shownOnTap: the full stats line on a phone). */
     /** @param {HeComp} comp @returns {HeMeasure | null} */
     function measure(comp) {
-        var el = /** @type {HTMLElement | null} */ (D.querySelector(comp.sel));
+        var el = D.querySelector(comp.sel);
         if (!el)
             return null;
         var r = el.getBoundingClientRect(), ghost = false, st = null;
@@ -247,7 +247,7 @@
     }
     /** @param {string} id @param {'lock' | 'hide'} flag */
     function toggleFlag(id, flag) {
-        var e = /** @type {HeEntry} */ (clone(entry(id) || {}));
+        var e = clone(entry(id) || {});
         if (e[flag])
             delete e[flag];
         else
@@ -315,7 +315,7 @@
     }
     /* the frame names apart from each other and from the resize handles (core.labelSpots) */
     function placeLabels() {
-        var items = /** @type {Array<{ f: HeRect, w: number, h: number } | null>} */ ([]), hs = /** @type {HeRect[]} */ ([]), els = /** @type {Array<HTMLElement | null>} */ ([]);
+        var items = [], hs = [], els = [];
         core.COMPONENTS.forEach(function (c) {
             var f = frames[c.id], l = f && /** @type {HTMLElement | null} */ (f.querySelector('.lm-he-l'));
             if (!l || f.style.display === 'none') {
@@ -342,7 +342,7 @@
     }
     /** @param {string} id */
     function otherRects(id) {
-        var out = /** @type {HeRect[]} */ ([]);
+        var out = [];
         core.COMPONENTS.forEach(function (c) {
             if (c.id === id)
                 return;
@@ -458,10 +458,10 @@
         var v = view(), pw = panel.offsetWidth, ph = panel.offsetHeight;
         if (avoid && !overlap(frameRect(panel), avoid))
             return;
-        var rects = /** @type {HeRect[]} */ ([]);
+        var rects = [];
         core.COMPONENTS.forEach(function (c) { var f = frames[c.id]; if (f && f.style.display !== 'none')
             rects.push(frameRect(f)); });
-        var best = /** @type {number | null} */ (null), bestA = Infinity;
+        var best = null, bestA = Infinity;
         [(v.w - pw) / 2, 8, v.w - pw - 8].forEach(function (x) {
             x = Math.max(0, Math.round(x));
             var pr = { left: x, top: 8, width: pw, height: ph }, a = 0;
@@ -739,7 +739,7 @@
             return;
         }
         var step = e.shiftKey ? 10 : 1;
-        var mv = /** @type {Record<string, number[]>} */ ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] })[e.key];
+        var mv = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] })[e.key];
         if (mv && selected) {
             e.preventDefault();
             nudge(selected, mv[0], mv[1]);
@@ -766,7 +766,7 @@
             var f = frames[c.id];
             if (!f)
                 return;
-            var l = f.querySelector('.lm-he-l'), rs = /** @type {HTMLElement | null} */ (f.querySelector('.lm-he-rs'));
+            var l = f.querySelector('.lm-he-l'), rs = f.querySelector('.lm-he-rs');
             if (l)
                 l.textContent = HE.compLabel(c);
             if (rs)

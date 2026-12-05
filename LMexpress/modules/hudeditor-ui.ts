@@ -104,11 +104,11 @@
     /* ═══ State ═══ */
 
     /* the elements exist while the editor is open (root in the page); null when it is closed */
-    var root = /** @type {HeRoot | null} */ ((null) as HeRoot | null), panel = /** @type {HTMLDivElement | null} */ ((null) as HTMLDivElement | null), frames = /** @type {Record<string, HTMLDivElement>} */ (({}) as Record<string, HTMLDivElement>), guideX = /** @type {HTMLDivElement | null} */ ((null) as HTMLDivElement | null), guideY = /** @type {HTMLDivElement | null} */ ((null) as HTMLDivElement | null);
-    var draft = /** @type {HeComps} */ (({}) as HeComps), curName = '', baseSig = '', selected = '', drag = /** @type {HeDrag | null} */ ((null) as HeDrag | null), pdrag = /** @type {{ id: number, x0: number, y0: number, l: number, t: number } | null} */ ((null) as { id: number, x0: number, y0: number, l: number, t: number } | null);
+    var root: HeRoot | null = null, panel: HTMLDivElement | null = null, frames: Record<string, HTMLDivElement> = {}, guideX: HTMLDivElement | null = null, guideY: HTMLDivElement | null = null;
+    var draft: HeComps = {}, curName = '', baseSig = '', selected = '', drag: HeDrag | null = null, pdrag: { id: number, x0: number, y0: number, l: number, t: number } | null = null;
     /* hint: the toastr element of the hint (jQuery, untyped: only handed back to toastr.clear) */
     var menuWasOpen = false, /** @type {unknown} */ hint: unknown = null, escAt = 0, delArm = 0, userMoved = false;
-    var listEl = /** @type {HTMLDivElement | null} */ ((null) as HTMLDivElement | null), layoutSel = /** @type {HTMLSelectElement | null} */ ((null) as HTMLSelectElement | null), nameIn = /** @type {HTMLInputElement | null} */ ((null) as HTMLInputElement | null), snapCb = /** @type {HTMLInputElement | null} */ ((null) as HTMLInputElement | null), gridSel = /** @type {HTMLSelectElement | null} */ ((null) as HTMLSelectElement | null), delBtn = /** @type {HTMLButtonElement | null} */ ((null) as HTMLButtonElement | null);
+    var listEl: HTMLDivElement | null = null, layoutSel: HTMLSelectElement | null = null, nameIn: HTMLInputElement | null = null, snapCb: HTMLInputElement | null = null, gridSel: HTMLSelectElement | null = null, delBtn: HTMLButtonElement | null = null;
 
     function isOpen() { return !!(root && root.parentNode); }
     function sig() { return JSON.stringify(core.cleanComps(draft)); }
@@ -136,7 +136,7 @@
      * can show it with a tap (shownOnTap: the full stats line on a phone). */
     /** @param {HeComp} comp @returns {HeMeasure | null} */
     function measure(comp: HeComp): HeMeasure | null {
-        var el = /** @type {HTMLElement | null} */ ((D.querySelector(comp.sel)) as HTMLElement | null);
+        var el: HTMLElement | null = D.querySelector(comp.sel);
         if (!el) return null;
         var r = el.getBoundingClientRect(), ghost = false, st = null;
         if (!(r.width >= 1 && r.height >= 1)) {
@@ -231,7 +231,7 @@
     }
     /** @param {string} id @param {'lock' | 'hide'} flag */
     function toggleFlag(id: string, flag: 'lock' | 'hide') {
-        var e = /** @type {HeEntry} */ ((clone(entry(id) || {})) as HeEntry);
+        var e: HeEntry = clone(entry(id) || {});
         if (e[flag]) delete e[flag]; else e[flag] = true;
         setEntry(id, e);
         update();
@@ -291,7 +291,7 @@
     }
     /* the frame names apart from each other and from the resize handles (core.labelSpots) */
     function placeLabels() {
-        var items = /** @type {Array<{ f: HeRect, w: number, h: number } | null>} */ (([]) as Array<{ f: HeRect, w: number, h: number } | null>), hs = /** @type {HeRect[]} */ (([]) as HeRect[]), els = /** @type {Array<HTMLElement | null>} */ (([]) as Array<HTMLElement | null>);
+        var items: Array<{ f: HeRect, w: number, h: number } | null> = [], hs: HeRect[] = [], els: Array<HTMLElement | null> = [];
         core.COMPONENTS.forEach(function (c) {
             var f = frames[c.id], l = f && /** @type {HTMLElement | null} */ ((f.querySelector('.lm-he-l')) as HTMLElement | null);
             if (!l || f.style.display === 'none') { items.push(null); els.push(null); return; }
@@ -312,7 +312,7 @@
     }
     /** @param {string} id */
     function otherRects(id: string) {
-        var out = /** @type {HeRect[]} */ (([]) as HeRect[]);
+        var out: HeRect[] = [];
         core.COMPONENTS.forEach(function (c) {
             if (c.id === id) return;
             var f = frames[c.id];
@@ -411,9 +411,9 @@
         if (!panel || userMoved || drag) return;
         var v = view(), pw = panel.offsetWidth, ph = panel.offsetHeight;
         if (avoid && !overlap(frameRect(panel), avoid)) return;
-        var rects = /** @type {HeRect[]} */ (([]) as HeRect[]);
+        var rects: HeRect[] = [];
         core.COMPONENTS.forEach(function (c) { var f = frames[c.id]; if (f && f.style.display !== 'none') rects.push(frameRect(f)); });
-        var best = /** @type {number | null} */ ((null) as number | null), bestA = Infinity;
+        var best: number | null = null, bestA = Infinity;
         [(v.w - pw) / 2, 8, v.w - pw - 8].forEach(function (x) {
             x = Math.max(0, Math.round(x));
             var pr = { left: x, top: 8, width: pw, height: ph }, a = 0;
@@ -644,7 +644,7 @@
         if (typing) return;
         if (e.key === 'Enter') { e.preventDefault(); done(); return; }
         var step = e.shiftKey ? 10 : 1;
-        var mv = /** @type {Record<string, number[]>} */ (({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }) as Record<string, number[]>)[e.key];
+        var mv = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] })[e.key];
         if (mv && selected) { e.preventDefault(); nudge(selected, mv[0], mv[1]); return; }
         if ((e.key === '+' || e.key === '=' || e.key === '-') && selected) { e.preventDefault(); scaleBy(selected, e.key === '-' ? 1 / 1.05 : 1.05); }
     }
@@ -662,7 +662,7 @@
         core.COMPONENTS.forEach(function (c) {
             var f = frames[c.id];
             if (!f) return;
-            var l = f.querySelector('.lm-he-l'), rs = /** @type {HTMLElement | null} */ ((f.querySelector('.lm-he-rs')) as HTMLElement | null);
+            var l = f.querySelector('.lm-he-l'), rs: HTMLElement | null = f.querySelector('.lm-he-rs');
             if (l) l.textContent = HE.compLabel(c);
             if (rs) rs.title = t('bigger') + ' / ' + t('smaller');
         });

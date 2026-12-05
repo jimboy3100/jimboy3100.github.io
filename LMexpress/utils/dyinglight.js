@@ -674,7 +674,7 @@
                 };
                 names.forEach(function (v) {
                     /* i18n-ok: CSS */
-                    var b = /** @type {HTMLButtonElement & { _lmV?: string }} */ (mk('button', null, null, 'flex:1 1 120px;min-height:var(--lm-w-ctl,28px);padding:6px 8px;text-align:left;cursor:pointer;color:inherit;border:1px solid;border-radius:var(--lm-radius-s,4px)'));
+                    var b = mk('button', null, null, 'flex:1 1 120px;min-height:var(--lm-w-ctl,28px);padding:6px 8px;text-align:left;cursor:pointer;color:inherit;border:1px solid;border-radius:var(--lm-radius-s,4px)');
                     b.type = 'button';
                     b._lmV = v;
                     b.appendChild(mk('div', null, tx('pkg.dlv3dir.' + v), 'font-weight:700'));

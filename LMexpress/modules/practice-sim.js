@@ -107,12 +107,12 @@
     /* the exercise's defaults over the current settings (when another exercise is chosen) */
     /** @param {Record<string, unknown>} c @param {string} ex */
     function withDefaults(c, ex) {
-        var o = /** @type {Record<string, unknown>} */ ({}), k;
+        var o = {}, k;
         for (k in c)
             if (Object.prototype.hasOwnProperty.call(c, k))
                 o[k] = c[k];
         o.exercise = ex;
-        var d = /** @type {Record<string, unknown>} */ ((EXERCISES[ex] || EXERCISES.free).defaults);
+        var d = (EXERCISES[ex] || EXERCISES.free).defaults;
         for (k in d)
             o[k] = d[k];
         return sanitizeConfig(o);
@@ -1561,7 +1561,7 @@
     /* reads an update the way updateCells reads a non-integrity private server (tests) */
     /** @param {ArrayBuffer} buf @returns {SimDecoded | null} */
     function decodeUpdate(buf) {
-        var dv = new DataView(buf), o = 0, r = /** @type {SimDecoded} */ ({ eats: [], cells: [], removes: [] });
+        var dv = new DataView(buf), o = 0, r = { eats: [], cells: [], removes: [] };
         var str = function () { var s = ''; for (;;) {
             var ch = dv.getUint8(o++);
             if (!ch)

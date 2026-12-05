@@ -106,9 +106,9 @@
         fileBytes: 512 * 1048576       /* a .lm file, or a link's download, as text */
     };
     /** @param {string} what @returns {RsErr} */
-    function limitErr(what: string): RsErr { var e = /** @type {RsErr} */ ((new Error('replay too large: ' + what)) as RsErr); e.lmBig = true; return e; }
+    function limitErr(what: string): RsErr { var e: RsErr = new Error('replay too large: ' + what); e.lmBig = true; return e; }
     /** @returns {RsErr} */
-    function staleErr(): RsErr { var e = /** @type {RsErr} */ ((new Error('replaced by a newer request')) as RsErr); e.lmStale = true; return e; }
+    function staleErr(): RsErr { var e: RsErr = new Error('replaced by a newer request'); e.lmStale = true; return e; }
 
     /** @param {unknown} v @returns {v is number} */
     function isNum(v: unknown): v is number { return typeof v === 'number' && isFinite(v); }
@@ -264,7 +264,7 @@
     /* the part of dl for a clip from fromT to toT, times from base: the state at fromT first */
     /** @param {RsDl[] | null | undefined} dl @param {number} base @param {number} fromT @param {number} toT @returns {RsDlLook[]} */
     function cutDl(dl: RsDl[] | null | undefined, base: number, fromT: number, toT: number): RsDlLook[] {
-        var out = /** @type {RsDlLook[]} */ (([]) as RsDlLook[]), s = dlAt(dl, fromT), last = null;
+        var out: RsDlLook[] = [], s = dlAt(dl, fromT), last = null;
         for (var i = 0; dl && i < dl.length && dl[i].t <= fromT; i++) last = dl[i];
         if (s) {
             s.t = Math.max(0, fromT - base);
@@ -334,7 +334,7 @@
     /** @param {RsMarkSrc} side @param {{ endT?: number }} [opts] @returns {RsMark[]} */
     function detectBookmarks(side: RsMarkSrc, opts?: { endT?: number }): RsMark[] {
         opts = opts || {};
-        var e = side.e || [], s = side.s || [], marks = /** @type {RsMark[]} */ (([]) as RsMark[]);
+        var e = side.e || [], s = side.s || [], marks: RsMark[] = [];
         var endT = isNum(opts.endT) ? opts.endT : Infinity;
         /** @param {string} type */
         var ev = function (type: string) {
@@ -361,7 +361,7 @@
         var viruses = ev('v');
         group(viruses, 1000, 'virus', 1);
         /* big split: a burst of 2+ splits within 350 ms (double split or more) */
-        var splits = ev('p'), feeds = ev('f'), cur = /** @type {{ t: number, n: number } | null} */ ((null) as { t: number, n: number } | null);
+        var splits = ev('p'), feeds = ev('f'), cur: { t: number, n: number } | null = null;
         var flushSplit = function () { if (cur && cur.n >= 2) marks.push({ t: cur.t, k: 'split', v: cur.n, n: cur.n }); };
         splits.forEach(function (x) {
             if (cur && x[0] - cur.t <= 350) { cur.n += Math.max(1, x[1]); return; }
@@ -468,10 +468,10 @@
         var w = Math.max(p, Math.min(a, firstAtOrAfter(times, n, times[a] - warm)));
         var idx = [], i;
         /* cy: null only when the loop below does not run (i starts at -1) */
-        var cy = /** @type {RsFlat} */ ((p > 0 && Array.isArray(opts.carry) ? opts.carry : null) as RsFlat), seen = /** @type {Record<string, number>} */ (({}) as Record<string, number>);
+        var cy = /** @type {RsFlat} */ ((p > 0 && Array.isArray(opts.carry) ? opts.carry : null) as RsFlat), seen: Record<string, number> = {};
         for (i = cy ? cy.length - 2 : -1; i >= 0; i -= 2) {
-            if (!((cy[i] as number) < p) || !cy[i + 1] || seen[cy[i + 1] as string]) continue;
-            seen[cy[i + 1] as string] = 1;
+            if (!((cy[i] as number) < p) || !cy[i + 1] || seen[cy[i + 1]]) continue;
+            seen[cy[i + 1]] = 1;
             idx.push(cy[i] as number);
         }
         if (p > 0 && Array.isArray(opts.own)) {
@@ -708,7 +708,7 @@
         if (len > max) return Promise.reject(limitErr('download'));
         var rd = r.body && typeof r.body.getReader === 'function' && typeof TextDecoder === 'function' ? r.body.getReader() : null;
         if (!rd) return Promise.resolve(r.text()).then(function (t) { if (t.length > max) throw limitErr('download'); return t; });
-        var dec = new TextDecoder('utf-8'), parts = /** @type {string[]} */ (([]) as string[]), got = 0;
+        var dec = new TextDecoder('utf-8'), parts: string[] = [], got = 0;
         /** @param {unknown} e @returns {never} */
         var stop = function (e: unknown): never { try { /** @type {ReadableStreamDefaultReader<Uint8Array>} */ ((rd) as ReadableStreamDefaultReader<Uint8Array>).cancel(); } catch (x) { } throw e; };
         /** @type {() => Promise<string>} */
@@ -730,7 +730,7 @@
      * o: { fetch(url, opts), done(text, job, current: still the newest link), fail(error, job), limit() } */
     /** @param {RsUrlOpts} o */
     function urlLoader(o: RsUrlOpts) {
-        var id = 0, ctl = /** @type {AbortController | null} */ ((null) as AbortController | null), busy = false;
+        var id = 0, ctl: AbortController | null = null, busy = false;
         var api = {
             /** @param {RsUrlJob} job */
             load: function (job: RsUrlJob) {
@@ -866,7 +866,7 @@
     function toast(kind: 'success' | 'info' | 'warning' | 'error', text: unknown) {
         /* the one plain-text toast, LM.ui.toast (theme/ui-kit.js: escaped, fails closed); this window
          * is built with LM.ui (el, LocalizedControls), so it keeps no copy of the toastr fallback */
-        var u = /** @type {LmUi | undefined} */ ((window.LM && window.LM.ui) as LmUi | undefined);
+        var u: LmUi | undefined = window.LM && window.LM.ui;
         if (u && typeof u.toast === 'function') u.toast(kind, text);
     }
 
@@ -1151,7 +1151,7 @@
         return Array.isArray(v) ? v.slice() : Object.assign(Object.create(Object.getPrototypeOf(v)), v);
     }
     function grab() {
-        var l = LM(), o = /** @type {RsCarry} */ (({}) as RsCarry);
+        var l = LM(), o: RsCarry = {};
         if (!l) return null;
         for (var i = 0; i < CARRY.length; i++) o[CARRY[i]] = copy1(l[CARRY[i]]);
         return o;
@@ -1521,7 +1521,7 @@
     /* ------------------------------------------------------------------ */
     /* Overlays: recorded cursor and split moments                         */
     /* ------------------------------------------------------------------ */
-    var ov = /** @type {HTMLCanvasElement | null} */ ((null) as HTMLCanvasElement | null), ovRaf = 0;
+    var ov: HTMLCanvasElement | null = null, ovRaf = 0;
     function overlayOn() {
         if (ovRaf || !(OPT.cur || OPT.spl) || !P.driving) return;
         ovRaf = requestAnimationFrame(drawOverlay);
@@ -1850,7 +1850,7 @@
         var ext = /\.lm$/i.test(baseKey) ? '.lm' : '', root = baseKey.replace(/\.lm$/i, '').replace(/\(\d+\)$/, ''), key = root + ext;
         // Find a genuinely unused name before deleting older recordings.
         for (i = 1; rp[key] || specs[key]; i++) key = root + '(' + i + ')' + ext;
-        var arr = /** @type {RsRecording} */ ((packets.slice()) as RsRecording);
+        var arr: RsRecording = packets.slice();
         arr._lmSide = readSidecar(sideObj, packets.length);
         if (libId) arr._lmLib = libId;
         evict.forEach(function (old) {
@@ -2094,7 +2094,7 @@
      * them first (cutInterval own), as the recording had them */
     /** @param {number} p */
     function ownBefore(p: number) {
-        var st = p > 0 && P.cpRec ? P.cpRec[p] : null, ids = st && st.play && st.isLegendWorld === true ? st.playerCellIDs : null, out = /** @type {number[]} */ (([]) as number[]);
+        var st = p > 0 && P.cpRec ? P.cpRec[p] : null, ids = st && st.play && st.isLegendWorld === true ? st.playerCellIDs : null, out: number[] = [];
         if (!REC || !Array.isArray(ids)) return out;
         for (var k = 0; k < ids.length; k++) {
             for (var j = REC.own.length - 2; j >= 0; j -= 2) {
@@ -2139,7 +2139,7 @@
     /* Window                                                              */
     /* ------------------------------------------------------------------ */
     /* W: set by build(); code that runs after it (and the window's handlers) casts it to RsWin */
-    var W = /** @type {RsWin | null} */ ((null) as RsWin | null), tab = 'player', uiTimer = 0, libCache = /** @type {RsRecord[]} */ (([]) as RsRecord[]), libState = 'idle';
+    var W: RsWin | null = null, tab = 'player', uiTimer = 0, libCache: RsRecord[] = [], libState = 'idle';
     var delArm: { id: string, button: HTMLButtonElement, timer: number } | null = null;
     function clearDeleteArm() {
         var arm = delArm;
@@ -2263,7 +2263,7 @@
         W.classList.add('lm-modal-container', 'lm-w');
         L(function () { /** @type {RsWin} */ ((W) as RsWin).setAttribute('aria-label', T('title')); /** @type {RsWin} */ ((W) as RsWin).dir = window.LMi18n.dir(); });
         /* clicks, wheel and typing inside fields on the window stay out of game input */
-        /** @type {NonNullable<LmUi['shield']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).shield) as NonNullable<LmUi['shield']>)(/** @type {RsWin} */ ((W) as RsWin));
+        /** @type {NonNullable<LmUi['shield']>} */ ((/** @type {LmUi} */ ((window.LM && window.LM.ui) as LmUi).shield) as NonNullable<LmUi['shield']>)(W);
         /* P0 fix: block game-action keys (split, feed, spawn, spectate) from reaching
          * the game engine while Replay Studio is driving playback. This prevents macros
          * from firing, the player from accidentally spawning, and camera desyncs.
@@ -2305,7 +2305,7 @@
         var pv = W.pv = el('div', 'display:flex;flex-direction:column;min-height:0;');
         var r1 = el('div', '', null, { 'class': 'lm-rs-row' });
         W.sel = el('select', 'max-width:46%;flex:0 1 auto;');
-        /** @type {RsWin} */ ((W) as RsWin).sel.addEventListener('change', function () { select(/** @type {RsWin} */ ((W) as RsWin).sel.value); });
+        W.sel.addEventListener('change', function () { select(/** @type {RsWin} */ ((W) as RsWin).sel.value); });
         r1.appendChild(W.sel);
         W.info = el('span', 'flex:1 1 auto;margin-left:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;', '', { 'class': 'lm-rs-dim' });
         r1.appendChild(W.info);
@@ -2317,7 +2317,7 @@
         W.marks = el('div', 'position:absolute;inset:0;');
         W.headEl = el('div', '', null, { 'class': 'lm-rs-head' });
         tr.appendChild(W.fill); tr.appendChild(W.io); tr.appendChild(W.marks); tr.appendChild(W.headEl);
-        var dragging = false, dragMs = /** @type {number | null} */ ((null) as number | null);
+        var dragging = false, dragMs: number | null = null;
         /** @param {PointerEvent} e */
         var frac = function (e: PointerEvent) { var r = tr.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1))); };
         tr.addEventListener('pointerdown', function (e) {
@@ -2349,7 +2349,7 @@
         W.spd = el('select', 'margin-right:3px;');
         L(function () { /** @type {RsWin} */ ((W) as RsWin).spd.title = T('speed'); });
         SPEEDS.forEach(function (v) { var o = el('option', '', v + 'x'); o.value = String(v); /** @type {RsWin} */ ((W) as RsWin).spd.appendChild(o); });
-        /** @type {RsWin} */ ((W) as RsWin).spd.addEventListener('change', function () { setSpeed(+/** @type {RsWin} */ ((W) as RsWin).spd.value); });
+        W.spd.addEventListener('change', function () { setSpeed(+/** @type {RsWin} */ ((W) as RsWin).spd.value); });
         r2.appendChild(W.spd);
         r2.appendChild(btn(function () { return '[ ' + T('inPt'); }, K('inTitle'), function () { P.inMs = tAt(P.pos); if (P.outMs != null && P.outMs <= P.inMs) P.outMs = null; ui(); }));
         r2.appendChild(btn(function () { return T('outPt') + ' ]'; }, K('outTitle'), function () { P.outMs = tAt(P.pos); if (P.inMs != null && P.inMs >= P.outMs) P.inMs = null; ui(); }));
@@ -2390,11 +2390,11 @@
         });
         L(function () { /** @type {RsWin} */ ((W) as RsWin).fx.title = T('fx'); /** @type {RsWin} */ ((W) as RsWin).fx.setAttribute('aria-label', T('fx')); });
         W.fx.value = OPT.fx;
-        /** @type {RsWin} */ ((W) as RsWin).fx.addEventListener('change', function () { OPT.fx = FX.indexOf(/** @type {RsWin} */ ((W) as RsWin).fx.value) !== -1 ? /** @type {RsWin} */ ((W) as RsWin).fx.value : ''; saveOpt(); applyFx(); });
+        W.fx.addEventListener('change', function () { OPT.fx = FX.indexOf(/** @type {RsWin} */ ((W) as RsWin).fx.value) !== -1 ? /** @type {RsWin} */ ((W) as RsWin).fx.value : ''; saveOpt(); applyFx(); });
         r3.appendChild(W.fx);
         /* the server the replay was recorded on (see protoUi) */
         W.proto = el('select', 'margin-right:6px;max-width:150px;');
-        /** @type {RsWin} */ ((W) as RsWin).proto.addEventListener('change', function () { setProto(/** @type {RsWin} */ ((W) as RsWin).proto.value); });
+        W.proto.addEventListener('change', function () { setProto(/** @type {RsWin} */ ((W) as RsWin).proto.value); });
         r3.appendChild(W.proto);
         W.chips = el('div', 'display:flex;flex:1 1 auto;');
         r3.appendChild(W.chips);
@@ -2413,7 +2413,7 @@
             L(function () { o.textContent = T(s[1]); });
         });
         W.sort.value = OPT.sort;
-        /** @type {RsWin} */ ((W) as RsWin).sort.addEventListener('change', function () { OPT.sort = /** @type {RsWin} */ ((W) as RsWin).sort.value; saveOpt(); drawLibrary(); });
+        W.sort.addEventListener('change', function () { OPT.sort = /** @type {RsWin} */ ((W) as RsWin).sort.value; saveOpt(); drawLibrary(); });
         l1.appendChild(W.sort);
         var file = el('input', 'display:none;', null, { type: 'file', accept: '.lm,text/plain' });
         file.addEventListener('change', function () { importFile(file.files && file.files[0]); file.value = ''; });

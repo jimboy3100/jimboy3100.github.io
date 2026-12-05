@@ -152,10 +152,10 @@ declare var module: { exports: unknown } | undefined;
     /* the exercise's defaults over the current settings (when another exercise is chosen) */
     /** @param {Record<string, unknown>} c @param {string} ex */
     function withDefaults(c: Record<string, unknown>, ex: string) {
-        var o = /** @type {Record<string, unknown>} */ (({}) as Record<string, unknown>), k;
+        var o: Record<string, unknown> = {}, k;
         for (k in c) if (Object.prototype.hasOwnProperty.call(c, k)) o[k] = c[k];
         o.exercise = ex;
-        var d = /** @type {Record<string, unknown>} */ (((EXERCISES[ex] || EXERCISES.free).defaults) as Record<string, unknown>);
+        var d: Record<string, unknown> = (EXERCISES[ex] || EXERCISES.free).defaults;
         for (k in d) o[k] = d[k];
         return sanitizeConfig(o);
     }
@@ -1246,7 +1246,7 @@ declare var module: { exports: unknown } | undefined;
     /* reads an update the way updateCells reads a non-integrity private server (tests) */
     /** @param {ArrayBuffer} buf @returns {SimDecoded | null} */
     function decodeUpdate(buf: ArrayBuffer): SimDecoded | null {
-        var dv = new DataView(buf), o = 0, r = /** @type {SimDecoded} */ (({ eats: [], cells: [], removes: [] }) as SimDecoded);
+        var dv = new DataView(buf), o = 0, r: SimDecoded = { eats: [], cells: [], removes: [] };
         var str = function () { var s = ''; for (; ;) { var ch = dv.getUint8(o++); if (!ch) break; s += String.fromCharCode(ch); } try { return decodeURIComponent(escape(s)); } catch (e) { return s; } };
         if (dv.getUint8(o++) !== 16) return null;
         var n = dv.getUint16(o, true); o += 2;

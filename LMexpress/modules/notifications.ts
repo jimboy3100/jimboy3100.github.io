@@ -143,7 +143,7 @@
     /* Stored list -> clean list: anything malformed is dropped, text re-capped, ids unique. */
     /** @param {unknown} arr @returns {NfItem[]} */
     function sanitizeItems(arr: unknown): NfItem[] {
-        var out = /** @type {NfItem[]} */ (([]) as NfItem[]), seen = /** @type {Record<number, number>} */ (({}) as Record<number, number>);
+        var out: NfItem[] = [], seen: Record<number, number> = {};
         if (!Array.isArray(arr)) return out;
         for (var i = 0; i < arr.length; i++) {
             var it = arr[i];
@@ -248,7 +248,7 @@
     function now() { return Date.now(); }
 
     /* state, prefs: set by load(), which every user calls first (the casts below: after load()) */
-    var state = /** @type {NfState | null} */ ((null) as NfState | null), prefs = /** @type {NfPrefs | null} */ ((null) as NfPrefs | null), saveTimer = /** @type {number | null} */ ((null) as number | null);
+    var state: NfState | null = null, prefs: NfPrefs | null = null, saveTimer: number | null = null;
 
     function load() {
         if (state) return;
@@ -615,7 +615,7 @@
         build: function () {
             var d = root.document;
             this.css();
-            var p = /** @type {HTMLDivElement & { _lmEsc?: boolean }} */ ((d.createElement('div')) as HTMLDivElement & { _lmEsc?: boolean });
+            var p: HTMLDivElement & { _lmEsc?: boolean } = d.createElement('div');
             p.id = 'lm-notif-panel';
             p.classList.add('lm-modal-container', 'lm-w');
             p.setAttribute('role', 'dialog');
@@ -833,7 +833,7 @@
         return true;
     }
     function avoidRects() {
-        var d = root.document, out = /** @type {{ left: number, top: number, right: number, bottom: number }[]} */ (([]) as { left: number, top: number, right: number, bottom: number }[]);
+        var d = root.document, out: { left: number, top: number, right: number, bottom: number }[] = [];
         var w = root.innerWidth || 0, h = root.innerHeight || 0, area = w * h;
         var budget = 1500;
         /** @param {Element} parent @param {number} depth */

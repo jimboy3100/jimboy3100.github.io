@@ -42,7 +42,7 @@
     window.lmIsEmulatedMouse = function (e) {
         if (!e || !e.isTrusted)
             return false;
-        var sc = /** @type {{ sourceCapabilities?: { firesTouchEvents?: boolean } | null }} */ /** @type {unknown} */ ((e)).sourceCapabilities;
+        var sc = /** @type {{ sourceCapabilities?: { firesTouchEvents?: boolean } | null }} */ e.sourceCapabilities;
         if (sc && typeof sc.firesTouchEvents === 'boolean')
             return sc.firesTouchEvents;
         return Date.now() - _lmLastTouchAt < 700;
@@ -386,7 +386,7 @@
          * them again), and the player's "Sectors background" setting was turned off. ── */
         (function phoneVisuals() {
             /* inGrid / grid: the theme's gridColor (a colour text); outGrid: its fainter colour */
-            var inGrid = /** @type {string | null} */ (null), outGrid = /** @type {string | null} */ (null), keep = false, grid = /** @type {string | null} */ (null), food = 0;
+            var inGrid = null, outGrid = null, keep = false, grid = null, food = 0;
             /** the player's grid colour at 0.3 of its opacity (a hex colour: 0.15, as before)
              * @param {string | null} gc @returns {string} */
             function fainter(gc) {
@@ -483,7 +483,7 @@
         function goFullscreenLandscape() {
             try {
                 /* the prefixed calls of older WebKit and IE */
-                var el = /** @type {HTMLElement & { webkitRequestFullscreen?: () => Promise<void>, msRequestFullscreen?: () => Promise<void> }} */ (document.documentElement);
+                var el = document.documentElement;
                 var rfs = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
                 if (rfs && !document.fullscreenElement && !document.webkitFullscreenElement) {
                     rfs.call(el).then(function () {
@@ -636,7 +636,7 @@
             catch (e) { }
         }
         /* ── LEFT side: ☰ menu + hidden drawer ── */
-        var rootL = /** @type {LmMobileGroup} */ (mk('div'));
+        var rootL = mk('div');
         rootL.id = 'lm-mc-l';
         document.body.appendChild(rootL);
         /* drawer: secondary buttons (hidden by default, opens right) */
@@ -945,7 +945,7 @@
         /** @type {HTMLInputElement} */ (sp.querySelector('#lm-freespec')).addEventListener('change', function () { prefs.freeSpecBtn = this.checked; savePrefs(); buildFreeSpecButton(); layoutRefresh(); positionSettingsPanel(); });
         /** @type {HTMLInputElement} */ (sp.querySelector('#lm-respbtn')).addEventListener('change', function () { prefs.respawnBtn = this.checked; savePrefs(); buildActionButtons(); layoutRefresh(); positionSettingsPanel(); });
         /* ── RIGHT side: SPLIT + FEED (positioned by JS relative to minimap) ── */
-        var rootR = /** @type {LmMobileGroup} */ (mk('div'));
+        var rootR = mk('div');
         rootR.id = 'lm-mc-r';
         document.body.appendChild(rootR);
         var bSplit = mkb('⚔', 'misc.mobile.split', false);
@@ -953,31 +953,31 @@
         rootR.appendChild(bSplit);
         rootR.appendChild(bFeed);
         /* ── SMALL ROW: 4× + 16× (positioned by JS above minimap) ── */
-        var smallR = /** @type {LmMobileGroup} */ (mk('div'));
+        var smallR = mk('div');
         smallR.id = 'lm-mc-sm';
         document.body.appendChild(smallR);
         var bDbl = mks('4×');
         var b16 = mks('16×');
         smallR.appendChild(bDbl);
         smallR.appendChild(b16);
-        var bMb = /** @type {HTMLButtonElement | null} */ (null);
-        var bMbManage = /** @type {HTMLButtonElement | null} */ (null);
-        var mbFace = /** @type {HTMLSpanElement | null} */ (null);
-        var mbPanel = /** @type {HTMLDivElement | null} */ (null);
-        var mbGesture = /** @type {LmMbGesture | null} */ (null);
-        var mbChipTap = /** @type {LmMbChipTap | null} */ (null);
-        var mbPanelSession = /** @type {LmMbSession | null} */ (null);
+        var bMb = null;
+        var bMbManage = null;
+        var mbFace = null;
+        var mbPanel = null;
+        var mbGesture = null;
+        var mbChipTap = null;
+        var mbPanelSession = null;
         var mbOpen = false;
-        var mbHoldT = /** @type {number | null} */ (null);
+        var mbHoldT = null;
         var mbToken = 0;
-        var mbHits = /** @type {DOMRect[]} */ ([]);
-        var mbChoices = /** @type {LmMbSlotSnap[]} */ ([]);
+        var mbHits = [];
+        var mbChoices = [];
         var mbPick = -1;
         var mbSig = '';
         var mbLayoutSig = '';
-        var mbAnchorRect = /** @type {{ left: number, top: number, right: number, bottom: number } | null} */ (null);
-        var mbPanelRect = /** @type {{ left: number, top: number, right: number, bottom: number } | null} */ (null);
-        var mbOpenSoft = /** @type {{ left: number, top: number, right: number, bottom: number }[]} */ ([]);
+        var mbAnchorRect = null;
+        var mbPanelRect = null;
+        var mbOpenSoft = [];
         var mbListen = false;
         var mbOutsideOn = false;
         var MB_HOLD = 300;
@@ -1016,7 +1016,7 @@
                 return null;
             if (slot === 1)
                 return p === window.legendmod ? p : null;
-            var u = /** @type {LmMbUnit} */ (p);
+            var u = p;
             return u.player === true && !u._lmRemoved &&
                 (typeof window.lmMbUnitValid !== 'function' || window.lmMbUnitValid(u)) ? u : null;
         }
@@ -1063,11 +1063,11 @@
         }
         /** @param {number} slot @param {LmConnection | LmMbUnit} p @returns {number} */
         function mbGen(slot, p) {
-            return slot === 1 ? (+( /** @type {LmConnection} */(p)._connectSeq || 0)) : (+( /** @type {LmMbUnit} */(p).connectionGeneration || 0));
+            return slot === 1 ? (+(p._connectSeq || 0)) : (+(p.connectionGeneration || 0));
         }
         /** @param {LmConnection | LmMbUnit | null | undefined} p @returns {number} */
         function mbLife(p) {
-            return p ? (+( /** @type {LmMbUnit} */(p)._lmLife || 0)) : 0;
+            return p ? (+(p._lmLife || 0)) : 0;
         }
         /** @returns {LmMbSession} */
         function mbSession() {
@@ -1087,7 +1087,7 @@
             return {
                 slot: slot,
                 p: p,
-                epoch: slot === 1 ? 0 : (+(p).slotEpoch || 0),
+                epoch: slot === 1 ? 0 : (p.slotEpoch || 0),
                 gen: mbGen(slot, p)
             };
         }
@@ -1095,7 +1095,7 @@
         function mbSnapshotValid(k) {
             if (!k || mbPlayer(k.slot) !== k.p)
                 return false;
-            var ep = k.slot === 1 ? 0 : (+(k.p).slotEpoch || 0);
+            var ep = k.slot === 1 ? 0 : (k.p.slotEpoch || 0);
             return ep === k.epoch && mbGen(k.slot, k.p) === k.gen;
         }
         function mbEditorOpen() {
@@ -1117,7 +1117,7 @@
                 return false;
             if (typeof getComputedStyle === 'function') {
                 try {
-                    var cs = getComputedStyle(/** @type {Element} */ (el));
+                    var cs = getComputedStyle(el);
                     if (cs && (cs.display === 'none' || cs.visibility === 'hidden' ||
                         mbZeroOpacity(cs.opacity) || (!ignorePointer && cs.pointerEvents === 'none')))
                         return false;
@@ -1143,7 +1143,7 @@
         }
         /** @returns {LmMbSlotSnap[]} */
         function mbCaptureRoster() {
-            var out = /** @type {LmMbSlotSnap[]} */ ([]);
+            var out = [];
             for (var s = 1; s <= 6; s++) {
                 var k = mbSnapshot(s);
                 if (k)
@@ -1546,7 +1546,7 @@
             document.body.appendChild(p);
             mbPanel = p;
             for (var i = 0; i < 6; i++) {
-                var el = /** @type {HTMLButtonElement & { _mbSig?: string }} */ (mk('button'));
+                var el = mk('button');
                 el.type = 'button';
                 el.className = 'lm-mb-mobile-chip';
                 el.hidden = true;
@@ -2110,7 +2110,7 @@
         /* optional team ping (the desktop ping hotkeys): tap = "Go here"; hold (or slide) opens a
          * 4-way choice, slide the thumb towards one and lift to send it (lifting without sliding
          * sends nothing). The ping goes where the joystick aims. */
-        var bPing = /** @type {HTMLElement | null} */ (null), pingRad = /** @type {HTMLElement | null} */ (null);
+        var bPing = null, pingRad = null;
         /* [ping type, x, y, icon, text key] */
         /** @type {[number, number, number, string, string][]} */
         var PING_DIRS = [[5, 0, -1, '\u271A', 'misc.mobile.pingHelp'], [6, -1, 0, '\u26A0', 'misc.mobile.pingDanger'],
@@ -2125,10 +2125,10 @@
                 application.sendTeamPing(type);
         }
         /* A3 fix: single theme-change observer for radial colors, disconnected on rebuild */
-        var _pingThemeObs = /** @type {MutationObserver | null} */ (null);
+        var _pingThemeObs = null;
         /* Exposed cancel callback so _syncMenuState can cancel the radial from outside
          * buildPingButton's lexical scope (the holdT timer lives inside it). */
-        var _cancelPing = /** @type {(() => void) | null} */ (null);
+        var _cancelPing = null;
         function buildPingButton() {
             /* B3: cancel any active ping gesture before tearing down the button */
             if (_cancelPing) {
@@ -2163,7 +2163,7 @@
                 return it;
             });
             document.body.appendChild(rad);
-            var tid = /** @type {number | null} */ (null), sx = 0, sy = 0, holdT = 0, open = false, pick = 0;
+            var tid = null, sx = 0, sy = 0, holdT = 0, open = false, pick = 0;
             function openRad() {
                 if (open || tid === null)
                     return;
@@ -2289,7 +2289,7 @@
         }
         buildPingButton();
         /* optional zoom in/out buttons: dispatch WheelEvent like the pinch-to-zoom handler */
-        var bZoomIn = /** @type {HTMLElement | null} */ (null), bZoomOut = /** @type {HTMLElement | null} */ (null);
+        var bZoomIn = null, bZoomOut = null;
         function buildZoomButtons() {
             if (bZoomIn && bZoomIn.parentNode)
                 bZoomIn.parentNode.removeChild(bZoomIn);
@@ -2329,7 +2329,7 @@
         }
         buildZoomButtons();
         /* optional free spectate button: toggles free spectate mode */
-        var bFreeSpec = /** @type {HTMLElement | null} */ (null);
+        var bFreeSpec = null;
         function buildFreeSpecButton() {
             if (bFreeSpec && bFreeSpec.parentNode)
                 bFreeSpec.parentNode.removeChild(bFreeSpec);
@@ -2371,7 +2371,7 @@
         buildFreeSpecButton();
         /* optional Quick respawn button (the Y hotkey's command, application.quickResp: it works with
          * Settings > Quick respawn on, else the button says so) */
-        var bResp = /** @type {HTMLElement | null} */ (null);
+        var bResp = null;
         function buildActionButtons() {
             if (bResp && bResp.parentNode)
                 bResp.parentNode.removeChild(bResp);
@@ -2404,7 +2404,7 @@
         var zP = mk('div');
         zP.className = 'lm-z';
         document.body.appendChild(zP);
-        var zT = /** @type {number | null} */ (null);
+        var zT = null;
         /* apply initial prefs */
         applyPrefs();
         /* lm-mobile-prefs changed from outside (a script or check): read it
@@ -2470,7 +2470,7 @@
         /* B5: triple-tap the ☰ menu button to open the Mobile Controls Editor directly,
          * even when the ⚙ gear button is hidden.  Without this, hiding the gear in the
          * editor would lock the player out of their own configuration. */
-        var _menuTapCount = 0, _menuTapTimer = /** @type {number | null} */ (null);
+        var _menuTapCount = 0, _menuTapTimer = null;
         bMenu.addEventListener('touchstart', function (e) {
             e.preventDefault();
             _menuTapCount++;
@@ -2595,7 +2595,7 @@
                 return;
             bPaus.classList.toggle('lm-active', !!window._lmReplayPaused);
             /* the replay bar seeks on mousedown: a touch seeks the same way */
-            var rb = /** @type {(HTMLElement & { _lmTouch?: boolean }) | null} */ (document.getElementById('lm-replay-bar'));
+            var rb = document.getElementById('lm-replay-bar');
             if (rb && !rb._lmTouch) {
                 rb._lmTouch = true;
                 rb.addEventListener('touchstart', function (e) {
@@ -2775,8 +2775,8 @@
         }, { passive: false });
         /* One Enter listener at a time: closing chat with the 💬 button left the old one
          * attached, and chatClose's own synthetic Enter then ran chatClose again. */
-        var chatEnterFn = /** @type {((ev: KeyboardEvent) => void) | null} */ (null);
-        var _chatFocusTimer = /** @type {number | null} */ (null);
+        var chatEnterFn = null;
+        var _chatFocusTimer = null;
         /* the text of a dismissed message, in case the game hides its chat box meanwhile (opening
          * the box empties it) */
         var _chatDraft = '';
@@ -2816,7 +2816,7 @@
                 _chatFocusTimer = null;
                 if (!chatOn || gen !== _chatGen)
                     return; /* chat closed or reopened — stale */
-                var inp2 = /** @type {HTMLInputElement | null} */ (document.getElementById('message'));
+                var inp2 = document.getElementById('message');
                 if (inp2) {
                     inp2.focus();
                     if (chatEnterFn)
@@ -2873,7 +2873,7 @@
          * e.stopImmediatePropagation prevents joystick/swipe handlers on the same target. */
         /* the dismissing finger until it is lifted: a second finger put down meanwhile made a pinch
          * with it (the map zoomed) */
-        var chatDismissId = /** @type {number | null} */ (null);
+        var chatDismissId = null;
         canvas.addEventListener('touchstart', function (e) {
             if (chatOn) {
                 e.preventDefault();
@@ -2889,13 +2889,13 @@
         }
         canvas.addEventListener('touchend', chatDismissEnd, { passive: true });
         canvas.addEventListener('touchcancel', chatDismissEnd, { passive: true });
-        var swStart = /** @type {LmMbSwipe | null} */ (null);
+        var swStart = null;
         var swFiredAt = 0; /* last flick split (Stop on release waits for its second split) */
         var SW_THRESH = 50; // min px to count as swipe
         var SW_MAX_MS = 250; // a flick: lifted within this time
-        var mbAim = /** @type {LmMbAim | null} */ (null);
+        var mbAim = null;
         var mbJoySeq = 0;
-        var mbStopT = /** @type {number | null} */ (null);
+        var mbStopT = null;
         function mbStopClear() {
             if (mbStopT !== null) {
                 clearTimeout(mbStopT);
@@ -2922,7 +2922,7 @@
                 session: typeof mbSession === 'function' ? mbSession() : { main: lm, gen: lm && lm._connectSeq ? +lm._connectSeq : 0 },
                 seq: mbFocusSeq(),
                 slot: snap,
-                life: typeof mbLife === 'function' ? mbLife(p) : (p ? (+( /** @type {LmMbUnit} */(p)._lmLife || 0)) : 0),
+                life: typeof mbLife === 'function' ? mbLife(p) : (p ? (+(p._lmLife || 0)) : 0),
                 joy: mbJoySeq,
                 legacyUnit: hasReg ? 0 : (+(window.multiboxPlayerEnabled || 0))
             };
@@ -3061,13 +3061,13 @@
          *   freeze steering or start a pinch-zoom)
          * ═══════════════════════════════════════════════════════ */
         var org = { x: 0, y: 0 }; // joystick origin
-        var jId = /** @type {number | null} */ (null);
+        var jId = null;
         /* when each finger now on the canvas touched down (by identifier): the pinch starts only when
          * the two fingers came down together (a finger on a button never comes here) */
-        var downAt = /** @type {Record<number, number>} */ ({});
+        var downAt = {};
         /* fingers that came down while another finger steered (a missed Split resting on the canvas):
          * never one finger of a pinch (a thumb put back just outside the joystick zone zoomed) */
-        var restIds = /** @type {Record<number, number>} */ ({});
+        var restIds = {};
         var asp = window.innerWidth / window.innerHeight;
         // JS sensitivity now comes from prefs (live-updated by slider)
         var JR = 55 * (prefs.jsSize || 1); /* the knob's travel (joystickLook) */
@@ -3202,7 +3202,7 @@
          *  joystick never does.
          * ═══════════════════════════════════════════════════════ */
         var TAP_MOVE = 10, TAP_MS = 300; /* px the finger may move, ms it may stay down */
-        var tapSt = /** @type {{ id: number, x: number, y: number, t: number, moved: boolean } | null} */ (null); /* {id, x, y, t, moved} of the one finger down, null when it cannot be a tap */
+        var tapSt = null; /* {id, x, y, t, moved} of the one finger down, null when it cannot be a tap */
         /** @param {{ x: number, y: number, t: number, moved: boolean } | null} st @param {number} x @param {number} y @param {number} now @param {number} fingersLeft */
         function tapFollowOk(st, x, y, now, fingersLeft) {
             return !!st && !st.moved && fingersLeft === 0 && now - st.t <= TAP_MS &&
@@ -3305,7 +3305,7 @@
                 pDist = nd;
                 zP.classList.add('on');
                 /* (null clears nothing, as undefined) */
-                clearTimeout(/** @type {number | undefined} */ (zT));
+                clearTimeout(zT);
                 zT = setTimeout(function () { zP.classList.remove('on'); }, 400);
             }
         }, { passive: false });
@@ -3371,7 +3371,7 @@
                     hudPinch(nd - mDist);
                     mDist = nd;
                     zP.classList.add('on');
-                    clearTimeout(/** @type {number | undefined} */ (zT)); /* (null clears nothing) */
+                    clearTimeout(zT); /* (null clears nothing) */
                     zT = setTimeout(function () { zP.classList.remove('on'); }, 400);
                 }
             }, { passive: false });
@@ -3547,7 +3547,7 @@
             // Firefox: game listens for DOMMouseScroll on document (ogario.v4.js:15358)
             try {
                 /* Firefox's old scroll event: detail and axis are written on a plain Event */
-                var ff = /** @type {Event & { detail?: number, axis?: number }} */ (new Event('DOMMouseScroll', { bubbles: true, cancelable: true }));
+                var ff = new Event('DOMMouseScroll', { bubbles: true, cancelable: true });
                 /* same as the Chrome path: there the game reads wheelDelta (= -deltaY) / -120,
                  * i.e. dy / 120. A full +-1 step with the opposite sign zoomed the wrong way and
                  * far too fast on Firefox. */
@@ -3594,7 +3594,7 @@
          *  AUTO-HIDE LEFT BUTTONS DURING GAMEPLAY
          *  Fade to 10% when touching canvas, restore after 3s idle
          * ═══════════════════════════════════════════════════════ */
-        var _fadeTimer = /** @type {number | null} */ (null);
+        var _fadeTimer = null;
         rootL.style.transition = 'opacity .4s ease';
         canvas.addEventListener('touchstart', function () {
             if (isMenuVisible())
@@ -3828,8 +3828,8 @@
             var pos = lb.querySelector('#leaderboard-positions');
             var dta = lb.querySelector('#leaderboard-data');
             /* the rows are spans */
-            var posRows = /** @type {NodeListOf<HTMLElement> | HTMLElement[]} */ (pos ? pos.querySelectorAll(':scope > span') : []);
-            var dtaRows = /** @type {NodeListOf<HTMLElement> | HTMLElement[]} */ (dta ? dta.querySelectorAll(':scope > span') : []);
+            var posRows = pos ? pos.querySelectorAll(':scope > span') : [];
+            var dtaRows = dta ? dta.querySelectorAll(':scope > span') : [];
             var rowCount = posRows.length;
             var compactOn = prefs.lbCompact && lb._lmExpanded < 2;
             var visibleCount = lb._lmExpanded === 1 ? 10 : 5;
@@ -3934,8 +3934,8 @@
          *  Without a saved layout ('lm-mobile-layouts') the editor file is not even loaded
          *  and nothing here changes how the controls behave.
          * ═══════════════════════════════════════════════════════ */
-        var layoutHook = /** @type {(() => void) | null} */ (null); /* set by the editor while a custom layout is in use */
-        var joyZone = /** @type {LmMobileJoyZone | null} */ (null); /* {l, t, r, b} in px: the joystick starts only inside (null = anywhere) */
+        var layoutHook = null; /* set by the editor while a custom layout is in use */
+        var joyZone = null; /* {l, t, r, b} in px: the joystick starts only inside (null = anywhere) */
         /** @param {number} x @param {number} y */
         function inJoyZone(x, y) {
             return !joyZone || (x >= joyZone.l && x <= joyZone.r && y >= joyZone.t && y <= joyZone.b);
@@ -3980,7 +3980,7 @@
             else
                 drawerInsert(el);
         }
-        var edLoading = false, edQueue = /** @type {(() => void)[]} */ ([]);
+        var edLoading = false, edQueue = [];
         /** @param {() => void} [cb] */
         function loadEditor(cb) {
             if (window.LMMobileEditor && window.LMMobileEditor.ready) {
@@ -4052,7 +4052,7 @@
         repositionButtons();
         /* M6: Use ResizeObserver on the minimap and canvas for immediate layout updates,
          * with a 5s fallback poll for edge cases (HUD editor, game state changes). */
-        var rpTimer = /** @type {number | null} */ (null);
+        var rpTimer = null;
         function debouncedReposition() {
             if (rpTimer)
                 return;
@@ -4188,17 +4188,17 @@
                 // Tablet: use gentler scaling
                 var huds = ['#leaderboard-hud', '#top5-hud', '#stats-hud', '#time-hud'];
                 huds.forEach(function (sel) {
-                    var el = /** @type {HTMLElement | null} */ (document.querySelector(sel));
+                    var el = document.querySelector(sel);
                     // the base scale comes from an !important stylesheet rule, not the inline style
                     /* the clock is centred on its left edge */
                     if (el)
                         el.style.setProperty('transform', (sel === '#time-hud' ? 'translateX(-50%) ' : '') + 'scale(0.9)', 'important');
                 });
                 /* fitLeaderboard shrinks from this size */
-                var lbh = /** @type {HTMLElement | null} */ (document.querySelector('#leaderboard-hud'));
+                var lbh = document.querySelector('#leaderboard-hud');
                 if (lbh)
                     lbh.dataset.lmBaseScale = '0.9';
-                var mm = /** @type {HTMLElement | null} */ (document.querySelector('#minimap-hud'));
+                var mm = document.querySelector('#minimap-hud');
                 if (mm) {
                     mm.dataset.lmBaseScale = '0.65';
                     mm.style.setProperty('transform', 'scale(0.65)', 'important');
@@ -4224,7 +4224,7 @@
          * ═══════════════════════════════════════════════════════ */
         if ('visualViewport' in window && window.visualViewport) {
             /* (the check above: this browser has one) */
-            var vv = /** @type {VisualViewport} */ (window.visualViewport);
+            var vv = window.visualViewport;
             vv.addEventListener('resize', function () {
                 var kbHeight = window.innerHeight - vv.height;
                 /* the chat input is #message-box: keep it above the
@@ -4275,7 +4275,7 @@
          *  DARK STATUS BAR + THEME COLOR
          * ═══════════════════════════════════════════════════════ */
         (function setThemeColor() {
-            var tc = /** @type {HTMLMetaElement | null} */ (document.querySelector('meta[name="theme-color"]'));
+            var tc = document.querySelector('meta[name="theme-color"]');
             if (!tc) {
                 tc = document.createElement('meta');
                 tc.name = 'theme-color';

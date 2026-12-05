@@ -179,7 +179,7 @@
     function cleanSounds(o, info) {
         if (!isObj(o))
             return null;
-        var out = /** @type {Record<string, string>} */ ({}), n = 0;
+        var out = {}, n = 0;
         Object.keys(o).slice(0, MAX_INPUT_KEYS).forEach(function (k) {
             var v = soundValue(k, o[k]);
             if (v === undefined) {
@@ -307,11 +307,11 @@
     /** @param {TwPkg} entry @returns {TwFile} */
     function toPackage(entry) {
         /* a stored body always has its theme ({} only guards a missing body) */
-        var b = /** @type {TwBody} */ (entry.body || {}), theme = /** @type {TwTheme} */ ({});
+        var b = entry.body || {}, theme = {};
         Object.keys(b.theme || {}).forEach(function (k) { if (k !== 'customCursor' && k !== 'customBackground')
             theme[k] = b.theme[k]; });
         // i18n-ok: file data (the exported package), not shown text
-        var out = /** @type {TwFile} */ ({ format: FORMAT, version: VERSION, name: entry.name || 'Theme', author: entry.author || '', description: entry.description || '' });
+        var out = { format: FORMAT, version: VERSION, name: entry.name || 'Theme', author: entry.author || '', description: entry.description || '' };
         try {
             out.created = new Date(entry.created || Date.now()).toISOString();
         }
@@ -333,7 +333,7 @@
      * what it leaves out is the default); the cursor and background are always kept */
     /** @param {TwTheme} theme @returns {TwTheme} */
     function sparseTheme(theme) {
-        var defs = schema() || {}, out = /** @type {TwTheme} */ ({});
+        var defs = schema() || {}, out = {};
         Object.keys(theme || {}).forEach(function (k) {
             if (own.call(KEEP_KEYS, k) || !own.call(defs, k) || !same(defs[k], theme[k]))
                 out[k] = theme[k];
@@ -343,7 +343,7 @@
     /* every theme value a body sets when applied over `current` */
     /** @param {TwBody | null | undefined} body @param {Record<string, unknown> | null | undefined} current the live theme settings (defaultSettings: untyped page global) or null @returns {TwTheme} */
     function effectiveTheme(body, current) {
-        var defs = schema() || {}, out = /** @type {TwTheme} */ ({}), t = /** @type {TwTheme} */ ((body && body.theme) || {});
+        var defs = schema() || {}, out = {}, t = (body && body.theme) || {};
         Object.keys(defs).forEach(function (k) {
             if (excluded(k))
                 return;
@@ -379,7 +379,7 @@
     /** @param {TwBody | null | undefined} a @param {TwBody | null | undefined} b @param {Record<string, unknown> | null | undefined} current as effectiveTheme @param {(key: string) => string} [labelFn] @returns {TwRow[]} */
     function diffBodies(a, b, current, labelFn) {
         labelFn = typeof labelFn === 'function' ? labelFn : label;
-        var ea = effectiveTheme(a, current), eb = effectiveTheme(b, current), rows = /** @type {TwRow[]} */ ([]);
+        var ea = effectiveTheme(a, current), eb = effectiveTheme(b, current), rows = [];
         Object.keys(ea).forEach(function (k) {
             if (!same(ea[k], eb[k]))
                 rows.push({ key: k, part: 'theme', label: labelFn(k), a: ea[k], b: eb[k] });
@@ -388,7 +388,7 @@
             if (!own.call(ea, k))
                 rows.push({ key: k, part: 'theme', label: labelFn(k), a: undefined, b: eb[k] });
         });
-        var sa = /** @type {Record<string, string>} */ ((a && a.sounds) || {}), sb = /** @type {Record<string, string>} */ ((b && b.sounds) || {});
+        var sa = (a && a.sounds) || {}, sb = (b && b.sounds) || {};
         SOUND_KEYS.forEach(function (k) {
             if ((has(sa, k) || has(sb, k)) && sa[k] !== sb[k])
                 rows.push({ key: k, part: 'sound', label: labelFn(k), a: sa[k], b: sb[k] });
@@ -463,7 +463,7 @@
     /** @param {unknown} raw @returns {TwStore} */
     function cleanStore(raw) {
         var list = isObj(raw) && Array.isArray(raw.themes) ? raw.themes : [];
-        var out = /** @type {TwEntry[]} */ ([]), ids = /** @type {Record<string, boolean>} */ ({});
+        var out = [], ids = {};
         for (var i = 0; i < list.length && i < MAX_THEMES * 2 && out.length < MAX_THEMES; i++) {
             var e = cleanEntry(list[i]);
             if (!e || own.call(ids, e.id))
@@ -588,7 +588,7 @@
     function cleanCatalogue(raw) {
         if (!isObj(raw) || raw.format !== 'lm-theme-catalogue' || !Array.isArray(raw.themes))
             return null;
-        var out = /** @type {TwGallery[]} */ ([]), ids = /** @type {Record<string, boolean>} */ ({});
+        var out = [], ids = {};
         raw.themes.slice(0, MAX_CATALOGUE_THEMES).forEach(function (t) {
             var r = parsePackage(t);
             if (!r.ok)
@@ -630,7 +630,7 @@
         var src = set && W[set[1]], p = isObj(src) && own.call(src, b.key) ? src[b.key] : null;
         if (!isObj(p))
             return null;
-        var defs = schema() || {}, raw = /** @type {Record<string, unknown>} */ ({});
+        var defs = schema() || {}, raw = {};
         /* p: checked by isObj above */
         Object.keys(p).forEach(function (k) { if (k !== 'name' && own.call(defs, k))
             raw[k] = /** @type {Record<string, unknown>} */ (p)[k]; });
@@ -682,7 +682,7 @@
         var theme = sparseTheme(cleanThemeMap(Object.assign({}, T())) || {});
         /** @type {TwBody} */
         var body = { theme: theme };
-        var s = S(), sd = /** @type {Record<string, unknown>} */ (W.LM_SETTINGS_DEFAULTS || {}), snd = /** @type {Record<string, string>} */ ({}), n = 0;
+        var s = S(), sd = W.LM_SETTINGS_DEFAULTS || {}, snd = {}, n = 0;
         if (s)
             SOUND_KEYS.forEach(function (k) {
                 var v = soundValue(k, s[k]);
@@ -765,7 +765,7 @@
      * (the font setters derive their family / weight values). Returns the changed keys. */
     /** @param {Record<string, unknown>} target @param {boolean} exact @returns {string[]} */
     function setValues(target, exact) {
-        var d = T(), St = W.Settings, changed = /** @type {string[]} */ ([]);
+        var d = T(), St = W.Settings, changed = [];
         Object.keys(target).forEach(function (k) { if (has(d, k) && !same(d[k], target[k]))
             changed.push(k); });
         if (!changed.length)
@@ -815,7 +815,7 @@
     }
     /** @param {Record<string, unknown> | undefined} map @returns {string[]} */
     function setSounds(map) {
-        var s = S(), app = W.application, $ = jq(), changed = /** @type {string[]} */ ([]);
+        var s = S(), app = W.application, $ = jq(), changed = [];
         if (!s || !map)
             return changed;
         SOUND_KEYS.forEach(function (k) {
@@ -854,7 +854,7 @@
     function previewing() { return !!preview; }
     /** @returns {TwSnap} */
     function snapshot() {
-        var s = S(), snd = /** @type {Record<string, unknown>} */ ({});
+        var s = S(), snd = {};
         if (s)
             SOUND_KEYS.forEach(function (k) { snd[k] = s[k]; });
         return { t: Object.assign({}, T()), s: snd, stored: readText('ogarioThemeSettings') };
@@ -923,7 +923,7 @@
             return;
         preview = null;
         /* set by startPreview (null only before that) */
-        clearInterval(/** @type {number} */ (p.timer));
+        clearInterval(p.timer);
         var bar = D.getElementById('lm-tw-pv');
         /* an element found in the document has a parent */
         if (bar) /** @type {Node} */
@@ -946,7 +946,7 @@
                 toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', p.name) : tx('saveFailed')));
         }
         else {
-            var d = T(), back = /** @type {Record<string, unknown>} */ ({}), s = S(), sback = /** @type {Record<string, unknown>} */ ({}), k;
+            var d = T(), back = {}, s = S(), sback = {}, k;
             for (k in p.snap.t)
                 if (own.call(p.snap.t, k) && (!has(p.applied, k) || same(d[k], p.applied[k])))
                     back[k] = p.snap.t[k];
@@ -988,7 +988,7 @@
     /* ═══ Window ═══ */
     /** @type {Record<string, string>} */
     var TABS = { mine: 'tabMine', gallery: 'tabGallery', compare: 'tabCompare' };
-    var tab = 'mine', openHist = /** @type {Record<string, boolean>} */ ({}), pending = /** @type {TwPending | null} */ (null), gallery = /** @type {TwGallery[] | null} */ (null), galleryState = '', cmpA = 'cur', cmpB = '';
+    var tab = 'mine', openHist = {}, pending = null, gallery = null, galleryState = '', cmpA = 'cur', cmpB = '';
     function frame() { return D.getElementById('lm-tw'); }
     function isOpen() { return !!frame(); }
     function css() {

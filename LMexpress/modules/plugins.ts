@@ -149,7 +149,7 @@ declare var module: { exports: unknown } | undefined;
     /* "reads chat, sends chat; network" -> known ids + the words that are no known permission */
     /** @param {unknown} list */
     function parsePermissions(list: unknown) {
-        var known = /** @type {string[]} */ (([]) as string[]), unknown = /** @type {string[]} */ (([]) as string[]);
+        var known: string[] = [], unknown: string[] = [];
         /** @type {string[]} */
         var parts: string[] = [];
         (Array.isArray(list) ? list : [list]).forEach(function (x) {
@@ -243,7 +243,7 @@ declare var module: { exports: unknown } | undefined;
     /* a plugin's own settings: [{ key, type: 'checkbox' | 'number' | 'text', label, default, min, max }] */
     /** @param {unknown} list @returns {PlSetting[]} */
     function validateSchema(list: unknown): PlSetting[] {
-        var out = /** @type {PlSetting[]} */ (([]) as PlSetting[]), seen = /** @type {Record<string, number>} */ (({}) as Record<string, number>);
+        var out: PlSetting[] = [], seen: Record<string, number> = {};
         if (!Array.isArray(list)) return out;
         for (var i = 0; i < list.length && out.length < MAX_SETTINGS; i++) {
             var s = list[i];
@@ -312,7 +312,7 @@ declare var module: { exports: unknown } | undefined;
 
     /* SHA-256 (hex) of a text's UTF-8 bytes, synchronous: the gate below decides at once whether
      * the code a third-party URL sends now is the code the user approved (crypto.subtle is async) */
-    var SHA_K = /** @type {number[] | null} */ ((null) as number[] | null), SHA_H = /** @type {number[] | null} */ ((null) as number[] | null);
+    var SHA_K: number[] | null = null, SHA_H: number[] | null = null;
     /** @param {unknown} str */
     function sha256(str: unknown) {
         var ror = /** @param {number} v @param {number} k */ function (v: number, k: number) { return (v >>> k) | (v << (32 - k)); };
@@ -327,7 +327,7 @@ declare var module: { exports: unknown } | undefined;
             }
         }
         var s = unescape(encodeURIComponent(String(str))), l = s.length, nw = (((l + 8) >> 6) + 1) * 16;
-        var w = /** @type {number[]} */ (([]) as number[]), W = /** @type {number[]} */ (([]) as number[]), H = /** @type {number[]} */ ((SHA_H) as number[]).slice(); /* made above */
+        var w: number[] = [], W: number[] = [], H = /** @type {number[]} */ ((SHA_H) as number[]).slice(); /* made above */
         for (i = 0; i < nw; i++) w[i] = 0;
         for (i = 0; i < l; i++) w[i >> 2] |= (s.charCodeAt(i) & 255) << (24 - (i & 3) * 8);
         w[l >> 2] |= 0x80 << (24 - (l & 3) * 8);
@@ -341,7 +341,7 @@ declare var module: { exports: unknown } | undefined;
                     var x = W[i - 15], y = W[i - 2];
                     W[i] = (W[i - 16] + (ror(x, 7) ^ ror(x, 18) ^ (x >>> 3)) + W[i - 7] + (ror(y, 17) ^ ror(y, 19) ^ (y >>> 10))) | 0;
                 }
-                var t1 = (h + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + /** @type {number[]} */ ((SHA_K) as number[])[i] + W[i]) | 0;
+                var t1 = (h + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + SHA_K[i] + W[i]) | 0;
                 var t2 = ((ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
                 h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
             }
@@ -469,7 +469,7 @@ declare var module: { exports: unknown } | undefined;
     }
     /** @param {number} n @param {string} url @param {string} sum */
     function setApprovedSum(n: number, url: string, sum: string) {
-        var o = approvedAll(), out = /** @type {Record<number, { u: string, h: string }>} */ (({}) as Record<number, { u: string, h: string }>);
+        var o = approvedAll(), out: Record<number, { u: string, h: string }> = {};
         for (var i = 1; i <= SLOTS; i++) if (i !== n && o[i] && typeof o[i] === 'object') out[i] = { u: String(o[i].u || ''), h: String(o[i].h || '') };
         out[n] = { u: url, h: sum };
         lsSet(APPROVED_KEY, JSON.stringify(out));
@@ -505,7 +505,7 @@ declare var module: { exports: unknown } | undefined;
         var third = !!url && !isOfficialUrl(url), sum = third ? sha256(code) : '';
         var changed = third && approvedSum(n, url) !== sum;
         if ((ask || changed) && confirmed[n] !== code && (pm.ok || third)) {
-            if (!window.confirm(confirmText(pm.ok ? /** @type {PlMeta} */ ((pm.meta) as PlMeta) : null, url))) { refresh(); return false; }
+            if (!window.confirm(confirmText(pm.ok ? pm.meta : null, url))) { refresh(); return false; }
         }
         confirmed[n] = code;
         if (changed) setApprovedSum(n, url, sum);
@@ -635,7 +635,7 @@ declare var module: { exports: unknown } | undefined;
 
     /* the list of the 5 slots is the main view; the editor of one slot opens from its Edit button
      * (a separate Editor tab showed the same slots a second way) */
-    var view = /** @type {string | null} */ (('plugins') as string | null), settingsFor = 0, opening = false;
+    var view: string | null = 'plugins', settingsFor = 0, opening = false;
     /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [cls] @param {string} [text] */
     function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) {
         var e = document.createElement(tag);
@@ -828,7 +828,7 @@ declare var module: { exports: unknown } | undefined;
     function renderPlugins(body: HTMLElement) {
         body.appendChild(el('div', 'lm-us-warn', tx('warn')));
         body.appendChild(el('div', 'lm-us-note', tx('offNote')));
-        var exps = experiments(), all = slots(), shown = /** @type {Record<string, number>} */ (({}) as Record<string, number>);
+        var exps = experiments(), all = slots(), shown: Record<string, number> = {};
         all.forEach(function (s) {
             var row = el('div', 'lm-us-item'), main = el('div', 'lm-us-main');
             row.setAttribute('data-slot', String(s.n));
@@ -944,7 +944,7 @@ declare var module: { exports: unknown } | undefined;
         else if (act === 'saveSettings') {
             var r = rt[n];
             if (!r || !r.id) return;
-            var raw = /** @type {Record<string, string | boolean>} */ (({}) as Record<string, string | boolean>), inputs = /** @type {NodeListOf<HTMLInputElement>} */ ((document.querySelectorAll('#lm-us-ext [data-key]')) as NodeListOf<HTMLInputElement>);
+            var raw: Record<string, string | boolean> = {}, inputs: NodeListOf<HTMLInputElement> = document.querySelectorAll('#lm-us-ext [data-key]');
             for (var i = 0; i < inputs.length; i++) {
                 var k = /** @type {string} */ ((inputs[i].getAttribute('data-key')) as string); /* selected by it */
                 raw[k] = inputs[i].type === 'checkbox' ? inputs[i].checked : inputs[i].value;
@@ -998,7 +998,7 @@ declare var module: { exports: unknown } | undefined;
             var t = /** @type {Element} */ ((e.target) as Element);
             var vb = t.closest ? t.closest('#lm-us-bar button') : null;
             if (vb) { e.preventDefault(); view = vb.getAttribute('data-view'); settingsFor = 0; render(); return; }
-            var a = /** @type {HTMLButtonElement | null} */ ((t.closest ? t.closest('#lm-us-ext [data-act], #lm-us-info [data-act]') : null) as HTMLButtonElement | null); /* btn() buttons */
+            var a: HTMLButtonElement | null = t.closest ? t.closest('#lm-us-ext [data-act], #lm-us-info [data-act]') : null; /* btn() buttons */
             /* no data-n: +null, 0 */
             if (a && !a.disabled) { e.preventDefault(); onAct(a.getAttribute('data-act'), +/** @type {string} */ ((a.getAttribute('data-n')) as string) || 0, a.getAttribute('data-id')); }
         });
