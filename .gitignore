@@ -17,3 +17,15 @@ developers/tests/out/
 # Generated analysis output
 graphify-out/
 developers/node_modules/
+
+# Secrets and local data never go into a commit (developers/tests/secrets.js checks these patterns)
+lm.db*
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+.env*
+*.pem
+*.key
