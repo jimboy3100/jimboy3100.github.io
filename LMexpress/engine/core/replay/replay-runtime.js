@@ -121,13 +121,13 @@ function _lmEvReplay(on, reason, start) {
     if (!!window._lmEvReplayOn === on)
         return;
     window._lmEvReplayOn = on;
-    if (!window.LMEvents._has(on ? 'replayStart' : 'replayStop'))
-        return;
     if (on) {
+        if (!window.LMEvents._has('replayStart'))
+            return;
         var rec = window.RecordedProtocol && window.legendmod && window.RecordedProtocol[window.legendmod.playingReplayServer];
         window.LMEvents.emit('replayStart', { packets: rec && rec.length ? Math.max(0, rec.length - 2) : 0, start: Math.max(0, parseInt(/** @type {string} parseInt makes a number a string itself */ (start), 10) || 0) });
     }
-    else
+    else if (window.LMEvents._has('replayStop'))
         window.LMEvents.emit('replayStop', { reason: reason === 'left' ? 'left' : 'stopped' });
 }
 window._lmEvReplay = _lmEvReplay;
