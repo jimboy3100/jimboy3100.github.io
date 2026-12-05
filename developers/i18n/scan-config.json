@@ -245,6 +245,7 @@
     "LMexpress/engine/core/render/render-pixi-label-atlas.js",
     "LMexpress/engine/core/render/render-pixi-cell-pack.js",
     "LMexpress/engine/core/render/render-frame.js",
+    "LMexpress/engine/core/render/render-frame-layers.js",
     "LMexpress/engine/core/render/render-2d-pixi-ctx.js",
     "LMexpress/engine/core/render/render-2d-pixi-draw.js",
     "LMexpress/engine/core/render/render-2d-pixi-path.js",

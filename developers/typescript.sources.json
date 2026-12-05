@@ -778,6 +778,10 @@
       "output": "LMexpress/engine/core/render/render-frame.js"
     },
     {
+      "source": "LMexpress/engine/core/render/render-frame-layers.ts",
+      "output": "LMexpress/engine/core/render/render-frame-layers.js"
+    },
+    {
       "source": "LMexpress/engine/core/render/render-pixi-cell-pack.ts",
       "output": "LMexpress/engine/core/render/render-pixi-cell-pack.js"
     },

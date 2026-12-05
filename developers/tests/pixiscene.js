@@ -1708,7 +1708,8 @@ const cm = RCM();
 check('opponent bands: one rule (_lmOppBand) for Cell.draw and the PixiJS band mesh; Cell.draw leaves them out in a frame PixiJS drew them', /var _lmBand = drawRender\._lmOppBand\(this\);\s+if \(_lmBand && drawRender\._lmOppBandsAt !== drawRender\._glSkinFrame\)/.test(cm) &&
     /var col = this\._lmOppBand\(c\);/.test(pcells) && /this\._lmOppBandsAt = frame;/.test(pcells) && !/oppColors && !defaultmapsettings\.oppRings && !this\.isFood && !defaultmapsettings\.cellContours && LM\.gameMode != ":teams" && this\.oppColor\) \{\s+style\.save\(\);\s+style\.beginPath\(\);\s+style\.arc\(this\.x, this\.y, y \+ 5/.test(cm));
 /* ---- P5 / P6 / P8: what Canvas2D drew around the cells, the background and the land ---- */
-const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), ov = ROV(), fxOwners = pfx + ov, frameSrc = R('LMexpress/engine/core/render/render-frame.js');
+/* renderFrame and its phases: render-frame.js and the page layer phases of render-frame-layers.js (POSTR-FRAME-C) */
+const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), ov = ROV(), fxOwners = pfx + ov, frameSrc = R('LMexpress/engine/core/render/render-frame.js') + R('LMexpress/engine/core/render/render-frame-layers.js');
 check('one GLSL each: the line (_lmGlslLine), bubble (_lmGlslBubble), multibox ring (_lmGlslMbRing) and land material (_lmGlslElMap) programs (PixiJS meshes; no main-context programs, #74 R)', !/var lineGlsl = |var bubbleGlsl = /.test(shaders) && /this\._lmGlslMbRing\(\)/.test(pfx) &&
     !/var materialGlsl = /.test(land) && /this\._lmGlslElMap\(\)/.test(pworld) && ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslElMap', '_lmGlslBubble'].every((g) => ov.indexOf('this.' + g + '()') > 0) &&
     ['_lmGlslSoftDisc', '_lmGlslWaveAnnulus', '_lmGlslDangerRect', '_lmGlslBorderShadow', '_lmGlslGhostBlur'].every(g => shadersSrc.includes(g + '() {') && !fxOwners.includes(g + '() {') && fxOwners.includes('this.' + g + '()')));

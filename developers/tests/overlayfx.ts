@@ -37,6 +37,7 @@ import fs = require('fs');
 import path = require('path');
 import sourcePaths = require('./lib/source-paths');
 import glbatch = require('./glbatch');
+import sourceAst = require('./lib/source-ast');
 
 void fs;
 void path;
@@ -300,11 +301,20 @@ const labelHelpersSrc = (() => {
     };
     return from(src) || (fs.existsSync(file) ? from(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')) : '');
 })();
-const frameA = src.indexOf('/* whether this frame was drawn by WebGL (the pie overlay below, the benches) */');
-const frameEndM = src.indexOf('this.drawLmPings(_lmFxCtx);', frameA);
-const frameSrc = src.slice(frameA, src.indexOf('\n', frameEndM));
-const lateA = src.indexOf("if (this.overlayCanvas) {\n                var oCtx = this.overlayCanvas.getContext('2d');");
-const lateSrc = block(src, lateA);
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
+/* a phase of renderFrame (POSTR-FRAME-C): its body without the return of its result, whose variable
+ * the body declares as renderFrame did; its parameters have the names of renderFrame's variables */
+const framePhase = (name: string): string => srcAst.body(name).replace(/\n\s*return \w+;\s*$/, '\n');
+/* the frame block, its phases in renderFrame's order: the end of the cell scene from the renderer
+ * label, the PixiJS layer over the cells, the overlay preparation, the cell pass and what goes over
+ * the cells up to the pings */
+const frameScene = framePhase('_lmFrameCellScene'), frameOver = framePhase('_lmFrameOverCells');
+const frameSrc = frameScene.slice(frameScene.indexOf('/* whether this frame was drawn by WebGL (the pie overlay below, the benches) */')) + '\n' +
+    srcAst.symbol('renderFrame/_pxO') + '\n' + framePhase('_lmFrameFgPrep') + framePhase('_lmFrameCells') +
+    frameOver.slice(0, frameOver.indexOf('\n', frameOver.indexOf('this.drawLmPings(_lmFxCtx);')));
+/* the late overlay pass (pie / death cinematic) */
+const lateSrc = framePhase('_lmFrameTopOverlay');
 /* the text class with the label font family it takes (lmLabelFamily, absent in older versions) */
 const labelFamilyAt = src.indexOf('\nfunction lmLabelFamily(');
 const textClassSrc = block(src, src.indexOf('function irenderfromagario()')) +
@@ -889,8 +899,8 @@ const runLatePass = new Function('LM', 'window', '_lmPieOnOverlay', '_elDeathVis
         };
     };
     type BgCtx = ReturnType<typeof bgCtx>;
-    const bgSrc = frameLines('/* (PixiJS too: the picture stays on backgroundCanvas', '* SECTORS');
-    const bgRun = bgSrc ? new Function('defaultSettings', '_lmDl', 'lmDlBackground', 'legendmod', bgSrc.slice(0, bgSrc.lastIndexOf('/*'))) as
+    const bgSrc = framePhase('_lmFrameBackground');
+    const bgRun = bgSrc ? new Function('defaultSettings', '_lmDl', 'lmDlBackground', 'legendmod', bgSrc) as
         (this: unknown, ds: unknown, dl: boolean, dlBg: () => unknown, lm: unknown) => void : null;
     const ident = (c: BgCtx): boolean => c.m.join() === '1,0,0,1,0,0';
     const fullClear = '0,0,1001,752@1,0,0,1,0,0';
@@ -1409,7 +1419,7 @@ reset();
  * GL cells, as in Expanding Land Teams (the real renderFrame lines and late overlay pass) */
 reset();
 {
-    const pieSrc = frameLines('/* WebGL frame: the cells sit above this canvas, so the pie', '/* Top overlay pass below runs');
+    const pieSrc = framePhase('_lmFramePie');
     LM.gameMode = ':teams';
     R.pieChart = img('pie', 40, 40);
     scene([makeCell({ x: 0, y: 0, size: 50, targetNick: 'a' }), makeCell({ x: 60, y: 30, size: 40, targetNick: 'b' })]);
@@ -1881,12 +1891,12 @@ reset(); SEP.hatter2 = 'Gladiator';
         r = frame(S1);
         check('  cinematic over: the overlay hidden again', !r.shown);
     }
-    /* the overlay's CSS in renderFrame: with the world layers during the entrance, still with the cinematic */
-    const cssA = src.indexOf('var _elOverlayWorld =');
-    const cssB = src.indexOf('} /* end of the layer styles (_elLayersIdle) */', cssA);
-    check('overlay layer style lines found', cssA > 0 && cssB > cssA);
-    if (cssA > 0 && cssB > cssA) {
-        const css = new Function('_elEntranceRunning', '_elDeathVisual', '_worldCssTransform', '_shakeCssTransform', '_worldOpacity', '_elTransformOrigin', src.slice(cssA, cssB)) as (e: boolean, d: unknown, w: string, s: string, o: string, org: string) => void;
+    /* the overlay's CSS in renderFrame (its phase _lmFrameOverlayCss): with the world layers during the
+     * entrance, still with the cinematic */
+    const cssSrc = framePhase('_lmFrameOverlayCss');
+    check('overlay layer style lines found', cssSrc.indexOf('var _elOverlayWorld =') > 0);
+    if (cssSrc.indexOf('var _elOverlayWorld =') > 0) {
+        const css = new Function('_elEntranceRunning', '_elDeathVisual', '_worldCssTransform', '_shakeCssTransform', '_worldOpacity', '_elTransformOrigin', cssSrc) as (e: boolean, d: unknown, w: string, s: string, o: string, org: string) => void;
         const o = { overlayCanvas: { style: { transform: '', transformOrigin: '', opacity: '1' } } }, st = o.overlayCanvas.style;
         css.call(o, true, null, 'translate3d(1px, 0px, 0) rotate(0.1rad) scale(0.9)', 'translate3d(1px, 0px, 0)', '0.5', '10px 20px');
         check('  entrance: the overlay turns and fades with the world layers', st.transform === 'translate3d(1px, 0px, 0) rotate(0.1rad) scale(0.9)' && st.transformOrigin === '10px 20px' && st.opacity === '0.5', JSON.stringify(st));

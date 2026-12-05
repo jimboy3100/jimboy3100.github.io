@@ -1,7 +1,7 @@
 {
  "about": "Text-anchor ratchet (developers/tests/anchorratchet.js, T6): per TypeScript test source, the number of calls that cut code out of a source between text anchors (cut, between, slice of src.indexOf; pattern). A file may not go above its count, a file not listed may have none; --update only lowers. New and changed tests take code by symbol name through developers/tests/lib/source-ast.ts symbols(). astTests: the tests moved onto symbols(); anchorratchet.js --reformat runs them on reformatted sources (LM_AST_REFORMAT=1).",
  "pattern": "\\bcut\\(|\\bbetween\\(|slice\\(src\\.indexOf",
- "total": 99,
+ "total": 98,
  "astTests": [
   "reconnect",
   "settings",
@@ -29,7 +29,7 @@
   "developers/tests/debugviewports.ts": 4,
   "developers/tests/director.ts": 4,
   "developers/tests/fullmapfood.ts": 2,
-  "developers/tests/fullmaplifecycle.ts": 2,
+  "developers/tests/fullmaplifecycle.ts": 1,
   "developers/tests/gameovershare.ts": 2,
   "developers/tests/ghostbench.ts": 3,
   "developers/tests/gltextstate.ts": 4,

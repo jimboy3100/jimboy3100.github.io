@@ -584,423 +584,14 @@
                 (this.camX * this.scale), (this.canvasHeight / 2) -
                 (this.camY * this.scale));
             this.ctx.scale(this.scale, this.scale);
-            /*
-             * ============================================================
-             * EXPANDING LAND — COMPLETE RENDER-STACK SCREEN SHAKE
-             * ============================================================
-             *
-             * Do NOT shake only this.ctx.
-             *
-             * Legend Mod now has independent rendering surfaces:
-             *
-             *      backgroundCanvas
-             *      canvas
-             *      glCanvas (the PixiJS canvas)
-             *      overlayCanvas
-             *
-             * A Canvas2D translate therefore cannot move GPU-rendered cells.
-             *
-             * Shake all surfaces at DOM-compositor level instead.
-             *
-             * Values below are SCREEN pixels, so they must NOT be divided
-             * by camera zoom.
-             */
-            var _shakeScreenX = 0;
-            var _shakeScreenY = 0;
-            if (_screenShakeStart &&
-                !defaultmapsettings.reducedMotion) {
-                var _shakeElapsed = Date.now() -
-                    _screenShakeStart;
-                if (_shakeElapsed >= 0 &&
-                    _shakeElapsed <
-                        _SCREEN_SHAKE_DURATION) {
-                    /*
-                     * Linear time remaining:
-                     *
-                     *      1.0 at impact
-                     *      0.0 at 300 ms
-                     */
-                    var _shakeDecay = 1 -
-                        (_shakeElapsed /
-                            _SCREEN_SHAKE_DURATION);
-                    /*
-                     * Quadratic decay makes the first impact strong but
-                     * rapidly settles instead of continuously vibrating.
-                     */
-                    _shakeDecay *=
-                        _shakeDecay;
-                    var _shakeAmplitude = _SCREEN_SHAKE_AMPLITUDE *
-                        _shakeDecay;
-                    _shakeScreenX =
-                        (Math.random() *
-                            2 -
-                            1) *
-                            _shakeAmplitude;
-                    _shakeScreenY =
-                        (Math.random() *
-                            2 -
-                            1) *
-                            _shakeAmplitude;
-                }
-                else {
-                    _screenShakeStart =
-                        0;
-                }
-            }
-            /*
-             * Empty transform after the shake ends restores every layer to
-             * its exact normal location.
-             */
-            var _shakeCssTransform = (_shakeScreenX !== 0 ||
-                _shakeScreenY !== 0)
-                ? ('translate3d(' +
-                    _shakeScreenX.toFixed(2) +
-                    'px,' +
-                    _shakeScreenY.toFixed(2) +
-                    'px,0)')
-                : '';
-            /*
-             * ============================================================
-             * EXPANDING LAND — ORIGINAL WORKING SERVER-JOIN ENTRANCE
-             * ============================================================
-             *
-             * The working morning OLDogario.v4.js used:
-             *
-             *      LM._elWorldEntrance
-             *
-             * armed directly by the LW beacon.
-             *
-             * It then ran a 3500 ms:
-             *
-             *      scale spring
-             *      rotation unwind
-             *      alpha fade-in
-             *
-             * around the MAP CENTER.
-             *
-             *
-             * THAT is the joining effect that disappeared.
-             *
-             *
-             * The renderer has changed since that version:
-             *
-             *      backgroundCanvas
-             *      canvas
-             *      glCanvas (the PixiJS canvas)
-             *
-             * are now independent rendering surfaces.
-             *
-             * Therefore copying the old:
-             *
-             *      this.ctx.scale(...)
-             *
-             * literally would affect Canvas2D only and would leave the
-             * current WebGL world behind.
-             *
-             * Use the EXACT old timing/math, but apply the final visual
-             * transform to ALL WORLD SURFACES together.
-             *
-             *
-             * This changes VISUAL PRESENTATION ONLY.
-             *
-             * It does NOT modify:
-             *
-             *      LM.mapMinX / mapMaxX
-             *      cell coordinates
-             *      server coordinates
-             *      movement
-             *      collision
-             *      mouse coordinates
-             *      jelly points
-             *
-             * Opcode 200 is NOT involved.
-             * ============================================================
-             */
-            /*
-             * Defaults when no entrance is active.
-             */
-            this._elEntranceScale =
-                1.0;
-            this._elEntranceRotation =
-                0.0;
-            this._elEntranceAlpha =
-                1.0;
-            var _elEntranceRunning = false;
-            if (LM._elWorldEntrance &&
-                LM._elWorldEntrance.active) {
-                var _elFx = LM._elWorldEntrance;
-                var _elElapsed = Date.now() -
-                    _elFx.startTime;
-                /*
-                 * EXACT duration from OLDogario.v4.js.
-                 */
-                var _EL_DURATION = 3500;
-                if (_elElapsed >=
-                    _EL_DURATION ||
-                    defaultmapsettings.reducedMotion) {
-                    _elFx.active =
-                        false;
-                }
-                else {
-                    _elEntranceRunning =
-                        true;
-                    var _elT = _elElapsed /
-                        _EL_DURATION;
-                    /*
-                     * ====================================================
-                     * EXACT OLD DAMPED SCALE SPRING
-                     * ====================================================
-                     *
-                     * x(t) =
-                     *
-                     *      1 - exp(-ζt) * cos(ωt)
-                     *
-                     * Original values:
-                     *
-                     *      damping   = 5.5
-                     *      frequency = 4π
-                     *      time ×3
-                     */
-                    var _spring_zeta = 5.5;
-                    var _spring_omega = 4.0 *
-                        Math.PI;
-                    var _spring_t = _elT *
-                        3.0;
-                    var _elScale = 1.0 -
-                        Math.exp(-_spring_zeta *
-                            _spring_t) *
-                            Math.cos(_spring_omega *
-                                _spring_t);
-                    /*
-                     * Original implementation never allowed a literal zero
-                     * transform.
-                     */
-                    _elScale =
-                        Math.max(0.001, _elScale);
-                    this._elEntranceScale =
-                        _elScale;
-                    /*
-                     * ====================================================
-                     * EXACT OLD ROTATION UNWIND
-                     * ====================================================
-                     *
-                     * Starts around 12 degrees and springs back to zero.
-                     */
-                    var _rotAmplitude = 0.21;
-                    var _rot_omega = 3.0 *
-                        Math.PI;
-                    this._elEntranceRotation =
-                        _rotAmplitude *
-                            Math.exp(-_spring_zeta *
-                                _spring_t) *
-                            Math.sin(_rot_omega *
-                                _spring_t);
-                    /*
-                     * ====================================================
-                     * EXACT OLD ALPHA FADE
-                     * ====================================================
-                     *
-                     * 0 -> 1 during first 15% of the entrance.
-                     */
-                    var _alphaT = Math.min(1.0, _elT /
-                        0.15);
-                    this._elEntranceAlpha =
-                        _alphaT *
-                            _alphaT;
-                }
-            }
+            /* the world layers: the screen shake and the join entrance as CSS transforms (render-frame-layers.js) */
+            var _shakeCssTransform = this._lmFrameShake();
+            var _elEntranceRunning = this._lmFrameEntrance();
             /* With no shake and no entrance the layers keep the reset styles written once when the
              * last effect ended: no strings, closure or style reads every frame for nothing. */
             var _elLayersIdle = !_shakeCssTransform && !_elEntranceRunning && this._elEntranceAlpha === 1;
-            if (!_elLayersIdle || !this._elLayersReset) {
-                /*
-                 * ============================================================
-                 * CALCULATE THE MAP CENTER IN SCREEN COORDINATES
-                 * ============================================================
-                 *
-                 * OLD code performed:
-                 *
-                 *      translate(mapCenter)
-                 *      rotate()
-                 *      scale()
-                 *      translate(-mapCenter)
-                 *
-                 * CSS transform-origin gives the current multi-canvas renderer
-                 * the same map-center pivot.
-                 */
-                var _elMapCX = (Number(LM.mapMinX) +
-                    Number(LM.mapMaxX)) *
-                    0.5;
-                var _elMapCY = (Number(LM.mapMinY) +
-                    Number(LM.mapMaxY)) *
-                    0.5;
-                /*
-                 * Defensive fallback.
-                 */
-                if (!Number.isFinite(_elMapCX)) {
-                    _elMapCX =
-                        this.camX ||
-                            0;
-                }
-                if (!Number.isFinite(_elMapCY)) {
-                    _elMapCY =
-                        this.camY ||
-                            0;
-                }
-                /*
-                 * Convert world map centre -> viewport CSS pixels.
-                 */
-                var _elOriginX = this.canvasWidth *
-                    0.5 +
-                    (_elMapCX -
-                        (this.camX ||
-                            0)) *
-                        this.scale;
-                var _elOriginY = this.canvasHeight *
-                    0.5 +
-                    (_elMapCY -
-                        (this.camY ||
-                            0)) *
-                        this.scale;
-                var _elTransformOrigin = _elOriginX.toFixed(2) +
-                    'px ' +
-                    _elOriginY.toFixed(2) +
-                    'px';
-                /*
-                 * Preserve the existing death screen shake.
-                 *
-                 * During entrance:
-                 *
-                 *      shake
-                 *        +
-                 *      old rotation
-                 *        +
-                 *      old spring scale
-                 */
-                var _worldCssTransform = _shakeCssTransform;
-                if (_elEntranceRunning) {
-                    var _entranceTransform = 'rotate(' +
-                        this
-                            ._elEntranceRotation
-                            .toFixed(6) +
-                        'rad) scale(' +
-                        this
-                            ._elEntranceScale
-                            .toFixed(6) +
-                        ')';
-                    if (_worldCssTransform) {
-                        _worldCssTransform +=
-                            ' ' +
-                                _entranceTransform;
-                    }
-                    else {
-                        _worldCssTransform =
-                            _entranceTransform;
-                    }
-                }
-                var _worldOpacity = String(this
-                    ._elEntranceAlpha);
-                /*
-                 * ============================================================
-                 * ONE APPLICATION FUNCTION FOR THE COMPLETE WORLD STACK
-                 * ============================================================
-                 */
-                var _applyEntranceToWorldLayer = function (layer) {
-                    if (!layer) {
-                        return;
-                    }
-                    if (layer
-                        .style
-                        .transform !==
-                        _worldCssTransform) {
-                        layer
-                            .style
-                            .transform =
-                            _worldCssTransform;
-                    }
-                    /*
-                     * The origin only matters while a transform is set; it
-                     * follows the camera, so writing it with no transform
-                     * restyled four full-screen layers every frame for nothing.
-                     */
-                    if (_worldCssTransform &&
-                        layer
-                            .style
-                            .transformOrigin !==
-                            _elTransformOrigin) {
-                        layer
-                            .style
-                            .transformOrigin =
-                            _elTransformOrigin;
-                    }
-                    if (layer
-                        .style
-                        .opacity !==
-                        _worldOpacity) {
-                        layer
-                            .style
-                            .opacity =
-                            _worldOpacity;
-                    }
-                };
-                /*
-                 * Lowest custom-background layer.
-                 */
-                _applyEntranceToWorldLayer(this.backgroundCanvas);
-                /*
-                 * Canvas world fallback / labels / helpers.
-                 */
-                _applyEntranceToWorldLayer(this.canvas);
-                /*
-                 * Main WebGL cell / virus / skin world.
-                 */
-                _applyEntranceToWorldLayer(this.glCanvas);
-                /*
-                 * ============================================================
-                 * FOREGROUND OVERLAY AND THE WORLD ENTRANCE
-                 * ============================================================
-                 *
-                 * While the death cinematic is on it, the overlay keeps only its
-                 * existing shake. Otherwise during the join entrance it turns and
-                 * fades with the world layers: it holds world marks and cells of
-                 * a WebGL frame (_lmFgHeld), which Canvas2D draws on this.canvas.
-                 */
-                var _elOverlayWorld = _elEntranceRunning &&
-                    !(_elDeathVisual && _elDeathVisual.active);
-                var _elOverlayTransform = _elOverlayWorld ? _worldCssTransform : _shakeCssTransform;
-                var _elOverlayOpacity = _elOverlayWorld ? _worldOpacity : '1';
-                if (this.overlayCanvas &&
-                    this.overlayCanvas
-                        .style
-                        .transform !==
-                        _elOverlayTransform) {
-                    this.overlayCanvas
-                        .style
-                        .transform =
-                        _elOverlayTransform;
-                }
-                if (this.overlayCanvas &&
-                    _elOverlayWorld &&
-                    this.overlayCanvas
-                        .style
-                        .transformOrigin !==
-                        _elTransformOrigin) {
-                    this.overlayCanvas
-                        .style
-                        .transformOrigin =
-                        _elTransformOrigin;
-                }
-                if (this.overlayCanvas &&
-                    this.overlayCanvas
-                        .style
-                        .opacity !==
-                        _elOverlayOpacity) {
-                    this.overlayCanvas
-                        .style
-                        .opacity =
-                        _elOverlayOpacity;
-                }
-            } /* end of the layer styles (_elLayersIdle) */
+            if (!_elLayersIdle || !this._elLayersReset)
+                this._lmFrameLayerCss(_shakeCssTransform, _elEntranceRunning);
             this._elLayersReset = _elLayersIdle;
             /*
              * ── Expanding Land: per-frame map deformation physics ──
@@ -1016,912 +607,30 @@
                 var _tGrid = performance.now();
                 /* part timers of the dense-world bench (developers/tests/lib/bench-scene.js; null in play) */
                 var _lmScGrid = window._lmScope ? window._lmScope.b('grid') : -1;
-                /*
-                 * ============================================================
-                 * EXPANDING LAND — ACTUAL WEBGL MAP MATERIAL
-                 * ============================================================
-                 *
-                 * Normal servers:
-                 *
-                 *      existing procedural WebGL grid
-                 *      existing Canvas sectors
-                 *      existing Canvas map border
-                 *
-                 *
-                 * Expanding Land while the material field is active:
-                 *
-                 *      deformed grid       -> the PixiJS grid layer
-                 *      deformed sectors    -> the PixiJS grid layer
-                 *      deformed border     -> the PixiJS grid layer
-                 *
-                 *
-                 * that layer is BELOW the cells, so these objects cannot
-                 * cover player cells.
-                 */
-                var _elMapMaterialActive = !!(this.isLegendWorldMapDeformationVisible &&
-                    this.isLegendWorldMapDeformationVisible());
-                var _elMapMaterialHandled = false;
-                if (_elMapMaterialActive) {
-                    /*
-                     * One clean lower-layer frame.
-                     *
-                     * drawPixiLegendWorldMapMaterial() then repopulates it
-                     * with the deformed grid / sectors / border.
-                     */
-                    this.clearWebGLGrid();
-                    try {
-                        _elMapMaterialHandled =
-                            this
-                                .drawPixiLegendWorldMapMaterial();
-                    }
-                    catch (elMapMaterialError) {
-                        console.error('[Expanding Land WebGL Map Material] Draw failed; using Canvas fallback:', elMapMaterialError);
-                        _elMapMaterialHandled =
-                            false;
-                    }
-                    /*
-                     * Functionality-preserving emergency fallback.
-                     *
-                     * This is NOT the normal active path.
-                     */
-                    if (!_elMapMaterialHandled &&
-                        defaultmapsettings.showGrid &&
-                        /* PixiJS: in the bg layer, where Canvas2D draws it (_lmPxRasterIn) */
-                        !(this._lmPixi && this._lmPxRasterIn(0, (gc) => this.drawGrid(gc)))) {
-                        this.drawGrid(this.ctx);
-                    }
-                }
-                else {
-                    /*
-                     * Every non-Expanding-Land server keeps the existing
-                     * renderer unchanged.
-                     */
-                    if (defaultmapsettings.showGrid) {
-                        /* no WebGL2 grid layer (unsupported or context lost): Canvas grid. PixiJS:
-                         * in the bg layer, where Canvas2D draws it (_lmPxRasterIn), and the food
-                         * layer is this frame's (clearWebGLGrid) */
-                        if (!this.drawPixiGridShader()) {
-                            if (this._lmPixi && this._lmPxRasterIn(0, (gc) => this.drawGrid(gc)))
-                                this.clearWebGLGrid();
-                            else
-                                this.drawGrid(this.ctx);
-                        }
-                    }
-                    else {
-                        this.clearWebGLGrid();
-                    }
-                }
-                /*
-                 * ============================================================
-                 * DEDICATED BACKGROUND IMAGE CANVAS
-                 * ============================================================
-                 *
-                 * Keep custom bitmap backgrounds untouched.
-                 *
-                 * They are the lowest background layer and are NOT the
-                 * deformation geometry itself.
-                 */
-                /* (PixiJS too: the picture stays on backgroundCanvas, under what modules put above
-                 * it, as Dying Light's side figures, and under the overlays at #canvas's place) */
-                if (this.backgroundCtx &&
-                    /* the same background drawCustomBackgrounds draws (Dying Light's scene) */
-                    (defaultSettings.customBackground || (_lmDl && lmDlBackground()))) {
-                    var bg = this.backgroundCtx;
-                    this._lmBgDirty = true;
-                    bg.setTransform(1, 0, 0, 1, 0, 0);
-                    bg.clearRect(0, 0, bg.canvas.width, bg.canvas.height);
-                    bg.save();
-                    try {
-                        var d = this.dpr || 1;
-                        bg.scale(d, d);
-                        bg.translate((this.canvasWidth / 2) - (this.camX * this.scale), (this.canvasHeight / 2) - (this.camY * this.scale));
-                        bg.scale(this.scale, this.scale);
-                        this.drawCustomBackgrounds(bg);
-                    }
-                    finally {
-                        bg.restore();
-                    }
-                }
-                else if (this.backgroundCtx &&
-                    /* nothing else draws here: clear once after the last background, then skip */
-                    this._lmBgDirty !== false) {
-                    /* a Dying Light scene that was shown is let go with it */
-                    if (legendmod._lmMidDl || legendmod._lmMidPicNext || legendmod._lmMidPicTheme || legendmod._lmDlFog) {
-                        legendmod.customMidPic = legendmod._lmMidPicNext = legendmod._lmMidPicTheme = null;
-                        legendmod._lmMidDl = false;
-                        legendmod._lmDlFog = legendmod._lmDlFogPat = legendmod._lmDlFogCtx = null;
-                    }
-                    var bgClr = this.backgroundCtx;
-                    bgClr.setTransform(1, 0, 0, 1, 0, 0);
-                    bgClr.clearRect(0, 0, bgClr.canvas.width, bgClr.canvas.height);
-                    this._lmBgDirty = false;
-                }
-                /*
-                 * ============================================================
-                 * SECTORS
-                 * ============================================================
-                 *
-                 * Expanding Land GPU material:
-                 *
-                 *      lines  -> already rendered by the PixiJS land meshes
-                 *      labels -> draw only the text at deformed positions
-                 *
-                 * All other cases retain existing drawSectors().
-                 */
+                var _elMapMaterialHandled = this._lmFrameGrid();
+                this._lmFrameBackground();
                 /* PixiJS: what is drawn on #canvas under the cells goes to the PixiJS
                  * layer under the cells (a stand-in 2D context, render-pixi-fx.js); null: #canvas */
                 var _pxU = this._lmPixi ? this._lmPixiCtxFor(1) : null;
-                if (_elMapMaterialHandled) {
-                    if (defaultmapsettings.showBgSectors) {
-                        this.drawLegendWorldSectorLabelsOnly(_pxU || this.ctx);
-                    }
-                }
-                else if (defaultmapsettings.showBgSectors) {
-                    this.drawSectors(_pxU || this.ctx, LM.mapOffsetFixed, defaultSettings.sectorsX, defaultSettings.sectorsY, LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, defaultSettings.gridColor, defaultSettings.sectorsColor, defaultSettings.sectorsWidth, true);
-                }
-                /*
-                 * Battle Royale remains completely unrelated.
-                 */
-                if (LM.gameMode ===
-                    ':battleroyale') {
-                    var _pxBr = typeof this._lmPixiBattleCtx === 'function' ? this._lmPixiBattleCtx() : null;
-                    this.drawBattleArea(_pxBr || this.ctx);
-                }
-                /*
-                 * ============================================================
-                 * MAP BORDER
-                 * ============================================================
-                 *
-                 * When the Expanding Land material renderer succeeded,
-                 * the border has ALREADY been rendered as deformable
-                 * geometry by the PixiJS land meshes.
-                 *
-                 * Do not paint a second rigid Canvas rectangle over it.
-                 */
-                if (!_elMapMaterialHandled &&
-                    defaultmapsettings.showMapBorders) {
-                    var tempborderwidthradius = (defaultSettings.bordersWidth ||
-                        20) /
-                        2;
-                    var _bMinX = LM.mapMinX -
-                        tempborderwidthradius;
-                    var _bMinY = LM.mapMinY -
-                        tempborderwidthradius;
-                    var _bMaxX = LM.mapMaxX +
-                        tempborderwidthradius;
-                    var _bMaxY = LM.mapMaxY +
-                        tempborderwidthradius;
-                    var _bBorderColor = _lmBorderColorNow();
-                    var _bBorderCtx = defaultmapsettings.borderGlow
-                        ? (typeof this._lmPixiBorderCtx === 'function' ? this._lmPixiBorderCtx(_bMinX, _bMinY, _bMaxX, _bMaxY, _bBorderColor, defaultSettings.bordersWidth) : null)
-                        : (this._lmPixi && this._lmPixiCtxFor(1));
-                    var _bDraw = (bc) => this.drawMapBorders(bc, LM.mapOffsetFixed, _bMinX, _bMinY, _bMaxX, _bMaxY, _bBorderColor, defaultSettings.bordersWidth);
-                    /* PixiJS: a glow its map layer cannot draw (imported blur above 40, a deformed
-                     * border) in that layer all the same (_lmPxRasterIn), not over the virus
-                     * ranges, helpers and ghosts drawn after it */
-                    if (_bBorderCtx)
-                        _bDraw(_bBorderCtx);
-                    else if (!(this._lmPixi && this._lmPxRasterIn(1, _bDraw)))
-                        _bDraw(this.ctx);
-                }
+                this._lmFrameMapLines(_elMapMaterialHandled, _pxU);
                 if (window.clientProfiler)
                     window.clientProfiler.recordGrid(performance.now() - _tGrid);
                 if (_lmScGrid >= 0 && window._lmScope)
                     window._lmScope.e(_lmScGrid);
-                //this.drawCommander(this.ctx);  // disabled — spawn effects unwanted
-                //this.drawCommander2(this.ctx); // disabled — spawn effects unwanted
-                if (defaultmapsettings.virusesRange) {
-                    /* LM.viruses is only filled when a virus is created while
-                     * the option is on: when it is switched on, add the
-                     * viruses already known so they get a range too. */
-                    if (!this._virusesRangeWasOn && LM.cells && LM.viruses) {
-                        for (var _vri = 0; _vri < LM.cells.length; _vri++) {
-                            var _vrc = LM.cells[_vri];
-                            if (_vrc && _vrc.isVirus && lmIdxOf(LM.viruses, _vrc, '_virusIdx') === -1) {
-                                indexedPush(LM.viruses, _vrc, '_virusIdx');
-                            }
-                        }
-                    }
-                    this._virusesRangeWasOn = true;
-                    this.drawVirusesRange(_pxU || this.ctx, LM.viruses);
-                }
-                else {
-                    this._virusesRangeWasOn = false;
-                }
-                if (LM.Waves && LM.Waves.length > 0) {
-                    this.drawWaves();
-                }
-                this.calMinMax();
-                /* (its Canvas2D parts: the opponent bubbles and the fallbacks) */
-                if (!(_pxU && this._lmPixiWith(2, 'drawHelpers')))
-                    this.drawHelpers();
-                this.drawFood();
-                /*
-                 * ============================================================
-                 * EXPANDING LAND — GPU WORLD-MATERIAL DEBRIS
-                 * ============================================================
-                 *
-                 * Drawn after food but before cells.
-                 *
-                 * Because both food and debris live on PixiJS layers under
-                 * the cells, player cells always occlude them.
-                 *
-                 * Expansion:
-                 *
-                 *      velocity points outward
-                 *      -> streak points outward
-                 *
-                 * Contraction:
-                 *
-                 *      velocity points inward
-                 *      -> streak points inward
-                 */
-                if (this.isLegendWorldMapDeformationVisible &&
-                    this.isLegendWorldMapDeformationVisible() &&
-                    this._elMapDebris &&
-                    this._elMapDebris.length >
-                        0) {
-                    var _elDebrisWebGLHandled = false;
-                    try {
-                        _elDebrisWebGLHandled =
-                            !!this
-                                .drawPixiLegendWorldMapDebris();
-                    }
-                    catch (elDebrisWebGLError) {
-                        console.error('[Expanding Land WebGL Debris] Falling back to Canvas:', elDebrisWebGLError);
-                        _elDebrisWebGLHandled =
-                            false;
-                    }
-                    /*
-                     * Only a WebGL failure uses the old Canvas implementation.
-                     */
-                    if (!_elDebrisWebGLHandled &&
-                        /* PixiJS: in the under layer, after the food, where Canvas2D draws it (_lmPxRasterIn) */
-                        !(this._lmPixi && this._lmPxRasterIn(3, (dc) => this.drawLegendWorldMapDebris(dc)))) {
-                        this.drawLegendWorldMapDebris(this.ctx);
-                    }
-                }
-                if (!(_pxU && this._lmPixiGhosts()))
-                    this.drawGhostCells();
-                var _removedCtx = (typeof this._lmPixiRemovedCtx === 'function' && this._lmPixiRemovedCtx(LM.removedCells)) || this.ctx;
-                for (var i = LM.removedCells.length - 1; i >= 0; i--) {
-                    var rCell = LM.removedCells[i];
-                    if (!rCell)
-                        continue;
-                    var priorNoText = rCell._lmDrawNoText;
-                    try {
-                        /* Drawn here by Canvas2D only: the GL ownership the last GL frame left
-                         * on it (reset below only for LM.cells) made cell.draw skip its body in
-                         * the first, most opaque, frame of its fade. */
-                        rCell._webglRendered = false;
-                        if (rCell._webglCellIdx !== undefined)
-                            rCell._webglCellIdx = undefined;
-                        if (rCell._webglZ !== undefined)
-                            rCell._webglZ = undefined;
-                        /* Move before the deform wrapper (as live cells do):
-                         * moving inside it mixed the raw start with the
-                         * deformed target and the result was then discarded.
-                         * Same skip condition as cell.draw(). */
-                        if (!((LM.hideSmallBots && rCell.size <= 36) || rCell.invisible === true)) {
-                            rCell.moveCell();
-                        }
-                        /* EXPANDING LAND — deform removed-cell render (jelly ON = no-op).
-                         * cellMoved used to be true here, which also hid the nick/mass of
-                         * eaten cells; the move now happens above, so hide the text with
-                         * its own flag, only for this draw. */
-                        rCell._lmDrawNoText = true;
-                        this.drawLegendWorldDeformedCanvasCell(rCell, _removedCtx, false);
-                    }
-                    catch (eRCell) {
-                    }
-                    finally {
-                        rCell._lmDrawNoText = priorNoText;
-                        /* A cell not moved above (hidden) never reached the end of its fade
-                         * in moveCell() and stayed in this list for good: drop it once its fade time is over,
-                         * which is when moveCell() drops the others. */
-                        try {
-                            if (rCell.removed && rCell._removedIdx === i && LM.removedCells[i] === rCell && rCell._lmFadeDone()) {
-                                rCell._lmDropRemoved();
-                            }
-                        }
-                        catch (eCleanup) { }
-                    }
-                }
-                if (_removedCtx !== this.ctx) {
-                    var _pxRemovedDone = _removedCtx._lmRemovedDone;
-                    if (_pxRemovedDone)
-                        _pxRemovedDone.call(_removedCtx);
-                }
-                /*
-                 * ═══════════════════════════════════════════════════════════
-                 * ACTIVE CELL COMPACTION
-                 * ═══════════════════════════════════════════════════════════
-                 *
-                 * First build the authoritative active render list.
-                 *
-                 * IMPORTANT:
-                 *
-                 * DO NOT run movePoints() while compacting.
-                 *
-                 * Jelly physics needs EVERY cell's point array prepared before
-                 * the current-frame collision quadtree can be constructed.
-                 */
-                var _cW = 0;
-                /* The multibox / Full Map hide step (which copy of a cell seen by several connections
-                 * is drawn, lmMbFrameHide) ran at the start of the frame, before compareCells. */
-                for (i = 0; i < LM.cells.length; i++) {
-                    var cell = LM.cells[i];
-                    if (!cell ||
-                        cell.removed) {
-                        /* dropped from LM.cells here */
-                        if (cell)
-                            cell._cellsIdx = -1;
-                        continue;
-                    }
-                    /* another connection's pellet is drawn by the food pass (lmFoodDrawList) */
-                    if (cell._lmFoodEnt && cell.spectator > 0) {
-                        cell._cellsIdx = -1;
-                        continue;
-                    }
-                    /* every frame begins undecided (RESET PREVIOUS FRAME OWNERSHIP below): the
-                     * last frame's GL ownership is reset in this pass over the kept cells, not in
-                     * a second pass over the whole list (nothing before the GL scene reads it) */
-                    cell._webglRendered = false;
-                    if (cell._webglCellIdx !== undefined)
-                        cell._webglCellIdx = undefined;
-                    if (cell._webglZ !== undefined)
-                        cell._webglZ = undefined;
-                    if (_cW !== i) {
-                        LM.cells[_cW] =
-                            cell;
-                        /* moved cells get their new slot here, no second pass */
-                        cell._cellsIdx = _cW;
-                    }
-                    _cW++;
-                }
-                if (_cW <
-                    LM.cells.length) {
-                    LM.cells.length =
-                        _cW;
-                }
-                /*
-                 * ═══════════════════════════════════════════════════════════
-                 * JELLY PHYSICS
-                 * CURRENT-FRAME PREPARATION
-                 * ═══════════════════════════════════════════════════════════
-                 *
-                 * Correct Delta-style order:
-                 *
-                 *      1. updateNumPoints() for ALL visible active cells
-                 *
-                 *      2. build quadtree from those CURRENT point arrays
-                 *
-                 *      3. movePoints() for ALL jelly cells
-                 *
-                 *      4. draw()
-                 *
-                 *
-                 * NEVER:
-                 *
-                 *      update -> move -> draw one cell
-                 *      update -> move -> draw next cell
-                 *
-                 * because the earlier cells then see a different physical
-                 * world than later cells.
-                 *
-                 *
-                 * This is GLOBAL jelly physics.
-                 *
-                 * There is intentionally NO:
-                 *
-                 *      expandingLand
-                 *      serverType
-                 *      gameMode
-                 *
-                 * condition here.
-                 */
-                var _jellyCells = this._jellyCellsScratch ||
-                    (this._jellyCellsScratch =
-                        []);
-                _jellyCells.length =
-                    0;
-                if (defaultmapsettings
-                    .jellyPhisycs) {
-                    /*
-                     * Timed as one part (bench part "jelly physics" and the
-                     * client profiler): preparing the points and building the
-                     * collision index are part of the jelly cost too.
-                     */
-                    var _tPhys = performance.now();
-                    var _lmScPhys = window._lmScope ? window._lmScope.b('jelly physics') : -1;
-                    /*
-                     * ───────────────────────────────────────────────────
-                     * PASS 1
-                     * Build/resize every drawn jelly perimeter.
-                     * ───────────────────────────────────────────────────
-                     *
-                     * 60 jelly steps a second (LM.jellyStepDue); a frame
-                     * between two steps only lays the last step's
-                     * perimeters out around the current cell centres.
-                     */
-                    var _jellyStep = LM.jellyStepDue(this._lmRafTs > 0
-                        ? this._lmRafTs
-                        : performance.now());
-                    LM.prepareJellyCells(LM.cells, _jellyCells, !_jellyStep, this._lmDeformCullPad());
-                    if (!_jellyStep) {
-                        LM.holdJellyCells(_jellyCells);
-                    }
-                    else {
-                        /*
-                         * ───────────────────────────────────────────────────
-                         * PASS 2
-                         * Build CURRENT-FRAME collision geometry.
-                         * ───────────────────────────────────────────────────
-                         *
-                         * This MUST happen after updateNumPoints() and before
-                         * the first movePoints().
-                         */
-                        try {
-                            if (_jellyCells.length >
-                                0) {
-                                LM.updateQuadtree(_jellyCells);
-                            }
-                            else {
-                                LM.clearJellyIndex();
-                            }
-                        }
-                        catch (jellyQuadtreeError) {
-                            LM.clearJellyIndex();
-                            console.error("[JELLY PHYSICS] quadtree rebuild failed:", jellyQuadtreeError);
-                        }
-                        /*
-                         * ───────────────────────────────────────────────────
-                         * PASS 3
-                         * Simulate each perimeter exactly once.
-                         * ───────────────────────────────────────────────────
-                         */
-                        /* timed on its own (bench part "jelly move"; prepare and index are their methods) */
-                        var _lmScMove = window._lmScope ? window._lmScope.b('jelly move') : -1;
-                        for (var jellyMoveIndex = 0; jellyMoveIndex <
-                            _jellyCells.length; jellyMoveIndex++) {
-                            var jellyMoveCell = _jellyCells[jellyMoveIndex];
-                            if (!jellyMoveCell ||
-                                jellyMoveCell.removed ||
-                                typeof jellyMoveCell
-                                    .movePoints !==
-                                    "function") {
-                                continue;
-                            }
-                            try {
-                                jellyMoveCell
-                                    .movePoints();
-                            }
-                            catch (jellyMoveError) {
-                                console.error("[JELLY PHYSICS] movePoints failed:", jellyMoveCell.id, jellyMoveError);
-                            }
-                        }
-                    }
-                    if (_lmScMove >= 0 && window._lmScope)
-                        window._lmScope.e(_lmScMove);
-                    if (window
-                        .clientProfiler) {
-                        window
-                            .clientProfiler
-                            .recordPhysics(performance.now() -
-                            _tPhys);
-                    }
-                    if (_lmScPhys >= 0 && window._lmScope)
-                        window._lmScope.e(_lmScPhys);
-                }
-                else {
-                    /*
-                     * Jelly was switched off.
-                     *
-                     * Never retain a collision field belonging to a previous
-                     * jelly frame.
-                     */
-                    LM.clearJellyIndex();
-                }
-                /*
-                 * ============================================================
-                 * ONE AUTHORITATIVE GPU WORLD CELL PASS
-                 * ============================================================
-                 *
-                 * The PixiJS cell scene (drawPixiCellScene) is the only world-cell GPU call.
-                 * Server and domain do not choose the implementation: there is no expandingLand,
-                 * isLegendWorld, serverType, server URL or connectionIntegrity condition here.
-                 * Agar.io, Expanding Land, Agar2, ImSolo, Sigmally and the others all use it.
-                 * Jelly physics is a geometry branch inside it (_lmJellyPack), not a second batch.
-                 */
-                var unifiedWebGLWorldOK = false;
-                /*
-                 * ============================================================
-                 * RESET PREVIOUS FRAME OWNERSHIP
-                 * ============================================================
-                 *
-                 * Every frame begins undecided:
-                 *
-                 *      GPU success  -> _webglRendered = true
-                 *      GPU failure  -> _webglRendered = false
-                 *
-                 * Never let previous-frame ownership leak into this frame.
-                 * Done in the ACTIVE CELL COMPACTION pass above (_webglRendered,
-                 * _webglCellIdx and _webglZ of every cell kept in LM.cells).
-                 */
-                /*
-                 * ============================================================
-                 * COMPLETE-WORLD ELIGIBILITY
-                 * ============================================================
-                 *
-                 * canUseWebGLScene() is only a capability/safety gate.
-                 *
-                 * It does NOT choose another renderer.
-                 */
-                /* the reason when canUseWebGLScene is not reached (it sets its own) */
-                this._lmGlWhy = this._lmPixiCanvasActive() ? this.GLW.OFF :
-                    this._lmGlLost ? this.GLW.LOST :
-                        /* no GPU renderer while PixiJS loads (booted for it, #74 B3) */
-                        this._lmPixiWait && !this._lmPixi ? this.GLW.PIXI_LOADING : this.GLW.NO_GL;
-                /* PixiJS draws the cells (drawPixiCellScene, render-pixi-cells.js; its gate
-                 * _lmPixiCanScene asks canUseWebGLScene and _lmPixiCan) */
-                var _pixiScene = !!this._lmPixi;
-                var unifiedWebGLAllowed = !!(_pixiScene &&
-                    typeof this
-                        .canUseWebGLScene ===
-                        'function' &&
-                    this._lmPixiCanScene(LM.cells));
-                if (unifiedWebGLAllowed) {
-                    /* cacheSkin() uploads new skins eagerly only while this is recent (also into the
-                     * PixiJS skin arrays) */
-                    this._lmGlSceneAt = Date.now();
-                    /*
-                     * ========================================================
-                     * THE ONE AND ONLY WORLD CELL RENDERER CALL
-                     * ========================================================
-                     */
-                    try {
-                        unifiedWebGLWorldOK = this.drawPixiCellScene(LM.cells);
-                    }
-                    catch (unifiedWebGLWorldError) {
-                        console.error('[WEBGL WORLD] PixiJS cell scene failed; complete Canvas fallback:', unifiedWebGLWorldError);
-                        unifiedWebGLWorldOK =
-                            false;
-                    }
-                    /*
-                     * ========================================================
-                     * ATOMIC FAILURE
-                     * ========================================================
-                     *
-                     * NEVER leave:
-                     *
-                     *      cell A -> WebGL
-                     *      cell B -> Canvas
-                     *
-                     * because these live on different DOM layers.
-                     *
-                     * If ONE required body cannot be rendered correctly, clear
-                     * the GPU body frame and let existing Cell.draw() own the
-                     * complete world.
-                     */
-                    if (!unifiedWebGLWorldOK) {
-                        if (typeof this._lmPixiAbortCellScene === 'function' && this._lmPixi) {
-                            this._lmPixiAbortCellScene(this._lmPixi);
-                        }
-                        for (var unifiedWebGLResetIndex = 0; unifiedWebGLResetIndex <
-                            LM.cells.length; unifiedWebGLResetIndex++) {
-                            var unifiedWebGLResetCell = LM.cells[unifiedWebGLResetIndex];
-                            if (!unifiedWebGLResetCell) {
-                                continue;
-                            }
-                            unifiedWebGLResetCell
-                                ._webglRendered =
-                                false;
-                            if (unifiedWebGLResetCell
-                                ._webglCellIdx !==
-                                undefined) {
-                                unifiedWebGLResetCell
-                                    ._webglCellIdx = undefined;
-                            }
-                            if (unifiedWebGLResetCell
-                                ._webglZ !==
-                                undefined) {
-                                unifiedWebGLResetCell
-                                    ._webglZ = undefined;
-                            }
-                        }
-                    }
-                    /* (GPU success: the PixiJS cell scene drew the multibox rings and the labels
-                     * itself, drawPixiCellScene) */
-                }
-                /*
-                 * ============================================================
-                 * WEBGL NOT ELIGIBLE
-                 * ============================================================
-                 *
-                 * renderFrame() clears the raw GPU buffer at frame start.
-                 *
-                 * All _webglRendered flags are already false above, therefore
-                 * the normal Cell.draw() loop directly below becomes the
-                 * COMPLETE atomic Canvas fallback.
-                 */
-                else {
-                    unifiedWebGLWorldOK =
-                        false;
-                }
-                /* frames by renderer and Canvas2D reason (developers/tests/overlayfx.js) */
-                /* (PixiJS: PIXI, and PIXI_TODO when its scene met a cell it cannot draw yet) */
-                this._lmGlCount(unifiedWebGLWorldOK ? this.GLW.PIXI :
-                    unifiedWebGLAllowed ? (this._lmGlWhy === this.GLW.PIXI_TODO ? this.GLW.PIXI_TODO : this.GLW.BATCH) : this._lmGlWhy);
-                /* whether this frame was drawn by WebGL (the pie overlay below, the benches) */
-                this._lmFrameGL = unifiedWebGLWorldOK;
-                this._gpuSceneActive = unifiedWebGLWorldOK;
-                /*
-                 * Overlay canvas (above the GL canvas) for what goes above GL cells: the
-                 * per-cell marks of the cell pass below (canUseWebGLScene counted them) and
-                 * the later effects (cursor lines, spawn burst, death particles, pings, HUD,
-                 * FB arrow). Prepared HERE, before the cell pass draws on it: sized, cleared
-                 * once, DPR + world transform. Nothing clears it again this frame. Frames
-                 * without any of it keep this.ctx and the overlay hidden: no clear, no
-                 * compositing. While the join entrance holds the overlay (_lmFgHeld) they stay
-                 * on this.ctx as before; the death cinematic is drawn over them later.
-                 */
-                var _lmFxCtx = this.ctx;
+                this._lmFrameUnderCells(_pxU);
+                this._lmFrameRemoved();
+                this._lmFrameCompact();
+                this._lmFrameJelly();
+                var unifiedWebGLWorldOK = this._lmFrameCellScene();
                 /* PixiJS: what goes over the cells is drawn in the PixiJS layer over them
                  * (a stand-in 2D context, render-pixi-fx.js): the overlay only for the rest (the
                  * marks Cell.draw puts there, the spawn burst) */
                 var _pxO = unifiedWebGLWorldOK && this._lmPixi ? this._lmPixiCtxFor(4) : null;
-                var _lmFgOn = !!(unifiedWebGLWorldOK && this.overlayCanvas && this.overlayCtx &&
-                    typeof this.ctx.getTransform === 'function' && !this._lmFgHeld() &&
-                    (this._lmFgFxN > 0 || this._lmRingFg || (this._glFbArrowActive && !_pxO) ||
-                        (!_pxO && (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && !defaultmapsettings.bubbleCursorTracker) ||
-                        /* the merge rings of split own cells (drawPostCellOverlays: the same setting rule;
-                         * a multibox unit counts its own cells, _lmUnitSplit) */
-                        (!_pxO && (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.mergeRings !== false &&
-                            !(window.ExternalScripts && defaultmapsettings.mergeTimer === true) &&
-                            ((LM.playerCells && LM.playerCells.length > 1) || (LM.playerCellsMulti && LM.playerCellsMulti.length > 1 && this._lmUnitSplit()))) ||
-                        /* the Canvas2D cursor bubbles and line split guide (no PixiJS layer: _pxO) */
-                        (!_pxO && (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && defaultmapsettings.bubbleCursorTracker) ||
-                        (!_pxO && LM.lineSplitActive) ||
-                        (!_pxO && this._spawnEffect && this._spawnEffect.active) || (!_pxO && (_deathParticles.length > 0 || (LM._lmPings && LM._lmPings.length))) ||
-                        (!_pxO && window.LMHudHelpers && window.LMHudHelpers.worldActive && window.LMHudHelpers.worldActive(LM))));
-                if (_lmFgOn) {
-                    this._lmFitOverlay();
-                    /* _lmFgOn: overlayCanvas and overlayCtx are set */
-                    _lmFxCtx = (this.overlayCtx);
-                    _lmFxCtx.setTransform(1, 0, 0, 1, 0, 0);
-                    /* only when something is on it (a resize leaves it empty) */
-                    if (this._lmOverlayDirty !== false)
-                        _lmFxCtx.clearRect(0, 0, (this.overlayCanvas).width, (this.overlayCanvas).height);
-                    this._lmOverlayDirty = true;
-                    _lmFxCtx.setTransform(this.ctx.getTransform());
-                    this._lmOverlayFxFrame = true;
-                    if ((this.overlayCanvas).style.display !== 'block')
-                        (this.overlayCanvas).style.display = 'block';
-                    this._lmOverlayFxShown = true;
-                }
-                else if (this._lmOverlayFxShown && this.overlayCanvas &&
-                    /* (the death cinematic is drawn on it at the end of the frame) */
-                    !(_elDeathVisual && _elDeathVisual.active)) {
-                    this.overlayCanvas.style.display = 'none';
-                    this._lmOverlayFxShown = false;
-                }
-                /* cell.draw() draws the marks of WebGL cells here (null: on this.ctx) */
-                this._foregroundCtx = _lmFgOn ? _lmFxCtx : null;
-                /*
-                 * ═══════════════════════════════════════════════════════════
-                 * CELL DRAW PASS
-                 * ═══════════════════════════════════════════════════════════
-                 *
-                 * JELLY WEBGL SUCCESS:
-                 *
-                 *      _webglRendered == true
-                 *
-                 *      Cell.draw()
-                 *          -> skips Canvas body
-                 *          -> skips Canvas skin
-                 *          -> skips Canvas nickname
-                 *          -> skips Canvas mass
-                 *          -> keeps attached Canvas effects
-                 *
-                 *
-                 * JELLY WEBGL FAILURE:
-                 *
-                 *      _webglRendered == false
-                 *
-                 *      Cell.draw()
-                 *          -> existing complete Canvas jelly path
-                 *
-                 *
-                 * Therefore Canvas is now FALLBACK ONLY.
-                 */
-                /* A cell of which nothing reaches the screen (body, nick, mass, effects and rings) is
-                 * not drawn (_lmCellOffScreen): with Full Map the world holds the cells of the whole
-                 * map, and with the view of the server larger than the screen (zoomed in, phones)
-                 * every cell it sends off screen was drawn in Canvas2D every frame, hundreds of arcs,
-                 * skins and texts nobody sees. The GL batch culls by the screen too (the jelly bodies
-                 * by this same test). */
-                /* PixiJS ordered mode: the cells with a canvas of their own (_lmPixiSlotOf) */
-                var _pxSlots = !!(unifiedWebGLWorldOK && this._lmPixi && this._lmPxSlots), _pxFg0 = this._foregroundCtx;
-                var _dcSt = this._lmCellCullFrame(), _dcCull = _dcSt.on;
-                /* PixiJS: a cell the cull above keeps with its centre off the screen (_dcSt's
-                 * box) is drawn because its margins (rings, hats, nick, teammate indicator) may reach the
-                 * screen. Each drawImage of it that covers no pixel of #canvas is not counted as ink
-                 * (P.inkClip, _lmPixiInkOut: transform, shadow, composite; P.inkOff instead), so a frame
-                 * whose only #canvas draws land outside it does not upload the bridge (_lmPixiPresent). Only
-                 * these cells are tested: the test reads the 2D transform, ~1 us a call. */
-                var _pxInk = _dcCull && this._lmPixi && this._lmPixi.bridge ? this._lmPixi : null;
-                /* the slot context and inkClip are put back however the loop ends: a cell paint
-                 * that throws leaves neither set for what follows (PX-FRAME-STATE-BOUNDARY) */
-                try {
-                    for (var cellDrawIndex = 0; cellDrawIndex <
-                        LM.cells.length; cellDrawIndex++) {
-                        var drawCell = LM.cells[cellDrawIndex];
-                        if (!drawCell ||
-                            drawCell.removed) {
-                            continue;
-                        }
-                        if (_dcCull && !drawCell._webglRendered && this._lmCellOffScreen(drawCell, _dcSt)) {
-                            /* counted as drawn when draw() would have counted it (its removal still fades) */
-                            if (drawCell.invisible !== true && !(LM.hideSmallBots && drawCell.size <= 36))
-                                drawCell.redrawed++;
-                            continue;
-                        }
-                        /* EXPANDING LAND — deform Canvas2D cell position (jelly ON = no-op) */
-                        /* PixiJS ordered mode: what this cell draws over the cells goes on
-                         * the canvas of its place in the PixiJS cell order (_lmPixiSlotOf; null: none) */
-                        var _pxSl = _pxSlots ? this._lmPixiSlotOf(drawCell) : null;
-                        if (_pxSlots)
-                            this._foregroundCtx = _pxSl;
-                        if (_pxInk)
-                            _pxInk.inkClip = !drawCell._webglRendered &&
-                                (drawCell.x < _dcSt.minX || drawCell.x > _dcSt.maxX || drawCell.y < _dcSt.minY || drawCell.y > _dcSt.maxY);
-                        this.drawLegendWorldDeformedCanvasCell(drawCell, _pxSl && !drawCell._webglRendered ? _pxSl :
-                            /* A cell whose body the GL batch left out (outside the view) but whose FB
-                             * badge, effect, teammate indicator or chat bubble canUseWebGLScene
-                             * checked: what reaches the screen of it (marks, labels) lies above the GL
-                             * cells drawn before it, as in Canvas2D, so it goes on the overlay (on
-                             * this.ctx it was under them). */
-                            _lmFgOn && !drawCell._webglRendered && this._lmLabelsOnFg(drawCell) ? _lmFxCtx : this.ctx);
-                        if (_pxInk)
-                            _pxInk.inkClip = false;
-                        if (drawRender.LMB &&
-                            this.pointInCircle(LM.cursorX, LM.cursorY, drawCell.x, drawCell.y, drawCell.size)) {
-                            LM.selected =
-                                drawCell.id;
-                        }
-                    }
-                }
-                finally {
-                    if (_pxInk)
-                        _pxInk.inkClip = false;
-                    if (_pxSlots)
-                        this._foregroundCtx = _pxFg0;
-                }
-                /* PixiJS: from here on what goes over the cells is drawn in the PixiJS
-                 * layer over them (_pxO), the spawn burst too (its flash: a radial gradient of the soft disc) */
-                var _lmFxReal = _lmFxCtx;
-                if (_pxO)
-                    _lmFxCtx = _pxO;
-                /*
-                 * Cursor and merge overlays remain above cells.
-                 *
-                 * Opponent rings and opponent bubbles were already rendered
-                 * underneath cells and viruses by drawHelpers().
-                 */
-                /* The main canvas is below the WebGL canvas: in WebGL frames the above-cell
-                 * effects go on the overlay prepared before the cell pass (_lmFxCtx). */
-                this.drawPostCellOverlays(_lmFxCtx);
-                /* HUD helpers (LMexpress/modules/hudhelpers.js): the movement arrow on the same
-                 * context, the merge sound and the edge arrows; returns at once while all are off */
-                if (window.LMHudHelpers)
-                    window.LMHudHelpers.frame(this, _lmFxCtx, LM);
-                /* Expanding Land: spawn burst effect (drawn above cells) */
-                if (this._spawnEffect && this._spawnEffect.active) {
-                    this.drawSpawnEffect(_pxO || _lmFxReal);
-                }
-                /* ── Death particle burst rendering ──
-                 * Dead ones are pruned first, in one stable pass, so a draw that throws neither
-                 * duplicates particles nor leaves the list at its old length (PX-64); then the
-                 * live ones are drawn, each in its own save/restore. */
-                if (_deathParticles.length > 0) {
-                    var _dpNow = Date.now();
-                    var _dpAlive = 0;
-                    var _dpCtx = _lmFxCtx;
-                    var _pi = 0;
-                    for (_pi = 0; _pi < _deathParticles.length; _pi++) {
-                        var _p = _deathParticles[_pi];
-                        /* born: set on every particle of _deathParticles (_spawnDeathBurst) */
-                        if (_dpNow - (_p.born) >= _p.duration)
-                            continue;
-                        _deathParticles[_dpAlive++] = _p;
-                    }
-                    _deathParticles.length = _dpAlive;
-                    for (_pi = 0; _pi < _dpAlive; _pi++) {
-                        var _dp = _deathParticles[_pi];
-                        var _dpAge = _dpNow - (_dp.born);
-                        /* Normalised progress 0→1 */
-                        var _dpT = _dpAge / _dp.duration;
-                        /* Quadratic ease-out position: fast start, slow end */
-                        var _dpPosT = 1 - (1 - _dpT) * (1 - _dpT);
-                        /* World position = start + velocity * posT * (duration/1000) */
-                        var _dpX = _dp.x + _dp.vx * _dpPosT * (_dp.duration / 1000);
-                        var _dpY = _dp.y + _dp.vy * _dpPosT * (_dp.duration / 1000);
-                        /* Fade out: full alpha for first 30%, then linear fade */
-                        var _dpAlpha = _dpT < 0.3 ? 1.0 : 1.0 - (_dpT - 0.3) / 0.7;
-                        /* Shrink near end */
-                        var _dpScale = 1.0 - _dpT * 0.4;
-                        var _dpR = _dp.r * _dpScale;
-                        _dpCtx.save();
-                        try {
-                            _dpCtx.globalAlpha *= _dpAlpha;
-                            var _blob = _getParticleBlob(_dp.color);
-                            _dpCtx.drawImage(_blob, _dpX - _dpR, _dpY - _dpR, _dpR * 2, _dpR * 2);
-                        }
-                        finally {
-                            _dpCtx.restore();
-                        }
-                    }
-                }
-                var _tMini = performance.now();
-                var _lmScRings = window._lmScope ? window._lmScope.b('rings/HUD pass') : -1;
-                /* (PixiJS: its FB arrow and bubble fallbacks in the layer over the cells) */
-                if (_pxO) {
-                    var _pxFg = this._foregroundCtx;
-                    this._foregroundCtx = _pxO;
-                    try {
-                        this.drawMiscRings();
-                    }
-                    finally {
-                        this._foregroundCtx = _pxFg;
-                    }
-                }
-                else
-                    this.drawMiscRings();
-                /*
-                 * IMPORTANT:
-                 *
-                 * DO NOT rebuild LM.quadtree here.
-                 *
-                 * Jelly physics is already completely resolved BEFORE the
-                 * cell draw pass:
-                 *
-                 *      updateNumPoints()
-                 *          ↓
-                 *      LM.updateQuadtree()
-                 *          ↓
-                 *      movePoints()
-                 *          ↓
-                 *      cell.draw()
-                 *
-                 *
-                 * The old rebuild at this position generated geometry that
-                 * could only be consumed on the NEXT animation frame.
-                 *
-                 * That made jelly collision one frame stale and meant the
-                 * individual cells were not reacting to the same perimeter
-                 * state.
-                 */
-                /* over every cell: on the overlay in a GPU frame (or in the PixiJS layer) */
-                this.drawRings(_lmFxCtx);
-                this.drawRMB();
-                if (LM._lmPings && LM._lmPings.length)
-                    this.drawLmPings(_lmFxCtx);
-                if (_lmScRings >= 0 && window._lmScope)
-                    window._lmScope.e(_lmScRings);
-                if (window
-                    .clientProfiler) {
-                    window
-                        .clientProfiler
-                        .recordMinimap(performance.now() -
-                        _tMini);
-                }
-                /* debug: no setting of the schema, the top bar debug button (app-chat-upload.js) sets it.
-                 * Over the cells, last, as Canvas2D draws them on #canvas: PixiJS's layer over the
-                 * cells (4), after what the frame put there */
-                if ((defaultmapsettings).debug) {
-                    if (!(this._lmPixi && unifiedWebGLWorldOK && this._lmPixiWith(4, 'drawViewPorts', null)))
-                        this.drawViewPorts(this.ctx);
-                }
+                var _lmFgOn = this._lmFrameFgPrep(unifiedWebGLWorldOK, _pxO);
+                var _lmFxCtx = _lmFgOn && this.overlayCtx ? this.overlayCtx : this.ctx;
+                this._lmFrameCells(unifiedWebGLWorldOK, _lmFgOn, _lmFxCtx);
+                this._lmFrameOverCells(_lmFxCtx, _pxO);
+                this._lmFrameDebug(unifiedWebGLWorldOK);
             }
             catch (eRenderScene) {
                 console.error('[OGARIO RENDER SCENE EXCEPTION] Failed rendering scene frame:', eRenderScene);
@@ -1930,146 +639,851 @@
                 this.ctx.restore();
                 this.ctx.restore(); // restore DPR scale
             }
-            /* WebGL frame: the cells sit above this canvas, so the pie is drawn on the overlay canvas further down */
-            var _lmPieOnOverlay = false;
-            if (LM.gameMode === ':teams') {
-                // Agar2: redraw pie if canvas wasn't ready when op50 first arrived
-                if (LM.serverType === 'agar2' && LM.pieChart && LM.pieChart.length && this.canvasWidth > 0) {
-                    try {
-                        this.drawPieChart();
-                    }
-                    catch (ePieChart) { }
-                }
-                _lmPieOnOverlay = !!(this._lmFrameGL && this.overlayCanvas);
-                /* naturalWidth: none on a canvas (undefined > 0 is false) */
-                if (!_lmPieOnOverlay && this.pieChart && !this.pieChart._failed && (this.pieChart.width > 0 || (this.pieChart.naturalWidth) > 0)) {
-                    /* The DPR scale is already restored here: re-apply it so
-                     * the CSS-pixel position/size is right on HiDPI. */
-                    this.ctx.save();
-                    try {
-                        var _pieDpr = this.dpr || 1;
-                        this.ctx.setTransform(_pieDpr, 0, 0, _pieDpr, 0, 0);
-                        this.ctx.drawImage(this.pieChart, _lmPieX(this.canvasWidth - this.pieChart.width - 10, this.pieChart.width), 10);
-                    }
-                    catch (ePieDraw) {
-                        this.pieChart._failed = true;
-                    }
-                    finally {
-                        this.ctx.restore();
-                    }
-                }
-            }
-            /* Top overlay pass below runs before finalizing timing on outer RAF boundary (or directly for standalone callers) */
-            /*
-             * ============================================================
-             * EXPANDING LAND — TOP OVERLAY DEATH CINEMATIC PASS
-             * ============================================================
-             *
-             * overlayCanvas sits on top of WebGL + main Canvas2D.
-             *
-             * Rendering the death effect HERE guarantees:
-             *
-             *   1. The cinematic is visible over WebGL cells, Canvas cells, and
-             *      background maps.
-             *   2. It survives even if LM.cells, LM.indexedCells, or
-             *      LM.removedCells are completely emptied by the server.
-             */
-            if (this.overlayCanvas) {
-                var oCtx = this.overlayCanvas.getContext('2d');
-                if (oCtx) {
-                    var oW = this.canvasWidth || window.innerWidth;
-                    var oH = this.canvasHeight || window.innerHeight;
-                    if (this._lmOverlayFxFrame) {
-                        /* sized and cleared before the cell pass and holding this frame's
-                         * marks: keep them (no resize, no clear) */
-                        this._lmOverlayFxFrame = false;
-                    }
-                    else {
-                        /* resizeCanvas sizes the backing store in physical pixels
-                         * (CSS size * dpr): keep that size and draw in CSS pixels
-                         * through a DPR transform, instead of shrinking it to 1x. */
-                        this._lmFitOverlay();
-                        if (this._lmOverlayDirty !== false) {
-                            oCtx.setTransform(1, 0, 0, 1, 0, 0);
-                            oCtx.clearRect(0, 0, this.overlayCanvas.width, this.overlayCanvas.height);
-                            this._lmOverlayDirty = false;
-                        }
-                    }
-                    /* screen space (CSS pixels) for the pie and the death cinematic */
-                    oCtx.setTransform(this.overlayCanvas.width / oW, 0, 0, this.overlayCanvas.height / oH, 0, 0);
-                    /* naturalWidth: none on a canvas (undefined > 0 is false) */
-                    if (_lmPieOnOverlay && this.pieChart && !this.pieChart._failed && (this.pieChart.width > 0 || (this.pieChart.naturalWidth) > 0)) {
-                        this._lmOverlayDirty = true;
-                        try {
-                            oCtx.drawImage(this.pieChart, _lmPieX(oW - this.pieChart.width - 10, this.pieChart.width), 10);
-                        }
-                        catch (ePieDraw) {
-                            this.pieChart._failed = true;
-                        }
-                        if (this.overlayCanvas.style.display !== 'block')
-                            this.overlayCanvas.style.display = 'block';
-                        this._lmPieOverlayShown = true;
-                    }
-                    else if (this._lmPieOverlayShown) {
-                        this._lmPieOverlayShown = false;
-                        if (!this._lmOverlayFxShown)
-                            this.overlayCanvas.style.display = 'none';
-                    }
-                    if (_elDeathVisual && _elDeathVisual.active) {
-                        this._lmOverlayDirty = true;
-                        var dNow = Date.now();
-                        var dElapsed = dNow - _elDeathVisual.startTime;
-                        if (dElapsed >= _elDeathVisual.duration + 100) {
-                            _elDeathVisual.active = false;
-                            _elDeathVisual = null;
-                        }
-                        else {
-                            /* the overlay starts hidden and frames without overlay marks hide
-                             * it: shown while the cinematic plays, hidden after it like marks */
-                            if (this.overlayCanvas.style.display !== 'block')
-                                this.overlayCanvas.style.display = 'block';
-                            this._lmOverlayFxShown = true;
-                            var dProgress = Math.max(0, Math.min(1, dElapsed / _elDeathVisual.duration));
-                            var easeProgress = 1 - Math.pow(1 - dProgress, 3);
-                            var pieceScale = Math.max(0, 1 - easeProgress * 0.95);
-                            var alpha = Math.max(0, 1 - easeProgress * 1.05);
-                            for (var pIdx = 0; pIdx < _elDeathVisual.pieces.length; pIdx++) {
-                                var pCell = _elDeathVisual.pieces[pIdx];
-                                var curX = pCell.screenX + (_elDeathVisual.targetX - pCell.screenX) * easeProgress;
-                                var curY = pCell.screenY + (_elDeathVisual.targetY - pCell.screenY) * easeProgress;
-                                var curR = pCell.screenR * pieceScale;
-                                _drawExpandingLandDeathSnapshotCell(oCtx, pCell, curX, curY, curR, alpha);
-                            }
-                            if (_elDeathVisual.particles && _elDeathVisual.particles.length > 0) {
-                                var pAlive = 0;
-                                for (var pI = 0; pI < _elDeathVisual.particles.length; pI++) {
-                                    var pt = _elDeathVisual.particles[pI];
-                                    var ptAge = dNow - _elDeathVisual.startTime;
-                                    if (ptAge >= pt.duration)
-                                        continue;
-                                    var ptT = ptAge / pt.duration;
-                                    var ptPosT = 1 - (1 - ptT) * (1 - ptT);
-                                    var ptX = pt.x + pt.vx * ptPosT * (pt.duration / 1000);
-                                    var ptY = pt.y + pt.vy * ptPosT * (pt.duration / 1000);
-                                    var ptAlpha = ptT < 0.3 ? 1.0 : 1.0 - (ptT - 0.3) / 0.7;
-                                    var ptR = pt.r * (1.0 - ptT * 0.35);
-                                    oCtx.save();
-                                    oCtx.globalAlpha = Math.max(0, Math.min(1, ptAlpha * alpha));
-                                    var blob = _getParticleBlob(pt.color);
-                                    oCtx.drawImage(blob, ptX - ptR, ptY - ptR, ptR * 2, ptR * 2);
-                                    oCtx.restore();
-                                    if (pAlive !== pI)
-                                        _elDeathVisual.particles[pAlive] = pt;
-                                    pAlive++;
-                                }
-                                _elDeathVisual.particles.length = pAlive;
-                            }
-                        }
-                    }
-                }
-            }
+            var _lmPieOnOverlay = this._lmFramePie();
+            this._lmFrameTopOverlay(_lmPieOnOverlay);
             if (!this._lmOuterTiming)
                 this._lmFinishRenderTiming(this.renderStarted);
+        },
+        /* renderFrame's grid phase: the grid (the PixiJS grid layer, its Canvas2D fallback) and the
+         * Expanding Land map material. Returns whether the material drew the sectors and the border. */
+        _lmFrameGrid() {
+            /*
+             * ============================================================
+             * EXPANDING LAND — ACTUAL WEBGL MAP MATERIAL
+             * ============================================================
+             *
+             * Normal servers:
+             *
+             *      existing procedural WebGL grid
+             *      existing Canvas sectors
+             *      existing Canvas map border
+             *
+             *
+             * Expanding Land while the material field is active:
+             *
+             *      deformed grid       -> the PixiJS grid layer
+             *      deformed sectors    -> the PixiJS grid layer
+             *      deformed border     -> the PixiJS grid layer
+             *
+             *
+             * that layer is BELOW the cells, so these objects cannot
+             * cover player cells.
+             */
+            var _elMapMaterialActive = !!(this.isLegendWorldMapDeformationVisible &&
+                this.isLegendWorldMapDeformationVisible());
+            var _elMapMaterialHandled = false;
+            if (_elMapMaterialActive) {
+                /*
+                 * One clean lower-layer frame.
+                 *
+                 * drawPixiLegendWorldMapMaterial() then repopulates it
+                 * with the deformed grid / sectors / border.
+                 */
+                this.clearWebGLGrid();
+                try {
+                    _elMapMaterialHandled =
+                        this
+                            .drawPixiLegendWorldMapMaterial();
+                }
+                catch (elMapMaterialError) {
+                    console.error('[Expanding Land WebGL Map Material] Draw failed; using Canvas fallback:', elMapMaterialError);
+                    _elMapMaterialHandled =
+                        false;
+                }
+                /*
+                 * Functionality-preserving emergency fallback.
+                 *
+                 * This is NOT the normal active path.
+                 */
+                if (!_elMapMaterialHandled &&
+                    defaultmapsettings.showGrid &&
+                    /* PixiJS: in the bg layer, where Canvas2D draws it (_lmPxRasterIn) */
+                    !(this._lmPixi && this._lmPxRasterIn(0, (gc) => this.drawGrid(gc)))) {
+                    this.drawGrid(this.ctx);
+                }
+            }
+            else {
+                /*
+                 * Every non-Expanding-Land server keeps the existing
+                 * renderer unchanged.
+                 */
+                if (defaultmapsettings.showGrid) {
+                    /* no WebGL2 grid layer (unsupported or context lost): Canvas grid. PixiJS:
+                     * in the bg layer, where Canvas2D draws it (_lmPxRasterIn), and the food
+                     * layer is this frame's (clearWebGLGrid) */
+                    if (!this.drawPixiGridShader()) {
+                        if (this._lmPixi && this._lmPxRasterIn(0, (gc) => this.drawGrid(gc)))
+                            this.clearWebGLGrid();
+                        else
+                            this.drawGrid(this.ctx);
+                    }
+                }
+                else {
+                    this.clearWebGLGrid();
+                }
+            }
+            return _elMapMaterialHandled;
+        },
+        /* renderFrame's sector and border phase (after the background): the sectors, the Battle Royale
+         * area and the map border; handled: the Expanding Land material drew them (_lmFrameGrid),
+         * _pxU: the PixiJS layer under the cells (null: #canvas). */
+        _lmFrameMapLines(_elMapMaterialHandled, _pxU) {
+            /*
+             * ============================================================
+             * SECTORS
+             * ============================================================
+             *
+             * Expanding Land GPU material:
+             *
+             *      lines  -> already rendered by the PixiJS land meshes
+             *      labels -> draw only the text at deformed positions
+             *
+             * All other cases retain existing drawSectors().
+             */
+            if (_elMapMaterialHandled) {
+                if (defaultmapsettings.showBgSectors) {
+                    this.drawLegendWorldSectorLabelsOnly(_pxU || this.ctx);
+                }
+            }
+            else if (defaultmapsettings.showBgSectors) {
+                this.drawSectors(_pxU || this.ctx, LM.mapOffsetFixed, defaultSettings.sectorsX, defaultSettings.sectorsY, LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, defaultSettings.gridColor, defaultSettings.sectorsColor, defaultSettings.sectorsWidth, true);
+            }
+            /*
+             * Battle Royale remains completely unrelated.
+             */
+            if (LM.gameMode ===
+                ':battleroyale') {
+                var _pxBr = typeof this._lmPixiBattleCtx === 'function' ? this._lmPixiBattleCtx() : null;
+                this.drawBattleArea(_pxBr || this.ctx);
+            }
+            /*
+             * ============================================================
+             * MAP BORDER
+             * ============================================================
+             *
+             * When the Expanding Land material renderer succeeded,
+             * the border has ALREADY been rendered as deformable
+             * geometry by the PixiJS land meshes.
+             *
+             * Do not paint a second rigid Canvas rectangle over it.
+             */
+            if (!_elMapMaterialHandled &&
+                defaultmapsettings.showMapBorders) {
+                var tempborderwidthradius = (defaultSettings.bordersWidth ||
+                    20) /
+                    2;
+                var _bMinX = LM.mapMinX -
+                    tempborderwidthradius;
+                var _bMinY = LM.mapMinY -
+                    tempborderwidthradius;
+                var _bMaxX = LM.mapMaxX +
+                    tempborderwidthradius;
+                var _bMaxY = LM.mapMaxY +
+                    tempborderwidthradius;
+                var _bBorderColor = _lmBorderColorNow();
+                var _bBorderCtx = defaultmapsettings.borderGlow
+                    ? (typeof this._lmPixiBorderCtx === 'function' ? this._lmPixiBorderCtx(_bMinX, _bMinY, _bMaxX, _bMaxY, _bBorderColor, defaultSettings.bordersWidth) : null)
+                    : (this._lmPixi && this._lmPixiCtxFor(1));
+                var _bDraw = (bc) => this.drawMapBorders(bc, LM.mapOffsetFixed, _bMinX, _bMinY, _bMaxX, _bMaxY, _bBorderColor, defaultSettings.bordersWidth);
+                /* PixiJS: a glow its map layer cannot draw (imported blur above 40, a deformed
+                 * border) in that layer all the same (_lmPxRasterIn), not over the virus
+                 * ranges, helpers and ghosts drawn after it */
+                if (_bBorderCtx)
+                    _bDraw(_bBorderCtx);
+                else if (!(this._lmPixi && this._lmPxRasterIn(1, _bDraw)))
+                    _bDraw(this.ctx);
+            }
+        },
+        /* renderFrame's phase under the cells: virus ranges, waves, calMinMax, helpers, food, the
+         * Expanding Land debris and the ghost cells (_pxU as in _lmFrameMapLines). */
+        _lmFrameUnderCells(_pxU) {
+            //this.drawCommander(this.ctx);  // disabled — spawn effects unwanted
+            //this.drawCommander2(this.ctx); // disabled — spawn effects unwanted
+            if (defaultmapsettings.virusesRange) {
+                /* LM.viruses is only filled when a virus is created while
+                 * the option is on: when it is switched on, add the
+                 * viruses already known so they get a range too. */
+                if (!this._virusesRangeWasOn && LM.cells && LM.viruses) {
+                    for (var _vri = 0; _vri < LM.cells.length; _vri++) {
+                        var _vrc = LM.cells[_vri];
+                        if (_vrc && _vrc.isVirus && lmIdxOf(LM.viruses, _vrc, '_virusIdx') === -1) {
+                            indexedPush(LM.viruses, _vrc, '_virusIdx');
+                        }
+                    }
+                }
+                this._virusesRangeWasOn = true;
+                this.drawVirusesRange(_pxU || this.ctx, LM.viruses);
+            }
+            else {
+                this._virusesRangeWasOn = false;
+            }
+            if (LM.Waves && LM.Waves.length > 0) {
+                this.drawWaves();
+            }
+            this.calMinMax();
+            /* (its Canvas2D parts: the opponent bubbles and the fallbacks) */
+            if (!(_pxU && this._lmPixiWith(2, 'drawHelpers')))
+                this.drawHelpers();
+            this.drawFood();
+            /*
+             * ============================================================
+             * EXPANDING LAND — GPU WORLD-MATERIAL DEBRIS
+             * ============================================================
+             *
+             * Drawn after food but before cells.
+             *
+             * Because both food and debris live on PixiJS layers under
+             * the cells, player cells always occlude them.
+             *
+             * Expansion:
+             *
+             *      velocity points outward
+             *      -> streak points outward
+             *
+             * Contraction:
+             *
+             *      velocity points inward
+             *      -> streak points inward
+             */
+            if (this.isLegendWorldMapDeformationVisible &&
+                this.isLegendWorldMapDeformationVisible() &&
+                this._elMapDebris &&
+                this._elMapDebris.length >
+                    0) {
+                var _elDebrisWebGLHandled = false;
+                try {
+                    _elDebrisWebGLHandled =
+                        !!this
+                            .drawPixiLegendWorldMapDebris();
+                }
+                catch (elDebrisWebGLError) {
+                    console.error('[Expanding Land WebGL Debris] Falling back to Canvas:', elDebrisWebGLError);
+                    _elDebrisWebGLHandled =
+                        false;
+                }
+                /*
+                 * Only a WebGL failure uses the old Canvas implementation.
+                 */
+                if (!_elDebrisWebGLHandled &&
+                    /* PixiJS: in the under layer, after the food, where Canvas2D draws it (_lmPxRasterIn) */
+                    !(this._lmPixi && this._lmPxRasterIn(3, (dc) => this.drawLegendWorldMapDebris(dc)))) {
+                    this.drawLegendWorldMapDebris(this.ctx);
+                }
+            }
+            if (!(_pxU && this._lmPixiGhosts()))
+                this.drawGhostCells();
+        },
+        /* renderFrame's removed cells: their fade, drawn before the live cells. */
+        _lmFrameRemoved() {
+            var _removedCtx = (typeof this._lmPixiRemovedCtx === 'function' && this._lmPixiRemovedCtx(LM.removedCells)) || this.ctx;
+            for (var i = LM.removedCells.length - 1; i >= 0; i--) {
+                var rCell = LM.removedCells[i];
+                if (!rCell)
+                    continue;
+                var priorNoText = rCell._lmDrawNoText;
+                try {
+                    /* Drawn here by Canvas2D only: the GL ownership the last GL frame left
+                     * on it (reset below only for LM.cells) made cell.draw skip its body in
+                     * the first, most opaque, frame of its fade. */
+                    rCell._webglRendered = false;
+                    if (rCell._webglCellIdx !== undefined)
+                        rCell._webglCellIdx = undefined;
+                    if (rCell._webglZ !== undefined)
+                        rCell._webglZ = undefined;
+                    /* Move before the deform wrapper (as live cells do):
+                     * moving inside it mixed the raw start with the
+                     * deformed target and the result was then discarded.
+                     * Same skip condition as cell.draw(). */
+                    if (!((LM.hideSmallBots && rCell.size <= 36) || rCell.invisible === true)) {
+                        rCell.moveCell();
+                    }
+                    /* EXPANDING LAND — deform removed-cell render (jelly ON = no-op).
+                     * cellMoved used to be true here, which also hid the nick/mass of
+                     * eaten cells; the move now happens above, so hide the text with
+                     * its own flag, only for this draw. */
+                    rCell._lmDrawNoText = true;
+                    this.drawLegendWorldDeformedCanvasCell(rCell, _removedCtx, false);
+                }
+                catch (eRCell) {
+                }
+                finally {
+                    rCell._lmDrawNoText = priorNoText;
+                    /* A cell not moved above (hidden) never reached the end of its fade
+                     * in moveCell() and stayed in this list for good: drop it once its fade time is over,
+                     * which is when moveCell() drops the others. */
+                    try {
+                        if (rCell.removed && rCell._removedIdx === i && LM.removedCells[i] === rCell && rCell._lmFadeDone()) {
+                            rCell._lmDropRemoved();
+                        }
+                    }
+                    catch (eCleanup) { }
+                }
+            }
+            if (_removedCtx !== this.ctx) {
+                var _pxRemovedDone = _removedCtx._lmRemovedDone;
+                if (_pxRemovedDone)
+                    _pxRemovedDone.call(_removedCtx);
+            }
+        },
+        /* renderFrame's active cell compaction: LM.cells without the removed cells, the GL ownership reset. */
+        _lmFrameCompact() {
+            /*
+             * ═══════════════════════════════════════════════════════════
+             * ACTIVE CELL COMPACTION
+             * ═══════════════════════════════════════════════════════════
+             *
+             * First build the authoritative active render list.
+             *
+             * IMPORTANT:
+             *
+             * DO NOT run movePoints() while compacting.
+             *
+             * Jelly physics needs EVERY cell's point array prepared before
+             * the current-frame collision quadtree can be constructed.
+             */
+            var _cW = 0;
+            /* The multibox / Full Map hide step (which copy of a cell seen by several connections
+             * is drawn, lmMbFrameHide) ran at the start of the frame, before compareCells. */
+            for (var i = 0; i < LM.cells.length; i++) {
+                var cell = LM.cells[i];
+                if (!cell ||
+                    cell.removed) {
+                    /* dropped from LM.cells here */
+                    if (cell)
+                        cell._cellsIdx = -1;
+                    continue;
+                }
+                /* another connection's pellet is drawn by the food pass (lmFoodDrawList) */
+                if (cell._lmFoodEnt && cell.spectator > 0) {
+                    cell._cellsIdx = -1;
+                    continue;
+                }
+                /* every frame begins undecided (RESET PREVIOUS FRAME OWNERSHIP below): the
+                 * last frame's GL ownership is reset in this pass over the kept cells, not in
+                 * a second pass over the whole list (nothing before the GL scene reads it) */
+                cell._webglRendered = false;
+                if (cell._webglCellIdx !== undefined)
+                    cell._webglCellIdx = undefined;
+                if (cell._webglZ !== undefined)
+                    cell._webglZ = undefined;
+                if (_cW !== i) {
+                    LM.cells[_cW] =
+                        cell;
+                    /* moved cells get their new slot here, no second pass */
+                    cell._cellsIdx = _cW;
+                }
+                _cW++;
+            }
+            if (_cW <
+                LM.cells.length) {
+                LM.cells.length =
+                    _cW;
+            }
+        },
+        /* renderFrame's jelly physics: the perimeters, the collision index and one step of each. */
+        _lmFrameJelly() {
+            /*
+             * ═══════════════════════════════════════════════════════════
+             * JELLY PHYSICS
+             * CURRENT-FRAME PREPARATION
+             * ═══════════════════════════════════════════════════════════
+             *
+             * Correct Delta-style order:
+             *
+             *      1. updateNumPoints() for ALL visible active cells
+             *
+             *      2. build quadtree from those CURRENT point arrays
+             *
+             *      3. movePoints() for ALL jelly cells
+             *
+             *      4. draw()
+             *
+             *
+             * NEVER:
+             *
+             *      update -> move -> draw one cell
+             *      update -> move -> draw next cell
+             *
+             * because the earlier cells then see a different physical
+             * world than later cells.
+             *
+             *
+             * This is GLOBAL jelly physics.
+             *
+             * There is intentionally NO:
+             *
+             *      expandingLand
+             *      serverType
+             *      gameMode
+             *
+             * condition here.
+             */
+            var _jellyCells = this._jellyCellsScratch ||
+                (this._jellyCellsScratch =
+                    []);
+            _jellyCells.length =
+                0;
+            if (defaultmapsettings
+                .jellyPhisycs) {
+                /*
+                 * Timed as one part (bench part "jelly physics" and the
+                 * client profiler): preparing the points and building the
+                 * collision index are part of the jelly cost too.
+                 */
+                var _tPhys = performance.now();
+                var _lmScPhys = window._lmScope ? window._lmScope.b('jelly physics') : -1;
+                /*
+                 * ───────────────────────────────────────────────────
+                 * PASS 1
+                 * Build/resize every drawn jelly perimeter.
+                 * ───────────────────────────────────────────────────
+                 *
+                 * 60 jelly steps a second (LM.jellyStepDue); a frame
+                 * between two steps only lays the last step's
+                 * perimeters out around the current cell centres.
+                 */
+                var _jellyStep = LM.jellyStepDue(this._lmRafTs > 0
+                    ? this._lmRafTs
+                    : performance.now());
+                LM.prepareJellyCells(LM.cells, _jellyCells, !_jellyStep, this._lmDeformCullPad());
+                if (!_jellyStep) {
+                    LM.holdJellyCells(_jellyCells);
+                }
+                else {
+                    /*
+                     * ───────────────────────────────────────────────────
+                     * PASS 2
+                     * Build CURRENT-FRAME collision geometry.
+                     * ───────────────────────────────────────────────────
+                     *
+                     * This MUST happen after updateNumPoints() and before
+                     * the first movePoints().
+                     */
+                    try {
+                        if (_jellyCells.length >
+                            0) {
+                            LM.updateQuadtree(_jellyCells);
+                        }
+                        else {
+                            LM.clearJellyIndex();
+                        }
+                    }
+                    catch (jellyQuadtreeError) {
+                        LM.clearJellyIndex();
+                        console.error("[JELLY PHYSICS] quadtree rebuild failed:", jellyQuadtreeError);
+                    }
+                    /*
+                     * ───────────────────────────────────────────────────
+                     * PASS 3
+                     * Simulate each perimeter exactly once.
+                     * ───────────────────────────────────────────────────
+                     */
+                    /* timed on its own (bench part "jelly move"; prepare and index are their methods) */
+                    var _lmScMove = window._lmScope ? window._lmScope.b('jelly move') : -1;
+                    for (var jellyMoveIndex = 0; jellyMoveIndex <
+                        _jellyCells.length; jellyMoveIndex++) {
+                        var jellyMoveCell = _jellyCells[jellyMoveIndex];
+                        if (!jellyMoveCell ||
+                            jellyMoveCell.removed ||
+                            typeof jellyMoveCell
+                                .movePoints !==
+                                "function") {
+                            continue;
+                        }
+                        try {
+                            jellyMoveCell
+                                .movePoints();
+                        }
+                        catch (jellyMoveError) {
+                            console.error("[JELLY PHYSICS] movePoints failed:", jellyMoveCell.id, jellyMoveError);
+                        }
+                    }
+                }
+                if (_lmScMove >= 0 && window._lmScope)
+                    window._lmScope.e(_lmScMove);
+                if (window
+                    .clientProfiler) {
+                    window
+                        .clientProfiler
+                        .recordPhysics(performance.now() -
+                        _tPhys);
+                }
+                if (_lmScPhys >= 0 && window._lmScope)
+                    window._lmScope.e(_lmScPhys);
+            }
+            else {
+                /*
+                 * Jelly was switched off.
+                 *
+                 * Never retain a collision field belonging to a previous
+                 * jelly frame.
+                 */
+                LM.clearJellyIndex();
+            }
+        },
+        /* renderFrame's cell scene: the PixiJS cell scene when it can draw the frame, the renderer
+         * counters. Returns whether PixiJS drew the cells (unifiedWebGLWorldOK). */
+        _lmFrameCellScene() {
+            /*
+             * ============================================================
+             * ONE AUTHORITATIVE GPU WORLD CELL PASS
+             * ============================================================
+             *
+             * The PixiJS cell scene (drawPixiCellScene) is the only world-cell GPU call.
+             * Server and domain do not choose the implementation: there is no expandingLand,
+             * isLegendWorld, serverType, server URL or connectionIntegrity condition here.
+             * Agar.io, Expanding Land, Agar2, ImSolo, Sigmally and the others all use it.
+             * Jelly physics is a geometry branch inside it (_lmJellyPack), not a second batch.
+             */
+            var unifiedWebGLWorldOK = false;
+            /*
+             * ============================================================
+             * RESET PREVIOUS FRAME OWNERSHIP
+             * ============================================================
+             *
+             * Every frame begins undecided:
+             *
+             *      GPU success  -> _webglRendered = true
+             *      GPU failure  -> _webglRendered = false
+             *
+             * Never let previous-frame ownership leak into this frame.
+             * Done in the ACTIVE CELL COMPACTION pass above (_webglRendered,
+             * _webglCellIdx and _webglZ of every cell kept in LM.cells).
+             */
+            /*
+             * ============================================================
+             * COMPLETE-WORLD ELIGIBILITY
+             * ============================================================
+             *
+             * canUseWebGLScene() is only a capability/safety gate.
+             *
+             * It does NOT choose another renderer.
+             */
+            /* the reason when canUseWebGLScene is not reached (it sets its own) */
+            this._lmGlWhy = this._lmPixiCanvasActive() ? this.GLW.OFF :
+                this._lmGlLost ? this.GLW.LOST :
+                    /* no GPU renderer while PixiJS loads (booted for it, #74 B3) */
+                    this._lmPixiWait && !this._lmPixi ? this.GLW.PIXI_LOADING : this.GLW.NO_GL;
+            /* PixiJS draws the cells (drawPixiCellScene, render-pixi-cells.js; its gate
+             * _lmPixiCanScene asks canUseWebGLScene and _lmPixiCan) */
+            var _pixiScene = !!this._lmPixi;
+            var unifiedWebGLAllowed = !!(_pixiScene &&
+                typeof this
+                    .canUseWebGLScene ===
+                    'function' &&
+                this._lmPixiCanScene(LM.cells));
+            if (unifiedWebGLAllowed) {
+                /* cacheSkin() uploads new skins eagerly only while this is recent (also into the
+                 * PixiJS skin arrays) */
+                this._lmGlSceneAt = Date.now();
+                /*
+                 * ========================================================
+                 * THE ONE AND ONLY WORLD CELL RENDERER CALL
+                 * ========================================================
+                 */
+                try {
+                    unifiedWebGLWorldOK = this.drawPixiCellScene(LM.cells);
+                }
+                catch (unifiedWebGLWorldError) {
+                    console.error('[WEBGL WORLD] PixiJS cell scene failed; complete Canvas fallback:', unifiedWebGLWorldError);
+                    unifiedWebGLWorldOK =
+                        false;
+                }
+                /*
+                 * ========================================================
+                 * ATOMIC FAILURE
+                 * ========================================================
+                 *
+                 * NEVER leave:
+                 *
+                 *      cell A -> WebGL
+                 *      cell B -> Canvas
+                 *
+                 * because these live on different DOM layers.
+                 *
+                 * If ONE required body cannot be rendered correctly, clear
+                 * the GPU body frame and let existing Cell.draw() own the
+                 * complete world.
+                 */
+                if (!unifiedWebGLWorldOK) {
+                    if (typeof this._lmPixiAbortCellScene === 'function' && this._lmPixi) {
+                        this._lmPixiAbortCellScene(this._lmPixi);
+                    }
+                    for (var unifiedWebGLResetIndex = 0; unifiedWebGLResetIndex <
+                        LM.cells.length; unifiedWebGLResetIndex++) {
+                        var unifiedWebGLResetCell = LM.cells[unifiedWebGLResetIndex];
+                        if (!unifiedWebGLResetCell) {
+                            continue;
+                        }
+                        unifiedWebGLResetCell
+                            ._webglRendered =
+                            false;
+                        if (unifiedWebGLResetCell
+                            ._webglCellIdx !==
+                            undefined) {
+                            unifiedWebGLResetCell
+                                ._webglCellIdx = undefined;
+                        }
+                        if (unifiedWebGLResetCell
+                            ._webglZ !==
+                            undefined) {
+                            unifiedWebGLResetCell
+                                ._webglZ = undefined;
+                        }
+                    }
+                }
+                /* (GPU success: the PixiJS cell scene drew the multibox rings and the labels
+                 * itself, drawPixiCellScene) */
+            }
+            /*
+             * ============================================================
+             * WEBGL NOT ELIGIBLE
+             * ============================================================
+             *
+             * renderFrame() clears the raw GPU buffer at frame start.
+             *
+             * All _webglRendered flags are already false above, therefore
+             * the normal Cell.draw() loop directly below becomes the
+             * COMPLETE atomic Canvas fallback.
+             */
+            else {
+                unifiedWebGLWorldOK =
+                    false;
+            }
+            /* frames by renderer and Canvas2D reason (developers/tests/overlayfx.js) */
+            /* (PixiJS: PIXI, and PIXI_TODO when its scene met a cell it cannot draw yet) */
+            this._lmGlCount(unifiedWebGLWorldOK ? this.GLW.PIXI :
+                unifiedWebGLAllowed ? (this._lmGlWhy === this.GLW.PIXI_TODO ? this.GLW.PIXI_TODO : this.GLW.BATCH) : this._lmGlWhy);
+            /* whether this frame was drawn by WebGL (the pie overlay below, the benches) */
+            this._lmFrameGL = unifiedWebGLWorldOK;
+            this._gpuSceneActive = unifiedWebGLWorldOK;
+            return unifiedWebGLWorldOK;
+        },
+        /* renderFrame's Canvas2D cell pass (what the PixiJS scene did not draw, the marks over it);
+         * _lmFgOn and _lmFxCtx: the context over the cells of _lmFrameFgPrep. */
+        _lmFrameCells(unifiedWebGLWorldOK, _lmFgOn, _lmFxCtx) {
+            /*
+             * ═══════════════════════════════════════════════════════════
+             * CELL DRAW PASS
+             * ═══════════════════════════════════════════════════════════
+             *
+             * JELLY WEBGL SUCCESS:
+             *
+             *      _webglRendered == true
+             *
+             *      Cell.draw()
+             *          -> skips Canvas body
+             *          -> skips Canvas skin
+             *          -> skips Canvas nickname
+             *          -> skips Canvas mass
+             *          -> keeps attached Canvas effects
+             *
+             *
+             * JELLY WEBGL FAILURE:
+             *
+             *      _webglRendered == false
+             *
+             *      Cell.draw()
+             *          -> existing complete Canvas jelly path
+             *
+             *
+             * Therefore Canvas is now FALLBACK ONLY.
+             */
+            /* A cell of which nothing reaches the screen (body, nick, mass, effects and rings) is
+             * not drawn (_lmCellOffScreen): with Full Map the world holds the cells of the whole
+             * map, and with the view of the server larger than the screen (zoomed in, phones)
+             * every cell it sends off screen was drawn in Canvas2D every frame, hundreds of arcs,
+             * skins and texts nobody sees. The GL batch culls by the screen too (the jelly bodies
+             * by this same test). */
+            /* PixiJS ordered mode: the cells with a canvas of their own (_lmPixiSlotOf) */
+            var _pxSlots = !!(unifiedWebGLWorldOK && this._lmPixi && this._lmPxSlots), _pxFg0 = this._foregroundCtx;
+            var _dcSt = this._lmCellCullFrame(), _dcCull = _dcSt.on;
+            /* PixiJS: a cell the cull above keeps with its centre off the screen (_dcSt's
+             * box) is drawn because its margins (rings, hats, nick, teammate indicator) may reach the
+             * screen. Each drawImage of it that covers no pixel of #canvas is not counted as ink
+             * (P.inkClip, _lmPixiInkOut: transform, shadow, composite; P.inkOff instead), so a frame
+             * whose only #canvas draws land outside it does not upload the bridge (_lmPixiPresent). Only
+             * these cells are tested: the test reads the 2D transform, ~1 us a call. */
+            var _pxInk = _dcCull && this._lmPixi && this._lmPixi.bridge ? this._lmPixi : null;
+            /* the slot context and inkClip are put back however the loop ends: a cell paint
+             * that throws leaves neither set for what follows (PX-FRAME-STATE-BOUNDARY) */
+            try {
+                for (var cellDrawIndex = 0; cellDrawIndex <
+                    LM.cells.length; cellDrawIndex++) {
+                    var drawCell = LM.cells[cellDrawIndex];
+                    if (!drawCell ||
+                        drawCell.removed) {
+                        continue;
+                    }
+                    if (_dcCull && !drawCell._webglRendered && this._lmCellOffScreen(drawCell, _dcSt)) {
+                        /* counted as drawn when draw() would have counted it (its removal still fades) */
+                        if (drawCell.invisible !== true && !(LM.hideSmallBots && drawCell.size <= 36))
+                            drawCell.redrawed++;
+                        continue;
+                    }
+                    /* EXPANDING LAND — deform Canvas2D cell position (jelly ON = no-op) */
+                    /* PixiJS ordered mode: what this cell draws over the cells goes on
+                     * the canvas of its place in the PixiJS cell order (_lmPixiSlotOf; null: none) */
+                    var _pxSl = _pxSlots ? this._lmPixiSlotOf(drawCell) : null;
+                    if (_pxSlots)
+                        this._foregroundCtx = _pxSl;
+                    if (_pxInk)
+                        _pxInk.inkClip = !drawCell._webglRendered &&
+                            (drawCell.x < _dcSt.minX || drawCell.x > _dcSt.maxX || drawCell.y < _dcSt.minY || drawCell.y > _dcSt.maxY);
+                    this.drawLegendWorldDeformedCanvasCell(drawCell, _pxSl && !drawCell._webglRendered ? _pxSl :
+                        /* A cell whose body the GL batch left out (outside the view) but whose FB
+                         * badge, effect, teammate indicator or chat bubble canUseWebGLScene
+                         * checked: what reaches the screen of it (marks, labels) lies above the GL
+                         * cells drawn before it, as in Canvas2D, so it goes on the overlay (on
+                         * this.ctx it was under them). */
+                        _lmFgOn && !drawCell._webglRendered && this._lmLabelsOnFg(drawCell) ? _lmFxCtx : this.ctx);
+                    if (_pxInk)
+                        _pxInk.inkClip = false;
+                    if (drawRender.LMB &&
+                        this.pointInCircle(LM.cursorX, LM.cursorY, drawCell.x, drawCell.y, drawCell.size)) {
+                        LM.selected =
+                            drawCell.id;
+                    }
+                }
+            }
+            finally {
+                if (_pxInk)
+                    _pxInk.inkClip = false;
+                if (_pxSlots)
+                    this._foregroundCtx = _pxFg0;
+            }
+        },
+        /* renderFrame's phase over the cells: cursor and merge overlays, HUD helpers, spawn burst, death
+         * particles, rings and pings, on _lmFxCtx (_pxO: the PixiJS layer over the cells, null: none). */
+        _lmFrameOverCells(_lmFxCtx, _pxO) {
+            /* PixiJS: from here on what goes over the cells is drawn in the PixiJS
+             * layer over them (_pxO), the spawn burst too (its flash: a radial gradient of the soft disc) */
+            var _lmFxReal = _lmFxCtx;
+            if (_pxO)
+                _lmFxCtx = _pxO;
+            /*
+             * Cursor and merge overlays remain above cells.
+             *
+             * Opponent rings and opponent bubbles were already rendered
+             * underneath cells and viruses by drawHelpers().
+             */
+            /* The main canvas is below the WebGL canvas: in WebGL frames the above-cell
+             * effects go on the overlay prepared before the cell pass (_lmFxCtx). */
+            this.drawPostCellOverlays(_lmFxCtx);
+            /* HUD helpers (LMexpress/modules/hudhelpers.js): the movement arrow on the same
+             * context, the merge sound and the edge arrows; returns at once while all are off */
+            if (window.LMHudHelpers)
+                window.LMHudHelpers.frame(this, _lmFxCtx, LM);
+            /* Expanding Land: spawn burst effect (drawn above cells) */
+            if (this._spawnEffect && this._spawnEffect.active) {
+                this.drawSpawnEffect(_pxO || _lmFxReal);
+            }
+            /* ── Death particle burst rendering ──
+             * Dead ones are pruned first, in one stable pass, so a draw that throws neither
+             * duplicates particles nor leaves the list at its old length (PX-64); then the
+             * live ones are drawn, each in its own save/restore. */
+            if (_deathParticles.length > 0) {
+                var _dpNow = Date.now();
+                var _dpAlive = 0;
+                var _dpCtx = _lmFxCtx;
+                var _pi = 0;
+                for (_pi = 0; _pi < _deathParticles.length; _pi++) {
+                    var _p = _deathParticles[_pi];
+                    /* born: set on every particle of _deathParticles (_spawnDeathBurst) */
+                    if (_dpNow - (_p.born) >= _p.duration)
+                        continue;
+                    _deathParticles[_dpAlive++] = _p;
+                }
+                _deathParticles.length = _dpAlive;
+                for (_pi = 0; _pi < _dpAlive; _pi++) {
+                    var _dp = _deathParticles[_pi];
+                    var _dpAge = _dpNow - (_dp.born);
+                    /* Normalised progress 0→1 */
+                    var _dpT = _dpAge / _dp.duration;
+                    /* Quadratic ease-out position: fast start, slow end */
+                    var _dpPosT = 1 - (1 - _dpT) * (1 - _dpT);
+                    /* World position = start + velocity * posT * (duration/1000) */
+                    var _dpX = _dp.x + _dp.vx * _dpPosT * (_dp.duration / 1000);
+                    var _dpY = _dp.y + _dp.vy * _dpPosT * (_dp.duration / 1000);
+                    /* Fade out: full alpha for first 30%, then linear fade */
+                    var _dpAlpha = _dpT < 0.3 ? 1.0 : 1.0 - (_dpT - 0.3) / 0.7;
+                    /* Shrink near end */
+                    var _dpScale = 1.0 - _dpT * 0.4;
+                    var _dpR = _dp.r * _dpScale;
+                    _dpCtx.save();
+                    try {
+                        _dpCtx.globalAlpha *= _dpAlpha;
+                        var _blob = _getParticleBlob(_dp.color);
+                        _dpCtx.drawImage(_blob, _dpX - _dpR, _dpY - _dpR, _dpR * 2, _dpR * 2);
+                    }
+                    finally {
+                        _dpCtx.restore();
+                    }
+                }
+            }
+            var _tMini = performance.now();
+            var _lmScRings = window._lmScope ? window._lmScope.b('rings/HUD pass') : -1;
+            /* (PixiJS: its FB arrow and bubble fallbacks in the layer over the cells) */
+            if (_pxO) {
+                var _pxFg = this._foregroundCtx;
+                this._foregroundCtx = _pxO;
+                try {
+                    this.drawMiscRings();
+                }
+                finally {
+                    this._foregroundCtx = _pxFg;
+                }
+            }
+            else
+                this.drawMiscRings();
+            /*
+             * IMPORTANT:
+             *
+             * DO NOT rebuild LM.quadtree here.
+             *
+             * Jelly physics is already completely resolved BEFORE the
+             * cell draw pass:
+             *
+             *      updateNumPoints()
+             *          ↓
+             *      LM.updateQuadtree()
+             *          ↓
+             *      movePoints()
+             *          ↓
+             *      cell.draw()
+             *
+             *
+             * The old rebuild at this position generated geometry that
+             * could only be consumed on the NEXT animation frame.
+             *
+             * That made jelly collision one frame stale and meant the
+             * individual cells were not reacting to the same perimeter
+             * state.
+             */
+            /* over every cell: on the overlay in a GPU frame (or in the PixiJS layer) */
+            this.drawRings(_lmFxCtx);
+            this.drawRMB();
+            if (LM._lmPings && LM._lmPings.length)
+                this.drawLmPings(_lmFxCtx);
+            if (_lmScRings >= 0 && window._lmScope)
+                window._lmScope.e(_lmScRings);
+            if (window
+                .clientProfiler) {
+                window
+                    .clientProfiler
+                    .recordMinimap(performance.now() -
+                    _tMini);
+            }
+        },
+        /* renderFrame's debug phase: the viewports over the cells (the debug button). */
+        _lmFrameDebug(unifiedWebGLWorldOK) {
+            /* debug: no setting of the schema, the top bar debug button (app-chat-upload.js) sets it.
+             * Over the cells, last, as Canvas2D draws them on #canvas: PixiJS's layer over the
+             * cells (4), after what the frame put there */
+            if ((defaultmapsettings).debug) {
+                if (!(this._lmPixi && unifiedWebGLWorldOK && this._lmPixiWith(4, 'drawViewPorts', null)))
+                    this.drawViewPorts(this.ctx);
+            }
         }
     });
     window._lmCore_render_frame = true;

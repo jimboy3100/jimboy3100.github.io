@@ -66,8 +66,8 @@ const twinCode = (() => {
         throw new Error('multibox twin functions not found in ogario.v4.js');
     return src.slice(start, end + 3);
 })();
-/* the frame compaction: var _cW = 0 up to the jelly physics */
-const compact = srcAst.span('_cW', '_jellyCells');
+/* the frame compaction: renderFrame's _lmFrameCompact (var _cW = 0 up to the jelly physics before POSTR-FRAME-C) */
+const compact = srcAst.body('_lmFrameCompact');
 const helpers = srcAst.span('quickSwapDelete', 'ogarCellPool');
 const rmBody = (() => {
     const s = srcAst.span('this.removeCell');
@@ -502,16 +502,18 @@ check('eaten on one connection only: shown again after the animation', backF >= 
     Object.assign(g.defaultmapsettings, { oppColors: true, oppRings: true, splitRange: true, dominationRate: 1.33, dominatedRate: 0.75 });
     g.getActiveSpect = () => null;
     /* the world frame step (core/world/frame-step.js) runs the sort, the hide step and compareCells;
-     * renderFrame calls it before it draws the virus ranges and the helpers */
+     * renderFrame calls it before its phase under the cells (_lmFrameUnderCells) draws the virus ranges
+     * and the helpers */
     const step = srcAst.symbol('lmWorldFrameStep');
     const iSort = step.indexOf('LM.sortCells();');
     const iHide = step.indexOf('lmMbFrameHide();');
     const iCmp = step.indexOf('LM.compareCells();');
-    const rf = cut('        renderFrame() {', 'var _cW = 0;', 'renderFrame');
+    const rf = srcAst.body('renderFrame'), under = srcAst.body('_lmFrameUnderCells');
     const iStep = rf.indexOf('lmWorldFrameStep(');
-    const iVr = rf.indexOf('this.drawVirusesRange(');
-    const iHelp = rf.indexOf('this.drawHelpers();');
-    check('render frame: the hide step runs after sortCells, before compareCells (world frame step), the virus ranges and drawHelpers', iSort > 0 && iHide > iSort && iCmp > iHide && iStep > 0 && iVr > iStep && iHelp > iStep, [iSort, iHide, iCmp, iStep, iVr, iHelp].join(','));
+    const iUnder = rf.indexOf('this._lmFrameUnderCells(');
+    const iVr = under.indexOf('this.drawVirusesRange(');
+    const iHelp = under.indexOf('this.drawHelpers();');
+    check('render frame: the hide step runs after sortCells, before compareCells (world frame step), the virus ranges and drawHelpers', iSort > 0 && iHide > iSort && iCmp > iHide && iStep > 0 && iUnder > iStep && iVr >= 0 && iHelp > iVr, [iSort, iHide, iCmp, iStep, iUnder, iVr, iHelp].join(','));
     now = load();
     g.window.spects[14]._lmFeedOk = () => false; /* connection 15: not verified */
     /* the next packets: every copy shown again, then the frame */

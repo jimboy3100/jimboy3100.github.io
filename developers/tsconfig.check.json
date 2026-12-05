@@ -117,6 +117,7 @@
     "../LMexpress/engine/core/render/render-el-map.ts",
     "../LMexpress/engine/core/render/render-pixi-gl.ts",
     "../LMexpress/engine/core/render/render-frame.ts",
+    "../LMexpress/engine/core/render/render-frame-layers.ts",
     "../LMexpress/engine/core/render/render-pixi-fx.ts",
     "../LMexpress/engine/core/render/render-pixi-deathfx.ts",
     "../LMexpress/engine/core/render/render-pixi-world.ts",

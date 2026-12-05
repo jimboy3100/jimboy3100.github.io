@@ -109,9 +109,10 @@ const endMark = src.indexOf('function lmMultiboxPositionTwin(');
 const end = src.indexOf('\n}\n', endMark);
 if (start < 0 || endMark < 0 || end < 0) throw new Error('multibox twin functions not found in ogario.v4.js');
 const code = src.slice(start, end + 3);
-const ca = src.indexOf('var _cW = 0;'), cb = src.indexOf('* JELLY PHYSICS\n                 * CURRENT-FRAME PREPARATION', ca);
+/* the frame compaction: renderFrame's _lmFrameCompact from var _cW = 0 to the end of its body */
+const ca = src.indexOf('var _cW = 0;'), cb = src.indexOf('\n        },', ca);
 if (ca < 0 || cb < 0) throw new Error('frame compaction not found in ogario.v4.js');
-const compact = src.slice(ca, cb).slice(0, src.slice(ca, cb).lastIndexOf('/*'));
+const compact = src.slice(ca, cb);
 /* the frame: its hide step (lmMbFrameHide, before compareCells), then the compaction */
 const loop = 'function _frame() { var LM = window.legendmod, i, cell;\nlmMbFrameHide();\n' + compact + '\n}';
 

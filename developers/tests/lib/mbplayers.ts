@@ -223,11 +223,12 @@ function load(o?: SceneOpts): LoadedBundle {
     const need = <T>(v: T, what: string): NonNullable<T> => { if (!v) throw new Error('mbplayers: ' + what + ' not found'); return v as NonNullable<T>; };
     const ea = v4.indexOf('/* LMEvents: hooks'), eb = v4.indexOf('window.OgVer', ea);
     const ta = v4.indexOf('var LM_UNIT_ID_STEP'), tm = v4.indexOf('function lmMultiboxPositionTwin('), tb = v4.indexOf('\n}\n', tm);
-    const ca = v4.indexOf('var _cW = 0;'), cb = v4.indexOf('* JELLY PHYSICS\n                 * CURRENT-FRAME PREPARATION', ca);
+    /* the frame compaction: renderFrame's _lmFrameCompact from var _cW = 0 to the end of its body */
+    const ca = v4.indexOf('var _cW = 0;'), cb = v4.indexOf('\n        },', ca);
     need(ea >= 0 && eb >= 0, 'LMEvents .. window.OgVer');
     need(ta >= 0 && tm >= 0 && tb >= 0, 'multibox hide step');
     need(ca >= 0 && cb >= 0, 'frame compaction');
-    const compact = v4.slice(ca, cb).slice(0, v4.slice(ca, cb).lastIndexOf('/*'));
+    const compact = v4.slice(ca, cb);
     const methods = ['getOwnPlayerCells() {', 'beforecalculation() {', 'terminate(reason) {', 'respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmPendBound() {', '_lmCancelAutoResp() {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {',
         '_lmSpawnOk(kind) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmManualPend() {', '_lmFocusDrop() {',
         '_lmUnitSync(why) {', '_lmTileSync(now) {', '_lmFocusTo(target, why) {', 'calculatePlayerMassAndPosition(ownCells) {', 'recalculatePlayerMass(ownCells) {'].map((m) => need(block(sp, '    ' + m), 'spect.js ' + m));

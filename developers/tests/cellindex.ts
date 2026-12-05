@@ -33,10 +33,9 @@ function slice(from: string, to: string, plus?: boolean): string {
 /* from a marker to the brace that closes its first block (skips strings and comments) */
 const block = (from: string): string => needBlock(src, from, 'ogario.v4.js');
 
-/* the frame's active-cell compaction: from its first statement to the jelly comment after it */
+/* the frame's active-cell compaction: renderFrame's _lmFrameCompact from its first statement to the end of its body */
 function compaction(): string {
-    const t = slice('var _cW = 0;', '* JELLY PHYSICS\n                 * CURRENT-FRAME PREPARATION');
-    return t.slice(0, t.lastIndexOf('/*'));
+    return slice('var _cW = 0;', '\n        },');
 }
 
 interface CellObj {

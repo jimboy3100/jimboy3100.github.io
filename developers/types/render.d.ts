@@ -2373,6 +2373,27 @@ interface DrawRender {
     _lmCullNickReach(cell: LmCell): number;
     _lmCcSt?: LmCellCull;
     renderFrame(): void;
+    /* renderFrame's phases, in its order (POSTR-FRAME-C; render-frame-layers.js: the shake, the
+     * entrance, the layer and overlay CSS, the background canvas, the overlay prep, the pie and the
+     * top overlay pass; render-frame.js the others). pxU / pxO: the PixiJS layer under / over the cells. */
+    _lmFrameShake(): string;
+    _lmFrameEntrance(): boolean;
+    _lmFrameLayerCss(shake: string, entranceRunning: boolean): void;
+    _lmFrameOverlayCss(shake: string, entranceRunning: boolean, world: string, opacity: string, origin: string): void;
+    _lmFrameGrid(): boolean;
+    _lmFrameBackground(): void;
+    _lmFrameMapLines(materialHandled: boolean, pxU: LmPixiCtx2D | null): void;
+    _lmFrameUnderCells(pxU: LmPixiCtx2D | null): void;
+    _lmFrameRemoved(): void;
+    _lmFrameCompact(): void;
+    _lmFrameJelly(): void;
+    _lmFrameCellScene(): boolean;
+    _lmFrameFgPrep(sceneOK: boolean, pxO: LmPixiCtx2D | null): boolean;
+    _lmFrameCells(sceneOK: boolean, fgOn: boolean, fxCtx: CanvasRenderingContext2D): void;
+    _lmFrameOverCells(fxCtx: CanvasRenderingContext2D, pxO: LmPixiCtx2D | null): void;
+    _lmFrameDebug(sceneOK: boolean): void;
+    _lmFramePie(): boolean;
+    _lmFrameTopOverlay(pieOnOverlay: boolean): void;
     /* a Canvas2D fallback under the cells painted into the PixiJS stand-in layer k (render-frame.js) */
     _lmPxRasterIn(k: number, paint: (ctx: CanvasRenderingContext2D) => void, sc?: LmFxAdapterContext | null): boolean;
     _lmOuterTiming?: boolean;

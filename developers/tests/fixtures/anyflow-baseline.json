@@ -526,10 +526,15 @@
    "lmIndex": 20,
    "anyReceiver": 22
   },
+  "LMexpress/engine/core/render/render-frame-layers.ts": {
+   "window": 1,
+   "lmIndex": 33,
+   "anyReceiver": 11
+  },
   "LMexpress/engine/core/render/render-frame.ts": {
-   "window": 22,
-   "lmIndex": 127,
-   "anyReceiver": 101
+   "window": 21,
+   "lmIndex": 94,
+   "anyReceiver": 90
   },
   "LMexpress/engine/core/render/render-pixi-cell-pack.ts": {
    "window": 2,

@@ -35,10 +35,9 @@ function slice(from, to, plus) {
 }
 /* from a marker to the brace that closes its first block (skips strings and comments) */
 const block = (from) => needBlock(src, from, 'ogario.v4.js');
-/* the frame's active-cell compaction: from its first statement to the jelly comment after it */
+/* the frame's active-cell compaction: renderFrame's _lmFrameCompact from its first statement to the end of its body */
 function compaction() {
-    const t = slice('var _cW = 0;', '* JELLY PHYSICS\n                 * CURRENT-FRAME PREPARATION');
-    return t.slice(0, t.lastIndexOf('/*'));
+    return slice('var _cW = 0;', '\n        },');
 }
 const gObj = { console: { log() { }, warn() { }, error: console.error }, Date, Math, JSON, Buffer };
 gObj.window = gObj;

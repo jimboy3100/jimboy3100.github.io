@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 186 | 124,238 | 10 | 32 | 4,800 |
+| now | 187 | 124,344 | 9 | 32 | 4,800 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
@@ -49,7 +49,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | `core/render/render-webgl-shaders.js` | 2,980 | gone |
 | `core/render/render-webgl-init.js` | 2,908 | gone |
 | `core/app/app-ppv7.js` | 2,881 | 2,921 |
-| `core/render/render-frame.js` | 2,757 | 2,272 |
+| `core/render/render-frame.js` | 2,757 | 1,570 |
 | `core/app/app-skins.js` | 2,536 | 1,037 |
 | `core/settings/theme-presets.js` | 2,425 | 1,255 |
 | `core/app/app-core.js` | 2,422 | 155 |
@@ -66,7 +66,6 @@ Files above 2,000 lines today:
 | `core/render/render-pixi-land-pack.ts` | 2,701 | new file |
 | `core/render/render-pixi-cell-pack.ts` | 2,556 | new file |
 | `core/world/packet-dispatcher.ts` | 2,486 | 4,644 |
-| `core/render/render-frame.ts` | 2,272 | 2,757 |
 | `core/world/cell-model.ts` | 2,184 | 3,906 |
 | `core/agar-config/agar-actions.ts` | 2,032 | 3,203 |
 <!-- /architecture-inventory:sizes -->
@@ -85,7 +84,7 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (213 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 308 files scanned, 2040 globals defined, 903 load-time needs): 1197 load-time edges
+From `node developers/tests/loadorder.js --report` (214 play.html scripts, 47 LMexpress.js modules, 19 features, 25 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 309 files scanned, 2041 globals defined, 906 load-time needs): 1213 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |
@@ -98,7 +97,7 @@ From `node developers/tests/loadorder.js --report` (213 play.html scripts, 47 LM
 | `engine/core/economy` | `engine/core/render` 27, `engine/core/boot` 3, `engine/core/settings` 3 |
 | `engine/core/input` | `engine/core/render` 23, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/protocols` | `engine/core/boot` 2 |
-| `engine/core/render` | `engine/core/boot` 26, `engine/core/settings` 5 |
+| `engine/core/render` | `engine/core/boot` 27, `engine/core/settings` 6 |
 | `engine/core/settings` | `engine/core/render` 14, `engine/core/boot` 1 |
 | `engine/core/spectator` | `engine/core/render` 18, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/ui` | `engine/core/render` 9, `engine/core/boot` 1, `engine/core/settings` 1 |

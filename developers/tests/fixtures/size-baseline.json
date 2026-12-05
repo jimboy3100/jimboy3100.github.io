@@ -19,7 +19,7 @@
   "LMexpress/engine/core/multibox/mb-ghosts.ts": 1501,
   "LMexpress/engine/core/multibox/mb-twins.ts": 1407,
   "LMexpress/engine/core/render/render-el-map.ts": 2999,
-  "LMexpress/engine/core/render/render-frame.ts": 2272,
+  "LMexpress/engine/core/render/render-frame.ts": 1570,
   "LMexpress/engine/core/render/render-pixi-cell-pack.ts": 2556,
   "LMexpress/engine/core/render/render-pixi-cells.ts": 3550,
   "LMexpress/engine/core/render/render-pixi-glsl.ts": 1488,
@@ -136,9 +136,6 @@
    "(iife) > onLegendWorldConnected": 570,
    "(iife) > spawnLegendWorldMapDebris": 414,
    "(iife) > updateLegendWorldMapDeformation": 282
-  },
-  "LMexpress/engine/core/render/render-frame.ts": {
-   "(iife) > renderFrame": 1727
   },
   "LMexpress/engine/core/render/render-pixi-cell-pack.ts": {
    "(iife) > _lmCellPack": 665,

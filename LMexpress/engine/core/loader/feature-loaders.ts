@@ -148,6 +148,7 @@
         ['_lmCore_render_pixi_world', 'render/render-pixi-world.js'],
         ['_lmCore_render_pixi_fx', 'render/render-pixi-fx.js'],
         ['_lmCore_render_frame', 'render/render-frame.js'],
+        ['_lmCore_render_frame_layers', 'render/render-frame-layers.js'],
         ['_lmCore_render_2d_pixi_ctx', 'render/render-2d-pixi-ctx.js'],
         ['_lmCore_render_2d_pixi_draw', 'render/render-2d-pixi-draw.js'],
         ['_lmCore_render_2d_pixi_path', 'render/render-2d-pixi-path.js'],
@@ -233,7 +234,6 @@
         }).observe(document.documentElement, { childList: true, subtree: true });
     }
     _watchExpandingLinks();
-
     /* lm-loader bootstrap (begin): the same block in every public loader (LMexpress.js,
      * LMexpress.sniff*.js, legend.sniff2.js, lm_extended_ui.js, engine/ogario.v4.js) and in
      * engine/core/loader/feature-loaders.js. Each of them can be the first Legend Mod file a page,
