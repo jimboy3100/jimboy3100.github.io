@@ -9,6 +9,7 @@
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
 import i18n = require('./lib/i18n-env');
+import ast = require('./lib/source-ast');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
 const main = _lmReadSource('ogario/ogario.v4.js');
@@ -169,13 +170,38 @@ function boot() {
   check('Keep: kept and saved, the timer does nothing', d.bgColor === '#010203' && JSON.parse(b.m.get('ogarioThemeSettings')!).bgColor === '#010203');
 }
 
-/* 6. callers: the import, the restores and the settings presets end a preview first */
+/* 6. callers: the import, the restores and the settings presets end a preview first. Found in the
+ * syntax tree of ogario.v4.js (lib/source-ast.ts): each method or click handler is found once by its
+ * name and must call LMThemeWorkshop.settle() in its own body, wherever it sits in the file. */
 {
-  const core = main.replace(/\r\n/g, '\n');
-  ['        importSettings() {', '        restoreSettings() {', '        restoreThemeSettings() {', "row.on('click', '.lm-preset-btn'", "undoBtn.on('click'"].forEach(a => {
-    const x = core.indexOf(a), y = core.indexOf('LMThemeWorkshop.settle()', x);
-    check('core settles a preview in ' + a.trim().slice(0, 32), x >= 0 && y > x && y - x < 8000);
-  });
+  type Node = import('typescript').Node;
+  const ts = ast.loadCompiler();
+  const sf = ast.sourceAst(ts, main, 'ogario.v4.js');
+  /* the body calls LMThemeWorkshop.settle() (also as window.LMThemeWorkshop.settle()) */
+  const settles = (n: Node): boolean => ast.all(ts, n, (c): boolean => ts.isCallExpression(c) &&
+    ts.isPropertyAccessExpression(c.expression) && c.expression.name.text === 'settle' &&
+    (ast.ident(ts, c.expression.expression, 'LMThemeWorkshop') ||
+      (ts.isPropertyAccessExpression(c.expression.expression) && c.expression.expression.name.text === 'LMThemeWorkshop'))).length > 0;
+  /* the one node pick() answers for (null and a message when there is none or more than one) */
+  const find = (label: string, pick: (n: Node) => Node | null): Node | null => {
+    try { return pick(ast.unique(ast.all(ts, sf, (n): boolean => !!pick(n)), label)); }
+    catch (e: unknown) { console.log('       ' + (e instanceof Error ? e.message : String(e))); return null; }
+  };
+  for (const name of ['importSettings', 'restoreSettings', 'restoreThemeSettings']) {
+    const m = find('method ' + name, n => ts.isMethodDeclaration(n) && ast.ident(ts, n.name, name) ? n : null);
+    check('core settles a preview in ' + name + '()', !!m && settles(m));
+  }
+  /* the settings preset buttons and their undo: row.on('click', '.lm-preset-btn', fn), undoBtn.on('click', fn) */
+  const handler = (owner: string, args: string[]) => (n: Node): Node | null => {
+    if (!ts.isCallExpression(n) || !ast.prop(ts, n.expression, owner, 'on') || n.arguments.length !== args.length + 1) return null;
+    if (!args.every((a, i) => ast.str(ts, n.arguments[i], a))) return null;
+    const fn = n.arguments[args.length];
+    return ts.isFunctionExpression(fn) || ts.isArrowFunction(fn) ? fn : null;
+  };
+  const preset = find("row.on('click', '.lm-preset-btn')", handler('row', ['click', '.lm-preset-btn']));
+  check("core settles a preview in row.on('click', '.lm-preset-btn')", !!preset && settles(preset));
+  const undo = find("undoBtn.on('click')", handler('undoBtn', ['click']));
+  check("core settles a preview in undoBtn.on('click')", !!undo && settles(undo));
 }
 
 /* 7. the Theme tab auto-save (its real handler from ogario.v4.js; the colour pickers the preview
