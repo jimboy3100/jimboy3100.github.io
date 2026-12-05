@@ -11,7 +11,7 @@
   "LMexpress/engine/core/agar-config/config-index.ts": 2410,
   "LMexpress/engine/core/agar-config/config-products.ts": 1639,
   "LMexpress/engine/core/agar-config/config-values.ts": 1486,
-  "LMexpress/engine/core/app/app-menu.ts": 1067,
+  "LMexpress/engine/core/app/app-menu.ts": 1066,
   "LMexpress/engine/core/app/app-ppv7.ts": 2921,
   "LMexpress/engine/core/app/app-skin-upload.ts": 1335,
   "LMexpress/engine/core/app/app-skins.ts": 1037,
@@ -29,7 +29,7 @@
   "LMexpress/engine/core/render/render-webgl-land.ts": 2701,
   "LMexpress/engine/core/render/render-webgl-shaders.ts": 3371,
   "LMexpress/engine/core/render/render-webgl-text.ts": 1832,
-  "LMexpress/engine/core/settings/map-settings.ts": 1328,
+  "LMexpress/engine/core/settings/map-settings.ts": 1317,
   "LMexpress/engine/core/settings/theme-presets.ts": 2217,
   "LMexpress/engine/core/ui/server-browser.ts": 1248,
   "LMexpress/engine/core/world/agar-world-updates.ts": 1365,
@@ -86,7 +86,7 @@
    "(iife) > setMenu": 421
   },
   "LMexpress/engine/core/app/app-menu.ts": {
-   "(iife) > setSettings": 252
+   "(iife) > setSettings": 247
   },
   "LMexpress/engine/core/app/app-minimap.ts": {
    "(iife) > drawMiniMap": 319

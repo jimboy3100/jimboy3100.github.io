@@ -224,7 +224,7 @@
   "LMexpress/engine/core/app/app-menu.ts": {
    "window": 35,
    "lmIndex": 14,
-   "anyReceiver": 148
+   "anyReceiver": 144
   },
   "LMexpress/engine/core/app/app-minimap.ts": {
    "window": 1,
@@ -554,7 +554,7 @@
   "LMexpress/engine/core/settings/map-settings.ts": {
    "window": 15,
    "lmIndex": 1,
-   "anyReceiver": 25
+   "anyReceiver": 19
   },
   "LMexpress/engine/core/settings/settings-theme.ts": {
    "window": 18,
