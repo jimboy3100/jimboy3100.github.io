@@ -58,12 +58,6 @@
             root.style.setProperty('--lm-agar-minimap-player-dot-radius', String(dotRadius) + 'px');
         }
 
-        try {
-            document.dispatchEvent(new CustomEvent('lm-agar-visual-config-updated', {
-                detail: { source: 'applyAgarVisualConfiguration' }
-            }));
-        } catch (visualEventError) { }
-
         return true;
     }
 
@@ -73,7 +67,7 @@
     var BR_PHASE_SHRINK = 5;
     document.addEventListener('battleRoyalePhaseUpdate', function (e) {
         var lm = window.legendmod;
-        var phase = /** @type {CustomEvent<{ phaseId?: number } | null>} */ ((e) as CustomEvent<{ phaseId?: number } | null>).detail;
+        var phase = e.detail; /* typed by DocumentEventMap (developers/types/dom-events.d.ts) */
         if (!(phase && phase.phaseId === BR_PHASE_SHRINK && lm && lm.gameMode === ':battleroyale')) phase = null;
         var banner = document.getElementById('br-hud-banner');
         if (!banner && !phase) return;

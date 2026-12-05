@@ -197,7 +197,13 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `developers/types/modules.d.ts`, equal the documented and the snapshot's events), `userscriptapi.js`
   (the `ExampleScripts/` userscripts run in a vm against a stub page built from `fixtures/public-api.json`:
   a window name they read that neither the stub browser nor that file provides fails, unless the test lists it
-  as the script's own or another host's; `--api FILE` checks a copy), `generated.js`
+  as the script's own or another host's; `--api FILE` checks a copy), `domevents.js` (every custom page
+  event Legend Mod dispatches, `new CustomEvent('x')` / `new Event('x')`, a registered helper's call or a
+  jQuery `.trigger('x')`, is in `fixtures/dom-events.json` with its target, owner and listeners, and one
+  nothing in Legend Mod listens to has an `external` listener or a `reason`; its keys equal the
+  DocumentEventMap / WindowEventMap of `developers/types/dom-events.d.ts`; a self-test proves an injected
+  unregistered dispatch and an orphan fail; `--update` rewrites the listeners, `--inject FILE` scans a
+  sample too), `generated.js`
   (generated files equal their generator's output, `fixtures/generated.json`; `--all` also runs the ones
   whose inputs did not change; a missing output, two owners of one output or a generated-marked file no
   generator lists fails, `lib/generated-plan.ts`; every run also rehashes the hash ledger

@@ -282,7 +282,6 @@
   "LMexpress/modules/ui/hud-fixes.ts": {"as":1},
   "LMexpress/modules/ui/leaderboard-skins.ts": {"as":1},
   "LMexpress/modules/ui/menu.ts": {"as":1},
-  "LMexpress/modules/ui/visual-config.ts": {"as":1},
   "LMexpress/modules/userscripts/userscripts.ts": {"as":6},
   "LMexpress/modules/utils/clipboard.ts": {"nonNull":3},
   "LMexpress/modules/utils/object.ts": {"as":1},

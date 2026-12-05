@@ -56,12 +56,6 @@
         if (dotRadius !== null && dotRadius !== undefined) {
             root.style.setProperty('--lm-agar-minimap-player-dot-radius', String(dotRadius) + 'px');
         }
-        try {
-            document.dispatchEvent(new CustomEvent('lm-agar-visual-config-updated', {
-                detail: { source: 'applyAgarVisualConfiguration' }
-            }));
-        }
-        catch (visualEventError) { }
         return true;
     }
     /* AP-13: phaseId is the original client's Phase_id_enum (agario/mc/agario.js): 1 waiting,
@@ -70,7 +64,7 @@
     var BR_PHASE_SHRINK = 5;
     document.addEventListener('battleRoyalePhaseUpdate', function (e) {
         var lm = window.legendmod;
-        var phase = /** @type {CustomEvent<{ phaseId?: number } | null>} */ (e).detail;
+        var phase = e.detail; /* typed by DocumentEventMap (developers/types/dom-events.d.ts) */
         if (!(phase && phase.phaseId === BR_PHASE_SHRINK && lm && lm.gameMode === ':battleroyale'))
             phase = null;
         var banner = document.getElementById('br-hud-banner');

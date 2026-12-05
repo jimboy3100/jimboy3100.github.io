@@ -148,6 +148,25 @@ LMEvents.on('dyingLightChange', function (e) {
 });
 ```
 
+## Page events
+
+Besides LMEvents, Legend Mod sends custom events on `document` for its own panels. Scripts may
+listen to the ones below with document.addEventListener; the data is the event's `detail`, it is not
+frozen and has no `context`. These are kept for scripts even though Legend Mod itself does not listen
+to them (the registry of every page event, with its owner and listeners, is
+`developers/tests/fixtures/dom-events.json`; its types are `developers/types/dom-events.d.ts`):
+
+- `lm-vip-status-updated`: the VIP status changed; `detail` has `current` and `previous` (null the
+  first time), each with `known`, `active`, `source` and `subscription`.
+- `lm-active-boosts-updated`: the active boosts changed; `detail` is the active boosts by product id.
+- `lm-active-quests-updated`: the active quests changed or their time left was refreshed (every 30 s
+  while one runs); `detail` is the list of running quests, each with `expiresAt` (ms).
+- `leaguesPassUpdate`, `partyMembershipUpdate`, `userRewardsActivated`: the decoded agar.io account
+  messages (someone passed you on a leaderboard, a party change or invite, rewards activated);
+  `detail` is the message as the server sent it.
+- `lm-config-popup-enqueued`, `lm-config-popup-opened`, `lm-config-popup-closed`: the steps of a
+  popup queued with enqueueAgarConfigPopup; `detail` has the queue entry's `id`.
+
 ## Examples
 
 Show a notice when you reach the top of the leaderboard:
