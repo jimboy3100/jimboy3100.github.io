@@ -4473,10 +4473,14 @@ function pageLib() {
             B.host.remove();
             return res;
         },
-        /* for other page tests (developers/tests/skinbanks.js) */
+        /* for other page tests (developers/tests/skinbanks.js): setup the WebGL batch of a reference
+         * version, pxSetup the working copy's PixiJS scene */
         setup: setup,
+        pxSetup: pxSetup,
         frame: frame,
         pixels: pixels,
+        gpuPixels: gpuPixels,
+        gpuEnd: gpuEnd,
         /* the default mode: the working copy's PixiJS frame of a scene (pxSetup, two frames: textures
          * are made in the first, the second is the steady state), read back: the rows of the tile
          * (x, y, w, h: top-down screen pixels, premultiplied RGBA as readPixels gives them) as base64,

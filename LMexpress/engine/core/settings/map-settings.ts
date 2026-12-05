@@ -305,7 +305,7 @@ var LM_SETTINGS_DEFAULTS: Readonly<LmSettingsValues> = Object.freeze(Object.assi
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.freeze({
     webgl2Acceleration: { owner: 'graphics', alias: 'renderBackend', consumers: ['app-menu', 'map-settings'] },
-    jellyPhisycs: { owner: 'graphics', consumers: ['app-menu-build', 'render-2d-overlays', 'render-el-map', 'render-frame', 'render-webgl-cells', 'render-pixi-cells', 'render-webgl-init', 'render-webgl-shaders', 'render-webgl-shapes', 'render-webgl-text', 'map-settings', 'cell-model', 'auto-join'] },
+    jellyPhisycs: { owner: 'graphics', consumers: ['app-menu-build', 'render-2d-overlays', 'render-el-map', 'render-frame', 'render-pixi-cells', 'render-webgl-init', 'render-webgl-shaders', 'render-webgl-shapes', 'render-webgl-text', 'map-settings', 'cell-model', 'auto-join'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu-build', 'render-webgl-cells', 'map-settings', 'cell-labels', 'agar-world-updates'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'settings-theme'] },
     potionsDrinker: { owner: 'mass', consumers: ['runtime-globals'] },
@@ -318,7 +318,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     autoZoom: { owner: 'camera', consumers: ['app-visibility', 'render-frame', 'world-state'] },
     highDPI: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-init', 'map-settings'] },
     _hiDpiOn: { owner: 'graphics', consumers: ['map-settings'] },
-    glAntialias: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-shaders', 'render-pixi-init', 'map-settings'] },
+    glAntialias: { owner: 'graphics', consumers: ['app-menu', 'render-pixi-init', 'map-settings'] },
     pixiRenderer: { owner: 'graphics', alias: 'renderBackend', consumers: ['app-menu', 'map-settings'] },
     /* one choice for the renderer (owner decision D7, #74 PX-09); webgpu stays out of the menu until
      * WebGPU measurably wins, the page address (?renderer=webgpu) or an import can still ask for it */

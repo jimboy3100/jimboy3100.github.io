@@ -3,14 +3,14 @@
  * 128-255, sampled from u_skinArray2) instead of leaving the other skins body-only.
  *
  * Without a browser: lmSkinLayersGrow and the layer pick over both arrays.
- * In headless Chrome (skipped without Chrome), the real drawRender:
+ * In headless Chrome (skipped without Chrome), the real drawRender on PixiJS (its skin arrays on the
+ * raw WebGL2 context of PixiJS; the previous version on its own WebGL renderer):
  *   - 160 different skins drawn in every frame: every one gets its own layer (the version in git
  *     before the second array, 49b0ccf1^ or --ref REV or --old FILE, gives 128 and leaves 32
  *     body-only), with the same texels as the previous version uploads for that skin;
  *   - the cell shader and the jelly shader: cells whose skins are in the second array give the
  *     same frame, to the bit, as the same cells with the same skins in the first array;
- *   - 100 skins (fewer than 128): no second array is made (no extra GPU memory);
- *   - a context lost while it had a second array: the next context never makes one.
+ *   - 100 skins (fewer than 128): no second array is made (no extra GPU memory).
  * The frames of 128 skins or fewer are compared with the previous version by glbatch.js
  * (node developers/tests/glbatch.js --ref HEAD).
  * Usage: node developers/tests/skinbanks.js [--ref REV] [--old FILE] [--new FILE] */
@@ -70,6 +70,8 @@ interface SbGl {
 }
 interface SbRenderer {
     gl: SbGl | null;
+    _lmSkinGl(): SbGl | null;
+    _lmPixi?: { renderer: { resetState(): void } } | null;
     glCanvas: SbCanvas;
     canvasWidth: number;
     canvasHeight: number;
@@ -78,8 +80,8 @@ interface SbRenderer {
     glSkinMap: Record<string, number | undefined>;
     _glSkinLayers: SkinLayersState | null;
     _glSkinFrame?: number;
+    /* the previous version's own WebGL renderer */
     initWebGL(): void;
-    _lmLegacyMainLost(cv: SbCanvas): void;
     uploadSkinTexture(url: string, cv: SbCanvas): number;
     _lmSkinLayerUsed(l: number): void;
     _lmSkinBankAdd(): boolean;
@@ -105,12 +107,6 @@ interface SbOracleRes {
     skinnedDiff: number;
     glError: number;
 }
-interface SbLostRes {
-    made: boolean;
-    secondAfter: boolean;
-    addAfter: boolean;
-    layers: number;
-}
 interface CdpMsg {
     id?: number;
     method?: string;
@@ -118,10 +114,12 @@ interface CdpMsg {
     error?: { message: string };
     result?: { result?: { value: unknown }; exceptionDetails?: { exception?: { description?: string }; text?: string } };
 }
+interface GlbSetup { R: SbRenderer; env: SbEnv }
 interface GlbPageHelper {
-    setup(src: string, defaults: Record<string, unknown>, cfg: Record<string, unknown>, scene: unknown[]): { R: SbRenderer; env: SbEnv };
-    frame(o: { R: SbRenderer; env: SbEnv }): boolean;
-    pixels(R: SbRenderer): Uint8Array;
+    pxSetup(src: string, defaults: Record<string, unknown>, cfg: Record<string, unknown>, scene: unknown[]): Promise<GlbSetup>;
+    frame(o: GlbSetup): boolean;
+    gpuPixels(o: GlbSetup): Uint8Array;
+    gpuEnd(o: GlbSetup): void;
 }
 
 interface MinimalWebSocket {
@@ -242,13 +240,14 @@ function pageLib() {
     }
     function frame(): Promise<number> { return new Promise(function (d) { requestAnimationFrame(d); }); }
     function texels(R: SbRenderer, layer: number): number {
-        var gl = R.gl!, fb = gl.createFramebuffer(), b = new Uint8Array(512 * 512 * 4);
+        var gl = (R.gl || R._lmSkinGl())!, fb = gl.createFramebuffer(), b = new Uint8Array(512 * 512 * 4);
         var arr = layer >= 128 ? R.glSkinArray2 : R.glSkinArray;
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
         gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, arr, 0, layer % 128);
         gl.readPixels(0, 0, 512, 512, gl.RGBA, gl.UNSIGNED_BYTE, b);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
         gl.deleteFramebuffer(fb);
+        if (R._lmPixi) R._lmPixi.renderer.resetState();
         var h = 2166136261;
         for (var i = 0; i < b.length; i += 3) h = Math.imul(h ^ b[i], 16777619);
         return h >>> 0;
@@ -258,7 +257,9 @@ function pageLib() {
         if (!canvases || canvases.length < n) { canvases = []; for (var k = 0; k < n; k++) canvases.push(paint(k)); }
         return canvases.slice(0, n);
     }
-    function make(factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }): SbRenderer {
+    /* the working copy: its PixiJS scene (glbatch.js pxSetup); the previous version (old): its WebGL renderer */
+    async function make(glb: GlbPageHelper, factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }, old: boolean): Promise<GlbSetup> {
+        if (!old) return glb.pxSetup(factorySrc, defaults as Record<string, unknown>, { scale: 1 }, []);
         var env = { window: { navigator: { deviceMemory: 8 }, devicePixelRatio: 1, legendmod: { cells: [] } }, LM: { cells: [] }, application: { customSkinsCache: {} },
             defaultSettings: defaults.defaultSettings, defaultmapsettings: defaults.defaultmapsettings, ogarcopythelb: {}, ogario: {} };
         var R = ((0, eval)('(' + factorySrc + ')') as (e: typeof env) => SbRenderer)(env);
@@ -267,12 +268,12 @@ function pageLib() {
         R.glCanvas = canvas; R.canvasWidth = 640; R.canvasHeight = 480;
         R.initWebGL();
         if (!R.gl) throw new Error('initWebGL failed');
-        return R;
+        return { R: R, env: env as unknown as SbEnv };
     }
     /* n skins drawn in every frame (each frame asks for the ones without a layer, as the cell
      * batch does) until all have one or nothing changes for 120 frames */
-    async function many(factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }, n: number, from?: number): Promise<SbManyRes> {
-        var R = make(factorySrc, defaults), list = skins((from || 0) + n).slice(from || 0);
+    async function many(glb: GlbPageHelper, factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }, old: boolean, n: number, from?: number): Promise<SbManyRes> {
+        var o = await make(glb, factorySrc, defaults, old), R = o.R, list = skins((from || 0) + n).slice(from || 0);
         var urls = list.map(function (_, i) { return 'https://skins.test/m' + ((from || 0) + i) + '.png'; });
         var last = -1, still = 0;
         for (var f = 0; f < 900 && still < 120; f++) {
@@ -290,12 +291,13 @@ function pageLib() {
         var layers = urls.map(function (u) { var v = R.glSkinMap[u]; return v !== undefined && v >= 0 ? v : -1; });
         var hashes = layers.map(function (l) { return l >= 0 ? texels(R, l) : -1; });
         var res: SbManyRes = { frames: f, mapped: layers.filter(function (l) { return l >= 0; }).length, distinct: new Set(layers.filter(function (l) { return l >= 0; })).size,
-            high: layers.filter(function (l) { return l >= 128; }).length, second: !!R.glSkinArray2, hashes: hashes, glError: R.gl!.getError() };
-        R.gl!.getExtension('WEBGL_lose_context').loseContext();
+            high: layers.filter(function (l) { return l >= 128; }).length, second: !!R.glSkinArray2, hashes: hashes, glError: (R.gl || R._lmSkinGl())!.getError() };
+        if (old) R.gl!.getExtension('WEBGL_lose_context').loseContext();
+        else glb.gpuEnd(o);
         return res;
     }
     /* the same cells drawn with their skins in the second array, then in the first one */
-    function drawOracle(glb: GlbPageHelper, factorySrc: string, defaults: Record<string, unknown>, jelly: boolean): SbOracleRes {
+    async function drawOracle(glb: GlbPageHelper, factorySrc: string, defaults: Record<string, unknown>, jelly: boolean): Promise<SbOracleRes> {
         window.__glbSkinned = {};
         var n = 32, scene: unknown[] = [];
         for (var i = 0; i < n; i++) {
@@ -303,7 +305,7 @@ function pageLib() {
             for (var k = 0; k < 40; k++) pts.push(cx + Math.cos(k / 40 * 2 * Math.PI) * r * (1 + 0.04 * Math.sin(k * 3 + i)), cy + Math.sin(k / 40 * 2 * Math.PI) * r * (1 + 0.04 * Math.cos(k * 2 + i)));
             scene.push({ id: 1000 + i, x: cx, y: cy, size: r, isVirus: false, maxPointRad: r, pts: pts, color: ['#ff3b3b', '#3388ff', '#33ff66', '#ffcc00'][i % 4], nick: 'bank' + i });
         }
-        var o = glb.setup(factorySrc, defaults, { scale: 1, jelly: jelly, map: { noNames: true, showMass: false } }, scene), R = o.R, gl = R.gl!;
+        var o = await glb.pxSetup(factorySrc, defaults, { scale: 1, jelly: jelly, map: { noNames: true, showMass: false } }, scene), R = o.R, gl = R._lmSkinGl()!;
         var list = skins(n), urls: string[] = [];
         R._lmSkinBankAdd();
         for (i = 0; i < n; i++) {
@@ -319,11 +321,12 @@ function pageLib() {
             gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 40 + i, 512, 512, 1, gl.RGBA, gl.UNSIGNED_BYTE, list[i]);
             gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
         }
+        R._lmPixi!.renderer.resetState();
         var shot = function (base: number): { ok: boolean; px: Uint8Array } {
             for (var j = 0; j < n; j++) R.glSkinMap[urls[j]] = base + j;
             glb.frame(o);
             var ok = glb.frame(o);
-            return { ok: ok, px: glb.pixels(R) };
+            return { ok: ok, px: glb.gpuPixels(o) };
         };
         var hi = shot(128), lo = shot(40);
         var diff = 0, lit = 0, skinned = 0;
@@ -336,31 +339,13 @@ function pageLib() {
         for (j = 0; j < n; j++) delete o.env.application.customSkinsMap['bank' + j];
         glb.frame(o);
         glb.frame(o);
-        var none = glb.pixels(R);
+        var none = glb.gpuPixels(o);
         for (p = 0; p < none.length; p++) if (none[p] !== lo.px[p]) skinned++;
         var err = gl.getError();
-        gl.getExtension('WEBGL_lose_context').loseContext();
+        glb.gpuEnd(o);
         return { okHi: hi.ok, okLo: lo.ok, differing: diff, lit: lit, skinnedDiff: skinned, glError: err };
     }
-    /* a context lost while it had a second array: none again in the next context */
-    async function lostWithBank(factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }): Promise<SbLostRes> {
-        var R = make(factorySrc, defaults);
-        var made = R._lmSkinBankAdd() && !!R.glSkinArray2;
-        var ext = R.gl!.getExtension('WEBGL_lose_context');
-        /* what the loss and restore handlers of initWebGL do (added only to the canvas initWebGL
-         * makes; this page gives it its own): _lmLegacyMainLost drops the GL objects and skin
-         * caches and marks the canvas lost, so initWebGL rebuilds on the restored context */
-        await new Promise<void>(function (done) {
-            R.glCanvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); R._lmLegacyMainLost(R.glCanvas); setTimeout(function () { ext.restoreContext(); }, 0); }, { once: true });
-            R.glCanvas.addEventListener('webglcontextrestored', function () { R.initWebGL(); done(); }, { once: true });
-            ext.loseContext();
-        });
-        var after = R._lmSkinBankAdd();
-        var res: SbLostRes = { made: made, secondAfter: !!R.glSkinArray2, addAfter: after, layers: R._lmSkinLayers().max };
-        R.gl!.getExtension('WEBGL_lose_context').loseContext();
-        return res;
-    }
-    return { many: many, drawOracle: drawOracle, lostWithBank: lostWithBank };
+    return { many: many, drawOracle: drawOracle };
 }
 
 async function browser(): Promise<void> {
@@ -408,23 +393,25 @@ async function browser(): Promise<void> {
         };
         await send('Runtime.enable');
         await guard.install(send, { sessions: true });
+        /* PixiJS (the vendored bundle) for the working copy's renderer */
+        await evaluate(fs.readFileSync(path.join(root, 'LMexpress', 'vendor', 'pixi-8.23.0.min.js'), 'utf8') + '\n;typeof PIXI');
         await evaluate('window.__glbSkinned = {}; window.__glb = (' + glb.pageLib.toString() + ')(); window.__sb = (' + pageLib.toString() + ')(); window.__sbNew = ' + JSON.stringify(NEW.factory) +
             '; window.__sbOld = ' + JSON.stringify(OLD ? OLD.factory : null) + '; window.__sbDefaults = ' + NEW.defaults + '; true');
 
-        const n = await evaluate<SbManyRes>('__sb.many(__sbNew, __sbDefaults, 160)');
+        const n = await evaluate<SbManyRes>('__sb.many(__glb, __sbNew, __sbDefaults, false, 160)');
         console.log('     160 skins drawn in every frame: ' + n.mapped + ' with a layer (' + n.distinct + ' layers, ' + n.high + ' in the second array) after ' + n.frames + ' frames');
         check('160 skins on screen: every one has its own layer, 32 of them in the second array, no GL error', n.mapped === 160 && n.distinct === 160 && n.high === 32 && n.second && n.glError === 0);
         check('previous version found (' + (OLD_FROM || OLD_REFS.join(' / ')) + '; else --ref REV or --old FILE)', !!OLD);
         if (OLD) {
-            const o = await evaluate<SbManyRes>('__sb.many(__sbOld, __sbDefaults, 160)');
+            const o = await evaluate<SbManyRes>('__sb.many(__glb, __sbOld, __sbDefaults, true, 160)');
             console.log('     previous version (' + OLD_FROM + '), 160 skins drawn in every frame: ' + o.mapped + ' with a layer, the rest body-only');
             /* a reference that already has the second array would compare the change with itself */
             check('previous version: 128 of 160 skins get a layer, 32 stay body-only', o.mapped === 128 && !o.second);
-            const a = await evaluate<SbManyRes>('__sb.many(__sbOld, __sbDefaults, 100)'), b = await evaluate<SbManyRes>('__sb.many(__sbOld, __sbDefaults, 60, 100)');
+            const a = await evaluate<SbManyRes>('__sb.many(__glb, __sbOld, __sbDefaults, true, 100)'), b = await evaluate<SbManyRes>('__sb.many(__glb, __sbOld, __sbDefaults, true, 60, 100)');
             const ref = a.hashes.concat(b.hashes);
             check('160 skins: every layer holds the texels the previous version uploads for that skin', n.hashes.every((h, i) => h === ref[i]) && ref.every((h) => h !== -1));
         }
-        const few = await evaluate<SbManyRes>('__sb.many(__sbNew, __sbDefaults, 100)');
+        const few = await evaluate<SbManyRes>('__sb.many(__glb, __sbNew, __sbDefaults, false, 100)');
         check('100 skins: no second array (no extra GPU memory below 129 skins)', few.mapped === 100 && !few.second && few.high === 0);
         for (const jelly of [false, true]) {
             const d = await evaluate<SbOracleRes>('__sb.drawOracle(__glb, __sbNew, __sbDefaults, ' + jelly + ')');
@@ -432,8 +419,6 @@ async function browser(): Promise<void> {
             check((jelly ? 'jelly shader' : 'cell shader') + ': skins from the second array give the same frame to the bit as from the first, no GL error',
                 d.okHi && d.okLo && d.differing === 0 && d.lit > 100000 && d.skinnedDiff > 100000 && d.glError === 0);
         }
-        const l = await evaluate<SbLostRes>('__sb.lostWithBank(__sbNew, __sbDefaults)');
-        check('context lost while it had a second array: the next context makes none (it may have been the memory too many)', l.made && !l.secondAfter && !l.addAfter && l.layers === 128);
         if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); failed++; }
     } finally {
         if (ws) console.log('     ' + guard.summary());

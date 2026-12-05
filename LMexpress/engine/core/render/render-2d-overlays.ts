@@ -553,7 +553,7 @@
                 Ly.ctx.canvas = this.canvas;
                 return Ly;
             });
-            /* the multibox rings of the GPU cells, after the bodies with LEQUAL (as drawWebGLMultiboxRings) */
+            /* the multibox rings of the GPU cells, after the bodies with LEQUAL (_lmPixiMbRings) */
             const ring = this._lmPixiFxMesh(B as unknown as LmPixiFxBatchState, 'ring', true);
             B.mbRing = ring;
             const cl = B.layers.cells;
@@ -810,8 +810,8 @@
                     this._poly(s, hw, c, a, dash);
                 }
             };
-            /* a full circle stroke: one ring instance (edges where Canvas2D has them, as
-             * buildWebGLSelectedRingData: both radii half a device pixel out) */
+            /* a full circle stroke: one ring instance (edges where Canvas2D has them: both radii
+             * half a device pixel out) */
             LP._ring = function (this: LmFxDrawContext, x: number, y: number, r: number, hw: number, c: number[], a: number): void {
                 var R = this.R, h = 0.5 / ((R.scale || 1) * (R.dpr || 1));
                 var b = this._b('ring', 0), d = this._room(b, 1), o = b.n * 9, out = r + hw + h;
@@ -2534,7 +2534,7 @@
                  *     drawFood()
                  *     drawGhostCells()
                  *     removed-cell drawing
-                 *     drawWebGLCellBatch()
+                 *     drawPixiCellScene()
                  *     cell.draw()
                  *
                  * Therefore both normal opponent rings and bubble opponent
@@ -4799,8 +4799,8 @@
                 1 / scale;
 
             /*
-             * WebGL path: opponent rings are drawn before the cell
-             * batch (drawHelpers → drawWebGLCellBatch). The GPU depth
+             * GPU path: opponent rings are drawn before the cell
+             * scene (drawHelpers → drawPixiCellScene). The GPU depth
              * buffer ensures cells always cover the ring indicators.
              * Urgent: an approaching player's ring is stronger (_lmThreatAlpha).
              */

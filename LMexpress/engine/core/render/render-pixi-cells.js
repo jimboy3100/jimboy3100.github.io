@@ -10,7 +10,7 @@
         /* the body meshes, made once with the renderer (_lmPixiBuild) */
         _lmPixiCellsBuild(P) {
             var X = window.PIXI, G = this._lmGlslCell();
-            /* the instance capacity of initWebGL's batch */
+            /* the instance capacity (the overflow goes to Canvas2D, _lmCellPack) */
             P.cellMax = 8192;
             P.cellData = new Float32Array(P.cellMax * 10);
             var quad = P.cellQuad = new X.Buffer({ data: new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), usage: X.BufferUsage.VERTEX });
@@ -82,11 +82,10 @@
             P.skins = true;
             this._lmPixiSkinsMake();
         },
-        /* The jelly meshes (P4): the fill and band programs of initWebGLJellyRenderer (_lmGlslJelly) on
-         * the vertex and index arrays _lmJellyPack writes (the layouts of glJellyVAO / glJellyStrokeVAO:
-         * 11 floats position, uv, colour, skin layer, skin alpha, z; 7 floats position, colour, z), drawn
-         * after the circle meshes with the depth function LEQUAL (a body's own band over it), the bands
-         * without depth writes, as the WebGL jelly submit */
+        /* The jelly meshes (P4): the fill and band programs (_lmGlslJelly) on the vertex and index
+         * arrays _lmJellyPack writes (11 floats position, uv, colour, skin layer, skin alpha, z;
+         * 7 floats position, colour, z), drawn after the circle meshes with the depth function LEQUAL
+         * (a body's own band over it), the bands without depth writes */
         _lmPixiJellyBuild(P) {
             var X = window.PIXI, G = this._lmGlslJelly(), self = this;
             /* the arrays without gl: ensureWebGLJellyCapacity makes them at their first sizes */
@@ -1306,7 +1305,7 @@
                 this._lmOppBandsAt = 0;
         },
         /* renderFrame's cell scene with PixiJS: the bodies of the GPU cells (_webglRendered /
-         * _webglZ set as drawWebGLCellBatch sets them, so Cell.draw skips their bodies). false:
+         * _webglZ set by the packers, so Cell.draw skips their bodies). false:
          * the whole frame goes to Canvas2D (flags reset; GLW.PIXI_TODO for a skin). */
         drawPixiCellScene(cellsArray) {
             var P = this._lmPixi;
@@ -1442,7 +1441,7 @@
                 P.cellsGlow.visible = !!(U.virusGlowOn && U.virusGlowSize > 0);
             }
             this._lmPixiBands(cellsArray, false);
-            /* the multibox rings over the GPU bodies, under the labels (drawWebGLMultiboxRings; the
+            /* the multibox rings over the GPU bodies, under the labels (_lmPixiMbRings; the
              * ordered pass draws each with its cell) */
             if (P.fx && !ord)
                 this._lmPixiMbRings();

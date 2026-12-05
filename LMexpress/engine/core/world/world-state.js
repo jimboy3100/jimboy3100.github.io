@@ -24,7 +24,7 @@
          * movePoints().
          *
          * Cells neither renderer draws (the skip rules of Cell.draw and
-         * drawWebGLCellBatch: multibox copies hidden as invisible, small
+         * the GPU cell packers: multibox copies hidden as invisible, small
          * bots while hideSmallBots is on) get no physics and are no
          * colliders: they used to be simulated every frame and dented the
          * drawn cells they overlap (a hidden multibox copy sits exactly on

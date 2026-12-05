@@ -6,9 +6,10 @@
  * interface (Partial<DrawRender> & ThisType<DrawRender>); any other target keeps the old untyped
  * call (the source is `any`).
  *
- * WebGL: gl (cells, skins, labels, rings) and gridGl (grid, Expanding Land map, food, helper rings)
- * are WebGL2 contexts, null before initWebGL / initGridWebGL and after a lost context; each has its
- * GL state cache (_lmGlStMain / _lmGlStGrid, render-webgl-init.js _lmGlSt). Cells and the page
+ * WebGL: gridGl (grid, Expanding Land map, food, helper rings) is a WebGL2 context, null before
+ * initGridWebGL and after a lost context; gl is always null since the custom WebGL cell renderer was
+ * retired (#74 R: PixiJS draws cells, skins, labels and rings). The GL state caches: _lmGlStMain
+ * (the PixiJS raw context) / _lmGlStGrid, render-webgl-init.js _lmGlSt. Cells and the page
  * objects the renderer reads (LM, Settings, application, defaultSettings ...) stay `any` where
  * their own files are unchecked: see LmCell.
  *
@@ -1542,15 +1543,9 @@ interface DrawRender {
     /* players: cells or { x, y, size } (alphaVal, sizeMultiplier, canvasLineWidth: null = default) */
     _drawCanvasRingsFallback(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal: number | null | undefined, sizeMultiplier: number | null | undefined, canvasLineWidth: number | null | undefined, dashed: boolean, urgent?: boolean): boolean;
     strokeMultiboxRing(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, ring: LmMbRing | null): void;
-    initWebGLMultiboxRings(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram, quadVBO: WebGLBuffer | null): void;
     /* lists: the own cells of each player (null: none) */
     buildWebGLMultiboxRingData(lists: (ArrayLike<LmCell> | null | undefined)[], data: Float32Array, max: number): number;
     _lmMbRingPut(cell: LmCell, data: Float32Array, o: number, scale?: number): boolean;
-    drawWebGLMultiboxRings(): void;
-    _lmMbRingDraw(gl: WebGL2RenderingContext, count: number, depthFunc: number): void;
-    /* cell: LM.indexedCells[LM.selected] (a missing one gives no ring) */
-    buildWebGLSelectedRingData(cell: LmCell, data: Float32Array, px: number): number;
-    drawWebGLSelectedRing(): boolean;
     /* urgent: the opponent rings, each ring's alpha from its compareCells record (_lmThreatAlpha) */
     drawWebGLRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     /* rec: a compareCells cache record (threatLevel, motionConfidence) */
@@ -1687,10 +1682,9 @@ interface DrawRender {
     /* the atlas GLSL for that many banks (texture arrays) */
     _lmGlslTextAtlas(banks: number): LmGlslPair;
     _lmGlslTextOwn(vs: string): LmGlslPair;
-    initWebGLTextAtlas(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram, quadVBO: WebGLBuffer | null): void;
-    /* the context of the label atlas and text textures: gl, or the PixiJS renderer's */
+    /* the context of the label atlas and text textures: the PixiJS renderer's */
     _lmTextGl(peek?: boolean): WebGL2RenderingContext | null;
-    /* labels can be made and drawn (the WebGL text program or the PixiJS label meshes) */
+    /* labels can be made and drawn (the PixiJS label meshes) */
     _lmTextOk(): boolean;
     _lmTextBankFree(gl: WebGL2RenderingContext, bank: LmTextAtlasBank): void;
     /* the atlas of gl (made when first needed), null: labels keep their own textures */
@@ -1715,10 +1709,9 @@ interface DrawRender {
     _lmTextRelease(e: LmTextEntry): void;
     /* alpha < 0 or none: the text alpha setting */
     _lmTextFlush(alpha?: number): void;
-    drawWebGLTextPass(worldGl: WebGL2RenderingContext, cells: ArrayLike<LmCell | null | undefined>): void;
     /* how far below its box middle Canvas2D's label of a font of px pixels has its baseline */
     _lmLabelBase(px: number): number;
-    /* the labels and marks of the GPU-drawn cells in cell order (both text passes) */
+    /* the labels and marks of the GPU-drawn cells in cell order (the PixiJS label pass) */
     _lmTextPassCells(cells: ArrayLike<LmCell | null | undefined>): void;
     /* [w, h] of the text drawn on _textCanvas, null: nothing to draw; with stage, when it was
      * drawn on that atlas's staging canvas: [w, h, x, y] */
@@ -2259,7 +2252,6 @@ interface DrawRender {
     _lmMassEmW: number;
     _lmOverlayDirty: boolean;
     _lmRingFg: boolean;
-    _lmRingGl: boolean;
     _lmShColA0: boolean;
     _lmShColK: unknown;
     backgroundCanvas: HTMLCanvasElement;
@@ -2288,18 +2280,10 @@ interface DrawRender {
     u_zone_zonePhase: WebGLUniformLocation | null;
     u_zone_zonePrevHalf: WebGLUniformLocation | null;
     u_zone_zoneProgress: WebGLUniformLocation | null;
-    /* ---- render-webgl-shaders.js: shader linking, initWebGL (gl and its programs), the skin
+    /* ---- render-webgl-shaders.js: shader linking, the GLSL of the PixiJS meshes, the skin
      * texture arrays and their uploads, the grid shader ---- */
     _lmGlLinkProgram: LmGlLinkProgram;
     _lmGlslCell(): LmGlslPair;
-    initWebGL(): void;
-    /* a retired MAIN WebGL generation: its handles and raw skin / text caches forgotten (grid untouched) */
-    _lmLegacyMainReset(): void;
-    /* the loss of the current legacy canvas, once per loss */
-    _lmLegacyMainLost(cv: HTMLCanvasElement): void;
-    /* the context whose main pipeline initWebGL completed; the canvas whose context is lost */
-    _lmLegacyMainReady?: WebGL2RenderingContext | null;
-    _lmLegacyLostCanvas?: HTMLCanvasElement | null;
     /* the skin layer of a node (sourceNode: the node, or its URL with keyNode the node), -1: not
      * (yet) uploaded; own: a skin of one of our players (uploaded first) */
     uploadSkinTexture(sourceNode: LmSkinNode | string, keyNode?: LmSkinNode | null, own?: boolean): number;
@@ -2338,7 +2322,6 @@ interface DrawRender {
     _lmSkinArrayOf(l: number): LmSkinArray | null;
     /* after a skin write: same context generation, skin arrays and live context (else nothing is published) */
     _lmSkinPutSame(gl: WebGL2RenderingContext, gen: number, base: LmSkinArray | null, dst: LmSkinArray, layer: number): boolean;
-    _lmSkinBind(gl: WebGL2RenderingContext): void;
     _lmSkinLayerUsed(layer: number): void;
     /* the skin layer of the Dying Light virus picture, -1: none */
     _lmDlVirusLayer(): number;
@@ -2370,7 +2353,6 @@ interface DrawRender {
     _lmBareHexInt: Map<string, number>;
     _lmGlAA: boolean | undefined;
     _lmGlAAGot: boolean | undefined;
-    _lmGlHidden: boolean;
     _lmGridGlClear: boolean;
     _lmSkinBankNo: boolean;
     _lmSkinBmpN: number;
@@ -2454,7 +2436,6 @@ interface DrawRender {
     /* world units to keep off-screen cells for while the Expanding Land deformation is visible */
     _lmDeformCullPad(): number;
     _lmJellyInView(cell: LmCell, pad: number): boolean;
-    initWebGLJellyRenderer(gl: WebGL2RenderingContext, createAndLinkProgram: LmGlLinkProgram): void;
     ensureWebGLJellyCapacity(needFill: number, needStroke: number, needDraws: number, needFillIdx: number, needStrokeIdx: number, observe?: boolean): boolean;
     _lmJellyCapacityTarget(cap: number, need: number, floor: number, slot: number, observe: boolean): number;
     _lmJellyCapacityWindows?: ({ cap: number; first: number; last: number; peak: number } | undefined)[] | undefined;
@@ -2481,7 +2462,6 @@ interface DrawRender {
     _lmEatPulseK(cell: LmCell, now: number): number;
     /* [fill, stroke] colours of a virus (one reused array) */
     _lmGlVirus(cell: LmCell): string[];
-    drawWebGLCellBatch(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     /* the instance writer of the fixed-circle batch: the count, -1 when the frame goes to Canvas2D */
     _lmCellPack(cellsArray: ArrayLike<LmCell | null | undefined>, data: Float32Array, max: number, noSkins: boolean): number;
     _lmCellU: LmCellUniforms | undefined;

@@ -1,7 +1,7 @@
 /* Skin cache checks: the WebGL skin layer reuse (least recently drawn layer, never one drawn in
  * this or the previous frame), the CPU skin cache eviction (URL count and byte budget, only
- * entries that hold images), the download queue cap and the one skin lookup of the WebGL cell
- * batch and jelly resolver (the real renderer on a stub context). The helpers are taken from
+ * entries that hold images), the download queue cap and the one skin lookup of the GPU cell
+ * packer and jelly resolver (the real renderer, no GPU context). The helpers are taken from
  * ogario/ogario.v4.js.
  * node developers/tests/skincache.js */
 'use strict';
@@ -161,14 +161,14 @@ check('unpremultiply table: rises with the premultiplied value', lutMono);
 check('unpremultiply table: rounds half to even in 32-bit floats (p 5 at alpha 6 gives 212, half up would give 213)', lut[6 * 256 + 5] === 212 && lut[6 * 256 + 1] === 42 && lut[2 * 256 + 1] === 128);
 
 interface RendererStub {
-    gl: unknown;
-    glCellProgram: unknown; glCellInstanceData: Float32Array; glCellMaxInstances: number;
+    glCellInstanceData: Float32Array; glCellMaxInstances: number;
+    _lmPixi?: { skins: boolean; lost: boolean; gl: unknown };
     glSkinArray: unknown; glSkinMap: Record<string, number>;
     _glSkinLayers: LayerState; _glSkinFrame: number; _skinHalf: boolean; _lmGlGen: number;
     _lmSkinPend: { keys: Record<string, unknown> };
     scale: number; camX: number; camY: number; canvasWidth: number; canvasHeight: number;
     __dlSync(): void;
-    drawWebGLCellBatch(cells: unknown[]): boolean;
+    _lmCellPack(cells: unknown[], data: Float32Array, max: number, noSkins: boolean): number;
     _resolveWebGLJellySkin(c: unknown, f: boolean, arr: unknown): { requested: boolean; layer: number; video?: boolean };
     _lmSkinLayerFree(): number;
     _lmUploadSkinJob(job: { keys: string[] }, bmp: { close(): void } | null): void;
@@ -176,9 +176,11 @@ interface RendererStub {
     _lmSkinLayerUsed(l: number): unknown;
     uploadSkinTexture(key: string, canvas: unknown): number;
 }
+/* the circle cells packed as the PixiJS body mesh packs them (drawPixiCellScene): true unless the frame goes to Canvas2D */
+const pack = (R: RendererStub, cells: unknown[]): boolean => R._lmCellPack(cells, R.glCellInstanceData, R.glCellMaxInstances, false) >= 0;
 
-/* one skin lookup, with the real renderer (window.drawRender, run on a stub WebGL context): the
- * WebGL cell batch and the jelly skin resolver ask application.customSkinKey (the lookup of
+/* one skin lookup, with the real renderer (window.drawRender, no GPU context): the
+ * cell packer of the PixiJS body mesh (_lmCellPack) and the jelly skin resolver ask application.customSkinKey (the lookup of
  * getCustomSkin, which follows loadSkin's URL aliases and a cell's own skin URL) with the cell's
  * name, colour, skin and own flag, and draw the key it gives; a copy of their own drew chat-socket
  * skins only in frames that fell back to Canvas2D. No own skin: the Dying Light skin while it is
@@ -208,9 +210,8 @@ interface RendererStub {
         ogarcopythelb: { color: '#01d9cc' }, ogario: { viewScale: 1 } };
     const factory = new Function('return (' + F.factory.replace(/return R;\n\}$/, 'R.__dlSync = lmDlSync; return R;\n}') + ')') as () => (e: typeof env) => RendererStub;
     const R = factory()(env);
-    /* any GL call is a no-op, constants are 1 */
-    R.gl = new Proxy({}, { get: (_t, k) => typeof k === 'string' && /^[A-Z0-9_]+$/.test(k) ? 1 : function () { return {}; } });
-    R.glCellProgram = {}; R.glCellInstanceData = new Float32Array(64 * 32); R.glCellMaxInstances = 64;
+    /* the instances of the PixiJS body mesh (_lmCellPack, as drawPixiCellScene packs them) */
+    R.glCellInstanceData = new Float32Array(64 * 32); R.glCellMaxInstances = 64;
     R.glSkinArray = {}; R.glSkinMap = { 'key:own': 3, 'key:dl': 4 };
     R._glSkinLayers = { max: 128, next: 0, used: new Array<number>(128).fill(-1), owner: new Array<LayerOwner | null>(128).fill(null) };
     R.scale = 1; R.camX = 0; R.camY = 0; R.canvasWidth = 1920; R.canvasHeight = 1080;
@@ -218,8 +219,8 @@ interface RendererStub {
         isFood: false, isEjected: false, isVirus: false, removed: false, invisible: false, isInView() { return true; } }, o);
     const cells = [mk({ targetNick: 'skinned', skin: 'sk1' }), mk({ targetNick: 'plain' }), mk({ targetNick: 'me', isPlayerCell: true }), mk({ targetNick: 'unit', isPlayerCellMulti: true })];
     R.__dlSync();
-    let drawn = R.drawWebGLCellBatch(cells);
-    check('WebGL batch asks customSkinKey with name, colour, skin and own flag', drawn === true && asked.join() === ['skinned|#3388ff|sk1|false|false', 'plain|#3388ff||false|false', 'me|#3388ff||false|true', 'unit|#3388ff||false|true'].join(), asked.join());
+    let drawn = pack(R, cells);
+    check('cell packer (PixiJS body mesh) asks customSkinKey with name, colour, skin and own flag', drawn === true && asked.join() === ['skinned|#3388ff|sk1|false|false', 'plain|#3388ff||false|false', 'me|#3388ff||false|true', 'unit|#3388ff||false|true'].join(), asked.join());
     check('  and draws the key it gives, nothing for the others (no lookup of its own)', touched.join() === 'key:own', touched.join());
     asked.length = 0; touched.length = 0;
     /* the resolver reuses one scratch result: copy it before resolving the next cell */
@@ -240,7 +241,7 @@ interface RendererStub {
     ];
     for (const [label, c, expected] of proxyCases) {
         asked.length = 0; touched.length = 0;
-        drawn = R.drawWebGLCellBatch([c]);
+        drawn = pack(R, [c]);
         check('#95 circle ' + label, drawn === true && touched.join() === (expected ? 'key:own' : '') && R.glCellInstanceData[7] === (expected ? 3 : -1), JSON.stringify({ asked, touched, layer: R.glCellInstanceData[7] }));
         asked.length = 0; touched.length = 0;
         const j = Object.assign({}, R._resolveWebGLJellySkin(c, false, R.glSkinArray));
@@ -249,7 +250,7 @@ interface RendererStub {
     win.LMDyingLight = { isEnabled() { return true; }, getFallbackSkinKey() { return 'key:dl'; } };
     R.__dlSync();
     asked.length = 0; touched.length = 0;
-    drawn = R.drawWebGLCellBatch(cells);
+    drawn = pack(R, cells);
     check('Dying Light on: another player without a skin gets its skin in the batch, the own skin wins, own cells none', drawn === true && touched.join() === 'key:own,key:dl', touched.join());
     touched.length = 0;
     const jd = R._resolveWebGLJellySkin(cells[1], false, R.glSkinArray);
@@ -281,7 +282,7 @@ check('getCustomSkin goes through customSkinKey', /getCustomSkin\(nick, color, s
 
 
 /* the second frame of an animated skin ('url_cached3', drawn for 30 s of every minute) and the
- * GPU upload queue, with the real renderer on a stub context: cacheSkin3 queues its upload at
+ * GPU upload queue, with the real renderer (no GPU context): cacheSkin3 queues its upload at
  * once, but no draw asks for it while the first frame shows, so a decode that takes longer than
  * 60 frames is closed as stale (_lmSkinPurge / _lmSkinStale). When the frame switches, the draw
  * asks for it again and shows the first frame's layer until the second one is up: never
@@ -318,8 +319,9 @@ async function secondFrame(): Promise<void> {
     try {
         const factory = new Function('return (' + F.factory + ')') as () => (e: typeof env) => RendererStub;
         const R = factory()(env);
-        R.gl = new Proxy({}, { get: (_t, k) => typeof k === 'string' && /^[A-Z0-9_]+$/.test(k) ? 1 : function () { return {}; } });
-        R.glCellProgram = {}; R.glCellInstanceData = new Float32Array(64 * 32); R.glCellMaxInstances = 64;
+        R.glCellInstanceData = new Float32Array(64 * 32); R.glCellMaxInstances = 64;
+        /* the skin arrays live in the PixiJS renderer's raw context (_lmSkinGl); any GL call is a no-op, constants are 1 */
+        R._lmPixi = { skins: true, lost: false, gl: new Proxy({}, { get: (_t, k) => typeof k === 'string' && /^[A-Z0-9_]+$/.test(k) ? 1 : function () { return {}; } }) };
         R.glSkinArray = {}; R.glSkinMap = { 'key:anim': 3 };
         R.scale = 1; R.camX = 0; R.camY = 0; R.canvasWidth = 1920; R.canvasHeight = 1080;
         /* the GL upload itself is not what is checked here: the job gets layer 9 */
@@ -345,8 +347,8 @@ async function secondFrame(): Promise<void> {
         /* frame 100: the 30 s switch to the second frame */
         R._glSkinFrame = 100; R._skinHalf = true; used.length = 0;
         const atSwitch = R._resolveWebGLJellySkin(cell, false, R.glSkinArray).layer;
-        const batch = R.drawWebGLCellBatch([cell]);
-        check('  at the switch: the jelly resolver and the cell batch draw the first frame\'s layer while the second decodes, not body-only',
+        const batch = pack(R, [cell]);
+        check('  at the switch: the jelly resolver and the cell packer draw the first frame\'s layer while the second decodes, not body-only',
             atSwitch === 3 && batch === true && used.length === 2 && used.every((l) => l === 3) && decodes.length === 2, JSON.stringify([atSwitch, batch, used, decodes.length]));
         decodes[1].done(); await flush(); runRaf();
         R._glSkinFrame = 101;
@@ -447,18 +449,17 @@ async function secondFrame(): Promise<void> {
     touched.length = 0;
     check('PX-SKIN-VARIANT-DEMAND C: the badge reads and touches the canonical key of an aliased spelling', badge() === pic && touched.join() === canon, touched.join());
 }
-/* SE-1: the edge of a WebGL circle cell (body and skin) is antialiased over one screen pixel
+/* SE-1: the edge of a GPU circle cell (body and skin) is antialiased over one screen pixel
  * centred on the radius at every size, as Canvas2D's (glbatch.js: GL contours with fill, jelly
  * off). It faded over the outer 2.5 % of the radius inside it (smoothstep 0.95-1.0 of the squared
  * distance): 5 px of blur at a radius of 200 px, 12 px at 500 px, and a hard edge under 40 px. The
  * declarations and the discard of the ordinary cell part of the cell fragment shader run here
  * along one axis (vec2 as a number, fwidth = world units per screen pixel). */
 {
-    /* the cell GLSL: inline in initWebGL, or the shared getter _lmGlslCell (the WebGL and PixiJS
-     * programs) whose vs / fs follow it */
+    /* the cell GLSL: the getter _lmGlslCell (the PixiJS body mesh) whose vs / fs follow it */
     const gat = src.indexOf('_lmGlslCell() {');
     const tpl = (key: string): string => {
-        const a = gat >= 0 ? src.indexOf(key + ': `', gat) : src.indexOf('var cell' + (key === 'fs' ? 'Fs' : 'Vs') + 'Source = `');
+        const a = gat >= 0 ? src.indexOf(key + ': `', gat) : -1;
         return a < 0 ? '' : src.slice(a, src.indexOf('`', src.indexOf('`', a) + 1)).replace(/\s+/g, ' ');
     };
     const fs = tpl('fs');
@@ -502,10 +503,10 @@ async function secondFrame(): Promise<void> {
     }
     /* the outer half pixel is drawn: the quad of a filled body (contours off) reaches 1.5 px past its radius */
     const vs = tpl('vs');
-    /* (the uniform set inline, or from the shared uniforms of the cell pass, U.contour) */
+    /* (from the shared uniforms of the cell packer, U.contour, into the PixiJS body mesh) */
     check('  the quad of an ordinary cell grows by u_contour.y, 1.5 px also with contours off',
-        /\(\s?1\.0 - isVirus\s?\) \* u_contour\.y/.test(vs) && (/gl\.uniform2f\(this\.u_cell_contour, _contourHW, _contourHW \+ 1\.5 \/ viewScale\);/.test(src) ||
-            (/U\.contour\[1\] = _contourHW \+ 1\.5 \/ viewScale;/.test(src) && /(?:gl\.uniform2f\(|this\._lmGlUniform2f\(gl, )this\.u_cell_contour, U\.contour\[0\], U\.contour\[1\]\);/.test(src))));
+        /\(\s?1\.0 - isVirus\s?\) \* u_contour\.y/.test(vs) && /U\.contour\[1\] = _contourHW \+ 1\.5 \/ viewScale;/.test(src) &&
+            /u\.u_contour\[1\] = U\.contour\[1\];/.test(src));
 }
 /* SE-2: the skin canvases (_lmSkinCircle: cacheSkin at 512 / graphics, cacheSkin2 at 64, cacheSkin3
  * and the whole-picture ones) draw the picture scaled with imageSmoothingQuality 'high', as the

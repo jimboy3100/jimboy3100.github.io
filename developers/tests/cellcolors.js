@@ -8,7 +8,7 @@
  * packet changes no colour. Multibox with the unit far away: the parser hides no main cell. Battle
  * Royale follows the same rules.
  *
- * Headless Chrome part (skipped without Chrome): the real window.drawRender (WebGL batch) and
+ * Headless Chrome part (skipped without Chrome): the real window.drawRender (PixiJS scene) and
  * the real cell.draw (Canvas2D), jelly on and off. A string that is no colour ('#f80ff',
  * '#NaNNaNNaN') is drawn with the same neutral fallback by both renderers (Canvas2D filled it
  * with its default black and cached that disc), real black stays black, a valid colour is
@@ -20,8 +20,8 @@
  * clip, alpha, composite, filter, colours, lines, shadow, transform) as it found it after skins,
  * shadows, rings, contours and labels, so the next cell looks as when drawn alone.
  * FM-C07 T12 (#112, end of this file): one Full Map scene resolved by the real hide step and looks
- * (lib/mbplayers.js) drawn by WebGL, Canvas2D and PixiJS (the vendored bundle), jelly and skins on and
- * off: the same body colour, place and drawn copies in all three; no renderer reads look state.
+ * (lib/mbplayers.js) drawn by Canvas2D and PixiJS (the vendored bundle), jelly and skins on and
+ * off: the same body colour, place and drawn copies in both; no renderer reads look state.
  * node developers/tests/cellcolors.js [ogario.v4.js] */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -541,7 +541,7 @@ check('the next server: the nick has its server colour, not the previous server\
     check('multibox, unit far away: the pellet next to it is drawn', shown(62));
     check('multibox, unit far away: a main cell beside the unit is drawn', shown(63));
 }
-/* section: WebGL colour settings (ghost cells, bubbles): the real drawRender with a GL stub */
+/* section: GPU colour settings (cursor bubbles): the real drawRender */
 {
     const F0 = rendererFactory(src);
     const D0 = new Function('return ' + F0.defaults)();
@@ -555,31 +555,20 @@ check('the next server: the nick has its server colour, not the previous server\
         ogario: {}
     };
     const R0 = new Function('return (' + F0.factory.replace(/return R;\n\}$/, 'R.__lmColorInt = lmColorInt; return R;\n}') + ')')()(env);
-    const gl = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[A-Z_0-9]+$/.test(k) ? 0 : noop)) });
-    Object.assign(R0, { gl, glProgram: {}, glInstanceData: new Float32Array(70), glMaxInstances: 10, canvasWidth: 800, canvasHeight: 600, camX: 0, camY: 0, scale: 1 });
-    R0.glBubbleData = new Float32Array(90);
-    R0.glBubbleProgram = {};
-    const rgbOf = (fn, col) => {
-        R0.glInstanceData.fill(-1);
-        R0.glBubbleData.fill(-1);
-        const cell = [{ x: 0, y: 0, size: 50, targetX: 10, targetY: 0 }];
-        if (fn === 'drawWebGLFilledBatch')
-            R0.drawWebGLFilledBatch(cell, col, 1);
-        else
-            R0.drawWebGLBubbleBatchCursor(cell, 100, 0, col, 1);
-        const at = fn === 'drawWebGLFilledBatch' ? [R0.glInstanceData, 3] : [R0.glBubbleData, 5];
-        return Array.from(at[0].slice(at[1], at[1] + 3)).map((v) => Math.round(v * 255));
+    Object.assign(R0, { canvasWidth: 800, canvasHeight: 600, camX: 0, camY: 0, scale: 1 });
+    /* the cursor bubble instances of the PixiJS bubble mesh (drawWebGLBubbleBatchCursor) */
+    const bubbleData = new Float32Array(90);
+    const rgbOf = (col) => {
+        bubbleData.fill(-1);
+        R0._lmBubblePack([{ x: 0, y: 0, size: 50, targetX: 10, targetY: 0 }], 100, 0, col, 1, bubbleData, 10);
+        return Array.from(bubbleData.slice(5, 8)).map((v) => Math.round(v * 255));
     };
-    for (const fn of ['drawWebGLFilledBatch', 'drawWebGLBubbleBatchCursor']) {
-        if (typeof R0[fn] !== 'function')
-            continue;
-        check(fn + ': a black colour setting is drawn black', JSON.stringify(rgbOf(fn, '#000000')) === '[0,0,0]', rgbOf(fn, '#000000'));
-        check(fn + ': #3366ff is drawn #3366ff', JSON.stringify(rgbOf(fn, '#3366ff')) === '[51,102,255]', rgbOf(fn, '#3366ff'));
-    }
+    check('cursor bubbles (_lmBubblePack): a black colour setting is drawn black', JSON.stringify(rgbOf('#000000')) === '[0,0,0]', rgbOf('#000000'));
+    check('cursor bubbles (_lmBubblePack): #3366ff is drawn #3366ff', JSON.stringify(rgbOf('#3366ff')) === '[51,102,255]', rgbOf('#3366ff'));
     check('_lmGlColorInt reads bare hex digits', R0._lmGlColorInt('abc') === 0xaabbcc && R0._lmGlColorInt('3366ff') === 0x3366ff);
     check('... and lmColorInt still says \'abc\' is no colour (Canvas2D cannot draw it)', R0.__lmColorInt('abc') === -1, R0.__lmColorInt('abc'));
 }
-/* ---------------- headless Chrome: real WebGL + real Canvas2D ---------------- */
+/* ---------------- headless Chrome: real PixiJS (WebGL2) + real Canvas2D ---------------- */
 const cellStart = src.indexOf('function ogarbasicassembly(');
 const cellEnd = src.indexOf('}).call(ogarbasicassembly.prototype)');
 function cellMethod(name) {
@@ -764,11 +753,16 @@ function pageLib() {
             }
         return n;
     }
-    function render(factorySrc, protoSrcCode, defaults, cfg, skinAppCode) {
+    /* One frame of the cells: Canvas2D (cfg.gl false), or the PixiJS frame (cfg.gl: the PixiJS
+     * WebGL2 scene of the vendored bundle, the GPU cells and their labels, then cell.draw of every
+     * cell for what Canvas2D draws, on #canvas under it and the overlay above it), as renderFrame */
+    async function render(factorySrc, protoSrcCode, defaults, cfg, skinAppCode) {
         W = cfg.w || 200;
         H = cfg.h || 200;
         var env = makeEnv(defaults, cfg);
         env.profiles = cfg.profiles || [];
+        if (cfg.gl)
+            env.window.PIXI = window.PIXI;
         if (cfg.mates) {
             env.window.teammatenicks = cfg.mates;
             env.window._lmTeammateNickSet = new Set(cfg.mates);
@@ -779,148 +773,9 @@ function pageLib() {
         if (skinAppCode)
             Object.assign(env.application, (0, eval)(skinAppCode)(env));
         var proto = (0, eval)(protoSrcCode)(env);
-        var main = document.createElement('canvas'), ov = document.createElement('canvas');
-        /* one GL canvas for every draw: its context is made once (a new one per draw cost about 0.2 s) */
-        var glc = window.__ccGlc || (window.__ccGlc = document.createElement('canvas'));
-        main.width = ov.width = glc.width = W;
-        main.height = ov.height = glc.height = H;
-        R.glCanvas = glc;
-        R.canvasWidth = W;
-        R.canvasHeight = H;
-        /* a Canvas2D frame needs no GL context (making one per draw was most of the time) */
-        if (cfg.gl) {
-            R.initWebGL();
-            if (!R.gl)
-                throw new Error('initWebGL failed');
-        }
-        R.overlayCanvas = ov;
-        R.overlayCtx = ov.getContext('2d');
-        R.scale = 1;
-        R.camX = 0;
-        R.camY = 0;
-        R._skinHalf = false;
-        if (cfg.skin)
-            setSkin(R, env, cfg.skin);
-        if (cfg.avatar != null && window._getFallbackGradient)
-            gpuLayer(R, 'lm-avatar:' + String(cfg.avatar), window._getFallbackGradient(cfg.avatar), 2);
-        var cells = makeCells(proto, env, cfg);
-        var gl = R.gl;
-        if (gl)
-            gl.viewport(0, 0, W, H);
-        R._jellyFrameId = (R._jellyFrameId || 0) + 1;
-        for (var i = 0; i < cells.length; i++) {
-            cells[i]._jellyFrameId = R._jellyFrameId;
-            cells[i]._webglRendered = false;
-        }
-        if (gl) {
-            gl.clearColor(0, 0, 0, 0);
-            /* as _lmGlFrameStart: depth writes on for the clear (a pass may leave them off) */
-            gl.depthMask(true);
-            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        }
-        var m = main.getContext('2d'), fg = R.overlayCtx;
-        m.fillStyle = '#ffffff';
-        m.fillRect(0, 0, W, H);
-        /* a fill left by earlier drawing: an ignored fillStyle must not show it */
-        m.fillStyle = '#00ff00';
-        var dm = counted(m), df = counted(fg);
-        m.save();
-        m.translate(W / 2, H / 2);
-        fg.setTransform(m.getTransform());
-        var useGl = !!gl && R.canUseWebGLScene(cells), drew = false;
-        if (useGl && gl) {
-            /* (older code: the frame blend renderFrame set; the passes now set their own) */
-            if (!R._lmGlPass) {
-                gl.enable(gl.BLEND);
-                gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            }
-            drew = R.drawWebGLCellBatch(cells);
-            if (!drew) {
-                gl.clear(gl.COLOR_BUFFER_BIT);
-                for (i = 0; i < cells.length; i++)
-                    cells[i]._webglRendered = false;
-            }
-        }
-        /* the overlay above the GL layer, as in a frame drawn by WebGL */
-        R._foregroundCtx = useGl && drew ? fg : null;
-        var leaks = [], errors = [], cerr = console.error;
-        console.error = function () { errors.push([].slice.call(arguments).map(String).join(' ').slice(0, 300)); };
-        try {
-            for (i = 0; i < cells.length; i++) {
-                var b0 = snap(m, dm.n), f0 = snap(fg, df.n);
-                cells[i].draw(m, false);
-                var b1 = snap(m, dm.n), f1 = snap(fg, df.n);
-                if (b0 !== b1)
-                    leaks.push('cell ' + cells[i].id + ' main: ' + b0 + ' -> ' + b1);
-                if (f0 !== f1)
-                    leaks.push('cell ' + cells[i].id + ' overlay: ' + f0 + ' -> ' + f1);
-            }
-        }
-        finally {
-            console.error = cerr;
-        }
-        /* a clip left by a draw would keep this corner white */
-        m.save();
-        m.setTransform(1, 0, 0, 1, 0, 0);
-        m.fillStyle = '#0000ff';
-        m.fillRect(0, 0, 2, 2);
-        m.restore();
-        var corner = m.getImageData(0, 0, 1, 1).data;
-        m.restore();
-        /* the pixel the three layers make at a point: the main canvas, the GL canvas over it (read
-         * with readPixels, premultiplied; drawing the GL canvas into a 2D one cost about 0.1 s), the overlay */
-        var pixel = function (at) {
-            var sx = W / 2 + at[0], sy = H / 2 + at[1];
-            var mp = m.getImageData(sx, sy, 1, 1).data, px = [mp[0], mp[1], mp[2]];
-            if (gl) {
-                var gp = new Uint8Array(4);
-                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-                gl.readPixels(sx, H - 1 - sy, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, gp);
-                px = px.map(function (v, k) { return gp[k] + v * (1 - gp[3] / 255); });
-            }
-            var op = fg.getImageData(sx, sy, 1, 1).data;
-            return px.map(function (v, k) { return Math.round(op[k] * op[3] / 255 + v * (1 - op[3] / 255)); });
-        };
-        var px = pixel(cfg.at || [0, 0]), px2 = cfg.at2 ? pixel(cfg.at2) : null;
-        var res = { gl: !!(useGl && drew), why: R._lmGlFallback || '', px: px, px2: px2, keys: Object.keys(R.cellsColored || {}),
-            colors: cells.map(function (c) { return c.color; }), leaks: leaks, errors: errors, depth: [dm.n, df.n],
-            clipFree: corner[0] === 0 && corner[1] === 0 && corner[2] === 255 };
-        if (cfg.pts)
-            res.pxs = cfg.pts.map(pixel);
-        if (cfg.mag) {
-            /* the three layers of the whole frame, as pixel() composes them */
-            var md = m.getImageData(0, 0, W, H).data, od = fg.getImageData(0, 0, W, H).data, gd = new Uint8Array(W * H * 4);
-            if (gl) {
-                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-                gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, gd);
-            }
-            res.mag = magenta(function (x, y) {
-                var q = (y * W + x) * 4, g = ((H - 1 - y) * W + x) * 4;
-                return [0, 1, 2].map(function (k) { var v = md[q + k]; if (gl)
-                    v = gd[g + k] + v * (1 - gd[g + 3] / 255); return Math.round(od[q + k] * od[q + 3] / 255 + v * (1 - od[q + 3] / 255)); });
-            });
-        }
-        return res;
-    }
-    /* FM-C07 T12: the same cells drawn by the PixiJS scene (render-pixi-*.js, window.PIXI from the
-     * vendored bundle; WebGL acceleration on, as the game loads it), read back over white */
-    async function renderPixi(factorySrc, protoSrcCode, defaults, cfg, skinAppCode) {
-        W = cfg.w || 200;
-        H = cfg.h || 200;
-        var env = makeEnv(defaults, Object.assign({}, cfg, { gl: true }));
-        env.profiles = cfg.profiles || [];
-        env.window.PIXI = window.PIXI;
-        var R = (0, eval)('(' + factorySrc + ')')(env);
-        env.window.drawRender = R;
-        env.drawRender = R;
-        if (skinAppCode)
-            Object.assign(env.application, (0, eval)(skinAppCode)(env));
-        var proto = (0, eval)(protoSrcCode)(env);
         var host = document.createElement('div'), main = document.createElement('canvas'), ov = document.createElement('canvas');
-        document.body.appendChild(host);
         main.width = ov.width = W;
         main.height = ov.height = H;
-        host.appendChild(main);
         R.canvas = main;
         R.canvasWidth = W;
         R.canvasHeight = H;
@@ -931,41 +786,112 @@ function pageLib() {
         R.camX = 0;
         R.camY = 0;
         R._skinHalf = false;
-        var res = { gl: false, why: '', px: [], px2: null, keys: [], colors: [], leaks: [], errors: [], depth: [0, 0], clipFree: true };
         var P = null;
         try {
-            if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas()) {
-                res.why = 'no PixiJS canvas';
-                return res;
-            }
-            await R._lmPixiStart();
-            P = R._lmPixi;
-            if (!P || P.state !== 'ready') {
-                res.why = 'PixiJS not ready: ' + (P ? P.state + ' ' + P.err : 'none');
-                return res;
+            if (cfg.gl) {
+                document.body.appendChild(host);
+                host.appendChild(main);
+                if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas())
+                    throw new Error('no PixiJS canvas');
+                await R._lmPixiStart();
+                P = R._lmPixi;
+                if (!P || P.state !== 'ready')
+                    throw new Error('PixiJS not ready: ' + (P ? P.state + ' ' + P.err : 'none'));
+                /* the skin arrays (made by the first frame start) */
+                R._lmPixiFrameStart();
             }
             if (cfg.skin) {
                 setSkin(R, env, cfg.skin);
-                P.renderer.resetState();
+                if (P)
+                    P.renderer.resetState();
             }
-            var cells = makeCells(proto, env, cfg), ok = false;
-            /* (two frames: the first one uploads) */
-            for (var k = 0; k < 2; k++) {
-                R._glSkinFrame = (R._glSkinFrame || 0) + 1;
-                R._lmPixiFrameStart();
-                ok = R.drawPixiCellScene(cells);
+            if (cfg.avatar != null && window._getFallbackGradient) {
+                gpuLayer(R, 'lm-avatar:' + String(cfg.avatar), window._getFallbackGradient(cfg.avatar), 2);
+                if (P)
+                    P.renderer.resetState();
+            }
+            var cells = makeCells(proto, env, cfg), i;
+            var m = main.getContext('2d'), fg = R.overlayCtx;
+            m.fillStyle = '#ffffff';
+            m.fillRect(0, 0, W, H);
+            /* a fill left by earlier drawing: an ignored fillStyle must not show it */
+            m.fillStyle = '#00ff00';
+            /* the world transform, as renderFrame sets it before the cell scene (its ordered mode reads it) */
+            R.ctx = m;
+            var dm = counted(m), df = counted(fg);
+            m.save();
+            m.translate(W / 2, H / 2);
+            fg.setTransform(m.getTransform());
+            var useGl = false, drew = false;
+            /* (PixiJS: two frames, the first one uploads; the second one is read) */
+            for (var k = 0; k < (P ? 2 : 1); k++) {
+                R._jellyFrameId = (R._jellyFrameId || 0) + 1;
+                for (i = 0; i < cells.length; i++) {
+                    cells[i]._jellyFrameId = R._jellyFrameId;
+                    cells[i]._webglRendered = false;
+                }
+                if (P && k)
+                    R._lmPixiFrameStart();
+                useGl = !!P && R._lmPixiCanScene(cells);
+                drew = useGl && R.drawPixiCellScene(cells);
+                if (P && !drew) {
+                    R._lmPixiAbortCellScene(P);
+                    for (i = 0; i < cells.length; i++)
+                        cells[i]._webglRendered = false;
+                }
+                R._lmFrameGL = R._gpuSceneActive = drew;
+                if (P && !k)
+                    R._lmPixiPresent();
+            }
+            /* the overlay above the GPU layer, as in a frame drawn by PixiJS */
+            R._foregroundCtx = useGl && drew ? fg : null;
+            var leaks = [], errors = [], cerr = console.error;
+            console.error = function () { errors.push([].slice.call(arguments).map(String).join(' ').slice(0, 300)); };
+            try {
+                for (i = 0; i < cells.length; i++) {
+                    var b0 = snap(m, dm.n), f0 = snap(fg, df.n);
+                    cells[i].draw(m, false);
+                    var b1 = snap(m, dm.n), f1 = snap(fg, df.n);
+                    if (b0 !== b1)
+                        leaks.push('cell ' + cells[i].id + ' main: ' + b0 + ' -> ' + b1);
+                    if (f0 !== f1)
+                        leaks.push('cell ' + cells[i].id + ' overlay: ' + f0 + ' -> ' + f1);
+                }
+            }
+            finally {
+                console.error = cerr;
+            }
+            /* a clip left by a draw would keep this corner white */
+            m.save();
+            m.setTransform(1, 0, 0, 1, 0, 0);
+            m.fillStyle = '#0000ff';
+            m.fillRect(0, 0, 2, 2);
+            m.restore();
+            var corner = m.getImageData(0, 0, 1, 1).data;
+            m.restore();
+            /* the PixiJS stage of this frame, read in the same task (premultiplied) */
+            var gd = null;
+            if (P) {
                 R._lmPixiPresent();
+                var g2 = P.renderer.gl;
+                gd = new Uint8Array(W * H * 4);
+                g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, gd);
             }
-            var g2 = P.renderer.gl, all = new Uint8Array(W * H * 4);
-            g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, all);
+            /* the pixel the three layers make at a point: #canvas, the PixiJS layer over it, the overlay */
+            var md = m.getImageData(0, 0, W, H).data, od = fg.getImageData(0, 0, W, H).data;
             var rgb = function (x, y) {
-                var q = ((H - 1 - y) * W + x) * 4;
-                return [0, 1, 2].map(function (i) { return Math.round(all[q + i] + 255 * (1 - all[q + 3] / 255)); });
+                var q = (y * W + x) * 4, g = ((H - 1 - y) * W + x) * 4;
+                return [0, 1, 2].map(function (c) {
+                    var v = md[q + c];
+                    if (gd)
+                        v = gd[g + c] + v * (1 - gd[g + 3] / 255);
+                    return Math.round(od[q + c] * od[q + 3] / 255 + v * (1 - od[q + 3] / 255));
+                });
             };
             var pixel = function (at) { return rgb(Math.round(W / 2 + at[0]), Math.round(H / 2 + at[1])); };
-            res.gl = ok;
-            res.px = pixel(cfg.at || [0, 0]);
-            res.colors = cells.map(function (c) { return c.color; });
+            var res = { gl: !!(useGl && drew), why: R._lmGlFallback || '', px: pixel(cfg.at || [0, 0]), px2: cfg.at2 ? pixel(cfg.at2) : null,
+                keys: Object.keys(R.cellsColored || {}), colors: cells.map(function (c) { return c.color; }), leaks: leaks, errors: errors, depth: [dm.n, df.n],
+                clipFree: corner[0] === 0 && corner[1] === 0 && corner[2] === 255 };
             if (cfg.pts)
                 res.pxs = cfg.pts.map(pixel);
             if (cfg.mag)
@@ -981,7 +907,7 @@ function pageLib() {
             host.remove();
         }
     }
-    return { render: render, renderPixi: renderPixi };
+    return { render: render };
 }
 async function chromePart() {
     const chrome = NO_CHROME ? null : findChrome();
@@ -1042,8 +968,11 @@ async function chromePart() {
                 throw new Error((m.result.exceptionDetails.exception && m.result.exceptionDetails.exception.description) || m.result.exceptionDetails.text);
             return m.result?.result?.value;
         };
-        await evaluate('window.dyinglight1load = "no"; ' + gradSrc + 'window._getFallbackGradient = _getFallbackGradient; window.__cc = (' + pageLib.toString() + ')(); window.__ccF = ' + JSON.stringify(F.factory) + '; window.__ccP = ' + JSON.stringify(protoSrc) +
+        /* (the page's video skin registry: the PixiJS video layer calls it, as Cell.paint does) */
+        await evaluate('window.dyinglight1load = "no"; window.checkVideos = function () { }; ' + gradSrc + 'window._getFallbackGradient = _getFallbackGradient; window.__cc = (' + pageLib.toString() + ')(); window.__ccF = ' + JSON.stringify(F.factory) + '; window.__ccP = ' + JSON.stringify(protoSrc) +
             '; window.__ccS = ' + JSON.stringify(skinAppSrc) + '; window.__ccD = ' + F.defaults + '; true');
+        /* the PixiJS frames run on the vendored bundle, as the game loads it */
+        await evaluate(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'vendor', 'pixi-8.23.0.min.js'), 'utf8') + '\n;typeof PIXI');
         const draw = (cfg) => evaluate('__cc.render(__ccF, __ccP, __ccD, ' + JSON.stringify(cfg) + ', __ccS)');
         const near = (a, b) => !!a && !!b && Math.abs(a[0] - b[0]) <= 2 && Math.abs(a[1] - b[1]) <= 2 && Math.abs(a[2] - b[2]) <= 2;
         const CASES = [['valid red', '#ff3b3b', [255, 59, 59]], ['server black', '#000000', [0, 0, 0]], ['5 hex digits', '#f80ff', [128, 128, 128]],
@@ -1060,10 +989,10 @@ async function chromePart() {
                 if (avatar) {
                     const close = !!a.px && !!b.px && a.px.every((v, k) => Math.abs(v - b.px[k]) <= 6);
                     check(tag + ': Canvas2D draws the gradient avatar, not the grey under it', !near(b.px, want), b.px);
-                    check(tag + ': WebGL the same avatar', close && a.gl, [a.px, b.px, a.gl, a.why]);
+                    check(tag + ': PixiJS the same avatar', close && a.gl, [a.px, b.px, a.gl, a.why]);
                 }
                 else {
-                    check(tag + ': WebGL ' + JSON.stringify(want), near(a.px, want), [a.px, a.gl, a.why]);
+                    check(tag + ': PixiJS ' + JSON.stringify(want), near(a.px, want), [a.px, a.gl, a.why]);
                     check(tag + ': Canvas2D the same', near(b.px, want), b.px);
                 }
                 check(tag + ': no disc cached for a string that is no colour', b.keys.every((k) => /^#[0-9a-f]{6}$/i.test(k)), b.keys);
@@ -1075,7 +1004,7 @@ async function chromePart() {
                 const cfg = { jelly, play: true, own: { color: '#123456' }, map: { myCustomColor: on }, cells };
                 const a = await draw(Object.assign({ gl: true }, cfg)), b = await draw(Object.assign({ gl: false }, cfg));
                 const want = on ? [0x12, 0x34, 0x56] : [255, 59, 59], tag = (jelly ? 'jelly on' : 'jelly off') + ', own cell, my custom colour ' + (on ? 'on' : 'off');
-                check(tag + ': WebGL ' + JSON.stringify(want), near(a.px, want), a.px);
+                check(tag + ': PixiJS ' + JSON.stringify(want), near(a.px, want), a.px);
                 check(tag + ': Canvas2D the same', near(b.px, want), b.px);
                 check(tag + ': Canvas2D leaves the cell its own colour', b.colors[0] === '#ff3b3b', b.colors);
             }
@@ -1087,7 +1016,7 @@ async function chromePart() {
             const cfg = { jelly, play: false, own: { color: '#123456' }, map: { myCustomColor: true }, cells };
             const a = await draw(Object.assign({ gl: true }, cfg)), b = await draw(Object.assign({ gl: false }, cfg));
             const want = [0x12, 0x34, 0x56], tag = (jelly ? 'jelly on' : 'jelly off') + ', unit cell, main player dead, no unit selected';
-            check(tag + ': WebGL draws the own colour', near(a.px, want), [a.px, a.gl, a.why]);
+            check(tag + ': PixiJS draws the own colour', near(a.px, want), [a.px, a.gl, a.why]);
             check(tag + ': Canvas2D the same', near(b.px, want), b.px);
         }
         /* the draws above ran the whole cell draw without an error (labels, rings and skins included) */
@@ -1106,7 +1035,7 @@ async function chromePart() {
                 const a = await draw(Object.assign({ gl: true }, cfg)), b = await draw(Object.assign({ gl: false }, cfg));
                 const tag = (jelly ? 'jelly on' : 'jelly off') + ', my custom colour ' + (on ? 'on' : 'off') + ', main ' + (mainAlive ? 'alive' : 'dead') +
                     ', focus on ' + (focus ? 'the unit' : 'the main player') + ': the unit\'s cell';
-                check(tag + ' in WebGL ' + JSON.stringify(want), near(a.px, want), [a.px, a.gl, a.why]);
+                check(tag + ' in PixiJS ' + JSON.stringify(want), near(a.px, want), [a.px, a.gl, a.why]);
                 check(tag + ' in Canvas2D the same', near(b.px, want), b.px);
                 check(tag + ' keeps its colour', a.colors[0] === '#ff3b3b' && b.colors[0] === '#ff3b3b', [a.colors, b.colors]);
             }
@@ -1117,8 +1046,8 @@ async function chromePart() {
                 cells: [{ id: 11, x: -50, y: 0, size: 40, color: '#ff3b3b' }, { id: 12, x: 50, y: 0, size: 40, color: '#ff3b3b', isPlayerCell: true }] };
             const a = await draw(Object.assign({ gl: true }, cfg)), b = await draw(Object.assign({ gl: false }, cfg));
             const tag = 'Battle Royale, jelly ' + (jelly ? 'on' : 'off');
-            check(tag + ': a cell in its colour in WebGL and Canvas2D', near(a.px, [255, 59, 59]) && near(b.px, [255, 59, 59]), [a.px, b.px, a.gl]);
-            check(tag + ': the own cell in my custom colour in WebGL and Canvas2D', near(a.px2, [0x12, 0x34, 0x56]) && near(b.px2, [0x12, 0x34, 0x56]), [a.px2, b.px2]);
+            check(tag + ': a cell in its colour in PixiJS and Canvas2D', near(a.px, [255, 59, 59]) && near(b.px, [255, 59, 59]), [a.px, b.px, a.gl]);
+            check(tag + ': the own cell in my custom colour in PixiJS and Canvas2D', near(a.px2, [0x12, 0x34, 0x56]) && near(b.px2, [0x12, 0x34, 0x56]), [a.px2, b.px2]);
         }
         /* "Simplified cell colors" (setting oneColoredSpectator): another player's cell seen through
          * another connection (spectator > 0: a unit's or a Full Map tile's) is drawn in the food
@@ -1142,9 +1071,9 @@ async function chromePart() {
                         map: { oneColoredSpectator: on, virColors: false }, settings: { foodColor: '#5000ff', virusColor: '#33ff33', virusStrokeColor: '#33ff33' } };
                     const a = await draw(Object.assign({ gl: true }, cfg)), b = await draw(Object.assign({ gl: false }, cfg));
                     const tag = 'simplified cell colours ' + name + ', jelly ' + (jelly ? 'on' : 'off');
-                    check(tag + ': another player\'s cell of a unit ' + (want1 === FOOD ? 'in the food colour' : 'in its colour') + ' in WebGL and Canvas2D', near(a.px, want1) && near(b.px, want1), [a.px, b.px, a.gl, a.why]);
+                    check(tag + ': another player\'s cell of a unit ' + (want1 === FOOD ? 'in the food colour' : 'in its colour') + ' in PixiJS and Canvas2D', near(a.px, want1) && near(b.px, want1), [a.px, b.px, a.gl, a.why]);
                     if (c2)
-                        check(tag + ': ' + what2 + ' in WebGL and Canvas2D', near(a.px2, want2) && near(b.px2, want2), [a.px2, b.px2]);
+                        check(tag + ': ' + what2 + ' in PixiJS and Canvas2D', near(a.px2, want2) && near(b.px2, want2), [a.px2, b.px2]);
                     check(tag + ': no cell\'s colour changed', a.colors.join() === b.colors.join() && b.colors[0] === '#ff3b3b', [a.colors, b.colors]);
                 }
         }
@@ -1162,7 +1091,7 @@ async function chromePart() {
                 const cfg = { jelly, skin: state, map: { customSkins: true }, cells };
                 const a = await draw(Object.assign({ gl: true }, cfg)), b = await draw(Object.assign({ gl: false }, cfg));
                 const want = skinPx || [255, 59, 59], tag = (jelly ? 'jelly on' : 'jelly off') + ', skin ' + state + ': ' + (skinPx ? 'the skin' : 'the cell colour');
-                check(tag + ' in WebGL ' + JSON.stringify(want), near(a.px, want), [a.px, a.gl, a.why]);
+                check(tag + ' in PixiJS ' + JSON.stringify(want), near(a.px, want), [a.px, a.gl, a.why]);
                 check(tag + ' in Canvas2D ' + JSON.stringify(want), near(b.px, want), b.px);
                 check((jelly ? 'jelly on' : 'jelly off') + ', skin ' + state + ': the cell keeps its colour, no error', a.colors[0] === '#ff3b3b' && b.colors[0] === '#ff3b3b' &&
                     !a.errors.length && !b.errors.length, [a.colors, b.colors, a.errors, b.errors]);
@@ -1171,7 +1100,7 @@ async function chromePart() {
          * ring, transparency, contour, nick, mass, teammate indicator and a virus with its glow set
          * is undone by the end of its draw (no save without restore, no clip, alpha, composite,
          * filter, colour, line or shadow left), so the next cell's body is drawn as when it is
-         * drawn alone. The same in a WebGL frame (the marks on the overlay). */
+         * drawn alone. The same in a PixiJS frame (the marks on the overlay). */
         for (const [gl, jelly, contours] of [[false, false, false], [false, true, false], [false, false, true], [false, true, true], [true, false, false], [true, true, false]]) {
             const plain = { id: 8, x: 55, y: 55, size: 30, color: '#3366ff' };
             const busy = [
@@ -1185,7 +1114,7 @@ async function chromePart() {
                 settings: { cellsAlpha: 0.6, skinsAlpha: 0.5, textAlpha: 0.7 }, cells: [] };
             const after = await draw(Object.assign({}, cfg, { cells: busy.concat([plain]) }));
             const alone = await draw(Object.assign({}, cfg, { cells: [plain] }));
-            const tag = (gl ? 'WebGL frame' : 'Canvas2D') + ', jelly ' + (jelly ? 'on' : 'off') + ', contours ' + (contours ? 'on' : 'off');
+            const tag = (gl ? 'PixiJS frame' : 'Canvas2D') + ', jelly ' + (jelly ? 'on' : 'off') + ', contours ' + (contours ? 'on' : 'off');
             check(tag + ': every cell leaves the drawing state as it found it', after.leaks.length === 0 && after.depth.join() === '0,0', [after.leaks, after.depth]);
             check(tag + ': no clip is left', after.clipFree);
             check(tag + ': the cell after skins, shadows, rings and labels looks as when drawn alone', near(after.px, alone.px) && !near(alone.px, [255, 255, 255]), [after.px, alone.px]);
@@ -1193,8 +1122,8 @@ async function chromePart() {
         }
         /* (CC-guard, at the end of this file) */
         await ccGuardChrome(draw, near);
-        /* (FM-C07 T12, at the end of this file: WebGL, Canvas2D and PixiJS) */
-        await fmT12Chrome(evaluate, draw, near);
+        /* (FM-C07 T12, at the end of this file: PixiJS and Canvas2D) */
+        await fmT12Chrome(draw, near);
     }
     finally {
         await stop();
@@ -1822,7 +1751,7 @@ catch (e) {
 }
 if (ccKnownSkipped)
     console.log('CC-guard: ' + ccKnownSkipped + ' check(s) that fail on master not run (--cc-known runs them)');
-/* Canvas2D and WebGL draw the colours the parsers gave as the same base colour, and neither
+/* Canvas2D and PixiJS draw the colours the parsers gave as the same base colour, and neither
  * changes the cell's colour */
 async function ccGuardChrome(draw, near) {
     const rgb = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
@@ -1834,7 +1763,7 @@ async function ccGuardChrome(draw, near) {
         const want = own || col;
         const cfg = { jelly: false, play: true, own: { color: '#123456' }, map: { myCustomColor: !!own }, cells: [Object.assign({ id: 1, x: 0, y: 0, size: 60, color: col }, extra)] };
         const a = await draw(Object.assign({ gl: true }, cfg)), b = await draw(Object.assign({ gl: false }, cfg));
-        check('CC-guard: renderers: ' + what + ' is drawn in ' + want + ' by WebGL and Canvas2D', near(a.px, rgb(want)) && near(b.px, rgb(want)), [a.px, b.px, a.gl, a.why]);
+        check('CC-guard: renderers: ' + what + ' is drawn in ' + want + ' by PixiJS and Canvas2D', near(a.px, rgb(want)) && near(b.px, rgb(want)), [a.px, b.px, a.gl, a.why]);
         check('CC-guard: renderers: ' + what + ': neither changes the cell\'s colour', a.colors[0] === col && b.colors[0] === col, [a.colors, b.colors]);
     }
     /* two units' own cells with my custom colour on: whatever colour is chosen, both renderers choose the same */
@@ -1843,7 +1772,7 @@ async function ccGuardChrome(draw, near) {
         const cells = units.map((d, k) => Object.assign({ id: 20 + k, x: k ? 50 : -50, y: 0, size: 40, color: d[1] }, d[2]));
         const cfg = { jelly: false, play: true, own: { color: '#123456' }, map: { myCustomColor: true }, at: [-50, 0], at2: [50, 0], cells };
         const a = await draw(Object.assign({ gl: true }, cfg)), b = await draw(Object.assign({ gl: false }, cfg));
-        check('CC-guard: renderers: two units\' own cells, my custom colour on: WebGL and Canvas2D draw each in the same colour', near(a.px, b.px) && near(a.px2, b.px2), [a.px, b.px, a.px2, b.px2]);
+        check('CC-guard: renderers: two units\' own cells, my custom colour on: PixiJS and Canvas2D draw each in the same colour', near(a.px, b.px) && near(a.px2, b.px2), [a.px, b.px, a.px2, b.px2]);
     }
 }
 function fmT12Scene() {
@@ -1896,14 +1825,12 @@ function fmT12Scene() {
         for (const m of body.matchAll(ID))
             hits.push(f.split('/').pop() + ': ' + m[0]);
     }
-    check('FM-C07 T12 no renderer reads the look, twin or identity state of a cell (no per-renderer appearance workaround): WebGL, PixiJS, Canvas2D draw the resolved colour', hits.length === 0, hits.join(', '));
+    check('FM-C07 T12 no renderer reads the look, twin or identity state of a cell (no per-renderer appearance workaround): PixiJS and Canvas2D draw the resolved colour', hits.length === 0, hits.join(', '));
 }
 const t12 = fmT12Scene();
 check('FM-C07 T12 the Full Map scene: 16 entities, some copies hidden by the hide step', t12.bodies.length === 16 && t12.cells.some((c) => c.invisible), t12.bodies.length + ' drawn, ' + t12.cells.filter((c) => c.invisible).length + ' hidden');
-/* the T12 scene in WebGL, Canvas2D and PixiJS (called at the end of chromePart) */
-async function fmT12Chrome(evaluate, draw, near) {
-    await evaluate(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'vendor', 'pixi-8.23.0.min.js'), 'utf8') + '\n;typeof PIXI');
-    const drawPixi = (cfg) => evaluate('__cc.renderPixi(__ccF, __ccP, __ccD, ' + JSON.stringify(cfg) + ', __ccS)');
+/* the T12 scene in PixiJS and Canvas2D (called at the end of chromePart) */
+async function fmT12Chrome(draw, near) {
     const rgb = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
     /* (a virus: the virus colour setting in all three, as before Full Map) */
     const WHITE = [255, 255, 255], SKIN = [0, 0, 255], VIRUS = '#33cc66';
@@ -1919,7 +1846,7 @@ async function fmT12Chrome(evaluate, draw, near) {
                 }
                 const cfg = { jelly, play: true, w: 400, h: 400, pts, mag: true, cells, ...(skins ? { skin: 'ready' } : {}),
                     map: { myCustomColor: false, customSkins: skins, mbRingsP1: false, mbRingsP2: false, virColors: false }, settings: { virusColor: VIRUS, virusStrokeColor: VIRUS } };
-                const out = [['WebGL', await draw(Object.assign({ gl: true }, cfg))], ['Canvas2D', await draw(Object.assign({ gl: false }, cfg))], ['PixiJS', await drawPixi(cfg)]];
+                const out = [['PixiJS', await draw(Object.assign({ gl: true }, cfg))], ['Canvas2D', await draw(Object.assign({ gl: false }, cfg))]];
                 const tag = 'FM-C07 T12 jelly ' + (jelly ? 'on' : 'off') + ', skins ' + (skins ? 'on' : 'off') + (stray ? ', hidden copies magenta and moved' : '');
                 for (const [name, r] of out) {
                     const wrong = [];
@@ -1935,7 +1862,7 @@ async function fmT12Chrome(evaluate, draw, near) {
                                 wrong.push('entity ' + b.key + ' point ' + k + ' ' + px + ' want ' + (k < 5 ? want : WHITE));
                         }
                     });
-                    check(tag + ', ' + name + ': each drawn body in its resolved ' + (skins ? 'colour or skin' : 'colour') + ', at its place and size; nothing of a hidden copy', (name !== 'WebGL' || r.gl) && wrong.length === 0 && r.mag === 0, (r.why ? r.why + '; ' : '') + 'magenta ' + r.mag + '; ' + wrong.slice(0, 4).join('; '));
+                    check(tag + ', ' + name + ': each drawn body in its resolved ' + (skins ? 'colour or skin' : 'colour') + ', at its place and size; nothing of a hidden copy', (name !== 'PixiJS' || r.gl) && wrong.length === 0 && r.mag === 0, (r.why ? r.why + '; ' : '') + 'magenta ' + r.mag + '; ' + wrong.slice(0, 4).join('; '));
                 }
                 check(tag + ': no renderer changes a cell\'s colour', out.every(([, r]) => r.colors.join() === cells.map((c) => c.color).join()), out.map(([n, r]) => n + ' ' + r.colors.length).join(', '));
             }

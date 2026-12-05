@@ -20,7 +20,7 @@
          * viewport are kept in one small cache per context (_lmGlSt); every change of them in the
          * render files goes through these functions, so a call that would set the value the
          * context already has is left out. The cache is forgotten when a context is made or
-         * restored (initWebGL, initGridWebGL: a restored context is the same object, with the
+         * restored (initGridWebGL: a restored context is the same object, with the
          * default state) and after _lmSkinGpuPut (it saves and puts back the state itself).
          */
         _lmGlSt(gl) {
@@ -1329,7 +1329,7 @@
              *
              * Those jobs belong to ONE authoritative function:
              *
-             *      drawWebGLCellBatch(cellsArray)
+             *      drawPixiCellScene(cellsArray)
              *
              *
              * Most importantly, there is NO:
@@ -1355,33 +1355,19 @@
             /*
              * The selected-cell ring: renderFrame strokes it
              * (drawRings) after the whole cell pass, over every cell and its labels.
-             * In a WebGL frame they go on the overlay canvas at that same point of
-             * the frame (renderFrame prepares it for _lmRingFg); on the main canvas,
-             * below the GL cells, they were hidden. In frames that cannot have the
-             * overlay the GL scene draws it last (_lmRingGl, drawWebGLSelectedRing);
-             * without the ring program they stay on Canvas2D (reason selRing, below).
+             * In a PixiJS frame it is stroked in the PixiJS layer over the cells
+             * (render-pixi-fx.js); without that layer it goes on the overlay canvas at
+             * that same point of the frame (renderFrame prepares it for _lmRingFg); on
+             * the main canvas, below the GPU cells, it would be hidden. A frame that can
+             * have neither stays on Canvas2D (reason selRing, below).
              */
             this._lmRingFg = false;
-            this._lmRingGl = false;
             var _glRing = !!((
             /* the Sticky cell target: only with that setting on (drawRings) */
             defaultmapsettings.stickyCell &&
                 LM.selected != null &&
                 LM.indexedCells &&
                 LM.indexedCells[LM.selected]));
-            /*
-             * Shared base resources.
-             *
-             * Do NOT require glCellProgram here unconditionally.
-             *
-             * Jelly uses:
-             *
-             *      glJellyProgram
-             *
-             * Non-jelly uses:
-             *
-             *      glCellProgram
-             */
             /* the same rules for the PixiJS scene; what differs is only what
              * its ported parts can draw (_lmPixiCan: loading, lost, no jelly yet; no text pass
              * yet, so no labels: below) */
@@ -1397,16 +1383,15 @@
             if (_pixiWhy) {
                 return this._lmNoGL(_pixiWhy);
             }
-            if ((!_pixi && (!this.gl || !this.glTextProgram)) ||
+            if (!_pixi ||
                 !this.glCanvas ||
                 !this.overlayCtx) {
                 return this._lmNoGL(this.GLW.NOT_READY);
             }
             /* PixiJS (#74 C11): a frame without cells, or without a body to draw, is still a
              * PixiJS frame (its world layers and marks; drawPixiCellScene draws no body), not
-             * a whole Canvas2D one. The WebGL batch keeps these reasons. */
-            if (!cellsArray ||
-                (!cellsArray.length && !_pixi)) {
+             * a whole Canvas2D one. */
+            if (!cellsArray) {
                 return this._lmNoGL(this.GLW.NO_CELLS);
             }
             /*
@@ -1414,48 +1399,22 @@
              * SELECT GPU GEOMETRY RESOURCES — NOT A SECOND RENDERER
              * ================================================================
              */
+            /* Variable-length Delta-style jelly geometry: the PixiJS jelly meshes
+             * (render-pixi-cells.js); fixed circle/SDF geometry: its body mesh (_lmPixiCan) */
             if (defaultmapsettings
-                .jellyPhisycs) {
-                /*
-                 * Variable-length Delta-style geometry.
-                 *
-                 * The actual draw still happens inside:
-                 *
-                 *      drawWebGLCellBatch()
-                 */
-                /* (PixiJS: its jelly meshes, render-pixi-cells.js) */
-                if (_pixi && !(this._lmPixi && this._lmPixi.jelly)) {
-                    return this._lmNoGL(this.GLW.PIXI_TODO);
-                }
-                if (!_pixi && (!this.glJellyProgram ||
-                    !this.glJellyStrokeProgram ||
-                    !this.glJellyVAO ||
-                    !this.glJellyVBO ||
-                    !this.glJellyStrokeVAO ||
-                    !this.glJellyStrokeVBO)) {
-                    return this._lmNoGL(this.GLW.NOT_READY);
-                }
-            }
-            else {
-                /*
-                 * Fixed circle/SDF geometry (PixiJS: its body mesh, _lmPixiCan).
-                 */
-                if (!_pixi &&
-                    !this.glCellProgram) {
-                    return this._lmNoGL(this.GLW.NOT_READY);
-                }
+                .jellyPhisycs &&
+                !(this._lmPixi && this._lmPixi.jelly)) {
+                return this._lmNoGL(this.GLW.PIXI_TODO);
             }
             /*
-             * Cell contours: the batch strokes the bodies itself (the ring in
-             * the jelly fill stream, u_contour in the circle shader), in the
-             * Cell.draw order. Only a renderer without those stays on Canvas2D.
+             * Cell contours: the PixiJS meshes stroke the bodies themselves (the ring in
+             * the jelly fill stream, u_contour in the circle shader), in the Cell.draw
+             * order. Only jelly before its ring table exists stays on Canvas2D.
              */
             if (defaultmapsettings
                 .cellContours &&
-                (defaultmapsettings.jellyPhisycs
-                    ? !this.glJellyDrawRings
-                    /* (the PixiJS body mesh uses the same shader, u_contour included) */
-                    : !_pixi && !this.u_cell_contour)) {
+                defaultmapsettings.jellyPhisycs &&
+                !this.glJellyDrawRings) {
                 return this._lmNoGL(this.GLW.CONTOURS);
             }
             /* Teams (agar.io, Agar2 and Expanding Land) uses WebGL: the batch and cell.draw
@@ -1538,17 +1497,17 @@
              * a glowing own cell (lmMbShadowColor, the rule cell.draw uses) is drawn
              * whole by cell.draw on the overlay in the cell order (_lmCellGlow), the
              * rest of the frame stays WebGL while no later cell reaches its glow.
-             * Multibox rings no longer need Canvas2D (drawWebGLMultiboxRings), so
-             * multiboxing keeps WebGL: the ring used to put every multibox frame on
+             * Multibox rings no longer need Canvas2D (the PixiJS ring meshes), so
+             * multiboxing keeps the GPU frame: the ring used to put every multibox frame on
              * Canvas2D.
              */
             var _glMbShadow = lmMbShadowOn();
             /* No ring program (failed to build): Canvas2D draws the rings, so only a frame
              * with a ringed cell in the GL view stays on Canvas2D (checked per cell below):
              * the ring is on the controlled unit only, not on every multibox frame. */
-            var _glNoMbRing = !this.glMbRingProgram &&
-                /* (PixiJS: its ring meshes, render-pixi-fx.js) */
-                !(_pixi && this._lmPixi && this._lmPixi.fxOk) &&
+            var _glNoMbRing = 
+            /* (PixiJS: its ring meshes, render-pixi-fx.js) */
+            !(this._lmPixi && this._lmPixi.fxOk) &&
                 !!LM.multiBoxPlayerExists;
             /* Chat bubbles (GL text pass or overlay): checked only for the visible cells
              * that show one (below), not for 15 s after any chat line. */
@@ -1578,10 +1537,9 @@
              *      duplicate max-instance calculations here
              *      reproduce jelly geometry checks here
              *
-             * drawWebGLCellBatch() is authoritative and will atomically return
+             * drawPixiCellScene() is authoritative and will atomically return
              * false if its own geometry/skin upload cannot complete.
              */
-            var visibleBodyCount = 0;
             /*
              * The teammate indicator and chat bubble of an on-screen WebGL cell are drawn
              * by the GL text pass at the cell's depth, in the Canvas2D order (_lmGlMarks):
@@ -1601,7 +1559,7 @@
             var _glFxCheck = !!(_glTeamNicks || _glTeamList || _glChatMap);
             var _glFgCheck = !!(_glFbSkins || _glSpFx);
             /* the text pass runs (it draws the badges and effects of _lmFgOk) */
-            this._lmGlFgPass = _pixi ? _pixiText : !!(this.glTextProgram && this.glTextVAO);
+            this._lmGlFgPass = _pixiText;
             var _glFxN = 0;
             /* Cell shadows are the Canvas2D drop shadow of cell.draw and the GPU batch has no
              * shadow pass, so a frame with a shadowed cell on screen stays on Canvas2D (food
@@ -1641,8 +1599,6 @@
                         /* _lmCellGlow set the reason */
                         return false;
                     }
-                    if (cell._lmGlowFg === this._glSkinFrame)
-                        visibleBodyCount++;
                     continue;
                 }
                 /* outside the view the GL batch draws (200 around the screen): cell.draw draws
@@ -1690,13 +1646,12 @@
                     }
                     cell._lmFgLab = this._glSkinFrame;
                     cell._lmGlowFg = this._glSkinFrame;
-                    visibleBodyCount++;
                     continue;
                 }
                 /* PixiJS: without its label meshes (render-pixi-text.js), a cell of the
                  * GPU view with a nick or mass (as drawWebGLCellText shows them: _lmLabelExt) whose
                  * labels are not on the overlay keeps the frame on Canvas2D. */
-                if (_pixi && !_pixiText && !_glOut && cell._lmFgLab !== this._glSkinFrame) {
+                if (!_pixiText && !_glOut && cell._lmFgLab !== this._glSkinFrame) {
                     this._lmLabelExt(cell);
                     if (this._lmExtW > 0) {
                         return this._lmNoGL(this.GLW.PIXI_TODO);
@@ -1704,7 +1659,7 @@
                 }
                 if (_glFxCheck && !_glOut) {
                     /* (PixiJS without its label meshes: the marks go on the overlay) */
-                    _glFxN = this._lmCellFx(cell, _glFxN, _glTeamNicks, _glTeamList, _glChatMap, _glSpFx, !_pixi || _pixiText);
+                    _glFxN = this._lmCellFx(cell, _glFxN, _glTeamNicks, _glTeamList, _glChatMap, _glSpFx, _pixiText);
                     if (_glFxN < 0) {
                         /* _lmCellFx set the reason */
                         return false;
@@ -1721,45 +1676,20 @@
                 if (_glNoMbRing && !_glOut && cell._lmFgLab !== this._glSkinFrame && lmMultiboxRing(cell, cell.size, this.scale)) {
                     return this._lmNoGL(this.GLW.MB_RING_PROG);
                 }
-                /*
-                 * IMPORTANT:
-                 *
-                 * VIRUSES ARE NOT SPECIAL-CASED HERE.
-                 *
-                 * Jelly ON:
-                 *
-                 *      virus.points[]
-                 *          ↓
-                 *      TRIANGLE_FAN
-                 *
-                 * Jelly OFF:
-                 *
-                 *      existing unified WebGL virus/cell geometry
-                 *
-                 * They belong to the SAME WebGL world/depth ordering.
-                 */
-                visibleBodyCount++;
-            }
-            if (visibleBodyCount ===
-                0 &&
-                !_pixi) {
-                return this._lmNoGL(this.GLW.NO_BODIES);
+                /* Viruses are not special-cased here: jelly on, virus.points[] like any body;
+                 * jelly off, the same circle/SDF geometry, in the same GPU depth order. */
             }
             /* the rings need the overlay too (the join entrance can keep it for itself,
-             * _lmFgHeld; renderFrame needs the main transform for it). Then the
-             * GL scene strokes it last, over every GL cell and label (drawWebGLSelectedRing):
-             * no overlay mark can be above it then (CINEMATIC / NOT_READY below). */
+             * _lmFgHeld; renderFrame needs the main transform for it); without it the frame
+             * stays on Canvas2D (SEL_RING) */
             var _glHeld = this._lmFgHeld();
             /* PixiJS: drawRings strokes it in the PixiJS layer over the cells
-             * (render-pixi-fx.js): neither the overlay nor a GL pass is needed */
-            if (_glRing && _pixi && this._lmPixi && this._lmPixi.fxOk)
+             * (render-pixi-fx.js): the overlay is not needed */
+            if (_glRing && this._lmPixi && this._lmPixi.fxOk)
                 _glRing = false;
             if (_glRing && (_glHeld ||
                 !this.overlayCanvas || !this.ctx || typeof this.ctx.getTransform !== 'function')) {
-                if (!this.glMbRingProgram || !this.glMbRingVAO)
-                    return this._lmNoGL(this.GLW.SEL_RING);
-                this._lmRingGl = true;
-                _glRing = false;
+                return this._lmNoGL(this.GLW.SEL_RING);
             }
             /* the join entrance keeps the overlay for itself (renderFrame does not prepare
              * it then): marks need Canvas2D */
@@ -1788,17 +1718,19 @@
                 false;
             return true;
         },
-        /* Why a frame is not drawn by WebGL. canUseWebGLScene leaves one of these in
+        /* Why a frame is not drawn by the GPU. canUseWebGLScene leaves one of these in
          * _lmGlWhy (WEBGL: it may be), renderFrame counts every frame by it in _lmGlWhyN
-         * (BATCH: allowed but drawWebGLCellBatch failed; NO_GL / LOST: no context) for the
-         * tests and the benches. COVER_*: a later cell may cover that
+         * (BATCH: allowed but the PixiJS cell scene failed; NO_GL: no PixiJS renderer; LOST: its
+         * context is lost) for the tests and the benches. COVER_*: a later cell may cover that
          * overlay mark (COVER_LABELS: the ring / labels moved onto the overlay with a badge
          * or effect). MERGE: a merge timer box is needed but its place is not known yet
-         * (_lmCellMerge); SEL_RING / MB_RING_PROG: no ring program (it failed to build).
-         * MB_SHADOW: a later cell may cover a glowing own cell on the overlay (_lmCellGlow);
-         * CINEMATIC: overlay marks while the join entrance holds the overlay (_lmFgHeld);
-         * BODY_FX is no longer given (the Dying Light gate is gone), RESET no longer either (the
-         * 5 s cooldown after a loss of the WebGL renderer's context is gone); their numbers stay.
+         * (_lmCellMerge); SEL_RING: the selected ring has neither the PixiJS layer nor the overlay;
+         * MB_RING_PROG: no PixiJS ring meshes. MB_SHADOW: a later cell may cover a glowing own
+         * cell on the overlay (_lmCellGlow); CINEMATIC: overlay marks while the join entrance
+         * holds the overlay (_lmFgHeld). Retired, their numbers stay (bench GLW_IDS): BODY_FX (the
+         * Dying Light gate is gone), RESET (the 5 s cooldown after a context loss is gone), and
+         * with the custom WebGL renderer (#74 R) WEBGL as a frame count (a GPU frame counts PIXI)
+         * and NO_BODIES (a PixiJS frame without a body is still a PixiJS frame).
          * PixiJS: PIXI a frame drawn by the PixiJS scene, PIXI_LOADING PixiJS is
          * chosen but its script or init is not done, PIXI_TODO the frame needs a part not ported
          * to PixiJS yet (labels, skins, jelly).
@@ -2651,7 +2583,7 @@
             }
             /*
              * ============================================================
-             * MAIN WEBGL WORLD
+             * GPU WORLD (the PixiJS canvas after the adoption)
              * ============================================================
              */
             if (this.glCanvas) {
@@ -2662,9 +2594,6 @@
                 this.glCanvas.style.height =
                     this.canvasHeight +
                         'px';
-                if (this.gl) {
-                    this._lmGlViewport(this.gl, physicalWidth, physicalHeight);
-                }
             }
             /*
              * ============================================================

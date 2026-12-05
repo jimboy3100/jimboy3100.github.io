@@ -1680,7 +1680,7 @@ window.ogarbasicassembly = ogarbasicassembly;
                             }
                         }
                         /* Multibox ring: over the skin, under the nick and mass.
-                         * Cells drawn by WebGL get theirs in drawWebGLMultiboxRings(). */
+                         * Cells drawn on the GPU get theirs from PixiJS (_lmPixiMbRings). */
                         /* around the body as drawn: a jelly perimeter does not pulse */
                         var _bodyR = _useDynamicJellyPath ? this.size : y;
                         var _mbRing = lmMultiboxRing(this, _bodyR, drawRender.scale);

@@ -126,7 +126,7 @@ window.lmFoodStats = lmFoodStats;
  * wide. It has no settings: it shows which player the mouse and keys move.
  *
  * Both renderers take the ring from lmMultiboxRing(): cell.draw() for
- * Canvas2D, drawWebGLMultiboxRings() for cells drawn by WebGL. The ring is
+ * Canvas2D, the PixiJS ring meshes (_lmPixiMbRings) for cells drawn on the GPU. The ring is
  * drawn over the skin and under the nick and mass.
  */
 window._lmCore_mb_food_dedup = true;

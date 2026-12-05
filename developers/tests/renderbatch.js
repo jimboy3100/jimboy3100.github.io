@@ -1062,7 +1062,6 @@ const pixiRingMethods = ['drawWebGLRingsBatch', 'drawWebGLDashedRingsBatch', '_l
         R._lmOverlayPositive('2.5', 4) === 2.5 && R._lmOverlayPositive('invalid', 4) === 4);
     check('overlay policies: the ring, line and Canvas2D fallback paths call the shared helpers (no inline copies)', ['_lmRingsPack', '_lmLinePack'].every((n) => /this\._lmOverlayAlpha\(alphaVal\)/.test(diff.method(src, n))) &&
         ['_lmRingsPack', '_drawCanvasRingsFallback'].every((n) => /this\._lmOverlayPositive\(sizeMultiplier, 1\.0\)/.test(diff.method(src, n))) &&
-        /this\._lmOverlayPositive\(lineWidth, 4\)/.test(diff.method(src, 'drawWebGLLineBatch')) &&
         /this\._lmOverlayPositive\(lineWidth, 4\)/.test(diff.method(src, 'drawPixiLines')) &&
         /alphaVal \|\| 0\.75/.test(diff.method(src, '_lmBubblePack')));
 }

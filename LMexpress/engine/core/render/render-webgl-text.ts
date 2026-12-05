@@ -9,8 +9,8 @@
     var core = window.core;
     var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
-        /* GLSL of the label atlas program (glTextAtlasProgram) for banks texture arrays: shared by
-         * initWebGLTextAtlas and the PixiJS label meshes (render-pixi-text.js) */
+        /* GLSL of the label atlas program for banks texture arrays: the PixiJS label meshes
+         * (render-pixi-text.js) */
         _lmGlslTextAtlas(banks) {
             var pick = '';
             for (var b = 0; b < banks; b++) {
@@ -94,68 +94,24 @@
                 }`
             };
         },
-        initWebGLTextAtlas(gl, createAndLinkProgram, quadVBO) {
-            this.glTextAtlasProgram = null;
-            try {
-                if (typeof gl.texStorage3D !== 'function' || typeof gl.vertexAttribDivisor !== 'function') return;
-                var banks = this.glTextAtlasBanks = 8;
-                var glsl = this._lmGlslTextAtlas(banks), vs = glsl.vs, fs = glsl.fs;
-                var prog = createAndLinkProgram(gl, vs, fs);
-                if (!prog) return;
-                this.u_textAtlas_viewCenter = gl.getUniformLocation(prog, 'u_viewCenter');
-                this.u_textAtlas_viewScale = gl.getUniformLocation(prog, 'u_viewScale');
-                this.u_textAtlas_atlasInv = gl.getUniformLocation(prog, 'u_atlasInv');
-                this.u_textAtlas_alpha = gl.getUniformLocation(prog, 'u_alpha');
-                this.u_textAtlas_res = gl.getUniformLocation(prog, 'u_res');
-                this._lmGlProgram(gl, prog);
-                /* bank 0 is kept on texture unit 1, the others on 4 and up: nothing else uses them */
-                for (var u = 0; u < banks; u++) gl.uniform1i(gl.getUniformLocation(prog, 'u_atlas' + u), lmTextAtlasUnit(u));
-                this._lmGlProgram(gl, null);
-                this.glTextAtlasMax = 1024;
-                this.glTextAtlasData = new Float32Array(this.glTextAtlasMax * 11);
-                this.glTextAtlasVAO = gl.createVertexArray();
-                this.glTextAtlasVBO = gl.createBuffer();
-                this._lmGlVao(gl, this.glTextAtlasVAO);
-                gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
-                var loc = gl.getAttribLocation(prog, 'a_pos');
-                gl.enableVertexAttribArray(loc);
-                gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-                gl.bindBuffer(gl.ARRAY_BUFFER, this.glTextAtlasVBO);
-                gl.bufferData(gl.ARRAY_BUFFER, this.glTextAtlasData.byteLength, gl.DYNAMIC_DRAW);
-                var attrs: [string, number, number][] = [['a_quad', 4, 0], ['a_offZ', 2, 4], ['a_rect', 4, 6], ['a_layer', 1, 10]];
-                for (var i = 0; i < attrs.length; i++) {
-                    loc = gl.getAttribLocation(prog, attrs[i][0]);
-                    gl.enableVertexAttribArray(loc);
-                    gl.vertexAttribPointer(loc, attrs[i][1], gl.FLOAT, false, 44, attrs[i][2] * 4);
-                    gl.vertexAttribDivisor(loc, 1);
-                }
-                this._lmGlVao(gl, null);
-                gl.bindBuffer(gl.ARRAY_BUFFER, null);
-                this.glTextAtlasProgram = prog;
-            } catch (e) {
-                console.warn('[LegendMod WebGL] Label atlas unavailable; labels keep their own textures:', e);
-                this.glTextAtlasProgram = null;
-            }
-        },
         /* the atlas of this context (made when first needed), or null: labels then keep their own
          * textures, as before */
-        /* The context the label atlas and text textures live in: gl, or the PixiJS renderer's
-         * (its state cache is reset before PixiJS draws again: rawGl). peek: a caller that only
-         * asks (queries, no binding or upload): no reset for it */
+        /* The context the label atlas and text textures live in: the PixiJS renderer's (its state
+         * cache is reset before PixiJS draws again: rawGl). peek: a caller that only asks (queries,
+         * no binding or upload): no reset for it */
         _lmTextGl(peek) {
-            if (this.gl) return this.gl;
             var P = this._lmPixi;
             if (!P || !P.text || P.lost) return null;
             if (!peek) P.rawGl = true;
             return  ((P.gl) as WebGL2RenderingContext);
         },
-        /* labels can be made and drawn: the WebGL text program, or the PixiJS label meshes */
+        /* labels can be made and drawn: the PixiJS label meshes */
         _lmTextOk() {
-            return this.gl ? !!this.glTextProgram : !!(this._lmPixi && this._lmPixi.text && !this._lmPixi.lost);
+            return !!(this._lmPixi && this._lmPixi.text && !this._lmPixi.lost);
         },
         _lmTextAtlasGet() {
             var gl = this._lmTextGl(true);
-            if (!gl || !(this.gl ? this.glTextAtlasProgram : true) || this._lmTextAtlasOff) return null;
+            if (!gl || this._lmTextAtlasOff) return null;
             var a = this._lmTextAtlas;
             if (a && a.gl === gl) return a;
             var budget = this._lmTextBudget || (this._lmTextBudget = lmTextTexBudget(window.navigator && Number(window.navigator.deviceMemory)));
@@ -353,52 +309,8 @@
             }
             /* the stage uploaded now (this text with it): its own texture copies it on the GPU */
             if (stage) this._lmTextStageFlush();
-            if (!this.gl && this._lmPixi) {
-                return typeof this._lmPixiTextOwnPut === 'function' ? this._lmPixiTextOwnPut(entry, w, h, at, stage) : false;
-            }
-            if (!gl || (gl.isContextLost && gl.isContextLost())) return false;
-            var fresh = !entry.tex, tex = fresh ? gl.createTexture() : entry.tex, ok = false, preSet = false;
-            if (!tex) return false;
-            try {
-                gl.bindTexture(gl.TEXTURE_2D, tex);
-                if (stage) {
-                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, stage.fb);
-                    gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ((at) as number[])[2], ((at) as number[])[3], w, h, 0);
-                } else {
-                    if (this._lmUpPremul) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); preSet = true; }
-                    if (!fresh && entry.w === w && entry.h === h) {
-                        /* same size (digits are usually equally wide): rewrite the pixels only */
-                        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
-                    } else {
-                        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
-                    }
-                }
-                if (fresh) {
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-                }
-                if (gl.isContextLost && gl.isContextLost()) throw new Error('own text context lost');
-                entry.tex = tex;
-                ok = true;
-                return true;
-            } catch (err) {
-                return false;
-            } finally {
-                if (preSet) { try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); } catch (e) { } }
-                if (stage) { try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); } catch (e) { } }
-                try { gl.bindTexture(gl.TEXTURE_2D, null); } catch (e) { }
-                if (!ok) {
-                    try {
-                        if (fresh && !(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(tex);
-                        else if (!fresh && entry.tex) {
-                            if (!(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(entry.tex);
-                            entry.tex = null;
-                        }
-                    } catch (e) { }
-                }
-            }
+            /* its own texture: a PixiJS texture source (_lmPixiTextOwnPut) */
+            return !!this._lmPixi && typeof this._lmPixiTextOwnPut === 'function' ? this._lmPixiTextOwnPut(entry, w, h, at, stage) : false;
         },
         /* a slot for a w x h label (a new bank when it opens a page past the banks), or
          * null; with reclaim, a full atlas first gives up the slots of labels not drawn lately */
@@ -811,64 +723,10 @@
             var n = this._lmTextBatchN || 0;
             this._lmTextBatchN = 0;
             /* PixiJS: the batch becomes one PixiJS label mesh of this frame */
-            if (!this.gl && this._lmPixi) {
-                if (n) this._lmPixiTextSeg(n, alpha);
-                return;
-            }
-            var gl = this.gl, a = this._lmTextAtlas;
-            if (!n || !gl || !a || !a.layers || a.gl !== gl) return;
-            var s = this.scale || 1;
-            this._lmGlProgram(gl, this.glTextAtlasProgram);
-            this._lmGlUniform2f(gl, this.u_textAtlas_viewCenter, this.camX, this.camY);
-            this._lmGlUniform2f(gl, this.u_textAtlas_viewScale, 2.0 * s / this.canvasWidth, 2.0 * s / this.canvasHeight);
-            this._lmGlUniform2f(gl, this.u_textAtlas_atlasInv, 1 / a.w, 1 / a.h);
-            /* none: undefined >= 0 is false */
-            this._lmGlUniform1f(gl, this.u_textAtlas_alpha, ((alpha) as number) >= 0 ?  ((alpha) as number) : defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0);
-            this._lmGlUniform2f(gl, this.u_textAtlas_res, this.glCanvas ? this.glCanvas.width : this.canvasWidth, this.glCanvas ? this.glCanvas.height : this.canvasHeight);
-            /* every bank on its unit; units of banks not made get bank 0 (a sampler without a
-             * texture array of its kind would be an incomplete texture) */
-            for (var b = 0, nb = this.glTextAtlasBanks || 1; b < nb; b++) {
-                this._lmGlBindDrawArray(gl, gl.TEXTURE0 + lmTextAtlasUnit(b), (a.banks[b] || a.banks[0]).tex);
-            }
-            gl.activeTexture(gl.TEXTURE0);
-            this._lmGlVao(gl, this.glTextAtlasVAO);
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.glTextAtlasVBO);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glTextAtlasData, 0, n * 11);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
-            gl.bindBuffer(gl.ARRAY_BUFFER, null);
+            if (n && this._lmPixi) this._lmPixiTextSeg(n, alpha);
         },
-        /*
-         * The nick/mass pass over the GPU-drawn cells, in cell order, after the bodies and rings:
-         * depth-tested against the bodies (LEQUAL: a label shows on its own body's depth, not over
-         * a bigger cell in front), no depth writes. Labels in the atlas are queued and drawn
-         * together; one with its own texture first draws the queue, so the order stays the same.
-         */
-        drawWebGLTextPass(worldGl, cells) {
-            this._lmTextFrameBegin();
-            /* the frame blend, the depth test without depth writes */
-            this._lmGlPass(worldGl, this.glTextProgram, this.glTextVAO, 1, worldGl.LEQUAL, false);
-            var s = this.scale || 1;
-            this._lmGlUniform2f(worldGl, this.u_text_viewCenter, this.camX, this.camY);
-            this._lmGlUniform2f(worldGl, this.u_text_viewScale, 2.0 * s / this.canvasWidth, 2.0 * s / this.canvasHeight);
-            this._lmGlUniform1i(worldGl, this.u_text_tex, 0);
-            worldGl.uniform1f(this.u_text_alpha, defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0);
-            this._lmTextBatchN = 0;
-            this._lmTextBatchOn = !!this.glTextAtlasProgram;
-            try {
-                this._lmTextPassCells(cells);
-                this._lmTextFlush();
-            } finally {
-                /* (after a throw: what was staged still goes into its slots; batch flags always clear) */
-                try {
-                    this._lmTextStageFlush();
-                } finally {
-                    this._lmTextBatchOn = false;
-                    this._lmTextBatchN = 0;
-                }
-            }
-        },
-        /* the labels and marks of the GPU-drawn cells in cell order (drawWebGLTextPass, and the
-         * PixiJS pass: drawPixiTextPass) */
+        /* the labels and marks of the GPU-drawn cells in cell order (the PixiJS label pass,
+         * drawPixiTextPass) */
         _lmTextPassCells(cells) {
                 for (var i = 0; i < cells.length; i++) {
                     var cell = cells[i];
@@ -1554,20 +1412,9 @@
             return this._glSkinFrame > 0 && cell._lmFgAt === this._glSkinFrame;
         },
         /* The multibox ring of a cell of _lmGlMarks 0 (buildWebGLMultiboxRingData left it out),
-         * one instance with the ring pass's program and state, in the text pass order */
+         * in the label pass order: a ring mesh of the PixiJS label pass (render-pixi-fx.js) */
         _lmGlRingOne(cell) {
-            var gl = this.gl;
-            /* PixiJS: a ring mesh of its label pass (render-pixi-fx.js) */
-            if (!gl && this._lmPixi) {
-                this._lmPixiRingOne(cell);
-                return;
-            }
-            if (!gl || !this.glMbRingProgram || !this.glMbRingVAO || !this.glMbRingData || !LM.multiBoxPlayerExists) return;
-            if (!this._lmMbRingPut(cell, this.glMbRingData, 0)) return;
-            /* the labels queued so far are below it */
-            if (this._lmTextBatchN) this._lmTextFlush();
-            /* the depth state of the text pass (the next label sets its own program) */
-            this._lmMbRingDraw(gl, 1, gl.LEQUAL);
+            if (this._lmPixi) this._lmPixiRingOne(cell);
         },
         /* true when the GL text pass drew this cell's teammate indicator and chat bubble */
         _lmGlMarked(cell) {
@@ -1598,12 +1445,7 @@
                     grown.set(this.glTextAtlasData);
                     this.glTextAtlasData = grown;
                     this.glTextAtlasMax *= 2;
-                    /* (PixiJS: its label meshes take the data per frame) */
-                    if (this.gl) {
-                        gl.bindBuffer(gl.ARRAY_BUFFER, this.glTextAtlasVBO);
-                        gl.bufferData(gl.ARRAY_BUFFER, grown.byteLength, gl.DYNAMIC_DRAW);
-                        gl.bindBuffer(gl.ARRAY_BUFFER, null);
-                    }
+                    /* (the PixiJS label meshes take the data per frame) */
                 }
                 var d = this.glTextAtlasData, o = n * 11;
                 d[o] = worldX;
@@ -1623,46 +1465,14 @@
                 return true;
             }
             if (!texEntry.tex) {
-                if (!this.gl && this._lmPixi) this._lmPixiTextMiss = true;
-                return false;
-            }
-            /* PixiJS: standalone own texture rendered via shared quad arena */
-            if (!this.gl) {
-                if (this._lmPixi && typeof this._lmPixiTextOwnQuad === 'function' &&
-                    this._lmPixiTextOwnQuad(texEntry, worldX, worldY, halfW, halfH, offsetY, z, alpha)) return true;
                 if (this._lmPixi) this._lmPixiTextMiss = true;
                 return false;
             }
-            /* its own texture: what is queued goes first, then this label with the per-label program */
-            if (this._lmTextBatchN) this._lmTextFlush();
-            /* (after an atlas draw or a ring: the per-label program again) */
-            this._lmGlProgram(gl, this.glTextProgram);
-            this._lmGlVao(gl, this.glTextVAO);
-            gl.uniform2f(this.u_text_worldPos, worldX, worldY);
-            gl.uniform2f(this.u_text_quadSize, halfW, halfH);
-            /*
-             * Exact body depth.
-             *
-             * Text uses LEQUAL during its pass, so it can draw on its own
-             * body's depth without jumping in front of larger objects.
-             */
-            gl.uniform1f(
-                this.u_text_z,
-                z
-            );
-            gl.uniform2f(this.u_text_offset, 0, offsetY);
-            if (alpha >= 0) gl.uniform1f(this.u_text_alpha, alpha);
-            if (texEntry.premul) {
-                gl.uniform1f(this.u_text_premul, 1);
-                gl.uniform2f(this.u_text_res, this.glCanvas ? this.glCanvas.width : this.canvasWidth, this.glCanvas ? this.glCanvas.height : this.canvasHeight);
-            }
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, texEntry.tex);
-            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-            if (texEntry.premul) gl.uniform1f(this.u_text_premul, 0);
-            /* back to the label alpha drawWebGLTextPass set */
-            if (alpha >= 0) gl.uniform1f(this.u_text_alpha, defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0);
-            return true;
+            /* its own texture: a quad of the PixiJS label arena */
+            if (this._lmPixi && typeof this._lmPixiTextOwnQuad === 'function' &&
+                this._lmPixiTextOwnQuad(texEntry, worldX, worldY, halfW, halfH, offsetY, z, alpha)) return true;
+            if (this._lmPixi) this._lmPixiTextMiss = true;
+            return false;
         },
         drawWebGLCellText(cell) {
             if (

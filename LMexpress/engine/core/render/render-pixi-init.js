@@ -504,9 +504,8 @@
             this._lmFoodGl = null;
             this._lmGridLostCanvas = null;
             step(function () { self._lmPixiGlDrop(); });
-            /* the state caches and the legacy completed / lost stamps name the retired contexts */
+            /* the state caches name the retired contexts */
             this._lmGlStMain = this._lmGlStGrid = null;
-            this._lmLegacyMainReady = this._lmLegacyLostCanvas = null;
             this.gl = null;
             this.gridGl = null;
             this.gridCanvas = null;
@@ -578,7 +577,7 @@
             this._lmPxO = null;
         },
         /* every member of drawRender that holds an object of a WebGL context (program, buffer,
-         * texture, vertex array, uniform location...) set to null: what initWebGL / initGridWebGL made
+         * texture, vertex array, uniform location...) set to null: what initGridWebGL made
          * is gone with their contexts, as if they had never run */
         _lmPixiGlDrop() {
             var self = ((this)), K = ([]);
@@ -1079,7 +1078,7 @@
          * restored within 5 s of frames: _lmPixiTick, the failure chain). Skin jobs of the lost
          * context are dropped (_lmGlGen, as on gl); a PixiJS let go: nothing. Restored: the label
          * atlas and text textures of the lost context are gone, and the atlas may be made again (a
-         * bank out of memory in the lost context turned it off: as initWebGL's restore on gl) */
+         * bank out of memory in the lost context turned it off) */
         _lmPixiMarkLost(P) {
             if (this._lmPixi !== P)
                 return false;
@@ -1964,7 +1963,6 @@
                     this._lmPixiAbortCellScene(P);
                 this._lmFrameGL = false;
                 this._gpuSceneActive = false;
-                this._lmRingGlDone = false;
                 this._foregroundCtx = null;
                 this._lmPxOrd = this._lmPxSlots = false;
                 this._glJellyIdxCells = 0;

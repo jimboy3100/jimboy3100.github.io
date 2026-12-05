@@ -80,10 +80,11 @@ try {
         defaultmapsettings: Object.assign({}, defaults.defaultmapsettings), ogarcopythelb: {}, ogario: {} };
     const R = new Function('return (' + F.factory + ')')()(env);
     const gl = countingGL();
-    R.gl = gl;
-    R.glTextProgram = {};
-    R.glTextVAO = {};
-    R.initWebGLTextAtlas(gl, () => ({}), gl.createBuffer());
+    R._lmPixi = { text: true, skins: true, lost: false, rawGl: false, gl };
+    /* a PixiJS texture array source (render-pixi-text.js): its texture on the counting context */
+    R._lmPixiTexArray = (_w, _h, d) => { const t = gl.createTexture(); gl.layers.set(t, d); return { tex: t, src: { destroy() { gl.deleteTexture(t); } } }; };
+    /* the label atlas program's banks (_lmPixiTextBuild) */
+    R.glTextAtlasBanks = 8;
     R._lmGlSkinArrayMake(gl);
     /* the text idle timer is not started (a real timer would keep node running); the idle free is
      * checked by renderbatch.js */

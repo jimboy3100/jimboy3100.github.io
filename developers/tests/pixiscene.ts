@@ -431,7 +431,6 @@ interface DrawRenderMock {
     _lmTextPassAt?: number;
     _lmTextStageBad?: { slots: Set<unknown>; [k: string]: unknown } | null;
     _lmTextIdleTimer?: unknown;
-    _lmRingGlDone?: boolean;
     indicator?: unknown;
     fps?: number;
     now?: number;
@@ -699,7 +698,7 @@ for (const [name, q, st, kind] of [['?renderer=webgl', '?renderer=webgl', {}, 'w
 
 /* C11: a PixiJS frame without cells, or with no body to draw (pellets only), is a PixiJS frame
  * (world layers and marks drawn by PixiJS), not a whole Canvas2D frame seen through the bridge;
- * the WebGL batch keeps NO_CELLS / NO_BODIES */
+ * without a PixiJS stage the gate refuses (NOT_READY: there is no WebGL batch any more, #74 R) */
 {
     const ast = sourceAstMod, ts = ast.loadCompiler();
     const sfInit = ast.sourceAst(ts, init, 'render-webgl-init.js');
@@ -717,7 +716,6 @@ for (const [name, q, st, kind] of [['?renderer=webgl', '?renderer=webgl', {}, 'w
             _lmPixiTextReady: () => true, _lmFgHeld: () => false, _isCellInsideFrame: () => true
         });
         if (pixi) D11._lmPixi = { state: 'ready', cells: {}, fxOk: true, jelly: true } as unknown as PixiStateMock;
-        else Object.assign(D11, { gl: {}, glTextProgram: {}, glCellProgram: {} });
         gatePages.set(D11, pg);
         return D11;
     };
@@ -728,7 +726,7 @@ for (const [name, q, st, kind] of [['?renderer=webgl', '?renderer=webgl', {}, 'w
     const px = gatePage(true), wg = gatePage(false);
     check('C11: PixiJS, no cells: a PixiJS frame (not NO_CELLS)', run(px, []) === 'true ' + glwIds.GLW.WEBGL, run(px, []));
     check('C11: PixiJS, pellets only (no body): a PixiJS frame (not NO_BODIES)', run(px, pellets) === 'true ' + glwIds.GLW.WEBGL, run(px, pellets));
-    check('C11: the WebGL batch keeps NO_CELLS and NO_BODIES', run(wg, []) === 'false ' + glwIds.GLW.NO_CELLS && run(wg, pellets) === 'false ' + glwIds.GLW.NO_BODIES,
+    check('C11: without PixiJS the gate is NOT_READY, with or without bodies (#74 R)', run(wg, []) === 'false ' + glwIds.GLW.NOT_READY && run(wg, pellets) === 'false ' + glwIds.GLW.NOT_READY,
         run(wg, []) + ' / ' + run(wg, pellets));
     check('C11: drawPixiCellScene draws a frame without cells (no early false for an empty list)',
         /if \(!P \|\| !P\.cells \|\| !this\._lmPixiActive\(\) \|\| !cellsArray\)\s*return false;/.test(R('LMexpress/engine/core/render/render-pixi-cells.js')));
@@ -772,17 +770,11 @@ for (const [name, q, st, kind] of [['?renderer=webgl', '?renderer=webgl', {}, 'w
             visible === 'true ' + glwIds.GLW.WEBGL && visibleStamped && circle === 'true ' + glwIds.GLW.WEBGL && !circleStamped, got);
     }
 }
-/* the context-loss listener of initWebGL (render-webgl-shaders.js), run alone on a page:
- * (lossWatch(pg)).call(D) registers it as initWebGL does for D.glCanvas */
 const shadersSrc = R('LMexpress/engine/core/render/render-webgl-shaders.js');
-const lwAt = shadersSrc.indexOf('var _self = this, _cv = this.glCanvas;');
-const lwEnd = '}, false);';
-const lossWatchSrc = '(function () {\n' + shadersSrc.slice(lwAt, shadersSrc.indexOf(lwEnd, lwAt) + lwEnd.length) + '\n})';
-const lossWatch = (pg: PageHandle) => vm.runInContext(lossWatchSrc, pg.ctx) as (this: DrawRenderMock) => void;
 /* a canvas's listeners of kind k called, as the browser does */
 const fire = (c: ElNode, k: string): void => (c.listeners[k] || []).forEach((f) => f({ preventDefault() { } }));
-/* a page with the WebGL renderer running: glCanvas and gridCanvas with their contexts (initWebGL's
- * loss listener on glCanvas); loseContext fires webglcontextlost on its canvas, as the browser does */
+/* a page before the PixiJS adoption: glCanvas and gridCanvas with their contexts (the main context has
+ * no loss listener since #74 R); loseContext fires webglcontextlost on its canvas, as the browser does */
 function webglPage(query?: string, settings?: Record<string, unknown>): WebglPageHandle {
     const pg = page(query || '', makeStorage(), settings);
     const D = pg.dr, calls: string[] = [], lost: string[] = [];
@@ -792,7 +784,6 @@ function webglPage(query?: string, settings?: Record<string, unknown>): WebglPag
     D.gridCanvas = pg.parent.appendChild(el('canvas'));
     D.gl = ctxOf('gl', D.glCanvas);
     D.gridGl = ctxOf('gridGl', D.gridCanvas);
-    lossWatch(pg).call(D);
     D.glSkinArray = { id: 'webgl skins' };
     D.glCellProgram = new FakeProgram();
     D._lmGlSets = { grid: ['gridGl', 'gridGlProgram'], retry: [], rings: [], elMap: [], elMapLoc: [], elMapBytes: [] };
@@ -847,10 +838,9 @@ check('adopted at a frame start: PixiJS is glCanvas (shown), both WebGL contexts
     w.calls.slice(0, 2).join() === 'skinRelease,build' && w.calls.indexOf('initOverlayCanvas') > 0 && w.calls.indexOf('initWebGL') < 0 && P.parts.every((m) => !m.visible));
 check('adopted: every GL object of the WebGL contexts dropped (WebGL classes), the caches of their skins and labels empty',
     D.glCellProgram === null && D.glSkinArray === null && D._lmSkinPut === null && D._lmTextAtlas === null && D.glTextCache instanceof w.pg.ctx.Map);
-/* PM-1: loseContext fired webglcontextlost on the old glCanvas; its loss listener (Canvas2D frames
- * until the context is back) sees a canvas that is no longer glCanvas */
-check('PM-1: adopting PixiJS: the loss of the old glCanvas (loseContext) is not taken as a loss of the WebGL renderer, no Canvas2D frames',
-    (oldGl.listeners.webglcontextlost || []).length === 1 && !D._lmGlLost && D._gpuSceneActive === undefined, String(D._lmGlLost));
+/* PM-1: loseContext fired webglcontextlost on the old glCanvas; nothing listens to it (#74 R) */
+check('PM-1: adopting PixiJS: the loss of the old glCanvas (loseContext) is not taken as a loss of the renderer, no Canvas2D frames',
+    !(oldGl.listeners.webglcontextlost || []).length && !D._lmGlLost && D._gpuSceneActive === undefined, String(D._lmGlLost));
 
 /* the gate reasons and the GLW ids */
 const glw = vm.runInNewContext('({' + init.slice(init.indexOf('        GLW: {'), init.indexOf('        _lmNoGL(why) {')) + '})') as { GLW: Record<string, number>; GLW_IDS: string[] };
@@ -1551,10 +1541,10 @@ check('PixiJS fails before its adoption: its waiting canvas removed, any WebGL c
 const cells = R('LMexpress/engine/core/render/render-webgl-cells.js'), pcells = R('LMexpress/engine/core/render/render-pixi-cells.js');
 const pworld = R('LMexpress/engine/core/render/render-pixi-world.js'), shaders = R('LMexpress/engine/core/render/render-webgl-shaders.js');
 const land = R('LMexpress/engine/core/render/render-webgl-land.js');
-check('the WebGL batch and the PixiJS scene use the one instance writer (_lmCellPack)',
-    /this\._lmCellPack\(cellsArray, data, this\.glCellMaxInstances, false\)/.test(cells) && /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, /.test(pcells));
-check('the same GLSL: initWebGL and the body mesh (_lmGlslCell), initGridWebGL and the grid quad (_lmGlslGrid), the food program and the food mesh (_lmGlslFood)',
-    /this\._lmGlslCell\(\)\.vs/.test(shaders) && /this\._lmGlslCell\(\)/.test(pcells) && /this\._lmGlslGrid\(\)\.vs/.test(init) && /this\._lmGlslGrid\(\)/.test(pworld) &&
+check('the PixiJS scene uses the one instance writer (_lmCellPack); the custom WebGL cell batch is gone (#74 R)',
+    !/drawWebGLCellBatch\(|initWebGLJellyRenderer\(/.test(cells) && /this\._lmCellPack\(cellsArray, P\.cellData, P\.cellMax, /.test(pcells));
+check('one GLSL: the body mesh (_lmGlslCell), initGridWebGL and the grid quad (_lmGlslGrid), the food program and the food mesh (_lmGlslFood)',
+    !/initWebGL\(\)|_lmLegacyMain/.test(shaders) && /this\._lmGlslCell\(\)/.test(pcells) && /this\._lmGlslGrid\(\)\.vs/.test(init) && /this\._lmGlslGrid\(\)/.test(pworld) &&
     /self\._lmGlslFood\(\)\.vs/.test(land) && /this\._lmGlslFood\(\)/.test(pworld) && !/#version 300 es/.test(pcells + pworld));
 check('the same grid uniforms (_lmGridUniforms) and food instances (_lmFoodPrep / _lmFoodFill)',
     /var U = this\._lmGridUniforms\(\);/.test(shaders) && /this\._lmGridUniforms\(\)/.test(pworld) &&
@@ -1564,9 +1554,9 @@ check('the render-pixi files touch PIXI only inside methods (nothing at load tim
 
 /* ---- P3: the labels and marks ---- */
 const text = R('LMexpress/engine/core/render/render-webgl-text.js'), ptext = R('LMexpress/engine/core/render/render-pixi-text.js');
-check('labels: one atlas GLSL (_lmGlslTextAtlas) and one cell pass (_lmTextPassCells) for both backends',
-    /var glsl = this\._lmGlslTextAtlas\(banks\)/.test(text) && /this\._lmGlslTextAtlas\(banks\)/.test(ptext) &&
-    (text.match(/this\._lmTextPassCells\(cells\)/g) || []).length === 1 && /this\._lmTextPassCells\(cellsArray\)/.test(ptext) && !/#version 300 es/.test(ptext));
+check('labels: the atlas GLSL (_lmGlslTextAtlas) and the cell pass (_lmTextPassCells) of the PixiJS label meshes; no legacy text pass (#74 R)',
+    !/initWebGLTextAtlas\(|drawWebGLTextPass\(/.test(text) && /this\._lmGlslTextAtlas\(banks\)/.test(ptext) &&
+    /this\._lmTextPassCells\(cellsArray\)/.test(ptext) && !/#version 300 es/.test(ptext));
 /* _lmTextGl / _lmTextOk / _lmTextFlush of render-webgl-text.js on stand-ins */
 const method = (s: string, name: string): string => { const a = s.indexOf('        ' + name + '('), bEnd = s.indexOf('\n        },\n', a); return s.slice(a + 8, bEnd + 10); };
 interface TMock extends DrawRenderMock {
@@ -1583,7 +1573,7 @@ const T = vm.runInNewContext('({' + [method(text, '_lmTextGl'), method(text, '_l
     { defaultSettings: {}, lmTextAtlasUnit: (bk: unknown) => bk, lmClockMs: () => 0 }) as TMock;
 const fakeGl = { id: 'gl' };
 T.gl = fakeGl; T.glTextProgram = {};
-check('labels, default renderer: the atlas lives on gl, the text program decides (unchanged)', T._lmTextGl() === fakeGl && T._lmTextOk() === true && (T.glTextProgram = null, T._lmTextOk() === false));
+check('labels: a gl / text program of the retired WebGL renderer is never used (#74 R)', T._lmTextGl() === null && T._lmTextOk() === false);
 T.gl = null; T.glTextProgram = null;
 check('labels, no renderer: no context, no labels', T._lmTextGl() === null && T._lmTextOk() === false);
 const segs: Array<[number, number]> = [];
@@ -1736,8 +1726,7 @@ const glCalls: string[] = [];
 const fakeGl2 = new Proxy({ TEXTURE_2D_ARRAY: 1, RGBA8: 2, TEXTURE_MIN_FILTER: 3, TEXTURE_MAG_FILTER: 4, TEXTURE_WRAP_S: 5, TEXTURE_WRAP_T: 6, LINEAR: 7, CLAMP_TO_EDGE: 8 } as Record<string, unknown>,
     { get: (t, k: string) => (k in t ? t[k] : (..._a: unknown[]) => { glCalls.push(k); return k === 'createTexture' ? { raw: true } : undefined; }) });
 S2.gl = fakeGl2;
-check('skins, default renderer: the arrays on gl, made with texStorage3D (unchanged)', S2._lmSkinGl() === fakeGl2 &&
-    (S2._lmGlSkinArrayMake(fakeGl2), glCalls.includes('texStorage3D') && (S2.glSkinArray as { raw?: boolean }).raw === true && S2.glSkinMaxLayers === 128));
+check('skins: a gl of the retired WebGL renderer is never used (#74 R)', S2._lmSkinGl() === null);
 S2.gl = null;
 glCalls.length = 0;
 const destroyed: number[] = [];
@@ -2114,12 +2103,10 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
         !!okPut.put && okPut.live === 5 && !!okPut.put.prog && !!okPut.put.lut && fails.length === 0, fails.join(', '));
 }
 /* ---- P4: jelly ---- */
-check('jelly: one GLSL (_lmGlslJelly) and one vertex/index writer (_lmJellyPack) for the WebGL submit and the PixiJS meshes',
-    /var jellyVS = this\._lmGlslJelly\(\)\.fillVs;/.test(cells) && /var jellyN = this\._lmJellyPack\(cellsArray\);/.test(cells) &&
-    /this\._lmGlslJelly\(\)/.test(pcells) && /var jn = this\._lmJellyPack\(cellsArray\);/.test(pcells) && !/#version 300 es/.test(pcells));
-check('jelly: CPU capacity changes without raw GL calls on Pixi; raw GL resizes its own buffers',
-    /var gl =\s+this\.gl;\s+if \(\s*!gl && !this\._lmPixi\s*\)/.test(cells.replace(/\r\n/g, '\n')) &&
-    /if \(gl\) \{\s*gl\.bindBuffer\(\s*gl\.ARRAY_BUFFER[\s\S]*?gl\.bufferData\(/.test(method(cells,'ensureWebGLJellyCapacity')));
+check('jelly: the GLSL (_lmGlslJelly) and the vertex/index writer (_lmJellyPack) of the PixiJS meshes; no WebGL jelly submit (#74 R)',
+    !/initWebGLJellyRenderer\(|drawWebGLCellBatch\(/.test(cells) && /this\._lmGlslJelly\(\)/.test(pcells) && /var jn = this\._lmJellyPack\(cellsArray\);/.test(pcells) && !/#version 300 es/.test(pcells));
+check('jelly: capacity changes are CPU only (PixiJS meshes take the arrays), no raw GL buffer resize',
+    /if \(!this\._lmPixi\)\s+return false;/.test(method(cells, 'ensureWebGLJellyCapacity')) && !/gl\.(bindBuffer|bufferData)\(/.test(method(cells, 'ensureWebGLJellyCapacity')));
 check('jelly: PixiJS draws it with LEQUAL around its meshes and the bands without depth writes',
     /depthFunc\(r\.gl\.LEQUAL\)[\s\S]*P\.jellyFill = make\(false\)[\s\S]*depthFunc\(r\.gl\.LESS\)/.test(pcells) && /st\.depthMask = !stroke;/.test(pcells));
 /* ---- the opponent-colour bands off #canvas ---- */
@@ -2129,17 +2116,16 @@ check('opponent bands: one rule (_lmOppBand) for Cell.draw and the PixiJS band m
     /var col = this\._lmOppBand\(c\);/.test(pcells) && /this\._lmOppBandsAt = frame;/.test(pcells) && !/oppColors && !defaultmapsettings\.oppRings && !this\.isFood && !defaultmapsettings\.cellContours && LM\.gameMode != ":teams" && this\.oppColor\) \{\s+style\.save\(\);\s+style\.beginPath\(\);\s+style\.arc\(this\.x, this\.y, y \+ 5/.test(cm));
 /* ---- P5 / P6 / P8: what Canvas2D drew around the cells, the background and the land ---- */
 const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), ov = R('LMexpress/engine/core/render/render-2d-overlays.js'), fxOwners = pfx + ov, frameSrc = R('LMexpress/engine/core/render/render-frame.js');
-check('one GLSL for both backends: the line (_lmGlslLine), bubble (_lmGlslBubble), multibox ring (_lmGlslMbRing) and land material (_lmGlslElMap) programs',
-    /var lineGlsl = this\._lmGlslLine\(\)/.test(shaders) && /var bubbleGlsl = this\._lmGlslBubble\(\)/.test(shaders) && /var glsl = this\._lmGlslMbRing\(\)/.test(shapes) &&
+check('one GLSL each: the line (_lmGlslLine), bubble (_lmGlslBubble), multibox ring (_lmGlslMbRing) and land material (_lmGlslElMap) programs (PixiJS meshes; no main-context programs, #74 R)',
+    !/var lineGlsl = |var bubbleGlsl = /.test(shaders) && /this\._lmGlslMbRing\(\)/.test(pfx) &&
     /var materialGlsl = self\._lmGlslElMap\(\)/.test(land) && ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslElMap', '_lmGlslBubble'].every((g) => ov.indexOf('this.' + g + '()') > 0) &&
     [ '_lmGlslSoftDisc', '_lmGlslWaveAnnulus', '_lmGlslDangerRect', '_lmGlslBorderShadow', '_lmGlslGhostBlur' ].every(g => shadersSrc.includes(g+'() {') && !fxOwners.includes(g+'() {') && fxOwners.includes('this.'+g+'()')));
-check('one instance writer for both backends: cursor bubbles (_lmBubblePack), lines (_lmLinePack), multibox rings (buildWebGLMultiboxRingData / _lmMbRingPut)',
-    /var count = this\._lmBubblePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 2000\);/.test(shapes) && /this\._lmBubblePack\(players, /.test(pfx) &&
-    /var count = this\._lmLinePack\(players, cursorX, cursorY, colorHex, alphaVal, data, 200\);/.test(shapes) && /this\._lmLinePack\(players, /.test(pfx) &&
+check('one instance writer each: cursor bubbles (_lmBubblePack), lines (_lmLinePack), multibox rings (buildWebGLMultiboxRingData / _lmMbRingPut) for the PixiJS meshes',
+    /this\._lmBubblePack\(players, /.test(pfx) && /this\._lmLinePack\(players, /.test(pfx) && !/drawWebGLMultiboxRings\(|drawWebGLSelectedRing\(/.test(shapes) &&
     /this\.buildWebGLMultiboxRingData\(lists, B\.data, max\)/.test(pfx) && /this\._lmMbRingPut\(cell, (B\.data|one), 0\)/.test(pfx));
-check('the WebGL batches route to PixiJS only when it is chosen (bubbles, lines, the label pass ring)',
-    /if \(this\._lmPixi\)\s+return !!\(players && players\.length\) && this\.drawPixiBubbles\(/.test(shapes) && /if \(this\._lmPixi\)\s+return !!\(players && players\.length\) && this\.drawPixiLines\(/.test(shapes) &&
-    /if \(!gl && this\._lmPixi\) \{\s+this\._lmPixiRingOne\(cell\);/.test(text));
+check('bubbles, lines and the label pass ring go to PixiJS only (no WebGL batch, #74 R)',
+    /if \(!this\._lmPixi\)\s+return false;\s+return !!\(players && players\.length\) && this\.drawPixiBubbles\(/.test(shapes) && /if \(!this\._lmPixi\)\s+return false;\s+return !!\(players && players\.length\) && this\.drawPixiLines\(/.test(shapes) &&
+    /if \(this\._lmPixi\)\s+this\._lmPixiRingOne\(cell\);/.test(text));
 check('renderFrame: the callers of #canvas under the cells and over the cells (P8: the spawn burst) draw on the stand-in contexts when PixiJS draws (else as before)',
     /this\.drawSectors\(\s*_pxU \|\| this\.ctx,/.test(frameSrc) && /defaultmapsettings\.borderGlow[\s\S]{0,220}this\._lmPixiBorderCtx\([\s\S]{0,260}var _bDraw = \(bc\) => this\.drawMapBorders\(bc,[\s\S]{0,400}if \(_bBorderCtx\)\s+_bDraw\(_bBorderCtx\);\s+else if \(!\(this\._lmPixi && this\._lmPxRasterIn\(1, _bDraw\)\)\)\s+_bDraw\(this\.ctx\);/.test(frameSrc) && /this\.drawVirusesRange\(_pxU \|\| this\.ctx, LM\.viruses\)/.test(frameSrc) &&
     /if \(!\(_pxU && this\._lmPixiWith\(2, 'drawHelpers'\)\)\)\s+this\.drawHelpers\(\);/.test(frameSrc) && /if \(!\(_pxU && this\._lmPixiGhosts\(\)\)\)\s+this\.drawGhostCells\(\);/.test(frameSrc) &&
@@ -2213,7 +2199,7 @@ const Ctx = FD._lmPixiCtxClass() as unknown as new (dr: DrawRenderMock, k: numbe
 const cx = new Ctx(FD, 1);
 cx.L = fxL;
 const near = (a: number, b0: number, e?: number): boolean => Math.abs(a - b0) <= (e || 1e-3);
-/* a full circle stroke: one ring instance, edges half a device pixel out as buildWebGLSelectedRingData */
+/* a full circle stroke: one ring instance, edges half a device pixel out (as the retired WebGL selected ring did) */
 cx.lineWidth = 20; cx.strokeStyle = '#ffffff'; cx.globalAlpha = 0.75;
 cx.beginPath(); cx.arc(100, 50, 90, 0, Math.PI * 2, false); cx.closePath(); cx.stroke(); cx._close();
 let rb = batches[batches.length - 1];
@@ -3473,12 +3459,14 @@ b = adopted();
     const destroyed: unknown[] = [], binds: unknown[] = [];
     const gl = { TEXTURE_2D_ARRAY: 1, createTexture() { return {}; }, bindTexture(_t: unknown, x: unknown) { binds.push(x); }, texStorage3D() {}, texParameteri() { if (failure) throw Error('fixture'); },
         deleteTexture(x: unknown) { destroyed.push(x); }, isContextLost: () => false };
-    Ds.gl = gl;
+    /* the arrays are texture array sources of PixiJS (_lmPixiTexArray) on its raw context */
+    Ds._lmPixi = { skins: true, lost: false, gl, canvas: el('canvas'), parts: [] };
+    Ds._lmPixiTexArray = () => { const src = { destroy() { destroyed.push(src); } }; return { src, tex: {} }; };
     let rejected = false; try { Ds._lmGlSkinArrayMake(gl); } catch (_e) { rejected = true; }
-    check('allocation: first-bank failure releases raw texture and leaves ownership unpublished', rejected && destroyed.length === 1 && !Ds.glSkinArray && binds[binds.length - 1] === null);
+    check('allocation: first-bank failure releases its source and leaves ownership unpublished', rejected && destroyed.length === 1 && !Ds.glSkinArray && binds[binds.length - 1] === null);
     failure = false; Ds._lmGlSkinArrayMake(gl); const first = Ds.glSkinArray;
     failure = true;
-    check('allocation: second-bank failure preserves first bank and deletes failed raw texture', !Ds._lmSkinBankAdd() && Ds.glSkinArray === first && !Ds.glSkinArray2 && destroyed.length === 2 && binds[binds.length - 1] === null);
+    check('allocation: second-bank failure preserves first bank and releases the failed source', !Ds._lmSkinBankAdd() && Ds.glSkinArray === first && !Ds.glSkinArray2 && destroyed.length === 2 && binds[binds.length - 1] === null);
     const bankOffAfterFailure = !!Ds._lmSkinBankNo;
     /* PX-30: a context lost during the allocation does not keep the second bank off for later generations */
     Ds._lmSkinBankNo = false;
@@ -3488,7 +3476,7 @@ b = adopted();
     gl.isContextLost = () => false;
     check('PX-30: a real second-bank failure keeps it off; a failure on a context lost meanwhile does not', bankOffAfterFailure && lostRejected && !Ds._lmSkinBankNo && !Ds.glSkinArray2);
     Ds._lmGlSkinRelease!();
-    Ds.gl = null; Ds._lmPixi = { skins: true, lost: false, gl, canvas: el('canvas'), parts: [] }; Ds._lmSkinBankNo = false;
+    Ds._lmSkinBankNo = false;
     const sources: Array<{ destroyed?: boolean }> = [];
     Ds._lmPixiTexArray = () => { const src = { destroyed: false, destroy() { this.destroyed = true; } }; sources.push(src); return { src, tex: {} }; };
     failure = false; Ds._lmGlSkinArrayMake(gl);
@@ -3551,10 +3539,16 @@ b = adopted();
         texParameteri() {}, createTexture: () => ({ id: 't' }), deleteTexture: () => { delTex++; },
         isContextLost: () => false
     };
-    Db.gl = mockGl;
+    /* the atlas banks are texture array sources of PixiJS (_lmPixiTexArray) on its raw context; the
+     * allocation fails at its first parameter (out of memory) */
+    Db._lmPixi = { text: true, lost: false, gl: mockGl } as unknown as PixiStateMock;
+    Db._lmPixiTexArray = () => ({ src: { destroy() { delTex++; } }, tex: { id: 'bank' } });
+    const texParam = mockGl.texParameteri;
+    mockGl.texParameteri = () => { throw new Error('oom'); };
     Db.glTextAtlasBanks = 4;
     const atl: { gl: typeof mockGl; layers: number; w: number; h: number; banks: Array<Record<string, unknown>>; code: number[]; alloc: Record<string, unknown>; stage?: Record<string, unknown> } = { gl: mockGl, layers: 1, w: 2048, h: 1024, banks: [{ start: 0, n: 1, tex: {} }], code: [0], alloc: { maxPages: 4, pages: [{}], freed: 0 } };
     const bankOk = Db._lmTextAtlasBank(atl, 2);
+    mockGl.texParameteri = texParam;
     check('PX-48/49: failed bank allocation cleans candidate without mutating atlas; invalid page returns null',
         bankOk === false && atl.layers === 1 && delTex === 1 && Db._lmTextAtlasBankOf(atl, 5) === null && Db._lmTextAtlasBankOf(atl, 0) === atl.banks[0]);
 
@@ -4272,7 +4266,6 @@ b = adopted();
         bp.pg.win.legendmod = { cells: [c0, c1] };
         Dp._lmFrameGL = true;
         Dp._gpuSceneActive = true;
-        Dp._lmRingGlDone = true;
         Dp._foregroundCtx = { id: 'fg' };
         Dp._lmPxOrd = true;
         Dp._lmPxSlots = true;
@@ -4280,7 +4273,7 @@ b = adopted();
         P.cells!.visible = true;
         return [c0, c1];
     };
-    const cleared = (cs: Array<ReturnType<typeof mkGpuCell>>) => !Dp._lmFrameGL && !Dp._gpuSceneActive && !Dp._lmRingGlDone && !Dp._foregroundCtx &&
+    const cleared = (cs: Array<ReturnType<typeof mkGpuCell>>) => !Dp._lmFrameGL && !Dp._gpuSceneActive && !Dp._foregroundCtx &&
         !Dp._lmPxOrd && !Dp._lmPxSlots && Dp._glJellyIdxCells === 0 && (!P.cells || !P.cells.visible) &&
         cs.every((c) => !c._webglRendered && c._webglCellIdx === undefined && c._webglZ === undefined);
 
@@ -5286,7 +5279,7 @@ b = adopted();
     check('jelly upload: unchanged index range is skipped, changed range uses exact byte offset and replacement gets full upload',
         calls.length === 1 && calls[0].join() === '20,20' && buf.data === replacement);
 }
-/* Shared jelly capacity: both backends use the same policy and prefix invalidation. */
+/* Jelly capacity: the policy and prefix invalidation of the CPU arrays the PixiJS jelly meshes take. */
 {
     const cells = R('LMexpress/engine/core/render/render-webgl-cells.js');
     const D = vm.runInNewContext('({' + ['_lmJellyCapacityTarget', 'ensureWebGLJellyCapacity'].map(n => method(cells, n)).join(',') + '})',
@@ -5314,16 +5307,10 @@ b = adopted();
     check('jelly retention: inactive frame gap resets observation window', D.glJellyVertexData === grown);
     for (let i = 1301; i <= 2000; i++) { D._glSkinFrame = i; need(i % 300 === 0 ? 50000 : 1, 1, 1, 1, 1); }
     check('jelly retention: busy fill frames prevent capacity churn', D.glJellyVertexData === grown);
-    const logs: unknown[][] = [], gl: { ARRAY_BUFFER: number; ELEMENT_ARRAY_BUFFER: number; DYNAMIC_DRAW: number; bindBuffer: (...a: unknown[]) => void; bufferData: (...a: unknown[]) => void } = { ARRAY_BUFFER: 1, ELEMENT_ARRAY_BUFFER: 2, DYNAMIC_DRAW: 3,
-        bindBuffer(...a: unknown[]) { logs.push(a); }, bufferData(...a: unknown[]) { logs.push(a); throw Error('fixture'); } };
-    D.gl = gl; D._lmGlVao = (_g: unknown, v: unknown) => logs.push(['vao', v]); D.glJellyVAO = {};
-    const oldCap = D.glJellyIndexCapacity!, oldIdx = D.glJellyIndexData; D._glJellyIdxCells = 10;
-    check('jelly allocation: failed raw index resize leaves old array/capacity and clears prefix and VAO',
-        !need(1, 1, 1, oldCap + 1, 1, false) && D.glJellyIndexCapacity === oldCap && D.glJellyIndexData === oldIdx &&
-        D._glJellyIdxCells === 0 && logs[logs.length - 1][0] === 'vao' && logs[logs.length - 1][1] === null);
-    gl.bufferData = (...a: unknown[]) => logs.push(a);
-    check('jelly allocation: next call retries and successfully publishes new storage',
-        need(1, 1, 1, oldCap + 1, 1, false) && D.glJellyIndexCapacity === oldCap * 2 && (D.glJellyIndexData as Uint32Array).length === oldCap * 2);
+    const oldCap = D.glJellyIndexCapacity!;
+    D._glJellyIdxCells = 10;
+    check('jelly allocation: a resize is CPU only (the PixiJS meshes take the arrays) and clears the uploaded prefix',
+        need(1, 1, 1, oldCap + 1, 1, false) && D.glJellyIndexCapacity === oldCap * 2 && (D.glJellyIndexData as Uint32Array).length === oldCap * 2 && D._glJellyIdxCells === 0);
 }
 {
     const D = page('', makeStorage()).dr;
@@ -7369,75 +7356,6 @@ check('C2: _lmPixiBuild turns the live suffix route on (liveJellyRasterProbe and
     }
     check('PX-59: grid layer placement straight <-> render texture recovers after a throw at any of its 6 moves (flag unknown until done, then right parents and order)',
         good === total && total === 14, good + '/' + total);
-}
-/* PX-LEGACY-FALLBACK / PHASE3: the real main WebGL initializer and its canvas listeners, GL calls and the optional
- * builders stubbed: a completed context allocates nothing again, one loss is one generation, optional link failures
- * keep no stale handle, a failed mandatory program detaches and releases only the main context; the grid stays */
-{
-    const pl = page('?renderer=webgl', makeStorage()), D = pl.dr;
-    D.canvas = pl.main;
-    D.resizeCanvas = () => { /* sizes not checked here */ };
-    const grid = D.gridGl = {}, gridProgram = D.gridGlProgram = {};
-    let links = 0, buffers = 0, lost = false, release = 0, fail = 'none';
-    const lgl = new Proxy({
-        isContextLost: () => lost,
-        getContextAttributes: () => ({ antialias: true }),
-        getExtension: () => ({ loseContext() { release++; lost = true; } }),
-        createBuffer: () => ({ id: ++buffers }),
-        createVertexArray: () => ({}), getUniformLocation: () => ({}), getAttribLocation: () => 0
-    } as Record<string, unknown>, { get(t, k: string) { return k in t ? t[k] : (k === k.toUpperCase() ? 1 : () => undefined); } });
-    pl.ctx.document.createElement = (tag: string) => {
-        const c = el(tag);
-        if (tag === 'canvas') (c as unknown as { getContext(k: string): unknown }).getContext = (k: string) => k === 'webgl2' ? lgl : {};
-        return c;
-    };
-    D._lmGlLinkProgram = () => {
-        links++;
-        if (fail === 'all' || (fail === 'optional' && links > 1)) return null;
-        return { generation: D._lmGlGen };
-    };
-    D._lmGlStReset = () => undefined;
-    D._lmGlVao = () => undefined;
-    D._lmGlslCell = D._lmGlslBubble = D._lmGlslLine = () => ({ vs: '', fs: '' });
-    D._lmGlSkinArrayMake = () => undefined;
-    D.initWebGLSkinPut = D.initWebGLJellyRenderer = D.initWebGLMultiboxRings = () => undefined;
-    D.initWebGLTextAtlas = () => { D.glTextAtlasProgram = { generation: D._lmGlGen }; };
-    D.initWebGL!();
-    const cv = D.glCanvas as ElNode, n = links, b0 = buffers;
-    check('PX-LEGACY-FALLBACK: initial main pipeline built, optional programs present',
-        D.gl === lgl && D._lmLegacyMainReady === lgl && !!D.glTextAtlasProgram && !!D.glBubbleProgram && !!D.glLineProgram,
-        JSON.stringify({ links, buffers, notes: pl.notes }));
-    D.initWebGL!();
-    check('PX-LEGACY-FALLBACK: a repeated initWebGL on the completed context allocates nothing', links === n && buffers === b0);
-    D.glSkinArray2 = {};
-    lost = true;
-    fire(cv, 'webglcontextlost');
-    const g = D._lmGlGen as number;
-    fire(cv, 'webglcontextlost');
-    check('PX-LEGACY-FALLBACK: a duplicate loss event invalidates the main generation once; the grid stays',
-        D._lmGlGen === g && D.gl === null && !!D._lmGlLost && D.glTextProgram === null && D.glSkinArray2 === null &&
-        !!D._lmSkinBankNo && D.gridGl === grid && D.gridGlProgram === gridProgram);
-    lost = false; fail = 'optional'; links = 0;
-    fire(cv, 'webglcontextrestored');
-    check('PX-LEGACY-FALLBACK: optional link failures after a restore keep no stale program / VAO handle',
-        D.gl === lgl && D._lmLegacyMainReady === lgl && !D._lmGlLost && D._lmGlGen === g + 1 &&
-        D.glTextProgram === null && D.glTextAtlasProgram === null && D.glBubbleProgram === null &&
-        D.glLineProgram === null && D.glBubbleVAO === null && D.gridGl === grid && D.gridGlProgram === gridProgram,
-        JSON.stringify({ links, notes: pl.notes }));
-    const r0 = links;
-    fire(cv, 'webglcontextrestored');
-    check('PX-LEGACY-FALLBACK: a duplicate restore does not rebuild the healthy pipeline', links === r0);
-    D.gl = null;
-    D.initWebGL!();
-    check('PX-LEGACY-FALLBACK: the completed generation survives a redundant initWebGL after gl was set to null', D.gl === lgl && links === r0);
-    lost = true; fire(cv, 'webglcontextlost'); lost = false; fail = 'all'; links = 0;
-    fire(cv, 'webglcontextrestored');
-    check('PX-LEGACY-FALLBACK: a failed mandatory program detaches the main canvas and releases only its context',
-        !D.gl && !D.glCanvas && !D._lmLegacyMainReady && !cv.parentNode && release === 1 &&
-        D.gridGl === grid && D.gridGlProgram === gridProgram);
-    const g2 = D._lmGlGen;
-    fire(cv, 'webglcontextlost'); fire(cv, 'webglcontextrestored');
-    check('PX-LEGACY-FALLBACK: the retired canvas\'s callbacks change nothing', D._lmGlGen === g2 && release === 1);
 }
 /* #74 gate 5: a run drawn by _lmPxRunDraw binds its shader by hand (r.shader.bind), and PixiJS keeps
  * one uniform sync function per program source (GlShaderSystem._shaderSyncFunctions[glProgram._key]),

@@ -362,7 +362,18 @@ function textMethods() {
     vm.runInContext(['lmClockMs', 'lmTextTexBudget', 'lmTextCacheEvict', 'lmMassTexDue', 'lmMassDue', 'lmMassLag', 'lmMassPoolTrim', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages'].map(grab).join('\n'), sb);
     vm.runInContext('r = {' + ['getOrCreateTextTexture', '_lmTextCached', '_lmRasterImage', '_lmRasterText', '_lmLabelBase', '_lmMassTexture', '_lmTextFrameBegin', '_lmTextIdle', '_lmTextStore', '_lmTextRelease', '_lmTextAtlasGet', '_lmTextAtlasSlot', '_lmTextAtlasReclaim', '_lmTextAdopt', '_lmTextAtlasBankOf', '_lmTextGl', '_lmTextOk', '_lmTextBankFree', '_lmTextAtlasPut', '_lmTextAtlasDrop', '_lmTextQuadAt'].map(method).join(',\n') + '};', sb);
     const r = sb.r;
-    const reset = () => Object.assign(r, { gl, glTextProgram: {}, glTextCache: new Map(), glTextCacheMaxSize: 500, _lmTextBytes: 0, _lmMassTex: null, _lmMassBytes: 0,
+    /* the PixiJS raw context: an own label texture is a texture source there (_lmPixiTextOwnPut),
+     * counted here as an upload (img: new size, sub: same size); the label atlas is tested on
+     * its own below, so these labels take own textures (_lmTextAtlasOff) */
+    const reset = () => Object.assign(r, { _lmPixi: { text: {}, lost: false, gl, frameN: 0 }, _lmTextAtlasOff: true,
+        _lmPixiTextOwnPut(e, w, h) {
+            const fresh = !e.tex;
+            if (fresh)
+                e.tex = gl.createTexture();
+            calls.push(!fresh && e.w === w && e.h === h ? 'sub' : 'img');
+            return true;
+        },
+        glTextCache: new Map(), glTextCacheMaxSize: 500, _lmTextBytes: 0, _lmMassTex: null, _lmMassBytes: 0,
         _textCanvas: canvas, _textCtx: tctx, _lmTextBudget: 0, _lmTextFrame: 0, _lmTextIdleTimer: 0 });
     reset();
     const F = 'bold 100px Ubuntu';
@@ -602,8 +613,12 @@ function textMethods() {
     check('backoff: a new texture (the set changed) is trimmed at once', countText.scans >= 1);
     const sbA = sb;
     const ra = r;
-    const newAtlas = () => ({ gl, banks: [{ tex: { id: 900 }, start: 0, n: 1, idle: 0, sync: null, due: 0 }], code: [0], layers: 1, w: 64, h: 32,
-        alloc: sbA.lmTextAtlasNew(64, 32, 1), reclaimFrame: -1, adoptFrame: -1, adoptN: 0 });
+    /* an atlas set here is used (reset turns the atlas off for the own-texture checks above) */
+    const newAtlas = () => {
+        r._lmTextAtlasOff = false;
+        return { gl, banks: [{ tex: { id: 900 }, start: 0, n: 1, idle: 0, sync: null, due: 0 }], code: [0], layers: 1, w: 64, h: 32,
+            alloc: sbA.lmTextAtlasNew(64, 32, 1), reclaimFrame: -1, adoptFrame: -1, adoptN: 0 };
+    };
     /* eight 16 x 16 nick labels fill the page, none drawn lately */
     const fullAtlas = () => {
         reset();
@@ -783,7 +798,7 @@ function textMethods() {
     };
     const cgReset = (pages) => {
         reset();
-        rc.gl = cg;
+        rc._lmPixi = { text: {}, lost: false, gl: cg, frameN: 0 };
         fault = '';
         lost = false;
         readFb = null;
@@ -884,8 +899,6 @@ function textMethods() {
     /* PX-61: the quad writer queues a slot only of the current atlas, not given back, whose page
      * has a bank code; otherwise the label's own texture is drawn, or the PixiJS frame misses it */
     ca = cgReset(1);
-    rc.gl = null;
-    rc._lmPixi = { text: {}, lost: false, gl: cg };
     const flushes = [];
     let ownQuads = 0;
     Object.assign(rc, { glTextAtlasData: new Float32Array(4 * 11), glTextAtlasMax: 4, _lmTextBatchN: 0, _lmTextBatchOn: true });
@@ -925,8 +938,6 @@ function textMethods() {
     quad('invalid slot with an own texture', withOwn, 'own');
     check('quad (PX-61): a slot is queued only from the current atlas, not given back, with a page code; else its own texture or a PixiJS miss' +
         (quadBad.length ? ': ' + quadBad.join(', ') : ''), quadBad.length === 0 && flushes.length === 0);
-    rc._lmPixi = null;
-    rc.gl = gl;
 }
 skinMethods().then(() => {
     textMethods();

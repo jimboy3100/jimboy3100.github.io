@@ -23,7 +23,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
  * (beyond the GL view, Gladiator, an image without CORS) has its real nick / mass rasters and
  * ring there (the GL ring and text passes skip it), so its reference uses the same rasters. So
  * a difference is always a mark: lost, misplaced, wrong alpha, or above something it is under
- * in Canvas2D. It does not run a GPU: drawWebGLCellBatch and the GPU draw of the text pass are
+ * in Canvas2D. It does not run a GPU: the renderer is a stand-in PixiJS state (ready, jelly and
+ * labels on, no FX layer: fxOk false), drawPixiCellScene and the GPU draw of the text pass are
  * not executed here (glbatch.js compares those pixels).
  * Also the Canvas2D gradient bubbles (opponents, cursor) on a recording context, and which look
  * of Cursor tracking draws (line, bubble, none) for its two switches.
@@ -354,7 +355,10 @@ function stubRings() { }
 const main = new SoftCanvas(0, 0, 'main'), glc = new SoftCanvas(0, 0, 'gl'), overlay = new SoftCanvas(0, 0, 'overlay');
 Object.assign(R, {
     canvas: main, ctx: main.getContext(), overlayCanvas: overlay, overlayCtx: overlay.getContext(), glCanvas: glc,
-    gl: {}, glTextProgram: {}, glTextVAO: {}, glCellProgram: {}, glJellyProgram: {}, glJellyStrokeProgram: {}, glJellyVAO: {}, glJellyVBO: {}, glJellyStrokeVAO: {}, glJellyStrokeVBO: {}, glMbRingProgram: {}, glMbRingVAO: {},
+    /* the PixiJS renderer, ready (its scene is the GL layer modelled below); no FX layer (fxOk
+     * false): the marks over the cells go on the overlay; lost: its context loss (LOST) */
+    _lmPixi: { state: 'ready', text: true, jelly: true, fxOk: false, lost: false },
+    _lmPixiCan() { return this._lmPixi && this._lmPixi.lost ? this.GLW.LOST : 0; },
     indicator: img('teamInd', 90, 50), heartIndicator: img('heartInd', 50, 50), smileIndicator: img('smileInd', 150, 150),
     isLegendWorldMapDeformationVisible: () => false, drawRings: stubRings, drawRMB() { }, drawViewPorts() { },
     drawFBTracking(ctx, _players, x, y) { ctx.drawImage(fbArrow, x - 10, y - 10, 20, 20); }
@@ -670,15 +674,15 @@ function frame(s) {
         c._webglRendered = false;
     if (runWhy)
         runWhy.call(R, ms);
-    /* batchFail: allowed, but drawWebGLCellBatch failed (Canvas2D frame) */
-    const allowed = s.glOk !== false && !!R.gl && R.canUseWebGLScene(LM.cells);
+    /* batchFail: allowed, but drawPixiCellScene failed (Canvas2D frame) */
+    const allowed = s.glOk !== false && !!R._lmPixi && R.canUseWebGLScene(LM.cells);
     const gl = allowed && !s.batchFail;
     if (gl) {
         /* the GL layer: bodies and labels in cell order */
         gctx.save();
         worldTransform(gctx, s);
         /* the GL batch leaves out bodies outside the view and 200 around it, as
-         * drawWebGLCellBatch (cell.draw then draws them in its Canvas2D branch) */
+         * the cell packers (cell.draw then draws them in its Canvas2D branch) */
         const cull = s.cull != null ? s.cull : 200;
         const vx = s.W / 2 / s.zoom + cull, vy = s.H / 2 / s.zoom + cull;
         for (const c of LM.cells) {
@@ -727,22 +731,6 @@ function frame(s) {
             if (mk)
                 R._lmGlMarks(c, 2);
         }
-        /* the selected-cell ring of the GL scene when the overlay is taken: the instance
-         * drawWebGLSelectedRing draws (buildWebGLSelectedRingData), stroked as that ring */
-        if (R._lmRingGl && R.buildWebGLSelectedRingData) {
-            const d = new Float64Array(9);
-            if (LM.selected != null && R.buildWebGLSelectedRingData(LM.indexedCells[LM.selected], d)) {
-                const lw = d[2] * (1 - d[3]), pa = gctx.globalAlpha;
-                gctx.globalAlpha = d[7];
-                gctx.strokeStyle = '#' + [d[4], d[5], d[6]].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
-                gctx.lineWidth = lw;
-                gctx.beginPath();
-                gctx.arc(d[0], d[1], d[2] - lw / 2);
-                gctx.stroke();
-                gctx.globalAlpha = pa;
-            }
-            R._lmRingGlDone = true;
-        }
         gctx.restore();
     }
     if (runCount)
@@ -769,7 +757,8 @@ function frame(s) {
 function scene(cells) { LM.cells = cells.slice().sort((a, b) => a.size - b.size || a.id - b.id); }
 function team(nicks) { windowObj.teammatenicks = nicks.slice(); windowObj._lmTeammateNickSet = new Set(nicks); }
 function chat(nick, ago) { R._chatLookup = new Map([[nick, { message: 'hello there', time: LM.time - (ago == null ? 3000 : ago) }]]); }
-function reset() { setSettings(); team([]); R._chatLookup = new Map(); for (const k of Object.keys(SEP))
+function reset() { setSettings(); team([]); if (R._lmPixi)
+    R._lmPixi.fxOk = false; R._chatLookup = new Map(); for (const k of Object.keys(SEP))
     Reflect.deleteProperty(SEP, k); application.customSkinsMap = {}; application.customSkinsCache = {}; application.skins = {}; LM.play = false; LM.arrowFB = null; }
 const S1 = { W: 240, H: 160, dpr: 1, zoom: 1, camX: 0, camY: 0 };
 /* overlay calls of a frame: cleared before its first mark, never after it */
@@ -857,17 +846,16 @@ check('FB badge with transparent skins (jelly on): WebGL, badge with the skin al
 setSettings({ map: { FBTracking: true, transparentSkins: true, jellyPhisycs: false } });
 r = frame(S1);
 check('  jelly off (fixed circles keep the old alpha rule): Canvas2D, reason "alpha", equal', !r.gl && why() === 'alpha' && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' ' + r.d.n + ' px');
-/* cell contours: the GL batch strokes the bodies itself (glbatch.js compares its pixels with
- * Canvas2D), so they keep WebGL; a renderer without the contour resources stays on Canvas2D */
+/* cell contours: the PixiJS meshes stroke the bodies themselves (glbatch.js compares their pixels
+ * with Canvas2D), so they keep WebGL; jelly without its ring table stays on Canvas2D (the circle
+ * shader always has u_contour) */
 for (const jelly of [true, false]) {
     setSettings({ map: { cellContours: true, jellyPhisycs: jelly } });
     R.glJellyDrawRings = new Int32Array(8);
-    R.u_cell_contour = {};
     const withRes = R.canUseWebGLScene(LM.cells), whyWith = why();
     Reflect.deleteProperty(R, 'glJellyDrawRings');
-    Reflect.deleteProperty(R, 'u_cell_contour');
     const without = R.canUseWebGLScene(LM.cells), whyWithout = why();
-    check('cell contours (jelly ' + (jelly ? 'on' : 'off') + '): WebGL; Canvas2D (reason "contours") only without the contour resources', withRes && whyWith === 'webgl' && !without && whyWithout === 'contours', whyWith + ' / ' + whyWithout);
+    check('cell contours (jelly ' + (jelly ? 'on' : 'off') + '): WebGL; Canvas2D (reason "contours") only for jelly without its ring table', withRes && whyWith === 'webgl' && (jelly ? !without && whyWithout === 'contours' : without && whyWithout === 'webgl'), whyWith + ' / ' + whyWithout);
 }
 /* cell shadows: Canvas2D (reason "cellShadows") while cell.draw's shadow paints something;
  * WebGL when the canvas would paint none (a fully transparent colour, or blur 0 and no offset) */
@@ -925,10 +913,11 @@ check('later bigger cell over the cell\'s labels: WebGL, equal', r.gl && r.d.n =
 scene([makeCell({ x: 25, y: -45, size: 30, targetNick: 'under' }), friend]);
 r = frame(S1);
 check('earlier smaller cell under the badge: WebGL, badge and labels above it, equal', r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + r.d.n + ' px');
-/* multibox ring: over the badge, under the labels */
+/* multibox ring: over the badge, under the labels (the PixiJS ring meshes: its FX layer, fxOk) */
 strokes.on = true;
 windowObj.legendmod = LM;
 LM.multiBoxPlayerExists = true;
+R._lmPixi.fxOk = true;
 setSettings({ map: { FBTracking: true } });
 friend.isPlayerCell = true;
 scene([friend]);
@@ -1423,47 +1412,34 @@ R.drawRings = realDrawRings;
     LM._elWorldEntrance = { active: true };
     R._elEntranceAlpha = 0.5;
     r = frame(S1);
-    const glRingPx = diff(r.out, frame(Object.assign({}, S1)).out).n;
-    check('  join entrance fading in (keeps the overlay): WebGL, the GL scene draws the ring last (over the later cell), no overlay, equal', r.gl && why() === 'webgl' && !r.shown && R._lmRingGl && r.d.n === 0 && !r.ops.includes('main:stroke') && !r.ops.includes('overlay:stroke') && r.ops.includes('gl:stroke'), 'gl ' + r.gl + ' ' + why() + ' shown ' + r.shown + ' ' + r.d.n + ' px ' + r.ops.filter((o) => /stroke/.test(o)).join(' '));
-    {
-        /* sensitivity: the same frame without the GL ring misses it */
-        const keep = R.buildWebGLSelectedRingData;
-        R.buildWebGLSelectedRingData = () => 0;
-        const bad = frame(S1);
-        R.buildWebGLSelectedRingData = keep;
-        check('  (the comparison sees a missing ring)', bad.gl && bad.d.n > 0 && glRingPx === 0, bad.d.n + ' px');
-    }
+    /* (no PixiJS FX layer to stroke it in, the overlay taken: the ring needs Canvas2D, #74 R) */
+    check('  join entrance fading in (keeps the overlay), no PixiJS FX layer: Canvas2D, reason selRing, the ring drawn, equal', !r.gl && why() === 'selRing' && !r.shown && r.d.n === 0 && r.ops.includes('main:stroke'), 'gl ' + r.gl + ' ' + why() + ' shown ' + r.shown + ' ' + r.d.n + ' px ' + r.ops.filter((o) => /stroke/.test(o)).join(' '));
     G._elDeathVisual = { active: true };
     LM._elWorldEntrance = null;
     r = frame({ W: 200, H: 140, dpr: 2, zoom: 0.8, camX: 0, camY: 0 });
     /* the death cinematic is drawn over the overlay later: the ring on the overlay, under it */
-    check('  death cinematic, DPR 2, zoom 0.8: WebGL, the ring on the overlay, equal', r.gl && !R._lmRingGl && r.shown && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' shown ' + r.shown + ' ' + r.d.n + ' px, max ' + r.d.max.toFixed(3));
+    check('  death cinematic, DPR 2, zoom 0.8: WebGL, the ring on the overlay, equal', r.gl && r.shown && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' shown ' + r.shown + ' ' + r.d.n + ' px, max ' + r.d.max.toFixed(3));
     G._elDeathVisual = null;
     LM._elWorldEntrance = { active: true };
     R._elEntranceAlpha = 1;
     r = frame(S1);
-    check('  join entrance faded in: WebGL, the ring on the overlay (it turns with the world), equal', r.gl && !R._lmRingGl && r.shown && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' shown ' + r.shown + ' ' + r.d.n + ' px');
+    check('  join entrance faded in: WebGL, the ring on the overlay (it turns with the world), equal', r.gl && r.shown && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' shown ' + r.shown + ' ' + r.d.n + ' px');
     G._elDeathVisual = { active: true };
     r = frame({ W: 200, H: 140, dpr: 2, zoom: 0.8, camX: 0, camY: 0 });
-    check('  join entrance with the death cinematic: the GL ring again (the overlay stays still)', r.gl && R._lmRingGl && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' ' + r.d.n + ' px');
+    check('  join entrance with the death cinematic (the overlay stays still): Canvas2D, reason selRing, equal', !r.gl && why() === 'selRing' && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' ' + r.d.n + ' px');
     G._elDeathVisual = null;
     R._elEntranceAlpha = 0.5;
     team(['over']);
     r = frame(S1);
-    check('  join entrance with a teammate indicator (GL text pass): WebGL, ring over it, equal', r.gl && R._lmRingGl && r.d.n === 0, 'gl ' + r.gl + ' (' + why() + ') ' + r.d.n + ' px');
+    check('  join entrance with a teammate indicator: Canvas2D, reason selRing, ring over it, equal', !r.gl && why() === 'selRing' && r.d.n === 0, 'gl ' + r.gl + ' (' + why() + ') ' + r.d.n + ' px');
     team([]);
     sel.size = 15;
     r = frame(S1);
-    check('  join entrance, selected cell smaller than the ring width: WebGL, a full disc as the Canvas2D stroke, equal', r.gl && R._lmRingGl && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' ' + r.d.n + ' px');
+    check('  join entrance, selected cell smaller than the ring width: Canvas2D, reason selRing, equal', !r.gl && why() === 'selRing' && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' ' + r.d.n + ' px');
     sel.size = 60;
-    const prog = R.glMbRingProgram;
-    R.glMbRingProgram = null;
-    r = frame(S1);
-    check('  join entrance without the ring program: Canvas2D, reason selRing, equal', !r.gl && why() === 'selRing' && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' ' + r.d.n + ' px');
-    R.glMbRingProgram = prog;
     LM._elWorldEntrance = null;
     r = frame(S1);
-    check('  entrance over: the overlay ring again, no GL ring', r.gl && r.shown && !R._lmRingGl && r.d.n === 0, 'gl ' + r.gl + ' shown ' + r.shown + ' ' + r.d.n + ' px');
+    check('  entrance over: WebGL, the overlay ring again', r.gl && r.shown && r.d.n === 0, 'gl ' + r.gl + ' shown ' + r.shown + ' ' + r.d.n + ' px');
     LM.selected = null;
     r = frame(S1);
     check('  no cell selected: WebGL, overlay hidden, equal', r.gl && !r.shown && r.d.n === 0, 'gl ' + r.gl + ' shown ' + r.shown + ' ' + r.d.n + ' px');
@@ -1475,11 +1451,11 @@ R.drawRings = realDrawRings;
     ms.stickyCell = false;
     r = frame(S1);
     const offPx = diff(r.out, none.out).n;
-    check('  OVL-04 Sticky cell off, a cell still selected: no ring (overlay hidden, no GL ring), equal', r.gl && !r.shown && !R._lmRingGl && offPx === 0 && r.d.n === 0, 'gl ' + r.gl + ' shown ' + r.shown + ' ring px ' + offPx + ' ' + r.d.n + ' px');
+    check('  OVL-04 Sticky cell off, a cell still selected: no ring (overlay hidden), equal', r.gl && !r.shown && offPx === 0 && r.d.n === 0, 'gl ' + r.gl + ' shown ' + r.shown + ' ring px ' + offPx + ' ' + r.d.n + ' px');
     LM._elWorldEntrance = { active: true };
     R._elEntranceAlpha = 0.5;
     r = frame(S1);
-    check('  OVL-04 ...also while the join entrance holds the overlay: no GL ring', r.gl && !R._lmRingGl && r.d.n === 0, 'gl ' + r.gl + ' ring ' + R._lmRingGl + ' ' + r.d.n + ' px');
+    check('  OVL-04 ...also while the join entrance holds the overlay: no ring, WebGL', r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' ' + r.d.n + ' px');
     LM._elWorldEntrance = null;
     LM.selected = null;
     LM.indexedCells = {};
@@ -1609,14 +1585,12 @@ if (R._lmGlMerge) {
     windowObj.playerCellsId = null;
     LM.playerCells = [];
 }
-/* ---- no multibox ring program (it failed to build) ---- */
+/* ---- no PixiJS FX layer (it failed to build): no multibox ring mesh ---- */
 reset();
 strokes.on = true;
 windowObj.legendmod = LM;
 LM.multiBoxPlayerExists = true;
 {
-    const prog = R.glMbRingProgram;
-    R.glMbRingProgram = null;
     const me = makeCell({ x: -20, y: 0, size: 60, targetNick: 'me', isPlayerCell: true });
     const other = makeCell({ x: 80, y: 30, size: 40, targetNick: 'zz' });
     scene([other, me]);
@@ -1626,9 +1600,10 @@ LM.multiBoxPlayerExists = true;
     r = frame(S1);
     check('  that cell far outside the view: WebGL, equal', r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' ' + r.d.n + ' px');
     me.x = -20;
-    R.glMbRingProgram = prog;
+    R._lmPixi.fxOk = true;
     r = frame(S1);
-    check('  with the ring program: WebGL (GL ring pass), equal', r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' ' + r.d.n + ' px');
+    R._lmPixi.fxOk = false;
+    check('  with the FX layer: WebGL (PixiJS ring meshes), equal', r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + why() + ' ' + r.d.n + ' px');
 }
 LM.multiBoxPlayerExists = false;
 strokes.on = false;
@@ -1778,7 +1753,7 @@ reset();
     windowObj.application = keepApp;
     delete G.profiles;
 }
-/* ---- the real cell.draw (stub WebGL context) leaves out the glowing cells of this frame ---- */
+/* ---- the cell packers of the PixiJS scene (_lmCellPack, _lmJellyPack) leave out the glowing cells of this frame ---- */
 for (const jelly of [false, true]) {
     const LMs = { cells: [], playerCells: [], playerCellsMulti: [], play: false, showCustomSkins: true, gameMode: ':ffa' };
     const app = { gameMode: ':ffa', customSkinsCache: {}, customSkinsMap: {}, customSkinKey() { return null; }, loadSkin() { }, _lmTouchSkin() { }, _lmSkinCacheKey(u) { return u; },
@@ -1787,22 +1762,20 @@ for (const jelly of [false, true]) {
     const envB = { window: { legendmod: LMs, application: app }, LM: LMs, application: app, defaultSettings: Db.defaultSettings,
         defaultmapsettings: Object.assign(Db.defaultmapsettings, { jellyPhisycs: jelly, customSkins: false }), ogarcopythelb: { color: '#01d9cc' }, ogario: { viewScale: 1 } };
     const B = new Function('return (' + F.factory + ')')()(envB);
-    B.gl = new Proxy({}, { get: (_t, k) => typeof k === 'string' && /^[A-Z0-9_]+$/.test(k) ? 1 : function () { return {}; } });
-    Object.assign(B, { glCellProgram: {}, glCellInstanceData: new Float32Array(64 * 32), glCellMaxInstances: 64, glJellyStride: 11, glJellyStrokeStride: 7,
+    Object.assign(B, { _lmPixi: { state: 'ready', jelly: true }, glCellInstanceData: new Float32Array(64 * 32), glCellMaxInstances: 64, glJellyStride: 11, glJellyStrokeStride: 7,
         glJellyVertexCapacity: 4096, glJellyVertexData: new Float32Array(4096 * 11), glJellyStrokeCapacity: 4096, glJellyStrokeData: new Float32Array(4096 * 7),
-        glJellyIndexCapacity: 16384, glJellyIndexData: new Uint32Array(16384), glJellyDrawCapacity: 64, glJellyProgram: {}, glJellyStrokeProgram: {},
-        glJellyVAO: {}, glJellyVBO: {}, glJellyStrokeVAO: {}, glJellyStrokeVBO: {}, glSkinArray: {}, glSkinMap: {},
+        glJellyIndexCapacity: 16384, glJellyIndexData: new Uint32Array(16384), glJellyDrawCapacity: 0, glSkinArray: {}, glSkinMap: {},
         _glSkinLayers: { max: 128, next: 0, used: new Array(128).fill(-1), owner: new Array(128).fill(null) },
         scale: 1, camX: 0, camY: 0, canvasWidth: 1920, canvasHeight: 1080, _glSkinFrame: 7 });
-    for (const m of src.matchAll(/this\.(glJelly\w+) =\s*new Int32Array\(\s*this\.glJellyDrawCapacity/g))
-        B[m[1]] = new Int32Array(64);
+    /* the jelly arrays as the PixiJS scene has them (ensureWebGLJellyCapacity) */
+    B.ensureWebGLJellyCapacity(1, 1, 1, 1, 1, false);
     const pts = (n, rr) => Array.from({ length: n }, (_, i) => ({ x: Math.cos(i / n * 2 * Math.PI) * rr, y: Math.sin(i / n * 2 * Math.PI) * rr }));
     const mk = (o) => Object.assign({ x: 0, y: 0, size: 60, color: '#3388ff', targetNick: 'a', skin: '', isPlayerCell: false, isPlayerCellMulti: false,
         isFood: false, isEjected: false, isVirus: false, removed: false, invisible: false, isInView() { return true; }, points: pts(24, 60), maxPointRad: 60 }, o);
     const cs = [mk({}), mk({ isPlayerCell: true, _lmGlowFg: 7 }), mk({ isPlayerCell: true, _lmGlowFg: 6 })];
     let okB;
     try {
-        okB = B.drawWebGLCellBatch(cs) === true;
+        okB = (jelly ? B._lmJellyPack(cs) : B._lmCellPack(cs, B.glCellInstanceData, 64, false)) >= 0;
     }
     catch (e) {
         okB = false;
@@ -1852,12 +1825,10 @@ reset();
 team(['mate']);
 scene([makeCell({ x: -30, y: 30, size: 40, targetNick: 'mate' })]);
 frame(S1);
-const glLost = R.gl;
-R.gl = null;
-R._lmGlLost = true;
+R._lmPixi.lost = true;
 r = frame(S1);
 check('context lost: Canvas2D, overlay hidden, equal', !r.gl && !r.shown && r.d.n === 0, 'gl ' + r.gl + ' shown ' + r.shown + ' ' + r.d.n + ' px');
-R.gl = glLost;
+R._lmPixi.lost = false;
 r = frame(S1);
 check('context back: WebGL, equal', r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + r.d.n + ' px');
 /* ---- OVL-02: merge rings of split own cells ---- */
@@ -2117,9 +2088,7 @@ frame(S1);
 delete SEP.mate;
 scene([mate2]);
 frame(Object.assign({}, S1, { batchFail: true }));
-const glKeep = R.gl;
-R.gl = null;
-R._lmGlLost = true;
+R._lmPixi.lost = true;
 r = frame(S1);
 check('context lost (no context): Canvas2D, equal', !r.gl && r.d.n === 0, 'gl ' + r.gl + ' ' + r.d.n + ' px');
 /* the PixiJS canvas backend drawing: the Canvas2D painters draw its frame (OFF) */
@@ -2130,15 +2099,15 @@ frame(S1);
 R._lmPixiCanvasActive = canvasActive;
 setSettings();
 team(['mate']);
-R.gl = glKeep;
+R._lmPixi.lost = false;
 frame(S1);
 const C = R._lmGlWhyN, GLW = R.GLW || {};
 check('renderer counters exist (real renderFrame lines)', !!(runWhy && runCount && C && C.length === 32), 'why ' + !!runWhy + ' count ' + !!runCount);
 if (C) {
     const named = (k) => C[GLW[k]];
-    check('  4 WebGL frames, 2 coveredEffect, 1 batch, 1 contextLost, 1 off (the PixiJS canvas backend), no reset (the cooldown is gone)', named('WEBGL') === 4 && named('COVER_FX') === 2 && named('BATCH') === 1 &&
+    check('  4 PixiJS frames, 2 coveredEffect, 1 batch, 1 contextLost, 1 off (the PixiJS canvas backend), no reset (the cooldown is gone)', named('PIXI') === 4 && named('WEBGL') === 0 && named('COVER_FX') === 2 && named('BATCH') === 1 &&
         named('LOST') === 1 && named('OFF') === 1 && named('RESET') === 0, Array.from(C).map((v, i) => v ? R.GLW_IDS[i] + ' ' + v : '').filter(Boolean).join(', '));
-    check('  context back: no longer counted as lost', R._lmGlLost === false);
+    check('  context back: the gate passes again', R._lmGlWhy === GLW.WEBGL, R.GLW_IDS[R._lmGlWhy]);
     check('  one counter array for all frames (no per-frame allocation)', C === counts);
     check('  every reason has a name', Object.keys(GLW).every((k) => typeof R.GLW_IDS[GLW[k]] === 'string') && new Set(R.GLW_IDS).size === R.GLW_IDS.length);
 }
@@ -2428,9 +2397,6 @@ setSettings();
         const b = recorder();
         Rb.drawRings(b.ctx);
         check('OVL-05 Sticky cell ring (Canvas2D): on the cell as the map event draws it', b.log.some((x) => x.startsWith('arc 1010,2020,')), b.log.filter((x) => x.startsWith('arc')).join());
-        const d = new Float64Array(9);
-        Rb.buildWebGLSelectedRingData(cell, d, 1);
-        check('OVL-05 Sticky cell ring (GL instance): the same centre', d[0] === 1010 && d[1] === 2020, d[0] + ',' + d[1]);
         LMb.indexedCells = keepSel[0];
         LMb.selected = keepSel[1];
         Db.defaultmapsettings.stickyCell = keepSel[2];
@@ -3796,8 +3762,8 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     Date.now = () => t0 + 30;
     const own = (o) => makeCell(Object.assign({ x: 5, y: 8, size: 60, isPlayerCell: true, _eatPulseTime: t0, _webglZ: 0.5, _lmDrawNoText: true }, o));
     const kOf = (c) => R._lmEatPulseK(c, t0 + 30);
-    const batch = src.slice(src.indexOf('drawWebGLCellBatch(cellsArray) {'));
-    check('eat pulse: the WebGL cell batch pulses its bodies by _lmEatPulseK (the rule the rings use)', /r \*=\s*this\._lmEatPulseK\(\s*cell,\s*_eatPulseRenderNow\s*\)/.test(batch));
+    const batch = src.slice(src.indexOf('_lmCellPack(cellsArray, data, max, noSkins) {'));
+    check('eat pulse: the cell packer of the PixiJS scene (_lmCellPack) pulses its bodies by _lmEatPulseK (the rule the rings use)', /r \*=\s*this\._lmEatPulseK\(\s*cell,\s*_eatPulseRenderNow\s*\)/.test(batch));
     const d9 = new Float32Array(9), glR = {};
     for (const jelly of [false, true]) {
         ms.jellyPhisycs = jelly;

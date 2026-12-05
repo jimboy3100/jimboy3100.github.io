@@ -1,7 +1,7 @@
 /* The multibox ring, with the real code of ogario/ogario.v4.js (lmMultiboxRing with the real
  * lmMultiboxControlledPlayer and getActiveSpect): the ring is only on the cells of the player you
- * control and follows a switch to the unit and back; the WebGL ring pass
- * (buildWebGLMultiboxRingData) takes the same rule; one reused result (no object per cell per
+ * control and follows a switch to the unit and back; the PixiJS ring meshes
+ * (buildWebGLMultiboxRingData) take the same rule; one reused result (no object per cell per
  * frame). node developers/tests/mbring.js */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
@@ -183,15 +183,16 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
 }
 
 {
-    const dI = main.indexOf('        drawWebGLMultiboxRings() {');
+    const dI = main.indexOf('        _lmPixiMbRings() {');
     let drawn = -1;
+    /* the PixiJS ring meshes (_lmPixiMbRings): their instances, the submit counted */
     const D = vm.runInContext('({' + block(mI).trim() + ',\n' + block(pI).trim() + ',\n' + block(dI).trim() +
         ',\n _lmLabelsOnFg() { return false; }, getLegendWorldAttachedRenderPoint(x, y) { return { x: x, y: y }; },' +
-        ' parseWebGLOverlayColor(c) { return [0, 1, 1, 1]; }, scale: 1, gl: {}, glMbRingProgram: {}, glMbRingVAO: {},' +
-        ' glMbRingData: new Float32Array(9 * 8), glMbRingMax: 8 })', ctx) as {
-        glMbRingData: Float32Array; _lmMbRingDraw(gl: unknown, count: number): void; drawWebGLMultiboxRings(): void;
+        ' parseWebGLOverlayColor(c) { return [0, 1, 1, 1]; }, scale: 1, _lmPixiFxView() { },' +
+        ' _lmPixi: { mbRing: { data: new Float32Array(0), n: 0, mesh: null } } })', ctx) as {
+        _lmPixi: { mbRing: { data: Float32Array; n: number } }; _lmPixiFxSubmit(B: { n: number }): void; _lmPixiMbRings(): void;
     };
-    D._lmMbRingDraw = (_gl, count) => { drawn = count; };
+    D._lmPixiFxSubmit = (B) => { drawn = B.n; };
     const u2: MbUnit = { number: 1, player: true, slotId: 2 };
     ctx.spects.length = 0; ctx.spects.push(u2); seat(u2);
     ctx.window.multiboxPlayerEnabled = 1;
@@ -199,9 +200,9 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
     const proxy: RingCell = { spectator: 0, size: 80, x: 10, y: 10, _lmOwnProxy: own, _webglRendered: true };
     const LM = ctx.window.legendmod;
     LM.playerCells = []; LM.playerCellsMulti = [own]; LM._lmMbProxyCells = [proxy];
-    D.drawWebGLMultiboxRings();
+    D._lmPixiMbRings();
     check('Canvas2D rings the main copy drawn for a hidden unit own cell (_lmOwnProxy)', !!ring(proxy));
-    check('...and the WebGL ring pass too (drawWebGLMultiboxRings reads LM._lmMbProxyCells), once', drawn === 1 && D.glMbRingData[2] === 80);
+    check('...and the PixiJS ring meshes too (_lmPixiMbRings reads LM._lmMbProxyCells), once', drawn === 1 && D._lmPixi.mbRing.data[2] === 80);
     ctx.defaultmapsettings = { hideMyName: true, hideMyMass: true, showMass: true };
     ctx.defaultSettings = {};
     ctx.application = { setAutoHideCellInfo: () => false };
@@ -212,7 +213,7 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
         L.lmLabels.call(proxy, 80, null) === 0 && L.lmLabels.call(own, 80, null) === 0 && L.lmLabels.call({ size: 80 }, 80, null) === 3);
     const tI = main.indexOf('        drawWebGLCellText(cell) {');
     const texts: unknown[] = [];
-    const T = vm.runInContext('({' + block(tI).trim() + ', glTextProgram: {}, scale: 1, dpr: 1, _lmNickFont() { return "f"; }, _lmTextOk() { return !!this.glTextProgram; } })', ctx) as {
+    const T = vm.runInContext('({' + block(tI).trim() + ', scale: 1, dpr: 1, _lmNickFont() { return "f"; }, _lmTextOk() { return true; } })', ctx) as {
         getOrCreateTextTexture(t: unknown): null; drawWebGLTextQuad(): void; drawWebGLCellText(c: RingCell): void;
     };
     T.getOrCreateTextTexture = (t) => { texts.push(t); return null; };

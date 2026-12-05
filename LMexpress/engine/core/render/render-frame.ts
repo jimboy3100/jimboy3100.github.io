@@ -364,7 +364,7 @@
             return Math.max(this.canvasWidth / 1080, this.canvasHeight / 1920) * LM.zoomValue;
         },
         /* The screen cull of a cell: the Canvas2D cell pass of renderFrame and the WebGL jelly
-         * batch (drawWebGLCellBatch) leave out a cell of which nothing reaches the screen.
+         * packer (_lmJellyPack) leave out a cell of which nothing reaches the screen.
          * This is the part of the frame (_lmCellOffScreen reads it): the screen is the camera
          * box of this frame before calMinMax grew it by the server views (LM.camMin/Max). The
          * cells the server sends off screen keep their jelly simulation, opponent colours and
@@ -1809,93 +1809,14 @@
                 }
                 /*
                  * ============================================================
-                 * ONE AUTHORITATIVE WEBGL WORLD CELL PASS
+                 * ONE AUTHORITATIVE GPU WORLD CELL PASS
                  * ============================================================
                  *
-                 * THIS IS THE ONLY ACTIVE WORLD-CELL WEBGL CALL.
-                 *
-                 *
-                 * SERVER / DOMAIN DOES NOT CHOOSE THE IMPLEMENTATION
-                 * -------------------------------------------------
-                 *
-                 * There is intentionally NO:
-                 *
-                 *      expandingLand
-                 *      isLegendWorld
-                 *      serverType
-                 *      server URL
-                 *      connectionIntegrity
-                 *
-                 * condition here.
-                 *
-                 *
-                 * ALL SERVERS:
-                 *
-                 *      Agar.io
-                 *      Expanding Land
-                 *      Agar2
-                 *      ImSolo
-                 *      Sigmally
-                 *      etc.
-                 *
-                 * use:
-                 *
-                 *      drawWebGLCellBatch(LM.cells)
-                 *
-                 *
-                 * ============================================================
-                 * JELLY OFF
-                 * ============================================================
-                 *
-                 *      drawWebGLCellBatch()
-                 *
-                 *              ↓
-                 *
-                 *      existing fixed circle/SDF GPU geometry
-                 *
-                 *
-                 * ============================================================
-                 * JELLY ON
-                 * ============================================================
-                 *
-                 *      updateNumPoints()
-                 *
-                 *              ↓
-                 *
-                 *      LM.updateQuadtree()
-                 *
-                 *              ↓
-                 *
-                 *      movePoints()
-                 *
-                 *              ↓
-                 *
-                 *      CURRENT cell.points[]
-                 *
-                 *              ↓
-                 *
-                 *      drawWebGLCellBatch()
-                 *
-                 *              ↓
-                 *
-                 *      dynamic Float32 VBO
-                 *
-                 *              ↓
-                 *
-                 *      gl.bufferSubData()
-                 *
-                 *              ↓
-                 *
-                 *      gl.TRIANGLE_FAN
-                 *
-                 *
-                 * ============================================================
-                 * IMPORTANT
-                 * ============================================================
-                 *
-                 * drawWebGLJellyBatch() DOES NOT EXIST ANYMORE.
-                 *
-                 * Jelly is a geometry branch INSIDE drawWebGLCellBatch().
+                 * The PixiJS cell scene (drawPixiCellScene) is the only world-cell GPU call.
+                 * Server and domain do not choose the implementation: there is no expandingLand,
+                 * isLegendWorld, serverType, server URL or connectionIntegrity condition here.
+                 * Agar.io, Expanding Land, Agar2, ImSolo, Sigmally and the others all use it.
+                 * Jelly physics is a geometry branch inside it (_lmJellyPack), not a second batch.
                  */
                 var unifiedWebGLWorldOK =
                     false;
@@ -1929,24 +1850,15 @@
                             /* no WebGL renderer while PixiJS loads (booted for it, #74 B3) */
                             this._lmPixiWait && !this._lmPixi ? this.GLW.PIXI_LOADING : this.GLW.NO_GL;
                 if (this.gl) this._lmGlLost = false;
-                /* set by the GL scene when it drew the selected-cell ring (drawRings is then left out) */
-                this._lmRingGlDone = false;
-                /* PixiJS chosen: its cell scene instead of the WebGL batch
-                 * (drawPixiCellScene, render-pixi-cells.js; canUseWebGLScene asks _lmPixiCan) */
+                /* PixiJS draws the cells (drawPixiCellScene, render-pixi-cells.js; its gate
+                 * _lmPixiCanScene asks canUseWebGLScene and _lmPixiCan) */
                 var _pixiScene = !!this._lmPixi;
                 var unifiedWebGLAllowed =
-                    !!((this.gl || _pixiScene) &&
-                        typeof this
-                            .drawWebGLCellBatch ===
-                            'function' &&
+                    !!(_pixiScene &&
                         typeof this
                             .canUseWebGLScene ===
                             'function' &&
-                        (_pixiScene ? this._lmPixiCanScene(LM.cells) :
-                        this
-                            .canUseWebGLScene(
-                                LM.cells
-                            ))
+                        this._lmPixiCanScene(LM.cells)
                     );
                 if (
                     unifiedWebGLAllowed
@@ -1954,27 +1866,19 @@
                     /* cacheSkin() uploads new skins eagerly only while this is recent (also into the
                      * PixiJS skin arrays) */
                     this._lmGlSceneAt = Date.now();
-                    /* unifiedWebGLAllowed: this.gl is set, or PixiJS draws (null) */
-                    var worldGl = this.gl;
                     /*
-                     * (blend and depth state: every GL pass sets its own, _lmGlPass)
-                     *
                      * ========================================================
                      * THE ONE AND ONLY WORLD CELL RENDERER CALL
                      * ========================================================
                      */
                     try {
-                        unifiedWebGLWorldOK = _pixiScene ? this.drawPixiCellScene(LM.cells) :
-                            this
-                                .drawWebGLCellBatch(
-                                    LM.cells
-                                );
+                        unifiedWebGLWorldOK = this.drawPixiCellScene(LM.cells);
                     }
                     catch (
                         unifiedWebGLWorldError
                     ) {
                         console.error(
-                            '[WEBGL WORLD] Unified drawWebGLCellBatch failed; complete Canvas fallback:',
+                            '[WEBGL WORLD] PixiJS cell scene failed; complete Canvas fallback:',
                             unifiedWebGLWorldError
                         );
                         unifiedWebGLWorldOK =
@@ -1999,20 +1903,8 @@
                     if (
                         !unifiedWebGLWorldOK
                     ) {
-                        if (_pixiScene && typeof this._lmPixiAbortCellScene === 'function' && this._lmPixi) {
+                        if (typeof this._lmPixiAbortCellScene === 'function' && this._lmPixi) {
                             this._lmPixiAbortCellScene(this._lmPixi);
-                        }
-                        if (worldGl) {
-                        worldGl.clearColor(
-                            0,
-                            0,
-                            0,
-                            0
-                        );
-                        worldGl.clear(
-                            worldGl.COLOR_BUFFER_BIT |
-                            worldGl.DEPTH_BUFFER_BIT
-                        );
                         }
                         for (
                             var unifiedWebGLResetIndex = 0;
@@ -2050,76 +1942,8 @@
                             }
                         }
                     }
-                    /*
-                     * ========================================================
-                     * GPU BODY SUCCESS -> SHARED WEBGL TEXT PASS
-                     * ========================================================
-                     *
-                     * Same text renderer for:
-                     *
-                     *      normal fixed cells
-                     *      dynamic jelly cells
-                     *      viruses
-                     *
-                     * There is NOT a jelly-specific text implementation.
-                     *
-                     * (PixiJS: no ring or text pass yet; canUseWebGLScene let no frame
-                     * through that needs one)
-                     */
-                    else if (!_pixiScene) {
-                        /*
-                         * Multibox rings first: over the GPU bodies and skins,
-                         * under the text. A ring failure leaves the cells alone.
-                         */
-                        try {
-                            this.drawWebGLMultiboxRings();
-                        }
-                        catch (
-                            multiboxRingsError
-                        ) {
-                            if (!this._mbRingsErrorLogged) {
-                                this._mbRingsErrorLogged = true;
-                                console.error('[WEBGL WORLD] Multibox rings failed:', multiboxRingsError);
-                            }
-                        }
-                        if (
-                            this.glTextProgram &&
-                            this.glTextVAO
-                        ) {
-                            var unifiedWebGLTextStarted =
-                                performance.now();
-                            var _lmScText = window._lmScope ? window._lmScope.b('text pass') : -1;
-                            /*
-                             * Use the SAME authoritative cell array/order.
-                             *
-                             * Only cells actually rendered by the GPU receive
-                             * GPU nickname/mass (drawWebGLTextPass).
-                             */
-                            this.drawWebGLTextPass(((worldGl) as WebGL2RenderingContext),
-                                LM.cells
-                            );
-                            if (
-                                window
-                                    .clientProfiler
-                            ) {
-                                window
-                                    .clientProfiler
-                                    .recordText(
-                                        performance.now() -
-                                        unifiedWebGLTextStarted
-                                    );
-                            }
-                            if (_lmScText >= 0 && window._lmScope) window._lmScope.e(_lmScText);
-                        }
-                        /* the selected-cell ring, over everything above, when the overlay is taken */
-                        if (this._lmRingGl) {
-                            try {
-                                this._lmRingGlDone = this.drawWebGLSelectedRing();
-                            } catch (selRingError) {
-                                this._lmRingGlDone = false;
-                            }
-                        }
-                    }
+                    /* (GPU success: the PixiJS cell scene drew the multibox rings and the labels
+                     * itself, drawPixiCellScene) */
                 }
                 /*
                  * ============================================================
@@ -2138,8 +1962,8 @@
                 }
                 /* frames by renderer and Canvas2D reason (developers/tests/overlayfx.js) */
                 /* (PixiJS: PIXI, and PIXI_TODO when its scene met a cell it cannot draw yet) */
-                this._lmGlCount(unifiedWebGLWorldOK ? (this._lmPixi ? this.GLW.PIXI : this.GLW.WEBGL) :
-                    unifiedWebGLAllowed ? (this._lmPixi && this._lmGlWhy === this.GLW.PIXI_TODO ? this.GLW.PIXI_TODO : this.GLW.BATCH) : this._lmGlWhy);
+                this._lmGlCount(unifiedWebGLWorldOK ? this.GLW.PIXI :
+                    unifiedWebGLAllowed ? (this._lmGlWhy === this.GLW.PIXI_TODO ? this.GLW.PIXI_TODO : this.GLW.BATCH) : this._lmGlWhy);
                 /* whether this frame was drawn by WebGL (the pie overlay below, the benches) */
                 this._lmFrameGL = unifiedWebGLWorldOK;
                 this._gpuSceneActive = unifiedWebGLWorldOK;
@@ -2167,9 +1991,9 @@
                         (!_pxO && (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.mergeRings !== false &&
                             !(window.ExternalScripts && defaultmapsettings.mergeTimer === true) &&
                             ((LM.playerCells && LM.playerCells.length > 1) || (LM.playerCellsMulti && LM.playerCellsMulti.length > 1 && this._lmUnitSplit()))) ||
-                        /* the Canvas2D fallbacks of the cursor bubbles and the line split guide (no GL program) */
-                        (!_pxO && (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && defaultmapsettings.bubbleCursorTracker && !this.glBubbleProgram) ||
-                        (!_pxO && LM.lineSplitActive && !this.glLineProgram) ||
+                        /* the Canvas2D cursor bubbles and line split guide (no PixiJS layer: _pxO) */
+                        (!_pxO && (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && defaultmapsettings.bubbleCursorTracker) ||
+                        (!_pxO && LM.lineSplitActive) ||
                         (!_pxO && this._spawnEffect && this._spawnEffect.active) || (!_pxO && (_deathParticles.length > 0 || (LM._lmPings && LM._lmPings.length))) ||
                         (!_pxO && window.LMHudHelpers && window.LMHudHelpers.worldActive && window.LMHudHelpers.worldActive(LM))));
                 if (_lmFgOn) {
@@ -2390,8 +2214,8 @@
                  * individual cells were not reacting to the same perimeter
                  * state.
                  */
-                /* over every cell: on the overlay in a WebGL frame (or drawn by the GL scene) */
-                if (!this._lmRingGlDone) this.drawRings(_lmFxCtx);
+                /* over every cell: on the overlay in a GPU frame (or in the PixiJS layer) */
+                this.drawRings(_lmFxCtx);
                 this.drawRMB();
                 if (LM._lmPings && LM._lmPings.length) this.drawLmPings(_lmFxCtx);
                 if (_lmScRings >= 0 && window._lmScope) window._lmScope.e(_lmScRings);

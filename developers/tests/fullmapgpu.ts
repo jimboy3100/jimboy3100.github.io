@@ -93,9 +93,10 @@ function countingGL(): CountingGl {
 
 interface SimCell { id: number; nick: string; mass: number; skin: string }
 interface RendererInstance {
-    gl: CountingGl;
-    glTextProgram: Record<string, unknown>;
-    glTextVAO: Record<string, unknown>;
+    /* the PixiJS renderer's raw context the label atlas, text and skin arrays live in (_lmTextGl, _lmSkinGl) */
+    _lmPixi: { text: boolean; skins: boolean; lost: boolean; rawGl: boolean; gl: CountingGl };
+    _lmPixiTexArray(w: number, h: number, d: number): { tex: GlObj; src: { destroy(): void } };
+    glTextAtlasBanks: number;
     _glSkinFrame: number;
     _lmTextAtlas?: { banks: unknown[]; layers: number };
     glTextCache: Map<string, { tex?: unknown }>;
@@ -108,7 +109,6 @@ interface RendererInstance {
     ctx: Record<string, unknown>;
     _lmConnBoxes?: Record<string, unknown>;
     _lmViewGrid?: unknown[];
-    initWebGLTextAtlas(gl: CountingGl, fn: () => Record<string, unknown>, buf: GlObj): void;
     _lmGlSkinArrayMake(gl: CountingGl): void;
     _lmTextFrameBegin(): void;
     getOrCreateTextTexture(nick: string, font: string, fill: string, stroke: string, w: number): void;
@@ -143,10 +143,11 @@ try {
         defaultmapsettings: Object.assign({}, defaults.defaultmapsettings), ogarcopythelb: {}, ogario: {} };
     const R = (new Function('return (' + F.factory + ')')() as (e: typeof env) => RendererInstance)(env);
     const gl = countingGL();
-    R.gl = gl;
-    R.glTextProgram = {};
-    R.glTextVAO = {};
-    R.initWebGLTextAtlas(gl, () => ({}), gl.createBuffer());
+    R._lmPixi = { text: true, skins: true, lost: false, rawGl: false, gl };
+    /* a PixiJS texture array source (render-pixi-text.js): its texture on the counting context */
+    R._lmPixiTexArray = (_w, _h, d) => { const t = gl.createTexture(); gl.layers.set(t, d); return { tex: t, src: { destroy() { gl.deleteTexture(t); } } }; };
+    /* the label atlas program's banks (_lmPixiTextBuild) */
+    R.glTextAtlasBanks = 8;
     R._lmGlSkinArrayMake(gl);
     /* the text idle timer is not started (a real timer would keep node running); the idle free is
      * checked by renderbatch.js */

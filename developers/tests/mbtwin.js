@@ -487,8 +487,8 @@ for (const raw of [false, true])
     check('provisional unit: its own cell hidden, the main copy drawn instead and marked ours for the frame (_lmOwnProxy)', own.invisible && !ownM.invisible && ownM._lmOwnProxy === own && !own._lmOwnProxy && !enemy._lmOwnProxy && !enemy2._lmOwnProxy);
     check('...the mark makes it no own cell: not isPlayerCell / isPlayerCellMulti, playerCellsMulti unchanged', !ownM.isPlayerCell && !ownM.isPlayerCellMulti && LM.playerCellsMulti.length === 1 && LM.playerCellsMulti[0] === own);
     check('...lmMbOwnUnitCell ("Eaten by", the death particles) counts it as my unit', ctx.lmMbOwnUnitCell(ownM) === true && ctx.lmMbOwnUnitCell(enemy) === false);
-    /* the WebGL ring pass reads this frame's main copies from LM._lmMbProxyCells (drawWebGLMultiboxRings) */
-    check('...and listed once in LM._lmMbProxyCells for the WebGL ring pass', !!LM._lmMbProxyCells && LM._lmMbProxyCells.length === 1 && LM._lmMbProxyCells[0] === ownM);
+    /* the PixiJS ring meshes read this frame's main copies from LM._lmMbProxyCells (_lmPixiMbRings) */
+    check('...and listed once in LM._lmMbProxyCells for the multibox ring pass', !!LM._lmMbProxyCells && LM._lmMbProxyCells.length === 1 && LM._lmMbProxyCells[0] === ownM);
     let every = true;
     for (let f = 0; f < 3; f++) {
         run(LM.cells, 1, ctx);

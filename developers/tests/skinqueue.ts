@@ -10,7 +10,9 @@
  *     frame always moves, a new frame (or a timer) starts with the whole budget;
  *   - a simulated burst (both queues full, random job costs): skin ms per frame p50/p95/p99/max
  *     and frames until both are done, previous version vs this one.
- * In headless Chrome (skipped without Chrome), the real drawRender of both versions:
+ * In headless Chrome (skipped without Chrome), the real drawRender of both versions (this one on
+ * PixiJS, its skin arrays on the raw WebGL2 context of PixiJS; the previous one on its own WebGL
+ * renderer):
  *   - 120 new skins on screen at once: createImageBitmap calls running at once, decoded bitmap
  *     bytes held, frames until every skin has its layer, ms of skin work per frame, and the
  *     texels of every layer (must be the same in both versions);
@@ -117,6 +119,8 @@ interface SqGl {
 }
 interface SqRenderer {
     gl: SqGl | null;
+    _lmSkinGl(): SqGl | null;
+    _lmPixi?: { renderer: { resetState(): void } } | null;
     glCanvas: SqCanvas;
     canvasWidth: number;
     canvasHeight: number;
@@ -124,6 +128,7 @@ interface SqRenderer {
     glSkinMap: Record<string, number | undefined>;
     _glSkinFrame?: number;
     _lmSkinReady?: unknown[];
+    /* the previous version's own WebGL renderer */
     initWebGL(): void;
     uploadSkinTexture(url: string, node: SqCanvas | SqImg): number;
     _lmSkinLayerUsed(l: number): void;
@@ -180,9 +185,12 @@ interface MinimalWebSocket {
 }
 declare const WebSocket: new (url: string) => MinimalWebSocket;
 declare const document: { createElement(tag: 'canvas'): SqCanvas };
+interface SqSetup { R: SqRenderer; env: unknown }
 declare const window: {
     createImageBitmap: (...args: unknown[]) => Promise<SqBitmap>;
     requestAnimationFrame: (cb: (stamp: number) => void) => number;
+    __sqOld: string;
+    __glb: { pxSetup(src: string, defaults: unknown, cfg: Record<string, unknown>, scene: unknown[]): Promise<SqSetup>; gpuEnd(o: SqSetup): void };
 };
 declare const Image: new () => SqImg;
 declare function requestAnimationFrame(cb: (stamp: number) => void): number;
@@ -390,7 +398,9 @@ function pageLib() {
         for (var k = 0; k < n; k++) imgs.push(await img(paint(k, k % 3 ? 512 : 400, 512, k % 4 === 1)));
         return imgs;
     }
-    function make(factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }): SqRenderer {
+    /* this version: its PixiJS scene (glbatch.js pxSetup); the previous one: its WebGL renderer */
+    async function make(factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }): Promise<SqSetup> {
+        if (factorySrc !== window.__sqOld) return window.__glb.pxSetup(factorySrc, defaults, { scale: 1 }, []);
         var env = { window: { navigator: { deviceMemory: 8 }, devicePixelRatio: 1, legendmod: { cells: [] } }, LM: { cells: [] }, application: { customSkinsCache: {} },
             defaultSettings: defaults.defaultSettings, defaultmapsettings: defaults.defaultmapsettings, ogarcopythelb: {}, ogario: {} };
         var R = ((0, eval)('(' + factorySrc + ')') as (e: typeof env) => SqRenderer)(env);
@@ -399,7 +409,14 @@ function pageLib() {
         R.glCanvas = canvas; R.canvasWidth = 640; R.canvasHeight = 480;
         R.initWebGL();
         if (!R.gl) throw new Error('initWebGL failed');
-        return R;
+        return { R: R, env: env };
+    }
+    /* the skin context: the previous version's gl, PixiJS's raw context */
+    function glOf(R: SqRenderer): SqGl { return (R.gl || R._lmSkinGl())!; }
+    /* the renderer gone: PixiJS destroyed, or the previous version's context lost */
+    function end(o: SqSetup): void {
+        if (o.R._lmPixi) window.__glb.gpuEnd(o);
+        else if (o.R.gl) o.R.gl.getExtension('WEBGL_lose_context').loseContext();
     }
     /* counts createImageBitmap calls running at once, bitmaps alive, and times the skin frame jobs */
     function instrument(_R: SqRenderer) {
@@ -436,19 +453,20 @@ function pageLib() {
     }
     function frame(): Promise<number> { return new Promise(function (d) { requestAnimationFrame(d); }); }
     function texels(R: SqRenderer, layer: number): Uint8Array {
-        var gl = R.gl!, fb = gl.createFramebuffer(), b = new Uint8Array(512 * 512 * 4);
+        var gl = glOf(R), fb = gl.createFramebuffer(), b = new Uint8Array(512 * 512 * 4);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
         gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, R.glSkinArray, 0, layer);
         gl.readPixels(0, 0, 512, 512, gl.RGBA, gl.UNSIGNED_BYTE, b);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
         gl.deleteFramebuffer(fb);
+        if (R._lmPixi) R._lmPixi.renderer.resetState();
         return b;
     }
     function hash(b: Uint8Array): number { var h = 2166136261; for (var i = 0; i < b.length; i += 3) h = Math.imul(h ^ b[i], 16777619); return h >>> 0; }
     /* every frame: the draw asks for each skin on screen that has no layer yet (as the cell batch) */
     async function burst(factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }, n: number): Promise<SqBurstRes> {
         var list = await images(n);
-        var R = make(factorySrc, defaults);
+        var o = await make(factorySrc, defaults), R = o.R;
         /* the skin canvases (as cacheSkin made them earlier) and a renderer that has run for a
          * while: the GPU process has drawn the 120 canvases and set up the context (shader
          * compiles, the 128 MB skin array). Made at once right before the burst, the first
@@ -481,8 +499,8 @@ function pageLib() {
          * (returned as warm): 20-170 ms in both versions, mostly the first _lmSkinGpuPut */
         var warm = st.frameMs[st.firstUp] || 0;
         var fm = Object.keys(st.frameMs).sort(function (a, b) { return Number(a) - Number(b); }).filter(function (k) { return +k !== st.firstUp; }).map(function (k) { return st.frameMs[Number(k)]; });
-        var err = R.gl!.getError();
-        R.gl!.getExtension('WEBGL_lose_context').loseContext();
+        var err = glOf(R).getError();
+        end(o);
         return { frames: frames, uploaded: hashes.filter(function (h) { return h !== -1; }).length, hashes: hashes, maxInflight: st.maxInflight,
             maxAliveMB: st.maxAlive, made: st.made, closed: st.closed, jobMs: fm, drawMs: drawMs, glError: err, up: up, gp: gp, warm: warm };
     }
@@ -491,7 +509,7 @@ function pageLib() {
      * next frame job); 20 others stay on screen. Then all are asked for again. */
     async function stale(factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }): Promise<SqStaleRes> {
         var list = await images(28);
-        var R = make(factorySrc, defaults), st = instrument(R);
+        var o = await make(factorySrc, defaults), R = o.R, st = instrument(R);
         var nodes = list.map(cut), urls = list.map(function (_, i) { return 'https://skins.test/s' + i + '.png'; });
         var plain: SqCanvas[] = [], purls: string[] = [];
         for (var p = 0; p < 6; p++) {
@@ -537,13 +555,13 @@ function pageLib() {
         var again = 0;
         for (i = 20; i < 34; i++) { var av = R.glSkinMap[i < 28 ? urls[i] : purls[i - 28]]; if (av !== undefined && av >= 0) again++; }
         st.restore(); st.restoreRaf();
-        R.gl!.getExtension('WEBGL_lose_context').loseContext();
+        end(o);
         return { on: on, off: off, aliveAfter: aliveAfter, again: again, closed: st.closed, made: st.made };
     }
     /* an image createImageBitmap could not decode (_lmBmpFail): where its upload happens and its texels */
     async function fallback(factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }): Promise<SqFallbackRes> {
         var list = await images(3);
-        var R = make(factorySrc, defaults), gl = R.gl!;
+        var o = await make(factorySrc, defaults), R = o.R, gl = glOf(R);
         var inDraw = 0, drawing = false, t3 = gl.texSubImage3D, upMs: number[] = [];
         /* upMs: main-thread time of each upload from the picture itself, with the GPU wait it
          * causes (a 1-pixel readback right after it, which waits for the upload to finish) */
@@ -575,23 +593,24 @@ function pageLib() {
         }
         gl.texSubImage3D = t3;
         var err = gl.getError();
-        gl.getExtension('WEBGL_lose_context').loseContext();
+        end(o);
         return { hashes: res, inDraw: inDraw, glError: err, upMs: upMs };
     }
     /* decodes started, then the context is lost before they finish */
     async function lost(factorySrc: string, defaults: { defaultSettings: unknown; defaultmapsettings: unknown }): Promise<SqLostRes> {
         var list = await images(8);
-        var R = make(factorySrc, defaults), st = instrument(R);
+        var o = await make(factorySrc, defaults), R = o.R, st = instrument(R);
         var nodes = list.map(cut);
         R._glSkinFrame = 1;
         for (var i = 0; i < 8; i++) R.uploadSkinTexture('https://skins.test/l' + i + '.png', nodes[i]);
-        R.gl!.getExtension('WEBGL_lose_context').loseContext();
-        R.gl = null;
+        glOf(R).getExtension('WEBGL_lose_context').loseContext();
+        if (R.gl) R.gl = null;
         var t0 = performance.now();
         while (st.inflight && performance.now() - t0 < 5000) await frame();
         var aliveAtOnce = st.alive;
         for (i = 0; i < 5; i++) await frame();
         st.restore(); st.restoreRaf();
+        if (R._lmPixi) window.__glb.gpuEnd(o);
         return { made: st.made, aliveAtOnce: aliveAtOnce, alive: st.alive };
     }
     return { burst: burst, stale: stale, fallback: fallback, lost: lost };
@@ -642,7 +661,9 @@ async function browser(): Promise<void> {
         };
         await send('Runtime.enable');
         await guard.install(send, { sessions: true });
-        await evaluate('window.__sq = (' + pageLib.toString() + ')(); window.__sqOld = ' + JSON.stringify(OLD.factory) + '; window.__sqNew = ' + JSON.stringify(NEW.factory) +
+        /* PixiJS (the vendored bundle) and glbatch.js's page helpers for this version's renderer */
+        await evaluate(fs.readFileSync(path.join(root, 'LMexpress', 'vendor', 'pixi-8.23.0.min.js'), 'utf8') + '\n;typeof PIXI');
+        await evaluate('window.__glbSkinned = {}; window.__glb = (' + glb.pageLib.toString() + ')(); window.__sq = (' + pageLib.toString() + ')(); window.__sqOld = ' + JSON.stringify(OLD.factory) + '; window.__sqNew = ' + JSON.stringify(NEW.factory) +
             '; window.__sqDefaults = ' + NEW.defaults + '; true');
 
         /* alternating runs: the machine may be busy, so old and new take turns */

@@ -369,9 +369,7 @@
                 ctx.restore();
             }
         },
-        /* GLSL of the multibox ring program (glMbRingProgram: multibox rings and the selected ring):
-         * shared by initWebGLMultiboxRings and the PixiJS ring meshes
-         * (render-pixi-fx.js) */
+        /* GLSL of the multibox ring program: the PixiJS ring meshes (render-pixi-fx.js) */
         _lmGlslMbRing() {
             return {
                 vs: `#version 300 es
@@ -412,55 +410,9 @@
             };
         },
         /*
-         * Multibox rings over cells drawn by WebGL: an instanced ring quad per
-         * own cell at that cell's depth, so the ring covers its own body and
-         * skin (LEQUAL, like the body's border) but not bigger cells in front.
-         * Built by initWebGL(), so it is rebuilt after a context loss.
-         *
-         * Instance: x, y, radius, inner radius / radius, r, g, b, a, depth z.
-         */
-        initWebGLMultiboxRings(gl, createAndLinkProgram, quadVBO) {
-            this.glMbRingProgram = null;
-            this.glMbRingVAO = null;
-            this.glMbRingInstanceVBO = null;
-            var glsl = this._lmGlslMbRing(), vs = glsl.vs, fs = glsl.fs;
-            var program = createAndLinkProgram(gl, vs, fs);
-            if (!program)
-                return;
-            this.glMbRingMax = 256;
-            this.glMbRingData = new Float32Array(this.glMbRingMax * 9);
-            this.u_mbRing_viewCenter = gl.getUniformLocation(program, 'u_viewCenter');
-            this.u_mbRing_viewScale = gl.getUniformLocation(program, 'u_viewScale');
-            var vao = gl.createVertexArray();
-            this._lmGlVao(gl, vao);
-            gl.bindBuffer(gl.ARRAY_BUFFER, quadVBO);
-            var aUnit = gl.getAttribLocation(program, 'a_unitPos');
-            gl.enableVertexAttribArray(aUnit);
-            gl.vertexAttribPointer(aUnit, 2, gl.FLOAT, false, 0, 0);
-            var instanceVBO = gl.createBuffer();
-            gl.bindBuffer(gl.ARRAY_BUFFER, instanceVBO);
-            gl.bufferData(gl.ARRAY_BUFFER, this.glMbRingData.byteLength, gl.DYNAMIC_DRAW);
-            var stride = 9 * 4;
-            /* , floats, offset */
-            var attribs = [['a_center', 2, 0], ['a_radius', 1, 2], ['a_inner', 1, 3], ['a_color', 4, 4], ['a_z', 1, 8]];
-            for (var i = 0; i < attribs.length; i++) {
-                var loc = gl.getAttribLocation(program, attribs[i][0]);
-                if (loc < 0)
-                    continue;
-                gl.enableVertexAttribArray(loc);
-                gl.vertexAttribPointer(loc, attribs[i][1], gl.FLOAT, false, stride, attribs[i][2] * 4);
-                gl.vertexAttribDivisor(loc, 1);
-            }
-            this._lmGlVao(gl, null);
-            gl.bindBuffer(gl.ARRAY_BUFFER, null);
-            this.glMbRingProgram = program;
-            this.glMbRingVAO = vao;
-            this.glMbRingInstanceVBO = instanceVBO;
-        },
-        /*
-         * Fill glMbRingData for the own cells drawn by WebGL this frame
-         * (_webglRendered, _webglZ). Returns the instance count. Separate from
-         * the draw so it can be checked without a GL context.
+         * Fill data with the multibox ring instances of the own cells drawn on the GPU this frame
+         * (_webglRendered, _webglZ) for the PixiJS ring meshes. Returns the instance count.
+         * Separate from the draw so it can be checked without a GL context.
          */
         buildWebGLMultiboxRingData(lists, data, max) {
             var count = 0;
@@ -485,7 +437,8 @@
             }
             return count;
         },
-        /* One ring instance (9 floats at o) of this WebGL cell; false when it has no ring */
+        /* One ring instance (9 floats at o: x, y, radius, inner radius / radius, r, g, b, a, depth z)
+         * of this GPU cell; false when it has no ring */
         _lmMbRingPut(cell, data, o, scale) {
             /* around the body as the cell batch draws it: eat pulse on the circles, not on
              * the jelly perimeters (Jelly physics on) */
@@ -512,77 +465,6 @@
             data[o + 6] = rgba[2];
             data[o + 7] = rgba[3];
             data[o + 8] = cell._webglZ || 0.5;
-            return true;
-        },
-        drawWebGLMultiboxRings() {
-            var gl = this.gl;
-            if (!gl || !this.glMbRingProgram || !this.glMbRingVAO)
-                return;
-            var LM = window.legendmod;
-            if (!LM || !LM.multiBoxPlayerExists)
-                return;
-            var lists = this._lmMbRingLists || (this._lmMbRingLists = [null, null, null]);
-            lists[0] = LM.playerCells;
-            lists[1] = LM.playerCellsMulti;
-            /* the main copies drawn for a hidden unit own cell this frame (lmMbFrameHide) */
-            lists[2] = LM._lmMbProxyCells;
-            var count = this.buildWebGLMultiboxRingData(lists, this.glMbRingData, this.glMbRingMax);
-            if (!count)
-                return;
-            this._lmMbRingDraw(gl, count, gl.LEQUAL);
-        },
-        /* Draws the first count instances of glMbRingData with the multibox ring program, depth
-         * test depthFunc (0: none) without depth writes. */
-        _lmMbRingDraw(gl, count, depthFunc) {
-            var scale = this.scale || 1;
-            /* the main canvas is premultiplied: alpha blends (ONE, ONE_MINUS_SRC_ALPHA) as in the
-             * frame blend, else the background shows through */
-            this._lmGlPass(gl, this.glMbRingProgram, this.glMbRingVAO, 1, depthFunc, false);
-            gl.uniform2f(this.u_mbRing_viewCenter, this.camX, this.camY);
-            gl.uniform2f(this.u_mbRing_viewScale, 2.0 * scale / this.canvasWidth, 2.0 * scale / this.canvasHeight);
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.glMbRingInstanceVBO);
-            /* (the WebGL2 offset / length form: no subarray per call) */
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glMbRingData, 0, count * 9);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-            gl.bindBuffer(gl.ARRAY_BUFFER, null);
-        },
-        /* The ring of drawRing (drawRings: the selected cell, 20 units wide inside its edge,
-         * white at 0.75) as one instance of the multibox ring program into data: centre, outer
-         * radius, inner radius / outer, colour, depth. The program fades an edge over the pixel
-         * inside it, Canvas2D antialiasing over the pixel across it: both radii are half a pixel
-         * (px: world units per canvas pixel) bigger, so the edges are where Canvas2D has them.
-         * 0 when drawRing strokes nothing there (no positive arc radius). */
-        buildWebGLSelectedRingData(cell, data, px) {
-            var size = cell ? cell.size : 0;
-            if (!(size > 10) || !Number.isFinite(size) || !Number.isFinite(cell.x) || !Number.isFinite(cell.y))
-                return 0;
-            var h = px > 0 && Number.isFinite(px) ? 0.5 * px : 0;
-            /* EXPANDING LAND: where drawRings puts it (the cell as map events draw it) */
-            var pt = this.getLegendWorldAttachedRenderPoint(cell.x, cell.y, this._elMapPointA);
-            data[0] = pt.x;
-            data[1] = pt.y;
-            data[2] = size + h;
-            data[3] = size > 20 ? (size - 20 + h) / (size + h) : 0;
-            data[4] = 1;
-            data[5] = 1;
-            data[6] = 1;
-            data[7] = 0.75;
-            data[8] = 0;
-            return 1;
-        },
-        /* The selected-cell ring in a WebGL frame whose overlay is taken (join entrance, death
-         * cinematic: canUseWebGLScene _lmRingGl): drawn last in the GL scene, over every GL cell
-         * and label as drawRings draws it after the cell pass. True when drawn (or nothing to
-         * draw), so renderFrame does not draw it again (_lmRingGlDone). */
-        drawWebGLSelectedRing() {
-            var gl = this.gl, LM = window.legendmod;
-            if (!gl || !this.glMbRingProgram || !this.glMbRingVAO || !this.glMbRingData || !LM || !LM.indexedCells)
-                return false;
-            var scale = this.scale || 1;
-            var dpr = this.glCanvas && this.canvasWidth > 0 ? this.glCanvas.width / this.canvasWidth : 1;
-            if (!this.buildWebGLSelectedRingData(LM.indexedCells[LM.selected], this.glMbRingData, 1 / (scale * dpr)))
-                return true;
-            this._lmMbRingDraw(gl, 1, 0);
             return true;
         },
         /*
@@ -762,9 +644,8 @@
             }
             return count;
         },
-        /* The bubble instances of drawWebGLBubbleBatchCursor (9 floats: centre, radius, gradient
-         * direction, colour) into data, at most max: the count. Shared by the WebGL batch and the
-         * PixiJS bubble mesh. */
+        /* The bubble instances of the PixiJS bubble mesh (drawWebGLBubbleBatchCursor; 9 floats:
+         * centre, radius, gradient direction, colour) into data, at most max: the count. */
         _lmBubblePack(players, cursorX, cursorY, colorHex, alphaVal, data, max) {
             var count = 0;
             var viewScale = this.scale || 1;
@@ -815,31 +696,16 @@
             }
             return count;
         },
-        /* WebGL2 gradient bubble batch for cursor tracking — direction is toward cursor, not stored targetX/Y */
+        /* The gradient bubbles of cursor tracking (direction toward the cursor, not the stored
+         * targetX/Y) as the PixiJS bubble mesh (render-pixi-fx.js). false: Canvas2D draws them */
         drawWebGLBubbleBatchCursor(players, cursorX, cursorY, colorHex, alphaVal) {
-            /* the PixiJS bubble mesh (render-pixi-fx.js) */
-            if (this._lmPixi)
-                return !!(players && players.length) && this.drawPixiBubbles(players, cursorX, cursorY, colorHex, alphaVal);
-            if (!this.gl || !this.glBubbleProgram || !players || !players.length)
+            if (!this._lmPixi)
                 return false;
-            var gl = this.gl;
-            var data = this.glBubbleData;
-            var count = this._lmBubblePack(players, cursorX, cursorY, colorHex, alphaVal, data, 2000);
-            var viewScale = this.scale || 1;
-            if (count === 0)
-                return true;
-            /* over the GL scene: the frame blend, no depth test */
-            this._lmGlPass(gl, this.glBubbleProgram, this.glBubbleVAO, 1, 0);
-            gl.uniform2f(this.u_bubble_viewCenter, this.camX, this.camY);
-            gl.uniform2f(this.u_bubble_viewScale, 2.0 * viewScale / this.canvasWidth, 2.0 * viewScale / this.canvasHeight);
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.glBubbleInstanceVBO);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * 9);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-            return true;
+            return !!(players && players.length) && this.drawPixiBubbles(players, cursorX, cursorY, colorHex, alphaVal);
         },
-        /* The line instances of drawWebGLLineBatch (8 floats: start, end, colour) into data, at most
-         * max: the count, -1 when there are more lines than that (the batch is not drawn). Shared by
-         * the WebGL batch and the PixiJS line mesh. */
+        /* The line instances of the PixiJS line mesh (drawWebGLLineBatch; 8 floats: start, end,
+         * colour) into data, at most max: the count, -1 when there are more lines than that (the
+         * batch is not drawn). */
         _lmLinePack(players, cursorX, cursorY, colorHex, alphaVal, data, max) {
             var count = 0;
             var color = this.parseWebGLOverlayColor(colorHex, "#ffffff");
@@ -878,42 +744,10 @@
             return count;
         },
         drawWebGLLineBatch(players, cursorX, cursorY, colorHex, alphaVal, lineWidth) {
-            /* the PixiJS line mesh (render-pixi-fx.js) */
-            if (this._lmPixi)
-                return !!(players && players.length) && this.drawPixiLines(players, cursorX, cursorY, colorHex, alphaVal, lineWidth);
-            if (!this.gl ||
-                !this.glLineProgram ||
-                !players ||
-                !players.length) {
+            /* the PixiJS line mesh (render-pixi-fx.js); false: Canvas2D draws the lines */
+            if (!this._lmPixi)
                 return false;
-            }
-            var gl = this.gl;
-            var data = this.glLineData;
-            var width = this._lmOverlayPositive(lineWidth, 4);
-            var count = this._lmLinePack(players, cursorX, cursorY, colorHex, alphaVal, data, 200);
-            if (count < 0) {
-                return false;
-            }
-            if (count === 0) {
-                return true;
-            }
-            var viewScale = this.scale || 1;
-            /* over the GL scene: the frame blend, no depth test */
-            this._lmGlPass(gl, this.glLineProgram, this.glLineVAO, 1, 0);
-            gl.uniform2f(this.u_line_viewCenter, this.camX, this.camY);
-            gl.uniform2f(this.u_line_viewScale, 2 *
-                viewScale /
-                this.canvasWidth, 2 *
-                viewScale /
-                this.canvasHeight);
-            gl.uniform1f(this.u_line_halfLineWidth, width * 0.5);
-            gl.uniform1i(this.u_line_dashed, 0);
-            gl.uniform1f(this.u_line_dashLength, 1);
-            gl.uniform1f(this.u_line_gapLength, 0);
-            gl.bindBuffer(gl.ARRAY_BUFFER, this.glLineInstanceVBO);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * 8);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-            return true;
+            return !!(players && players.length) && this.drawPixiLines(players, cursorX, cursorY, colorHex, alphaVal, lineWidth);
         },
         /* ===== WebGL Text-as-Texture Rendering =====
          * Renders nick/mass/chat text to an offscreen Canvas2D, uploads as GL texture,

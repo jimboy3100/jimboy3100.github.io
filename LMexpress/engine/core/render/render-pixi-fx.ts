@@ -423,7 +423,7 @@
             S.renderer.render({ container: gpu.maskContainer, target: gpu.maskRT, clear: true, clearColor: [0, 0, 0, 0] });
             S.renderer.render({ container: gpu.hContainer, target: gpu.hRT, clear: true, clearColor: [0, 0, 0, 0] });
         },
-        /* drawWebGLMultiboxRings with PixiJS: the rings of the GPU cells after the bodies */
+        /* the multibox rings of the GPU cells after the bodies (buildWebGLMultiboxRingData) */
         _lmPixiMbRings(): void {
             var P = this._lmPixi as LmFxGhostState | null | undefined, LM = window.legendmod;
             if (!P || !P.mbRing || !LM || !LM.multiBoxPlayerExists) return;

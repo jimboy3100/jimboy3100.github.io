@@ -3,8 +3,8 @@
 (function () {
     var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {});
     window._lmMergeDescriptors(drawRender, {
-        /* the label layer, made once with the renderer (_lmPixiBuild); the text state of initWebGL
-         * that the pass needs (caches, raster canvas, instance array) when no gl made it */
+        /* the label layer, made once with the renderer (_lmPixiBuild), and the text state the pass
+         * needs (caches, raster canvas, instance array) */
         _lmPixiTextBuild(P) {
             var X = window.PIXI;
             var banks = this.glTextAtlasBanks = this.glTextAtlasBanks || 8;
@@ -37,7 +37,7 @@
             layer.addChild(new X.RenderContainer({ render: function (r) { r.gl.depthFunc(r.gl.LESS); } }));
             P.text = true;
         },
-        /* the text caches of a new context (initWebGL does the same for gl) */
+        /* the text caches of a new context */
         _lmPixiTextReset() {
             var P = this._lmPixi;
             if (this._lmTextIdleTimer)
