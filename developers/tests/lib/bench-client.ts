@@ -238,7 +238,7 @@ function fmtRow(r: BenchResultRow, prev?: BenchResultRow | null): string {
     return '| ' + [r.name, r.fps + (pr ? delta(r.fps, pr.fps) : ''), r.frameMs.p50 + '/' + r.frameMs.p95 + '/' + r.frameMs.p99,
         r.renderMs.p50 + (pr ? delta(r.renderMs.p50, pr.renderMs.p50) : '') + '/' + r.renderMs.p95, r.glShare,
         Math.round(r.packetMsPerSec * 10) / 10, g('jelly prepare') + '/' + g('jelly build') + '/' + Math.round((g('jelly move') + g('jelly physics')) * 1000) / 1000, g('food'),
-        Math.round((g('text pass') + g('text raster')) * 1000) / 1000, na(c.uploadMs) + ' / ' + na(c.textRasters),
+        Math.round((g('text pass') + g('text raster')) * 1000) / 1000, g('mb hide') + '/' + g('dl sync') + '/' + g('tile packets') + '/' + g('tile queue'), na(c.uploadMs) + ' / ' + na(c.textRasters),
         na(c.draws), na(c.gpuMs) + (c.gpuDrainMs != null ? ' (drain ' + c.gpuDrainMs + ')' : ''), na(c.pointsSubmitted) + '/' + na(c.pointsIndexed), r.world.cells + '/' + r.world.food,
         lt ? (lt.supported === false ? 'n/a' : lt.count + ' / ' + lt.msPerSec + ' / ' + lt.max) : '',
         fo ? fo.observations + ' / ' + fo.drawn + ' / ' + fo.unique : '', r.heapMB.after,
@@ -256,10 +256,10 @@ function summaryMd(meta: BenchMeta, results: readonly BenchResultRow[], prevByNa
     L.push('- anti-aliasing: ' + aaText(meta.aa));
     if (meta.adapter) L.push('- WebGPU adapter: ' + [meta.adapter.vendor, meta.adapter.architecture, meta.adapter.device, meta.adapter.description].filter(Boolean).join(' / ') + (meta.adapter.fallback ? ' (fallback adapter: numbers void)' : '') + ' (' + meta.adapter.source + ')');
     L.push('- page errors: ' + meta.errors.length, '');
-    L.push('| scene | FPS | frame p50/p95/p99 ms | render p50/p95 ms | GL share | packets ms/s | jelly prep/build/move ms | food ms | text ms | GL upload ms / label rasters | GL draws | GPU ms (info) | jelly points sub/idx | cells/food | long tasks n / ms/s / max ms | food seen / drawn / unique | heap MB | frame diff max / px |');
-    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+    L.push('| scene | FPS | frame p50/p95/p99 ms | render p50/p95 ms | GL share | packets ms/s | jelly prep/build/move ms | food ms | text ms | mb hide / dl sync / tile packets / tile queue ms | GL upload ms / label rasters | GL draws | GPU ms (info) | jelly points sub/idx | cells/food | long tasks n / ms/s / max ms | food seen / drawn / unique | heap MB | frame diff max / px |');
+    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
     results.forEach((r) => L.push(fmtRow(r, prevByName ? prevByName[r.name] : null)));
-    L.push('', 'Stage times are CPU self time per frame (ms) on the main thread (jelly move: the movePoints loop); GL share: frames drawn by the WebGL scene (the rest fell back to Canvas2D).',
+    L.push('', 'Stage times are CPU self time per frame (ms) on the main thread (jelly move: the movePoints loop; mb hide: lmMbFrameHide, dl sync: lmDlSync, tile packets: Spect#handleMessage of the Full Map tiles, tile queue: the slices of Spect._lmTQRun outside the frame, as ms per frame); GL share: frames drawn by the WebGL scene (the rest fell back to Canvas2D).',
         'GL upload ms, label rasters, GL draws and jelly points are per frame from a separate untimed pass (WebGPU: queue uploads and render pass draws); n/a: the backend cannot measure it.',
         'GPU ms: GPU time per frame from timer queries in that pass (WebGPU: drain, the time the queue takes to finish its work); information only, never gated or ranked.',
         'Long tasks: main-thread tasks of 50 ms or more while measuring. Food: copies of pellets on every connection, pellets the food pass draws, pellets of the world one of the connections sees (drawn above unique: drawn twice; below: lost).');

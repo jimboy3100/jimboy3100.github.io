@@ -445,6 +445,33 @@ function decodeUpdate(buf: ArrayBuffer, main: boolean): { cells: DecodedCell[]; 
     return out;
 }
 
+/* PERF-01: a WRAPS entry [owner, name, stage] resolved against the engine sources: an object's
+ * method in that object's literal of the rebuilt core (ogario.v4.js), a global function declared
+ * at the top level of a core script ('window'), or a static / instance method of the class Spect
+ * (spect.js) */
+const WRAP_OBJECTS: Record<string, [string, string]> = {
+    legendmod: ['\n    var LM = {', '\n    };\n    window.legendmod = LM;'],
+    drawRender: ['\n    window.drawRender = {', '\n    };'],
+    application: ['\n    var application = window.application = {', '\n    };']
+};
+function wrapDefined(w: readonly string[], core: string, spectSrc: string): boolean {
+    const owner = w[0], name = w[1].replace(/\$/g, '\\$');
+    if (owner === 'window') return new RegExp('\\nfunction ' + name + '\\s*\\(').test(core);
+    if (owner === 'Spect' || owner === 'Spect.prototype') {
+        const at = spectSrc.indexOf('\nclass Spect '), end = at >= 0 ? spectSrc.indexOf('\n}', at) : -1;
+        if (end < 0) return false;
+        return new RegExp('\\n {4}' + (owner === 'Spect' ? 'static ' : '') + name + '\\s*\\([^)\\n]*\\)\\s*\\{').test(spectSrc.slice(at, end));
+    }
+    const o = WRAP_OBJECTS[owner];
+    if (!o) return false;
+    const re = new RegExp('\\n {8}' + name + '(\\s*:\\s*function)?\\s*\\([^)\\n]*\\)\\s*\\{');
+    for (let at = core.indexOf(o[0]); at >= 0; at = core.indexOf(o[0], at + 1)) {
+        const end = core.indexOf(o[1], at);
+        if (end > at && re.test(core.slice(at, end))) return true;
+    }
+    return false;
+}
+
 async function selfCheck(): Promise<number> {
     const fails: string[] = [];
     const ok = (cond: boolean, msg: string) => { if (!cond) fails.push(msg); };
@@ -501,9 +528,18 @@ async function selfCheck(): Promise<number> {
     const sc = B.createScopes(() => tm, ['a', 'b']);
     const da = sc.b('a'); tm += 2; const db = sc.b('b'); tm += 3; sc.e(db); tm += 1; sc.e(da);
     ok(sc.acc[0] === 3 && sc.acc[1] === 3, 'scope self time ' + sc.acc[0] + '/' + sc.acc[1]);
-    /* every timed method still exists in the client */
-    const core = _lmReadSource('ogario/ogario.v4.js');
-    B.WRAPS.forEach((w) => ok(new RegExp('\\n\\s+' + w[1].replace(/\$/g, '\\$') + '(\\s*:\\s*function\\s*)?\\s*\\(').test(core), 'ogario.v4.js has no method ' + w[1] + ' (stage ' + w[2] + ')'));
+    /* every timed function still exists in the client, on its owner (PERF-01): a renamed one would
+     * only land in missingStages of a browser run */
+    const core = _lmReadSource('ogario/ogario.v4.js'), spectSrc = _lmReadSource('ogario/spect.js');
+    B.WRAPS.forEach((w) => ok(wrapDefined(w, core, spectSrc), 'the engine sources have no ' + w[0] + '.' + w[1] + ' (stage ' + w[2] + ')'));
+    B.WRAPS.forEach((w) => ok(B.STAGES.indexOf(w[2]) >= 0, 'WRAPS stage ' + w[2] + ' is not in STAGES'));
+    [['window', 'lmMbFrameHide', 'mb hide'], ['window', 'lmDlSync', 'dl sync'], ['Spect.prototype', 'handleMessage', 'tile packets'], ['Spect', '_lmTQRun', 'tile queue']]
+        .forEach((x) => ok(B.WRAPS.some((w) => w.join() === x.join()), 'WRAPS lacks ' + x[0] + '.' + x[1] + ' (stage ' + x[2] + ')'));
+    /* the check itself: a renamed name, or one on another owner, is not found */
+    B.WRAPS.forEach((w) => ok(!wrapDefined([w[0], w[1] + 'Renamed', w[2]], core, spectSrc), 'the WRAPS check finds a renamed ' + w[0] + '.' + w[1] + 'Renamed'));
+    ok(!wrapDefined(['legendmod', 'renderFrame', 'render'], core, spectSrc) && !wrapDefined(['window', 'handleMessage', 'packets'], core, spectSrc) &&
+        !wrapDefined(['Spect', 'handleMessage', 'tile packets'], core, spectSrc) && !wrapDefined(['Spect.prototype', '_lmTQRun', 'tile queue'], core, spectSrc) &&
+        !wrapDefined(['nowhere', 'renderFrame', 'render'], core, spectSrc), 'the WRAPS check finds a function on the wrong owner');
     ['grid', 'jelly physics', 'jelly move', 'rings/HUD pass'].forEach((m) => ok(core.indexOf("_lmScope.b('" + m + "')") >= 0, 'inline timing marker missing: ' + m));
     /* the gate */
     const meta: BenchMeta = { gpu: 'G', browser: '150.0.1', errors: [], calibrationMs: 100 };

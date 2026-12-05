@@ -484,7 +484,8 @@
     }
     var STAGES = ['packets', 'cells update', 'unit packets', 'render', 'pixi present', 'cell sort', 'cell compare', 'grid', 'helpers',
         'food', 'jelly physics', 'jelly prepare', 'jelly build', 'jelly move', 'eligibility', 'WebGL cells', 'WebGL batch', 'multibox rings',
-        'text pass', 'text raster', 'post overlays', 'rings/HUD pass', 'minimap', 'leaderboard', 'teamboard', 'stats HUD', 'skin jobs', 'skin upload'];
+        'text pass', 'text raster', 'post overlays', 'rings/HUD pass', 'minimap', 'leaderboard', 'teamboard', 'stats HUD', 'skin jobs', 'skin upload',
+        'mb hide', 'dl sync', 'tile packets', 'tile queue'];
     function createScopes(clock, names) {
         var n = names.length, ids = {}, i;
         for (i = 0; i < n; i++)
@@ -524,6 +525,13 @@
         };
         return S;
     }
+    /* The timed functions: [owner, name, stage]. The owner is an object of the client
+     * (window[owner]), 'window' for a global function of a classic script (its callers find it by
+     * name on the global object, so the wrapper is called), or 'Spect' / 'Spect.prototype' for the
+     * class of spect.js (a script-level class, not a window property). PERF-01: the multibox hide
+     * step and Dying Light's per-frame check (inside render), and the Full Map tiles' packets and
+     * tile queue slices (a MessageChannel task outside the frame). The Node self-check of bench.js
+     * resolves every entry against the engine sources. */
     var WRAPS = [
         ['legendmod', 'handleMessage', 'packets'], ['legendmod', 'updateCells', 'cells update'], ['legendmod', 'sortCells', 'cell sort'],
         ['legendmod', 'compareCells', 'cell compare'], ['legendmod', 'prepareJellyCells', 'jelly prepare'], ['legendmod', 'updateQuadtree', 'jelly build'],
@@ -531,7 +539,9 @@
         ['drawRender', 'canUseWebGLScene', 'eligibility'], ['drawRender', 'drawPixiCellScene', 'WebGL cells'],
         ['drawRender', '_lmPixiMbRings', 'multibox rings'], ['drawRender', 'drawPixiTextPass', 'text pass'], ['drawRender', '_lmRasterText', 'text raster'], ['drawRender', 'drawPostCellOverlays', 'post overlays'],
         ['application', 'drawMiniMap', 'minimap'], ['legendmod', 'handleLeaderboard', 'leaderboard'], ['application', 'displayTop5', 'teamboard'],
-        ['application', 'displayStats', 'stats HUD'], ['application', '_lmSkinJobRun', 'skin jobs'], ['drawRender', '_lmUploadSkinJob', 'skin upload']
+        ['application', 'displayStats', 'stats HUD'], ['application', '_lmSkinJobRun', 'skin jobs'], ['drawRender', '_lmUploadSkinJob', 'skin upload'],
+        ['window', 'lmMbFrameHide', 'mb hide'], ['window', 'lmDlSync', 'dl sync'],
+        ['Spect.prototype', 'handleMessage', 'tile packets'], ['Spect', '_lmTQRun', 'tile queue']
     ];
     function calibrate(clock) {
         var clk = clock || Date.now;
@@ -787,18 +797,18 @@
         s.wrapped = [];
         s.missing = [];
         s.packetIncl = 0;
-        var winMap = window;
         WRAPS.forEach(function (w) {
-            var o = winMap[w[0]], m = w[1];
-            if (!o || typeof o[m] !== 'function') {
+            var o = wrapOwner(w[0]), m = w[1], got = o ? o[m] : null;
+            if (!o || !isWrapFn(got)) {
                 s.missing.push(w[0] + '.' + m);
                 return;
             }
-            var orig = o[m], own = Object.prototype.hasOwnProperty.call(o, m), stage = w[2];
+            var orig = got, own = Object.prototype.hasOwnProperty.call(o, m), stage = w[2];
             var isRender = stage === 'render' || stage === 'pixi present', isPk = stage === 'packets';
-            var isPrepare = stage === 'render', isPresent = stage === 'pixi present';
+            var isPrepare = stage === 'render', isPresent = stage === 'pixi present', isTile = stage === 'tile packets';
             var f = function () {
-                if (!sc.on)
+                /* tile packets: a Full Map tile's only (a multibox unit's stay in 'unit packets') */
+                if (!sc.on || (isTile && this.tile == null))
                     return orig.apply(this, arguments);
                 if (isPrepare) {
                     s.prepareAttempts = (s.prepareAttempts || 0) + 1;
@@ -826,7 +836,24 @@
             };
             o[m] = f;
             s.wrapped.push([o, m, orig, own, f]);
+            /* the tile queue's port took Spect._lmTQRun itself when the first tile message came */
+            var rx = stage === 'tile queue' ? tileQueuePort() : null;
+            if (rx && rx.onmessage === orig)
+                rx.onmessage = Spect._lmTQRun;
         });
+    }
+    function isWrapFn(v) { return typeof v === 'function'; }
+    function isWrapOwner(v) { return !!v && (typeof v === 'object' || typeof v === 'function'); }
+    /* the owner of a WRAPS entry in the page (null: not loaded) */
+    function wrapOwner(name) {
+        var hasSpect = typeof Spect === 'function', g = window;
+        var o = name === 'window' ? g : name === 'Spect' ? (hasSpect ? Spect : null) :
+            name === 'Spect.prototype' ? (hasSpect ? Spect.prototype : null) : isWrapOwner(g) ? g[name] : null;
+        return isWrapOwner(o) ? o : null;
+    }
+    /* the MessagePort that runs the Full Map tile queue's slices (spect.js _lmTQPut), once made */
+    function tileQueuePort() {
+        return typeof Spect === 'function' && Spect._lmTQ ? Spect._lmTQ.rx : null;
     }
     function removeTiming(s) {
         (s.wrapped || []).forEach(function (p) {
@@ -836,6 +863,9 @@
                 p[0][p[1]] = p[2];
             else
                 delete p[0][p[1]];
+            var rx = p[1] === '_lmTQRun' ? tileQueuePort() : null;
+            if (rx && rx.onmessage === p[4])
+                rx.onmessage = Spect._lmTQRun;
         });
         s.wrapped = [];
     }

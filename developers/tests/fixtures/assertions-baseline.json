@@ -392,7 +392,7 @@
   "developers/tests/legacyextras.ts": {"as":34,"unknownAs":5,"nonNull":19},
   "developers/tests/legacypremium.ts": {"as":2,"nonNull":14},
   "developers/tests/lib/bench-client.ts": {"as":18,"unknownAs":1,"nonNull":2},
-  "developers/tests/lib/bench-scene.ts": {"as":173,"unknownAs":47,"nonNull":39},
+  "developers/tests/lib/bench-scene.ts": {"as":169,"unknownAs":45,"nonNull":39},
   "developers/tests/lib/differential.ts": {"as":21,"unknownAs":2,"nonNull":3},
   "developers/tests/lib/expanding-land-browser-runner.ts": {"as":1},
   "developers/tests/lib/expanding-land-wire-runner.ts": {"as":2,"unknownAs":1,"nonNull":4},
