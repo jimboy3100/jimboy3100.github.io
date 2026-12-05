@@ -1543,7 +1543,7 @@
                             if (_lmRawAgario)
                                 window.agarioID = window.testobjects2.split('$')[1].split('')[1].split('')[0].replace(/\s/g, "");
                             if (_lmRawAgario)
-                                window.agarioLEVEL = window.testobjects2.split('$')[1].split("(")[0].slice(-1).charCodeAt();
+                                LM._lmSetAgarioLevel(window.testobjects2.split('$')[1].split("(")[0].slice(-1).charCodeAt());
                             if (_lmRawAgario)
                                 setLevelProgressBar();
                             application.findOwnedVanillaSkin();

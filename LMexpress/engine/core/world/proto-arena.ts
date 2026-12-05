@@ -7,6 +7,10 @@
     var LM = window.legendmod;
 
     window._lmMergeDescriptors(LM, {
+        /** The one writer of window.agarioLEVEL: the raw account response (packet-dispatcher.js) and the game over XP update. */
+        _lmSetAgarioLevel(level: number) {
+            window.agarioLEVEL = level;
+        },
         countPps() {
             const Time = Date.now();
             if (!this.ppsLastRequest) {
@@ -203,7 +207,7 @@
                     this.user.xp = gXp;
                     this.user.nextLevelXp = gNextXp;
                 }
-                window.agarioLEVEL = gLevel;
+                this._lmSetAgarioLevel(gLevel);
                 /* updateOfficialXpPanel reads these; without them the XP text kept the pre-game values. */
                 window.agarioXP = gXp;
                 window.agarioNextXP = gNextXp;

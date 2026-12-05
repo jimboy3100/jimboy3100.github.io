@@ -62,6 +62,8 @@ interface LmConnection {
     _lmHandlePacket(data: DataView): void;
     /* the packets per second counter (pps, totalPackets) */
     countPps(): void;
+    /* the one writer of window.agarioLEVEL (proto-arena.js) */
+    _lmSetAgarioLevel(level: number): void;
     /* opcode 102: the protobuf bytes after the opcode (null / undefined: nothing to read) */
     onMobileData(msg: Uint8Array | null | undefined): void;
     unpackageMessage(r: LmProtoEnvelope | null | undefined): void;
