@@ -18,7 +18,6 @@
   "LMexpress/engine/core/economy/potions.ts": 1124,
   "LMexpress/engine/core/multibox/mb-ghosts.ts": 1501,
   "LMexpress/engine/core/multibox/mb-twins.ts": 1407,
-  "LMexpress/engine/core/render/render-2d-overlays.ts": 6234,
   "LMexpress/engine/core/render/render-el-map.ts": 2999,
   "LMexpress/engine/core/render/render-frame.ts": 2362,
   "LMexpress/engine/core/render/render-pixi-cells.ts": 3550,
@@ -122,11 +121,14 @@
   "LMexpress/engine/core/protocols/senpa.ts": {
    "(iife) > onMessage": 319
   },
+  "LMexpress/engine/core/render/render-2d-areas.ts": {
+   "(iife) > drawBattleAreaOnMinimap": 268
+  },
   "LMexpress/engine/core/render/render-2d-overlays.ts": {
-   "(iife)": 293,
-   "(iife) > _lmPixiRemovedCtx": 400,
-   "(iife) > drawBattleAreaOnMinimap": 268,
    "(iife) > drawGhostCells": 320
+  },
+  "LMexpress/engine/core/render/render-2d-pixi-removed.ts": {
+   "(iife) > _lmPixiRemovedCtx": 400
   },
   "LMexpress/engine/core/render/render-el-map.ts": {
    "(iife)": 405,

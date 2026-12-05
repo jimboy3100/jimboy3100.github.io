@@ -471,10 +471,50 @@
    "lmIndex": 0,
    "anyReceiver": 0
   },
+  "LMexpress/engine/core/render/render-2d-areas.ts": {
+   "window": 2,
+   "lmIndex": 30,
+   "anyReceiver": 34
+  },
+  "LMexpress/engine/core/render/render-2d-borders-food.ts": {
+   "window": 6,
+   "lmIndex": 93,
+   "anyReceiver": 56
+  },
+  "LMexpress/engine/core/render/render-2d-guides.ts": {
+   "window": 2,
+   "lmIndex": 108,
+   "anyReceiver": 69
+  },
+  "LMexpress/engine/core/render/render-2d-map.ts": {
+   "window": 1,
+   "lmIndex": 103,
+   "anyReceiver": 55
+  },
   "LMexpress/engine/core/render/render-2d-overlays.ts": {
-   "window": 28,
-   "lmIndex": 387,
-   "anyReceiver": 349
+   "window": 9,
+   "lmIndex": 39,
+   "anyReceiver": 68
+  },
+  "LMexpress/engine/core/render/render-2d-pixi-ctx.ts": {
+   "window": 2,
+   "lmIndex": 0,
+   "anyReceiver": 0
+  },
+  "LMexpress/engine/core/render/render-2d-pixi-path.ts": {
+   "window": 0,
+   "lmIndex": 7,
+   "anyReceiver": 19
+  },
+  "LMexpress/engine/core/render/render-2d-pixi-removed.ts": {
+   "window": 6,
+   "lmIndex": 7,
+   "anyReceiver": 22
+  },
+  "LMexpress/engine/core/render/render-2d-rings.ts": {
+   "window": 0,
+   "lmIndex": 0,
+   "anyReceiver": 26
   },
   "LMexpress/engine/core/render/render-el-map.ts": {
    "window": 2,

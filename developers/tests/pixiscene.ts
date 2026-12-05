@@ -30,6 +30,9 @@ const R = (p: string): string => fs.readFileSync(path.join(root, p), 'utf8').rep
 /* cell-model.js with the cell files split out of it (#80 B2, A7: cell-index, cell-pool, cell-entity,
  * cell-jelly, cell-motion, cell-labels) put back where they were, as one text (lib/source-paths.js) */
 const RCM = (): string => sourcePaths.readSource('LMexpress/engine/core/world/cell-model.js');
+/* render-2d-overlays.js with the render-2d-*.js files split out of it (ARCH-OVERLAYS-SPLIT) put back at the
+ * head of its merge call, as one text (lib/source-paths.js) */
+const ROV = (): string => sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js');
 let failed = 0;
 const check = (name: string, ok: unknown, extra?: unknown): void => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  (' + String(extra) + ')' : '')); if (!ok) failed++; };
 
@@ -545,7 +548,7 @@ function page(query: string, storage?: StorageMock | null, settings?: Record<str
         defaultmapsettings: Object.assign({ renderBackend: 'auto', glAntialias: true }, settings || {}),
         console: { warn: (...a: unknown[]) => { notes.push(a.join(' ')); }, error: (...a: unknown[]) => { notes.push(a.join(' ')); }, log() { } }, Promise, performance: { now: () => 0 }, LM: {}, WeakMap, Map }) as VmCtxMock;
     vm.runInContext(rbPrefSrc, ctx, { filename: 'render-backend-pref.js' });
-    for (const f of ['render-webgl-shaders.js', 'render-pixi-skin-upload.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
+    for (const f of ['render-webgl-shaders.js', 'render-pixi-skin-upload.js', ...sourcePaths.RENDER_2D_FAMILY.map((n) => n + '.js'), 'render-2d-overlays.js', 'render-pixi-init.js', 'render-pixi-cells.js', 'render-pixi-text.js', 'render-pixi-world.js', 'render-pixi-fx.js']) vm.runInContext(R('LMexpress/engine/core/render/' + f), ctx, { filename: f });
     return { win, ctx, dr: win.drawRender, main, parent, ls, notes };
 }
 
@@ -682,10 +685,10 @@ for (const [name, q, st, kind] of [['?renderer=webgl', '?renderer=webgl', {}, 'w
         canvasPage('').kind === 'webgl' && canvasPage('?renderer=webgl').kind === 'webgl' && canvasPage('?renderer=pixi').kind === 'webgl');
     check('PM-3: the renderer files read the renderer setting only through lmRenderBackendPref (in _lmPixiChain); no "acceleration off" test (_lmGlOff) is left, the GPU-part tests ask _lmPixiCanvasActive',
         ['render-frame.js', 'render-webgl-shaders.js', 'render-webgl-land.js', 'render-2d-overlays.js', 'render-pixi-init.js', 'render-webgl-init.js'].every((f) => {
-            const s = R('LMexpress/engine/core/render/' + f);
+            const s = f === 'render-2d-overlays.js' ? ROV() : R('LMexpress/engine/core/render/' + f);
             return !/_lmGlOff\b/.test(s) && !/defaultmapsettings\.(?:webgl2Acceleration|pixiRenderer|renderBackend)\b/.test(s) &&
                 (f === 'render-pixi-init.js' ? s.indexOf('var b = lmRenderBackendPref();') >= 0 : !/lmRenderBackendPref\(/.test(s));
-        }) && ['render-frame.js', 'render-webgl-land.js', 'render-2d-overlays.js', 'render-webgl-init.js'].every((f) => /this\._lmPixiCanvasActive\(\)/.test(R('LMexpress/engine/core/render/' + f))));
+        }) && ['render-frame.js', 'render-webgl-land.js', 'render-2d-overlays.js', 'render-webgl-init.js'].every((f) => /this\._lmPixiCanvasActive\(\)/.test(f === 'render-2d-overlays.js' ? ROV() : R('LMexpress/engine/core/render/' + f))));
 }
 
 /* C11: a PixiJS frame without cells, or with no body to draw (pellets only), is a PixiJS frame
@@ -1682,7 +1685,7 @@ check('labels, PixiJS: own textures render cleanly or mark miss when unavailable
     metrics = null;
     check('FX text offsets: a new font revision measures the cached offsets again, once (same revision: a hit)',
         nBefore === nRev && before!.join() === '-12,-6' && nAfter === nBefore + 2 && after!.join() === '0,0' && again === after && measures === nAfter && O._lmPxOff!.size === 1);
-    const ov = R('LMexpress/engine/core/render/render-2d-overlays.js');
+    const ov = ROV();
     check('FX text: both offset consumers miss on null metrics, non-finite positions miss before the quad',
         (ov.match(/if \(!off(U)?\)\s+return this\._miss\('text metrics'\);/g) || []).length === 2 &&
         /if \(!\(Number\.isFinite\(wx\) && Number\.isFinite\(wy\) && Number\.isFinite\(ratio\) && ratio > 0\)\)\s+return this\._miss\('text geometry'\);/.test(ov));
@@ -2094,7 +2097,7 @@ check('opponent bands: one rule (_lmOppBand) for Cell.draw and the PixiJS band m
     /var _lmBand = drawRender\._lmOppBand\(this\);\s+if \(_lmBand && drawRender\._lmOppBandsAt !== drawRender\._glSkinFrame\)/.test(cm) &&
     /var col = this\._lmOppBand\(c\);/.test(pcells) && /this\._lmOppBandsAt = frame;/.test(pcells) && !/oppColors && !defaultmapsettings\.oppRings && !this\.isFood && !defaultmapsettings\.cellContours && LM\.gameMode != ":teams" && this\.oppColor\) \{\s+style\.save\(\);\s+style\.beginPath\(\);\s+style\.arc\(this\.x, this\.y, y \+ 5/.test(cm));
 /* ---- P5 / P6 / P8: what Canvas2D drew around the cells, the background and the land ---- */
-const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), ov = R('LMexpress/engine/core/render/render-2d-overlays.js'), fxOwners = pfx + ov, frameSrc = R('LMexpress/engine/core/render/render-frame.js');
+const pfx = R('LMexpress/engine/core/render/render-pixi-fx.js'), ov = ROV(), fxOwners = pfx + ov, frameSrc = R('LMexpress/engine/core/render/render-frame.js');
 check('one GLSL each: the line (_lmGlslLine), bubble (_lmGlslBubble), multibox ring (_lmGlslMbRing) and land material (_lmGlslElMap) programs (PixiJS meshes; no main-context programs, #74 R)',
     !/var lineGlsl = |var bubbleGlsl = /.test(shaders) && /this\._lmGlslMbRing\(\)/.test(pfx) &&
     !/var materialGlsl = /.test(land) && /this\._lmGlslElMap\(\)/.test(pworld) && ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslElMap', '_lmGlslBubble'].every((g) => ov.indexOf('this.' + g + '()') > 0) &&
@@ -2684,7 +2687,7 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
 /* PX-14D & PX-14E: drawWaves (ann) and drawBattleArea (danger + dashed safe circle) native routing + Canvas fallback */
 {
     const wg = page('?renderer=pixi', makeStorage()), Dw = wg.dr;
-    const ovSrc = R('LMexpress/engine/core/render/render-2d-overlays.js');
+    const ovSrc = ROV();
     wg.ctx.defaultSettings = { splitRangeColor: '#00e6ff', dangerAreaColor: '#ff0000', safeAreaColor: '#00ff00', darkTheme: false };
     wg.ctx.application = wg.win.application = {};
     vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' +
@@ -2747,7 +2750,7 @@ check('Cell.draw: its state (tick: redrawed, moveCell) and its Canvas2D paint sp
     const gt = page('?renderer=pixi', makeStorage()), Dt = gt.dr;
     gt.ctx.drawRender = Dt;
     const frSrc = R('LMexpress/engine/core/render/render-frame.js');
-    const ovSrc = R('LMexpress/engine/core/render/render-2d-overlays.js');
+    const ovSrc = ROV();
     vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' +
         ['_lmFinishRenderTiming'].map((n) => method(frSrc, n).replace(/,\s*$/, '')).join(',\n') + ',\n' +
         method(ovSrc, 'render').replace(/,\s*$/, '') +
@@ -3748,15 +3751,15 @@ b = adopted();
         'var window = window || globalThis; window.legendmod = { isLegendWorld: false, _isReplay: false };' +
         'function lmSkinsShown() { return false; } function lmMbShadowColor(a) { return a.glow || null; } function lmBodyColorOverride() { return ""; } function lmColorInt() { return 1; }' +
         'window._lmMergeDescriptors(window.drawRender, {' + [
-            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRgba'),
-            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiCtxClass'),
-            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiInstallPath'),
-            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiInstallDraw'),
-            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiInstallAdapters'),
+            method(ROV(), '_lmPixiRgba'),
+            method(ROV(), '_lmPixiCtxClass'),
+            method(ROV(), '_lmPixiInstallPath'),
+            method(ROV(), '_lmPixiInstallDraw'),
+            method(ROV(), '_lmPixiInstallAdapters'),
             method(fxRaw, '_lmPixiInstallGhost'),
-            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmBorderStrips'),
-            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiBorderCtx'),
-            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRemovedCtx'),
+            method(ROV(), '_lmBorderStrips'),
+            method(ROV(), '_lmPixiBorderCtx'),
+            method(ROV(), '_lmPixiRemovedCtx'),
             method(shadersSrc, '_lmPixiRemovedReserve'),
             method(shadersSrc, '_lmPixiRemovedGraphic'),
             method(shadersSrc, '_lmPixiRemovedVideoFrame'),
@@ -3775,11 +3778,11 @@ b = adopted();
             method(shadersSrc, '_lmPixiPolygonShadowDraw'),
             method(shadersSrc, '_lmPixiRemovedGlowReserve'),
             method(shadersSrc, '_lmPixiRemovedSpecial'),
-            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiRemovedShadowSpec'),
-            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmRemovedPaintRadiusBound'),
-            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmRemovedShadowCost'),
+            method(ROV(), '_lmPixiRemovedShadowSpec'),
+            method(ROV(), '_lmRemovedPaintRadiusBound'),
+            method(ROV(), '_lmRemovedShadowCost'),
             method(shadersSrc, '_lmPixiBigTexSweep'),
-            method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmGhostMaskRect'),
+            method(ROV(), '_lmGhostMaskRect'),
             method(fxRaw, '_lmPixiGhostRaster'),
             method(fxRaw, '_lmPixiGhostMaskQueue')
         ].map((s) => s.replace(/,\s*$/, '')).join(',\n') + '});',
@@ -7368,7 +7371,7 @@ check('C2: _lmPixiBuild turns the live suffix route on (liveJellyRasterProbe and
         _lmPixiJellyBuild() {}, _lmPixiBandsBuild() {}, _lmPixiSkinsMake() {} };
     glsl.concat(['_lmGlslCell']).forEach((n) => { SD[n] = () => ({ vs: 'void main() { /* vs ' + n + ' */ }', fs: 'void main() { /* fs ' + n + ' */ }' }); });
     sw.drawRender = SD;
-    vm.runInContext('window._lmMergeDescriptors(drawRender, {' + method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiFxBuild') + ',' +
+    vm.runInContext('window._lmMergeDescriptors(drawRender, {' + method(ROV(), '_lmPixiFxBuild') + ',' +
         method(R('LMexpress/engine/core/render/render-pixi-cells.js'), '_lmPixiOrdShRun') + ',' +
         method(R('LMexpress/engine/core/render/render-pixi-cells.js'), '_lmPixiCellsBuild') + '});', sctx);
     const SP: Record<string, unknown> & { fxProg?: Record<string, GlProgramMock>; ordShSh?: ShaderMock[] } = { layers: new Proxy({}, { get: () => node() }), parts: [] };

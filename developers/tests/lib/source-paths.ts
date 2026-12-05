@@ -99,6 +99,28 @@ function need(at: number, rel: string, what: string): number {
     return at;
 }
 
+/* ARCH-OVERLAYS-SPLIT: the Canvas2D painters and the stand-in 2D context of the PixiJS canvas backend
+ * split out of render/render-2d-overlays.js, loaded in this order just before it (render-2d-overlays.js
+ * last, with drawRender.render and init). readSource of render-2d-overlays.js puts their members back at
+ * the head of its merge call, in load order, so a slicer finds the moved code where it was. (The engine
+ * core rebuild joins them like every drawRender merge.) */
+const RENDER_2D_FAMILY = ['render-2d-pixi-ctx', 'render-2d-pixi-draw', 'render-2d-pixi-path', 'render-2d-pixi-removed',
+    'render-2d-guides', 'render-2d-map', 'render-2d-borders-food', 'render-2d-rings', 'render-2d-areas'];
+const RENDER_2D_MERGE = 'window._lmMergeDescriptors(drawRender, {\n';
+/* render-2d-overlays.js (its text given, \n line ends) with the members of the family files */
+function joinRender2dFamily(root: string, owner: string): string {
+    const dir = path.join(root, 'LMexpress', 'engine', 'core', 'render');
+    /* a revision from before the split: render-2d-overlays.js holds them */
+    if (RENDER_2D_FAMILY.every((name) => !fs.existsSync(path.join(dir, name + '.js')))) return owner;
+    const members = RENDER_2D_FAMILY.map((name) => {
+        const rel = 'render/' + name + '.js', txt = fs.readFileSync(path.join(dir, name + '.js'), 'utf8').replace(/\r\n/g, '\n');
+        const from = need(txt.indexOf(RENDER_2D_MERGE), rel, 'its merge call') + RENDER_2D_MERGE.length;
+        return txt.slice(from, need(txt.lastIndexOf('\n    });\n    window._lmCore_'), rel, 'the close of its merge call before its flag') + 1);
+    });
+    const at = need(owner.indexOf(RENDER_2D_MERGE), 'render/render-2d-overlays.js', 'its merge call') + RENDER_2D_MERGE.length;
+    return owner.slice(0, at) + members.join('') + owner.slice(at);
+}
+
 /* #80 D2: the multibox reconciliation family split out of multibox/mb-food-dedup.js, loaded in this
  * order just before it (mb-food-dedup.js last, with its flag). The rebuild and readSource of
  * mb-food-dedup.js join their bodies back in that order, so a slicer finds the moved code where it was. */
@@ -447,6 +469,8 @@ function readSource(target: string, root: string = ROOT): string {
     /* mb-food-dedup.js and cell-model.js with the files split out of them (#80 D2, B2, A7), as one text */
     if (abs === path.resolve(root, 'LMexpress', 'engine', 'core', 'multibox', 'mb-food-dedup.js')) return joinMbFoodFamily(root, text);
     if (abs === path.resolve(root, 'LMexpress', 'engine', 'core', 'world', 'cell-model.js')) return joinCellFamily(root, text);
+    /* render-2d-overlays.js with the render-2d-*.js files split out of it (ARCH-OVERLAYS-SPLIT), as one text */
+    if (abs === path.resolve(root, 'LMexpress', 'engine', 'core', 'render', 'render-2d-overlays.js')) return joinRender2dFamily(root, text);
     return text;
 }
 
@@ -501,6 +525,7 @@ const api = {
     readSpectUnit,
     resolvePath,
     readSource,
-    parseBootModules
+    parseBootModules,
+    RENDER_2D_FAMILY
 };
 export = api;

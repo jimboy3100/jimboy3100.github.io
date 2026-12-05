@@ -610,6 +610,42 @@
       "output": "LMexpress/engine/core/render/render-pixi-skin-upload.js"
     },
     {
+      "source": "LMexpress/engine/core/render/render-2d-pixi-ctx.ts",
+      "output": "LMexpress/engine/core/render/render-2d-pixi-ctx.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-2d-pixi-draw.ts",
+      "output": "LMexpress/engine/core/render/render-2d-pixi-draw.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-2d-pixi-path.ts",
+      "output": "LMexpress/engine/core/render/render-2d-pixi-path.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-2d-pixi-removed.ts",
+      "output": "LMexpress/engine/core/render/render-2d-pixi-removed.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-2d-guides.ts",
+      "output": "LMexpress/engine/core/render/render-2d-guides.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-2d-map.ts",
+      "output": "LMexpress/engine/core/render/render-2d-map.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-2d-borders-food.ts",
+      "output": "LMexpress/engine/core/render/render-2d-borders-food.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-2d-rings.ts",
+      "output": "LMexpress/engine/core/render/render-2d-rings.js"
+    },
+    {
+      "source": "LMexpress/engine/core/render/render-2d-areas.ts",
+      "output": "LMexpress/engine/core/render/render-2d-areas.js"
+    },
+    {
       "source": "LMexpress/engine/core/render/render-2d-overlays.ts",
       "output": "LMexpress/engine/core/render/render-2d-overlays.js"
     },

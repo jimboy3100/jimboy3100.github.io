@@ -3842,7 +3842,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
             throw new Error('method not found: ' + name);
         return s.slice(a + 9, b + 11);
     };
-    const ov = read('render-2d-overlays.js'), fx = read('render-pixi-fx.js'), wt = read('render-webgl-text.js');
+    const ov = sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js'), fx = read('render-pixi-fx.js'), wt = read('render-webgl-text.js');
     const made = [];
     const doc = {
         createElement() {
@@ -3976,7 +3976,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
  * the cases it cannot draw keep the whole list on the Canvas2D bridge (null). */
 {
     const vm = require('vm');
-    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-2d-overlays.js'), 'utf8').replace(/\r\n/g, '\n');
+    const src = sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js');
     const pick = (name) => {
         const a = src.indexOf('\n        ' + name + '(');
         const b = src.indexOf('\n        },\n', a);
@@ -4099,7 +4099,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
         return src.slice(a + 9, b + 11);
     };
     const win = { legendmod: { _isReplay: true } };
-    const R = vm.runInNewContext('({' + pick(read('render-2d-overlays.js'), '_lmReplayFilterCss') + pick(read('render-pixi-cells.js'), '_lmPixiReplayMatrix') + '})', { window: win });
+    const R = vm.runInNewContext('({' + pick(sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmReplayFilterCss') + pick(read('render-pixi-cells.js'), '_lmPixiReplayMatrix') + '})', { window: win });
     const spec = (css) => {
         let m = /^grayscale\(100%\)$/.exec(css);
         if (m)
@@ -4215,7 +4215,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
             throw new Error('method not found: ' + name);
         return s.slice(a + 9, b + 11);
     };
-    const ov = read('render-2d-overlays.js'), rfr = read('render-frame.js'), pin = read('render-pixi-init.js'), wt = read('render-webgl-text.js');
+    const ov = sourcePaths.readSource('LMexpress/engine/core/render/render-2d-overlays.js'), rfr = read('render-frame.js'), pin = read('render-pixi-init.js'), wt = read('render-webgl-text.js');
     const fmt = (a) => a.map((v) => typeof v === 'number' ? Math.round(v * 100) / 100 : Array.isArray(v) ? '[' + v.join(' ') + ']' : v && typeof v === 'object' ? 'obj' : String(v)).join(',');
     /* a 2D context that records its calls and property sets */
     const recCtx = (ops, extra) => new Proxy(Object.assign({}, extra), {

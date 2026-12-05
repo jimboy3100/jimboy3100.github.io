@@ -183,7 +183,7 @@
    "fix": "The renderer draws state; actions go through the connection owner (engine/core/world/ws-client.js) from input or game logic, not from a frame.",
    "allow": {},
    "debt": {
-    "LMexpress/engine/core/render/render-2d-overlays.js": 1
+    "LMexpress/engine/core/render/render-2d-guides.js": 1
    }
   },
   {

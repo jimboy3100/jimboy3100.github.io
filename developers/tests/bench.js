@@ -727,10 +727,10 @@ async function selfCheck() {
             !/## PixiJS fallback/.test(cmpOk.md), 'compareSummary lists the PixiJS counters of the Pixi runs only');
         /* the engine code the counters mirror is still there */
         const rd = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', f), 'utf8');
-        const cells = rd('render-pixi-cells.ts'), init = rd('render-pixi-init.ts'), ov = rd('render-2d-overlays.ts');
+        const cells = rd('render-pixi-cells.ts'), init = rd('render-pixi-init.ts'), ov = rd('render-2d-pixi-path.ts');
         ['if (S.lastF === f && S.paintF === f) {', 'if (S.nativeBodyF === frame) {', 'S.src.update();', 'P.slotBytes = bytes;'].forEach((m) => ok(cells.indexOf(m) >= 0, 'render-pixi-cells.ts _lmPixiSlotsSync lacks ' + m + ' (bench pixiSlotFrame mirrors it)'));
         ['_lmPixiBridgeSync(B) {', 'if (inked) this._lmPixiBridgeSync(P.bridge!);', 'P.inkN = (P.inkN || 0) + (P.ink || 0);', 'P.inkOff = (P.inkOff || 0) + 1;'].forEach((m) => ok(init.indexOf(m) >= 0, 'render-pixi-init.ts lacks ' + m + ' (bench PixiJS counters read it)'));
-        ok(ov.indexOf('if (by) by[why] = (by[why] || 0) + 1;') >= 0, 'render-2d-overlays.ts no longer counts P.fxMissBy reasons (bench PixiJS counters read it)');
+        ok(ov.indexOf('if (by) by[why] = (by[why] || 0) + 1;') >= 0, 'render-2d-pixi-path.ts no longer counts P.fxMissBy reasons (bench PixiJS counters read it)');
     }
     ok(!sameMachine(Object.assign({}, meta, { canvas: '1600x900', dpr: 1 }), Object.assign({}, meta, { canvas: '915x412', dpr: 2 })), 'sameMachine keys canvas and DPR');
     /* B1: a missing scene, fewer sockets, failed presents or a mid-run fallback are never a pass */
