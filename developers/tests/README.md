@@ -87,7 +87,8 @@ Node (`node developers/tests/<name>.js` or `.cjs`, or all of them with `run.js -
 a test is named without its extension, a registered output that is missing, an unregistered `.cjs` or a `.js`
 and `.cjs` of one name fail the run. A new test (`<name>.ts`, `<name>.test.cts`, or a `lib/` or `fixtures/` helper)
 needs no list edit: `node developers/tools/build-node-typescript.js --write` finds it by glob, compiles it and records it in
-`tsconfig.tests.json` and `fixtures/generated.json` (`doctor.test.cjs` checks this). For a patch, choose 1–3 relevant existing checks, plus `i18n.js` when you changed texts (new or changed texts are written in
+`tsconfig.tests.json` and `fixtures/generated.json` (`doctor.test.cjs` checks this). A test's `.js` / `.cjs` is generated: edit its `.ts` / `.cts`, run `--write`, then
+`--check` and `node --check` on the output. For a patch, choose 1–3 relevant existing checks, plus `i18n.js` when you changed texts (new or changed texts are written in
 English only: `i18n.js` passes and counts the languages that lack them; see developers/i18n/README.md). Among them:
 
 - `repo-integrity.js`: no reference to a file that is not on the site. It reads every text file
@@ -152,7 +153,7 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `hotkey-knowledge`, `setting-knowledge` and `changelog-releases` list the pages they rewrite only in part
   as `edits`, which start their check without owning the page, and `changelog-releases` has `history: "full"`
   so a shallow clone skips it), `unsafetypes.js` (no `@ts-ignore` / `@ts-expect-error` /
-  `@ts-nocheck`, and no file of the five compiler configs, the native templates, `developers/loader` or
+  `@ts-nocheck`, and no file of the six compiler configs, the native templates, `developers/loader` or
   `developers/types` with more `any` in its types than `fixtures/unsafetypes-baseline.json`; a missing or
   unregistered native source fails, `lib/unsafe-inventory.ts`; `--update` only lowers it from a complete
   scan, `--list` prints the counts; the type assertions of each native source, from the syntax tree:
@@ -213,7 +214,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   Every executed run writes `out/verify-last.json` (HEAD sha, base and merge base, ranked tests, results
   with times, skipped tests, total time; `out/` is ignored). `test-entrypoints.test.cjs` checks the
   ranking, the `*.md` rule, the budget and the record in a temporary repository.
-- `node developers/tools/typecheck.js` (JSDoc type check, see `developers/tools/README.md`) fails when the
+- `node developers/tools/typecheck.js` (strict type check of the `.ts` sources of `tsconfig.check.json` and
+  `tsconfig.probes.json`; no config type checks `.js`, see `developers/tools/README.md`) fails when the
   TypeScript pinned in `developers/package.json` is not found; `--contracts-only` prints SKIP. After the two
   projects pass, its any-flow ratchet (TS-06) prints three totals (accesses through Window's any index, through
   the any index of LmConnection / LmCell / LmProtoMessage, on an any receiver) and fails when a file of
