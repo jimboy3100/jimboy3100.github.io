@@ -60,6 +60,10 @@
                 $('#region').val("Private");
                 master.setRegion("Private");
                 deleteGamemode(true);
+                /* deleteGamemode(true) connects the selected Private server at once (its #gamemode
+                 * change handler); that getWS counted as a newer join, and the timer below never
+                 * started the playback. This join is the newest one again (#74 gate 7) */
+                joinSeq = ++replayJoinSeq;
                 text = "wss://imsolo.pro.replay:2000";
                 //core.connect("wss://imsolo.pro.replay:2000")
                 window.replayToken = token;

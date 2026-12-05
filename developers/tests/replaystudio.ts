@@ -1392,6 +1392,15 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
 
             check('#46: app-skins recreateWS/getWS/createServerToken race & ownership ' + JSON.stringify({ hadOld, clearedOnNoMatch, abOk, liveOk, discAbortOk, deferredOk, repeatOk, bypassAbortOk, plainOk }),
                 hadOld && clearedOnNoMatch && abOk && liveOk && discAbortOk && deferredOk && repeatOk && bypassAbortOk && plainOk);
+            /* #74 gate 7: deleteGamemode(true) of a replay join connects the selected Private server at once
+             * (its #gamemode change handler, runtime-globals.js: 5001 by default) before the replay URL; that
+             * connect's getWS counted as a newer join and the 500 ms timer never started the playback */
+            const eGm = mkSkinsEnv();
+            eGm.g.deleteGamemode = () => { eGm.g.core.connect('wss://ffa.legendmod.ml:8080'); };
+            eGm.app.gameServerJoin('replay^G');
+            eGm.advance(600);
+            check('#74 gate 7: a replay join whose Private server switch connects first still plays the replay once ' + JSON.stringify({ played: eGm.lastPlayed.map((p) => p.key), connects: eGm.coreConnects, tok: eGm.getTokenBox() }),
+                eGm.lastPlayed.length === 1 && eGm.lastPlayed[0].key === 'G' && eGm.coreConnects.join() === 'wss://ffa.legendmod.ml:8080,wss://imsolo.pro.replay:2000' && eGm.getTokenBox() === 'replay^G' && eGm.g.replayToken === null);
         }
         {
             /* a recording imported (or opened from the library) while another plays: the new one plays as its own replay */
