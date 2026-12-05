@@ -32,6 +32,8 @@ vm.createContext(C);
 vm.runInContext(['lmSkinLayersNew', 'lmSkinLayerPick', 'lmSkinLayerTake', 'lmSkinLayerTouch',
     'lmSkinCachePickEvict', 'lmSkinBytes', 'lmSkinByteBudget', 'lmSkinQueueTrim', 'lmSkinUnpremulLut'].map(grab).join('\n'), C);
 let failed = 0;
+/* checks that wait for promises: run in order before the summary */
+const asyncChecks = [];
 const check = (name, ok, extra) => {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || extra === undefined ? '' : '  [' + extra + ']'));
     if (!ok)
@@ -665,7 +667,76 @@ async function secondFrame() {
     RS._lmSkinDepth = () => 512;
     check('PX-SKIN-RASTER-PUBLICATION: a graphics size that throws or is not a finite positive number publishes nothing and the queue goes on (the 64 px thumbnail does not read it)', depthBad.length === 0 && !!thumb && thumb.width === 64, depthBad.join(', '));
 }
-secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; }).then(() => {
+/* #74 PX-SKIN-MEMORY-BOUNDS 1: a decode() that never settles gives its slot back after 8 s (fake timers),
+ * its job goes to the canvases once, and no decode() is started again in this session; a late
+ * settling is counted once and queues nothing twice */
+{
+    let now = 0, nextId = 1;
+    const timers = new Map();
+    const clock = {
+        Date: { now: () => now },
+        setTimeout: (fn, ms) => { const id = nextId++; timers.set(id, { at: now + ms, fn }); return id; },
+        clearTimeout: (id) => { timers.delete(id); },
+        lmSkinJobPick: () => 0
+    };
+    const advance = (ms) => {
+        now += ms;
+        for (const [id, t] of [...timers].sort((a, b) => a[1].at - b[1].at)) {
+            if (t.at <= now && timers.delete(id))
+                t.fn();
+        }
+    };
+    const make = () => {
+        const app = vm.runInNewContext('({' + ['_lmSkinJobAdd', '_lmSkinDecodeNext', '_lmSkinJobDropOne'].map((n) => differential.method(src, n)).join(',') + '})', clock);
+        const max = /_lmSkinDecodeMax: (\d+)/.exec(src), ms = /_lmSkinDecodeMs: (\d+)/.exec(src);
+        return Object.assign(app, { _lmSkinDecodeMax: max ? +max[1] : 0, _lmSkinDecodeMs: ms ? +ms[1] : 0, _lmSkinJobsSchedule() { }, _lmSkinJobTrim() { } });
+    };
+    const pending = [];
+    let decodes = 0;
+    const stuck = () => ({ decode() { decodes++; return new Promise((ok, no) => { pending.push({ ok, no: () => no(new Error('late')) }); }); } });
+    const tick = () => new Promise((r) => setImmediate(r));
+    const jobsOf = (app) => app._lmSkinJobs.map((j) => j.url).sort().join();
+    const run = async () => {
+        const app = make();
+        for (let i = 0; i < 7; i++)
+            app._lmSkinJobAdd({}, 'u' + i, stuck(), false, false);
+        const six = decodes === 6 && app._lmSkinDecoding === 6 && app._lmSkinDecodeWait.length === 1 && app._lmSkinJobs.length === 0;
+        advance(7999);
+        const before = app._lmSkinJobs.length === 0 && !app._lmSkinDecodeOff;
+        advance(1);
+        check('PX-SKIN-MEMORY-BOUNDS 1: six decodes that never settle hold their slots until the 8 s deadline, then every job (the six and the waiting one) goes to the canvases once', app._lmSkinDecodeMs === 8000 && six && before && app._lmSkinDecodeOff === true && app._lmSkinDecoding === 0 && app._lmSkinDecodeLive === 6 &&
+            decodes === 6 && jobsOf(app) === 'u0,u1,u2,u3,u4,u5,u6' && timers.size === 0, JSON.stringify({ six, before, decodes, d: app._lmSkinDecoding, live: app._lmSkinDecodeLive, jobs: jobsOf(app), t: timers.size }));
+        pending[0].ok();
+        pending[1].no();
+        await tick();
+        check('PX-SKIN-MEMORY-BOUNDS 1: a late resolution or rejection is counted once and queues nothing again', app._lmSkinDecodeLive === 4 && app._lmSkinJobs.length === 7 && app._lmSkinDecoding === 0, JSON.stringify({ live: app._lmSkinDecodeLive, n: app._lmSkinJobs.length }));
+        for (let i = 0; i < 100; i++)
+            app._lmSkinJobAdd({}, 'n' + i, stuck(), false, false);
+        check('PX-SKIN-MEMORY-BOUNDS 1: after the breaker, 100 new jobs start no decode() and go to the canvases', decodes === 6 && app._lmSkinJobs.length === 107 && app._lmSkinDecodeWait.length === 0 && timers.size === 0);
+        pending.length = 0;
+        /* a healthy session: a decode that settles in time, a synchronous throw, a throwing then getter,
+         * a then that throws, a job dropped while it decodes */
+        const ok = make();
+        let resolveOk = () => { };
+        ok._lmSkinJobAdd({}, 'fast', { decode: () => new Promise((r) => { resolveOk = r; }) }, false, false);
+        ok._lmSkinJobAdd({}, 'sync', { decode() { throw new Error('sync'); } }, false, false);
+        ok._lmSkinJobAdd({}, 'getter', { decode: () => ({ get then() { throw new Error('getter'); } }) }, false, false);
+        ok._lmSkinJobAdd({}, 'sub', { decode: () => ({ then() { throw new Error('subscribe'); } }) }, false, false);
+        let resolveGone = () => { };
+        ok._lmSkinJobAdd({}, 'gone', { decode: () => new Promise((r) => { resolveGone = r; }) }, false, false);
+        ok._lmSkinJobDropOne(ok._lmSkinJobMap.get('gone'));
+        const early = jobsOf(ok);
+        resolveOk();
+        resolveGone();
+        await tick();
+        advance(10000);
+        check('PX-SKIN-MEMORY-BOUNDS 1: a decode settled in time, a synchronous throw, a throwing then getter or subscription each queue their job once; a dropped job is not queued; no slot, timer or breaker is left', early === 'getter,sub,sync' && jobsOf(ok) === 'fast,getter,sub,sync' && ok._lmSkinDecoding === 0 && ok._lmSkinDecodeLive === 0 && !ok._lmSkinDecodeOff && timers.size === 0, JSON.stringify({ early, jobs: jobsOf(ok), d: ok._lmSkinDecoding, live: ok._lmSkinDecodeLive, off: ok._lmSkinDecodeOff, t: timers.size }));
+    };
+    asyncChecks.push(run);
+}
+secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; })
+    .then(async () => { for (const fn of asyncChecks)
+    await fn().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); failed++; }); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'all skin cache checks passed');
     process.exit(failed ? 1 : 0);
 });

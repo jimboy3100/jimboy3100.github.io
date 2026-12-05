@@ -34,9 +34,16 @@
          * that also on-screen ones not asked for in this frame (lmSkinJobDrop, on every new job
          * and every queue frame): their image stays in _skinMemoryCache, so asking again needs
          * no download.
+         * A decode that has not settled after _lmSkinDecodeMs gives its slot back and its job goes to
+         * the canvases (drawImage decodes it there); after that first miss no decode() is started
+         * again in this session (#74 PX-SKIN-MEMORY-BOUNDS: a decode cannot be cancelled, so
+         * stuck ones are not retried): waiting and new jobs go to the canvases.
+         * _lmSkinDecodeLive counts the decode() calls that have not settled yet, also after their
+         * deadline (at most _lmSkinDecodeMax).
          */
         _lmSkinJobMax: 96,
         _lmSkinDecodeMax: 6,
+        _lmSkinDecodeMs: 8000,
         _lmSkinJobAdd(img, url, imageObj, animated, isPriority) {
             var map = this._lmSkinJobMap || (this._lmSkinJobMap = new Map());
             if (map.has(url))
@@ -45,7 +52,7 @@
             map.set(url, job);
             var wait = this._lmSkinDecodeWait || (this._lmSkinDecodeWait = []);
             var jobs = this._lmSkinJobs || (this._lmSkinJobs = []);
-            if (imageObj && typeof imageObj.decode === 'function')
+            if (imageObj && typeof imageObj.decode === 'function' && !this._lmSkinDecodeOff)
                 wait.push(job);
             else
                 jobs.push(job);
@@ -78,41 +85,87 @@
         _lmSkinDecodeNext() {
             var wait = this._lmSkinDecodeWait;
             var self = this;
+            /* no more decodes in this session: the waiting jobs their URL still owns go to the canvases */
+            if (this._lmSkinDecodeOff) {
+                if (!wait || !wait.length)
+                    return;
+                var moved = wait.splice(0, wait.length);
+                for (var m = 0; m < moved.length; m++) {
+                    if (this._lmSkinJobMap && this._lmSkinJobMap.get(moved[m].url) === moved[m])
+                        this._lmSkinJobs.push(moved[m]);
+                }
+                if (this._lmSkinJobs.length)
+                    this._lmSkinJobsSchedule();
+                return;
+            }
             while (wait && wait.length && (this._lmSkinDecoding || 0) < this._lmSkinDecodeMax) {
                 var job = wait.splice(lmSkinJobPick(wait, Date.now(), 1000), 1)[0];
                 /* a waiting job its URL no longer owns (#74 PX-CPU-SKIN-IDENTITY): skipped, no decode slot */
                 if (!this._lmSkinJobMap || this._lmSkinJobMap.get(job.url) !== job)
                     continue;
-                var p = null;
+                /* the slot is taken before decode() runs; a decode that throws or gives no promise
+                 * gives it back at once */
+                this._lmSkinDecoding = (this._lmSkinDecoding || 0) + 1;
+                this._lmSkinDecodeLive = (this._lmSkinDecodeLive || 0) + 1;
+                var p = null, then = null;
                 try {
                     p = job.obj.decode();
+                    then = p && p.then;
                 }
                 catch (e) {
-                    p = null;
+                    then = null;
                 }
-                if (!p || typeof p.then !== 'function') {
+                if (typeof then !== 'function') {
+                    this._lmSkinDecoding--;
+                    this._lmSkinDecodeLive = (this._lmSkinDecodeLive || 1) - 1;
                     this._lmSkinJobs.push(job);
                     this._lmSkinJobsSchedule();
                     continue;
                 }
-                this._lmSkinDecoding = (this._lmSkinDecoding || 0) + 1;
-                (function (j) {
-                    var done = function () {
+                (function (pr, then, j) {
+                    /* st.j is let go when the job ends: a decode that never settles keeps no job or image */
+                    var st = { j: j, timer: null, settled: false };
+                    /* the job's end, once: at its settling or at its deadline (late: the breaker) */
+                    var end = function (late) {
+                        var job = st.j;
+                        if (!job)
+                            return;
+                        st.j = null;
+                        if (st.timer !== null)
+                            clearTimeout(st.timer);
+                        st.timer = null;
                         self._lmSkinDecoding--;
+                        if (late)
+                            self._lmSkinDecodeOff = true;
                         try {
                             /* still wanted (not dropped meanwhile) */
-                            if (self._lmSkinJobMap && self._lmSkinJobMap.get(j.url) === j) {
-                                self._lmSkinJobs.push(j);
+                            if (self._lmSkinJobMap && self._lmSkinJobMap.get(job.url) === job) {
+                                self._lmSkinJobs.push(job);
                                 self._lmSkinJobsSchedule();
                             }
                         }
                         finally {
-                            /* the next waiting decode starts even when scheduling threw */
+                            /* the next waiting decode starts (or, after a deadline, goes to the
+                             * canvases) even when scheduling threw */
                             self._lmSkinDecodeNext();
                         }
                     };
-                    p.then(done, done);
-                })(job);
+                    /* the native decode settled (also after its deadline): counted once */
+                    var settle = function () {
+                        if (st.settled)
+                            return;
+                        st.settled = true;
+                        self._lmSkinDecodeLive = (self._lmSkinDecodeLive || 1) - 1;
+                        end(false);
+                    };
+                    st.timer = setTimeout(function () { end(true); }, self._lmSkinDecodeMs);
+                    try {
+                        then.call(pr, settle, settle);
+                    }
+                    catch (e) {
+                        settle();
+                    }
+                })(p, then, job);
             }
         },
         /* 4 ms of canvases per frame, shared with the GPU skin uploads (lmSkinSlack) */

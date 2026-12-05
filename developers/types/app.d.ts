@@ -454,6 +454,11 @@ interface LmApplication {
     checkgraphics(): void;
     _lmSkinJobMax: number;
     _lmSkinDecodeMax: number;
+    /* the deadline of one decode(); after the first missed one no decode() runs again (_lmSkinDecodeOff) */
+    _lmSkinDecodeMs: number;
+    _lmSkinDecodeOff?: boolean;
+    /* decode() calls not settled yet, also after their deadline */
+    _lmSkinDecodeLive?: number;
     _lmSkinJobAdd(img: LmSkinCache, url: string, imageObj: LmSkinImage, animated: LmSkinAnim, isPriority: boolean | undefined): void;
     _lmSkinJobTrim(): void;
     _lmSkinJobDropOne(job: LmAppSkinJob): void;
