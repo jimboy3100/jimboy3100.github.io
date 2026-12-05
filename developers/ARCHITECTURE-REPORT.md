@@ -18,16 +18,16 @@ another client.
 <!-- architecture-inventory:sizes -->
 Same scope as #80 section 1: every script under `LMexpress/engine/`, counted once (its `.ts` source,
 or the `.js` file where there is no source: `senpa_module.js` (vendor) and `skinregistry.js` (generated)),
-physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c` of its `.js` files), now `a81262f59`.
+physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c` of its `.js` files), now `1cd736944`.
 
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| a81262f59 | 165 | 125,381 | 14 | 34 | 6,234 |
+| 1cd736944 | 165 | 125,365 | 14 | 34 | 6,234 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
-| File (under `LMexpress/engine/`) | 99bc69d72 | a81262f59 |
+| File (under `LMexpress/engine/`) | 99bc69d72 | 1cd736944 |
 | --- | ---: | ---: |
 | `spect.js` | 5,211 | 4,867 |
 | `core/world/economy-handlers.js` | 4,911 | 568 |
@@ -56,7 +56,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 
 Files above 2,000 lines today:
 
-| File (under `LMexpress/engine/`) | a81262f59 | 99bc69d72 |
+| File (under `LMexpress/engine/`) | 1cd736944 | 99bc69d72 |
 | --- | ---: | ---: |
 | `core/render/render-2d-overlays.ts` | 6,234 | 3,780 |
 | `core/world/packet-dispatcher.ts` | 4,875 | 4,644 |
@@ -88,24 +88,24 @@ switch), so the file is now navigable by method but not smaller.
 ## 2. Load-time dependency graph and cycles
 
 <!-- architecture-inventory:graph -->
-From `node developers/tests/loadorder.js --report` (191 play.html scripts, 47 LMexpress.js modules, 19 features, 24 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 286 files scanned, 2009 globals defined, 827 load-time needs): 1727 load-time edges
+From `node developers/tests/loadorder.js --report` (191 play.html scripts, 47 LMexpress.js modules, 19 features, 24 lm_extended_ui.js modules, 28 skinsAndDeals.js modules; 286 files scanned, 2009 globals defined, 862 load-time needs): 959 load-time edges
 (from a file that needs a global while it loads to every file that assigns that global). Collapsed by folder, edges inside one folder left out:
 
 | From (under `LMexpress/`) | Needs globals defined in (file edges) |
 | --- | --- |
 | `LMexpress.js` | `modules/boot` 8, `modules/utils` 1 |
-| `engine/core/account` | `engine/core/world` 54, `engine/core/render` 18, `engine/core/app` 10, `engine/core/boot` 4, `engine/core/input` 4, `engine/core/settings` 2 |
+| `engine/core/account` | `engine/core/render` 18, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/agar-config` | `engine/master` 1 |
-| `engine/core/app` | `engine/core/world` 351, `engine/core/render` 216, `engine/core/boot` 47, `engine/core/input` 26, `engine/core/settings` 13 |
-| `engine/core/boot` | `engine/core/render` 14 |
-| `engine/core/economy` | `engine/core/world` 81, `engine/core/render` 27, `engine/core/app` 15, `engine/core/boot` 6, `engine/core/input` 6, `engine/core/settings` 3 |
-| `engine/core/input` | `engine/core/render` 14, `engine/core/boot` 2 |
+| `engine/core/app` | `engine/core/render` 216, `engine/core/boot` 34, `engine/core/settings` 18 |
+| `engine/core/boot` | `engine/core/render` 14, `engine/core/settings` 1 |
+| `engine/core/economy` | `engine/core/render` 27, `engine/core/boot` 3, `engine/core/settings` 3 |
+| `engine/core/input` | `engine/core/render` 23, `engine/core/boot` 2, `engine/core/settings` 2 |
 | `engine/core/protocols` | `engine/core/boot` 2 |
 | `engine/core/render` | `engine/core/boot` 14 |
 | `engine/core/settings` | `engine/core/render` 14, `engine/core/boot` 1 |
-| `engine/core/spectator` | `engine/core/world` 54, `engine/core/render` 18, `engine/core/app` 10, `engine/core/boot` 4, `engine/core/input` 4, `engine/core/settings` 2 |
-| `engine/core/ui` | `engine/core/world` 27, `engine/core/render` 9, `engine/core/app` 5, `engine/core/boot` 2, `engine/core/input` 2, `engine/core/settings` 1 |
-| `engine/core/world` | `engine/core/render` 368, `engine/core/boot` 32, `engine/core/app` 15, `engine/core/input` 6, `engine/core/settings` 3 |
+| `engine/core/spectator` | `engine/core/render` 18, `engine/core/boot` 2, `engine/core/settings` 2 |
+| `engine/core/ui` | `engine/core/render` 9, `engine/core/boot` 1, `engine/core/settings` 1 |
+| `engine/core/world` | `engine/core/render` 395, `engine/core/boot` 30, `engine/core/settings` 30 |
 | `modules/economy` | `modules/utils` 7, `modules/theme` 6 |
 | `modules/leagues` | `modules/ui` 24, `modules/theme` 15, `modules/utils` 3 |
 | `modules/shop` | `modules/utils` 6 |
