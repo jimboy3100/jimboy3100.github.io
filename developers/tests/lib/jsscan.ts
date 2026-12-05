@@ -13,6 +13,7 @@
  *         (same length and line breaks, so offsets and lines stay valid). */
 'use strict';
 import fs = require('fs');
+import os = require('os');
 import path = require('path');
 
 interface ScannedFunction {
@@ -57,12 +58,22 @@ const RE_MERGE = /_lmMergeDescriptors\s*\(\s*([\w$.]+)\s*,\s*$/;
 /* the head of a function run where it is written: "(function (" or "!function (" or "(() =>"
  * not called as an argument (the "(" does not follow a name or a closing bracket) */
 const RE_IIFE_HEAD = /(?:^|[^\w$\])\s]\s*|^\s*)(?:\(\s*|!\s*)(?:async\s+)?(?:function\b[^(]*\([^()]*\)|\([^()]*\)\s*=>)\s*$/;
+/* the characters after which a / divides ([\w$\])]): the previous token is 'a' */
+const WORD_END = new Uint8Array(65536);
+for (const ch of '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$])') WORD_END[ch.charCodeAt(0)] = 1;
+if (os.endianness() !== 'LE') throw new Error('jsscan: the code buffer is read as UTF-16LE, this platform is big-endian');
 const REGEX_BEFORE = new Set(['(', ',', '=', ':', '[', '!', '&', '|', '?', '{', '}', ';', '+', '-', '*', '%', '<', '>', '~', '^', '']);
 
 function scan(source: string): ScanResult {
     const src = source.replace(/\r\n/g, '\n');
-    const code = src.split('');
-    const blank = (a: number, b: number): void => { for (let k = a; k < b; k++) if (code[k] !== '\n') code[k] = ' '; };
+    /* the code as UTF-16 units (blanking writes a space, 32, keeps a line break, 10), read back as
+     * text through a Buffer over the same memory (UTF-16LE: the units are little-endian on every
+     * platform Node runs the tests on, checked when this module loads) */
+    const code = new Uint16Array(src.length);
+    for (let k = 0; k < src.length; k++) code[k] = src.charCodeAt(k);
+    const bytes = Buffer.from(code.buffer, code.byteOffset, code.byteLength);
+    const text = (a: number, b: number): string => bytes.toString('utf16le', a * 2, b * 2);
+    const blank = (a: number, b: number): void => { for (let k = a; k < b; k++) if (code[k] !== 10) code[k] = 32; };
     const fns: ScannedFunction[] = [], stack: StackEntry[] = [];
     let line = 1, prev = '', boundary = 0;
     for (let i = 0; i < src.length; i++) {
@@ -89,7 +100,7 @@ function scan(source: string): ScanResult {
             if (src[k] === '/') { blank(i + 1, k); i = k; prev = 'a'; continue; }
         }
         if (c === '{') {
-            const head = code.slice(Math.max(boundary, i - 400), i).join('');
+            const head = text(Math.max(boundary, i - 400), i);
             const parent = stack.length ? stack[stack.length - 1] : null;
             const named = stack.some((s) => s.fn && s.name);
             const merge = parent && parent.merge || undefined;
@@ -124,9 +135,9 @@ function scan(source: string): ScanResult {
             continue;
         }
         if (c === ';') boundary = i + 1;
-        prev = /[\w$\])]/.test(c) ? 'a' : c;
+        prev = WORD_END[src.charCodeAt(i)] ? 'a' : c;
     }
-    return { src: src, code: code.join(''), fns: fns };
+    return { src: src, code: text(0, code.length), fns: fns };
 }
 
 /* the code that runs when the file is loaded: the bodies of functions that are not run where
