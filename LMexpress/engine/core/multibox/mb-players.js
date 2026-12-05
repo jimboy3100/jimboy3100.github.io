@@ -991,7 +991,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * allocated unless an illegal pair is warned once in developer mode.
      * @param {LmMbUnit} u @param {LmMbUnitState} next @param {string} why @returns {boolean} */
     function unitTo(u, next, why) {
-        return u && u.player === true ? steps().to(u, next, why) : false;
+        return !!u && u.player === true ? steps().to(u, next, why) : false;
     }
     /** The state the unit's flags give now, written (spect.js Spect._lmUnitSync, where they change)
      * @param {LmMbUnit} u @param {string} why @returns {boolean} */
