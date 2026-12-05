@@ -25,7 +25,11 @@
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
 import v8 = require('v8');
+import ledger = require('./lib/resource-ledger');
 const { readSource: _lmReadSource } = sourcePaths;
+/* the fake clock, listener and socket ledgers shared with the other leak tests */
+const { clock, listeners, sockets: socketLedger } = ledger;
+type Clock = ledger.Clock;
 
 const src = _lmReadSource('ogario/ogario.v4.js'), spectSrc = _lmReadSource('ogario/spect.js'), drSrc = _lmReadSource('ogario/modules/deathrecap.js');
 /* DUP-03 / C16 / JS-C04: the shared helpers (runtime-globals.js lmShiftKey / lmShiftMessage / lmGenerateClientKey / lmSendViewBytes) */
@@ -36,48 +40,6 @@ const check = (n: string, c: boolean, info?: unknown): void => { console.log((c 
 const cut = (s: string, from: string, to: string): string => { const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a + from.length); if (a < 0 || b < 0) throw new Error('code not found: ' + from.trim()); return s.slice(a, b); };
 const t0 = Date.now();
 
-interface TimerEntry { fn: () => void; at: number; every: number }
-interface Clock {
-    now: number; seq: number; live: Map<number, TimerEntry>;
-    setTimeout(fn: () => void, ms?: number): number;
-    setInterval(fn: () => void, ms?: number): number;
-    clear(id: number): void;
-    advance(ms: number): void;
-    count(): { to: number; iv: number };
-}
-/* ---- a fake clock that keeps every pending timeout and interval ---- */
-function clock(): Clock {
-    const c: Clock = {
-        now: 1e9, seq: 0, live: new Map<number, TimerEntry>(),
-        setTimeout: (fn, ms) => { const id = ++c.seq; c.live.set(id, { fn, at: c.now + (+ms! || 0), every: 0 }); return id; },
-        setInterval: (fn, ms) => { const id = ++c.seq; c.live.set(id, { fn, at: c.now + Math.max(1, +ms! || 0), every: Math.max(1, +ms! || 0) }); return id; },
-        clear: (id) => { c.live.delete(id); },
-        advance: (ms) => {
-            const end = c.now + ms;
-            for (let fired = 0; ; fired++) {
-                if (fired > 200000) throw new Error('timers keep firing: a leak');
-                let id = 0, t: TimerEntry | null = null;
-                for (const [k, v] of c.live) if (v.at <= end && (!t || v.at < t.at)) { id = k; t = v; }
-                if (!t) break;
-                c.now = t.at;
-                if (t.every) t.at += t.every; else c.live.delete(id);
-                t.fn();
-            }
-            c.now = end;
-        },
-        count: () => { let to = 0, iv = 0; for (const v of c.live.values()) { if (v.every) iv++; else to++; } return { to, iv }; }
-    };
-    return c;
-}
-function listeners() {
-    const m = new Map<string, Set<unknown>>();
-    return {
-        m,
-        add(t: string, f: unknown) { if (!m.has(t)) m.set(t, new Set()); m.get(t)!.add(f); },
-        remove(t: string, f: unknown) { if (m.has(t)) m.get(t)!.delete(f); },
-        size(): number { let n = 0; for (const s of m.values()) n += s.size; return n; }
-    };
-}
 const heapMB = (): number => process.memoryUsage().heapUsed / 1048576;
 v8.setFlagsFromString('--expose_gc');
 const gc = vm.runInNewContext('gc') as () => void;
@@ -115,17 +77,7 @@ interface SoakLmState {
 
 /* ============ 1. spectators: Full Map, in-game spectator, multibox unit ============ */
 const S = (() => {
-    const C = clock(), docL = listeners(), sockets = new Set<WS>();
-    class WS implements SoakSocket {
-        url: string; readyState = 0; sent = 0;
-        onopen?: () => void; onclose?: (ev: { code: number }) => void; onmessage?: unknown;
-        static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
-        CONNECTING!: number; OPEN!: number; CLOSING!: number; CLOSED!: number;
-        constructor(url: string) { this.url = url; sockets.add(this); }
-        send() { this.sent++; }
-        close() { if (this.readyState !== 3) { this.readyState = 3; sockets.delete(this); } }
-    }
-    WS.prototype.CONNECTING = 0; WS.prototype.OPEN = 1; WS.prototype.CLOSING = 2; WS.prototype.CLOSED = 3;
+    const C = clock(), docL = listeners(), SL = socketLedger(), sockets = SL.live, WS = SL.WebSocket;
     class FakeDate extends Date { static override now() { return C.now; } }
     const W = 14142.135623730952, h = W / 2;
     const LM: SoakLmState = {
@@ -140,7 +92,7 @@ const S = (() => {
         legendmod: SoakLmState; console: { log(): void; warn(): void; error(): void }; Math: Math; Number: NumberConstructor; String: StringConstructor;
         Array: ArrayConstructor; Object: ObjectConstructor; Map: MapConstructor; Set: SetConstructor; WeakSet: WeakSetConstructor; JSON: JSON;
         Uint8Array: Uint8ArrayConstructor; DataView: DataViewConstructor; ArrayBuffer: ArrayBufferConstructor; Float64Array: Float64ArrayConstructor;
-        Int32Array: Int32ArrayConstructor; Buffer: BufferConstructor; URL: typeof URL; Date: typeof FakeDate; WebSocket: typeof WS;
+        Int32Array: Int32ArrayConstructor; Buffer: BufferConstructor; URL: typeof URL; Date: typeof FakeDate; WebSocket: ledger.LedgerSocketClass;
         Infinity: number; NaN: number; isFinite: typeof isFinite; parseInt: typeof parseInt; parseFloat: typeof parseFloat;
         setTimeout: Clock['setTimeout']; setInterval: Clock['setInterval']; clearTimeout: Clock['clear']; clearInterval: Clock['clear'];
         document: { addEventListener(t: string, f: unknown): void; removeEventListener(t: string, f: unknown): void };
@@ -200,7 +152,7 @@ const S = (() => {
         }
     }
     const obsLeft = (): number => { let n = 0; ctx._lmSrcObs!.forEach((set) => { n += set.size; }); return n + LM.cells.filter((c) => c.spectator > 0).length; };
-    const drop = (sp: SoakSpect): void => { const s = sp.socket; if (!s) return; s.readyState = 3; sockets.delete(s as WS); s.onclose!({ code: 1006 }); };
+    const drop = (sp: SoakSpect): void => { const s = sp.socket; if (!s) return; SL.drop(s as ledger.LedgerSocket, 1006); };
     const live = (): number => [...sockets].filter((s) => s.onmessage).length;
     function state() { const c = C.count(); return { sockets: live(), timeouts: c.to, intervals: c.iv, spects: ctx.window!.spects.length, doc: docL.size(), obs: obsLeft() }; }
     let peakSockets = 0, peakIntervals = 0, roundsOk = 0, maxTiles = 0, sentOk = true, peakObs = 0;
@@ -254,17 +206,7 @@ const S = (() => {
 
 /* ============ 1b. Multibox 2.0: up to six players through the player calls, then a server change ============ */
 const M = (() => {
-    const C = clock(), docL = listeners(), sockets = new Set<WS>();
-    class WS implements SoakSocket {
-        url: string; readyState = 0; sent = 0;
-        onopen?: () => void; onclose?: (ev: { code: number }) => void; onmessage?: unknown;
-        static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
-        CONNECTING!: number; OPEN!: number; CLOSING!: number; CLOSED!: number;
-        constructor(url: string) { this.url = url; sockets.add(this); }
-        send() { this.sent++; }
-        close() { if (this.readyState !== 3) { this.readyState = 3; sockets.delete(this); } }
-    }
-    WS.prototype.CONNECTING = 0; WS.prototype.OPEN = 1; WS.prototype.CLOSING = 2; WS.prototype.CLOSED = 3;
+    const C = clock(), docL = listeners(), SL = socketLedger(), sockets = SL.live, WS = SL.WebSocket;
     class FakeDate extends Date { static override now() { return C.now; } }
     const W = 14142.135623730952, h = W / 2;
     /* the border the main connection's handshake gives (a server change clears it, the new server's sets it again) */
@@ -286,7 +228,7 @@ const M = (() => {
         legendmod: SoakLmState; LM: SoakLmState; console: { log(): void; warn(): void; error(): void }; Math: Math; Number: NumberConstructor; String: StringConstructor;
         Array: ArrayConstructor; Object: ObjectConstructor; Map: MapConstructor; Set: SetConstructor; WeakSet: WeakSetConstructor; JSON: JSON;
         Uint8Array: Uint8ArrayConstructor; DataView: DataViewConstructor; ArrayBuffer: ArrayBufferConstructor; Float64Array: Float64ArrayConstructor;
-        Int32Array: Int32ArrayConstructor; Buffer: BufferConstructor; URL: typeof URL; Date: typeof FakeDate; WebSocket: typeof WS;
+        Int32Array: Int32ArrayConstructor; Buffer: BufferConstructor; URL: typeof URL; Date: typeof FakeDate; WebSocket: ledger.LedgerSocketClass;
         Infinity: number; NaN: number; isFinite: typeof isFinite; parseInt: typeof parseInt; parseFloat: typeof parseFloat;
         setTimeout: Clock['setTimeout']; setInterval: Clock['setInterval']; clearTimeout: Clock['clear']; clearInterval: Clock['clear'];
         document: { addEventListener(t: string, f: unknown): void; removeEventListener(t: string, f: unknown): void };

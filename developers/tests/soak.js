@@ -27,7 +27,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
 const vm = require("vm");
 const v8 = require("v8");
+const ledger = require("./lib/resource-ledger");
 const { readSource: _lmReadSource } = sourcePaths;
+/* the fake clock, listener and socket ledgers shared with the other leak tests */
+const { clock, listeners, sockets: socketLedger } = ledger;
 const src = _lmReadSource('ogario/ogario.v4.js'), spectSrc = _lmReadSource('ogario/spect.js'), drSrc = _lmReadSource('ogario/modules/deathrecap.js');
 /* DUP-03 / C16 / JS-C04: the shared helpers (runtime-globals.js lmShiftKey / lmShiftMessage / lmGenerateClientKey / lmSendViewBytes) */
 const _lmTopFn = (start) => { const i = src.indexOf(start); if (i < 0)
@@ -39,83 +42,12 @@ const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || 
 const cut = (s, from, to) => { const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a + from.length); if (a < 0 || b < 0)
     throw new Error('code not found: ' + from.trim()); return s.slice(a, b); };
 const t0 = Date.now();
-/* ---- a fake clock that keeps every pending timeout and interval ---- */
-function clock() {
-    const c = {
-        now: 1e9, seq: 0, live: new Map(),
-        setTimeout: (fn, ms) => { const id = ++c.seq; c.live.set(id, { fn, at: c.now + (+ms || 0), every: 0 }); return id; },
-        setInterval: (fn, ms) => { const id = ++c.seq; c.live.set(id, { fn, at: c.now + Math.max(1, +ms || 0), every: Math.max(1, +ms || 0) }); return id; },
-        clear: (id) => { c.live.delete(id); },
-        advance: (ms) => {
-            const end = c.now + ms;
-            for (let fired = 0;; fired++) {
-                if (fired > 200000)
-                    throw new Error('timers keep firing: a leak');
-                let id = 0, t = null;
-                for (const [k, v] of c.live)
-                    if (v.at <= end && (!t || v.at < t.at)) {
-                        id = k;
-                        t = v;
-                    }
-                if (!t)
-                    break;
-                c.now = t.at;
-                if (t.every)
-                    t.at += t.every;
-                else
-                    c.live.delete(id);
-                t.fn();
-            }
-            c.now = end;
-        },
-        count: () => { let to = 0, iv = 0; for (const v of c.live.values()) {
-            if (v.every)
-                iv++;
-            else
-                to++;
-        } return { to, iv }; }
-    };
-    return c;
-}
-function listeners() {
-    const m = new Map();
-    return {
-        m,
-        add(t, f) { if (!m.has(t))
-            m.set(t, new Set()); m.get(t).add(f); },
-        remove(t, f) { if (m.has(t))
-            m.get(t).delete(f); },
-        size() { let n = 0; for (const s of m.values())
-            n += s.size; return n; }
-    };
-}
 const heapMB = () => process.memoryUsage().heapUsed / 1048576;
 v8.setFlagsFromString('--expose_gc');
 const gc = vm.runInNewContext('gc');
 /* ============ 1. spectators: Full Map, in-game spectator, multibox unit ============ */
 const S = (() => {
-    const C = clock(), docL = listeners(), sockets = new Set();
-    class WS {
-        constructor(url) {
-            this.readyState = 0;
-            this.sent = 0;
-            this.url = url;
-            sockets.add(this);
-        }
-        send() { this.sent++; }
-        close() { if (this.readyState !== 3) {
-            this.readyState = 3;
-            sockets.delete(this);
-        } }
-    }
-    WS.CONNECTING = 0;
-    WS.OPEN = 1;
-    WS.CLOSING = 2;
-    WS.CLOSED = 3;
-    WS.prototype.CONNECTING = 0;
-    WS.prototype.OPEN = 1;
-    WS.prototype.CLOSING = 2;
-    WS.prototype.CLOSED = 3;
+    const C = clock(), docL = listeners(), SL = socketLedger(), sockets = SL.live, WS = SL.WebSocket;
     class FakeDate extends Date {
         static now() { return C.now; }
     }
@@ -185,7 +117,7 @@ const S = (() => {
     }
     const obsLeft = () => { let n = 0; ctx._lmSrcObs.forEach((set) => { n += set.size; }); return n + LM.cells.filter((c) => c.spectator > 0).length; };
     const drop = (sp) => { const s = sp.socket; if (!s)
-        return; s.readyState = 3; sockets.delete(s); s.onclose({ code: 1006 }); };
+        return; SL.drop(s, 1006); };
     const live = () => [...sockets].filter((s) => s.onmessage).length;
     function state() { const c = C.count(); return { sockets: live(), timeouts: c.to, intervals: c.iv, spects: ctx.window.spects.length, doc: docL.size(), obs: obsLeft() }; }
     let peakSockets = 0, peakIntervals = 0, roundsOk = 0, maxTiles = 0, sentOk = true, peakObs = 0;
@@ -246,28 +178,7 @@ const S = (() => {
 })();
 /* ============ 1b. Multibox 2.0: up to six players through the player calls, then a server change ============ */
 const M = (() => {
-    const C = clock(), docL = listeners(), sockets = new Set();
-    class WS {
-        constructor(url) {
-            this.readyState = 0;
-            this.sent = 0;
-            this.url = url;
-            sockets.add(this);
-        }
-        send() { this.sent++; }
-        close() { if (this.readyState !== 3) {
-            this.readyState = 3;
-            sockets.delete(this);
-        } }
-    }
-    WS.CONNECTING = 0;
-    WS.OPEN = 1;
-    WS.CLOSING = 2;
-    WS.CLOSED = 3;
-    WS.prototype.CONNECTING = 0;
-    WS.prototype.OPEN = 1;
-    WS.prototype.CLOSING = 2;
-    WS.prototype.CLOSED = 3;
+    const C = clock(), docL = listeners(), SL = socketLedger(), sockets = SL.live, WS = SL.WebSocket;
     class FakeDate extends Date {
         static now() { return C.now; }
     }
