@@ -998,9 +998,9 @@ function verifyLedger(rows: readonly LedgerRow[], digest: LedgerDigest): LedgerF
         else if (output !== row.outputSha256 && source !== row.sourceSha256)
             findings.push({ row, state: 'both-changed', detail: 'source and output changed since the last --write' });
         else if (output !== row.outputSha256)
-            findings.push({ row, state: 'hand-edited', detail: 'output changed, its source did not (hand-edited)' });
+            findings.push({ row, state: 'hand-edited', detail: 'the output changed, its source did not' });
         else if (source !== row.sourceSha256)
-            findings.push({ row, state: 'source-changed', detail: 'source changed, output not regenerated' });
+            findings.push({ row, state: 'source-changed', detail: 'the source changed, its output was not regenerated' });
     }
     return findings;
 }
