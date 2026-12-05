@@ -18,6 +18,14 @@
  *
  *   node developers/bench/mbframe.js [--frames N (600)] [--warm N (240)] [--runs N (3)]
  *        [--scenes a,b] [--src FILE (ogario.v4.js)] [--spect FILE] [--json FILE] [--skip-hidden]
+ *        [--check [--budget-file FILE (perf-budgets.json)]] [--inject-ms N]
+ *   --check        compare each scene's frame ms (moveCell + sortCells + lmMbFrameHide of one frame,
+ *                  p50 and p95; --food: lmFoodDrawList steady p95, all p99) divided by calibrationMs
+ *                  with developers/bench/perf-budgets.json (perf-budget.ts); exit 1 over a limit
+ *   --inject-ms N  N ms of busy work in every measured frame (in the hide step; --food: in the draw):
+ *                  the self-test of --check, which must then fail
+ *   --json FILE    { calibrationMs, gc: { minor, major, incremental, weak, count, ms } (every run's
+ *                  measured frames), rows (each with its gc per run), check }
  *   --skip-hidden  moveCell only for the cells drawn last frame: the most a frame could save by not
  *                  interpolating hidden copies (NOT the same result: a measurement only)
  *   --food         GP-09 food transitions: 6000 pellets, each connection's copies in its view (main:
@@ -35,6 +43,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("fs");
 const cp = require("child_process");
 const perfHooks = require("perf_hooks");
+const perfBudget = require("./perf-budget");
 const { performance: realPerf } = perfHooks;
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath, stateTableOf } = require('../tests/lib/source-paths');
 const SCENES = {
@@ -52,7 +61,7 @@ const SCENES = {
     'FM spect': { units: 0, fm: 15, spectating: true }
 };
 function parseArgs(argv) {
-    const o = { frames: 600, warm: 240, runs: 3, scenes: '', src: '', spect: '', json: '', child: '', skipHidden: false, food: false };
+    const o = { frames: 600, warm: 240, runs: 3, scenes: '', src: '', spect: '', json: '', child: '', skipHidden: false, food: false, check: false, budgetFile: '', injectMs: 0 };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--frames') {
@@ -90,6 +99,18 @@ function parseArgs(argv) {
         else if (a === '--child') {
             o.child = v;
             i++;
+        }
+        else if (a === '--check')
+            o.check = true;
+        else if (a === '--budget-file') {
+            o.budgetFile = v;
+            i++;
+        }
+        else if (a === '--inject-ms') {
+            o.injectMs = +v;
+            i++;
+            if (!(o.injectMs >= 0))
+                throw new Error('--inject-ms needs a number of ms');
         }
         else
             throw new Error('unknown argument ' + a);
@@ -272,7 +293,7 @@ function foodWorld(api, W, LM, views, clock, units) {
         }
     };
 }
-function run(o, name) {
+function run(o, name, gcRec) {
     const sc = SCENES[name];
     const factory = load(o.src || _lmResolvePath('ogario/ogario.v4.js'), o.spect || _lmResolvePath('ogario/spect.js'));
     const clock = { t: T0 };
@@ -380,10 +401,12 @@ function run(o, name) {
         api.packet();
     }
     const frameMs = 1000 / 60, total = o.warm + o.frames;
-    const tMove = [], tSort = [], tHide = [], st = { n: 0, vis: 0, hid: 0, cam: 0, camVis: 0 };
+    const tMove = [], tSort = [], tHide = [], tTotal = [], st = { n: 0, vis: 0, hid: 0, cam: 0, camVis: 0 };
     const nextPkt = new Array(nConn).fill(0).map((_, k) => clock.t + (k * 7) % 40);
     for (let f = 0; f < total; f++) {
         const t1 = T0 + Math.round((f + 1) * frameMs);
+        if (f === o.warm && gcRec)
+            gcRec.start();
         const turn = food ? food.churn(t1) : false;
         for (let k = 0; k < nConn; k++)
             while (nextPkt[k] <= t1) {
@@ -398,8 +421,10 @@ function run(o, name) {
                 food.settle();
             const z = realPerf.now();
             api.food.draw();
-            if (f >= o.warm)
+            if (f >= o.warm) {
+                perfBudget.spin(o.injectMs);
                 food.frame(realPerf.now() - z, turn);
+            }
         }
         const cells = LM.cells;
         const a = realPerf.now();
@@ -417,11 +442,14 @@ function run(o, name) {
         LM.sortCells();
         const c = realPerf.now();
         api.hide();
+        if (f >= o.warm && !food)
+            perfBudget.spin(o.injectMs);
         const d = realPerf.now();
         if (f >= o.warm) {
             tMove.push(b - a);
             tSort.push(c - b);
             tHide.push(d - c);
+            tTotal.push(d - a);
             let vis = 0, cam = 0, camVis = 0;
             for (const x of cells) {
                 if (!x)
@@ -442,67 +470,85 @@ function run(o, name) {
             st.camVis += camVis;
         }
     }
+    if (gcRec)
+        gcRec.stop();
     const q = (a, p) => { const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
     const F = o.frames;
     if (food)
         return Object.assign({ scene: name, conn: nConn }, food.result(q));
     return { scene: name, conn: nConn, n: st.n / F, vis: st.vis / F, hid: st.hid / F, cam: st.cam / F, camVis: st.camVis / F,
-        move: [q(tMove, 0.5), q(tMove, 0.95)], sort: [q(tSort, 0.5), q(tSort, 0.95)], hide: [q(tHide, 0.5), q(tHide, 0.95)] };
+        move: [q(tMove, 0.5), q(tMove, 0.95)], sort: [q(tSort, 0.5), q(tSort, 0.95)], hide: [q(tHide, 0.5), q(tHide, 0.95)], total: [q(tTotal, 0.5), q(tTotal, 0.95)] };
 }
 function main() {
     const o = parseArgs(process.argv.slice(2));
     if (o.child) {
-        process.stdout.write(JSON.stringify(run(o, o.child)));
+        const rec = perfBudget.gcRecorder(), res = run(o, o.child, rec);
+        void rec.collect().then((gc) => { process.stdout.write(JSON.stringify(Object.assign(res, { gc }))); });
         return;
     }
-    const names = o.scenes.split(',').filter(Boolean), results = [];
-    for (const name of names) {
+    const names = o.scenes.split(',').filter(Boolean), results = [], budgetRows = [], gcAll = perfBudget.emptyGc();
+    for (const name of names)
         if (!SCENES[name])
             throw new Error('unknown scene ' + name);
+    /* the machine's speed, before the scenes (each runs in its own process) */
+    const calibrationMs = perfBudget.calibrate();
+    console.log('mbframe' + (o.food ? ' --food' : '') + ': ' + o.runs + ' runs x ' + o.frames + ' frames, calibrationMs ' + calibrationMs + (o.injectMs ? ', inject ' + o.injectMs + ' ms a frame' : ''));
+    const childArgs = (name) => {
+        const args = [__filename, '--child', name, '--frames', String(o.frames), '--warm', String(o.warm)];
+        if (o.food)
+            args.push('--food');
+        if (o.src)
+            args.push('--src', o.src);
+        if (o.spect)
+            args.push('--spect', o.spect);
+        if (o.skipHidden)
+            args.push('--skip-hidden');
+        if (o.injectMs)
+            args.push('--inject-ms', String(o.injectMs));
+        return args;
+    };
+    const gcText = (g) => '  | gc/run ' + g.minor + ' minor ' + g.major + ' major ' + g.ms.toFixed(1) + ' ms';
+    for (const name of names) {
         if (o.food) {
             const rs = [];
-            for (let r = 0; r < o.runs; r++) {
-                const args = [__filename, '--child', name, '--frames', String(o.frames), '--warm', String(o.warm), '--food'];
-                if (o.src)
-                    args.push('--src', o.src);
-                if (o.spect)
-                    args.push('--spect', o.spect);
-                if (o.skipHidden)
-                    args.push('--skip-hidden');
-                rs.push(JSON.parse(cp.execFileSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 24 })));
-            }
+            for (let r = 0; r < o.runs; r++)
+                rs.push(JSON.parse(cp.execFileSync(process.execPath, childArgs(name), { encoding: 'utf8', maxBuffer: 1 << 24 })));
             const med = (get) => [0, 1, 2].map((i) => rs.map((x) => get(x)[i]).sort((x, y) => x - y)[rs.length >> 1]);
-            const x = rs[0];
+            const x = rs[0], gc = perfBudget.meanGc(rs.map((r) => r.gc));
+            rs.forEach((r) => { if (r.gc)
+                perfBudget.addGc(gcAll, r.gc); });
             const row = { scene: name, conn: x.conn, pellets: x.pellets, stalls: x.stalls, turns: x.turns, sweeps: x.sweeps,
-                steady: med((r) => r.steady), turn: med((r) => r.turn), sweep: med((r) => r.sweep), all: med((r) => r.all) };
+                steady: med((r) => r.steady), turn: med((r) => r.turn), sweep: med((r) => r.sweep), all: med((r) => r.all), gc };
             results.push(row);
+            budgetRows.push({ name: 'food ' + name, metrics: { steadyP50: row.steady[0], steadyP95: row.steady[1], allP99: row.all[1], gcMsPerFrame: gc.ms / o.frames } });
             const g = (a) => a.map((v) => v.toFixed(3)).join('/');
             console.log(name.padEnd(10) + ' conn ' + String(row.conn).padStart(2) + '  drawn pellets ' + String(row.pellets).padStart(5) + '  stalls ' + row.stalls + '  | lmFoodDrawList ms p50/p95/max: steady ' + g(row.steady) +
-                '  transition (' + row.turns + ' frames) ' + g(row.turn) + '  all p50/p99/max ' + g(row.all) + '  | _lmFoodStaleSweep ' + row.sweeps + ' calls, ms ' + g(row.sweep));
+                '  transition (' + row.turns + ' frames) ' + g(row.turn) + '  all p50/p99/max ' + g(row.all) + '  | _lmFoodStaleSweep ' + row.sweeps + ' calls, ms ' + g(row.sweep) + gcText(gc));
             continue;
         }
         const rs = [];
-        for (let r = 0; r < o.runs; r++) {
-            const args = [__filename, '--child', name, '--frames', String(o.frames), '--warm', String(o.warm)];
-            if (o.src)
-                args.push('--src', o.src);
-            if (o.spect)
-                args.push('--spect', o.spect);
-            if (o.skipHidden)
-                args.push('--skip-hidden');
-            rs.push(JSON.parse(cp.execFileSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 24 })));
-        }
+        for (let r = 0; r < o.runs; r++)
+            rs.push(JSON.parse(cp.execFileSync(process.execPath, childArgs(name), { encoding: 'utf8', maxBuffer: 1 << 24 })));
         const med = (get, i) => rs.map((x) => get(x)[i]).sort((x, y) => x - y)[rs.length >> 1];
-        const x = rs[0];
+        const x = rs[0], gc = perfBudget.meanGc(rs.map((r) => r.gc));
+        rs.forEach((r) => { if (r.gc)
+            perfBudget.addGc(gcAll, r.gc); });
         const row = { scene: name, conn: x.conn, n: Math.round(x.n), vis: Math.round(x.vis), hid: Math.round(x.hid), cam: Math.round(x.cam), camVis: Math.round(x.camVis),
-            move: [med((r) => r.move, 0), med((r) => r.move, 1)], sort: [med((r) => r.sort, 0), med((r) => r.sort, 1)], hide: [med((r) => r.hide, 0), med((r) => r.hide, 1)] };
+            move: [med((r) => r.move, 0), med((r) => r.move, 1)], sort: [med((r) => r.sort, 0), med((r) => r.sort, 1)], hide: [med((r) => r.hide, 0), med((r) => r.hide, 1)],
+            total: [med((r) => r.total, 0), med((r) => r.total, 1)], gc };
         results.push(row);
+        budgetRows.push({ name, metrics: { frameP50: row.total[0], frameP95: row.total[1], gcMsPerFrame: gc.ms / o.frames } });
         const f = (v) => v.toFixed(3);
         console.log(name.padEnd(10) + ' conn ' + String(row.conn).padStart(2) + '  n ' + String(row.n).padStart(5) + '  vis ' + String(row.vis).padStart(5) +
             '  hid ' + String(row.hid).padStart(5) + '  cam ' + String(row.cam).padStart(4) + ' (vis ' + row.camVis + ')  n/vis ' + (row.n / Math.max(1, row.vis)).toFixed(2) +
-            '  | ms p50/p95  move ' + f(row.move[0]) + '/' + f(row.move[1]) + '  sort ' + f(row.sort[0]) + '/' + f(row.sort[1]) + '  hide ' + f(row.hide[0]) + '/' + f(row.hide[1]));
+            '  | ms p50/p95  move ' + f(row.move[0]) + '/' + f(row.move[1]) + '  sort ' + f(row.sort[0]) + '/' + f(row.sort[1]) + '  hide ' + f(row.hide[0]) + '/' + f(row.hide[1]) +
+            '  frame ' + f(row.total[0]) + '/' + f(row.total[1]) + gcText(gc));
     }
+    gcAll.ms = Math.round(gcAll.ms * 1000) / 1000;
+    const check = o.check ? perfBudget.checkBudgets('mbframe', budgetRows, calibrationMs, o.budgetFile || undefined) : null;
     if (o.json)
-        fs.writeFileSync(o.json, JSON.stringify(results, null, 1));
+        fs.writeFileSync(o.json, JSON.stringify({ bench: 'mbframe', node: process.version, calibrationMs, gc: gcAll, injectMs: o.injectMs, runs: o.runs, frames: o.frames, rows: results, check }, null, 1));
+    if (check && !check.ok)
+        process.exitCode = 1;
 }
 main();

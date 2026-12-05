@@ -72,6 +72,7 @@
     "bench/calibbench.ts",
     "bench/mbframe.ts",
     "bench/netbench.ts",
+    "bench/perf-budget.ts",
     "bench/pixi-mesh.ts",
     "tools/doctor.ts",
     "tools/hooks.ts"
