@@ -21,6 +21,11 @@
  *   --profile                     also a CPU profile of each scene: the 25 functions with the most
  *                                 self time (sampling slows the scene down; numbers are for finding
  *                                 the hot spots, not for comparing runs)
+ *   --alloc-profile               also the allocation of each scene's frozen world: after the measured
+ *                                 run the packets stop (the scene keeps drawing the same world) and a
+ *                                 CDP sampling heap profile (objects collected since included) runs for
+ *                                 --measure ms: kB/s in all and per frame, and the 25 functions that
+ *                                 allocate most (kB/s), in the scene's alloc
  *   --query Q                     a query for play.html (for example renderer=pixi: the PixiJS renderer;
  *                                 renderer=pixi-webgpu or =webgpu also starts Chrome with WebGPU, as --webgpu)
  *   --webgpu                      Chrome with WebGPU (--enable-unsafe-webgpu; on Linux Vulkan too) and the
@@ -110,6 +115,7 @@ interface BenchResultRow {
     present?: { presentFailures?: number };
     extra?: unknown;
     profile?: { fn: string; at: string; ms: number }[];
+    alloc?: { secs: number; frames: number; totalKBps: number; perFrameKB: number; top: { fn: string; at: string; kBps: number }[] };
     repeats?: { fps: number; frameP50: number; frameP95: number; frameP99: number; renderP50: number; renderP95: number; glShare: number; samples: number; longTasks?: { count: number; msPerSec: number; max: number } | undefined; backend?: string | undefined; valid: boolean; calibrationMs?: number | undefined }[];
     capture?: { file: string; gl: boolean; layers: string[]; world: unknown };
     diff?: { sizeDiffers?: boolean; max: number; differingPct: number };
@@ -161,6 +167,11 @@ interface CpuProfile {
     nodes?: CpuProfileNode[];
     samples: number[];
     timeDeltas?: number[];
+}
+interface HeapSampleNode {
+    callFrame: { functionName?: string; url: string; lineNumber: number };
+    selfSize: number;
+    children?: unknown[];
 }
 interface MinimalWebSocket {
     onopen: (() => void) | null;
@@ -270,6 +281,34 @@ function topFunctions(profile: CpuProfile | null | undefined, max: number): { fn
         self.set(key, (self.get(key) || 0) + (dt[i + 1] || 0) / 1000);
     }
     return [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map(([k, ms]) => ({ fn: k.split('|')[0], at: k.split('|')[1], ms: Math.round(ms) }));
+}
+
+/* --alloc-profile: bytes allocated per second over secs seconds by a CDP sampling heap profile, in
+ * all and per function (self size; the key of topFunctions), largest first. A built-in (no url, as
+ * Math.random boxing its result) is counted with the script function that called it:
+ * "random < movePoints" at the caller's place. */
+function isHeapSampleNode(v: unknown): v is HeapSampleNode {
+    if (!v || typeof v !== 'object' || !('callFrame' in v) || !('selfSize' in v) || typeof v.selfSize !== 'number') return false;
+    const cf = v.callFrame;
+    return !!cf && typeof cf === 'object' && 'url' in cf && typeof cf.url === 'string' && 'lineNumber' in cf && typeof cf.lineNumber === 'number';
+}
+function topAllocations(head: unknown, secs: number, max: number): { totalKBps: number; top: { fn: string; at: string; kBps: number }[] } {
+    const self = new Map<string, number>();
+    let total = 0;
+    const stack: { n: HeapSampleNode; caller: { fn: string; at: string } | null }[] = isHeapSampleNode(head) ? [{ n: head, caller: null }] : [];
+    for (let e = stack.pop(); e !== undefined; e = stack.pop()) {
+        const n = e.n, caller = e.caller;
+        const cf = n.callFrame, fn = cf.functionName || '(anonymous)';
+        const own = cf.url ? { fn, at: cf.url.replace(/^https?:\/\/[^/]+\//, '').split('?')[0] + ':' + (cf.lineNumber + 1) } : null;
+        if (n.selfSize) {
+            const key = own ? own.fn + '|' + own.at : caller ? fn + ' < ' + caller.fn + '|' + caller.at : fn + '|';
+            self.set(key, (self.get(key) || 0) + n.selfSize);
+            total += n.selfSize;
+        }
+        if (Array.isArray(n.children)) for (const c of n.children) if (isHeapSampleNode(c)) stack.push({ n: c, caller: own || caller });
+    }
+    const kBps = (b: number): number => (secs > 0 ? Math.round(b / 1024 / secs * 10) / 10 : 0);
+    return { totalKBps: kBps(total), top: [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, max).map(([k, b]) => ({ fn: k.split('|')[0], at: k.split('|')[1], kBps: kBps(b) })) };
 }
 
 /* the backend a ?renderer= query asks for, as bench-scene.js detectBackend names it; without
@@ -498,6 +537,22 @@ async function main(argv: readonly string[]): Promise<number> {
             }
             const r = pickRepeat(runs);
             if (hot) { r.profile = hot; hot.slice(0, 12).forEach((h) => console.log('    ' + h.ms + ' ms  ' + h.fn + '  ' + h.at)); }
+            if (has('--alloc-profile')) {
+                /* frozen world: no packets, the same cells keep drawing (jelly included) */
+                await evalJs('LMBenchDense.pause(true), true');
+                await sleep(500);
+                await send('HeapProfiler.enable');
+                await send('HeapProfiler.collectGarbage');
+                await send('HeapProfiler.startSampling', { samplingInterval: 1024, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+                const fr = await evalJs<{ frames: number; ms: number }>('new Promise(function (r) { var n = 0, t0 = performance.now(); function f() { n++; var t = performance.now() - t0; if (t < ' + measure + ') requestAnimationFrame(f); else r({ frames: n, ms: t }); } requestAnimationFrame(f); })');
+                const sp = await send('HeapProfiler.stopSampling'), prof = sp ? sp.profile : null;
+                await send('HeapProfiler.disable');
+                await evalJs('LMBenchDense.pause(false), true');
+                const secs = fr.ms / 1000, a = topAllocations(prof && typeof prof === 'object' && 'head' in prof ? prof.head : null, secs, 25);
+                r.alloc = { secs: Math.round(secs * 100) / 100, frames: fr.frames, totalKBps: a.totalKBps, perFrameKB: fr.frames ? Math.round(a.totalKBps * secs / fr.frames * 100) / 100 : 0, top: a.top };
+                console.log('    frozen allocation: ' + a.totalKBps + ' kB/s (' + Math.round(a.totalKBps / 1024 * 100) / 100 + ' MB/s), ' + r.alloc.perFrameKB + ' kB per frame, ' + fr.frames + ' frames');
+                a.top.slice(0, 12).forEach((h) => console.log('    ' + h.kBps + ' kB/s  ' + h.fn + '  ' + h.at));
+            }
             if (repeat > 1) r.repeats = runs.map((x) => ({
                 fps: x.fps, frameP50: x.frameMs.p50, frameP95: x.frameMs.p95, frameP99: x.frameMs.p99,
                 renderP50: x.renderMs.p50, renderP95: x.renderMs.p95, glShare: x.glShare,
@@ -545,7 +600,7 @@ async function main(argv: readonly string[]): Promise<number> {
     } finally { cleanup(); }
 }
 
-const api = { main, summaryMd, fmtRow, findChrome, queryBackend, wantsWebGPU, webgpuFlags, gpuFlags, settingsScript, aaText, within, repeatValid, pickRepeat };
+const api = { main, summaryMd, fmtRow, findChrome, topAllocations, queryBackend, wantsWebGPU, webgpuFlags, gpuFlags, settingsScript, aaText, within, repeatValid, pickRepeat };
 Object.assign(module.exports, api);
 
 if (require.main === module) {

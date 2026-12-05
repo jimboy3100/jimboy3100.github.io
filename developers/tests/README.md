@@ -430,6 +430,8 @@ labels and packets.
 `--repo DIR` (serve another checkout, e.g. a `git worktree` of an older commit, for an A/B),
 `--compare LABEL` (deltas and a pixel diff of the world frames against an earlier run),
 `--warm MS` / `--measure MS`, `--repeat N`, `--profile` (top functions by CPU self time),
+`--alloc-profile` (the frozen world's allocation: the packets stop after the measured run and a sampling
+heap profile gives kB/s in all, per frame and per function, in each scene's `alloc`),
 `--eval FILE` (an expression evaluated in the page after each scene), `--vsync`, `--no-capture`,
 `--size WxH` / `--dpr N` (a phone in landscape: `--size 915x412 --dpr 2`), `--settings JSON` (game
 settings stored before the page starts, for those read only at start: `'{"glAntialias":false}'` is

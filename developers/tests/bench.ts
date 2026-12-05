@@ -9,7 +9,8 @@
  *   node developers/tests/bench.js --quick --update-baseline   measure and store a new baseline
  *   node developers/tests/bench.js --run [options]    the full table (lib/bench-client.js options:
  *                                                     --preset quick|default|full, --scenes a,b,
- *                                                     --compare LABEL, --repeat N, --profile, ...)
+ *                                                     --compare LABEL, --repeat N, --profile,
+ *                                                     --alloc-profile, ...)
  * Results: developers/tests/out/bench-<label>.json and .md (ignored by git).
  *
  * The gate is generous so it does not flake: counts (draw calls, jelly points, frames drawn by
@@ -801,6 +802,11 @@ async function selfCheck(): Promise<number> {
     const rep = (p50: number, be: string, fails: number) => ({ name: 's', fps: 1, frameMs: { p50: 1, p95: 2, p99: 3 }, renderMs: { p50, p95: p50 }, glShare: 1, packetMsPerSec: 0, world: { cells: 1, food: 1 }, heapMB: { after: null }, gpu: 'G', canvas: [1, 1], dpr: 1, frames: 10, backend: be, errors: 0, present: { presentFailures: fails } });
     const reps = [rep(1, 'pixi', 1), rep(5, 'pixi', 0), rep(9, 'pixi', 0), rep(2, 'webgl2', 0)];
     ok(cl.pickRepeat(reps) === reps[1] && !cl.repeatValid(reps[0], reps) && !cl.repeatValid(reps[3], reps) && cl.repeatValid(reps[2], reps), 'repeats: the median of the valid ones, a failed present or another backend not chosen');
+    const cf = (fn: string, line: number) => ({ functionName: fn, url: 'https://www.legendmod.ml/LMexpress/a.js?v=1', lineNumber: line - 1 });
+    const al = cl.topAllocations({ callFrame: cf('', 0), selfSize: 0, children: [{ callFrame: cf('f', 3), selfSize: 2048, children: [{ callFrame: cf('g', 9), selfSize: 1024 }, { callFrame: { functionName: 'random', url: '', lineNumber: -1 }, selfSize: 512 }] }, { callFrame: cf('f', 3), selfSize: 2048 }] }, 2, 5);
+    ok(al.totalKBps === 2.8 && al.top.length === 3 && al.top[0].fn === 'f' && al.top[0].at === 'LMexpress/a.js:3' && al.top[0].kBps === 2 && al.top[1].fn === 'g' && al.top[1].kBps === 0.5 &&
+        al.top[2].fn === 'random < f' && al.top[2].at === 'LMexpress/a.js:3' && al.top[2].kBps === 0.3 &&
+        cl.topAllocations(null, 1, 5).totalKBps === 0, '--alloc-profile: kB/s in all and per function of a sampling heap profile, a built-in with its caller');
     if (fs.existsSync(BASELINE)) {
         try {
             const bl = JSON.parse(fs.readFileSync(BASELINE, 'utf8')) as BenchRun;
