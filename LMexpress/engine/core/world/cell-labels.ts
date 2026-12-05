@@ -265,6 +265,18 @@ interface irenderfromagario {
     var LM = window.legendmod;
     var application = window.application;
     var drawRender = window.drawRender;
+    /* the Pixi label painters as the chat, merge and mass labels call them: their context may also be
+     * the GL mark context (LmMarkCtx), which is never a slot's context, so the painters refuse it
+     * (false) and the label is drawn on that context itself */
+    interface LmCellLabelPainter {
+        _lmPixiSuffixPaintLabel(cell: LmCell, style: LmCellMarkContext, kind: 'mass' | 'merge' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
+        _lmPixiSuffixLabel(cell: LmCell, style: LmCellMarkContext, kind: 'mass' | 'merge' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
+    }
+    var labelPainter: LmCellLabelPainter = drawRender;
+    /* a line of drawRender._chatLookup (application.chatHistory / commandHistory: LmChatLine) with a text */
+    function lmBubbleLine(ce: { time: number; [key: string]: unknown } | undefined): ce is { time: number; message: string; [key: string]: unknown } {
+        return !!ce && typeof ce.message === 'string' && ce.message !== '';
+    }
     (/** @this {LmCell} */ function (this: LmCell) {
         /** @this {LmCell} @param {number} mass @returns {boolean} */
         this.setMass = function (this: LmCell, mass: number): boolean {
@@ -628,10 +640,10 @@ interface irenderfromagario {
          * Removed cells drawn without text (_lmDrawNoText) show none. */
         /** @this {LmCell} */
         this.lmChatLine = function (this: LmCell): LmChatBubbleLine | null {
-            var map: Map<string, LmChatBubbleLine> | null | undefined = defaultmapsettings.showChat ? drawRender._chatLookup : null;
+            var map = defaultmapsettings.showChat ? drawRender._chatLookup : null;
             if (!map || !map.size || this._lmDrawNoText || !(this.size > 40) || !this.targetNick) return null;
             var ce = map.get(this.targetNick);
-            if (!ce || !ce.message) return null;
+            if (!lmBubbleLine(ce)) return null;
             var age = LM.time - ce.time;
             return age >= 0 && age < 15000 ? ce : null;
         };
@@ -690,9 +702,9 @@ interface irenderfromagario {
                     try {
                         if (typeof drawRender === 'undefined' ||
                             (typeof drawRender._lmPixiSuffixPaintLabel === 'function'
-                                ? !drawRender._lmPixiSuffixPaintLabel(this, context, 'chat', data, ~~(this.x - width / 2), textureY, width, height)
+                                ? !labelPainter._lmPixiSuffixPaintLabel(this, context, 'chat', data, ~~(this.x - width / 2), textureY, width, height)
                                 : (typeof drawRender._lmPixiSuffixLabel !== 'function' ||
-                                    !drawRender._lmPixiSuffixLabel(this, context, 'chat', data, ~~(this.x - width / 2), textureY, width, height)))) {
+                                    !labelPainter._lmPixiSuffixLabel(this, context, 'chat', data, ~~(this.x - width / 2), textureY, width, height)))) {
                             context.drawImage(data, ~~(this.x - width / 2), textureY, width, height);
                         }
                     } catch (e) { }
@@ -741,7 +753,7 @@ interface irenderfromagario {
                                 var mx = ~~(this.x - width / 2);
                                 if (this.removed || typeof drawRender === 'undefined' ||
                                     typeof drawRender._lmPixiSuffixLabel !== 'function' ||
-                                    !drawRender._lmPixiSuffixLabel(this, context, 'merge', data, mx, textureY, width, height)) {
+                                    !labelPainter._lmPixiSuffixLabel(this, context, 'merge', data, mx, textureY, width, height)) {
                                     if (!this.removed && typeof drawRender !== 'undefined' &&
                                         typeof drawRender._lmPixiSuffixBarrier === 'function') {
                                         drawRender._lmPixiSuffixBarrier(this);
@@ -864,9 +876,9 @@ interface irenderfromagario {
                 var massX = Math.round(this.x - width * 0.5);
                 if (typeof drawRender === 'undefined' ||
                     (typeof drawRender._lmPixiSuffixPaintLabel === 'function'
-                        ? !drawRender._lmPixiSuffixPaintLabel(this, context, 'mass', data, massX, textureY, width, height)
+                        ? !labelPainter._lmPixiSuffixPaintLabel(this, context, 'mass', data, massX, textureY, width, height)
                         : (typeof drawRender._lmPixiSuffixLabel !== 'function' ||
-                            !drawRender._lmPixiSuffixLabel(this, context, 'mass', data, massX, textureY, width, height)))) {
+                            !labelPainter._lmPixiSuffixLabel(this, context, 'mass', data, massX, textureY, width, height)))) {
                     context.drawImage(
                         data,
                         Math.round(

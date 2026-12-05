@@ -335,12 +335,15 @@
     }
 
     function bindServerConnectionHooks() {
-        if (window.core && typeof window.core.disconnect === 'function' && !window.core.disconnect._lmExpressWrapped) {
-            var originalCoreDisconnect = window.core.disconnect;
+        /* window.core.disconnect with this wrapper's mark (set below: it is wrapped once) */
+        var coreDisconnect: ((() => void) & { _lmExpressWrapped?: boolean }) | null = window.core && typeof window.core.disconnect === 'function' ? window.core.disconnect : null;
+        if (coreDisconnect && !coreDisconnect._lmExpressWrapped) {
+            var originalCoreDisconnect = coreDisconnect;
             var wrappedCoreDisconnect = /** @this {unknown} */ function (this: unknown) {
                 if (typeof window.adres === 'function') window.adres(null, $('#gamemode').val(), $('#region').val());
                 if (typeof window.pauseVideos === 'function') window.pauseVideos();
-                return originalCoreDisconnect.apply(this, arguments);
+                /* it takes no arguments */
+                return originalCoreDisconnect.call(this);
             };
             (wrappedCoreDisconnect as typeof wrappedCoreDisconnect & { _lmExpressWrapped?: boolean })._lmExpressWrapped = true;
             window.core.disconnect = wrappedCoreDisconnect;

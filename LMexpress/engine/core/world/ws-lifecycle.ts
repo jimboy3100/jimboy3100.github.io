@@ -272,7 +272,7 @@
                         self._reconnTimer = null;
                         if (self._connectSeq !== retrySeq) return;
                         console.log(consoleMsgLM + ' Reconnecting to ' + lastWs);
-                        if (window.core && window.core.connect) {
+                        if (window.core && window.core.connect && lastWs) {
                             self._lmAutoReconnect = true;
                             try { window.core.connect(lastWs); }
                             finally { self._lmAutoReconnect = false; }

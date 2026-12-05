@@ -807,9 +807,11 @@
         return true;
     };
     LmSide.prototype.food = function () {
-        var dr = window.drawRender, ctx = dr.ctx;
+        var dr = window.drawRender, ctx = dr.ctx, cv = dr.canvas;
+        if (!cv)
+            throw new Error('no #canvas');
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, dr.canvas.width, dr.canvas.height);
+        ctx.clearRect(0, 0, cv.width, cv.height);
         ctx.setTransform(this.foodT);
         dr.drawFood();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1006,7 +1008,7 @@
         var dr = window.drawRender, L = window.legendmod, B = window.LMBenchDense;
         if (!window.PIXI)
             throw new Error('PixiJS is not loaded');
-        if (!dr || typeof dr._lmJellyPack !== 'function' || !B)
+        if (!dr || typeof dr._lmJellyPack !== 'function' || !dr.canvas || !B)
             throw new Error('no game renderer or bench scene');
         var pixiVer = window.PIXI.VERSION;
         var res = { pixi: pixiVer, scene: B.state().name, settings: {} };

@@ -481,10 +481,10 @@
             /* Imsolo and Agar2 have one opcode for a 2-, 3- and 4-split, which
              * the double, triple and 16 split hotkeys use there too. */
             var core = window.core;
-            /** @type {string | null} */
+            /** @type {'doubleSplit' | 'tripleSplit' | 'quadSplit' | null} */
             var atomic = null;
             if (this.serverType === 'imsolo' || this.serverType === 'agar2') {
-                atomic = /** @type {Record<number, string>} */ ({ 2: 'doubleSplit', 3: 'tripleSplit', 4: 'quadSplit' })[settings.splits] || null;
+                atomic = /** @type {Record<number, 'doubleSplit' | 'tripleSplit' | 'quadSplit'>} */ ({ 2: 'doubleSplit', 3: 'tripleSplit', 4: 'quadSplit' })[settings.splits] || null;
             }
             var fired = 0, bound = lmActiveUnit(true), sent;
             var release = function () {

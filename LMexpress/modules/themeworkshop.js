@@ -981,7 +981,7 @@
                  * first, so its timer can never roll this change back, then the save goes through */
                 endPreview(false, false, false, true);
             }
-            return orig.apply(this, arguments);
+            return orig.call(this); /* it takes no arguments */
         };
         St.saveThemeSettings = w;
     }

@@ -38,19 +38,22 @@ interface LmQuickRequest {
     deadline: number;
     lastDispatch?: LmSpawnDispatch | null | undefined;
 }
+/* what core.act compares with the player now (a bound action is refused when one differs):
+ * lmActiveUnit(true) (LmActiveUnitLite) or the LmMacroId of an application macro */
+type LmCoreBound = Pick<LmMacroId, 'target' | 'sock' | 'gen' | 'life' | 'lifeGen' | 'focus'>;
 interface LmCore {
     connect(url: string): void;
     disconnect(): void;
     sendNick(nick: string): boolean;
     sendSpectate(): void;
-    act(m: LmCoreAction, bound?: LmActiveUnitLite | null): boolean;
-    Botseject(bound?: LmActiveUnitLite | null): boolean;
-    Botsplit(bound?: LmActiveUnitLite | null): boolean;
-    eject(bound?: LmActiveUnitLite | null): boolean;
-    split(bound?: LmActiveUnitLite | null): boolean;
-    doubleSplit(bound?: LmActiveUnitLite | null): boolean;
-    tripleSplit(bound?: LmActiveUnitLite | null): boolean;
-    quadSplit(bound?: LmActiveUnitLite | null): boolean;
+    act(m: LmCoreAction, bound?: LmCoreBound | null): boolean;
+    Botseject(bound?: LmCoreBound | null): boolean;
+    Botsplit(bound?: LmCoreBound | null): boolean;
+    eject(bound?: LmCoreBound | null): boolean;
+    split(bound?: LmCoreBound | null): boolean;
+    doubleSplit(bound?: LmCoreBound | null): boolean;
+    tripleSplit(bound?: LmCoreBound | null): boolean;
+    quadSplit(bound?: LmCoreBound | null): boolean;
     specialOn(): void;
     specialOff(): void;
     sendFbToken(token: string): void;
@@ -66,6 +69,13 @@ interface LmCore {
     playerHasCells(): boolean;
     /* a raw packet (bytes) */
     proxy(data: number[]): void;
+    /* agar.io's own core has it (agario/agario.core.js); core-init.js does not define it, so app-menu.js
+     * calls it only when present */
+    setSkins?(on: boolean): void;
+}
+interface Window {
+    /* engine/core/boot/lib-guard.js makes it (the bare global core); core-init.js fills it */
+    core: LmCore;
 }
 /* boot/core-init.js thelegendmodproject: the mass graph of the life, one point per stride seconds
  * (the highest mass of the stride; Acc / AccN: the stride being summed). app-menu.js resets it at a

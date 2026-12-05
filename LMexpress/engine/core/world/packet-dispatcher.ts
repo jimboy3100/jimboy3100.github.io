@@ -713,7 +713,7 @@
                     console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Captcha requested');
                     //if (window.master && window.master.recaptchaRequested) {
                     if (window.smartbotslimited && legendmod5.autoResp) { //
-                        core.connect(legendmod.ws);
+                        if (legendmod.ws) core.connect(legendmod.ws); /* the open connection: its address is set */
                         setTimeout(function () {
                             application.autoResp();
                         }, 2000);
@@ -1270,7 +1270,7 @@
                             if (restartSelf.ws !== reconnWs) return;
                             if (restartSelf._reconnTimer) return;
                             if (restartSelf.socket && restartSelf.socket.readyState <= 1) return;
-                            if (window.core && window.core.connect) {
+                            if (window.core && window.core.connect && reconnWs) {
                                 window.core.connect(reconnWs);
                             }
                         }, 5000);

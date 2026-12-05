@@ -516,13 +516,20 @@ if (window.ogario && window.ogario !== legendmod) {
     catch (e) { }
 }
 var ogario = window.ogario = legendmod;
-var application = window.application = window.application || ({});
-/* Settings, drawRender, hotkeysSetup, core: filled by many files of other areas, typed there; any
- * keeps window.Settings ... what they were (the page's compatibility boundary) */
-var Settings = window.Settings = window.Settings || {};
-var drawRender = window.drawRender = window.legendmod2 = window.drawRender || {};
-var hotkeysSetup = window.hotkeysSetup = window.legendmod6 = window.hotkeysSetup || {};
-var core = window.core = window.core || {};
+/* application, Settings, drawRender, hotkeysSetup, core: made empty here (when absent) and filled by
+ * the files of their areas (the app files, settings-theme.js, the render files, hotkeys-setup.js,
+ * core-init.js), whose members their domain types declare (LmApplication, LmSettingsTheme,
+ * DrawRender, LmHotkeysSetup, LmCore). blank() is the one cast: it names the object those files
+ * complete before anything calls it. */
+var application, Settings, drawRender, hotkeysSetup, core;
+(function () {
+    function blank() { return ({}); }
+    application = window.application = window.application || blank();
+    Settings = window.Settings = window.Settings || blank();
+    drawRender = window.drawRender = window.legendmod2 = window.drawRender || blank();
+    hotkeysSetup = window.hotkeysSetup = window.legendmod6 = window.hotkeysSetup || blank();
+    core = window.core = window.core || blank();
+})();
 window._lmMergeDescriptors = function (target, source) {
     if (!target || !source)
         return target;

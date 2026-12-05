@@ -177,11 +177,13 @@
                 }
                 if (defaultmapsettings.showDevConsole && defaultmapsettings.showStatsFPS) {
                     var color = '';
-                    if (drawRender.averageRenderTime > 70)
+                    /* a string once render-frame.js has averaged it (toFixed) */
+                    var renderAvg = Number(drawRender.averageRenderTime);
+                    if (renderAvg > 70)
                         color = 'color:red';
-                    else if (drawRender.averageRenderTime > 50)
+                    else if (renderAvg > 50)
                         color = 'color:yellow';
-                    else if (drawRender.averageRenderTime <= 50)
+                    else if (renderAvg <= 50)
                         color = 'color:green';
                     t += '💻: <span style=' + color + '>' + drawRender.averageRenderTime + '%</span>';
                     if (defaultmapsettings.showStatsFPS) {
@@ -204,7 +206,7 @@
                      * ReqPing goes out every 3000 ms (pingInterval), so no pong for 9000 ms (pingAt)
                      * is three missed in a row and the value is an old one */
                     if (currentPing && !(LM.ws && String(LM.ws).indexOf('replay') !== -1))
-                        t += ' | PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing + (!(activeSpect && activeSpect.ping != null) && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : '');
+                        t += ' | PING: ' + (drawRender.pingApprox && !(activeSpect && activeSpect.ping != null) ? '~' : '') + currentPing + (!(activeSpect && activeSpect.ping != null) && drawRender.pingAt !== undefined && drawRender.pingAt > 0 && performance.now() - drawRender.pingAt > 9000 ? '?' : '');
                     /* [MB slot/players]: the slot of the player you control (P1 the main one) and how
                      * many players are open, in that player's colour */
                     if (window.multiboxPlayerEnabled || legendmod.multiBoxPlayerExists) {

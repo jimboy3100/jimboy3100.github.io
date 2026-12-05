@@ -218,12 +218,15 @@
                     customskinanimated: d
                 };
                 if (c) {
-                    /* application may still be an empty object (app-skins.js not merged yet) */
-                    var targetObj = (typeof application !== "undefined" && application && /** @type {Partial<LmApplication>} */ (application).cacheCustomSkin) ? application : ((typeof drawRender !== "undefined" && drawRender && drawRender.cacheCustomSkin) ? drawRender : null);
+                    /* application may still be an empty object (app-skins.js not merged yet); the skin
+                     * caches are the application's only (drawRender, once a fallback here, has none) */
+                    var targetObj = (typeof application !== "undefined" && application && /** @type {Partial<LmApplication>} */ (application).cacheCustomSkin) ? application : null;
                     if (targetObj) {
                         targetObj.cacheCustomSkin(a, '#000000', c);
                         if (targetObj.loadSkin && targetObj.customSkinsCache) {
-                            targetObj.loadSkin(targetObj.customSkinsCache, c, d);
+                            /* d is the caller's own value (null, 3 ...): loadSkin compares it only with
+                             * true, 'animatedSkins' and 'fbSkin', so any other is passed as false */
+                            targetObj.loadSkin(targetObj.customSkinsCache, c, d === true || d === 'animatedSkins' || d === 'fbSkin' ? d : false);
                         }
                     }
                 }
@@ -253,7 +256,7 @@
                 }
                 if (!regUrl)
                     return;
-                var idTarget = (typeof application !== "undefined" && application && /** @type {Partial<LmApplication>} */ (application).registerSkinId) ? application : ((typeof drawRender !== "undefined" && drawRender && /** @type {Partial<LmApplication>} */ (drawRender).registerSkinId) ? drawRender : null);
+                var idTarget = (typeof application !== "undefined" && application && /** @type {Partial<LmApplication>} */ (application).registerSkinId) ? application : null;
                 if (idTarget && idTarget.registerSkinId) {
                     idTarget.registerSkinId(b, regUrl, true, false);
                 }

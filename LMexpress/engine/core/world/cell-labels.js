@@ -205,6 +205,11 @@ function irenderfromagario() {
     var LM = window.legendmod;
     var application = window.application;
     var drawRender = window.drawRender;
+    var labelPainter = drawRender;
+    /* a line of drawRender._chatLookup (application.chatHistory / commandHistory: LmChatLine) with a text */
+    function lmBubbleLine(ce) {
+        return !!ce && typeof ce.message === 'string' && ce.message !== '';
+    }
     ( /** @this {LmCell} */function () {
         /** @this {LmCell} @param {number} mass @returns {boolean} */
         this.setMass = function (mass) {
@@ -538,7 +543,7 @@ function irenderfromagario() {
             if (!map || !map.size || this._lmDrawNoText || !(this.size > 40) || !this.targetNick)
                 return null;
             var ce = map.get(this.targetNick);
-            if (!ce || !ce.message)
+            if (!lmBubbleLine(ce))
                 return null;
             var age = LM.time - ce.time;
             return age >= 0 && age < 15000 ? ce : null;
@@ -602,9 +607,9 @@ function irenderfromagario() {
                     try {
                         if (typeof drawRender === 'undefined' ||
                             (typeof drawRender._lmPixiSuffixPaintLabel === 'function'
-                                ? !drawRender._lmPixiSuffixPaintLabel(this, context, 'chat', data, ~~(this.x - width / 2), textureY, width, height)
+                                ? !labelPainter._lmPixiSuffixPaintLabel(this, context, 'chat', data, ~~(this.x - width / 2), textureY, width, height)
                                 : (typeof drawRender._lmPixiSuffixLabel !== 'function' ||
-                                    !drawRender._lmPixiSuffixLabel(this, context, 'chat', data, ~~(this.x - width / 2), textureY, width, height)))) {
+                                    !labelPainter._lmPixiSuffixLabel(this, context, 'chat', data, ~~(this.x - width / 2), textureY, width, height)))) {
                             context.drawImage(data, ~~(this.x - width / 2), textureY, width, height);
                         }
                     }
@@ -656,7 +661,7 @@ function irenderfromagario() {
                                 var mx = ~~(this.x - width / 2);
                                 if (this.removed || typeof drawRender === 'undefined' ||
                                     typeof drawRender._lmPixiSuffixLabel !== 'function' ||
-                                    !drawRender._lmPixiSuffixLabel(this, context, 'merge', data, mx, textureY, width, height)) {
+                                    !labelPainter._lmPixiSuffixLabel(this, context, 'merge', data, mx, textureY, width, height)) {
                                     if (!this.removed && typeof drawRender !== 'undefined' &&
                                         typeof drawRender._lmPixiSuffixBarrier === 'function') {
                                         drawRender._lmPixiSuffixBarrier(this);
@@ -729,9 +734,9 @@ function irenderfromagario() {
                 var massX = Math.round(this.x - width * 0.5);
                 if (typeof drawRender === 'undefined' ||
                     (typeof drawRender._lmPixiSuffixPaintLabel === 'function'
-                        ? !drawRender._lmPixiSuffixPaintLabel(this, context, 'mass', data, massX, textureY, width, height)
+                        ? !labelPainter._lmPixiSuffixPaintLabel(this, context, 'mass', data, massX, textureY, width, height)
                         : (typeof drawRender._lmPixiSuffixLabel !== 'function' ||
-                            !drawRender._lmPixiSuffixLabel(this, context, 'mass', data, massX, textureY, width, height)))) {
+                            !labelPainter._lmPixiSuffixLabel(this, context, 'mass', data, massX, textureY, width, height)))) {
                     context.drawImage(data, Math.round(this.x -
                         width * 0.5), textureY, width, height);
                 }

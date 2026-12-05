@@ -276,7 +276,7 @@ function buildEngineCore(root) {
         else if (rel.endsWith('/boot/lib-guard.js')) {
             /* Keep window.ogario unbound inside the LMEvents slice so harness contexts can mock ogario separately before core-init/input-handlers aliases it. */
             const ogAliasAt = need(txt.indexOf('if (window.ogario && window.ogario !== legendmod)'), rel, 'the window.ogario alias');
-            const ogSetAt = need(txt.indexOf('var application = window.application =', ogAliasAt), rel, 'var application = window.application = after the window.ogario alias');
+            const ogSetAt = need(txt.indexOf('var application, Settings, drawRender, hotkeysSetup, core;', ogAliasAt), rel, 'var application, Settings, drawRender, hotkeysSetup, core; after the window.ogario alias');
             txt = txt.slice(0, ogAliasAt) + txt.slice(ogSetAt);
         }
         else if (rel.endsWith('/world/profiler.js')) {

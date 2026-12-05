@@ -105,6 +105,10 @@ interface LmGamepadUI {
 interface Window {
     LMGamepad?: LmGamepad;
     LMGamepadUI?: LmGamepadUI;
+    /* engine/core/boot/lib-guard.js makes it (one object under both names); hotkeys-setup.js and
+     * input-handlers.js fill it */
+    hotkeysSetup: LmHotkeysSetup;
+    legendmod6: LmHotkeysSetup;
 }
 
 /* window.hotkeysSetup (alias window.legendmod6): the members hotkeys-setup.js merges into it and the

@@ -291,3 +291,7 @@ interface Spect {
      * first, read as `| 0`) */
     _lm102Audits: number;
 }
+interface Window {
+    /* multibox/mb-players.js: the spect.js connections (multibox units, Full Map tiles, other spectators) */
+    spects: Spect[];
+}

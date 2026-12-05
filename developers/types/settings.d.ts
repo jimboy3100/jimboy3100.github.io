@@ -21,3 +21,95 @@ declare var defaultmapsettings: LmSettingsValues;
 /* lmSettingValue (a stored or imported value made to fit the setting, undefined when it cannot be used)
  * is typed where it is defined (map-settings.js, JSDoc @overload): a declaration here and the checked
  * function there would be two definitions of one function. */
+
+/* window.Settings (alias of the bare global Settings, engine/core/boot/lib-guard.js): the theme
+ * object. settings-theme.js merges these members into it (_lmMergeDescriptors) and sets the few
+ * marked below at run time; nothing else adds to it. */
+/* the <style> elements addCustomCSS makes on first use (one per theme CSS builder) */
+type LmThemeCssName =
+    | 'menuMainColorCSS' | 'menuPanelColorCSS' | 'menuTextlColorCSS' | 'menuTextColorCSS' | 'menuButtonsCSS'
+    | 'menuBgCSS' | 'menuBgVarCSS' | 'hudCSS' | 'hudFontVarCSS' | 'hudScaleVarCSS' | 'chatCSS' | 'chatScaleCSS'
+    | 'cursorCSS' | 'lmWinCSS';
+/* the jQuery wrapper of one such <style> (the calls addCustomCSS makes) */
+interface LmThemeStyle {
+    text(): string;
+    text(css: string): unknown;
+}
+/* the theme method a control calls after a change (the add*Box callback names): one taking no
+ * argument, or for addPresetBox one taking the chosen preset */
+type LmThemeSetter =
+    | 'setBgColor' | 'setFoodColor' | 'setIndicatorColor' | 'setSectorsCount' | 'setGameFilter' | 'setMenuOpacity'
+    | 'setMenuMainColor' | 'setMenuButtons' | 'setMenuPanelColor' | 'setMenuTextColor' | 'setMenuBg' | 'setHudColors'
+    | 'setHudFont' | 'setHudScale' | 'setHudCorners' | 'setChatColors' | 'setChatScale' | 'setMiniMapSectorsColor'
+    | 'setMiniMapFont' | 'setMiniMapWidth' | 'setMiniMapSectorsOpacity' | 'setCustomBackground' | 'setCustomCursor';
+type LmThemeValueSetter = 'changeIndicators' | 'changeGraphics';
+type LmThemeCssSlots = { [K in LmThemeCssName]?: LmThemeStyle | null };
+interface LmSettingsTheme extends LmThemeCssSlots {
+    /* true until loadThemeSettings reads the stored theme (a save before it is refused) */
+    _lmThemeLoadPending: boolean;
+    /* the stored theme could not be read or migrated: persistence paused until reload or import */
+    _lmThemeReadBlocked?: boolean;
+    /* lmToggleBigMinimap: the minimap width before the big minimap (0: not big), and its resize running */
+    _lmMiniBigOrig?: number;
+    _lmMiniBigBusy?: boolean;
+    /* set while the Theme workshop sets the controls (the tab's auto-save skips its input) */
+    _lmThemeQuiet?: boolean | undefined;
+    /* setThemeMenu: drop / run now the pending auto-save of the Theme tab */
+    _lmThemeSaveCancel?: () => void;
+    lmFlushThemeSave?: () => void;
+    loadThemeSettings(): void;
+    saveThemeSettings(): void;
+    lmToggleBigMinimap(): void;
+    restoreThemeSettings(): void;
+    addCustomCSS(name: LmThemeCssName, css: string): void;
+    addPresetBox(id: string, name: string, options: Record<string, { readonly name: string }>, value: string, callback: LmThemeValueSetter): void;
+    _lmAddThemeColorBox(id: string, name: string, callback: LmThemeSetter | undefined, format: 'hex' | 'rgba'): void;
+    addColorBox(id: string, name: string, callback?: LmThemeSetter): void;
+    addRgbaColorBox(id: string, name: string, callback?: LmThemeSetter): void;
+    addSliderBox(id: string, name: string, min: number, max: number, step: string | number, callback?: LmThemeSetter): void;
+    addThemeCheckBox(id: string, name: string, callback?: LmThemeSetter): void;
+    _lmThemeText(name: string): string;
+    addInputBox(id: string, name: string, holder: string, callback: LmThemeSetter): void;
+    addCursorBox(id: string, url: string): void;
+    setFont(id: string, fontFamily: string): void;
+    addFontBox(id: string, name: string, callback?: LmThemeSetter): void;
+    setFontFamily(name: string): string;
+    setFontWeight(name: string): number;
+    setThemeMenu(): void;
+    setFonts(): void;
+    setBgColor(): void;
+    setFoodColor(): void;
+    setIndicatorColor(): void;
+    setCustomBackground(): void;
+    setCustomCursor(): void;
+    setMenu(): void;
+    changeIndicators(value: string): void;
+    changeGraphics(value: string): void;
+    setMenuOpacity(): void;
+    setMenuMainColor(): void;
+    setMenuPanelColor(): void;
+    setMenuTextColor(): void;
+    setMenuButtons(): void;
+    setMenuBg(): void;
+    setHud(): void;
+    setHudCorners(): void;
+    setHudColors(): void;
+    setHudFont(): void;
+    setHudScale(): void;
+    setChat(): void;
+    setChatColors(): void;
+    setGameFilter(): void;
+    setChatScale(): void;
+    setMiniMap(): void;
+    switchOnlineStatus(): void;
+    setMiniMapFont(): void;
+    setMiniMapWidth(): void;
+    setMiniMapSectorsColor(): void;
+    setSectorsCount(): void;
+    setMiniMapSectorsOpacity(): void;
+    setTheme(): void;
+    init(): void;
+}
+interface Window {
+    Settings: LmSettingsTheme;
+}

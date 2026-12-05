@@ -6,8 +6,8 @@
     /* an empty object until world-state.js fills it */
     var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
     var application = window.application;
-    /* the theme Settings object: its members are added at run time (_lmMergeDescriptors below, other files) */
-    var Settings = (window.Settings as Record<string, any>);
+    /* the theme Settings object (LmSettingsTheme): its members are added at run time (_lmMergeDescriptors below) */
+    var Settings = window.Settings;
     var drawRender = window.drawRender;
     var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
@@ -119,17 +119,15 @@
             if (typeof this._lmThemeSaveCancel === 'function') this._lmThemeSaveCancel();
             application._lmResetStoredSettings(['ogarioThemeSettings', 'MAINBTBtn']);
         },
-        addCustomCSS(name: string, css: string) {
-            if (!this[name]) {
-                this[name] = $("<style type='text/css'>").appendTo('head');
-            }
+        addCustomCSS(name: LmThemeCssName, css: string) {
+            var style: LmThemeStyle = this[name] || (this[name] = $("<style type='text/css'>").appendTo('head'));
             /* text, not html: the CSS is built from (importable) theme values, and jQuery's html()
              * falls back to append() for strings containing <script/<style, which runs the scripts. */
-            if (this[name].text() !== css) this[name].text(css);
+            if (style.text() !== css) style.text(css);
             /* a menu / HUD theme setter: open Legend pages get the new theme (LMexpress.js, debounced) */
             if (typeof window.lmThemeChanged === 'function' && /^(menu\w*CSS|lmWinCSS|hudCSS|hudFontVarCSS|hudScaleVarCSS)$/.test(name)) window.lmThemeChanged();
         },
-        addPresetBox(id: string, name: string, options: Record<string, { readonly name: string }>, value: string, callback: string) {
+        addPresetBox(id: string, name: string, options: Record<string, { readonly name: string }>, value: string, callback: LmThemeValueSetter) {
             for (var option in $(id).append('<div class=\"preset-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><div class=\"select-wrapper\"><select id=\"' + name + '\" class=\"form-control\"></select></div></div>'), options) {
                 options.hasOwnProperty(option) && $('#' + name).append('<option value=\"' + option + '\">' + options[option]['name'] + '</option>');
             }
@@ -141,7 +139,7 @@
                 app[callback](id);
             });
         },
-        _lmAddThemeColorBox(id: string, name: string, callback: string | undefined, format: 'hex' | 'rgba') {
+        _lmAddThemeColorBox(id: string, name: string, callback: LmThemeSetter | undefined, format: 'hex' | 'rgba') {
             $(id).append('<div class=\"color-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><div class=\"input-group ' + name + '-picker\"><input type=\"text\" id=\"' + name + '\" class=\"form-control\" /><span class=\"input-group-addon\"><i></i></span></div></div>');
             /* Value set as a property before the colorpicker reads it: imported theme values must not be parsed as HTML. */
             $(id + ' .' + name + '-picker input').val(defaultSettings[name] == null ? '' : String(defaultSettings[name]));
@@ -159,13 +157,13 @@
                 if (callback) app[callback]();
             });
         },
-        addColorBox(id: string, name: string, callback?: string) {
+        addColorBox(id: string, name: string, callback?: LmThemeSetter) {
             this._lmAddThemeColorBox(id, name, callback, 'hex');
         },
-        addRgbaColorBox(id: string, name: string, callback?: string) {
+        addRgbaColorBox(id: string, name: string, callback?: LmThemeSetter) {
             this._lmAddThemeColorBox(id, name, callback, 'rgba');
         },
-        addSliderBox(id: string, name: string, min: number, max: number, step: number | string, callback?: string) {
+        addSliderBox(id: string, name: string, min: number, max: number, step: number | string, callback?: LmThemeSetter) {
             /* the range and step come from the theme schema, not from the call; a call may only
              * narrow the range (hudScale: its top for the screen), and gives the step of a setting
              * that takes any value in its range */
@@ -208,7 +206,7 @@
         },
         /* A theme switch (a boolean theme setting), like the Settings switches; the Theme tab saves it
          * shortly after a change (its input / change handler) */
-        addThemeCheckBox(id: string, name: string, callback?: string) {
+        addThemeCheckBox(id: string, name: string, callback?: LmThemeSetter) {
             $(id).append('<label class="lm-theme-switch" style="float:left;padding:6px 0;"><span class="lm-theme-switch-name">' + this._lmThemeText(name) + '</span> <input type="checkbox" class="js-switch" id="' + name + '"></label>');
             $('#' + name).prop('checked', defaultSettings[name] === true);
             var app = this;
@@ -224,7 +222,7 @@
             return textLanguage[name] || (typeof displayText !== 'undefined' && displayText.en && displayText.en[name]) || name;
         },
         /* the placeholder's text key */
-        addInputBox(id: string, name: string, holder: string, callback: string) {
+        addInputBox(id: string, name: string, holder: string, callback: LmThemeSetter) {
             $(id).append('<div class=\"input-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><input id=\"' + name + '\" class=\"form-control\" ' + _lmG1a('placeholder', holder) + ' /></div>');
             /* Set the value as a property: imported settings must not be parsed as HTML. */
             $('#' + name).val(defaultSettings[name] == null ? '' : String(defaultSettings[name]));
@@ -248,7 +246,7 @@
             if (ogario.hasOwnProperty(id + 'Family')) ogario[id + 'Family'] = defaultSettings[id + 'Family'];
             if (ogario.hasOwnProperty(id + 'Weight')) ogario[id + 'Weight'] = defaultSettings[id + 'Weight'];
         },
-        addFontBox(id: string, name: string, callback?: string) {
+        addFontBox(id: string, name: string, callback?: LmThemeSetter) {
             $(id).append('<div class=\"font-box\"><span class=\"title-box\">' + textLanguage[name] + '</span><div class=\"select-wrapper\"><select id=\"' + name + '\" class=\"form-control\"></select></div></div>');
             $('#' + name).append('<option value=\"ubuntu\">Ubuntu</option><option value=\"ubuntu-bold\">Ubuntu Bold</option>'); /* i18n-ok: font names */
             $('#' + name).append('<option value=\"roboto\">Roboto</option><option value=\"roboto-bold\">Roboto Bold</option>'); /* i18n-ok: font names */

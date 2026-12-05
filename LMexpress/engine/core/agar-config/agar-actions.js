@@ -135,7 +135,7 @@ window.openPotion = function (slot, isUserAction) {
     // Fallback: raw bytes if application not ready
     if (!window.core || !window.core.proxyMobileData)
         return;
-    var bytes = [8, 1, 18, 7, 8, 124, 226, 7, 2, 8, slot];
+    var bytes = [8, 1, 18, 7, 8, 124, 226, 7, 2, 8, Number(slot)];
     window.core.proxyMobileData(bytes);
 };
 /** @param {number | string} slot @returns {boolean | void} */
@@ -146,7 +146,7 @@ window.brewPotion = function (slot) {
     // Fallback: raw bytes if application not ready
     if (!window.core || !window.core.proxyMobileData)
         return;
-    var bytes = [8, 1, 18, 7, 8, 122, 210, 7, 2, 8, slot];
+    var bytes = [8, 1, 18, 7, 8, 122, 210, 7, 2, 8, Number(slot)];
     window.core.proxyMobileData(bytes);
 };
 /** @returns {boolean | void} */

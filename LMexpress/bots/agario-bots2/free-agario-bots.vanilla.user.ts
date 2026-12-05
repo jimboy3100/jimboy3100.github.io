@@ -24,7 +24,8 @@
         settings: Record<string, VanillaSetting>;
         hotkeys: Record<string, VanillaHotkey>;
     }
-    interface VanillaBotWindow extends Window {
+    /* the page window as this script uses it (agar.io's own window.core, not Legend Mod's LmCore) */
+    interface VanillaBotWindow {
         options: VanillaOptions;
         changeKey(name: string, event: KeyboardEvent): void;
         checkboxChange(name: string): void;

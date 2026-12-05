@@ -428,13 +428,20 @@ if (window.ogario && window.ogario !== legendmod) {
     try { Object.assign(legendmod, window.ogario); } catch (e) { }
 }
 var ogario: LmConnection = window.ogario = legendmod;
-var application: Window['application'] = window.application = window.application || (({}) as Window['application']);
-/* Settings, drawRender, hotkeysSetup, core: filled by many files of other areas, typed there; any
- * keeps window.Settings ... what they were (the page's compatibility boundary) */
-var Settings: any = window.Settings = window.Settings || {};
-var drawRender: any = window.drawRender = window.legendmod2 = window.drawRender || {};
-var hotkeysSetup: any = window.hotkeysSetup = window.legendmod6 = window.hotkeysSetup || {};
-var core: any = window.core = window.core || {};
+/* application, Settings, drawRender, hotkeysSetup, core: made empty here (when absent) and filled by
+ * the files of their areas (the app files, settings-theme.js, the render files, hotkeys-setup.js,
+ * core-init.js), whose members their domain types declare (LmApplication, LmSettingsTheme,
+ * DrawRender, LmHotkeysSetup, LmCore). blank() is the one cast: it names the object those files
+ * complete before anything calls it. */
+var application: Window['application'], Settings: LmSettingsTheme, drawRender: DrawRender, hotkeysSetup: LmHotkeysSetup, core: LmCore;
+(function () {
+    function blank<T extends object>(): T { return ({}) as T; }
+    application = window.application = window.application || blank<Window['application']>();
+    Settings = window.Settings = window.Settings || blank<LmSettingsTheme>();
+    drawRender = window.drawRender = window.legendmod2 = window.drawRender || blank<DrawRender>();
+    hotkeysSetup = window.hotkeysSetup = window.legendmod6 = window.hotkeysSetup || blank<LmHotkeysSetup>();
+    core = window.core = window.core || blank<LmCore>();
+})();
 window._lmMergeDescriptors = function (target, source) {
     if (!target || !source) return target;
     Object.defineProperties(target, Object.getOwnPropertyDescriptors(source));

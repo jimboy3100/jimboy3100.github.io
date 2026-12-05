@@ -7,7 +7,7 @@
     /* an empty object until world-state.js fills it */
     var LM = window.legendmod = (window.legendmod || {});
     var application = window.application;
-    /* the theme Settings object: its members are added at run time (_lmMergeDescriptors below, other files) */
+    /* the theme Settings object (LmSettingsTheme): its members are added at run time (_lmMergeDescriptors below) */
     var Settings = window.Settings;
     var drawRender = window.drawRender;
     var hotkeysSetup = window.hotkeysSetup;
@@ -144,13 +144,11 @@
             application._lmResetStoredSettings(['ogarioThemeSettings', 'MAINBTBtn']);
         },
         addCustomCSS(name, css) {
-            if (!this[name]) {
-                this[name] = $("<style type='text/css'>").appendTo('head');
-            }
+            var style = this[name] || (this[name] = $("<style type='text/css'>").appendTo('head'));
             /* text, not html: the CSS is built from (importable) theme values, and jQuery's html()
              * falls back to append() for strings containing <script/<style, which runs the scripts. */
-            if (this[name].text() !== css)
-                this[name].text(css);
+            if (style.text() !== css)
+                style.text(css);
             /* a menu / HUD theme setter: open Legend pages get the new theme (LMexpress.js, debounced) */
             if (typeof window.lmThemeChanged === 'function' && /^(menu\w*CSS|lmWinCSS|hudCSS|hudFontVarCSS|hudScaleVarCSS)$/.test(name))
                 window.lmThemeChanged();

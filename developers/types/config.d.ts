@@ -442,6 +442,8 @@ type LmDailyChallengesState = { day: number, secondsLeft: number, receivedAt: nu
 type LmSoftPurchaseContext = { onTimeout?: (entry: LmSoftPurchaseEntry) => void, onFailure?: (reason: string, entry: LmSoftPurchaseEntry) => void, [key: string]: unknown };
 type LmSoftPurchaseEntry = { purchaseId: string, context: LmSoftPurchaseContext | null, createdAt: number, timeoutId: number | null, tombstoneUntil?: number };
 interface Window {
+    /* the agar.io master client (master-client.js; the bare global master) */
+    master: LmMaster;
     _lmVuePotionDetail: Record<string, { id?: string; name?: unknown; asset?: unknown; skipPrice?: unknown; [key: string]: unknown }>;
     _lmDailyChallenges: LmDailyChallengesState | null;
     _lmPendingSoftPurchases: Record<string, LmSoftPurchaseEntry | undefined>;
