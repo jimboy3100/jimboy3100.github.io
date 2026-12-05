@@ -645,6 +645,9 @@ function bindShopModalFixture(sh: ShopCtx, getEls: () => Record<string, FakeModa
         clicks.length === 1 && clicks[0] === '#specialShopModal .shop-tab[data-tab="upload"] click');
     [shop.$, shop.jQuery, shop.legendmod] = saved;
 }
+/* the pinned encoder libraries (url + SRI) the worker source embeds (SEC-03) */
+const png8Pins = (src: string): string => ['LM_AGAR_PAKO', 'LM_AGAR_UPNG']
+    .map((n) => (new RegExp('\\n    var ' + n + ' = \\{[^}]*\\};').exec(src) || [''])[0]).join('');
 /* the upload encoder's worker restarts after 30 s idle on one blob URL (a new never revoked URL per restart) */
 {
     const src = rd('LMexpress/modules/shop/shop-uploader.js');
@@ -653,7 +656,7 @@ function bindShopModalFixture(sh: ShopCtx, getEls: () => Record<string, FakeModa
     const c = { setTimeout() {}, clearTimeout() {}, Blob: function () {}, URL: { createObjectURL: () => { urls.push(1); return 'blob:' + urls.length; } },
         Worker: function (this: { terminate(): void }, u: string) { workers.push(u); this.terminate = () => {}; }, rejectAllPNG8Pending() {}, _lmPNG8Pending: {} };
     vm.createContext(c);
-    vm.runInContext('var _lmPNG8Worker = null, _lmPNG8WorkerUrl = "", _lmPNG8WorkerIdleTimer = null;' + fns.join('') +
+    vm.runInContext('var _lmPNG8Worker = null, _lmPNG8WorkerUrl = "", _lmPNG8WorkerIdleTimer = null;' + png8Pins(src) + fns.join('') +
         'getOrCreatePNG8Worker(); terminatePNG8Worker(); getOrCreatePNG8Worker(); terminatePNG8Worker(); getOrCreatePNG8Worker();', c);
     check('shop upload: the encoder worker restarts on one blob URL', fns.every(Boolean) && workers.length === 3 && urls.length === 1 && workers.every((u) => u === 'blob:1'));
 }
@@ -695,7 +698,7 @@ function bindShopModalFixture(sh: ShopCtx, getEls: () => Record<string, FakeModa
     };
     vm.createContext(c);
     vm.runInContext('var _lmPNG8Worker = null, _lmPNG8WorkerUrl = "", _lmPNG8WorkerIdleTimer = null, _lmPNG8Seq = 0, _lmPNG8Pending = {};\n' +
-        src.slice(start, end), c);
+        png8Pins(src) + src.slice(start, end), c);
     const submit = (): FakeWorker => {
         const promise = c.encodePNG8InWorker!(new ArrayBuffer(4));
         promise.catch(() => {});

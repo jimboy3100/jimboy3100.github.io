@@ -35,6 +35,12 @@
     /** @type {Record<string, LmPng8Job>} encode job id -> its promise */
     var _lmPNG8Pending = {};
     var _lmPNG8WorkerBroken = false;
+    /* the skin encoder libraries (main-thread fallback and PNG8 worker), pinned with their SRI: the sha384 of
+     * the exact upstream file (developers/audit/vendor.json external records the upstream and how) */
+    var LM_AGAR_PAKO = { url: 'https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako.min.js',
+        integrity: 'sha384-4NCF4sE5VX/W8Juvr+V9At6hCk146OuwgRSD6r857Tlar3RMK6IkyQ7W0xnNCZnG' };
+    var LM_AGAR_UPNG = { url: 'https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.js',
+        integrity: 'sha384-5zRBkJ6IHy9ezWHX/cBuwC0SnrK23Cfx6G6kIjwR5no9khaSv2md2ZHMXphI3UCB' };
     /** @param {string} key @param {LmShopI18nVars} [vars] @returns {string} */
     function _t(key, vars) {
         return typeof window._lmsdT === 'function' ? window._lmsdT(key, vars) : String(key);
@@ -146,8 +152,8 @@
         }
         return null;
     }
-    /** @param {string} id @param {string} src @param {() => boolean} readyCheck @returns {Promise<void>} */
-    function loadAgarEncoderScript(id, src, readyCheck) {
+    /** @param {string} id @param {string} src @param {string} integrity SRI of src @param {() => boolean} readyCheck @returns {Promise<void>} */
+    function loadAgarEncoderScript(id, src, integrity, readyCheck) {
         return new Promise(function (resolve, reject) {
             if (readyCheck()) {
                 resolve();
@@ -161,6 +167,7 @@
             script.id = id;
             script.src = src;
             script.async = true;
+            script.integrity = integrity;
             script.crossOrigin = 'anonymous';
             var savedModule = window.module;
             var savedRequire = window.require;
@@ -193,8 +200,8 @@
         if (window._lmAgarUPNGLoadPromise) {
             return window._lmAgarUPNGLoadPromise;
         }
-        window._lmAgarUPNGLoadPromise = loadAgarEncoderScript('lm-agar-pako', 'https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako.min.js', function () { return !!window.pako; }).then(function () {
-            return loadAgarEncoderScript('lm-agar-upng', 'https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.js', function () { return !!(window.UPNG && typeof window.UPNG.encode === 'function'); });
+        window._lmAgarUPNGLoadPromise = loadAgarEncoderScript('lm-agar-pako', LM_AGAR_PAKO.url, LM_AGAR_PAKO.integrity, function () { return !!window.pako; }).then(function () {
+            return loadAgarEncoderScript('lm-agar-upng', LM_AGAR_UPNG.url, LM_AGAR_UPNG.integrity, function () { return !!(window.UPNG && typeof window.UPNG.encode === 'function'); });
         }).then(function () {
             window._lmOfficialAgarUPNG = window.UPNG;
             return window._lmOfficialAgarUPNG;
@@ -231,21 +238,50 @@
     function getOrCreatePNG8Worker() {
         if (_lmPNG8Worker)
             return _lmPNG8Worker;
+        /* importScripts takes no integrity: the worker fetches each library, checks its SHA-384 against the
+         * pinned SRI with crypto.subtle and runs only the checked bytes, from a blob URL (pako first). A failed
+         * fetch or check rejects every job with an "importScripts" error, which the page treats as fatal: it
+         * then encodes on the main thread with the same SRI-checked <script> tags. */
         var workerSource = [
+            'var LIBS = ' + JSON.stringify([LM_AGAR_PAKO, LM_AGAR_UPNG]) + ';',
+            'var ready = null;',
+            'function sri(digest) {',
+            '  var b = new Uint8Array(digest), s = "";',
+            '  for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);',
+            '  return "sha384-" + btoa(s);',
+            '}',
+            'function fetchChecked(lib) {',
+            '  return fetch(lib.url, { mode: "cors", credentials: "omit" }).then(function (r) {',
+            '    if (!r.ok) throw new Error("NetworkError: " + lib.url + " answered " + r.status);',
+            '    return r.arrayBuffer();',
+            '  }).then(function (bytes) {',
+            '    return crypto.subtle.digest("SHA-384", bytes).then(function (digest) {',
+            '      if (sri(digest) !== lib.integrity) throw new Error("SecurityError: " + lib.url + " does not match its integrity");',
+            '      return bytes;',
+            '    });',
+            '  });',
+            '}',
+            'function loadLibs() {',
+            '  return Promise.all(LIBS.map(fetchChecked)).then(function (all) {',
+            '    all.forEach(function (bytes) {',
+            '      var url = URL.createObjectURL(new Blob([bytes], { type: "application/javascript" }));',
+            '      try { importScripts(url); } finally { URL.revokeObjectURL(url); }',
+            '    });',
+            '  });',
+            '}',
             'self.onmessage = function(e) {',
-            '  try {',
-            '    if (!self.UPNG) {',
-            '      importScripts(',
-            '        "https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako.min.js",',
-            '        "https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.js"',
-            '      );',
+            '  var job = e.data;',
+            '  (ready || (ready = loadLibs())).then(function () {',
+            '    try {',
+            '      var result = UPNG.encode([job.buffer], 512, 512, job.cnum || 16);',
+            '      var bytes = new Uint8Array(result);',
+            '      self.postMessage({ id: job.id, png: bytes }, [bytes.buffer]);',
+            '    } catch (err) {',
+            '      self.postMessage({ id: job.id, error: err.message || String(err) });',
             '    }',
-            '    var result = UPNG.encode([e.data.buffer], 512, 512, e.data.cnum || 16);',
-            '    var bytes = new Uint8Array(result);',
-            '    self.postMessage({ id: e.data.id, png: bytes }, [bytes.buffer]);',
-            '  } catch (err) {',
-            '    self.postMessage({ id: e.data.id, error: err.message || String(err) });',
-            '  }',
+            '  }, function (err) {',
+            '    self.postMessage({ id: job.id, error: "importScripts failed: " + ((err && err.message) || String(err)) });',
+            '  });',
             '};'
         ].join('\n');
         /* one blob URL for every restart (a new one per restart was never revoked) */
