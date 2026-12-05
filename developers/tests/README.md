@@ -134,7 +134,11 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   as the script's own or another host's; `--api FILE` checks a copy), `generated.js`
   (generated files equal their generator's output, `fixtures/generated.json`; `--all` also runs the ones
   whose inputs did not change; a missing output, two owners of one output or a generated-marked file no
-  generator lists fails, `lib/generated-plan.ts`; the website generators `public-versions`, `public-icons`,
+  generator lists fails, `lib/generated-plan.ts`; every run also rehashes the hash ledger
+  `fixtures/generated-hashes.json`, written by both TypeScript builders' `--write`: a classic, mirror, region or Node
+  output or source that no longer hashes as recorded, even one unchanged since `origin/master`, fails as
+  hand-edited or stale and runs its builder's full `--check`; unchanged files are only stat-ed, through a
+  cache in `developers/node_modules/.cache/lm-generated/`; the website generators `public-versions`, `public-icons`,
   `hotkey-knowledge`, `setting-knowledge` and `changelog-releases` list the pages they rewrite only in part
   as `edits`, which start their check without owning the page, and `changelog-releases` has `history: "full"`
   so a shallow clone skips it), `unsafetypes.js` (no `@ts-ignore` / `@ts-expect-error` /

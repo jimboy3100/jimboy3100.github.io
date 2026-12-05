@@ -13,6 +13,8 @@
  * generator is no ownership evidence), so a new generator gets registered. A generator's "edits" (pages
  * whose content-hash ?v= or release anchors it rewrites) start its check like outputs without owning
  * them; a generator with history "full" (changelog-releases) is skipped in a shallow clone.
+ * Every run also rehashes the hash ledger (fixtures/generated-hashes.json, written by both TypeScript builders'
+ * --write) and runs the full compile of any generator with a row that no longer matches (TS-03).
  * node developers/tests/generated.js [--all] [--base <ref>] */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
