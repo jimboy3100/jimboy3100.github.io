@@ -731,7 +731,7 @@ interface BenchWindowRoot {
         ['legendmod', 'compareCells', 'cell compare'], ['legendmod', 'prepareJellyCells', 'jelly prepare'], ['legendmod', 'updateQuadtree', 'jelly build'],
         ['drawRender', 'renderFrame', 'render'], ['drawRender', '_lmPixiPresent', 'pixi present'], ['drawRender', 'drawHelpers', 'helpers'], ['drawRender', 'drawFood', 'food'],
         ['drawRender', 'canUseWebGLScene', 'eligibility'], ['drawRender', 'drawPixiCellScene', 'WebGL cells'],
-        ['drawRender', '_lmPixiMbRings', 'multibox rings'], ['drawRender', '_lmRasterText', 'text raster'], ['drawRender', 'drawPostCellOverlays', 'post overlays'],
+        ['drawRender', '_lmPixiMbRings', 'multibox rings'], ['drawRender', 'drawPixiTextPass', 'text pass'], ['drawRender', '_lmRasterText', 'text raster'], ['drawRender', 'drawPostCellOverlays', 'post overlays'],
         ['application', 'drawMiniMap', 'minimap'], ['legendmod', 'handleLeaderboard', 'leaderboard'], ['application', 'displayTop5', 'teamboard'],
         ['application', 'displayStats', 'stats HUD'], ['application', '_lmSkinJobRun', 'skin jobs'], ['drawRender', '_lmUploadSkinJob', 'skin upload']
     ];
