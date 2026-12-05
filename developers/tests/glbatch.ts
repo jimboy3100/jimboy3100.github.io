@@ -29,6 +29,12 @@
  *                                                 (FILE: the PixiJS bundle, default the vendored one)
  *   node developers/tests/glbatch.js --pixi --labels  only the nick and mass of the PixiJS scene against Cell.draw's Canvas2D ones
  *   node developers/tests/glbatch.js --pixi --jelly-mask-gate  opt-in vendored PixiJS 8.23.0 clipped jelly-skin parity gate
+ *   opt-in PixiJS cases (each flag runs only its own case; several flags run each of them):
+ *     --pixi --video-modes        C91: video skins through mode and flag changes (FFA, Full Map and
+ *                                 multibox, Party, Expanding Land, Teams, replay filters, Practice,
+ *                                 video skins and all skins off and on, a missing player)
+ *     --pixi --standalone-labels  B4: labels from textures of their own, forced direct and staged, from
+ *                                 cold entries, against the atlas frame
  *     --ref REF      git revision of the reference version (default c677d1ba = 3.608; --pixi: PIXI_REF), with
  *                    the old ogario/ogario.v4.js or the split LMexpress/engine
  *     --old FILE|DIR reference ogario.v4.js from a file, or the engine of a checkout, instead of git
@@ -272,6 +278,8 @@ interface GlPixiState {
     /* the live suffix route and its native publication (C2: on from _lmPixiBuild; a case with probe false turns both off) */
     liveJellyRasterProbe?: boolean;
     liveJellyNativeProbe?: boolean;
+    /* B4: the labels the frame drew from their own textures (render-pixi-text.js) */
+    textOwnN?: number;
 }
 interface GlPageCell {
     id?: number;
@@ -419,6 +427,7 @@ interface GlRenderer {
     _lmTextStageFlush?: () => void;
     _lmTextAdopt?: unknown;
     _lmTextAtlasGet?: () => GlAtlas;
+    _lmPixiTextOwnPut?: (e: TextEntry, w: number, h: number, at: number[] | null, stage: unknown) => boolean;
     _lmMassTexture(c: { id: number }, t: string, f: string, col: string, s: string, w: number): TextEntry | null;
     uploadSkinTexture(url: string, node: GlCanvas | GlImg): number;
     _lmSkinGpuPut?: (cv: GlCanvas, layer: number, flag: boolean) => boolean;
@@ -432,7 +441,7 @@ interface GlRenderer {
     _lmPixiStart(): Promise<void>;
     _lmPixiResize(): void;
     _lmPixiFrameStart(): void;
-    _lmPixiPresent(): void;
+    _lmPixiPresent(): boolean | void;
     drawPixiCellScene(cells: GlPageCell[]): boolean;
     _lmSkinGl(): GlContext;
     _lmPixiSlotOf(c: GlPageCell): GlCanvas2D | null;
@@ -690,6 +699,8 @@ interface GlCfg {
     probe?: boolean | undefined;
     /* V1-20: special effects on the Full Map cells */
     specials?: boolean | undefined;
+    /* B4: labels in their own textures (labelAlign): 'direct', 'staged', null the atlas oracle */
+    ownLabels?: string | null | undefined;
 }
 interface GlCompareStats {
     max: number;
@@ -837,7 +848,8 @@ function rendererFactory(src: string): RendererBundle {
             'var window = env.window, LM = env.LM, application = env.application, defaultSettings = env.defaultSettings,\n' +
             '  defaultmapsettings = env.defaultmapsettings, ogarcopythelb = env.ogarcopythelb, ogario = env.ogario;\n' +
             'function lmMultiboxIdMaster() { return null; }\n' +
-            'function lmMultiboxControlledPlayer() { return 1; }\n' +
+            /* (C100: env.activeSlot, the player the keys move in a case that switches it; else P1) */
+            'function lmMultiboxControlledPlayer() { return env.activeSlot || 1; }\n' +
             parts.join('\n') + '\n' +
             'function lmMassTexDue(entry, text, style) { return entry && entry.txt === text && entry.style === style ? 0 : 1; }\n' +
             'var R = ' + lit + ';\n' +
@@ -2381,6 +2393,8 @@ function pageLib() {
      * cfg: scale, dpr, sizes (cell radii), map, settings, nick, virus; pixi (--pixi, the
      * PixiJS renderer): the labels of the PixiJS scene (drawPixiCellScene, window.PIXI injected) over
      * black bodies (no red or blue ink of their own) instead of the WebGL text pass. */
+    /* B4: the atlas frames of the last labelAlign with ownLabels null, by size index */
+    var ownOracle: Uint8Array[] = [];
     async function labelAlign(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg, c2d: string) {
         var dpr = cfg.dpr || 1, sc = cfg.scale * dpr;
         var lcfg: GlCfg = { scale: cfg.scale, jelly: false,
@@ -2388,6 +2402,7 @@ function pageLib() {
             settings: Object.assign({ namesColor: '#ff0000', namesStrokeColor: '#800000', massColor: '#0000ff', massStrokeColor: '#000080', textAlpha: 1 },
                 cfg.pixi ? { virusColor: '#000000', virusStrokeColor: '#000000', mVirusColor: '#000000', mVirusStrokeColor: '#000000' } : {}, cfg.settings || {}) };
         var o: GlSetupObj | undefined, R: GlRenderer, env: GlEnv, gl: GlContext, P: GlPixiState | null = null, host: GlDiv | null = null;
+        var ownWay = { direct: 0, staged: 0 };
         if (cfg.pixi) {
             env = makeEnv(defaults, lcfg);
             env.window.PIXI = window.PIXI;
@@ -2409,6 +2424,19 @@ function pageLib() {
             if (!P || P.state !== 'ready') { host.remove(); return { rows: [], glError: -1, why: 'PixiJS not ready' }; }
             R._lmPixiResize();
             gl = P.renderer.gl;
+            /* B4 (--standalone-labels): each label in a texture of its own, from cold entries (this
+             * renderer is new): direct (no atlas: _textCanvas uploaded) or staged (the atlas has no
+             * slot: copied from its staging canvas on the GPU) */
+            if (cfg.ownLabels === 'staged') R._lmTextAtlasSlot = function () { return null; };
+            else if (cfg.ownLabels === 'direct') R._lmTextAtlasGet = function () { return null as unknown as GlAtlas; };
+            /* which way each own texture was filled: from _textCanvas or from the stage */
+            var ownPut = R._lmPixiTextOwnPut;
+            if (cfg.ownLabels && ownPut) {
+                R._lmPixiTextOwnPut = function (this: GlRenderer, e, w, h, at, stage) {
+                    ownWay[stage ? 'staged' : 'direct']++;
+                    return ownPut!.call(this, e, w, h, at, stage);
+                };
+            }
         } else {
             o = setup(src, defaults, lcfg, []);
             R = o.R; env = o.env; gl = R.gl!;
@@ -2438,7 +2466,7 @@ function pageLib() {
             return sw ? { y: sy / sw, h: bot - top + 1, w: sw } : null;
         }
         var nick = cfg.virus ? '' : cfg.nick || 'Legend';
-        var out: Array<{ size: number; font: number; nickGl: number | null; nick2d: number | null; nickDy: number | null; nickH: Array<number | null>; massGl: number | null; mass2d: number | null; massDy: number | null; massH: Array<number | null> }> = [];
+        var out: LabelAlignRes['rows'] = [];
         for (var k = 0; k < cfg.sizes!.length; k++) {
             var r = cfg.sizes![k];
             var cell: GlPageCell = { id: k + 1, x: 13, y: -7, size: r, isVirus: !!cfg.virus, isFood: false, isEjected: false, invisible: false, removed: false, points: [], maxPointRad: r,
@@ -2446,11 +2474,14 @@ function pageLib() {
                 _webglRendered: true, _webglZ: 0.5, isInView: function () { return true; } };
             env.LM.cells = [cell];
             R._glSkinFrame = (R._glSkinFrame || 0) + 1;
-            var g: Uint8Array;
+            var g: Uint8Array, ownN = 0, sceneOk = true, presentOk = true;
+            ownWay.direct = ownWay.staged = 0;
             if (P) {
                 R._lmPixiFrameStart();
-                R.drawPixiCellScene([cell]);
-                R._lmPixiPresent();
+                sceneOk = R.drawPixiCellScene([cell]) !== false;
+                /* (the labels drawn from their own textures; read before the next frame start resets it) */
+                ownN = P.textOwnN || 0;
+                presentOk = R._lmPixiPresent() !== false && R._lmPixi === P;
                 g = new Uint8Array(W * H * 4);
                 gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, g);
             } else {
@@ -2472,7 +2503,22 @@ function pageLib() {
             x.setTransform(1, 0, 0, 1, 0, 0);
             var p = x.getImageData(0, 0, W, H).data;
             var gn = ink(g, true, 0), cn = ink(p, false, 0), gm = ink(g, true, 2), cm = ink(p, false, 2);
-            out.push({ size: r, font: Math.round(Math.max(r * 0.3, 26) * sc),
+            /* B4: the atlas frame of this size kept (ownLabels null), a standalone one compared with it */
+            var odiff: LabelAlignRes['rows'][number]['diff'] = null;
+            if (cfg.ownLabels === null) ownOracle[k] = g;
+            else if (cfg.ownLabels) {
+                var old = ownOracle[k], omax = 0, ocount = 0, over1 = 0;
+                if (old && old.length === g.length) {
+                    for (var pi = 0; pi < g.length; pi++) {
+                        var dlt = Math.abs(old[pi] - g[pi]);
+                        if (dlt) ocount++;
+                        if (dlt > omax) omax = dlt;
+                        if (dlt > 1) over1++;
+                    }
+                    odiff = { max: omax, count: ocount, over1: over1 };
+                }
+            }
+            out.push({ size: r, ownN: ownN, ownWay: { direct: ownWay.direct, staged: ownWay.staged }, sceneOk: sceneOk, presentOk: presentOk, diff: odiff, font: Math.round(Math.max(r * 0.3, 26) * sc),
                 nickGl: gn && +gn.y.toFixed(2), nick2d: cn && +cn.y.toFixed(2), nickDy: gn && cn ? +(gn.y - cn.y).toFixed(2) : null, nickH: [gn && gn.h, cn && cn.h],
                 massGl: gm && +gm.y.toFixed(2), mass2d: cm && +cm.y.toFixed(2), massDy: gm && cm ? +(gm.y - cm.y).toFixed(2) : null, massH: [gm && gm.h, cm && cm.h] });
         }
@@ -2484,6 +2530,8 @@ function pageLib() {
         return res;
     }
     return {
+        /* the page helpers the opt-in video, label and font cases (VIDEO_PAGE) build their scenes with */
+        _env: { makeEnv: makeEnv, makeCells: makeCells, W: W, H: H },
         labelAlign: labelAlign,
         contoursGpu: contoursGpu,
         ringGpu: ringGpu,
@@ -4148,7 +4196,9 @@ function pageLib() {
 interface LabelAlignRes {
     why?: string;
     glError: number;
-    rows: Array<{ size: number; font: number; nickGl: number | null; nick2d: number | null; nickDy: number | null; nickH: Array<number | null>; massGl: number | null; mass2d: number | null; massDy: number | null; massH: Array<number | null> }>;
+    rows: Array<{ size: number; font: number; nickGl: number | null; nick2d: number | null; nickDy: number | null; nickH: Array<number | null>; massGl: number | null; mass2d: number | null; massDy: number | null; massH: Array<number | null>;
+        /* B4 (--standalone-labels): own-texture labels drawn, scene and present results, the frame against the atlas one */
+        ownN: number; ownWay: { direct: number; staged: number }; sceneOk: boolean; presentOk: boolean; diff: { max: number; count: number; over1: number } | null }>;
 }
 interface PixiCompareRes extends GlCompareStats {
     why?: string;
@@ -4349,6 +4399,343 @@ interface SkinUploadsRes {
     uploadedNew: number; uploadedOld: number; skins: number; differing: number; max: number; partial: number; perSkin: string[]; cpuReadsOld: number; cpuReadsNew: number; canvasReads3DNew: number; glError: number;
     sweep: { available: boolean; differing: number; max: number; stateKept: boolean; state: string[]; glError: number; incomplete?: { result: boolean | string; stateKept: boolean; glError: number; realAgain: boolean } };
 }
+
+/* ---- the opt-in Chrome cases of the #74 gate (release matrix rows for video, modes and labels) ----
+ * A page library (window.__glbV) over pageLib's makeEnv / makeCells (__glb._env): canvas-stream video
+ * sources, the working copy's PixiJS scene driven as renderFrame drives it (frame start, the scene
+ * gate _lmPixiCanScene, drawPixiCellScene, renderFrame's abort, the present) and the cases. Each case
+ * returns { checks: [{ name, ok, info }] }; main prints them. */
+interface PageCheck { name: string; ok: boolean; info: string }
+interface PageChecks { why?: string; checks?: PageCheck[] }
+const VIDEO_PAGE = String.raw`
+(function () {
+    'use strict';
+    var lib = window.__glb._env, W = lib.W, H = lib.H;
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    function within(p, ms, what) {
+        return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(Error(what + ' timeout')); }, ms); })]);
+    }
+    function css(c) { return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; }
+    function near(a, b, tol) {
+        if (!a || !b) return false;
+        for (var i = 0; i < b.length; i++) if (Math.abs(a[i] - b[i]) > tol) return false;
+        return true;
+    }
+    function Checks() {
+        var list = [];
+        return {
+            list: list,
+            add: function (name, ok, info) {
+                list.push({ name: name, ok: !!ok, info: info === undefined ? '' : typeof info === 'string' ? info : JSON.stringify(info) });
+                return !!ok;
+            }
+        };
+    }
+    /* the colour Canvas2D shows for c through a CSS filter (Cell.draw's replay filters) */
+    function filtered(c, filter) {
+        var cv = document.createElement('canvas');
+        cv.width = cv.height = 1;
+        var g = cv.getContext('2d', { willReadFrequently: true });
+        g.filter = filter;
+        g.fillStyle = css(c);
+        g.fillRect(0, 0, 1, 1);
+        var d = g.getImageData(0, 0, 1, 1).data;
+        return [d[0], d[1], d[2]];
+    }
+    /* A decoded video source: a canvas stream (srcObject) painted in horizontal bands, cols[i] the
+     * i-th band from the top. ref: the colours Canvas2D draws of its current frame (drawImage of the
+     * video: what Cell.draw shows), at the middle of each band. */
+    async function streamSource(w, h, cols) {
+        var c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        var g = c.getContext('2d'), st = c.captureStream(0), v = document.createElement('video');
+        v.muted = true; v.playsInline = true; v.srcObject = st;
+        var s = { video: v, w: w, h: h, cols: null, ref: null, frames: 0 };
+        s.paint = async function (bands) {
+            s.cols = bands;
+            var bh = h / bands.length;
+            for (var i = 0; i < bands.length; i++) {
+                g.fillStyle = css(bands[i]);
+                g.fillRect(0, Math.round(i * bh), w, Math.round((i + 1) * bh) - Math.round(i * bh));
+            }
+            var shown = new Promise(function (r) { v.requestVideoFrameCallback(function () { r(); }); });
+            var playing = v.play();
+            st.getVideoTracks()[0].requestFrame();
+            await within(Promise.all([playing, shown]), 4000, 'video frame');
+            v.pause();
+            s.frames++;
+            var rc = document.createElement('canvas');
+            rc.width = w; rc.height = h;
+            var rg = rc.getContext('2d', { willReadFrequently: true });
+            rg.drawImage(v, 0, 0, w, h);
+            s.ref = bands.map(function (_, i) {
+                var d = rg.getImageData(w >> 1, Math.floor((i + 0.5) * bh), 1, 1).data;
+                return [d[0], d[1], d[2]];
+            });
+        };
+        s.stop = function () { st.getTracks().forEach(function (t) { t.stop(); }); v.srcObject = null; };
+        await s.paint(cols);
+        return s;
+    }
+    /* points of a jelly perimeter (n points, a slightly squashed circle) around (x, y) */
+    function jellyPts(x, y, r, n, kx, ky) {
+        var pts = [];
+        for (var i = 0; i < n; i++) {
+            var a = i * 2 * Math.PI / n, rr = r * (1 + 0.035 * Math.sin(3 * a));
+            pts.push(x + rr * Math.cos(a) * (kx || 1), y + rr * Math.sin(a) * (ky || 1));
+        }
+        return pts;
+    }
+    function sceneCell(id, x, y, r, color, nick, jelly, extra) {
+        var c = { id: id, x: x, y: y, size: r, isVirus: false, maxPointRad: r, pts: jelly ? jellyPts(x, y, r, 64) : [], color: color, nick: nick || '' };
+        if (jelly) c.maxPointRad = r * 1.04;
+        return Object.assign(c, extra || {});
+    }
+    /* The working copy's PixiJS scene as renderFrame drives it: the frame start, the scene gate
+     * (_lmPixiCanScene, which picks the ordered mode where a cell needs it), drawPixiCellScene, the
+     * abort of renderFrame when it fails, the present. video uploads counted (_lmSkinGpuPut: a video
+     * scene has no picture skins). */
+    async function pixiWorld(newSrc, defaults, cfg) {
+        var env = lib.makeEnv(defaults, cfg);
+        env.window.PIXI = window.PIXI;
+        window.__glbScale = cfg.scale;
+        var players = {};
+        env.window.videoSkinPlayer = players;
+        var R = (0, eval)('(' + newSrc + ')')(env);
+        var host = document.createElement('div');
+        document.body.appendChild(host);
+        var dpr = cfg.dpr || 1;
+        var main = document.createElement('canvas');
+        main.width = W; main.height = H;
+        host.appendChild(main);
+        R.canvas = main; R.canvasWidth = W / dpr; R.canvasHeight = H / dpr; R.dpr = dpr;
+        R.scale = cfg.scale; R.camX = cfg.camX || 0; R.camY = cfg.camY || 0;
+        R._skinHalf = false; R.cellsColored = {};
+        var w = { env: env, R: R, P: null, players: players, puts: 0, host: host, seen: new Map() };
+        /* the page's checkVideos (the video skin registry's draw: _lmPixiVideoLayer calls it with the
+         * player slot of the cell, lmMultiboxRingPlayer); what it was told is kept in seen */
+        var keepCv = window.checkVideos;
+        window.checkVideos = cfg.checkVideos || function (url, nick, slot) { w.seen.set(url + '|' + nick + '|' + slot, [url, nick, slot]); };
+        w.close = function () {
+            try { if (w.P) w.P.renderer.destroy(); } catch (_e) { }
+            host.remove();
+            if (keepCv) window.checkVideos = keepCv; else delete window.checkVideos;
+        };
+        if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas()) { w.close(); throw Error('no PixiJS canvas'); }
+        await R._lmPixiStart();
+        var P = w.P = R._lmPixi;
+        if (!P || P.state !== 'ready') { w.close(); throw Error('PixiJS not ready'); }
+        if (dpr !== 1) R._lmPixiResize();
+        var ovl = document.createElement('canvas');
+        ovl.width = W; ovl.height = H;
+        host.appendChild(ovl);
+        R.glCanvas = P.canvas; R.overlayCanvas = ovl; R.overlayCtx = ovl.getContext('2d');
+        R.ctx = main.getContext('2d');
+        w.view = function () {
+            var s = R.scale * dpr;
+            R.ctx.setTransform(s, 0, 0, s, W / 2 - R.camX * s, H / 2 - R.camY * s);
+        };
+        w.view();
+        var put0 = R._lmSkinGpuPut;
+        R._lmSkinGpuPut = function () {
+            var ok = put0.apply(this, arguments);
+            if (ok) w.puts++;
+            return ok;
+        };
+        /* (the error that made the renderer give PixiJS up, for the report) */
+        var fail0 = R._lmPixiFail;
+        R._lmPixiFail = function (e) {
+            w.failStack = String(e && e.stack || e).split(String.fromCharCode(10)).slice(0, 4).join(' | ');
+            return fail0.apply(this, arguments);
+        };
+        w.cells = function (list) { return lib.makeCells(env, list); };
+        /* one frame; o.ord: the ordered mode forced after the gate; o.before / o.after(cells): what the
+         * frame draws under / over the cells (the food, the stand-in layers) */
+        w.frame = function (cells, o) {
+            o = o || {};
+            R._lmPixiFrameStart();
+            if (o.before) o.before();
+            var gate = false, ok = false, err = '';
+            try {
+                gate = !!R._lmPixiCanScene(cells);
+                if (gate && o.ord) R._lmPxOrd = true;
+                if (gate) ok = !!R.drawPixiCellScene(cells);
+            } catch (e) { err = String(e && e.message || e); ok = false; }
+            var ord = !!R._lmPxOrd;
+            if (!ok) {
+                R._lmPixiAbortCellScene(P);
+                cells.forEach(function (c) { c._webglRendered = false; });
+            }
+            var f = R._glSkinFrame, native = 0, slots = 0;
+            cells.forEach(function (c) { if (c._webglRendered) native++; if (c._lmFgLab === f) slots++; });
+            if (ok && o.after) o.after(cells);
+            var why = R._lmGlWhy, ownN = (P.textOwnN || 0) + (R._lmPxO && R._lmPxO.ownN || 0);
+            var presented = R._lmPixiPresent() !== false && R._lmPixi === P;
+            return { gate: gate, ok: ok, ord: ord, native: native, slots: slots, why: why, err: err, presented: presented, ownN: ownN };
+        };
+        w.read = function () {
+            var gl = P.renderer.gl, px = new Uint8Array(W * H * 4);
+            gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            return px;
+        };
+        /* the readPixels pixel at a world point */
+        w.at = function (px, wx, wy) {
+            var s = R.scale * dpr, sx = Math.floor(W / 2 + (wx - R.camX) * s), sy = Math.floor(H / 2 + (wy - R.camY) * s);
+            if (sx < 0 || sy < 0 || sx >= W || sy >= H) return null;
+            var i = ((H - 1 - sy) * W + sx) * 4;
+            return [px[i], px[i + 1], px[i + 2], px[i + 3]];
+        };
+        /* frames with a short wait between (the uploads run between frames), the last one read in
+         * the same task (the drawing buffer is not kept) */
+        w.settle = async function (cells, n, o) {
+            for (var k = 0; k < (n || 6) - 1; k++) { w.frame(cells, o); await wait(20); }
+            var r = w.frame(cells, o);
+            if (!w.R._lmPixi || !P.renderer) throw Error('PixiJS was dropped (' + (w.failStack || P.err || P.linkFail || w.R._lmGlWhy) + ')');
+            r.px = w.read();
+            r.glError = P.renderer.gl.getError();
+            return r;
+        };
+        return w;
+    }
+    /* six sources with two bands each, as V1 sources */
+    var V1 = [[[255, 128, 0], [0, 64, 255]], [[0, 200, 80], [240, 240, 16]], [[200, 0, 200], [16, 200, 200]],
+        [[250, 30, 30], [30, 30, 250]], [[128, 64, 0], [255, 255, 255]], [[20, 120, 60], [230, 90, 160]],
+        [[90, 90, 90], [255, 200, 120]], [[160, 255, 160], [60, 0, 120]], [[255, 255, 0], [255, 0, 255]]];
+    async function sources(n, w, h, cols) {
+        var out = [];
+        for (var i = 0; i < n; i++) out.push(await streamSource(w || 256, h || 128, (cols || V1)[i]));
+        return out;
+    }
+    function stopAll(list) { list.forEach(function (s) { try { s.stop(); } catch (_e) { } }); }
+    /* each video cell shows its source's two bands (upper and lower half of the cell) on the
+     * readback px; each plain cell its colour; returns the cells that do not */
+    function sampleCells(w, px, cells, look) {
+        var bad = [];
+        cells.forEach(function (c, i) {
+            var want = look(c, i);
+            if (!want) return;
+            var top = w.at(px, c.x, c.y - c.size * 0.45), bot = w.at(px, c.x, c.y + c.size * 0.45);
+            var tol = want.tol || 10;
+            if (!near(top, want.top.concat([255]), tol) || !near(bot, want.bottom.concat([255]), tol)) bad.push({ cell: c.targetNick || c.id, top: top, bottom: bot, want: [want.top, want.bottom] });
+        });
+        return bad;
+    }
+    function hexRgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+
+    /* ---- C91 (--video-modes): mode and flag transitions with V1 video sources ---- */
+    async function videoModes(newSrc, defaults, cfg) {
+        var C = Checks(), jelly = !!cfg.jelly, srcs = await sources(6), w = null;
+        try {
+            w = await pixiWorld(newSrc, defaults, { scale: 0.5, jelly: jelly, map: { showGrid: false, noNames: true, showMass: false, showCellShadows: false, cellContours: false,
+                virusGlow: false, videoSkins: true, videoDestorted: false, customSkins: true } });
+            var env = w.env, LM = env.LM, app = env.application, ms = env.defaultmapsettings, win = env.window, R = w.R;
+            var urls = srcs.map(function (_, i) { return 'https://skins.test/v' + i + '.webm'; });
+            urls.forEach(function (u, i) { app.customSkinsMap['Vid' + i] = u; w.players[u] = srcs[i].video; });
+            var spec = [];
+            for (var i = 0; i < 6; i++) spec.push(sceneCell(i + 1, -900 + (i % 3) * 900, i < 3 ? -380 : 380, 170, '#405060', 'Vid' + i, jelly));
+            spec.push(sceneCell(7, -1350, 0, 110, '#30d040', '', jelly), sceneCell(8, 1350, 0, 110, '#d03040', '', jelly));
+            var live = function () {
+                var cells = w.cells(spec);
+                return cells;
+            };
+            var vidLook = function (filter) {
+                return function (c) {
+                    var m = /^Vid(\d)$/.exec(c.targetNick || '');
+                    if (m) {
+                        var ref = srcs[+m[1]].ref;
+                        return filter ? { top: filtered(ref[0], filter), bottom: filtered(ref[1], filter), tol: 12 } : { top: ref[0], bottom: ref[1] };
+                    }
+                    var b = hexRgb(c.color);
+                    if (filter) b = filtered(b, filter);
+                    return { top: b, bottom: b, tol: filter ? 12 : 10 };
+                };
+            };
+            var bodyLook = function (c) { var b = hexRgb(c.color); return { top: b, bottom: b }; };
+            var step = async function (name, cells, look, o) {
+                o = o || {};
+                var p0 = w.puts, r;
+                try { r = await w.settle(cells, o.frames || 8); } catch (e) { C.add(name, false, 'threw: ' + (e && e.stack || e)); throw e; }
+                var bad = look ? sampleCells(w, r.px, cells, look) : [];
+                var nativeWant = o.native === undefined ? cells.length : o.native;
+                var ok = r.gate && r.ok && r.presented && r.glError === 0 && !r.err && r.native === nativeWant && !bad.length;
+                var info = { gate: r.gate, ok: r.ok, ord: r.ord, native: r.native + '/' + cells.length, slots: r.slots, uploads: w.puts - p0, why: r.why, glError: r.glError, err: r.err, bad: bad.slice(0, 3) };
+                if (o.uploads !== undefined) ok = ok && w.puts - p0 === o.uploads;
+                if (o.uploadsMax !== undefined) ok = ok && w.puts - p0 <= o.uploadsMax;
+                if (o.ord !== undefined) ok = ok && r.ord === o.ord;
+                if (o.check) ok = o.check(r) && ok;
+                C.add(name, ok, info);
+                return r;
+            };
+            var cells = live();
+            /* FFA: every source uploaded once, the bands of each */
+            await step('FFA: six video cells and two plain ones native, each video cell shows its own source (Canvas2D colours), six uploads', cells, vidLook(null), { uploads: 6, frames: 10 });
+            await step('FFA: a stable scene uploads nothing more', cells, vidLook(null), { uploads: 0 });
+            /* Full Map and multibox: cells of other connections, own cells of P1 and P2 */
+            cells[0].isPlayerCell = true; LM.playerCells = [cells[0]];
+            cells[1].isPlayerCellMulti = true; cells[1].spectator = 1; LM.playerCellsMulti = [cells[1]];
+            cells[2].spectator = 3; cells[3].spectator = 4; cells[6].spectator = 3;
+            LM.multiBoxPlayerExists = true; win.multiboxPlayerEnabled = 0;
+            await step('Full Map and multibox: own cells of P1 and P2, cells of two other connections; the same pictures, no upload', cells, vidLook(null), { uploads: 0 });
+            LM.gameMode = app.gameMode = ':party';
+            await step('Party: the same pictures, no upload', cells, vidLook(null), { uploads: 0 });
+            LM.isLegendWorld = true; LM.serverType = 'expandingland';
+            await step('Expanding Land server without an active deformation: the same pictures, no upload', cells, vidLook(null), { uploads: 0 });
+            LM.isLegendWorld = false; LM.serverType = '';
+            LM.gameMode = app.gameMode = ':teams';
+            await step('Teams with the video URLs cached: no skins (Cell.draw), all eight bodies native in their colours, no upload (C91)', cells, bodyLook, { uploads: 0 });
+            await step('Teams, idle frames: still no upload', cells, bodyLook, { uploads: 0, frames: 12 });
+            LM.gameMode = app.gameMode = ':ffa';
+            await step('FFA again: the video pictures back (at most one upload a source)', cells, vidLook(null), { uploadsMax: 6 });
+            /* a replay: its socket (renderFrame's replay test: LM.ws names it) and LM._isReplay */
+            LM.ws = 'wss://replay.local/'; LM._isReplay = true; win.replayGreyScale = true;
+            await step('Replay grayscale: the ordered frame with the filter, Canvas2D grayscale(100%) of each picture', cells, vidLook('grayscale(100%)'), { uploads: 0, ord: true });
+            win.replayGreyScale = false; win.replaySepia = true;
+            await step('Replay sepia: Canvas2D sepia(100%) of each picture', cells, vidLook('sepia(100%)'), { uploads: 0, ord: true });
+            win.replaySepia = false; LM._isReplay = false; LM.ws = 'wss://live.local/';
+            await step('Replay ended: no filter left on the live cells', cells, vidLook(null), { uploads: 0 });
+            /* Practice: the world is a two-cell snapshot without skins */
+            LM.ws = 'lm-practice://local';
+            var practice = w.cells([sceneCell(21, -300, 0, 140, '#2050f0', '', jelly), sceneCell(22, 300, 0, 120, '#f0a020', '', jelly)]);
+            await step('Practice: a two-cell snapshot without skins, native, no upload', practice, bodyLook, { uploads: 0 });
+            var empty = w.cells([]);
+            await step('Empty snapshot: a PixiJS frame with nothing in it', empty, null, {
+                uploads: 0, check: function (r) { var p = w.at(r.px, cells[0].x, cells[0].y); return !!p && p[3] === 0; }
+            });
+            LM.ws = 'wss://live.local/';
+            cells = live();
+            await step('Live again: the video pictures back', cells, vidLook(null), { uploadsMax: 6 });
+            ms.videoSkins = false;
+            await step('Video skins off: the video URLs are no skin, the bodies native in their colours, no upload (C91)', cells, bodyLook, { uploads: 0 });
+            ms.videoSkins = true;
+            await step('Video skins on: the pictures back', cells, vidLook(null), { uploadsMax: 6 });
+            LM.showCustomSkins = false;
+            await step('All skins off: the bodies in their colours, no upload', cells, bodyLook, { uploads: 0 });
+            LM.showCustomSkins = true;
+            await step('All skins on: the pictures back', cells, vidLook(null), { uploadsMax: 6 });
+            /* a video skin that is on but has no player yet: that cell in its own slot (C3), the rest native */
+            var gone = w.players[urls[0]];
+            delete w.players[urls[0]];
+            await step('A video skin without its player: the frame stays on PixiJS, that cell in its own slot (C3), the others native', cells, function (c) { return c.targetNick === 'Vid0' ? null : vidLook(null)(c); },
+                { native: 7, uploads: 0, check: function (r) { return r.slots === 1 && r.ord; } });
+            ms.videoSkins = false;
+            await step('...video skins off with that player still missing: all eight bodies native', cells, bodyLook, { uploads: 0 });
+            ms.videoSkins = true;
+            w.players[urls[0]] = gone;
+            await step('...player and video skins back: every picture, the source of that cell uploaded again', cells, vidLook(null), { uploadsMax: 6 });
+        } catch (e) {
+            C.add('the case ran to its end', false, String(e && e.stack || e));
+        } finally {
+            if (w) w.close();
+            stopAll(srcs);
+        }
+        return { checks: C.list };
+    }
+
+    return { wait: wait, within: within, Checks: Checks, filtered: filtered, streamSource: streamSource, sources: sources, stopAll: stopAll,
+        pixiWorld: pixiWorld, sceneCell: sceneCell, jellyPts: jellyPts, sampleCells: sampleCells, hexRgb: hexRgb, near: near, css: css,
+        videoModes: videoModes };
+})()
+`;
 
 async function main(): Promise<void> {
     const chrome = findChrome();
@@ -4791,6 +5178,82 @@ async function main(): Promise<void> {
                 console.log('FAIL PixiJS label alignment: irenderfromagario or a cell label method could not be cut out of the source');
                 return 1;
             };
+            /* B4 (--standalone-labels): the labels drawn from textures of their own, forced, from cold
+             * entries (a new renderer each run): direct (no atlas, _textCanvas uploaded) and staged
+             * (the atlas has no slot, a copy from the staging canvas). Each frame is compared with
+             * the atlas frame of the same config and size, and its ink centres with Canvas2D's. */
+            const standaloneLabels = async (): Promise<number> => {
+                const c2dp = cellLabels(_lmReadSource('ogario/ogario.v4.js'));
+                if (!c2dp) { console.log('FAIL B4 standalone labels: irenderfromagario or a cell label method could not be cut out of the source'); return 1; }
+                await evaluate('window.__glbC2d = ' + JSON.stringify(c2dp) + '; true');
+                let nf = 0;
+                const cfgs: Array<{ scale: number; dpr: number; sizes: number[]; map?: Record<string, unknown>; settings?: Record<string, unknown>; virus?: boolean }> = [
+                    { scale: 1, dpr: 1, sizes: [45, 120, 300] }, { scale: 0.7, dpr: 1.5, sizes: [45, 140, 400] },
+                    { scale: 1, dpr: 2, sizes: [60, 250], settings: { namesScale: 1.5, massScale: 4, strokeScale: 2 } }, { scale: 1, dpr: 1, sizes: [100, 150], virus: true },
+                    { scale: 1, dpr: 1, sizes: [60, 250], map: { noNames: true } },
+                    { scale: 1, dpr: 1, sizes: [60, 250], map: { namesStroke: false, massStroke: false }, settings: { textAlpha: 0.5 } }];
+                for (const lc of cfgs) {
+                    const base = 'B4 standalone labels ' + JSON.stringify(Object.assign({}, lc, { sizes: undefined }));
+                    /* labels a cell has: the mass always (showMass), the nick unless a virus or noNames */
+                    const want = (lc.virus || (lc.map && lc.map.noNames)) ? 1 : 2;
+                    let atlas: LabelAlignRes | null = null;
+                    for (const own of [null, 'direct', 'staged'] as const) {
+                        const nm = base + ' ' + (own || 'atlas (the oracle)');
+                        if (ONLY && own && nm.indexOf(ONLY) < 0) continue;
+                        const la = await evaluate<LabelAlignRes>('__glb.labelAlign(__glbNew, __glbDefaults, ' + JSON.stringify(Object.assign({ pixi: true, ownLabels: own }, lc)) + ', __glbC2d)');
+                        if (la.why) { console.log('FAIL ' + nm + ': ' + la.why); nf++; continue; }
+                        if (!own) atlas = la;
+                        let ok = la.glError === 0 && la.rows.length === lc.sizes.length;
+                        const bad: string[] = [];
+                        const centre = (x: number | null, y: number | null | undefined): boolean => x != null && y != null && Math.abs(x - y) <= 0.05;
+                        la.rows.forEach((r, k) => {
+                            const a = atlas && atlas.rows[k];
+                            console.log('     ' + nm + ' size ' + r.size + ': own-texture labels ' + r.ownN + ' (filled from _textCanvas ' + r.ownWay.direct + ', from the stage ' + r.ownWay.staged + '), scene ' + r.sceneOk + ', present ' + r.presentOk +
+                                ', nick ' + r.nickGl + ' (Canvas2D ' + r.nick2d + '), mass ' + r.massGl + ' (Canvas2D ' + r.mass2d + ')' +
+                                (r.diff ? ', against the atlas frame: max ' + r.diff.max + ', ' + r.diff.count + ' bytes differ, ' + r.diff.over1 + ' by more than 1' : ''));
+                            if (!r.sceneOk || !r.presentOk) bad.push(r.size + ': scene/present');
+                            if (r.massGl == null || (want === 2 && r.nickGl == null)) bad.push(r.size + ': a label missing');
+                            if (!own) { if (r.ownN !== 0) bad.push(r.size + ': the atlas frame drew own textures'); return; }
+                            if (r.ownN < want) bad.push(r.size + ': ' + r.ownN + ' own-texture labels, ' + want + ' wanted');
+                            /* cold entries: each label filled once, all of them the forced way */
+                            if (r.ownWay[own] < want || r.ownWay[own === 'direct' ? 'staged' : 'direct'] !== 0) bad.push(r.size + ': filled ' + JSON.stringify(r.ownWay) + ', ' + own + ' wanted');
+                            if (!r.diff || r.diff.max > 2) bad.push(r.size + ': differs from the atlas frame');
+                            if (!a || !centre(r.massGl, a.massGl) || (want === 2 && !centre(r.nickGl, a.nickGl))) bad.push(r.size + ': ink centres moved from the atlas frame');
+                        });
+                        if (bad.length) { ok = false; console.log('     ' + nm + ': ' + bad.join('; ')); }
+                        if (!ok) nf++;
+                        console.log((ok ? 'ok   ' : 'FAIL ') + nm + (own ? ': every label from a texture of its own, the frame within 2 of the atlas one, the same ink centres' : ': drawn from the atlas, no own textures'));
+                    }
+                }
+                return nf;
+            };
+            /* the opt-in cases (each flag runs only its own; several flags run each of them) */
+            const optFlags = ['--video-modes', '--video-reconcile', '--video-el', '--video-combined', '--standalone-labels', '--freshness-controlled', '--font-face'];
+            const optOn = optFlags.filter(f => args.includes(f));
+            if (optOn.length) {
+                await evaluate('window.__glbV = ' + VIDEO_PAGE + '; true');
+                const pageCase = async (label: string, expr: string): Promise<number> => {
+                    let r: PageChecks;
+                    try { r = await evaluate<PageChecks>(expr); } catch (e: unknown) { r = { why: e instanceof Error ? e.message.split('\n')[0] : String(e) }; }
+                    if (r.why || !r.checks || !r.checks.length) { console.log('FAIL ' + label + ': ' + (r.why || 'no checks ran')); return 1; }
+                    let nf = 0;
+                    for (const c of r.checks) {
+                        if (ONLY && (label + ' ' + c.name).indexOf(ONLY) < 0) continue;
+                        if (c.info) console.log('     ' + label + ' ' + c.name + ': ' + c.info);
+                        console.log((c.ok ? 'ok   ' : 'FAIL ') + label + ' ' + c.name);
+                        if (!c.ok) nf++;
+                    }
+                    return nf;
+                };
+                for (const flag of optOn) {
+                    if (flag === '--video-modes') {
+                        for (const jelly of [false, true]) pf2 += await pageCase('C91 video modes (' + (jelly ? 'jelly' : 'circles') + '):', '__glbV.videoModes(__glbNew, __glbDefaults, ' + JSON.stringify({ jelly: jelly }) + ')');
+                    } else if (flag === '--standalone-labels') pf2 += await standaloneLabels();
+                }
+                if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
+                console.log(pf2 ? pf2 + ' check(s) failed (--pixi ' + optOn.join(' ') + ')' : 'glbatch ok (--pixi ' + optOn.join(' ') + ')');
+                return done(pf2 ? 1 : 0);
+            }
             if (LABELS) {
                 pf2 += await pixiLabels();
                 if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
