@@ -343,7 +343,7 @@ interface GlPageCell {
     _deathSlowMo?: boolean;
     massCanvas?: { txtCanvas: GlCanvas };
     isInView?(): boolean;
-    lmChatLine?(): { message: string; time: number };
+    lmChatLine?(): { message: string; time: number } | null;
     setDrawing?(): void;
     setDrawingScale?(): void;
     lmChatBubble?(ctx: GlCanvas2D): void;
@@ -1082,7 +1082,9 @@ function pageLib() {
             var c: GlPageCell = { id: s.id, x: s.x, y: s.y, size: s.size, isVirus: s.isVirus, isFood: false, isEjected: !!s.ejected, invisible: false, removed: false,
                 points: pts, maxPointRad: s.maxPointRad, color: s.color || '#33ff33', targetNick: s.nick || '', skin: '', alpha: 1,
                 isPlayerCell: s.own === 1, isPlayerCellMulti: s.own === 2, spectator: s.own === 2 ? 1 : 0, mass: 0,
-                isInView: function () { return true; } };
+                isInView: function () { return true; },
+                /* as Cell: no chat line (the screen cull of the Canvas2D pass, _lmCellOffScreen, asks it) */
+                lmChatLine: function () { return null; } };
             cells.push(c);
             if (s.own === 1) Lm.playerCells.push(c);
             if (s.own === 2) Lm.playerCellsMulti.push(c);
@@ -2493,7 +2495,7 @@ function pageLib() {
             var r = cfg.sizes![k];
             var cell: GlPageCell = { id: k + 1, x: 13, y: -7, size: r, isVirus: !!cfg.virus, isFood: false, isEjected: false, invisible: false, removed: false, points: [], maxPointRad: r,
                 color: '#000000', targetNick: nick, skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0,
-                _webglRendered: true, _webglZ: 0.5, isInView: function () { return true; } };
+                _webglRendered: true, _webglZ: 0.5, isInView: function () { return true; }, lmChatLine: function () { return null; } };
             env.LM.cells = [cell];
             R._glSkinFrame = (R._glSkinFrame || 0) + 1;
             var g: Uint8Array, ownN = 0, sceneOk = true, presentOk = true;
@@ -3012,9 +3014,9 @@ function pageLib() {
                 };
                 var mkSceneCells = function (env: GlEnv): GlPageCell[] {
                     env.LM.cells = [
-                        { id: 1, x: -70, y: -25, size: 115, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(-70, -25, 115, false) : [], color: '#2266cc', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; } },
-                        { id: 2, x: 0, y: 0, size: 95, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(0, 0, 82, true) : [], color: '#ff5522', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; } },
-                        { id: 3, x: 80, y: 12, size: 75, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(80, 12, 75, false) : [], color: '#33aa55', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; } }
+                        { id: 1, x: -70, y: -25, size: 115, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(-70, -25, 115, false) : [], color: '#2266cc', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; }, lmChatLine: function () { return null; } },
+                        { id: 2, x: 0, y: 0, size: 95, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(0, 0, 82, true) : [], color: '#ff5522', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; }, lmChatLine: function () { return null; } },
+                        { id: 3, x: 80, y: 12, size: 75, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(80, 12, 75, false) : [], color: '#33aa55', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; }, lmChatLine: function () { return null; } }
                     ];
                     return env.LM.cells;
                 };
@@ -3567,7 +3569,7 @@ function pageLib() {
                 var COL = ['#ff4040', '#40a0ff', '#50dc78', '#ffc828', '#be5aff', '#ff8228'];
                 var cell = function (id: number, x: number, y: number, size: number, nick: string): GlPageCell {
                     return { id: id, x: x, y: y, size: size, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: [], color: COL[id % 6],
-                        targetNick: nick, skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; } };
+                        targetNick: nick, skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; }, lmChatLine: function () { return null; } };
                 };
                 var own: GlPageCell[] = [];
                 for (i = 0; i < 30; i++) own.push(cell(i + 1, (i % 6) * 150 - 400, Math.floor(i / 6) * 150 - 300, 60 + i * 3, 'own' + (i % 20)));
