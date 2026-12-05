@@ -692,6 +692,16 @@ ctx.legendmod = {};
 ctx.lmT = (k: string) => k;
 ctx._lmG1tag = () => '';
 if (!ctx.document) ctx.document = { getElementById: () => null };
+/* settingApplied (EVT-9): the reactions setSettings leaves to their owners run with those owners: the
+ * _lmHooks of lib-guard.js and mergetimer.js (mergeTimer, mergeRings, hudMergeSound); legendmod5 is the
+ * live settings object and window.application the host whose setSettings runs, as in the page */
+{
+    const lg = _lmReadSource('LMexpress/engine/core/boot/lib-guard.js');
+    vm.runInContext(lg.slice(lg.indexOf('/* _lmHooks:'), lg.indexOf('/* lmStateCell:')), ctx);
+    vm.runInContext(_lmReadSource('LMexpress/engine/mergetimer.js'), ctx);
+    ctx.legendmod5 = S;
+    ctx.application = app2;
+}
 events.length = 0;
 let setThrew: unknown = null;
 try { app2.setSettings('massFormat', 1.7); app2.setSettings('macroFeeding', -100); app2.setSettings('positionClass', 'toast-middle'); } catch (e) { setThrew = e; }
@@ -957,6 +967,9 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     H._lmChoiceSync = app2._lmChoiceSync;
     const fx: string[] = [];
     ['setTop5', 'displayStats', 'setAutoResp', 'displayChatInfo', 'skinsModeMsg', '_lmLoadOptSounds'].forEach((n) => { H[n] = function () { fx.push(n); return ''; }; });
+    /* the merge sound's owner (mergetimer.js, settingApplied) loads its sound through window.application */
+    const appWas = ctx.application;
+    ctx.application = H;
     interface BoxEl { type: string; checked: boolean; dispatchEvent(ev: { bubbles: boolean }): void }
     const els: Record<string, BoxEl> = {}, moved: string[] = [];
     const getWas = ctx.document.getElementById, evWas = ctx.Event;
@@ -997,6 +1010,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
         S.highDPI = D.highDPI; S.massFormat = D.massFormat; S.hudMergeSound = D.hudMergeSound; S.jellyPhisycs = D.jellyPhisycs;
         (['showTop5', 'showStats', 'autoResp'] as const).forEach((k) => { S[k] = D[k]; });
         delete ctx.drawRender;
+        ctx.application = appWas;
     }
 }
 

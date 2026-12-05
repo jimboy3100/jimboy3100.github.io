@@ -42,7 +42,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Leaderboard | `core/world/leaderboard.ts` | 3 | 3 | lbbots.js, packets.js, teamskins.js |
 | Account and economy packets | `core/world/economy-handlers.ts`, `core/ui/match-results.ts` | 4 | 4 | claimremind.js, helperowners.js, nativeproto.js |
 | Keyboard bindings | `hotkeysCommand.ts`, `core/input/hotkeys-setup.ts`, `core/input/input-handlers.ts` | 6 | 8 | deadhotkeys.js, hudhide.js, lib/source-paths.js |
-| Settings values | `core/settings/map-settings.ts` | 4 | 81 | settings.js, importlive.js, weightcamera.js |
+| Settings values | `core/settings/map-settings.ts` | 4 | 82 | settings.js, importlive.js, weightcamera.js |
 | Textures | `core/app/app-skins.ts`, `core/app/app-skin-jobs.ts`, `core/app/app-core.ts`, `skinresolver.ts`, `core/render/render-pixi-skin-upload.ts`, `core/render/render-webgl-shaders.ts`, `core/render/render-pixi-text.ts` | 8 | 24 | pixiscene.js, glbatch.js, probes/skin-resolver.js |
 | Camera | `core/render/render-frame.ts` | 1 | 0 | viewbounds.js, weightcamera.js, knowledge-assistant.js |
 | Cell labels | `core/world/cell-labels.ts`, `core/render/render-webgl-text.ts`, `core/render/render-webgl-init.ts` | 6 | 5 | pixiscene.js, overlayfx.js, glbatch.js |
@@ -341,7 +341,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 
 - `LMexpress/engine/core/settings/map-settings.ts`
   - order: play.html #67, LMexpress.html #67; timers: none
-  - `defaultmapsettings`: defined here; callers 80: LMmobile/LMmobile.ts, engine/core/app/app-audio.ts, engine/core/app/app-chat-state.ts, engine/core/app/app-chat-upload.ts, engine/core/app/app-hud.ts, engine/core/app/app-input-actions.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu-build.ts, engine/core/app/app-menu-controls.ts, engine/core/app/app-menu-panels.ts, ...
+  - `defaultmapsettings`: defined here; callers 81: LMmobile/LMmobile.ts, engine/core/app/app-audio.ts, engine/core/app/app-chat-state.ts, engine/core/app/app-chat-upload.ts, engine/core/app/app-hud.ts, engine/core/app/app-input-actions.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu-build.ts, engine/core/app/app-menu-controls.ts, engine/core/app/app-menu-panels.ts, ...
   - `LM_SETTINGS_SCHEMA`: defined here; callers 1: engine/core/app/app-menu-controls.ts
   - `lmSettingValue`: defined here; callers 8: engine/core/app/app-menu-build.ts, engine/core/app/app-menu-controls.ts, engine/core/app/app-menu.ts, engine/core/app/app-settings-storage.ts, engine/core/settings/render-backend-pref.ts, engine/gamepad.ts, modules/dyinglight/dyinglight.ts, modules/themeworkshop.ts
   - `lmSettingsCommit`: defined here; callers 2: engine/core/app/app-settings-storage.ts, engine/core/input/hotkeys-setup.ts
@@ -470,4 +470,4 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/boot/lib-guard.ts`
   - order: play.html #36, LMexpress.html #36; timers: none
   - `LMEvents`: defined here; callers 29: LMmobile/LMmobile.ts, engine/core/app/app-chat-upload.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu-build.ts, engine/core/app/app-server-session.ts, engine/core/app/app-ui-bindings.ts, engine/core/boot/runtime-globals.ts, engine/core/multibox/mb-players.ts, engine/core/render/render-frame.ts, engine/core/replay/replay-runtime.ts, ...
-- tests: cellindex.js, coupling.js, importlive.js, lib/source-paths.js, libguard.js, lmhooks.js, reconnect.js, release-identity.js
+- tests: cellindex.js, coupling.js, importlive.js, lib/source-paths.js, libguard.js, lmhooks.js, mergetimer.js, reconnect.js

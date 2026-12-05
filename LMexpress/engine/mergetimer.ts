@@ -166,14 +166,16 @@ window.ExternalScripts = true;
 
     /** @returns {boolean} the seconds merge timer is on */
     function enabled(): boolean {
-        return !!(window.legendmod5 && window.legendmod5.mergeTimer);
+        /* the gameplay settings (the live defaultmapsettings), absent before they load */
+        var s: LmSettingsValues | undefined = window.legendmod5;
+        return !!(s && s.mergeTimer);
     }
 
     /* Any merge feature that reads the state: the seconds timer, the merge rings (on by default),
      * the merge sound. All off: nothing is observed and the state is dropped. */
     /** @returns {boolean} */
     function needed(): boolean {
-        var s = window.legendmod5;
+        var s: LmSettingsValues | undefined = window.legendmod5;
         return !!s && (!!s.mergeTimer || s.mergeRings !== false || !!s.hudMergeSound);
     }
 
@@ -546,9 +548,9 @@ window.ExternalScripts = true;
     }
 
     /* A merge setting changed (Settings, app-menu.js setSettings: mergeTimer, mergeRings,
-     * hudMergeSound). Every merge feature off: the tracking ends now, also when no world update
-     * comes before one is turned on again (it then starts unknown: no countdown of a split it did
-     * not see). The seconds timer off: the legacy projection stops counting. */
+     * hudMergeSound; settingApplied below). Every merge feature off: the tracking ends now, also
+     * when no world update comes before one is turned on again (it then starts unknown: no
+     * countdown of a split it did not see). The seconds timer off: the legacy projection stops counting. */
     function settingsChanged() {
         if (!needed()) fxEpoch++;
         if (!enabled()) idleTable(/** @type {Record<string, LmMergeCellData> | undefined} */ ((window.playerCellsId) as Record<string, LmMergeCellData> | undefined));
@@ -664,4 +666,34 @@ window.ExternalScripts = true;
         armSeq: armSeq,
         kind: kind
     });
+})();
+
+/* The merge settings applied (Settings, a preset, an import, a profile, a script: app-menu.js
+ * setSettings sends settingApplied), each real change once; the same value again does nothing.
+ * One merge countdown or the other: the seconds merge timer and the merge progress rings are never
+ * on together, so one turned on turns the other off (its switch follows silently). The merge sound
+ * turned on loads its sound. Then (the other countdown may be off now) settingsChanged: with every
+ * merge feature off the tracking ends at once. */
+(function () {
+    "use strict";
+
+    /** @param {LmHookMap['settingApplied']} d */
+    function settingApplied(d: LmHookMap['settingApplied']) {
+        var k = d.key;
+        if (d.same || (k !== 'mergeTimer' && k !== 'mergeRings' && k !== 'hudMergeSound')) return;
+        /* defaultmapsettings: the settings setSettings has just written (window.legendmod5 is the same object) */
+        var s = defaultmapsettings, app = window.application;
+        if (k === 'mergeTimer' && d.value === true && s.mergeRings !== false) {
+            s.mergeRings = false;
+            if (app) app._lmOptionUi('mergeRings');
+        } else if (k === 'mergeRings' && d.value && s.mergeTimer === true) {
+            s.mergeTimer = false;
+            if (app) app._lmOptionUi('mergeTimer');
+        } else if (k === 'hudMergeSound' && d.value && app) {
+            app._lmLoadOptSounds();
+        }
+        var mt: LmMergeTimerApi | undefined = window.MergeTimerController;
+        if (mt) mt.settingsChanged();
+    }
+    if (window._lmHooks) window._lmHooks.on('settingApplied', settingApplied);
 })();

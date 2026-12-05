@@ -123,7 +123,7 @@
             this.setSettings('oppColors', !defaultmapsettings.oppColors);
         },
         setShowSkins() {
-            /* the "No skins" setting: setSettings sets this.noSkins, the core's skins and LM */
+            /* the "No skins" setting: its settingApplied listener below sets this.noSkins, the core's skins and LM */
             this.setSettings('noSkins', !this.noSkins);
             /* "Skins: off", or the mode now shown ("Skins are visible!" did not say which) */
             if (!this.skinsModeMsg()) this.displayChatInfo(!this.noSkins, 'showSkinsMsg');
@@ -219,6 +219,17 @@
                 this.lastDeath = this.deathLocations.length - 1;
             }
         },
+    });
+    /* The "No skins" setting applied (Settings, setShowSkins above, a preset, an import, a script:
+     * app-menu.js setSettings sends settingApplied), each real change once: the application's flag,
+     * LM's custom skins and the core's skins follow it. */
+    if (window._lmHooks) window._lmHooks.on('settingApplied', function (d) {
+        if (d.key !== 'noSkins' || d.same) return;
+        var off = !!d.value;
+        application.noSkins = off;
+        LM.showCustomSkins = !off;
+        LM.showCustomSkin = !off;
+        if (window.core && window.core.setSkins) window.core.setSkins(!off);
     });
     window._lmCore_app_visibility = true;
 })();

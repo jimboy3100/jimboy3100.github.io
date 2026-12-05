@@ -3,7 +3,9 @@
  * passed as they are (not frozen, no context) and are delivered while _lmReplayQuiet is set (LMEvents
  * delivers nothing then); a throwing listener does not stop the next one and is warned once; off removes;
  * has() is false while a hook has no listener; emit does nothing while nobody listens; LMEvents (_has,
- * its listeners) is unaffected by hook listeners. node developers/tests/lmhooks.js */
+ * its listeners) is unaffected by hook listeners. settingApplied (EVT-9): the real setSettings of
+ * app-menu.js sends it and the real mergetimer.js and app-visibility.js react to their keys, once per change,
+ * also in a preset batch, never to the same value again. node developers/tests/lmhooks.js */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
@@ -172,6 +174,151 @@ function make() {
     t.H.emit('death', {});
     t.H.emit('spawn', {});
     check('a hook emit does not reach LMEvents listeners', heard.join() === 'hook', heard.join());
+}
+
+/* settingApplied (event-driven EV-9, EVT-9): app-menu.js setSettings sends it after its switch, and the
+ * owners of the moved reactions listen: mergetimer.js (mergeTimer, mergeRings, hudMergeSound) and
+ * app-visibility.js (noSkins, the display toggles: app-skins.ts may not grow, size-baseline.json). The real setSettings, the real map-settings.js values and the real owner files
+ * run in one page next to the real _lmHooks. Each moved key reacts exactly once to setSettings and to a
+ * preset batch, not at all to the same value again; the switch of setSettings lost those 4 cases. */
+{
+    interface Applied { key: string; value: unknown; previous: unknown; same: boolean }
+    interface Host {
+        setSettings(id: string, checked: unknown): void;
+        _lmOptionUi(key: string): void;
+        _lmLoadOptSounds(): void;
+        saveSettings(): void;
+        _lmSliderCb: Record<string, string>;
+        _lmBatchSave?: boolean;
+        noSkins?: boolean;
+    }
+    interface MoveSettings { mergeTimer: boolean; mergeRings: boolean; hudMergeSound: boolean; noSkins: boolean; showGrid: boolean }
+    interface SkinFlags { showCustomSkins: boolean; showCustomSkin: boolean }
+    interface PageCtx extends Ctx {
+        defaultmapsettings?: MoveSettings;
+        legendmod5?: MoveSettings;
+        application?: Host;
+        legendmod?: SkinFlags;
+        core?: { setSkins(on: boolean): void };
+        ogario?: Record<string, unknown>;
+        _lmMergeDescriptors?: () => void;
+    }
+    const menu = sourcePaths.readSource('LMexpress/engine/core/app/app-menu.js').replace(/\r\n/g, '\n');
+    const mStart = menu.indexOf('        setSettings(id, checked) {'), mEnd = menu.indexOf('        _lmOptionUi(key) {', mStart);
+    const ms = sourcePaths.readSource('LMexpress/engine/core/settings/map-settings.js').replace(/\r\n/g, '\n');
+    const msStart = ms.indexOf('var defaultmapsettings = {'), msEnd = ms.indexOf('\nvar profiles = [];', msStart);
+    const found = mStart > 0 && mEnd > mStart && msStart >= 0 && msEnd > msStart;
+    check('settingApplied: setSettings (app-menu.js) and the settings (map-settings.js) are found', found, [mStart, mEnd, msStart, msEnd].join());
+    if (!found) process.exit(1);
+    const setSettingsSrc = menu.slice(mStart, mEnd);
+
+    /* the switch of setSettings: 43 cases before EVT-9, 4 of them moved to their owners */
+    const MOVED = ['mergeTimer', 'mergeRings', 'hudMergeSound', 'noSkins'];
+    const sw = setSettingsSrc.slice(setSettingsSrc.indexOf('switch (id) {'));
+    const cases = (sw.match(/^\s*case '[^']+':/gm) || []).map((c) => c.trim().slice(6, -2));
+    check('the switch of setSettings has 43 - 4 = 39 cases, none of the moved keys; pixiRenderer stays (EVT-9b)',
+        cases.length === 39 && MOVED.every((k) => cases.indexOf(k) < 0) && cases.indexOf('pixiRenderer') >= 0,
+        cases.length + ' ' + MOVED.filter((k) => cases.indexOf(k) >= 0).join());
+
+    const t = make();
+    const ctx: PageCtx = t.ctx;
+    vm.runInContext(ms.slice(msStart, msEnd), ctx);
+    const S = ctx.defaultmapsettings;
+    if (!S) { check('map-settings.js made defaultmapsettings', false); process.exit(1); }
+    ctx.legendmod5 = S;
+    ctx.ogario = {};
+    /* own: the switch setSettings shows for the key it sets; ui: a switch shown by a reaction */
+    const own: string[] = [], ui: string[] = [], skins: boolean[] = [];
+    let sounds = 0, saves = 0, cur = '';
+    const host: Host = vm.runInContext('({\n' + setSettingsSrc + '\n})', ctx);
+    host._lmOptionUi = (k) => { (k === cur ? own : ui).push(k); };
+    host._lmLoadOptSounds = () => { sounds++; };
+    host.saveSettings = () => { saves++; };
+    host._lmSliderCb = {};
+    const lm: SkinFlags = { showCustomSkins: true, showCustomSkin: true };
+    ctx.application = host;
+    ctx.legendmod = lm;
+    ctx.core = { setSkins(on) { skins.push(on); } };
+    ctx._lmMergeDescriptors = () => { };
+    vm.runInContext(sourcePaths.readSource('LMexpress/engine/core/app/app-visibility.js'), ctx);
+    vm.runInContext(sourcePaths.readSource('LMexpress/engine/mergetimer.js'), ctx);
+    check('mergetimer.js and app-visibility.js listen to settingApplied', t.H.has('settingApplied'));
+
+    const sent: Applied[] = [];
+    t.H.on('settingApplied', (d) => { sent.push(Object.assign({ key: '', value: null, previous: null, same: false }, d)); });
+    const set = (k: string, v: unknown): void => { cur = k; try { host.setSettings(k, v); } finally { cur = ''; } };
+    /* the reaction of each moved key, counted by what only its owner does: the other countdown's
+     * switch (mergetimer.js), the merge sound loaded (mergetimer.js), the core's skins (app-visibility.js) */
+    const reactions = (): Record<string, number> => ({
+        mergeTimer: ui.filter((k) => k === 'mergeRings').length,
+        mergeRings: ui.filter((k) => k === 'mergeTimer').length,
+        hudMergeSound: sounds,
+        noSkins: skins.length
+    });
+    const reset = (): void => {
+        S.mergeTimer = false; S.mergeRings = false; S.hudMergeSound = false; S.noSkins = false;
+        own.length = 0; ui.length = 0; skins.length = 0; sounds = 0; saves = 0; sent.length = 0;
+    };
+    const J = JSON.stringify;
+    /* the four moved settings now (read through a call: the checks run after setSettings changed them) */
+    const now = (): string => J([S.mergeTimer, S.mergeRings, S.hudMergeSound, S.noSkins]);
+    const only = (k: string): string => J(MOVED.reduce((o: Record<string, number>, m) => { o[m] = m === k ? 1 : 0; return o; }, {}));
+
+    /* one key at a time through setSettings: the other countdown is on before each, so the merge
+     * timer and the rings have something to turn off */
+    const one: Record<string, string> = {};
+    for (const k of MOVED) {
+        reset();
+        if (k === 'mergeTimer') S.mergeRings = true;
+        if (k === 'mergeRings') S.mergeTimer = true;
+        set(k, true);
+        one[k] = J([J(reactions()) === only(k), sent.length, sent.length && sent[0].key, sent.length && sent[0].same, saves, J(own)]);
+    }
+    check('setSettings: each moved key reacts exactly once, only its own reaction (one settingApplied, same false, one save)',
+        MOVED.every((k) => one[k] === J([true, 1, k, false, 1, J([k])])), J(one));
+    reset();
+    S.mergeRings = true;
+    set('mergeTimer', true);
+    set('noSkins', true);
+    check('  its effects: the timer on turns the rings off; No skins on hides the custom skins and the core\'s skins',
+        now() === J([true, false, false, true]) && host.noSkins === true && lm.showCustomSkins === false && lm.showCustomSkin === false && J(skins) === J([false]));
+
+    /* the same value again: settingApplied (same: true), no reaction */
+    reset();
+    S.mergeTimer = true; S.mergeRings = true; S.hudMergeSound = true; S.noSkins = true;
+    for (const k of MOVED) set(k, true);
+    check('the same value again: settingApplied with same: true for each key, no reaction at all',
+        J(reactions()) === J({ mergeTimer: 0, mergeRings: 0, hudMergeSound: 0, noSkins: 0 }) && sent.length === 4 &&
+        sent.every((d) => d.same === true && d.value === true && d.previous === true),
+        J(reactions()) + ' ' + sent.length);
+    check('  the switch of each still shows its value (setSettings itself), nothing else is touched',
+        J(own) === J(MOVED) && ui.length === 0 && [S.mergeTimer, S.mergeRings, S.hudMergeSound, S.noSkins].every((v) => v === true));
+
+    /* a preset batch (app-menu-build.js setOpt: only the values that differ, one save at the end) */
+    reset();
+    S.mergeRings = true;
+    const showGrid0 = S.showGrid;
+    host._lmBatchSave = true;
+    const preset: Record<string, boolean> = { mergeTimer: true, hudMergeSound: true, noSkins: true, showGrid: !showGrid0 };
+    for (const k of Object.keys(preset)) if (Reflect.get(S, k) !== preset[k]) set(k, preset[k]);
+    const b1 = reactions(), saves1 = saves;
+    const preset2: Record<string, boolean> = { mergeRings: true, mergeTimer: false };
+    for (const k of Object.keys(preset2)) if (Reflect.get(S, k) !== preset2[k]) set(k, preset2[k]);
+    host._lmBatchSave = false;
+    const b2 = reactions();
+    check('a preset batch: each moved key reacts exactly once, nothing is saved during the batch',
+        J(b1) === J({ mergeTimer: 1, mergeRings: 0, hudMergeSound: 1, noSkins: 1 }) && saves1 === 0 &&
+        J(b2) === J({ mergeTimer: 1, mergeRings: 1, hudMergeSound: 1, noSkins: 1 }) && saves === 0 &&
+        J(sent.map((d) => d.key)) === J(['mergeTimer', 'hudMergeSound', 'noSkins', 'showGrid', 'mergeRings']),
+        J(b1) + ' ' + J(b2) + ' ' + saves + ' ' + J(sent.map((d) => d.key)));
+    check('  its result: the rings on (the second preset) turned the timer off, so the timer was not set again',
+        now() === J([false, true, true, true]));
+    S.showGrid = showGrid0;
+
+    /* not a gameplay setting (no key of LM_SETTINGS_DEFAULTS): nothing is sent */
+    sent.length = 0;
+    set('performanceMode', true);
+    check('setSettings of an unknown key: no settingApplied', sent.length === 0);
 }
 
 console.log(fail ? fail + ' FAILED' : 'all _lmHooks checks passed');

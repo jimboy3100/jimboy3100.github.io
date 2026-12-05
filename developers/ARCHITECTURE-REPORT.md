@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 170 | 123,661 | 13 | 33 | 6,234 |
+| now | 170 | 123,687 | 13 | 33 | 6,234 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
@@ -34,7 +34,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | `core/world/economy-handlers.js` | 4,911 | 568 |
 | `core/world/packet-dispatcher.js` | 4,644 | 2,543 |
 | `core/render/render-webgl-cells.js` | 4,328 | 2,556 |
-| `core/app/app-menu.js` | 4,269 | 1,066 |
+| `core/app/app-menu.js` | 4,269 | 1,049 |
 | `core/world/ws-client.js` | 3,996 | 1,148 |
 | `core/world/cell-model.js` | 3,906 | 2,184 |
 | `core/world/world-cell-updates.js` | 3,857 | 246 |

@@ -18,6 +18,11 @@ type LmUnrecordedServerType = 'sigmally' | 'senpa';
 type LmReplayProtocol = Exclude<LmServerType, LmUnrecordedServerType>;
 interface LmConnection {
     [key: string]: any;
+    /* custom skins are shown: false while "No skins" (noSkins) is on (app-menu-panels.js at the menu's
+     * start, app-visibility.js on each change, the .js-switch-vanilla binding of app-ui-bindings.js);
+     * showCustomSkin is the older copy of it */
+    showCustomSkins: boolean;
+    showCustomSkin: boolean;
     /* the game server socket; null before the first connect and after closeConnection */
     socket: WebSocket | null;
     /* the socket the connection watchdog (_lmConnWatch) closed: it stays socket until the retry, and a

@@ -590,6 +590,16 @@ ctx.lmT = (k) => k;
 ctx._lmG1tag = () => '';
 if (!ctx.document)
     ctx.document = { getElementById: () => null };
+/* settingApplied (EVT-9): the reactions setSettings leaves to their owners run with those owners: the
+ * _lmHooks of lib-guard.js and mergetimer.js (mergeTimer, mergeRings, hudMergeSound); legendmod5 is the
+ * live settings object and window.application the host whose setSettings runs, as in the page */
+{
+    const lg = _lmReadSource('LMexpress/engine/core/boot/lib-guard.js');
+    vm.runInContext(lg.slice(lg.indexOf('/* _lmHooks:'), lg.indexOf('/* lmStateCell:')), ctx);
+    vm.runInContext(_lmReadSource('LMexpress/engine/mergetimer.js'), ctx);
+    ctx.legendmod5 = S;
+    ctx.application = app2;
+}
 events.length = 0;
 let setThrew = null;
 try {
@@ -910,6 +920,9 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     H._lmChoiceSync = app2._lmChoiceSync;
     const fx = [];
     ['setTop5', 'displayStats', 'setAutoResp', 'displayChatInfo', 'skinsModeMsg', '_lmLoadOptSounds'].forEach((n) => { H[n] = function () { fx.push(n); return ''; }; });
+    /* the merge sound's owner (mergetimer.js, settingApplied) loads its sound through window.application */
+    const appWas = ctx.application;
+    ctx.application = H;
     const els = {}, moved = [];
     const getWas = ctx.document.getElementById, evWas = ctx.Event;
     ctx.Event = function (t, o) { this.type = t; this.bubbles = !!(o && o.bubbles); };
@@ -960,6 +973,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
         S.jellyPhisycs = D.jellyPhisycs;
         ['showTop5', 'showStats', 'autoResp'].forEach((k) => { S[k] = D[k]; });
         delete ctx.drawRender;
+        ctx.application = appWas;
     }
 }
 // ── S5d High DPI on by default

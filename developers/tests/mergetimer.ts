@@ -93,6 +93,7 @@ interface MergeSoundOwner {
 interface MtVmContext extends vm.Context {
     window: MtVmContext;
     legendmod5: { mergeRings: boolean; mergeTimer: boolean; hudMergeSound: boolean };
+    defaultmapsettings?: { mergeRings: boolean; mergeTimer: boolean; hudMergeSound: boolean };
     playerCellsId: Record<string | number, LegacyTimerEntry>;
     MergeTimerController: MtControllerApi;
     LMHudHelpers: { _pure: { trackMerge(owner: MergeSoundOwner, cells: MtCell[], n: number): number } };
@@ -100,8 +101,10 @@ interface MtVmContext extends vm.Context {
     multiboxPlayerEnabled?: number | null;
     lmReplayClockMs?: ((lm: MtOwner | null | undefined) => number | null) | undefined;
     _lmReplayQuiet?: boolean;
-    application?: { flushData(): void } | undefined;
+    application?: { flushData(): void; _lmOptionUi?(key: string): void; _lmLoadOptSounds?(): void } | undefined;
     _lmRRW?: (() => void) | undefined;
+    /* lib-guard.js window._lmHooks (the internal hooks; mergetimer.js listens to settingApplied) */
+    _lmHooks?: { emit(name: string, data: unknown): void; has(name: string): boolean };
 }
 
 /* one page: window is the global, as in the browser */
@@ -116,6 +119,8 @@ const ctx = {
 } as unknown as MtVmContext;
 ctx.window = ctx;
 ctx.legendmod5 = { mergeRings: true, mergeTimer: false, hudMergeSound: false };
+/* the page's settings global: the same object as legendmod5 (settings-theme.js) */
+ctx.defaultmapsettings = ctx.legendmod5;
 ctx.playerCellsId = {};
 vm.createContext(ctx);
 i18n(ctx as unknown as Parameters<typeof i18n>[0]);
@@ -123,6 +128,11 @@ i18n(ctx as unknown as Parameters<typeof i18n>[0]);
 {
     const rg = _lmReadSource('LMexpress/engine/core/boot/runtime-globals.js'), i = rg.indexOf('var lmPhysicsRules = {');
     vm.runInContext(rg.slice(i, rg.indexOf('};', i) + 2), ctx);
+}
+/* the internal hooks of the page (lib-guard.js, real code), defined before mergetimer.js as in the page */
+{
+    const lg = _lmReadSource('LMexpress/engine/core/boot/lib-guard.js');
+    vm.runInContext(lg.slice(lg.indexOf('/* _lmHooks:'), lg.indexOf('/* lmStateCell:')), ctx);
 }
 vm.runInContext(src, ctx);
 vm.runInContext(hudSrc, ctx);
@@ -1515,12 +1525,55 @@ const ringBody = (() => {
         S.mergeRings = true;
         MT.settingsChanged();
         check('  and back', known(r));
-        /* the Settings path (app-menu.js setSettings) tells the controller of each real change of the
-         * three merge settings, after its switch (which may turn the other countdown off) */
+        /* the Settings path: app-menu.js setSettings sends settingApplied (window._lmHooks) after its
+         * switch and this file reacts to the three merge settings itself (EVT-9): the other countdown
+         * off, the merge sound loaded, then settingsChanged; the same value again does nothing */
         const menu = _lmReadSource('LMexpress/engine/core/app/app-menu.js').replace(/\r\n/g, '\n');
         const ss = menu.slice(menu.indexOf('        setSettings(id, checked) {'), menu.indexOf('/* a setting with a slider (addSliderBox)'));
-        check('  Settings (setSettings): settingsChanged on a real change of mergeTimer / mergeRings / hudMergeSound, after the switch',
-            /\n {16}\}\n(?: {16}\/\*[^]*?\*\/\n)? {16}if \(!_lmSame && \(id === 'mergeTimer' \|\| id === 'mergeRings' \|\| id === 'hudMergeSound'\) &&\s*window\.MergeTimerController && typeof window\.MergeTimerController\.settingsChanged === 'function'\)\s*window\.MergeTimerController\.settingsChanged\(\);\n {16}$/.test(ss));
+        const ssCode = ss.replace(/\/\*[^]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+        check('  Settings (setSettings): no merge setting of its own any more, settingApplied sent after the switch',
+            !/mergeTimer|mergeRings|hudMergeSound|MergeTimerController/.test(ssCode) &&
+            /\n {16}\}\s*var _lmHk = window\._lmHooks;\s*if \(_lmHk && isSettingKey\(id\) && _lmHk\.has\('settingApplied'\)\)\s*_lmHk\.emit\('settingApplied', \{ key: id, value: checked, previous: _lmSetWas, same: _lmSame \}\);\s*$/.test(ssCode));
+        const H = ctx._lmHooks;
+        if (!H) throw new Error('lib-guard.js did not make window._lmHooks');
+        const ui: string[] = [];
+        let sounds = 0;
+        const appWas = ctx.application;
+        ctx.application = { flushData() { }, _lmOptionUi(k: string) { ui.push(k); }, _lmLoadOptSounds() { sounds++; } };
+        const applied = (key: string, value: unknown, previous: unknown): void => {
+            Reflect.set(S, key, value);
+            H.emit('settingApplied', { key, value, previous, same: value === previous });
+        };
+        check('  this file listens to settingApplied (lib-guard.js _lmHooks)', H.has('settingApplied'));
+        S.mergeTimer = false; S.mergeRings = true; S.hudMergeSound = false;
+        applied('mergeTimer', true, false);
+        const onT = [S.mergeTimer, S.mergeRings].join() + ' ' + ui.join();
+        applied('mergeRings', true, false);
+        const onR = [S.mergeTimer, S.mergeRings].join() + ' ' + ui.join();
+        check('  settingApplied: the seconds timer on turns the rings off, the rings on turn the timer off (their switches follow)',
+            onT === 'true,false mergeRings' && onR === 'false,true mergeRings,mergeTimer', onT + ' / ' + onR);
+        ui.length = 0;
+        S.mergeTimer = true; S.mergeRings = true;
+        H.emit('settingApplied', { key: 'mergeTimer', value: true, previous: true, same: true });
+        H.emit('settingApplied', { key: 'hudMergeSound', value: false, previous: false, same: true });
+        check('  settingApplied with the same value again: nothing', S.mergeRings === true && ui.length === 0 && sounds === 0);
+        S.mergeTimer = false;
+        applied('hudMergeSound', true, false);
+        const snd = sounds;
+        applied('hudMergeSound', false, true);
+        check('  settingApplied: the merge sound turned on loads its sound once, off loads nothing', snd === 1 && sounds === 1);
+        const [, pS, cS] = armedSplit();
+        S.mergeRings = false;
+        const offAll = unknown(pS) && unknown(cS);
+        H.emit('settingApplied', { key: 'mergeRings', value: false, previous: true, same: false });
+        applied('mergeRings', true, false);
+        check('  settingApplied: every merge feature off and on again ends the tracking (settingsChanged): the old split stays unknown',
+            offAll && unknown(pS) && unknown(cS));
+        H.emit('settingApplied', { key: 'showGrid', value: true, previous: false, same: false });
+        check('  settingApplied of another setting: nothing', [S.mergeTimer, S.mergeRings].join() === 'false,true' && sounds === 1 && ui.length === 0);
+        ctx.application = appWas;
+        S.mergeTimer = false; S.mergeRings = true; S.hudMergeSound = false;
+        MT.settingsChanged();
     }
     {
         /* the legacy projection: disabled or reset, it stops counting; the entry and other scripts' fields stay */

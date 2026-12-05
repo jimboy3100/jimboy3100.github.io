@@ -10,7 +10,7 @@
   "LMexpress/engine/core/agar-config/config-evaluators.ts": 1135,
   "LMexpress/engine/core/agar-config/config-products.ts": 1639,
   "LMexpress/engine/core/agar-config/config-values.ts": 1486,
-  "LMexpress/engine/core/app/app-menu.ts": 1066,
+  "LMexpress/engine/core/app/app-menu.ts": 1049,
   "LMexpress/engine/core/app/app-ppv7.ts": 2921,
   "LMexpress/engine/core/app/app-skin-upload.ts": 1332,
   "LMexpress/engine/core/app/app-skins.ts": 1037,
@@ -82,7 +82,7 @@
    "(iife) > setMenu": 421
   },
   "LMexpress/engine/core/app/app-menu.ts": {
-   "(iife) > setSettings": 247
+   "(iife) > setSettings": 227
   },
   "LMexpress/engine/core/app/app-minimap.ts": {
    "(iife) > drawMiniMap": 319

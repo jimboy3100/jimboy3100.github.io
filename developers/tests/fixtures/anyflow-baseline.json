@@ -213,7 +213,7 @@
   },
   "LMexpress/engine/core/app/app-menu-panels.ts": {
    "window": 5,
-   "lmIndex": 11,
+   "lmIndex": 9,
    "anyReceiver": 47
   },
   "LMexpress/engine/core/app/app-menu-visibility.ts": {
@@ -222,9 +222,9 @@
    "anyReceiver": 12
   },
   "LMexpress/engine/core/app/app-menu.ts": {
-   "window": 27,
-   "lmIndex": 14,
-   "anyReceiver": 120
+   "window": 24,
+   "lmIndex": 12,
+   "anyReceiver": 118
   },
   "LMexpress/engine/core/app/app-minimap.ts": {
    "window": 1,
@@ -318,7 +318,7 @@
   },
   "LMexpress/engine/core/app/app-ui-bindings.ts": {
    "window": 10,
-   "lmIndex": 6,
+   "lmIndex": 5,
    "anyReceiver": 181
   },
   "LMexpress/engine/core/app/app-visibility.ts": {
@@ -353,7 +353,7 @@
   },
   "LMexpress/engine/core/boot/runtime-globals.ts": {
    "window": 97,
-   "lmIndex": 26,
+   "lmIndex": 25,
    "anyReceiver": 160
   },
   "LMexpress/engine/core/economy/boosts.ts": {
@@ -518,7 +518,7 @@
   },
   "LMexpress/engine/core/render/render-webgl-init.ts": {
    "window": 17,
-   "lmIndex": 58,
+   "lmIndex": 55,
    "anyReceiver": 46
   },
   "LMexpress/engine/core/render/render-webgl-land.ts": {
@@ -538,7 +538,7 @@
   },
   "LMexpress/engine/core/render/render-webgl-text.ts": {
    "window": 4,
-   "lmIndex": 14,
+   "lmIndex": 13,
    "anyReceiver": 51
   },
   "LMexpress/engine/core/replay/replay-runtime.ts": {
@@ -633,12 +633,12 @@
   },
   "LMexpress/engine/core/world/cell-labels.ts": {
    "window": 17,
-   "lmIndex": 5,
+   "lmIndex": 4,
    "anyReceiver": 38
   },
   "LMexpress/engine/core/world/cell-model.ts": {
    "window": 32,
-   "lmIndex": 15,
+   "lmIndex": 14,
    "anyReceiver": 35
   },
   "LMexpress/engine/core/world/cell-motion.ts": {
@@ -819,7 +819,7 @@
   "LMexpress/engine/mergetimer.ts": {
    "window": 12,
    "lmIndex": 1,
-   "anyReceiver": 4
+   "anyReceiver": 0
   },
   "LMexpress/engine/ogario.v4.master.ts": {
    "window": 17,

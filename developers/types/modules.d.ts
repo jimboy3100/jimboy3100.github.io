@@ -93,8 +93,14 @@ interface Window {
 /* hook name -> its payload: the engine's internal hooks (lib-guard.js window._lmHooks, event-driven
  * EV-2), for the mod's own owners only: not documented in developers/LMEvents.md, not in
  * public-api.json, not for user scripts. The payload is passed as it is (not frozen, no context).
- * Each change that adds an emit adds its hook here; none is emitted yet. */
+ * Each change that adds an emit adds its hook here. */
 interface LmHookMap {
+    /* app-menu.js setSettings: a gameplay setting was applied (stored in defaultmapsettings and
+     * ogario, its switch shown), before its slider and the save. Sent for every applied value, the
+     * same one again too (same: value === previous); value is the one setSettings accepted
+     * (lmSettingValue), previous the one before. Listeners: mergetimer.js (mergeTimer, mergeRings,
+     * hudMergeSound), app-visibility.js (noSkins). */
+    settingApplied: { readonly key: LmSettingKey; readonly value: unknown; readonly previous: unknown; readonly same: boolean };
 }
 type LmHookName = keyof LmHookMap;
 /* what lib-guard.js stores and calls: any name, any payload. An intersection, as LMEvents'

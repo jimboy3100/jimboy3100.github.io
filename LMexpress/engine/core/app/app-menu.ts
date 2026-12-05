@@ -624,12 +624,18 @@
             this._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo', 'dyinglight1load']);
         },
         setSettings(id, checked) {
+            /* a gameplay setting's name: a key of LM_SETTINGS_DEFAULTS (map-settings.js). Declared here,
+             * not beside this object: the tests run this method on its own. */
+            /** @param {string} k @returns {k is LmSettingKey} */
+            function isSettingKey(k: string): k is LmSettingKey {
+                return Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, k);
+            }
             /* Mass format 0 of older scripts: "as Short mass", i.e. the 12.3k or exact it shows now.
              * Only the number 0 or the text "0": false, " " or [] also made 0 and switched an
              * auto mass format to 12.3k; they are refused below like any other wrong value. */
             if (id === 'massFormat' && (checked === 0 || (typeof checked === 'string' && checked.trim() !== '' && Number(checked) === 0))) checked = defaultmapsettings.massFormat === 1 ? 1 : 2;
             /* scripts call this too: a known setting takes only a value that fits it (LM_SETTINGS_SCHEMA) */
-            if (null !== checked && Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, id)) {
+            if (null !== checked && isSettingKey(id)) {
                 checked = lmSettingValue(id, checked);
                 if (checked === undefined) return;
             }
@@ -652,7 +658,6 @@
                     /* the optional sounds are loaded once they are on (also "true" from a script) */
                     case 'x16Sound':
                     case 'non16Sound':
-                    case 'hudMergeSound':
                         if (checked) this._lmLoadOptSounds();
                         break;
                     case 'myCustomColor':
@@ -678,15 +683,6 @@
                         break;
                     case 'virusSoundurl':
                         if (!_lmSame) this.setvirusSound();
-                        break;
-                    case 'noSkins':
-                        /* "No skins" was listed but had no setting, so the menu dropped it */
-                        this.noSkins = !!checked;
-                        LM.showCustomSkins = !checked;
-                        LM.showCustomSkin = !checked;
-                        if (window.core && window.core.setSkins) {
-                            window.core.setSkins(!checked);
-                        }
                         break;
                     case 'highDPI':
                         if (_lmSame) break;
@@ -801,20 +797,6 @@
                     case 'onlineStatus':
                         if (!_lmSame) { try { Settings.switchOnlineStatus(); } catch (eOs) { } }
                         break;
-                    /* one merge countdown or the other: the seconds merge timer (LMexpress/engine/mergetimer.js)
-                     * and the merge progress rings are never on together */
-                    case 'mergeTimer':
-                        if (checked === true && defaultmapsettings.mergeRings !== false) {
-                            defaultmapsettings.mergeRings = false;
-                            this._lmOptionUi('mergeRings');
-                        }
-                        break;
-                    case 'mergeRings':
-                        if (checked && defaultmapsettings.mergeTimer === true) {
-                            defaultmapsettings.mergeTimer = false;
-                            this._lmOptionUi('mergeTimer');
-                        }
-                        break;
                     case 'tweenMaxEffect':
                         this.setTweenMaxEffect();
                         break;
@@ -852,12 +834,13 @@
                         else this.eraseProfileboxShadow();
                         break;
                 }
-                /* a merge feature switched (after the switch above: it may turn the other countdown
-                 * off): with all of them off the merge tracking ends now, so one turned on again
-                 * starts unknown, also without a world update in between (mergetimer.js
-                 * settingsChanged); the seconds timer off stops its projection */
-                if (!_lmSame && (id === 'mergeTimer' || id === 'mergeRings' || id === 'hudMergeSound') &&
-                    window.MergeTimerController && typeof window.MergeTimerController.settingsChanged === 'function') window.MergeTimerController.settingsChanged();
+                /* settingApplied (window._lmHooks, LmHookMap): a setting's owner reacts to it
+                 * itself, synchronously, before the slider and the save below: the merge settings
+                 * (mergeTimer, mergeRings, hudMergeSound) in mergetimer.js, noSkins in
+                 * app-visibility.js. Sent for every applied setting, the same value again too (same:
+                 * true; an owner that reacts only to a change returns then). */
+                var _lmHk = window._lmHooks;
+                if (_lmHk && isSettingKey(id) && _lmHk.has('settingApplied')) _lmHk.emit('settingApplied', { key: id, value: checked, previous: _lmSetWas, same: _lmSame });
                 /* a setting with a slider (addSliderBox): the slider and its value show the value
                  * (no event), and the slider's callback runs, also for a script or a preset */
                 var _lmSlCb = this._lmSliderCb;
