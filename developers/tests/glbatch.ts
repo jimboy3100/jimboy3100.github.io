@@ -575,6 +575,8 @@ interface GlWindow {
     cimg5?: GlCanvas | undefined;
     testAnimatCells?: boolean;
     __glbScale?: number;
+    /* V1-18: cellLabels of the source (Cell's label methods), for the slot cell with a new chat line */
+    __glbC2d?: string | null;
     __glbSkinned: Record<string, number>;
     /* V1-12: _getFallbackGradient of runtime-globals.js (pixiStackCompare's Canvas2D avatar) */
     __glbFallback?: (key: string | number) => GlCanvas;
@@ -2641,7 +2643,15 @@ function pageLib() {
                     else env.window.replayGreyScale = true;
                 }
                 /* V1-18: the covered slot cell says something new this frame (its chat line not measured yet) */
-                if (slotC && cfg.chat) slotC[0].lmChatLine = function () { return { message: 'a new chat line, not measured yet', time: 1 }; };
+                if (slotC && cfg.chat) {
+                    /* a real cell never laid out (labelled by the GPU text pass until now): the label fields
+                     * as Cell's constructor sets them (cell-entity.js) and Cell's label methods of the source */
+                    if (!window.__glbC2d) return { why: 'irenderfromagario or a cell label method could not be cut out of the source' };
+                    Object.assign(slotC[0], { nick: '', margin: 0, scale: 1, nickScale: 1, massScale: 1, virMassScale: 3, strokeScale: 1, fontSize: 26, nickSize: 26,
+                        lastNickSize: 0, massSize: 26, virMassSize: 26, nickStrokeSize: 3, massStrokeSize: 3 });
+                    ((0, eval)('(' + window.__glbC2d + ')') as (e: GlEnv) => (cell: Record<string, unknown>) => unknown)(env)(slotC[0] as unknown as Record<string, unknown>);
+                    slotC[0].lmChatLine = function () { return { message: 'a new chat line, not measured yet', time: 1 }; };
+                }
                 var a: { ok: boolean; px: Uint8Array; runs: number }, b = draw(true, false), mask: Uint8Array | null = null;
                 if (slotC) {
                     var pxAt = function (px: Uint8Array, c: GlPageCell): number[] { var i = (sy(c) * W + sx(c)) * 4; return [px[i], px[i + 1], px[i + 2], px[i + 3]]; };
@@ -4918,6 +4928,8 @@ async function main(): Promise<void> {
                 { name: 'V1-4 ordered virus shadow along the outline = Canvas2D (hard shadow, zoomed in)', kind: 'virus', maxDiff: 40, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false, showCellShadows: true, virusGlow: false, virusSpikes: true, transparentViruses: false, mbRingsP1: false, mbRingsP2: false },
                     settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 0, cellShadowOffsetX: 12, cellShadowOffsetY: 10 } }
             ];
+            /* (V1-18: Cell's label methods for the slot cell) */
+            await evaluate('window.__glbC2d = ' + JSON.stringify(cellLabels(_lmReadSource('ogario/ogario.v4.js'))) + '; true');
             for (const c of ocases) {
                 if (ONLY && c.name.indexOf(ONLY) < 0) continue;
                 const dumpDir = opt('--dump', null);

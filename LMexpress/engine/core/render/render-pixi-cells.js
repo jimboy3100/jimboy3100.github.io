@@ -863,6 +863,21 @@
                      * scale; placed under the nick: 4 * margin, half the nick height, above), from
                      * the cell's last layout with a quarter more for a zoom since; else the screen */
                     var cs = c.scale, fs = c.massSize / 2, nh = c._lmNickH, m10 = -1;
+                    /* a cell never laid out (labelled by the GPU text pass until now): laid out now
+                     * as lmChatBubble lays it out before the bubble (setDrawing, setDrawingScale and
+                     * the nick, or no nick: margin 0), which Cell.draw then does again the same */
+                    if (typeof nh !== 'number' && typeof c.setDrawingScale === 'function' && typeof c.layoutNick === 'function') {
+                        try {
+                            c.setDrawing();
+                            c.setDrawingScale();
+                            nh = c.setNick(c.targetNick) ? (c.layoutNick(), c._lmNickH) : 0;
+                            cs = c.scale;
+                            fs = c.massSize / 2;
+                        }
+                        catch (layoutError) {
+                            nh = undefined;
+                        }
+                    }
                     if (cs > 0 && fs > 0 && Number.isFinite(cs) && Number.isFinite(fs) && typeof ce.message === 'string' &&
                         typeof nh === 'number' && nh >= 0 && typeof document !== 'undefined') {
                         try {
