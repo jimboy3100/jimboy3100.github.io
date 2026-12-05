@@ -435,6 +435,34 @@ async function secondFrame() {
     cache[fb42Key] = pic;
     cache[fb42Key + '_cached4'] = pic;
     check('FB badge ID check: non-friend with accID gets null; friend fbID resolves its own picture', vm.runInContext('nfCell.lmFbBadge()', fbCtx) === null && vm.runInContext('fCell.lmFbBadge()', fbCtx) === pic);
+    /* #74 PX-SKIN-VARIANT-DEMAND B/C: the picture loaded (as a cell skin) without its badge canvas: the
+     * canvas is asked for from it (no download); a failed picture is asked again after 5 s (loadSkin keeps
+     * its cooldown), not never; an aliased spelling reads the canonical key */
+    let t = 1000000;
+    fbCtx.Date = { now: () => t };
+    const asks = [];
+    Object.assign(app, { _lmSkinVariantAsk: (u, a) => { asks.push(u + ':' + a); } });
+    delete app._failedSkinURLs[key];
+    loads.length = 0;
+    cache[key] = pic;
+    const vb = [badge(), badge()];
+    check('PX-SKIN-VARIANT-DEMAND B: a badge picture loaded without its badge canvas asks for the canvas from it (no download), not null for good', vb.every((x) => x === null) && loads.length === 0 && asks.join() === key + ':fbSkin,' + key + ':fbSkin', asks.join() + ' / ' + loads.join());
+    delete cache[key];
+    app._failedSkinURLs[key] = t;
+    const tries = [];
+    for (const dt of [0, 4999, 5000, 5001, 9999, 10000]) {
+        t = 1000000 + dt;
+        app._pendingSkinLoads.clear();
+        badge();
+        tries.push(loads.length);
+    }
+    check('PX-SKIN-VARIANT-DEMAND C: a failed badge picture is asked again every 5 s (loadSkin decides by its cooldown), not in every frame and not never', tries.join() === '0,0,1,1,1,2', tries.join());
+    delete app._failedSkinURLs[key];
+    const canon = 'https://graph.facebook.com/1/picture?canonical';
+    Object.assign(app, { _lmSkinCacheKey: (u) => u === key ? canon : u });
+    cache[canon + '_cached4'] = pic;
+    touched.length = 0;
+    check('PX-SKIN-VARIANT-DEMAND C: the badge reads and touches the canonical key of an aliased spelling', badge() === pic && touched.join() === canon, touched.join());
 }
 /* SE-1: the edge of a WebGL circle cell (body and skin) is antialiased over one screen pixel
  * centred on the radius at every size, as Canvas2D's (glbatch.js: GL contours with fill, jelly
@@ -988,6 +1016,47 @@ async function secondFrame() {
     new Function('application', 'return ({' + cg + '});')({ _lmSkinDepthNow: (f) => { if (f)
             forced++; return 0; } }).changeGraphics('high');
     check('  changeGraphics asks the skin canvas size again', forced === 1);
+}
+/* #74 PX-SKIN-VARIANT-DEMAND B: a canvas wanted while its picture is loaded is made from it through the job
+ * queue (no download), at most every 30 s per picture and kind, at once for a new picture; loadSkin of a
+ * loaded picture for a badge asks for that canvas */
+{
+    let now = 0;
+    const jobs = [];
+    const V = vm.runInNewContext('({' + differential.method(src, '_lmSkinVariantAsk') + '})', { Date: { now: () => now }, WeakMap, String });
+    const pic1 = { width: 512, height: 512 }, pic2 = { width: 512, height: 512 };
+    Object.assign(V, { customSkinsCache: { u: pic1 }, _pendingSkinLoads: new Set(), _lmSkinJobMap: new Map(),
+        _lmSkinJobAdd(_c, u, o, a, p) { jobs.push(u + ':' + a + ':' + p + ':' + (o === pic1 ? 1 : 2)); } });
+    const seq = [];
+    for (const dt of [0, 100, 29999, 30000]) {
+        now = dt;
+        V._lmSkinVariantAsk('u', 'fbSkin');
+        seq.push(jobs.length);
+    }
+    V.customSkinsCache.u = pic2;
+    V._lmSkinVariantAsk('u', 'fbSkin');
+    V._pendingSkinLoads.add('u');
+    now = 90000;
+    V._lmSkinVariantAsk('u', 'fbSkin');
+    V._pendingSkinLoads.clear();
+    V._lmSkinJobMap.set('u', {});
+    V._lmSkinVariantAsk('u', 'fbSkin');
+    V._lmSkinJobMap.clear();
+    V.customSkinsCache.f = { width: 1, height: 1, _failed: true };
+    V._lmSkinVariantAsk('f', 'fbSkin');
+    V._lmSkinVariantAsk('none', 'fbSkin');
+    check('PX-SKIN-VARIANT-DEMAND B: a canvas of a loaded picture is made from it through the job queue (on-screen), again only after 30 s, at once for a new picture; nothing while it loads or a job runs, nor for a failed or absent picture', seq.join() === '1,1,1,2' && jobs.length === 3 && jobs[0] === 'u:fbSkin:true:1' && jobs[2] === 'u:fbSkin:true:2', seq.join() + ' / ' + jobs.join());
+    /* loadSkin: a loaded picture asked for as a badge */
+    const asked = [];
+    const sb = { window: { _lmBlankSkins: {} }, Date, Number, Math, console, _lmSkinRes: () => ({ resolve: (u) => ({ key: u, cands: [u] }) }) };
+    const L = vm.runInNewContext('({' + differential.method(src, 'loadSkin') + '})', sb);
+    const u = 'https://graph.facebook.com/7/picture';
+    Object.assign(L, { customSkinsCache: { [u]: pic1 }, _pendingSkinLoads: new Set(), _failedSkinURLs: {}, _lmSkinVariantAsk: (x, a) => { asked.push(x + ':' + a); } });
+    L.loadSkin(L.customSkinsCache, u, 'fbSkin');
+    L.loadSkin(L.customSkinsCache, u);
+    L.customSkinsCache[u + '_cached4'] = pic2;
+    L.loadSkin(L.customSkinsCache, u, 'fbSkin');
+    check('  loadSkin of a loaded picture asks for its missing badge canvas (only for a badge, only when missing)', asked.join() === u + ':fbSkin', asked.join());
 }
 secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && e.stack || e)); failed++; })
     .then(async () => { for (const fn of asyncChecks)

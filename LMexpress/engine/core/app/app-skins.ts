@@ -109,6 +109,9 @@
                 if (img[url]._failed === true) {
                     delete img[url];
                 } else {
+                    /* the picture is loaded: the badge canvas it lacks is made from it, no download
+                     * (#74 PX-SKIN-VARIANT-DEMAND B) */
+                    if (animated === 'fbSkin' && img === app.customSkinsCache && !img[url + '_cached4'] && typeof app._lmSkinVariantAsk === 'function') app._lmSkinVariantAsk(url, animated);
                     return;
                 }
             }

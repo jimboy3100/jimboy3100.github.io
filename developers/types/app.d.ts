@@ -484,6 +484,11 @@ interface LmApplication {
     _lmSkinDepthNow(force?: boolean): number;
     _lmSkinDepthG?: unknown;
     _lmSkinDepthV?: number;
+    /* a canvas of url wanted while its picture is loaded without it: made from it (job queue, no download) */
+    _lmSkinVariantAsk(url: string, animated: LmSkinAnim): void;
+    _lmSkinVarAsked?: WeakMap<object, Record<string, number>>;
+    /* lmFbBadge: when each failed badge picture was last asked again */
+    _lmFbRetryAt?: Map<string, number>;
     /* makes the canvases of url again (a canvas of another graphics size was looked up) */
     _lmSkinRedepth(url: string, raster: LmAppSkinCanvas, animated: LmSkinAnim): void;
     _lmSkinCircle(depth: number): LmAppSkinCanvas;

@@ -421,6 +421,31 @@ async function secondFrame(): Promise<void> {
     cache[fb42Key] = pic; cache[fb42Key + '_cached4'] = pic;
     check('FB badge ID check: non-friend with accID gets null; friend fbID resolves its own picture',
         vm.runInContext('nfCell.lmFbBadge()', fbCtx) === null && vm.runInContext('fCell.lmFbBadge()', fbCtx) === pic);
+    /* #74 PX-SKIN-VARIANT-DEMAND B/C: the picture loaded (as a cell skin) without its badge canvas: the
+     * canvas is asked for from it (no download); a failed picture is asked again after 5 s (loadSkin keeps
+     * its cooldown), not never; an aliased spelling reads the canonical key */
+    let t = 1000000;
+    (fbCtx as unknown as { Date: { now(): number } }).Date = { now: () => t };
+    const asks: string[] = [];
+    Object.assign(app, { _lmSkinVariantAsk: (u: string, a: string) => { asks.push(u + ':' + a); } });
+    delete app._failedSkinURLs[key];
+    loads.length = 0;
+    cache[key] = pic;
+    const vb = [badge(), badge()];
+    check('PX-SKIN-VARIANT-DEMAND B: a badge picture loaded without its badge canvas asks for the canvas from it (no download), not null for good',
+        vb.every((x) => x === null) && loads.length === 0 && asks.join() === key + ':fbSkin,' + key + ':fbSkin', asks.join() + ' / ' + loads.join());
+    delete cache[key];
+    app._failedSkinURLs[key] = t;
+    const tries: number[] = [];
+    for (const dt of [0, 4999, 5000, 5001, 9999, 10000]) { t = 1000000 + dt; app._pendingSkinLoads.clear(); badge(); tries.push(loads.length); }
+    check('PX-SKIN-VARIANT-DEMAND C: a failed badge picture is asked again every 5 s (loadSkin decides by its cooldown), not in every frame and not never',
+        tries.join() === '0,0,1,1,1,2', tries.join());
+    delete app._failedSkinURLs[key];
+    const canon = 'https://graph.facebook.com/1/picture?canonical';
+    Object.assign(app, { _lmSkinCacheKey: (u: string) => u === key ? canon : u });
+    cache[canon + '_cached4'] = pic;
+    touched.length = 0;
+    check('PX-SKIN-VARIANT-DEMAND C: the badge reads and touches the canonical key of an aliased spelling', badge() === pic && touched.join() === canon, touched.join());
 }
 /* SE-1: the edge of a WebGL circle cell (body and skin) is antialiased over one screen pixel
  * centred on the radius at every size, as Canvas2D's (glbatch.js: GL contours with fill, jelly
@@ -932,6 +957,39 @@ async function secondFrame(): Promise<void> {
     let forced = 0;
     (new Function('application', 'return ({' + cg + '});') as (a: unknown) => { changeGraphics(v: string): void })({ _lmSkinDepthNow: (f: boolean) => { if (f) forced++; return 0; } }).changeGraphics('high');
     check('  changeGraphics asks the skin canvas size again', forced === 1);
+}
+/* #74 PX-SKIN-VARIANT-DEMAND B: a canvas wanted while its picture is loaded is made from it through the job
+ * queue (no download), at most every 30 s per picture and kind, at once for a new picture; loadSkin of a
+ * loaded picture for a badge asks for that canvas */
+{
+    let now = 0;
+    const jobs: string[] = [];
+    const V = vm.runInNewContext('({' + differential.method(src, '_lmSkinVariantAsk') + '})', { Date: { now: () => now }, WeakMap, String }) as {
+        customSkinsCache: Record<string, unknown>; _pendingSkinLoads: Set<string>; _lmSkinJobMap: Map<string, unknown>;
+        _lmSkinVariantAsk(u: string, a: unknown): void; _lmSkinJobAdd(c: unknown, u: string, o: unknown, a: unknown, p: boolean): void;
+    };
+    const pic1 = { width: 512, height: 512 }, pic2 = { width: 512, height: 512 };
+    Object.assign(V, { customSkinsCache: { u: pic1 }, _pendingSkinLoads: new Set<string>(), _lmSkinJobMap: new Map(),
+        _lmSkinJobAdd(_c: unknown, u: string, o: unknown, a: unknown, p: boolean) { jobs.push(u + ':' + a + ':' + p + ':' + (o === pic1 ? 1 : 2)); } });
+    const seq: number[] = [];
+    for (const dt of [0, 100, 29999, 30000]) { now = dt; V._lmSkinVariantAsk('u', 'fbSkin'); seq.push(jobs.length); }
+    V.customSkinsCache.u = pic2; V._lmSkinVariantAsk('u', 'fbSkin');
+    V._pendingSkinLoads.add('u'); now = 90000; V._lmSkinVariantAsk('u', 'fbSkin'); V._pendingSkinLoads.clear();
+    V._lmSkinJobMap.set('u', {}); V._lmSkinVariantAsk('u', 'fbSkin'); V._lmSkinJobMap.clear();
+    V.customSkinsCache.f = { width: 1, height: 1, _failed: true }; V._lmSkinVariantAsk('f', 'fbSkin'); V._lmSkinVariantAsk('none', 'fbSkin');
+    check('PX-SKIN-VARIANT-DEMAND B: a canvas of a loaded picture is made from it through the job queue (on-screen), again only after 30 s, at once for a new picture; nothing while it loads or a job runs, nor for a failed or absent picture',
+        seq.join() === '1,1,1,2' && jobs.length === 3 && jobs[0] === 'u:fbSkin:true:1' && jobs[2] === 'u:fbSkin:true:2', seq.join() + ' / ' + jobs.join());
+    /* loadSkin: a loaded picture asked for as a badge */
+    const asked: string[] = [];
+    const sb = { window: { _lmBlankSkins: {} }, Date, Number, Math, console, _lmSkinRes: () => ({ resolve: (u: string) => ({ key: u, cands: [u] }) }) };
+    const L = vm.runInNewContext('({' + differential.method(src, 'loadSkin') + '})', sb) as { loadSkin(img: Record<string, unknown>, url: string, a?: unknown): void; customSkinsCache: Record<string, unknown> };
+    const u = 'https://graph.facebook.com/7/picture';
+    Object.assign(L, { customSkinsCache: { [u]: pic1 }, _pendingSkinLoads: new Set<string>(), _failedSkinURLs: {}, _lmSkinVariantAsk: (x: string, a: string) => { asked.push(x + ':' + a); } });
+    L.loadSkin(L.customSkinsCache, u, 'fbSkin');
+    L.loadSkin(L.customSkinsCache, u);
+    L.customSkinsCache[u + '_cached4'] = pic2;
+    L.loadSkin(L.customSkinsCache, u, 'fbSkin');
+    check('  loadSkin of a loaded picture asks for its missing badge canvas (only for a badge, only when missing)', asked.join() === u + ':fbSkin', asked.join());
 }
 secondFrame().catch((e) => { console.log('FAIL second frame: ' + (e && (e as Error).stack || e)); failed++; })
     .then(async () => { for (const fn of asyncChecks) await fn().catch((e) => { console.log('FAIL ' + (e && (e as Error).stack || e)); failed++; }); }).then(() => {

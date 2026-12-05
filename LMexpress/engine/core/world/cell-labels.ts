@@ -582,18 +582,43 @@ interface irenderfromagario {
              * resolution from overwriting it (matches the Canvas2D main guard). */
             if (this._lmProfileSkin && !this.skin) return null;
             if (!app.getCustomSkin(this.targetNick, this.color, this.skin)) return null;
-            var cache = app.customSkinsCache, img = cache[key + "_cached4"];
+            var cache = app.customSkinsCache;
+            /* the key the picture is cached under (loadSkin's alias for another spelling of it, #74
+             * PX-SKIN-VARIANT-DEMAND C) */
+            var ck = typeof app._lmSkinCacheKey === 'function' ? app._lmSkinCacheKey(key) : key;
+            var img = cache[ck + "_cached4"];
             if (!img) {
+                /* the cheap checks first: this runs per frame */
+                if (app._pendingSkinLoads && app._pendingSkinLoads.has(ck)) return null;
+                var srcPic = cache[ck];
+                if (srcPic && !srcPic._failed) {
+                    /* the picture is loaded (as a cell skin, say) without its badge canvas: made from
+                     * it, no download (#74 PX-SKIN-VARIANT-DEMAND B) */
+                    if (typeof app._lmSkinVariantAsk === 'function') app._lmSkinVariantAsk(ck, "fbSkin");
+                    return null;
+                }
                 /* FB-1: the skin cache trim drops a badge picture like any unused skin, and the packet that
-                 * named it is not sent again: loaded again here, once (not while its download is pending,
-                 * nor a picture that failed: the cheap checks first, this runs per frame) */
-                if (!Object.prototype.hasOwnProperty.call(cache, key) && !(app._pendingSkinLoads && app._pendingSkinLoads.has(key)) &&
-                    !(app._failedSkinURLs && app._failedSkinURLs[key])) app.loadSkin(cache, key, "fbSkin");
+                 * named it is not sent again: loaded again here. A picture that failed is asked again at
+                 * most every 5 s (loadSkin keeps its growing cooldown), not never (#74 PX-SKIN-VARIANT-DEMAND C) */
+                if (app._failedSkinURLs && app._failedSkinURLs[ck]) {
+                    var retry = app._lmFbRetryAt || (app._lmFbRetryAt = new Map<string, number>());
+                    var now = Date.now(), last = retry.get(ck);
+                    if (last === undefined || now - last < 0) {
+                        if (retry.size >= 500) retry.clear();
+                        retry.set(ck, now);
+                        return null;
+                    }
+                    if (now - last < 5000) return null;
+                    retry.set(ck, now);
+                }
+                app.loadSkin(cache, key, "fbSkin");
                 return null;
             }
             if (img._failed || !((img.naturalWidth!) > 0 || img.width > 0)) return null;
+            /* a badge canvas made at another graphics size is made again (#74 PX-SKIN-VARIANT-DEMAND A) */
+            if (img._lmDepth && typeof app._lmSkinDepthNow === 'function' && img._lmDepth !== app._lmSkinDepthNow()) app._lmSkinRedepth(ck, /** @type {LmAppSkinCanvas} */ ((img) as LmAppSkinCanvas), "fbSkin");
             /* drawn: in use for the cache trim (_lmTrimSkinCache), as getCachedSkin does for skins */
-            app._lmTouchSkin(key);
+            app._lmTouchSkin(ck);
             return img;
         };
         /* The live chat line this cell shows as a bubble, or null. Only showChat (and

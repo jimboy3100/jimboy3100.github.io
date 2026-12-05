@@ -426,6 +426,32 @@
                 return;
             this._lmSkinJobAdd(this.customSkinsCache, url, /** @type {LmSkinImage} */ (src), animated, true);
         },
+        /*
+         * A canvas of url is wanted (animated: which, as for loadSkin) while its picture is loaded
+         * without it, e.g. a Facebook badge (_cached4) of a picture loaded as a cell skin (#74
+         * PX-SKIN-VARIANT-DEMAND B): made from that picture through the job queue, no download. Asked
+         * again at most every 30 s per picture and kind (a canvas that cannot be drawn is not tried
+         * in every frame); a new picture of the URL is asked at once.
+         */
+        _lmSkinVariantAsk(url, animated) {
+            var cache = this.customSkinsCache, src = cache[url];
+            if (!src || src._failed)
+                return;
+            /* its download or a job of the URL is still running: asked again after it */
+            if (this._pendingSkinLoads && this._pendingSkinLoads.has(url))
+                return;
+            if (this._lmSkinJobMap && this._lmSkinJobMap.has(url))
+                return;
+            var asked = this._lmSkinVarAsked || (this._lmSkinVarAsked = new WeakMap());
+            var mark = asked.get(src), tag = String(animated), now = Date.now();
+            var at = mark ? mark[tag] : undefined;
+            if (at !== undefined && now - at >= 0 && now - at < 30000)
+                return;
+            if (!mark)
+                asked.set(src, mark = {});
+            mark[tag] = now;
+            this._lmSkinJobAdd(cache, url, /** @type {LmSkinImage} */ (src), animated, true);
+        },
         /* skin canvas size: 512 px divided by the graphics quality */
         _lmSkinDepth() {
             var depth = 512;
