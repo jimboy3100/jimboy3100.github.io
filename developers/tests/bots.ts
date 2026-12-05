@@ -1834,6 +1834,48 @@ for (const file of ['server.js', 'server-fast.js']) {
     check('userscript: no playerPosInterval', !usSrc.includes('playerPosInterval'));
     check('userscript: no opcode 9 handler', !usSrc.includes('case 9:'));
     check('userscript: no botGhostCells', !usSrc.includes('window.botGhostCells'));
+
+    /* the Connect button and win.connection, run in a vm with a fake WebSocket: one bots socket at a time */
+    const a = usSrc.indexOf('    win.connection = {'), b = usSrc.indexOf('    win.game = {', a);
+    const c = usSrc.indexOf("byId('connect').addEventListener('click'"), d = usSrc.indexOf('\n        });', c);
+    check('userscript: connection object and Connect handler extractable', a > 0 && b > a && c > 0 && d > c);
+    interface UsFakeWS {
+        url: string;
+        readyState: number;
+        binaryType: string;
+        closed: number;
+        onopen: (() => void) | null;
+        onmessage: ((m: unknown) => void) | null;
+        onclose: (() => void) | null;
+        close(): void;
+    }
+    const sockets: UsFakeWS[] = [];
+    class UsWS implements UsFakeWS {
+        static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+        readyState = 0; binaryType = ''; closed = 0;
+        onopen: (() => void) | null = null; onmessage: ((m: unknown) => void) | null = null; onclose: (() => void) | null = null;
+        url: string;
+        constructor(url: string) { this.url = url; sockets.push(this); }
+        close(): void { this.closed++; this.readyState = 3; }
+    }
+    const clicks: Record<string, () => void> = {};
+    const el = (id: string) => ({ style: {}, innerText: '', disabled: false, addEventListener: (t: string, f: () => void) => { if (t === 'click') clicks[id] = f; } });
+    const sb: { win: { SERVER_HOST: string; connection?: { ws: UsFakeWS | null }; user: object; bots: object }; WebSocket: typeof UsWS } = {
+        win: { SERVER_HOST: 'ws://localhost:8083', user: {}, bots: {} }, WebSocket: UsWS
+    };
+    vm.createContext(Object.assign(sb, { byId: el, buttonById: el, $: () => ({ html() { } }) }));
+    vm.runInContext(usSrc.slice(a, b) + '\n' + usSrc.slice(c, d) + '\n        });', sb);
+    clicks.connect!(); clicks.connect!();
+    check('userscript: two Connect clicks while the socket is CONNECTING open one WebSocket', sockets.length === 1 && sb.win.connection!.ws === sockets[0]);
+    sockets[0]!.readyState = 3; sockets[0]!.onclose!();
+    clicks.connect!();
+    const s1 = sockets[0]!, s2 = sockets[1];
+    check('userscript: Connect after a close: the old socket detached and closed, one live socket with handlers',
+        sockets.length === 2 && !!s2 && sb.win.connection!.ws === s2 && s1.onopen === null && s1.onmessage === null && s1.onclose === null && s1.closed === 1 &&
+        typeof s2.onopen === 'function' && typeof s2.onmessage === 'function' && typeof s2.onclose === 'function' && s2.binaryType === 'arraybuffer');
+    if (s2) s2.readyState = 1;
+    clicks.connect!();
+    check('userscript: Connect while OPEN opens nothing', sockets.length === 2);
 }
 
 // ---- process.js: only restarts on non-zero exit ----

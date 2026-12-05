@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Free Agar.io Bots (Vanilla Version) - THESE BOTS ARE REAL
 // @namespace    Free and Real agario bots
-// @version      1.0.5
+// @version      1.0.6
 // @description  Free and Real open source agario bots (tags: ogario, legend mod, vanilla, free bots, unlimited, hacks, infinity, agar.io, cheat, miniclip, agar)
 // @author       Nel, Jimboy3100
 // @grant        none
@@ -179,6 +179,19 @@
     win.connection = {
         ws: null,
         connect() {
+            /* one bots socket: keep a connecting or open one; detach and close any other before replacing it */
+            const old = this.ws;
+            if (old && (old.readyState === WebSocket.CONNECTING || old.readyState === WebSocket.OPEN))
+                return;
+            if (old) {
+                old.onopen = null;
+                old.onmessage = null;
+                old.onclose = null;
+                try {
+                    old.close();
+                }
+                catch (e) { }
+            }
             this.ws = new WebSocket(`${win.SERVER_HOST}`);
             this.ws.binaryType = 'arraybuffer';
             this.ws.onopen = this.onopen.bind(this);
