@@ -111,7 +111,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   review of `developers/audit/engineering-reviews.json` outside `agario/` is listed, and the `lib/README.md`
   table names the same files and versions. A self-test first proves that a changed vendor byte, an unlisted
   vendor file or page script, a consumer that does not reference its file and a stale README version fail;
-  `--root DIR` checks another tree.
+  `--root DIR` checks another tree. A script, style sheet or map in `lib/` that no TypeScript source or
+  `developers/` generator owns must be listed too.
 - `auditmedia.js`: deleted, replaced and re-encoded media: nothing names a removed or no longer used
   picture or video (also relatively from a page of its folder), the copies kept for outside links are still
   there, the animated WebP that replaced a GIF keeps its size, frames, timing and loop, and the pictures

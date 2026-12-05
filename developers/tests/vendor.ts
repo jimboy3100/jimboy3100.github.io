@@ -25,6 +25,7 @@ interface Manifest { version: number; about: string; files: VendorFile[]; extern
 
 const MANIFEST = 'developers/audit/vendor.json';
 const VENDOR_DIRS = ['LMexpress/vendor'];
+const LIB_DIR = 'lib';
 const PAGES = ['play.html', 'LMexpress/LMexpress.html'];
 const README = 'lib/README.md';
 const MATCHES = new Set(['exact', 'final-newline', 'whitespace', 'modified', 'custom-build', 'unverified']);
@@ -202,6 +203,11 @@ function checkTree(root: string): string[] {
             if (!byPath.has(rel) && !notices.has(rel) && !firstParty.has(rel)) errors.push(rel + ': vendor file not listed in ' + MANIFEST);
         }
     }
+    /* lib/ (the shared library folder): a script, style sheet or map that no TypeScript source or developers/ generator owns is listed */
+    for (const rel of listFiles(root, LIB_DIR)) {
+        if (!/\.(?:js|css|map)$/.test(rel) || byPath.has(rel) || firstParty.has(rel) || ts.has(rel) || generatedHere(root, rel)) continue;
+        errors.push(rel + ': third-party file not listed in ' + MANIFEST);
+    }
     /* 3. every vendor review of the engineering inventory is listed (the agar.io reference copies are not served) */
     const reviewsText = readText(root, 'developers/audit/engineering-reviews.json');
     if (reviewsText) {
@@ -277,7 +283,7 @@ function checkTree(root: string): string[] {
     return errors;
 }
 
-/* self-test: a small tree passes; a changed vendor byte, an unlisted vendor file, an unlisted page script,
+/* self-test: a small tree passes; a changed vendor byte, an unlisted vendor or lib/ file, an unlisted page script,
  * a consumer that does not reference its file and a stale README version each fail */
 function selfTest(): string[] {
     const problems: string[] = [];
@@ -323,6 +329,9 @@ function selfTest(): string[] {
         put('LMexpress/vendor/b.min.js', 'var b;\n');
         expect('an unlisted vendor file fails', /b\.min\.js: vendor file not listed/);
         fs.unlinkSync(path.join(dir, 'LMexpress/vendor/b.min.js'));
+        put('lib/c.min.js', 'var c;\n');
+        expect('an unlisted third-party file in lib/ fails', /lib\/c\.min\.js: third-party file not listed/);
+        fs.unlinkSync(path.join(dir, 'lib/c.min.js'));
         put('play.html', page + '<script src="https://cdn.other/y.js"></script>\n<script src="https://www.legendmod.ml/LMexpress/utils/z.js"></script>\n');
         put('LMexpress/utils/z.js', 'var z;\n');
         expect('an unlisted external page script fails', /cdn\.other\/y\.js: external script not listed/);
