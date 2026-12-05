@@ -33,6 +33,9 @@
  *     --pixi --video-modes        C91: video skins through mode and flag changes (FFA, Full Map and
  *                                 multibox, Party, Expanding Land, Teams, replay filters, Practice,
  *                                 video skins and all skins off and on, a missing player)
+ *     --pixi --video-reconcile    C93: lib/mbplayers.js's reconciled multibox scene (six players, Full
+ *                                 Map): the main copy drawn for a provisional unit's hidden own cell
+ *                                 (_lmOwnProxy) shows the owner's video and gives checkVideos its slot
  *     --pixi --video-el           C94: video-skinned cells (circles, jelly) under Expanding Land's
  *                                 expansion and shrink, cover on and off, ordinary and ordered, against
  *                                 drawLegendWorldDeformedCanvasCell's Canvas2D picture; an identity map
@@ -61,6 +64,7 @@ import sourcePaths = require('./lib/source-paths');
 import bench = require('./bench-dense');
 /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
 import offline = require('./lib/offline');
+import MB = require('./lib/mbplayers');
 
 const { readSource: _lmReadSource } = sourcePaths;
 const { spawn, execFileSync } = cp;
@@ -5067,9 +5071,85 @@ const VIDEO_PAGE = String.raw`
         return { checks: C.list };
     }
 
+    /* ---- C93 (--video-reconcile): the reconciled multibox scene of lib/mbplayers.js (six
+     * players, Full Map tiles, the real hide step) on PixiJS: a provisional unit's own cell is
+     * hidden and the main copy drawn for it (_lmOwnProxy) shows the owner's video, not the one of
+     * its own name ---- */
+    async function videoReconcile(newSrc, defaults, sc) {
+        var C = Checks(), srcs = [], w = null;
+        var keepPlayers = window.lmMbPlayers;
+        try {
+            /* six owner sources (Prof1..Prof6) and a decoy for the main copy's own name */
+            srcs = await sources(7);
+            var urlOf = {}, colOf = {};
+            sc.nicks.forEach(function (n, k) { urlOf[n] = 'https://skins.test/r' + k + '.webm'; colOf[n] = k; });
+            w = await pixiWorld(newSrc, defaults, { scale: 0.5, map: { showGrid: false, noNames: true, showMass: false, showCellShadows: false, cellContours: false,
+                virusGlow: false, videoSkins: true, videoDestorted: false, customSkins: true } });
+            var env = w.env, LM = env.LM, app = env.application, R = w.R;
+            sc.nicks.forEach(function (n) { app.customSkinsMap[n] = urlOf[n]; w.players[urlOf[n]] = srcs[colOf[n]].video; });
+            /* the units as the scene left them (lmMbUnitValid asks the page's lmMbPlayers) */
+            var units = {};
+            sc.units.forEach(function (u) {
+                var ids = u.ids.slice();
+                units[u.number] = { player: true, number: u.number, slotId: u.slotId, connectionGeneration: u.gen, _lmOwnsId: function (id) { return ids.indexOf(id) >= 0; } };
+            });
+            window.lmMbPlayers = { isCurrent: function (u) { return !!u && units[u.number] === u; } };
+            LM.multiBoxPlayerExists = true;
+            var cells = w.cells(sc.cells.map(function (c) { return sceneCell(c.id, c.x, c.y, c.size, c.color, c.nick, false); }));
+            LM.playerCells = []; LM.playerCellsMulti = [];
+            sc.cells.forEach(function (s, k) {
+                var c = cells[k];
+                c.spectator = s.spectator; c.isPlayerCell = s.isPlayerCell; c.isPlayerCellMulti = s.isPlayerCellMulti; c.invisible = s.invisible; c._lmGen = s.gen;
+                if (s.owner) c._lmOwner = units[s.owner];
+                if (s.isPlayerCell && !s.spectator) LM.playerCells.push(c);
+                if (s.isPlayerCellMulti) LM.playerCellsMulti.push(c);
+            });
+            sc.cells.forEach(function (s, k) { if (s.proxyOf >= 0) cells[k]._lmOwnProxy = cells[s.proxyOf]; });
+            var shown = cells.filter(function (c) { return !c.invisible; });
+            var proxy = cells[sc.proxy], owner = cells[sc.owner];
+            var look = function (c) {
+                var n = (c._lmOwnProxy || c).targetNick, s = srcs[colOf[n]];
+                return s ? { top: s.ref[0], bottom: s.ref[1] } : null;
+            };
+            var run = async function (name, o) {
+                w.seen.clear();
+                var r = await w.settle(cells, o.frames || 8, { ord: !!o.ord });
+                var bad = sampleCells(w, r.px, shown, o.look || look);
+                var seen = Array.from(w.seen.values());
+                var ok = r.gate && r.ok && r.presented && r.glError === 0 && !r.err && r.native === shown.length && !bad.length;
+                if (o.check) ok = o.check(seen, r) && ok;
+                C.add(name, ok, { gate: r.gate, ok: r.ok, ord: r.ord, native: r.native + '/' + shown.length, glError: r.glError, err: r.err, bad: bad.slice(0, 3),
+                    seen: seen.filter(function (v) { return v[0] === urlOf[owner.targetNick] || v[0] === urlOf[proxy.targetNick]; }) });
+            };
+            var ownerUrl = urlOf[owner.targetNick], decoyUrl = urlOf[proxy.targetNick];
+            C.add('the scene: the unit\'s own cell hidden, the main copy drawn with _lmOwnProxy = it, two names', owner.invisible && !proxy.invisible && proxy._lmOwnProxy === owner &&
+                owner.targetNick !== proxy.targetNick && !!ownerUrl && !!decoyUrl, { owner: owner.targetNick, copy: proxy.targetNick });
+            var viaOwner = function (seen) {
+                return seen.some(function (v) { return v[0] === ownerUrl && v[2] === sc.slot; }) && !seen.some(function (v) { return v[0] === decoyUrl; });
+            };
+            await run('every drawn cell shows its player\'s video; the main copy the owner\'s (slot ' + sc.slot + ' to checkVideos), never its own name\'s', { check: viaOwner });
+            await run('the same in the ordered mode', { ord: true, check: viaOwner });
+            /* negative control: without the mark the main copy is the enemy of its own name */
+            proxy._lmOwnProxy = null;
+            await run('without _lmOwnProxy (negative control): the main copy shows its own name\'s video, slot 0', { look: function (c) {
+                var s = srcs[colOf[c.targetNick]];
+                return s ? { top: s.ref[0], bottom: s.ref[1] } : null;
+            }, check: function (seen) { return seen.some(function (v) { return v[0] === decoyUrl && !v[2]; }) && !seen.some(function (v) { return v[0] === ownerUrl; }); } });
+            proxy._lmOwnProxy = owner;
+            await run('the mark back: the owner\'s video again', { check: viaOwner });
+        } catch (e) {
+            C.add('the case ran to its end', false, String(e && e.stack || e));
+        } finally {
+            if (w) w.close();
+            stopAll(srcs);
+            if (keepPlayers) window.lmMbPlayers = keepPlayers; else delete window.lmMbPlayers;
+        }
+        return { checks: C.list };
+    }
+
     return { wait: wait, within: within, Checks: Checks, filtered: filtered, streamSource: streamSource, sources: sources, stopAll: stopAll,
         pixiWorld: pixiWorld, sceneCell: sceneCell, jellyPts: jellyPts, sampleCells: sampleCells, hexRgb: hexRgb, near: near, css: css,
-        videoModes: videoModes, videoEl: videoEl, videoCombined: videoCombined, refPicture: refPicture, cmpInside: cmpInside };
+        videoModes: videoModes, videoEl: videoEl, videoCombined: videoCombined, videoReconcile: videoReconcile, refPicture: refPicture, cmpInside: cmpInside };
 })()
 `;
 
@@ -5563,6 +5643,41 @@ async function main(): Promise<void> {
                 }
                 return nf;
             };
+            /* C93 (--video-reconcile): lib/mbplayers.js's multibox scene (six players, Full Map tiles,
+             * the real hide step of the engine core): slot 2 a provisional unit (no feed, not placed;
+             * its own cells owned as spect.js marks them) whose main copy is at the mirrored place,
+             * so the hide step hides its own cell and draws the main copy for it (_lmOwnProxy). The
+             * cells as that frame leaves them go to the page (videoReconcile). */
+            const reconcileScene = (): { why?: string; [k: string]: unknown } => {
+                const s = MB.scene({ players: 6, fullMap: true }), LMs = s.LM as typeof s.LM & Record<string, unknown>;
+                LMs.mapMinX = LMs.mapMinY = -7071; LMs.mapMaxX = LMs.mapMaxY = 7071;
+                const p2 = s.player(2)!, u = p2.unit!;
+                u._lmFeedOk = () => false; u.transformReady = () => false; u._lmOwnCellVote = () => { };
+                const pos: Array<[number, number]> = [[-1400, -500], [-1200, 350], [0, -500], [600, -500], [1400, -500], [200, 500]];
+                for (let slot = 1; slot <= 6; slot++) s.own(slot, { x: pos[slot - 1]![0], y: pos[slot - 1]![1], size: 170, seenBy: slot === 2 ? [0] : [] });
+                /* spect.js: a unit owns the ids it was told are its own */
+                for (const p of s.players) {
+                    const un = p && p.unit;
+                    if (!un) continue;
+                    un._lmOwnsId = (id: number) => un.playerCellIDs.indexOf(id) >= 0;
+                    for (const c of un.getOwnPlayerCells()) (c as unknown as Record<string, unknown>)._lmOwner = un;
+                }
+                const ent = s.ents.find((e) => e.owner === p2.src)!, main = ent.copies.get(0)!, own = ent.copies.get(p2.src)!;
+                main.x = main.targetX = -own.x;
+                s.step(3);
+                const list = s.LM.cells.filter((c) => c && !c.removed && !c.isFood);
+                const iOwn = list.indexOf(own), iMain = list.indexOf(main);
+                const mainR = main as unknown as Record<string, unknown>;
+                if (iOwn < 0 || iMain < 0 || mainR._lmOwnProxy !== own || !own.invisible || main.invisible) return { why: 'the hide step made no own proxy (own hidden ' + own.invisible + ', copy hidden ' + main.invisible + ', proxy ' + (mainR._lmOwnProxy === own) + ')' };
+                const units = s.players.filter((p) => p && p.unit).map((p) => ({ number: p!.unit!.number, slotId: p!.slot, gen: p!.unit!.connectionGeneration, ids: p!.unit!.playerCellIDs.slice() }));
+                const cells = list.map((c) => {
+                    const r = c as unknown as Record<string, unknown>, o = r._lmOwner as { number: number } | undefined, px = r._lmOwnProxy as object | undefined;
+                    return { id: c.id, x: c.x, y: c.y, size: c.size, color: c.color, nick: c.targetNick, spectator: c.spectator || 0, isPlayerCell: c.isPlayerCell, isPlayerCellMulti: c.isPlayerCellMulti,
+                        invisible: !!c.invisible, gen: c._lmGen, owner: o ? o.number : 0, proxyOf: px ? list.indexOf(px as typeof c) : -1 };
+                });
+                const nicks = ['Prof1', 'Prof2', 'Prof3', 'Prof4', 'Prof5', 'Prof6', main.targetNick];
+                return { cells, units, nicks, proxy: iMain, owner: iOwn, slot: 2 };
+            };
             /* the opt-in cases (each flag runs only its own; several flags run each of them) */
             const optFlags = ['--video-modes', '--video-reconcile', '--video-el', '--video-combined', '--standalone-labels', '--freshness-controlled', '--font-face'];
             const optOn = optFlags.filter(f => args.includes(f));
@@ -5592,6 +5707,10 @@ async function main(): Promise<void> {
                         if (!c2dv) { console.log('FAIL C100: a cell label method could not be cut out of the source'); pf2++; continue; }
                         await evaluate('window.__glbC2d = ' + JSON.stringify(c2dv) + '; true');
                         pf2 += await pageCase('C100 combined video scene:', '__glbV.videoCombined(__glbNew, __glbDefaults, {})');
+                    } else if (flag === '--video-reconcile') {
+                        const sc = reconcileScene();
+                        if (sc.why) { console.log('FAIL C93 reconciled multibox scene: ' + sc.why); pf2++; continue; }
+                        pf2 += await pageCase('C93 reconciled multibox scene:', '__glbV.videoReconcile(__glbNew, __glbDefaults, ' + JSON.stringify(sc) + ')');
                     } else if (flag === '--standalone-labels') pf2 += await standaloneLabels();
                 }
                 if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
