@@ -153,7 +153,9 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   says how to fix it or where a justified exception goes): `duplication.js` (rule 18: the same top-level
   function name in several game files, and clones: function bodies of 8+ lines with the same shape once
   names and literals are normalised, so a renamed copy counts, in LMexpress/, LMmobile/, lib/, skins/, nicks/,
-  the loader sources and, as a separate baseline section, developers/tests; generated mirrors from
+  the loader sources and, as a separate baseline section, developers/tests (a test takes the shared helpers
+  of `lib/test-helpers.ts` instead of a copy: the block cutters `braceBlock` / `codeBlock` / `needBlock`, the
+  stand-in cell class `TestCell`, the virtual clock `advanceClock` and `sccs`); generated mirrors from
   `fixtures/generated.json`, vendor files and the monitor are left out; a self-test proves a renamed copy in a
   temp folder fails; `fixtures/duplication-baseline.json`, `--update` only lowers it), `loadorder.js` (and
   no new or grown load-time cycle, `fixtures/loadorder-cycles.json`), `coupling.js` (the call-time unit graph:
