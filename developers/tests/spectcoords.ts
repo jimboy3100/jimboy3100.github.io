@@ -280,7 +280,8 @@ function load(LM: MainLm): SpectVmContext {
     } as unknown as SpectVmContext;
     vm.createContext(ctx);
     vm.runInContext(inactiveRule.filter(Boolean).join('\n'), ctx);
-    vm.runInContext(src + '\n;window.Spect = Spect; window.h = { lmRawToWorld, lmWorldToRaw };', ctx);
+    /* lmStateTable of lib-guard.js (STATE-2), the body of a tile's state steps */
+    vm.runInContext(sourcePaths.readStateTable() + src + '\n;window.Spect = Spect; window.h = { lmRawToWorld, lmWorldToRaw };', ctx);
     return ctx;
 }
 function unitB(ctx: SpectVmContext, b: number[], opts?: { number?: number; player?: boolean } | null): SpectInstance {

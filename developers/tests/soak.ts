@@ -126,7 +126,8 @@ const S = (() => {
     vm.createContext(ctx);
     /* the per-connection observation index of the core (a spectator's flushCellsData empties it) */
     vm.runInContext(cut(src, 'var _lmSrcObs = new Map();', '/* Speed of a cell'), ctx);
-    vm.runInContext(shiftSrc + '\n' + spectSrc + '\n;window.Spect = Spect;', ctx);
+    /* lmStateTable of lib-guard.js (STATE-2), the body of a tile's and a unit's state steps */
+    vm.runInContext(sourcePaths.readStateTable() + shiftSrc + '\n' + spectSrc + '\n;window.Spect = Spect;', ctx);
     /* the core's "Inactive players" rule, which the cursor loop of spect.js reads */
     vm.runInContext(cut(src, 'function lmMbInactiveMoves() {', '/* The HUD editor'), ctx);
     /* the core's "a player of ours alive" test, which spect.js calls on a death */
@@ -526,7 +527,8 @@ const MC = (() => {
         Promise, Error, DataView, ArrayBuffer, Uint8Array, undefined, _lmAddrParts: HOST._lmAddrParts, _lmAddrHostIs: HOST._lmAddrHostIs
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
-    new Function('scope', 'with (scope) {' + sourcePaths.readProtocolAdapters() + '}')(scope);
+    /* the protocol adapters and lmStateTable of lib-guard.js (STATE-2), the body of LM._lmConnTo */
+    new Function('scope', 'with (scope) {' + sourcePaths.readProtocolAdapters() + '\n' + sourcePaths.readStateTable() + '}')(scope);
     const body = (parts: string[]): string => parts.map((p) => p.replace(/,\s*$/, '')).join(',\n');
     const LM: MainLM = Object.assign(new Function('scope', 'with (scope) { return ({' + body([
         cut(lf, '        connect(t) {\n', '        replayfunctions() {'),

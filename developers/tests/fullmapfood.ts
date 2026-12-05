@@ -342,7 +342,8 @@ vm.runInContext([
     '  ' + (() => { const a = src.indexOf('        _retranslateAllOnFlip('); const b = src.lastIndexOf('        /*', src.indexOf('        settechvnr(b) {', a)); return src.slice(a, b).trim().replace(/,$/, ''); })(),
     '};'
 ].join('\n'), g);
-vm.runInContext(spectSrc + '\nthis.Spect = Spect;', g);
+/* lmStateTable of lib-guard.js (STATE-2), the body of a tile's and a unit's state steps */
+vm.runInContext(sourcePaths.readStateTable() + spectSrc + '\nthis.Spect = Spect;', g);
 const LM = g.LM;
 /* the core's world update walk (LM._lmWorldWalk, _lmWuLay): Spect.updateCells walks with it */
 Object.assign(LM, vm.runInContext(differential.worldWalk(src), g) as Record<string, unknown>);

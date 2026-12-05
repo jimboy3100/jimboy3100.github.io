@@ -142,7 +142,8 @@ function env(o) {
         defaultmapsettings: { multiboxAmount: 3 }, Math, Number, String, console, document: { hidden: false }, Date: FDate
     };
     vm.createContext(c);
-    vm.runInContext(src.slice(obs0, obs1) + slotCol + '\n' + slotOf + '\n' + contribSrc + '\n' + xfSrc + headSrc +
+    /* lmStateTable of lib-guard.js (STATE-2): the body of _lmTileTo */
+    vm.runInContext(sourcePaths.readStateTable() + src.slice(obs0, obs1) + slotCol + '\n' + slotOf + '\n' + contribSrc + '\n' + xfSrc + headSrc +
         'var drawRender = {' + methods.map((m) => m[1]).concat([dv]).join(',\n') + '};' +
         /* a spectator connection with spect.js's own coordinate and tile code */
         'var SpectXY = class { constructor(p) { this.sent = []; this.socket = null; Object.assign(this, p); }\n' +

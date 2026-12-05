@@ -23,8 +23,9 @@ const differential = require("./lib/differential");
 const inlineFixture = require("./lib/inline-fixture");
 const _lmReadSource = sourcePaths.readSource;
 /* the protocol adapters (#80 A6, engine/core/protocols/): LM.onOpen / onMessage / _clearKeepalives call them
- * through window; each stubbed scope below runs them once, so its window has them */
-const protocolAdapters = sourcePaths.readProtocolAdapters();
+ * through window, and lmStateTable of lib-guard.js (STATE-2), the body of LM._lmConnTo; each stubbed
+ * scope below runs them once, so its window has them */
+const protocolAdapters = sourcePaths.readProtocolAdapters() + '\n' + sourcePaths.readStateTable();
 /* the same on a plain window object (no scope): returns it */
 const adaptersOn = (win) => { new Function('window', protocolAdapters)(win); return win; };
 const installAdapters = (scope) => { new Function('scope', 'with (scope) {' + protocolAdapters + '}')(scope); };

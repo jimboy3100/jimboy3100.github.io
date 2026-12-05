@@ -459,10 +459,22 @@ function readProtocolAdapters(root: string = ROOT): string {
         .join('\n');
 }
 
+/* lmStateCell and lmStateTable of lib-guard.js (STATE-2: the shared transition body of the main
+ * connection, a multibox unit and a spectator tile), for a test that runs ws-lifecycle.js,
+ * mb-players.js or spect.js without lib-guard.js: run it in the test's scope, where window is the one
+ * those files read */
+function readStateTable(root: string = ROOT): string {
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8').replace(/\r\n/g, '\n');
+    const a = src.indexOf('/* lmStateCell:'), b = a < 0 ? -1 : src.indexOf('\nvar legendmod = window.legendmod', a);
+    if (a < 0 || b < 0 || src.indexOf('function lmStateTable(', a) < 0) throw new Error('lib-guard.js: lmStateTable not found');
+    return src.slice(a, b) + '\nwindow.lmStateTable = lmStateTable;\n';
+}
+
 const api = {
     ROOT,
     readEngineCore,
     readProtocolAdapters,
+    readStateTable,
     readMasterBundle,
     readModulesBundle,
     readLoaderModules,
