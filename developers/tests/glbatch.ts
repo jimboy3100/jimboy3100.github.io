@@ -807,9 +807,11 @@ const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassLag'
     'lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMultiboxRingColor', 'lmMbSlotColor', 'lmMultiboxRing', 'lmUnitCellsInto',
     'lmJellyFanIndices', 'lmJellyBandIndices', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages', 'lmTextAtlasBankCap', 'lmTextAtlasUnit',
     'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgKeepTheme', 'lmBgAlpha',
-    'pickPlayerCellBySize', 'lmLabelFamily', '_lmBorderColorNow'];
+    'pickPlayerCellBySize', 'lmLabelFamily', '_lmBorderColorNow',
+    /* V1-12: Cell.draw's gradient avatar of a cell without a colour (runtime-globals.js) */
+    '_djb2Hash', '_getFallbackGradient'];
 const VARS = ['LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus', '_lmDlThr', 'LM_BG_FADE_MS', 'LM_BG_BACK_FADE_MS',
-    'lmPhysicsRules'];
+    'lmPhysicsRules', '_fallbackGradientCache', '_FALLBACK_GRADIENT_MAX', '_FALLBACK_GRADIENT_SIZE'];
 
 function rendererFactory(src: string): RendererBundle {
     src = src.replace(/\r\n/g, '\n');
@@ -3933,7 +3935,20 @@ function pageLib() {
                     if (P!.rawGl) { P!.renderer.resetState(); P!.rawGl = false; }
                     Rb._lmPixiPresent();
                 };
-                try { draw(); draw(); } catch (e: unknown) {
+                /* V1-12: the gradient avatars go up as skins do (uploadSkinTexture's job, the next animation
+                 * frames; a body-only grey until then): the frames compared come after their layers */
+                var avatarsUp = async function (): Promise<void> {
+                    for (var f = 0; f < 200; f++) {
+                        var m = Rb.glSkinMap || {}, pend = B.env.LM.cells.some(function (c) {
+                            var cf = c as GlPageCell & { _gpuColorFb?: boolean; _colorBad?: boolean }, v = m['lm-avatar:' + String(c.targetNick || c.id || 'cell')];
+                            return (cf._gpuColorFb || cf._colorBad) && !(v! >= 0) && v !== -1;
+                        });
+                        if (!pend) return;
+                        await new Promise<number>(function (d) { requestAnimationFrame(d); });
+                        draw();
+                    }
+                };
+                try { draw(); await avatarsUp(); draw(); draw(); } catch (e: unknown) {
                     try { P.renderer.destroy(); } catch (_e) { }
                     B.host.remove();
                     return { why: 'the frame threw on PixiJS: ' + (e instanceof Error ? e.message : String(e)) };
