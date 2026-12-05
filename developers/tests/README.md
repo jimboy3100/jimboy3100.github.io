@@ -123,6 +123,18 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   runs a library only after its SHA-384 matches (run in a vm with forged, missing and matching bytes). A
   self-test first proves that an unpinned CDN script, a missing crossorigin, an unversioned URL and a hash
   other than the recorded one fail; `--page FILE...` checks only those pages.
+- `htmlsinks.js`: HTML sink ratchet (SEC-10a, the `security` feature of `tools/verify.js`). Every first-party runtime
+  source of `LMexpress/`, `LMmobile/`, `lib/`, `nicks/`, `skins/`, `themes/` and `ExampleScripts/` and the loader and
+  i18n runtime sources (the `.ts` where one exists; `lifecycle.js` `listSources`: generated outputs, vendor files,
+  `*.min.js`, `monitor/` and `lib/lm-monitor-*` left out) is parsed with the pinned TypeScript; a sink site counts when
+  its HTML argument concatenates (`+`, a template, `innerHTML +=`) an expression that is not an escaper call
+  (`escapeHtml`, `esc`, `_lmG1e`, `_lmxE`, `_lmUE`, `encodeURIComponent`, their aliases and the engine's escaped-`lmT`
+  helpers), a number (`Number`, `parseInt`, `Math.*`, `.toFixed`, arithmetic) or `lmT('key')` without values. Sinks:
+  `innerHTML` / `outerHTML` assignments, `insertAdjacentHTML`, `document.write`, jQuery `.html` and `.append` /
+  `.prepend` / `.after` / `.before` with an HTML literal piece, and `toastr.*`. The counts per file stay at or below
+  `fixtures/htmlsinks-baseline.json`; `--update` only lowers it (it refuses a raised count or a new file), `--list`
+  prints the sites. A self-test proves that `el.innerHTML = '<b>' + nick + '</b>'` and the other sink samples fail
+  and that `el.innerHTML = esc(nick)` and the other escaped forms pass.
 - `release-identity.js`: the version strings of one release agree. Every non-hash `www.legendmod.ml` `?v=` of
   play.html equals `window.OgVer` of `LMexpress/engine/core/stats/history-badges.ts`; every content-hash vendor
   ref (`?v=` and 12 hex digits) of play.html, LMexpress/LMexpress.html and `engine/core/boot/lib-guard.ts` equals
