@@ -359,25 +359,46 @@ b100-f2000-s1 and b150-f2000-s1-bots0.004: frame p95 pixi-canvas / canvas 52.98 
 the captured world frames (`legendmod-pixi` against `#canvas`, each over the background canvas) are
 identical (max difference 0). The gate still passes, with less margin in the skins-and-labels scene.
 
-## WebGL batching check and benchmark
+## Cell renderer check (PixiJS) and WebGL batching benchmark
 
 ```
-node developers/tests/glbatch.js            # pixel comparison with the reference version
-node developers/tests/glbatch.js --bench    # + draw calls, GL calls, upload bytes, CPU ms per frame
+node developers/tests/glbatch.js                   # PixiJS against Canvas2D and the PNG goldens
+node developers/tests/glbatch.js --update-goldens  # the same, writing the goldens from this run first
+node developers/tests/glbatch.js --fx | --labels | --dlvirus   # only those checks (a few seconds each)
+node developers/tests/glbatch.js --pixi            # the #74 gate cases (see the render README)
+node developers/tests/glbatch.js --bench           # custom WebGL batch: draw calls, GL calls, upload bytes, CPU ms per frame
 ```
 
-Loads the real renderer (`window.drawRender` of ogario.v4.js) twice into one headless Chrome page,
-the working copy and a reference version (`--ref REF`, default the last version before the jelly
-bodies and labels were batched, or `--old file`), and draws the same seeded scene (real jelly points
-from bench-dense.js, skins, transparent skins, viruses, own and multibox cells, Unicode nicks and
-mass) with both: jelly on/off, labels on/off, transparency, zoomed in, hidden own/teammate labels.
-Prints the max/mean pixel difference per case. `--bench` adds a table for 100/500/1000/2000 bodies
-with labels on (`--bodies`, `--frames`, `--repeat`); `on*` rows change the point counts in every
-frame. `--profile N` prints the CPU self time of the working copy's frames.
-It also checks the label atlas uploads: each label's atlas slot must hold exactly the texels its
-own texture would get, and no `texSubImage3D` may read a canvas (that read waits for the GPU). With the atlas full, a new label keeps its own texture and, once slots are freed, must go into the atlas with the same texels.
-Skipped (exit 0) without Chrome. `renderbatch.js` checks the index lists and the jelly batch against
-a recording stub WebGL context in Node, over many frames of a changing world.
+Loads the real renderer (`window.drawRender` of ogario.v4.js) into one headless Chrome page and draws
+seeded scenes (real jelly points from bench-dense.js, skins, transparent skins, viruses, own and
+multibox cells, Unicode nicks and mass) with the working copy's PixiJS renderer: the custom WebGL
+renderer is retired (#74 R), so no check of the default mode, `--fx`, `--labels` or `--dlvirus` draws
+with it. References:
+
+- Canvas2D drawing the same thing: the labels (`Cell.draw`'s nick and mass, where their ink is), the
+  Dying Light virus picture, the teammate marks, chat bubble, merge timer, FB badge and effects
+  (`drawImage` over the frame without them), the selected ring (`drawRing`, on the stand-in context
+  over the cells, nothing through the `#canvas` bridge) and the cell contours (stroked as `Cell.draw`
+  strokes them);
+- the PNG goldens of the scene cases (jelly on/off, labels on/off, transparency, zoomed in, hidden own
+  and teammate labels): `fixtures/glbatch/<case>.png`, a 640 x 360 tile (1180, 60) of the 1920 x 1080
+  frame, the premultiplied RGBA bytes `readPixels` gives (a pixel that is not opaque looks darker in an
+  image viewer). They were frozen on 576998d9d (Intel UHD, Chrome 158), where these frames equal the
+  custom WebGL renderer's (every opaque pixel the same, the others within 11). A case passes with a
+  max channel difference of 8 or fewer than 0.05 % of the channels over 8. Write new goldens
+  (`--update-goldens`) only for a change meant to alter the pictures, on a machine where `--pixi`
+  passes, and say why in the commit;
+- fixed values: the virus colour in every format the Theme tab takes, the "Simplified cell colors"
+  body colours, and the label atlas (every slot holds the texels of its own texture, a dense world's
+  labels all get a slot, a full atlas hands a label its own texture and adopts it later);
+- the skin layer uploads of a reference version (`--ref`, default c677d1ba, its WebGL renderer read
+  from git): every layer of the PixiJS skin arrays holds the same texels, no upload reads a canvas.
+
+`--dump DIR` writes the tiles and frames as PNG, `--out DIR` the differences to the goldens as JSON.
+`--bench` (with `--bodies`, `--frames`, `--repeat`, `--simplified`; `--profile N` prints the CPU self
+time) still measures the custom WebGL batch of the working copy against the reference until #74 R
+removes it. Skipped (exit 0) without Chrome. `renderbatch.js` checks the index lists and the jelly
+batch against a recording stub WebGL context in Node, over many frames of a changing world.
 
 ## PixiJS custom-mesh comparison (benchmark prototype, not part of the game)
 

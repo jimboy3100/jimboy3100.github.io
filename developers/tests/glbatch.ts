@@ -1,27 +1,35 @@
-/* WebGL cell renderer check and benchmark in headless Chrome (real GPU when Chrome has one).
+/* Cell renderer check and benchmark in headless Chrome (real GPU when Chrome has one).
  *
  * Loads the real renderer (the window.drawRender object of ogario/ogario.v4.js and the helper
- * functions it calls) twice into one page: the working copy and a reference version (by default
- * the last version before the jelly bodies and labels were batched). Both draw the same seeded
- * scene (cells with real jelly points from developers/tests/bench-dense.js, skins, transparent
- * skins, viruses, own and multibox cells, nick and mass labels with Unicode) on their own
- * WebGL2 canvas with the same steps as renderFrame: clear, drawWebGLCellBatch, the multibox
- * rings, the nick/mass text pass. Then:
- *   - the pixels of the two are compared (jelly on/off x labels on/off, transparency, zoom);
- *   - with --bench: draw calls, GL calls and bytes uploaded per frame (counted by wrapping the
- *     context), and the CPU time of the cell batch + text pass per frame (without the wrapper;
- *     "sync" adds a 1-pixel readPixels, so it also contains the GPU process / driver work),
- *     for 100/500/1000/2000 bodies with labels on.
+ * functions it calls) into one page and draws seeded scenes (cells with real jelly points from
+ * developers/tests/bench-dense.js, skins, transparent skins, viruses, own and multibox cells, nick
+ * and mass labels with Unicode) with the working copy's PixiJS renderer (window.PIXI injected; its
+ * custom WebGL renderer is retired, #74 R). The default mode compares:
+ *   - the scene cases (jelly on/off x labels on/off, transparency, zoom, hidden labels) with their
+ *     PNG goldens (fixtures/glbatch/<case>.png: a 640 x 360 tile of the frame, frozen on 576998d9d
+ *     where it equals the custom WebGL renderer's; --update-goldens writes them from the run);
+ *   - the labels, the Dying Light virus picture, the teammate marks, chat bubble, merge timer, FB
+ *     badge and effects, the selected ring and the cell contours with Canvas2D drawing them;
+ *   - the label atlas (texels of every slot, a dense world, a full atlas), the virus colours, the
+ *     Simplified cell colours and the skin layer uploads (against the WebGL upload of a reference
+ *     version, --ref, default c677d1ba) on PixiJS.
+ * With --bench: the custom WebGL batch of the working copy against that of the reference (until
+ * #74 R removes it): draw calls, GL calls and bytes uploaded per frame (counted by wrapping the
+ * context), and the CPU time of the cell batch + text pass per frame (without the wrapper; "sync"
+ * adds a 1-pixel readPixels, so it also contains the GPU process / driver work), for
+ * 100/500/1000/2000 bodies with labels on.
  *
  * Usage:
- *   node developers/tests/glbatch.js              visual comparison (quick)
- *   node developers/tests/glbatch.js --bench      + benchmark table
+ *   node developers/tests/glbatch.js              PixiJS against Canvas2D and the goldens (quick)
+ *   node developers/tests/glbatch.js --update-goldens   the same, writing the goldens from this run first
+ *   node developers/tests/glbatch.js --bench      + benchmark table (custom WebGL batch)
  *   node developers/tests/glbatch.js --bench --simplified   + the working copy with Simplified cell colors off -> on
- *   node developers/tests/glbatch.js --fx         only the GL marks, FB badge / effects, merge timer, selected ring and cell contours
- *                                                 against Canvas2D (quick)
- *   node developers/tests/glbatch.js --labels     only the nick and mass of the GPU text pass against Cell.draw's Canvas2D ones
- *                                                 (where their ink is; a few seconds)
- *   node developers/tests/glbatch.js --dlvirus    only the Dying Light virus picture, WebGL against Canvas2D (a few seconds)
+ *   node developers/tests/glbatch.js --fx         only the PixiJS marks, FB badge / effects, merge timer, selected ring and cell
+ *                                                 contours against Canvas2D (quick)
+ *   node developers/tests/glbatch.js --labels     only the nick and mass of the PixiJS scene against Cell.draw's Canvas2D ones
+ *                                                 (where their ink is; a few seconds; as --pixi --labels)
+ *   node developers/tests/glbatch.js --dlvirus    only the Dying Light virus picture, PixiJS against Canvas2D (a few seconds;
+ *                                                 as --dlvirus --pixi, with Dying Light off)
  *   node developers/tests/glbatch.js --pixi [FILE] PixiJS: the PixiJS cell bodies, grid, food and Expanding Land land against
  *                                                 the WebGL ones of a frozen reference (--ref, default PIXI_REF: the working
  *                                                 copy's WebGL shares code with PixiJS and is retired), the ordered mode, the
@@ -56,12 +64,13 @@
  *                                 labels against a renderer made after the load
  *     --pixi --standalone-labels  B4: labels from textures of their own, forced direct and staged, from
  *                                 cold entries, against the atlas frame
- *     --ref REF      git revision of the reference version (default c677d1ba = 3.608; --pixi: PIXI_REF), with
+ *     --ref REF      git revision of the reference version (default c677d1ba = 3.608, the skin uploads and --bench;
+ *                    --pixi: PIXI_REF), with
  *                    the old ogario/ogario.v4.js or the split LMexpress/engine
  *     --old FILE|DIR reference ogario.v4.js from a file, or the engine of a checkout, instead of git
  *     --bodies a,b   body counts for --bench (default 100,500,1000,2000)
  *     --frames N     timed frames per scene (default 30, after 5 warm-up frames)
- *     --out DIR      also write the diff stats as JSON there
+ *     --out DIR      also write the differences to the goldens as JSON there
  *     --dump DIR     write both pictures of every case as PNG there
  * Needs Node 22+ and Chrome (CHROME_PATH or the usual install places); without Chrome it only
  * prints that it was skipped. */
@@ -70,6 +79,7 @@ import cp = require('child_process');
 import fs = require('fs');
 import os = require('os');
 import path = require('path');
+import zlib = require('zlib');
 import sourcePaths = require('./lib/source-paths');
 import bench = require('./bench-dense');
 /* no live server, relay or other internet host from the test page (lib/offline.js; LM_TEST_ONLINE=1: off) */
@@ -428,8 +438,6 @@ interface GlRenderer {
     cellsColored: Record<string, GlCanvas>;
     __dl?: { sync(): void; draw(x: GlCanvas2D, cell: GlPageCell, r: number, jelly: boolean): void };
     initWebGL(): void;
-    /* the webglcontextlost handler of initWebGL (working copy; older references set gl to null) */
-    _lmLegacyMainLost?(cv: GlCanvas): void;
     initGridWebGL(): void;
     _lmGlViewport(gl: GlContext, w: number, h: number): void;
     ensureLegendWorldMapMaterialWebGL(): boolean;
@@ -655,6 +663,9 @@ interface GlSetupObj {
     env: GlEnv;
     tCells?: number;
     tText?: number;
+    /* pxSetup: the working copy's PixiJS state and the element its canvas is in */
+    P?: GlPixiState;
+    host?: GlDiv;
 }
 interface GlCfg {
     scale: number;
@@ -967,6 +978,100 @@ function labelsAsNow(ref: RendererBundle, now: RendererBundle): RendererBundle {
  * pictures of this fixed revision (the last one checked, which still has the WebGL renderer) instead. */
 const PIXI_REF = 'ae53ecf83';
 
+/* ---- the goldens of the default mode's scene cases ----
+ * fixtures/glbatch/<case>.png: the tile GOLDEN_TILE (x, y, width, height in screen pixels, top-down) of
+ * the 1920 x 1080 frame the working copy's PixiJS renderer draws, as readPixels gives it: premultiplied
+ * RGBA (a pixel that is not opaque looks darker in an image viewer). --update-goldens writes them from
+ * the frames of the run; do that only for a change meant to alter the pictures, on a machine where
+ * --pixi passes. The committed ones were made on 576998d9d (Intel UHD, Chrome 158), where these frames
+ * equal the custom WebGL renderer's (#74 R freezes them before that renderer is retired). */
+const GOLDEN_DIR = path.join(__dirname, 'fixtures', 'glbatch');
+const GOLDEN_TILE = [1180, 60, 640, 360];
+const UPDATE_GOLDENS = args.indexOf('--update-goldens') >= 0;
+
+function glbCrc32(buf: Buffer): number {
+    let c = ~0;
+    for (let i = 0; i < buf.length; i++) {
+        c ^= buf[i];
+        for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+    return ~c >>> 0;
+}
+function glbPngChunk(type: string, data: Buffer): Buffer {
+    const head = Buffer.alloc(8), tail = Buffer.alloc(4), td = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    head.writeUInt32BE(data.length, 0);
+    head.write(type, 4, 'latin1');
+    tail.writeUInt32BE(glbCrc32(td), 0);
+    return Buffer.concat([head, data, tail]);
+}
+/* the Paeth predictor of PNG filter 4 */
+function glbPaeth(a: number, b: number, c: number): number {
+    const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+}
+/* rgba (w * h * 4 bytes, top-down rows) as an 8-bit RGBA PNG; per row the filter with the smallest
+ * sum of absolute byte values (the usual heuristic), deflate level 9 */
+function pngEncode(w: number, h: number, rgba: Buffer): Buffer {
+    const stride = w * 4, raw = Buffer.alloc((stride + 1) * h), cand = Buffer.alloc(stride);
+    for (let y = 0; y < h; y++) {
+        const row = y * stride, prev = y ? row - stride : -1;
+        let best = -1, bestSum = Infinity;
+        for (let f = 0; f <= 4; f++) {
+            let sum = 0;
+            for (let i = 0; i < stride; i++) {
+                const x = rgba[row + i], a = i >= 4 ? rgba[row + i - 4] : 0, b = prev >= 0 ? rgba[prev + i] : 0, c = prev >= 0 && i >= 4 ? rgba[prev + i - 4] : 0;
+                const v = (x - (f === 0 ? 0 : f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : glbPaeth(a, b, c))) & 255;
+                cand[i] = v;
+                sum += v < 128 ? v : 256 - v;
+            }
+            if (sum < bestSum) {
+                bestSum = sum; best = f;
+                raw[y * (stride + 1)] = f;
+                cand.copy(raw, y * (stride + 1) + 1);
+            }
+        }
+        if (best < 0) throw new Error('png row ' + y);
+    }
+    const ih = Buffer.alloc(13);
+    ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 6;
+    return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), glbPngChunk('IHDR', ih), glbPngChunk('IDAT', zlib.deflateSync(raw, { level: 9 })), glbPngChunk('IEND', Buffer.alloc(0))]);
+}
+/* an 8-bit RGBA PNG, not interlaced (what pngEncode writes): its size and top-down rows */
+function pngDecode(png: Buffer): { w: number; h: number; rgba: Buffer } {
+    if (png.toString('hex', 0, 8) !== '89504e470d0a1a0a') throw new Error('not a PNG');
+    let at = 8, w = 0, h = 0;
+    const idat: Buffer[] = [];
+    while (at + 8 <= png.length) {
+        const len = png.readUInt32BE(at), type = png.toString('latin1', at + 4, at + 8), data = png.subarray(at + 8, at + 8 + len);
+        if (type === 'IHDR') {
+            w = data.readUInt32BE(0); h = data.readUInt32BE(4);
+            if (data[8] !== 8 || data[9] !== 6 || data[12] !== 0) throw new Error('PNG is not 8-bit RGBA without interlace');
+        } else if (type === 'IDAT') idat.push(data);
+        else if (type === 'IEND') break;
+        at += 12 + len;
+    }
+    const raw = zlib.inflateSync(Buffer.concat(idat)), stride = w * 4, out = Buffer.alloc(stride * h);
+    if (raw.length !== (stride + 1) * h) throw new Error('PNG data size');
+    for (let y = 0; y < h; y++) {
+        const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, row = y * stride, prev = y ? row - stride : -1;
+        for (let i = 0; i < stride; i++) {
+            const a = i >= 4 ? out[row + i - 4] : 0, b = prev >= 0 ? out[prev + i] : 0, c = prev >= 0 && i >= 4 ? out[prev + i - 4] : 0;
+            out[row + i] = (raw[src + i] + (f === 0 ? 0 : f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : f === 4 ? glbPaeth(a, b, c) : NaN)) & 255;
+            if (f > 4) throw new Error('PNG filter ' + f);
+        }
+    }
+    return { w: w, h: h, rgba: out };
+}
+/* two pictures of the same size, channel by channel */
+function rgbaDiff(a: Buffer, b: Buffer): { max: number; mean: number; differing: number; over8: number } {
+    let max = 0, sum = 0, n = 0, big = 0;
+    for (let i = 0; i < a.length; i++) {
+        const d = Math.abs(a[i] - b[i]);
+        if (d) { n++; sum += d; if (d > max) max = d; if (d > 8) big++; }
+    }
+    return { max: max, mean: sum / a.length, differing: n, over8: big };
+}
+
 /* A split engine (LMexpress/engine/ogario.v4.js loading LMexpress/engine/core/**) at a git revision:
  * its files written into a temporary root and put together as the working copy's are (source-paths) */
 function readSplitCore(ref: string): string {
@@ -1146,41 +1251,61 @@ function pageLib() {
         var skinned = window.__glbSkinned;
         Object.keys(skinned).forEach(function (n) { env.application.customSkinsMap[n] = urls[skinned[n]]; });
     }
-    /* WebGL context lost and given back: what the webglcontextlost and webglcontextrestored
-     * handlers of initWebGL do (they are added only to the canvas initWebGL makes; this page gives
-     * it its own), then the skins again (the game uploads them again as they are drawn). The
-     * working copy's loss handler is _lmLegacyMainLost: it marks the canvas lost, so initWebGL on
-     * the restored context (the same object) rebuilds the pipeline instead of keeping the
-     * completed one of the lost context (PX-LEGACY-FALLBACK), and drops the GL objects, skin and
-     * label caches itself; older references set gl to null and the restore dropped the caches. */
-    function loseAndRestore(o: GlSetupObj): Promise<void> {
-        var R = o.R, gl = R.gl!, ext = gl.getExtension('WEBGL_lose_context');
-        var lost = typeof R._lmLegacyMainLost === 'function' ? R._lmLegacyMainLost : null;
-        return new Promise<void>(function (done) {
-            R.glCanvas.addEventListener('webglcontextlost', function (e) {
-                e.preventDefault();
-                if (lost) lost.call(R, R.glCanvas);
-                else R.gl = null;
-                setTimeout(function () { ext.restoreContext(); }, 0);
-            }, { once: true });
-            R.glCanvas.addEventListener('webglcontextrestored', function () {
-                if (!lost) {
-                    R.gl = null;
-                    R.glSkinMap = {};
-                    R._glSkinLayers = null;
-                    R.glTextCache = new Map();
-                    R._lmTextBytes = 0;
-                    R._lmMassTex = null;
-                    R._lmMassBytes = 0;
-                    R._lmTextAtlas = null;
-                }
-                R.initWebGL();
-                R.gl!.viewport(0, 0, W, H);
-                uploadSkins(R, o.env);
-                done();
-            }, { once: true });
-            ext.loseContext();
-        });
+    /* The working copy's PixiJS scene in place of the WebGL batch setup() makes (the default mode and
+     * --fx: the custom WebGL renderer of the working copy is retired, #74 R): its own W x H canvas with
+     * window.PIXI injected, cfg.dpr as its pixel ratio, the four test skins in the layers uploadSkins
+     * gives them on WebGL (through the skin context of PixiJS, _lmSkinGl), the cells of the scene.
+     * frame(), gpuPixels(), gpuGl() and gpuEnd() take what it returns as they take setup()'s. */
+    async function pxSetup(factorySrc: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg, scene: SceneCell[]): Promise<GlSetupObj> {
+        var env = makeEnv(defaults, cfg), dpr = cfg.dpr || 1;
+        env.window.PIXI = window.PIXI;
+        window.__glbScale = cfg.scale;
+        var R = ((0, eval)('(' + factorySrc + ')') as (e: GlEnv) => GlRenderer)(env);
+        var host = document.createElement('div');
+        document.body.appendChild(host);
+        var canvas = document.createElement('canvas');
+        canvas.width = W; canvas.height = H;
+        host.appendChild(canvas);
+        R.canvas = canvas;
+        R.canvasWidth = W / dpr; R.canvasHeight = H / dpr; R.dpr = dpr;
+        R.scale = cfg.scale; R.camX = cfg.camX || 0; R.camY = cfg.camY || 0;
+        R._skinHalf = false;
+        if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas()) { host.remove(); throw new Error('PixiJS: no _lmPixiSetCanvas'); }
+        await R._lmPixiStart();
+        var P = R._lmPixi;
+        if (!P || P.state !== 'ready' || !R.glSkinArray) { host.remove(); throw new Error('PixiJS not ready: ' + (P ? P.state + ' ' + P.err : 'failed') + (R.glSkinArray ? '' : ', no skin array')); }
+        R._lmPixiResize();
+        var sg = R._lmSkinGl(), urls: string[] = [];
+        sg.bindTexture(sg.TEXTURE_2D_ARRAY, R.glSkinArray);
+        for (var k = 0; k < 4; k++) {
+            var url = 'https://skins.test/' + k + '.png';
+            sg.texSubImage3D(sg.TEXTURE_2D_ARRAY, 0, 0, 0, k, 512, 512, 1, sg.RGBA, sg.UNSIGNED_BYTE, skinCanvas(k));
+            R.glSkinMap[url] = k;
+            env.application.customSkinsCache[url] = skinCanvas(k);
+            urls.push(url);
+        }
+        sg.bindTexture(sg.TEXTURE_2D_ARRAY, null);
+        P.renderer.resetState();
+        var skinned = window.__glbSkinned;
+        Object.keys(skinned).forEach(function (n) { env.application.customSkinsMap[n] = urls[skinned[n]]; });
+        makeCells(env, scene);
+        return { R: R, env: env, P: P, host: host };
+    }
+    /* the context the frame is read from: PixiJS's (pxSetup) or the WebGL batch's (setup) */
+    function gpuGl(o: GlSetupObj): GlContext {
+        return o.P ? o.P.renderer.gl : o.R.gl!;
+    }
+    function gpuPixels(o: GlSetupObj): Uint8Array {
+        var gl = gpuGl(o), buf = new Uint8Array(W * H * 4);
+        gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+        return buf;
+    }
+    /* the renderer gone: PixiJS destroyed with its canvas, or the WebGL context lost */
+    function gpuEnd(o: GlSetupObj): void {
+        if (o.P) {
+            try { o.P.renderer.destroy(); } catch (_e) { }
+            if (o.host) o.host.remove();
+        } else o.R.gl!.getExtension('WEBGL_lose_context').loseContext();
     }
     /* the nick/mass pass as it is inline in renderFrame before drawWebGLTextPass existed */
     function textPassInline(R: GlRenderer, env: GlEnv): void {
@@ -1206,9 +1331,26 @@ function pageLib() {
         worldGl.depthMask(true);
         worldGl.depthFunc(worldGl.LESS);
     }
-    function frame(o: GlSetupObj): boolean {
-        var R = o.R, gl = R.gl!, env = o.env;
+    /* One frame. PixiJS (pxSetup): frame start, the cell scene (bodies, rings, labels and marks), then
+     * over(c) on the stand-in context of the layer over the cells (as renderFrame draws there), the
+     * present; false when the scene or the present failed or PixiJS was dropped. WebGL (setup): the
+     * cell batch, the multibox rings and the text pass, as renderFrame drew them. */
+    function frame(o: GlSetupObj, over?: (c: GlCanvas2D) => void): boolean {
+        var R = o.R, env = o.env;
         R._jellyFrameId = (R._jellyFrameId || 0) + 1;
+        if (o.P) {
+            R._lmPixiFrameStart();
+            var okp = R.drawPixiCellScene(env.LM.cells) !== false;
+            if (over) {
+                var fc = R._lmPixiCtxFor(4);
+                if (!fc) okp = false;
+                else over(fc);
+                R._lmPixiFxClose();
+                if (o.P.rawGl) { o.P.renderer.resetState(); o.P.rawGl = false; }
+            }
+            return R._lmPixiPresent() !== false && R._lmPixi === o.P && okp;
+        }
+        var gl = R.gl!;
         gl.clearColor(0, 0, 0, 0);
         /* as _lmGlFrameStart: depth writes on for the clear (a pass may leave them off) */
         gl.depthMask(true);
@@ -1262,62 +1404,6 @@ function pageLib() {
         }
         return { max: max, mean: sum / a.length, differing: n, over8: big, litPixels: lit, hashNew: hash };
     }
-    /* The jelly skin border outside the body: the reference versions drew it on both sides of
-     * the edge, the working copy draws only its inner half as Cell.draw clips it to the body
-     * (contoursGpu with cfg.fill compares that with Canvas2D). The band from 1.5 px inside the
-     * edge to half the border width plus 1.5 px outside it, of every skinned jelly cell, is left
-     * out of a comparison with them (readPixels rows); null without jelly. */
-    function outerBorderMask(o: GlSetupObj, cfg: GlCfg): Uint8Array | null {
-        if (!cfg.jelly) return null;
-        var R = o.R, cells = o.env.LM.cells, skins = window.__glbSkinned, sc = cfg.scale * (cfg.dpr || 1);
-        var c = document.createElement('canvas');
-        c.width = W; c.height = H;
-        var x = c.getContext('2d');
-        x.setTransform(sc, 0, 0, sc, W / 2 - R.camX * sc, H / 2 - R.camY * sc);
-        for (var i = 0; i < cells.length; i++) {
-            var cl = cells[i];
-            if (cl.isVirus || skins[cl.targetNick] === undefined || !cl.points || cl.points.length < 3) continue;
-            var lw = Math.max(~~(cl.size / 50), 10);
-            x.beginPath();
-            x.moveTo(cl.points[0].x, cl.points[0].y);
-            for (var k = 1; k < cl.points.length; k++) x.lineTo(cl.points[k].x, cl.points[k].y);
-            x.closePath();
-            x.globalCompositeOperation = 'source-over';
-            x.lineWidth = lw + 3 / sc;
-            x.stroke();
-            x.globalCompositeOperation = 'destination-out';
-            x.fill();
-            x.globalCompositeOperation = 'source-over';
-            x.lineWidth = 3 / sc;
-            x.stroke();
-        }
-        var px = x.getImageData(0, 0, W, H).data, m = new Uint8Array(W * H);
-        for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) if (px[(yy * W + xx) * 4 + 3]) m[(H - 1 - yy) * W + xx] = 1;
-        return m;
-    }
-    /* The edge of a circle cell (jelly off): the reference versions faded it over the outer 2.5 %
-     * of the radius (smoothstep 0.95-1.0 of distSq, up to 9 px at this scale), the working copy over
-     * one screen pixel inside it (contoursGpu with cfg.fill and jelly off compares that with
-     * Canvas2D). The band from 2 px inside the old fade to 2 px outside the radius, of every cell
-     * but viruses, is left out of a comparison with them (readPixels rows); null with jelly. */
-    function circleEdgeMask(o: GlSetupObj, cfg: GlCfg): Uint8Array | null {
-        if (cfg.jelly) return null;
-        var R = o.R, cells = o.env.LM.cells, sc = cfg.scale * (cfg.dpr || 1), m = new Uint8Array(W * H);
-        for (var i = 0; i < cells.length; i++) {
-            var cl = cells[i];
-            if (cl.isVirus) continue;
-            var r = cl.size * sc, ex = W / 2 + (cl.x - R.camX) * sc, ey = H / 2 + (cl.y - R.camY) * sc;
-            var r0 = Math.max(0, Math.min(r * Math.sqrt(0.95), r - 1) - 2), r1 = r + 2;
-            var x0 = Math.max(0, Math.floor(ex - r1)), x1 = Math.min(W - 1, Math.ceil(ex + r1));
-            var y0 = Math.max(0, Math.floor(ey - r1)), y1 = Math.min(H - 1, Math.ceil(ey + r1));
-            for (var yy = y0; yy <= y1; yy++) for (var xx = x0; xx <= x1; xx++) {
-                var d = Math.sqrt((xx + 0.5 - ex) * (xx + 0.5 - ex) + (yy + 0.5 - ey) * (yy + 0.5 - ey));
-                if (d >= r0 && d <= r1) m[(H - 1 - yy) * W + xx] = 1;
-            }
-        }
-        return m;
-    }
-    function maskCount(m: Uint8Array | null): number { var n = 0; if (m) for (var i = 0; i < m.length; i++) n += m[i]; return n; }
     /* counts draw calls, GL calls and uploaded bytes by wrapping the context's methods */
     function instrument(gl: GlContext) {
         var st = { draws: 0, calls: 0, bytes: 0 };
@@ -1349,10 +1435,11 @@ function pageLib() {
         return { st: st, remove: function () { names.forEach(function (nm) { delete gl[nm]; }); } };
     }
     function median(a: number[]): number { var s = a.slice().sort(function (x, y) { return x - y; }); return s.length ? s[(s.length - 1) >> 1] : 0; }
-    /* Label atlas uploads of the working copy: each label made through getOrCreateTextTexture must
-     * hold, in its atlas slot, exactly the texels its own texture gets from the same raster
-     * (texImage2D, the per-label path before the atlas), and no texSubImage3D may read a canvas
-     * (that read waits for the GPU: tens of ms per label on integrated GPUs). */
+    /* Label atlas uploads of the working copy's PixiJS renderer (the atlas banks are texture arrays
+     * PixiJS makes, _lmPixiTexArray): each label made through getOrCreateTextTexture must hold, in its
+     * atlas slot, exactly the texels its own texture gets from the same raster (texImage2D, the
+     * per-label path before the atlas), and no texSubImage3D may read a canvas (that read waits for
+     * the GPU: tens of ms per label on integrated GPUs). */
     /* texture array and layer of atlas page p: in its bank (a.banks), or the one texture array of
      * versions before the banks */
     function atlasLayer(a: GlAtlas, p: number): [unknown, number] {
@@ -1360,8 +1447,10 @@ function pageLib() {
         var b = a.banks[a.code[p] >> 12];
         return [b.tex, p - b.start];
     }
-    function atlasUploads(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }) {
-        var o = setup(src, defaults, { scale: 0.35, jelly: true }, []), R = o.R, gl = R.gl!;
+    async function atlasUploads(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }) {
+        var o = await pxSetup(src, defaults, { scale: 0.35, jelly: true }, []), R = o.R, gl = gpuGl(o);
+        /* PixiJS's own GL state cache after the raw GL reads here */
+        var px = function (): void { if (o.P) o.P.renderer.resetState(); };
         var labels: Array<[string, string, string, string, number]> = [['Legend', '700 34px Ubuntu', '#ffffff', '#000000', 3], ['1.5k', '700 26px Ubuntu', '#ffffff', '#000000', 3], ['7', '700 12px Ubuntu', '#ffffff', '#000000', 2],
             ['ΛΕΓΕΝΤ ★', '700 40px Ubuntu', '#ffcc00', '#202020', 4], ['P123', '400 18px Arial', 'rgba(255,255,255,0.7)', '', 0],
             ['玩家🔥', '700 64px Ubuntu', '#33ff33', '#000', 5], ['half', '700 30px Ubuntu', 'rgba(200,100,50,0.5)', 'rgba(0,0,0,0.3)', 3]];
@@ -1378,6 +1467,7 @@ function pageLib() {
             var b = new Uint8Array(w * h * 4);
             gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b);
             gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+            px();
             return b;
         }
         /* the texels of the label l as its own texture gets them from _textCanvas */
@@ -1469,79 +1559,17 @@ function pageLib() {
         res.canvasReads = canvasReads;
         res.glError = gl.getError();
         gl.deleteFramebuffer(fb); gl.deleteTexture(own);
-        gl.getExtension('WEBGL_lose_context').loseContext();
-        return res;
-    }
-    /* The labels of a scene spread over several atlas banks, drawn by the working copy and by the
-     * version before the banks (one texture array, copied into a bigger one to grow): the same
-     * pages hold the same labels (same allocator), and the frames must be the same to the bit.
-     * Before the scene, pages 0..10 are opened one by one (the atlas grows step by step) and
-     * blocked; then pages 1, 3, 6 and 9 get 48 free rows at their bottom, so the labels go to
-     * pages in banks 1 to 4 (and page 11 on), in both versions. */
-    function atlasOracle(oldSrc: string, newSrc: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg, scene: SceneCell[]) {
-        function prefill(R: GlRenderer): boolean {
-            R._lmTextFrame = 1;
-            var a = R._lmTextAtlasGet!(), pages: number[] = [];
-            for (var p = 0; p < 11; p++) {
-                var sl = R._lmTextAtlasSlot(a, 8, 8, false);
-                if (!sl) return false;
-                sl.shelf.free = [];
-                a.alloc.pages[sl.page].top = a.h;
-                pages.push(sl.page);
-            }
-            [1, 3, 6, 9].forEach(function (q) { a.alloc.pages[q].top = a.h - 48; });
-            return pages.join() === '0,1,2,3,4,5,6,7,8,9,10';
-        }
-        var A = setup(oldSrc, defaults, cfg, scene), B = setup(newSrc, defaults, cfg, scene);
-        var res: {
-            prefilled: boolean; maskPx?: number; okOld?: boolean; okNew?: boolean; max?: number; differing?: number; lit?: number;
-            labels?: number; pagesSame?: number; mass?: number; massSame?: number; banks?: number; pages?: string;
-            bankCount?: number; layers?: number; glError?: number;
-        } = { prefilled: prefill(A.R) && prefill(B.R) };
-        frame(A); frame(B);
-        var okA = frame(A), okB = frame(B);
-        var mask = outerBorderMask(B, cfg);
-        var r = diff(pixels(A.R), pixels(B.R), mask);
-        res.maskPx = maskCount(mask);
-        res.okOld = okA; res.okNew = okB; res.max = r.max; res.differing = r.differing; res.lit = r.litPixels;
-        /* where the labels are: the same page in both versions, and which banks they use */
-        var banks: Record<number, number> = {}, pagesSame = 0, labels = 0, pageList: Record<number, number> = {};
-        B.R.glTextCache.forEach(function (e, k) {
-            if (!e.slot) return;
-            labels++;
-            var o = A.R.glTextCache.get(k);
-            if (o && o.slot && o.slot.page === e.slot.page && o.slot.x === e.slot.x && o.slot.y === e.slot.y) pagesSame++;
-            banks[e.atlas.code[e.slot.page] >> 12] = 1;
-            pageList[e.slot.page] = 1;
-        });
-        var massSame = 0, mass = 0;
-        if (B.R._lmMassTex) {
-            B.R._lmMassTex.forEach(function (e, cell) {
-                if (!e.slot) return;
-                mass++;
-                banks[e.atlas.code[e.slot.page] >> 12] = 1;
-                pageList[e.slot.page] = 1;
-                var id = cell.id, o: TextEntry | null = null;
-                A.R._lmMassTex!.forEach(function (x, c) { if (c.id === id) o = x; });
-                if (o && (o as TextEntry).slot && (o as TextEntry).slot!.page === e.slot.page && (o as TextEntry).slot!.x === e.slot.x && (o as TextEntry).slot!.y === e.slot.y) massSame++;
-            });
-        }
-        res.labels = labels; res.pagesSame = pagesSame; res.mass = mass; res.massSame = massSame;
-        res.banks = Object.keys(banks).length; res.pages = Object.keys(pageList).join(',');
-        res.bankCount = B.R._lmTextAtlas!.banks.length; res.layers = B.R._lmTextAtlas!.layers;
-        res.glError = B.R.gl!.getError();
-        A.R.gl!.getExtension('WEBGL_lose_context').loseContext();
-        B.R.gl!.getExtension('WEBGL_lose_context').loseContext();
+        gpuEnd(o);
         return res;
     }
     /* A dense world's labels (the bench's 1500 big cells: about a thousand mass texts at the
      * fixed 100 px raster and hundreds of nicks in many sizes, 17 pages of texels) need more than the 16 pages the
      * atlas was held to: every label must still get a slot (no texture and draw call of its own),
-     * within the page limit of the memory budget. capPages: the old limit, for comparison. */
-    function atlasCapacity(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, capPages: number) {
-        var o = setup(src, defaults, { scale: 0.35, jelly: true }, []), R = o.R, gl = R.gl!;
+     * within the page limit of the memory budget. capPages: the old limit, for comparison. PixiJS. */
+    async function atlasCapacity(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, capPages: number) {
+        var o = await pxSetup(src, defaults, { scale: 0.35, jelly: true }, []), R = o.R, gl = gpuGl(o);
         var res = { labels: 0, own: 0, pages: 0, layers: 0, maxPages: 0, texels: 0, glError: 0 };
-        if (typeof R._lmTextAtlasGet !== 'function') { gl.getExtension('WEBGL_lose_context').loseContext(); return null; }
+        if (typeof R._lmTextAtlasGet !== 'function') { gpuEnd(o); return null; }
         R._lmTextFrame = 5;
         var a = R._lmTextAtlasGet();
         if (capPages) a.alloc.maxPages = Math.min(a.alloc.maxPages, capPages);
@@ -1563,44 +1591,44 @@ function pageLib() {
         res.layers = R._lmTextAtlas!.layers;
         res.maxPages = R._lmTextAtlas!.alloc.maxPages;
         res.glError = gl.getError();
-        gl.getExtension('WEBGL_lose_context').loseContext();
+        gpuEnd(o);
         return res;
     }
     /* one virus in the middle of the screen with the theme's virus colours of cfg.settings: the
-     * colour of its body */
-    function virusPixel(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
+     * colour of its body (the working copy's PixiJS scene) */
+    async function virusPixel(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
         var pts: number[] = [], n = 64, r = 120;
         for (var i = 0; i < n; i++) pts.push(Math.cos(i / n * 2 * Math.PI) * r, Math.sin(i / n * 2 * Math.PI) * r);
-        var o = setup(src, defaults, cfg, [{ id: 1, x: 0, y: 0, size: r, isVirus: true, maxPointRad: r, pts: pts }]);
+        var o = await pxSetup(src, defaults, cfg, [{ id: 1, x: 0, y: 0, size: r, isVirus: true, maxPointRad: r, pts: pts }]);
         frame(o);
-        var ok = frame(o), gl = o.R.gl!, px = new Uint8Array(4);
+        var ok = frame(o), gl = gpuGl(o), px = new Uint8Array(4);
         /* inside the body, away from the mass label in the middle */
         gl.readPixels(W / 2 + 60, H / 2 + 40, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
         var err = gl.getError();
-        gl.getExtension('WEBGL_lose_context').loseContext();
+        gpuEnd(o);
         return { ok: ok, px: Array.prototype.slice.call(px) as number[], glError: err };
     }
-    /* One cell's body colour on WebGL: cfg.cell is laid over a plain cell (spectator, own,
+    /* One cell's body colour on PixiJS: cfg.cell is laid over a plain cell (spectator, own,
      * virus, nick), cfg.mode is the game mode. The middle of the body, labels off. */
-    function cellPixel(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
+    async function cellPixel(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
         var pts: number[] = [], n = 64, r = 120;
         for (var i = 0; i < n; i++) pts.push(Math.cos(i / n * 2 * Math.PI) * r, Math.sin(i / n * 2 * Math.PI) * r);
-        var o = setup(src, defaults, cfg, [{ id: 1, x: 0, y: 0, size: r, isVirus: false, maxPointRad: r, pts: pts, color: '#ff3b3b', nick: '' }]);
+        var o = await pxSetup(src, defaults, cfg, [{ id: 1, x: 0, y: 0, size: r, isVirus: false, maxPointRad: r, pts: pts, color: '#ff3b3b', nick: '' }]);
         var c = o.env.LM.cells[0];
         Object.assign(c, cfg.cell || {});
         if (c.isPlayerCellMulti) o.env.LM.playerCellsMulti.push(c);
         if (cfg.mode) o.env.LM.gameMode = o.env.application.gameMode = cfg.mode;
         if (cfg.mates) o.env.window._lmTeammateNickSet = new Set(cfg.mates);
         frame(o);
-        var ok = frame(o), gl = o.R.gl!, px = new Uint8Array(4);
+        var ok = frame(o), gl = gpuGl(o), px = new Uint8Array(4);
         gl.readPixels(W / 2 + 40, H / 2 + 30, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
         var err = gl.getError();
-        gl.getExtension('WEBGL_lose_context').loseContext();
+        gpuEnd(o);
         return { ok: ok, px: Array.prototype.slice.call(px) as number[], glError: err, color: c.color };
     }
     /* The Dying Light virus picture: one virus (cfg.jelly: on its spiky jelly perimeter) drawn by
-     * the real WebGL batch with the picture in a skin layer (found by the real _lmDlVirusLayer
-     * through lmDlSync), and on a 2D canvas the way Cell.draw does it (the body path filled in
+     * the PixiJS scene with the picture in a skin layer (found by the real _lmDlVirusLayer
+     * through lmDlSync; pixiDlVirus), and on a 2D canvas the way Cell.draw does it (the body path filled in
      * the virus colour at the body alpha, then the real lmDlVirusDraw). The inside of the body,
      * away from the stroke, is compared (premultiplied, as the GL canvas holds it). The factory
      * must expose R.__dl = { sync: lmDlSync, draw: lmDlVirusDraw }. cfg.off: Dying Light off. */
@@ -1683,23 +1711,6 @@ function pageLib() {
         if (cfg.dump) res.pngRef = c.toDataURL('image/png');
         return res;
     }
-    function dlVirus(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
-        var o = setup(src, defaults, cfg, dlScene());
-        var R = o.R, gl = R.gl!;
-        var tex = dlPicture(o.env, cfg);
-        gl.bindTexture(gl.TEXTURE_2D_ARRAY, R.glSkinArray);
-        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 4, 512, 512, 1, gl.RGBA, gl.UNSIGNED_BYTE, tex);
-        gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-        R.glSkinMap[DL_VT] = 4;
-        R.__dl!.sync();
-        frame(o);
-        var ok = frame(o), px = pixels(R), err = gl.getError();
-        var res: ReturnType<typeof dlCompare> & { ok?: boolean; glError?: number; pngGl?: string } = dlCompare(R, o.env, cfg, px, 1);
-        res.ok = ok; res.glError = err;
-        if (cfg.dump) res.pngGl = png(px);
-        gl.getExtension('WEBGL_lose_context').loseContext();
-        return res;
-    }
     /* V1-9 (--dlvirus --pixi): the same picture drawn by the working copy's PixiJS scene, a live virus
      * (drawPixiCellScene, the picture in a layer of its skin array) and a removed one fading out
      * (cfg.removed: on _lmPixiRemovedCtx, as Cell.draw draws a removed virus there, O3), against Canvas2D */
@@ -1780,8 +1791,9 @@ function pageLib() {
             return res;
         } finally { host.remove(); }
     }
-    /* Skin layer uploads: the same skins go through uploadSkinTexture of the reference and of the
-     * working copy (decoded off the main thread, cut to the circle, put into a layer from a
+    /* Skin layer uploads: the same skins go through uploadSkinTexture of the reference (its WebGL
+     * renderer, a frozen git revision) and of the working copy (the skin arrays of its PixiJS
+     * renderer, _lmSkinGl) (decoded off the main thread, cut to the circle, put into a layer from a
      * requestAnimationFrame job; the canvas path for nodes without an image behind them) and
      * every layer must hold the same texels in both. Skins: opaque, with soft transparency, an
      * odd-sized one (resized), a 2-frame sheet (_lmSrcRect), one decoded from its Blob, a 256 px
@@ -1842,8 +1854,8 @@ function pageLib() {
                 return cutCanvas(im, sp[3] === 'canvas256' ? 256 : 512);
             });
         }
-        async function run(src: string) {
-            var o = setup(src, defaults, { scale: 0.35, jelly: true }, []), R = o.R, gl = R.gl!;
+        async function run(src: string, pixi: boolean) {
+            var o = pixi ? await pxSetup(src, defaults, { scale: 0.35, jelly: true }, []) : setup(src, defaults, { scale: 0.35, jelly: true }, []), R = o.R, gl = pixi ? R._lmSkinGl() : R.gl!;
             var st: { cpuReads: number; canvasReads3D: number; layers: number[]; glError: number; texels: Uint8Array[] } =
                 { cpuReads: 0, canvasReads3D: 0, layers: [], glError: 0, texels: [] };
             var t3 = gl.texSubImage3D, t2 = gl.texImage2D;
@@ -1875,12 +1887,12 @@ function pageLib() {
             st.layers = layers;
             st.glError = gl.getError();
             st.texels = texels;
-            gl.getExtension('WEBGL_lose_context').loseContext();
+            gpuEnd(o);
             return st;
         }
-        var a = await run(oldSrc), b = await run(newSrc);
+        var a = await run(oldSrc, false), b = await run(newSrc, true);
         var res = { skins: specs.length, uploadedOld: 0, uploadedNew: 0, differing: 0, max: 0, partial: 0, perSkin: [] as string[], cpuReadsOld: a.cpuReads, cpuReadsNew: b.cpuReads,
-            canvasReads3DNew: b.canvasReads3D, glError: b.glError, sweep: null as ReturnType<typeof gpuPutSweep> | null };
+            canvasReads3DNew: b.canvasReads3D, glError: b.glError, sweep: null as Awaited<ReturnType<typeof gpuPutSweep>> | null };
         for (var k = 0; k < specs.length; k++) {
             if (a.layers[k] >= 0) res.uploadedOld++;
             if (b.layers[k] >= 0) res.uploadedNew++;
@@ -1894,19 +1906,21 @@ function pageLib() {
             res.partial += partial;
             res.perSkin.push(specs[k][3] + specs[k][2] + ':' + dn);
         }
-        res.sweep = gpuPutSweep(newSrc, defaults);
+        res.sweep = await gpuPutSweep(newSrc, defaults);
         return res;
     }
     /* Every premultiplied colour value at every alpha (a CPU canvas filled with putImageData)
      * through _lmSkinGpuPut must give the texels texSubImage3D from that canvas gives (the
-     * browser's CPU conversion), and the GL state the frame relies on must be as before. */
-    function gpuPutSweep(src: string, defaults0: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }) {
-        var o = setup(src, defaults0, { scale: 0.35, jelly: true }, []), R = o.R, gl = R.gl!;
+     * browser's CPU conversion), and the GL state the frame relies on must be as before. On the
+     * skin context of the working copy's PixiJS renderer (_lmSkinGl); the program the frame has
+     * bound: none (PixiJS binds its own before it draws). */
+    async function gpuPutSweep(src: string, defaults0: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }) {
+        var o = await pxSetup(src, defaults0, { scale: 0.35, jelly: true }, []), R = o.R, gl = R._lmSkinGl(), prog = R.glCellProgram || null;
         var res: {
             available: boolean; differing: number; max: number; state: string[]; stateKept?: boolean; glError?: number;
             incomplete?: { result: boolean | string; stateKept: boolean; glError: number; realAgain?: boolean };
         } = { available: typeof R._lmSkinGpuPut === 'function' && !!R._lmSkinPut, differing: 0, max: 0, state: [] };
-        if (!res.available) { gl.getExtension('WEBGL_lose_context').loseContext(); return res; }
+        if (!res.available) { gpuEnd(o); return res; }
         var cv = document.createElement('canvas');
         cv.width = cv.height = 512;
         var cx = cv.getContext('2d', { willReadFrequently: true }), id = cx.createImageData(512, 512);
@@ -1918,13 +1932,13 @@ function pageLib() {
         cx.putImageData(id, 0, 0);
         /* the frame's state before the upload job */
         var vao = gl.createVertexArray();
-        gl.useProgram(R.glCellProgram);
+        gl.useProgram(prog);
         gl.bindVertexArray(vao);
         gl.enable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
         gl.viewport(0, 0, W, H);
         gl.activeTexture(gl.TEXTURE0);
         var snap = function (): string {
-            return [gl.getParameter(gl.CURRENT_PROGRAM) === R.glCellProgram, gl.getParameter(gl.VERTEX_ARRAY_BINDING) === vao, gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) === null,
+            return [gl.getParameter(gl.CURRENT_PROGRAM) === prog, gl.getParameter(gl.VERTEX_ARRAY_BINDING) === vao, gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) === null,
                 Array.from(gl.getParameter(gl.VIEWPORT) as Iterable<number>).join(), gl.isEnabled(gl.BLEND), gl.isEnabled(gl.DEPTH_TEST), gl.isEnabled(gl.DITHER), gl.getParameter(gl.ACTIVE_TEXTURE),
                 gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL)].join('|');
         };
@@ -1954,7 +1968,7 @@ function pageLib() {
         var realArr = R.glSkinArray, bad = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, bad);
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-        gl.useProgram(R.glCellProgram);
+        gl.useProgram(prog);
         gl.bindVertexArray(vao);
         gl.enable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
         gl.viewport(0, 0, W, H);
@@ -1969,16 +1983,16 @@ function pageLib() {
         var put3 = R._lmSkinGpuPut!(cv, 5, true);
         res.incomplete.realAgain = put3;
         gl.bindVertexArray(null);
-        gl.getExtension('WEBGL_lose_context').loseContext();
+        gpuEnd(o);
         return res;
     }
-    /* The teammate indicator and chat bubble of a WebGL cell drawn by the GL text pass
-     * (_lmGlMarks): an earlier small cell under the indicator, a later big cell over part of it,
+    /* The teammate indicator and chat bubble of a cell drawn by the label pass of the working copy's
+     * PixiJS scene (_lmGlMarks, pxSetup): an earlier small cell under the indicator, a later big cell over part of it,
      * the bubble (alpha 0.5 of textAlpha) over the cell's own body. Compared pixel by pixel with
      * Canvas2D drawing the same images (drawImage, same world transform) over the frame without
      * marks, where no later cell covers them; where the later cell covers them the frame must be
      * the frame without marks. Pixels 3 px around the cover's edge are left out (antialiasing).
-     * cfg: scale, dpr, jelly, textAlpha, restore (after a WebGL context loss), noAtlas. */
+     * cfg: scale, dpr, jelly, textAlpha, noAtlas. */
     async function marksGpu(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
         function disc(id: number, x: number, y: number, r: number, nick: string): SceneCell {
             var pts: number[] = [], n = 96;
@@ -1986,7 +2000,7 @@ function pageLib() {
             return { id: id, x: x, y: y, size: r, isVirus: false, maxPointRad: r, pts: pts, color: ['#3388ff', '#33ff66', '#cc33ff'][id % 3], nick: nick };
         }
         var scene = [disc(1, 30, -60, 45, 'under'), disc(2, 60, 80, 80, 'mate'), disc(3, 205, -55, 140, 'big')];
-        var o = setup(src, defaults, { scale: cfg.scale, jelly: cfg.jelly, map: { noNames: true, showMass: false, teammatesInd: true, showChat: true } }, scene);
+        var o = await pxSetup(src, defaults, { scale: cfg.scale, dpr: cfg.dpr, jelly: cfg.jelly, map: { noNames: true, showMass: false, teammatesInd: true, showChat: true } }, scene);
         var R = o.R, env = o.env, dpr = cfg.dpr || 1;
         R.canvasWidth = W / dpr; R.canvasHeight = H / dpr;
         /* without the label atlas: the marks get textures of their own */
@@ -2039,10 +2053,9 @@ function pageLib() {
             mate._lmMgOk = marks && mg ? R._glSkinFrame : 0;
             frame(o);
             var ok = frame(o);
-            return { ok: ok, px: pixels(R), marked: R._lmGlMarked(mate) && (!mg || R._lmGlMerged(mate)) };
+            return { ok: ok, px: gpuPixels(o), marked: R._lmGlMarked(mate) && (!mg || R._lmGlMerged(mate)) };
         }
         var before = shot(false);
-        if (cfg.restore) { await loseAndRestore(o); env.window.teammatenicks = ['mate']; before = shot(false); }
         var after = shot(true);
         /* Canvas2D: the marks drawn over the frame without them (rows flipped from readPixels) */
         var c = document.createElement('canvas');
@@ -2103,14 +2116,15 @@ function pageLib() {
             if (m > 4) res.over4++;
         }
         res.shownMean = res.shown ? res.shownSum / res.shown : 0;
-        res.glError = R.gl!.getError();
-        R.gl!.getExtension('WEBGL_lose_context').loseContext();
+        res.glError = gpuGl(o).getError();
+        gpuEnd(o);
         return res;
     }
-    /* The selected-cell ring of the GL scene (drawWebGLSelectedRing, frames whose overlay the join
-     * entrance or the death cinematic keeps) against Canvas2D drawRing over the same frame: last,
-     * over the selected cell and a later bigger cell that covers part of it. Pixels within 1.5 px
-     * of the ring's edges (antialiasing) are compared apart; nothing else may change. */
+    /* The selected-cell ring of the working copy's PixiJS frame (drawRing on the stand-in context of
+     * the layer over the cells, as drawRings draws it there; nothing through the #canvas bridge)
+     * against Canvas2D drawRing over the same frame: last, over the selected cell and a later
+     * bigger cell that covers part of it. Pixels within 1.5 px of the ring's edges (antialiasing)
+     * are compared apart; nothing else may change. */
     async function ringGpu(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
         function disc(id: number, x: number, y: number, r: number): SceneCell {
             var pts: number[] = [], n = 128;
@@ -2118,19 +2132,21 @@ function pageLib() {
             return { id: id, x: x, y: y, size: r, isVirus: false, maxPointRad: r, pts: pts, color: ['#3388ff', '#33ff66'][id % 2], nick: '' };
         }
         var r0 = cfg.size || 120;
-        var o = setup(src, defaults, { scale: cfg.scale, jelly: cfg.jelly, map: { noNames: true, showMass: false } }, [disc(1, -40, 10, r0), disc(2, r0 + 20, 40, r0 * 1.25 + 10)]);
+        var o = await pxSetup(src, defaults, { scale: cfg.scale, dpr: cfg.dpr, jelly: cfg.jelly, map: { noNames: true, showMass: false } }, [disc(1, -40, 10, r0), disc(2, r0 + 20, 40, r0 * 1.25 + 10)]);
         var R = o.R, env = o.env, dpr = cfg.dpr || 1;
         R.canvasWidth = W / dpr; R.canvasHeight = H / dpr;
         var sel = env.LM.cells.filter(function (c) { return c.id === 1; })[0];
         frame(o);
         frame(o);
-        var a0 = pixels(R);
-        if (cfg.restore) { await loseAndRestore(o); frame(o); frame(o); a0 = pixels(R); }
+        var a0 = gpuPixels(o);
         env.LM.indexedCells = { 1: sel };
         env.LM.selected = 1;
-        var ok = frame(o);
-        var drawn = R.drawWebGLSelectedRing();
-        var p1 = pixels(R);
+        /* PixiJS strokes it with drawRings on the stand-in context of the layer over the cells (its
+         * painter drawRing), twice: the second frame is read */
+        var drawn = false, ring = function (c: GlCanvas2D): void { R.drawRing(c, sel.x, sel.y, sel.size, 0.75, '#ffffff'); drawn = true; };
+        frame(o, ring);
+        var ok = frame(o, ring);
+        var p1 = gpuPixels(o);
         var c = document.createElement('canvas');
         c.width = W; c.height = H;
         var x = c.getContext('2d'), im = x.createImageData(W, H);
@@ -2148,7 +2164,7 @@ function pageLib() {
         x.setTransform(1, 0, 0, 1, 0, 0);
         var ref = x.getImageData(0, 0, W, H).data;
         var cx = W / 2 + (sel.x - R.camX) * sc, cy = H / 2 + (sel.y - R.camY) * sc, ro = sel.size * sc, ri = Math.max(0, sel.size - 20) * sc;
-        var res = { ok: ok, drawn: drawn, band: 0, bandOver2: 0, bandMax: 0, edge: 0, edgeMax: 0, edgeSum: 0, outside: 0, glError: 0, edgeMean: 0 };
+        var res = { ok: ok, drawn: drawn, band: 0, bandOver2: 0, bandMax: 0, edge: 0, edgeMax: 0, edgeSum: 0, outside: 0, glError: 0, edgeMean: 0, ink: o.P!.ink || 0, miss: o.P!.fxMiss || 0 };
         for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
             var dd = Math.sqrt((xx + 0.5 - cx) * (xx + 0.5 - cx) + (yy + 0.5 - cy) * (yy + 0.5 - cy));
             var gs = ((H - 1 - yy) * W + xx) * 4, rs = (yy * W + xx) * 4;
@@ -2162,18 +2178,18 @@ function pageLib() {
             if (p1[gs] !== a0[gs] || p1[gs + 1] !== a0[gs + 1] || p1[gs + 2] !== a0[gs + 2] || p1[gs + 3] !== a0[gs + 3]) res.outside++;
         }
         res.edgeMean = res.edge ? res.edgeSum / res.edge : 0;
-        res.glError = R.gl!.getError();
-        R.gl!.getExtension('WEBGL_lose_context').loseContext();
+        res.glError = gpuGl(o).getError();
+        gpuEnd(o);
         return res;
     }
-    /* The FB friend badge and a special effect of an own WebGL cell drawn by the GL text pass
-     * (_lmGlMarks 0), then its multibox ring over them (_lmGlRingOne; the ring pass leaves the
+    /* The FB friend badge and a special effect of an own cell drawn by the label pass of the working
+     * copy's PixiJS scene (_lmGlMarks 0, pxSetup), then its multibox ring over them (_lmGlRingOne; the ring pass leaves the
      * cell out): an earlier small cell under them, a later big cell over part of the effect.
      * Pixels compared with Canvas2D drawing the same two images (drawImage, same world transform)
      * over the frame without them; where the later cell covers them, and in the ring band (drawn
      * over them as in Canvas2D), the frame must be the frame without them. 3 px around the
      * cover's edge and 2 px around the ring band's edges are left out (antialiasing).
-     * cfg: scale, dpr, jelly, restore (after a WebGL context loss), skinAlpha (transparent skins). */
+     * cfg: scale, dpr, jelly, skinAlpha (transparent skins). */
     async function fgGpu(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
         function disc(id: number, x: number, y: number, r: number, nick: string, own?: number): SceneCell {
             var pts: number[] = [], n = 96;
@@ -2183,7 +2199,7 @@ function pageLib() {
         var scene = [disc(1, 40, -150, 45, 'under'), disc(2, 0, 0, 151, 'mate', 1), disc(3, -200, -230, 150, 'big')];
         var map: Record<string, unknown> = { noNames: true, showMass: false, FBTracking: true };
         if (cfg.skinAlpha) { map.transparentSkins = true; map.myTransparentSkin = true; }
-        var o = setup(src, defaults, { scale: cfg.scale, jelly: cfg.jelly, map: map, settings: cfg.skinAlpha ? { skinsAlpha: cfg.skinAlpha } : {} }, scene);
+        var o = await pxSetup(src, defaults, { scale: cfg.scale, dpr: cfg.dpr, jelly: cfg.jelly, map: map, settings: cfg.skinAlpha ? { skinsAlpha: cfg.skinAlpha } : {} }, scene);
         var R = o.R, env = o.env, dpr = cfg.dpr || 1;
         R.canvasWidth = W / dpr; R.canvasHeight = H / dpr;
         /* the badge: stripes, an alpha ramp and a hole; the effect: a checker with a soft edge */
@@ -2211,10 +2227,9 @@ function pageLib() {
             mate._lmFgOk = on ? R._glSkinFrame : 0;
             frame(o);
             var ok = frame(o);
-            return { ok: ok, px: pixels(R), done: R._lmGlFgDone(mate) };
+            return { ok: ok, px: gpuPixels(o), done: R._lmGlFgDone(mate) };
         }
         var before = shot(false);
-        if (cfg.restore) { await loseAndRestore(o); before = shot(false); }
         var after = shot(true);
         var ring = new Float32Array(9), hasRing = R._lmMbRingPut(mate, ring, 0, R.scale);
         var c = document.createElement('canvas');
@@ -2278,12 +2293,13 @@ function pageLib() {
             if (m > 4) res.over4++;
         }
         res.shownMean = res.shown ? res.shownSum / res.shown : 0;
-        res.glError = R.gl!.getError();
-        R.gl!.getExtension('WEBGL_lose_context').loseContext();
+        res.glError = gpuGl(o).getError();
+        gpuEnd(o);
         window.SpecialEffectPlayers = undefined;
         return res;
     }
-    /* Cell contours drawn by the GL batch (u_contour / the ring in the jelly fill stream) against
+    /* Cell contours drawn by the working copy's PixiJS scene (pxSetup; u_contour / the ring in the
+     * jelly fill stream of the shared cell shaders) against
      * Canvas2D doing what Cell.draw does: per cell in order, the body stroked 20 wide in its colour
      * (at cellsAlpha), then the skin clipped to the body (jelly: with its border stroke). Cells:
      * one without skin seen through the empty inside of a later big one, an opaque skin, a skin
@@ -2291,7 +2307,7 @@ function pageLib() {
      * apart (texture filtering); cfg.labels: the earlier cell's nick must show through.
      * cfg.fill: contours off, the bodies filled (the jelly skin border clipped to the body, as
      * Cell.draw: nothing of it outside). */
-    function contoursGpu(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
+    async function contoursGpu(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg) {
         function disc(id: number, x: number, y: number, r: number, color: string, nick: string): SceneCell {
             var pts: number[] = [], n = 128;
             for (var i = 0; i < n; i++) pts.push(x + Math.cos(i / n * 2 * Math.PI) * r, y + Math.sin(i / n * 2 * Math.PI) * r);
@@ -2302,12 +2318,12 @@ function pageLib() {
         var map = { noNames: !cfg.labels, showMass: false, cellContours: !cfg.fill };
         var settings: Record<string, unknown> = {};
         if (cfg.alpha) { map['noNames'] = !cfg.labels; (map as Record<string, unknown>).transparentCells = true; settings.cellsAlpha = cfg.alpha; }
-        var o = setup(src, defaults, { scale: cfg.scale, jelly: cfg.jelly, map: map, settings: settings }, scene);
+        var o = await pxSetup(src, defaults, { scale: cfg.scale, dpr: cfg.dpr, jelly: cfg.jelly, map: map, settings: settings }, scene);
         var R = o.R, env = o.env, dpr = cfg.dpr || 1;
         R.canvasWidth = W / dpr; R.canvasHeight = H / dpr;
         frame(o);
         var ok = frame(o);
-        var p1 = pixels(R);
+        var p1 = gpuPixels(o);
         var res = { ok: ok, strict: 0, strictMax: 0, over2: 0, skin: 0, skinSum: 0, skinOver24: 0, edge: 0, edgeSum: 0, edgeMax: 0,
             rim: 0, hollow: '', labelPx: 0, glError: 0, edgeMean: 0, skinMean: 0 };
         var sc = cfg.scale * dpr, cells = env.LM.cells, skins = window.__glbSkinned;
@@ -2315,15 +2331,15 @@ function pageLib() {
             /* the same frame without the nick: pixels inside the earlier cell must differ */
             env.defaultmapsettings.noNames = true;
             frame(o); frame(o);
-            var p0 = pixels(R), c1 = cells[0];
+            var p0 = gpuPixels(o), c1 = cells[0];
             for (var ly = 0; ly < H; ly++) for (var lx = 0; lx < W; lx++) {
                 var wx = (lx + 0.5 - W / 2) / sc + R.camX, wy = (ly + 0.5 - H / 2) / sc + R.camY;
                 if ((wx - c1.x) * (wx - c1.x) + (wy - c1.y) * (wy - c1.y) > 50 * 50) continue;
                 var li = ((H - 1 - ly) * W + lx) * 4;
                 if (p0[li] !== p1[li] || p0[li + 1] !== p1[li + 1] || p0[li + 2] !== p1[li + 2]) res.labelPx++;
             }
-            res.glError = R.gl!.getError();
-            R.gl!.getExtension('WEBGL_lose_context').loseContext();
+            res.glError = gpuGl(o).getError();
+            gpuEnd(o);
             return res;
         }
         var c = document.createElement('canvas');
@@ -2406,17 +2422,17 @@ function pageLib() {
         res.hollow = [p1[hs], p1[hs + 1], p1[hs + 2], p1[hs + 3]].join(',');
         res.edgeMean = res.edge ? res.edgeSum / res.edge : 0;
         res.skinMean = res.skin ? res.skinSum / res.skin : 0;
-        res.glError = R.gl!.getError();
-        R.gl!.getExtension('WEBGL_lose_context').loseContext();
+        res.glError = gpuGl(o).getError();
+        gpuEnd(o);
         return res;
     }
-    /* The nick and mass of the GPU text pass against Cell.draw's Canvas2D nick and mass (c2d: the
-     * working copy's irenderfromagario and cell methods, cellLabels() of the node part), one cell per frame:
-     * nick red and mass blue (strokes darker), the ink centre (weighted by that channel) of each
-     * in both pictures. A frame that falls back to Canvas2D must not move the labels.
-     * cfg: scale, dpr, sizes (cell radii), map, settings, nick, virus; pixi (--pixi, the
-     * PixiJS renderer): the labels of the PixiJS scene (drawPixiCellScene, window.PIXI injected) over
-     * black bodies (no red or blue ink of their own) instead of the WebGL text pass. */
+    /* The nick and mass of the working copy's PixiJS scene (drawPixiCellScene, window.PIXI injected;
+     * over black bodies, no red or blue ink of their own) against Cell.draw's Canvas2D nick and mass
+     * (c2d: the working copy's irenderfromagario and cell methods, cellLabels() of the node part), one
+     * cell per frame: nick red and mass blue (strokes darker), the ink centre (weighted by that
+     * channel) of each in both pictures. A frame that falls back to Canvas2D must not move the labels.
+     * cfg: scale, dpr, sizes (cell radii), map, settings, nick, virus; pixi must be true (the WebGL
+     * text pass of the working copy is retired, #74 R). */
     /* B4: the atlas frames of the last labelAlign with ownLabels null, by size index */
     var ownOracle: Uint8Array[] = [];
     async function labelAlign(src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg, c2d: string) {
@@ -2425,45 +2441,41 @@ function pageLib() {
             map: Object.assign({ noNames: false, showMass: true, namesStroke: true, massStroke: true, shortMass: false }, cfg.pixi ? { virusGlow: false } : {}, cfg.map || {}),
             settings: Object.assign({ namesColor: '#ff0000', namesStrokeColor: '#800000', massColor: '#0000ff', massStrokeColor: '#000080', textAlpha: 1 },
                 cfg.pixi ? { virusColor: '#000000', virusStrokeColor: '#000000', mVirusColor: '#000000', mVirusStrokeColor: '#000000' } : {}, cfg.settings || {}) };
-        var o: GlSetupObj | undefined, R: GlRenderer, env: GlEnv, gl: GlContext, P: GlPixiState | null = null, host: GlDiv | null = null;
+        var R: GlRenderer, env: GlEnv, gl: GlContext, P: GlPixiState | null = null, host: GlDiv | null = null;
         var ownWay = { direct: 0, staged: 0 };
-        if (cfg.pixi) {
-            env = makeEnv(defaults, lcfg);
-            env.window.PIXI = window.PIXI;
-            window.__glbScale = cfg.scale;
-            R = ((0, eval)('(' + src + ')') as (e: GlEnv) => GlRenderer)(env);
-            host = document.createElement('div');
-            document.body.appendChild(host);
-            var mc = document.createElement('canvas');
-            mc.width = W; mc.height = H;
-            host.appendChild(mc);
-            R.canvas = mc;
-            /* the PixiJS screen W x H device pixels at this pixel ratio */
-            R.canvasWidth = W / dpr; R.canvasHeight = H / dpr; R.dpr = dpr;
-            R.scale = cfg.scale; R.camX = 0; R.camY = 0;
-            R._skinHalf = false;
-            if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas()) { host.remove(); return { rows: [], glError: -1, why: 'no _lmPixiSetCanvas' }; }
-            await R._lmPixiStart();
-            P = R._lmPixi || null;
-            if (!P || P.state !== 'ready') { host.remove(); return { rows: [], glError: -1, why: 'PixiJS not ready' }; }
-            R._lmPixiResize();
-            gl = P.renderer.gl;
-            /* B4 (--standalone-labels): each label in a texture of its own, from cold entries (this
-             * renderer is new): direct (no atlas: _textCanvas uploaded) or staged (the atlas has no
-             * slot: copied from its staging canvas on the GPU) */
-            if (cfg.ownLabels === 'staged') R._lmTextAtlasSlot = function () { return null; };
-            else if (cfg.ownLabels === 'direct') R._lmTextAtlasGet = function () { return null as unknown as GlAtlas; };
-            /* which way each own texture was filled: from _textCanvas or from the stage */
-            var ownPut = R._lmPixiTextOwnPut;
-            if (cfg.ownLabels && ownPut) {
-                R._lmPixiTextOwnPut = function (this: GlRenderer, e, w, h, at, stage) {
-                    ownWay[stage ? 'staged' : 'direct']++;
-                    return ownPut!.call(this, e, w, h, at, stage);
-                };
-            }
-        } else {
-            o = setup(src, defaults, lcfg, []);
-            R = o.R; env = o.env; gl = R.gl!;
+        if (!cfg.pixi) return { rows: [], glError: -1, why: 'labelAlign draws with PixiJS only (cfg.pixi)' };
+        env = makeEnv(defaults, lcfg);
+        env.window.PIXI = window.PIXI;
+        window.__glbScale = cfg.scale;
+        R = ((0, eval)('(' + src + ')') as (e: GlEnv) => GlRenderer)(env);
+        host = document.createElement('div');
+        document.body.appendChild(host);
+        var mc = document.createElement('canvas');
+        mc.width = W; mc.height = H;
+        host.appendChild(mc);
+        R.canvas = mc;
+        /* the PixiJS screen W x H device pixels at this pixel ratio */
+        R.canvasWidth = W / dpr; R.canvasHeight = H / dpr; R.dpr = dpr;
+        R.scale = cfg.scale; R.camX = 0; R.camY = 0;
+        R._skinHalf = false;
+        if (!R._lmPixiSetCanvas || !R._lmPixiSetCanvas()) { host.remove(); return { rows: [], glError: -1, why: 'no _lmPixiSetCanvas' }; }
+        await R._lmPixiStart();
+        P = R._lmPixi || null;
+        if (!P || P.state !== 'ready') { host.remove(); return { rows: [], glError: -1, why: 'PixiJS not ready' }; }
+        R._lmPixiResize();
+        gl = P.renderer.gl;
+        /* B4 (--standalone-labels): each label in a texture of its own, from cold entries (this
+         * renderer is new): direct (no atlas: _textCanvas uploaded) or staged (the atlas has no
+         * slot: copied from its staging canvas on the GPU) */
+        if (cfg.ownLabels === 'staged') R._lmTextAtlasSlot = function () { return null; };
+        else if (cfg.ownLabels === 'direct') R._lmTextAtlasGet = function () { return null as unknown as GlAtlas; };
+        /* which way each own texture was filled: from _textCanvas or from the stage */
+        var ownPut = R._lmPixiTextOwnPut;
+        if (cfg.ownLabels && ownPut) {
+            R._lmPixiTextOwnPut = function (this: GlRenderer, e, w, h, at, stage) {
+                ownWay[stage ? 'staged' : 'direct']++;
+                return ownPut!.call(this, e, w, h, at, stage);
+            };
         }
         R.canvasWidth = W / dpr; R.canvasHeight = H / dpr; R.dpr = dpr;
         env.application.setAutoHideCellInfo = function () { return false; };
@@ -2500,21 +2512,13 @@ function pageLib() {
             R._glSkinFrame = (R._glSkinFrame || 0) + 1;
             var g: Uint8Array, ownN = 0, sceneOk = true, presentOk = true;
             ownWay.direct = ownWay.staged = 0;
-            if (P) {
-                R._lmPixiFrameStart();
-                sceneOk = R.drawPixiCellScene([cell]) !== false;
-                /* (the labels drawn from their own textures; read before the next frame start resets it) */
-                ownN = P.textOwnN || 0;
-                presentOk = R._lmPixiPresent() !== false && R._lmPixi === P;
-                g = new Uint8Array(W * H * 4);
-                gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, g);
-            } else {
-                gl.clearColor(0, 0, 0, 0);
-                gl.depthMask(true);
-                gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-                R.drawWebGLTextPass!(gl, [cell]);
-                g = pixels(R);
-            }
+            R._lmPixiFrameStart();
+            sceneOk = R.drawPixiCellScene([cell]) !== false;
+            /* (the labels drawn from their own textures; read before the next frame start resets it) */
+            ownN = P.textOwnN || 0;
+            presentOk = R._lmPixiPresent() !== false && R._lmPixi === P;
+            g = new Uint8Array(W * H * 4);
+            gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, g);
             /* the constructor's virMassSize (cell-model.js) */
             var c = make({ x: cell.x, y: cell.y, size: r, isVirus: cell.isVirus, targetNick: nick, nick: nick, isPlayerCell: false, isPlayerCellMulti: false, margin: 0, virMassSize: 26 });
             x.setTransform(1, 0, 0, 1, 0, 0);
@@ -2547,10 +2551,8 @@ function pageLib() {
                 massGl: gm && +gm.y.toFixed(2), mass2d: cm && +cm.y.toFixed(2), massDy: gm && cm ? +(gm.y - cm.y).toFixed(2) : null, massH: [gm && gm.h, cm && cm.h] });
         }
         var res = { rows: out, glError: gl.getError() };
-        if (P) {
-            try { P.renderer.destroy(); } catch (_e) { }
-            host!.remove();
-        } else gl.getExtension('WEBGL_lose_context').loseContext();
+        try { P.renderer.destroy(); } catch (_e) { }
+        host!.remove();
         return res;
     }
     return {
@@ -2563,10 +2565,8 @@ function pageLib() {
         fgGpu: fgGpu,
         atlasUploads: atlasUploads,
         atlasCapacity: atlasCapacity,
-        atlasOracle: atlasOracle,
         virusPixel: virusPixel,
         cellPixel: cellPixel,
-        dlVirus: dlVirus,
         pixiDlVirus: pixiDlVirus,
         skinUploads: skinUploads,
         /* --pixi (PixiJS): the cell bodies drawn by the WebGL batch of the frozen reference (refSrc,
@@ -4156,26 +4156,28 @@ function pageLib() {
         setup: setup,
         frame: frame,
         pixels: pixels,
-        compare: async function (oldSrc: string, newSrc: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg, scene: SceneCell[]) {
-            var a = setup(oldSrc, defaults, cfg, scene), b = setup(newSrc, defaults, cfg, scene);
-            /* two frames: textures are made in the first, the second is the steady state */
-            frame(a); frame(b);
-            if (cfg.restore) {
-                await loseAndRestore(a);
-                await loseAndRestore(b);
-                frame(a); frame(b);
+        /* the default mode: the working copy's PixiJS frame of a scene (pxSetup, two frames: textures
+         * are made in the first, the second is the steady state), read back: the rows of the tile
+         * (x, y, w, h: top-down screen pixels, premultiplied RGBA as readPixels gives them) as base64,
+         * a hash of the whole frame, its lit pixels */
+        pixiFrame: async function (newSrc: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg, scene: SceneCell[], tile: number[]) {
+            var o = await pxSetup(newSrc, defaults, cfg, scene), R = o.R;
+            R._glSkinFrame = (R._glSkinFrame || 0) + 1;
+            frame(o);
+            R._glSkinFrame++;
+            var ok = frame(o), px = gpuPixels(o), err = gpuGl(o).getError();
+            var r = diff(px, px, null), tx = tile[0], ty = tile[1], tw = tile[2], th = tile[3], bin = '', lit = 0;
+            for (var y = 0; y < th; y++) {
+                var row = (H - 1 - (ty + y)) * W * 4 + tx * 4;
+                for (var i = 0; i < tw * 4; i++) {
+                    bin += String.fromCharCode(px[row + i]);
+                    if ((i & 3) === 3 && px[row + i]) lit++;
+                }
             }
-            var okA = frame(a), okB = frame(b);
-            var pa = pixels(a.R), pb = pixels(b.R);
-            var mask = outerBorderMask(b, cfg) || circleEdgeMask(b, cfg);
-            var r = diff(pa, pb, mask);
-            r.maskPx = maskCount(mask);
-            r.okOld = okA; r.okNew = okB;
-            r.glError = b.R.gl!.getError();
-            if (cfg.dump) { r.pngOld = png(pa); r.pngNew = png(pb); }
-            a.R.gl!.getExtension('WEBGL_lose_context').loseContext();
-            b.R.gl!.getExtension('WEBGL_lose_context').loseContext();
-            return r;
+            var res = { ok: ok, glError: err, bodies: 0, hash: r.hashNew, lit: r.litPixels, tileLit: lit, tile: btoa(bin), png: cfg.dump ? png(px) : '' };
+            o.env.LM.cells.forEach(function (c) { if (c._webglZ !== undefined) res.bodies++; });
+            gpuEnd(o);
+            return res;
         },
         bench: function (src: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }, cfg: GlCfg, scene: SceneCell[], frames: number): GlBenchRes {
             var o = setup(src, defaults, cfg, scene), gl = o.R.gl!;
@@ -4401,7 +4403,7 @@ interface MarksGpuRes {
     ok: boolean; marked: boolean; glError: number; shown: number; shownMax: number; shownMean: number; over4: number; covered: number; coveredDiff: number; outside: number;
 }
 interface RingGpuRes {
-    ok: boolean; drawn: boolean; glError: number; band: number; bandMax: number; bandOver2: number; edge: number; edgeMax: number; edgeMean: number; outside: number;
+    ok: boolean; drawn: boolean; glError: number; band: number; bandMax: number; bandOver2: number; edge: number; edgeMax: number; edgeMean: number; outside: number; ink: number; miss: number;
 }
 interface FgGpuRes {
     ok: boolean; done: boolean; ring: boolean; glError: number; shown: number; shownMax: number; shownMean: number; over4: number; covered: number; coveredDiff: number; ringPx: number; ringDiff: number; outside: number;
@@ -4414,9 +4416,6 @@ interface AtlasUploadsRes {
 }
 interface AtlasCapRes {
     labels: number; own: number; pages: number; layers: number; maxPages: number; texels: number; glError: number;
-}
-interface AtlasOracleRes {
-    prefilled: boolean; okOld: boolean; okNew: boolean; differing: number; lit: number; banks: number; bankCount: number; layers: number; pages: string; pagesSame: number; mass: number; massSame: number; labels: number; max: number; maskPx: number; glError: number;
 }
 interface PixelRes { ok: boolean; px: number[]; glError: number; color?: string }
 interface SkinUploadsRes {
@@ -5468,13 +5467,55 @@ async function main(): Promise<void> {
             }
             return nf;
         };
+        /* every mode draws with the working copy's PixiJS renderer (its custom WebGL renderer is retired,
+         * #74 R): the PixiJS bundle (--pixi FILE, default the vendored one) */
+        const pixiIdx = args.indexOf('--pixi');
+        const pf = (pixiIdx >= 0 && args[pixiIdx + 1] && !args[pixiIdx + 1].startsWith('--')) ? args[pixiIdx + 1] :
+            path.join(root, 'LMexpress', 'vendor', 'pixi-8.23.0.min.js');
+        await evaluate(fs.readFileSync(pf, 'utf8') + '\n;typeof PIXI');
+        /* the PixiJS labels where Cell.draw's Canvas2D has them (--pixi --labels: only these) */
+        const pixiLabels = async (): Promise<number> => {
+            const c2dp = cellLabels(_lmReadSource('ogario/ogario.v4.js'));
+            if (c2dp) return labelChecks(c2dp, true);
+            console.log('FAIL PixiJS label alignment: irenderfromagario or a cell label method could not be cut out of the source');
+            return 1;
+        };
+        /* V1-9: the Dying Light virus picture on PixiJS against Canvas2D, live and removed (--dlvirus --pixi: only these) */
+        const pixiDl = async (): Promise<number> => {
+            const dlf = NEW.factory.replace(/return R;\n\}$/, 'R.__dl = { sync: lmDlSync, draw: lmDlVirusDraw }; return R;\n}');
+            if (dlf === NEW.factory) { console.log('FAIL V1-9 Dying Light virus picture on PixiJS: lmDlSync / lmDlVirusDraw could not be exposed from the renderer factory'); return 1; }
+            await evaluate('window.__glbNewDl = ' + JSON.stringify(dlf) + '; true');
+            await evaluate('window.__glbVirusFns = ' + JSON.stringify(cellMethods(_lmReadSource('ogario/ogario.v4.js'), ['lmStaticVirusBodyPath', 'lmVirusSpikePath'], '')) + '; true');
+            let nf = 0;
+            for (const removed of [false, true]) {
+                for (const jelly of [false, true]) {
+                    for (const tr of [false, true]) {
+                        const nm = 'V1-9 Dying Light virus picture on PixiJS, ' + (removed ? 'removed (fading out)' : 'live') + ', jelly ' + (jelly ? 'on' : 'off') + (tr ? ', transparent viruses 0.4' : '');
+                        if (ONLY && nm.indexOf(ONLY) < 0) continue;
+                        const dumpDir = opt('--dump', null);
+                        const cfg = { scale: 1, jelly: jelly, removed: removed, dump: !!dumpDir, map: { virColors: false, virusGlow: false, showMass: false, showCellShadows: false, transparentViruses: tr }, settings: { virusAlpha: 0.4 } };
+                        const v = await evaluate<DlVirusRes & { why?: string; pixiGlError?: number; ink?: number; miss?: number }>('__glb.pixiDlVirus(__glbNewDl, __glbDefaults, ' + JSON.stringify(cfg) + ')');
+                        if (v.pngGl && dumpDir) { for (const k of ['pngGl', 'pngRef'] as const) { fs.writeFileSync(path.join(dumpDir, 'pixidl-' + (removed ? 'r' : 'l') + (jelly ? 'j' : 'n') + (tr ? 't' : 'o') + '-' + k.slice(3).toLowerCase() + '.png'), Buffer.from(v[k]!.split(',')[1], 'base64')); delete v[k]; } }
+                        if (v.why) { console.log('FAIL ' + nm + ': ' + v.why); nf++; continue; }
+                        console.log('     ' + nm + ': ' + v.n + ' px inside, pictured ' + v.pictured + ' (PixiJS ' + v.glPictured + '), differing > 8: ' + v.over8 + ', mean ' + v.mean.toFixed(2) + ', max ' + v.max.toFixed(0) + ', 2D calls on #canvas ' + v.ink + ', left out ' + v.miss);
+                        const okv = v.ok && v.pixiGlError === 0 && v.ink === 0 && v.miss === 0 && v.pictured > v.n * 0.5 && v.over8 <= v.n * 0.01 && v.mean <= 1.5;
+                        if (!okv) nf++;
+                        console.log((okv ? 'ok   ' : 'FAIL ') + nm + ': PixiJS draws it as Canvas2D (inside the body, over 1 % differing by more than 8 fails), nothing through the bridge');
+                    }
+                }
+            }
+            /* Dying Light off: the virus body is its colour only (nothing pictured in either) */
+            if (!ONLY || 'Dying Light off'.indexOf(ONLY) >= 0) {
+                const off = await evaluate<DlVirusRes & { why?: string; pixiGlError?: number }>('__glb.pixiDlVirus(__glbNewDl, __glbDefaults, ' + JSON.stringify({ scale: 1, jelly: false, off: true, map: { virColors: false, virusGlow: false, showMass: false, showCellShadows: false } }) + ')');
+                const okOff = !off.why && off.ok && off.pixiGlError === 0 && off.pictured === 0 && off.glPictured === 0 && off.over8 === 0;
+                if (!okOff) nf++;
+                console.log((okOff ? 'ok   ' : 'FAIL ') + 'Dying Light off on PixiJS: the virus body is its colour only in both (' + off.glPictured + ' px pictured on PixiJS' + (off.why ? ', ' + off.why : '') + ')');
+            }
+            return nf;
+        };
         /* ---- --pixi [FILE] (PixiJS): the PixiJS cell bodies, grid, food and land against the WebGL ones of the
          * frozen reference (V1-1: --ref, default PIXI_REF), the rest against Canvas2D ---- */
         if (PIXI) {
-            const pixiIdx = args.indexOf('--pixi');
-            const pf = (args[pixiIdx + 1] && !args[pixiIdx + 1].startsWith('--')) ? args[pixiIdx + 1] :
-                path.join(root, 'LMexpress', 'vendor', 'pixi-8.23.0.min.js');
-            await evaluate(fs.readFileSync(pf, 'utf8') + '\n;typeof PIXI');
             if (args.includes('--jelly-mask-gate')) {
                 type MaskResult = {
                     caseName: string;
@@ -5896,13 +5937,6 @@ async function main(): Promise<void> {
                 return done(0);
             }
             let pf2 = 0;
-            /* the PixiJS labels where Cell.draw's Canvas2D has them (--pixi --labels: only these) */
-            const pixiLabels = async (): Promise<number> => {
-                const c2dp = cellLabels(_lmReadSource('ogario/ogario.v4.js'));
-                if (c2dp) return labelChecks(c2dp, true);
-                console.log('FAIL PixiJS label alignment: irenderfromagario or a cell label method could not be cut out of the source');
-                return 1;
-            };
             /* B4 (--standalone-labels): the labels drawn from textures of their own, forced, from cold
              * entries (a new renderer each run): direct (no atlas, _textCanvas uploaded) and staged
              * (the atlas has no slot, a copy from the staging canvas). Each frame is compared with
@@ -6046,32 +6080,6 @@ async function main(): Promise<void> {
                 console.log(pf2 ? pf2 + ' check(s) failed (--pixi --labels)' : 'glbatch ok (--pixi --labels)');
                 return done(pf2 ? 1 : 0);
             }
-            /* V1-9: the Dying Light virus picture on PixiJS against Canvas2D, live and removed (--dlvirus --pixi: only these) */
-            const pixiDl = async (): Promise<number> => {
-                const dlf = NEW.factory.replace(/return R;\n\}$/, 'R.__dl = { sync: lmDlSync, draw: lmDlVirusDraw }; return R;\n}');
-                if (dlf === NEW.factory) { console.log('FAIL V1-9 Dying Light virus picture on PixiJS: lmDlSync / lmDlVirusDraw could not be exposed from the renderer factory'); return 1; }
-                await evaluate('window.__glbNewDl = ' + JSON.stringify(dlf) + '; true');
-                await evaluate('window.__glbVirusFns = ' + JSON.stringify(cellMethods(_lmReadSource('ogario/ogario.v4.js'), ['lmStaticVirusBodyPath', 'lmVirusSpikePath'], '')) + '; true');
-                let nf = 0;
-                for (const removed of [false, true]) {
-                    for (const jelly of [false, true]) {
-                        for (const tr of [false, true]) {
-                            const nm = 'V1-9 Dying Light virus picture on PixiJS, ' + (removed ? 'removed (fading out)' : 'live') + ', jelly ' + (jelly ? 'on' : 'off') + (tr ? ', transparent viruses 0.4' : '');
-                            if (ONLY && nm.indexOf(ONLY) < 0) continue;
-                            const dumpDir = opt('--dump', null);
-                            const cfg = { scale: 1, jelly: jelly, removed: removed, dump: !!dumpDir, map: { virColors: false, virusGlow: false, showMass: false, showCellShadows: false, transparentViruses: tr }, settings: { virusAlpha: 0.4 } };
-                            const v = await evaluate<DlVirusRes & { why?: string; pixiGlError?: number; ink?: number; miss?: number }>('__glb.pixiDlVirus(__glbNewDl, __glbDefaults, ' + JSON.stringify(cfg) + ')');
-                            if (v.pngGl && dumpDir) { for (const k of ['pngGl', 'pngRef'] as const) { fs.writeFileSync(path.join(dumpDir, 'pixidl-' + (removed ? 'r' : 'l') + (jelly ? 'j' : 'n') + (tr ? 't' : 'o') + '-' + k.slice(3).toLowerCase() + '.png'), Buffer.from(v[k]!.split(',')[1], 'base64')); delete v[k]; } }
-                            if (v.why) { console.log('FAIL ' + nm + ': ' + v.why); nf++; continue; }
-                            console.log('     ' + nm + ': ' + v.n + ' px inside, pictured ' + v.pictured + ' (PixiJS ' + v.glPictured + '), differing > 8: ' + v.over8 + ', mean ' + v.mean.toFixed(2) + ', max ' + v.max.toFixed(0) + ', 2D calls on #canvas ' + v.ink + ', left out ' + v.miss);
-                            const okv = v.ok && v.pixiGlError === 0 && v.ink === 0 && v.miss === 0 && v.pictured > v.n * 0.5 && v.over8 <= v.n * 0.01 && v.mean <= 1.5;
-                            if (!okv) nf++;
-                            console.log((okv ? 'ok   ' : 'FAIL ') + nm + ': PixiJS draws it as Canvas2D (inside the body, over 1 % differing by more than 8 fails), nothing through the bridge');
-                        }
-                    }
-                }
-                return nf;
-            };
             if (DLVIRUS) {
                 pf2 += await pixiDl();
                 if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
@@ -7173,55 +7181,25 @@ async function main(): Promise<void> {
             return done(pf2 ? 1 : 0);
         }
 
-        /* ---- the Dying Light virus picture: WebGL against Canvas2D (--dlvirus: only this) ---- */
-        const dlFactory = NEW.factory.replace(/return R;\n\}$/, 'R.__dl = { sync: lmDlSync, draw: lmDlVirusDraw }; return R;\n}');
-        let dlFailed = 0;
-        if (dlFactory !== NEW.factory) {
-            await evaluate('window.__glbNewDl = ' + JSON.stringify(dlFactory) + '; true');
-            for (const jelly of [false, true]) {
-                for (const tr of [false, true]) {
-                    const dumpDir = opt('--dump', null);
-                    const cfg: { scale: number; jelly: boolean; dump?: boolean; map: Record<string, unknown>; settings: Record<string, unknown> } = {
-                        scale: 1, jelly: jelly, map: { virColors: false, virusGlow: false, showMass: false, transparentViruses: tr }, settings: { virusAlpha: 0.4 }
-                    };
-                    const nm = 'Dying Light virus picture, jelly ' + (jelly ? 'on' : 'off') + (tr ? ', transparent viruses 0.4' : '');
-                    if (dumpDir) cfg.dump = true;
-                    const v = await evaluate<DlVirusRes>('__glb.dlVirus(__glbNewDl, __glbDefaults, ' + JSON.stringify(cfg) + ')');
-                    if (v.pngGl && dumpDir) { for (const k of ['pngGl', 'pngRef'] as const) { fs.writeFileSync(path.join(dumpDir, 'dlvirus-' + (jelly ? 'j' : 'n') + (tr ? 't' : 'o') + '-' + k.slice(3).toLowerCase() + '.png'), Buffer.from(v[k]!.split(',')[1], 'base64')); delete v[k]; } }
-                    console.log('     ' + nm + ': ' + v.n + ' px inside, pictured ' + v.pictured + ' (WebGL ' + v.glPictured + '), differing > 8: ' + v.over8 + ', mean ' + v.mean.toFixed(2) + ', max ' + v.max.toFixed(0));
-                    const okv = v.ok && v.glError === 0 && v.pictured > v.n * 0.5 && v.over8 <= v.n * 0.01 && v.mean <= 1.5;
-                    if (!okv) dlFailed++;
-                    console.log((okv ? 'ok   ' : 'FAIL ') + nm + ': WebGL draws it as Canvas2D (inside the body, over 1 % differing by more than 8 fails)');
-                }
-            }
-            const off = await evaluate<DlVirusRes>('__glb.dlVirus(__glbNewDl, __glbDefaults, ' + JSON.stringify({ scale: 1, jelly: false, off: true, map: { virColors: false, virusGlow: false, showMass: false } }) + ')');
-            const okOff = off.ok && off.glError === 0 && off.pictured === 0 && off.glPictured === 0 && off.over8 === 0;
-            if (!okOff) dlFailed++;
-            console.log((okOff ? 'ok   ' : 'FAIL ') + 'Dying Light off: the virus body is its colour only in both (' + off.glPictured + ' px pictured on WebGL)');
-        } else {
-            /* the factory's end changed: the virus picture checks would silently not run */
-            dlFailed++;
-            console.log('FAIL Dying Light virus picture: lmDlSync / lmDlVirusDraw could not be exposed from the renderer factory');
-        }
+        /* ---- the default mode, --fx, --labels and --dlvirus: the working copy's PixiJS renderer against
+         * Canvas2D (Cell.draw's labels, the Dying Light virus picture, drawImage of the marks, drawRing,
+         * the contours as Cell.draw strokes them) and against the PNG goldens of the scene cases ---- */
+        let failed = 0;
+        const check = (name: string, ok: boolean): void => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) failed++; };
+        /* the Dying Light virus picture on PixiJS against Canvas2D (--dlvirus: only this) */
+        if (!FX) failed += await pixiDl();
         if (DLVIRUS) {
-            if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); dlFailed++; }
-            console.log(dlFailed ? dlFailed + ' check(s) failed' : 'glbatch ok (--dlvirus)');
-            return done(dlFailed ? 1 : 0);
+            if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); failed++; }
+            console.log(failed ? failed + ' check(s) failed' : 'glbatch ok (--dlvirus)');
+            return done(failed ? 1 : 0);
         }
-        /* ---- nick and mass: the GPU text pass where Cell.draw's Canvas2D puts them (--labels: only this) ---- */
-        let labelFailed = 0;
+        /* nick and mass of the PixiJS scene where Cell.draw's Canvas2D puts them (--labels: only these) */
         if (!FX) {
-            const c2d = cellLabels(_lmReadSource('ogario/ogario.v4.js'));
-            if (!c2d) {
-                labelFailed++;
-                console.log('FAIL label alignment: irenderfromagario or a cell label method could not be cut out of the source');
-            } else {
-                labelFailed += await labelChecks(c2d, false);
-            }
+            failed += await pixiLabels();
             if (LABELS) {
-                if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); labelFailed++; }
-                console.log(labelFailed ? labelFailed + ' check(s) failed' : 'glbatch ok (--labels)');
-                return done(labelFailed ? 1 : 0);
+                if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); failed++; }
+                console.log(failed ? failed + ' check(s) failed' : 'glbatch ok (--labels)');
+                return done(failed ? 1 : 0);
             }
         }
         const sceneCache = new Map<string, SceneCell[]>();
@@ -7230,117 +7208,117 @@ async function main(): Promise<void> {
             if (!sceneCache.has(k)) sceneCache.set(k, await buildScene(J, n, seed));
             return sceneCache.get(k)!;
         };
-        let failed = dlFailed + labelFailed;
-        const check = (name: string, ok: boolean): void => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) failed++; };
 
-        /* ---- visual comparison ---- */
-        const cases: Array<{ name: string; jelly: boolean; restore?: boolean; scale?: number; camX?: number; camY?: number; map?: Record<string, unknown>; settings?: Record<string, unknown> }> = [
-            { name: 'jelly on, labels on', jelly: true },
-            { name: 'jelly off, labels on', jelly: false },
-            { name: 'jelly on, labels off', jelly: true, map: { noNames: true, showMass: false } },
-            { name: 'jelly off, labels off', jelly: false, map: { noNames: true, showMass: false } },
-            { name: 'jelly on, transparent cells/skins/viruses, text alpha', jelly: true,
+        /* ---- the scene cases: the PixiJS frame against its PNG golden (GOLDEN_DIR, a tile of the frame) ---- */
+        const cases: Array<{ name: string; golden: string; jelly: boolean; scale?: number; camX?: number; camY?: number; map?: Record<string, unknown>; settings?: Record<string, unknown> }> = [
+            { name: 'jelly on, labels on', golden: 'jelly-labels', jelly: true },
+            { name: 'jelly off, labels on', golden: 'circles-labels', jelly: false },
+            { name: 'jelly on, labels off', golden: 'jelly-nolabels', jelly: true, map: { noNames: true, showMass: false } },
+            { name: 'jelly off, labels off', golden: 'circles-nolabels', jelly: false, map: { noNames: true, showMass: false } },
+            { name: 'jelly on, transparent cells/skins/viruses, text alpha', golden: 'jelly-transparent', jelly: true,
                 map: { transparentCells: true, transparentSkins: true, transparentViruses: true },
                 settings: { cellsAlpha: 0.6, skinsAlpha: 0.5, virusAlpha: 0.4, textAlpha: 0.7 } },
-            { name: 'jelly on, zoomed in (large labels), short mass, no strokes', jelly: true, scale: 1.1, camX: 300, camY: -200,
+            { name: 'jelly on, zoomed in (large labels), short mass, no strokes', golden: 'jelly-zoomed', jelly: true, scale: 1.1, camX: 300, camY: -200,
                 map: { shortMass: true, namesStroke: false, massStroke: false } },
-            { name: 'jelly on, hide own name/mass, hide teammates names', jelly: true, map: { hideMyName: true, hideMyMass: true, hideTeammatesNames: true } },
-            { name: 'jelly on, labels on, after WebGL context loss and restore', jelly: true, restore: true },
-            { name: 'jelly off, labels on, after WebGL context loss and restore', jelly: false, restore: true }
+            { name: 'jelly on, hide own name/mass, hide teammates names', golden: 'jelly-hidden-labels', jelly: true, map: { hideMyName: true, hideMyMass: true, hideTeammatesNames: true } }
         ];
-        const stats: GlCompareStats[] = [];
+        const hashes: Record<string, number> = {};
+        /* (--out DIR: the differences to the goldens as JSON) */
+        const stats: Array<{ case: string; max: number; mean: number; differing: number; over8: number }> = [];
         for (const c of FX ? [] : cases) {
             const dumpDir = opt('--dump', null);
             const cfg = Object.assign({ scale: 0.35, dump: !!dumpDir }, c);
-            const sc = await scene(500, 777);
-            const r = await evaluate<GlCompareStats>('__glb.compare(__glbOld, __glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(sc) + ')');
-            if (r.pngOld && dumpDir) {
-                for (const k of ['pngOld', 'pngNew'] as const) {
-                    fs.writeFileSync(path.join(dumpDir, 'case' + cases.indexOf(c) + '-' + k.slice(3).toLowerCase() + '.png'), Buffer.from(r[k]!.split(',')[1], 'base64'));
-                    delete r[k];
-                }
+            const r = await evaluate<{ ok: boolean; glError: number; bodies: number; hash: number; lit: number; tileLit: number; tile: string; png: string }>(
+                '__glb.pixiFrame(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ', ' + JSON.stringify(await scene(500, 777)) + ', ' + JSON.stringify(GOLDEN_TILE) + ')');
+            hashes[c.golden] = r.hash;
+            const got = Buffer.from(r.tile, 'base64'), file = path.join(GOLDEN_DIR, c.golden + '.png');
+            if (UPDATE_GOLDENS && r.ok && r.glError === 0) {
+                fs.mkdirSync(GOLDEN_DIR, { recursive: true });
+                fs.writeFileSync(file, pngEncode(GOLDEN_TILE[2], GOLDEN_TILE[3], got));
+                console.log('     ' + c.name + ': golden written (' + path.relative(root, file).replace(/\\/g, '/') + ')');
             }
-            stats.push(Object.assign({ case: c.name }, r));
-            const pct = (100 * r.differing / (1920 * 1080 * 4)).toFixed(3);
-            console.log('     ' + c.name + ': max diff ' + r.max + ', mean ' + r.mean.toFixed(5) + ', channels differing ' + r.differing + ' (' + pct + '%), >8: ' + r.over8 + ', lit pixels ' + r.litPixels + ', ' + (c.jelly ? 'jelly skin border outside the body' : 'circle cell edge band') + ' left out ' + (r.maskPx || 0) + ' px');
-            check(c.name + ': both draw on WebGL, no GL error', !!(r.okOld && r.okNew && r.glError === 0));
-            /* identical geometry and textures: only rounding of the sub-texel weights may differ */
-            check(c.name + ': same picture as the reference (max channel diff <= 8, < 0.05% channels over 8)', r.max <= 8 || r.over8 < 1920 * 1080 * 4 * 0.0005);
-            check(c.name + ': the scene is not empty', r.litPixels > 1920 * 1080 * 0.05);
+            let want: Buffer | null = null, why = '';
+            try { const g = pngDecode(fs.readFileSync(file)); if (g.w === GOLDEN_TILE[2] && g.h === GOLDEN_TILE[3]) want = g.rgba; else why = 'golden is ' + g.w + 'x' + g.h; }
+            catch (e: unknown) { why = (e instanceof Error ? e.message : String(e)).split('\n')[0]; }
+            if (dumpDir) {
+                fs.writeFileSync(path.join(dumpDir, 'golden-' + c.golden + '-pixi.png'), pngEncode(GOLDEN_TILE[2], GOLDEN_TILE[3], got));
+                if (r.png) fs.writeFileSync(path.join(dumpDir, 'golden-' + c.golden + '-frame.png'), Buffer.from(r.png.split(',')[1], 'base64'));
+            }
+            check(c.name + ': drawn on PixiJS (' + r.bodies + ' GPU bodies), no GL error, the frame is not empty', r.ok && r.glError === 0 && r.bodies > 0 && r.lit > 1920 * 1080 * 0.05 && r.tileLit > GOLDEN_TILE[2] * GOLDEN_TILE[3] * 0.05);
+            if (!want) { check(c.name + ': golden ' + path.relative(root, file).replace(/\\/g, '/') + ' readable (' + why + '; --update-goldens writes it)', false); continue; }
+            const d = rgbaDiff(want, got);
+            stats.push(Object.assign({ case: c.name }, d));
+            const chans = GOLDEN_TILE[2] * GOLDEN_TILE[3] * 4;
+            console.log('     ' + c.name + ': against the golden max diff ' + d.max + ', mean ' + d.mean.toFixed(5) + ', channels differing ' + d.differing + ' (' + (100 * d.differing / chans).toFixed(3) + '%), >8: ' + d.over8);
+            /* the golden is this picture of the same renderer (only GPU rounding may differ) */
+            check(c.name + ': same picture as the golden (max channel diff <= 8, < 0.05% channels over 8)', d.max <= 8 || d.over8 < chans * 0.0005);
         }
-        /* teammate indicator and chat bubble in the GL text pass (working copy only) */
-        if (NEW.factory.indexOf('_lmGlMarks(cell, which)') >= 0) {
-            const mm = NEW.factory.indexOf('_lmGlMerge(cell)') >= 0;
-            for (const mc of ([{ scale: 1, jelly: true }, { scale: 0.6, jelly: false }, { scale: 1.3, jelly: true, dpr: 2 }, { scale: 1, jelly: true, textAlpha: 0.6 }, { scale: 1, jelly: true, restore: true }, { scale: 0.6, jelly: true, noAtlas: true, textAlpha: 0.8 }] as Array<Record<string, unknown>>)
-                .concat(mm ? [{ scale: 1, jelly: true, merge: true }, { scale: 0.6, jelly: false, merge: true, textAlpha: 0.7 }, { scale: 1.3, jelly: true, dpr: 2, merge: true }, { scale: 1, jelly: true, merge: true, restore: true, noAtlas: true }] : [])) {
-                const mr = await evaluate<MarksGpuRes>('__glb.marksGpu(__glbNew, __glbDefaults, ' + JSON.stringify(mc) + ')');
-                const nm = 'GL marks ' + JSON.stringify(mc);
-                console.log('     ' + nm + ': shown px ' + mr.shown + ' (max diff to Canvas2D ' + mr.shownMax + ', mean ' + mr.shownMean.toFixed(3) + ', >4: ' + mr.over4 + '), covered px ' + mr.covered +
-                    ' (changed ' + mr.coveredDiff + '), changed outside the marks ' + mr.outside);
-                check(nm + ': drawn on the GL layer, no GL error', mr.ok && mr.marked && mr.glError === 0 && mr.shown > 1000);
-                check(nm + ': the later cell covers them (no pixel changed there), nothing else changed', mr.covered > 100 && mr.coveredDiff === 0 && mr.outside === 0);
-                check(nm + ': the same pixels as Canvas2D drawing them (max channel diff <= 4)', mr.over4 === 0);
-            }
+        /* the labels are really drawn: labels on and off give different pictures */
+        if (!FX) check('labels are drawn (labels on and off differ)', hashes['jelly-labels'] !== hashes['jelly-nolabels'] && hashes['circles-labels'] !== hashes['circles-nolabels']);
+        /* teammate indicator, chat bubble and merge timer in the PixiJS label pass (_lmGlMarks, _lmGlMerge) against Canvas2D */
+        for (const mc of ([{ scale: 1, jelly: true }, { scale: 0.6, jelly: false }, { scale: 1.3, jelly: true, dpr: 2 }, { scale: 1, jelly: true, textAlpha: 0.6 }, { scale: 0.6, jelly: true, noAtlas: true, textAlpha: 0.8 },
+            { scale: 1, jelly: true, merge: true }, { scale: 0.6, jelly: false, merge: true, textAlpha: 0.7 }, { scale: 1.3, jelly: true, dpr: 2, merge: true }, { scale: 1, jelly: true, merge: true, noAtlas: true }] as Array<Record<string, unknown>>)) {
+            const mr = await evaluate<MarksGpuRes>('__glb.marksGpu(__glbNew, __glbDefaults, ' + JSON.stringify(mc) + ')');
+            const nm = 'PixiJS marks ' + JSON.stringify(mc);
+            console.log('     ' + nm + ': shown px ' + mr.shown + ' (max diff to Canvas2D ' + mr.shownMax + ', mean ' + mr.shownMean.toFixed(3) + ', >4: ' + mr.over4 + '), covered px ' + mr.covered +
+                ' (changed ' + mr.coveredDiff + '), changed outside the marks ' + mr.outside);
+            check(nm + ': drawn by the label pass, no GL error', mr.ok && mr.marked && mr.glError === 0 && mr.shown > 1000);
+            check(nm + ': the later cell covers them (no pixel changed there), nothing else changed', mr.covered > 100 && mr.coveredDiff === 0 && mr.outside === 0);
+            check(nm + ': the same pixels as Canvas2D drawing them (max channel diff <= 4)', mr.over4 === 0);
         }
-        /* the selected-cell ring drawn by the GL scene (working copy only) */
-        if (NEW.factory.indexOf('drawWebGLSelectedRing()') >= 0) {
-            for (const rc of [{ scale: 1, jelly: true }, { scale: 0.45, jelly: false }, { scale: 1.6, jelly: true, dpr: 2 }, { scale: 1, jelly: true, size: 16 }, { scale: 1, jelly: true, restore: true }]) {
-                const rr = await evaluate<RingGpuRes>('__glb.ringGpu(__glbNew, __glbDefaults, ' + JSON.stringify(rc) + ')');
-                const nm = 'GL selected ring ' + JSON.stringify(rc);
-                console.log('     ' + nm + ': ring px ' + rr.band + ' (max diff to Canvas2D ' + rr.bandMax + ', >2: ' + rr.bandOver2 + '), edge px ' + rr.edge + ' (max ' + rr.edgeMax + ', mean ' + rr.edgeMean.toFixed(2) + '), changed elsewhere ' + rr.outside);
-                check(nm + ': drawn, no GL error', rr.ok && rr.drawn && rr.glError === 0 && rr.band > 200);
-                check(nm + ': the same pixels as Canvas2D drawRing inside the ring (max channel diff <= 2), nothing else changed', rr.bandOver2 === 0 && rr.outside === 0);
-                check(nm + ': antialiased edges as Canvas2D (max channel diff <= 48, mean <= 10)', rr.edgeMax <= 48 && rr.edgeMean <= 10);
-            }
+        /* the selected-cell ring on the stand-in context over the cells against Canvas2D drawRing */
+        for (const rc of [{ scale: 1, jelly: true }, { scale: 0.45, jelly: false }, { scale: 1.6, jelly: true, dpr: 2 }, { scale: 1, jelly: true, size: 16 }]) {
+            const rr = await evaluate<RingGpuRes>('__glb.ringGpu(__glbNew, __glbDefaults, ' + JSON.stringify(rc) + ')');
+            const nm = 'PixiJS selected ring ' + JSON.stringify(rc);
+            console.log('     ' + nm + ': ring px ' + rr.band + ' (max diff to Canvas2D ' + rr.bandMax + ', >2: ' + rr.bandOver2 + '), edge px ' + rr.edge + ' (max ' + rr.edgeMax + ', mean ' + rr.edgeMean.toFixed(2) + '), changed elsewhere ' + rr.outside +
+                ', 2D calls on #canvas ' + rr.ink + ', left out ' + rr.miss);
+            check(nm + ': drawn, no GL error, nothing through the bridge or left out', rr.ok && rr.drawn && rr.glError === 0 && rr.band > 200 && rr.ink === 0 && rr.miss === 0);
+            check(nm + ': the same pixels as Canvas2D drawRing inside the ring (max channel diff <= 2), nothing else changed', rr.bandOver2 === 0 && rr.outside === 0);
+            check(nm + ': antialiased edges as Canvas2D (max channel diff <= 48, mean <= 10)', rr.edgeMax <= 48 && rr.edgeMean <= 10);
         }
-        /* FB badge, special effect and multibox ring in the GL text pass (working copy only) */
-        if (NEW.factory.indexOf('_lmGlRingOne(cell)') >= 0) {
-            for (const fc of [{ scale: 0.8, jelly: true }, { scale: 0.6, jelly: false }, { scale: 0.6, jelly: true, dpr: 2 }, { scale: 0.8, jelly: true, skinAlpha: 0.6 }, { scale: 0.8, jelly: true, restore: true }]) {
-                const fr = await evaluate<FgGpuRes>('__glb.fgGpu(__glbNew, __glbDefaults, ' + JSON.stringify(fc) + ')');
-                const nm = 'GL badge + effect ' + JSON.stringify(fc);
-                console.log('     ' + nm + ': shown px ' + fr.shown + ' (max diff to Canvas2D ' + fr.shownMax + ', mean ' + fr.shownMean.toFixed(3) + ', >4: ' + fr.over4 + '), covered px ' + fr.covered +
-                    ' (changed ' + fr.coveredDiff + '), ring px ' + fr.ringPx + ' (changed ' + fr.ringDiff + '), changed outside them ' + fr.outside);
-                check(nm + ': drawn on the GL layer, no GL error', fr.ok && fr.done && fr.ring && fr.glError === 0 && fr.shown > 1000);
-                check(nm + ': the later cell covers them, the ring lies over them (no pixel changed there), nothing else changed', fr.covered > 100 && fr.coveredDiff === 0 && fr.ringPx > 50 && fr.ringDiff === 0 && fr.outside === 0);
-                check(nm + ': the same pixels as Canvas2D drawing them (max channel diff <= 4)', fr.over4 === 0);
-            }
+        /* FB badge, special effect and multibox ring in the PixiJS label pass (_lmGlMarks 0, _lmGlRingOne) */
+        for (const fc of [{ scale: 0.8, jelly: true }, { scale: 0.6, jelly: false }, { scale: 0.6, jelly: true, dpr: 2 }, { scale: 0.8, jelly: true, skinAlpha: 0.6 }]) {
+            const fr = await evaluate<FgGpuRes>('__glb.fgGpu(__glbNew, __glbDefaults, ' + JSON.stringify(fc) + ')');
+            const nm = 'PixiJS badge + effect ' + JSON.stringify(fc);
+            console.log('     ' + nm + ': shown px ' + fr.shown + ' (max diff to Canvas2D ' + fr.shownMax + ', mean ' + fr.shownMean.toFixed(3) + ', >4: ' + fr.over4 + '), covered px ' + fr.covered +
+                ' (changed ' + fr.coveredDiff + '), ring px ' + fr.ringPx + ' (changed ' + fr.ringDiff + '), changed outside them ' + fr.outside);
+            check(nm + ': drawn by the label pass, no GL error', fr.ok && fr.done && fr.ring && fr.glError === 0 && fr.shown > 1000);
+            check(nm + ': the later cell covers them, the ring lies over them (no pixel changed there), nothing else changed', fr.covered > 100 && fr.coveredDiff === 0 && fr.ringPx > 50 && fr.ringDiff === 0 && fr.outside === 0);
+            check(nm + ': the same pixels as Canvas2D drawing them (max channel diff <= 4)', fr.over4 === 0);
         }
-        /* cell contours drawn by the GL batch (working copy only) */
-        if (NEW.factory.indexOf('u_cell_contour') >= 0) {
-            for (const cc of ([{ scale: 1, jelly: true }, { scale: 1, jelly: false }, { scale: 0.55, jelly: true, dpr: 2 }, { scale: 1.4, jelly: false, dpr: 2 },
-                { scale: 1, jelly: true, alpha: 0.6 }, { scale: 0.8, jelly: false, alpha: 0.5 }, { scale: 1, jelly: true, labels: true }, { scale: 1, jelly: false, labels: true },
-                { scale: 1, jelly: true, fill: true }, { scale: 0.55, jelly: true, fill: true, dpr: 2 }, { scale: 1, jelly: true, fill: true, alpha: 0.6 },
-                /* contours off, jelly off: the circle shader's edge (body and skin) over one pixel as Canvas2D's */
-                { scale: 1, jelly: false, fill: true }, { scale: 2.2, jelly: false, fill: true }, { scale: 0.55, jelly: false, fill: true, dpr: 2 }] as Array<{
-                scale: number; jelly: boolean; dpr?: number; alpha?: number; labels?: boolean; fill?: boolean;
-            }>)) {
-                const cr = await evaluate<ContoursGpuRes>('__glb.contoursGpu(__glbNew, __glbDefaults, ' + JSON.stringify(cc) + ')');
-                const nm = 'GL contours ' + JSON.stringify(cc);
-                if (cc.labels) {
-                    console.log('     ' + nm + ': nick pixels of the earlier cell seen through the later one ' + cr.labelPx);
-                    check(nm + ': drawn, no GL error, the nick of the earlier cell shows through the empty inside of the later one', cr.ok && cr.glError === 0 && cr.labelPx > 100);
-                    continue;
-                }
-                const a = cc.alpha || 1, want = [51, 136, 255].map((v) => Math.round(v * a)).concat([Math.round(255 * a)]);
-                console.log('     ' + nm + ': px ' + cr.strict + ' (max diff to Canvas2D ' + cr.strictMax + ', >2: ' + cr.over2 + '), skin px ' + cr.skin + ' (mean ' + cr.skinMean.toFixed(2) + ', >24: ' + cr.skinOver24 +
-                    '), edge px ' + cr.edge + ' (max ' + cr.edgeMax + ', mean ' + cr.edgeMean.toFixed(2) + '), skin border rim px left out ' + cr.rim + ', ring seen through ' + cr.hollow);
-                check(nm + ': drawn, no GL error', cr.ok && cr.glError === 0 && cr.strict > 100000);
-                check(nm + ': the same pixels as Canvas2D (rings, empty insides, cells seen through; max channel diff <= 2)', cr.over2 === 0);
-                check(nm + ': skins over the rings as Canvas2D (mean diff <= 3, < 1% over 24)', cr.skinMean <= 3 && cr.skinOver24 < cr.skin * 0.01);
-                check(nm + ': antialiased edges as Canvas2D (mean diff <= 16)', cr.edgeMean <= 16);
-                if (cc.fill) continue;
-                check(nm + ': the earlier cell shows through the empty inside of the later one', cr.hollow.split(',').every((v, k) => Math.abs(+v - want[k]) <= 2));
+        /* cell contours of the PixiJS scene against Canvas2D stroking them as Cell.draw does */
+        for (const cc of ([{ scale: 1, jelly: true }, { scale: 1, jelly: false }, { scale: 0.55, jelly: true, dpr: 2 }, { scale: 1.4, jelly: false, dpr: 2 },
+            { scale: 1, jelly: true, alpha: 0.6 }, { scale: 0.8, jelly: false, alpha: 0.5 }, { scale: 1, jelly: true, labels: true }, { scale: 1, jelly: false, labels: true },
+            { scale: 1, jelly: true, fill: true }, { scale: 0.55, jelly: true, fill: true, dpr: 2 }, { scale: 1, jelly: true, fill: true, alpha: 0.6 },
+            /* contours off, jelly off: the circle shader's edge (body and skin) over one pixel as Canvas2D's */
+            { scale: 1, jelly: false, fill: true }, { scale: 2.2, jelly: false, fill: true }, { scale: 0.55, jelly: false, fill: true, dpr: 2 }] as Array<{
+            scale: number; jelly: boolean; dpr?: number; alpha?: number; labels?: boolean; fill?: boolean;
+        }>)) {
+            const cr = await evaluate<ContoursGpuRes>('__glb.contoursGpu(__glbNew, __glbDefaults, ' + JSON.stringify(cc) + ')');
+            const nm = 'PixiJS contours ' + JSON.stringify(cc);
+            if (cc.labels) {
+                console.log('     ' + nm + ': nick pixels of the earlier cell seen through the later one ' + cr.labelPx);
+                check(nm + ': drawn, no GL error, the nick of the earlier cell shows through the empty inside of the later one', cr.ok && cr.glError === 0 && cr.labelPx > 100);
+                continue;
             }
+            const a = cc.alpha || 1, want = [51, 136, 255].map((v) => Math.round(v * a)).concat([Math.round(255 * a)]);
+            console.log('     ' + nm + ': px ' + cr.strict + ' (max diff to Canvas2D ' + cr.strictMax + ', >2: ' + cr.over2 + '), skin px ' + cr.skin + ' (mean ' + cr.skinMean.toFixed(2) + ', >24: ' + cr.skinOver24 +
+                '), edge px ' + cr.edge + ' (max ' + cr.edgeMax + ', mean ' + cr.edgeMean.toFixed(2) + '), skin border rim px left out ' + cr.rim + ', ring seen through ' + cr.hollow);
+            check(nm + ': drawn, no GL error', cr.ok && cr.glError === 0 && cr.strict > 100000);
+            check(nm + ': the same pixels as Canvas2D (rings, empty insides, cells seen through; max channel diff <= 2)', cr.over2 === 0);
+            check(nm + ': skins over the rings as Canvas2D (mean diff <= 3, < 1% over 24)', cr.skinMean <= 3 && cr.skinOver24 < cr.skin * 0.01);
+            check(nm + ': antialiased edges as Canvas2D (mean diff <= 16)', cr.edgeMean <= 16);
+            if (cc.fill) continue;
+            check(nm + ': the earlier cell shows through the empty inside of the later one', cr.hollow.split(',').every((v, k) => Math.abs(+v - want[k]) <= 2));
         }
         /* --fx: only the marks / timer / ring / contour checks above (a few seconds) */
         if (FX) {
             if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); failed++; }
             if (failed) { console.log(failed + ' check(s) failed'); return done(1); }
-            console.log('glbatch ok (--fx: GL marks, FB badge / effects, merge timer, selected ring and cell contours only)');
+            console.log('glbatch ok (--fx: PixiJS marks, FB badge / effects, merge timer, selected ring and cell contours against Canvas2D only)');
             return done(0);
         }
-        /* the labels are really drawn: labels on and off give different pictures */
-        check('labels are drawn (labels on and off differ)', stats[0].hashNew !== stats[2].hashNew && stats[1].hashNew !== stats[3].hashNew);
+        /* the label atlas of the PixiJS renderer (its banks are PixiJS texture arrays) */
         const au = await evaluate<AtlasUploadsRes>('__glb.atlasUploads(__glbNew, __glbDefaults)');
         console.log('     label atlas: ' + au.inAtlas + '/' + au.labels + ' labels in the atlas, texels differing from their own texture ' + au.differing + ' (max ' + au.max + '), canvas reads by texSubImage3D ' + au.canvasReads + (au.stagedOwn != null ? '; half of them made in the text pass (staged), a staged label without a slot in its own texture: ' + au.stagedOwn : ''));
         check('label atlas: every label in the atlas, the same texels as its own texture, no GL error', au.inAtlas === au.labels && au.differing === 0 && au.glError === 0);
@@ -7357,37 +7335,22 @@ async function main(): Promise<void> {
             check('label atlas full: the label keeps its own texture, then goes into a freed slot with the same texels', !!(au.adoptFallback && au.adopted && au.adoptDiffering === 0 && au.glError === 0));
         }
         check('label atlas: no texSubImage3D from a canvas (a GPU wait per label)', au.canvasReads === 0);
-        /* the label atlas in banks against the version before them (one texture array): the
-         * same frame to the bit, labels in the same place, spread over several banks */
-        let bankRef: RendererBundle | null = null;
-        try { bankRef = labelsAsNow(rendererFactory(execFileSync('git', ['-C', root, 'show', opt('--atlas-ref', '2c6f70ad') + ':ogario/ogario.v4.js'], { encoding: 'utf8', maxBuffer: 64 * 1048576 })), NEW); } catch (_e) { }
-        if (bankRef) {
-            await evaluate('window.__glbBankRef = ' + JSON.stringify(bankRef.factory) + '; true');
-            const ao = await evaluate<AtlasOracleRes>('__glb.atlasOracle(__glbBankRef, __glbNew, __glbDefaults, ' + JSON.stringify({ scale: 0.35, jelly: true }) + ', ' + JSON.stringify(await scene(500, 777)) + ')');
-            console.log('     atlas banks: ' + ao.labels + ' nicks + ' + ao.mass + ' mass texts on pages ' + ao.pages + ' in ' + ao.banks + ' banks (' + ao.bankCount + ' banks, ' + ao.layers + ' pages made); same place as before ' +
-                ao.pagesSame + '/' + ao.labels + ' + ' + ao.massSame + '/' + ao.mass + '; frame differs in ' + ao.differing + ' channels (max ' + ao.max + '), jelly skin border outside the body left out ' + ao.maskPx + ' px');
-            check('label atlas in banks: the same frame to the bit as one texture array, labels in the same places, over 4+ banks, no GL error',
-                ao.prefilled && ao.okOld && ao.okNew && ao.differing === 0 && ao.lit > 1920 * 1080 * 0.05 && ao.banks >= 4 && ao.pagesSame === ao.labels && ao.massSame === ao.mass && ao.labels > 20 && ao.glError === 0);
-        } else console.log('     atlas banks: reference ' + opt('--atlas-ref', '2c6f70ad') + ' not available, comparison skipped');
-        /* the virus colour of the Theme tab in every format it accepts (and Canvas2D draws): WebGL
-         * read only #rgb and #rrggbb and drew the others grey (a green virus turned grey whenever
-         * no skin made the frame fall back to Canvas2D) */
+        /* the virus colour of the Theme tab in every format it accepts (and Canvas2D draws): the cell
+         * shaders read only #rgb and #rrggbb once and drew the others grey */
         const VCOLS: Array<[string, number[]]> = [['green', [0, 128, 0]], ['#00ff00ff', [0, 255, 0]], ['rgb(0, 255, 0)', [0, 255, 0]], ['rgba(0,200,0,1)', [0, 200, 0]], ['#0f0', [0, 255, 0]], ['#33ff33', [51, 255, 51]]];
         for (const jelly of [false, true]) {
             for (const [col, want] of VCOLS) {
                 const cfg = { scale: 1, jelly: jelly, map: { virColors: false, virusGlow: false, transparentViruses: false }, settings: { virusColor: col, virusStrokeColor: col } };
                 const nw = await evaluate<PixelRes>('__glb.virusPixel(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
-                let ref: PixelRes | null = null;
-                try { ref = await evaluate<PixelRes>('__glb.virusPixel(__glbOld, __glbDefaults, ' + JSON.stringify(cfg) + ')'); } catch (_e) { }
                 const near = nw.px.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 3);
-                console.log('     virus colour ' + col + ', jelly ' + (jelly ? 'on' : 'off') + ': body ' + nw.px.join(',') + (ref ? ' (reference ' + ref.px.join(',') + ')' : ''));
-                check('jelly ' + (jelly ? 'on' : 'off') + ': a virus coloured ' + col + ' is drawn in that colour on WebGL', nw.ok && nw.glError === 0 && near);
+                console.log('     virus colour ' + col + ', jelly ' + (jelly ? 'on' : 'off') + ': body ' + nw.px.join(','));
+                check('jelly ' + (jelly ? 'on' : 'off') + ': a virus coloured ' + col + ' is drawn in that colour on PixiJS', nw.ok && nw.glError === 0 && near);
             }
         }
         /* "Simplified cell colors" (setting oneColoredSpectator): another player's cell seen through
-         * another connection in the food colour, in both WebGL paths (jelly on / off); the main
-         * connection's cells, a unit's own cells, viruses, teammates and Teams keep their colour,
-         * and the cell's colour is not changed (Canvas2D: cellcolors.js) */
+         * another connection in the food colour, jelly on and off; the main connection's cells, a
+         * unit's own cells, viruses, teammates and Teams keep their colour, and the cell's colour is
+         * not changed (Canvas2D: cellcolors.js) */
         const FOODC = [0x50, 0x00, 0xff], REDC = [255, 59, 59], VIRC = [0x33, 0xff, 0x33], OWNC = [0x01, 0xd9, 0xcc];
         const SCOL: Array<[string, boolean, string, { color?: string; spectator?: number; isVirus?: boolean; targetNick?: string; isPlayerCell?: boolean; isPlayerCellMulti?: boolean }, number[]]> = [
             ['another player\'s cell of a unit', true, ':ffa', { spectator: 2, targetNick: 'Foe' }, FOODC],
@@ -7406,19 +7369,19 @@ async function main(): Promise<void> {
                     settings: { foodColor: '#5000ff', virusColor: '#33ff33', virusStrokeColor: '#33ff33' } };
                 const r = await evaluate<PixelRes>('__glb.cellPixel(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
                 const near = r.px.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 3);
-                check('jelly ' + (jelly ? 'on' : 'off') + ', simplified cell colours ' + (on ? 'on' : 'off') + ': ' + nm0 + ' drawn ' + JSON.stringify(want) + ' on WebGL, its colour unchanged',
+                check('jelly ' + (jelly ? 'on' : 'off') + ', simplified cell colours ' + (on ? 'on' : 'off') + ': ' + nm0 + ' drawn ' + JSON.stringify(want) + ' on PixiJS, its colour unchanged',
                     r.ok && r.glError === 0 && near && r.color === (cl.color || '#ff3b3b'));
                 if (!near) console.log('     got ' + r.px.join(','));
             }
         }
         const su = await evaluate<SkinUploadsRes>('__glb.skinUploads(__glbOld, __glbNew, __glbDefaults)');
-        console.log('     skin layers: ' + su.uploadedNew + '/' + su.skins + ' uploaded (reference ' + su.uploadedOld + '), texels differing from the reference ' + su.differing + ' (max ' + su.max + ', ' +
+        console.log('     skin layers (PixiJS against the reference ' + refName + ' on WebGL): ' + su.uploadedNew + '/' + su.skins + ' uploaded (reference ' + su.uploadedOld + '), texels differing from the reference ' + su.differing + ' (max ' + su.max + ', ' +
             su.partial + ' semi-transparent texels) [' + su.perSkin.join(' ') + '], uploads from a CPU canvas: reference ' + su.cpuReadsOld + ', now ' + su.cpuReadsNew +
             ', texSubImage3D from a canvas now ' + su.canvasReads3DNew);
         check('skin layers: every skin uploaded, the same texels as the reference upload, no GL error', su.uploadedNew === su.skins && su.uploadedOld === su.skins && su.differing === 0 && su.glError === 0);
         check('skin layers: no upload from a CPU canvas and no texSubImage3D from a canvas (a GPU wait of 20-70 ms per new skin)', su.cpuReadsNew === 0 && su.canvasReads3DNew === 0);
         const sw = su.sweep;
-        console.log('     GPU skin upload, every colour value at every alpha: texels differing from the canvas upload ' + sw.differing + ' (max ' + sw.max + '), GL state kept ' + sw.stateKept +
+        console.log('     GPU skin upload on the PixiJS skin context, every colour value at every alpha: texels differing from the canvas upload ' + sw.differing + ' (max ' + sw.max + '), GL state kept ' + sw.stateKept +
             (sw.stateKept ? '' : ' (' + sw.state.join(' -> ') + ')'));
         check('GPU skin upload: the same texels as texSubImage3D from the canvas for every premultiplied value, GL state as before, no GL error',
             sw.available && sw.differing === 0 && sw.stateKept && sw.glError === 0);
