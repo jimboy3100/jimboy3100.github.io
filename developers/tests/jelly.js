@@ -839,8 +839,11 @@ function moveAllocPerPoint() {
          * are boxed: two per point before, ~32 bytes per point here) and no closure of
          * movePoints holds one of its variables (a context object per call). Measured in a
          * new Node process: the sections above leave their own type feedback on the shared
-         * code of the loader (the generic PointQuadTree path, older code). */
-        const r = cp.spawnSync(process.execPath, [__filename, '--alloc-child'], { encoding: 'utf8', maxBuffer: 1 << 20 });
+         * code of the loader (the generic PointQuadTree path, older code). Without TurboFan
+         * inlining: Node inlines the small touches(x, y, ord) wrapper into movePoints, so a
+         * movePoints that went back to calling it would read 0 here, though in Chrome (Maglev)
+         * the call can stay a call and box; with the flag such a movePoints reads ~32 bytes. */
+        const r = cp.spawnSync(process.execPath, ['--no-turbo-inlining', __filename, '--alloc-child'], { encoding: 'utf8', maxBuffer: 1 << 20 });
         let v = null;
         try {
             v = JSON.parse(String(r.stdout).trim().split('\n').pop() || 'null');
