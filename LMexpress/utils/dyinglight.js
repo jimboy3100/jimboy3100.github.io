@@ -141,7 +141,7 @@
             warn('dyingLightChange', e);
         }
     }
-    /** @param {string} s */
+    /** @param {LmDlState} s */
     function setState(s) {
         if (state === s)
             return;

@@ -36,7 +36,8 @@ interface LmEventMap {
     /* unit: absent for the main player (ws-client.js), the connection number for a unit (spect.js) */
     split: LmEventBase & { readonly time: number; readonly count: number; readonly before: number; readonly unit?: number };
     kill: LmEventBase & { readonly time: number; readonly nick: string; readonly mass: number };
-    personalBest: LmEventBase & { readonly time: number; readonly mass: number; readonly msAlive: number; readonly massRecord: boolean; readonly timeRecord: boolean; readonly slot: number };
+    /* slot: absent for the main player (app-life-events.js), a unit's slot 2-6 (history-badges.js) */
+    personalBest: LmEventBase & { readonly time: number; readonly mass: number; readonly msAlive: number; readonly massRecord: boolean; readonly timeRecord: boolean; readonly slot?: PlayerSlotId };
     gameStats: LmEventBase & { readonly time: number; readonly playersEaten: number; readonly topPosition: number; readonly highestMass: number; readonly finalMass: number; readonly secondsAlive: number };
     merge: LmEventBase & { readonly merged: number; readonly cells: number };
     gameModeChange: LmEventBase & { readonly mode: string; readonly previous: string };
@@ -56,6 +57,8 @@ interface LmEventMap {
     dyingLightChange: LmEventBase & { readonly state: 'off' | 'loading' | 'on' | 'disabling'; readonly enabled: boolean; readonly generation: number };
 }
 type LmEventName = keyof LmEventMap;
+/* the multibox player events (mb-players.js lmMbPlayerEvent) */
+type LmPlayerEventName = 'playerAdded' | 'playerRemoved' | 'playerSpawned' | 'playerDied' | 'playerDisconnected';
 /* on / off / once: one signature, so `var f = on ? E.on : E.off; f(name, fn)` checks. Declared as
  * methods: lib-guard.js implements them for any name and any LmEventListener (app.d.ts), and a
  * method's listener parameter is compared both ways, so that implementation fits this typed view */
@@ -74,9 +77,9 @@ interface LmEvents {
     on<K extends LmEventName>(name: K, fn: (data: LmEventMap[K]) => void): LmEvents;
     off<K extends LmEventName>(name: K, fn: (data: LmEventMap[K]) => void): LmEvents;
     once<K extends LmEventName>(name: K, fn: (data: LmEventMap[K]) => void): LmEvents;
-    /* the engine's side (lib-guard.js emit / _has): any name (replay-runtime.js picks one at run
-     * time), the data without context (emit adds it) */
-    emit(name: string, data?: LmEventData): void;
+    /* the engine's side (lib-guard.js emit / _has): a documented event and its data without
+     * context (emit adds it). A method, so lib-guard.js's emit (any name, any LmEventData) fits */
+    emit<K extends LmEventName>(name: K, data: Omit<LmEventMap[K], keyof LmEventBase>): void;
     _has(name: string): boolean;
     readonly api: LmEventsApi;
 }

@@ -67,7 +67,7 @@
     /** @type {Record<string, number>} */
     var INTENSITIES: Record<string, number> = { competitive: 1, immersive: 1, nightmare: 1 };
 
-    var state = 'off', generation = 0, intensityV = 'immersive', /** @type {string | undefined} */ intensityFrom: string | undefined;
+    var state: LmDlState = 'off', generation = 0, intensityV = 'immersive', /** @type {string | undefined} */ intensityFrom: string | undefined;
     /* the player's choice (setting dyingLightIntensity, changed by its control under the banner,
      * an import or Undo preset): followed when the setting changes, at the start, at each enable
      * and while on; setIntensity alone (a script) holds until the setting changes again */
@@ -130,8 +130,8 @@
             }
         } catch (e) { warn('dyingLightChange', e); }
     }
-    /** @param {string} s */
-    function setState(s: string) {
+    /** @param {LmDlState} s */
+    function setState(s: LmDlState) {
         if (state === s) return;
         state = s;
         emit();

@@ -1127,7 +1127,7 @@ function lmSettingsCommit(view) {
         /* text is cut to 500 characters for plugins (LMEvents.md); Legend Mod's own listeners
          * read the whole value from the settings */
         if (typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string') {
-            window.LMEvents.emit('settingsChange', { key: changed[i], value: typeof v === 'string' ? v.slice(0, 500) : v });
+            window.LMEvents.emit('settingsChange', { key: /** @type {string} */ (changed[i]), value: typeof v === 'string' ? v.slice(0, 500) : v });
         }
     }
 }

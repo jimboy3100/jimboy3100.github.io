@@ -121,15 +121,14 @@ function _lmEvReplay(on, reason, start) {
     if (!!window._lmEvReplayOn === on)
         return;
     window._lmEvReplayOn = on;
-    var name = on ? 'replayStart' : 'replayStop';
-    if (!window.LMEvents._has(name))
+    if (!window.LMEvents._has(on ? 'replayStart' : 'replayStop'))
         return;
     if (on) {
         var rec = window.RecordedProtocol && window.legendmod && window.RecordedProtocol[window.legendmod.playingReplayServer];
-        window.LMEvents.emit(name, { packets: rec && rec.length ? Math.max(0, rec.length - 2) : 0, start: Math.max(0, parseInt(/** @type {string} parseInt makes a number a string itself */ (start), 10) || 0) });
+        window.LMEvents.emit('replayStart', { packets: rec && rec.length ? Math.max(0, rec.length - 2) : 0, start: Math.max(0, parseInt(/** @type {string} parseInt makes a number a string itself */ (start), 10) || 0) });
     }
     else
-        window.LMEvents.emit(name, { reason: String(reason || 'stopped') });
+        window.LMEvents.emit('replayStop', { reason: reason === 'left' ? 'left' : 'stopped' });
 }
 window._lmEvReplay = _lmEvReplay;
 /* Replay packets are read as the server they were recorded on sends them (legendmod.serverType).

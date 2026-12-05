@@ -585,9 +585,9 @@ window.lmMbStatus = lmMbStatus;
  * _lmLife), 'playerDisconnected' (the socket, connectionGeneration). p: the main client or a
  * unit. Nothing is built while nobody listens. extra: fields added to the data ('playerDied':
  * mass, msAlive and scope of that life). */
-/** @type {Object<string, 'slotEpoch' | '_lmLife' | 'connectionGeneration'>} event -> the field whose change it reports */
+/** @type {Record<LmPlayerEventName, 'slotEpoch' | '_lmLife' | 'connectionGeneration'>} event -> the field whose change it reports */
 var _lmMbEvBy = { playerAdded: 'slotEpoch', playerRemoved: 'slotEpoch', playerSpawned: '_lmLife', playerDied: '_lmLife', playerDisconnected: 'connectionGeneration' };
-/** @param {string} type @param {LmConnection | LmMbUnit | null | undefined} p @param {string} [reason]
+/** @param {LmPlayerEventName} type @param {LmConnection | LmMbUnit | null | undefined} p @param {string} [reason]
  * @param {{ [field: string]: unknown }} [extra] */
 function lmMbPlayerEvent(type, p, reason, extra) {
     var by = _lmMbEvBy[type];
@@ -600,10 +600,10 @@ function lmMbPlayerEvent(type, p, reason, extra) {
     if (!window.LMEvents._has(type))
         return;
     var main = p === window.legendmod, slot = lmMbSlotOf(p);
-    /** @type {{ [field: string]: unknown }} LmPlayerEvent (modules.d.ts) and the extra fields */
+    /** @type {Omit<LmPlayerEvent, keyof LmEventBase> & { [field: string]: unknown }} LmPlayerEvent (modules.d.ts) and the extra fields */
     var d = {
-        slot: slot, source: main ? 0 : +p.number || 0, slotEpoch: main ? 0 : +p.slotEpoch || 0,
-        socketGeneration: main ? +(p._connectSeq) || 0 : +p.connectionGeneration || 0, life: +p._lmLife || 0,
+        slot: slot, source: /** @type {ConnectionId} 0: the main connection */ (main ? 0 : +p.number || 0), slotEpoch: main ? 0 : +p.slotEpoch || 0,
+        socketGeneration: /** @type {ConnectionGeneration} 0: before the first connect */ (main ? +(p._connectSeq) || 0 : +p.connectionGeneration || 0), life: +p._lmLife || 0,
         role: main ? 'main' : 'unit', active: lmMbFocused() === p,
         living: lmMbLiving(), reason: reason || ''
     };

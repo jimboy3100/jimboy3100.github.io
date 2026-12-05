@@ -499,11 +499,11 @@ window.lmMbStatus = lmMbStatus;
  * _lmLife), 'playerDisconnected' (the socket, connectionGeneration). p: the main client or a
  * unit. Nothing is built while nobody listens. extra: fields added to the data ('playerDied':
  * mass, msAlive and scope of that life). */
-/** @type {Object<string, 'slotEpoch' | '_lmLife' | 'connectionGeneration'>} event -> the field whose change it reports */
-var _lmMbEvBy: Record<string, 'slotEpoch' | '_lmLife' | 'connectionGeneration'> = { playerAdded: 'slotEpoch', playerRemoved: 'slotEpoch', playerSpawned: '_lmLife', playerDied: '_lmLife', playerDisconnected: 'connectionGeneration' };
-/** @param {string} type @param {LmConnection | LmMbUnit | null | undefined} p @param {string} [reason]
+/** @type {Record<LmPlayerEventName, 'slotEpoch' | '_lmLife' | 'connectionGeneration'>} event -> the field whose change it reports */
+var _lmMbEvBy: Record<LmPlayerEventName, 'slotEpoch' | '_lmLife' | 'connectionGeneration'> = { playerAdded: 'slotEpoch', playerRemoved: 'slotEpoch', playerSpawned: '_lmLife', playerDied: '_lmLife', playerDisconnected: 'connectionGeneration' };
+/** @param {LmPlayerEventName} type @param {LmConnection | LmMbUnit | null | undefined} p @param {string} [reason]
  * @param {{ [field: string]: unknown }} [extra] */
-function lmMbPlayerEvent(type: string, p: LmConnection | LmMbUnit | null | undefined, reason?: string, extra?: { [field: string]: unknown }) {
+function lmMbPlayerEvent(type: LmPlayerEventName, p: LmConnection | LmMbUnit | null | undefined, reason?: string, extra?: { [field: string]: unknown }) {
     var by = _lmMbEvBy[type];
     if (!p || !by) return;
     var v = p[by] || 0, seen = p._lmEvSeen || (p._lmEvSeen = {});
@@ -511,10 +511,10 @@ function lmMbPlayerEvent(type: string, p: LmConnection | LmMbUnit | null | undef
     seen[type] = v;
     if (!window.LMEvents._has(type)) return;
     var main = p === window.legendmod, slot = lmMbSlotOf(p);
-    /** @type {{ [field: string]: unknown }} LmPlayerEvent (modules.d.ts) and the extra fields */
-    var d: { [field: string]: unknown } = {
-        slot: slot, source: main ? 0 : +p.number || 0, slotEpoch: main ? 0 : +p.slotEpoch || 0,
-        socketGeneration: main ? +/** @type {number} undefined gives NaN, then 0 */ ((p._connectSeq) as number) || 0 : +p.connectionGeneration || 0, life: +p._lmLife || 0,
+    /** @type {Omit<LmPlayerEvent, keyof LmEventBase> & { [field: string]: unknown }} LmPlayerEvent (modules.d.ts) and the extra fields */
+    var d: Omit<LmPlayerEvent, keyof LmEventBase> & { [field: string]: unknown } = {
+        slot: slot, source: /** @type {ConnectionId} 0: the main connection */ ((main ? 0 : +p.number || 0) as ConnectionId), slotEpoch: main ? 0 : +p.slotEpoch || 0,
+        socketGeneration: /** @type {ConnectionGeneration} 0: before the first connect */ ((main ? +/** @type {number} undefined gives NaN, then 0 */ ((p._connectSeq) as number) || 0 : +p.connectionGeneration || 0) as ConnectionGeneration), life: +p._lmLife || 0,
         role: main ? 'main' : 'unit', active: lmMbFocused() === p,
         living: lmMbLiving(), reason: reason || ''
     };
