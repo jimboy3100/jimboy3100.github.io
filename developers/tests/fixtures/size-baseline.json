@@ -19,7 +19,7 @@
   "LMexpress/engine/core/multibox/mb-ghosts.ts": 1501,
   "LMexpress/engine/core/multibox/mb-twins.ts": 1407,
   "LMexpress/engine/core/render/render-el-map.ts": 2999,
-  "LMexpress/engine/core/render/render-frame.ts": 2362,
+  "LMexpress/engine/core/render/render-frame.ts": 2272,
   "LMexpress/engine/core/render/render-pixi-cells.ts": 3550,
   "LMexpress/engine/core/render/render-pixi-init.ts": 1905,
   "LMexpress/engine/core/render/render-webgl-cells.ts": 2556,
@@ -32,7 +32,7 @@
   "LMexpress/engine/core/ui/server-browser.ts": 1245,
   "LMexpress/engine/core/world/agar-world-updates.ts": 1339,
   "LMexpress/engine/core/world/cell-model.ts": 2184,
-  "LMexpress/engine/core/world/packet-dispatcher.ts": 2491,
+  "LMexpress/engine/core/world/packet-dispatcher.ts": 2486,
   "LMexpress/engine/core/world/ws-client.ts": 1148,
   "LMexpress/engine/master/master-client.ts": 1588,
   "LMexpress/engine/spect.ts": 4800,
@@ -113,7 +113,7 @@
    "(iife) > displayActiveQuests": 343
   },
   "LMexpress/engine/core/loader/feature-loaders.ts": {
-   "(iife)": 248
+   "(iife)": 250
   },
   "LMexpress/engine/core/multibox/mb-twins.ts": {
    "lmMbFrameHide": 349
@@ -138,7 +138,7 @@
    "(iife) > updateLegendWorldMapDeformation": 282
   },
   "LMexpress/engine/core/render/render-frame.ts": {
-   "(iife) > renderFrame": 1810
+   "(iife) > renderFrame": 1727
   },
   "LMexpress/engine/core/render/render-pixi-deathfx.ts": {
    "_startExpandingLandDeathVisual": 356
@@ -188,7 +188,7 @@
    "(iife) > handleLeaderboard": 208
   },
   "LMexpress/engine/core/world/packet-dispatcher.ts": {
-   "(iife) > _lmHandlePacket": 2356
+   "(iife) > _lmHandlePacket": 2351
   },
   "LMexpress/engine/core/world/player-metrics.ts": {
    "(iife) > compareCells": 235
