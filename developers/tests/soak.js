@@ -26,7 +26,13 @@
  *    recovery, the private-server retry) and switched to another server, then Disconnect: every round
  *    ends idle with no socket still holding a handler, no interval, no pending timeout, and the listener
  *    count, peak and connection-state steps of the first round;
- * 3. the heap after a garbage collection grows by less than a few MB over the later rounds.
+ * 3. the heap after a garbage collection grows by less than a few MB over the later rounds;
+ * 4. the cursor and tile timers (PERF-09): the six players with the Full Map on hold at most 3
+ *    intervals of 40 or 100 ms (one shared run, spect/net-tick.js; one per connection before, about
+ *    22), none once Full Map and multibox are off; the run itself (the real net-tick.js): the main
+ *    connection, then the units in slot order, the other spectators and the tiles, each tile every
+ *    100 ms by its own phase, an entry removed during a run does not run, one that throws does not
+ *    stop the others, no timer once the last entry is gone.
  * node developers/tests/soak.js */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -49,6 +55,11 @@ const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || 
 const cut = (s, from, to) => { const a = s.indexOf(from), b = a < 0 ? -1 : s.indexOf(to, a + from.length); if (a < 0 || b < 0)
     throw new Error('code not found: ' + from.trim()); return s.slice(a, b); };
 const t0 = Date.now();
+/* PERF-09: the cursor and tile timers among a clock's intervals (40 ms: a cursor or the shared run,
+ * 100 ms: a tile's own timer before the shared run) */
+const netIv = (C) => { let n = 0; for (const v of C.live.values())
+    if (v.every === 40 || v.every === 100)
+        n++; return n; };
 const heapMB = () => process.memoryUsage().heapUsed / 1048576;
 v8.setFlagsFromString('--expose_gc');
 const gc = vm.runInNewContext('gc');
@@ -127,8 +138,8 @@ const S = (() => {
     const drop = (sp) => { const s = sp.socket; if (!s)
         return; SL.drop(s, 1006); };
     const live = () => [...sockets].filter((s) => s.onmessage).length;
-    function state() { const c = C.count(); return { sockets: live(), timeouts: c.to, intervals: c.iv, spects: ctx.window.spects.length, doc: docL.size(), obs: obsLeft() }; }
-    let peakSockets = 0, peakIntervals = 0, roundsOk = 0, maxTiles = 0, sentOk = true, peakObs = 0;
+    function state() { const c = C.count(); return { sockets: live(), timeouts: c.to, intervals: c.iv, net: netIv(C), spects: ctx.window.spects.length, doc: docL.size(), obs: obsLeft() }; }
+    let peakSockets = 0, peakIntervals = 0, peakNet = 0, roundsOk = 0, maxTiles = 0, sentOk = true, peakObs = 0;
     const after = [];
     function round(r) {
         LM._lmSpecSetMode('full');
@@ -157,6 +168,7 @@ const S = (() => {
         const st = state();
         peakSockets = Math.max(peakSockets, st.sockets);
         peakIntervals = Math.max(peakIntervals, st.intervals);
+        peakNet = Math.max(peakNet, st.net);
         peakObs = Math.max(peakObs, st.obs);
         if (r % 4 === 1) {
             /* server switch or lost main connection while Full Map is on (LM.connect / onClose:
@@ -178,10 +190,10 @@ const S = (() => {
         C.advance(60000); /* any late retry would show up as a socket now */
         const end = state();
         after.push(end);
-        if (!end.sockets && !end.timeouts && !end.intervals && !end.spects && !end.obs)
+        if (!end.sockets && !end.timeouts && !end.intervals && !end.net && !end.spects && !end.obs)
             roundsOk++;
     }
-    return { round, after, get peakSockets() { return peakSockets; }, get peakIntervals() { return peakIntervals; }, get roundsOk() { return roundsOk; },
+    return { round, after, get peakSockets() { return peakSockets; }, get peakIntervals() { return peakIntervals; }, get peakNet() { return peakNet; }, get roundsOk() { return roundsOk; },
         get maxTiles() { return maxTiles; }, get sentOk() { return sentOk; }, get peakObs() { return peakObs; }, menus: () => ctx.application.menuShown };
 })();
 /* ============ 1b. Multibox 2.0: up to six players through the player calls, then a server change ============ */
@@ -315,7 +327,7 @@ const M = (() => {
         /* P3..P6 of Add Player never take the focus at their spawn (decision 1), P2 of enable does */
         need(r, 'P2 may take the focus at its spawn, P3..P6 may not', units().map((u) => (u._lmFocusClaimed ? 'c' : '-') + u.slotId).join() === '-2,c3,c4,c5,c6');
         C.advance(200); /* the units' cursor loops (and the tiles') run */
-        const peak = { sockets: live(), intervals: C.count().iv, timeouts: C.count().to, nums };
+        const peak = { sockets: live(), intervals: C.count().iv, net: netIv(C), timeouts: C.count().to, nums };
         /* remove a middle slot (P4): the others keep their slots and numbers */
         const p4 = reg.get(4), n4 = p4.number, e4 = p4.slotEpoch;
         need(r, 'remove P4', app.mbRemovePlayer(4) === true && reg.get(4) === null && !reg.bySource.has(n4) && slotsOf() === '2,3,5,6' && bySourceOk() &&
@@ -328,6 +340,9 @@ const M = (() => {
         /* multibox off: every unit closes, the tiles stay */
         need(r, 'disable: five units closed, the tiles stay', app.mbDisable() === 5 && !reg.ordered.length && !reg.bySource.size && live() === tiles &&
             !units().length && LM.playerCellsMulti.length === 0 && ctx.multiboxPlayerEnabled == null && LM.multiBoxPlayerExists === false);
+        /* PERF-09: multibox off: the tiles keep the shared run (Full Map on), nothing else does */
+        const netOff = netIv(C);
+        need(r, 'disable: the cursor and tile intervals ' + netOff + ' (Full Map ' + (fm ? 'on: the one shared run' : 'off: none') + ')', netOff === (fm ? 1 : 0));
         /* three players again, the focus on P3, then a server change (LM.connect: the connection's own flush) */
         bring(app.mbEnable());
         bring(app.mbAddPlayer());
@@ -346,7 +361,7 @@ const M = (() => {
         C.advance(60000); /* a late reconnect or retry would show up now */
         const cnt = C.count();
         const end = {
-            sockets: live(), timeouts: cnt.to, intervals: cnt.iv, spects: ctx.window.spects.length, doc: docL.size() - docBase, ev: evL() === evBase,
+            sockets: live(), timeouts: cnt.to, intervals: cnt.iv, net: netIv(C), spects: ctx.window.spects.length, doc: docL.size() - docBase, ev: evL() === evBase,
             reg: reg.slots.every((s) => s === null) && reg.reserved.every((x) => x === 0) && reg.bySource.size === 0 && reg.ordered.length === 0 &&
                 reg._busy === false && reg.tokenSlot === 0 && reg.activeSlot === 1,
             multi: LM.playerCellsMulti.length, focus: ctx.multiboxPlayerEnabled == null && LM.multiBoxPlayerExists === false,
@@ -354,9 +369,9 @@ const M = (() => {
             cells: cells.every((c) => c._lmOwner == null && !(c._playerMultiIdx >= 0)),
             events: ev.playerAdded === 9 && ev.playerRemoved === 9 && ev.playerSpawned === 9
         };
-        need(r, 'back to the baseline ' + JSON.stringify(end), !end.sockets && !end.timeouts && !end.intervals && !end.spects && !end.doc && end.ev && end.reg &&
+        need(r, 'back to the baseline ' + JSON.stringify(end), !end.sockets && !end.timeouts && !end.intervals && !end.net && !end.spects && !end.doc && end.ev && end.reg &&
             !end.multi && end.focus && end.own && end.cells && end.events);
-        rounds.push({ fm, peak });
+        rounds.push({ fm, peak, netOff });
         if (bad.length === b0)
             roundsOk++;
     }
@@ -581,6 +596,63 @@ const MC = (() => {
 })();
 /* ============ the soak ============ */
 const N = 40;
+/* ============ 4. the shared 40 ms run (spect/net-tick.js, PERF-09) ============ */
+const NT = (() => {
+    const C = clock(), log = [];
+    const ctx = { setInterval: C.setInterval, clearInterval: C.clear, Map, Array };
+    vm.createContext(ctx);
+    vm.runInContext(_lmReadSource('LMexpress/engine/spect/net-tick.js'), ctx);
+    const T = ctx.lmNetTick, at = () => C.now - 1e9;
+    if (!T)
+        throw new Error('net-tick.js: no lmNetTick');
+    const add = (name, every, rank) => T.add(() => { log.push(name + '@' + at()); }, every, rank);
+    /* joined in a mixed order: a tile, P4, a free spectator, P2, the main connection and a second
+     * tile, then a third tile after the first run (another phase) */
+    const ids = {};
+    ids.t1 = add('T1', 100, T.RANK_TILE);
+    ids.p4 = add('P4', 40, 4);
+    ids.sp = add('S', 40, T.RANK_SPECT);
+    ids.p2 = add('P2', 40, 2);
+    ids.main = add('P1', 40, T.RANK_MAIN);
+    ids.t3 = add('T3', 100, T.RANK_TILE);
+    const oneTimer = netIv(C) === 1 && C.count().iv === 1;
+    C.advance(60);
+    ids.t2 = add('T2', 100, T.RANK_TILE);
+    C.advance(1200 - 60);
+    const runs = (n) => log.filter((x) => x.startsWith(n + '@')).map((x) => +x.split('@')[1]);
+    const gaps = (a) => a.slice(1).map((x, i) => x - a[i]);
+    const turns = (g) => g.every((x, i) => (x === 80 || x === 120) && (!i || x !== g[i - 1]));
+    const t1 = runs('T1'), t2 = runs('T2'), t3 = runs('T3');
+    const inRun = (ms) => log.filter((x) => x.endsWith('@' + ms)).join();
+    const first = inRun(40), at120 = inRun(120), at160 = inRun(160), cursors = ['P1', 'P2', 'P4', 'S'].map((n) => runs(n).length);
+    /* an entry removed during a run by an earlier one does not run; one that throws does not stop the others */
+    log.length = 0;
+    const killer = T.add(() => { T.remove(ids.p4); log.push('K'); }, 40, 3);
+    const thrower = T.add(() => { throw new Error('boom'); }, 40, 1);
+    const run = [...C.live.values()].find((v) => v.every === 40);
+    if (!run)
+        throw new Error('net-tick.js: no 40 ms run');
+    let threw = '';
+    try {
+        run.fn();
+    }
+    catch (e) {
+        threw = String(e);
+    }
+    const removedRun = log.map((x) => x.split('@')[0]).filter((n) => n[0] !== 'T').join();
+    T.remove(killer);
+    T.remove(thrower);
+    /* every entry gone: no timer; a new entry starts it again */
+    for (const k of Object.keys(ids))
+        T.remove(ids[k]);
+    T.remove(ids.main);
+    T.remove(null); /* twice, and no id: nothing */
+    const none = T.size() === 0 && C.count().iv === 0;
+    const again = T.add(() => { }, 40, 0), restarted = C.count().iv === 1;
+    T.remove(again);
+    return { oneTimer, first, t1, t2, t3, g1: gaps(t1), g2: gaps(t2), turns: turns(gaps(t1)) && turns(gaps(t2)) && turns(gaps(t3)),
+        cursors, at120, at160, threw, removedRun, none, restarted, end: C.count().iv };
+})();
 S.round(0);
 E.round(0);
 M.round(0);
@@ -612,6 +684,16 @@ const MC_SEQ = ['connecting,handshaking,open', 'closing,reconnect-wait', 'connec
 const mcBad = MC.rounds.filter((x) => !x.ok), mc0 = MC.first;
 check('main connection: the first round (agar.io and a private Expanding Land server) walks connect > open, a drop > the reconnect, a server switch and Disconnect (' + (mc0 && mc0.seq.split(',').length) + ' steps, 6 sockets) and adds only the page\'s one network-diagnostics listener (' + (mc0 && mc0.diff) + ')', !!mc0 && mc0.seq === MC_SEQ && mc0.made === 6 && mc0.diff === '{"listeners":1}' && mc0.listeners === 1, mc0 ? mc0.seq + ' ' + mc0.diff : 'not run');
 check('main connection: ' + MC.ok + '/' + N + ' rounds end idle with 0 sockets with handlers, 0 intervals and 0 pending timeouts, the listener count unchanged and the same peak every round (' + (mc0 && mc0.peak) + ')', MC.ok === N && MC.rounds.length === N, JSON.stringify(mcBad.slice(0, 2)) + ' ' + JSON.stringify(MC.counts));
+/* PERF-09 */
+const fmPeak = M.rounds.find((x) => x.fm), offPeak = M.rounds.find((x) => !x.fm);
+check('PERF-09: six players with the Full Map on hold ' + (fmPeak && fmPeak.peak.net) + ' cursor and tile intervals (at most 3; one per connection before, about 22), ' + (offPeak && offPeak.peak.net) + ' with the Full Map off', !!fmPeak && !!offPeak && M.rounds.every((x) => x.peak.net <= 3 && x.peak.net >= 1) && fmPeak.peak.sockets === 20, JSON.stringify(M.rounds.slice(0, 2).map((x) => x.peak)));
+check('PERF-09: none after multibox off with the Full Map off, the one run of the tiles with it on, none at the end of every round (Full Map and multibox off)', M.rounds.every((x) => x.netOff === (x.fm ? 1 : 0)) && M.roundsOk === M.rounds.length, JSON.stringify(M.rounds.slice(0, 2).map((x) => x.netOff)));
+check('PERF-09: spectators (15 tiles, a unit): at most 3 cursor and tile intervals while on (' + S.peakNet + '), none after Full Map off', S.peakNet >= 1 && S.peakNet <= 3 && a.every((x) => x.net === 0), S.peakNet);
+check('PERF-09 net-tick.js: one timer for every entry, the first run (40 ms) visits the main connection, P2, P4, then the spectator (' + NT.first + ')', NT.oneTimer && NT.first === 'P1@40,P2@40,P4@40,S@40', NT.first);
+check('PERF-09 net-tick.js: in 1200 ms each cursor ran 30 times (' + NT.cursors + '), each tile by its own phase every 80 and 120 ms in turn, 100 on average (T1 ' + NT.g1.join('/') + ', T2 from 60 ms ' + NT.g2.join('/') + ')', NT.cursors.every((n) => n === 30) && NT.turns && NT.t1.length === 12 && NT.t3.length === 12 && NT.t2.length === 11 && NT.t1[0] === 120 && NT.t2[0] === 160, JSON.stringify({ t1: NT.t1, t2: NT.t2, t3: NT.t3 }));
+check('PERF-09 net-tick.js: a run visits the main connection, the units in slot order, the spectator, then the tiles due in their joining order; a later tile runs in other runs (' + NT.at120 + ' / ' + NT.at160 + ')', NT.at120 === 'P1@120,P2@120,P4@120,S@120,T1@120,T3@120' && NT.at160 === 'P1@160,P2@160,P4@160,S@160,T2@160', NT.at120 + ' / ' + NT.at160);
+check('PERF-09 net-tick.js: an entry removed during a run (P4 by the one before it) does not run, one that throws does not stop the others and its error comes after the run (' + NT.removedRun + ', ' + NT.threw + ')', NT.removedRun === 'P1,P2,K,S' && NT.threw === 'Error: boom', NT.removedRun + ' ' + NT.threw);
+check('PERF-09 net-tick.js: the last entry removed stops the timer, a new one starts it, none left', NT.none && NT.restarted && NT.end === 0);
 check('heap after GC: +' + (heap1 - heap0).toFixed(2) + ' MB over ' + N + ' rounds (< 4 MB)', heap1 - heap0 < 4);
 console.log('soak: ' + a.length + ' rounds in ' + (Date.now() - t0) + ' ms');
 console.log(fail ? fail + ' FAILED' : 'all passed');
