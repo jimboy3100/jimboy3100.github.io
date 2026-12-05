@@ -1048,13 +1048,11 @@ cimg6 = new Image;
 cimg6.src = defaultSettings.commanderImage6;
 //cimg7 = new Image;
 //cimg7.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconLcForCanvas.png';
-/* the icon name: window[val] and assets/icons/<val>.png; producer-owned certificate for B43 static PNGs */
-var loadIconSpecialSkins = function (val) {
-    loadIconSpecialSkins(val);
-};
-var lmSpecialStaticReady = function (name, img) {
-    return lmSpecialStaticReady(name, img);
-};
+/* the icon name: window[val] and assets/icons/<val>.png; producer-owned certificate for B43 static PNGs.
+ * Declared here, set by the block right below before anything calls them (world/cell-model.js and
+ * the render files at run time; app/app-skins.js sets neither) */
+var loadIconSpecialSkins;
+var lmSpecialStaticReady;
 (function () {
     var lmSpecialStaticAssets = Object.freeze({
         iconSpecialSkinEffectsHat3: { w: 640, h: 640, blob: 'b94b42c3dea7d309db0c35efb9621ec005966a2c' },
