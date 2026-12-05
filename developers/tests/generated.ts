@@ -543,14 +543,15 @@ try {
     escalate(nativeId, 'ledger unreadable');
     escalate('native-typescript-node', 'ledger unreadable');
 }
-/* userscript outputs carry the GENERATED marker on the line after their metadata block (emitArtifact, mirrorText),
- * where userscript managers still read the block first */
+/* every registered userscript output (classic products, mirrors, the loader) carries the GENERATED marker on the
+ * line after its metadata block (emitArtifact, mirrorText, the loader build), where userscript managers still read
+ * the block first */
 try {
     const markerKind = new Map(marked.map((f) => [f.path, f.kind]));
-    const userscripts = classicEntries.filter((e) => e.region === undefined && /\.user\.js$/.test(e.output)).map((e) => e.output);
+    const userscripts = [...new Set(cfg.generators.flatMap((g) => g.outputs).filter((p) => !/[*?]/.test(p) && /\.user\.js$/.test(p)))].sort();
     const unmarked = userscripts.filter((p) => markerKind.get(p) !== 'userscript');
     check('userscript outputs carry the GENERATED marker after ==/UserScript== (' + userscripts.length + ' files)', unmarked.length === 0 && userscripts.length > 0,
-        unmarked.join('\n       ') + '\n       Regenerate with node developers/tools/build-typescript.js --write.');
+        unmarked.join('\n       ') + '\n       Regenerate with the generator that owns it (developers/tests/fixtures/generated.json).');
 } catch (err: unknown) {
     check('userscript outputs carry the GENERATED marker after ==/UserScript==', false, err instanceof Error ? err.message : String(err));
 }

@@ -965,9 +965,18 @@ function readLedger(root: string = ROOT): LedgerRow[] {
     catch (e: unknown) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
     return parseLedger(text);
 }
-/* the ledger product of one builder: its fresh rows and the other builder's rows as they are */
+/* the ledger product of one builder: its fresh rows and the other builder's rows as they are. An unparsable
+ * ledger (a merge conflict) keeps no other rows: --check reports it stale, --write rewrites this builder's rows
+ * and the other builder's --write restores its own */
 function ledgerProduct(builder: LedgerBuilder, rows: readonly LedgerRow[]): BuiltProduct {
-    return { source: LEDGER, output: LEDGER, bytes: ledgerText(mergeLedger(readLedger(), builder, rows)) };
+    let existing: LedgerRow[];
+    try { existing = readLedger(); }
+    catch (e: unknown) {
+        console.warn(LEDGER + ' is unreadable, kept no other rows (' + (e instanceof Error ? e.message : String(e)) +
+            "); run the other TypeScript builder's --write too");
+        existing = [];
+    }
+    return { source: LEDGER, output: LEDGER, bytes: ledgerText(mergeLedger(existing, builder, rows)) };
 }
 function ledgerDigest(root: string = ROOT): LedgerDigest {
     return (rel, region) => {
