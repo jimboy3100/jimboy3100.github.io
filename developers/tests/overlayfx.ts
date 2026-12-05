@@ -287,6 +287,19 @@ function cellMethod(name: string): string | null {
 const CELL_METHODS = ['draw', 'tick', 'paint', 'lmPaintNormalSkinKey', 'lmStaticVirusBodyPath', 'lmVirusSpikePath', 'drawChat', 'lmChatLine', 'lmChatBubble', 'drawMass', 'drawMerge', 'drawSpecialSkin', 'drawImageSpecialSkin', 'lmDrawSpecialArrow', 'layoutNick', 'drawNick', 'lmLabels', 'lmFbBadge',
     'setNick', 'setMass', 'setDrawing', 'setDrawingScale', 'setScale', 'setFontSize', 'setStrokeSize'];
 const haveMethods = CELL_METHODS.filter((n) => cellMethod(n));
+/* the helpers the label methods close over in cell-labels.js's IIFE (since ac59270b1): the chat line
+ * rule lmBubbleLine and labelPainter, the drawRender view the chat / merge / mass labels call. The
+ * rebuilt ogario.v4.js keeps only the prototype block of that IIFE, so they are read from
+ * cell-labels.js itself (absent in older versions) */
+const labelHelpersSrc = (() => {
+    const file = _lmResolvePath('LMexpress/engine/core/world/cell-labels.js');
+    const from = (s: string): string => {
+        const at = s.indexOf('\n    function lmBubbleLine(');
+        const painter = /\n {4}var labelPainter = [^\n]*/.exec(s);
+        return (painter ? painter[0].trim() + '\n' : '') + (at < 0 ? '' : block(s, at + 1).trim() + '\n');
+    };
+    return from(src) || (fs.existsSync(file) ? from(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')) : '');
+})();
 const frameA = src.indexOf('/* whether this frame was drawn by WebGL (the pie overlay below, the benches) */');
 const frameEndM = src.indexOf('this.drawLmPings(_lmFxCtx);', frameA);
 const frameSrc = src.slice(frameA, src.indexOf('\n', frameEndM));
@@ -640,7 +653,7 @@ const proto = new Function('env', 'var window = env.window, LM = env.LM, legendm
     ' defaultmapsettings = env.defaultmapsettings, drawRender = env.drawRender, ogario = env.ogario, ogarcopythelb = env.ogarcopythelb, SpecialEffectPlayers = env.SEP,' +
     ' irenderfromagario = env.TextClass, _EAT_PULSE_DURATION = 150, _EAT_PULSE_MAGNITUDE = 0.08;' +
     ' function loadIconSpecialSkins(name) { if(window._testLoadSpecial)window._testLoadSpecial(name); } function checkVideos(url,nick,slot) { if(window._testCheckVideos)window._testCheckVideos(url,nick,slot); } function lmMultiboxControlledPlayer() { return 1; } function CellTimerTrigger() { }\n' +
-    ringSrc + '\n' +
+    ringSrc + '\n' + labelHelpersSrc +
     'return {' + haveMethods.map((n) => n + ': ' + cellMethod(n)).join(',\n') + '};')(Object.assign({ drawRender: R, SEP, TextClass }, env)) as CellObj;
 windowObj.iconSpecialSkinEffectsHat3 = img('hat', 64, 64);
 /* drawn with a hue-rotate filter: an effect the GL text pass leaves to the overlay */
@@ -1016,6 +1029,12 @@ function orderOk(ops: string[]): boolean {
 const marks = (res: FrameRes, im: ImgLike): number => marked(res.out, im.color!);
 
 console.log('methods from ogario.v4.js: ' + haveMethods.join(', '));
+{
+    const labelSrc = haveMethods.map((n) => cellMethod(n)).join('\n');
+    check('the label methods\' closure helpers are read from the source (lmBubbleLine, labelPainter)',
+        (!/\blmBubbleLine\(/.test(labelSrc) || /function lmBubbleLine\(/.test(labelHelpersSrc)) &&
+        (!/\blabelPainter\./.test(labelSrc) || /var labelPainter = /.test(labelHelpersSrc)), labelHelpersSrc || 'none found');
+}
 
 /* ---- teammate indicator only ---- */
 reset(); team(['mate']);
