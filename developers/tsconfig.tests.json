@@ -231,6 +231,7 @@
     "tests/lib/resource-ledger.ts",
     "tests/coupling.ts",
     "tests/lmhooks.ts",
+    "tests/statehooks.ts",
     "tests/thirdparty.ts",
     "tests/htmlsinks.ts",
     "tests/lib/test-helpers.ts",
