@@ -281,7 +281,7 @@ catch {
 ok(cthrew, 'unknown name throws in strict (test) mode');
 const snap = C.snapshotAndReset();
 ok(snap.invalidPackets === 2 && C.snapshot().invalidPackets === 0 && C.snapshot().textureUploads === 0, 'snapshotAndReset returns the values and clears them');
-ok(Object.keys(C.snapshot()).join() === C.names.join() && C.names.length === 25 && C.names.indexOf('mbHandoffGaps') >= 0 && C.names.indexOf('mbTransferRefused') >= 0 && C.names.indexOf('quickRespSpawned') >= 0 && C.names.indexOf('quickRespCancelled') >= 0 && C.names.indexOf('quickRespFailed') >= 0, 'the set of names is fixed');
+ok(Object.keys(C.snapshot()).join() === C.names.join() && C.names.length === 26 && C.names.indexOf('stateCellRefused') >= 0 && C.names.indexOf('mbHandoffGaps') >= 0 && C.names.indexOf('mbTransferRefused') >= 0 && C.names.indexOf('quickRespSpawned') >= 0 && C.names.indexOf('quickRespCancelled') >= 0 && C.names.indexOf('quickRespFailed') >= 0, 'the set of names is fixed');
 cctx.legendmod = { lastPacketReceived: Date.now() - 50, lastValidPacket: 0, _lmLastWorldUpdate: Date.now() - 100 };
 const crep = C.report();
 ok(crep.connection.lastPacketReceivedMsAgo !== null && crep.connection.lastPacketReceivedMsAgo >= 50 && crep.connection.lastValidPacketMsAgo === null && crep.connection.lastSuccessfulWorldUpdateMsAgo !== null && crep.connection.lastSuccessfulWorldUpdateMsAgo >= 100, 'report has the connection timing');

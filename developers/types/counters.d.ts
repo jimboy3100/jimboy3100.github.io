@@ -3,7 +3,7 @@
 type LmCounterName = 'invalidPackets' | 'obsoleteSocketCallbacks' | 'obsoleteAsyncProto' | 'textureUploads' | 'duplicateLoadRequests' | 'leaderboardUpdates' | 'illegalConnTransitions' | 'mbInvariantViolations' | 'mbIllegalUnitStep'
     | 'mbHandoffs' | 'mbHandoffGaps' | 'mbTransferRefused' | 'mbLookConverged' | 'mbLookApart' | 'mbLookKept' | 'ghostRejudged' | 'ghostHeld' | 'calibChecks' | 'illegalTileSteps'
     | 'tileQOverdue' | 'tileQRenewals' | 'tileQShed'
-    | 'quickRespSpawned' | 'quickRespCancelled' | 'quickRespFailed';
+    | 'quickRespSpawned' | 'quickRespCancelled' | 'quickRespFailed' | 'stateCellRefused';
 type LmCounterValues = Record<LmCounterName, number>;
 interface LmCounters {
     readonly names: LmCounterName[];
