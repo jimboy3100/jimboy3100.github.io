@@ -346,6 +346,46 @@ delete w.LMi18n.code;
     w.saveLegendJSONAPI();
     check('Legend: an unchanged webhook is not asked about', asked.length === 2);
 }
+/* SEC-13: the Discord webhook URLs (bearer secrets) stay on their device: a file, clipboard or
+ * cloud export (the cloud upload sends the export box) leaves them out; an older export that has
+ * them still imports them, asked first */
+{
+    const io = (st, answer) => {
+        const asked = [];
+        const c = {
+            localStorage: { getItem: (k) => (k in st ? st[k] : null), setItem: (k, v) => { st[k] = String(v); }, removeItem: (k) => { delete st[k]; } },
+            confirm: (m) => { asked.push(m); return answer; }, $: () => ({ length: 0 })
+        };
+        c.window = { _lmImportReload: [] };
+        vm.createContext(c);
+        vm.runInContext(settingsIoSrc, c);
+        return { c, asked };
+    };
+    const mine = 'https://discord.com/api/webhooks/1/mine', other = 'https://discord.com/api/webhooks/2/other';
+    const src = io({ discwebhook1: mine, discwebhook2: 'https://discord.com/api/webhooks/1/second', note1: 'hello', teambtext: 'Team' }, true);
+    const exported = src.c.window.parseLegendJSONAPI({ ogarioSettings: { x: true } });
+    const text = JSON.stringify(exported, null, 4);
+    check('SEC-13: an export made with discwebhook1/2 set contains no discord.com/api/webhooks and no webhook key, the other settings kept', text.indexOf('discord.com/api/webhooks') === -1 &&
+        !('discwebhook1' in exported.legendSettings) && !('discwebhook2' in exported.legendSettings) &&
+        exported.legendSettings.note1 === 'hello' && exported.legendSettings.teambtext === 'Team', text);
+    const dst = { discwebhook1: other, discwebhook2: 'https://discord.com/api/webhooks/2/second' };
+    const imp = io(dst, true);
+    imp.c.window.LegendJSON = JSON.parse(text);
+    const okNew = imp.c.window.saveLegendJSONAPI();
+    check('SEC-13: importing that export keeps the device webhooks, nothing asked', okNew === true && imp.asked.length === 0 &&
+        dst.discwebhook1 === other && dst.discwebhook2 === 'https://discord.com/api/webhooks/2/second' && dst.note1 === 'hello', { dst, asked: imp.asked });
+    const dstOld = { discwebhook1: other };
+    const old = io(dstOld, true);
+    old.c.window.LegendJSON = { legendSettings: { discwebhook1: mine, discwebhook2: 'https://discord.com/api/webhooks/1/second', note1: 'old' } };
+    const okOld = old.c.window.saveLegendJSONAPI();
+    check('SEC-13: an old export that has the webhooks still restores them, asked first (once)', okOld === true && old.asked.length === 1 &&
+        dstOld.discwebhook1 === mine && dstOld.discwebhook2 === 'https://discord.com/api/webhooks/1/second' && dstOld.note1 === 'old', { dstOld, asked: old.asked });
+    const dstNo = { discwebhook1: other };
+    const no = io(dstNo, false);
+    no.c.window.LegendJSON = { legendSettings: { discwebhook1: mine, note1: 'old' } };
+    no.c.window.saveLegendJSONAPI();
+    check('SEC-13: an old export declined keeps the device webhook, the rest imported', no.asked.length === 1 && dstNo.discwebhook1 === other && dstNo.note1 === 'old', { dstNo, asked: no.asked });
+}
 check('Legend: new user scripts offer Reload', /txSet\('UserscriptEnabled' \+ slot, [^;]*\);\s*\}\);[^]{0,400}?if \(!changed\.length\)\s+return;\s*\/\* a user script runs when the page loads: the import offers a Reload \*\/\s*if \(Array\.isArray\(window\._lmImportReload\)\)\s+window\._lmImportReload\.push\('userscripts'\);/.test(settingsIoSrc));
 check('Legend: the list starts with each Legend Mod import, none without it', /window\._lmImportReload = \[\];[\s\S]{0,200}?if \(typeof window\.saveLegendJSONAPI === 'function' && window\.saveLegendJSONAPI\(\) === false\) \{\s*window\._lmImportReload = null;\s*return;\s*\}/.test(settingsUiSrc) && /window\._lmImportReload = null;\s*\$\('#import-settings-btn'\)\.click\(\);/.test(settingsUiSrc));
 /* S4 */
