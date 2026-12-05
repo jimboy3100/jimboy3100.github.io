@@ -101,6 +101,17 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   broken references are listed with the reason in `developers/audit/exceptions.json` (`missingAllowed`;
   `defect: true` = still to fix). `--list` prints every reference to a missing file as JSON, `--comments`
   the ones in comments, `--no-cross` skips the other repositories.
+- `vendor.js`: the third-party files of `developers/audit/vendor.json` (every file of `LMexpress/vendor/`,
+  `lib/jquery-3.7.1.min.js`, `skins/jquery.lazyload.min.js`, `LMexpress/utils/buffer.js`,
+  `LMexpress/engine/senpa_module.js`, the socket.io copies, and the Twemoji and reCAPTCHA scripts): each is
+  listed with version, upstream, SPDX licence and notice, its sha256 matches the committed bytes (a CRLF
+  checkout is read with LF), each listed consumer references it (the build input fingerprintjs: the file
+  that embeds its bytes), every `<script>` of play.html and LMexpress/LMexpress.html that no TypeScript
+  source or `developers/` generator owns is listed (an external one with its SRI), every `kind: vendor`
+  review of `developers/audit/engineering-reviews.json` outside `agario/` is listed, and the `lib/README.md`
+  table names the same files and versions. A self-test first proves that a changed vendor byte, an unlisted
+  vendor file or page script, a consumer that does not reference its file and a stale README version fail;
+  `--root DIR` checks another tree.
 - `auditmedia.js`: deleted, replaced and re-encoded media: nothing names a removed or no longer used
   picture or video (also relatively from a page of its folder), the copies kept for outside links are still
   there, the animated WebP that replaced a GIF keeps its size, frames, timing and loop, and the pictures
