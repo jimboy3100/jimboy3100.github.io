@@ -77,12 +77,8 @@ function base(r: Repo, files: Record<string, string>): void {
     assert.equal(c.status, 0, c.out);
 }
 
-nodeTest.after(() => {
-    /* the global config: the fake one byte for byte, and the user's own file */
-    assert.deepEqual(fs.readFileSync(fakeGlobal), globalBefore, 'the global git config changed');
-    assert.deepEqual(fs.existsSync(userGlobal) ? fs.readFileSync(userGlobal) : null, userGlobalBefore, 'the user global git config changed');
-    fs.rmSync(scratch, { recursive: true, force: true });
-});
+/* a failing assertion in an after hook leaves the exit code at 0: the global config is checked by the last test */
+nodeTest.after(() => { fs.rmSync(scratch, { recursive: true, force: true }); });
 
 nodeTest.test('commit-msg refuses Co-Authored-By trailers and attribution lines, a clean message passes', () => {
     const r = repo();
@@ -215,4 +211,10 @@ nodeTest.test('the hook wrappers are LF sh scripts that run developers/tools/hoo
     }
     const mode = cp.spawnSync('git', ['ls-files', '-s', '--', 'developers/hooks'], { cwd: ROOT, encoding: 'utf8' }).stdout;
     for (const line of mode.split('\n').filter(Boolean)) assert.match(line, /^100755 /, 'executable in the index: ' + line);
+});
+
+/* last: the tests above ran install, uninstall, status and both hooks */
+nodeTest.test('the global git config is untouched (the fake GIT_CONFIG_GLOBAL file and the user own file, byte for byte)', () => {
+    assert.deepEqual(fs.readFileSync(fakeGlobal), globalBefore, 'the global git config changed');
+    assert.deepEqual(fs.existsSync(userGlobal) ? fs.readFileSync(userGlobal) : null, userGlobalBefore, 'the user global git config changed');
 });
