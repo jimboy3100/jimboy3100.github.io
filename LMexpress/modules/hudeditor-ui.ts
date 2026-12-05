@@ -45,9 +45,12 @@
         b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); fn(b); });
         return b;
     }
-    /** @param {string} kind @param {unknown} text @param {object} [opts] */
-    function toast(kind: string, text: unknown, opts?: object) {
-        try { return W.toastr ? W.toastr[kind](String(text).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }), '', opts) : null; } catch (e) { return null; }
+    /* plain text through the one owner, LM.ui.toast (theme/ui-kit.js): escaped for toastr's HTML, nothing
+     * shown without toastr or its escaper (fails closed); toastr's element (the hint's, for toastr.clear) */
+    /** @param {'success' | 'info' | 'warning' | 'error'} kind @param {unknown} text @param {Record<string, unknown>} [opts] @returns {unknown} */
+    function toast(kind: 'success' | 'info' | 'warning' | 'error', text: unknown, opts?: Record<string, unknown>): unknown {
+        var u = W.LM && W.LM.ui;
+        return u && typeof u.toast === 'function' ? u.toast(kind, text, opts) : undefined;
     }
     function view() { return HE._internal.view(); }
     /* a deep copy of JSON data: hudeditor.js's own (this file runs only after it, see HE.core above) */
@@ -103,8 +106,8 @@
     /* the elements exist while the editor is open (root in the page); null when it is closed */
     var root = /** @type {HeRoot | null} */ ((null) as HeRoot | null), panel = /** @type {HTMLDivElement | null} */ ((null) as HTMLDivElement | null), frames = /** @type {Record<string, HTMLDivElement>} */ (({}) as Record<string, HTMLDivElement>), guideX = /** @type {HTMLDivElement | null} */ ((null) as HTMLDivElement | null), guideY = /** @type {HTMLDivElement | null} */ ((null) as HTMLDivElement | null);
     var draft = /** @type {HeComps} */ (({}) as HeComps), curName = '', baseSig = '', selected = '', drag = /** @type {HeDrag | null} */ ((null) as HeDrag | null), pdrag = /** @type {{ id: number, x0: number, y0: number, l: number, t: number } | null} */ ((null) as { id: number, x0: number, y0: number, l: number, t: number } | null);
-    /* hint: the toastr element of the hint (jQuery, untyped) */
-    var menuWasOpen = false, hint = /** @type {{ remove(): unknown } | null} */ ((null) as { remove(): unknown } | null), escAt = 0, delArm = 0, userMoved = false;
+    /* hint: the toastr element of the hint (jQuery, untyped: only handed back to toastr.clear) */
+    var menuWasOpen = false, /** @type {unknown} */ hint: unknown = null, escAt = 0, delArm = 0, userMoved = false;
     var listEl = /** @type {HTMLDivElement | null} */ ((null) as HTMLDivElement | null), layoutSel = /** @type {HTMLSelectElement | null} */ ((null) as HTMLSelectElement | null), nameIn = /** @type {HTMLInputElement | null} */ ((null) as HTMLInputElement | null), snapCb = /** @type {HTMLInputElement | null} */ ((null) as HTMLInputElement | null), gridSel = /** @type {HTMLSelectElement | null} */ ((null) as HTMLSelectElement | null), delBtn = /** @type {HTMLButtonElement | null} */ ((null) as HTMLButtonElement | null);
 
     function isOpen() { return !!(root && root.parentNode); }

@@ -547,7 +547,10 @@
         boosts = {};
         if (!preview) { eff = {}; render(); }
         syncSelect();
-        if (!quiet && W.toastr) { try { W.toastr.info(esc(tx('applied', l ? l.name : tx('defaultHud')))); } catch (e) { } }
+        /* plain text through the one owner, LM.ui.toast (theme/ui-kit.js): escaped for toastr's HTML, nothing
+         * shown without toastr or its escaper (fails closed) */
+        var u = W.LM && W.LM.ui;
+        if (!quiet && u && typeof u.toast === 'function') u.toast('info', tx('applied', l ? l.name : tx('defaultHud')));
         return true;
     };
     /* Saves (or replaces) a layout; returns its stored name or '' (bad name, full list, storage full). */
@@ -614,7 +617,8 @@
         }, function () {
             uiLoading = false;
             uiQueue.length = 0;
-            if (W.toastr) { try { W.toastr.warning(esc(tx('loading'))); } catch (e) { } }
+            var u = W.LM && W.LM.ui;
+            if (u && typeof u.toast === 'function') u.toast('warning', tx('loading'));
         });
     }
     api.open = function () { withUI(function (ui) { ui.open(); }); };
@@ -693,11 +697,6 @@
     /* the entry the drawn layout has for a box (a copy), or null */
     api.entry = function (id) { var c = comps(); return c && c[id] ? clone(c[id]) : null; };
     api._internal = { load: load, save: save, comps: comps, eff: function () { return eff; }, measureBox: measureBox, view: view, tx: tx, reset: function () { store = null; storeReadBlocked = false; } };
-
-    /** @param {unknown} s */
-    function esc(s: unknown) {
-        return String(s).replace(/[&<>"']/g, function (ch) { return /** @type {Record<string, string>} */ (({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }) as Record<string, string>)[ch]; });
-    }
 
     /* ═══ Theme > HUD: layout picker + Edit HUD button ═══ */
 
