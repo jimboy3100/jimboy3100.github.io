@@ -11,10 +11,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
 const vm = require("vm");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource } = sourcePaths;
 const main = _lmReadSource('ogario/ogario.v4.js');
-const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0)
-    throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 let fail = 0;
 const check = (n, c, extra) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || extra === undefined ? '' : '  [' + extra + ']')); if (!c)
     fail++; };
@@ -23,27 +24,27 @@ const ctx = { console, JSON, Math, Date, Object, Array, Number, String, isFinite
     localStorage: { getItem: () => null, setItem() { }, removeItem() { } } };
 ctx.window = ctx;
 vm.createContext(ctx);
-vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage'), ctx);
-vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
-vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
-vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
+vm.runInContext(mainAst.span('readLocalStorageJSON'), ctx);
+vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), ctx);
+vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), ctx);
+vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
 const D = ctx.LM_SETTINGS_DEFAULTS, V = ctx.lmSettingValue;
 check('showMiniMapTrail is a setting, off by default', D.showMiniMapTrail === false);
 check('a saved value is read (true / "true" kept, other types refused)', V('showMiniMapTrail', true) === true && V('showMiniMapTrail', 'true') === true && V('showMiniMapTrail', 5) === undefined);
 check('its switch is in Settings > Minimap', /this\.addOptions\(\[[^\]]*"showMiniMapTrail"[^\]]*\], "miniMapGroup"\)/.test(main));
 check('it depends on Show minimap', /showMiniMap: \[[^\]]*'showMiniMapTrail'/.test(main));
 /* the drawing block of the minimap draw (r, l: map offset, n: scale) */
-const drawSrc = cut('/* optional own trail: a point every 500 ms', '/* multibox: a dot for each of our players');
+const drawSrc = mainAst.span('if(defaultmapsettings.showMiniMapTrail)');
 const drawRaw = new Function('defaultmapsettings', 'defaultSettings', 'ogario', 'LM', 'Date', 'r', 'l', 'n', 'lmMbSlotColor', 'lmMiniMapTrail', 'LM_MINIMAP_TRAIL_MS', drawSrc);
 /* the one trail rule (lmMiniMapTrail) the minimap draw shares with the units' trails */
-const H = vm.runInNewContext(cut('var LM_MINIMAP_TRAIL_MS', "/* The units' minimap trails") + '; ({ lmMiniMapTrail, LM_MINIMAP_TRAIL_MS, LM_MINIMAP_TRAIL_MAX })', { Math });
+const H = vm.runInNewContext(mainAst.span('LM_MINIMAP_TRAIL_MS', '_lmMbTrails') + '; ({ lmMiniMapTrail, LM_MINIMAP_TRAIL_MS, LM_MINIMAP_TRAIL_MAX })', { Math });
 function draw(s, t, o, lm, d, r, l, n, c) {
     return drawRaw.call(this, s, t, o, lm, d, r, l, n, c, H.lmMiniMapTrail, H.LM_MINIMAP_TRAIL_MS);
 }
 check('the trail rule: a point every 500 ms, at most 120', H.LM_MINIMAP_TRAIL_MS === 500 && H.LM_MINIMAP_TRAIL_MAX === 120);
 /* the slot colours and their one reader (lmMbSlotColor), reading the theme the draw gets (theme below) */
 const slotCtx = { defaultSettings: null };
-vm.runInNewContext(cut('var LM_MB_RING_DEFAULT_COLORS', 'var LM_MB_RING_SIZE') + '; this.C = LM_MB_RING_DEFAULT_COLORS; this.f = lmMbSlotColor;', slotCtx);
+vm.runInNewContext(mainAst.span('LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_SIZE') + '; this.C = LM_MB_RING_DEFAULT_COLORS; this.f = lmMbSlotColor;', slotCtx);
 const COLORS = slotCtx.C;
 function makeCtx() {
     const ops = [];
@@ -112,8 +113,8 @@ now += 500;
 frame();
 check('off: nothing stored or drawn', app._lmTrail.length === 0 && app.miniMapCtx.ops.length === 0);
 /* switching it off empties the stored path (the case of setSettings) */
-const caseSrc = cut("case 'showMiniMapTrail':", 'break;');
-const onSet = new Function('id', 'checked', 'lmMbTrailsClear', 'switch (id) { ' + caseSrc + 'break; }');
+const caseSrc = mainAst.members("setSettings/case 'showMiniMapTrail'");
+const onSet = new Function('id', 'checked', 'lmMbTrailsClear', 'switch (id) { ' + caseSrc + '\n}');
 const app2 = { _lmTrail: [{ x: 1, y: 1 }, { x: 2, y: 2 }] };
 onSet.call(app2, 'showMiniMapTrail', true);
 const keptOn = app2._lmTrail.length === 2;
@@ -160,8 +161,8 @@ check('switched off: the stored path is emptied (kept while on)', keptOn && app2
     const mctx = { console, Math, Number, Infinity, NaN, isFinite, spects: [] };
     mctx.window = mctx;
     vm.createContext(mctx);
-    vm.runInContext(cut('var LM_MB_RING_DEFAULT_COLORS', 'var LM_MB_RING_SIZE'), mctx);
-    vm.runInContext(cut('var LM_MB_CAMERA_NEAR = ', '/* OgVer set above'), mctx);
+    vm.runInContext(mainAst.span('LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_SIZE'), mctx);
+    vm.runInContext(mainAst.span('LM_MB_CAMERA_NEAR', 'window._lmCore_mb_camera_hud'), mctx);
     vm.runInContext('var spects = []; function getActiveSpect(n) { for (var i = 0; i < spects.length; i++) if (spects[i] && spects[i].number === n && spects[i].player !== false) return spects[i]; return null; }', mctx);
     const lm = { multiBoxPlayerExists: true, play: true, playerCells: [{ x: 10, y: 20, size: 40 }], viewXTrue: 10, viewYTrue: 20 };
     mctx.legendmod = lm;
@@ -207,8 +208,8 @@ check('switched off: the stored path is emptied (kept while on)', keptOn && app2
     lm.playerCells = [{ x: 1, y: 1, size: 9 }];
     d = dots();
     check('no multibox: nothing drawn here (the own dot as before)', !d.drawn && d.ops.length === 0);
-    const dotSrc = cut('/* multibox: a dot for each of our players', 'if (this.teamPlayers.length) {');
-    check('the minimap draws the own dot only when no multibox dot was drawn (the trail setting passed for the units)', /if \(!lmMbMiniMapMarkers\(this\.miniMapCtx, r, l, n, defaultSettings, defaultmapsettings\.showMiniMapTrail\)\) \{/.test(dotSrc));
+    const dotSrc = mainAst.span('if(!lmMbMiniMapMarkers(this.miniMapCtx,r,l,n,defaultSettings,defaultmapsettings.showMiniMapTrail))');
+    check('the minimap draws the own dot only when no multibox dot was drawn (the trail setting passed for the units)', /if \(!lmMbMiniMapMarkers\s*\(this\.miniMapCtx, r, l, n, defaultSettings, defaultmapsettings\.showMiniMapTrail\)\) \{/.test(dotSrc));
 }
 /* multibox: a trail for each of our players (spec §9.18 / §10.8), sampled where its dot is
  * (lmMbMiniMapMarkers, lmMbCameraBox) by the same rule as P1's (lmMiniMapTrail), in its slot
@@ -218,8 +219,8 @@ check('switched off: the stored path is emptied (kept while on)', keptOn && app2
     const tctx = { console, Math, Number, Infinity, NaN, isFinite, Date: { now: () => tnow } };
     tctx.window = tctx;
     vm.createContext(tctx);
-    vm.runInContext(cut('var LM_MB_RING_DEFAULT_COLORS', 'var LM_MB_RING_SIZE'), tctx);
-    vm.runInContext(cut('var LM_MB_CAMERA_NEAR = ', '/* OgVer set above'), tctx);
+    vm.runInContext(mainAst.span('LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_SIZE'), tctx);
+    vm.runInContext(mainAst.span('LM_MB_CAMERA_NEAR', 'window._lmCore_mb_camera_hud'), tctx);
     vm.runInContext('var lmMbPlayers = { ordered: [] }; function getActiveSpect(n) { for (var i = 0; i < lmMbPlayers.ordered.length; i++) if (lmMbPlayers.ordered[i].number === n) return lmMbPlayers.ordered[i]; return null; }', tctx);
     const lm = { multiBoxPlayerExists: true, play: true, mapSize: 14142, playerCells: [{ x: 10, y: 20, size: 40 }], viewXTrue: 10, viewYTrue: 20 };
     tctx.legendmod = lm;
@@ -334,7 +335,7 @@ check('switched off: the stored path is emptied (kept while on)', keptOn && app2
     lm.play = true;
     lm.playerCells = [{ x: 10, y: 20, size: 40 }];
     /* the display flip moves the units' trails with P1's (_retranslateAllOnFlip step 5c) */
-    const flipSrc = cut('/* 5c. the minimap trails', '/* 6. the reconciled food list');
+    const flipSrc = mainAst.span('flipTrail', 'if(typeof lmFoodReplaceAll===\'function\')');
     const flip = new Function('xFlipped', 'yFlipped', 'legendmod', '_lmMbTrails', flipSrc);
     const fl = { _lmTrail: [{ x: 100, y: 10 }] }, tl = { translateX: (x) => -x, translateY: (y) => -y };
     const bx = T[2].pts.map((p) => p.x), by = T[4].pts.map((p) => p.y);

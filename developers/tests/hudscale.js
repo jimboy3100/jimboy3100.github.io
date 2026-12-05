@@ -9,10 +9,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const vm = require("vm");
 const sourcePaths = require("./lib/source-paths");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource } = sourcePaths;
 const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
-const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i + a.length); if (i < 0 || j < 0)
-    throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
     fail++; };
@@ -36,18 +37,18 @@ function start(screenH, storage) {
     ctx.$ = ctx.jQuery = el;
     ctx.textLanguage = {};
     vm.createContext(ctx);
-    vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage'), ctx);
-    vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
-    vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
-    vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
+    vm.runInContext(mainAst.span('readLocalStorageJSON'), ctx);
+    vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), ctx);
+    vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), ctx);
+    vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
     vm.runInContext('var profiles = [];', ctx);
-    vm.runInContext(cut('function _lmCssNum(', 'function _lmCssUrl('), ctx);
-    vm.runInContext(cut('    function _lmHudScaleLimit(', '    function _lmMenuFitQueue()'), ctx);
+    vm.runInContext(mainAst.span('_lmCssNum'), ctx);
+    vm.runInContext(mainAst.span('_lmHudScaleLimit', '_lmMenuFitQueue'), ctx);
     ctx.ogario = { hudScale: 1 };
     ctx._lmMenuFitQueue = () => { ctx.fitQueued = (ctx.fitQueued || 0) + 1; };
     const Settings = vm.runInContext('({\n' +
-        cut('        loadThemeSettings() {', '        /* Hotkey (no default key): enlarge the minimap') +
-        cut('        setHudScale() {', '        setChat() {') +
+        mainAst.span('loadThemeSettings', 'lmToggleBigMinimap') +
+        mainAst.span('setHudScale') +
         '        addCustomCSS(name, text) { this._css[name] = text; }, _css: {}\n})', ctx);
     Settings.loadThemeSettings();
     Settings.setHudScale();

@@ -8,10 +8,12 @@
 import sourcePaths = require('./lib/source-paths');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 import vm = require('vm');
+import sourceAst = require('./lib/source-ast');
 const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let fail = 0;
 const check = (n: string, c: unknown, d?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || d === undefined ? '' : ' (' + String(d) + ')')); if (!c) fail++; };
-const cut = (a: string, b: string): string => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
 
 interface DlCell {
     x: number;
@@ -140,14 +142,14 @@ const ctx = vm.createContext(ctxObj) as unknown as DlCtx;
 ctx.window = ctx;
 ctx.performance = { now: () => T };
 /* (from the declaration of _lmDl and _lmDlApi on: the JSDoc type of _lmDlApi sits between them) */
-vm.runInContext(cut('var _lmDl = false, ', '/* The cells that may get the Dying Light skin') +
+vm.runInContext(srcAst.span('/_lmDl', 'lmDlSkinCell') +
     /* the observed speed (lmObsVelocity) and the motion helpers next to it (LM_THR_HORIZON,
      * LM_THR_AGE_MS, lmClosestApproach, lmObsMotionConf, lmThrOwnConf) */
-    cut('/* Speed of a cell from its last two packet positions', 'var LM_FOOD_BUCKET') +
+    srcAst.span('lmObsVelocity', 'LM_FOOD_BUCKET') +
     /* a pooled cell's reset (cell-model.js getPooledCell) */
     'var _lmCellReset = ' + (() => { const i = src.indexOf('this.reset = function (id, e, s, size'), j = src.indexOf('\n        };', i); if (i < 0 || j < 0) throw new Error('not found: reset'); return src.slice(i + 13, j + 10); })() + ';\n' +
-    cut('function lmUnitCellsInto(', '\n}\n') + '\n}\n' +
-    'var _cmp = ({\n' + cut('        compareCells() {', '        setCellOppColor(isPlayer, mass) {') + '});', ctx as unknown as vm.Context);
+    srcAst.symbol('lmUnitCellsInto') + '\n' +
+    'var _cmp = ({\n' + srcAst.span('compareCells') + '});', ctx as unknown as vm.Context);
 let asked = false;
 ctx.LMDyingLight = { isEnabled: () => true, needsThreatData: () => asked };
 const units: Record<number, { playerMinMass: number; playerMaxMass: number }> = {};

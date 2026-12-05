@@ -9,10 +9,12 @@
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource } = sourcePaths;
 
 const main = _lmReadSource('ogario/ogario.v4.js');
-const cut = (a: string, b: string): string => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 let fail = 0;
 const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 const J = (v: unknown): string => JSON.stringify(v);
@@ -54,12 +56,12 @@ const ctx: MergeCtx = {
 };
 ctx.window = ctx;
 vm.createContext(ctx);
-vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage'), ctx);
-vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
-vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
-vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
+vm.runInContext(mainAst.span('readLocalStorageJSON'), ctx);
+vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), ctx);
+vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), ctx);
+vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
 /* render-backend-pref.js (loaded just after map-settings.js): the renderer setting's fold, page choice and Settings change */
-vm.runInContext(cut('var _lmRenderBackend = ', 'window._lmCore_render_backend_pref'), ctx);
+vm.runInContext(mainAst.span('_lmRenderBackend', 'window._lmCore_render_backend_pref'), ctx);
 vm.runInContext('var profiles = [];', ctx);
 const D = ctx.LM_SETTINGS_DEFAULTS!, V = ctx.lmSettingValue!;
 const fold = (o: Record<string, unknown>): [Record<string, unknown>, boolean | null] => {
@@ -90,16 +92,16 @@ check('mass: a new save is left as it is (folded once)', again[1] === false && J
 check('mass: other settings are not touched', J(fold({ showMass: false })[0]) === J({ showMass: false }) && fold({ showMass: false })[1] === false);
 
 // the import path (the real loop of importSettings)
-const impLoop = cut("                    var _impS = importValue.ogarioSettings;", "                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioThemeSettings')");
+const impLoop = mainAst.block('_impS');
 const runImport = (s: Record<string, unknown>): Record<string, unknown> => {
   const v = { ogarioSettings: s };
-  (vm.runInContext('(function (importValue) {\n' + impLoop.replace(/\}\s*$/, '') + '\n})', ctx) as (x: { ogarioSettings: Record<string, unknown> }) => void)(v);
+  (vm.runInContext('(function (importValue) {\n' + impLoop + '\n})', ctx) as (x: { ogarioSettings: Record<string, unknown> }) => void)(v);
   return v.ogarioSettings;
 };
 check('mass: an old export with Short mass off keeps exact mass', J(pick(runImport({ shortMass: false, massFormat: 0 }), M)) === J({ massFormat: 1, shortMass: false }));
 
 // the real loadSettings: an old save is folded and rewritten
-const app = vm.runInContext('({\n' + cut('        loadSettings() {', '        exportSettings() {') + '\n})', ctx) as { loadSettings(): void };
+const app = vm.runInContext('({\n' + mainAst.span('loadSettings', 'exportSettings') + '\n})', ctx) as { loadSettings(): void };
 ctx.ogario = {};
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, D, { shortMass: false, massFormat: 0 })));
 app.loadSettings();
@@ -200,7 +202,7 @@ check('mass: load of an old save with Short mass off -> exact, save rewritten', 
 }
 
 // the real setSettings: scripts and older addons still set the old key or 0
-const app2 = vm.runInContext('({\n' + cut('        setSettings(id, checked) {', '        profiling() {') + cut('        _lmChoiceSync(name) {', '        addSliderBox(id, name') + '\n})', ctx) as {
+const app2 = vm.runInContext('({\n' + mainAst.span('setSettings', 'profiling') + mainAst.span('_lmChoiceSync') + '\n})', ctx) as {
   saveSettings(): void; _lmLoadOptSounds(): void; _lmOptionUi?: (k: string) => void;
   setSettings(id: string, checked: unknown): void;
 };
@@ -266,7 +268,7 @@ loadOld({ statsPosition: 'bottom' });
 check('stats: a touch laptop (it has a mouse too) keeps the desktop place', J(adoptQ()) === J({ stats: E_BL }));
 delete ctx.matchMedia;
 /* Theme > Chat "Chat Position": the corner of the chat popups (the real loadThemeSettings) */
-const ST = vm.runInContext('({' + String.fromCharCode(10) + cut('        loadThemeSettings() {', '        saveThemeSettings() {') + '        saveThemeSettings() { }' + String.fromCharCode(10) + '})', ctx) as { loadThemeSettings(): void };
+const ST = vm.runInContext('({' + String.fromCharCode(10) + mainAst.span('loadThemeSettings') + '        saveThemeSettings() { }' + String.fromCharCode(10) + '})', ctx) as { loadThemeSettings(): void };
 const TDf = ctx.LM_THEME_DEFAULTS!;
 const loadTheme = (extra: Record<string, unknown>, keepQ?: boolean): Record<string, unknown> => {
   if (!keepQ) ctx.localStorage.removeItem('lmHudAdopt');

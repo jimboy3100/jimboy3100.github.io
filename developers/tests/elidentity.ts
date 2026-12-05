@@ -10,12 +10,14 @@
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let fail = 0;
 const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
-const cut = (from: string, to: string): string | null => { const a = src.indexOf(from), b = src.indexOf(to, a); return a < 0 || b < 0 ? null : src.slice(a, b).replace(/,\s*$/, ''); };
 function block(from: string): string | null {
     const a = src.indexOf(from);
     if (a < 0) return null;
@@ -31,16 +33,16 @@ function block(from: string): string | null {
     return null;
 }
 
-const hm = cut('        handleMessage(data) {\n', '        countPps() {');
+const hm = srcAst.members('LM/handleMessage', 'countPps');
 /* from the identity scan (when present) through updateCells */
-const uc = cut(src.includes('        _lmCellIdentityScan(view, offset) {\n') ? '        _lmCellIdentityScan(view, offset) {\n' : '        updateCells(view, offset) {\n', '        sortCells() {');
-const fl = cut('        flushCellsData(preserveMapGeometry) {\n', '        /* Spectator toggles');
+const uc = srcAst.members(/_lmCellIdentityScan\s*\(view, offset\)/.test(src) ? '_lmCellIdentityScan' : 'updateCells', 'sortCells');
+const fl = srcAst.members('flushCellsData', '_lmSpecSetMode');
 /* the compressed path (opcode 255 -> inner 16), when present */
-const sub = cut('        handleSubmessage(message) {\n', '        handleLeaderboard() {');
+const sub = srcAst.members('handleSubmessage', 'handleLeaderboard');
 const isEl = block('function _isExpandingLandClient(');
 /* the world update reader _lmWorldWalk wraps (protocols/world-reader.js, #80 C3; versions before it: none) */
 const reader = block('function lmWalkWorldLayout(view, offset, onRec, lay) {');
-const helpers = cut('    function quickSwapDelete(arr, index, idxProp) {\n', '    var ogarCellPool');
+const helpers = srcAst.members('quickSwapDelete', 'ogarCellPool');
 if (!hm || !uc || !fl || !isEl || !helpers) { console.log('FAIL game handler not found in ogario.v4.js'); process.exit(1); }
 
 interface SimCell {
@@ -156,7 +158,7 @@ g.ogarbasicassembly = class implements SimCell {
     }
 };
 vm.createContext(g);
-vm.runInContext(helpers + '\n' + [...helpers.matchAll(/^ {4}function (\w+)\(/gm)].map(m => 'this.' + m[1] + ' = ' + m[1] + ';').join(' ') + '\n' + isEl + '\nthis._isExpandingLandClient = _isExpandingLandClient;', g);
+vm.runInContext(helpers + '\n' + srcAst.functions('quickSwapDelete', 'ogarCellPool').map(f => 'this.' + f + ' = ' + f + ';').join(' ') + '\n' + isEl + '\nthis._isExpandingLandClient = _isExpandingLandClient;', g);
 if (reader) vm.runInContext(reader, g);
 g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g), get: (t: Record<string, unknown>, k: string) => k in t ? t[k] : noop });
 vm.runInContext('with (__env) { __h = ({' + hm + ',\n' + uc + ',\n' + fl + (sub ? ',\n' + sub : '') + '}); }', g);

@@ -14,21 +14,23 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
 const vm = require("vm");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  ' + JSON.stringify(info))); if (!c)
     fail++; };
-const cut = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); return a < 0 || b < 0 ? null : src.slice(a, b).replace(/,\s*$/, ''); };
-const hm = cut('        handleMessage(data) {\n', '        countPps() {');
-const uc = cut('        _lmCellIdentityScan(view, offset) {\n', '        sortCells() {');
-const fl = cut('        flushCellsData(preserveMapGeometry) {\n', '        /* Spectator toggles');
-const helpers = cut('    function quickSwapDelete(arr, index, idxProp) {\n', '    var ogarCellPool');
+const hm = srcAst.members('LM/handleMessage', 'countPps');
+const uc = srcAst.members('_lmCellIdentityScan', 'sortCells');
+const fl = srcAst.members('flushCellsData', '_lmSpecSetMode');
+const helpers = srcAst.members('quickSwapDelete', 'ogarCellPool');
 /* the world update reader _lmWorldWalk wraps (protocols/world-reader.js, #80 C3) */
-const reader = cut('function lmWalkWorldLayout(view, offset, onRec, lay) {\n', '\nwindow._lmCore_world_reader');
+const reader = srcAst.members('lmWalkWorldLayout');
 /* the wipe of application.onPlayerDeath when it switches to a living unit */
 const Q = String.fromCharCode(39);
-const wipe = cut("// Flush main client's cells (spectator=0 or undefined)", '// Flag to suppress main client adding spectator cells');
+const wipe = srcAst.members('_lmIdKeep', 'window.mainPlayerDeadMbActive');
 if (!hm || !uc || !fl || !helpers || !wipe || !reader) {
     console.log('FAIL game handler not found in ogario.v4.js');
     process.exit(1);
@@ -91,7 +93,7 @@ function client() {
     };
     g.window = g;
     vm.createContext(g);
-    vm.runInContext(helpersSrc + '\n' + [...helpersSrc.matchAll(/^ {4}function (\w+)\(/gm)].map(m => 'this.' + m[1] + ' = ' + m[1] + ';').join(' '), g);
+    vm.runInContext(helpersSrc + '\n' + srcAst.functions('quickSwapDelete', 'ogarCellPool').map(f => 'this.' + f + ' = ' + f + ';').join(' '), g);
     vm.runInContext(reader, g);
     g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g), get: (t, k) => k in t ? t[k] : noop });
     vm.runInContext('with (__env) { __h = ({' + hm + ',\n' + uc + ',\n' + fl + '}); }', g);
@@ -301,15 +303,15 @@ for (const [what, n] of [['a cell record', 1 + 2 + 8 + 6], ['the remove list', n
  * opcode 32). The view the server re-sends falls under the gate; its 3 s timer asks for a resync
  * (opcode 206) so the pellets, viruses and still mass the server counts as known come back ---- */
 {
-    const gateSrc = cut('            var _lmIsLegend = legendmod.serverType === "expandingland"', '            this.play();');
-    const resyncSrc = cut('        sendResyncRequest() {\n', '        flushSkinsMap() {');
-    const isElSrc = cut('function _isExpandingLandClient(', '\n}\n');
+    const gateSrc = srcAst.members('_lmIsLegend', 'this.play()');
+    const resyncSrc = srcAst.members('sendResyncRequest');
+    const isElSrc = srcAst.symbol('_isExpandingLandClient');
     check('(EL2-1 sources: onPlay spawn gate, sendResyncRequest, _isExpandingLandClient)', !!gateSrc && !!resyncSrc && !!isElSrc);
     const run = (setup, late) => {
         const L = client(), g = L.g;
         const timers = [], sent = [];
         g.setTimeout = (fn) => { timers.push(fn); return 5000 + timers.length; };
-        vm.runInContext(isElSrc + '\n}\nthis._isExpandingLandClient = _isExpandingLandClient;', g);
+        vm.runInContext(isElSrc + '\nthis._isExpandingLandClient = _isExpandingLandClient;', g);
         g.application = Object.assign(vm.runInContext('({' + resyncSrc + '})', g), { teamPlayers: [], customSkinsMap: {}, deaths: 0, hideMenu() { }, onPlayerSpawn() { }, onPlayerDeath() { } });
         g.lmFoodRebuild = undefined;
         Object.assign(L, {

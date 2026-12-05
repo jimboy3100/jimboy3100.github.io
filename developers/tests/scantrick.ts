@@ -8,11 +8,13 @@ import sourcePaths = require('./lib/source-paths');
 import fs = require('fs');
 import vm = require('vm');
 import path = require('path');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource } = sourcePaths;
 
 const root = path.join(__dirname, '..', '..');
 const main = _lmReadSource('ogario/ogario.v4.js');
-const cut = (a: string, b: string): string => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 let fail = 0;
 const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 
@@ -46,8 +48,8 @@ interface ScanLM {
 const ctx = { Math, Number, Object, console, defaultmapsettings: {}, window: {} };
 vm.createContext(ctx);
 const LM = vm.runInContext('({\n' +
-  cut('        SCAN_TRICK_DIRECTIONS:', '        getScanTrickDirection() {') +
-  cut('        getCursorPosition() {', '        getLineSplitSettings() {') +
+  mainAst.span('SCAN_TRICK_DIRECTIONS', 'getScanTrickDirection') +
+  mainAst.span('getCursorPosition') +
   '\n})', ctx) as ScanLM;
 Object.assign(LM, {
   lineSplitActive: false, scanTrickHeld: false, scanTrickLMB: false, scanTrickActive: false, scanTrickAngle: 0, scanTrickRevision: 0,
@@ -112,7 +114,7 @@ check('then let go: the real cursor', !LM.scanTrickActive && near(LM.cursorX, 70
 /* line split (the real lineSplitStillValid / stopLineSplit): the lock ends at once when its unit
  * dies or the multibox unit is switched, and the real cursor is sent */
 {
-  const ls = vm.runInContext('({\n' + cut('        lineSplitStillValid() {', '        /* Hotkey action (hk-lineSplit). */') + cut('        stopLineSplit() {', '        /* Line split status') + '\n})', ctx) as Record<string, unknown>;
+  const ls = vm.runInContext('({\n' + mainAst.span('lineSplitStillValid') + mainAst.span('stopLineSplit') + '\n})', ctx) as Record<string, unknown>;
   Object.assign(LM, ls);
   let sent = 0;
   LM.lineSplitSeq = 0; LM._unit = 0; LM._cells = { 0: {}, 1: {} };
@@ -279,7 +281,7 @@ check('then let go: the real cursor', !LM.scanTrickActive && near(LM.cursorX, 70
 }
 
 /* no settings: the movement code reads none, the defaults, schema and Settings tab have none */
-const engine = cut('        SCAN_TRICK_DIRECTIONS:', '        getScanTrickDirection() {') + cut('        getCursorPosition() {', '        getLineSplitSettings() {');
+const engine = mainAst.span('SCAN_TRICK_DIRECTIONS', 'getScanTrickDirection') + mainAst.span('getCursorPosition');
 check('the Scan Trick code reads no setting', !/defaultmapsettings\s*\.\s*scanTrick|defaultmapsettings\s*\[\s*['"]scanTrick/.test(engine));
 check('no Scan Trick setting, section, control, help or notice in the core',
   !/\bscanTrick(Rounded|OnlyWhileLMB|Directions|Distance|RoundedDistance|Status|Group)\b|addScanTrickControls|scan-trick-(help|status|direction)|game1\.scan\.|'scanTrick'/.test(main.replace(/\/\*[\s\S]*?\*\//g, '')));

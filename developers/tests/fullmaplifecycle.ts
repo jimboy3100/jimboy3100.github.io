@@ -28,6 +28,7 @@ import path = require('path');
 import vm = require('vm');
 import vmGlobal = require('./lib/vm-global'); /* a global without the sandbox interceptor (lib/vm-global.js) */
 import MB = require('./lib/mbplayers');
+import sourceAst = require('./lib/source-ast');
 
 interface LcCell {
     id: number;
@@ -240,6 +241,8 @@ const _lmResolvePath = sourcePaths.resolvePath;
 const globalContext = vmGlobal.globalContext;
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/ogario.v4.js')).replace(/\r\n/g, '\n');
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let failed = 0;
 function check(name: string, ok: boolean, info?: unknown): void {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (info === undefined ? '' : '  [' + String(info) + ']'));
@@ -265,16 +268,14 @@ const twinCode = (() => {
     if (start < 0 || endMark < 0 || end < 0) throw new Error('multibox twin functions not found in ogario.v4.js');
     return src.slice(start, end + 3);
 })();
-const compact = (() => {
-    const s = cut('var _cW = 0;', '* JELLY PHYSICS\n                 * CURRENT-FRAME PREPARATION', 'frame compaction');
-    return s.slice(0, s.lastIndexOf('/*'));
-})();
-const helpers = cut('    function quickSwapDelete(', '    var ogarCellPool = [];', 'indexed list helpers');
+/* the frame compaction: var _cW = 0 up to the jelly physics */
+const compact = srcAst.span('_cW', '_jellyCells');
+const helpers = srcAst.span('quickSwapDelete', 'ogarCellPool');
 const rmBody = (() => {
-    const s = cut('this.removeCell = function (', '        this.moveCell = function', 'removeCell');
+    const s = srcAst.span('this.removeCell');
     return s.slice('this.removeCell = '.length).trim().replace(/;$/, '');
 })();
-const ghostBody = cut('        drawGhostCells(fallbackCtx) {', '        preDrawPellet() {', 'drawGhostCells').trim().replace(/,$/, '');
+const ghostBody = srcAst.span('drawGhostCells').trim().replace(/,$/, '');
 
 const g = globalContext<Record<string, unknown>>({ window: { legendmod: null, spects: [] }, Number, Math, Map, Set, Float64Array, Int32Array, Array, Object, Date, console, _lmDlThr: false }) as unknown as LcGlobalCtx;
 vm.runInContext('var LM = { cells: [], indexedCells: {}, time: 0, removedCells: [], viruses: [], food: [], foodMulti: [], playerCells: [], playerCellsMulti: [], playerCellIDs: [], leaderboard: [] };\n' +
@@ -635,7 +636,7 @@ check('eaten on one connection only: shown again after the animation', backF >= 
  * frame's hide step: a copy hidden behind its twin and an unverified spectator's cell get none
  * (every packet sets invisible = false again, so before the hide step every copy was counted) */
 {
-    const cmpBody = cut('        compareCells() {', '        setCellOppColor(isPlayer, mass) {', 'compareCells').trim().replace(/,$/, '');
+    const cmpBody = srcAst.span('compareCells').trim().replace(/,$/, '');
     vm.runInContext('var _cmp = {' + cmpBody + '};', g);
     Object.assign(g.defaultmapsettings, { oppColors: true, oppRings: true, splitRange: true, dominationRate: 1.33, dominatedRate: 0.75 });
     g.getActiveSpect = () => null;
@@ -1140,7 +1141,7 @@ now = load(); G = groups();
     check('ghost list within its max age outside every view: drawn', drawn([gh(-2000, 1000, 5000)], [], () => { mainView(); LM.ghostCellsTime = Date.now() - 2500; }) === 1);
     /* the minimap's ghost block (drawMiniMap) follows the same list age */
     {
-        const mm = cut('                    if (defaultmapsettings.showMiniMapGhostCells', '                    if (defaultmapsettings.showMiniMapGuides)', 'minimap ghosts');
+        const mm = srcAst.span('if(defaultmapsettings.showMiniMapGhostCells&&!lmGhostListExpired(ogario,Date.now()))');
         let arcsMM = 0;
         const ctxMM = { beginPath() {}, moveTo() {}, arc() { arcsMM++; }, fill() {} };
         const runMM = vm.runInContext('(function (ogario, defaultmapsettings, defaultSettings, r, l, n, o) {' + mm + '})', g) as (
@@ -1732,8 +1733,8 @@ now = load(); G = groups();
 
 /* ---------- playing with Full Map: the main socket's flushes ---------- */
 {
-    const flushBody = cut('        flushCellsData(preserveMapGeometry) {', '        /* Spectator toggles', 'flushCellsData').trim().replace(/,$/, '');
-    const specBody = cut('        flushSpecsData() {', '        /* A map border is four finite numbers', 'flushSpecsData').trim().replace(/,$/, '');
+    const flushBody = srcAst.span('flushCellsData', '_lmSpecSetMode').trim().replace(/,$/, '');
+    const specBody = srcAst.span('flushSpecsData', '_lmBorderValid').trim().replace(/,$/, '');
     interface FlushTile {
         number: number;
         tile: number;
@@ -1918,7 +1919,7 @@ now = load(); G = groups();
     const method = src.match(/this\.lmPaintNormalSkinKey = [^]*?(function \(\) \{[^]*?\n            \}),/);
     if (!method) throw Error('lmPaintNormalSkinKey not found');
     const body = src.match(/var _lmBodyColor = [^;]+;/)![0];
-    const paintOwner = cut('_lmPaintBodyColor(cell) {', '\n        _lmPaintOppColor(cell) {', 'shared body colour').trim().replace(/,$/, '');
+    const paintOwner = srcAst.span('_lmPaintBodyColor').trim().replace(/,$/, '');
     const paintLook = vm.runInContext('(function(application){var drawRender={' + paintOwner + '};var normal=(' + method[1] + ').call(this);' + body + 'return {key:normal,body:_lmBodyColor};})', g) as (
         this: LcCell, app: { customSkinKey: () => string }
     ) => { key: string | null; body: string };

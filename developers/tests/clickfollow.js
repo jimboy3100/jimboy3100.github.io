@@ -23,10 +23,13 @@ const fs = require("fs");
 const vm = require("vm");
 const path = require("path");
 const hostHelpersMod = require("./lib/host-helpers");
+const sourceAst = require("./lib/source-ast");
 /* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js) */
 Object.assign(global, hostHelpersMod.hostHelpers());
 const root = process.env.LM_ROOT || path.join(__dirname, '..', '..');
 const main = _lmReadSource('ogario/ogario.v4.js');
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 const hkSrc = _lmReadSource(_lmResolvePath('ogario/' + 'hotkeysCommand.js'));
 const cut = (a, b) => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0)
     throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
@@ -85,14 +88,14 @@ ctx.lmT = k => k;
 ctx._lmTH = k => k;
 ctx.application = { shortMassFormat: m => String(m), calculateMapSector: () => 'C3' };
 vm.createContext(ctx);
-vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage'), ctx);
-vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
-vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
-vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
+vm.runInContext(mainAst.span('readLocalStorageJSON'), ctx);
+vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), ctx);
+vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), ctx);
+vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
 /* render-backend-pref.js (loaded just after map-settings.js): lmFoldLegacySettings calls its lmFoldRenderBackend */
-vm.runInContext(cut('var _lmRenderBackend = ', 'window._lmCore_render_backend_pref'), ctx);
+vm.runInContext(mainAst.span('_lmRenderBackend', 'window._lmCore_render_backend_pref'), ctx);
 vm.runInContext('var profiles = [];', ctx);
-vm.runInContext(cut('function lmMultiboxControlledPlayer() {', 'function lmActiveUnit('), ctx);
+vm.runInContext(mainAst.span('lmMultiboxControlledPlayer'), ctx);
 let activeSpect = null;
 ctx.getActiveSpect = () => activeSpect;
 const D = ctx.LM_SETTINGS_DEFAULTS;
@@ -105,15 +108,15 @@ check('fold: the three old keys are dropped, other values stay', changed === tru
 ctx._f = { showMass: false };
 check('fold: a set without them is left as it is', vm.runInContext('lmFoldLegacySettings(_f)', ctx) === false && ctx._f.showMass === false);
 {
-    const app = vm.runInContext('({\n' + cut('        loadSettings() {', '        exportSettings() {') + '\n})', ctx);
+    const app = vm.runInContext('({\n' + mainAst.span('loadSettings', 'exportSettings') + '\n})', ctx);
     ctx.ogario = {};
     ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, D, { clickSpectate: false })));
     app.loadSettings();
     const reSaved = JSON.parse(ctx.localStorage.getItem('ogarioSettings'));
     check('load: an old save with Click to follow off loads without it, the save is rewritten without it', !('clickSpectate' in ctx.defaultmapsettings) && !('clickSpectate' in reSaved));
-    const impLoop = cut("                    var _impS = importValue.ogarioSettings;", "                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioThemeSettings')");
+    const impLoop = mainAst.block('_impS');
     const v = { ogarioSettings: { clickSpectate: true, lbClickSpectate: false } };
-    vm.runInContext('(function (importValue) {\n' + impLoop.replace(/\}\s*$/, '') + '\n})', ctx)(v);
+    vm.runInContext('(function (importValue) {\n' + impLoop + '\n})', ctx)(v);
     check('import: an old export\'s Click to follow is dropped', !('clickSpectate' in v.ogarioSettings) && !('lbClickSpectate' in v.ogarioSettings));
 }
 // ── the follows on the real LM methods
@@ -122,7 +125,7 @@ const NAMES = ['sendAction', 'createView', 'sendSpectate', '_lmSpawnEndsSpectate
     '_lmSpecClickAt', 'getCursorPosition'];
 const lmSrc = '({' + NAMES.filter(n => main.indexOf('\n        ' + n + '(', main.indexOf('    var LM = {')) > 0).map(n => method(n, '    var LM = {')).join(',\n') + '})';
 /* who a ghost is (lmGhostRowLevel, lmGhostRowOf, lmGhostIsRow, lmGhostOfRow): the list's own rows */
-vm.runInContext(cut('/* Which leaderboard row is an opcode-69 ghost', '/* A ghost is hidden by live cells only'), ctx);
+vm.runInContext(mainAst.span('lmGhostRowLevel', 'LM_GHOST_ID_MIN'), ctx);
 function makeLM(opts) {
     const lm = vm.runInContext(lmSrc, ctx);
     const sent = [];
@@ -477,7 +480,7 @@ const cursorOut = (lm) => { lm.sent.length = 0; lm._lmLastCursorAt = 0; lm.sendP
         O: 'hk-showSpectator', I: 'hk-showIngameSpectator', K: 'hk-privateMiniMap', G: 'hk-changeTarget', F: 'hk-quitGame', J: 'hk-ingameSpectatorMode' };
     check('saved keys on camera lock, the previous server, the director, private minimap, targeting and quit hotkeys are free again; Full Map, in-game spectator mode and the others stay', rctx.lmRenameOldHotkeys(map) === true &&
         JSON.stringify(map) === JSON.stringify({ Q: 'hk-feed', T: 'hk-specNextTop', O: 'hk-showSpectator', J: 'hk-ingameSpectatorMode' }));
-    const exp = vm.runInContext('LM_EXPORT_KEYS', (() => { const c = { console }; vm.createContext(c); vm.runInContext(cut('var LM_EXPORT_KEYS = [', '];') + '];', c); return c; })());
+    const exp = vm.runInContext('LM_EXPORT_KEYS', (() => { const c = { console }; vm.createContext(c); vm.runInContext(mainAst.symbol('LM_EXPORT_KEYS'), c); return c; })());
     check('settings export: the director configuration and bookmarks again (not its watchlist)', exp.some(e => e.key === 'lm-director') && exp.some(e => e.key === 'lm-director-bookmarks') && !exp.some(e => e.key === 'lm-director-watch'));
     check('the director module is loaded again', main.indexOf("'https://www.legendmod.ml/LMexpress/modules/director.js?v='") >= 0 && fs.existsSync(_lmResolvePath('ogario/modules/' + 'director.js')));
     check('startup: the director\'s saved data is no longer deleted', !main.split(/\r?\n/).some(l => l.indexOf("'lm-director-watch'") >= 0 && l.indexOf('removeItem') >= 0));

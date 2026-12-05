@@ -28,6 +28,7 @@ const vm = require("vm");
 const path = require("path");
 const crypto = require("crypto");
 const sourcePaths = require("./lib/source-paths");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const _root = path.join(__dirname, '..', '..');
 void _root;
@@ -41,10 +42,8 @@ const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
     fail++; };
 function parts(src) {
     src = src.replace(/\r\n/g, '\n');
-    const cut = (from, to) => {
-        const a = src.indexOf(from), b = src.indexOf(to, a);
-        return a < 0 || b < 0 ? null : src.slice(a, b).replace(/,\s*$/, '');
-    };
+    /* the methods and helpers by symbol name (lib/source-ast.ts) */
+    const code = sourceAst.symbols(src, 'ogario.v4.js');
     const block = (from) => {
         const a = src.indexOf(from);
         if (a < 0)
@@ -74,14 +73,15 @@ function parts(src) {
         return null;
     };
     const p = {
-        dm: cut('        decompressMessage(message) {\n', '        /* ── Expanding Land: Handle map resize'),
-        hm: cut('        handleMessage(data) {\n', '        countPps() {'),
-        sub: cut('        handleSubmessage(message) {\n', '        handleLeaderboard() {'),
-        uc: cut('        _lmCellIdentityScan(view, offset) {\n', '        sortCells() {'),
-        fl: cut('        flushCellsData(preserveMapGeometry) {\n', '        /* Spectator toggles'),
+        dm: code.members('decompressMessage', 'handleMapEvent'),
+        hm: code.members('LM/handleMessage', 'countPps'),
+        sub: code.members('handleSubmessage', 'handleLeaderboard'),
+        uc: code.members('_lmCellIdentityScan', 'sortCells'),
+        fl: code.members('flushCellsData', '_lmSpecSetMode'),
         isEl: block('function _isExpandingLandClient('),
-        helpers: cut('    function quickSwapDelete(arr, index, idxProp) {\n', '    var ogarCellPool'),
+        helpers: code.members('quickSwapDelete', 'ogarCellPool'),
     };
+    p.helperFns = code.functions('quickSwapDelete', 'ogarCellPool');
     for (const [k, v] of Object.entries(p))
         if (!v) {
             console.log('FAIL ' + k + ' not found in ' + srcFile);
@@ -138,7 +138,7 @@ function client(src) {
     gObj.global = gObj;
     vm.createContext(gObj);
     vm.runInContext(bufferSrc, gObj);
-    vm.runInContext(p.helpers + '\n' + [...p.helpers.matchAll(/^ {4}function (\w+)\(/gm)].map(m => 'this.' + m[1] + ' = ' + m[1] + ';').join(' ') + '\n' + p.isEl + '\nthis._isExpandingLandClient = _isExpandingLandClient;', gObj);
+    vm.runInContext(p.helpers + '\n' + p.helperFns.map(f => 'this.' + f + ' = ' + f + ';').join(' ') + '\n' + p.isEl + '\nthis._isExpandingLandClient = _isExpandingLandClient;', gObj);
     gObj.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t, k) => k in t ? t[k] : noop });
     if (p.rd)
         vm.runInContext(p.rd, gObj);

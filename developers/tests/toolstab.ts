@@ -7,14 +7,16 @@
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource, readEveryModule } = sourcePaths;
 
 const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 const lmx = _lmReadSource('LMexpress/LMexpress.js').replace(/\r\n/g, '\n');
 /* "no X" checks: every module, the feature-loaded ones too (the bundle above leaves them out) */
 const allMods = readEveryModule();
 const cutIn = (src: string, a: string, b: string): string => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found: ' + a); return src.slice(i, j); };
-const cut = (a: string, b: string): string => cutIn(main, a, b);
 let fail = 0;
 const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 
@@ -31,7 +33,7 @@ function makeStorage(): MemStorage {
 const readJSON = (ls: MemStorage) => (k: string, d: unknown): unknown => { try { const v = ls.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } };
 
 /* ═══ Rounded corners (theme) ═══ */
-const themeDefs = vm.runInNewContext('(function(){' + cut('var defaultSettings = {', '\n/* The shipped theme defaults') + '; return defaultSettings; })()', { window: {} }) as Record<string, unknown>;
+const themeDefs = vm.runInNewContext('(function(){' + mainAst.span('defaultSettings') + '; return defaultSettings; })()', { window: {} }) as Record<string, unknown>;
 check('theme default: rounded corners (hudRoundedCorners true)', themeDefs.hudRoundedCorners === true);
 const valueCtx: {
     LM_THEME_DEFAULTS: Record<string, unknown>;
@@ -41,7 +43,7 @@ const valueCtx: {
     lmThemeValue?: (k: string, v: unknown) => unknown;
 } = { LM_THEME_DEFAULTS: themeDefs, LM_THEME_SCHEMA: {}, lmSchemaFit: (_r, n) => n, LM_THEME_COLOR: /x/ };
 vm.createContext(valueCtx);
-vm.runInContext(cut('function lmSchemaBoolean(', '\nfunction lmSettingValue(') + '\n' + cut('function lmThemeValue(', '\ncimg2 = new Image;'), valueCtx);
+vm.runInContext(mainAst.span('lmSchemaBoolean', 'lmSettingValue') + '\n' + mainAst.span('lmThemeValue', 'cimg2'), valueCtx);
 check('theme schema: a boolean (stored, imported, profiles, Theme Workshop)', valueCtx.lmThemeValue!('hudRoundedCorners', true) === true &&
     valueCtx.lmThemeValue!('hudRoundedCorners', 'false') === false && valueCtx.lmThemeValue!('hudRoundedCorners', 1) === undefined);
 /* after the HUD scale and the HUD text size slider that sits next to it */
@@ -62,7 +64,7 @@ function loadTheme(storedTheme: Record<string, unknown> | null, oldKey?: string,
         lmHudAdoptOld: () => false
     };
     vm.createContext(ctx);
-    const St = vm.runInContext('({\n' + cut('        loadThemeSettings() {', '        /* Hotkey (no default key): enlarge the minimap') + '\n})', ctx) as { loadThemeSettings(): void };
+    const St = vm.runInContext('({\n' + mainAst.span('loadThemeSettings', 'lmToggleBigMinimap') + '\n})', ctx) as { loadThemeSettings(): void };
     St.loadThemeSettings();
     return { d, ls, saved: JSON.parse(ls.getItem('ogarioThemeSettings') || 'null') as Record<string, unknown> | null };
 }
@@ -109,7 +111,7 @@ function corners(rounded: boolean, opt: { cb?: { checked: boolean; dispatchEvent
     };
     const ctx = { document: doc, $, Event: FakeEvent, defaultSettings: { hudRoundedCorners: rounded }, window: { lmThemeChanged: () => { notified++; } } };
     vm.createContext(ctx);
-    const St = vm.runInContext('({\n' + cut('        setHudCorners() {', '        setHudColors() {') + '\n})', ctx) as { setHudCorners(): void };
+    const St = vm.runInContext('({\n' + mainAst.span('setHudCorners') + '\n})', ctx) as { setHudCorners(): void };
     St.setHudCorners();
     return { props, appended, events, cb, notified };
 }
@@ -129,7 +131,7 @@ c = corners(false, { cb: { checked: false } });
 check('the switch already right: no event', c.events.length === 0);
 
 /* ═══ Stopwatch: removed (owner) ═══ */
-const defs = vm.runInNewContext('(function(){' + cut('var defaultmapsettings = {', '\nvar ') + '; return defaultmapsettings; })()', { window: {}, navigator: { userAgent: '' } }) as Record<string, unknown>;
+const defs = vm.runInNewContext('(function(){' + mainAst.span('defaultmapsettings') + '; return defaultmapsettings; })()', { window: {}, navigator: { userAgent: '' } }) as Record<string, unknown>;
 check('no showStopwatch setting', !('showStopwatch' in defs) && !/"showStopwatch"|case 'showStopwatch'/.test(main));
 
 function load(stored: Record<string, unknown> | null, oldKey?: string) {
@@ -142,10 +144,10 @@ function load(stored: Record<string, unknown> | null, oldKey?: string) {
         defaultmapsettings: ms, defaultSettings: {}, ogario: {},
         readLocalStorageJSON: readJSON(ls),
         lmSettingValue: (k: string, v: unknown) => (typeof v === typeof defs[k] ? v : undefined),
-        lmStoredObjectView: vm.runInNewContext('(' + cut('function lmStoredObjectView(', '\n}') + '\n})'), lmFoldVideoVolume: () => false, lmFoldLegacySettings: () => false, lmRenderBackendNote: () => false, lmHudAdoptOld: () => false, lmEndPerfMode: () => false, lmSettingsUserView: () => ms, lmSettingsCommit: () => { }, _lmSettingsSeen: null
+        lmStoredObjectView: vm.runInNewContext('(' + mainAst.symbol('lmStoredObjectView') + ')'), lmFoldVideoVolume: () => false, lmFoldLegacySettings: () => false, lmRenderBackendNote: () => false, lmHudAdoptOld: () => false, lmEndPerfMode: () => false, lmSettingsUserView: () => ms, lmSettingsCommit: () => { }, _lmSettingsSeen: null
     };
     vm.createContext(ctx);
-    const app = vm.runInContext('({\n' + cut('        loadSettings() {', '        exportSettings() {') + '\n})', ctx) as { loadSettings(): void };
+    const app = vm.runInContext('({\n' + mainAst.span('loadSettings', 'exportSettings') + '\n})', ctx) as { loadSettings(): void };
     app.loadSettings();
     return { ms, ls };
 }

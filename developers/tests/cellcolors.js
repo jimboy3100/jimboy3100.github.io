@@ -34,6 +34,7 @@ const sourcePaths = require("./lib/source-paths");
 const offline = require("./lib/offline");
 const glbatch = require("./glbatch");
 const MB = require("./lib/mbplayers");
+const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { spawn } = cp;
 const { rendererFactory, findChrome } = glbatch;
@@ -42,15 +43,13 @@ const ARGS = process.argv.slice(2);
 const NO_CHROME = ARGS.indexOf('--no-chrome') >= 0;
 const FILE = ARGS.filter((a) => a.slice(0, 2) !== '--')[0];
 const src = _lmReadSource(FILE || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let failed = 0;
 const check = (name, ok, info) => {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + JSON.stringify(info) + ']'));
     if (!ok)
         failed++;
-};
-const cut = (from, to) => {
-    const a = src.indexOf(from), b = src.indexOf(to, a);
-    return a < 0 || b < 0 ? null : src.slice(a, b).replace(/,\s*$/, '');
 };
 function block(from) {
     const a = typeof from === 'number' ? from : src.indexOf(from);
@@ -81,11 +80,11 @@ function block(from) {
     return null;
 }
 /* ---------------- node: the real packet parser ---------------- */
-const hm = cut('        handleMessage(data) {\n', '        countPps() {');
-const uc = cut(src.includes('        _lmCellIdentityScan(view, offset) {\n') ? '        _lmCellIdentityScan(view, offset) {\n' : '        updateCells(view, offset) {\n', '        sortCells() {');
-const fl = cut('        flushCellsData(preserveMapGeometry) {\n', '        /* Spectator toggles');
+const hm = srcAst.members('LM/handleMessage', 'countPps');
+const uc = srcAst.members(/_lmCellIdentityScan\s*\(view, offset\)/.test(src) ? '_lmCellIdentityScan' : 'updateCells', 'sortCells');
+const fl = srcAst.members('flushCellsData', '_lmSpecSetMode');
 const isEl = block('function _isExpandingLandClient(');
-const helpers = cut('    function quickSwapDelete(arr, index, idxProp) {\n', '    var ogarCellPool');
+const helpers = srcAst.members('quickSwapDelete', 'ogarCellPool');
 const lmc = block('\nfunction lmColorInt(');
 if (!hm || !uc || !fl || !isEl || !helpers || !lmc) {
     console.log('FAIL game handler not found in ogario.v4.js');
@@ -125,11 +124,11 @@ g.LMEvents = { _has: () => false, emit: noop, on: noop, off: noop };
 g.buffer = { Buffer: function (ab) { return Buffer.from(ab); } };
 g.$ = () => ({ val: () => '' });
 vm.createContext(g);
-vm.runInContext(helpers + '\n' + [...helpers.matchAll(/^ {4}function (\w+)\(/gm)].map(m => 'this.' + m[1] + ' = ' + m[1] + ';').join(' ') + '\n' + isEl +
+vm.runInContext(helpers + '\n' + srcAst.functions('quickSwapDelete', 'ogarCellPool').map(f => 'this.' + f + ' = ' + f + ';').join(' ') + '\n' + isEl +
     '\nthis._isExpandingLandClient = _isExpandingLandClient;\nvar _lmColorIntCache = new Map(), _lmColorCtx = null;\n' + lmc + '\nthis.lmColorInt = lmColorInt;', g);
 /* the real colour registry of the players' pieces (mb-food-dedup.js: _lmMbLooks and its helpers),
  * as the parser calls it in the page */
-const looks = cut('/*\n * One look for the copies of one cell', '/* Nearest copy to `cell` in idx'), looksRadius = cut('function _lmMbCellRadius(', '/* Bucket size of the search index');
+const looks = srcAst.members('lmMbShareLook', '_lmMbQ'), looksRadius = srcAst.members('_lmMbCellRadius');
 if (!looks || !looksRadius) {
     console.log('FAIL colour registry not found in ogario.v4.js');
     process.exit(1);
@@ -1199,8 +1198,8 @@ function ccGuardNode() {
     const GREEN = [40, 200, 40], RED = [200, 40, 40], BLUE = [10, 10, 250];
     /* the shared colours of Full Map / multibox copies (real lmMbShareLook, _lmMbLookSet, lmMbLookOf) */
     /* (with what a shared look reads of a cell: its size and server name, _lmMbSameCell) */
-    const lookSrc = cut('function lmMbShareLook(hidden, drawn) {', '/* Nearest copy to `cell` in idx');
-    const lookCell = [cut('function _lmMbCellRadius(', '/* Bucket size of the search index'), cut('function _lmMbSrvName(', '/* How far apart two copies')];
+    const lookSrc = srcAst.members('lmMbShareLook', '_lmMbQ');
+    const lookCell = [srcAst.members('_lmMbCellRadius'), srcAst.members('_lmMbSrvName')];
     if (!lookSrc || !lookCell[0] || !lookCell[1]) {
         check('CC-guard: lmMbShareLook / lmMbLookOf found in ogario.v4.js', false);
         return;

@@ -249,7 +249,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/multibox/mb-feed-match.ts`
   - order: play.html #41, LMexpress.html #41; timers: none
   - `lmSrcContributes`: defined here; callers 4: engine/core/multibox/mb-food-frame.ts, engine/core/multibox/mb-twins.ts, engine/core/render/render-2d-overlays.ts, engine/spect/fullmap-health.ts
-- tests: ingamespect.js, debugviewports.js, loader-contract.js, profiles.js, soak.js, spectcoords.js, fullmapfood.js, fullmaplifecycle.js
+- tests: ingamespect.js, debugviewports.js, loader-contract.js, fullmaplifecycle.js, profiles.js, soak.js, spectcoords.js, cellcolors.js
 
 ## Spectator follow target
 
@@ -274,7 +274,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `_lmApplyFullBorder`: defined here; callers 1: engine/core/world/world-session.ts
   - `_lmFullBorderNow`: defined here; callers 1: engine/core/world/world-session.ts
   - `setMapOffset`: defined here (also engine/spect.ts); callers 1: engine/core/spectator/spect-controller.ts
-- tests: mapborder.js, lib/senpa-world.js, teamscale.js, waves.js, cellcolors.js, elidentity.js, fullmaplifecycle.js, mainflush.js
+- tests: mapborder.js, lib/senpa-world.js, teamscale.js, waves.js, fullmaplifecycle.js, cellcolors.js, elidentity.js, mainflush.js
 
 ## World flush
 

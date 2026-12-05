@@ -8,10 +8,13 @@ import fs = require('fs');
 import vm = require('vm');
 import path = require('path');
 import sourcePaths = require('./lib/source-paths');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource } = sourcePaths;
 
 const root = path.join(__dirname, '..', '..');
 const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 const cut = (a: string, b: string): string => { const i = main.indexOf(a), j = main.indexOf(b, i); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
 let fail = 0;
 const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
@@ -41,7 +44,7 @@ const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAI
     u: { highestMass: 1234, topPosition: 2, timeTotal: 65, playersEaten: 7, foodEaten: 50, massConsumed: 900, virusesEaten: 1 },
     fmtMass: m => 'M' + m, fmtTime: s => 'T' + s };
   vm.createContext(ctx);
-  vm.runInContext(cut('            function _lmRenderMatchCard(callback) {', '            /* Download card button'), ctx);
+  vm.runInContext(mainAst.span('_lmRenderMatchCard', 'dlCardBtn'), ctx);
   const results: Array<[{ size: number }, unknown]> = [];
   ctx.cb = (b, c) => { results.push([b, c]); };
   vm.runInContext('_lmRenderMatchCard(cb)', ctx);
@@ -57,8 +60,8 @@ const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAI
   const card = cut("'<div id=\"lm-go-share\"", "/* Dismiss helper */");
   check('card: Share (lm-go-share) and Download match card (lm-go-dlcard) buttons with their tooltips', /id="lm-go-share" data-i18n-title="shareStats"/.test(card) && /id="lm-go-dlcard" data-i18n-title="game2.downloadCard"/.test(card));
   check('card: the invite link line (lm-go-reflink, lm-go-refurl) with its Copy label', /id="lm-go-reflink"/.test(card) && /id="lm-go-refurl"/.test(card) && /data-i18n="game2.copy"/.test(card));
-  const wire = cut("            var shareBtn = document.getElementById('lm-go-share');", '            /* Auto-dismiss after 12 seconds.');
-  check('card: Share, Download and invite handlers present', /shareBtn\.addEventListener\('click'/.test(wire) && /dlCardBtn\.addEventListener\('click'/.test(wire) && /refLinkEl\.addEventListener\('click'/.test(wire));
+  const wire = mainAst.span('shareBtn', 'if(this._gameOverDismissTimer)');
+  check('card: Share, Download and invite handlers present', /shareBtn\.addEventListener\s*\('click'/.test(wire) && /dlCardBtn\.addEventListener\s*\('click'/.test(wire) && /refLinkEl\.addEventListener\s*\('click'/.test(wire));
 }
 
 /* 3. the invite link: https://www.legendmod.ml/?ref=<nick>, the nick cleaned to letters, digits, _ and - */
@@ -99,7 +102,7 @@ check('the stored inviter is no longer deleted at start', main.indexOf("['lm_ref
 /* one stats screen after a death: agar.io's own stats panel (same game stats) only with the card off
  * and its "Skip stats after death" box off; both callers (showMenu, the Expanding Land death) use it */
 {
-  const src = cut('        agarStatsAfterDeath() {', '        toggleAutoResp() {');
+  const src = mainAst.span('agarStatsAfterDeath');
   const want = (skip: boolean, card: boolean): boolean => vm.runInNewContext('var o = {' + src + '}; o.skipStats = ' + skip + '; o.agarStatsAfterDeath();', { defaultmapsettings: { gameOverStats: card } }) as boolean;
   check('agar.io stats panel: shown only with the card off and Skip stats off', want(false, false) === true && want(false, true) === false && want(true, false) === false && want(true, true) === false);
   check('agar.io stats panel: both death paths ask the same rule', (main.match(/\.agarStatsAfterDeath\(\)/g) || []).length === 2 && !/!\s*(this|application)\s*\.skipStats\s*\)/.test(main));
