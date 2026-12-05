@@ -334,8 +334,9 @@ function latestRelease(root: string): { version: string | null; note: string } {
     const git = (args: string[]): string => cp.execFileSync('git', ['-C', root].concat(args), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 });
     try {
         if (git(['rev-parse', '--is-shallow-repository']).trim() === 'true') return { version: null, note: 'skipped: shallow clone' };
-        const subject = git(['log', '-1', '--format=%s', '--grep=^Version [0-9]\\.[0-9][0-9][0-9]']).trim();
-        const m = /^Version (\d+\.\d+)\b/.exec(subject);
+        /* --grep matches any line of the message: the first commit whose subject is the release */
+        const subjects = git(['log', '-n', '50', '--format=%s', '--grep=^Version [0-9]\\.[0-9][0-9][0-9]']).split('\n');
+        const m = subjects.map(s => /^Version (\d+\.\d+)\b/.exec(s.trim())).find(x => x !== null);
         return m ? { version: m[1], note: 'latest "Version ' + m[1] + '" commit' } : { version: null, note: 'skipped: no "Version 3.xxx" commit' };
     } catch (e) {
         return { version: null, note: 'skipped: no Git history' };
