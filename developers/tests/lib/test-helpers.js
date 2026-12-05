@@ -97,8 +97,9 @@ function advanceClock(c, ms) {
         c.timers.sort((x, y) => x.at - y.at);
         const nf = (Math.floor(c.now / 16) + 1) * 16, nt = c.timers.length ? c.timers[0].at : Infinity;
         c.now = Math.max(c.now, Math.min(nt, nf, end));
-        if (c.timers.length && c.timers[0].at <= c.now) {
-            c.timers.shift().f();
+        const due = c.timers.length && c.timers[0].at <= c.now ? c.timers.shift() : undefined;
+        if (due) {
+            due.f();
             continue;
         }
         if (c.now === nf) {
