@@ -496,8 +496,10 @@ function assertPublicVersionContracts() {
     const staleI18n = freshI18n.replace('/lib/lm-i18n.js?v=' + i18nHash, '/lib/lm-i18n.js?v=' + staleHash);
     assert.notEqual(staleI18n, freshI18n);
     assert.equal(stamp(page, staleI18n), freshI18n, 'a stale translation runtime ?v= is rewritten');
-    const touched = planGeneratedChecks(cfg.generators, present, [], [asset], globMatcher);
-    assert(touched.checks.some(c => c.owner.id === 'public-versions'), 'a changed public asset starts public-versions');
+    const assets = [...new Set([...Object.values(versions.pages).flat(), 'lib/lm-i18n.js', 'languages/lm-en.js', 'languages/lm-site-en.js'])];
+    const untracked = assets.filter(file => !planGeneratedChecks(cfg.generators, present, [], [file], globMatcher)
+        .checks.some(c => c.owner.id === 'public-versions'));
+    assert.deepEqual(untracked, [], 'every versioned public asset starts public-versions');
 }
 /* the failure modes of the classic builder's inline region composer, on pages in memory */
 function assertInlineCompositionContracts() {
