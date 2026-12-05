@@ -794,6 +794,24 @@ developers/extension-zip.ts text eol=lf
 developers/extension-zip.js text eol=lf
 developers/knowledge-mcp.cts text eol=lf
 developers/knowledge-mcp.cjs text eol=lf
+# Node TypeScript sources found by glob (developers/tools/build-node-typescript.js) and their outputs:
+# a new tool or test needs no rule of its own.
+developers/tools/*.ts text eol=lf
+developers/tools/*.cts text eol=lf
+developers/tools/*.js text eol=lf
+developers/tools/*.cjs text eol=lf
+developers/tests/*.ts text eol=lf
+developers/tests/*.cts text eol=lf
+developers/tests/*.js text eol=lf
+developers/tests/*.cjs text eol=lf
+developers/tests/lib/*.ts text eol=lf
+developers/tests/lib/*.cts text eol=lf
+developers/tests/lib/*.js text eol=lf
+developers/tests/lib/*.cjs text eol=lf
+developers/tests/fixtures/*.ts text eol=lf
+developers/tests/fixtures/*.cts text eol=lf
+developers/tests/fixtures/*.js text eol=lf
+developers/tests/fixtures/*.cjs text eol=lf
 developers/tools/build-node-typescript.ts text eol=lf
 developers/tools/build-node-typescript.js text eol=lf
 developers/tools/build-typescript.ts text eol=lf

@@ -75,7 +75,9 @@ the `native-typescript-tests` generator owns (the `*.test.cts` suites, e.g. `pub
 Node (`node developers/tests/<name>.js` or `.cjs`, or all of them with `run.js --node`). `run.js --node` and
 `tools/verify.js` share one test identity (`lib/test-entrypoints.ts`, checked by `test-entrypoints.test.cjs`):
 a test is named without its extension, a registered output that is missing, an unregistered `.cjs` or a `.js`
-and `.cjs` of one name fail the run. For a patch, choose 1–3 relevant existing checks, plus `i18n.js` when you changed texts (new or changed texts are written in
+and `.cjs` of one name fail the run. A new test (`<name>.ts`, `<name>.test.cts`, or a `lib/` or `fixtures/` helper)
+needs no list edit: `node developers/tools/build-node-typescript.js --write` finds it by glob, compiles it and records it in
+`tsconfig.tests.json` and `fixtures/generated.json` (`doctor.test.cjs` checks this). For a patch, choose 1–3 relevant existing checks, plus `i18n.js` when you changed texts (new or changed texts are written in
 English only: `i18n.js` passes and counts the languages that lack them; see developers/i18n/README.md). Among them:
 
 - `repo-integrity.js`: no reference to a file that is not on the site. It reads every text file

@@ -1,6 +1,13 @@
 #!/usr/bin/env node
 'use strict';
 // Node CommonJS scripts (developer tooling and Node bot server scripts).
+/* The top-level developers/tools and the developers/tests (top level, lib/, fixtures/) sources are found by
+ * glob (SourceGlob, with an explicit exclusion list), so a new tool or test needs no list edit: --write
+ * compiles it and records it in the explicit inventories other checks read (tsconfig.node.json and
+ * tsconfig.tests.json "files", the owners in tests/fixtures/generated.json); --check reports a stale one.
+ * TypeScript and @types/node are resolved like developers/tools/typecheck.js finds the compiler: developers/
+ * node_modules, the main checkout's from a linked worktree, the global npm root. When one is missing the
+ * build prints a single 'cd developers && npm ci' line instead of compiler errors. */
 import fs = require('node:fs');
 import path = require('node:path');
 import vm = require('node:vm');
@@ -21,7 +28,13 @@ interface NodeTsProject {
     readonly lib: readonly string[];
     readonly types: readonly string[];
     readonly sources: readonly string[];
+    readonly globs: readonly SourceGlob[];
     readonly extraTracked: readonly string[];
+}
+/* every *.ts / *.cts (not .d.ts) file directly in baseDir/dir, less the exclusions (file names in dir) */
+interface SourceGlob {
+    readonly dir: string;
+    readonly exclude: readonly string[];
 }
 interface GeneratedProduct {
     source: string;
@@ -37,6 +50,41 @@ interface GeneratedFixture {
     generators: GeneratorEntry[];
 }
 type GlobMatcher = (list: string[]) => (p: string) => unknown;
+type TypecheckMod = typeof import('./typecheck');
+
+const GLOB_NAME = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.c?ts$/;
+const isGlobName = (name: string): boolean => GLOB_NAME.test(name) && !/\.d\.c?ts$/.test(name);
+/* the glob's file names on disk, sorted (a missing folder has none) */
+function globNames(baseDir: string, g: SourceGlob): string[] {
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(path.join(baseDir, g.dir), { withFileTypes: true }); }
+    catch (e: unknown) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+    return entries.filter(e => e.isFile() && isGlobName(e.name)).map(e => e.name)
+        .sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+}
+function globSources(baseDir: string, globs: readonly SourceGlob[]): string[] {
+    return globs.flatMap(g => globNames(baseDir, g).filter(n => !g.exclude.includes(n)).map(n => g.dir + n));
+}
+/* rel (relative to the project folder) is a file name a glob of the project decides on */
+function inGlobDomain(proj: Pick<NodeTsProject, 'globs'>, rel: string): boolean {
+    return proj.globs.some(g => rel.startsWith(g.dir) && !rel.slice(g.dir.length).includes('/') &&
+        isGlobName(rel.slice(g.dir.length)));
+}
+/* every exclusion names a file the glob would otherwise take (a stale exclusion fails) */
+function validateGlobs(proj: NodeTsProject): void {
+    for (const g of proj.globs) {
+        const names = globNames(proj.baseDir, g);
+        for (const x of g.exclude) if (!names.includes(x))
+            throw new Error('Stale Node source exclusion: ' + proj.outPrefix + g.dir + x);
+    }
+}
+const NODE_GLOBS: readonly SourceGlob[] = Object.freeze([{ dir: 'tools/', exclude: Object.freeze([]) }]);
+/* lib/bench-scene.ts: a classic browser script of developers/typescript.sources.json */
+const TEST_GLOBS: readonly SourceGlob[] = Object.freeze([
+    { dir: '', exclude: Object.freeze([]) },
+    { dir: 'lib/', exclude: Object.freeze(['bench-scene.ts']) },
+    { dir: 'fixtures/', exclude: Object.freeze([]) }
+]);
 
 const PROJECTS: readonly NodeTsProject[] = Object.freeze([
     {
@@ -53,11 +101,6 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
             'i18n/build.ts', 'i18n/add.ts', 'i18n/todo.ts', 'i18n/merge.ts',
             'i18n/convert.ts', 'i18n/html-extract.ts', 'i18n/scan.ts',
             'bots-zip.ts', 'extension-zip.ts', 'knowledge-mcp.cts',
-            'tools/build-node-typescript.ts', 'tools/build-typescript.ts', 'tools/publish-snapshot.ts',
-            'tools/changelog-releases.ts', 'tools/concat_mod.ts',
-            'tools/gen-settings-types.ts', 'tools/mb-tab-trace.ts', 'tools/typecheck.ts', 'tools/verify.ts',
-            'tools/architecture-inventory.ts',
-            'tools/engineering-coverage.cts',
             'tools/knowledge/knowledge-mcp.cts',
             'tools/packaging/bots-zip.ts', 'tools/packaging/extension-zip.ts',
             'tools/site/editorial-news.ts',
@@ -67,8 +110,10 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
             'audit/inventory.ts', 'audit/network.ts', 'audit/perceptual.ts',
             'audit/reachability.ts', 'audit/references.ts',
             'bench/calibbench.ts', 'bench/mbframe.ts', 'bench/netbench.ts',
-            'bench/pixi-mesh.ts'
+            'bench/pixi-mesh.ts',
+            ...globSources(DEV, NODE_GLOBS)
         ]),
+        globs: NODE_GLOBS,
         extraTracked: Object.freeze([])
     },
     {
@@ -84,6 +129,7 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
             'process.ts', 'reader.ts', 'server-fast.ts', 'server.ts',
             'update-check.ts', 'writer.ts'
         ]),
+        globs: Object.freeze([]),
         extraTracked: Object.freeze(['types/node-bots.d.ts', 'tsconfig.bots.json'])
     },
     {
@@ -94,67 +140,8 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
         outPrefix: 'developers/tests/',
         lib: Object.freeze(['lib.es2022.d.ts']),
         types: Object.freeze(['node']),
-        sources: Object.freeze([
-            'a11ypoll.ts', 'agarloader.ts', 'anpoll.ts',
-            'bot-update-check.test.cts', 'boundaries.ts', 'ccremoved.ts', 'change-inventory.ts', 'index-evidence.ts', 'process-supervision.ts',
-            'crlf.ts', 'duplication.ts', 'generated.ts',
-            'globals.ts', 'loadernotice.ts', 'loadorder.ts',
-            'nopresence.ts', 'notifpoll.ts', 'public-media.test.cts',
-            'public-server-status.test.cts', 'public-theme.test.cts', 'test-entrypoints.test.cts', 'public-url-contract.ts',
-            'publicapi.ts', 'repo-integrity.ts', 'run.ts',
-            'smoke.ts', 'unsafetypes.ts',
-            'bench-dense.ts', 'claimremind.ts', 'copytools.ts',
-            'debugreport.ts', 'dyinglightassets.ts', 'editorial-news.ts',
-            'fixtures/record-differential.ts', 'frametime.ts', 'gameovershare.ts',
-            'helperowners.ts', 'hotkeysrestore.ts', 'hudhide.ts',
-            'hudscale.ts', 'linesplit.ts', 'massformat.ts',
-            'menufit.ts', 'minimaprows.ts', 'mobileeditor.ts',
-            'mobilestatsping.ts', 'playgate.ts', 'replaywindow.ts',
-            'spawnburst.ts', 'specialskins.ts', 'voicechat.ts',
-            'x16sound.ts', 'zoomlevels.ts',
-            'cellcolors.ts', 'dlphones.ts', 'glbatch.ts',
-            'menuhudtaps.ts', 'skinbanks.ts', 'skinqueue.ts',
-            'agartool.ts', 'animskins.ts', 'auditmedia.ts',
-            'cloudsettings.ts', 'deadhotkeys.ts', 'discovery.ts',
-            'dlfx.ts', 'dlreplay.ts', 'economypanel.ts',
-            'elidentity.ts', 'fullmapgpu.ts', 'gamepad.ts',
-            'gridclear.ts', 'jellycadence.ts', 'leagues.ts',
-            'legacypremium.ts', 'libguard.ts', 'mainflush.ts',
-            'mboffscreen.ts', 'minimaptrail.ts', 'phonejoystick.ts',
-            'playerkeys.ts', 'potionquest.ts', 'replaydl.ts',
-            'replayload.ts', 'replaymemory.ts',
-            'replayviews.ts', 'scantrick.ts', 'serverlist.ts', 'settingsmerge.ts',
-            'skintoggles.ts', 'smalltools.ts', 'themebridge.ts', 'themepreview.ts',
-            'themeworkshop.ts', 'timealive.ts', 'toolstab.ts', 'viewbounds.ts',
-            'deathrecap.ts', 'hotkeysautosave.ts', 'hotpaths.ts', 'knowledge-assistant.ts',
-            'mapborder.ts', 'mbring.ts', 'splitmacros.ts', 'teamskins.ts',
-            'themesettings.ts', 'videoskins.ts', 'waves.ts', 'winstack.ts',
-            'bench.ts', 'gltextstate.ts', 'hudhelpers.ts', 'notifications.ts',
-            'plugins.ts', 'skincache.ts', 'soak.ts', 'teamscale.ts', 'textskin.ts',
-            'analytics.ts', 'cellindex.ts', 'cellparsers.ts', 'clickfollow.ts',
-            'dlthreat.ts', 'hudeditor.ts', 'practice.ts', 'privatepackets.ts',
-            'chatunnamed.ts', 'fullmaptwin.ts', 'i18n.ts', 'jelly.ts',
-            'legacyextras.ts', 'malformed.ts', 'nativeproto.ts', 'weightcamera.ts',
-            'debugviewports.ts', 'director.ts', 'importlive.ts', 'lbbots.ts',
-            'packets.ts', 'renderbatch.ts', 'sendbounds.ts', 'shortcutrows.ts',
-            'skinresolver.ts',
-            'dyinglightdirector.ts', 'ghostbench.ts', 'phoneextras.ts',
-            'loader-contract.ts', 'mbswap.ts', 'mbtabtrace.ts', 'mbtwin.ts', 'mergetimer.ts', 'profiles.ts', 'settings.ts', 'spectcoords.ts',
-            'extension.ts', 'fullmapfood.ts', 'fullmaplifecycle.ts', 'replaystudio.ts', 'shopentry.ts',
-            'bots.ts', 'lmserver.ts', 'mbdeath.ts', 'reconnect.ts', 'overlayfx.ts', 'pixiscene.ts', 'pixibackend.ts', 'ingamespect.ts',
-            'lib/bench-client.ts', 'lib/differential.ts', 'lib/fakedom.ts',
-            'lib/host-helpers.ts', 'lib/i18n-env.ts', 'lib/jsscan.ts',
-            'lib/lifecycle-cover.ts', 'lib/mbaction.ts', 'lib/mbplayers.ts',
-            'lib/nopresence.ts', 'lib/offline.ts', 'lib/senpa-world.ts',
-            'lib/skinres-env.ts', 'lib/source-ast.ts', 'lib/source-paths.ts',
-            'lib/testchrome.ts', 'lib/vm-global.ts',
-            'fixtures/expanding-land-fixture.ts',
-            'lib/expanding-land-browser-runner.ts',
-            'lib/expanding-land-loopback.ts', 'lib/expanding-land-wire-codec.ts',
-            'lib/expanding-land-wire-runner.ts', 'lib/process-supervision.ts',
-            'lib/unsafe-inventory.ts', 'lib/generated-plan.ts', 'lib/inline-owner.ts', 'lib/inline-fixture.ts',
-            'lib/test-entrypoints.ts'
-        ]),
+        sources: Object.freeze(globSources(path.join(DEV, 'tests'), TEST_GLOBS)),
+        globs: TEST_GLOBS,
         extraTracked: Object.freeze(['tsconfig.tests.json'])
     },
     {
@@ -168,6 +155,7 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
         lib: Object.freeze(['lib.es2020.d.ts']),
         types: Object.freeze(['node']),
         sources: Object.freeze(['server.ts']),
+        globs: Object.freeze([]),
         extraTracked: Object.freeze(['types/node-lm-server.d.ts', 'tsconfig.lm-server.json'])
     }
 ]);
@@ -223,6 +211,115 @@ function validateOwners(fixture: GeneratedFixture, globMatcher: GlobMatcher, pro
             if (matches(out)) throw new Error('Conflicting output owner: ' + out + ' / ' + other.id);
     }
 }
+/* The explicit inventories of the globbed projects, brought up to date in memory: entries a glob decides on
+ * that no longer exist are dropped, new sources are appended (existing order kept, so a new test is a
+ * one-line diff). Only the "files" array of a tsconfig is rewritten; the fixture keeps its JSON layout. */
+const FIXTURE = path.join(DEV, 'tests/fixtures/generated.json');
+const eolOf = (text: string): string => text.includes('\r\n') ? '\r\n' : '\n';
+function syncList(existing: readonly string[], desired: readonly string[], managed: (p: string) => boolean): string[] {
+    const want = new Set(desired);
+    const kept = existing.filter(p => !managed(p) || want.has(p));
+    const have = new Set(kept);
+    return kept.concat(desired.filter(p => !have.has(p)));
+}
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+    return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+function configPrefix(proj: NodeTsProject): string {
+    const rel = slash(path.relative(path.dirname(proj.config), proj.baseDir));
+    return rel ? rel + '/' : '';
+}
+function syncConfigText(text: string, proj: NodeTsProject): string {
+    const raw = JSON.parse(text.replace(/^\uFEFF/, '')) as { files?: unknown };
+    const files = raw.files;
+    if (!Array.isArray(files) || !files.every((f: unknown) => typeof f === 'string'))
+        throw new Error('Expected an explicit "files" list: ' + proj.config);
+    const prefix = configPrefix(proj);
+    const managed = (f: string): boolean => f.startsWith(prefix) && inGlobDomain(proj, f.slice(prefix.length));
+    const next = syncList(files as string[], proj.sources.map(s => prefix + s), managed);
+    if (sameList(next, files as string[])) return text;
+    const matches = text.match(/"files"\s*:\s*\[[^\]]*\]/g);
+    if (!matches || matches.length !== 1) throw new Error('Cannot update the "files" list of ' + proj.config);
+    const eol = eolOf(text), at = text.indexOf(matches[0]);
+    const lineStart = text.lastIndexOf('\n', at) + 1;
+    const indent = text.slice(lineStart, at).replace(/[^ \t][\s\S]*$/, '');
+    const item = /\[\s*?\r?\n([ \t]+)"/.exec(matches[0]);
+    const inner = item ? item[1] : indent + '  ';
+    const list = '"files": [' + eol + next.map(f => inner + JSON.stringify(f)).join(',' + eol) + eol + indent + ']';
+    const out = text.slice(0, at) + list + text.slice(at + matches[0].length);
+    const check = JSON.parse(out.replace(/^\uFEFF/, '')) as { files?: unknown };
+    if (!Array.isArray(check.files) || !sameList(check.files as string[], next))
+        throw new Error('Inventory rewrite failed: ' + proj.config);
+    return out;
+}
+function syncFixtureText(text: string, projects: readonly NodeTsProject[]): string {
+    const eol = eolOf(text);
+    const lf = text.replace(/\r\n/g, '\n');
+    const fixture = JSON.parse(lf) as GeneratedFixture;
+    let changed = false;
+    for (const proj of projects) {
+        const owners = fixture.generators.filter(g => g.id === proj.owner);
+        if (owners.length !== 1) continue;   // validateOwners reports it
+        const g = owners[0];
+        const outputs = syncList(g.outputs, projectOutputs(proj), () => true);
+        const inputs = syncList(g.inputs, proj.sources.map(s => proj.outPrefix + s),
+            p => p.startsWith(proj.outPrefix) && inGlobDomain(proj, p.slice(proj.outPrefix.length)));
+        if (!sameList(outputs, g.outputs) || !sameList(inputs, g.inputs)) changed = true;
+        g.outputs = outputs; g.inputs = inputs;
+    }
+    if (!changed) return text;
+    if (JSON.stringify(JSON.parse(lf), null, 2) + '\n' !== lf)
+        throw new Error('tests/fixtures/generated.json is not in its two-space JSON layout; cannot update it');
+    return (JSON.stringify(fixture, null, 2) + '\n').replace(/\n/g, eol);
+}
+/* texts: absolute path -> up-to-date text of every inventory of a globbed project (unchanged ones included);
+ * seen: the hash of the bytes each was derived from (joins the build's input snapshot) */
+function inventories(projects: readonly NodeTsProject[] = PROJECTS): { texts: Map<string, string>; seen: Map<string, string | null> } {
+    const texts = new Map<string, string>(), seen = new Map<string, string | null>();
+    const load = (file: string): string => {
+        const bytes = fs.readFileSync(file);
+        seen.set(path.resolve(file), crypto.createHash('sha256').update(bytes).digest('hex'));
+        return bytes.toString('utf8');
+    };
+    const globbed = projects.filter(p => p.globs.length);
+    for (const proj of globbed) {
+        validateGlobs(proj);
+        texts.set(path.resolve(proj.config), syncConfigText(load(proj.config), proj));
+    }
+    if (globbed.length) texts.set(path.resolve(FIXTURE), syncFixtureText(load(FIXTURE), globbed));
+    return { texts, seen };
+}
+
+/* The packages the Node projects compile against, from typecheck.js's resolver: the @types folder for
+ * typeRoots and the folders module resolution falls back to; { hint } (the single line to print) when the
+ * pinned TypeScript package or any @types/node is missing. */
+interface Toolchain { typesRoot: string; fallbacks: string[] }
+function toolchain(tc: TypecheckMod = require('./typecheck.js') as TypecheckMod): Toolchain | { hint: string } {
+    const types = tc.findTypesNode();
+    const compiler = tc.resolvePackage('typescript', tc.pinned());
+    if (!types || !compiler || !compiler.exact) {
+        const missing = [...(compiler && compiler.exact ? [] : ['TypeScript ' + tc.pinned()]), ...(types ? [] : ['@types/node'])];
+        return { hint: 'build-node-typescript: ' + missing.join(' and ') + ' not found (developers/node_modules, ' +
+            'the main checkout, the global npm root); run: cd developers && npm ci' };
+    }
+    return { typesRoot: path.dirname(types.dir), fallbacks: [...new Set([compiler.from, types.from])] };
+}
+/* Module resolution as configured, then from the folders the toolchain was found in (a worktree without
+ * node_modules: `import('typescript')` types resolve from the main checkout). Resolved results are unchanged. */
+function withFallbackResolution(ts: TsCompiler, host: import('typescript').CompilerHost, options: import('typescript').CompilerOptions,
+    fallbacks: readonly string[]): void {
+    const cache = ts.createModuleResolutionCache(host.getCurrentDirectory(), x => host.getCanonicalFileName(x), options);
+    host.resolveModuleNameLiterals = (literals, containingFile, redirected, opts) => literals.map(lit => {
+        const first = ts.resolveModuleName(lit.text, containingFile, opts, host, cache, redirected);
+        if (first.resolvedModule) return first;
+        for (const from of fallbacks) {
+            const r = ts.resolveModuleName(lit.text, path.join(from, '__lm_resolve__.ts'), opts, host, undefined, redirected);
+            if (r.resolvedModule) return r;
+        }
+        return first;
+    });
+}
+
 function hash(file: string): string | null {
     try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
     catch (e: unknown) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
@@ -242,7 +339,8 @@ function marker(source: string, code: string): string {
     const shebang = /^#![^\r\n]*\n/.exec(code);
     return shebang ? shebang[0] + line + code.slice(shebang[0].length) : line + code;
 }
-function buildProject(ts: TsCompiler, proj: NodeTsProject): { products: GeneratedProduct[]; before: Map<string, string | null> } {
+function buildProject(ts: TsCompiler, proj: NodeTsProject, inventory: ReadonlyMap<string, string> = new Map(),
+    tools: Toolchain | null = null): { products: GeneratedProduct[]; before: Map<string, string | null> } {
     const outputs = projectOutputs(proj);
     const before = new Map<string, string | null>();
     function observe(file: string): void {
@@ -253,7 +351,7 @@ function buildProject(ts: TsCompiler, proj: NodeTsProject): { products: Generate
     }
     const read = (file: string): string | undefined => {
         observe(file);
-        const value = ts.sys.readFile(file);
+        const value = inventory.get(path.resolve(file)) ?? ts.sys.readFile(file);
         observe(file);
         return value;
     };
@@ -277,6 +375,7 @@ function buildProject(ts: TsCompiler, proj: NodeTsProject): { products: Generate
     }
     fail(parsed.errors);
     validateConfig(ts, parsed, proj);
+    if (tools) parsed.options.typeRoots = [tools.typesRoot];
     const fixtureText = read(path.join(DEV, 'tests/fixtures/generated.json'));
     if (typeof fixtureText !== 'string') throw new Error('Missing tests/fixtures/generated.json');
     const fixture = JSON.parse(fixtureText) as GeneratedFixture;
@@ -284,6 +383,7 @@ function buildProject(ts: TsCompiler, proj: NodeTsProject): { products: Generate
     validateOwners(fixture, inv.globMatcher, proj);
     const host = ts.createCompilerHost(parsed.options);
     host.readFile = read;
+    if (tools) withFallbackResolution(ts, host, parsed.options, tools.fallbacks);
     const program = ts.createProgram(parsed.fileNames, parsed.options, host);
     fail(ts.getPreEmitDiagnostics(program));
     for (const sf of program.getSourceFiles()) {
@@ -332,12 +432,23 @@ function mergeSnapshots<K, V>(target: Map<K, V>, incoming: ReadonlyMap<K, V>): v
     }
     for (const [k, v] of incoming) target.set(k, v);
 }
-function build(ts: TsCompiler): { products: GeneratedProduct[]; before: Map<string, string | null> } {
+/* products: the compiled outputs; stale: the inventories whose text changes (written by --write) */
+function build(ts: TsCompiler, tools: Toolchain | null = null): {
+    products: GeneratedProduct[]; stale: GeneratedProduct[]; before: Map<string, string | null>;
+} {
     const products: GeneratedProduct[] = [];
     const before = new Map<string, string | null>();
     const outputs = new Set<string>();
+    const inv = inventories();
+    mergeSnapshots(before, inv.seen);
+    const stale: GeneratedProduct[] = [];
+    for (const [file, text] of inv.texts) {
+        if (fs.readFileSync(file, 'utf8') === text) continue;
+        const rel = slash(path.relative(ROOT, file));
+        stale.push({ source: rel, output: rel, bytes: text });
+    }
     for (const proj of PROJECTS) {
-        const res = buildProject(ts, proj);
+        const res = buildProject(ts, proj, inv.texts, tools);
         mergeSnapshots(before, res.before);
         for (const product of res.products) {
             if (outputs.has(product.output))
@@ -346,27 +457,37 @@ function build(ts: TsCompiler): { products: GeneratedProduct[]; before: Map<stri
             products.push(product);
         }
     }
-    return { products, before };
+    return { products, stale, before };
 }
 function main(argv: string[]): void {
     if (argv.length !== 1 || !['--check', '--write'].includes(argv[0]))
         throw new Error('Usage: build-node-typescript.js --check | --write');
+    const tools = toolchain();
+    if ('hint' in tools) {
+        console.error(tools.hint);
+        process.exitCode = 1;
+        return;
+    }
     const ts = classic.loadCompiler();
-    const { products, before } = build(ts);
+    const { products, stale: inventory, before } = build(ts, tools);
     classic.assertSameSnapshot(before, new Map([...before.keys()].map(p => [p, hash(p)])));
     if (argv[0] === '--write') {
-        classic.publishProducts(products, before);
+        classic.publishProducts([...products, ...inventory], before);
+        if (inventory.length) console.log('Node source inventories updated: ' + inventory.map(p => p.output).join(', '));
     } else {
         const stale = products.filter(p => {
             const file = path.join(ROOT, p.output);
             return !fs.existsSync(file) || !fs.readFileSync(file).equals(Buffer.from(p.bytes, 'utf8'));
         });
         if (stale.length) throw new Error('Stale Node outputs: ' + stale.map(p => p.output).join(', '));
+        if (inventory.length)
+            throw new Error('Stale Node source inventories (run --write): ' + inventory.map(p => p.output).join(', '));
         classic.assertSameSnapshot(before, new Map([...before.keys()].map(p => [p, hash(p)])));
     }
     console.log('Node TypeScript ' + argv[0] + ' ok: ' + products.length + ' CommonJS scripts');
 }
-const api = { PROJECTS, build, buildProject, mergeSnapshots, validateConfig, validateOwners, sameSet, marker, SOURCES, OUTPUTS, main };
+const api = { PROJECTS, build, buildProject, mergeSnapshots, validateConfig, validateOwners, sameSet, marker, SOURCES, OUTPUTS, main,
+    globSources, inGlobDomain, validateGlobs, syncList, syncConfigText, syncFixtureText, toolchain };
 Object.assign(module.exports, api);
 if (require.main === module) {
     try { main(process.argv.slice(2)); }
