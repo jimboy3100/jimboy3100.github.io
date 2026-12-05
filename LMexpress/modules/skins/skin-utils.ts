@@ -8,8 +8,8 @@
  *
  * Exposes:
  *   LM.skins.formatName(productId)         — "skin_fire_dragon" → "Fire Dragon"
- *   LM.skins.resolveSkinAssetUrl(skin)      — resolve CDN URL incl. Spine fallback
- *   LM.skins.parseCellColor(cellColor)      — 0xRRGGBB → "rgb(r,g,b)"
+ *   LM.skins.resolveSkinAssetUrl(skin)      — LM.shop.resolveSkinAssetUrl(skin.productId, skin.image)
+ *   LM.skins.parseCellColor(cellColor)      — 0xRRGGBB → "rgb(r,g,b)" through LM.utils.hexToRgb
  */
 (function () {
     'use strict';
@@ -35,45 +35,23 @@
     }
 
     /**
-     * Resolve the CDN image URL for a skin object.
-     * Handles the "uses_spine" case via SpineSkinMap.
+     * The CDN image URL of a skin object: an adapter onto the one resolver,
+     * LM.shop.resolveSkinAssetUrl(productId, image) (shop/skin-config-resolver.js, which owns the
+     * custom-skin CDN, the full-URL pass-through, the config CDN base and 'uses_spine' -> '').
+     * Looked up at call time: skin-config-resolver.js loads after this file.
      * @param {{ productId: string, image?: string }} skin — { productId, image, ... }
-     * @param {string} [cdnBase] - base CDN URL (default: current config CDN)
-     * @returns {string} full image URL or empty string
+     * @returns {string} full image URL, '' without a skin or before the shop resolver is loaded
      */
-    function resolveSkinAssetUrl(skin: { productId: string, image?: string }, cdnBase?: string): string {
-        if (!skin) return '';
-        var image = skin.image || '';
-
-        /* Spine skins use a static preview PNG from SpineSkinMap */
-        if (image === 'uses_spine' && window.SpineSkinMap) {
-            var spineImage = window.SpineSkinMap[skin.productId];
-            if (spineImage) {
-                image = spineImage + '.png';
-            }
-        }
-
-        /* Already a full URL */
-        if (/^https?:\/\//i.test(image)) return image;
-
-        /* Build from CDN base */
-        if (!cdnBase) {
-            /* Try to get the base from the game configuration */
-            var gc = window.GameConfiguration || window.LMGameConfiguration;
-            if (gc && gc.gameConfig) {
-                var assetCdn = gc.gameConfig['Asset CDN'];
-                if (assetCdn) cdnBase = assetCdn;
-            }
-            if (!cdnBase) {
-                cdnBase = 'https://configs-web.agario.miniclippt.com/live/' + (window.agarversion || '0') + '/';
-            }
-        }
-
-        return cdnBase + image;
+    function assetUrlOfSkin(skin: { productId: string, image?: string }): string {
+        var shop = (LM as LmShopModules).shop;
+        if (!skin || !shop || typeof shop.resolveSkinAssetUrl !== 'function') return '';
+        return shop.resolveSkinAssetUrl(skin.productId, skin.image);
     }
 
     /**
-     * Convert a cellColor value (0xRRGGBB integer or hex string) to CSS rgb().
+     * Convert a cellColor value (0xRRGGBB integer or hex string) to CSS rgb(): the conversion
+     * is LM.utils.hexToRgb (utils/css-color.js, loaded first); this keeps the '' for no value,
+     * a non-number or a negative number.
      * @param {number|string} cellColor
      * @returns {string} "rgb(r,g,b)" or empty string if invalid
      */
@@ -81,13 +59,11 @@
         if (cellColor == null || cellColor === '') return '';
         var n = typeof cellColor === 'string' ? parseInt(cellColor, 16) : cellColor;
         if (!isFinite(n) || n < 0) return '';
-        var r = (n >> 16) & 0xFF;
-        var g = (n >> 8) & 0xFF;
-        var b = n & 0xFF;
-        return 'rgb(' + r + ',' + g + ',' + b + ')';
+        var utils = LM.utils;
+        return utils && typeof utils.hexToRgb === 'function' ? utils.hexToRgb(n) : '';
     }
 
     LM.skins.formatName         = formatName;
-    LM.skins.resolveSkinAssetUrl = resolveSkinAssetUrl;
+    LM.skins.resolveSkinAssetUrl = assetUrlOfSkin;
     LM.skins.parseCellColor     = parseCellColor;
 })();

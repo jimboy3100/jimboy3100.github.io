@@ -60,6 +60,7 @@ interface LmUtils {
     escapeHtml?: (value: unknown) => string;
     escapeBasic?: (value: unknown) => string;
     rgbLuminance?: (r: number, g: number, b: number) => number;
+    hexToRgb?: (hex: number | string) => string; /* modules/utils/css-color.js */
 }
 /* LM.ui shared panel/control helpers (modules/theme/ui-kit.js; modal chrome in theme/modal-chrome.js) */
 interface LmUiLocalizedControls {
