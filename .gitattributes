@@ -1368,6 +1368,8 @@ developers/tests/pixiscene.ts text eol=lf
 developers/tests/pixiscene.js text eol=lf
 developers/tests/ingamespect.ts text eol=lf
 developers/tests/ingamespect.js text eol=lf
+developers/tests/deltaaddon.ts text eol=lf
+developers/tests/deltaaddon.js text eol=lf
 # Generated outputs, their TypeScript sources and the pages that host inline generated regions are LF bytes in the index;
 # the rules below keep them LF in every working copy (core.autocrlf would otherwise make --check report line-ending-only STALE).
 # developers/tests/generated.js fails when a generated output, manifest source or region host lacks eol=lf.

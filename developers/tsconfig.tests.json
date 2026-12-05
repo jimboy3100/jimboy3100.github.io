@@ -187,6 +187,7 @@
     "tests/pixiscene.ts",
     "tests/pixibackend.ts",
     "tests/ingamespect.ts",
+    "tests/deltaaddon.ts",
     "tests/lib/bench-client.ts",
     "tests/lib/differential.ts",
     "tests/lib/fakedom.ts",
