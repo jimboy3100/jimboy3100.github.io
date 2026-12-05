@@ -19,13 +19,12 @@
     function _lmsnT(k, v) {
         return window.lmT ? window.lmT(k, v) : String(k);
     }
+    /* the text escaped by the one escaper, LM.utils.escapeHtml (utils/html-escape.js), looked up when
+     * used: this file can run before it (LMexpress.sniff2.js / legend.sniff2.js), then the owner's output from the fallback */
     /** @param {string} k @param {LmShopI18nVars} [v] */
     function _lmsnE(k, v) {
-        return String(_lmsnT(k, v))
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
+        var e = LM.utils && LM.utils.escapeHtml, s = _lmsnT(k, v);
+        return e ? e(s) : s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); /* owner: utils/html-escape.js */
     }
     /** @param {number} n */
     function _lmUsDefaultName(n) {

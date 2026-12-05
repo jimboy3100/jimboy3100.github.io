@@ -17,13 +17,12 @@
         return window.lmT ? window.lmT(k, v) : String(k);
     }
 
+    /* the text escaped by the one escaper, LM.utils.escapeHtml (utils/html-escape.js), looked up when
+     * used: this file can run before it (LMexpress.sniff3.js), then the owner's output from the fallback */
     /** @param {string} k @param {LmShopI18nVars} [v] */
     function _lmvoE(k: string, v?: LmShopI18nVars) {
-        return String(_lmvoT(k, v))
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
+        var e = LM.utils && LM.utils.escapeHtml, s = _lmvoT(k, v);
+        return e ? e(s) : s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); /* owner: utils/html-escape.js */
     }
 
     function initializeVoiceChat() {
