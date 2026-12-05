@@ -8,6 +8,8 @@
  *   still stays alive, one who is also on the Legend Mod relay (ogIds) is shown once, a left one goes
  * - chat both ways: typed lines go out (not Legend Mod codes), AgarTool lines are shown, our own
  *   echo is dropped when the relay already showed the line, muted players stay hidden
+ * - 20 enable / disable cycles with socket drops leave no socket, retry timeout or tick interval
+ *   (counted in a resource ledger, lib/resource-ledger.ts, LC-5)
  * node developers/tests/agartool.js */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -15,6 +17,7 @@ const sourcePaths = require("./lib/source-paths");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const ledger = require("./lib/resource-ledger");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const repo = path.resolve(__dirname, '..', '..');
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/modules/' + 'agartool.js'));
@@ -27,7 +30,8 @@ function check(name, ok, info) {
 const nul = (s) => Array.from(Buffer.from(s, 'utf8')).concat(0);
 const u32 = (n) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
 const buf = (arr) => new Uint8Array(arr).buffer;
-function page(opts) {
+/* extra: page globals that replace the fakes below (the resource ledger's timers and WebSocket) */
+function page(opts, extra) {
     const sockets = [], timers = [], intervals = [], shown = [];
     const listeners = {};
     class FakeWS {
@@ -83,6 +87,8 @@ function page(opts) {
             displayChatMessage(_time, type, id, msg) { shown.push([type, id, msg]); }
         }
     };
+    if (extra)
+        Object.assign(w, extra);
     w.window = w;
     vm.createContext(w);
     vm.runInContext(src, w);
@@ -217,6 +223,87 @@ p.listeners.settingsChange({ key: 'agarToolTeam', value: false });
 p.timers.forEach((f) => { if (f)
     f(); });
 check('off again: socket closed, timer stopped, AgarTool teammates removed', !!ws.closed && live(p) === 0 && !team.some((t) => String(t.id).indexOf('at:') === 0), { closed: ws.closed, timers: live(p), team: team.map((t) => t.id) });
+/* LC-5: N enable / disable cycles in a page whose timers and sockets are kept in a resource ledger.
+ * Each cycle turns the option on (settingsChange), opens the socket and gets the hello answer, lets
+ * the tick run, then the server drops the socket (a retry timeout, its reconnect) and drops it again;
+ * the option goes off at a different point each time: socket open, a retry pending, the reconnect
+ * still CONNECTING, or noticed by the tick without the settingsChange event. After every cycle no
+ * socket, retry timeout or tick interval is left. */
+{
+    const N = 20, LG = ledger.ledger(), C = LG.clock, SL = LG.sockets;
+    const lp = page({ on: false }, LG.globals());
+    const sock = () => { const all = [...SL.live]; return all.length ? all[all.length - 1] : null; };
+    const opened = (s) => {
+        s.readyState = 1;
+        if (s.onopen)
+            s.onopen();
+        if (typeof s.onmessage === 'function')
+            s.onmessage({ data: buf([0x9b].concat(nul('4-1991'))) });
+    };
+    const setOpt = (on, event) => {
+        lp.w.defaultmapsettings.agarToolTeam = on;
+        if (event)
+            lp.listeners.settingsChange({ key: 'agarToolTeam', value: on });
+        C.advance(0);
+    };
+    const base = LG.snapshot(), leftover = [], held = [];
+    let errs = '', drops = 0;
+    for (let i = 0; i < N; i++) {
+        try {
+            setOpt(true, true);
+            const s1 = sock();
+            if (!s1) {
+                errs += 'cycle ' + i + ': no socket; ';
+                continue;
+            }
+            opened(s1);
+            C.advance(3000);
+            if (i === 0)
+                held.push(JSON.stringify(LG.diff(base)));
+            SL.drop(s1, 1006);
+            drops++;
+            const mode = i % 4;
+            if (mode === 1) {
+                setOpt(false, true);
+            } /* off while the retry waits */
+            else {
+                C.advance(40000); /* the retry fires: a new socket */
+                const s2 = sock();
+                if (!s2 || s2 === s1) {
+                    errs += 'cycle ' + i + ': no reconnect; ';
+                    setOpt(false, true);
+                    continue;
+                }
+                if (mode === 2)
+                    setOpt(false, true); /* off while the reconnect is CONNECTING */
+                else {
+                    opened(s2);
+                    C.advance(2000);
+                    if (mode === 0) {
+                        SL.drop(s2, 1001);
+                        drops++;
+                        C.advance(1000);
+                    } /* dropped again: off with a retry pending */
+                    if (mode === 3) {
+                        lp.w.defaultmapsettings.agarToolTeam = false;
+                        C.advance(1000);
+                    } /* the tick sees the option off */
+                    else
+                        setOpt(false, true);
+                }
+            }
+            const now = LG.diff(base);
+            C.advance(60000);
+            const d = LG.diff(base), st = lp.at.status();
+            if (Object.keys(now).length || Object.keys(d).length || st.on || st.open)
+                leftover.push(i + ':' + JSON.stringify(now) + ' ' + JSON.stringify(d) + JSON.stringify(st));
+        }
+        catch (e) {
+            errs += 'cycle ' + i + ': ' + String(e) + '; ';
+        }
+    }
+    check(N + ' enable / disable cycles with ' + drops + ' socket drops leave no timer, frame, listener or socket (in use during a cycle: ' + held.join() + ')', !errs && !leftover.length && held[0] === JSON.stringify({ intervals: 1, sockets: 1 }), errs + leftover.join(' | '));
+}
 /* the old AgarTool addons, LMexpress/addons/compatibility/ and the ExampleScripts/ copies installed
  * userscripts still load (both addresses stay public and the same file) */
 const addonCopies = (name) => ['LMexpress/addons/compatibility/', 'ExampleScripts/'].map((d) => fs.readFileSync(path.join(repo, d + name), 'utf8'));
