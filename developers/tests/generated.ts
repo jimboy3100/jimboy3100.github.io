@@ -53,6 +53,24 @@ interface HtmlInventory {
     dependencies: number;
 }
 interface InlineRegionRow { output: string; source: string; scriptOutput: string; start: string; end: string; opening: string }
+interface LedgerEntry { builder: 'classic' | 'node'; owner: string; source: string; output: string; region?: string }
+interface LedgerRow extends LedgerEntry { sourceSha256: string; outputSha256: string }
+interface LedgerFinding { row: LedgerRow; state: string; detail: string }
+type LedgerDigest = (rel: string, region: InlineRegionRow | null) => string | null;
+/* the hash ledger owner (developers/tools/build-typescript.ts), taken structurally like the other builder APIs */
+interface LedgerApi {
+    LEDGER: string;
+    manifest(): Array<{ source: string; output: string }>;
+    lfSha256(text: string): string;
+    ledgerKey(e: Pick<LedgerEntry, 'output' | 'region'>): string;
+    classicLedgerEntries(rows: ReadonlyArray<{ source: string; output: string }>): LedgerEntry[];
+    parseLedger(text: string): LedgerRow[];
+    ledgerText(rows: readonly LedgerRow[]): string;
+    mergeLedger(existing: readonly LedgerRow[], builder: 'classic' | 'node', rows: readonly LedgerRow[]): LedgerRow[];
+    readLedger(root?: string): LedgerRow[];
+    ledgerDigest(root?: string): LedgerDigest;
+    verifyLedger(rows: readonly LedgerRow[], digest: LedgerDigest): LedgerFinding[];
+}
 interface CoverageApi {
     parseReviews(raw: unknown): CoverageReview[];
     parseHtmlReviews(raw: unknown): Array<{ path: string; pageBlob: string; kind: 'inline-script' | 'script-src' | 'handler' | 'script-url' | 'srcdoc' | 'review';
@@ -340,7 +358,7 @@ interface GeneratedFixture {
 }
 interface MarkedFile {
     path: string;
-    head: string;
+    kind: string;
 }
 
 const { inventory, globMatcher, changedFiles } = require('../audit/inventory') as InventoryMod;
@@ -354,27 +372,88 @@ const t0 = Date.now();
 let fail = 0;
 const check = (n: string, c: boolean, more?: string): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || !more ? '' : '\n       ' + more)); if (!c) fail++; };
 
+/* Facts derived from a file's bytes (marker, ledger digests), kept per absolute path while its size, mtime and
+ * ctime stay the same: an unchanged tree is read once, then only stat-ed. Persisted for this checkout in the
+ * ignored developers/node_modules/.cache/lm-generated/ (not created when node_modules is absent); --all reads
+ * every file again. A file that changes while it is read is not cached. */
+type Fact = string | null;
+interface FactCache { get(file: string, name: string, compute: () => Fact): Fact; save(): void }
+function factCache(store: string | null): FactCache {
+    const files = new Map<string, { stamp: string; facts: Record<string, Fact> }>();
+    let dirty = false;
+    if (store) {
+        try {
+            const raw = JSON.parse(fs.readFileSync(store, 'utf8')) as { version?: unknown; files?: Record<string, { stamp: string; facts: Record<string, Fact> }> };
+            if (raw.version === 1 && raw.files) for (const [k, v] of Object.entries(raw.files)) files.set(k, v);
+        } catch (_) { /* no or unreadable cache: every file is read */ }
+    }
+    const stampOf = (file: string): string | null => {
+        try { const s = fs.statSync(file); return s.isFile() ? s.size + ':' + s.mtimeMs + ':' + s.ctimeMs : null; }
+        catch (_) { return null; }
+    };
+    return {
+        get(file, name, compute) {
+            const stamp = stampOf(file);
+            if (stamp === null) return compute();
+            const hit = files.get(file);
+            if (hit && hit.stamp === stamp && Object.prototype.hasOwnProperty.call(hit.facts, name)) return hit.facts[name];
+            const value = compute();
+            if (stampOf(file) === stamp) {
+                const entry = hit && hit.stamp === stamp ? hit : { stamp, facts: {} };
+                entry.facts[name] = value;
+                files.set(file, entry);
+                dirty = true;
+            }
+            return value;
+        },
+        save() {
+            if (!store || !dirty || !fs.existsSync(path.join(ROOT, 'developers', 'node_modules'))) return;
+            const tmp = store + '.' + process.pid;
+            try {
+                fs.mkdirSync(path.dirname(store), { recursive: true });
+                fs.writeFileSync(tmp, JSON.stringify({ version: 1, files: Object.fromEntries(files) }));
+                fs.renameSync(tmp, store);
+            } catch (_) { try { fs.unlinkSync(tmp); } catch (__) { /* nothing staged */ } }
+        }
+    };
+}
+const facts = factCache(all ? null : path.join(ROOT, 'developers', 'node_modules', '.cache', 'lm-generated',
+    crypto.createHash('sha256').update(path.resolve(ROOT).toLowerCase()).digest('hex').slice(0, 16) + '.json'));
+
 /* the files that say they are generated: tracked and new script / type files; an exact output that is
-   deleted from the working tree is missing */
+   deleted from the working tree is missing. A userscript says it on the line after its metadata block
+   (emitArtifact): "userscript"; anywhere in the first 600 bytes otherwise: "head". */
 const MARK = new RegExp('GENERATED' + ' by|generated' + ' by developers/', 'i');
+const USERSCRIPT_END = /^\/\/ ==\/UserScript==[ \t]*$/m;
+function markerOf(file: string): Fact {
+    const fd = fs.openSync(file, 'r');
+    try {
+        const buf = Buffer.alloc(600);
+        const head = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, 0));
+        if (head.startsWith('// ==UserScript==')) {
+            const big = Buffer.alloc(65536);
+            const text = big.toString('utf8', 0, fs.readSync(fd, big, 0, big.length, 0));
+            const end = USERSCRIPT_END.exec(text);
+            const next = end ? text.slice(end.index + end[0].length).replace(/^\r?\n/, '').split('\n', 1)[0] : '';
+            if (MARK.test(next)) return 'userscript';
+        }
+        return MARK.test(head) ? 'head' : null;
+    } finally {
+        fs.closeSync(fd);
+    }
+}
 const present = new Set(inventory(ROOT, { sizes: false }).exist);
 for (const g of cfg.generators) for (const p of [...g.outputs, ...(g.edits || [])]) {
     if (!/[*?]/.test(p) && !fs.existsSync(path.join(ROOT, p))) present.delete(p);
 }
 const marked: MarkedFile[] = [];
-const buf = Buffer.alloc(600);
 for (const p of present) {
     if (!/\.(?:js|cjs|mjs|jsx|ts|cts|mts|tsx)$/i.test(p) || /(^|\/)node_modules\//.test(p) || p === 'developers/tests/generated.ts') continue;
-    let fd: number | undefined;
     try {
-        fd = fs.openSync(path.join(ROOT, p), 'r');
-        const n = fs.readSync(fd, buf, 0, buf.length, 0);
-        const head = buf.toString('utf8', 0, n);
-        if (MARK.test(head)) marked.push({ path: p, head });
+        const kind = facts.get(path.join(ROOT, p), 'marker', () => markerOf(path.join(ROOT, p)));
+        if (kind) marked.push({ path: p, kind });
     } catch (e: unknown) {
         check('read generated marker candidate ' + p, false, e instanceof Error ? e.message : String(e));
-    } finally {
-        if (fd !== undefined) fs.closeSync(fd);
     }
 }
 
@@ -397,12 +476,96 @@ const shallow = !shallowProbe.error && shallowProbe.status === 0 && shallowProbe
 const plan = planGeneratedChecks(cfg.generators, present, marked.map((f) => f.path), changed, globMatcher, { shallow });
 check('generated output inventory and ownership (' + marked.length + ' marked files, ' + plan.owners.size + ' owned outputs)', plan.errors.length === 0,
     plan.errors.join('\n       ') + '\n       Register the generator in developers/tests/fixtures/generated.json (outputs, inputs, its compare-only "check" command), or restore its output.');
-const planned = new Set(plan.checks.map((c) => c.owner));
+
+/* The hash ledger (developers/tests/fixtures/generated-hashes.json, written by the classic and Node --write):
+ * every registered classic product, compatibility mirror, inline region and Node product has a row, and every
+ * row still hashes as recorded, whatever changed since the base. A row that does not escalates to the full
+ * compile of its generator, so a hand edit of an output unchanged since origin/master is still found. */
+const classicLedger = require('../tools/build-typescript.js') as LedgerApi;
+const nodeLedger = require('../tools/build-node-typescript.js') as { nodeLedgerEntries(): LedgerEntry[] };
+const escalated = new Map<GeneratorEntry, string[]>();
+const escalate = (owner: string, what: string): void => {
+    const g = cfg.generators.find((x) => x.id === owner) || cfg.generators.find((x) => x.id === nativeId);
+    if (!g) return;
+    const list = escalated.get(g) || [];
+    list.push(what);
+    escalated.set(g, list);
+};
+/* digests through the fact cache: a region row and its page's other regions share one stat */
+function cachedDigest(root: string, cache: FactCache): LedgerDigest {
+    const read = classicLedger.ledgerDigest(root);
+    return (rel, region) => cache.get(path.join(root, rel), 'sha256' + (region ? '#' + region.start : ''), () => read(rel, region));
+}
+try {
+    const expected = [...classicLedger.classicLedgerEntries(classicLedger.manifest()), ...nodeLedger.nodeLedgerEntries()];
+    let rows: LedgerRow[] = [];
+    const problems: string[] = [];
+    try { rows = classicLedger.readLedger(); }
+    catch (e: unknown) { problems.push(e instanceof Error ? e.message : String(e)); }
+    const byKey = new Map(rows.map((r) => [classicLedger.ledgerKey(r), r]));
+    const wanted = new Set<string>();
+    for (const e of expected) {
+        const key = classicLedger.ledgerKey(e);
+        wanted.add(key);
+        const r = byKey.get(key);
+        if (!r) { problems.push('no ledger row: ' + key); escalate(e.owner, key); }
+        else if (r.builder !== e.builder || r.owner !== e.owner || r.source !== e.source) {
+            problems.push('ledger row disagrees with the registry: ' + key);
+            escalate(e.owner, key);
+        }
+    }
+    for (const r of rows) if (!wanted.has(classicLedger.ledgerKey(r))) {
+        problems.push('ledger row of no registered output: ' + classicLedger.ledgerKey(r));
+        escalate(r.owner, classicLedger.ledgerKey(r));
+    }
+    const t = Date.now();
+    const findings = classicLedger.verifyLedger(rows.filter((r) => wanted.has(classicLedger.ledgerKey(r))), cachedDigest(ROOT, facts));
+    for (const f of findings) {
+        problems.push(f.state + ': ' + classicLedger.ledgerKey(f.row) + ' (' + f.detail + ')');
+        escalate(f.row.owner, classicLedger.ledgerKey(f.row));
+    }
+    const counts = new Map<string, number>();
+    for (const e of expected) {
+        const kind = e.builder === 'node' ? 'node' : e.region !== undefined ? 'regions' : e.owner === 'compatibility-mirrors' ? 'mirrors' : 'classic';
+        counts.set(kind, (counts.get(kind) || 0) + 1);
+    }
+    check('hash ledger: every registered output has a row and hashes as recorded (' + expected.length + ' rows = ' +
+        ['classic', 'mirrors', 'regions', 'node'].map((k) => (counts.get(k) || 0) + ' ' + k).join(' + ') + ', ' + (Date.now() - t) + ' ms)',
+        problems.length === 0, problems.slice(0, 20).join('\n       ') + (problems.length > 20 ? '\n       ... ' + (problems.length - 20) + ' more' : '') +
+        '\n       Never edit a generated file: change its .ts source, then node developers/tools/build-typescript.js --write' +
+        ' (classic, mirrors, regions) or build-node-typescript.js --write (Node); both --write record the ledger. The full compile runs below.');
+} catch (err: unknown) {
+    check('hash ledger', false, err instanceof Error ? err.message : String(err));
+    escalate(nativeId, 'ledger unreadable');
+    escalate('native-typescript-node', 'ledger unreadable');
+}
+/* userscript outputs carry the GENERATED marker on the line after their metadata block (emitArtifact, mirrorText),
+ * where userscript managers still read the block first */
+try {
+    const markerKind = new Map(marked.map((f) => [f.path, f.kind]));
+    const userscripts = classicLedger.classicLedgerEntries(classicLedger.manifest())
+        .filter((e) => e.region === undefined && /\.user\.js$/.test(e.output)).map((e) => e.output);
+    const unmarked = userscripts.filter((p) => markerKind.get(p) !== 'userscript');
+    check('userscript outputs carry the GENERATED marker after ==/UserScript== (' + userscripts.length + ' files)', unmarked.length === 0,
+        unmarked.join('\n       ') + '\n       Regenerate with node developers/tools/build-typescript.js --write.');
+} catch (err: unknown) {
+    check('userscript outputs carry the GENERATED marker after ==/UserScript==', false, err instanceof Error ? err.message : String(err));
+}
+facts.save();
+
+interface PlannedRun { owner: GeneratorEntry; hit: string[]; reason: string }
+const runs: PlannedRun[] = plan.checks.map((c) => ({ owner: c.owner, hit: c.hit, reason: c.reason as string }));
+for (const [g, keys] of escalated) {
+    const run = runs.find((r) => r.owner === g);
+    if (run) run.reason += ', ledger mismatch';
+    else runs.push({ owner: g, hit: keys, reason: 'ledger mismatch' });
+}
+const planned = new Set(runs.map((c) => c.owner));
 for (const g of plan.skipped) console.log('-    ' + g.id + ': needs the full Git history, skipped in this shallow clone (git fetch --unshallow, then --all)');
 for (const g of cfg.generators) if (!planned.has(g) && !plan.skipped.includes(g)) console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + base + ' (--all runs it)');
 interface CompareResult { status: number | null; said: string; ms: number }
 const compared = new Map<string, CompareResult>();
-for (const { owner: g, hit, reason } of plan.checks) {
+for (const { owner: g, hit, reason } of runs) {
     if (!g.check?.length || unsafe.includes(g)) continue; /* reported above */
     const script = path.join(ROOT, g.check[0]);
     if (!fs.existsSync(script) || (g.needs && !fs.existsSync(path.join(ROOT, g.needs)))) {
@@ -602,8 +765,10 @@ function assertPublicVersionContracts(): void {
     assert.notEqual(staleI18n, freshI18n);
     assert.equal(stamp(page, staleI18n), freshI18n, 'a stale translation runtime ?v= is rewritten');
     const assets = [...new Set([...Object.values(versions.pages).flat(), 'lib/lm-i18n.js', 'languages/lm-en.js', 'languages/lm-site-en.js'])];
-    const untracked = assets.filter(file => !planGeneratedChecks(cfg.generators, present, [], [file], globMatcher)
-        .checks.some(c => c.owner.id === 'public-versions'));
+    /* one plan over every asset (a plan per asset matched the whole registry each time: seconds): the assets
+       that start public-versions are its hits */
+    const versionsRun = planGeneratedChecks([entry], present, [], assets, globMatcher).checks.find(c => c.owner.id === 'public-versions');
+    const untracked = assets.filter(file => !versionsRun || !versionsRun.hit.includes(file));
     assert.deepEqual(untracked, [], 'every versioned public asset starts public-versions');
 }
 /* the failure modes of the classic builder's inline region composer, on pages in memory */
@@ -660,6 +825,91 @@ function assertInlineCompositionContracts(): void {
     assert.throws(() => inline.composeInlinePages([a, b], [products[0], { ...products[1], bytes: header('lib/b.ts') + "var x = '" + a.start + "';" }],
         () => both), /unsafe/);
     assert(inline.INLINE_CLASSIC_REGIONS.length > 0);
+}
+/* The hash ledger on copies in a temporary directory (TS-03): the committed rows of a classic product, a mirror,
+ * an inline region and a Node product hash as recorded there; one changed byte of a copied output is reported as
+ * hand-edited, also through the stat cache; a CRLF copy is no change; the row text round-trips and each builder
+ * replaces only its own rows. */
+function assertLedgerContracts(): void {
+    const api = require('../tools/build-typescript.js') as LedgerApi;
+    const rows = api.readLedger();
+    const pick = (test: (r: LedgerRow) => boolean, what: string): LedgerRow => {
+        const r = rows.find(test);
+        if (!r) throw new Error('no committed ledger row for ' + what);
+        return r;
+    };
+    const chosen = [
+        pick((r) => r.owner === 'native-typescript-classic' && r.output.endsWith('.user.js'), 'a classic userscript'),
+        pick((r) => r.owner === 'compatibility-mirrors', 'a compatibility mirror'),
+        pick((r) => r.region !== undefined, 'an inline region'),
+        pick((r) => r.builder === 'node', 'a Node product')
+    ];
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-ledger-'));
+    const abs = (rel: string): string => path.join(root, rel);
+    const copy = (rel: string): void => {
+        fs.mkdirSync(path.dirname(abs(rel)), { recursive: true });
+        fs.copyFileSync(path.join(ROOT, rel), abs(rel));
+    };
+    const states = (digest: LedgerDigest): string[] => api.verifyLedger(chosen, digest).map((f) => f.state + ' ' + api.ledgerKey(f.row));
+    const flip = (rel: string, at: number): void => {
+        const bytes = fs.readFileSync(abs(rel));
+        bytes[at] = bytes[at] === 0x20 ? 0x21 : 0x20;
+        fs.writeFileSync(abs(rel), bytes);
+    };
+    try {
+        for (const r of chosen) { copy(r.source); copy(r.output); }
+        assert.deepEqual(states(api.ledgerDigest(root)), [], 'the copies hash as the committed rows record');
+        const [product, mirror, region, node] = chosen;
+        /* one byte of a copied output, in its middle (after a userscript metadata block) */
+        const size = fs.statSync(abs(product.output)).size;
+        flip(product.output, Math.floor(size / 2));
+        assert.deepEqual(states(api.ledgerDigest(root)), ['hand-edited ' + api.ledgerKey(product)]);
+        const cache = factCache(null);
+        assert.deepEqual(states(cachedDigest(root, cache)), ['hand-edited ' + api.ledgerKey(product)], 'through the stat cache');
+        copy(product.output);
+        assert.deepEqual(states(cachedDigest(root, cache)), [], 'a restored output (new stat) is read again');
+        flip(mirror.output, fs.statSync(abs(mirror.output)).size - 2);
+        const changedSource = fs.readFileSync(abs(node.source), 'utf8') + '\n';
+        fs.writeFileSync(abs(node.source), changedSource);
+        assert.deepEqual(states(api.ledgerDigest(root)).sort(), ['hand-edited ' + api.ledgerKey(mirror), 'source-changed ' + api.ledgerKey(node)].sort());
+        copy(mirror.output); copy(node.source);
+        /* a region: a byte of its script body is a hand edit, the page around it is not the ledger's */
+        const page = fs.readFileSync(abs(region.output), 'utf8');
+        const at = page.indexOf(region.region || '');
+        const body = page.indexOf('\n', page.indexOf('<script', at)) + 1;
+        fs.writeFileSync(abs(region.output), 'changed outside the region\n' + page);
+        assert.deepEqual(states(api.ledgerDigest(root)), [], 'the page outside the region');
+        fs.writeFileSync(abs(region.output), page.slice(0, body) + (page[body] === ' ' ? '!' : ' ') + page.slice(body + 1));
+        assert.deepEqual(states(api.ledgerDigest(root)), ['hand-edited ' + api.ledgerKey(region)]);
+        fs.writeFileSync(abs(region.output), page.replace(region.region || '', ''));
+        assert.deepEqual(states(api.ledgerDigest(root)).map((x) => x.split(' ')[0]), ['unreadable-region']);
+        copy(region.output);
+        /* LF-normalized: a CRLF working copy is no change; a missing output is reported */
+        fs.writeFileSync(abs(node.output), fs.readFileSync(abs(node.output), 'utf8').replace(/\r?\n/g, '\r\n'));
+        assert.deepEqual(states(api.ledgerDigest(root)), []);
+        fs.unlinkSync(abs(product.output));
+        assert.deepEqual(states(api.ledgerDigest(root)), ['missing-output ' + api.ledgerKey(product)]);
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+    /* the text: one row per line, sorted, round trip; a builder replaces its own rows only */
+    const text = api.ledgerText(rows);
+    assert.equal(text, fs.readFileSync(path.join(ROOT, api.LEDGER), 'utf8').replace(/\r\n/g, '\n'), 'the committed ledger is in its written form');
+    assert.deepEqual(api.parseLedger(text), api.parseLedger(api.ledgerText([...rows].reverse())));
+    const classicRows = rows.filter((r) => r.builder === 'classic');
+    const merged = api.mergeLedger(rows, 'node', []);
+    assert.deepEqual(merged, classicRows, 'the Node builder drops only Node rows');
+    assert.throws(() => api.mergeLedger(rows, 'node', classicRows.slice(0, 1)), /Foreign ledger row/);
+    assert.throws(() => api.parseLedger(api.ledgerText([chosen[0], chosen[0]])), /duplicate row/);
+    assert.throws(() => api.parseLedger(api.ledgerText([{ ...chosen[0], outputSha256: 'x' }])), /invalid row/);
+    assert.throws(() => api.parseLedger('{"version":2,"rows":[]}'), /expected/);
+    assert.equal(api.lfSha256('a\r\nb\n'), api.lfSha256('a\nb\n'));
+}
+try {
+    assertLedgerContracts();
+    check('hash ledger contracts pass (one changed byte of a copied output is hand-edited, CRLF is no change)', true);
+} catch (err: unknown) {
+    check('hash ledger contracts pass', false, err instanceof Error ? err.message : String(err));
 }
 /* the shared publisher on a temporary directory: staging, snapshot revalidation, unsafe and duplicate targets */
 function assertPublicationContracts(): void {
@@ -963,6 +1213,7 @@ try {
     }
     for (const m of classicApi.compatibilityMirrorMappings()) lfPaths.add(m.to);
     for (const r of classicApi.INLINE_CLASSIC_REGIONS) lfPaths.add(r.output);
+    lfPaths.add(classicLedger.LEDGER);
     const list = [...lfPaths].sort();
     const r = cp.spawnSync('git', ['check-attr', '-z', '--stdin', 'eol', 'text', 'binary'], { cwd: ROOT, input: list.join('\0'), encoding: 'utf8', maxBuffer: 1 << 26 });
     if (r.error || r.status !== 0) throw new Error('git check-attr failed: ' + (r.error ? r.error.message : r.stderr));
