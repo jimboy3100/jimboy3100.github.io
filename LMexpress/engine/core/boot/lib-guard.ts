@@ -492,7 +492,9 @@ function lmStateTable<S, O, P = S | '*', W extends string = string>(name: string
 function lmSetFreeSpectate(conn: LmFreeSpectateConn | null | undefined, on: boolean): boolean {
     if (!conn) return false;
     var next = !!on, prev = conn.isFreeSpectate === true;
-    conn.isFreeSpectate = next;
+    /* the one write: the flag is readonly on LmConnection, Spect and LmFreeSpectateConn */
+    var w: LmFreeSpectateWrite = conn;
+    w.isFreeSpectate = next;
     if (prev === next) return false;
     var H = window._lmHooks;
     if (H && H.has('freeSpectateChange')) H.emit('freeSpectateChange', { conn: conn, on: next });

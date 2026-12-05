@@ -132,7 +132,8 @@ interface LmModules {
     store?: Record<string, unknown>; profile?: Record<string, unknown>; userscripts?: Record<string, unknown>;
     voice?: Record<string, unknown>; boot?: LmBoot; launch?: LmLaunch;
     VERSION?: string;
-    isLegendWorld?: boolean;
+    /* the namespace's copy of the Expanding Land flag: written only by lmSetLegendWorld (world-state.js) */
+    readonly isLegendWorld?: boolean;
     /* a stand-in account (the real one: application.user / legendmod.user); product id -> count */
     user?: { potionsStatus?: Record<string, LmPotionSlot | null | undefined>; boosts?: Record<string, number>; rushBoosts?: Record<string, unknown> };
     gameMode?: string;                            /* read by config-evaluators.js before legendmod.gameMode */

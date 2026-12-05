@@ -25,7 +25,7 @@ interface LmConnection {
     showCustomSkin: boolean;
     /* free spectate is on (world-state.js: false); written only by lib-guard.js lmSetFreeSpectate,
      * which emits the freeSpectateChange hook on a change */
-    isFreeSpectate?: boolean | undefined;
+    readonly isFreeSpectate?: boolean | undefined;
     /* the game server socket; null before the first connect and after closeConnection */
     socket: WebSocket | null;
     /* the socket the connection watchdog (_lmConnWatch) closed: it stays socket until the retry, and a
@@ -39,9 +39,8 @@ interface LmConnection {
     /* from the host name in connect() (_earlyType); Replays set the recording's (lmReplayApplyType) */
     serverType?: LmServerType | undefined;
     /* Expanding Land / LegendWorld identified (beacon); reset to false at each connect(). Its writer:
-     * lmSetLegendWorld (world-state.js). Writable for now: STATE-SESSION-A moves its last writers, and
-     * the integration step after it makes it readonly */
-    isLegendWorld: boolean;
+     * lmSetLegendWorld (world-state.js, through LmLegendWorldWrite), so it is readonly here */
+    readonly isLegendWorld: boolean;
     /* SetBorder's Teams flag belongs to exactly the socket that announced it. */
     _lmElTeamsSocket?: WebSocket | null;
     /* Captured by theme-presets while the live player cells are still available. */

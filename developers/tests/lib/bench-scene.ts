@@ -1064,8 +1064,10 @@ interface BenchWindowRoot {
         l.socket = (s.sock = fakeSocket('lm-bench://local')) as unknown as WebSocket;
         l.ws = 'lm-bench://local';
         l.serverType = 'private'; l.integrity = false; l.connectionIntegrity = false; l.connectionOpened = true;
-        l.protocolKey = 0; l.clientKey = null; l.isLegendWorld = false; l.vnr = 0;
-        if (l.gameMode === ':teams' || l.gameMode === ':party') l.gameMode = ':ffa';
+        l.protocolKey = 0; l.clientKey = null; l.vnr = 0;
+        /* the mode and the Expanding Land flag through their one writers (readonly on legendmod) */
+        window.lmSetLegendWorld(false, 'bench scene');
+        if (l.gameMode === ':teams' || l.gameMode === ':party') window.lmSetGameMode(':ffa', 'bench scene');
         if (!l.playerNick) l.playerNick = 'Bench';
         applySettings(s);
         fixCamera(s);
@@ -1142,7 +1144,7 @@ interface BenchWindowRoot {
         l.play = false;
         if (s.prev.serverType !== undefined) l.serverType = s.prev.serverType;
         l.integrity = s.prev.integrity; l.connectionIntegrity = s.prev.connectionIntegrity;
-        if (s.prev.gameMode && l.gameMode === ':ffa') l.gameMode = s.prev.gameMode;
+        if (s.prev.gameMode && l.gameMode === ':ffa') window.lmSetGameMode(s.prev.gameMode, 'bench scene end');
         var tok = document.getElementById('server-token') as HTMLInputElement | null;
         if (tok && tok.value === '') tok.value = s.prev.token || '';
         var winGlobals = window as unknown as { temporaryRecordedProtocol?: number | null | undefined; _lmRecLive?: boolean | undefined };

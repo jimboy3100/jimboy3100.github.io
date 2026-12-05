@@ -137,7 +137,8 @@ interface LmTop5Row { skinURL?: string; temp?: boolean }
 /* what app-core.js reads on a unit (Spect, engine/spect.js; respawn / sendFreeSpectate: its methods) */
 interface Spect {
     isSpectateEnabled?: boolean | undefined;
-    isFreeSpectate?: boolean | undefined;
+    /* written only by lmSetFreeSpectate (lib-guard.js, through LmFreeSpectateWrite) */
+    readonly isFreeSpectate?: boolean | undefined;
     /* an extra player does not take the focus at its first spawn (mbAddPlayer, _lmMbFocus) */
     _lmFocusClaimed?: boolean;
     /* the stats line: own cells and the split / eat masses (world-cell-updates.js names) */

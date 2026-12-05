@@ -108,9 +108,8 @@ interface LmConnection {
     camMaxX: number;
     camMaxY: number;
     /* the game mode with its leading ':' (e.g. ':ffa', ':party', ':expandingland'); '' while not
-     * known. Its writer: lmSetGameMode (world-state.js). Writable for now: STATE-SESSION-A moves its
-     * last writers, and the integration step after it makes it readonly */
-    gameMode: string;
+     * known. Readonly: its one writer is lmSetGameMode (world-state.js, through LmGameModeWrite) */
+    readonly gameMode: string;
     getCursorPosition(): void;
     sortCells(): void;
     compareCells(): void;

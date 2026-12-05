@@ -1021,10 +1021,11 @@
         l.connectionOpened = true;
         l.protocolKey = 0;
         l.clientKey = null;
-        l.isLegendWorld = false;
         l.vnr = 0;
+        /* the mode and the Expanding Land flag through their one writers (readonly on legendmod) */
+        window.lmSetLegendWorld(false, 'bench scene');
         if (l.gameMode === ':teams' || l.gameMode === ':party')
-            l.gameMode = ':ffa';
+            window.lmSetGameMode(':ffa', 'bench scene');
         if (!l.playerNick)
             l.playerNick = 'Bench';
         applySettings(s);
@@ -1156,7 +1157,7 @@
         l.integrity = s.prev.integrity;
         l.connectionIntegrity = s.prev.connectionIntegrity;
         if (s.prev.gameMode && l.gameMode === ':ffa')
-            l.gameMode = s.prev.gameMode;
+            window.lmSetGameMode(s.prev.gameMode, 'bench scene end');
         var tok = document.getElementById('server-token');
         if (tok && tok.value === '')
             tok.value = s.prev.token || '';

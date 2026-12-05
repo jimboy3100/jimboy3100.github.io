@@ -116,8 +116,15 @@ interface LmHookMap {
      * per change, never for a set to the same value. Listener: LMmobile.js (the free spectate button) */
     freeSpectateChange: { readonly conn: LmFreeSpectateConn; readonly on: boolean };
 }
-/* what lmSetFreeSpectate writes: the main connection (LmConnection) or a spect.js unit (Spect) */
-type LmFreeSpectateConn = { isFreeSpectate?: boolean | undefined };
+/* what lmSetFreeSpectate writes: the main connection (LmConnection) or a spect.js unit (Spect); the
+ * flag is readonly to every other reader (a freeSpectateChange listener too) */
+type LmFreeSpectateConn = { readonly isFreeSpectate?: boolean | undefined };
+/* the flag as its one writer, lmSetFreeSpectate (lib-guard.js), sees it */
+interface LmFreeSpectateWrite { isFreeSpectate?: boolean | undefined; }
+/* gameMode and isLegendWorld as their one writers see them: lmSetGameMode and lmSetLegendWorld
+ * (world-state.js); on LmConnection they are readonly */
+interface LmGameModeWrite { gameMode: string; }
+interface LmLegendWorldWrite { isLegendWorld?: boolean | undefined; }
 type LmHookName = keyof LmHookMap;
 /* what lib-guard.js stores and calls: any name, any payload. An intersection, as LMEvents'
  * LmEventListener (app.d.ts): a plain function type would be checked as a strict callback against

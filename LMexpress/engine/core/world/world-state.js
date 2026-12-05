@@ -765,7 +765,9 @@ function lmSetGameMode(mode, why, also) {
     var prev = lm.gameMode;
     if (prev === mode)
         return false;
-    lm.gameMode = mode;
+    /* the one write of legendmod.gameMode: it is readonly on LmConnection */
+    var w = lm;
+    w.gameMode = mode;
     lmSetGameMode.why = why;
     /* named LMEvents: publicapi.js finds the events the mod sends by LMEvents.emit('name') */
     var LMEvents = window.LMEvents;
@@ -793,6 +795,7 @@ lmSetGameMode.copy = function (mode, to, holder) {
  * namespace's copy the region and mode picks also reset). Returns whether it changed. why: the
  * caller ('practice start', 'close', ...), kept in lmSetLegendWorld.why. */
 function lmSetLegendWorld(on, why, conn) {
+    /* the one write of the flag: it is readonly on LmConnection and the window.LM namespace */
     var c = conn || window.legendmod;
     if (!c)
         return false;

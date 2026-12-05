@@ -592,7 +592,9 @@ function lmSetFreeSpectate(conn, on) {
     if (!conn)
         return false;
     var next = !!on, prev = conn.isFreeSpectate === true;
-    conn.isFreeSpectate = next;
+    /* the one write: the flag is readonly on LmConnection, Spect and LmFreeSpectateConn */
+    var w = conn;
+    w.isFreeSpectate = next;
     if (prev === next)
         return false;
     var H = window._lmHooks;
