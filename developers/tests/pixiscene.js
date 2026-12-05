@@ -7368,6 +7368,77 @@ check('C2: _lmPixiBuild turns the live suffix route on (liveJellyRasterProbe and
     fire(cv, 'webglcontextrestored');
     check('PX-LEGACY-FALLBACK: the retired canvas\'s callbacks change nothing', D._lmGlGen === g2 && release === 1);
 }
+/* #74 gate 5: a run drawn by _lmPxRunDraw binds its shader by hand (r.shader.bind), and PixiJS keeps
+ * one uniform sync function per program source (GlShaderSystem._shaderSyncFunctions[glProgram._key]),
+ * built for the first shader bound with it. A Mesh's shader gets PixiJS's groups 100 / 101 as well, so
+ * a run whose program had the source of a Mesh's threw in that sync ('resources') whenever the Mesh
+ * was bound first: the ordered shadow run (_lmPixiOrdShRun) shared fxProg.sdisc with the soft-disc
+ * Meshes of the FX layers (removed-cell shadows), and the release-matrix shadow scene failed over to
+ * WebGL now and then. Its program must have a source of its own (the soft disc's, with a comment).
+ * The same for the two cell Meshes (body and virus glow, _lmPixiCellsBuild): their shaders were two on
+ * one program and the ordered runs bind both by hand, so the glow run threw when the body Mesh had
+ * been drawn first and the glow Mesh never (Virus glow turned on in ordered frames). */
+{
+    class GlProgramMock {
+        constructor(o) { this.o = o; }
+    }
+    class ShaderMock {
+        constructor(o) { this.o = o; }
+    }
+    const node = () => ({ children: [], addChild() { }, addChildAt() { } });
+    const sctx = vm.createContext({});
+    const sw = vm.runInContext('this', sctx);
+    sw.window = sw;
+    sw.PIXI = {
+        GlProgram: GlProgramMock, Shader: ShaderMock, Buffer: class {
+            constructor(_o) { }
+        }, BufferUsage: { VERTEX: 1, COPY_DST: 8 },
+        UniformGroup: class {
+            constructor(_o) { }
+        }, Container: class {
+            constructor() {
+                this.label = '';
+                Object.assign(this, node());
+            }
+        }, State: { for2d: () => ({}) },
+        Geometry: class {
+            constructor(_o) {
+                this.instanceCount = 1;
+            }
+        }, TextureSource: class {
+            constructor(_o) { }
+        },
+        Mesh: class {
+            constructor(o) { this.shader = o.shader; }
+        }
+    };
+    sw._lmMergeDescriptors = (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s));
+    const glsl = ['_lmGlslLine', '_lmGlslMbRing', '_lmGlslFood', '_lmGlslSoftDisc', '_lmGlslElMap', '_lmGlslBubble', '_lmGlslWaveAnnulus', '_lmGlslDangerRect', '_lmGlslBorderShadow', '_lmGlslBorderStrip'];
+    const SD = { canvas: {}, _lmPixiCanvasLine: (fs) => fs + '/*canvas*/', _lmPixiCtxClass: () => class {
+        }, _lmPixiFxMesh: () => ({ mesh: {} }),
+        _lmPxArena: () => ({ arena: true }), _lmPxRun: (A, shader, state) => ({ A, shader, state }),
+        _lmPixiJellyBuild() { }, _lmPixiBandsBuild() { }, _lmPixiSkinsMake() { } };
+    glsl.concat(['_lmGlslCell']).forEach((n) => { SD[n] = () => ({ vs: 'void main() { /* vs ' + n + ' */ }', fs: 'void main() { /* fs ' + n + ' */ }' }); });
+    sw.drawRender = SD;
+    vm.runInContext('window._lmMergeDescriptors(drawRender, {' + method(R('LMexpress/engine/core/render/render-2d-overlays.js'), '_lmPixiFxBuild') + ',' +
+        method(R('LMexpress/engine/core/render/render-pixi-cells.js'), '_lmPixiOrdShRun') + ',' +
+        method(R('LMexpress/engine/core/render/render-pixi-cells.js'), '_lmPixiCellsBuild') + '});', sctx);
+    const SP = { layers: new Proxy({}, { get: () => node() }), parts: [] };
+    const D2 = SD;
+    D2._lmPixiFxBuild(SP);
+    const run1 = D2._lmPixiOrdShRun(SP), run2 = D2._lmPixiOrdShRun(SP);
+    const sh = SP.ordShSh || [], prog = sh[0] && sh[0].o.glProgram, fx = SP.fxProg || {};
+    const key = (p) => p.o.vertex + '\n--\n' + p.o.fragment;
+    const shared = Object.keys(fx).filter((k) => fx[k] === prog || key(fx[k]) === key(prog));
+    const sd = SD._lmGlslSoftDisc();
+    check('gate 5: the ordered shadow run has a program source of its own (no FX Mesh program shares its PixiJS sync function), drawn by the soft-disc GLSL', !!prog && sh.length === 2 && sh[1].o.glProgram === prog && run1.shader === sh[0] && run2.shader === sh[0] && Object.keys(fx).length === 11 && shared.length === 0 &&
+        prog.o.fragment === sd.fs && prog.o.vertex.indexOf(sd.vs) === 0 && prog.o.vertex !== sd.vs, shared.join(' '));
+    const SC = { layers: new Proxy({}, { get: () => node() }), parts: [] };
+    SD._lmPixiCellsBuild(SC);
+    const cb = SC.cells && SC.cells.shader.o.glProgram, cg = SC.cellsGlow && SC.cellsGlow.shader.o.glProgram;
+    const cs = SD._lmGlslCell();
+    check('gate 5: the body and virus-glow cell Meshes (whose shaders the ordered runs bind by hand) have program sources of their own, both the cell GLSL', !!cb && !!cg && cb !== cg && key(cb) !== key(cg) && cb.o.vertex === cs.vs && cg.o.vertex.indexOf(cs.vs) === 0 && cb.o.fragment === cs.fs && cg.o.fragment === cs.fs);
+}
 Promise.all(typeof asyncChecks === 'undefined' ? [] : asyncChecks).catch((e) => { check('async checks ran', false, String(e?.stack || e)); }).then(() => {
     console.log(failed ? failed + ' check(s) failed' : 'pixiscene ok');
     process.exit(failed ? 1 : 0);

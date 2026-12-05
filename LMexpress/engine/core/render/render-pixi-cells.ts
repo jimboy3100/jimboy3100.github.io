@@ -30,7 +30,16 @@
                 topology: 'triangle-strip'
             });
             geom.instanceCount = 0;
+            /* the glow pass has a program of its own (the same GLSL; a comment makes the source, and
+             * so the key, differ): PixiJS keeps one uniform sync function per program source
+             * (GlShaderSystem._shaderSyncFunctions[glProgram._key]), built for the first shader bound.
+             * Drawn as a Mesh, a shader gets PixiJS's groups 100 / 101; the ordered runs bind both
+             * shaders by hand (_lmPxRunDraw). With one program for both, the glow run of an ordered
+             * frame threw in that sync ('resources') when the body Mesh had been drawn first and the
+             * glow Mesh never (Virus glow turned on while transparency or shadows keep the frames
+             * ordered), and the frame failed over to the WebGL renderer. */
             var prog = new X.GlProgram({ vertex: G.vs, fragment: G.fs, name: 'lm-cell' });
+            var progGlow = new X.GlProgram({ vertex: G.vs + '\n/* lm-cell-glow */\n', fragment: G.fs, name: 'lm-cell-glow' });
             /* P2 puts the two 512 px skin arrays here */
             P.skinNone = new X.TextureSource({ width: 1, height: 1, arrayLayerCount: 1, format: 'rgba8unorm', viewDimension: '2d-array', dimensions: '2d', autoGarbageCollect: false });
             P.cellU = new X.UniformGroup({
@@ -49,7 +58,7 @@
             });
             var mesh = function (glow: boolean) {
                 var pass = new X.UniformGroup({ u_glowPass: { value: glow ? 1 : 0, type: 'f32' } });
-                var sh = new X.Shader({ glProgram: prog, resources: { lmCell: P.cellU, lmPass: pass, u_skinArray: P.skinNone, u_skinArray2: P.skinNone } });
+                var sh = new X.Shader({ glProgram: glow ? progGlow : prog, resources: { lmCell: P.cellU, lmPass: pass, u_skinArray: P.skinNone, u_skinArray2: P.skinNone } });
                 var m = new X.Mesh({ geometry: geom, shader: sh });
                 /* the batch's frame blend (_lmGlBlend 1: SRC_ALPHA into the premultiplied canvas; the
                  * mesh pipe takes the state's blend from the container) and its depth test (LESS,
@@ -636,7 +645,16 @@
         _lmPixiOrdShRun(P) {
             var X = window.PIXI as LmPixiCellApi;
             if (!P.ordShSh) {
-                P.ordShSh = [new X.Shader({ glProgram: P.fxProg.sdisc, resources: { lmDisc: P.fxDisc } }), new X.Shader({ glProgram: P.fxProg.sdisc, resources: { lmDisc: P.fxDiscF } })];
+                /* its own program, as the single ring's (_lmPixiRing1): PixiJS keeps one uniform sync
+                 * function per program source (GlShaderSystem._shaderSyncFunctions[glProgram._key]),
+                 * built for the first shader bound. fxProg.sdisc also feeds the soft-disc Meshes of
+                 * the FX layers (removed-cell shadows, _lmPixiFxMesh), whose groups 100 / 101 these
+                 * shaders lack: when such a Mesh was bound first, this run threw in the sync
+                 * ('resources') and the frame failed over to the WebGL renderer. The comment only
+                 * makes the source, and so the key, differ. */
+                var Sd = this._lmGlslSoftDisc();
+                var prog = new X.GlProgram({ vertex: Sd.vs + '\n/* lm-ord-sdisc */\n', fragment: Sd.fs, name: 'lm-ord-sdisc' });
+                P.ordShSh = [new X.Shader({ glProgram: prog, resources: { lmDisc: P.fxDisc } }), new X.Shader({ glProgram: prog, resources: { lmDisc: P.fxDiscF } })];
             }
             var A = this._lmPxArena(P, 'shadows', 13, { a_center: [0, 'float32x2'], a_radius: [8, 'float32'], a_color: [12, 'float32x4'], a_blur: [28, 'float32'],
                 a_grad: [32, 'float32x3'], a_gradA: [44, 'float32x2'] }, ['a_unitPos', P.fxQuad]);
