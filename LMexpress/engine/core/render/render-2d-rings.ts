@@ -82,7 +82,7 @@
                 biggestCell &&
                 biggestCell.length
             ) {
-                this.drawWebGLRingsBatch(
+                this.drawPixiRingsBatch(
                     biggestCell,
                     rules.SPLIT_DISTANCE,
                     defaultSettings.enemyBSTEColor,
@@ -107,7 +107,7 @@
                         ? 0.7
                         : 0.35;
 
-                this.drawWebGLRingsBatch(
+                this.drawPixiRingsBatch(
                     this._lmOneCell(selected),
                     rules.SPLIT_DISTANCE,
                     defaultSettings.splitRangeColor,
@@ -148,7 +148,7 @@
                 biggestCell.length &&
                 defaultmapsettings.qdsplitRange
             ) {
-                this.drawWebGLRingsBatch(
+                this.drawPixiRingsBatch(
                     biggestCell,
                     rules.SPLIT_DISTANCE,
                     defaultSettings.enemyBSTEDColor,
@@ -172,7 +172,7 @@
                 biggestCell.length &&
                 defaultmapsettings.sdsplitRange
             ) {
-                this.drawWebGLDashedRingsBatch(
+                this.drawPixiDashedRingsBatch(
                     biggestCell,
                     rules.TWO_SPLIT_DISTANCE,
                     defaultSettings.enemyBSTEDColor,
@@ -201,7 +201,7 @@
                         ? 0.7
                         : 0.35;
 
-                this.drawWebGLRingsBatch(
+                this.drawPixiRingsBatch(
                     this._lmOneCell(selected),
                     rules.SPLIT_DISTANCE,
                     defaultSettings.splitRangeColor,
@@ -423,7 +423,7 @@
             var alpha = defaultSettings.darkTheme ? 0.75 : 0.35;
             var color = defaultSettings.cursorTrackingColor;
             /* WebGL2 fast path for cursor-tracking bubbles */
-            if (!this._lmPixiCanvasActive() && this.drawWebGLBubbleBatchCursor(players, cursorX, cursorY, color, alpha)) {
+            if (!this._lmPixiCanvasActive() && this.drawPixiBubbleBatchCursor(players, cursorX, cursorY, color, alpha)) {
                 return;
             }
             for (let length = 0; length < players.length; length++) {
@@ -503,7 +503,7 @@
                 return false;
             }
 
-            return this.drawWebGLRingsBatch(
+            return this.drawPixiRingsBatch(
                 players,
                 scale,
                 stroke,
@@ -569,7 +569,7 @@
                 defaultmapsettings.qdsplitRange
             ) {
                 ok =
-                    this.drawWebGLRingsBatch(
+                    this.drawPixiRingsBatch(
                         players,
                         scale,
                         color,
@@ -584,7 +584,7 @@
                 defaultmapsettings.sdsplitRange
             ) {
                 ok =
-                    this.drawWebGLDashedRingsBatch(
+                    this.drawPixiDashedRingsBatch(
                         players,
                         2 * scale,
                         color,

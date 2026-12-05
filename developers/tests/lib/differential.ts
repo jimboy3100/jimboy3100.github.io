@@ -44,6 +44,9 @@ interface RingScene {
 interface RingProto {
     drawWebGLDashedRingsBatch(players: (RingPlayer | null)[], ...args: unknown[]): unknown;
     drawWebGLRingsBatch(players: (RingPlayer | null)[], ...args: unknown[]): unknown;
+    /* the same methods in the working copy (renamed by POSTR-RETIRE-A); a recorded revision has the names above */
+    drawPixiDashedRingsBatch(players: (RingPlayer | null)[], ...args: unknown[]): unknown;
+    drawPixiRingsBatch(players: (RingPlayer | null)[], ...args: unknown[]): unknown;
     [key: string]: unknown;
 }
 interface SendStep {
@@ -264,7 +267,7 @@ function runRingScene(proto: RingProto, scene: RingScene): { ret: unknown; log: 
         },
         set(t, k, v) { if (typeof k === 'string') t[k] = v; return true; }
     });
-    const fn = scene.dashed ? proto.drawWebGLDashedRingsBatch : proto.drawWebGLRingsBatch;
+    const fn = scene.dashed ? proto.drawPixiDashedRingsBatch || proto.drawWebGLDashedRingsBatch : proto.drawPixiRingsBatch || proto.drawWebGLRingsBatch;
     const ret = fn.apply(self, ([scene.players] as unknown[]).concat(scene.args) as [players: (RingPlayer | null)[], ...args: unknown[]]);
     return { ret: ret, log: log };
 }

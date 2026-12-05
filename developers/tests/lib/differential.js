@@ -133,7 +133,7 @@ function runRingScene(proto, scene) {
         set(t, k, v) { if (typeof k === 'string')
             t[k] = v; return true; }
     });
-    const fn = scene.dashed ? proto.drawWebGLDashedRingsBatch : proto.drawWebGLRingsBatch;
+    const fn = scene.dashed ? proto.drawPixiDashedRingsBatch || proto.drawWebGLDashedRingsBatch : proto.drawPixiRingsBatch || proto.drawWebGLRingsBatch;
     const ret = fn.apply(self, [scene.players].concat(scene.args));
     return { ret: ret, log: log };
 }

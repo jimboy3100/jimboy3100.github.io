@@ -38,7 +38,7 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   in `render-2d-pixi-ctx.js`, the removed-cell FX budgets, hue, matrix and glow filters in
   `render-2d-pixi-removed.js`, the polygon shadows in `render-2d-pixi-draw.js`),
   `render-pixi-cell-pack.js` (the body and jelly packers `_lmCellPack`, `_lmJellyPack`),
-  `render-pixi-label-atlas.js` (label rasters and atlas, `drawWebGLTextQuad`), `render-pixi-shape-pack.js`
+  `render-pixi-label-atlas.js` (label rasters and atlas, `drawPixiTextQuad`), `render-pixi-shape-pack.js`
   (ring, line and bubble packers), `render-pixi-land-pack.js` (Expanding Land terrain, food and debris
   writers), `render-el-map.js` (Expanding Land map deformation and effects). Since #74 R
   they hold no renderer of their own, only what the PixiJS meshes take (the custom WebGL contexts `gl`
@@ -211,7 +211,7 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   triangles on a multisampled canvas draws the layers into one render texture without multisampling
   instead, shown with the premultiplied blend (one full-screen pass more). Pixel-equal in glbatch.
   Expanding Land: the triangles
-  `drawLegendWorldMapMaterialWebGL` / `drawLegendWorldMapDebrisWebGL` write, one mesh per
+  `drawPixiLegendWorldMapMaterial` / `drawPixiLegendWorldMapDebris` write, one mesh per
   `_flushLegendWorldMapTriangleBatch` with the material GLSL (`_lmGlslElMap`); the deformed food.
   A Canvas2D fallback of the grid, the map border glow or the Expanding Land debris is painted on a
   canvas of `#canvas`'s size and shown in the stand-in layer of its Canvas2D place (bg, map, under:

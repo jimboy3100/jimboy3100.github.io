@@ -547,7 +547,7 @@
             }
             this._lmTextOwnFree(e);
         },
-        /* draws the labels queued by drawWebGLTextQuad (one instanced draw, in their order) */
+        /* draws the labels queued by drawPixiTextQuad (one instanced draw, in their order) */
         _lmTextFlush(alpha) {
             /* the staged labels into their slots before anything is drawn from them */
             this._lmTextStageFlush();
@@ -570,7 +570,7 @@
                     var mk = cell._lmMkOk === this._glSkinFrame;
                     if (mk) this._lmGlMarks(cell, 1);
                     try {
-                        this.drawWebGLCellText(cell);
+                        this.drawPixiCellText(cell);
                     } catch (e) {
                         /* A Pixi scene is atomic: Cell.draw skips GPU-owned labels, so any
                          * thrown label failure aborts the Pixi text pass. */
@@ -931,7 +931,7 @@
                 this._lmTextIdleTimer = drainTimer;
             }
         },
-        drawWebGLTextQuad(texEntry, worldX, worldY, offsetY, targetWorldH, z) {
+        drawPixiTextQuad(texEntry, worldX, worldY, offsetY, targetWorldH, z) {
             if (!texEntry || !this._lmTextOk()) return;
             var viewScale = this.scale || 1;
             /* Texture resolution follows screen zoom for sharpness, but the
@@ -1299,7 +1299,7 @@
             if (this._lmPixi) this._lmPixiTextMiss = true;
             return false;
         },
-        drawWebGLCellText(cell) {
+        drawPixiCellText(cell) {
             if (
                 !cell ||
                 !cell._webglRendered ||
@@ -1416,7 +1416,7 @@
                     nickWorldH = nickWorldFontSize * 1.4;
                     /* the Canvas2D baseline less the texture's (_lmRasterText) */
                     var nickDy = this._lmLabelBase(nickPx) / viewScale - this._lmLabelBase(nickFontSize) * nickWorldH / Math.ceil(nickFontSize * 1.4);
-                    this.drawWebGLTextQuad(nickEntry, cell.x, cell.y, nickDy, nickWorldH, z);
+                    this.drawPixiTextQuad(nickEntry, cell.x, cell.y, nickDy, nickWorldH, z);
                 } else if (this._lmPixi) {
                     /* showNick already passed visibility rules: a missing required
                      * raster/texture is a scene miss, not intentionally hidden text. */
@@ -1453,7 +1453,7 @@
                     3;
                 /*
                  * Derive mass directly from the nickname's world-space size.
-                 * Camera zoom is applied later, once, by drawWebGLTextQuad().
+                 * Camera zoom is applied later, once, by drawPixiTextQuad().
                  */
                 var massWorldFontSize =
                     cell.isVirus
@@ -1470,7 +1470,7 @@
                             normalizedMassScale
                         );
                 /*
-                 * Prevent drawWebGLTextQuad() from activating its legacy
+                 * Prevent drawPixiTextQuad() from activating its legacy
                  * texture-height fallback when the configured scale is zero.
                  */
                 if (
@@ -1625,7 +1625,7 @@
                             : 0) +
                         this._lmLabelBase(massPx) / viewScale -
                         this._lmLabelBase(massFontSize) * massWorldH / Math.ceil(massFontSize * 1.4);
-                    this.drawWebGLTextQuad(
+                    this.drawPixiTextQuad(
                         massEntry,
                         cell.x,
                         cell.y,

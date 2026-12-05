@@ -3973,8 +3973,10 @@ function pageLib() {
             var rings = function (R) {
                 if (!cfg.rings)
                     return true;
-                return R.drawWebGLRingsBatch(ringRecs.slice(0, 30), 0, '#ff4040', 0.75, 1, 4) && R.drawWebGLDashedRingsBatch(ringRecs.slice(30), 0, '#40c0ff', 0.6, 1.5, 8) &&
-                    R.drawWebGLRingsBatch(ringRecs, 10, '#ffffff', 0.4, 1, 6, true);
+                /* the working copy's names, else the frozen reference's (before POSTR-RETIRE-A) */
+                var solid = R.drawPixiRingsBatch || R.drawWebGLRingsBatch, dashed = R.drawPixiDashedRingsBatch || R.drawWebGLDashedRingsBatch;
+                return solid.call(R, ringRecs.slice(0, 30), 0, '#ff4040', 0.75, 1, 4) && dashed.call(R, ringRecs.slice(30), 0, '#40c0ff', 0.6, 1.5, 8) &&
+                    solid.call(R, ringRecs, 10, '#ffffff', 0.4, 1, 6, true);
             };
             var okG = (noGrid || Ra.drawWebGLGridShader()) && rings(Ra), okF = !!cfg.nofood || Ra.drawFoodWebGL(food);
             var g = Ra.gridGl, pa = new Uint8Array(W * H * 4);
@@ -4291,7 +4293,7 @@ function pageLib() {
          * the food, the cells, then what Canvas2D draws over the cells). cfg.overSrc: the source of a
          * function (ctx, R, LM, kind, layer) that draws the overlays (PixiJS: on the stand-in of
          * cfg.layer); cfg.overAfter: Canvas2D draws them after the cells; cfg.food: the pellets through
-         * drawFood's gate (gridGl cleared, nothing under the food, _lmFoodGpuOk: drawFoodWebGL, else
+         * drawFood's gate (gridGl cleared, nothing under the food, _lmFoodGpuOk: drawPixiFoodList, else
          * drawCachedFood on the bridge, as drawFood does); cfg.cells: plain bodies (StackCell; a colour that
          * is none: Cell.draw's gradient avatar, _getFallbackGradient of runtime-globals.js, window.__glbFallback;
          * an opponent colour: Cell.draw's band, 0.45 alpha, 10 wider, under its body). A second Canvas2D
@@ -4475,7 +4477,7 @@ function pageLib() {
                         foodUnder = !!Rb._lmFoodUnder;
                         gate = !!Rb._lmGridGlClear && !foodUnder && Rb._lmFoodGpuOk();
                         Rb._lmGridGlClear = Rb._lmFoodUnder = false;
-                        native = gate && Rb.drawFoodWebGL(food);
+                        native = gate && Rb.drawPixiFoodList(food);
                         if (!native)
                             Rb.drawCachedFood(bridge, food, s);
                     }
@@ -4625,7 +4627,7 @@ function pageLib() {
                 return { why: 'PixiJS not ready' };
             Rb._lmPixiFrameStart();
             Rb.clearWebGLGrid();
-            var okB = Rb.drawLegendWorldMapMaterialWebGL(), okBd = !cfg.debris || Rb.drawLegendWorldMapDebrisWebGL();
+            var okB = Rb.drawPixiLegendWorldMapMaterial(), okBd = !cfg.debris || Rb.drawPixiLegendWorldMapDebris();
             Rb._lmPixiPresent();
             var g2 = P.renderer.gl, pb = new Uint8Array(W * H * 4);
             g2.readPixels(0, 0, W, H, g2.RGBA, g2.UNSIGNED_BYTE, pb);

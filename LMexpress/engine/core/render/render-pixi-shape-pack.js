@@ -258,7 +258,7 @@
             var ring = lmMultiboxRing(cell, radius, scale || this.scale || 1);
             if (!ring)
                 return false;
-            /* Expanding Land map deformation moves the body; same point as drawWebGLRingsBatch */
+            /* Expanding Land map deformation moves the body; same point as drawPixiRingsBatch */
             var point = this.getLegendWorldAttachedRenderPoint(cell.x, cell.y, this._elMapPointA);
             /* parsed once per ring colour, not per cell per frame */
             var cache = this._lmMbRingRgba || (this._lmMbRingRgba = {});
@@ -285,7 +285,7 @@
          * (_lmGridRingsBatch).
          * urgent (the opponent rings only): each ring's alpha from its record (_lmThreatAlpha).
          */
-        drawWebGLRingsBatch(players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent) {
+        drawPixiRingsBatch(players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent) {
             return this._lmGridRingsBatch(false, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent);
         },
         /*
@@ -299,7 +299,7 @@
             var c = rec.motionConfidence || 0;
             return (rec.threatLevel || 0) >= 2 && c > 0 ? alpha + (1 - alpha) * Math.min(1, c) : alpha;
         },
-        drawWebGLDashedRingsBatch(players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth) {
+        drawPixiDashedRingsBatch(players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth) {
             return this._lmGridRingsBatch(true, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth);
         },
         _lmGridRingsBatch(dashed, players, scaleOffset, colorHex, alphaVal, sizeMultiplier, canvasLineWidth, urgent) {
@@ -423,7 +423,7 @@
             }
             return count;
         },
-        /* The bubble instances of the PixiJS bubble mesh (drawWebGLBubbleBatchCursor; 9 floats:
+        /* The bubble instances of the PixiJS bubble mesh (drawPixiBubbleBatchCursor; 9 floats:
          * centre, radius, gradient direction, colour) into data, at most max: the count. */
         _lmBubblePack(players, cursorX, cursorY, colorHex, alphaVal, data, max) {
             var count = 0;
@@ -477,12 +477,12 @@
         },
         /* The gradient bubbles of cursor tracking (direction toward the cursor, not the stored
          * targetX/Y) as the PixiJS bubble mesh (render-pixi-fx.js). false: Canvas2D draws them */
-        drawWebGLBubbleBatchCursor(players, cursorX, cursorY, colorHex, alphaVal) {
+        drawPixiBubbleBatchCursor(players, cursorX, cursorY, colorHex, alphaVal) {
             if (!this._lmPixi)
                 return false;
             return !!(players && players.length) && this.drawPixiBubbles(players, cursorX, cursorY, colorHex, alphaVal);
         },
-        /* The line instances of the PixiJS line mesh (drawWebGLLineBatch; 8 floats: start, end,
+        /* The line instances of the PixiJS line mesh (drawPixiLineBatch; 8 floats: start, end,
          * colour) into data, at most max: the count, -1 when there are more lines than that (the
          * batch is not drawn). */
         _lmLinePack(players, cursorX, cursorY, colorHex, alphaVal, data, max) {
@@ -522,7 +522,7 @@
             }
             return count;
         },
-        drawWebGLLineBatch(players, cursorX, cursorY, colorHex, alphaVal, lineWidth) {
+        drawPixiLineBatch(players, cursorX, cursorY, colorHex, alphaVal, lineWidth) {
             /* the PixiJS line mesh (render-pixi-fx.js); false: Canvas2D draws the lines */
             if (!this._lmPixi)
                 return false;
@@ -647,7 +647,7 @@
          * ===== Label atlas (nick and mass textures in one texture array) =====
          * Pages of 2048 x 1024 (every text raster fits: _lmRasterText clamps to 2048 x 512), at most
          * twice the text + mass byte budgets in pages; a label that finds no room keeps its own
-         * texture and is drawn on its own, in its place in the order (drawWebGLTextQuad).
+         * texture and is drawn on its own, in its place in the order (drawPixiTextQuad).
          */
     });
     window._lmCore_render_pixi_shape_pack = true;

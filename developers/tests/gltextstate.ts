@@ -48,8 +48,8 @@ interface RendererInst {
     _lmTextFlush(): void;
     _lmTextAtlasSlot(): unknown;
     _lmTextFrameBegin(): void;
-    drawWebGLTextQuad(): void;
-    drawWebGLCellText(cell: unknown): void;
+    drawPixiTextQuad(): void;
+    drawPixiCellText(cell: unknown): void;
     _lmFrameHours(t: number): number;
     _lmGlStReset(gl: unknown): void;
     _lmGlProgram(gl: unknown, prog: unknown): void;
@@ -84,7 +84,7 @@ function pixiLabels(R: RendererInst, gl?: unknown): void {
         pixiLabels(R); R.scale = 1; R.dpr = dpr; R.canvasWidth = 800; R.canvasHeight = 600;
         R.getOrCreateTextTexture = (_text, font) => { fonts[dpr] = font; return null; };
         R._lmMassTexture = () => null;
-        R.drawWebGLCellText({ id: 1, x: 0, y: 0, size: 100, targetNick: 'Legend', _webglRendered: true, isVirus: false, color: '#ff0000' });
+        R.drawPixiCellText({ id: 1, x: 0, y: 0, size: 100, targetNick: 'Legend', _webglRendered: true, isVirus: false, color: '#ff0000' });
     }
     const px = (f: string) => Number((/(\d+)px/.exec(f || '') || [])[1]);
     check(px(fonts[2]) >= 1.8 * px(fonts[1]), 'nick texture: drawn at about twice the pixels with pixel ratio 2 (' + fonts[1] + ' / ' + fonts[2] + ')');
@@ -98,17 +98,17 @@ const memoOk = (() => {
     const keys: string[] = [], massFonts: string[] = [];
     R._lmTextCached = (key) => { keys.push(key); return { w: 10, h: 10 }; };
     R._lmMassTexture = (_cell, _text, font) => { massFonts.push(font); return { w: 10, h: 10 }; };
-    R.drawWebGLTextQuad = () => {};
+    R.drawPixiTextQuad = () => {};
     const cell = { id: 1, x: 0, y: 0, size: 100, targetNick: 'Legend', _webglRendered: true, isVirus: false, color: '#ff0000' };
-    R.drawWebGLCellText(cell);
-    R.drawWebGLCellText(cell);
+    R.drawPixiCellText(cell);
+    R.drawPixiCellText(cell);
     cell.targetNick = 'Other';
-    R.drawWebGLCellText(cell);
+    R.drawPixiCellText(cell);
     env.defaultSettings.namesColor = '#123456';
-    R.drawWebGLCellText(cell);
+    R.drawPixiCellText(cell);
     env.defaultSettings.namesFontFamily = 'Arial';
     env.defaultSettings.massFontWeight = '400';
-    R.drawWebGLCellText(cell);
+    R.drawPixiCellText(cell);
     const k = keys.map((s) => s.split('|'));
     check(keys.length === 5 && keys[0] === keys[1], 'label keys: the same key while nothing changed');
     check(k[2][0] === 'Other' && k[3][2] === '#123456' && /px Arial\b/.test(k[4][1]), 'label keys: a new nick, colour or font family gives a new key (' + keys.slice(2).join(' ; ') + ')');
@@ -151,8 +151,8 @@ function labelFontsCheck(): void {
         /* (a label without a texture is a missed frame with PixiJS: the mass after it is not drawn) */
         R.getOrCreateTextTexture = (_text, font) => { nick = font; return { w: 10, h: 10 }; };
         R._lmMassTexture = (_cell, _text, font) => { massF = font; return { w: 10, h: 10 }; };
-        R.drawWebGLTextQuad = () => {};
-        R.drawWebGLCellText({ id: 1, x: 0, y: 0, size: 100, mass: 100, targetNick: 'Legend \u{1F600}', _webglRendered: true, isVirus: false, color: '#ff0000' });
+        R.drawPixiTextQuad = () => {};
+        R.drawPixiCellText({ id: 1, x: 0, y: 0, size: 100, mass: 100, targetNick: 'Legend \u{1F600}', _webglRendered: true, isVirus: false, color: '#ff0000' });
         const px = (f: string) => Number((/(\d+)px/.exec(f || '') || [])[1]);
         const n2 = c2dFont(names, 700, px(nick)), m2 = c2dFont(mass, 500, px(massF));
         if (nick !== n2) bad.push('nick GPU "' + nick + '" / Canvas2D "' + n2 + '"');
@@ -182,7 +182,7 @@ function labelFontsCheck(): void {
  * post), so the allocations of the other parts cannot fall into it (with an await after
  * startSampling, parts 3b, 4 and 5 ran sampled: their label pass added ~1.2 KB per frame).
  * In windows of 100 frames, the lowest reading counts: frames that run before TurboFan installs
- * drawWebGLCellText (compiled on a background thread, so later under load) allocate ~89 KB each
+ * drawPixiCellText (compiled on a background thread, so later under load) allocate ~89 KB each
  * unoptimised, which made 1 run in 10-15 read 3.6-8 KB, while an allocation of the code itself is
  * in every window. Windows go on while the reading is over the limit, for up to 3 s. */
 {
@@ -191,7 +191,7 @@ function labelFontsCheck(): void {
     R._lmTextCached = () => hit; R._lmMassTexture = () => hit;
     const cells: Array<Record<string, unknown>> = [];
     for (let i = 0; i < 200; i++) cells.push({ id: i + 1, x: i * 50, y: 0, size: 60 + i, mass: 100 + i, targetNick: 'Player' + i, _webglRendered: true, isVirus: false, color: '#ff0000' });
-    const frame = () => { for (const c of cells) R.drawWebGLCellText(c); };
+    const frame = () => { for (const c of cells) R.drawPixiCellText(c); };
     for (let i = 0; i < 300; i++) frame();
     const s = new inspector.Session(); s.connect();
     const post = (m: string, p?: Record<string, unknown>): Record<string, unknown> => {
@@ -202,7 +202,7 @@ function labelFontsCheck(): void {
         if (res.e) throw res.e;
         return res.r;
     };
-    const fns = ['drawWebGLCellText', 'getOrCreateTextTexture', '_lmNickFont'];
+    const fns = ['drawPixiCellText', 'getOrCreateTextTexture', '_lmNickFont'];
     const N = 100, LIMIT = 2000, end = Date.now() + 3000, readings: number[] = [];
     let per = Infinity;
     interface SampleNode { callFrame: { functionName: string }; selfSize: number; children: SampleNode[] }

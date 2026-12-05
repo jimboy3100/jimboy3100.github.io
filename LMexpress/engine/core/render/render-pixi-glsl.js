@@ -383,7 +383,7 @@
         },
         /* (the program link of the raw context: _lmGlLinkProgram, render-pixi-gl.js) */
         /* GLSL of the cursor bubble program: the PixiJS bubble mesh (render-pixi-fx.js,
-         * drawWebGLBubbleBatchCursor) */
+         * drawPixiBubbleBatchCursor) */
         _lmGlslBubble() {
             return {
                 vs: `#version 300 es
@@ -423,7 +423,7 @@
                 }`
             };
         },
-        /* GLSL of the line program: the PixiJS line meshes (render-pixi-fx.js, drawWebGLLineBatch) */
+        /* GLSL of the line program: the PixiJS line meshes (render-pixi-fx.js, drawPixiLineBatch) */
         _lmGlslLine() {
             return {
                 vs: `#version 300 es

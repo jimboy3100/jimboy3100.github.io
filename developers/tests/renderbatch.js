@@ -564,7 +564,7 @@ function pxTextPass(T, P, fill) {
     }
     return pxTextDraws(P);
 }
-/* a label of world height h, as drawWebGLTextQuad gives it to the shared quad writer */
+/* a label of world height h, as drawPixiTextQuad gives it to the shared quad writer */
 const labelQuad = (T, e, x, y, oy, h, z) => {
     T._lmTextQuadAt(e, x, y, h * e.w / e.h / 2, h / 2, oy, z, -1);
 };
@@ -947,7 +947,7 @@ const ringDrawn = (P) => {
     return { n, inst: S.buf.drawn().slice(0, n * 8), center: S.u.uniforms.u_viewCenter.slice(), scale: S.u.uniforms.u_viewScale.slice(), dashed: S.meshes[1].visible };
 };
 /* the methods of the ring batch with PixiJS on (the dispatch, the PixiJS mesh writer, the shared instance writer) */
-const pixiRingMethods = ['drawWebGLRingsBatch', 'drawWebGLDashedRingsBatch', '_lmGridRingsBatch', 'drawPixiRings', '_lmRingsPack', '_lmGridGlView', '_lmThreatAlpha', '_lmOverlayAlpha', '_lmOverlayPositive', '_drawCanvasRingsFallback'];
+const pixiRingMethods = ['drawPixiRingsBatch', 'drawPixiDashedRingsBatch', '_lmGridRingsBatch', 'drawPixiRings', '_lmRingsPack', '_lmGridGlView', '_lmThreatAlpha', '_lmOverlayAlpha', '_lmOverlayPositive', '_drawCanvasRingsFallback'];
 /* ---- QA-01 differential (DUP-07) with PixiJS: the ring instances PixiJS draws = what the separate solid / dashed methods uploaded before ---- */
 {
     const base = new Function('return {' + pixiRingMethods.filter((n) => src.indexOf('        ' + n + '(') >= 0).map((n) => diff.method(src, n)).join(',\n') + '};')();
@@ -1010,7 +1010,7 @@ const pixiRingMethods = ['drawWebGLRingsBatch', 'drawWebGLDashedRingsBatch', '_l
             set(t, k, v) { if (typeof k === 'string')
                 t[k] = v; return true; }
         });
-        proto.drawWebGLRingsBatch.call(self, players, 0, '#ff0000', alpha, 1, 14, urgent);
+        proto.drawPixiRingsBatch.call(self, players, 0, '#ff0000', alpha, 1, 14, urgent);
         return { log, drawn: P ? ringDrawn(P) : null };
     };
     /* each ring PixiJS draws: its x and alpha (the instance holds x, y, r, rgba, width) */

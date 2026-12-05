@@ -511,13 +511,13 @@
             if (
                 _elDeformedFood &&
                 typeof this
-                    .drawLegendWorldMapFoodWebGL ===
+                    .drawPixiLegendWorldMapFood ===
                     'function'
             ) {
                 try {
                     if (
                         this
-                            .drawLegendWorldMapFoodWebGL(
+                            .drawPixiLegendWorldMapFood(
                                 _lmDrawFood
                             )
                     ) {
@@ -535,11 +535,11 @@
             }
 
 
-            /* every other server: the same food on the PixiJS food mesh where it can be (drawFoodWebGL), else Canvas */
+            /* every other server: the same food on the PixiJS food mesh where it can be (drawPixiFoodList), else Canvas */
             if (!_elDeformedFood && _lmGlClear && !_lmUnder && this._lmFoodGpuOk()) {
                 var _lmGpuFood = false;
                 try {
-                    _lmGpuFood = this.drawFoodWebGL(_lmDrawFood);
+                    _lmGpuFood = this.drawPixiFoodList(_lmDrawFood);
                 } catch (lmFoodGpuError) {
                     console.error('[WebGL Food] Falling back to Canvas:', lmFoodGpuError);
                     _lmGpuFood = false;
@@ -550,7 +550,7 @@
                     if (_lmDoGpu) {
                         var _lmDoOk = false;
                         try {
-                            _lmDoOk = this.drawFoodWebGL(_lmDoGpu);
+                            _lmDoOk = this.drawPixiFoodList(_lmDoGpu);
                         } catch (lmFoodGpuError2) {
                             _lmDoOk = false;
                         }

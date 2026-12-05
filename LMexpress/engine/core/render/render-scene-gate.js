@@ -831,7 +831,7 @@
                     continue;
                 }
                 /* PixiJS: without its label meshes (render-pixi-text.js), a cell of the
-                 * GPU view with a nick or mass (as drawWebGLCellText shows them: _lmLabelExt) whose
+                 * GPU view with a nick or mass (as drawPixiCellText shows them: _lmLabelExt) whose
                  * labels are not on the overlay keeps the frame on Canvas2D. */
                 if (!_pixiText && !_glOut && cell._lmFgLab !== this._glSkinFrame) {
                     this._lmLabelExt(cell);
@@ -1454,7 +1454,7 @@
             return g;
         },
         /* Half width/height (world units, around the cell centre) the WebGL nick and mass of
-         * a cell can take, as drawWebGLCellText sizes and places them (nick centred, 1.4 em
+         * a cell can take, as drawPixiCellText sizes and places them (nick centred, 1.4 em
          * high, mass under it). Into this._lmExtW/_lmExtH (0 = no labels). Widths come from
          * the measured text (_lmNickEm, _lmMassEm) with room for the raster rounding (the
          * nick raster is 6 px or more, in 1.125 steps) and the stroke; 1 em per character
@@ -1463,7 +1463,7 @@
             var ms = defaultmapsettings, ds = defaultSettings, w = 0, h = 0;
             var size = cell.size || 10;
             if (!cell.isFood && !cell.isEjected && (cell.targetNick || size > 40) && !(ms.noNames && !ms.showMass)) {
-                /* auto-hide as drawWebGLCellText (not for player cells and viruses) */
+                /* auto-hide as drawPixiCellText (not for player cells and viruses) */
                 var hide = !cell.isPlayerCell && !cell.isVirus && application.setAutoHideCellInfo(size);
                 var f = Math.max(size * 0.3, 26) * (ds.namesScale || 1);
                 var showNick = !cell.isVirus && cell.targetNick && !ms.noNames && !(hide && ms.autoHideNames);

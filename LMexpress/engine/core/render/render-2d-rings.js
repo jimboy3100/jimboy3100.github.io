@@ -74,7 +74,7 @@
             var rules = lmPhysicsRules;
             if (biggestCell &&
                 biggestCell.length) {
-                this.drawWebGLRingsBatch(biggestCell, rules.SPLIT_DISTANCE, defaultSettings.enemyBSTEColor, 0.8, rules.SINGLE_SPLIT_MULT, 8);
+                this.drawPixiRingsBatch(biggestCell, rules.SPLIT_DISTANCE, defaultSettings.enemyBSTEColor, 0.8, rules.SINGLE_SPLIT_MULT, 8);
             }
             /*
              * Do NOT trust playerCells array ordering.
@@ -84,7 +84,7 @@
                 var splitAlpha = defaultSettings.darkTheme
                     ? 0.7
                     : 0.35;
-                this.drawWebGLRingsBatch(this._lmOneCell(selected), rules.SPLIT_DISTANCE, defaultSettings.splitRangeColor, splitAlpha, rules.SINGLE_SPLIT_MULT, 6);
+                this.drawPixiRingsBatch(this._lmOneCell(selected), rules.SPLIT_DISTANCE, defaultSettings.splitRangeColor, splitAlpha, rules.SINGLE_SPLIT_MULT, 6);
             }
             if (reset &&
                 biggestCell) {
@@ -106,7 +106,7 @@
             if (biggestCell &&
                 biggestCell.length &&
                 defaultmapsettings.qdsplitRange) {
-                this.drawWebGLRingsBatch(biggestCell, rules.SPLIT_DISTANCE, defaultSettings.enemyBSTEDColor, 0.8, rules.QUICK_DOUBLE_SPLIT_MULT, 8);
+                this.drawPixiRingsBatch(biggestCell, rules.SPLIT_DISTANCE, defaultSettings.enemyBSTEDColor, 0.8, rules.QUICK_DOUBLE_SPLIT_MULT, 8);
             }
             /*
              * Slow double split:
@@ -120,7 +120,7 @@
             if (biggestCell &&
                 biggestCell.length &&
                 defaultmapsettings.sdsplitRange) {
-                this.drawWebGLDashedRingsBatch(biggestCell, rules.TWO_SPLIT_DISTANCE, defaultSettings.enemyBSTEDColor, 0.8, rules.SLOW_DOUBLE_SPLIT_MULT, 8);
+                this.drawPixiDashedRingsBatch(biggestCell, rules.TWO_SPLIT_DISTANCE, defaultSettings.enemyBSTEDColor, 0.8, rules.SLOW_DOUBLE_SPLIT_MULT, 8);
             }
             var selected = pickPlayerCellBySize(players, !!currentBiggestCell);
             /*
@@ -132,7 +132,7 @@
                 var doubleSplitAlpha = defaultSettings.darkTheme
                     ? 0.7
                     : 0.35;
-                this.drawWebGLRingsBatch(this._lmOneCell(selected), rules.SPLIT_DISTANCE, defaultSettings.splitRangeColor, doubleSplitAlpha, rules.QUICK_DOUBLE_SPLIT_MULT, 6);
+                this.drawPixiRingsBatch(this._lmOneCell(selected), rules.SPLIT_DISTANCE, defaultSettings.splitRangeColor, doubleSplitAlpha, rules.QUICK_DOUBLE_SPLIT_MULT, 6);
             }
             if (reset &&
                 biggestCell) {
@@ -203,7 +203,7 @@
             var alpha = defaultSettings.darkTheme ? 0.75 : 0.35;
             var color = defaultSettings.cursorTrackingColor;
             /* WebGL2 fast path for cursor-tracking bubbles */
-            if (!this._lmPixiCanvasActive() && this.drawWebGLBubbleBatchCursor(players, cursorX, cursorY, color, alpha)) {
+            if (!this._lmPixiCanvasActive() && this.drawPixiBubbleBatchCursor(players, cursorX, cursorY, color, alpha)) {
                 return;
             }
             for (let length = 0; length < players.length; length++) {
@@ -275,7 +275,7 @@
                 !players.length) {
                 return false;
             }
-            return this.drawWebGLRingsBatch(players, scale, stroke, alpha, 1.0, width, urgent);
+            return this.drawPixiRingsBatch(players, scale, stroke, alpha, 1.0, width, urgent);
         },
         drawBubbleCircles(ctx, players, scale, width, alpha, stroke) {
             /*
@@ -315,12 +315,12 @@
             var ok = true;
             if (defaultmapsettings.qdsplitRange) {
                 ok =
-                    this.drawWebGLRingsBatch(players, scale, color, alpha, lmPhysicsRules.QUICK_DOUBLE_SPLIT_MULT, width) &&
+                    this.drawPixiRingsBatch(players, scale, color, alpha, lmPhysicsRules.QUICK_DOUBLE_SPLIT_MULT, width) &&
                         ok;
             }
             if (defaultmapsettings.sdsplitRange) {
                 ok =
-                    this.drawWebGLDashedRingsBatch(players, 2 * scale, color, alpha, lmPhysicsRules.SLOW_DOUBLE_SPLIT_MULT, 2 * width) &&
+                    this.drawPixiDashedRingsBatch(players, 2 * scale, color, alpha, lmPhysicsRules.SLOW_DOUBLE_SPLIT_MULT, 2 * width) &&
                         ok;
             }
             return ok;

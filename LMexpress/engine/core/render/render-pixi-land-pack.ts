@@ -25,7 +25,7 @@
                     in vec4 i_color;
                     uniform vec2 u_viewCenter;
                     uniform vec2 u_viewScale;
-                    /* normal food (drawFoodWebGL): world units round the pellet for its edge, and
+                    /* normal food (drawPixiFoodList): world units round the pellet for its edge, and
                      * device pixels per world unit; both 0 for Expanding Land */
                     uniform float u_pad;
                     uniform float u_px;
@@ -621,7 +621,7 @@
          * DRAW DEFORMED GRID / SECTORS / BORDER
          * ================================================================
          */
-        drawLegendWorldMapMaterialWebGL() {
+        drawPixiLegendWorldMapMaterial() {
             /* (PixiJS: the material meshes go to the grid layer) */
             if (this._lmPixi) this._lmPixi.landTo = 0;
             if (
@@ -1933,7 +1933,7 @@
          * EXPANDING LAND — DEFORMED GPU FOOD
          * ================================================================
          */
-        drawLegendWorldMapFoodWebGL(
+        drawPixiLegendWorldMapFood(
             cellsArray
         ) {
             if (
@@ -2269,13 +2269,13 @@
          * arrays only when it changes (_lmFoodBox.rev), the instances are made again only when that
          * copy or the cull box changes. false: nothing drawn, Canvas draws the list.
          */
-        drawFoodWebGL(list) {
+        drawPixiFoodList(list) {
             return this._lmPixi ? this.drawPixiFood(list) : false;
         },
         /* The pellets of list as typed arrays (T, _lmFoodFlat; cached for LM.food until it changes),
          * for the cull box of this frame (this._lmFoodBoxV) and whether it is LM.food (this._lmFoodMain:
          * slot 0); null where Canvas draws the list. The caller checked the camera (scale > 0, finite
-         * position). Shared by drawFoodWebGL and the PixiJS food mesh (drawPixiFood). */
+         * position). Shared by drawPixiFoodList and the PixiJS food mesh (drawPixiFood). */
         _lmFoodPrep(list) {
             var s = this.scale, cx = this.camX, cy = this.camY;
             var halfW = this.canvasWidth / s / 2 + 200, halfH = this.canvasHeight / s / 2 + 200;
@@ -2535,7 +2535,7 @@
          * The existing simulation already provides vx/vy; this renderer
          * converts that motion into short physical terrain streaks.
          */
-        drawLegendWorldMapDebrisWebGL() {
+        drawPixiLegendWorldMapDebris() {
             /* (PixiJS: the debris meshes go over the food) */
             if (this._lmPixi) this._lmPixi.landTo = 1;
             if (

@@ -158,7 +158,7 @@
 
                 /* Triple split range: 3 * size + 760 around enemies >= 8x your mass (lmPhysicsRules) */
                 if (defaultmapsettings.tripleSplitRange && LM.biggerTSTECellsCache && LM.biggerTSTECellsCache.length) {
-                    this.drawWebGLRingsBatch(LM.biggerTSTECellsCache, lmPhysicsRules.SPLIT_DISTANCE, '#4000ff', 0.8, lmPhysicsRules.TRIPLE_SPLIT_MULT, 8);
+                    this.drawPixiRingsBatch(LM.biggerTSTECellsCache, lmPhysicsRules.SPLIT_DISTANCE, '#4000ff', 0.8, lmPhysicsRules.TRIPLE_SPLIT_MULT, 8);
                 }
             }
         },
@@ -361,7 +361,7 @@
             var alpha = 0.6;
             var width = 6;
             /* Same WebGL2 fast path and 2D fallback as the cursor tracking line. */
-            if (!this._lmPixiCanvasActive() && this.drawWebGLLineBatch(this._lmOneCell(cell), target.x, target.y, color, alpha, width)) {
+            if (!this._lmPixiCanvasActive() && this.drawPixiLineBatch(this._lmOneCell(cell), target.x, target.y, color, alpha, width)) {
                 return;
             }
             /* EXPANDING LAND: both ends as map events draw them, as the WebGL line */

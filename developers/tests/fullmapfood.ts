@@ -331,7 +331,7 @@ vm.runInContext([
     'window.legendmod = LM; var legendmod = LM;',
     /* drawFood with the two food passes recorded */
     'this.renderer = { scale: 1, ctx: {}, _el: false, got: [], isLegendWorldMapDeformationVisible: function () { return this._el; },',
-    '  drawLegendWorldMapFoodWebGL: function (list) { this.got.push(["webgl", list]); return true; },',
+    '  drawPixiLegendWorldMapFood: function (list) { this.got.push(["webgl", list]); return true; },',
     '  drawCachedFood: function (ctx, list) { this.got.push(["canvas", list]); },',
     '  ' + (() => { const a = src.indexOf('        drawFood() {'); const b = src.indexOf('        drawCachedFood(ctx, food, scale, reset) {', a); return src.slice(a, b).trim().replace(/,$/, ''); })(),
     '};',

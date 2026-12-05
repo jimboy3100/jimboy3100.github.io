@@ -483,7 +483,7 @@
             this._lmPixiFxView(P as unknown as LmPixiFxBatchState);
             this._lmPxAdd(P.textPool, B.rc);
         },
-        /* drawWebGLBubbleBatchCursor with PixiJS: the same instances (_lmBubblePack) in a bubble
+        /* drawPixiBubbleBatchCursor with PixiJS: the same instances (_lmBubblePack) in a bubble
          * mesh over the cells */
         drawPixiBubbles(players, cursorX, cursorY, colorHex, alphaVal): boolean {
             var c = this._lmPixiCtxFor(4) as unknown as LmFxRuntimeContext | null;
@@ -497,7 +497,7 @@
             void Ly;
             return true;
         },
-        /* drawWebGLLineBatch with PixiJS: the same instances (_lmLinePack) in a line mesh over the cells */
+        /* drawPixiLineBatch with PixiJS: the same instances (_lmLinePack) in a line mesh over the cells */
         drawPixiLines(players, cursorX, cursorY, colorHex, alphaVal, lineWidth): boolean {
             var c = this._lmPixiCtxFor(4) as unknown as LmFxRuntimeContext | null;
             if (!c) return false;

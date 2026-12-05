@@ -1516,10 +1516,10 @@ interface DrawRender {
     buildWebGLMultiboxRingData(lists: (ArrayLike<LmCell> | null | undefined)[], data: Float32Array, max: number): number;
     _lmMbRingPut(cell: LmCell, data: Float32Array, o: number, scale?: number): boolean;
     /* urgent: the opponent rings, each ring's alpha from its compareCells record (_lmThreatAlpha) */
-    drawWebGLRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
+    drawPixiRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     /* rec: a compareCells cache record (threatLevel, motionConfidence) */
     _lmThreatAlpha(rec: LmThreatRec, alpha: number): number;
-    drawWebGLDashedRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null): boolean;
+    drawPixiDashedRingsBatch(players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null): boolean;
     _lmGridRingsBatch(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
     /* the instance writer of the helper ring batch: the count, -1 without a usable view */
     _lmRingsPack(data: Float32Array, max: number, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean, dashed?: boolean): number;
@@ -1528,7 +1528,7 @@ interface DrawRender {
     _lmOverlayPositive(value: unknown, fallback: number): number;
     /* PixiJS (render-pixi-world.js) */
     drawPixiRings(dashed: boolean, players: ArrayLike<LmCell | null | undefined>, scaleOffset: number, colorHex: string, alphaVal?: number | null, sizeMultiplier?: number | null, canvasLineWidth?: number | null, urgent?: boolean): boolean;
-    drawWebGLBubbleBatchCursor(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
+    drawPixiBubbleBatchCursor(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number): boolean;
     /* the instance writers of the bubble and line batches (shared with the PixiJS meshes): the
      * count (lines: -1 past max) */
     _lmBubblePack(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number, data: Float32Array, max: number): number;
@@ -1537,7 +1537,7 @@ interface DrawRender {
     _lmGlslBubble(): LmGlslPair;
     _lmGlslLine(): LmGlslPair;
     _lmGlslMbRing(): LmGlslPair;
-    drawWebGLLineBatch(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number | null, lineWidth: number | null): boolean;
+    drawPixiLineBatch(players: ArrayLike<LmCell | null | undefined>, cursorX: number, cursorY: number, colorHex: string, alphaVal: number | null, lineWidth: number | null): boolean;
     /* memo: an object the caller keeps (per cell) with the last key */
     getOrCreateTextTexture(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, memo?: LmTextMemo | null): LmTextEntry | null;
     _lmNickFont(weight: number | string, px: number, family: string): string;
@@ -1567,13 +1567,13 @@ interface DrawRender {
     /* [r, g, b, a] in 0..1 of an rgb()/rgba()/#hex colour (fallback, else white) */
     _legendWorldMapParseRGBA(value: unknown, fallback: unknown, alphaMultiplier?: number): number[];
     _flushLegendWorldMapTriangleBatch(): boolean;
-    drawLegendWorldMapMaterialWebGL(): boolean;
+    drawPixiLegendWorldMapMaterial(): boolean;
     drawLegendWorldSectorLabelsOnly(ctx: CanvasRenderingContext2D | null): void;
     _ensureLegendWorldMapFoodCapacity(instanceCount: number): Float32Array;
     _drawLegendWorldMapFoodInstances(instanceCount: number): boolean;
-    drawLegendWorldMapFoodWebGL(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
+    drawPixiLegendWorldMapFood(cellsArray: ArrayLike<LmCell | null | undefined>): boolean;
     /* the GPU food of a pellet list (LM.food or a draw list), false: draw it on the canvas */
-    drawFoodWebGL(list: ArrayLike<LmCell | null | undefined>): boolean;
+    drawPixiFoodList(list: ArrayLike<LmCell | null | undefined>): boolean;
     /* box: [x0, y0, x1, y1] (only those pellets), null: all of them */
     _lmFoodFlat(T: LmFoodFlat, list: ArrayLike<LmCell | null | undefined>, rb: boolean, fs: number, fc: string, box: number[] | null): boolean;
     _lmFoodFlatGrow(T: LmFoodFlat, k: number, n: number): void;
@@ -1591,7 +1591,7 @@ interface DrawRender {
     _lmFoodCssHex(c: string): string;
     _lmFoodCssCtx?: CanvasRenderingContext2D | null;
     _lmFoodGpuOk(): boolean;
-    drawLegendWorldMapDebrisWebGL(): boolean;
+    drawPixiLegendWorldMapDebris(): boolean;
     /* assigned only */
     _elMapFoodColorCache: Map<string, number[]>;
     _elMapFoodData: Float32Array;
@@ -1645,7 +1645,7 @@ interface DrawRender {
     _lmTextFrameBegin(): void;
     _lmTextIdle(): void;
     /* targetWorldH <= 0: the texture's own height on screen */
-    drawWebGLTextQuad(texEntry: LmTextEntry | null, worldX: number, worldY: number, offsetY: number, targetWorldH: number, z: number): void;
+    drawPixiTextQuad(texEntry: LmTextEntry | null, worldX: number, worldY: number, offsetY: number, targetWorldH: number, z: number): void;
     _lmMarkCtx(): LmMarkCtx;
     _lmMarkCtxMake(): LmMarkCtx;
     /* the image or canvas may be drawn into the text canvas (not cross-origin tainted) */
@@ -1668,7 +1668,7 @@ interface DrawRender {
     _lmGlMerged(cell: LmCell): boolean;
     /* alpha < 0: the text alpha setting (batched in the atlas) */
     _lmTextQuadAt(texEntry: LmTextEntry, worldX: number, worldY: number, halfW: number, halfH: number, offsetY: number, z: number, alpha: number): boolean;
-    drawWebGLCellText(cell: LmCell): void;
+    drawPixiCellText(cell: LmCell): void;
     /* assigned only */
     _lmClProbe: HTMLCanvasElement | null;
     /* the arguments of _lmGlFgMoved for _lmFgMvFn (null between calls) */
@@ -2242,7 +2242,7 @@ interface DrawRender {
     parseWebGLOverlayColor(colorHex: unknown, fallbackHex?: unknown): number[];
     /* 0xRRGGBB, -1: no colour */
     _lmGlColorInt(c: unknown): number;
-    drawWebGLGridShader(): boolean;
+    drawPixiGridShader(): boolean;
     /* the grid uniforms of this frame, null without a usable view */
     _lmGridUniforms(): LmGridUniforms | null;
     _lmGridU: LmGridUniforms | undefined;

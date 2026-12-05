@@ -1045,14 +1045,14 @@
                     /*
                      * One clean lower-layer frame.
                      *
-                     * drawLegendWorldMapMaterialWebGL() then repopulates it
+                     * drawPixiLegendWorldMapMaterial() then repopulates it
                      * with the deformed grid / sectors / border.
                      */
                     this.clearWebGLGrid();
                     try {
                         _elMapMaterialHandled =
                             this
-                                .drawLegendWorldMapMaterialWebGL();
+                                .drawPixiLegendWorldMapMaterial();
                     }
                     catch (elMapMaterialError) {
                         console.error('[Expanding Land WebGL Map Material] Draw failed; using Canvas fallback:', elMapMaterialError);
@@ -1080,7 +1080,7 @@
                         /* no WebGL2 grid layer (unsupported or context lost): Canvas grid. PixiJS:
                          * in the bg layer, where Canvas2D draws it (_lmPxRasterIn), and the food
                          * layer is this frame's (clearWebGLGrid) */
-                        if (!this.drawWebGLGridShader()) {
+                        if (!this.drawPixiGridShader()) {
                             if (this._lmPixi && this._lmPxRasterIn(0, (gc) => this.drawGrid(gc)))
                                 this.clearWebGLGrid();
                             else
@@ -1265,7 +1265,7 @@
                     try {
                         _elDebrisWebGLHandled =
                             !!this
-                                .drawLegendWorldMapDebrisWebGL();
+                                .drawPixiLegendWorldMapDebris();
                     }
                     catch (elDebrisWebGLError) {
                         console.error('[Expanding Land WebGL Debris] Falling back to Canvas:', elDebrisWebGLError);

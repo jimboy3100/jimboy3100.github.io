@@ -1,6 +1,6 @@
 /* render-pixi-world.js — the PixiJS renderer: the world under the cells drawn by PixiJS. P1: the
  * grid (one full-screen quad with the grid GLSL _lmGlslGrid and the uniform values of
- * _lmGridUniforms, drawWebGLGridShader) and the food (the instanced SDF pellets of drawFoodWebGL:
+ * _lmGridUniforms, drawPixiGridShader) and the food (the instanced SDF pellets of drawPixiFoodList:
  * the food GLSL _lmGlslFood and the instances of _lmFoodPrep / _lmFoodFill / _lmFoodInst, one
  * slot per list). The grid lies under the map layer; the food lies in the Canvas2D order, over the map and help layers (sectors, borders,
  * virus ranges, waves, Battle Royale, helpers) and under the bridge of #canvas.
@@ -202,7 +202,7 @@
             this._lmPixiLandBuild(P);
         },
         /* P6, Expanding Land: the map material (deformed grid, sectors, border, glow) and the debris
-         * are the triangles drawLegendWorldMapMaterialWebGL / drawLegendWorldMapDebrisWebGL write
+         * are the triangles drawPixiLegendWorldMapMaterial / drawPixiLegendWorldMapDebris write
          * (_writeLegendWorldMapSegment...), drawn by the material GLSL (_lmGlslElMap) with the
          * blend of gridGl; one mesh per flush (_flushLegendWorldMapTriangleBatch), the
          * material in the grid layer, the debris in its layer under the map layer (as on gridGl).
@@ -421,7 +421,7 @@
             S.meshes[dashed ? 1 : 0].visible = true;
             return true;
         },
-        /* drawWebGLGridShader with PixiJS: false while it cannot draw (Canvas draws the grid) */
+        /* drawPixiGridShader with PixiJS: false while it cannot draw (Canvas draws the grid) */
         drawPixiGrid() {
             var P = this._lmPixi as LmPixiWorldState | null | undefined;
             if (!P || !P.grid || !this._lmPixiActive()) return false;
@@ -473,7 +473,7 @@
             P.parts.push(m);
             return { S: S, buf: buf, geom: geom, mesh: m };
         },
-        /* One food list (drawFoodWebGL with PixiJS). LM.food has mesh 0; every other list of the frame
+        /* One food list (drawPixiFoodList with PixiJS). LM.food has mesh 0; every other list of the frame
          * (with multibox food: every unit's pellets, then the not yet verified unit's draw-only list)
          * a mesh of its own in call order (P.foodK, reset at the frame start), so all of them show,
          * as each gridGl draw did. false: Canvas draws the list. */
@@ -659,7 +659,7 @@
         },
         /* The grid: the PixiJS grid quad (render-pixi-world.js); false without it (Canvas2D draws
          * the grid, drawGrid) */
-        drawWebGLGridShader() {
+        drawPixiGridShader() {
             return this._lmPixi ? this.drawPixiGrid() : false;
         },
 

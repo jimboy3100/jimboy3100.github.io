@@ -155,11 +155,11 @@
    "(iife)": 226
   },
   "LMexpress/engine/core/render/render-pixi-label-atlas.ts": {
-   "(iife) > drawWebGLCellText": 337
+   "(iife) > drawPixiCellText": 337
   },
   "LMexpress/engine/core/render/render-pixi-land-pack.ts": {
-   "(iife) > drawLegendWorldMapFoodWebGL": 329,
-   "(iife) > drawLegendWorldMapMaterialWebGL": 941
+   "(iife) > drawPixiLegendWorldMapFood": 329,
+   "(iife) > drawPixiLegendWorldMapMaterial": 941
   },
   "LMexpress/engine/core/render/render-scene-gate.ts": {
    "(iife) > _lmGlslGrid": 288,

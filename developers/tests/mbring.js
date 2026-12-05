@@ -193,18 +193,18 @@ check('WebGL, after the switch: the two unit cells, cyan', R.buildWebGLMultiboxR
     const L = vm.runInContext('(function () { ' + block(lI).trim() + '; return this; }).call({})', ctx);
     proxy.targetNick = own.targetNick = 'P2';
     check('Canvas2D labels (cell.lmLabels): the main copy shows no own name / mass, as the own cell, an enemy does', L.lmLabels.call(proxy, 80, null) === 0 && L.lmLabels.call(own, 80, null) === 0 && L.lmLabels.call({ size: 80 }, 80, null) === 3);
-    const tI = main.indexOf('        drawWebGLCellText(cell) {');
+    const tI = main.indexOf('        drawPixiCellText(cell) {');
     const texts = [];
     const T = vm.runInContext('({' + block(tI).trim() + ', scale: 1, dpr: 1, _lmNickFont() { return "f"; }, _lmTextOk() { return true; } })', ctx);
     T.getOrCreateTextTexture = (t) => { texts.push(t); return null; };
-    T.drawWebGLTextQuad = () => { };
+    T.drawPixiTextQuad = () => { };
     const glText = (c) => { texts.length = 0; try {
-        T.drawWebGLCellText(c);
+        T.drawPixiCellText(c);
     }
     catch {
         texts.push('threw');
     } return texts.length; };
-    check('WebGL labels (drawWebGLCellText): no own name / mass on the main copy either, an enemy has its name', glText(proxy) === 0 && glText(Object.assign({}, proxy, { _lmOwnProxy: null })) > 0);
+    check('WebGL labels (drawPixiCellText): no own name / mass on the main copy either, an enemy has its name', glText(proxy) === 0 && glText(Object.assign({}, proxy, { _lmOwnProxy: null })) > 0);
     delete ctx.defaultmapsettings;
     delete ctx.defaultSettings;
     delete ctx.application;

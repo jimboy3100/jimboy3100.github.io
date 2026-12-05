@@ -530,7 +530,7 @@ check('the next server: the nick has its server colour, not the previous server\
     };
     const R0 = new Function('return (' + F0.factory.replace(/return R;\n\}$/, 'R.__lmColorInt = lmColorInt; return R;\n}') + ')')()(env);
     Object.assign(R0, { canvasWidth: 800, canvasHeight: 600, camX: 0, camY: 0, scale: 1 });
-    /* the cursor bubble instances of the PixiJS bubble mesh (drawWebGLBubbleBatchCursor) */
+    /* the cursor bubble instances of the PixiJS bubble mesh (drawPixiBubbleBatchCursor) */
     const bubbleData = new Float32Array(90);
     const rgbOf = (col) => {
         bubbleData.fill(-1);

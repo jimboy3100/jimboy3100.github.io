@@ -400,7 +400,7 @@ interface DrawRenderMock {
     drawPixiFood(...a: unknown[]): unknown;
     drawPixiTextPass(...a: unknown[]): unknown;
     drawWaves(...a: unknown[]): unknown;
-    drawWebGLCellText(...a: unknown[]): unknown;
+    drawPixiCellText(...a: unknown[]): unknown;
     ensureWebGLJellyCapacity(...a: unknown[]): boolean;
     render(...a: unknown[]): unknown;
     canvasWidth?: number;
@@ -1533,8 +1533,8 @@ check('one GLSL: the body mesh (_lmGlslCell), the grid quad (_lmGlslGrid), the f
     !/_lmGlslFood\(\)\.vs|_lmGlLinkProgram\(/.test(land) && /this\._lmGlslFood\(\)/.test(pworld) && !/#version 300 es/.test(pcells + pworld));
 check('the grid uniforms (_lmGridUniforms) and food instances (_lmFoodPrep / _lmFoodFill) drawn by PixiJS; the grid and food entries go to it (else Canvas2D)',
     /_lmGridUniforms\(\) \{/.test(shaders) && /this\._lmGridUniforms\(\)/.test(pworld) &&
-    /drawWebGLGridShader\(\) \{\s+return this\._lmPixi \? this\.drawPixiGrid\(\) : false;/.test(shaders) &&
-    /drawFoodWebGL\(list\) \{\s+return this\._lmPixi \? this\.drawPixiFood\(list\) : false;/.test(land) &&
+    /drawPixiGridShader\(\) \{\s+return this\._lmPixi \? this\.drawPixiGrid\(\) : false;/.test(shaders) &&
+    /drawPixiFoodList\(list\) \{\s+return this\._lmPixi \? this\.drawPixiFood\(list\) : false;/.test(land) &&
     /this\._lmFoodPrep\(list\)/.test(pworld) && /this\._lmFoodFill\(T, S\)/.test(pworld));
 check('the render-pixi files touch PIXI only inside methods (nothing at load time)',
     [R('LMexpress/engine/core/render/render-pixi-init.js'), pcells, pworld, R('LMexpress/engine/core/render/render-pixi-text.js')].every((s) => !/^\s{0,4}(var|const|let)?\s*\w*\s*=?\s*(window\.)?PIXI\b/m.test(s)));
@@ -4315,7 +4315,7 @@ b = adopted();
             method(pcells, '_lmPixiOrdPass'),
             method(text, '_lmTextPassCells'),
             method(text, '_lmLabelBase'),
-            method(text, 'drawWebGLCellText'),
+            method(text, 'drawPixiCellText'),
             method(text, '_lmMassTexture')
         ].map((s) => s.replace(/,\s*$/, '')).join(',\n') + '});',
         pt.ctx
@@ -4331,7 +4331,7 @@ b = adopted();
     Dt._lmPixiOrdText = () => {};
     Dt._lmPixiOrdFlush = () => {};
     const tried: number[] = [];
-    Dt.drawWebGLCellText = (c: unknown) => { const c0 = c as { id: number }; tried.push(c0.id); if (c0.id === 2) throw new Error('glyph fail'); };
+    Dt.drawPixiCellText = (c: unknown) => { const c0 = c as { id: number }; tried.push(c0.id); if (c0.id === 2) throw new Error('glyph fail'); };
     Dt.gl = null; Dt._lmPixi = { textSegs: [] } as unknown as PixiStateMock; Dt._lmPixiTextMiss = false;
     Dt._lmTextPassCells(mkCells());
     const pixiOrdAbort = Dt._lmPixiTextMiss === true && tried.join() === '1,2';
@@ -4342,20 +4342,20 @@ b = adopted();
     Dt._lmTextPassCells(mkCells());
     const legacyBestEffort = Dt._lmPixiTextMiss === false && tried.join() === '1,2,3';
 
-    /* 2) drawWebGLCellText sets _lmPixiTextMiss when required nickname entry is null in Pixi */
-    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + method(text, 'drawWebGLCellText').replace(/,\s*$/, '') + '});', pt.ctx);
+    /* 2) drawPixiCellText sets _lmPixiTextMiss when required nickname entry is null in Pixi */
+    vm.runInContext('window._lmMergeDescriptors(window.drawRender, {' + method(text, 'drawPixiCellText').replace(/,\s*$/, '') + '});', pt.ctx);
     Dt._lmTextOk = () => true;
     Dt.scale = 1;
     Dt._lmNickFont = () => '700 20px Ubuntu';
     Dt.getOrCreateTextTexture = () => null;
     let quadCalls = 0;
-    Dt.drawWebGLTextQuad = () => { quadCalls++; };
+    Dt.drawPixiTextQuad = () => { quadCalls++; };
     const nickCell = { x: 0, y: 0, size: 80, targetNick: 'RequiredNick', _webglRendered: true, _webglZ: 0.5 };
     Dt.gl = null; Dt._lmPixi = { frameN: 1 } as unknown as PixiStateMock; Dt._lmPixiTextMiss = false;
-    Dt.drawWebGLCellText(nickCell);
+    Dt.drawPixiCellText(nickCell);
     const pixiNickNullMiss = Dt._lmPixiTextMiss === true && quadCalls === 0;
     Dt.gl = {}; Dt._lmPixi = null; Dt._lmPixiTextMiss = false;
-    Dt.drawWebGLCellText(nickCell);
+    Dt.drawPixiCellText(nickCell);
     const legacyNickNullOk = Dt._lmPixiTextMiss === false && quadCalls === 0;
 
     /* 3) _lmMassTexture distinguishes intentional budget deferral from scheduled raster failure */
