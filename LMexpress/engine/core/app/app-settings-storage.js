@@ -106,8 +106,11 @@
             if (!due)
                 return;
             try {
-                if (window.toastr)
-                    toastr.info(lmT('settings.renderBackendNote'));
+                if (!window.toastr)
+                    return;
+                /** @type {LmToastr} */
+                var t = toastr;
+                t.info(lmT('settings.renderBackendNote'));
             }
             catch (e) { }
         },

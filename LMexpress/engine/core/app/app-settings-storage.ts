@@ -82,7 +82,12 @@
          * fold did it (the load, the import once it is applied). */
         _lmRenderBackendNotice(due) {
             if (!due) return;
-            try { if (window.toastr) toastr.info(lmT('settings.renderBackendNote')); } catch (e) { }
+            try {
+                if (!window.toastr) return;
+                /** @type {LmToastr} */
+                var t: LmToastr = toastr;
+                t.info(lmT('settings.renderBackendNote'));
+            } catch (e) { }
         },
         saveSettings(option, name) {
             if (name === 'ogarioSettings' && this._lmSettingsLoadPending) return false;

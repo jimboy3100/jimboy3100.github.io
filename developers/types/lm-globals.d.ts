@@ -129,4 +129,12 @@ interface Window {
 }
 declare var defaultSettings: any;                 /* engine/core/settings/settings-theme.js */
 declare var toastr: any;                          /* vendor/toastr.min.js */
+/* the toastr calls a typed caller makes (toastr stays any for the rest): read it into a variable of this
+ * type (var t: LmToastr = toastr) after the window.toastr check */
+interface LmToastr {
+    info(msg: string, title?: string, opts?: object): unknown;
+    success(msg: string, title?: string, opts?: object): unknown;
+    warning(msg: string, title?: string, opts?: object): unknown;
+    error(msg: string, title?: string, opts?: object): unknown;
+}
 declare function lmT(key: string, vars?: unknown): string;                   /* languages/lm-i18n.js */
