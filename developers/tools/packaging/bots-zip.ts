@@ -1,6 +1,6 @@
 /* Builds LMexpress/bots/agario-bots2/agario-bots.zip, the download of the Node.js bot server, from the
  * files of that folder as the repository holds them (no node_modules: install.bat installs them).
- * node developers/bots-zip.js */
+ * node developers/tools/packaging/bots-zip.js */
 import fs = require('fs');
 import path = require('path');
 import cp = require('child_process');

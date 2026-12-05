@@ -52,12 +52,12 @@
    "probes": ["i18n-misc", "lmx-lang", "zzzz-i18n"]
   },
   "loaders": {
-   "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/LMexpress.sniff*.js", "LMexpress/legend.sniff2.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/extension/**", "LMexpress/addons/**", "ExampleScripts/**", "developers/audit/public-urls.json", "developers/audit/manifest.json", "LMexpress/utils/legendhelper.js", "developers/loader/**", "developers/loader-build.js", "developers/extension-zip.js", "developers/tools/packaging/extension-zip.js", "developers/audit/audit.js", "developers/audit/references.js", "developers/audit/reachability.js", "developers/audit/network.js", "developers/audit/duplicates.js", "developers/audit/html-execution.js", "developers/audit/exceptions.json"],
+   "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/LMexpress.sniff*.js", "LMexpress/legend.sniff2.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/extension/**", "LMexpress/addons/**", "ExampleScripts/**", "developers/audit/public-urls.json", "developers/audit/manifest.json", "LMexpress/utils/legendhelper.js", "developers/loader/**", "developers/tools/packaging/extension-zip.js", "developers/audit/audit.js", "developers/audit/references.js", "developers/audit/reachability.js", "developers/audit/network.js", "developers/audit/duplicates.js", "developers/audit/html-execution.js", "developers/audit/exceptions.json"],
    "tests": ["loader-contract", "loadorder", "public-url-contract", "extension", "libguard", "lmhooks", "statehooks", "publicapi", "repo-integrity", "voicechat", "deltaaddon", "legacyextras", "auditmedia", "userscriptapi", "vendor", "release-identity"],
    "chrome": ["agarloader"]
   },
   "bots": {
-   "paths": ["LMexpress/bots/**", "LMexpress/bots/agario-bots2/README.md", "developers/bots-zip.js", "developers/tools/packaging/bots-zip.js", "developers/tests/bot-update-check.test.cts", "developers/tests/bot-update-check.test.cjs"],
+   "paths": ["LMexpress/bots/**", "LMexpress/bots/agario-bots2/README.md", "developers/tools/packaging/bots-zip.js", "developers/tests/bot-update-check.test.cts", "developers/tests/bot-update-check.test.cjs"],
    "tests": ["bots", "lbbots", "bot-update-check.test"],
    "probes": ["bots-browser"]
   },

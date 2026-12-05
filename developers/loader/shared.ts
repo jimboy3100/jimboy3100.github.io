@@ -1,8 +1,8 @@
 /*
  * Legend Express: the bootstrap code both loaders share, the userscript (LMexpress/LMexpress.user.js) and the
- * extension (LMexpress/extension/content.js). developers/loader-build.js compiles this native source
+ * extension (LMexpress/extension/content.js). developers/loader/build.js compiles this native source
  * to shared.js and writes the generated body into both lmx-shared regions: edit this TS file and run
- *   node developers/loader-build.js
+ *   node developers/loader/build.js
  * Each loader keeps its own browser adapter around it (how it is switched on, fetches the page, writes it
  * over agar.io's and where it keeps its saved release; the release record, dropping it through a store adapter and the failure page
  * built from the loader's texts are shared). Plain ES5 that only declares things and reads the page load's

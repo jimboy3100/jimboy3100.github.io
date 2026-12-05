@@ -2,7 +2,7 @@
  * document_start, before the asynchronous on/off switch answers and the page is downloaded, so a
  * slow worker or download can no longer leave the player in the vanilla game. The switch is
  * mirrored in localStorage; an out-of-date mirror costs one reload. Only one Legend Express loader
- * owns a page load (lm-loader-owner); rules_legend.json; the Firefox package (developers/extension-zip.js).
+ * owns a page load (lm-loader-owner); rules_legend.json; the Firefox package (developers/tools/packaging/extension-zip.js).
  * node developers/tests/extension.js */
 import fs = require('fs');
 import path = require('path');
@@ -1341,7 +1341,7 @@ check('SEC-02: no mi.com rule or host permission; the client turns a mi.com Senp
     /t = t\.replace\('mi\.com', 'senpa\.io'\);\s*this\.ws = t;/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8')));
 
 /* the Firefox package: same files, the manifest differs only where Firefox needs it */
-const extZip = require(path.join(__dirname, '..', 'extension-zip.js')) as {
+const extZip = require(path.join(__dirname, '..', 'tools', 'packaging', 'extension-zip.js')) as {
     firefoxManifest(m: ExtensionManifestJson): ExtensionManifestJson;
     packageFiles(dir: string, prefix: string): string[];
 };
@@ -1586,8 +1586,8 @@ const adOff = /<head><meta charset="utf-8"><script>try \{ if \(window\.aiptag\) 
 check('userscript: a partial start switches off AdinPlay\'s interstitial at the takeover', adOff.test(runUs('/', [el({})]).writes[0] || ''));
 check('userscript: an early start: no script in the takeover screen', !/<script/i.test(runUs('/', []).writes[0] || ''));
 
-/* one bootstrap: developers/loader/shared.js is in both loaders as developers/loader-build.js writes it */
-const loaderBuild = require(path.join(__dirname, '..', 'loader-build.js')) as { run(checkOnly: boolean): string[] };
+/* one bootstrap: developers/loader/shared.js is in both loaders as developers/loader/build.js writes it */
+const loaderBuild = require(path.join(__dirname, '..', 'loader', 'build.js')) as { run(checkOnly: boolean): string[] };
 const staleLoaders = loaderBuild.run(true);
 check('shared bootstrap: both loaders carry developers/loader/shared.js as generated', staleLoaders.length === 0, staleLoaders.join());
 /* the shared owner records, seen from the userscript */

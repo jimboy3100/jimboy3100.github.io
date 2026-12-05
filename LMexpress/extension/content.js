@@ -3,10 +3,10 @@
 /*MIT License*/
 /*
  * The owner records, the agar.io/normal note, the stage records, the init call with its signal and the release record are the
- * userscript's code too (LMexpress.user.js): developers/loader-build.js writes developers/loader/shared.js into
+ * userscript's code too (LMexpress.user.js): developers/loader/build.js writes developers/loader/shared.js into
  * both, between the lmx-shared markers. Everything else here is this extension's own adapter.
  */
-/* lmx-shared:start */ /* GENERATED from developers/loader/shared.ts by developers/loader-build.js: edit it there */
+/* lmx-shared:start */ /* GENERATED from developers/loader/shared.ts by developers/loader/build.js: edit it there */
 /* ---- single owner: with both loaders installed only one takes over agar.io's page. The one that does names
  * itself first, in sessionStorage and on <html>, as "<extension|userscript>:<performance.timeOrigin>". ---- */
 var LMX_OWNER_KEY = 'lm-loader-owner', LMX_OWNER_ATTR = 'data-lm-loader';

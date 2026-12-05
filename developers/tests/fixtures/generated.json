@@ -72,7 +72,7 @@
         "developers/loader/build.js",
         "--check"
       ],
-      "fix": "edit developers/loader/shared.ts and run: node developers/loader-build.js"
+      "fix": "edit developers/loader/shared.ts and run: node developers/loader/build.js"
     },
     {
       "id": "skin-registry",

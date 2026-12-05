@@ -3,7 +3,7 @@
 /* Builds the Legend Express extension packages from LMexpress/extension (one code base):
  *   LMexpress/LegendExpressExtension.zip          Chrome, Edge, Brave, Opera, Vivaldi (manifest as it is)
  *   LMexpress/LegendExpressExtension-firefox.zip  Firefox desktop and Android (manifest from firefoxManifest)
- * node developers/extension-zip.js */
+ * node developers/tools/packaging/extension-zip.js */
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");

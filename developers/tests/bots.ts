@@ -932,7 +932,7 @@ for (const file of ['server.js', 'server-fast.js']) {
 
 // ---- agario-bots.zip (the README's download of the Node.js server): the current files, byte for byte ----
 {
-    const { FILES, fileBytes } = require(path.join(__dirname, '..', 'bots-zip.js')) as { FILES: string[]; fileBytes: (f: string) => Buffer };
+    const { FILES, fileBytes } = require(path.join(__dirname, '..', 'tools', 'packaging', 'bots-zip.js')) as { FILES: string[]; fileBytes: (f: string) => Buffer };
     const zip = fs.readFileSync(path.join(botsDir, 'agario-bots.zip'));
     /* entries from the central directory, data inflated from each local header */
     const entries: Record<string, Buffer> = {};
@@ -947,7 +947,7 @@ for (const file of ['server.js', 'server-fast.js']) {
         p += 46 + nlen + xlen + clen;
     }
     const names = Object.keys(entries);
-    const hint = ' (rebuild: node developers/bots-zip.js)';
+    const hint = ' (rebuild: node developers/tools/packaging/bots-zip.js)';
     check('agario-bots.zip holds exactly the server files, no node_modules' + hint,
         names.length === FILES.length && FILES.every((f) => entries[f]) && !names.some((n) => /node_modules|\//.test(n)));
     const stale = FILES.filter((f) => !entries[f] || !entries[f].equals(fileBytes(f)));

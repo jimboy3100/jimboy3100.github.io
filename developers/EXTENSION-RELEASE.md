@@ -6,7 +6,7 @@ The extension manifest and generated Chromium/Firefox ZIPs are the repository pa
 
 - Candidate: 1.9.1. Preserve the existing Chrome Web Store item and original icon16.png, icon48.png and icon128.png.
 - The in-game notification in LMexpress/modules/boot/version.js tracks the actual public Chrome Web Store version, 1.8.1, verified from the official public CRX manifest on 2026-12-01. It links to the existing store item, not the repository ZIP, and never prompts a newer unpacked build to downgrade. Do not advance the threshold to 1.9.1 until Google actually publishes that version. Verify the approved release again in the dashboard and public CRX.
-- Chrome and Firefox use one source directory: LMexpress/extension. Generate both archives with node developers/extension-zip.js. Do not edit the archives directly.
+- Chrome and Firefox use one source directory: LMexpress/extension. Generate both archives with node developers/tools/packaging/extension-zip.js (cd developers && npm run package:extension). Do not edit the archives directly.
 - The shared loader bootstrap is generated from developers/loader/shared.js; edit it there, not inside the generated markers. Changes outside those markers are extension-specific.
 - No new browser permissions, store IDs, or workflow changes are required by the 1.9.1 fixes.
 

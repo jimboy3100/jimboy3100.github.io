@@ -3,7 +3,7 @@
 
 /*
  * The owner records, the agar.io/normal note, the stage records, the init call with its signal and the release record are the
- * userscript's code too (LMexpress.user.js): developers/loader-build.js writes developers/loader/shared.js into
+ * userscript's code too (LMexpress.user.js): developers/loader/build.js writes developers/loader/shared.js into
  * both, between the lmx-shared markers. Everything else here is this extension's own adapter.
  */
 /* lmx-shared:slot */

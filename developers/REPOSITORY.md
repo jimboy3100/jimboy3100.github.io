@@ -236,8 +236,9 @@ names in several modules; compared by behaviour, they stay separate (merging the
 
 Packaging implementations are now under developers/tools/packaging/, the bootstrap generator
 is beside its shared source in developers/loader/, and local knowledge and manual site tools
-are in developers/tools/knowledge/ and developers/tools/site/. Original CLI and import entry
-points remain functional compatibility adapters; edit the canonical implementation only.
+are in developers/tools/knowledge/ and developers/tools/site/. Run and import them there (or
+through the developers/package.json scripts); the former root adapters of developers/ are retired
+(REPO-O14) and only developers/indexnow.py remains as a compatibility entry point.
 No runtime or generated download URL has moved. Unpublished handoffs stay local in
 developers/handoffs/temp/ (temp/ was removed); new explicitly public handoffs belong in developers/handoffs/ by feature/date.
 

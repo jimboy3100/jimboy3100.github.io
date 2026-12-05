@@ -10,10 +10,10 @@ Edit the `.ts`, run `node developers/tools/build-node-typescript.js --write`, th
 
 | Responsibility | Canonical implementation | Existing compatible command |
 | --- | --- | --- |
-| Extension packages | [packaging/extension-zip.js](packaging/extension-zip.js) | `node developers/extension-zip.js` |
-| Bot server package | [packaging/bots-zip.js](packaging/bots-zip.js) | `node developers/bots-zip.js` |
-| Shared userscript/extension bootstrap | [../loader/build.js](../loader/build.js) | `node developers/loader-build.js` (or `--check`) |
-| Public knowledge MCP (local stdio) | [knowledge/knowledge-mcp.cjs](knowledge/knowledge-mcp.cjs) | `node developers/knowledge-mcp.cjs` |
+| Extension packages | [packaging/extension-zip.js](packaging/extension-zip.js) | `node developers/tools/packaging/extension-zip.js` (`npm run package:extension`) |
+| Bot server package | [packaging/bots-zip.js](packaging/bots-zip.js) | `node developers/tools/packaging/bots-zip.js` (`npm run package:bots`) |
+| Shared userscript/extension bootstrap | [../loader/build.js](../loader/build.js) | `node developers/loader/build.js` (or `--check`; `npm run build:loader` / `check:loader`) |
+| Public knowledge MCP (local stdio) | [knowledge/knowledge-mcp.cjs](knowledge/knowledge-mcp.cjs) | `node developers/tools/knowledge/knowledge-mcp.cjs` (`npm run knowledge-mcp`) |
 | Manual IndexNow | [site/indexnow.py](site/indexnow.py) | `python developers/indexnow.py` (use `--dry-run` to preview) |
 | Type check (`.ts` sources; every compiler config has `allowJs: false`) | [typecheck.js](typecheck.js) | `node developers/tools/typecheck.js` (needs the TypeScript pinned in `developers/package.json`, 5.4.5: `developers/node_modules`, the main checkout's from a worktree, global `npm root -g`, or `tsc` on the PATH; else exit 1. `--contracts-only`: contracts only, prints SKIP. Then the any-flow ratchet: per file the accesses through Window's any index, through the LmConnection / LmCell / LmProtoMessage any index and on an any receiver, against `developers/tests/fixtures/anyflow-baseline.json`; `--update` only lowers it) |
 | Node TypeScript build | [build-node-typescript.js](build-node-typescript.js) | `node developers/tools/build-node-typescript.js --write` / `--check` (tools, bots, tests, relay server to committed CommonJS). The top-level `tools/*.ts\|cts` and `tests/*.ts\|cts` (also `tests/lib/`, `tests/fixtures/`) are found by glob with an explicit exclusion list: a new tool or test needs no list edit, `--write` compiles it and records it in `tsconfig.node.json`/`tsconfig.tests.json` `files` and `tests/fixtures/generated.json`, `--check` reports a stale inventory. TypeScript and `@types/node` are resolved like the type check (`developers/node_modules`, the main checkout's from a worktree, global `npm root -g`); when one is missing it prints one `cd developers && npm ci` line |
@@ -26,10 +26,11 @@ Edit the `.ts`, run `node developers/tools/build-node-typescript.js --write`, th
 | Architecture inventory (#80 A0) | [architecture-inventory.js](architecture-inventory.js) | `node developers/tools/architecture-inventory.js` (checks the owners of the State ownership table of `ARCHITECTURE.md` against the code) / `--write` (regenerates `developers/ARCHITECTURE-INVENTORY.md` and the size and graph regions of `developers/ARCHITECTURE-REPORT.md`; no HEAD or commit stamp, so two runs give the same bytes) / `--check` (renders both in memory and fails when they differ: the architecture-docs generator of `developers/tests/generated.js`); also the size ratchet (ARCH-A1): files over 1,000 lines and functions over 200 own lines may not grow, new ones may not appear (`developers/tests/fixtures/size-baseline.json`; `--update` only lowers it, `--size-only` runs only the ratchet, `--self-test` proves it) |
 | Feature verification | [verify.js](verify.js) | `node developers/tools/verify.js <feature> --dry` / `--changed --dry` (plan candidates and uncovered files; choose 1–3 per patch) / `--changed --run [--jobs N] [--budget S]` (run the ranked plan: changed tests, tests naming a changed file, feature tests, architecture checks; `*.md`-only changes run nothing; writes `developers/tests/out/verify-last.json`) / `--changed --integration` (explicit broad gate) / `--list` |
 
-The original five entry points (`developers/extension-zip.js`, `bots-zip.js`, `loader-build.js`,
-`knowledge-mcp.cjs`, `indexnow.py`) remain thin compatibility adapters. Edit the canonical
-implementation's `.ts` / `.cts` source only (the `.js` / `.cjs` adapters are generated from their own `.ts` / `.cts` too). Existing imports retain their public exports; generated loader marker
-text, package locations, invocation arguments and MCP stdio protocol remain unchanged.
+Run the canonical implementations above directly, or through the `developers/package.json` scripts
+(`package:extension`, `package:bots`, `build:loader`, `check:loader`, `knowledge-mcp`). The root
+adapters `extension-zip`, `bots-zip`, `loader-build` and `knowledge-mcp` of `developers/` are retired
+(REPO-O14, records in `developers/audit/manifest.json`); `developers/indexnow.py` remains the one thin
+compatibility adapter. Package locations, invocation arguments and the MCP stdio protocol are unchanged.
 Do not run packaging or IndexNow merely to check the folder layout. Use the existing
 extension, bots and loader checks when their underlying functionality changes.
 

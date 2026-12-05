@@ -11,7 +11,12 @@
     "check:node-ts-output": "node tools/build-node-typescript.js --check",
     "doctor": "node tools/doctor.js",
     "generated": "node tests/generated.js",
-    "verify:plan": "node tools/verify.js --changed --dry"
+    "verify:plan": "node tools/verify.js --changed --dry",
+    "build:loader": "node loader/build.js",
+    "check:loader": "node loader/build.js --check",
+    "package:extension": "node tools/packaging/extension-zip.js",
+    "package:bots": "node tools/packaging/bots-zip.js",
+    "knowledge-mcp": "node tools/knowledge/knowledge-mcp.cjs"
   },
   "engines": {
     "node": ">=22"

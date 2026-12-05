@@ -47,7 +47,7 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
   each `L.load` says what runs; analytics records every game, the gamepad reads only connected pads).
 - The bootstrap copies stay identical (`loader-contract.js`); change all of them in one commit.
 - Public loader URLs never move (`developers/audit/public-urls.json`). The userscript and extension share
-  `developers/loader/shared.js` (generated into them by `node developers/loader-build.js`).
+  `developers/loader/shared.js` (generated into them by `node developers/loader/build.js`).
 - `feature-loaders.js` sets `window._lmEngineBootReady` and starts `thelegendmodproject()` when
   `engine/ogario.v4.static.js` ran first.
 
@@ -60,7 +60,7 @@ loaded), `window._lmAnalyticsLoad`.
 ## Verification
 
 `node developers/tests/<name>.js`: `loader-contract.js`, `loadorder.js`, `public-url-contract.js`,
-`extension.js`, `helperowners.js` (update notice checks are in `loader-contract.js`); `node developers/loader-build.js --check`.
+`extension.js`, `helperowners.js` (update notice checks are in `loader-contract.js`); `node developers/loader/build.js --check`.
 `node developers/tools/verify.js loaders` runs the feature's set (with `repo-integrity.js`, `libguard.js`,
 `publicapi.js`, `auditmedia.js`; `helperowners.js` runs with the architecture checks).
 The feature modules have their own tests ([developers/tests/README.md](../../../../developers/tests/README.md)).

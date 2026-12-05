@@ -53,7 +53,7 @@
  *   recovery     a takeover that came after agar.io had started, a cached page that does not start
  *   diagnostics  sessionStorage "lmx-boot": the stages with their times, the source, any conflict
  * The owner records, the agar.io/normal note, the stage records, the init call with its signal and the release record are the
- * extension's code too (extension/content.js): developers/loader-build.js writes developers/loader/shared.js
+ * extension's code too (extension/content.js): developers/loader/build.js writes developers/loader/shared.js
  * into both, between the lmx-shared markers. Everything else here is this loader's own adapter.
  */
 (function () {

@@ -3,9 +3,9 @@
 /* Writes the shared Legend Express bootstrap (developers/loader/shared.js) into both loaders, between their
  * lmx-shared markers: the userscript LMexpress/LMexpress.user.js and the extension's LMexpress/extension/content.js.
  * Everything outside the markers is that loader's own browser adapter.
- *   node developers/loader-build.js            write both
- *   node developers/loader-build.js --check    exit 1 when one is out of date (nothing written)
- * After a change of content.js, rebuild the extension packages: node developers/extension-zip.js */
+ *   node developers/loader/build.js            write both
+ *   node developers/loader/build.js --check    exit 1 when one is out of date (nothing written)
+ * After a change of content.js, rebuild the extension packages: node developers/tools/packaging/extension-zip.js */
 const fs = require("fs");
 const path = require("path");
 const extensionI18n = require("../i18n/extension");
@@ -137,7 +137,7 @@ function region(sharedSource = fs.readFileSync(SOURCE, 'utf8')) {
     const body = src.replace(/^\/\*[\s\S]*?\*\/\n+/, '');
     if (/[^\x00-\x7e]/.test(body))
         throw new Error('developers/loader/shared.js must be ASCII (the userscript is)');
-    return A + ' /* GENERATED from developers/loader/shared.ts by developers/loader-build.js: edit it there */\n' + body.replace(/\n*$/, '\n');
+    return A + ' /* GENERATED from developers/loader/shared.ts by developers/loader/build.js: edit it there */\n' + body.replace(/\n*$/, '\n');
 }
 function spliceOnce(text, slot, replacement, file) {
     const idx = text.indexOf(slot);
@@ -269,7 +269,7 @@ function main() {
     const core = process.argv.indexOf('--core') >= 0;
     const stale = core ? runCore(check) : run(check);
     if (check && stale.length) {
-        console.log('out of date (run node developers/loader-build.js' + (core ? ' --core' : '') + '): ' + stale.join(', '));
+        console.log('out of date (run node developers/loader/build.js' + (core ? ' --core' : '') + '): ' + stale.join(', '));
         process.exit(1);
     }
     console.log(stale.length ? (check ? '' : 'written: ') + stale.join(', ') : 'loaders up to date');

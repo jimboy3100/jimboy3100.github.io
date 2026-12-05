@@ -5,7 +5,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
  * document_start, before the asynchronous on/off switch answers and the page is downloaded, so a
  * slow worker or download can no longer leave the player in the vanilla game. The switch is
  * mirrored in localStorage; an out-of-date mirror costs one reload. Only one Legend Express loader
- * owns a page load (lm-loader-owner); rules_legend.json; the Firefox package (developers/extension-zip.js).
+ * owns a page load (lm-loader-owner); rules_legend.json; the Firefox package (developers/tools/packaging/extension-zip.js).
  * node developers/tests/extension.js */
 const fs = require("fs");
 const path = require("path");
@@ -1027,7 +1027,7 @@ check('SEC-02: the Origin rules only set Origin on WebSockets opened from agar.i
 check('SEC-02: no mi.com rule or host permission; the client turns a mi.com Senpa address into senpa.io before it connects', !manifest.host_permissions.some((hp) => /mi\.com/.test(hp)) && !allRules.some((x) => JSON.stringify(x.rule.condition).includes('mi.com')) &&
     /t = t\.replace\('mi\.com', 'senpa\.io'\);\s*this\.ws = t;/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8')));
 /* the Firefox package: same files, the manifest differs only where Firefox needs it */
-const extZip = require(path.join(__dirname, '..', 'extension-zip.js'));
+const extZip = require(path.join(__dirname, '..', 'tools', 'packaging', 'extension-zip.js'));
 const ff = extZip.firefoxManifest(manifest);
 check('Firefox manifest: background as an event page, an add-on id, data collection declared', ff.background.scripts.join() === 'background.js' && !ff.background.service_worker &&
     /@/.test(ff.browser_specific_settings.gecko.id) && ff.browser_specific_settings.gecko.data_collection_permissions.required.join() === 'none' && parseFloat(ff.browser_specific_settings.gecko.strict_min_version) >= 128);
@@ -1218,8 +1218,8 @@ check('userscript: an ordered data: script, JSON data, a module: early', timingO
 const adOff = /<head><meta charset="utf-8"><script>try \{ if \(window\.aiptag\) window\.aiptag\.disableInterstitialAd = true;/;
 check('userscript: a partial start switches off AdinPlay\'s interstitial at the takeover', adOff.test(runUs('/', [el({})]).writes[0] || ''));
 check('userscript: an early start: no script in the takeover screen', !/<script/i.test(runUs('/', []).writes[0] || ''));
-/* one bootstrap: developers/loader/shared.js is in both loaders as developers/loader-build.js writes it */
-const loaderBuild = require(path.join(__dirname, '..', 'loader-build.js'));
+/* one bootstrap: developers/loader/shared.js is in both loaders as developers/loader/build.js writes it */
+const loaderBuild = require(path.join(__dirname, '..', 'loader', 'build.js'));
 const staleLoaders = loaderBuild.run(true);
 check('shared bootstrap: both loaders carry developers/loader/shared.js as generated', staleLoaders.length === 0, staleLoaders.join());
 /* the shared owner records, seen from the userscript */
