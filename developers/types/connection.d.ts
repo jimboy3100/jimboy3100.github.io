@@ -80,8 +80,9 @@ interface Window {
 /* The world reset (world-session.js _lmWorldReset, the one place that empties the world collections):
  * 'connection' a connection change, 'connection-keep-spect' a packet flush of this socket (the main
  * client keeps the multibox and spectator sockets' cells), 'replay' a replay start or Replay Studio
- * seek (also raises _lmProtoEpoch). */
-type LmWorldResetScope = 'connection' | 'connection-keep-spect' | 'replay';
+ * seek (also raises _lmProtoEpoch), 'main-only' the main connection's world with its socket open (Play
+ * under the spawn gate, the main death beside a living unit: the units' cells and the identity keep rule). */
+type LmWorldResetScope = 'connection' | 'connection-keep-spect' | 'replay' | 'main-only';
 interface LmConnection {
     _lmWorldReset(scope: LmWorldResetScope, why: string): void;
     /* the last reset's scope and reason */

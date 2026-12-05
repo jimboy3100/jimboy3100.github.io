@@ -201,17 +201,48 @@
          *                            anybody's until the next list, lmGhostRowLevel 0), and the world
          *                            epoch rises (AP-01: a compressed 102 message still inflating
          *                            belongs to the world before, onMobileData drops its reply; the
-         *                            merge timing readers see the new epoch as unknown). */
+         *                            merge timing readers see the new epoch as unknown).
+         *   'main-only'              the main connection's world goes while its socket stays open and
+         *                            nothing was cleared by the server: Play under the spawn gate
+         *                            (onPlay: the spectate view before the spawn) and the main
+         *                            player's death beside a living multibox unit (onPlayerDeath).
+         *                            The multibox and spectator sockets' cells, pellets, viruses and
+         *                            fading removed cells stay (with their slots, _removedIdx), and so
+         *                            do the units' own cells (playerCellsMulti), the own cell ids, the
+         *                            colours per nick and the per-connection index. The identity keep
+         *                            rule: the server still counts the main cells as ours and sends
+         *                            them later as plain updates (no colour, skin or name), so what
+         *                            each player cell was added with is kept in the cell identities
+         *                            first (updateCells _lmIdMem; on agar.io, same record format, the
+         *                            map starts here; Expanding Land keeps them anyway). */
         /**
          * @param {LmWorldResetScope} scope
          * @param {string} why
          */
         _lmWorldReset(scope, why) {
-            if (scope !== 'connection' && scope !== 'connection-keep-spect' && scope !== 'replay')
+            if (scope !== 'connection' && scope !== 'connection-keep-spect' && scope !== 'replay' && scope !== 'main-only')
                 throw new Error('[world] unknown reset scope: ' + scope);
-            var keepSp = scope === 'connection-keep-spect' && this === window.legendmod;
+            var mainOnly = scope === 'main-only';
+            var keepSp = mainOnly || (scope === 'connection-keep-spect' && this === window.legendmod);
             /** @param {LmCell | null | undefined} c */
             var isSp = function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; };
+            /** @type {Record<string, LmCell | null | undefined>} */
+            var idx = this.indexedCells || {};
+            if (mainOnly) {
+                /* the identity keep rule (before the main cells leave the index) */
+                /** @type {Map<number, LmCellIdentity> | null} */
+                var idKeep = this._lmCellIdentity ||
+                    (this.connectionIntegrity && !this.isLegendWorld ? (this._lmCellIdentity = new Map()) : null);
+                if (idKeep) {
+                    for (var ik in idx) {
+                        var dc = idx[ik];
+                        if (!dc || isSp(dc) || dc.isFood || dc.isVirus || dc.isEjected || idKeep.has(+ik))
+                            continue;
+                        var dn = dc._lmSrvName || dc.targetNick || '';
+                        idKeep.set(+ik, { color: dc.color || null, srv: null, skin: dc.skin || null, name: dn, named: !!dn });
+                    }
+                }
+            }
             if (this._lmCellIdentity) {
                 if (scope === 'replay')
                     this._lmCellIdentity.clear();
@@ -222,13 +253,14 @@
                         this._lmCellIdentity = null;
                 }
             }
-            if (scope !== 'connection-keep-spect')
+            if (scope !== 'connection-keep-spect' && !mainOnly)
                 this.cellcolors = Object.create(null);
             if (keepSp) {
                 var keptIdx = /** @type {Record<string, LmCell>} */ ({});
-                for (var ki in this.indexedCells) {
-                    if (isSp(this.indexedCells[ki]))
-                        keptIdx[ki] = this.indexedCells[ki];
+                for (var ki in idx) {
+                    var kc = idx[ki];
+                    if (kc && isSp(kc))
+                        keptIdx[ki] = kc;
                 }
                 this.indexedCells = keptIdx;
                 this.cells = lmIdxFilter(this.cells || [], '_cellsIdx', isSp);
@@ -249,9 +281,11 @@
                 this.playerCells = [];
                 this.playerCellsMulti = []; //for multi fix
             }
-            this.playerCellIDs = [];
-            if (this._playerCellIDSet)
-                this._playerCellIDSet.clear();
+            if (!mainOnly) {
+                this.playerCellIDs = [];
+                if (this._playerCellIDSet)
+                    this._playerCellIDSet.clear();
+            }
             if (keepSp) {
                 this.food = lmIdxClear(this.food, '_foodIdx');
                 /* the other connections' pellets stay in the food list, this socket's go */
@@ -268,7 +302,11 @@
                     lmObsResetAll();
                 this.viruses = [];
             }
-            this.removedCells = [];
+            /* with their slots (_removedIdx): a kept copy with a stale slot never left the list (its
+             * fade end and the hidden-copy clean-up check the slot) */
+            /** @type {LmCell[] | null | undefined} */
+            var rem = mainOnly ? this.removedCells : null;
+            this.removedCells = rem ? lmIdxFilter(rem, '_removedIdx', isSp) : [];
             if (scope === 'replay') {
                 this._lmGhostRows = null;
                 this._lmProtoEpoch = (this._lmProtoEpoch || 0) + 1;
