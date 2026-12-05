@@ -1,5 +1,35 @@
 {
  "about": "Dependency directions that are not allowed (developers/tests/boundaries.js; owner plan \"new 7\" sections 2 and 12C). from: path prefixes the rule applies to. tokens: code patterns (regular expressions, comments and strings left out). names.definedIn: path prefixes whose functions the from-files must not call (names.reads: nor read their globals; names.each: every folder under definedIn, but names.except, against the others). writes: assignments to a state field (regular expressions used as written) outside its owner files (owner). members.definedIn: path prefixes whose private members (._name) the from-files must not read or write. sample / clean: code every tokens / writes pattern must hit / none may hit (the self-test). pool: folders whose files share one debt key (renderer retirement: moving a use inside the folder is neutral). selftest: a line added to a copy of a file (or to a new file) that the named rule must catch. debt: the uses that existed when the rule was added (2026-11-30; the domain, feature, state, privates, mergetimer, quick-respawn and protobuf rules 2026-12-05) (file or pooled folder: count): never raise it, lower it with node developers/tests/boundaries.js --update. allow: \"file|what\": \"reason\" for a use that is right for a reason the scan cannot see (what: the function name, or the matched text such as document. / $( / toastr. / .sendMessage(, as --list prints it).",
+ "pool": [
+  "LMexpress/engine/core/render/"
+ ],
+ "selftest": [
+  {
+   "rule": "domain-dom",
+   "file": "LMexpress/engine/core/multibox/mb-players.js",
+   "insert": "document.body;"
+  },
+  {
+   "rule": "core-features",
+   "file": "LMexpress/engine/core/world/selftest-new.js",
+   "insert": "window.syncProfileTabUI();"
+  },
+  {
+   "rule": "engine-feature-privates",
+   "file": "LMexpress/engine/core/world/packet-dispatcher.js",
+   "insert": "if (window._lmReplayQuiet) x = 1;"
+  },
+  {
+   "rule": "state-gameMode",
+   "file": "LMexpress/engine/core/world/packet-dispatcher.js",
+   "insert": "this.gameMode = \":ffa\";"
+  },
+  {
+   "rule": "core-mergetimer",
+   "file": "LMexpress/engine/core/world/packet-dispatcher.js",
+   "insert": "MergeTimerController.reset();"
+  }
+ ],
  "rules": [
   {
    "id": "world-dom",
@@ -142,6 +172,745 @@
    "allow": {},
    "debt": {
     "LMexpress/engine/core/render/render-2d-overlays.js": 1
+   }
+  },
+  {
+   "id": "core-features",
+   "rule": "engine/core does not call or read the globals of feature code (modules/, LMmobile/, utils/, engine/mergetimer)",
+   "from": [
+    "LMexpress/engine/core/"
+   ],
+   "names": {
+    "definedIn": [
+     "LMexpress/modules/",
+     "LMmobile/",
+     "LMexpress/utils/",
+     "LMexpress/engine/mergetimer.js"
+    ],
+    "reads": true
+   },
+   "fix": "Let the feature subscribe: emit an LMEvents event or a hook from the core (engine/core/boot/lib-guard.ts) at this point and register the reaction in the feature module, or move the call into the feature.",
+   "allow": {
+    "*|LM_IS_MOBILE": "capability query: the phone script (LMmobile) declares a touch page and the engine branches on the platform; it reads a flag, it does not drive the feature",
+    "*|lmIsEmulatedMouse": "capability query: LMmobile tells a touch-emulated mouse event from a real one; the engine only asks (typeof-guarded, event.isTrusted when LMmobile is absent)",
+    "LMexpress/engine/core/loader/feature-loaders.js|LMReplayStudio": "lazy load: the loader stand-in waits until replaystudio.js registered LMReplayStudio, then forwards the queued call (the loader is the feature entry point)",
+    "LMexpress/engine/core/loader/feature-loaders.js|LMPractice": "lazy load: the loader stand-in waits until practice.js registered LMPractice, then forwards the queued call (the loader is the feature entry point)",
+    "LMexpress/engine/core/loader/feature-loaders.js|_lmThemeWorkshopLoaded": "lazy load: the marker themeworkshop.js sets when its LMThemeWorkshop replaces the loader stand-in",
+    "LMexpress/engine/core/loader/feature-loaders.js|_lmDiscoveryLoaded": "lazy load: the marker discovery.js sets when its LMDiscovery replaces the loader stand-in",
+    "*|getParameterByName2": "launch-parameter reader of the boot layer (modules/boot/launch-params.ts: the page address, ?renderer= and the like), typeof-guarded and read-only; boot is below the engine, not a feature"
+   },
+   "debt": {
+    "LMexpress/engine/core/account/user-info.js": 1,
+    "LMexpress/engine/core/account/user-settings.js": 2,
+    "LMexpress/engine/core/agar-config/agar-actions.js": 8,
+    "LMexpress/engine/core/agar-config/agar-identity.js": 4,
+    "LMexpress/engine/core/agar-config/config-evaluators.js": 6,
+    "LMexpress/engine/core/agar-config/config-products.js": 2,
+    "LMexpress/engine/core/app/app-audio.js": 1,
+    "LMexpress/engine/core/app/app-chat-upload.js": 6,
+    "LMexpress/engine/core/app/app-input-actions.js": 2,
+    "LMexpress/engine/core/app/app-life-events.js": 12,
+    "LMexpress/engine/core/app/app-menu-build.js": 3,
+    "LMexpress/engine/core/app/app-menu-visibility.js": 2,
+    "LMexpress/engine/core/app/app-menu.js": 6,
+    "LMexpress/engine/core/app/app-minimap.js": 1,
+    "LMexpress/engine/core/app/app-ppv7.js": 8,
+    "LMexpress/engine/core/app/app-respawn.js": 6,
+    "LMexpress/engine/core/app/app-skin-upload.js": 5,
+    "LMexpress/engine/core/app/app-ui-bindings.js": 4,
+    "LMexpress/engine/core/app/app-visibility.js": 1,
+    "LMexpress/engine/core/boot/core-init.js": 2,
+    "LMexpress/engine/core/boot/lib-guard.js": 3,
+    "LMexpress/engine/core/boot/runtime-globals.js": 6,
+    "LMexpress/engine/core/economy/boosts.js": 2,
+    "LMexpress/engine/core/input/hotkeys-setup.js": 3,
+    "LMexpress/engine/core/input/input-handlers.js": 5,
+    "LMexpress/engine/core/loader/feature-loaders.js": 1,
+    "LMexpress/engine/core/multibox/mb-camera-hud.js": 6,
+    "LMexpress/engine/core/protocols/senpa.js": 3,
+    "LMexpress/engine/core/render/": 27,
+    "LMexpress/engine/core/replay/replay-runtime.js": 13,
+    "LMexpress/engine/core/rooms/private-rooms.js": 5,
+    "LMexpress/engine/core/settings/map-settings.js": 2,
+    "LMexpress/engine/core/settings/settings-theme.js": 4,
+    "LMexpress/engine/core/settings/theme-presets.js": 1,
+    "LMexpress/engine/core/spectator/spect-controller.js": 3,
+    "LMexpress/engine/core/stats/history-badges.js": 5,
+    "LMexpress/engine/core/ui/match-results.js": 2,
+    "LMexpress/engine/core/ui/team-panels.js": 3,
+    "LMexpress/engine/core/world/agar-world-updates.js": 6,
+    "LMexpress/engine/core/world/cell-entity.js": 3,
+    "LMexpress/engine/core/world/cell-labels.js": 7,
+    "LMexpress/engine/core/world/cell-model.js": 2,
+    "LMexpress/engine/core/world/economy-handlers.js": 6,
+    "LMexpress/engine/core/world/map-event.js": 3,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 27,
+    "LMexpress/engine/core/world/private-world-updates.js": 4,
+    "LMexpress/engine/core/world/world-session.js": 3,
+    "LMexpress/engine/core/world/ws-actions.js": 3,
+    "LMexpress/engine/core/world/ws-aim-auth.js": 3,
+    "LMexpress/engine/core/world/ws-client.js": 1,
+    "LMexpress/engine/core/world/ws-lifecycle.js": 4,
+    "LMexpress/engine/core/world/ws-replay.js": 3,
+    "LMexpress/engine/core/world/ws-spawn.js": 1
+   }
+  },
+  {
+   "id": "core-ui",
+   "rule": "the domain core (world, protocols, multibox, spectator) does not call engine/core/ui or engine/core/app functions",
+   "from": [
+    "LMexpress/engine/core/world/",
+    "LMexpress/engine/core/protocols/",
+    "LMexpress/engine/core/multibox/",
+    "LMexpress/engine/core/spectator/"
+   ],
+   "names": {
+    "definedIn": [
+     "LMexpress/engine/core/ui/",
+     "LMexpress/engine/core/app/"
+    ]
+   },
+   "fix": "Record what happened (state, a counter, an LMEvents event or a hook) and let engine/core/ui or engine/core/app react; the domain core must not drive the application or its widgets.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/multibox/mb-camera-hud.js": 2,
+    "LMexpress/engine/core/multibox/mb-players.js": 3,
+    "LMexpress/engine/core/protocols/senpa.js": 5,
+    "LMexpress/engine/core/protocols/sigmally.js": 3,
+    "LMexpress/engine/core/spectator/follow-target.js": 1,
+    "LMexpress/engine/core/world/agar-world-updates.js": 1,
+    "LMexpress/engine/core/world/cell-labels.js": 8,
+    "LMexpress/engine/core/world/cell-model.js": 8,
+    "LMexpress/engine/core/world/leaderboard.js": 15,
+    "LMexpress/engine/core/world/own-cell-lifecycle.js": 3,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 36,
+    "LMexpress/engine/core/world/private-world-updates.js": 3,
+    "LMexpress/engine/core/world/world-cell-updates.js": 7,
+    "LMexpress/engine/core/world/world-session.js": 4,
+    "LMexpress/engine/core/world/ws-actions.js": 1,
+    "LMexpress/engine/core/world/ws-aim-auth.js": 4,
+    "LMexpress/engine/core/world/ws-client.js": 33,
+    "LMexpress/engine/core/world/ws-lifecycle.js": 2
+   }
+  },
+  {
+   "id": "domain-dom",
+   "rule": "the domain core (multibox, protocols, spectator, Spect, replay) does not touch the DOM or toast",
+   "from": [
+    "LMexpress/engine/core/multibox/",
+    "LMexpress/engine/core/protocols/",
+    "LMexpress/engine/core/spectator/",
+    "LMexpress/engine/spect/",
+    "LMexpress/engine/spect.js",
+    "LMexpress/engine/core/replay/"
+   ],
+   "tokens": [
+    "document\\.",
+    "\\$\\s*\\(",
+    "jQuery\\s*\\(",
+    "toastr\\."
+   ],
+   "sample": "document.body; $(\"#x\"); jQuery(\"#x\"); toastr.info(m);",
+   "clean": "var documents = 1; o.$(x); \"toastr.info(m)\";",
+   "fix": "Keep the domain state free of the page: expose the state (or emit an LMEvents event) and let engine/core/ui, engine/core/app or modules/ show it.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/multibox/mb-camera-hud.js": 2,
+    "LMexpress/engine/core/protocols/senpa.js": 1,
+    "LMexpress/engine/core/replay/replay-runtime.js": 6,
+    "LMexpress/engine/core/spectator/follow-target.js": 3,
+    "LMexpress/engine/core/spectator/spect-controller.js": 6,
+    "LMexpress/engine/spect.js": 10,
+    "LMexpress/engine/spect/factories.js": 1
+   }
+  },
+  {
+   "id": "feature-dom-debt",
+   "rule": "agar-config, stats and rooms do not touch the DOM or toast directly (debt: move it to their UI side)",
+   "from": [
+    "LMexpress/engine/core/agar-config/",
+    "LMexpress/engine/core/stats/",
+    "LMexpress/engine/core/rooms/"
+   ],
+   "tokens": [
+    "document\\.",
+    "\\$\\s*\\(",
+    "jQuery\\s*\\(",
+    "toastr\\."
+   ],
+   "sample": "document.body; $(\"#x\"); jQuery(\"#x\"); toastr.info(m);",
+   "clean": "var documents = 1; o.$(x);",
+   "fix": "Keep the feature logic and its page apart: build the elements in the feature's UI part (engine/core/ui/, modules/) or through LM.ui helpers.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/agar-config/agar-actions.js": 43,
+    "LMexpress/engine/core/agar-config/agar-auth.js": 39,
+    "LMexpress/engine/core/agar-config/agar-identity.js": 5,
+    "LMexpress/engine/core/agar-config/config-challenges.js": 1,
+    "LMexpress/engine/core/agar-config/config-economy.js": 2,
+    "LMexpress/engine/core/agar-config/config-evaluators.js": 21,
+    "LMexpress/engine/core/agar-config/config-party.js": 5,
+    "LMexpress/engine/core/agar-config/config-products.js": 10,
+    "LMexpress/engine/core/rooms/private-rooms.js": 45,
+    "LMexpress/engine/core/stats/history-badges.js": 24
+   }
+  },
+  {
+   "id": "feature-feature",
+   "rule": "a feature folder (modules/<dir>) does not call the functions of another feature folder (modules/utils and modules/i18n are shared)",
+   "from": [
+    "LMexpress/modules/"
+   ],
+   "names": {
+    "definedIn": [
+     "LMexpress/modules/"
+    ],
+    "each": true,
+    "except": [
+     "LMexpress/modules/utils/",
+     "LMexpress/modules/i18n/"
+    ]
+   },
+   "fix": "Go through the other feature's LM namespace contract or an LMEvents event, or move the shared helper into modules/utils/.",
+   "allow": {},
+   "debt": {
+    "LMexpress/modules/admin/admin.js": 1,
+    "LMexpress/modules/admin/ban-system.js": 4,
+    "LMexpress/modules/auth/auth.js": 2,
+    "LMexpress/modules/boot/boot-state.js": 1,
+    "LMexpress/modules/boot/dom-setup.js": 1,
+    "LMexpress/modules/boot/event-bindings.js": 23,
+    "LMexpress/modules/boot/init.js": 6,
+    "LMexpress/modules/chat/chat-embeds.js": 8,
+    "LMexpress/modules/economy/economy-panel.js": 43,
+    "LMexpress/modules/economy/rewards.js": 35,
+    "LMexpress/modules/leagues/leagues-core.js": 1,
+    "LMexpress/modules/leagues/leagues-modal.js": 18,
+    "LMexpress/modules/leagues/leagues-views.js": 21,
+    "LMexpress/modules/profile/boost-dropdown.js": 1,
+    "LMexpress/modules/profile/profile-sync.js": 16,
+    "LMexpress/modules/profile/promo-banner.js": 1,
+    "LMexpress/modules/server/agar-versions.js": 1,
+    "LMexpress/modules/server/server-search.js": 12,
+    "LMexpress/modules/server/snez-relay.js": 3,
+    "LMexpress/modules/settings/cloud-settings.js": 3,
+    "LMexpress/modules/shop/shop-loader.js": 1,
+    "LMexpress/modules/shop/shop-modal.js": 2,
+    "LMexpress/modules/store/potions-store.js": 1,
+    "LMexpress/modules/store/shop-hub.js": 7,
+    "LMexpress/modules/theme/modal-chrome.js": 1,
+    "LMexpress/modules/ui/effects.js": 4,
+    "LMexpress/modules/ui/hud-logs.js": 5,
+    "LMexpress/modules/ui/menu.js": 1
+   }
+  },
+  {
+   "id": "state-gameMode",
+   "rule": "the game mode (legendmod / application / master .gameMode) is written by its owner only (STATE-5: world-session)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\.gameMode\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/world/world-session.js"
+   ],
+   "sample": "legendmod.gameMode = \":ffa\";",
+   "clean": "if (legendmod.gameMode === \":ffa\") x = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/app/app-party-state.js": 4,
+    "LMexpress/engine/core/app/app-ppv7.js": 1,
+    "LMexpress/engine/core/app/app-ui-bindings.js": 2,
+    "LMexpress/engine/core/boot/runtime-globals.js": 2,
+    "LMexpress/engine/core/rooms/private-rooms.js": 1,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 4,
+    "LMexpress/engine/core/world/ws-client.js": 1,
+    "LMexpress/engine/master/master-client.js": 1,
+    "LMexpress/modules/boot/init.js": 2,
+    "LMexpress/modules/practice.js": 2,
+    "LMexpress/modules/server/auto-join.js": 3,
+    "LMexpress/modules/server/server-search.js": 2
+   }
+  },
+  {
+   "id": "state-isLegendWorld",
+   "rule": "isLegendWorld (legendmod / LM) is written by its owner only (STATE-7: ws-lifecycle)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\.isLegendWorld\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/world/ws-lifecycle.js"
+   ],
+   "sample": "LM.isLegendWorld = false;",
+   "clean": "if (LM.isLegendWorld == true) x = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/app/app-ui-bindings.js": 4,
+    "LMexpress/engine/core/boot/runtime-globals.js": 2,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 2,
+    "LMexpress/engine/core/world/ws-client.js": 2,
+    "LMexpress/engine/master/master-client.js": 4,
+    "LMexpress/modules/practice.js": 1
+   }
+  },
+  {
+   "id": "state-loggedIn",
+   "rule": "window.loggedIn is written by the account identity owner only (STATE-9: agar-identity)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "(?<![\\w$]|\\b(?:var|let|const)\\s+)loggedIn\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/agar-config/agar-identity.js"
+   ],
+   "sample": "window.loggedIn = true;",
+   "clean": "var loggedIn = 1; if (window.loggedIn === true) x = 1; o.isloggedIn = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/agar-config/agar-auth.js": 2,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 1,
+    "LMexpress/engine/master/master-client.js": 3,
+    "LMexpress/engine/master/master-config.js": 1,
+    "LMexpress/engine/master/master-oauth.js": 4
+   }
+  },
+  {
+   "id": "state-agarioUID",
+   "rule": "window.agarioUID is written by the account identity owner only (STATE-9: agar-identity)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "(?<![\\w$]|\\b(?:var|let|const)\\s+)agarioUID\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/agar-config/agar-identity.js"
+   ],
+   "sample": "window.agarioUID = uid;",
+   "clean": "var agarioUID = 1; if (window.agarioUID !== u) x = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/agar-config/agar-auth.js": 2,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 3,
+    "LMexpress/modules/server/snez-relay.js": 1
+   }
+  },
+  {
+   "id": "state-region",
+   "rule": "the region (window / master / application .region) is written by its owner only (STATE-8: master-client)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\.region\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/master/master-client.js"
+   ],
+   "sample": "window.region = \"EU\";",
+   "clean": "if (window.region === \"EU\") x = 1; o.subregion = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/app/app-menu-panels.js": 2,
+    "LMexpress/engine/core/app/app-ppv7.js": 1,
+    "LMexpress/engine/core/app/app-ui-bindings.js": 1,
+    "LMexpress/engine/core/ui/server-browser.js": 1,
+    "LMexpress/modules/boot/boot-state.js": 1,
+    "LMexpress/modules/server/auto-join.js": 3,
+    "LMexpress/modules/server/server-search.js": 8,
+    "LMexpress/modules/server/snez-relay.js": 4
+   }
+  },
+  {
+   "id": "state-spects",
+   "rule": "window.spects is replaced by the spects owner only (STATE-12: spect/factories)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\bwindow\\.spects\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/spect/factories.js"
+   ],
+   "sample": "window.spects = [];",
+   "clean": "if (window.spects == null) x = 1; o.spects = [];",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/multibox/mb-players.js": 1,
+    "LMexpress/engine/core/spectator/spect-controller.js": 6,
+    "LMexpress/engine/core/world/world-session.js": 2,
+    "LMexpress/engine/spect.js": 2
+   }
+  },
+  {
+   "id": "state-world-collections",
+   "rule": "the world collections (cells, food, viruses, playerCells, indexedCells, removedCells) are replaced by the world reset owner only (STATE-3/4: world-session)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\.(?:cells|food|viruses|playerCells|indexedCells|removedCells)\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/world/world-session.js"
+   ],
+   "sample": "w.cells = []; w.food = []; w.viruses = []; w.playerCells = []; w.indexedCells = {}; w.removedCells = [];",
+   "clean": "if (w.cells === x) y = w.foodCount = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/app/app-life-events.js": 5,
+    "LMexpress/engine/core/app/app-party-state.js": 1,
+    "LMexpress/engine/core/app/app-play-entry.js": 6,
+    "LMexpress/engine/core/multibox/mb-ghosts.js": 1,
+    "LMexpress/engine/core/render/": 5,
+    "LMexpress/engine/core/replay/replay-runtime.js": 6,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 7,
+    "LMexpress/modules/practice-sim.js": 5
+   }
+  },
+  {
+   "id": "state-settings",
+   "rule": "legendmod5 / defaultmapsettings values are written by the settings owner only (STATE-10/11: map-settings)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\b(?:legendmod5|defaultmapsettings)(?:\\.[\\w$]+|\\[[^\\]]*\\])\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/settings/map-settings.js"
+   ],
+   "sample": "defaultmapsettings.hideChat = true; window.legendmod5[k] = v;",
+   "clean": "if (defaultmapsettings.hideChat === true) x = 1; var defaultmapsettings2 = {};",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/autoplay.js": 2,
+    "LMexpress/engine/core/app/app-chat-state.js": 2,
+    "LMexpress/engine/core/app/app-menu-panels.js": 1,
+    "LMexpress/engine/core/app/app-menu.js": 6,
+    "LMexpress/engine/core/app/app-profiles.js": 4,
+    "LMexpress/engine/core/app/app-ui-bindings.js": 3,
+    "LMexpress/engine/hotkeysCommand.js": 1,
+    "LMexpress/modules/dyinglight/dyinglight.js": 1,
+    "LMexpress/modules/gamepad-ui.js": 1,
+    "LMexpress/modules/server/auto-join.js": 1
+   }
+  },
+  {
+   "id": "state-recLive",
+   "rule": "window._lmRecLive is written by its owner only (STATE-14: ws-replay)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\b_lmRecLive\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/world/ws-replay.js"
+   ],
+   "sample": "window._lmRecLive = false;",
+   "clean": "if (window._lmRecLive === true) x = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/boot/runtime-globals.js": 1,
+    "LMexpress/engine/core/world/ws-close.js": 1,
+    "LMexpress/modules/practice.js": 2
+   }
+  },
+  {
+   "id": "state-replayPaused",
+   "rule": "window._lmReplayPaused is written by its owner only (STATE-14: ws-replay)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\b_lmReplayPaused\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/world/ws-replay.js"
+   ],
+   "sample": "window._lmReplayPaused = !!on;",
+   "clean": "if (window._lmReplayPaused == true) x = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/replay/replay-runtime.js": 1,
+    "LMexpress/modules/replaystudio.js": 1
+   }
+  },
+  {
+   "id": "state-mbDeathMenuAt",
+   "rule": "window._lmMbDeathMenuAt is written by the multibox players owner only (STATE-13: mb-players)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\b_lmMbDeathMenuAt\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/multibox/mb-players.js"
+   ],
+   "sample": "window._lmMbDeathMenuAt = Date.now();",
+   "clean": "if (window._lmMbDeathMenuAt === 0) x = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/app/app-multibox.js": 2,
+    "LMexpress/engine/core/input/input-handlers.js": 1,
+    "LMexpress/engine/spect.js": 3
+   }
+  },
+  {
+   "id": "state-mainPlayerDeadMbActive",
+   "rule": "window.mainPlayerDeadMbActive is written by the multibox players owner only (STATE-13: mb-players)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\bmainPlayerDeadMbActive\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/multibox/mb-players.js"
+   ],
+   "sample": "window.mainPlayerDeadMbActive = false;",
+   "clean": "if (window.mainPlayerDeadMbActive === false) x = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/app/app-life-events.js": 2,
+    "LMexpress/engine/core/app/app-play-entry.js": 1,
+    "LMexpress/engine/core/world/cell-identity-scan.js": 1,
+    "LMexpress/engine/core/world/ws-client.js": 1,
+    "LMexpress/modules/practice.js": 1
+   }
+  },
+  {
+   "id": "state-player-lifecycle",
+   "rule": "player lifecycle flags (.play / .isAlive): ratchet only, no new writer (the owner decided against an owner refactor)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\.play\\s*=(?!=)",
+    "\\.isAlive\\s*=(?!=)"
+   ],
+   "owner": [],
+   "sample": "ogario.play = true; bots.isAlive = false;",
+   "clean": "if (ogario.play === true) x = o.player = o.isAliveNow = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {
+    "LMexpress/bots/botcore.js": 6,
+    "LMexpress/engine/core/app/app-life-events.js": 4,
+    "LMexpress/engine/core/app/app-party-state.js": 1,
+    "LMexpress/engine/core/protocols/senpa.js": 4,
+    "LMexpress/engine/core/protocols/sigmally.js": 2,
+    "LMexpress/engine/core/world/own-cell-lifecycle.js": 2,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 4,
+    "LMexpress/engine/core/world/private-world-updates.js": 5,
+    "LMexpress/engine/core/world/ws-client.js": 5,
+    "LMexpress/engine/core/world/ws-lifecycle.js": 1,
+    "LMexpress/modules/practice.js": 2,
+    "LMexpress/modules/server/server-search.js": 1,
+    "LMexpress/modules/ui/leaderboard-skins.js": 2,
+    "LMexpress/modules/ui/skin-changer.js": 1
+   }
+  },
+  {
+   "id": "engine-feature-privates",
+   "rule": "the engine does not read or write the private members (._name) of feature modules",
+   "from": [
+    "LMexpress/engine/"
+   ],
+   "members": {
+    "definedIn": [
+     "LMexpress/modules/"
+    ]
+   },
+   "fix": "Ask the feature through its LM namespace contract (a getter or an event), or move the flag to the engine owner the feature then writes through a setter.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/agar-config/config-economy.js": 2,
+    "LMexpress/engine/core/app/app-audio.js": 1,
+    "LMexpress/engine/core/app/app-chat-upload.js": 6,
+    "LMexpress/engine/core/app/app-life-events.js": 3,
+    "LMexpress/engine/core/app/app-menu-visibility.js": 2,
+    "LMexpress/engine/core/app/app-menu.js": 3,
+    "LMexpress/engine/core/app/app-respawn.js": 3,
+    "LMexpress/engine/core/boot/core-init.js": 2,
+    "LMexpress/engine/core/boot/lib-guard.js": 1,
+    "LMexpress/engine/core/boot/runtime-globals.js": 1,
+    "LMexpress/engine/core/loader/feature-loaders.js": 5,
+    "LMexpress/engine/core/multibox/mb-camera-hud.js": 1,
+    "LMexpress/engine/core/render/": 2,
+    "LMexpress/engine/core/replay/replay-runtime.js": 5,
+    "LMexpress/engine/core/settings/map-settings.js": 1,
+    "LMexpress/engine/core/settings/settings-theme.js": 1,
+    "LMexpress/engine/core/settings/theme-presets.js": 1,
+    "LMexpress/engine/core/ui/match-results.js": 1,
+    "LMexpress/engine/core/world/agar-world-updates.js": 3,
+    "LMexpress/engine/core/world/map-event.js": 3,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 4,
+    "LMexpress/engine/core/world/ws-lifecycle.js": 1,
+    "LMexpress/engine/core/world/ws-spawn.js": 1,
+    "LMexpress/engine/master/master-oauth.js": 1,
+    "LMexpress/engine/mergetimer.js": 1,
+    "LMexpress/engine/ogario.v4.js": 1,
+    "LMexpress/engine/ogario.v4.master.js": 1
+   }
+  },
+  {
+   "id": "modules-engine-privates",
+   "rule": "feature modules do not read or write the private members (._name) of the engine",
+   "from": [
+    "LMexpress/modules/"
+   ],
+   "members": {
+    "definedIn": [
+     "LMexpress/engine/"
+    ]
+   },
+   "fix": "Read the engine state through an owner contract (LM namespace getter, LMEvents payload) instead of its private member.",
+   "allow": {},
+   "debt": {
+    "LMexpress/modules/analytics.js": 7,
+    "LMexpress/modules/auth/auth.js": 2,
+    "LMexpress/modules/boot/init.js": 4,
+    "LMexpress/modules/deathrecap.js": 5,
+    "LMexpress/modules/director.js": 10,
+    "LMexpress/modules/dyinglight/dyinglight.js": 3,
+    "LMexpress/modules/economy/challenges.js": 10,
+    "LMexpress/modules/economy/economy-helpers.js": 3,
+    "LMexpress/modules/economy/economy-panel.js": 16,
+    "LMexpress/modules/economy/rewards.js": 9,
+    "LMexpress/modules/hudeditor.js": 2,
+    "LMexpress/modules/hudhelpers.js": 5,
+    "LMexpress/modules/leagues/leagues-modal.js": 2,
+    "LMexpress/modules/notifications.js": 2,
+    "LMexpress/modules/practice.js": 8,
+    "LMexpress/modules/profile/profile-sync.js": 2,
+    "LMexpress/modules/replaystudio.js": 12,
+    "LMexpress/modules/server/auto-join.js": 6,
+    "LMexpress/modules/server/snez-relay.js": 1,
+    "LMexpress/modules/settings/settings-io.js": 2,
+    "LMexpress/modules/settings/settings-ui.js": 2,
+    "LMexpress/modules/shop/shop-auth-state.js": 5,
+    "LMexpress/modules/shop/shop-balance.js": 2,
+    "LMexpress/modules/shop/shop-buy-skin.js": 6,
+    "LMexpress/modules/shop/shop-loader.js": 4,
+    "LMexpress/modules/shop/shop-modal.js": 4,
+    "LMexpress/modules/shop/shop-payment.js": 8,
+    "LMexpress/modules/shop/shop-uploader.js": 3,
+    "LMexpress/modules/shop/skin-equip.js": 3,
+    "LMexpress/modules/shop/skin-shop-core.js": 2,
+    "LMexpress/modules/smalltools.js": 3,
+    "LMexpress/modules/store/boost-store.js": 4,
+    "LMexpress/modules/store/potions-store.js": 4,
+    "LMexpress/modules/store/shop-hub.js": 4,
+    "LMexpress/modules/theme/modal-chrome.js": 2
+   }
+  },
+  {
+   "id": "core-mergetimer",
+   "rule": "engine/core does not drive the merge timer (MergeTimerController); it emits lifecycle hooks the merge timer subscribes to (EV-3)",
+   "from": [
+    "LMexpress/engine/core/"
+   ],
+   "tokens": [
+    "MergeTimerController\\b"
+   ],
+   "sample": "window.MergeTimerController.reset(); MergeTimerController.reset();",
+   "clean": "var MergeTimerControllerX = 1; \"MergeTimerController.reset()\";",
+   "fix": "Emit the lifecycle hook (ownCellsCleared, worldFlush, connectionClosed, lifeEnded, replayWorldReset) and let engine/mergetimer.ts subscribe.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/app/app-life-events.js": 3,
+    "LMexpress/engine/core/app/app-menu.js": 3,
+    "LMexpress/engine/core/protocols/senpa.js": 3,
+    "LMexpress/engine/core/render/": 2,
+    "LMexpress/engine/core/replay/replay-runtime.js": 3,
+    "LMexpress/engine/core/world/agar-world-updates.js": 2,
+    "LMexpress/engine/core/world/cell-entity.js": 3,
+    "LMexpress/engine/core/world/cell-labels.js": 3,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 3,
+    "LMexpress/engine/core/world/private-world-updates.js": 4,
+    "LMexpress/engine/core/world/world-session.js": 3,
+    "LMexpress/engine/core/world/ws-actions.js": 3,
+    "LMexpress/engine/core/world/ws-lifecycle.js": 3
+   }
+  },
+  {
+   "id": "world-app-quick",
+   "rule": "world and protocols do not call the application quick-respawn internals (._lmQuick*); they emit socketOpened / connectionKeyed hooks (EV-4)",
+   "from": [
+    "LMexpress/engine/core/world/",
+    "LMexpress/engine/core/protocols/"
+   ],
+   "tokens": [
+    "\\._lmQuick[\\w$]*"
+   ],
+   "sample": "application._lmQuickWake(this);",
+   "clean": "var _lmQuickWake = 1;",
+   "fix": "Emit the socketOpened / connectionKeyed hook at this point; engine/core/app/app-respawn.ts subscribes.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/protocols/senpa.js": 6,
+    "LMexpress/engine/core/protocols/sigmally.js": 4,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 14,
+    "LMexpress/engine/core/world/ws-actions.js": 2,
+    "LMexpress/engine/core/world/ws-aim-auth.js": 2,
+    "LMexpress/engine/core/world/ws-client.js": 15,
+    "LMexpress/engine/core/world/ws-lifecycle.js": 4,
+    "LMexpress/engine/core/world/ws-spawn.js": 1
+   }
+  },
+  {
+   "id": "input-no-protobuf-reader",
+   "rule": "engine/core/input defines no protobuf / varint reader (the reader lives in engine/core/world/native-proto, DUP-06)",
+   "from": [
+    "LMexpress/engine/core/input/"
+   ],
+   "tokens": [
+    "_lmPbNode\\s*=(?!=)",
+    "\\.(?:readUint32|readFlag|readByte|skipByte|setContentType|setUncompressedSize)\\s*=(?!=)",
+    "protobuf\\s*\\."
+   ],
+   "sample": "window._lmPbNode = Node; this.readUint32 = function () {}; protobuf.parse(s);",
+   "clean": "var n = new window._lmPbNode(v, 0); n.readUint32(); if (x._lmPbNode == null) y = 1;",
+   "fix": "Use the reader of engine/core/world/native-proto.ts instead of defining one in the input layer.",
+   "allow": {},
+   "debt": {
+    "LMexpress/engine/core/input/input-handlers.js": 7
    }
   }
  ]
