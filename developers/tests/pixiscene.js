@@ -1504,7 +1504,7 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
     const LK = vm.runInNewContext('({' + method(shaders, '_lmGlLinkProgram') + '})', { console: { warn() { } } });
     const linkRun = (opt) => {
         let made = 0, nulls = 0;
-        const live = new Set(), seen = {};
+        const live = new Set(), seen = {}, tried = [];
         const hit = (k) => { seen[k] = (seen[k] || 0) + 1; return opt.at === k && seen[k] === (opt.nth || 1); };
         const gl = {
             VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4,
@@ -1512,8 +1512,10 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
                 return null; const id = ++made; live.add(id); return { id }; },
             createProgram() { if (opt.at === 'createProgram')
                 return null; const id = ++made; live.add(id); return { id }; },
-            deleteShader(o) { live.delete(o.id); },
-            deleteProgram(o) { live.delete(o.id); },
+            deleteShader(o) { tried.push(o.id); if (opt.delThrow)
+                throw new Error('deleteShader threw'); live.delete(o.id); },
+            deleteProgram(o) { tried.push(o.id); if (opt.delThrow)
+                throw new Error('deleteProgram threw'); live.delete(o.id); },
             isContextLost() { return !!opt.lost; },
             getShaderParameter() { if (hit('getShaderParameter'))
                 throw new Error('status threw'); return opt.bad !== 'compile'; },
@@ -1532,7 +1534,7 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
             thrown = e;
         }
         const outId = out ? out.id : -1;
-        return { out, thrown, made, left: Array.from(live).filter((id) => id !== outId).length };
+        return { out, thrown, made, left: Array.from(live).filter((id) => id !== outId).length, tried: tried.slice().sort((a, b) => a - b).join(), outId };
     };
     const ok1 = linkRun({});
     const cases = [
@@ -1547,6 +1549,15 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
     const mand = linkRun({ at: 'linkProgram', throws: true });
     check('PX-LINK-UPLOAD B: the linker keeps only a linked program (3 made, both shaders deleted); a throw, null object, failed status or loss deletes all it made and returns null', ok1.made === 3 && ok1.left === 0 && !!ok1.out && ok1.thrown === null && bad.length === 0, bad.join(', '));
     check('PX-LINK-UPLOAD B: a mandatory program throws one Error after the same cleanup', mand.out === undefined && mand.left === 0 && mand.made === 3 && /linkProgram threw/.test(String(mand.thrown?.message)));
+    /* PX-LINK-UPLOAD E: deleteShader and deleteProgram that throw: every other object is still deleted (each
+     * delete tried once), no delete error escapes or replaces the original one, a linked program is kept */
+    const delOk = linkRun({ delThrow: true });
+    const delBad = [['fragment compile throws', { at: 'compileShader', nth: 2 }, '1,2'], ['link status false', { bad: 'link' }, '1,2,3'], ['link throws', { at: 'linkProgram' }, '1,2,3'],
+        ['second detach throws', { at: 'detachShader', nth: 2 }, '1,2,3'], ['context lost during link', { lost: true }, '1,2,3']]
+        .filter(([, o, want]) => { const r = linkRun(Object.assign({ delThrow: true }, o)); return r.out !== null || r.thrown !== null || r.tried !== want; }).map(([k]) => k);
+    const delMand = linkRun({ at: 'linkProgram', throws: true, delThrow: true });
+    check('PX-LINK-UPLOAD E: throwing deleteShader / deleteProgram: cleanup continues over every object (shaders after the failed program), null returned, the linked program kept; a mandatory one throws its original Error', delOk.outId === 3 && delOk.thrown === null && delOk.tried === '1,2' && delBad.length === 0 &&
+        delMand.out === undefined && delMand.tried === '1,2,3' && /linkProgram threw/.test(String(delMand.thrown?.message)), delBad.join(', '));
 }
 /* PX-30: the skin upload program is published only whole; a failure deletes the program, VAO, FBO and textures it made */
 {
@@ -2656,7 +2667,7 @@ b = adopted();
         cells: { visible: true }, cellsGlow: { visible: true },
         jellyFill: { mesh: { visible: true } }, jellyBand: { mesh: { visible: true } },
         bands: { visible: true }, mbRing: { mesh: { visible: true } },
-        layers: { grid: { mark() { gridTouched = true; } }, text: { filters: ['f'] }, bands: { filters: ['f'] } }
+        layers: { grid: { mark() { gridTouched = true; } }, text: { filters: ['f'], filterArea: { x: 0, y: 0, width: 64, height: 32 } }, bands: { filters: ['f'], filterArea: { x: 4, y: 4, width: 8, height: 8 } } }
     };
     Db2._lmPxRestart = (_, pool) => { if (pool === Pb2.textPool) {
         restarted = true;
@@ -2672,6 +2683,8 @@ b = adopted();
     Db2._glSkinFrame = 7;
     Db2._lmOppBandsAt = 7;
     Db2._lmPixiAbortCellScene(Pb2);
+    /* PX-62: the replay filter's area goes with its filter (both layers back to neutral) */
+    check('PX-62: _lmPixiAbortCellScene clears the filterArea of the text and band layers with their filters', Pb2.layers.text.filterArea === null && Pb2.layers.bands.filterArea === null && !Pb2.layers.text.filters && !Pb2.layers.bands.filters);
     const abortOk = restarted && !gridTouched && Pb2.textPool.children.length === 0 && !Pb2.slots[0].used &&
         !Pb2.cells.visible && !Pb2.cellsGlow.visible && !Pb2.jellyFill.mesh.visible && !Pb2.jellyBand.mesh.visible &&
         !Pb2.bands.visible && !Pb2.mbRing.mesh.visible && !Pb2.layers.text.filters && !Pb2.layers.bands.filters &&
