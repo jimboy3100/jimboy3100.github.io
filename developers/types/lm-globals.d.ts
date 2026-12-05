@@ -76,7 +76,7 @@ interface LmUi {
     [key: string]: unknown;
     el?: <K extends keyof HTMLElementTagNameMap>(tag: K, css?: string | null, text?: string | null, attrs?: Record<string, string>) => HTMLElementTagNameMap[K];
     shield?: (node: HTMLElement) => void;
-    toast?: (kind: 'success' | 'info' | 'warning' | 'error', text: unknown, opts?: Record<string, unknown>) => void;
+    toast?: (kind: 'success' | 'info' | 'warning' | 'error', text: unknown, opts?: Record<string, unknown>) => unknown;
     LocalizedControls?: new (buttonClass: string) => LmUiLocalizedControls;
     ensureOverlayCanvas?: (game: HTMLElement, ov: HTMLCanvasElement | null, id: string) => HTMLCanvasElement;
     prepareOverlayCanvas?: (ov: HTMLCanvasElement, rect: DOMRect, dpr: number) => CanvasRenderingContext2D;

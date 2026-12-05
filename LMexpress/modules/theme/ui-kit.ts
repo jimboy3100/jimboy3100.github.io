@@ -196,16 +196,17 @@
     }
 
     /** Show a plain-text toastr notification safely escaped for toastr's HTML sink.
-     * @param {'success' | 'info' | 'warning' | 'error'} kind @param {unknown} text @param {Record<string, unknown>} [opts] */
-    function showPlainToast(kind: 'success' | 'info' | 'warning' | 'error', text: unknown, opts?: Record<string, unknown>) {
+     * Returns what toastr returns (its jQuery element, for toastr.clear), or undefined when nothing was shown
+     * (no toastr, no escaper: fails closed, or toastr threw).
+     * @param {'success' | 'info' | 'warning' | 'error'} kind @param {unknown} text @param {Record<string, unknown>} [opts] @returns {unknown} */
+    function showPlainToast(kind: 'success' | 'info' | 'warning' | 'error', text: unknown, opts?: Record<string, unknown>): unknown {
         if (!window.toastr || typeof window.toastr[kind] !== 'function') return;
         var esc = LM.utils && typeof LM.utils.escapeBasic === 'function' ? LM.utils.escapeBasic : null;
         if (!esc) return;
         var msg = esc(String(text));
         try {
-            if (opts) window.toastr[kind](msg, '', opts);
-            else window.toastr[kind](msg);
-        } catch (e) { }
+            return opts ? window.toastr[kind](msg, '', opts) : window.toastr[kind](msg);
+        } catch (e) { return; }
     }
 
     /** Ensure a fixed Canvas2D overlay element exists right after the game canvas.
