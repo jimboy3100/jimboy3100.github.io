@@ -816,6 +816,7 @@ developers/tests/fixtures/*.ts text eol=lf
 developers/tests/fixtures/*.cts text eol=lf
 developers/tests/fixtures/*.js text eol=lf
 developers/tests/fixtures/*.cjs text eol=lf
+developers/tests/fixtures/generated-hashes.json text eol=lf
 developers/tools/build-node-typescript.ts text eol=lf
 developers/tools/build-node-typescript.js text eol=lf
 developers/tools/build-typescript.ts text eol=lf

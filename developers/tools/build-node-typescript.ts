@@ -432,6 +432,19 @@ function mergeSnapshots<K, V>(target: Map<K, V>, incoming: ReadonlyMap<K, V>): v
     }
     for (const [k, v] of incoming) target.set(k, v);
 }
+/* the rows the Node --write records in the hash ledger (developers/tools/build-typescript.ts LEDGER), without hashes */
+function nodeLedgerEntries(projects: readonly NodeTsProject[] = PROJECTS): Array<{ builder: 'node'; owner: string; source: string; output: string }> {
+    return projects.flatMap(proj => proj.sources.map(rel => ({
+        builder: 'node' as const, owner: proj.owner, source: proj.outPrefix + rel, output: proj.outPrefix + toJsOutput(rel)
+    })));
+}
+/* the ledger after this build: a row per Node product, the classic rows as they are */
+function nodeLedgerProduct(products: readonly GeneratedProduct[]): GeneratedProduct {
+    const outputs = new Map(products.map(p => [p.output, p.bytes]));
+    const entries = nodeLedgerEntries();
+    const sources = new Map(entries.map(e => [e.source, fs.readFileSync(path.join(ROOT, e.source), 'utf8')]));
+    return classic.ledgerProduct('node', classic.hashLedgerEntries(entries, sources, outputs));
+}
 /* products: the compiled outputs; stale: the inventories whose text changes (written by --write) */
 function build(ts: TsCompiler, tools: Toolchain | null = null): {
     products: GeneratedProduct[]; stale: GeneratedProduct[]; before: Map<string, string | null>;
@@ -441,6 +454,8 @@ function build(ts: TsCompiler, tools: Toolchain | null = null): {
     const outputs = new Set<string>();
     const inv = inventories();
     mergeSnapshots(before, inv.seen);
+    const ledger = path.join(ROOT, classic.LEDGER);
+    mergeSnapshots(before, new Map([[ledger, hash(ledger)]]));
     const stale: GeneratedProduct[] = [];
     for (const [file, text] of inv.texts) {
         if (fs.readFileSync(file, 'utf8') === text) continue;
@@ -470,12 +485,13 @@ function main(argv: string[]): void {
     }
     const ts = classic.loadCompiler();
     const { products, stale: inventory, before } = build(ts, tools);
+    const ledger = nodeLedgerProduct(products);
     classic.assertSameSnapshot(before, new Map([...before.keys()].map(p => [p, hash(p)])));
     if (argv[0] === '--write') {
-        classic.publishProducts([...products, ...inventory], before);
+        classic.publishProducts([...products, ...inventory, ledger], before);
         if (inventory.length) console.log('Node source inventories updated: ' + inventory.map(p => p.output).join(', '));
     } else {
-        const stale = products.filter(p => {
+        const stale = [...products, ledger].filter(p => {
             const file = path.join(ROOT, p.output);
             return !fs.existsSync(file) || !fs.readFileSync(file).equals(Buffer.from(p.bytes, 'utf8'));
         });
@@ -487,7 +503,7 @@ function main(argv: string[]): void {
     console.log('Node TypeScript ' + argv[0] + ' ok: ' + products.length + ' CommonJS scripts');
 }
 const api = { PROJECTS, build, buildProject, mergeSnapshots, validateConfig, validateOwners, sameSet, marker, SOURCES, OUTPUTS, main,
-    globSources, inGlobDomain, validateGlobs, syncList, syncConfigText, syncFixtureText, toolchain };
+    globSources, inGlobDomain, validateGlobs, syncList, syncConfigText, syncFixtureText, toolchain, nodeLedgerEntries };
 Object.assign(module.exports, api);
 if (require.main === module) {
     try { main(process.argv.slice(2)); }

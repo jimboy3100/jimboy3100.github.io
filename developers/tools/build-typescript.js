@@ -358,6 +358,7 @@ function buildSnapshot(rows) {
         path.join(DEV, 'tools/publish-snapshot.ts'),
         path.join(DEV, 'tests/lib/source-ast.js'),
         path.join(DEV, 'tests/fixtures/generated.json'),
+        path.join(ROOT, LEDGER),
         path.join(ROOT, '.gitattributes'),
         path.join(ROOT, 'LMexpress/engine/core/world/profiler.js'),
         path.join(ROOT, 'LMexpress/engine/core/replay/replay-runtime.js'),
@@ -853,6 +854,150 @@ function assertSameSnapshot(before, after) {
 function publishProducts(products, before) {
     return publication.publishSnapshot(ROOT, products, before);
 }
+/* The hand-edit tripwire ledger, read by developers/tests/generated.js in every run. --write records the
+ * sha256 of the source and of the output of every classic product, compatibility mirror and inline region
+ * (build-node-typescript.js: of every Node product); --check fails when the ledger differs from what --write
+ * records. Hashes are of LF-normalized text, so a CRLF working copy hashes like the LF index. A region row
+ * hashes the script body between its markers only: other generators rewrite the rest of the page (?v=).
+ * Each builder writes its own rows ("builder") and keeps the other's, one row per line. */
+const LEDGER = 'developers/tests/fixtures/generated-hashes.json';
+function lfSha256(text) {
+    return crypto.createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+}
+function ledgerKey(e) {
+    return e.region === undefined ? e.output : e.output + '#' + e.region;
+}
+function regionByMarker(output, start) {
+    return INLINE_CLASSIC_REGIONS.find(r => r.output === output && r.start === start) || null;
+}
+function regionBody(html, region) {
+    const span = inlineRegionBodySpan(html, region);
+    return html.slice(span.start, span.end);
+}
+/* the rows the classic --write records, without hashes */
+function classicLedgerEntries(rows) {
+    const entries = rows.map(r => ({ builder: 'classic', owner: 'native-typescript-classic', source: r.source, output: r.output }));
+    const sourceOf = new Map(rows.map(r => [r.output, r.source]));
+    for (const m of COMPATIBILITY_MIRRORS) {
+        const source = sourceOf.get(m.from);
+        if (!source)
+            throw new Error('Missing canonical output for compatibility mirror: ' + m.from);
+        entries.push({ builder: 'classic', owner: 'compatibility-mirrors', source, output: m.to });
+    }
+    const active = new Set(activeInlineRegions(rows));
+    for (const g of INLINE_REGION_GROUPS)
+        for (const r of g.regions) {
+            if (active.has(r))
+                entries.push({ builder: 'classic', owner: g.id, source: r.source, output: r.output, region: r.start });
+        }
+    return entries;
+}
+/* entries hashed against the texts of this build: sources by path, outputs and composed pages by output */
+function hashLedgerEntries(entries, sources, outputs) {
+    return entries.map(e => {
+        const source = sources.get(e.source), output = outputs.get(e.output);
+        if (source === undefined || output === undefined)
+            throw new Error('Missing ledger text: ' + ledgerKey(e));
+        const region = e.region === undefined ? null : regionByMarker(e.output, e.region);
+        if (e.region !== undefined && !region)
+            throw new Error('Unregistered ledger region: ' + ledgerKey(e));
+        return { ...e, sourceSha256: lfSha256(source), outputSha256: lfSha256(region ? regionBody(output, region) : output) };
+    });
+}
+const LEDGER_FIELDS = ['builder', 'owner', 'source', 'output', 'region', 'sourceSha256', 'outputSha256'];
+function parseLedger(text) {
+    const raw = JSON.parse(text);
+    if (!raw || raw.version !== 1 || !Array.isArray(raw.rows))
+        throw new Error(LEDGER + ': expected { "version": 1, "rows": [...] }');
+    const seen = new Set();
+    return raw.rows.map((value) => {
+        const r = value;
+        const str = (k) => typeof r[k] === 'string' && r[k] !== '';
+        if (!r || typeof r !== 'object' || Object.keys(r).some(k => !LEDGER_FIELDS.includes(k)) ||
+            (r.builder !== 'classic' && r.builder !== 'node') || !str('owner') || !str('source') || !str('output') ||
+            (r.region !== undefined && !str('region')) ||
+            !/^[0-9a-f]{64}$/.test(String(r.sourceSha256)) || !/^[0-9a-f]{64}$/.test(String(r.outputSha256)))
+            throw new Error(LEDGER + ': invalid row ' + JSON.stringify(value));
+        const row = r;
+        if (seen.has(ledgerKey(row)))
+            throw new Error(LEDGER + ': duplicate row ' + ledgerKey(row));
+        seen.add(ledgerKey(row));
+        return row;
+    });
+}
+function ledgerText(rows) {
+    const sorted = [...rows].sort((a, b) => ledgerKey(a) < ledgerKey(b) ? -1 : ledgerKey(a) > ledgerKey(b) ? 1 : 0);
+    const line = (r) => '    ' + JSON.stringify({ builder: r.builder, owner: r.owner, source: r.source, output: r.output,
+        ...(r.region === undefined ? {} : { region: r.region }), sourceSha256: r.sourceSha256, outputSha256: r.outputSha256 });
+    return '{\n  "version": 1,\n  "rows": [\n' + sorted.map(line).join(',\n') + '\n  ]\n}\n';
+}
+/* the ledger with every row of builder replaced by rows */
+function mergeLedger(existing, builder, rows) {
+    if (rows.some(r => r.builder !== builder))
+        throw new Error('Foreign ledger row for builder ' + builder);
+    return [...existing.filter(r => r.builder !== builder), ...rows];
+}
+function readLedger(root = ROOT) {
+    let text;
+    try {
+        text = fs.readFileSync(path.join(root, LEDGER), 'utf8');
+    }
+    catch (e) {
+        if (e.code === 'ENOENT')
+            return [];
+        throw e;
+    }
+    return parseLedger(text);
+}
+/* the ledger product of one builder: its fresh rows and the other builder's rows as they are */
+function ledgerProduct(builder, rows) {
+    return { source: LEDGER, output: LEDGER, bytes: ledgerText(mergeLedger(readLedger(), builder, rows)) };
+}
+function ledgerDigest(root = ROOT) {
+    return (rel, region) => {
+        let text;
+        try {
+            text = fs.readFileSync(path.join(root, rel), 'utf8');
+        }
+        catch (e) {
+            if (e.code === 'ENOENT')
+                return null;
+            throw e;
+        }
+        return lfSha256(region ? regionBody(text, region) : text);
+    };
+}
+/* every row whose source or output no longer hashes as recorded; hand-edited: the output changed, its source did not */
+function verifyLedger(rows, digest) {
+    const findings = [];
+    for (const row of rows) {
+        const region = row.region === undefined ? null : regionByMarker(row.output, row.region);
+        if (row.region !== undefined && !region) {
+            findings.push({ row, state: 'unreadable-region', detail: 'unregistered region' });
+            continue;
+        }
+        let output;
+        try {
+            output = digest(row.output, region);
+        }
+        catch (e) {
+            findings.push({ row, state: 'unreadable-region', detail: e instanceof Error ? e.message : String(e) });
+            continue;
+        }
+        const source = digest(row.source, null);
+        if (output === null)
+            findings.push({ row, state: 'missing-output', detail: 'output missing' });
+        else if (source === null)
+            findings.push({ row, state: 'missing-source', detail: 'source missing' });
+        else if (output !== row.outputSha256 && source !== row.sourceSha256)
+            findings.push({ row, state: 'both-changed', detail: 'source and output changed since the last --write' });
+        else if (output !== row.outputSha256)
+            findings.push({ row, state: 'hand-edited', detail: 'output changed, its source did not (hand-edited)' });
+        else if (source !== row.sourceSha256)
+            findings.push({ row, state: 'source-changed', detail: 'source changed, output not regenerated' });
+    }
+    return findings;
+}
 function main(argv) {
     const mode = argv[0];
     if (!['--check', '--write', '--parity'].includes(mode) ||
@@ -864,13 +1009,16 @@ function main(argv) {
     checkSourceConfig(rows);
     const before = mode === '--parity' ? null : buildSnapshot(rows);
     const tc = require('./typecheck.js');
+    const sources = new Map();
     const rawProducts = rows.map(row => {
         const source = fs.readFileSync(path.join(ROOT, row.source), 'utf8');
+        sources.set(row.source, source);
         const code = compileClassic(ts, source, row.source);
         return { ...row, bytes: emitArtifact(row, source, code) };
     });
     const products = composeVendorArtifacts(composeCoreLoaderArtifacts(ts, rows, rawProducts));
-    const allProducts = [...products, ...buildMirrorProducts(products), ...composeInlinePages(activeInlineRegions(rows), products)];
+    const built = [...products, ...buildMirrorProducts(products), ...composeInlinePages(activeInlineRegions(rows), products)];
+    const allProducts = mode === '--parity' ? built : [...built, ledgerProduct('classic', hashLedgerEntries(classicLedgerEntries(rows), sources, new Map(built.map(p => [p.output, p.bytes]))))];
     if (mode === '--parity') {
         const sha = gitCommit(argv[1]);
         const wanted = argv.slice(2);
@@ -943,7 +1091,8 @@ function main(argv) {
 const api = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
     userHeader, emitArtifact, artifactReader, assertInlineScriptText, replaceInlineClassicRegion, composeInlinePages, inlineRegionBodySpan, activeInlineRegions, INLINE_CLASSIC_REGIONS,
-    manifest, classicSourceProject, compatibilityMirrorMappings, mirrorText, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED
+    manifest, classicSourceProject, compatibilityMirrorMappings, mirrorText, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED,
+    LEDGER, lfSha256, ledgerKey, classicLedgerEntries, hashLedgerEntries, parseLedger, ledgerText, mergeLedger, readLedger, ledgerProduct, ledgerDigest, verifyLedger
 };
 Object.assign(module.exports, api);
 if (require.main === module) {
