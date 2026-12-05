@@ -222,6 +222,7 @@
     "tests/userscriptapi.ts",
     "tests/lib/node-run.ts",
     "tests/vendor.ts",
-    "tests/lifecycle.ts"
+    "tests/lifecycle.ts",
+    "tests/origins.ts"
   ]
 }

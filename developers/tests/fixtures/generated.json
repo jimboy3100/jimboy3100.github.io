@@ -1419,7 +1419,8 @@
         "developers/tests/userscriptapi.js",
         "developers/tests/lib/node-run.js",
         "developers/tests/vendor.js",
-        "developers/tests/lifecycle.js"
+        "developers/tests/lifecycle.js",
+        "developers/tests/origins.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1633,7 +1634,8 @@
         "developers/tests/userscriptapi.ts",
         "developers/tests/lib/node-run.ts",
         "developers/tests/vendor.ts",
-        "developers/tests/lifecycle.ts"
+        "developers/tests/lifecycle.ts",
+        "developers/tests/origins.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
