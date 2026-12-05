@@ -2019,13 +2019,14 @@ check('nickname generator keeps the pinned catalogue, page script order, one gen
     const keys: Record<NickMode, string[]> = { modern: ['site.nicks.copy', 'site.nicks.failedToGenerateName'], legacy: ['site.nicknamechars.failedToGenerate'] };
     for (const [file, mode] of [['nicks/index.html', 'modern'], ['nicks/nicknamechars.html', 'legacy']] as const) {
         const html = readRepo(file);
-        const version = (list: string[]): string[] => list.map(s => s.replace(/\?v=[0-9a-f]+/, '?v='));
+        /* ?v= cache keys vary; the legacy page pins the Axios release the unversioned URL served (SEC-03) */
+        const version = (list: string[]): string[] => list.map(s => s.replace(/\?v=[0-9a-f]+/, '?v=').replace(/\/npm\/axios@[0-9.]+\//, '/npm/axios/'));
         assert.deepEqual(version(scriptOrder(html)), version(nickPinned.order[mode]), file + ' script order');
         const a = html.indexOf('<!-- lm-nick-generator:start -->'), b = html.indexOf('<!-- lm-nick-generator:end -->');
         const outside = html.slice(0, a) + html.slice(b);
         assert(a > 0 && b > a && !/Zyunko|getRandomInt|firstNames/.test(outside), file + ': generator body only in its region');
         assert.equal(html.split('Zyunko').length, 2, file);
-        assert.equal(/<script src="[^"]*axios[^"]*">/.test(html), mode === 'legacy', file + ': Axios is loaded only by the legacy page');
+        assert.equal(/<script src="[^"]*axios[^"]*"[^>]*>/.test(html), mode === 'legacy', file + ': Axios is loaded only by the legacy page');
         if (mode === 'legacy') assert(html.indexOf('axios.min.js') < a, file + ': Axios before the generator');
         else for (const deferred of ['symbols', 'nick-ui']) assert(new RegExp('<script src="/nicks/' + deferred + '\\.js\\?v=[0-9a-f]+" defer>').test(html), file + ' ' + deferred);
         assert(html.includes('data-areas="' + areas[mode] + '"'), file + ' i18n area');
