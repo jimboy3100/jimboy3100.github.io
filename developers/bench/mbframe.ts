@@ -38,6 +38,7 @@ const { performance: realPerf } = perfHooks;
 interface SourcePathsMod {
     readSource(target: string, root?: string): string;
     resolvePath(relPath: string, root?: string): string;
+    stateTableOf(text: string): string;
 }
 interface SceneConfig {
     units: number;
@@ -181,7 +182,7 @@ interface Pellet {
     copies: (MbCell | null)[];
 }
 
-const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = require('../tests/lib/source-paths') as SourcePathsMod;
+const { readSource: _lmReadSource, resolvePath: _lmResolvePath, stateTableOf } = require('../tests/lib/source-paths') as SourcePathsMod;
 
 const SCENES: Record<string, SceneConfig> = {
     'single': { units: 0, fm: 0 },
@@ -235,7 +236,8 @@ function load(file: string, spectFile: string) {
     const cls = between(core, '    function quickSwapDelete(', '    }).call(ogarbasicassembly.prototype);\n', true);
     const sort = between(core, '        sortCells() {', '        calculatePlayerMassAndPosition() {');
     if (!mb || !cls || !sort || mb.indexOf('function lmMbFrameHide(') < 0) throw new Error('code not found in ' + file);
-    const body = PRELUDE + '\n' + mb + '\n' + cls + '\nwindow.legendmod1 = ogarbasicassembly;\n' +
+    /* lmStateTable of lib-guard.js (STATE-2): the body of a tile's and a unit's state steps */
+    const body = PRELUDE + '\n' + stateTableOf(core) + mb + '\n' + cls + '\nwindow.legendmod1 = ogarbasicassembly;\n' +
         'var _lmSortOwner = {\n' + sort + '};\nLM.sortCells = _lmSortOwner.sortCells; LM._lmCellOrder = _lmSortOwner._lmCellOrder; LM._lmRebuildCellsIdx = _lmSortOwner._lmRebuildCellsIdx;\n' +
         spect + '\nreturn { hide: lmMbFrameHide, packet: typeof lmMbWorldPacket === "function" ? lmMbWorldPacket : function () { }, feed: _lmMbFeed,' +
         /* --food: the food list's entry points; the stale sweep wrapped from inside (timed apart) */

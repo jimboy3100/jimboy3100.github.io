@@ -13,7 +13,7 @@
  * --spect: another spect.js (git show <commit>:LMexpress/engine/spect.js > old.js) for a before / after. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-const { readSource, resolvePath } = require('../tests/lib/source-paths');
+const { readSource, resolvePath, readStateTable } = require('../tests/lib/source-paths');
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
 const SPECT = arg('--spect', resolvePath('ogario/spect.js')), SECS = +arg('--secs', '120'), RUNS = +arg('--runs', '3');
 const W = 14142.135623730952, STEP = 4294967296;
@@ -75,7 +75,8 @@ function load(src, LM, clock) {
         lmMbInactiveMoves: () => false, lmMbInactiveMode: () => 'stay'
     };
     const names = Object.keys(env);
-    const f = new Function(...names, src + '\nreturn { Spect: Spect, ref: function () { return _lmFoodRef; } };');
+    /* lmStateTable of lib-guard.js (STATE-2): the body of a tile's state steps */
+    const f = new Function(...names, readStateTable() + src + '\nreturn { Spect: Spect, ref: function () { return _lmFoodRef; } };');
     return Object.assign(f(...names.map((k) => env[k])), { win });
 }
 function packet(cells) {

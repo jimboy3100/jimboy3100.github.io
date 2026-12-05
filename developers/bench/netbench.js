@@ -50,7 +50,7 @@ const path = require("path");
 const cp = require("child_process");
 const perfHooks = require("perf_hooks");
 const { performance: realPerf } = perfHooks;
-const { readSource, ROOT } = require('../tests/lib/source-paths');
+const { readSource, ROOT, stateTableOf } = require('../tests/lib/source-paths');
 /* [units, Full Map tiles, in-game spectators, main plays (default true)]. The spectate cases of the
  * handoff's matrix (section 15): B single-sp (P1 playing + the in-game spectator), H spect (the main
  * connection spectating, no own cell, + the in-game spectator), I fm-spect (the main connection
@@ -176,7 +176,8 @@ function loadSource(root) {
     if (dmA < 0 || dmB < 0)
         throw new Error('decompressMessage not found in ogario.v4.js');
     const dm = '({' + core.slice(dmA, dmB).trim().replace(/,$/, '') + '})';
-    const body = [b, c, 'window.legendmod1 = ogarbasicassembly;', prof, shift, spect,
+    /* lmStateTable of lib-guard.js (STATE-2): the body of a tile's and a unit's state steps */
+    const body = [stateTableOf(core), b, c, 'window.legendmod1 = ogarbasicassembly;', prof, shift, spect,
         'return { Spect: Spect, unitId: typeof lmUnitCellId === "function" ? lmUnitCellId : null, decompress: (' + dm + ').decompressMessage };'].join('\n');
     return new Function('__W', '__Date', '__perf', '__console', PRELUDE + '\n' + body);
 }

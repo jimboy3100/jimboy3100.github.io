@@ -460,14 +460,20 @@ function readProtocolAdapters(root: string = ROOT): string {
 }
 
 /* lmStateCell and lmStateTable of lib-guard.js (STATE-2: the shared transition body of the main
- * connection, a multibox unit and a spectator tile), for a test that runs ws-lifecycle.js,
- * mb-players.js or spect.js without lib-guard.js: run it in the test's scope, where window is the one
- * those files read */
-function readStateTable(root: string = ROOT): string {
-    const src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8').replace(/\r\n/g, '\n');
+ * connection, a multibox unit and a spectator tile), for a test or bench that runs ws-lifecycle.js,
+ * mb-players.js or spect.js without lib-guard.js: run it in its scope, where window is the one those
+ * files read. stateTableOf: out of a text holding lib-guard.js (ogario.v4.js of any revision), '' when
+ * it has no lmStateTable (a copy from before it, whose files do not call it) */
+function stateTableOf(text: string): string {
+    const src = text.replace(/\r\n/g, '\n');
     const a = src.indexOf('/* lmStateCell:'), b = a < 0 ? -1 : src.indexOf('\nvar legendmod = window.legendmod', a);
-    if (a < 0 || b < 0 || src.indexOf('function lmStateTable(', a) < 0) throw new Error('lib-guard.js: lmStateTable not found');
+    if (a < 0 || b < 0 || src.indexOf('function lmStateTable(', a) < 0) return '';
     return src.slice(a, b) + '\nwindow.lmStateTable = lmStateTable;\n';
+}
+function readStateTable(root: string = ROOT): string {
+    const st = stateTableOf(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8'));
+    if (!st) throw new Error('lib-guard.js: lmStateTable not found');
+    return st;
 }
 
 const api = {
@@ -475,6 +481,7 @@ const api = {
     readEngineCore,
     readProtocolAdapters,
     readStateTable,
+    stateTableOf,
     readMasterBundle,
     readModulesBundle,
     readLoaderModules,

@@ -17,6 +17,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const crypto = require("crypto");
+const sourcePaths = require("./source-paths");
 const ROOT = path.join(__dirname, '..', '..', '..');
 /* the block starting at `start`, up to its closing brace (braces in comments and strings skipped) */
 function block(text, start, from) {
@@ -449,11 +450,8 @@ function spectWorldEnv(core, spectSrc, withWalk) {
     ].join('\n'), g);
     if (withWalk)
         Object.assign(g.LM, vm.runInContext(worldWalk(core), g));
-    /* lmStateCell and lmStateTable of lib-guard.js (STATE-2), the body of a tile's state steps; a copy
-     * from before them has none */
-    const st0 = core.indexOf('/* lmStateCell:'), st1 = st0 < 0 ? -1 : core.indexOf('\nvar legendmod = window.legendmod', st0);
-    if (st1 > st0)
-        vm.runInContext(core.slice(st0, st1), g);
+    /* lmStateTable of lib-guard.js (STATE-2), the body of a tile's state steps ('' in a copy from before it) */
+    vm.runInContext(sourcePaths.stateTableOf(core), g);
     vm.runInContext(spectSrc.replace(/\r\n/g, '\n') + '\nthis.Spect = Spect;', g);
     return g;
 }
