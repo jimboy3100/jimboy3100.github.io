@@ -288,7 +288,7 @@ const CONTRACT_FIXTURES: ContractFixture[] = [{
     invalid: [
         ['LMDeathRecap.nonexistent();', 2339],
         ["LMDeathRecap.lastOf('2');", 2345],
-        ["LMDeathRecap.eat({ id: 1 }, { id: 2 }, false, true, '20');", 2345],
+        ["declare const c0: LmCell; LMDeathRecap.eat(c0, c0, false, true, '20');", 2345],
         ['LMDeathRecap._pure.ringPush(LMDeathRecap._pure.makeRing(128), 1, 2, 3, 4, 42);', 2345],
         ["LMDeathRecap._test.event('eaten', '1');", 2345],
         ["window.getAgarConfigSection('Gameplay - XP to Level').length;", 2571],
