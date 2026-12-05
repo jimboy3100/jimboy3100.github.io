@@ -9,6 +9,7 @@
  *   jelly.js       diff-jelly.json       PERF-JELLY packed jelly point storage (0e2bc9166)
  *   cellparsers.js / fullmapfood.js diff-worldwalk.json DUP-03/NET-03 spect.js lmWorldUpdateEnd ends and
  *                  Spect.updateCells worlds (the parent of the commit that removed lmWorldUpdateEnd)
+ *   economypanel.js diff-configindex.json ARCH-A9 rebuildAgarConfigIndex split into section builders (cf79cd21a)
  * A fixture records what the old code did; where a consolidation corrected a defect on purpose,
  * the test names the case and checks the corrected value instead. */
 'use strict';
@@ -582,6 +583,57 @@ function runSpectScene(g: SpectWorldContext, sc: SpectScene, gen: number): { ret
     return { ret: ret === true, threw, changed: after !== before, bad: (sp._lmBadUpdates || 0) - bad0, sha1: crypto.createHash('sha1').update(after).digest('hex').slice(0, 12) };
 }
 
+/* ---- ARCH-A9: rebuildAgarConfigIndex (config-index.js) on GameConfiguration sections ---- */
+interface ConfigIndexCtx {
+    window?: ConfigIndexCtx;
+    getAgarConfigSection?: (name: string) => unknown;
+    GameConfiguration?: { gameConfig: Readonly<Record<string, unknown>> };
+    rebuildAgarConfigIndex?: () => unknown;
+    _agarConfigIndex?: unknown;
+    _agarConfigIndexSource?: unknown;
+}
+interface ConfigIndexRun { calls: string[]; index: unknown; stored: boolean; source: boolean; withoutAccessor: unknown }
+/* runs src in a context whose getAgarConfigSection serves `sections` (null for a name it lacks) and returns the
+ * section names asked for, in order, and the index with every served row written as "@<section>#<n>" (row
+ * identity and order are compared, not copies), an object that has a prototype marked "$plain": true, the
+ * keys in their order; stored / source: window._agarConfigIndex is the index and _agarConfigIndexSource the
+ * GameConfiguration; withoutAccessor: what it returns when there is no getAgarConfigSection */
+function runConfigIndex(src: string, sections: Readonly<Record<string, unknown>>): ConfigIndexRun {
+    const refs = new Map<unknown, string>();
+    for (const name of Object.keys(sections)) {
+        const list = sections[name];
+        if (Array.isArray(list)) list.forEach((row: unknown, n: number) => { if (row && typeof row === 'object' && !refs.has(row)) refs.set(row, '@' + name + '#' + n); });
+    }
+    const snap = (v: unknown): unknown => {
+        if (v === null || typeof v !== 'object') return v;
+        const ref = refs.get(v);
+        if (ref !== undefined) return ref;
+        if (Array.isArray(v)) return v.map(snap);
+        const out: Record<string, unknown> = Object.create(null);
+        if (Object.getPrototypeOf(v) !== null) out.$plain = true;
+        for (const [k, item] of Object.entries(v)) out[k] = snap(item);
+        return out;
+    };
+    const load = (ctx: ConfigIndexCtx): ConfigIndexCtx => {
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(src, ctx, { filename: 'config-index.js' });
+        return ctx;
+    };
+    const calls: string[] = [];
+    const gc = { gameConfig: sections };
+    const ctx = load({
+        GameConfiguration: gc,
+        getAgarConfigSection: (name: string): unknown => { calls.push(name); return Object.prototype.hasOwnProperty.call(sections, name) ? sections[name] : null; }
+    });
+    const index = ctx.rebuildAgarConfigIndex ? ctx.rebuildAgarConfigIndex() : undefined;
+    const bare = load({ GameConfiguration: gc });
+    return {
+        calls, index: snap(index), stored: ctx._agarConfigIndex === index, source: ctx._agarConfigIndexSource === gc,
+        withoutAccessor: bare.rebuildAgarConfigIndex ? snap(bare.rebuildAgarConfigIndex()) : 'no rebuildAgarConfigIndex'
+    };
+}
+
 const api = { block, method, fixture, ringScenes, runRingScene, sendSteps, runSendSteps, skinIds, runSkinKinds, runJellyFrames,
-    worldWalk, wuBody, walkCorpus, walkEnd, walkDigest, spectWorldEnv, spectScenes, runSpectScene };
+    worldWalk, wuBody, walkCorpus, walkEnd, walkDigest, spectWorldEnv, spectScenes, runSpectScene, runConfigIndex };
 export = api;

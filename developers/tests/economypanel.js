@@ -2,7 +2,8 @@
 /* Live Economy Panel (modules/economy/economy-panel.js with economy-helpers.js, rewards.js and
  * challenges.js) in a vm with a stubbed jQuery: the hourly / daily rows before a login, the paid
  * New quest button only while no quest runs, the 7 h brew countdown, a brew / open / New quest
- * that was not sent, and the private-room gate of the panel, Claim All and the challenge claim.
+ * that was not sent, and the private-room gate of the panel, Claim All and the challenge claim; the
+ * GameConfiguration index of config-index.js against the old single function's (diff-configindex.json).
  * node developers/tests/economypanel.js */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -10,6 +11,7 @@ const sourcePaths = require("./lib/source-paths");
 const vm = require("vm");
 const path = require("path");
 const fakedom = require("./lib/fakedom");
+const differential = require("./lib/differential");
 const { readSource: _lmReadSource } = sourcePaths;
 const { makeDoc } = fakedom;
 const modDir = path.join(__dirname, '..', '..', 'LMexpress', 'modules');
@@ -203,6 +205,18 @@ for (const action of ['brew', 'open']) {
         idx.partySettingByKey[' '] === blank &&
         idx.partySettingByKey['  x  '] === padded &&
         gCtx._agarConfigIndex === idx);
+}
+/* ARCH-A9: rebuildAgarConfigIndex (one builder per section, run from a table) gives what the single function of
+ * cf79cd21a gave on the same sections: names asked for, every index key in order, row identity, null prototypes */
+{
+    const ciSrc = _lmReadSource(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'agar-config', 'config-index.js'));
+    const fx = differential.fixture('diff-configindex.json');
+    const run = differential.runConfigIndex(ciSrc, fx.sections);
+    const fieldsOf = (v) => (v && typeof v === 'object' ? Object.fromEntries(Object.entries(v)) : {});
+    const was = fieldsOf(fx.result.index), now = fieldsOf(run.index);
+    const fields = Object.keys(was).concat(Object.keys(now).filter((k) => !(k in was)));
+    const differs = fields.filter((k) => JSON.stringify(was[k]) !== JSON.stringify(now[k]));
+    check('ARCH-A9: config-index gives the recorded index of the old rebuildAgarConfigIndex (diff-configindex.json)', JSON.stringify(run) === JSON.stringify(fx.result), differs.length ? 'index fields differ: ' + differs.join(', ') : 'calls, key order, stored or withoutAccessor differ');
 }
 console.log(fail ? fail + ' failed' : 'all economy panel checks passed');
 process.exit(fail ? 1 : 0);
