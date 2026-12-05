@@ -190,7 +190,7 @@ interface LmClientNet {
 /* clientProfiler */
 
 /* the parts with a 120-sample history; every one but cpu is a time (ms) with last / avg / min / max */
-type LmProfPart = 'frame' | 'cpu' | 'webgl' | 'packet' | 'physics' | 'grid' | 'text' | 'minimap' | 'lb';
+type LmProfPart = 'frame' | 'cpu' | 'webgl' | 'packet' | 'physics' | 'grid' | 'text' | 'minimap' | 'lb' | 'step';
 type LmProfTimed = Exclude<LmProfPart, 'cpu'>;
 type LmProfAvgKey = `${LmProfTimed}AvgMs` | 'cpuAvgPct';
 /* the averages are strings (toFixed), the rest numbers (min 999: no sample yet) */
@@ -199,6 +199,8 @@ type LmProfStats = { [P in LmProfTimed as `${P}Ms` | `${P}MinMs` | `${P}MaxMs`]:
     & { cpuPct: number; cpuAvgPct: string; frameCount: number; packetCount: number };
 /* a ring of the last 120 samples (oldest at head - n) */
 interface LmProfRing { buf: Float64Array; head: number; n: number; }
+/* the phases of the world frame step (core/world/frame-step.js lmWorldFrameStep), in its order */
+type LmFramePhase = 'move' | 'mode' | 'camera' | 'cursor' | 'sort' | 'hide' | 'dl' | 'compare' | 'chat';
 interface LmClientProfiler {
     enabled: boolean;
     hudVisible: boolean;
@@ -210,6 +212,8 @@ interface LmClientProfiler {
     isEnabled(): boolean;
     sync(): void;
     stats: LmProfStats;
+    /* the last time (ms) of each phase of the world frame step */
+    phases: Record<LmFramePhase, number>;
     _history: Record<string, LmProfRing>;
     /* the stats key of each part's average (keys: LmProfPart; read with for-in) */
     _avgKeys: Record<string, LmProfAvgKey>;
@@ -226,6 +230,10 @@ interface LmClientProfiler {
     recordText(ms: number): void;
     recordMinimap(ms: number): void;
     recordLeaderboard(ms: number): void;
+    /* the phase that started at start (performance.now()); returns its end */
+    recordPhase(name: LmFramePhase, start: number): number;
+    /* the whole world frame step (step) */
+    recordStep(ms: number): void;
     toggleHUD(): void;
     _createHUD(): void;
     _updateHUD(): void;

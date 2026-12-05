@@ -69,7 +69,7 @@
         /* 54: per role LB_W counters (see lb54Board) */
         var DELTA = ['0', '+1', '+2..8', '+9..255', '+256..', '-1', '-2..255', '-256..', 'wrap'], LB_W = 11 + DELTA.length, lbr = /** @type {Uint32Array | null} */ (null);
         /** @param {string} m the game mode (any other: 'other') */
-        function modeIdx(m) { var i = MODES.indexOf(m); return i < 0 ? NM - 1 : i; }
+        function modeIdx(m) { var i = m === undefined ? -1 : MODES.indexOf(m); return i < 0 ? NM - 1 : i; }
         /* the source's own official context: the main connection itself, or a unit / spectator
          * socket opened on the main connection's current official arena */
         /** @param {LmAuditSource} lm @param {number} role */
@@ -862,17 +862,21 @@
             textMs: 0, textAvgMs: '0.00', textMinMs: 999, textMaxMs: 0,
             minimapMs: 0, minimapAvgMs: '0.00', minimapMinMs: 999, minimapMaxMs: 0,
             lbMs: 0, lbAvgMs: '0.00', lbMinMs: 999, lbMaxMs: 0,
+            stepMs: 0, stepAvgMs: '0.00', stepMinMs: 999, stepMaxMs: 0,
             frameCount: 0, packetCount: 0
         },
+        /* the last time (ms) of each phase of the world frame step (core/world/frame-step.js
+         * lmWorldFrameStep, in its order), set while the profiler is on */
+        phases: { move: 0, mode: 0, camera: 0, cursor: 0, sort: 0, hide: 0, dl: 0, compare: 0, chat: 0 },
         /* the last 120 samples of each part in a ring (oldest at head - n) */
         _history: (function () {
             /** @type {Record<string, LmProfRing>} */
             var h = {};
-            ['frame', 'cpu', 'webgl', 'packet', 'physics', 'grid', 'text', 'minimap', 'lb'].forEach(function (c) { h[c] = { buf: new Float64Array(120), head: 0, n: 0 }; });
+            ['frame', 'cpu', 'webgl', 'packet', 'physics', 'grid', 'text', 'minimap', 'lb', 'step'].forEach(function (c) { h[c] = { buf: new Float64Array(120), head: 0, n: 0 }; });
             return h;
         })(),
         /* the averages shown, made when shown (HUD 4 times a second, printReport) */
-        _avgKeys: { frame: 'frameAvgMs', cpu: 'cpuAvgPct', webgl: 'webglAvgMs', packet: 'packetAvgMs', physics: 'physicsAvgMs', grid: 'gridAvgMs', text: 'textAvgMs', minimap: 'minimapAvgMs', lb: 'lbAvgMs' },
+        _avgKeys: { frame: 'frameAvgMs', cpu: 'cpuAvgPct', webgl: 'webglAvgMs', packet: 'packetAvgMs', physics: 'physicsAvgMs', grid: 'gridAvgMs', text: 'textAvgMs', minimap: 'minimapAvgMs', lb: 'lbAvgMs', step: 'stepAvgMs' },
         _hudAt: -Infinity,
         _push(cat, ms) {
             var r = this._history[cat];
@@ -953,6 +957,16 @@
             this._recordMetric('minimap', 'minimapMs', 'minimapAvgMs', 'minimapMinMs', 'minimapMaxMs', ms); },
         recordLeaderboard(ms) { if (this.isEnabled())
             this._recordMetric('lb', 'lbMs', 'lbAvgMs', 'lbMinMs', 'lbMaxMs', ms); },
+        /* a phase of the world frame step that started at start (performance.now()): its time
+         * goes to phases; returns its end, the next phase's start (the caller checked isEnabled) */
+        recordPhase(name, start) {
+            var end = performance.now();
+            this.phases[name] = end - start;
+            return end;
+        },
+        /* the whole world frame step (lmWorldFrameStep) */
+        recordStep(ms) { if (this.isEnabled())
+            this._recordMetric('step', 'stepMs', 'stepAvgMs', 'stepMinMs', 'stepMaxMs', ms); },
         toggleHUD() {
             this.enabled = !this.enabled;
             this.hudVisible = this.enabled;
@@ -1007,8 +1021,10 @@
                 '5. Minimap & Radar': { 'Last': this.stats.minimapMs.toFixed(2) + 'ms', 'Avg': this.stats.minimapAvgMs + 'ms', 'Min': (this.stats.minimapMinMs === 999 ? 0 : this.stats.minimapMinMs).toFixed(2) + 'ms', 'Max': this.stats.minimapMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.minimapAvgMs) },
                 '6. Leaderboard Processing': { 'Last': this.stats.lbMs.toFixed(2) + 'ms', 'Avg': this.stats.lbAvgMs + 'ms', 'Min': (this.stats.lbMinMs === 999 ? 0 : this.stats.lbMinMs).toFixed(2) + 'ms', 'Max': this.stats.lbMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.lbAvgMs) },
                 '7. Packet 16 Decode (WS)': { 'Last': this.stats.packetMs.toFixed(2) + 'ms', 'Avg': this.stats.packetAvgMs + 'ms', 'Min': (this.stats.packetMinMs === 999 ? 0 : this.stats.packetMinMs).toFixed(2) + 'ms', 'Max': this.stats.packetMaxMs.toFixed(2) + 'ms', '% Frame': 'Async' },
-                '8. Physics & Jelly Motion': { 'Last': this.stats.physicsMs.toFixed(2) + 'ms', 'Avg': this.stats.physicsAvgMs + 'ms', 'Min': (this.stats.physicsMinMs === 999 ? 0 : this.stats.physicsMinMs).toFixed(2) + 'ms', 'Max': this.stats.physicsMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.physicsAvgMs) }
+                '8. Physics & Jelly Motion': { 'Last': this.stats.physicsMs.toFixed(2) + 'ms', 'Avg': this.stats.physicsAvgMs + 'ms', 'Min': (this.stats.physicsMinMs === 999 ? 0 : this.stats.physicsMinMs).toFixed(2) + 'ms', 'Max': this.stats.physicsMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.physicsAvgMs) },
+                '9. World Frame Step': { 'Last': this.stats.stepMs.toFixed(2) + 'ms', 'Avg': this.stats.stepAvgMs + 'ms', 'Min': (this.stats.stepMinMs === 999 ? 0 : this.stats.stepMinMs).toFixed(2) + 'ms', 'Max': this.stats.stepMaxMs.toFixed(2) + 'ms', '% Frame': calcPct(this.stats.stepAvgMs) }
             });
+            console.log('World frame step phases (ms, last frame):', Object.assign({}, this.phases));
             console.log('Total Frames Sampled:', this.stats.frameCount, '| Packets Processed:', this.stats.packetCount);
             console.log('Counters:', this.counters.report());
             if (this.netOn)
