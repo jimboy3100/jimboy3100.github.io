@@ -1257,6 +1257,28 @@ check('No skins on: custom, vanilla and own vanilla skins dimmed, naming No skin
 }
 depRun({ noSkins: false });
 check('No skins off: the skin switches are not dimmed', ['customSkins', 'vanillaSkins', 'ownVanillaSkin'].every((k) => depWhy(k) === ''));
+/* the note of a GPU-only option (glAntialias) on the Canvas 2D renderer comes from a translated text with
+ * the renderer's name (an English-only text stayed English in every language: smoke zzzz-i18n) */
+{
+    const RB = (ctx as unknown as { _lmRenderBackend: { page: unknown } })._lmRenderBackend, keepPage = RB.page;
+    RB.page = '';
+    depRun({ renderBackend: 'canvas' });
+    const onCanvas = depWhy('glAntialias');
+    depRun({ renderBackend: 'auto' });
+    const onAuto = depWhy('glAntialias');
+    RB.page = keepPage;
+    check('Canvas 2D renderer: anti-aliasing dimmed with the translated "No effect while {0} is on" naming the renderer; not dimmed on Automatic',
+        onCanvas === 'pkg.hor0w.depOffWhile renderBackendCanvas' && onAuto === '', onCanvas + ' | ' + onAuto);
+    /* every text a dimmed option's note is made of (lmT keys, the lmDep* labels) is translated in every language */
+    const i18nDir = path.join(root, 'developers', 'i18n', 'src'), table: Record<string, Record<string, string>> = {};
+    for (const f of fs.readdirSync(i18nDir)) if (f.endsWith('.json')) Object.assign(table, JSON.parse(fs.readFileSync(path.join(i18nDir, f), 'utf8')));
+    const noteKeys = Array.from(new Set(Array.from(depSrc.matchAll(/lmT\('([^']+)'/g), (m) => m[1])
+        .concat(Array.from(depSrc.matchAll(/_lmMenuText\('(lmDep[^']+)'\)/g), (m) => 'settings.' + m[1]))));
+    const langs = Object.keys(table['settings.lmDepNeeds'] || {}).filter((l) => /^[a-z]{2}$/.test(l));
+    const untranslated = noteKeys.filter((k) => !table[k] || langs.some((l) => !table[k][l]));
+    check('the dimmed options\' notes use only texts translated in all ' + langs.length + ' languages (' + noteKeys.length + ' texts)',
+        noteKeys.length >= 4 && langs.length === 16 && noteKeys.indexOf('pkg.hor0w.depOffWhile') >= 0 && !untranslated.length, untranslated.join(', '));
+}
 depRun({});
 check('defaults: none of these dimmed, and every switch of the list is a real setting',
     ['rainbowMapBorders'].every((k) => depWhy(k) === '') &&

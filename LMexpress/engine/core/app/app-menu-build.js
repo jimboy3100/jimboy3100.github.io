@@ -728,7 +728,8 @@
                 /** @type {Record<string, string[]>} */
                 var SRV = { hudMergeSound: ['agario', 'expandingland'], autobrewing: ['agario', 'expandingland'] };
                 /* options of a GPU context: not applicable while this page draws with Canvas2D (the
-                 * renderer canvas: lmRenderBackendPref, the setting or ?renderer=canvas) */
+                 * renderer canvas: lmRenderBackendPref, the setting or ?renderer=canvas); their note is
+                 * the translated "No effect while {0} is on" with the Canvas 2D renderer's name */
                 var GPU_ONLY = ['glAntialias'];
                 /* server type (window.legendmod.serverType) -> its name; private servers: pkg.n56.protoPriv */
                 // i18n-ok: server proper names
@@ -814,7 +815,7 @@
                         else if (SRV[k])
                             why = srvNote(SRV[k]);
                         else if (GPU_ONLY.indexOf(k) >= 0 && lmRenderBackendPref() === 'canvas')
-                            why = lmT('settings.renderBackendNoGpu');
+                            why = lmT('pkg.hor0w.depOffWhile', [plain(app._lmMenuText('renderBackendCanvas'))]);
                         mark(it, why);
                     });
                 };

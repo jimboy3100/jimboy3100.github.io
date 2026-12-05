@@ -10358,24 +10358,6 @@
     "ja": "",
     "it": ""
   },
-  "settings.renderBackendNoGpu": {
-    "en": "Not used by the Canvas 2D renderer",
-    "el": "",
-    "es": "",
-    "bg": "",
-    "fr": "",
-    "ar": "",
-    "zh": "",
-    "ru": "",
-    "de": "",
-    "tr": "",
-    "pl": "",
-    "nl": "",
-    "pt": "",
-    "id": "",
-    "ja": "",
-    "it": ""
-  },
   "settings.renderBackendNote": {
     "en": "The renderer switch is now the Renderer choice (Settings > Animation) and is set to Automatic. You can choose another renderer there.",
     "el": "",
