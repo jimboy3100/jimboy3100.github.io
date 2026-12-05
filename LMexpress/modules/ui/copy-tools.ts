@@ -149,11 +149,11 @@
                         },
                         /** @param {string} label @param {unknown} val */
                         span: function (label: string, val: unknown) {
-                            var esc = /** @param {unknown} v @param {boolean} quote */ function (v: unknown, quote: boolean) {
-                                var s = String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                                return quote ? s.replace(/"/g, '&quot;') : s;
-                            };
-                            return '<span class="tcm-copy-name" data-copy-label="' + esc(label, true) + '" data-copy-value="' + esc(val, true) + '">' + esc(val, false) + '</span>';
+                            /* the one escaper (utils/html-escape.js, loaded before this file): & < > in the text,
+                             * also " ' ` in the attributes; no name without it */
+                            var u = LM.utils, eh = u && u.escapeHtml, eb = u && u.escapeBasic;
+                            if (!eh || !eb) return '';
+                            return '<span class="tcm-copy-name" data-copy-label="' + eh(label) + '" data-copy-value="' + eh(val) + '">' + eb(val) + '</span>';
                         }
                     }
                 };
