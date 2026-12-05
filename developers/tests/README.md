@@ -129,7 +129,12 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   there, the animated WebP that replaced a GIF keeps its size, frames, timing and loop, and the pictures
   re-encoded losslessly keep their size and bit depth.
 - Architecture checks (a second or two each, all on `lib/jsscan.js`; each fails only on something new and
-  says how to fix it or where a justified exception goes): `duplication.js` (rule 18), `loadorder.js` (and
+  says how to fix it or where a justified exception goes): `duplication.js` (rule 18: the same top-level
+  function name in several game files, and clones: function bodies of 8+ lines with the same shape once
+  names and literals are normalised, so a renamed copy counts, in LMexpress/, LMmobile/, lib/, skins/, nicks/,
+  the loader sources and, as a separate baseline section, developers/tests; generated mirrors from
+  `fixtures/generated.json`, vendor files and the monitor are left out; a self-test proves a renamed copy in a
+  temp folder fails; `fixtures/duplication-baseline.json`, `--update` only lowers it), `loadorder.js` (and
   no new or grown load-time cycle, `fixtures/loadorder-cycles.json`), `coupling.js` (the call-time unit graph:
   window.X and LM.X uses between the units `core/<dir>`, `engine/*`, `modules/<dir>` (the other LMexpress/
   files by their first folder), shared containers left out; prints the edges, references, SCCs and the

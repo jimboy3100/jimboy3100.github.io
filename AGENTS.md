@@ -124,7 +124,7 @@ Run the ones your change touches (all are node scripts, a few seconds each):
 
 | Check | What it enforces |
 | --- | --- |
-| `node developers/tests/duplication.js` | no new duplicate function name across files or copied function body (baseline `developers/tests/fixtures/duplication-baseline.json`; `--update` only lowers it) |
+| `node developers/tests/duplication.js` | no new duplicate function name across game files and no new clone: a function body of 8+ lines with the same shape after names and literals are normalised, in LMexpress/, LMmobile/, lib/, skins/, nicks/, the loader sources and (a separate section) developers/tests; generated mirrors left out (baseline `developers/tests/fixtures/duplication-baseline.json`; `--update` only lowers it) |
 | `node developers/tests/loadorder.js` | no file needs a global at load time that no earlier script is sure to define; no new or grown load-time cycle (baseline `developers/tests/fixtures/loadorder-cycles.json`; `--update` only lowers it) |
 | `node developers/tests/coupling.js` | no new call-time dependency between units (`core/<dir>`, `engine/*`, `modules/<dir>`: window.X / LM.X uses of a name one other unit defines) and no larger strongly connected group of units (baseline `developers/tests/fixtures/coupling-baseline.json`; `--update` only lowers it); prints the engine -> modules and modules -> modules edges with file:line |
 | `node developers/tests/settings.js` | S9: each setting of `LM_SETTINGS_SCHEMA` names its owner and every file that uses it |

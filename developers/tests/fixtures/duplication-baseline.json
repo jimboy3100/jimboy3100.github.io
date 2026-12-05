@@ -1,5 +1,5 @@
 {
- "about": "Duplicates that exist (developers/tests/duplication.js). Lower it when duplicates are removed: node developers/tests/duplication.js --update. Never add to it to make a new duplicate pass: reuse the existing implementation (agent rule 18).",
+ "about": "Duplicates that exist (developers/tests/duplication.js). names: top-level function names defined in several game files. clones: functions of the same shape (identifiers and literals normalised) over 8+ lines in the game, site, nick, skin and loader scripts; tests.clones: the same among developers/tests. Lower it when duplicates are removed: node developers/tests/duplication.js --update. Never add to it to make a new duplicate pass: reuse the existing implementation (agent rule 18).",
  "names": {
   "K": [
    "LMexpress/modules/practice.js",
@@ -220,10 +220,6 @@
    "LMexpress/engine/gamepad.js",
    "LMexpress/modules/hudeditor.js",
    "LMmobile/LMmobile-editor.js"
-  ],
-  "fetchText": [
-   "LMexpress/LMexpress.user.js",
-   "LMexpress/modules/plugins.js"
   ],
   "finish": [
    "LMexpress/engine/master/master-config.js",
@@ -692,7 +688,31 @@
    "LMexpress/modules/winstack.js"
   ]
  },
- "bodies": [
+ "clones": [
+  {
+   "members": [
+    "LMexpress/engine/core/agar-config/agar-identity.js#get",
+    "LMexpress/engine/core/agar-config/agar-identity.js#getAudio"
+   ],
+   "lines": 25,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/engine/core/app/app-input-actions.js#loop",
+    "LMexpress/engine/core/app/app-input-actions.js#loop"
+   ],
+   "lines": 18,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/engine/core/agar-config/agar-identity.js#put",
+    "LMexpress/engine/core/agar-config/agar-identity.js#putAudio"
+   ],
+   "lines": 17,
+   "exact": false
+  },
   {
    "members": [
     "LMexpress/LMexpress.js#self",
@@ -704,7 +724,369 @@
     "LMexpress/legend.sniff2.js#self",
     "LMexpress/lm_extended_ui.js#self"
    ],
-   "lines": 16
+   "lines": 16,
+   "exact": true
+  },
+  {
+   "members": [
+    "LMexpress/LMexpress.js#markRequiredFailure",
+    "LMexpress/engine/core/loader/feature-loaders.js#markRequiredFailure",
+    "LMexpress/engine/ogario.v4.js#markRequiredFailure",
+    "LMexpress/engine/ogario.v4.master.js#markRequiredFailure"
+   ],
+   "lines": 14,
+   "exact": true
+  },
+  {
+   "members": [
+    "LMexpress/engine/core/agar-config/config-catalog.js#window.getAgarVisualProductInfo",
+    "LMexpress/engine/core/agar-config/config-catalog.js#window.getAgarWalletProductInfo"
+   ],
+   "lines": 14,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/engine/core/agar-config/config-challenges.js#window.getAgarAchievements",
+    "LMexpress/engine/core/agar-config/config-challenges.js#window.getAgarBRKillReasonMessages"
+   ],
+   "lines": 14,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/engine/core/agar-config/config-values.js#window.canAgarConfigShootMass",
+    "LMexpress/engine/core/agar-config/config-values.js#window.canAgarConfigSplitMass"
+   ],
+   "lines": 13,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/shop/shopscript.js#(anonymous)",
+    "skins/skins.js#(anonymous)"
+   ],
+   "lines": 11,
+   "exact": true
+  },
+  {
+   "members": [
+    "LMexpress/engine/core/agar-config/config-challenges.js#window.getAgarAchievementTypes",
+    "LMexpress/engine/core/agar-config/config-challenges.js#window.getAgarBRKillReasonTypes"
+   ],
+   "lines": 10,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/engine/master/master-client.js#doLoginWithFB",
+    "LMexpress/engine/master/master-client.js#doLoginWithGPlus"
+   ],
+   "lines": 10,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/engine/spect.js#getX",
+    "LMexpress/engine/spect.js#getY"
+   ],
+   "lines": 10,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/modules/chat/chat-media.js#setPicData",
+    "LMexpress/modules/chat/chat-media.js#setYtData"
+   ],
+   "lines": 10,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/modules/shop/skin-grid-helpers.js#(anonymous)",
+    "LMexpress/modules/shop/skin-shop-core.js#(anonymous)"
+   ],
+   "lines": 10,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/engine/core/agar-config/config-events.js#window.getAgarVisualQuest",
+    "LMexpress/engine/core/agar-config/config-products.js#window.getAgarSoftPurchaseInfo"
+   ],
+   "lines": 9,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/engine/core/app/app-play-controls.js#(anonymous)",
+    "LMexpress/engine/core/app/app-play-controls.js#(anonymous)"
+   ],
+   "lines": 9,
+   "exact": true
+  },
+  {
+   "members": [
+    "LMexpress/engine/spect.js#encode",
+    "LMexpress/engine/spect.js#encode"
+   ],
+   "lines": 9,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/utils/legendhelper.js#agariowhitesettings",
+    "LMexpress/utils/legendhelper.js#galaxysettings",
+    "LMexpress/utils/legendhelper.js#legenddefaultsettings",
+    "LMexpress/utils/legendhelper.js#nosoups",
+    "LMexpress/utils/legendhelper.js#vanillalike"
+   ],
+   "lines": 9,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/LMexpress.js#script",
+    "LMexpress/LMexpress.sniff.js#script",
+    "LMexpress/LMexpress.sniff2.js#script",
+    "LMexpress/LMexpress.sniff3.js#script",
+    "LMexpress/engine/core/loader/feature-loaders.js#script",
+    "LMexpress/engine/ogario.v4.js#script",
+    "LMexpress/legend.sniff2.js#script",
+    "LMexpress/lm_extended_ui.js#script"
+   ],
+   "lines": 8,
+   "exact": true
+  },
+  {
+   "members": [
+    "LMexpress/engine/core/agar-config/config-values.js#window.getAgarSpineAnimations",
+    "LMexpress/engine/core/agar-config/config-values.js#window.getAgarSpineFile"
+   ],
+   "lines": 8,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/modules/shop/shop-payment.js#(anonymous)",
+    "LMexpress/modules/shop/shop-payment.js#(anonymous)"
+   ],
+   "lines": 8,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMexpress/modules/shop/shop-promo.js#(anonymous)",
+    "LMexpress/modules/shop/skin-grid-helpers.js#(anonymous)",
+    "LMexpress/modules/shop/skin-shop-core.js#(anonymous)"
+   ],
+   "lines": 8,
+   "exact": true
+  },
+  {
+   "members": [
+    "LMmobile/LMmobile.js#(anonymous)",
+    "LMmobile/LMmobile.js#(anonymous)"
+   ],
+   "lines": 8,
+   "exact": false
+  },
+  {
+   "members": [
+    "LMmobile/LMmobile.js#(anonymous)",
+    "LMmobile/LMmobile.js#(anonymous)"
+   ],
+   "lines": 8,
+   "exact": true
   }
- ]
+ ],
+ "tests": {
+  "clones": [
+   {
+    "members": [
+     "developers/tests/coupling.js#visit",
+     "developers/tests/loadorder.js#visit"
+    ],
+    "lines": 27,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/cellindex.js#block",
+     "developers/tests/lbbots.js#block",
+     "developers/tests/viewbounds.js#block"
+    ],
+    "lines": 26,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/elidentity.js#block",
+     "developers/tests/malformed.js#block"
+    ],
+    "lines": 26,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/lib/mbaction.js#body",
+     "developers/tests/phoneextras.js#body"
+    ],
+    "lines": 26,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/glbatch.js#findChrome",
+     "developers/tests/lib/bench-client.js#findChrome"
+    ],
+    "lines": 25,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/mbdeath.js#advance",
+     "developers/tests/mbswap.js#run"
+    ],
+    "lines": 15,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/elidentity.js#constructor",
+     "developers/tests/mainflush.js#constructor"
+    ],
+    "lines": 13,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/debugviewports.js#block",
+     "developers/tests/timealive.js#block"
+    ],
+    "lines": 12,
+    "exact": false
+   },
+   {
+    "members": [
+     "developers/tests/director.js#cut",
+     "developers/tests/fullmaplifecycle.js#blk",
+     "developers/tests/ingamespect.js#fnOf",
+     "developers/tests/mbswap.js#block"
+    ],
+    "lines": 11,
+    "exact": false
+   },
+   {
+    "members": [
+     "developers/tests/i18n.js#head._onAppend",
+     "developers/tests/i18n.js#head._onAppend"
+    ],
+    "lines": 11,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/ingamespect.js#block",
+     "developers/tests/lib/mbplayers.js#block",
+     "developers/tests/mapborder.js#block",
+     "developers/tests/mbdeath.js#block"
+    ],
+    "lines": 11,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/replaydl.js#block",
+     "developers/tests/replaymemory.js#block",
+     "developers/tests/splitmacros.js#block"
+    ],
+    "lines": 11,
+    "exact": false
+   },
+   {
+    "members": [
+     "developers/tests/fullmaptwin.js#mk",
+     "developers/tests/fullmaptwin.js#mk"
+    ],
+    "lines": 10,
+    "exact": false
+   },
+   {
+    "members": [
+     "developers/tests/glbatch.js#ws.onmessage",
+     "developers/tests/skinbanks.js#ws.onmessage",
+     "developers/tests/skinqueue.js#ws.onmessage"
+    ],
+    "lines": 10,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/lbbots.js#runRefr",
+     "developers/tests/lbbots.js#runRefr"
+    ],
+    "lines": 10,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/profiles.js#blk",
+     "developers/tests/profiles.js#blkOf",
+     "developers/tests/profiles.js#spBlk"
+    ],
+    "lines": 10,
+    "exact": false
+   },
+   {
+    "members": [
+     "developers/tests/cellcolors.js#this.removeCell",
+     "developers/tests/elidentity.js#removeCell"
+    ],
+    "lines": 9,
+    "exact": false
+   },
+   {
+    "members": [
+     "developers/tests/glbatch.js#block",
+     "developers/tests/overlayfx.js#block"
+    ],
+    "lines": 9,
+    "exact": false
+   },
+   {
+    "members": [
+     "developers/tests/gltextstate.js#cut",
+     "developers/tests/gltextstate.js#cut"
+    ],
+    "lines": 9,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/lbbots.js#runRefr",
+     "developers/tests/lbbots.js#runRefr"
+    ],
+    "lines": 9,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/playerkeys.js#body",
+     "developers/tests/skinresolver.js#body",
+     "developers/tests/skintoggles.js#body"
+    ],
+    "lines": 8,
+    "exact": true
+   },
+   {
+    "members": [
+     "developers/tests/probes/feed-phone-key.js#(anonymous)",
+     "developers/tests/probes/hotkeys-save.js#(anonymous)"
+    ],
+    "lines": 8,
+    "exact": false
+   }
+  ]
+ }
 }
