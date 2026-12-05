@@ -25,7 +25,19 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   `render-2d-borders-food.js` (sectors, commander, map borders, virus range, `calMinMax`, Canvas2D food),
   `render-2d-rings.js` (circles, split ranges, opponent rings, bubbles, teammates indicator) and
   `render-2d-areas.js` (teams pie chart, battle royale, danger and safe areas, arc text).
-- `render-frame.js`: `setView` (camera) and `renderFrame` (one frame).
+- `render-frame.js`: `setView` (camera) and `renderFrame` (one frame). `renderFrame` only orders the frame;
+  its drawing is in phase methods of `drawRender`, called in this order (POSTR-FRAME-C): the screen shake
+  `_lmFrameShake`, the join entrance `_lmFrameEntrance`, the layer CSS `_lmFrameLayerCss` (and
+  `_lmFrameOverlayCss`), `_lmFrameGrid`, the background canvas `_lmFrameBackground`, the sectors and
+  border `_lmFrameMapLines`, `_lmFrameUnderCells` (virus ranges, waves, helpers, food, debris, ghosts),
+  `_lmFrameRemoved`, `_lmFrameCompact`, `_lmFrameJelly`, the cell scene `_lmFrameCellScene`, the overlay
+  canvas before the cell pass `_lmFrameFgPrep`, the Canvas2D cell pass `_lmFrameCells`,
+  `_lmFrameOverCells` (overlays, HUD helpers, spawn burst, death particles, rings, pings), `_lmFrameDebug`,
+  then after the scene the pie `_lmFramePie` and the top overlay pass `_lmFrameTopOverlay`. The page
+  layer phases (shake, entrance, layer and overlay CSS, background canvas, overlay preparation, pie, top
+  overlay pass) are in `render-frame-layers.js`, loaded right after `render-frame.js`; the others in
+  `render-frame.js`. A phase takes what an earlier one decided as arguments and returns what a later one
+  needs (no per-frame object or closure).
 - `render-pixi-gl.js`: every raw WebGL2 call of the renderer, on the PixiJS renderer's own context only
   (`renderer.gl` through `_lmSkinGl` / `_lmTextGl`, or a draw callback's `r.gl`): the `_lmRawGl*`
   primitives (loss, limits, texture array layers, the skin put draw, label atlas copies, fences, depth
@@ -50,7 +62,8 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   `../settings/theme-presets.js`: the death particle burst (`_spawnDeathBurst`, `_deathParticles`,
   `_getParticleBlob`), the eat pulse and screen shake settings, and the Expanding Land death cinematic
   (`_rememberExpandingLandPlayerVisual`, `_startExpandingLandDeathVisual`, `_elDeathVisual`,
-  `_drawExpandingLandDeathSnapshotCell`), started by the world files and drawn by `render-frame.js`.
+  `_drawExpandingLandDeathSnapshotCell`), started by the world files and drawn by `render-frame.js` (the particles) and
+  `render-frame-layers.js` (the cinematic).
 - Canvas2D cells: `Cell.draw` in `../world/cell-model.js`.
 
 ## Responsibilities
