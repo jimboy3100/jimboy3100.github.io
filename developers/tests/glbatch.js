@@ -34,6 +34,10 @@
  *     --pixi --video-modes        C91: video skins through mode and flag changes (FFA, Full Map and
  *                                 multibox, Party, Expanding Land, Teams, replay filters, Practice,
  *                                 video skins and all skins off and on, a missing player)
+ *     --pixi --video-el           C94: video-skinned cells (circles, jelly) under Expanding Land's
+ *                                 expansion and shrink, cover on and off, ordinary and ordered, against
+ *                                 drawLegendWorldDeformedCanvasCell's Canvas2D picture; an identity map
+ *                                 as the negative control; the reset and leaving Expanding Land
  *     --pixi --standalone-labels  B4: labels from textures of their own, forced direct and staged, from
  *                                 cold entries, against the atlas frame
  *     --ref REF      git revision of the reference version (default c677d1ba = 3.608; --pixi: PIXI_REF), with
@@ -4683,7 +4687,7 @@ const VIDEO_PAGE = String.raw `
     /* A decoded video source: a canvas stream (srcObject) painted in horizontal bands, cols[i] the
      * i-th band from the top. ref: the colours Canvas2D draws of its current frame (drawImage of the
      * video: what Cell.draw shows), at the middle of each band. */
-    async function streamSource(w, h, cols) {
+    async function streamSource(w, h, cols, side) {
         var c = document.createElement('canvas');
         c.width = w; c.height = h;
         var g = c.getContext('2d'), st = c.captureStream(0), v = document.createElement('video');
@@ -4695,6 +4699,14 @@ const VIDEO_PAGE = String.raw `
             for (var i = 0; i < bands.length; i++) {
                 g.fillStyle = css(bands[i]);
                 g.fillRect(0, Math.round(i * bh), w, Math.round((i + 1) * bh) - Math.round(i * bh));
+            }
+            /* side: the outer quarters in one colour (a cover crop of a 2:1 source leaves them out)
+             * and a narrow upright stripe inside the centre square (a sideways move shows there too) */
+            if (side) {
+                g.fillStyle = css(side);
+                g.fillRect(0, 0, w >> 2, h);
+                g.fillRect(w - (w >> 2), 0, w >> 2, h);
+                g.fillRect(Math.round(w * 0.375), 0, w >> 4, h);
             }
             var shown = new Promise(function (r) { v.requestVideoFrameCallback(function () { r(); }); });
             var playing = v.play();
@@ -4969,9 +4981,163 @@ const VIDEO_PAGE = String.raw `
         return { checks: C.list };
     }
 
+    /* ---- shared by C94 and C100: a Canvas2D picture of video cells and its comparison ---- */
+    /* Cell.draw of a video-skinned cell, as V1-14 draws it: the body sprite, then the video clipped
+     * to the circle, stretched over it or (cover, videoDestorted) its centre square. The centre and
+     * radius it drew at (device pixels) are kept in marks: the comparison looks inside them. */
+    function standIn(R, c, video, cover, marks) {
+        return {
+            x: c.x, y: c.y, size: c.size, targetX: c.x, targetY: c.y,
+            draw: function (ctx) {
+                if (!R.cellsColored[c.color]) R.preDrawCellsColors(c.color);
+                ctx.drawImage(R.cellsColored[c.color], this.x - this.size, this.y - this.size, this.size * 2, this.size * 2);
+                var m = ctx.getTransform();
+                marks.push({ x: m.a * this.x + m.c * this.y + m.e, y: m.b * this.x + m.d * this.y + m.f, r: this.size * m.a });
+                if (!video) return;
+                ctx.save();
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.clip();
+                var vw = video.videoWidth, vh = video.videoHeight, sq = Math.min(vw, vh);
+                if (cover) ctx.drawImage(video, (vw - sq) / 2, (vh - sq) / 2, sq, sq, this.x - this.size, this.y - this.size, this.size * 2, this.size * 2);
+                else ctx.drawImage(video, this.x - this.size, this.y - this.size, this.size * 2, this.size * 2);
+                ctx.restore();
+            }
+        };
+    }
+    /* the Canvas2D picture (premultiplied, rows as readPixels) of list [{ c, video }]; deformed:
+     * each cell through drawLegendWorldDeformedCanvasCell (Expanding Land), else its own draw */
+    function refPicture(R, list, cover, deformed) {
+        var cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        var x = cv.getContext('2d', { willReadFrequently: true }), s = R.scale * (R.dpr || 1), marks = [];
+        x.setTransform(s, 0, 0, s, W / 2 - R.camX * s, H / 2 - R.camY * s);
+        list.forEach(function (e) {
+            var cell = standIn(R, e.c, e.video, cover, marks);
+            if (deformed) R.drawLegendWorldDeformedCanvasCell(cell, x, false);
+            else cell.draw(x);
+        });
+        var d = x.getImageData(0, 0, W, H).data, px = new Uint8Array(W * H * 4);
+        for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++) {
+            var si = (yy * W + xx) * 4, di = ((H - 1 - yy) * W + xx) * 4, a = d[si + 3];
+            px[di] = Math.round(d[si] * a / 255); px[di + 1] = Math.round(d[si + 1] * a / 255); px[di + 2] = Math.round(d[si + 2] * a / 255); px[di + 3] = a;
+        }
+        return { px: px, marks: marks };
+    }
+    /* readPixels px against ref inside 0.85 of each drawn cell's radius: bad = a channel more than 32 off */
+    function cmpInside(px, ref) {
+        var n = 0, bad = 0, max = 0;
+        ref.marks.forEach(function (m) {
+            var rr = m.r * 0.85, x0 = Math.max(0, Math.floor(m.x - rr)), x1 = Math.min(W - 1, Math.ceil(m.x + rr)), y0 = Math.max(0, Math.floor(m.y - rr)), y1 = Math.min(H - 1, Math.ceil(m.y + rr));
+            for (var yy = y0; yy <= y1; yy++) for (var xx = x0; xx <= x1; xx++) {
+                var dx = xx + 0.5 - m.x, dy = yy + 0.5 - m.y;
+                if (dx * dx + dy * dy > rr * rr) continue;
+                var i = ((H - 1 - yy) * W + xx) * 4, dv = 0;
+                for (var k = 0; k < 4; k++) dv = Math.max(dv, Math.abs(px[i + k] - ref.px[i + k]));
+                n++;
+                if (dv > 32) bad++;
+                if (dv > max) max = dv;
+            }
+        });
+        return { n: n, bad: bad, frac: n ? +(bad / n).toFixed(4) : 1, max: max };
+    }
+
+    /* ---- C94 (--video-el): video-skinned cells under Expanding Land's deformation ---- */
+    async function videoEl(newSrc, defaults, cfg) {
+        var C = Checks(), jelly = !!cfg.jelly, w = null;
+        var srcs = [];
+        try {
+            /* three sources, each with side quarters (cover crops them away) */
+            var cols = [[[255, 128, 0], [0, 64, 255]], [[0, 200, 80], [240, 240, 16]], [[200, 0, 200], [16, 200, 200]]], sides = [[250, 250, 250], [20, 20, 20], [250, 40, 40]];
+            for (var i = 0; i < 3; i++) srcs.push(await streamSource(256, 128, cols[i], sides[i]));
+            w = await pixiWorld(newSrc, defaults, { scale: 0.5, camX: 5600, camY: 0, jelly: jelly, map: { showGrid: false, noNames: true, showMass: false, showCellShadows: false, cellContours: false,
+                virusGlow: false, videoSkins: true, videoDestorted: false, customSkins: true, jellyPhisycs: jelly } });
+            var env = w.env, LM = env.LM, app = env.application, ms = env.defaultmapsettings, R = w.R;
+            LM.mapMinX = -7071; LM.mapMaxX = 7071; LM.mapMinY = -7071; LM.mapMaxY = 7071;
+            /* (the border debris is gridGl's, not this case's) */
+            R.updateLegendWorldMapDebris = function () { };
+            R.spawnLegendWorldMapDebris = function () { };
+            var urls = srcs.map(function (_, k) { return 'https://skins.test/el' + k + '.webm'; });
+            urls.forEach(function (u, k) { app.customSkinsMap['El' + k] = u; w.players[u] = srcs[k].video; });
+            /* near the right edge of the map, where the deformation is strongest */
+            var spec = [sceneCell(1, 6400, -650, 170, '#405060', 'El0', jelly), sceneCell(2, 5700, 550, 170, '#405060', 'El1', jelly),
+                sceneCell(3, 4900, -250, 170, '#405060', 'El2', jelly), sceneCell(4, 6900, 700, 110, '#30d040', '', jelly)];
+            var cells = w.cells(spec);
+            var list = spec.map(function (sp, k) { return { c: sp, video: k < 3 ? srcs[k].video : null }; });
+            var moved = function () {
+                return spec.map(function (sp) {
+                    var p = R.getLegendWorldMapRenderPoint(sp.x, sp.y, {});
+                    return +(Math.hypot(p.x - sp.x, p.y - sp.y) * R.scale).toFixed(2);
+                });
+            };
+            var run = async function (name, o) {
+                o = o || {};
+                var r;
+                try { r = await w.settle(cells, o.frames || 6, { ord: !!o.ord }); } catch (e) { C.add(name, false, 'threw: ' + (e && e.stack || e)); throw e; }
+                var cover = !!ms.videoDestorted;
+                var deformed = R.isLegendWorldMapDeformationVisible();
+                var ref = refPicture(R, list, cover, true), flat = refPicture(R, list, cover, false);
+                var got = cmpInside(r.px, ref), off = cmpInside(r.px, flat);
+                var ok = r.gate && r.ok && r.presented && r.glError === 0 && !r.err && r.native === cells.length && got.frac <= 0.02;
+                if (o.ord !== undefined) ok = ok && r.ord === !!o.ord;
+                /* under the deformation the undeformed picture must not match (the comparison sees the move) */
+                if (o.control) ok = ok && off.frac >= 0.08;
+                if (o.check) ok = o.check(r, got, off) && ok;
+                C.add(name, ok, { gate: r.gate, ok: r.ok, ord: r.ord, native: r.native + '/' + cells.length, deformed: deformed, movedPx: moved(), glError: r.glError, err: r.err,
+                    againstDeformedCanvas2D: got, againstUndeformed: off });
+                return { r: r, got: got, off: off };
+            };
+            var physics = function (ev, from) {
+                R.onLegendWorldMapEvent(ev, 14142, ev === 1 ? 16000 : 12000, 0, 0);
+                for (var k = 0; k <= 30; k++) R.updateLegendWorldMapDeformation(from + k * 50);
+            };
+            await run('Expanding Land server, no deformation: the pictures where Canvas2D has them', { check: function (_r, got, off) { return off.frac <= 0.02; } });
+            LM.isLegendWorld = true; LM.serverType = 'expandingland';
+            physics(1, 10000);
+            var mv = moved();
+            C.add('the expansion moves every cell by at least 6 px (the case can see it)', R.isLegendWorldMapDeformationVisible() && Math.min.apply(null, mv) >= 6, { movedPx: mv, strain: R._elMapDeform.strain });
+            await run('expansion: the pictures where drawLegendWorldDeformedCanvasCell draws them, not where they were', { control: true });
+            await run('expansion, ordered mode', { ord: true, control: true });
+            ms.videoDestorted = true;
+            await run('expansion, cover (videoDestorted): the centre square of each video', { control: true, check: function (r) {
+                /* (and not the stretched video: the cover picture is the one that matches) */
+                var st = cmpInside(r.px, refPicture(R, list, false, true));
+                C.add('expansion, cover: the stretched Canvas2D picture does not match it', st.frac >= 0.08, st);
+                return true;
+            } });
+            ms.videoDestorted = false;
+            /* the identity map: the renderer takes the cell places from the map (getLegendWorldMapRenderPoint) */
+            var realMap = R.getLegendWorldMapRenderPoint;
+            var identity = function (x, y, out) { out = out || {}; out.x = x; out.y = y; out.localScale = 1; out.weight = 0; return out; };
+            R.getLegendWorldMapRenderPoint = identity;
+            await run('identity map: the deformation on, its map the identity: the pictures where they were', {
+                check: function (_r, got, off) { return off.frac <= 0.02; } });
+            /* the identity map's frame against the real deformation's Canvas2D picture: it must fail */
+            var idFrame = await w.settle(cells, 4);
+            R.getLegendWorldMapRenderPoint = realMap;
+            var realRef = refPicture(R, list, false, true), idCmp = cmpInside(idFrame.px, realRef);
+            C.add('identity map (negative control): its frame does not pass against the deformed Canvas2D picture', idCmp.frac >= 0.08, idCmp);
+            await run('the real map back: the deformed places again', { control: true });
+            physics(4, 20000);
+            await run('shrink: the pictures where drawLegendWorldDeformedCanvasCell draws them', { control: true });
+            await run('shrink, ordered mode', { ord: true, control: true });
+            R.resetLegendWorldMapDeformation();
+            await run('the deformation over (reset): the pictures back where they were', { check: function (_r, got, off) { return off.frac <= 0.02; } });
+            physics(1, 30000);
+            LM.isLegendWorld = false; LM.serverType = '';
+            /* leaving Expanding Land with a deformation on: renderFrame's update resets it */
+            R.updateLegendWorldMapDeformation(40000);
+            await run('Expanding Land left during an expansion: no deformation, the pictures where they were', { check: function (_r, got, off) { return off.frac <= 0.02 && !R.isLegendWorldMapDeformationVisible(); } });
+        } catch (e) {
+            C.add('the case ran to its end', false, String(e && e.stack || e));
+        } finally {
+            if (w) w.close();
+            stopAll(srcs);
+        }
+        return { checks: C.list };
+    }
+
     return { wait: wait, within: within, Checks: Checks, filtered: filtered, streamSource: streamSource, sources: sources, stopAll: stopAll,
         pixiWorld: pixiWorld, sceneCell: sceneCell, jellyPts: jellyPts, sampleCells: sampleCells, hexRgb: hexRgb, near: near, css: css,
-        videoModes: videoModes };
+        videoModes: videoModes, videoEl: videoEl, refPicture: refPicture, cmpInside: cmpInside };
 })()
 `;
 async function main() {
@@ -5535,6 +5701,10 @@ async function main() {
                     if (flag === '--video-modes') {
                         for (const jelly of [false, true])
                             pf2 += await pageCase('C91 video modes (' + (jelly ? 'jelly' : 'circles') + '):', '__glbV.videoModes(__glbNew, __glbDefaults, ' + JSON.stringify({ jelly: jelly }) + ')');
+                    }
+                    else if (flag === '--video-el') {
+                        for (const jelly of [false, true])
+                            pf2 += await pageCase('C94 video under Expanding Land (' + (jelly ? 'jelly' : 'circles') + '):', '__glbV.videoEl(__glbNew, __glbDefaults, ' + JSON.stringify({ jelly: jelly }) + ')');
                     }
                     else if (flag === '--standalone-labels')
                         pf2 += await standaloneLabels();
