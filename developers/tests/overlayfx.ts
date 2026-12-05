@@ -856,6 +856,82 @@ const runLatePass = new Function('LM', 'window', '_lmPieOnOverlay', '_elDeathVis
         partThrew && parts.map((p) => p.x).join(',') === '2,3,5' && b.depth === 0 && b.globalAlpha === 0.75,
         parts.map((p) => p.x).join(',') + ' depth ' + b.depth + ' alpha ' + b.globalAlpha);
 }
+/* PX-50: the dedicated background canvas of renderFrame (its real branch). A transform or a
+ * drawCustomBackgrounds that throws still leaves the save stack at depth 0, the identity transform
+ * and _lmBgDirty true (so the no-background branch clears it later), and the exception goes on to
+ * the frame's catch. Every clear is at the identity over the canvas backing size, which a
+ * fractional DPR (1.5 here: 667 x 501 CSS px, 1001 x 752 backing) makes differ from
+ * canvasWidth * dpr; a clear that throws in the no-background branch leaves it dirty to retry */
+{
+    type M6 = [number, number, number, number, number, number];
+    const bgCtx = (fail?: string) => {
+        let m: M6 = [1, 0, 0, 1, 0, 0];
+        const stack: M6[] = [], clears: string[] = [];
+        const mul = (a: number, b: number, c: number, d: number, e: number, f: number): void => {
+            const [A, B, C, D, E, F] = m;
+            m = [A * a + C * b, B * a + D * b, A * c + C * d, B * c + D * d, A * e + C * f + E, B * e + D * f + F];
+        };
+        const thrower = (op: string): void => { if (fail === op) throw new Error('injected ' + op); };
+        return {
+            canvas: { width: 1001, height: 752 },
+            get m(): M6 { return m; },
+            get depth(): number { return stack.length; },
+            clears,
+            setTransform(a: number, b: number, c: number, d: number, e: number, f: number) { m = [a, b, c, d, e, f]; },
+            save() { stack.push(m.slice() as M6); },
+            restore() { const top = stack.pop(); if (top) m = top; },
+            scale(x: number, y: number) { thrower('scale'); mul(x, 0, 0, y, 0, 0); },
+            translate(x: number, y: number) { thrower('translate'); mul(1, 0, 0, 1, x, y); },
+            clearRect(x: number, y: number, w: number, h: number) { thrower('clear'); clears.push([x, y, w, h].join() + '@' + m.join()); }
+        };
+    };
+    type BgCtx = ReturnType<typeof bgCtx>;
+    const bgSrc = frameLines('/* (PixiJS too: the picture stays on backgroundCanvas', '* SECTORS');
+    const bgRun = bgSrc ? new Function('defaultSettings', '_lmDl', 'lmDlBackground', 'legendmod', bgSrc.slice(0, bgSrc.lastIndexOf('/*'))) as
+        (this: unknown, ds: unknown, dl: boolean, dlBg: () => unknown, lm: unknown) => void : null;
+    const ident = (c: BgCtx): boolean => c.m.join() === '1,0,0,1,0,0';
+    const fullClear = '0,0,1001,752@1,0,0,1,0,0';
+    const run = (go: NonNullable<typeof bgRun>, custom: boolean, fail?: string, opts?: { stale?: boolean; dirty?: boolean }) => {
+        const c = bgCtx(fail === 'draw' ? undefined : fail);
+        if (opts && opts.stale) c.setTransform(2, 0, 0, 2, 7, 7);
+        let seen: M6 | null = null, err = '';
+        const R0 = {
+            backgroundCtx: c, dpr: 1.5, canvasWidth: 667, canvasHeight: 501, camX: 100, camY: 50, scale: 0.8,
+            _lmBgDirty: opts && opts.dirty !== undefined ? opts.dirty : false,
+            drawCustomBackgrounds(g: BgCtx) { seen = g.m.slice() as M6; if (fail === 'draw') throw new Error('injected draw'); }
+        };
+        try { go.call(R0, { customBackground: custom }, false, () => null, {}); } catch (e) { err = (e as Error).message; }
+        return { c, seen: seen as M6 | null, err, dirty: R0._lmBgDirty };
+    };
+    check('PX-50: renderFrame has the dedicated background branch', !!bgRun);
+    if (bgRun) {
+        const ok = run(bgRun, true);
+        const s = ok.seen;
+        check('PX-50: a background frame clears the 1001 x 752 backing at the identity (DPR 1.5), draws at DPR x camera x zoom, ends at depth 0 and identity, dirty',
+            !ok.err && ok.c.clears.join('|') === fullClear && !!s && Math.abs(s[0] - 1.2) < 1e-12 && Math.abs(s[3] - 1.2) < 1e-12 &&
+            Math.abs(s[4] - 1.5 * (667 / 2 - 80)) < 1e-9 && Math.abs(s[5] - 1.5 * (501 / 2 - 40)) < 1e-9 && ok.c.depth === 0 && ident(ok.c) && ok.dirty === true,
+            JSON.stringify({ err: ok.err, clears: ok.c.clears, seen: s, depth: ok.c.depth, m: ok.c.m, dirty: ok.dirty }));
+        for (const f of ['draw', 'translate', 'scale']) {
+            const r = run(bgRun, true, f);
+            check('PX-50: a ' + (f === 'draw' ? 'drawCustomBackgrounds' : f) + ' that throws reaches the frame\'s catch, leaves depth 0, the identity and _lmBgDirty true, after one backing-size clear',
+                r.err === 'injected ' + f && r.c.depth === 0 && ident(r.c) && r.dirty === true && r.c.clears.join('|') === fullClear,
+                JSON.stringify({ err: r.err, depth: r.c.depth, m: r.c.m, dirty: r.dirty, clears: r.c.clears }));
+        }
+        const stale = run(bgRun, true, undefined, { stale: true });
+        const ss = stale.seen;
+        check('PX-50: a transform left on the background canvas (x2, +7) is not compounded: the clear is at the identity, the draw at DPR x zoom',
+            stale.c.clears.join('|') === fullClear && !!ss && Math.abs(ss[0] - 1.2) < 1e-12 && ident(stale.c),
+            JSON.stringify({ clears: stale.c.clears, seen: ss }));
+        const off = run(bgRun, false, undefined, { stale: true, dirty: true });
+        const again = run(bgRun, false, undefined, { dirty: false });
+        check('PX-50: no background: one clear at the identity over the backing size, then _lmBgDirty false and no clear the next frame',
+            !off.err && off.c.clears.join('|') === fullClear && off.dirty === false && again.c.clears.length === 0 && again.dirty === false,
+            JSON.stringify({ clears: off.c.clears, dirty: off.dirty, next: again.c.clears }));
+        const failClr = run(bgRun, false, 'clear', { dirty: true });
+        check('PX-50: no background and a clear that throws: _lmBgDirty stays true so the next frame clears again',
+            failClr.err === 'injected clear' && failClr.dirty === true, JSON.stringify({ err: failClr.err, dirty: failClr.dirty }));
+    }
+}
 function frame(s: ViewSpec): FrameRes {
     oplog.length = 0;
     const pw = Math.round(s.W * s.dpr), ph = Math.round(s.H * s.dpr);

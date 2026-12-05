@@ -415,7 +415,9 @@ overlay pass, canUseWebGLScene and the cell methods run on a small software 2D c
 frame (main + GL + overlay) must equal, pixel by pixel, the same scene in Canvas2D order. Covers
 overlapping cells, Canvas2D/WebGL switches, frames without marks, DPR 2, resize and context loss.
 The Canvas2D gradient bubbles (opponents, cursor) are checked call by call against their old loops,
-and which look of Cursor tracking (line, bubble) draws for its two switches.
+and which look of Cursor tracking (line, bubble) draws for its two switches. The dedicated background
+canvas branch (PX-50) runs on a recording context: a throwing transform or background draw leaves
+save depth 0, the identity and the dirty flag set, and clears cover the backing size at fractional DPR.
 Bodies and labels are models and no GPU runs. `node developers/tests/overlayfx.js [ogario.v4.js]`
 
 `cellcolors.js` checks cell colours from the packet to the screen. In Node the real
