@@ -4,7 +4,7 @@
  * the code, and records for every owner it names the file and symbols, where each symbol is defined,
  * its callers, the state the invariants name (the files that write it and how many read it), the
  * timers, listeners and sockets of the owner files, their place in the script order of play.html and
- * LMexpress/LMexpress.html, the tests that name them and the commit that created each owner file.
+ * LMexpress/LMexpress.html and the tests that name them.
  *
  *   node developers/tools/architecture-inventory.js            check: every owner segment of the table
  *                                                               (`file`: `symbol`, ...) names a file that
@@ -14,6 +14,12 @@
  *                                                               developers/ARCHITECTURE-REPORT.md (engine file
  *                                                               sizes against the #80 baseline, load-time
  *                                                               dependency graph and cycles)
+ *   node developers/tools/architecture-inventory.js --check    renders both in memory and compares them with
+ *                                                               developers/ARCHITECTURE-INVENTORY.md and the generated
+ *                                                               regions of developers/ARCHITECTURE-REPORT.md: exit 1
+ *                                                               when one differs (generated.js runs it as the
+ *                                                               architecture-docs generator; the owner check and the
+ *                                                               size ratchet do not run)
  *   node developers/tools/architecture-inventory.js --update   also lowers developers/tests/fixtures/size-baseline.json
  *   node developers/tools/architecture-inventory.js --size-only   only the size ratchet (with --update: only lower it)
  *   node developers/tools/architecture-inventory.js --self-test   proves the size ratchet: runs --size-only on changed
@@ -21,7 +27,10 @@
  *                                                               longer, a new 201-line function (also one named
  *                                                               toString), a new 1,001-line file: exit 1 with the
  *                                                               ratchet's finding; a deleted baselined file, a new
- *                                                               200-line function: exit 0) and checks --update
+ *                                                               200-line function: exit 0) and checks --update; and
+ *                                                               proves --check: two renders give the same bytes,
+ *                                                               --check passes on them and fails after a one-line
+ *                                                               engine .ts change (--docs-input, --render-to)
  *
  * Size ratchet (ARCH-A1): every TypeScript source of developers/typescript.sources.json (monitor excluded)
  * is parsed with the pinned TypeScript (the one build-typescript.js loads); files over 1,000 lines and
@@ -42,8 +51,10 @@
  * as the .ts source without its types. A symbol is defined in a file when the file declares it (function,
  * var, let, const, class), assigns it as a member (x.name =), or has it as a method or key of an object
  * (name() {, name:). Callers are the other scanned files that name it; a name defined in more than three
- * files is not traced (it is reported as ambiguous). The inventory is a snapshot of the commit it names;
- * run --write again after an owner changes. */
+ * files is not traced (it is reported as ambiguous). The output is byte-deterministic: it names no HEAD or
+ * commit of the tree (only the fixed #80 baseline commit of the size table, read with git grep, so --check
+ * needs the full history), sorts every list and ties, and is compared with LF line ends; run --write
+ * again after an owner, an engine file or a test changes. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("fs");
@@ -58,8 +69,26 @@ const REPORT = 'developers/ARCHITECTURE-REPORT.md';
 /* the revision the size figures of #80 section 1 were measured at (72 engine files, 119,689 lines) */
 const BASELINE = '99bc69d72';
 const WRITE = process.argv.indexOf('--write') !== -1;
-const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
-const exists = (p) => fs.existsSync(path.join(ROOT, p));
+const CHECK = process.argv.indexOf('--check') !== -1;
+const argAfter = (flag) => { const at = process.argv.indexOf(flag); return at === -1 ? null : process.argv[at + 1] || ''; };
+/* --docs-input <json> ({ add: { path: text } }): files read as if the tree held these texts (the --check self-test) */
+const DOCS_INPUT = argAfter('--docs-input');
+/* --render-to <dir>: writes the rendered docs there instead of the tree (the --check self-test) */
+const RENDER_TO = argAfter('--render-to');
+const DOCS_ONLY = CHECK || RENDER_TO !== null;
+function readOverlay(file) {
+    const out = new Map();
+    const parsed = file === null ? null : JSON.parse(fs.readFileSync(file, 'utf8'));
+    const add = parsed !== null && typeof parsed === 'object' && 'add' in parsed ? parsed.add : null;
+    if (add !== null && typeof add === 'object')
+        for (const [rel, text] of Object.entries(add))
+            if (typeof text === 'string')
+                out.set(rel, text);
+    return out;
+}
+const OVERLAY = readOverlay(DOCS_INPUT);
+const rd = (p) => (OVERLAY.get(p) ?? fs.readFileSync(path.join(ROOT, p), 'utf8')).replace(/\r\n/g, '\n');
+const exists = (p) => OVERLAY.has(p) || fs.existsSync(path.join(ROOT, p));
 const git = (args) => cp.execFileSync('git', ['-C', ROOT].concat(args), { encoding: 'utf8', maxBuffer: 1 << 28 });
 const esc = (s) => s.replace(/[$]/g, '\\$');
 const lineCount = (t) => t.length ? t.split('\n').length - (t.endsWith('\n') ? 1 : 0) : 0;
@@ -318,8 +347,44 @@ function sizeSelfTest() {
     console.log(bad ? 'FAIL size ratchet self-test: ' + bad + ' case(s)' : 'size ratchet self-test ok');
     return bad ? 1 : 0;
 }
+/* --self-test, second part: --check compares byte for byte and sees a one-line engine change (children with
+ * --render-to and --docs-input, so the tree is neither read for its docs nor written) */
+function docsSelfTest() {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-archdocs-'));
+    let bad = 0;
+    const report = (what, ok, r) => {
+        if (!ok)
+            bad++;
+        console.log((ok ? 'ok   ' : 'FAIL ') + what + (r ? ': exit ' + r.status : '') + (ok || !r ? '' : '\n' + (r.stdout || '') + (r.stderr || '')));
+    };
+    const run = (args) => cp.spawnSync(process.execPath, [__filename].concat(args), { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const input = (name, add) => { const f = path.join(tmp, name + '.json'); fs.writeFileSync(f, JSON.stringify({ add })); return f; };
+    try {
+        const a = path.join(tmp, 'a'), b = path.join(tmp, 'b');
+        const ra = run(['--render-to', a]), rb = run(['--render-to', b]);
+        const names = [INVENTORY, REPORT].filter(exists);
+        const bytes = (d, rel) => { const f = path.join(d, path.basename(rel)); return fs.existsSync(f) ? fs.readFileSync(f) : null; };
+        const same = names.every((rel) => { const x = bytes(a, rel), y = bytes(b, rel); return !!x && !!y && x.equals(y); });
+        report('two renders give identical bytes (' + names.join(', ') + ')', ra.status === 0 && rb.status === 0 && same, ra.status ? ra : rb);
+        const written = {};
+        for (const rel of names)
+            written[rel] = (bytes(a, rel) || '').toString();
+        const c0 = run(['--check', '--docs-input', input('written', written)]);
+        report('--check passes on the docs --write gives', c0.status === 0 && /architecture docs current/.test(c0.stdout || ''), c0);
+        const engine = [...engineNow().keys()].filter((f) => /\.ts$/.test(f)).sort()[0];
+        const text = rd(engine);
+        const changed = { ...written, [engine]: text + (text.endsWith('\n') ? '' : '\n') + '// one line more (--check self-test)\n' };
+        const c1 = run(['--check', '--docs-input', input('changed', changed)]);
+        report('--check fails after a one-line change of ' + engine, c1.status === 1 && /architecture docs stale/.test(c1.stdout || ''), c1);
+    }
+    finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    console.log(bad ? 'FAIL architecture docs self-test: ' + bad + ' case(s)' : 'architecture docs self-test ok');
+    return bad ? 1 : 0;
+}
 if (process.argv.indexOf('--self-test') !== -1)
-    process.exit(sizeSelfTest());
+    process.exit(sizeSelfTest() | docsSelfTest());
 if (process.argv.indexOf('--size-only') !== -1) {
     const at = process.argv.indexOf('--size-input');
     process.exit(sizeRun(at !== -1 ? JSON.parse(fs.readFileSync(process.argv[at + 1] || '', 'utf8')) : {}, UPDATE));
@@ -343,7 +408,20 @@ for (const e of manifest.sources) {
 /* declared, assigned at the start of a file-scope line (hotkeysCommand = {...}: an implicit global of
  * a classic script), assigned as a member, or a method or key */
 const defRe = (n) => new RegExp('\\b(?:function\\*?|var|let|const|class)\\s+' + esc(n) + '\\b|^' + esc(n) + '\\s*=(?!=)|\\.' + esc(n) + '\\s*=(?!=)|(?:^|[{,;(]\\s*|\\n\\s*)(?:async\\s+|get\\s+|set\\s+|static\\s+)?' + esc(n) + '\\s*(?:\\([^()]*\\)\\s*\\{|:(?!:))', 'm');
-const defines = (s, n) => s.names.has(n) || defRe(n).test(s.code);
+/* the regex only where the name occurs at all (it is the slow part of --check), compiled once per name */
+const defReCache = new Map();
+const defines = (s, n) => {
+    if (s.names.has(n))
+        return true;
+    if (s.code.indexOf(n) === -1)
+        return false;
+    let re = defReCache.get(n);
+    if (!re) {
+        re = defRe(n);
+        defReCache.set(n, re);
+    }
+    return re.test(s.code);
+};
 /* ---- the script order of the two pages ---- */
 function pageOrder(page) {
     const html = rd(page).replace(/<!--[\s\S]*?-->/g, '');
@@ -466,7 +544,7 @@ function symbolInfo(name) {
     for (const s of scripts.values()) {
         if (defines(s, name))
             definedIn.push(s.rel);
-        else if (use.test(s.code))
+        else if (s.code.indexOf(name) !== -1 && use.test(s.code))
             callers.push(s.rel);
     }
     const info = { name, definedIn, callers, ambiguous: definedIn.length > 3 };
@@ -494,7 +572,7 @@ function expand(claim) {
     }
     return out;
 }
-/* ---- state, timers, tests, history ---- */
+/* ---- state, timers, tests ---- */
 function stateUse(field) {
     const w = new RegExp('\\.' + esc(field) + '\\s*(?:[-+*/%&|^]|\\?\\?|\\|\\||&&)?=(?!=)|(?:\\+\\+|--)\\s*[\\w$.]*\\.' + esc(field) + '\\b|\\.' + esc(field) + '\\s*(?:\\+\\+|--)');
     const r = new RegExp('\\.' + esc(field) + '(?![\\w$])');
@@ -533,9 +611,8 @@ function testsFor(names, files) {
     const score = [];
     for (const [t, text] of testText) {
         let n = 0;
-        for (const re of res)
-            if (re.test(text))
-                n++;
+        res.forEach((re, i) => { if (text.indexOf(names[i]) !== -1 && re.test(text))
+            n++; });
         for (const b of bases)
             if (text.indexOf(b + '.js') !== -1 || text.indexOf(b + '.ts') !== -1)
                 n += 2;
@@ -543,19 +620,6 @@ function testsFor(names, files) {
             score.push([t, n]);
     }
     return score.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 8).map((x) => x[0]);
-}
-function created(paths) {
-    const out = new Map();
-    if (!paths.length)
-        return out;
-    let cur = '';
-    for (const l of git(['log', '--diff-filter=A', '--format=@%h %ad %s', '--date=short', '--name-only', '--'].concat(paths)).split('\n')) {
-        if (l.charAt(0) === '@')
-            cur = l.slice(1);
-        else if (l.trim())
-            out.set(l.trim(), cur.length > 130 ? cur.slice(0, 127) + '...' : cur);
-    }
-    return out;
 }
 /* ---- run ---- */
 const rows = readTable();
@@ -583,15 +647,14 @@ for (const r of rows)
         if (!c.symbols.length)
             problems.push(r.domain + ': the segment for `' + c.file + '` names no symbol');
     }
-console.log('architecture inventory: ' + rows.length + ' domains in the ' + ARCH + ' State ownership table, ' + claimCount + ' owner segments, ' + symbolCount + ' symbols, ' + scripts.size + ' classic scripts scanned');
-if (problems.length)
-    console.log('FAIL ' + problems.length + ' owner claim(s) do not match the code:\n       ' + problems.join('\n       '));
-else
-    console.log('ok   every owner file the table names exists and defines the symbols named with it');
+if (!DOCS_ONLY) {
+    console.log('architecture inventory: ' + rows.length + ' domains in the ' + ARCH + ' State ownership table, ' + claimCount + ' owner segments, ' + symbolCount + ' symbols, ' + scripts.size + ' classic scripts scanned');
+    if (problems.length)
+        console.log('FAIL ' + problems.length + ' owner claim(s) do not match the code:\n       ' + problems.join('\n       '));
+    else
+        console.log('ok   every owner file the table names exists and defines the symbols named with it');
+}
 function inventory() {
-    const head = git(['log', '-1', '--format=%h %ad', '--date=short']).trim();
-    const ownerFiles = [...new Set(rows.flatMap((r) => r.claims.map((c) => c.resolved).filter((x) => !!x)))];
-    const born = created(ownerFiles);
     const src = (rel) => (scripts.get(rel) || { source: rel }).source;
     /* sorted source paths under LMexpress/, at most max of them */
     const short = (list, max) => {
@@ -603,9 +666,10 @@ function inventory() {
     L.push('');
     L.push('<!-- Generated by node developers/tools/architecture-inventory.js --write; do not edit by hand. -->');
     L.push('Recorded baseline of the owners in the State ownership table of [ARCHITECTURE.md](../ARCHITECTURE.md) (#80 A0),');
-    L.push('generated from the code at `' + head + '` by `node developers/tools/architecture-inventory.js --write`. Do not');
-    L.push('edit it: change the table or the code and generate it again. Without `--write` the tool checks that');
-    L.push('every owner file the table names exists and defines the symbols named with it (exit 1 if not).');
+    L.push('generated from the code by `node developers/tools/architecture-inventory.js --write`. Do not edit it:');
+    L.push('change the table or the code and generate it again (`--check`, run by `node developers/tests/generated.js`');
+    L.push('as the architecture-docs generator, fails while it differs from what the code gives). Without `--write`');
+    L.push('the tool checks that every owner file the table names exists and defines the symbols named with it (exit 1 if not).');
     L.push('');
     L.push('How to read it: **defined** is where the symbol is declared (function, var, class), assigned as a');
     L.push('member or written as a method or key; **callers** are the other first-party classic scripts that name');
@@ -614,7 +678,7 @@ function inventory() {
     L.push('`setTimeout`, `setInterval`, `requestAnimationFrame`, `addEventListener`, jQuery `.on` and');
     L.push('`new WebSocket` in the owner file; **order** is the position among the `<script>` tags of `play.html`');
     L.push('and `LMexpress/LMexpress.html`; **tests** are the developers/tests files that name the symbols or the');
-    L.push('file, most first; **created** is the commit that added the owner file (its extraction or move).');
+    L.push('file, most first.');
     L.push('Paths are the TypeScript sources; the code read is their generated classic script. Callers and');
     L.push('readers are a text scan, not a call graph: a name in another object of the same name counts too.');
     L.push('');
@@ -639,7 +703,6 @@ function inventory() {
             if (!rel)
                 continue;
             L.push('  - order: ' + loadedBy(rel) + '; timers: ' + timers(rel));
-            L.push('  - created: ' + (born.get(rel) || 'before the tracked history of this path'));
             for (const n of expand(c)) {
                 const i = symbolInfo(n);
                 const here = i.definedIn.indexOf(rel) !== -1;
@@ -693,11 +756,12 @@ function sizes() {
     const now = engineNow(), base = engineBaseline();
     const stat = (m) => { const v = [...m.values()]; return [v.length, v.reduce((a, x) => a + x, 0), v.filter((x) => x > 2000).length, v.filter((x) => x > 1000).length, Math.max(...v)]; };
     const a = stat(base), b = stat(now);
-    const head = git(['log', '-1', '--format=%h', '--date=short']).trim();
+    /* the tree itself, not a commit: the region is the same bytes whatever HEAD is */
+    const head = 'now';
     const L = [];
     L.push('Same scope as #80 section 1: every script under `LMexpress/engine/`, counted once (its `.ts` source,');
     L.push('or the `.js` file where there is no source: `senpa_module.js` (vendor) and `skinregistry.js` (generated)),');
-    L.push('physical lines with comments and blank lines. Baseline `' + BASELINE + '` (`git grep -c` of its `.js` files), now `' + head + '`.');
+    L.push('physical lines with comments and blank lines. Baseline `' + BASELINE + '` (`git grep -c` of its `.js` files), now the sources it was generated from.');
     L.push('');
     L.push('| | Files | Lines | Above 2,000 | Above 1,000 | Largest |');
     L.push('| --- | ---: | ---: | ---: | ---: | ---: |');
@@ -708,7 +772,8 @@ function sizes() {
     L.push('');
     L.push('| File (under `LMexpress/engine/`) | ' + BASELINE + ' | ' + head + ' |');
     L.push('| --- | ---: | ---: |');
-    for (const [f, n] of [...base].filter((x) => x[1] > 2000).sort((x, y) => y[1] - x[1])) {
+    const bySize = (x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0);
+    for (const [f, n] of [...base].filter((x) => x[1] > 2000).sort(bySize)) {
         const ts = f.replace(/\.js$/, '.ts');
         const cur = now.get(ts) ?? now.get(f);
         L.push('| `' + f.replace('LMexpress/engine/', '') + '` | ' + fmt(n) + ' | ' + (cur === undefined ? 'gone' : fmt(cur)) + ' |');
@@ -718,7 +783,7 @@ function sizes() {
     L.push('');
     L.push('| File (under `LMexpress/engine/`) | ' + head + ' | ' + BASELINE + ' |');
     L.push('| --- | ---: | ---: |');
-    for (const [f, n] of [...now].filter((x) => x[1] > 2000).sort((x, y) => y[1] - x[1])) {
+    for (const [f, n] of [...now].filter((x) => x[1] > 2000).sort(bySize)) {
         const old = base.get(f.replace(/\.ts$/, '.js'));
         L.push('| `' + f.replace('LMexpress/engine/', '') + '` | ' + fmt(n) + ' | ' + (old === undefined ? 'new file' : fmt(old)) + ' |');
     }
@@ -779,15 +844,39 @@ function writeKeepingEol(rel, text) {
     const crlf = fs.existsSync(file) && /\r\n/.test(fs.readFileSync(file, 'utf8'));
     fs.writeFileSync(file, crlf ? text.replace(/\n/g, '\r\n') : text);
 }
+/* the generated docs as --write gives them, LF line ends: the inventory, and the report with its regions refreshed */
+function render() {
+    const out = new Map([[INVENTORY, inventory()]]);
+    if (exists(REPORT))
+        out.set(REPORT, refresh(refresh(rd(REPORT), 'sizes', sizes()), 'graph', graph()));
+    return out;
+}
+const firstDiff = (a, b) => { const x = a.split('\n'), y = b.split('\n'); let i = 0; while (i < x.length && i < y.length && x[i] === y[i])
+    i++; return i + 1; };
+if (RENDER_TO !== null) {
+    fs.mkdirSync(RENDER_TO, { recursive: true });
+    for (const [rel, text] of render())
+        fs.writeFileSync(path.join(RENDER_TO, path.basename(rel)), text);
+    process.exit(0);
+}
+if (CHECK) {
+    const stale = [];
+    const docs = render();
+    for (const [rel, text] of docs) {
+        const now = exists(rel) ? rd(rel) : null;
+        if (now !== text)
+            stale.push(rel + (now === null ? ' is missing' : ': line ' + firstDiff(now, text) + ' differs from what the code gives'));
+    }
+    if (stale.length)
+        console.log('FAIL architecture docs stale (' + stale.join('; ') + '); regenerate: node developers/tools/architecture-inventory.js --write');
+    else
+        console.log('ok   architecture docs current: ' + [...docs.keys()].map((f) => f === REPORT ? f + ' (generated regions)' : f).join(', '));
+    process.exit(stale.length ? 1 : 0);
+}
 if (WRITE) {
-    writeKeepingEol(INVENTORY, inventory());
-    console.log('written ' + INVENTORY);
-    if (exists(REPORT)) {
-        let doc = rd(REPORT);
-        doc = refresh(doc, 'sizes', sizes());
-        doc = refresh(doc, 'graph', graph());
-        writeKeepingEol(REPORT, doc);
-        console.log('refreshed ' + REPORT + ' (sizes, graph)');
+    for (const [rel, text] of render()) {
+        writeKeepingEol(rel, text);
+        console.log((rel === REPORT ? 'refreshed ' + rel + ' (sizes, graph)' : 'written ' + rel));
     }
 }
 /* the size ratchet runs with the owner check (--update lowers its baseline) */

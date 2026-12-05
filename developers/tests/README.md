@@ -195,7 +195,11 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   ownership table, and the size ratchet: no TypeScript source of `developers/typescript.sources.json`,
   monitor excluded, over 1,000 lines and no function over 200 own lines, nested functions not counted,
   unless `fixtures/size-baseline.json` lists it, and a listed one never grows; a deleted or renamed one
-  passes; `--update` only lowers it, `--self-test` runs the ratchet on changed copies of the sources).
+  passes; `--update` only lowers it, `--self-test` runs the ratchet on changed copies of the sources and
+  proves `--check`: two renders give the same bytes, `--check` passes on them and fails after a one-line
+  engine `.ts` change; `--check` compares `developers/ARCHITECTURE-INVENTORY.md` and the generated regions
+  of `developers/ARCHITECTURE-REPORT.md` with what the code gives, the architecture-docs entry of
+  `fixtures/generated.json`).
 - `node developers/tools/verify.js <feature>` runs a feature's quick tests from
   `fixtures/features.json`; `--list` shows them, `--chrome` adds the feature's headless Chrome tests
   and its page probes (`probes`: run after the node tests in one `run.js --probes a,b`, printed as
