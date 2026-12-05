@@ -22,7 +22,7 @@
       "blob": "2d4b617935f67454be914fc836152a6df1bb6dbf",
       "kind": "vendor",
       "owner": "compatibility-copies (copy of LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js)",
-      "reason": "Third-party socket.io-client 2.x browserify standalone build (socket.io protocol 4, engine.io protocol 3, UMD header setting window.io), committed unmodified (0eb18b72f, 2019). Byte-identical copy at the @require address of AgarPacketSniffer v2 userscripts installed from ExampleScripts/ before bd316285e, so both addresses stay.",
+      "reason": "Third-party socket.io-client 1.4.5 browserify standalone build (cdnjs socket.io/1.4.5/socket.io.min.js plus a final newline; socket.io protocol 4, engine.io protocol 3, UMD header setting window.io), committed unmodified (0eb18b72f, 2019). Byte-identical copy at the @require address of AgarPacketSniffer v2 userscripts installed from ExampleScripts/ before bd316285e, so both addresses stay.",
       "evidence": "Same blob 2d4b61793 as LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js; developers/tests/repo-integrity.js SOCKET_COMPATIBILITY pins the pair (blob and 97689 bytes); developers/audit/public-urls.json compatibility entry; f4b5b4d9e:ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js @require https://jimboy3100.github.io/ExampleScripts/AgarPacketSniffer/socket.io_agar.js."
     },
     {
@@ -30,7 +30,7 @@
       "blob": "dcd947638ea60697b93dc66302b732dd4b7f1219",
       "kind": "vendor",
       "owner": "compatibility-copies (copy of LMexpress/addons/compatibility/socket-io.min.js)",
-      "reason": "Third-party socket.io-client 2.x browser build (socket.io protocol 4, engine.io protocol 3, UMD header setting window.io), committed unmodified (07290573d, 2018). Byte-identical copy at the old address: LMtoAgartool.ts (the 2018 bridge, generated LMtoAgartool.js and ExampleScripts/LMtoAgartool.js) loads https://jimboy3100.github.io/ExampleScripts/socket-io.min.js, and the pre-bd316285e AgarTool bridge used it as socketIoURL, so both addresses stay.",
+      "reason": "Third-party socket.io-client 1.7.x browser build (npm socket.io-client@1.7.4 dist/socket.io.min.js, re-indented; socket.io protocol 4, engine.io protocol 3, UMD header setting window.io), committed unmodified (07290573d, 2018). Byte-identical copy at the old address: LMtoAgartool.ts (the 2018 bridge, generated LMtoAgartool.js and ExampleScripts/LMtoAgartool.js) loads https://jimboy3100.github.io/ExampleScripts/socket-io.min.js, and the pre-bd316285e AgarTool bridge used it as socketIoURL, so both addresses stay.",
       "evidence": "Same blob dcd947638 as LMexpress/addons/compatibility/socket-io.min.js; developers/tests/repo-integrity.js SOCKET_COMPATIBILITY pins the pair (blob and 130692 bytes); developers/audit/public-urls.json compatibility entry; the _0xbccd table of LMexpress/addons/compatibility/LMtoAgartool.ts holds the address."
     },
     {
@@ -38,7 +38,7 @@
       "blob": "dcd947638ea60697b93dc66302b732dd4b7f1219",
       "kind": "vendor",
       "owner": "compatibility-copies (the AgarTool bridges load it by URL when window.io is missing)",
-      "reason": "Third-party socket.io-client 2.x browser build (socket.io protocol 4, engine.io protocol 3, UMD header setting window.io), committed unmodified in 07290573d (2018-05-03) and only moved since: no first-party source to convert. The AgarTool bridge LMexpress/addons/compatibility/LMAgartool.ts loads it by this address (socketIoURL). ExampleScripts/socket-io.min.js is its byte-identical copy at the old address.",
+      "reason": "Third-party socket.io-client 1.7.x browser build (npm socket.io-client@1.7.4 dist/socket.io.min.js, re-indented; socket.io protocol 4, engine.io protocol 3, UMD header setting window.io), committed unmodified in 07290573d (2018-05-03) and only moved since: no first-party source to convert. The AgarTool bridge LMexpress/addons/compatibility/LMAgartool.ts loads it by this address (socketIoURL). ExampleScripts/socket-io.min.js is its byte-identical copy at the old address.",
       "evidence": "git rev-parse 07290573d:ExampleScripts/socket-io.min.js = dcd947638 (the current blob); git log --follow: 07290573d (created), bd316285e and c1a38099d (moves only). developers/tests/repo-integrity.js SOCKET_COMPATIBILITY pins both addresses to blob dcd947638 and 130692 bytes; developers/types/addons.d.ts LmSocketIoClient types the calls the bridges make."
     },
     {
@@ -46,7 +46,7 @@
       "blob": "2d4b617935f67454be914fc836152a6df1bb6dbf",
       "kind": "vendor",
       "owner": "compatibility-copies (@require of AgarPacketSniffer.user.js)",
-      "reason": "Third-party socket.io-client 2.x browserify standalone build (socket.io protocol 4, engine.io protocol 3, UMD header setting window.io), committed unmodified in 0eb18b72f (2019-06-18) and only moved since: no first-party source to convert. LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js (generated from its .ts) and its ExampleScripts copy @require it by this address; ExampleScripts/AgarPacketSniffer/socket.io_agar.js is its byte-identical copy at the old address.",
+      "reason": "Third-party socket.io-client 1.4.5 browserify standalone build (cdnjs socket.io/1.4.5/socket.io.min.js plus a final newline; socket.io protocol 4, engine.io protocol 3, UMD header setting window.io), committed unmodified in 0eb18b72f (2019-06-18) and only moved since: no first-party source to convert. LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js (generated from its .ts) and its ExampleScripts copy @require it by this address; ExampleScripts/AgarPacketSniffer/socket.io_agar.js is its byte-identical copy at the old address.",
       "evidence": "git rev-parse 0eb18b72f:ExampleScripts/AgarPacketSniffer/socket.io_agar.js = 2d4b61793 (the current blob); git log --follow: 0eb18b72f (created), bd316285e and c1a38099d (moves only). developers/tests/repo-integrity.js SOCKET_COMPATIBILITY pins both addresses to blob 2d4b61793 and 97689 bytes."
     },
     {
@@ -86,8 +86,8 @@
       "blob": "972b7e8df3905504ceeb796da08c4054a9994068",
       "kind": "vendor",
       "owner": "vendor",
-      "reason": "jQuery context menu plugin, minified upstream build. Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
-      "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
+      "reason": "Minified plain ES class ContextMenu (no jQuery: it builds a <menu> with document.createElement; core/ui/gui-context-chat.ts creates the chat menus with new ContextMenu) from the 2019 CodePen pen OJLqxWq (\"Context Menu\" by Richard, MIT, notice LMexpress/vendor/context-menu.LICENSE.txt). Third-party library copy served by URL to the pages that load it; no first-party TypeScript source exists and the bytes are not edited here (AGENTS.md, ARCHITECTURE.md TypeScript row).",
+      "evidence": "File read 2026-12-05: no header, one ES class; git log --follow: ea0e14076 (2020, upload), 367fc0a2a and 0d53d0c86 (moves only). developers/audit/vendor.json records its upstream, sha256, licence and consumers (play.html, LMexpress/LMexpress.html), checked by developers/tests/vendor.js."
     },
     {
       "path": "LMexpress/vendor/fingerprintjs-3.4.1.min.js",
