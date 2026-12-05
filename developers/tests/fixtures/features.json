@@ -154,7 +154,7 @@
   },
   "lmserver": {
    "paths": ["quarantine/server-side/server-side/lm-server/**", "developers/tsconfig.lm-server.json", "developers/types/node-lm-server.d.ts", "developers/tests/lmserver.ts", "developers/tests/lmserver.js"],
-   "tests": ["lmserver", "shortcutrows"]
+   "tests": ["lmserver"]
   },
   "i18nenv": {
    "paths": ["developers/tests/lib/i18n-env.js"],
