@@ -219,7 +219,6 @@
     /* The constructor's `this`: a cell with the fields other files add later (render, grid, labels,
      * packets), which it creates undefined; their own files keep their types (PERF-JELLY-SHAPE). */
     interface LmCellLaterFields {
-        maxPointRad: number;
         _lmJellyQtBuild?: unknown; _lmJellyQtOrd?: unknown;
         _jellyBodyRGB?: unknown; _jellyBodyHex?: unknown; _jellyBodyFb?: unknown;
         _jellyStrokeRGB?: unknown; _jellyStrokeHex?: unknown; _jellyStrokeFb?: unknown;
