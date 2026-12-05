@@ -169,6 +169,8 @@ interface Window {
     generateWordComboName: () => Promise<void>;
     generateNameWithUrbanWord: () => Promise<void>;
     applyRandomFontAndDisplay: (name: string) => void;
+    /* nicks/nicknamechars.js: closes its panel (the onclick of its close button) */
+    closecustomskinsIframe: () => void;
 }
 declare var lmThemeHash: (() => string) | undefined;
 

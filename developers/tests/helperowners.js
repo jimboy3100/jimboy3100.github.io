@@ -743,7 +743,7 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
  * owner, with the owner's output) and the ones below that are still to be moved (lower a count when one
  * goes; never raise it). The engine has _lmG1e (stats/history-badges.js), LM.utils.escapeHtml with
  * the owner's fallback. Listed when the scan was widened: the userscript (LMexpress.user.js runs before
- * any module), the standalone utils pages (LcHistoryBanner, legendformIframe, legendhelper) that load
+ * any module), the standalone utils pages (LcHistoryBanner, legendhelper) that load
  * no module, dyinglight.js and the phone scripts (& < > only, the escapeBasic output). The jQuery
  * escapers of the engine's toasts (app-menu.js, config-party.js / config-products.js, hotkeys-setup.js) take _lmG1e now
  * (hotkeysautosave.js and importlive.js load it from the rebuilt source). A replace callback that
@@ -752,7 +752,7 @@ check('core: _lmEscLang is LM.utils.escapeBasic (& < >)', core._lmEscLang === co
 {
     const KNOWN = {
         'LMexpress.user.js': 1, 'utils/dyinglight.js': 1, 'utils/LcHistory/LcHistoryBanner.js': 1,
-        'utils/legendformIframe.js': 1, 'utils/legendhelper.js': 1,
+        'utils/legendhelper.js': 1,
         'modules/hudeditor.js': 1, 'modules/hudeditor-ui.js': 1, 'modules/smalltools.js': 1,
         'modules/ui/copy-tools.js': 1,
         'modules/userscripts/userscripts.js': 1, 'modules/voice/voice-chat.js': 1, 'engine/autoplay.js': 1,

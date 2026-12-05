@@ -1506,11 +1506,6 @@
    "lmIndex": 0,
    "anyReceiver": 2
   },
-  "LMexpress/utils/legendformIframe.ts": {
-   "window": 4,
-   "lmIndex": 0,
-   "anyReceiver": 10
-  },
   "LMexpress/utils/legendhelper.ts": {
    "window": 5,
    "lmIndex": 0,

@@ -354,10 +354,6 @@
       "output": "LMexpress/utils/LcHistory/LcHistoryBanner.js"
     },
     {
-      "source": "LMexpress/utils/legendformIframe.ts",
-      "output": "LMexpress/utils/legendformIframe.js"
-    },
-    {
       "source": "LMexpress/utils/legendhelper.ts",
       "output": "LMexpress/utils/legendhelper.js"
     },

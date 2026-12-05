@@ -271,7 +271,6 @@
     "LMmobile/LMmobile-editor.js",
     "LMexpress/utils/legendhelper.js",
     "LMexpress/utils/dyinglight.js",
-    "LMexpress/utils/legendformIframe.js",
     "LMexpress/utils/BleedingMod.js",
     "LMexpress/utils/buffer.js",
     "LMexpress/utils/foggy.js",
