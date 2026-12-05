@@ -11,37 +11,11 @@
 const path = require("path");
 const vm = require("vm");
 const sourcePaths = require("./source-paths");
+const testHelpers = require("./test-helpers");
 const { readEngineCore } = sourcePaths;
-const root = process.env.LM_ROOT || path.join(__dirname, '..', '..', '..');
 /* a function or method from `head` to its closing brace (braces in comments and strings skipped) */
-function body(src, head) {
-    const i = src.indexOf(head);
-    if (i < 0)
-        return null;
-    let d = 0, k = src.indexOf('{', i + head.length - 1);
-    for (; k < src.length; k++) {
-        const ch = src[k], nx = src[k + 1];
-        if (ch === '/' && nx === '/') {
-            k = src.indexOf('\n', k);
-            continue;
-        }
-        if (ch === '/' && nx === '*') {
-            k = src.indexOf('*/', k + 2) + 1;
-            continue;
-        }
-        if (ch === '"' || ch === "'" || ch === '`') {
-            for (k++; k < src.length && src[k] !== ch; k++)
-                if (src[k] === '\\')
-                    k++;
-            continue;
-        }
-        if (ch === '{')
-            d++;
-        else if (ch === '}' && !--d)
-            break;
-    }
-    return src.slice(i, k + 1);
-}
+const { codeBlock: body } = testHelpers;
+const root = process.env.LM_ROOT || path.join(__dirname, '..', '..', '..');
 const APP = ['feed', '_lmFeedTick', 'macroFeedPerm', 'macroFeed', '_lmMacroId', '_lmMacroSame', '_lmSplitRun',
     'split', 'doubleSplit', 'crazyDoubleSplit', 'popSplit', 'tripleSplit', 'split16'];
 const LMM = ['getLineSplitUnitNumber', 'getLineSplitCell', 'lineSplitStillValid', 'lineSplit', 'stopLineSplit', 'getLineSplitSettings', '_lmSpecClickAt'];
@@ -172,5 +146,5 @@ const ACTIONS = {
     macroFeedPerm: (W) => { W.app().macroFeedPerm(true); W.advance(100); W.app().macroFeedPerm(true); },
     lineSplit: (W) => W.lm().lineSplit()
 };
-const api = { world, body, ACTIONS };
+const api = { world, ACTIONS };
 module.exports = api;

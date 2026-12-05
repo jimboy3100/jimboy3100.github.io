@@ -11,27 +11,16 @@
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
 import sourceAst = require('./lib/source-ast');
+import testHelpers = require('./lib/test-helpers');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const { codeBlock } = testHelpers;
 
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 /* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
 const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
 let fail = 0;
 const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
-function block(from: string): string | null {
-    const a = src.indexOf(from);
-    if (a < 0) return null;
-    let i = src.indexOf('{', a), depth = 0;
-    for (; i < src.length; i++) {
-        const ch = src[i], nx = src[i + 1];
-        if (ch === '/' && nx === '/') { i = src.indexOf('\n', i); continue; }
-        if (ch === '/' && nx === '*') { i = src.indexOf('*/', i + 2) + 1; continue; }
-        if (ch === '"' || ch === "'" || ch === '`') { for (i++; src[i] !== ch; i++) if (src[i] === '\\') i++; continue; }
-        if (ch === '{') depth++;
-        else if (ch === '}' && --depth === 0) return src.slice(a, i + 1);
-    }
-    return null;
-}
+const block = (from: string): string | null => codeBlock(src, from);
 
 const hm = srcAst.members('LM/handleMessage', 'countPps');
 /* from the identity scan (when present) through updateCells */

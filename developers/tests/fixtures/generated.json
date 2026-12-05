@@ -1444,7 +1444,8 @@
         "developers/tests/coupling.js",
         "developers/tests/lmhooks.js",
         "developers/tests/thirdparty.js",
-        "developers/tests/htmlsinks.js"
+        "developers/tests/htmlsinks.js",
+        "developers/tests/lib/test-helpers.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1668,7 +1669,8 @@
         "developers/tests/coupling.ts",
         "developers/tests/lmhooks.ts",
         "developers/tests/thirdparty.ts",
-        "developers/tests/htmlsinks.ts"
+        "developers/tests/htmlsinks.ts",
+        "developers/tests/lib/test-helpers.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

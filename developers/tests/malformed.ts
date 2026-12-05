@@ -28,7 +28,9 @@ import path = require('path');
 import crypto = require('crypto');
 import sourcePaths = require('./lib/source-paths');
 import sourceAst = require('./lib/source-ast');
+import testHelpers = require('./lib/test-helpers');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const { codeBlock } = testHelpers;
 
 const _root = path.join(__dirname, '..', '..');
 void _root;
@@ -60,20 +62,7 @@ function parts(src: string): ParserParts {
     src = src.replace(/\r\n/g, '\n');
     /* the methods and helpers by symbol name (lib/source-ast.ts) */
     const code = sourceAst.symbols(src, 'ogario.v4.js');
-    const block = (from: string): string | null => {
-        const a = src.indexOf(from);
-        if (a < 0) return null;
-        let i = src.indexOf('{', a), depth = 0;
-        for (; i < src.length; i++) {
-            const ch = src[i], nx = src[i + 1];
-            if (ch === '/' && nx === '/') { i = src.indexOf('\n', i); continue; }
-            if (ch === '/' && nx === '*') { i = src.indexOf('*/', i + 2) + 1; continue; }
-            if (ch === '"' || ch === "'" || ch === '`') { for (i++; src[i] !== ch; i++) if (src[i] === '\\') i++; continue; }
-            if (ch === '{') depth++;
-            else if (ch === '}' && --depth === 0) return src.slice(a, i + 1);
-        }
-        return null;
-    };
+    const block = (from: string): string | null => codeBlock(src, from);
     const p: ParserParts = {
         dm: code.members('decompressMessage', 'handleMapEvent'),
         hm: code.members('LM/handleMessage', 'countPps'),

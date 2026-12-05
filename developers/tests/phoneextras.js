@@ -16,6 +16,7 @@ const fs = require("fs");
 const vm = require("vm");
 const path = require("path");
 const mbaction = require("./lib/mbaction");
+const testHelpers = require("./lib/test-helpers");
 const { readSource: _lmReadSource } = sourcePaths;
 const root = process.env.LM_ROOT || path.join(__dirname, '..', '..');
 const mob = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -33,34 +34,7 @@ const cutIn = (src, a, b, name) => {
     return src.slice(i, j);
 };
 /* a function or object-literal method: from `head` to its closing brace (braces outside comments / strings) */
-const body = (src, head) => {
-    const i = src.indexOf(head);
-    if (i < 0)
-        return null;
-    let d = 0, k = src.indexOf('{', i + head.length - 1);
-    for (; k < src.length; k++) {
-        const ch = src[k], nx = src[k + 1];
-        if (ch === '/' && nx === '/') {
-            k = src.indexOf('\n', k);
-            continue;
-        }
-        if (ch === '/' && nx === '*') {
-            k = src.indexOf('*/', k + 2) + 1;
-            continue;
-        }
-        if (ch === '"' || ch === "'" || ch === '`') {
-            for (k++; k < src.length && src[k] !== ch; k++)
-                if (src[k] === '\\')
-                    k++;
-            continue;
-        }
-        if (ch === '{')
-            d++;
-        else if (ch === '}' && !--d)
-            break;
-    }
-    return src.slice(i, k + 1);
-};
+const { codeBlock: body } = testHelpers;
 const store = new Map();
 const ctx = {
     console, JSON, Math, Object, Number, isFinite,

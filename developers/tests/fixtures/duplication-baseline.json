@@ -899,31 +899,6 @@
    },
    {
     "members": [
-     "developers/tests/cellindex.js#block",
-     "developers/tests/lbbots.js#block",
-     "developers/tests/viewbounds.js#block"
-    ],
-    "lines": 26,
-    "exact": true
-   },
-   {
-    "members": [
-     "developers/tests/elidentity.js#block",
-     "developers/tests/malformed.js#block"
-    ],
-    "lines": 26,
-    "exact": true
-   },
-   {
-    "members": [
-     "developers/tests/lib/mbaction.js#body",
-     "developers/tests/phoneextras.js#body"
-    ],
-    "lines": 26,
-    "exact": true
-   },
-   {
-    "members": [
      "developers/tests/glbatch.js#findChrome",
      "developers/tests/lib/bench-client.js#findChrome"
     ],
@@ -948,18 +923,9 @@
    },
    {
     "members": [
-     "developers/tests/debugviewports.js#block",
-     "developers/tests/timealive.js#block"
-    ],
-    "lines": 12,
-    "exact": false
-   },
-   {
-    "members": [
      "developers/tests/director.js#cut",
      "developers/tests/fullmaplifecycle.js#blk",
-     "developers/tests/ingamespect.js#fnOf",
-     "developers/tests/mbswap.js#block"
+     "developers/tests/ingamespect.js#fnOf"
     ],
     "lines": 11,
     "exact": false
@@ -968,16 +934,6 @@
     "members": [
      "developers/tests/i18n.js#head._onAppend",
      "developers/tests/i18n.js#head._onAppend"
-    ],
-    "lines": 11,
-    "exact": true
-   },
-   {
-    "members": [
-     "developers/tests/ingamespect.js#block",
-     "developers/tests/lib/mbplayers.js#block",
-     "developers/tests/mapborder.js#block",
-     "developers/tests/mbdeath.js#block"
     ],
     "lines": 11,
     "exact": true

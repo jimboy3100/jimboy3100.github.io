@@ -8,7 +8,9 @@ import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
 import sourcePaths = require('./source-paths');
+import testHelpers = require('./test-helpers');
 const { readEngineCore, readSource: _lmReadSource } = sourcePaths;
+const { braceBlock: block } = testHelpers;
 
 interface Transform2D {
     sx: number;
@@ -208,16 +210,6 @@ const IDENT: Transform2D = { sx: 1, sy: 1, ox: 0, oy: 0, dx: 0, dy: 0 };
 const toWorld = (t: Transform2D, xr: number, yr: number): [number, number] => [t.sx * (xr - t.ox) + t.dx, t.sy * (yr - t.oy) + t.dy];
 const toRaw = (t: Transform2D, xw: number, yw: number): [number, number] => [(xw - t.dx) / t.sx + t.ox, (yw - t.dy) / t.sy + t.oy];
 
-function block(src: string, start: string, from?: number): string | null {
-    const i = src.indexOf(start, from || 0);
-    if (i < 0) return null;
-    let d = 0;
-    for (let k = src.indexOf('{', i); k < src.length; k++) {
-        if (src[k] === '{') d++;
-        else if (src[k] === '}' && !--d) return src.slice(i, k + 1);
-    }
-    return null;
-}
 const cache = new Map<string, LoadedBundle>();
 /* the real code for one pair of files, cut once */
 function load(o?: SceneOpts): LoadedBundle {
@@ -560,5 +552,5 @@ function living(g: vm.Context & { lmMbLiving?: unknown }): unknown {
     return g.lmMbLiving;
 }
 
-const api = { verdict, load, scene, populate, block, living, PLAYER_IDS, TILE_IDS, MAX_PLAYERS, toWorld, toRaw };
+const api = { verdict, load, scene, populate, living, PLAYER_IDS, TILE_IDS, MAX_PLAYERS, toWorld, toRaw };
 export = api;

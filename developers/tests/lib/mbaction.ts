@@ -11,24 +11,12 @@ import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
 import sourcePaths = require('./source-paths');
+import testHelpers = require('./test-helpers');
 const { readEngineCore } = sourcePaths;
+/* a function or method from `head` to its closing brace (braces in comments and strings skipped) */
+const { codeBlock: body } = testHelpers;
 
 const root = process.env.LM_ROOT || path.join(__dirname, '..', '..', '..');
-
-/* a function or method from `head` to its closing brace (braces in comments and strings skipped) */
-function body(src: string, head: string): string | null {
-    const i = src.indexOf(head);
-    if (i < 0) return null;
-    let d = 0, k = src.indexOf('{', i + head.length - 1);
-    for (; k < src.length; k++) {
-        const ch = src[k], nx = src[k + 1];
-        if (ch === '/' && nx === '/') { k = src.indexOf('\n', k); continue; }
-        if (ch === '/' && nx === '*') { k = src.indexOf('*/', k + 2) + 1; continue; }
-        if (ch === '"' || ch === "'" || ch === '`') { for (k++; k < src.length && src[k] !== ch; k++) if (src[k] === '\\') k++; continue; }
-        if (ch === '{') d++; else if (ch === '}' && !--d) break;
-    }
-    return src.slice(i, k + 1);
-}
 
 const APP = ['feed', '_lmFeedTick', 'macroFeedPerm', 'macroFeed', '_lmMacroId', '_lmMacroSame', '_lmSplitRun',
     'split', 'doubleSplit', 'crazyDoubleSplit', 'popSplit', 'tripleSplit', 'split16'];
@@ -220,5 +208,5 @@ const ACTIONS: Record<string, (W: ActionWorldReady) => void> = {
     lineSplit: (W) => W.lm().lineSplit()
 };
 
-const api = { world, body, ACTIONS };
+const api = { world, ACTIONS };
 export = api;

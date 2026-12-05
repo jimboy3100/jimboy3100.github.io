@@ -27,9 +27,11 @@ const path = require("path");
 const vm = require("vm");
 const zlib = require("zlib");
 const sourcePaths = require("./lib/source-paths");
+const testHelpers = require("./lib/test-helpers");
 const LC = require("./lib/lifecycle-cover");
 const hostHelpers = require("./lib/host-helpers");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const { braceBlock } = testHelpers;
 /* AUTH-1 lifecycle coverage (section 36; section 11 adds its scenes to lcReps) */
 const lcReps = [];
 /* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js) */
@@ -42,19 +44,7 @@ let failed = 0;
 const pendOf = (c) => (typeof c.lmMbPendingUnit === 'function' ? c.lmMbPendingUnit() : 'none');
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + String(info) + ']')); if (!ok)
     failed++; };
-function block(start, from) {
-    const i = src.indexOf(start, from || 0);
-    if (i < 0)
-        return null;
-    let d = 0;
-    for (let k = src.indexOf('{', i); k < src.length; k++) {
-        if (src[k] === '{')
-            d++;
-        else if (src[k] === '}' && !--d)
-            return src.slice(i, k + 1);
-    }
-    return null;
-}
+const block = (start, from) => braceBlock(src, start, from);
 const appMethods = ['        setShowIngameSpectator() {', '        setShowFullSpectator() {', '        setIngameSpectator() {', '        setFullSpectator() {'].map((m) => [m, block(m)]);
 const lmMethods = ['        addSpect() {', '        _lmSpecEligible() {', '        _lmSpecSetMode(mode) {', '        _lmFullMapModeOff() {', '        _lmFullMapCrowdCheck() {', '        _lmFullMapMissing() {', '        _lmSpecLocal() {', '        _lmSpecReconcile() {', '        flushSpecsData() {', '        _lmSpawnEndsSpectate() {', '        _lmMbStop() {'].map((m) => [m, block(m)]);
 /* sendNick up to the first server-specific join (everything after it only builds the spawn packet) */

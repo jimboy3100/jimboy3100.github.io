@@ -13,7 +13,9 @@
  * (LM_SRC=<ogario.v4.js> LM_SPECT=<spect.js> runs it on other copies and prints their counts) */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
+import testHelpers = require('./lib/test-helpers');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const { needBlock } = testHelpers;
 import vm = require('vm');
 import fs = require('fs');
 const read = (p: string): string => _lmReadSource(p).replace(/\r\n/g, '\n');
@@ -29,20 +31,7 @@ function slice(from: string, to: string, plus?: boolean): string {
     return src.slice(a, b + (plus ? to.length : 0));
 }
 /* from a marker to the brace that closes its first block (skips strings and comments) */
-function block(from: string): string {
-    const a = src.indexOf(from);
-    if (a < 0) throw new Error('not found in ogario.v4.js: ' + from);
-    let i = src.indexOf('{', a), depth = 0;
-    for (; i < src.length; i++) {
-        const ch = src[i], nx = src[i + 1];
-        if (ch === '/' && nx === '/') { i = src.indexOf('\n', i); continue; }
-        if (ch === '/' && nx === '*') { i = src.indexOf('*/', i + 2) + 1; continue; }
-        if (ch === '"' || ch === "'" || ch === '`') { for (i++; src[i] !== ch; i++) if (src[i] === '\\') i++; continue; }
-        if (ch === '{') depth++;
-        else if (ch === '}' && --depth === 0) return src.slice(a, i + 1);
-    }
-    throw new Error('unclosed block: ' + from);
-}
+const block = (from: string): string => needBlock(src, from, 'ogario.v4.js');
 
 /* the frame's active-cell compaction: from its first statement to the jelly comment after it */
 function compaction(): string {

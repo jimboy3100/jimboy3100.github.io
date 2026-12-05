@@ -13,24 +13,16 @@
  * node developers/tests/timealive.js [ogario.v4.js] [spect.js] */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
+import testHelpers = require('./lib/test-helpers');
 import vm = require('vm');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const { braceBlock } = testHelpers;
 
 const v4 = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 const spx = _lmReadSource(process.argv[3] || _lmResolvePath('ogario/' + ('spect.js'))).replace(/\r\n/g, '\n');
 let failed = 0;
 const check = (name: string, ok: boolean, info?: unknown): void => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok) failed++; };
-function block(start: string, from?: number, srcText?: string): string | null {
-    const src = srcText || v4;
-    const i = src.indexOf(start, from || 0);
-    if (i < 0) return null;
-    let d = 0;
-    for (let k = src.indexOf('{', i); k < src.length; k++) {
-        if (src[k] === '{') d++;
-        else if (src[k] === '}' && !--d) return src.slice(i, k + 1);
-    }
-    return null;
-}
+const block = (start: string, from?: number, srcText?: string): string | null => braceBlock(srcText || v4, start, from);
 const noop = () => { };
 const rawSrc: Record<string, string | null | undefined> = {
     fn: block('function lmTimeAlive(p, n, now) {'),

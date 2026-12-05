@@ -9,7 +9,9 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const sourcePaths = require("./source-paths");
+const testHelpers = require("./test-helpers");
 const { readEngineCore, readSource: _lmReadSource } = sourcePaths;
+const { braceBlock: block } = testHelpers;
 const ROOT = path.join(__dirname, '..', '..', '..');
 const PLAYER_IDS = [1, 2, 18, 5, 9];
 const TILE_IDS = [3, 4, 20, 21];
@@ -21,19 +23,6 @@ const TILE_TF = [{ sx: 1, sy: 1, ox: 3000, oy: 0, dx: 0, dy: 0 }, { sx: -1, sy: 
 const IDENT = { sx: 1, sy: 1, ox: 0, oy: 0, dx: 0, dy: 0 };
 const toWorld = (t, xr, yr) => [t.sx * (xr - t.ox) + t.dx, t.sy * (yr - t.oy) + t.dy];
 const toRaw = (t, xw, yw) => [(xw - t.dx) / t.sx + t.ox, (yw - t.dy) / t.sy + t.oy];
-function block(src, start, from) {
-    const i = src.indexOf(start, from || 0);
-    if (i < 0)
-        return null;
-    let d = 0;
-    for (let k = src.indexOf('{', i); k < src.length; k++) {
-        if (src[k] === '{')
-            d++;
-        else if (src[k] === '}' && !--d)
-            return src.slice(i, k + 1);
-    }
-    return null;
-}
 const cache = new Map();
 /* the real code for one pair of files, cut once */
 function load(o) {
@@ -482,5 +471,5 @@ function living(g) {
     vm.runInContext('var lmMbPlayers = { ordered: [], isCurrent: function () { return false; } }, _lmMbList = [];\n' + fns.join('\n') + '\nwindow.lmMbLiving = lmMbLiving;', g);
     return g.lmMbLiving;
 }
-const api = { verdict, load, scene, populate, block, living, PLAYER_IDS, TILE_IDS, MAX_PLAYERS, toWorld, toRaw };
+const api = { verdict, load, scene, populate, living, PLAYER_IDS, TILE_IDS, MAX_PLAYERS, toWorld, toRaw };
 module.exports = api;

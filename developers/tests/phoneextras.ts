@@ -14,6 +14,7 @@ import fs = require('fs');
 import vm = require('vm');
 import path = require('path');
 import mbaction = require('./lib/mbaction');
+import testHelpers = require('./lib/test-helpers');
 
 const { readSource: _lmReadSource } = sourcePaths;
 const root = process.env.LM_ROOT || path.join(__dirname, '..', '..');
@@ -30,19 +31,7 @@ const cutIn = (src: string, a: string, b: string, name: string): string => {
     return src.slice(i, j);
 };
 /* a function or object-literal method: from `head` to its closing brace (braces outside comments / strings) */
-const body = (src: string, head: string): string | null => {
-    const i = src.indexOf(head);
-    if (i < 0) return null;
-    let d = 0, k = src.indexOf('{', i + head.length - 1);
-    for (; k < src.length; k++) {
-        const ch = src[k], nx = src[k + 1];
-        if (ch === '/' && nx === '/') { k = src.indexOf('\n', k); continue; }
-        if (ch === '/' && nx === '*') { k = src.indexOf('*/', k + 2) + 1; continue; }
-        if (ch === '"' || ch === "'" || ch === '`') { for (k++; k < src.length && src[k] !== ch; k++) if (src[k] === '\\') k++; continue; }
-        if (ch === '{') d++; else if (ch === '}' && !--d) break;
-    }
-    return src.slice(i, k + 1);
-};
+const { codeBlock: body } = testHelpers;
 
 interface MobPrefs {
     tapHaptic: boolean;

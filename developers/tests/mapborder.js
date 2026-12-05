@@ -18,27 +18,17 @@
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
+const testHelpers = require("./lib/test-helpers");
 const vm = require("vm");
 const hostHelpersMod = require("./lib/host-helpers");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const { braceBlock } = testHelpers;
 const HOST = hostHelpersMod.hostHelpers();
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 let failed = 0;
 const check = (name, ok, info) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + info + ']')); if (!ok)
     failed++; };
-function block(start, from) {
-    const i = src.indexOf(start, from || 0);
-    if (i < 0)
-        return null;
-    let d = 0;
-    for (let k = src.indexOf('{', i); k < src.length; k++) {
-        if (src[k] === '{')
-            d++;
-        else if (src[k] === '}' && !--d)
-            return src.slice(i, k + 1);
-    }
-    return null;
-}
+const block = (start, from) => braceBlock(src, start, from);
 function between(a, b, from) {
     const i = src.indexOf(a, from || 0);
     const j = i < 0 ? -1 : src.indexOf(b, i + a.length);

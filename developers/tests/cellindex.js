@@ -15,7 +15,9 @@
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
+const testHelpers = require("./lib/test-helpers");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const { needBlock } = testHelpers;
 const vm = require("vm");
 const fs = require("fs");
 const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
@@ -32,34 +34,7 @@ function slice(from, to, plus) {
     return src.slice(a, b + (plus ? to.length : 0));
 }
 /* from a marker to the brace that closes its first block (skips strings and comments) */
-function block(from) {
-    const a = src.indexOf(from);
-    if (a < 0)
-        throw new Error('not found in ogario.v4.js: ' + from);
-    let i = src.indexOf('{', a), depth = 0;
-    for (; i < src.length; i++) {
-        const ch = src[i], nx = src[i + 1];
-        if (ch === '/' && nx === '/') {
-            i = src.indexOf('\n', i);
-            continue;
-        }
-        if (ch === '/' && nx === '*') {
-            i = src.indexOf('*/', i + 2) + 1;
-            continue;
-        }
-        if (ch === '"' || ch === "'" || ch === '`') {
-            for (i++; src[i] !== ch; i++)
-                if (src[i] === '\\')
-                    i++;
-            continue;
-        }
-        if (ch === '{')
-            depth++;
-        else if (ch === '}' && --depth === 0)
-            return src.slice(a, i + 1);
-    }
-    throw new Error('unclosed block: ' + from);
-}
+const block = (from) => needBlock(src, from, 'ogario.v4.js');
 /* the frame's active-cell compaction: from its first statement to the jelly comment after it */
 function compaction() {
     const t = slice('var _cW = 0;', '* JELLY PHYSICS\n                 * CURRENT-FRAME PREPARATION');

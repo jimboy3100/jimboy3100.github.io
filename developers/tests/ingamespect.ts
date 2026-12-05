@@ -24,10 +24,12 @@ import path = require('path');
 import vm = require('vm');
 import zlib = require('zlib');
 import sourcePaths = require('./lib/source-paths');
+import testHelpers = require('./lib/test-helpers');
 import LC = require('./lib/lifecycle-cover');
 import hostHelpers = require('./lib/host-helpers');
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const { braceBlock } = testHelpers;
 /* AUTH-1 lifecycle coverage (section 36; section 11 adds its scenes to lcReps) */
 const lcReps: unknown[] = [];
 /* the engine's address helpers (stats/history-badges.js, loaded before ws-client.js and app-menu.js) */
@@ -40,16 +42,7 @@ let failed = 0;
 const pendOf = (c: { lmMbPendingUnit?: () => SpectMock | null }): SpectMock | null => (typeof c.lmMbPendingUnit === 'function' ? c.lmMbPendingUnit() : ('none' as unknown as SpectMock | null));
 const check = (name: string, ok: unknown, info?: unknown): void => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + String(info) + ']')); if (!ok) failed++; };
 
-function block(start: string, from?: number): string | null {
-    const i = src.indexOf(start, from || 0);
-    if (i < 0) return null;
-    let d = 0;
-    for (let k = src.indexOf('{', i); k < src.length; k++) {
-        if (src[k] === '{') d++;
-        else if (src[k] === '}' && !--d) return src.slice(i, k + 1);
-    }
-    return null;
-}
+const block = (start: string, from?: number): string | null => braceBlock(src, start, from);
 const appMethods = ['        setShowIngameSpectator() {', '        setShowFullSpectator() {', '        setIngameSpectator() {', '        setFullSpectator() {'].map((m): [string, string | null] => [m, block(m)]);
 const lmMethods = ['        addSpect() {', '        _lmSpecEligible() {', '        _lmSpecSetMode(mode) {', '        _lmFullMapModeOff() {', '        _lmFullMapCrowdCheck() {', '        _lmFullMapMissing() {', '        _lmSpecLocal() {', '        _lmSpecReconcile() {', '        flushSpecsData() {', '        _lmSpawnEndsSpectate() {', '        _lmMbStop() {'].map((m): [string, string | null] => [m, block(m)]);
 /* sendNick up to the first server-specific join (everything after it only builds the spawn packet) */

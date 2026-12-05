@@ -1,0 +1,50 @@
+/* Small helpers the Node tests share (one copy each; duplication.js keeps the developers/tests
+ * section free of clones):
+ *   braceBlock(src, start, from?)   the code from `start` to the brace that closes its first block,
+ *                                   every brace counted (also those in strings and comments)
+ *   codeBlock(src, head, from?)     the same, braces in comments and strings skipped
+ *   needBlock(src, head, file)      codeBlock, or an Error naming the file
+ * const { codeBlock } = require('./lib/test-helpers.js'); */
+'use strict';
+
+/* from `start` (searched from index `from`) to the brace that closes the first block that opens at or
+ * after it, counting every brace; null when `start` is not found or the block does not close */
+function braceBlock(src: string, start: string, from?: number): string | null {
+    const i = src.indexOf(start, from || 0);
+    if (i < 0) return null;
+    let d = 0;
+    for (let k = src.indexOf('{', i); k < src.length; k++) {
+        if (src[k] === '{') d++;
+        else if (src[k] === '}' && !--d) return src.slice(i, k + 1);
+    }
+    return null;
+}
+
+/* a function, method or statement: from `head` (searched from index `from`) to the brace that closes
+ * the block opening at its last character or after it; braces in comments and strings are skipped.
+ * null when `head` is not found or the block does not close */
+function codeBlock(src: string, head: string, from?: number): string | null {
+    const i = src.indexOf(head, from || 0);
+    if (i < 0) return null;
+    let d = 0;
+    for (let k = src.indexOf('{', i + Math.max(0, head.length - 1)); k >= 0 && k < src.length; k++) {
+        const ch = src[k], nx = src[k + 1];
+        if (ch === '/' && nx === '/') { k = src.indexOf('\n', k); if (k < 0) return null; continue; }
+        if (ch === '/' && nx === '*') { k = src.indexOf('*/', k + 2) + 1; if (k < 1) return null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { for (k++; k < src.length && src[k] !== ch; k++) if (src[k] === '\\') k++; continue; }
+        if (ch === '{') d++;
+        else if (ch === '}' && !--d) return src.slice(i, k + 1);
+    }
+    return null;
+}
+
+/* codeBlock, or an Error: 'not found in <file>: <head>' or 'unclosed block: <head>' */
+function needBlock(src: string, head: string, file: string): string {
+    if (src.indexOf(head) < 0) throw new Error('not found in ' + file + ': ' + head);
+    const b = codeBlock(src, head);
+    if (b === null) throw new Error('unclosed block: ' + head);
+    return b;
+}
+
+const api = { braceBlock, codeBlock, needBlock };
+export = api;

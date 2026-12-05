@@ -30,11 +30,13 @@
  * node developers/tests/debugviewports.js [ogario.v4.js] */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
+import testHelpers = require('./lib/test-helpers');
 import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const { braceBlock } = testHelpers;
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 const spectSrc = _lmReadSource(_lmResolvePath('ogario/' + ('spect.js'))).replace(/\r\n/g, '\n');
 let failed = 0;
@@ -280,17 +282,7 @@ interface LiveModesCapture {
     }>;
 }
 
-function block(start: string, from?: number, text?: string): string | null {
-    const t = text || src;
-    const i = t.indexOf(start, from || 0);
-    if (i < 0) return null;
-    let d = 0;
-    for (let k = t.indexOf('{', i); k < t.length; k++) {
-        if (t[k] === '{') d++;
-        else if (t[k] === '}' && !--d) return t.slice(i, k + 1);
-    }
-    return null;
-}
+const block = (start: string, from?: number, text?: string): string | null => braceBlock(text || src, start, from);
 const methods: Array<[string, string | null]> = [
     '        drawViewPorts(ctx) {',
     '        _lmViewTrim(g, n) {',

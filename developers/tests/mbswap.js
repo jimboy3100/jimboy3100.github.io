@@ -13,6 +13,7 @@
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
+const testHelpers = require("./lib/test-helpers");
 const path = require("path");
 const vm = require("vm");
 /* every context's unit machine at the end: no illegal step, no drift (lib/lifecycle-cover.js watch) */
@@ -20,6 +21,7 @@ const LCW = require("./lib/lifecycle-cover");
 const MB = require("./lib/mbplayers");
 LCW.watch();
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
+const { braceBlock: block } = testHelpers;
 const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
 const v4 = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
 const sp = read(process.argv[3] || _lmResolvePath('ogario/' + ('spect.js')));
@@ -31,19 +33,6 @@ const check = (name, ok, info) => {
     if (!ok)
         failed++;
 };
-function block(src, start) {
-    const i = src.indexOf(start);
-    if (i < 0)
-        return null;
-    let d = 0;
-    for (let k = src.indexOf('{', i); k < src.length; k++) {
-        if (src[k] === '{')
-            d++;
-        else if (src[k] === '}' && !--d)
-            return src.slice(i, k + 1);
-    }
-    return null;
-}
 /* LMEvents and (when present) lmSetMbUnit: from the LMEvents comment up to the version line */
 const a = v4.indexOf('/* LMEvents: hooks'), b = v4.indexOf('window.OgVer', a);
 const spectMethods = ['    terminate(reason) {', '    beforecalculation() {', '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {'].map((m) => block(sp, m));

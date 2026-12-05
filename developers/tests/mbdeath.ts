@@ -35,12 +35,14 @@ import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
 import sourcePaths = require('./lib/source-paths');
+import testHelpers = require('./lib/test-helpers');
 import LCW = require('./lib/lifecycle-cover');
 import MB = require('./lib/mbplayers');
 import differential = require('./lib/differential');
 
 const _lmReadSource = sourcePaths.readSource;
 const _lmResolvePath = sourcePaths.resolvePath;
+const { braceBlock: block } = testHelpers;
 /* every context's unit machine at the end: no illegal step, no drift (lib/lifecycle-cover.js watch) */
 LCW.watch();
 const root = path.join(__dirname, '..', '..');
@@ -54,16 +56,6 @@ const check = (name: string, ok: unknown, info?: unknown): void => {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + String(info) + ']'));
     if (!ok) failed++;
 };
-function block(src: string, start: string, from?: number): string | null {
-    const i = src.indexOf(start, from || 0);
-    if (i < 0) return null;
-    let d = 0;
-    for (let k = src.indexOf('{', i); k < src.length; k++) {
-        if (src[k] === '{') d++;
-        else if (src[k] === '}' && !--d) return src.slice(i, k + 1);
-    }
-    return null;
-}
 const noop = (): void => { };
 /* "Inactive players" (mbInactive): the one rule of the inactive main player and units */
 const inactiveRules = [block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {')];
