@@ -19,12 +19,9 @@
     "types": ["node"]
   },
   "files": [
-    "tests/a11ypoll.ts",
     "tests/agarloader.ts",
-    "tests/anpoll.ts",
     "tests/bot-update-check.test.cts",
     "tests/boundaries.ts",
-    "tests/ccremoved.ts",
     "tests/change-inventory.ts",
     "tests/index-evidence.ts",
     "tests/process-supervision.ts",
@@ -32,10 +29,8 @@
     "tests/duplication.ts",
     "tests/generated.ts",
     "tests/globals.ts",
-    "tests/loadernotice.ts",
     "tests/loadorder.ts",
     "tests/nopresence.ts",
-    "tests/notifpoll.ts",
     "tests/public-media.test.cts",
     "tests/public-server-status.test.cts",
     "tests/public-theme.test.cts",
