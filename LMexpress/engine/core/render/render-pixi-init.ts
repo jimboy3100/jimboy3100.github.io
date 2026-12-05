@@ -98,11 +98,11 @@
             this._lmPixiStart();
             return true;
         },
-        /* WebGL2 here (the LM shaders need it): the WebGL renderer made a context (this.gl, or one
-         * lost since: _lmGlLost; remembered, so the backend chain stays the same once PixiJS took gl's
-         * place), else a scratch canvas is asked once per page and let go at once */
+        /* WebGL2 here (the LM shaders need it): PixiJS had a WebGL context, lost since (_lmGlLost;
+         * remembered, so the backend chain stays the same), else a scratch canvas is asked once per
+         * page and let go at once */
         _lmGl2Ok() {
-            if (this.gl || this._lmGlLost) return (this._lmGl2Has = true);
+            if (this._lmGlLost) return (this._lmGl2Has = true);
             if (this._lmGl2Has === undefined) {
                 var ok = false;
                 try {

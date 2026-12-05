@@ -1055,7 +1055,7 @@
          * flag reset). */
         _lmJellyPack(cellsArray) {
                 /* PixiJS (#74 C3): see _lmCellPack */
-                var _pxJPack = !this.gl ? this._lmPixi : null, _pxJSlotCell = !!(_pxJPack && this._lmPxOrd);
+                var _pxJPack = this._lmPixi, _pxJSlotCell = !!(_pxJPack && this._lmPxOrd);
                 if (_pxJPack) _pxJPack.packSlot = false;
                 var showSkins =
                     lmSkinsShown();
@@ -1901,8 +1901,8 @@
              * ordered frame it is left out of the batch and gets a canvas of its own in its place
              * of the cell order (_lmFgLab: _lmPixiOrdPass, _lmPixiSlotAdd; Cell.draw paints it
              * whole there); in another frame P.packSlot asks drawPixiCellScene for the ordered
-             * one. The WebGL batch keeps the atomic fallback. */
-            var _pxPack = !this.gl ? this._lmPixi : null, _pxSlotCell = !!(_pxPack && this._lmPxOrd);
+             * one. */
+            var _pxPack = this._lmPixi, _pxSlotCell = !!(_pxPack && this._lmPxOrd);
             if (_pxPack) _pxPack.packSlot = false;
             var count =
                 0;

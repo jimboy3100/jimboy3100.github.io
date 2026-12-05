@@ -633,7 +633,7 @@ async function selfCheck(): Promise<number> {
     ok(B.detectBackend(pxDr('canvas')) === 'pixi-canvas', 'detectBackend: PixiJS canvas is pixi-canvas');
     ok(B.detectBackend(pxDr('webgl', { _lmPixiActive: () => false })) === 'canvas2d', 'detectBackend: an inactive PixiJS without a WebGL context is canvas2d (the Canvas2D painters)');
     ok(B.detectBackend({ _lmPixiActive: () => true, _lmPixi: { backend: 'webgpu' }, gl: null }) === 'pixi-webgpu', 'detectBackend falls back to P.backend');
-    ok(B.detectBackend(pxDr('webgpu', { _lmPixiActive: () => false, gl: { isContextLost: () => false } })) === 'webgl2', 'detectBackend: an inactive PixiJS is not the backend');
+    ok(B.detectBackend(pxDr('webgpu', { _lmPixiActive: () => false, gl: { isContextLost: () => false } })) === 'canvas2d', 'detectBackend: an inactive PixiJS is not the backend (a drawRender.gl left by an addon is not a renderer, #74 R)');
     ok(EXPECTED_BACKEND['pixi-webgpu'] === 'pixi-webgpu' && EXPECTED_BACKEND['pixi-canvas'] === 'pixi-canvas', 'EXPECTED_BACKEND knows pixi-webgpu and pixi-canvas');
     const cmpGpu = compareSummary({ pixi: mkBe('pixi', 'renderer=pixi', 15, 8, 120), 'pixi-webgpu': mkBe('pixi', 'renderer=pixi-webgpu', 12, 6, 150) }, { backends: ['pixi', 'pixi-webgpu'], label: 'gpu' });
     ok(!cmpGpu.scenes[0].rows['pixi-webgpu'].valid && /expected:pixi-webgpu/.test(cmpGpu.scenes[0].rows['pixi-webgpu'].status), 'compareSummary rejects a WebGPU run that fell back to PixiJS WebGL');

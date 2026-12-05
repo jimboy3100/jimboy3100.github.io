@@ -6,9 +6,11 @@
  * interface (Partial<DrawRender> & ThisType<DrawRender>); any other target keeps the old untyped
  * call (the source is `any`).
  *
- * WebGL: gl is always null since the custom WebGL renderers (cells and the gridGl grid layer) were
- * retired (#74 R: PixiJS draws cells, skins, labels, rings, grid, food and land). The program cache
- * of the PixiJS raw context: _lmGlStMain, render-webgl-init.js _lmGlSt. Cells and the page
+ * WebGL: the custom WebGL renderers (cells and the gridGl grid layer), with their context, programs,
+ * buffers and uniforms, were retired (#74 R: PixiJS draws cells, skins, labels, rings, grid, food
+ * and land). DrawRender has no gl; render-webgl-init.js keeps drawRender.gl null for addons that
+ * still read it. The raw context is PixiJS's (_lmSkinGl / _lmTextGl); its program cache:
+ * _lmGlStMain, render-webgl-init.js _lmGlSt. Cells and the page
  * objects the renderer reads (LM, Settings, application, defaultSettings ...) stay `any` where
  * their own files are unchecked: see LmCell.
  *
@@ -1552,13 +1554,6 @@ interface DrawRender {
     _lmTextBytes: number;
     _lmTextTouched: number;
     _lmUpPremul: boolean;
-    glMbRingData: Float32Array;
-    glMbRingInstanceVBO: WebGLBuffer | null;
-    glMbRingMax: number;
-    glMbRingProgram: WebGLProgram | null;
-    glMbRingVAO: WebGLVertexArrayObject | null;
-    u_mbRing_viewCenter: WebGLUniformLocation | null;
-    u_mbRing_viewScale: WebGLUniformLocation | null;
     /* ---- render-webgl-land.js: Expanding Land map material (border, grid, sectors) and food on
      * the PixiJS land meshes, the GPU food of every server, map debris ---- */
     _lmGlslFood(): LmGlslPair;
@@ -1716,14 +1711,6 @@ interface DrawRender {
     glTextAtlasBanks: number;
     glTextAtlasData: Float32Array;
     glTextAtlasMax: number;
-    glTextAtlasProgram: WebGLProgram | null;
-    glTextAtlasVAO: WebGLVertexArrayObject | null;
-    glTextAtlasVBO: WebGLBuffer | null;
-    u_textAtlas_alpha: WebGLUniformLocation | null;
-    u_textAtlas_atlasInv: WebGLUniformLocation | null;
-    u_textAtlas_res: WebGLUniformLocation | null;
-    u_textAtlas_viewCenter: WebGLUniformLocation | null;
-    u_textAtlas_viewScale: WebGLUniformLocation | null;
     /* ---- render-webgl-init.js: the program cache, canvases (setCanvas, initOverlayCanvas,
      * resizeCanvas) and canUseWebGLScene with its overlay mark boxes ---- */
     _lmGlSt(gl: WebGL2RenderingContext): LmGlState;
@@ -1811,7 +1798,7 @@ interface DrawRender {
     /* one toast per page when another backend draws from now on (_lmPixiNoticed) */
     _lmPixiNotice(kind: string): void;
     _lmPixiNoticed?: boolean;
-    /* WebGL2 here (this.gl or a lost one, else one test of a scratch canvas: _lmGl2Has) */
+    /* WebGL2 here (a PixiJS context lost since: _lmGlLost, else one test of a scratch canvas: _lmGl2Has) */
     _lmGl2Ok(): boolean;
     _lmGl2Has: boolean | undefined;
     _lmPixiActive(): boolean;
@@ -2231,8 +2218,6 @@ interface DrawRender {
     _frameHoursNext: number;
     _glSkinLayers: LmSkinLayers | null;
     _lmBareHexInt: Map<string, number>;
-    _lmGlAA: boolean | undefined;
-    _lmGlAAGot: boolean | undefined;
     _lmGridGlClear: boolean;
     _lmSkinBankNo: boolean;
     _lmSkinBmpN: number;
@@ -2252,23 +2237,9 @@ interface DrawRender {
     /* the canvas every WebGL label / mark is drawn on before its upload */
     _textCanvas: HTMLCanvasElement;
     _textCtx: CanvasRenderingContext2D | null;
-    gl: WebGL2RenderingContext | null;
-    glBubbleData: Float32Array;
-    glBubbleInstanceVBO: WebGLBuffer | null;
-    glBubbleProgram: WebGLProgram | null;
-    glBubbleVAO: WebGLVertexArrayObject | null;
     glCanvas: HTMLCanvasElement | null;
     glCellInstanceData: Float32Array;
-    glCellInstanceVBO: WebGLBuffer | null;
     glCellMaxInstances: number;
-    glCellProgram: WebGLProgram | null;
-    glCellVAO: WebGLVertexArrayObject | null;
-    glLineData: Float32Array;
-    glLineInstanceVBO: WebGLBuffer | null;
-    glLineProgram: WebGLProgram | null;
-    glLineVAO: WebGLVertexArrayObject | null;
-    /* per skin node: its alpha mode, worked out once */
-    glSkinAlphaMode: WeakMap<object, number>;
     glSkinArray: LmSkinArray | null;
     glSkinArray2: LmSkinArray | null;
     /* skin URL / key -> layer (-1: failed) */
@@ -2278,41 +2249,7 @@ interface DrawRender {
     glSkinTexSize: number;
     glTextCache: Map<string, LmTextEntry>;
     glTextCacheMaxSize: number;
-    glTextProgram: WebGLProgram | null;
-    glTextVAO: WebGLVertexArrayObject | null;
-    u_bubble_viewCenter: WebGLUniformLocation | null;
-    u_bubble_viewScale: WebGLUniformLocation | null;
-    u_cell_contour: WebGLUniformLocation | null;
-    u_cell_glowPass: WebGLUniformLocation | null;
-    u_cell_viewCenter: WebGLUniformLocation | null;
-    u_cell_viewScale: WebGLUniformLocation | null;
-    u_cell_virusExtraRadius: WebGLUniformLocation | null;
-    u_cell_virusGlowColor: WebGLUniformLocation | null;
-    u_cell_virusGlowEnabled: WebGLUniformLocation | null;
-    u_cell_virusGlowSize: WebGLUniformLocation | null;
-    u_cell_virusSpikesEnabled: WebGLUniformLocation | null;
-    u_cell_virusSpikesRatio: WebGLUniformLocation | null;
-    u_cell_virusSpikesSize: WebGLUniformLocation | null;
-    u_cell_virusStrokeWidth: WebGLUniformLocation | null;
-    u_line_dashLength: WebGLUniformLocation | null;
-    u_line_dashed: WebGLUniformLocation | null;
-    u_line_gapLength: WebGLUniformLocation | null;
-    u_line_halfLineWidth: WebGLUniformLocation | null;
-    u_line_viewCenter: WebGLUniformLocation | null;
-    u_line_viewScale: WebGLUniformLocation | null;
-    u_skinArray: WebGLUniformLocation | null;
-    u_skinArray2: WebGLUniformLocation | null;
-    u_text_alpha: WebGLUniformLocation | null;
-    u_text_offset: WebGLUniformLocation | null;
-    u_text_premul: WebGLUniformLocation | null;
-    u_text_quadSize: WebGLUniformLocation | null;
-    u_text_res: WebGLUniformLocation | null;
-    u_text_tex: WebGLUniformLocation | null;
-    u_text_viewCenter: WebGLUniformLocation | null;
-    u_text_viewScale: WebGLUniformLocation | null;
-    u_text_worldPos: WebGLUniformLocation | null;
-    u_text_z: WebGLUniformLocation | null;
-    /* ---- render-webgl-cells.js: the WebGL cell batch (fixed circles and jelly bodies) ---- */
+    /* ---- render-webgl-cells.js: the cell packers of the PixiJS meshes (fixed circles and jelly bodies) ---- */
     /* world units to keep off-screen cells for while the Expanding Land deformation is visible */
     _lmDeformCullPad(): number;
     _lmJellyInView(cell: LmCell, pad: number): boolean;
@@ -2363,33 +2300,19 @@ interface DrawRender {
     glJellyDrawStarts: Int32Array;
     glJellyDrawStrokeStarts: Int32Array;
     glJellyFillIdxStarts: Int32Array;
-    glJellyIBO: WebGLBuffer | null;
     glJellyIndexCapacity: number;
     glJellyIndexData: Uint32Array;
     glJellyNormX: Float32Array;
     glJellyNormY: Float32Array;
-    glJellyProgram: WebGLProgram | null;
     glJellyStride: number;
-    glJellyStrokeIBO: WebGLBuffer | null;
     glJellyStrokeIdxStarts: Int32Array;
     glJellyStrokeIndexCapacity: number;
     glJellyStrokeIndexData: Uint32Array;
-    glJellyStrokeProgram: WebGLProgram | null;
     glJellyStrokeStride: number;
-    glJellyStrokeVAO: WebGLVertexArrayObject | null;
-    glJellyStrokeVBO: WebGLBuffer | null;
     glJellyStrokeVertexCapacity: number;
     glJellyStrokeVertexData: Float32Array;
-    glJellyVAO: WebGLVertexArrayObject | null;
-    glJellyVBO: WebGLBuffer | null;
     glJellyVertexCapacity: number;
     glJellyVertexData: Float32Array;
-    u_jellyStroke_viewCenter: WebGLUniformLocation | null;
-    u_jellyStroke_viewScale: WebGLUniformLocation | null;
-    u_jelly_skinArray: WebGLUniformLocation | null;
-    u_jelly_skinArray2: WebGLUniformLocation | null;
-    u_jelly_viewCenter: WebGLUniformLocation | null;
-    u_jelly_viewScale: WebGLUniformLocation | null;
     /* ---- render-frame.js: the camera (setView, setScale, getMultiboxFrame) and renderFrame ---- */
     setView(): void;
     /* unitPlaying: a multibox unit plays (its own zoom rule) */
@@ -2435,9 +2358,7 @@ interface DrawRender {
     _lmOverlayFxFrame: boolean;
     _lmOverlayFxShown: boolean;
     _lmPieOverlayShown: boolean;
-    _lmRingGlDone: boolean;
     _lmViewT: number;
-    _mbRingsErrorLogged: boolean;
     _skinHalf: boolean;
     _virusesRangeWasOn: boolean;
     renderStarted: number;

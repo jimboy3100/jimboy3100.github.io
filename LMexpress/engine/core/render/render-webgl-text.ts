@@ -133,19 +133,18 @@
          * here, the question waited for the GPU, 0.3 to 0.5 s per bank on an Intel UHD.
          */
         _lmTextAtlasBank(a, layers) {
-            /* a: the atlas of this.gl (_lmTextAtlasGet checked it), via _lmTextStore / _lmTextAdopt */
+            /* a: the atlas of PixiJS's context (_lmTextAtlasGet checked it), via _lmTextStore / _lmTextAdopt */
             var gl =  ((this._lmTextGl()) as WebGL2RenderingContext), n = layers - a.layers;
             if (n <= 0) return true;
             if (!gl || a.gl !== gl || a.banks.length >= (this.glTextAtlasBanks || 1)) return false;
             var px = null, tex = null, sync = null, ok = false;
             try {
-                /* PixiJS: a texture array source of its own, made by it (_lmPixiTexArray) */
-                px = this.gl ? null : this._lmPixiTexArray(a.w, a.h, n);
-                tex = px ? px.tex : gl.createTexture();
+                /* a texture array source of its own, made by PixiJS (_lmPixiTexArray) */
+                px = this._lmPixiTexArray(a.w, a.h, n);
+                tex = px.tex;
                 if (!tex) throw new Error('atlas texture unavailable');
                 gl.activeTexture(gl.TEXTURE1);
                 gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-                if (!px) gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, a.w, a.h, n);
                 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
                 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
                 gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -159,10 +158,7 @@
             } finally {
                 if (!ok) {
                     try { if (sync) gl.deleteSync(sync); } catch (e) { }
-                    try {
-                        if (px && px.src) px.src.destroy();
-                        else if (tex && !(gl.isContextLost && gl.isContextLost())) gl.deleteTexture(tex);
-                    } catch (e) { }
+                    try { if (px && px.src) px.src.destroy(); } catch (e) { }
                 }
                 try { gl.activeTexture(gl.TEXTURE0); } catch (e) { }
                 if (typeof this._lmGlStReset === 'function') this._lmGlStReset(gl);
@@ -275,7 +271,7 @@
             }
             if (a && !slot) slot = this._lmTextAtlasSlot(a, w, h, true);
             if (slot) {
-                var P10 = !this.gl ? this._lmPixi : null, bad0 = P10 ? P10.textBadFrame : undefined;
+                var P10 = this._lmPixi, bad0 = P10 ? P10.textBadFrame : undefined;
                 if (!stage && !this._lmTextAtlasPut(((a) as LmTextAtlas), slot, w, h)) {
                     /* PixiJS (#74 PX-12D C10): a label its atlas slot could not take goes to its own
                      * texture (the raster is still on _textCanvas) instead of failing the whole
@@ -488,7 +484,7 @@
          * 6 to 70 ms per label on an Intel UHD (developers/tests/bench.js), against 0.2 ms here.
          */
         _lmTextAtlasPut(a, slot, w, h) {
-            /* its one caller (_lmTextStore) has the atlas of this.gl */
+            /* its one caller (_lmTextStore) has the atlas of PixiJS's context */
             var gl =  ((this._lmTextGl()) as WebGL2RenderingContext);
             /* the staged labels first: the atlas gets every label in the order it was drawn */
             this._lmTextStageFlush();
@@ -656,7 +652,7 @@
                     try { if (st.fb && typeof gl.deleteFramebuffer === 'function') gl.deleteFramebuffer(st.fb); } catch (e) { }
                 }
                 st.tex = st.fb = null;
-                if (!this.gl && this._lmPixi) this._lmPixiTextMiss = true;
+                if (this._lmPixi) this._lmPixiTextMiss = true;
                 throw err;
             } finally {
                 if (gl && a && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {
@@ -678,7 +674,7 @@
                 if (sl && !sl.freed) q.slots.add(sl);
             }
             var P = this._lmPixi;
-            if (!this.gl && P) P.textBadFrame = P.frameN || 0;
+            if (P) P.textBadFrame = P.frameN || 0;
         },
         _lmTextRecoverStage() {
             var q = this._lmTextStageBad;
@@ -741,9 +737,8 @@
                         this.drawWebGLCellText(cell);
                     } catch (e) {
                         /* A Pixi scene is atomic: Cell.draw skips GPU-owned labels, so any
-                         * thrown label failure aborts the Pixi text pass; legacy WebGL keeps
-                         * its per-label best effort. */
-                        if (!this.gl && this._lmPixi) {
+                         * thrown label failure aborts the Pixi text pass. */
+                        if (this._lmPixi) {
                             this._lmPixiTextMiss = true;
                             return;
                         }
@@ -915,7 +910,7 @@
             if (!size) {
                 /* A scheduled raster failed, unlike intentional lmMassTexDue budget deferral
                  * above: do not publish an incomplete Pixi scene. */
-                if (!this.gl && this._lmPixi) {
+                if (this._lmPixi) {
                     this._lmPixiTextMiss = true;
                     return null;
                 }
@@ -932,7 +927,7 @@
                 this._lmMassBytes = Math.max(0, (this._lmMassBytes || 0) - (entry.bytes || 0));
                 if (pool.get(cell) === entry) pool.delete(cell);
                 entry.bytes = 0;
-                if (!this.gl && this._lmPixi) this._lmPixiTextMiss = true;
+                if (this._lmPixi) this._lmPixiTextMiss = true;
                 return null;
             }
             if (!stored) return entry.tex || (entry.slot && !entry.slot.freed) ? entry : null;
@@ -1591,7 +1586,7 @@
                     /* the Canvas2D baseline less the texture's (_lmRasterText) */
                     var nickDy = this._lmLabelBase(nickPx) / viewScale - this._lmLabelBase(nickFontSize) * nickWorldH / Math.ceil(nickFontSize * 1.4);
                     this.drawWebGLTextQuad(nickEntry, cell.x, cell.y, nickDy, nickWorldH, z);
-                } else if (!this.gl && this._lmPixi) {
+                } else if (this._lmPixi) {
                     /* showNick already passed visibility rules: a missing required
                      * raster/texture is a scene miss, not intentionally hidden text. */
                     this._lmPixiTextMiss = true;

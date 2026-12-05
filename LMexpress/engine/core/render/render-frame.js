@@ -1655,13 +1655,10 @@
                  * It does NOT choose another renderer.
                  */
                 /* the reason when canUseWebGLScene is not reached (it sets its own) */
-                this._lmGlWhy = this.gl ? this.GLW.NOT_READY :
-                    this._lmPixiCanvasActive() ? this.GLW.OFF :
-                        this._lmGlLost ? this.GLW.LOST :
-                            /* no WebGL renderer while PixiJS loads (booted for it, #74 B3) */
-                            this._lmPixiWait && !this._lmPixi ? this.GLW.PIXI_LOADING : this.GLW.NO_GL;
-                if (this.gl)
-                    this._lmGlLost = false;
+                this._lmGlWhy = this._lmPixiCanvasActive() ? this.GLW.OFF :
+                    this._lmGlLost ? this.GLW.LOST :
+                        /* no GPU renderer while PixiJS loads (booted for it, #74 B3) */
+                        this._lmPixiWait && !this._lmPixi ? this.GLW.PIXI_LOADING : this.GLW.NO_GL;
                 /* PixiJS draws the cells (drawPixiCellScene, render-pixi-cells.js; its gate
                  * _lmPixiCanScene asks canUseWebGLScene and _lmPixiCan) */
                 var _pixiScene = !!this._lmPixi;

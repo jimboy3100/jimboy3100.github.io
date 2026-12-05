@@ -761,9 +761,7 @@ interface BenchWindowRoot {
         var px = dr._lmPixi as PixiStateView | null | undefined;
         var pxBackend = px && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive() ? pixiBackend(px) : '';
         if (pxBackend) return pxBackend;
-        /* a custom WebGL context (none since #74 R), else the Canvas2D painters without PixiJS */
-        var gl = dr.gl;
-        if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost())) return 'webgl2';
+        /* the Canvas2D painters without PixiJS (the custom WebGL renderer was retired, #74 R) */
         return 'canvas2d';
     }
 
@@ -1417,10 +1415,9 @@ interface BenchWindowRoot {
                 drRec._lmRasterText = function () { st.textRasters++; return rt.apply(this, arguments as unknown as unknown[]); };
                 un.push(function () { if (own) drRec._lmRasterText = rt; else delete drRec._lmRasterText; });
             }
-            if (dr.gl) { un.push(instrumentGL(dr.gl, st)); timeGl(dr.gl); }
             var pgState = dr._lmPixi as PixiStateView | null | undefined;
             var pg = pgState && pgState.gl;
-            if (pg && pg !== dr.gl) { un.push(instrumentGL(pg, st)); timeGl(pg); }
+            if (pg) { un.push(instrumentGL(pg, st)); timeGl(pg); }
             /* PixiJS WebGPU: its device (renderer.gpu.device) */
             var webgpu = !!(pgState && pgState.renderer && pgState.renderer.name === 'webgpu');
             var gdev = webgpu && pgState!.renderer!.gpu ? pgState!.renderer!.gpu!.device : null;
@@ -1515,7 +1512,7 @@ interface BenchWindowRoot {
         try {
             var dr = DR();
             var drPixi = dr && (dr._lmPixi as PixiStateView | null | undefined);
-            var cands = [drPixi && drPixi.gl, dr && dr.gl];
+            var cands = [drPixi && drPixi.gl];
             var gl: WebGL2RenderingContext | null = null;
             for (var i = 0; i < cands.length; i++) {
                 var g = cands[i];

@@ -605,19 +605,19 @@ function lmFoldVideoVolume(s) {
     s.videoSkinSoundLevel = lmSchemaFit(/** @type {readonly [number, number, number]} */ (LM_SETTINGS_SCHEMA.videoSkinSoundLevel.range), lv * Math.max(0, f));
     return true;
 }
-/* Anti-aliasing (glAntialias) is fixed when the WebGL context is made: drawRender._lmGlAA is what
- * was asked for, _lmGlAAGot what the browser gave (getContextAttributes; a GPU or browser can refuse
- * MSAA). 'reload': the setting differs from the context (or there is none yet), only a reload applies
- * it; 'refused': on and asked for, but the context has none (a reload does not help); '': applied */
+/* Anti-aliasing (glAntialias) is fixed when the GPU context of PixiJS is made: P.aa is what was
+ * asked for, P.aaGot what the browser gave (getContextAttributes; a GPU or browser can refuse MSAA;
+ * render-pixi-init.js). 'reload': the setting differs from the context (or there is none yet), only
+ * a reload applies it; 'refused': on and asked for, but the context has none (a reload does not
+ * help); '': applied */
 function lmGlAAState() {
     var dr = window.drawRender;
-    /* the GPU context that draws: PixiJS's (P.aa asked for, P.aaGot given: render-pixi-init.js), else gl */
     var P = dr && dr._lmPixi && dr._lmPixi.renderer ? dr._lmPixi : null;
-    var asked = P ? P.aa : dr && dr.gl ? dr._lmGlAA : undefined;
+    var asked = P ? P.aa : undefined;
     if (typeof asked !== 'boolean')
         return 'reload';
     var want = defaultmapsettings.glAntialias !== false;
-    var g = P ? P.aaGot : dr._lmGlAAGot;
+    var g = P.aaGot;
     var got = typeof g === 'boolean' ? g : asked;
     if (want === got)
         return '';

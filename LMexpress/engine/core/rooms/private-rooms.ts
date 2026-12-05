@@ -795,11 +795,11 @@ function lmDebugReport(): string {
     try {
         var gpu = '';
         try {
-            /* with PixiJS drawRender.gl stays null, its renderer has the context */
+            /* the context of the PixiJS renderer (none with its canvas or WebGPU backend) */
             var _px = window.drawRender && drawRender._lmPixi ?  ((drawRender._lmPixi.renderer) as { gl?: WebGL2RenderingContext } | null) : null;
-            var _gl = window.drawRender && (drawRender.gl || (_px && _px.gl) || null);
+            var _gl = (_px && _px.gl) || null;
             var _dbg = _gl && _gl.getExtension('WEBGL_debug_renderer_info');
-            gpu = _dbg ? _gl.getParameter(_dbg.UNMASKED_RENDERER_WEBGL) : (_gl ? 'WebGL2' : 'no WebGL');
+            gpu = _dbg && _gl ? _gl.getParameter(_dbg.UNMASKED_RENDERER_WEBGL) : (_gl ? 'WebGL2' : 'no WebGL');
         } catch (e) { gpu = '?'; }
         var lm = window.legendmod || {};
         /* read for the #region and #gamemode selects */

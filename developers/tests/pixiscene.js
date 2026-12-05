@@ -365,7 +365,7 @@ let W = w.D._lmPixiWait;
 w.D._lmPixiTick(1040);
 check('the PixiJS canvas added hidden (taps pass) and loaded once', W && w.starts.length === 1 && W.state === 'loading' && /display:none/.test(W.canvas.style.cssText) && /pointer-events:none/.test(W.canvas.style.cssText) &&
     w.D.glCanvas !== W.canvas && !w.D._lmPixi);
-/* PM-5: no WebGL2 (old iOS / Android, WebGL1 only or none): the WebGL renderer made no context; a
+/* PM-5: no WebGL2 (old iOS / Android, WebGL1 only or none): no PixiJS WebGL context was lost before; a
  * scratch canvas asked once; the PixiJS canvas backend is given instead (#74 B6) */
 {
     const pn = page('', makeStorage()), Dn = pn.dr, probes = [];
@@ -384,9 +384,9 @@ check('the PixiJS canvas added hidden (taps pass) and loaded once', W && w.start
     pn.ctx.document.createElement = (tag) => { const e = el(tag); e.getContext = (k) => { probes.push(k); return null; }; return e; };
     Dn.canvas = pn.main;
     Dn._lmPixiStart = function () { starts++; this._lmPixiWait.state = 'loading'; };
-    Dn.gl = {};
+    Dn._lmGlLost = true;
     Dn._lmPixiTick(100);
-    check('PM-5: a WebGL2 context made by the WebGL renderer: PixiJS WebGL2 loads (no scratch canvas asked)', starts === 1 && !!Dn._lmPixiWait && Dn._lmPixiWait.kind === 'webgl' && probes.length === 0);
+    check('PM-5: a PixiJS WebGL context lost since (_lmGlLost): PixiJS WebGL2 loads again (no scratch canvas asked)', starts === 1 && !!Dn._lmPixiWait && Dn._lmPixiWait.kind === 'webgl' && probes.length === 0);
 }
 /* its init done: the next frame start adopts it */
 W.renderer = { gl: { isContextLost: () => false }, render() { }, resize() { }, destroy() { } };
@@ -937,7 +937,7 @@ b = adopted();
     const px = (aa, got) => ({ gl: null, _lmPixi: { renderer: {}, aa, aaGot: got } });
     const res = [aaRun(px(true, true), true), aaRun(px(true, true), false), aaRun(px(false, false), true), aaRun(px(true, false), true),
         aaRun({ gl: {}, _lmGlAA: true, _lmGlAAGot: true }, true), aaRun({ gl: null, _lmPixi: null }, true)].join(',');
-    check('PX-9: Anti-aliasing with PixiJS: applied as made, reload when changed, refused when the GPU gave none; WebGL as before', res === ',reload,reload,refused,,reload' && /P\.aa = aa;/.test(pinit) && /P\.aaGot = ca\.antialias/.test(pinit), res);
+    check('PX-9: Anti-aliasing with PixiJS: applied as made, reload when changed, refused when the GPU gave none; a drawRender.gl without PixiJS is no context (#74 R)', res === ',reload,reload,refused,reload,reload' && /P\.aa = aa;/.test(pinit) && /P\.aaGot = ca\.antialias/.test(pinit), res);
 }
 /* PX-10: the PixiJS library not loaded in 15 s (a request that stalls): let go, WebGL keeps drawing */
 {

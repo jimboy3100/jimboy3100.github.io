@@ -561,10 +561,7 @@
         var pxBackend = px && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive() ? pixiBackend(px) : '';
         if (pxBackend)
             return pxBackend;
-        /* a custom WebGL context (none since #74 R), else the Canvas2D painters without PixiJS */
-        var gl = dr.gl;
-        if (gl && !(typeof gl.isContextLost === 'function' && gl.isContextLost()))
-            return 'webgl2';
+        /* the Canvas2D painters without PixiJS (the custom WebGL renderer was retired, #74 R) */
         return 'canvas2d';
     }
     /* #74 PX-05: the PixiJS fallback and bridge counters over the measured interval, read by the
@@ -1482,13 +1479,9 @@
                 else
                     delete drRec._lmRasterText; });
             }
-            if (dr.gl) {
-                un.push(instrumentGL(dr.gl, st));
-                timeGl(dr.gl);
-            }
             var pgState = dr._lmPixi;
             var pg = pgState && pgState.gl;
-            if (pg && pg !== dr.gl) {
+            if (pg) {
                 un.push(instrumentGL(pg, st));
                 timeGl(pg);
             }
@@ -1610,7 +1603,7 @@
         try {
             var dr = DR();
             var drPixi = dr && dr._lmPixi;
-            var cands = [drPixi && drPixi.gl, dr && dr.gl];
+            var cands = [drPixi && drPixi.gl];
             var gl = null;
             for (var i = 0; i < cands.length; i++) {
                 var g = cands[i];

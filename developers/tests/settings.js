@@ -969,13 +969,13 @@ check('setSettings on and off: two events, the new value each time', J(events) =
 // ── S6 what a setting really does now
 const sToasts = [];
 ctx.toastr = { info: (t) => sToasts.push(['info', t]), warning: (t) => sToasts.push(['warning', t]), success() { } };
-ctx.drawRender = { gl: {}, _lmGlAA: true };
+ctx.drawRender = { _lmPixi: { renderer: {}, aa: true } };
 S.glAntialias = true;
 app2.setSettings('glAntialias', false);
 app2.setSettings('glAntialias', true);
 check('anti-aliasing off then on again: "reload" once (the context has it on), not twice', J(sToasts) === J([['info', 'game1.perf.aaReload']]));
-check('anti-aliasing: a reload is pending while it differs from the context, or before any context', typeof ctx.lmGlAAPending === 'function' && ctx.lmGlAAPending() === false && (S.glAntialias = false, ctx.lmGlAAPending()) && (ctx.drawRender = { gl: null }, ctx.lmGlAAPending()));
-ctx.drawRender = { gl: {}, _lmGlAA: true, _lmGlAAGot: false };
+check('anti-aliasing: a reload is pending while it differs from the context, or before any context', typeof ctx.lmGlAAPending === 'function' && ctx.lmGlAAPending() === false && (S.glAntialias = false, ctx.lmGlAAPending()) && (ctx.drawRender = { _lmPixi: null }, ctx.lmGlAAPending()));
+ctx.drawRender = { _lmPixi: { renderer: {}, aa: true, aaGot: false } };
 S.glAntialias = true;
 sToasts.length = 0;
 const aaR = [ctx.lmGlAAState(), ctx.lmGlAAPending()];
@@ -983,7 +983,7 @@ app2.setSettings('glAntialias', false);
 const aaOff = [ctx.lmGlAAState(), ctx.lmGlAAPending()];
 app2.setSettings('glAntialias', true);
 check('anti-aliasing refused by the GPU: on warns that it is not there (no reload), off needs nothing', J(aaR) === J(['refused', false]) && J(aaOff) === J(['', false]) && J(sToasts) === J([['warning', 'pkg.hor9w.aaRefused']]), { aaR, aaOff, sToasts });
-ctx.drawRender = { gl: {}, _lmGlAA: false, _lmGlAAGot: false };
+ctx.drawRender = { _lmPixi: { renderer: {}, aa: false, aaGot: false } };
 check('anti-aliasing asked off, then on: a reload is pending', ctx.lmGlAAState() === 'reload' && ctx.lmGlAAPending());
 S.glAntialias = true;
 let asked = 0, rejectHandled = false;

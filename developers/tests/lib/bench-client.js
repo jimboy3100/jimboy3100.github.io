@@ -184,11 +184,11 @@ function aaText(aa) {
         return 'n/a (no GPU context)';
     return (aa.asked ? 'on' : 'off') + (aa.got === null ? '' : aa.got === aa.asked ? '' : ' (browser gave ' + (aa.got ? 'on' : 'off') + ')');
 }
-/* the page expression for meta.aa: PixiJS's context (P.aa, P.aaGot), else the WebGL renderer's;
- * none when Canvas2D draws (bench-scene.js detectBackend; the WebGL context may still exist then) */
+/* the page expression for meta.aa: PixiJS's context (P.aa, P.aaGot); none when Canvas2D draws
+ * (bench-scene.js detectBackend) */
 const AA_EXPR = '(function () { var d = window.drawRender, P = d && d._lmPixi, B = window.LMBenchDense;' +
     ' if (B && typeof B.detectBackend === "function" && B.detectBackend(d) === "canvas2d") return "null"; if (P && P.renderer && typeof P.aa === "boolean") return JSON.stringify({ asked: P.aa, got: typeof P.aaGot === "boolean" ? P.aaGot : null });' +
-    ' if (d && d.gl && typeof d._lmGlAA === "boolean") return JSON.stringify({ asked: d._lmGlAA, got: typeof d._lmGlAAGot === "boolean" ? d._lmGlAAGot : null }); return "null"; })()';
+    ' return "null"; })()';
 /* a repeat that counts: no packet errors, no failed present, the backend most repeats had */
 function repeatValid(x, runs) {
     const n = new Map();

@@ -619,7 +619,7 @@
                 this._lmUpPremul = false;
             }
             if (!stored || (!entry.slot && !entry.tex)) {
-                if (!this.gl && this._lmPixi)
+                if (this._lmPixi)
                     this._lmPixiTextMiss = true;
                 return null;
             }

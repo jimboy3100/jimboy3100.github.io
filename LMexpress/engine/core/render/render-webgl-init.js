@@ -1804,5 +1804,9 @@
                 this._lmPixiResize();
         }
     });
+    /* drawRender.gl was the context of the custom WebGL renderer, retired (#74 R): PixiJS has its own.
+     * Addons and userscripts that still read it get null (as they did with PixiJS), never a context. */
+    if (!('gl' in drawRender))
+        Object.defineProperty(drawRender, 'gl', { value: null, writable: true, enumerable: true, configurable: true });
     window._lmCore_render_webgl_init = true;
 })();
