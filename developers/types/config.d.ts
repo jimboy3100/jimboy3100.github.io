@@ -296,7 +296,8 @@ interface LmDiscordUser { id: string; token: string; username: string; globalNam
 
 /* engine/core/settings/theme-presets.js is checked: its API (displayText, _lmCssVal/Num/Url,
  * lmThemeEffective, _lmThemeOv, LM_THEME_DEFAULTS/SCHEMA, lmThemeValue, graphicMenus,
- * indicatorMenus, the Expanding Land death cinematic) is typed by its own JSDoc. The types it uses:
+ * indicatorMenus, the Expanding Land teams board and chat helpers) is typed by its own JSDoc, as is
+ * the death FX of engine/core/render/render-pixi-deathfx.js. The types it uses:
  * [min, max, step] (step 0: any value), { choices } or { color: true }; every kind can be asked for
  * choices and color (lmThemeValue: rule.choices, rule.color) */
 type LmThemeRule =
@@ -306,7 +307,7 @@ type LmThemeRule =
 /* theme-presets.js implicit globals (assigned without var, kept for scripts): the commander
  * effect pictures cell-model.js draws */
 declare var cimg2: HTMLImageElement, cimg5: HTMLImageElement, cimg6: HTMLImageElement;
-/* The cell the Expanding Land helpers of theme-presets.js read: a narrow structural view of the
+/* The cell the Expanding Land death cinematic of render-pixi-deathfx.js reads: a narrow structural view of the
  * existing Cell model (engine/core/world/cell-model.js). No second cell implementation, no
  * catch-all index signature and no reconstruction of a pooled live cell. */
 type LmElCell = Pick<LmCell,
@@ -315,7 +316,8 @@ type LmElCell = Pick<LmCell,
     'isPlayerCell' | 'isPlayerCellMulti'>;
 /* Only the writable visual timestamp is required from the indexed surviving eater. */
 interface LmElPulseTarget { _eatPulseTime: number; }
-/* The connection fields the Expanding Land visual and team helpers of theme-presets.js consume
+/* The connection fields the Expanding Land death cinematic (render-pixi-deathfx.js) and the team
+ * helpers of theme-presets.js consume
  * (window.legendmod, LM, ogario or the world-update `this`). Optional fields model
  * bootstrap/teardown and the existing truthiness guards; the arrays may be sparse. Read-only
  * arrays are a consumer contract only: the world arrays themselves stay mutable. This
