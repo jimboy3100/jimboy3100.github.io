@@ -118,8 +118,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   unregistered native source fails, `lib/unsafe-inventory.ts`; `--update` only lowers it from a complete
   scan, `--list` prints the counts; typed replacements of a removed `any` keep consumer fixtures:
   their valid uses compile and each invalid use gives its own expected diagnostic), `secrets.js` (no
-  credential in a tracked text file: Discord webhook URLs with a token, `AIza` / `AKIA` keys, `ghp_` /
-  `github_pat_` tokens, PEM private key headers, `client_secret` values, `MONITOR_KEY` assignments with a
+  credential in a tracked text file: Discord webhook URLs with a token, `AIza` / `AKIA` keys, `ghp_` (and `gho_`, `ghu_`, `ghs_`, `ghr_`) /
+  `github_pat_` tokens, PEM private key headers, `client_secret` values (the JSON form included), `MONITOR_KEY` assignments with a
   literal value; no tracked `.env`, `.pem`, `.key`, `.db` or `.sqlite` file, and `.gitignore` keeps them
   out; known test fakes are in `fixtures/secrets-allowlist.json` with a reason; a found value is printed
   masked; a self-test with fakes runs first).

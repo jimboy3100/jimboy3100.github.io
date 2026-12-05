@@ -3,7 +3,7 @@
 // Secret scanning: no credential is committed to the repository (SEC-11).
 // - every tracked file (git ls-files; binary files, those with a NUL byte in their first 8000 bytes,
 //   are skipped) is searched for Discord webhook URLs with a token, Google API keys (AIza...), AWS
-//   access key IDs (AKIA...), GitHub tokens (ghp_..., github_pat_...), PEM private key headers,
+//   access key IDs (AKIA...), GitHub tokens (ghp_/gho_/ghu_/ghs_/ghr_..., github_pat_...), PEM private key headers,
 //   client_secret values and MONITOR_KEY assignments with a literal value;
 // - no tracked file is an .env file, a PEM / key file or a database (.db, .db-wal, .sqlite);
 // - .gitignore keeps such files out (lm.db and its journals, *.db, *.sqlite, .env*, *.pem, *.key);
@@ -25,13 +25,13 @@ const RULES = [
     { id: 'discord-webhook', re: /discord(?:app)?\.com\/api\/webhooks\/(\d{5,30})\/([A-Za-z0-9_-]{30,})/g, secret: 2 },
     { id: 'google-api-key', re: /AIza[0-9A-Za-z_-]{35}/g, secret: 0 },
     { id: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/g, secret: 0 },
-    { id: 'github-token', re: /\b(?:ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,})/g, secret: 0 },
+    { id: 'github-token', re: /\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,})/g, secret: 0 },
     { id: 'pem-private-key', re: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/g, secret: -1 },
-    { id: 'client-secret', re: /client_secret(?:\s*[=:]\s*(["'`])([^"'`\s]{6,})\1|=([A-Za-z0-9_.~-]{8,}))/gi, secret: 2 },
-    { id: 'monitor-key', re: /MONITOR_KEY(?:\s*[=:]\s*(["'`])([^"'`\r\n]+)\1|=([^\s"'`$<{}(),;]+))/g, secret: 2 }
+    { id: 'client-secret', re: /client_secret["'`]?(?:\s*[=:]\s*(["'`])([^"'`\s]{6,})\1|=([A-Za-z0-9_.~-]{8,}))/gi, secret: 2 },
+    { id: 'monitor-key', re: /MONITOR_KEY["'`]?(?:\s*[=:]\s*(["'`])([^"'`\r\n]+)\1|=([^\s"'`$<{}(),;]+))/g, secret: 2 }
 ];
 /* one cheap test before the rules: most files contain none of these */
-const QUICK = /webhooks|AIza|AKIA|ghp_|github_pat_|PRIVATE KEY|client_secret|MONITOR_KEY/i;
+const QUICK = /webhooks|AIza|AKIA|gh[pousr]_|github_pat_|PRIVATE KEY|client_secret|MONITOR_KEY/i;
 const SECRET_FILE = /(?:^|\/)\.env(?:\.[^/]*)?$|\.(?:pem|key|p12|pfx|db|db-wal|db-shm|db-journal|sqlite|sqlite3)$/i;
 function mask(value) {
     return value.slice(0, Math.min(4, Math.floor(value.length / 4))) + '...(' + value.length + ' chars)';
@@ -50,10 +50,11 @@ function scanText(file, text) {
         rule.re.lastIndex = 0;
         for (let m = rule.re.exec(text); m; m = rule.re.exec(text)) {
             /* the quoted form puts the value in the group after the quote, the bare form in the next one */
-            const value = rule.secret < 0 ? m[0] : rule.secret === 0 ? m[0] : (m[rule.secret] ?? m[rule.secret + 1] ?? '');
+            const value = rule.secret <= 0 ? m[0] : (m[rule.secret] ?? m[rule.secret + 1] ?? '');
             if (!value)
                 continue;
-            const shown = rule.secret < 0 ? m[0] : m[0].replace(value, mask(value));
+            /* a replacer function: a string replacement would expand $& or $' in the masked text back into the value */
+            const shown = rule.secret < 0 ? m[0] : m[0].replace(value, () => mask(value));
             out.push({ file, line: lineOf(text, m.index), rule: rule.id, value, shown });
         }
     }
@@ -76,6 +77,13 @@ function fail(msg) { fails++; console.log('FAIL ' + msg); }
         'client-secret': 'https://x.example/token?client_' + 'secret=abcdEFGH1234&code=1',
         'monitor-key': 'MONITOR' + '_KEY=hunter2hunter2 node server.js'
     };
+    /* the JSON forms (an OAuth client file, a config), a non-ghp GitHub token, and a value that holds $& */
+    const more = [
+        ['client-secret', '{"installed":{"client_' + 'secret": "GOCSPX-fakefakefakefake"}}'],
+        ['monitor-key', '{ "MONITOR' + '_KEY": "fake-monitor-key-value" }'],
+        ['github-token', 'GH_TOKEN=gho' + '_' + 'b'.repeat(36)],
+        ['monitor-key', 'MONITOR' + "_KEY: '$&" + "fakefakefake'"]
+    ];
     if (token.length !== 68)
         fail('self-test: the fake webhook token is ' + token.length + ' characters, not 68');
     for (const [rule, text] of Object.entries(fakes)) {
@@ -86,6 +94,13 @@ function fail(msg) { fails++; console.log('FAIL ' + msg); }
         }
         const f = found[0];
         if (f && rule !== 'pem-private-key' && f.shown.includes(f.value))
+            fail('self-test: ' + rule + ' prints the value in full');
+    }
+    for (const [rule, text] of more) {
+        const found = scanText('self-test', text).filter(f => f.rule === rule);
+        if (found.length !== 1)
+            fail('self-test: ' + rule + ' found ' + found.length + ' time(s) in ' + text.length + ' characters, not once');
+        else if (found.some(f => f.shown.includes(f.value)))
             fail('self-test: ' + rule + ' prints the value in full');
     }
     const hook = scanText('self-test', fakes['discord-webhook'] || '')[0];
