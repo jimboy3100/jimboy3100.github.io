@@ -300,6 +300,7 @@ r = run('/', {}, true, { fails: 1 });
 check('a failed download is tried once more, then the page is written', r.log.filter((x) => x === 'fetch').length === 2 && /LEGEND/.test(r.written) && !/Legend Express<\/title>/.test(r.written));
 r = run('/', {}, true, { fails: 5 });
 check('two failed downloads: the error page (with Try again), no endless retries', r.log.filter((x) => x === 'fetch').length === 2 && /<title>Legend Express<\/title>/.test(r.written) && /status 503/.test(r.written));
+check('...the shared error page (lmxLoadErrorPage): <html lang> of the language, the heading, Try again and the switch-off text', /<html lang="en">/.test(r.written) && /<h2 id="lmx-error">/.test(r.written) && /<a style="color:#6cf;" href="[^"]+">[^<]+<\/a> &middot; [^<]+<\/p>/.test(r.written));
 /* stages and diagnostics in sessionStorage lmx-boot, the same as the userscript's; the init call's readiness signal */
 const stages = (x) => (x.boot().states || []).map((s) => s[0]).join(' ');
 r = run('/', {}, true);
@@ -1243,6 +1244,8 @@ const usDamaged = runUs('/', null, { saved: savedRelease('CACHEDPAGE', { sum: 1 
 check('userscript: a damaged saved release is dropped, never run', usDamaged.gets.indexOf('drop') >= 0 && !/CACHEDPAGE/.test(usDamaged.writes.join('')) && usDamaged.boot.conflict === 'cache-damaged');
 const invalidUs = runUs('/', null, { data: '<html>portal login</html>', runRetry: true });
 check('userscript: invalid fresh HTML is never injected or initialized', !/portal login|data-lmx-init/.test(invalidUs.writes.join('')) && invalidUs.boot.source !== 'network' && invalidUs.gets.filter((u) => u === PAGE).length === 2 && invalidUs.boot.states.map((x) => x[0]).pop() === 'FAILED' && /invalid-legend-page/.test(invalidUs.writes.join('')));
+check('userscript: the shared error page (lmxLoadErrorPage): no <html lang>, the heading, Try again and the vanilla agar.io link', /<html><head>/.test(invalidUs.writes.join('')) && /<h2 id="lmx-error">/.test(invalidUs.writes.join('')) &&
+    /<a style="color:#6cf;" href="[^"]+">[^<]+<\/a> &middot; <a style="color:#6cf;" href="https:\/\/agar\.io\/normal">/.test(invalidUs.writes.join('')));
 const retryUs = runUs('/', null, { saved: savedRelease('CACHEDPAGE'), session: { 'lmx-boot-retry': '1' } });
 check('userscript: explicit Reload bypasses cached release', /FRESHPAGE/.test(retryUs.writes.join('')) && !/CACHEDPAGE/.test(retryUs.writes.join('')) && !('lmx-boot-retry' in retryUs.ss));
 /* #81 Comments 4 & 5: userscript ordered DOM write, bounded cache recovery, drop error/timeout, readiness watchdog, mode.extra gating & userscript throw -> FAILED */
