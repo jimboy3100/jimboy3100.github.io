@@ -381,12 +381,17 @@ churn, 1 or 2 sockets, crowded and wide layouts. Every scene has the same settin
 DPR 1, zoom 0.4, camera fixed, jelly on (the default) unless the name says `nojelly`. Per scene:
 frame time p50/p95/p99 and FPS (frames unthrottled), renderFrame CPU p50/p95, CPU self time per
 frame of the timed parts (the core's part timers plus jelly prepare / build /
-move, food, eligibility), the share of frames PixiJS draws itself (`glShare`; the rest are the
+move, food, eligibility, the multibox hide step `lmMbFrameHide`, Dying Light's frame check
+`lmDlSync`, the Full Map tiles' packets `Spect#handleMessage` and the tile queue slices
+`Spect._lmTQRun`, which run outside the frame), the share of frames PixiJS draws itself (`glShare`; the rest are the
 Canvas2D painters through the bridge), and from a separate untimed pass the draw calls of the
 PixiJS context, time inside GL upload calls (a GPU wait shows
 there), label rasters, jelly points submitted / indexed, cells / food and the JS heap. It writes
 `out/bench-<label>.json` (every number) and `.md` (a table), and per scene a deterministic world
-frame `<scene>.png` for pixel comparisons.
+frame `<scene>.png` for pixel comparisons. The self-check in Node resolves every timed function
+(`WRAPS` of `lib/bench-scene.js`: an object's method, a global function or a method of `Spect`) on
+its owner in the engine sources and fails when one is renamed or moved, instead of a browser run
+reporting it only in `missingStages`.
 
 `--run --preset bots` runs scenes like Expanding Land with its bots (150 bodies, every player with its own
 name and skin image, players dying and coming back with a new id, name and skin), next to the same
