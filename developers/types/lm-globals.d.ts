@@ -125,6 +125,7 @@ interface Window {
     _lmLoader: LmLoader;                          /* the lm-loader bootstrap of every loader */
     LMLegendHelper?: { _open?: boolean; open(): void; close(event?: Event): boolean; openDiscover?(event?: Event): boolean; templates?: () => void };
     lmSpecAccessRefresh?: () => void;             /* engine/core/boot/runtime-globals.js */
+    getParameterByName2?: (name: string | null | undefined) => string; /* modules/boot/launch-params.js */
 }
 declare var defaultSettings: any;                 /* engine/core/settings/settings-theme.js */
 declare var toastr: any;                          /* vendor/toastr.min.js */
