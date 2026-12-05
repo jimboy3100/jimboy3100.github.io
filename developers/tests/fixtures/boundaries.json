@@ -539,16 +539,7 @@
    "clean": "if (window.region === \"EU\") x = 1; o.subregion = 1;",
    "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
    "allow": {},
-   "debt": {
-    "LMexpress/engine/core/app/app-menu-panels.js": 2,
-    "LMexpress/engine/core/app/app-ppv7.js": 1,
-    "LMexpress/engine/core/app/app-ui-bindings.js": 1,
-    "LMexpress/engine/core/ui/server-browser.js": 1,
-    "LMexpress/modules/boot/boot-state.js": 1,
-    "LMexpress/modules/server/auto-join.js": 3,
-    "LMexpress/modules/server/server-search.js": 8,
-    "LMexpress/modules/server/snez-relay.js": 4
-   }
+   "debt": {}
   },
   {
    "id": "state-spects",

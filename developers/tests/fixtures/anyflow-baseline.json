@@ -214,7 +214,7 @@
   "LMexpress/engine/core/app/app-menu-panels.ts": {
    "window": 5,
    "lmIndex": 11,
-   "anyReceiver": 48
+   "anyReceiver": 47
   },
   "LMexpress/engine/core/app/app-menu-visibility.ts": {
    "window": 6,
@@ -932,7 +932,7 @@
    "anyReceiver": 9
   },
   "LMexpress/modules/boot/boot-state.ts": {
-   "window": 70,
+   "window": 69,
    "lmIndex": 0,
    "anyReceiver": 5
   },
@@ -942,7 +942,7 @@
    "anyReceiver": 95
   },
   "LMexpress/modules/boot/event-bindings.ts": {
-   "window": 108,
+   "window": 106,
    "lmIndex": 0,
    "anyReceiver": 166
   },
@@ -1142,14 +1142,14 @@
    "anyReceiver": 3
   },
   "LMexpress/modules/server/auto-join.ts": {
-   "window": 46,
+   "window": 38,
    "lmIndex": 2,
-   "anyReceiver": 50
+   "anyReceiver": 47
   },
   "LMexpress/modules/server/server-search.ts": {
-   "window": 123,
+   "window": 106,
    "lmIndex": 2,
-   "anyReceiver": 113
+   "anyReceiver": 109
   },
   "LMexpress/modules/server/snez-api.ts": {
    "window": 2,
@@ -1157,7 +1157,7 @@
    "anyReceiver": 0
   },
   "LMexpress/modules/server/snez-relay.ts": {
-   "window": 45,
+   "window": 44,
    "lmIndex": 1,
    "anyReceiver": 37
   },

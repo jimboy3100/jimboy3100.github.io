@@ -45,7 +45,7 @@
   "LMexpress/engine/core/app/app-life-events.ts": {"as":9},
   "LMexpress/engine/core/app/app-menu-build.ts": {"as":14},
   "LMexpress/engine/core/app/app-menu-controls.ts": {"as":11},
-  "LMexpress/engine/core/app/app-menu-panels.ts": {"as":6},
+  "LMexpress/engine/core/app/app-menu-panels.ts": {"as":5},
   "LMexpress/engine/core/app/app-menu-visibility.ts": {"as":3},
   "LMexpress/engine/core/app/app-menu.ts": {"as":19},
   "LMexpress/engine/core/app/app-minimap.ts": {"as":9},

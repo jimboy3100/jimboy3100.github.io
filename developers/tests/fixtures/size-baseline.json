@@ -35,7 +35,7 @@
   "LMexpress/engine/core/world/cell-model.ts": 2184,
   "LMexpress/engine/core/world/packet-dispatcher.ts": 2543,
   "LMexpress/engine/core/world/ws-client.ts": 1148,
-  "LMexpress/engine/master/master-client.ts": 1589,
+  "LMexpress/engine/master/master-client.ts": 1588,
   "LMexpress/engine/spect.ts": 4863,
   "LMexpress/modules/analytics.ts": 1457,
   "LMexpress/modules/director.ts": 2135,
