@@ -214,6 +214,8 @@
     "tests/lib/inline-owner.ts",
     "tests/lib/inline-fixture.ts",
     "tests/lib/test-entrypoints.ts",
-    "tests/doctor.test.cts"
+    "tests/doctor.test.cts",
+    "tests/known-failures.ts",
+    "tests/lib/known-failures.ts"
   ]
 }

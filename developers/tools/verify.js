@@ -19,7 +19,12 @@
  *   --integration  explicitly execute the broad --changed plan at the integration gate (refused
  *              without a merge base with the base: the committed changes would be missing)
  *
- * Each test runs once (one after another, each at most 120 s) and prints its time. No test runner,
+ * --known-failures FILE  read another known-failure list than developers/tests/fixtures/known-failures.json
+ *
+ * Each test runs once (one after another, each at most 120 s) and prints its time. A failing test listed
+ * in fixtures/known-failures.json (developers/tests/lib/known-failures.ts) is reported as KNOWN and does
+ * not fail the run; any other failure is a FAIL, and so is a listed test that passes (a stale known
+ * failure), one run after its expiry or one failing outside its listed FAIL lines. No test runner,
  * smoke run or benchmark is started here (developers/tests/run.js is for full runs).
  * A test name is a test of developers/tests (`loadorder`, `public-theme.test`: its .js or registered .cjs
  * runtime file, developers/tests/lib/test-entrypoints.ts) or, with a slash, a .js file of developers/
@@ -33,6 +38,7 @@ const path = require("path");
 const cp = require("child_process");
 const { globMatcher, changedFiles } = require('../audit/inventory');
 const testEntries = require('../tests/lib/test-entrypoints.js');
+const knownFailures = require('../tests/lib/known-failures.js');
 const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(ROOT, 'developers', 'tests');
 const { features, legacyTestAliases = {} } = JSON.parse(fs.readFileSync(path.join(TESTS, 'fixtures', 'features.json'), 'utf8'));
@@ -49,7 +55,8 @@ const argv = process.argv.slice(2);
 const flag = (f) => argv.indexOf(f) !== -1;
 const baseAt = argv.indexOf('--base');
 const base = baseAt !== -1 ? argv[baseAt + 1] : 'origin/master';
-const names = argv.filter((a, i) => a[0] !== '-' && !(baseAt !== -1 && i === baseAt + 1));
+const knownAt = argv.indexOf('--known-failures');
+const names = argv.filter((a, i) => a[0] !== '-' && !(baseAt !== -1 && i === baseAt + 1) && !(knownAt !== -1 && i === knownAt + 1));
 if (flag('--list') || (!names.length && !flag('--changed'))) {
     for (const [n, f] of Object.entries(features))
         console.log(n + ': ' + f.tests.join(', ') + (f.chrome ? '  [--chrome: ' + f.chrome.join(', ') + ']' : ''));
@@ -60,8 +67,10 @@ if (flag('--list') || (!names.length && !flag('--changed'))) {
     process.exit(0);
 }
 let entries;
+let known;
 try {
     entries = testEntries.discoverTestEntries(TESTS, legacyTestAliases);
+    known = knownFailures.loadKnownFailures(knownFailures.fileArg(argv), new Set(entries.keys()));
 }
 catch (e) {
     console.log(e instanceof Error ? e.message : String(e));
@@ -236,16 +245,23 @@ if (flag('--dry') || (flag('--changed') && !flag('--integration'))) {
     process.exit(0);
 }
 const t0 = Date.now();
-const bad = [];
+const bad = [], knownHit = [];
+const day = knownFailures.today();
 for (const t of list) {
     const s = Date.now();
     const r = cp.spawnSync(process.execPath, [testFile(t)], { cwd: ROOT, encoding: 'utf8', timeout: 120000 });
-    const ok = r.status === 0;
-    console.log((ok ? 'ok   ' : 'FAIL ') + t + ' (' + (Math.round((Date.now() - s) / 100) / 10) + ' s)');
-    if (!ok) {
+    const output = (r.stdout || '') + (r.stderr || '');
+    /* a tool (tools/typecheck) has no test id and no known-failure entry */
+    const j = knownFailures.judge(t.includes('/') ? undefined : known.get(testEntries.testId(t)), r.status === 0, output, day);
+    console.log((j.verdict === 'ok' ? 'ok   ' : j.verdict === 'KNOWN' ? 'KNOWN ' : 'FAIL ') + t + ' (' + (Math.round((Date.now() - s) / 100) / 10) + ' s)' + (j.note ? ' ' + j.note : ''));
+    if (j.verdict === 'KNOWN')
+        knownHit.push(t);
+    else if (j.verdict === 'FAIL') {
         bad.push(t);
-        console.log(((r.stdout || '') + (r.stderr || '') + (r.error ? r.error.message : '')).trim().split('\n').slice(-12).map((l) => '       ' + l).join('\n'));
+        if (r.status !== 0)
+            console.log((output + (r.error ? r.error.message : '')).trim().split('\n').slice(-12).map((l) => '       ' + l).join('\n'));
     }
 }
-console.log((list.length - bad.length) + ' of ' + list.length + ' ok in ' + Math.round((Date.now() - t0) / 100) / 10 + ' s' + (bad.length ? ': FAIL ' + bad.join(', ') : '') + looseNote);
+console.log((list.length - bad.length - knownHit.length) + ' of ' + list.length + ' ok in ' + Math.round((Date.now() - t0) / 100) / 10 + ' s' +
+    (knownHit.length ? '; KNOWN ' + knownHit.join(', ') : '') + (bad.length ? ': FAIL ' + bad.join(', ') : '') + looseNote);
 process.exit(bad.length ? 1 : 0);

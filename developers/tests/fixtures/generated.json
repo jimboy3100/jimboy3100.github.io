@@ -1411,7 +1411,9 @@
         "developers/tests/lib/inline-owner.js",
         "developers/tests/lib/inline-fixture.js",
         "developers/tests/lib/test-entrypoints.js",
-        "developers/tests/doctor.test.cjs"
+        "developers/tests/doctor.test.cjs",
+        "developers/tests/known-failures.js",
+        "developers/tests/lib/known-failures.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1617,7 +1619,9 @@
         "developers/tests/lib/inline-owner.ts",
         "developers/tests/lib/inline-fixture.ts",
         "developers/tests/lib/test-entrypoints.ts",
-        "developers/tests/doctor.test.cts"
+        "developers/tests/doctor.test.cts",
+        "developers/tests/known-failures.ts",
+        "developers/tests/lib/known-failures.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

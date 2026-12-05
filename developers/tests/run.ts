@@ -18,6 +18,10 @@
 //   excluding tools and retired aliases; lib/test-entrypoints.js) instead of the browser runs,
 //   --jobs at once (default 4), each at most 300 s.
 // --tests a,b: (with --node) only run these node tests (names without .js/.cjs), e.g. --tests hotkeysrestore,public-theme.test.
+// Known failures: (with --node) a failing test listed in fixtures/known-failures.json (lib/known-failures.ts) is
+//   reported as KNOWN and does not fail the run; any other failure is a FAIL. A listed test that passes (a
+//   stale known failure), one run after its expiry, or one failing outside its listed FAIL lines fails the run.
+//   --known-failures FILE reads another list (the self-test known-failures.js uses it).
 // --dry: (with --node) print the deduplicated test selection without executing it.
 // Retired aliases resolve to their canonical tests only when explicitly selected.
 // --node-only: (with --node) exclude the node tests that spawn headless Chrome
@@ -38,6 +42,7 @@ import fs = require('fs');
 import path = require('path');
 import testChrome = require('./lib/testchrome');
 import testEntries = require('./lib/test-entrypoints');
+import knownFailures = require('./lib/known-failures');
 const { spawn } = cp;
 
 interface NodeRunOpts {
@@ -196,29 +201,36 @@ async function runNodeTests(n: number): Promise<void> {
   for (const f of Object.values(config.features)) for (const t of f.chrome || []) chrome.add(testEntries.testId(t));
   /* the canonical tests: classic .js and the registered .cjs outputs (lib/test-entrypoints.ts), without tools and retired aliases */
   let list: string[];
+  let known: knownFailures.KnownTable;
   try {
     if (testArgPresent && !testPick.length) throw new Error('--tests needs test names');
     const entries = testEntries.discoverTestEntries(here, aliases);
     list = testEntries.selectTestEntries(entries, aliases, testPick, chrome, nodeOnly);
     if (!list.length) throw new Error('no node tests selected');
+    known = knownFailures.loadKnownFailures(knownFailures.fileArg(args), new Set(entries.keys()));
   } catch (e: unknown) {
     console.log(e instanceof Error ? e.message : String(e));
     process.exit(1);
   }
   if (dryNode) { console.log('NOT RUN (plan only): ' + list.length + ' node tests: ' + list.join(', ')); return; }
   const t0 = Date.now();
-  let bad = 0;
+  const bad: string[] = [], knownHit: string[] = [];
+  const day = knownFailures.today();
   await pool(list, n, async f => {
     const t = Date.now();
     const r = await runNode([path.join(here, f)], { timeout: 300000 });
-    const ok = r.status === 0;
-    if (!ok) bad++;
-    const tail = ((r.stdout || '') + (r.stderr || '')).trim().split('\n').slice(-15).join('\n') + (r.error ? '\n' + r.error.message : '');
-    console.log('node ' + f + ': ' + (ok ? 'ok' : 'FAIL') + ' (' + Math.round((Date.now() - t) / 100) / 10 + ' s)' + (ok ? '' : '\n' + tail));
+    const output = (r.stdout || '') + (r.stderr || '');
+    const j = knownFailures.judge(known.get(testEntries.testId(f)), r.status === 0, output, day);
+    if (j.verdict === 'FAIL') bad.push(f); else if (j.verdict === 'KNOWN') knownHit.push(f);
+    const tail = output.trim().split('\n').slice(-15).join('\n') + (r.error ? '\n' + r.error.message : '');
+    console.log('node ' + f + ': ' + j.verdict + ' (' + Math.round((Date.now() - t) / 100) / 10 + ' s)' + (j.note ? ' ' + j.note : '') +
+      (j.verdict === 'FAIL' && r.status !== 0 ? '\n' + tail : ''));
   });
-  console.log('\n== node tests: ' + (list.length - bad) + ' of ' + list.length + ' ok in ' + Math.round((Date.now() - t0) / 1000) + ' s ==');
-  console.log(bad ? 'RESULT: FAIL' : 'RESULT: PASS');
-  process.exit(bad ? 1 : 0);
+  console.log('\n== node tests: ' + (list.length - bad.length - knownHit.length) + ' of ' + list.length + ' ok' +
+    (knownHit.length ? ', ' + knownHit.length + ' KNOWN (' + knownHit.join(', ') + ')' : '') +
+    (bad.length ? ', ' + bad.length + ' FAIL (' + bad.join(', ') + ')' : '') + ' in ' + Math.round((Date.now() - t0) / 1000) + ' s ==');
+  console.log(bad.length ? 'RESULT: FAIL' : 'RESULT: PASS');
+  process.exit(bad.length ? 1 : 0);
 }
 
 (async () => {
