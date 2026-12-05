@@ -8,6 +8,7 @@
  *                                   for the stand-in cell classes of the tests
  *   advanceClock(clock, ms)         a virtual clock { now, timers, frames } moved on: its timers in time
  *                                   order and the animation frames every 16 ms
+ *   sccs(graph, order?)             the strongly connected groups of more than one node of a graph
  * const { codeBlock } = require('./lib/test-helpers.js'); */
 'use strict';
 
@@ -84,5 +85,30 @@ function advanceClock(c: FrameClock, ms: number): void {
     }
 }
 
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock };
+/* the strongly connected groups of more than one node (Tarjan), each sorted; the nodes are visited in
+ * `order` (default: the graph's key order) and the groups come in the order they close */
+function sccs(g: Map<string, Set<string>>, order?: Iterable<string>): string[][] {
+    let idx = 0; const st: string[] = [], on = new Set<string>(), ix = new Map<string, number>(), low = new Map<string, number>(), out: string[][] = [];
+    const visit = (v: string): void => {
+        ix.set(v, idx); low.set(v, idx); idx++; st.push(v); on.add(v);
+        for (const w of g.get(v) || []) {
+            if (!ix.has(w)) { visit(w); low.set(v, Math.min(low.get(v) || 0, low.get(w) || 0)); }
+            else if (on.has(w)) low.set(v, Math.min(low.get(v) || 0, ix.get(w) || 0));
+        }
+        if (low.get(v) === ix.get(v)) {
+            const c: string[] = [];
+            while (st.length) {
+                const w = st.pop();
+                if (w === undefined) break;
+                on.delete(w); c.push(w);
+                if (w === v) break;
+            }
+            if (c.length > 1) out.push(c.sort());
+        }
+    };
+    for (const v of order || g.keys()) if (!ix.has(v)) visit(v);
+    return out;
+}
+
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs };
 export = api;

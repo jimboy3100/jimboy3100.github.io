@@ -31,6 +31,7 @@
 import fs = require('fs');
 import path = require('path');
 import jsscan = require('./lib/jsscan');
+import testHelpers = require('./lib/test-helpers');
 const { scan, fileScopeCode, topDeclarations, windowAssignments, lineAt, listJs } = jsscan;
 
 interface Use {
@@ -142,26 +143,7 @@ function factsOf(file: string, source: string): FileFacts | null {
 
 /* strongly connected groups of more than one unit, the largest first */
 function sccs(g: Map<string, Set<string>>): string[][] {
-    let idx = 0; const st: string[] = [], on = new Set<string>(), ix = new Map<string, number>(), low = new Map<string, number>(), out: string[][] = [];
-    const visit = (v: string): void => {
-        ix.set(v, idx); low.set(v, idx); idx++; st.push(v); on.add(v);
-        for (const w of g.get(v) || []) {
-            if (!ix.has(w)) { visit(w); low.set(v, Math.min(low.get(v) || 0, low.get(w) || 0)); }
-            else if (on.has(w)) low.set(v, Math.min(low.get(v) || 0, ix.get(w) || 0));
-        }
-        if (low.get(v) === ix.get(v)) {
-            const c: string[] = [];
-            while (st.length) {
-                const w = st.pop();
-                if (w === undefined) break;
-                on.delete(w); c.push(w);
-                if (w === v) break;
-            }
-            if (c.length > 1) out.push(c.sort());
-        }
-    };
-    for (const v of [...g.keys()].sort()) if (!ix.has(v)) visit(v);
-    return out.sort((a, b) => b.length - a.length || (a[0] || '').localeCompare(b[0] || ''));
+    return testHelpers.sccs(g, [...g.keys()].sort()).sort((a, b) => b.length - a.length || (a[0] || '').localeCompare(b[0] || ''));
 }
 
 function build(all: readonly FileFacts[]): Graph {
