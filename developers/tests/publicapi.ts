@@ -4,18 +4,22 @@
  * extension (LMexpress/extension/content.js), the loaders (developers/loader/, the LMexpress.sniff*,
  * legend.sniff2 and lm_extended_ui loader scripts) and the tests (developers/tests/, the browser
  * probes included). developers/tests/fixtures/public-api.json is the snapshot of:
- *   globals  window.X names that code uses (and LMEvents.md names), with who uses them;
+ *   public     window.X names that code outside the mod uses (addons, examples, docs = LMEvents.md
+ *            names, mobile, extension, loaders), with who uses them (tests too);
+ *   testHooks  window.X names only the tests use;
  *   members  the documented calls and fields of the public objects (LMEvents, LMEvents.api,
  *            lmMbPlayers, application.mb*, LMDyingLight, LMPlugins, LMLab);
- *   addonGlobals  the globals of that list an addon creates for itself (LMexpress/addons/, standalone
+ *   addonGlobals  the globals of those lists an addon creates for itself (LMexpress/addons/, standalone
  *            userscripts the examples read), with the addon files that create them;
  *   events   the LMEvents event names (LMEvents.md and every event the code sends).
- * The check fails when a listed name is no longer there: a global no LMexpress/ file outside addons/
- * creates any more (globals.js collect; an addon global: its addon files), a member no LMexpress/
- * code defines (a key of the object assigned to the global, X.name =; see memberDefined), an event the mod no longer sends (LMexpress/ outside
+ * The check fails when a listed name is no longer there: a public global no LMexpress/ file outside
+ * addons/ creates any more (globals.js collect; an addon global: its addon files), a test hook nothing
+ * creates any more while a test still uses it (one no test uses either is dropped by --update), a member
+ * no LMexpress/ code defines (a key of the object assigned to the global, X.name =; see memberDefined), an event the mod no longer sends (LMexpress/ outside
  * addons/: LMEvents.emit('name'), lmMbPlayerEvent('name') of its _lmMbEvBy table, the replayStart /
  * replayStop of _lmEvReplay). Adding is fine (--update adds what the
- * sources use now; it never removes). The public loader and asset URLs are not repeated here:
+ * sources use now and moves a test hook outside code starts to use to public; it never removes a public
+ * name). A name only the tests use is never public. The public loader and asset URLs are not repeated here:
  * developers/audit/public-urls.json is their contract (developers/audit/deletion-guard.js,
  * developers/tests/repo-integrity.js).
  * node developers/tests/publicapi.js [--update] */
@@ -36,6 +40,10 @@ interface ResolvedAcc {
     vars: string[];
 }
 interface PublicApiSnap {
+    about?: string;
+    public?: Record<string, string[]>;
+    testHooks?: string[];
+    /* the single list of the snapshots before the split into public and testHooks (read, then rewritten) */
     globals?: Record<string, string[]>;
     addonGlobals?: Record<string, string[]>;
     members: Record<string, string[]>;
@@ -64,7 +72,14 @@ const SOURCES: Record<string, string[]> = {
     tests: jsscan.listJs(ROOT, 'developers/tests', /^developers\/tests\/(out|fixtures)\//)
 };
 const used = new Map<string, Set<string>>();
-const use = (name: string, who: string): void => {
+/* the test files that use a name, also a name the mod no longer creates (a test hook's users) */
+const testUsers = new Map<string, Set<string>>();
+const use = (name: string, who: string, file?: string): void => {
+    if (who === 'tests' && file && name !== 'window') {
+        let files = testUsers.get(name);
+        if (!files) { files = new Set(); testUsers.set(name, files); }
+        files.add(file);
+    }
     if (!found.has(name) || name === 'window') return;
     let set = used.get(name);
     if (!set) { set = new Set(); used.set(name, set); }
@@ -79,7 +94,7 @@ for (const [who, list] of Object.entries(SOURCES)) for (const f of list) {
     const texts = [r.code];
     /* a string literal: the scanned code keeps its quotes and blanks its contents */
     if (PAGE_CODE_IN_STRINGS.has(who)) for (const m of r.code.matchAll(/(['"`])[ \n]*\1/g)) texts.push(r.src.slice((m.index ?? 0) + 1, (m.index ?? 0) + m[0].length - 1));
-    for (const t of texts) for (const m of t.matchAll(RE_USE)) use(m[1], who);
+    for (const t of texts) for (const m of t.matchAll(RE_USE)) use(m[1], who, f);
 }
 /* LMEvents.md: the names in its code (`...` spans and ``` blocks) that start a span or are followed by . or ( */
 const doc = rd(DOC);
@@ -216,19 +231,44 @@ for (const n of replayNames || []) emitted.add(n);
 const docEvents = [...doc.matchAll(/^\| `([A-Za-z]+)` \| (?:`\{|same)/gm)].map((m) => m[1]);
 
 const snap = (fs.existsSync(SNAP) ? JSON.parse(fs.readFileSync(SNAP, 'utf8')) : { members: {} }) as PublicApiSnap;
-if (args.has('--update') || !snap.globals) {
-    const g = Object.assign({}, snap.globals || {});
+/* the tiers: public, the names outside code uses (a name only the tests use never is), and testHooks,
+ * the names only the tests use */
+const TESTS = 'tests';
+const outsideUse = (tags: string[]): boolean => tags.some((t) => t !== TESTS);
+if (snap.globals) {
+    /* a snapshot from before the tiers: its names used by outside code are public, the others test hooks */
+    const legacy = snap.globals;
+    snap.public = Object.assign({}, snap.public || {}, Object.fromEntries(Object.keys(legacy).filter((n) => outsideUse(legacy[n])).map((n) => [n, legacy[n]])));
+    snap.testHooks = [...new Set((snap.testHooks || []).concat(Object.keys(legacy).filter((n) => !outsideUse(legacy[n]))))];
+    delete snap.globals;
+}
+const hookUsers = (n: string): string[] => [...(testUsers.get(n) || [])].sort();
+/* a test hook nothing creates and no test uses any more (window.X in a test; a test may also read it
+ * from a stand-in window object): --update drops it. Created: a file globals.js reads creates it, the
+ * mod's or an addon's */
+const staleHook = (n: string): boolean => !found.has(n) && !hookUsers(n).length;
+if (args.has('--update') || !snap.public) {
+    const g = Object.assign({}, snap.public || {});
     for (const n of [...used.keys()].sort()) {
-        const u = used.get(n);
-        g[n] = [...new Set((g[n] || []).concat(u ? [...u] : []))].sort();
+        const u = [...(used.get(n) || [])];
+        if (g[n] || outsideUse(u)) g[n] = [...new Set((g[n] || []).concat(u))].sort();
     }
-    snap.globals = Object.fromEntries(Object.keys(g).sort().map((k) => [k, g[k]]));
+    /* test hooks: the names only the tests use now and the old ones not stale */
+    const hooks = new Set((snap.testHooks || []).filter((n) => !staleHook(n)));
+    for (const n of used.keys()) if (!g[n]) hooks.add(n);
     const a = Object.assign({}, snap.addonGlobals || {});
     for (const n of Object.keys(g)) if (!a[n] && found.has(n) && !modCreates(n)) a[n] = addonFiles(n);
-    snap.addonGlobals = Object.fromEntries(Object.keys(a).sort().map((k) => [k, a[k]]));
-    snap.events = [...new Set((snap.events || []).concat(docEvents, [...emitted]))].sort();
-    fs.writeFileSync(SNAP, JSON.stringify(snap, null, 1) + '\n');
-    console.log('snapshot: ' + Object.keys(snap.globals).length + ' globals, ' + Object.values(snap.members).reduce((sum, l) => sum + l.length, 0) + ' members, ' + snap.events.length + ' events');
+    const out: PublicApiSnap = {
+        about: snap.about || '',
+        members: snap.members,
+        public: Object.fromEntries(Object.keys(g).sort().map((k) => [k, g[k]])),
+        testHooks: [...hooks].filter((n) => !g[n]).sort(),
+        addonGlobals: Object.fromEntries(Object.keys(a).sort().map((k) => [k, a[k]])),
+        events: [...new Set((snap.events || []).concat(docEvents, [...emitted]))].sort()
+    };
+    fs.writeFileSync(SNAP, JSON.stringify(out, null, 1) + '\n');
+    Object.assign(snap, out);
+    console.log('snapshot: ' + Object.keys(out.public || {}).length + ' public globals, ' + (out.testHooks || []).length + ' test hooks, ' + Object.values(snap.members).reduce((sum, l) => sum + l.length, 0) + ' members, ' + (out.events || []).length + ' events');
     if (args.has('--update')) process.exit(0);
 }
 
@@ -236,11 +276,27 @@ let fail = 0;
 const check = (n: string, c: boolean, more?: string): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || !more ? '' : '\n       ' + more)); if (!c) fail++; };
 const HOW = '\n       Keep the old name working (an alias such as window.oldName = window.newName, or the member forwarding to its new home)' +
     '\n       or, when no outside code needs it any more, remove it from developers/tests/fixtures/public-api.json in the same commit and say why.';
-const snapGlobals = snap.globals || {};
+const snapPublic = snap.public || {};
+const snapHooks = snap.testHooks || [];
 const addonGlobals = snap.addonGlobals || {};
-const goneGlobals = Object.keys(snapGlobals).filter((n) => !addonGlobals[n] && !modCreates(n));
-check('every public global is still created by the mod (' + (Object.keys(snapGlobals).length - Object.keys(addonGlobals).length) + ', LMexpress/ outside addons/)', goneGlobals.length === 0,
-    goneGlobals.map((n) => n + ' (used by ' + snapGlobals[n].join(', ') + (found.has(n) ? '; now only created by ' + creators(n).join(', ') : '') + ')').join('\n       ') + HOW);
+const tierCount = (tag: string): number => Object.values(snapPublic).filter((l) => l.indexOf(tag) !== -1).length;
+console.log('tiers: ' + Object.keys(snapPublic).length + ' public (' + Object.keys(SOURCES).concat('docs').filter((t) => t !== TESTS).map((t) => t + ' ' + tierCount(t)).join(', ') + '), ' + snapHooks.length + ' test hooks');
+/* the tiers stay apart: a public name has an outside user, a name only the tests use is a test hook */
+const testsOnlyPublic = Object.keys(snapPublic).filter((n) => !outsideUse(snapPublic[n]));
+const both = snapHooks.filter((n) => snapPublic[n]);
+check('no name only the tests use is public, no name is in both tiers', !testsOnlyPublic.length && !both.length,
+    (testsOnlyPublic.length ? 'public but tagged only tests (move to testHooks): ' + testsOnlyPublic.join(', ') : '') +
+    (both.length ? (testsOnlyPublic.length ? '\n       ' : '') + 'in public and testHooks (keep it public): ' + both.join(', ') : ''));
+const goneGlobals = Object.keys(snapPublic).filter((n) => !addonGlobals[n] && !modCreates(n));
+check('every public global is still created by the mod (' + (Object.keys(snapPublic).length - Object.keys(addonGlobals).length) + ', LMexpress/ outside addons/)', goneGlobals.length === 0,
+    goneGlobals.map((n) => n + ' (used by ' + snapPublic[n].join(', ') + (found.has(n) ? '; now only created by ' + creators(n).join(', ') : '') + ')').join('\n       ') + HOW);
+/* a test hook may go when the tests stop using it (the same commit); while a test uses it the mod keeps it */
+const goneHooks = snapHooks.filter((n) => !found.has(n) && hookUsers(n).length);
+check('every test hook a test uses is still created (' + snapHooks.length + ')', goneHooks.length === 0,
+    goneHooks.map((n) => n + ' (used by ' + hookUsers(n).join(', ') + ')').join('\n       ') +
+    '\n       Keep the hook, or change those tests in the same commit so that they no longer use it.');
+const staleHooks = snapHooks.filter(staleHook);
+if (staleHooks.length) console.log('test hooks nothing creates and no test uses any more (node developers/tests/publicapi.js --update drops them): ' + staleHooks.join(', '));
 /* the globals an addon creates for itself (and the examples read): still created by a file the snapshot names */
 const goneAddon = Object.keys(addonGlobals).filter((n) => !addonGlobals[n].some((f) => addonFiles(n).indexOf(f) !== -1));
 check('every addon global is still created by its addon (' + Object.keys(addonGlobals).length + ')', goneAddon.length === 0,
@@ -258,7 +314,8 @@ const goneEvents = snapEvents.filter((e) => !emitted.has(e));
 check('every LMEvents event is still sent (' + snapEvents.length + ')', goneEvents.length === 0, goneEvents.join(', ') + ' (no LMEvents.emit, lmMbPlayerEvent or replay event sends it)' + HOW);
 const undocumented = [...emitted].filter((e) => docEvents.indexOf(e) === -1);
 if (undocumented.length) console.log('sent but not in ' + DOC + ': ' + undocumented.join(', '));
-const fresh = [...used.keys()].filter((n) => !snapGlobals[n]);
+/* new names: outside code uses a name not public yet, or only the tests use a name in neither tier */
+const fresh = [...used.keys()].filter((n) => !snapPublic[n] && (outsideUse([...(used.get(n) || [])]) || snapHooks.indexOf(n) === -1));
 if (fresh.length) console.log('used from outside but not in the snapshot yet (add: node developers/tests/publicapi.js --update): ' + fresh.slice(0, 12).join(', ') + (fresh.length > 12 ? ', ...' : ''));
 console.log('(' + (Date.now() - t0) + ' ms)');
 if (fail) process.exit(1);
