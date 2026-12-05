@@ -10,8 +10,21 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
 
 ## Owner
 
-- `render-2d-overlays.js`: `drawRender.init`, the frame loop `drawRender.render`, Canvas2D food,
-  guides, minimap battle area, ghosts and fallbacks.
+- `render-2d-overlays.js`: `drawRender.init`, the frame loop `drawRender.render`, ghost cells, the
+  pre-drawn pellet, cell and indicator sprites and `countFps`. The rest of the old file is split, unchanged
+  and in the same merge order, into the files loaded just before it (ARCH-OVERLAYS-SPLIT; each merges its
+  members into `drawRender` and sets its own `_lmCore_render_2d_*` flag; `lib/source-paths.js` readSource of
+  `render-2d-overlays.js` joins them back for the tests):
+  `render-2d-pixi-ctx.js` (the stand-in 2D context of the PixiJS canvas backend: `_lmPixiRgba`, pictures,
+  `_lmPixiInstallAdapters`, `_lmPixiCtxClass`, the fx frame `_lmPixiFxBuild` .. `_lmPixiScreen`),
+  `render-2d-pixi-draw.js` (`_lmPixiInstallDraw`), `render-2d-pixi-path.js` (`_lmPixiInstallPath`, the
+  identity, wave, battle and border contexts, border strips, ghost mask bounds),
+  `render-2d-pixi-removed.js` (the removed-cell planner `_lmPixiRemovedCtx`, its paint helpers,
+  `_lmReplayFilterCss`), `render-2d-guides.js` (`drawHelpers`, split and merge guides, rings, RMB, grids),
+  `render-2d-map.js` (backgrounds, Dying Light fog, middle picture, viewports, waves, pings),
+  `render-2d-borders-food.js` (sectors, commander, map borders, virus range, `calMinMax`, Canvas2D food),
+  `render-2d-rings.js` (circles, split ranges, opponent rings, bubbles, teammates indicator) and
+  `render-2d-areas.js` (teams pie chart, battle royale, danger and safe areas, arc text).
 - `render-frame.js`: `setView` (camera) and `renderFrame` (one frame).
 - `render-webgl-init.js`: canvases, the program cache of the PixiJS raw context (`_lmGlProgram`), `canUseWebGLScene` and its reasons.
 - `render-webgl-shaders.js` (the shared GLSL `_lmGlsl*`, skin texture uploads and arrays),
@@ -244,7 +257,7 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   Generated classic JS retains the existing script paths and loading order.
   Stand-in paint, path state, shape/removed-cell drawing, text/image/batch adapters,
   context constructor, FX builder, group helper, layer/frame lifecycle and screen transform
-  also live in the checked `render-2d-overlays.ts` owner: `_lmPixiInstallPath`,
+  also live in the checked `render-2d-pixi-*.ts` owners: `_lmPixiInstallPath`,
   `_lmPixiInstallDraw` and `_lmPixiInstallAdapters` install those operations once on the
   cached `_lmPixiCtxClass` prototype alongside `_lmPixiRgba`, `_lmPixiDiscImg`,
   `_lmPixiFxBuild`, `_lmPixiFxGroup`, `_lmPixiCtxFor`, `_lmPixiWith`, `_lmPixiFxClose`,
@@ -258,7 +271,7 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   `_lmPixiGhostMaskPresent`), arc text (`_lmPixiGhosts`, `_lmPixiArcText`), multibox rings
   (`_lmPixiMbRings`, `_lmPixiRingOne`) and specialized public bubble/line draw helpers live in
   checked `render-pixi-fx.ts` (generating `render-pixi-fx.js`, separating raster-only vs built GPU ghost state, transactional target resizing, explicit init failure disposal and input validation).
-  Native admission and geometry policy now lives in render-2d-overlays.ts: the complete
+  Native admission and geometry policy now lives in render-2d-pixi-path.ts and render-2d-pixi-removed.ts: the complete
   two-phase removed-cell resource planner, identity context gate, waves, Battle Royale,
   map-border admission and non-overlapping strips, and physical ghost-mask bounds.
   Typed pooled requests and prepared looks describe the exact resources consumed by
@@ -273,7 +286,7 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   the clipped body stroke while keeping shadowed virus mass labels on the fallback route.
   Shader generation (soft disc, wave annulus, danger, border, shared alpha/ghost blur and
   Canvas line adaptation) now lives in the existing native TypeScript shader owner,
-  render-webgl-shaders.ts; typed admission policy lives in render-2d-overlays.ts. No new
+  render-webgl-shaders.ts; typed admission policy lives in render-2d-pixi-path.ts and render-2d-pixi-removed.ts. No new
   script path or loader ordering. The original renderer owns all pulse animation and expiry:
   preflight conservatively reserves the maximum visual radius, without calling the mutating
   _lmEatPulseK helper. Nonfinite pulse timestamps still fall back, and so do, under a replay colour filter, a virus mass label and the Dying Light virus picture (they go through the label atlas, which has no filter of its own) (#74 O3: replays, Expanding Land, opponent-colour virus bands and the Dying Light picture of a virus (in its circle, or its jelly or static polygon: glbatch --pixi --dlvirus V1-9) are native; under Expanding Land's jelly deformation, which translates the context around Cell.draw, the reserved pictures, the clip circle of a video or raw skin and a circle virus contour are placed through that translation, _lmRemovedK; the replay colour filter, which Cell.paint takes from _lmReplayFilterCss, is drawn per draw as Canvas2D draws it: solid ink in the colour the CSS matrix makes of it on straight RGB, clamped (_lmRemovedTintRgba), pictures through the same clamped matrix as a filter role of their own (_lmPixiRemovedMatrix, beside an effect picture's hue), shadows and glows in their own colour, as Canvas2D draws a shadow from the filtered picture's alpha; glbatch --pixi V1-17 compares both with Canvas2D). Circular contours preserve the stroke and its annular shadow;
