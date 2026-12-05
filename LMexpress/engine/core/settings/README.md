@@ -10,7 +10,8 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   `lmFold*` functions), `lmSettingsCommit`, export keys (`LM_EXPORT_KEYS`).
 - `render-backend-pref.js` (loaded just after `map-settings.js`): the renderer setting `renderBackend`:
   `lmRenderBackendPref`, its fold `lmFoldRenderBackend` (called by `lmFoldLegacySettings`) and notice
-  `lmRenderBackendNote`, the Renderer select and change (`lmRenderBackendMenu`, `lmRenderBackendSet`),
+  `lmRenderBackendNote`, the Renderer select (`lmRenderBackendMenu`) and its change (a `settingApplied` listener of
+  `renderBackend` and its copies `pixiRenderer` / `webgl2Acceleration`; `setSettings` has no case for them),
   the anti-aliasing state and notice (`lmGlAAState`, `lmGlAASet`).
 - `theme-presets.js`: theme presets, `LM_THEME_SCHEMA`, `lmThemeValue`, the Expanding Land teams board
   and chat helpers (the death FX: `../render/render-pixi-deathfx.js`).

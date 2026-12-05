@@ -86,22 +86,33 @@ function lmFoldRenderBackend(s) {
 function lmRenderBackendMenu(app) {
     app.addChoiceBox(".animationGroup", "renderBackend", "settings.renderBackend", [['auto', 'settings.renderBackendAuto'], ['webgl', 'settings.renderBackendWebgl'], ['canvas', 'settings.renderBackendCanvas']]);
 }
-/* A change of renderBackend, pixiRenderer or webgl2Acceleration (setSettings, app-menu.js). The renderer
+/* renderBackend, pixiRenderer or webgl2Acceleration applied (Settings, a preset, an import, a profile,
+ * a script: app-menu.js setSettings sends settingApplied, the same value again too). The renderer
  * from the next frame on (over this page's ?renderer=: lmRenderBackendPref; render-pixi-init.js
  * _lmPixiTick switches, no reload); its copies pixiRenderer and webgl2Acceleration follow it. The old
  * renderer switches are read-only copies of renderBackend (older scripts and versions read them):
- * setting one gets back the value the choice gives it. changed: renderBackend itself got another value. */
-/** @param {LmApplication} app @param {boolean} changed */
-function lmRenderBackendSet(app, changed) {
-    app._lmChoiceSync('renderBackend');
-    if (!changed)
-        return;
-    lmRenderBackendPref(true);
-    /** @type {DrawRender | undefined} */
-    var dr = window.drawRender;
-    if (dr && typeof dr._lmPixiSettingChanged === 'function')
-        dr._lmPixiSettingChanged();
-}
+ * setting one gets back the value the choice gives it. Only another value of renderBackend itself
+ * switches the renderer. */
+(function () {
+    "use strict";
+    /** @param {LmHookMap['settingApplied']} d */
+    function renderBackendApplied(d) {
+        var k = d.key, app = window.application;
+        if (k !== 'renderBackend' && k !== 'pixiRenderer' && k !== 'webgl2Acceleration')
+            return;
+        if (app)
+            app._lmChoiceSync('renderBackend');
+        if (k !== 'renderBackend' || d.same)
+            return;
+        lmRenderBackendPref(true);
+        /** @type {DrawRender | undefined} */
+        var dr = window.drawRender;
+        if (dr && typeof dr._lmPixiSettingChanged === 'function')
+            dr._lmPixiSettingChanged();
+    }
+    if (window._lmHooks)
+        window._lmHooks.on('settingApplied', renderBackendApplied);
+})();
 /* Anti-aliasing (glAntialias) is fixed when the GPU context of PixiJS is made: P.aa is what was
  * asked for, P.aaGot what the browser gave (getContextAttributes; a GPU or browser can refuse MSAA;
  * render-pixi-init.js). 'reload': the setting differs from the context (or there is none yet), only

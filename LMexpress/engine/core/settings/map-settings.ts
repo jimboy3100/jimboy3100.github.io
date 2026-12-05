@@ -304,7 +304,7 @@ var LM_SETTINGS_DEFAULTS: Readonly<LmSettingsValues> = Object.freeze(Object.assi
  * setting has a range or choices. */
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.freeze({
-    webgl2Acceleration: { owner: 'graphics', alias: 'renderBackend', consumers: ['app-menu', 'render-backend-pref'] },
+    webgl2Acceleration: { owner: 'graphics', alias: 'renderBackend', consumers: ['render-backend-pref'] },
     jellyPhisycs: { owner: 'graphics', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-frame', 'render-pixi-cells', 'render-webgl-init', 'render-webgl-shaders', 'render-webgl-shapes', 'render-webgl-text', 'map-settings', 'cell-model', 'auto-join'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu-build', 'render-webgl-cells', 'map-settings', 'cell-labels', 'agar-world-updates'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'settings-theme'] },
@@ -319,10 +319,10 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     highDPI: { owner: 'graphics', consumers: ['app-menu', 'render-webgl-init', 'map-settings'] },
     _hiDpiOn: { owner: 'graphics', consumers: ['map-settings'] },
     glAntialias: { owner: 'graphics', consumers: ['app-menu', 'render-pixi-init', 'map-settings', 'render-backend-pref'] },
-    pixiRenderer: { owner: 'graphics', alias: 'renderBackend', consumers: ['app-menu', 'render-backend-pref'] },
+    pixiRenderer: { owner: 'graphics', alias: 'renderBackend', consumers: ['render-backend-pref'] },
     /* one choice for the renderer (owner decision D7, #74 PX-09); webgpu stays out of the menu until
      * WebGPU measurably wins, the page address (?renderer=webgpu) or an import can still ask for it */
-    renderBackend: { owner: 'graphics', choices: ['auto', 'webgl', 'webgpu', 'canvas'], from: ['pixiRenderer', 'webgl2Acceleration'], consumers: ['app-menu', 'render-backend-pref'] },
+    renderBackend: { owner: 'graphics', choices: ['auto', 'webgl', 'webgpu', 'canvas'], from: ['pixiRenderer', 'webgl2Acceleration'], consumers: ['render-backend-pref'] },
     fpsLimit: { owner: 'graphics', range: [0, 240, 10], consumers: ['map-settings', 'render-2d-overlays'] },
     reducedMotion: { owner: 'expanding land', consumers: ['app-menu-build', 'render-frame', 'render-pixi-deathfx', 'discovery', 'smalltools', 'standby-server', 'utils/dyinglight'] },
     autoHideNames: { owner: 'names', consumers: ['autoplay', 'render-frame', 'render-webgl-init', 'render-webgl-text', 'cell-model', 'cell-labels'] },

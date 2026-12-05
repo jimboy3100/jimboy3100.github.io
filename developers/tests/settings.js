@@ -591,12 +591,20 @@ ctx._lmG1tag = () => '';
 if (!ctx.document)
     ctx.document = { getElementById: () => null };
 /* settingApplied (EVT-9): the reactions setSettings leaves to their owners run with those owners: the
- * _lmHooks of lib-guard.js and mergetimer.js (mergeTimer, mergeRings, hudMergeSound); legendmod5 is the
+ * _lmHooks of lib-guard.js, mergetimer.js (mergeTimer, mergeRings, hudMergeSound) and render-backend-pref.js
+ * (renderBackend and its copies pixiRenderer / webgl2Acceleration, EVT-9b); legendmod5 is the
  * live settings object and window.application the host whose setSettings runs, as in the page */
 {
     const lg = _lmReadSource('LMexpress/engine/core/boot/lib-guard.js');
     vm.runInContext(lg.slice(lg.indexOf('/* _lmHooks:'), lg.indexOf('/* lmStateCell:')), ctx);
     vm.runInContext(_lmReadSource('LMexpress/engine/mergetimer.js'), ctx);
+    /* the renderer's owner (render-backend-pref.js, EVT-9b): its settingApplied listener, registered
+     * now that _lmHooks is there (in the page lib-guard.js loads first) */
+    const rbp = _lmReadSource('LMexpress/engine/core/settings/render-backend-pref.js');
+    const rbpStart = rbp.indexOf('/* renderBackend, pixiRenderer or webgl2Acceleration applied'), rbpEnd = rbp.indexOf('/* Anti-aliasing (glAntialias)', rbpStart);
+    if (rbpStart < 0 || rbpEnd < 0)
+        throw new Error('render-backend-pref.js: the settingApplied listener was not found');
+    vm.runInContext(rbp.slice(rbpStart, rbpEnd), ctx);
     ctx.legendmod5 = S;
     ctx.application = app2;
 }
@@ -1354,9 +1362,12 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const kept = vm.runInContext('lmRenderBackendPref()', ctx), after = vm.runInContext('lmRenderBackendPref(true)', ctx);
     S.renderBackend = 'auto';
     check('renderer page choice: never stored; a value written without a change on the page (the load) keeps it, the setting changed on the page decides from then on', kept === 'canvas' && after === 'webgl' && vm.runInContext('lmRenderBackendPref()', ctx) === 'auto' && ctx.localStorage.getItem('lmRenderer') === null);
-    /* setSettings: renderBackend tells the renderer, the old switches are read-only copies */
+    /* setSettings: renderBackend tells the renderer, the old switches are read-only copies (the
+     * settingApplied listener of render-backend-pref.js, EVT-9b, syncs the choice of window.application:
+     * the host whose setSettings runs, as in the page) */
     let told = 0;
-    const keepDr = ctx.drawRender;
+    const keepDr = ctx.drawRender, keepApp = ctx.application;
+    ctx.application = app2;
     ctx.drawRender = Object.assign({}, keepDr, { _lmPixiSettingChanged() { told++; } });
     S.renderBackend = 'auto';
     S.pixiRenderer = true;
@@ -1371,6 +1382,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     app2.setSettings('renderBackend', 'pixi');
     check('renderer setSettings: the choice switches the renderer (no reload, over the page\'s ?renderer=) and writes its copies; setting a copy changes nothing; the same value or a wrong one: nothing', a1 === 'webgl,false,true,1,webgl' && a2 === 'webgl,false,true,1' && told === 1 && S.renderBackend === 'webgl', [a1, a2, told]);
     ctx.drawRender = keepDr;
+    ctx.application = keepApp;
     X._lmRenderBackend.page = undefined;
     ctx.localStorage.removeItem('lmRenderer');
     Object.assign(S, keepS);

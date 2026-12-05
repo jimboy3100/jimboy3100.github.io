@@ -6,7 +6,9 @@
  * has() is false while a hook has no listener; emit does nothing while nobody listens; LMEvents (_has,
  * its listeners) is unaffected by hook listeners. settingApplied (EVT-9): the real setSettings of
  * app-menu.js sends it and the real mergetimer.js and app-visibility.js react to their keys, once per change,
- * also in a preset batch, never to the same value again. node developers/tests/lmhooks.js */
+ * also in a preset batch, never to the same value again; the real render-backend-pref.js (EVT-9b) shows the
+ * renderer choice for renderBackend and its copies and switches the renderer only for another
+ * renderBackend. node developers/tests/lmhooks.js */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
@@ -155,7 +157,9 @@ function make() {
  * owners of the moved reactions listen: mergetimer.js (mergeTimer, mergeRings, hudMergeSound) and
  * app-visibility.js (noSkins, the display toggles: app-skins.ts may not grow, size-baseline.json). The real setSettings, the real map-settings.js values and the real owner files
  * run in one page next to the real _lmHooks. Each moved key reacts exactly once to setSettings and to a
- * preset batch, not at all to the same value again; the switch of setSettings lost those 4 cases. */
+ * preset batch, not at all to the same value again; the switch of setSettings lost those 4 cases.
+ * EVT-9b: the renderer (renderBackend, pixiRenderer, webgl2Acceleration) moved to render-backend-pref.js,
+ * 3 more cases gone. */
 {
     const menu = sourcePaths.readSource('LMexpress/engine/core/app/app-menu.js').replace(/\r\n/g, '\n');
     const mStart = menu.indexOf('        setSettings(id, checked) {'), mEnd = menu.indexOf('        _lmOptionUi(key) {', mStart);
@@ -166,11 +170,13 @@ function make() {
     if (!found)
         process.exit(1);
     const setSettingsSrc = menu.slice(mStart, mEnd);
-    /* the switch of setSettings: 43 cases before EVT-9, 4 of them moved to their owners */
+    /* the switch of setSettings: 43 cases before EVT-9, 4 of them moved to their owners, then the
+     * renderer's 3 (EVT-9b) */
     const MOVED = ['mergeTimer', 'mergeRings', 'hudMergeSound', 'noSkins'];
+    const RENDERER = ['renderBackend', 'pixiRenderer', 'webgl2Acceleration'];
     const sw = setSettingsSrc.slice(setSettingsSrc.indexOf('switch (id) {'));
     const cases = (sw.match(/^\s*case '[^']+':/gm) || []).map((c) => c.trim().slice(6, -2));
-    check('the switch of setSettings has 43 - 4 = 39 cases, none of the moved keys; pixiRenderer stays (EVT-9b)', cases.length === 39 && MOVED.every((k) => cases.indexOf(k) < 0) && cases.indexOf('pixiRenderer') >= 0, cases.length + ' ' + MOVED.filter((k) => cases.indexOf(k) >= 0).join());
+    check('the switch of setSettings has 43 - 4 - 3 = 36 cases, none of the moved keys, no renderer key (EVT-9b)', cases.length === 36 && MOVED.concat(RENDERER).every((k) => cases.indexOf(k) < 0) && !/lmRenderBackend/.test(setSettingsSrc), cases.length + ' ' + MOVED.concat(RENDERER).filter((k) => cases.indexOf(k) >= 0).join());
     const t = make();
     const ctx = t.ctx;
     vm.runInContext(ms.slice(msStart, msEnd), ctx);
@@ -187,6 +193,10 @@ function make() {
     const host = vm.runInContext('({\n' + setSettingsSrc + '\n})', ctx);
     host._lmOptionUi = (k) => { (k === cur ? own : ui).push(k); };
     host._lmLoadOptSounds = () => { sounds++; };
+    const choices = [];
+    let switches = 0;
+    host._lmChoiceSync = (k) => { choices.push(k); };
+    ctx.drawRender = { _lmPixiSettingChanged() { switches++; } };
     host.saveSettings = () => { saves++; };
     host._lmSliderCb = {};
     const lm = { showCustomSkins: true, showCustomSkin: true };
@@ -196,7 +206,8 @@ function make() {
     ctx._lmMergeDescriptors = () => { };
     vm.runInContext(sourcePaths.readSource('LMexpress/engine/core/app/app-visibility.js'), ctx);
     vm.runInContext(sourcePaths.readSource('LMexpress/engine/mergetimer.js'), ctx);
-    check('mergetimer.js and app-visibility.js listen to settingApplied', t.H.has('settingApplied'));
+    vm.runInContext(sourcePaths.readSource('LMexpress/engine/core/settings/render-backend-pref.js'), ctx);
+    check('mergetimer.js, app-visibility.js and render-backend-pref.js listen to settingApplied', t.H.has('settingApplied'));
     const sent = [];
     t.H.on('settingApplied', (d) => { sent.push(Object.assign({ key: '', value: null, previous: null, same: false }, d)); });
     const set = (k, v) => { cur = k; try {
@@ -279,6 +290,26 @@ function make() {
         J(sent.map((d) => d.key)) === J(['mergeTimer', 'hudMergeSound', 'noSkins', 'showGrid', 'mergeRings']), J(b1) + ' ' + J(b2) + ' ' + saves + ' ' + J(sent.map((d) => d.key)));
     check('  its result: the rings on (the second preset) turned the timer off, so the timer was not set again', now() === J([false, true, true, true]));
     S.showGrid = showGrid0;
+    /* the renderer (EVT-9b, render-backend-pref.js): the Renderer select shows the choice for
+     * renderBackend and for each of its read-only copies, the same value again too; only another value
+     * of renderBackend switches the renderer (drawRender._lmPixiSettingChanged), once */
+    const rb0 = Reflect.get(S, 'renderBackend');
+    choices.length = 0;
+    switches = 0;
+    sent.length = 0;
+    set('renderBackend', 'canvas');
+    const rb1 = J([J(choices), switches]);
+    set('renderBackend', 'canvas');
+    const rb2 = J([J(choices), switches]);
+    set('pixiRenderer', false);
+    set('webgl2Acceleration', true);
+    const rb3 = J([J(choices), switches]);
+    check('the renderer: another renderBackend switches it once; the same again and its copies only show the choice', rb1 === J([J(['renderBackend']), 1]) && rb2 === J([J(['renderBackend', 'renderBackend']), 1]) &&
+        rb3 === J([J(['renderBackend', 'renderBackend', 'renderBackend', 'renderBackend']), 1]) &&
+        J(sent.map((d) => d.key)) === J(['renderBackend', 'renderBackend', 'pixiRenderer', 'webgl2Acceleration']), [rb1, rb2, rb3, J(sent.map((d) => d.key))].join(' '));
+    choices.length = 0;
+    set('renderBackend', rb0);
+    check('  back to the first renderer: switched again, the select shows it', switches === 2 && J(choices) === J(['renderBackend']), switches + ' ' + J(choices));
     /* not a gameplay setting (no key of LM_SETTINGS_DEFAULTS): nothing is sent */
     sent.length = 0;
     set('performanceMode', true);

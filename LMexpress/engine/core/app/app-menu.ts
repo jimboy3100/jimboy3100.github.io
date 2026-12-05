@@ -813,15 +813,9 @@
                     case 'blockPopups':
                         this.setBlockPopups();
                         break;
-                    /* the GPU context's anti-aliasing and the renderer with its read-only copies
-                     * pixiRenderer and webgl2Acceleration (render-backend-pref.js) */
+                    /* the GPU context's anti-aliasing (render-backend-pref.js) */
                     case 'glAntialias':
                         lmGlAASet(this, _lmSame);
-                        break;
-                    case 'renderBackend':
-                    case 'pixiRenderer':
-                    case 'webgl2Acceleration':
-                        lmRenderBackendSet(this, id === 'renderBackend' && !_lmSame);
                         break;
                     case 'multiBoxShadow':
                         if (checked) this.setProfileboxShadow();
@@ -837,7 +831,8 @@
                 /* settingApplied (window._lmHooks, LmHookMap): a setting's owner reacts to it
                  * itself, synchronously, before the slider and the save below: the merge settings
                  * (mergeTimer, mergeRings, hudMergeSound) in mergetimer.js, noSkins in
-                 * app-visibility.js. Sent for every applied setting, the same value again too (same:
+                 * app-visibility.js, the renderer (renderBackend with its read-only copies
+                 * pixiRenderer and webgl2Acceleration) in render-backend-pref.js. Sent for every applied setting, the same value again too (same:
                  * true; an owner that reacts only to a change returns then). */
                 var _lmHk = window._lmHooks;
                 if (_lmHk && isSettingKey(id) && _lmHk.has('settingApplied')) _lmHk.emit('settingApplied', { key: id, value: checked, previous: _lmSetWas, same: _lmSame });
