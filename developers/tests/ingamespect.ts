@@ -753,6 +753,8 @@ function realEnv(): {
         'var application = Object.assign(window.application, {' + appMethods.map((m) => m[1]).join(',\n') + '});', vmCtx);
     vm.runInContext(contribSrc, vmCtx);
     vm.runInContext(cipherSrc, vmCtx);
+    /* the byte readers spect.js calls (protocols/opcode-readers.js, ARCH-A13) */
+    vm.runInContext(sourcePaths.readOpcodeReaders(), vmCtx);
     vm.runInContext(spectSrc, vmCtx);
     const app = vmCtx.application, LM = vmCtx.legendmod;
     const open = (): number => sockets.filter((s) => !s.closed).length;

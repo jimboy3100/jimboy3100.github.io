@@ -167,7 +167,7 @@
   "LMexpress/engine/ogario.v4.ts": {"nonNull":3},
   "LMexpress/engine/quadtree.ts": {"as":3,"nonNull":6},
   "LMexpress/engine/skinresolver.ts": {"as":1},
-  "LMexpress/engine/spect.ts": {"as":67,"nonNull":4},
+  "LMexpress/engine/spect.ts": {"as":65,"nonNull":4},
   "LMexpress/engine/spect/anchors.ts": {"as":7,"nonNull":2},
   "LMexpress/engine/spect/factories.ts": {"as":4},
   "LMexpress/engine/spect/fullmap-health.ts": {"as":2},

@@ -36,7 +36,7 @@
   "LMexpress/engine/core/world/packet-dispatcher.ts": 2491,
   "LMexpress/engine/core/world/ws-client.ts": 1148,
   "LMexpress/engine/master/master-client.ts": 1588,
-  "LMexpress/engine/spect.ts": 4863,
+  "LMexpress/engine/spect.ts": 4800,
   "LMexpress/modules/analytics.ts": 1457,
   "LMexpress/modules/director.ts": 2135,
   "LMexpress/modules/economy/economy-panel.ts": 1392,
@@ -221,7 +221,6 @@
    "(iife)": 233
   },
   "LMexpress/engine/spect.ts": {
-   "Spect.handleMessage": 540,
    "Spect.updateCells": 465
   },
   "LMexpress/modules/analytics.ts": {

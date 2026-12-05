@@ -75,7 +75,7 @@ function load(LM) {
     vm.createContext(ctx);
     vm.runInContext(inactiveRule.filter(Boolean).join('\n'), ctx);
     /* lmStateTable of lib-guard.js (STATE-2), the body of a tile's state steps */
-    vm.runInContext(sourcePaths.readStateTable() + src + '\n;window.Spect = Spect; window.h = { lmRawToWorld, lmWorldToRaw };', ctx);
+    vm.runInContext(sourcePaths.readOpcodeReaders() + sourcePaths.readStateTable() + src + '\n;window.Spect = Spect; window.h = { lmRawToWorld, lmWorldToRaw };', ctx);
     return ctx;
 }
 function unitB(ctx, b, opts) {

@@ -830,7 +830,7 @@ tplIds.forEach(id => {
             const skinM = ['        customSkinKey(nick, color, skinKey, nameOnly, own) {', '        _lmSkinAt(key, custom, vanilla) {', '        _lmSkinKeys(nick, color, hexColor) {',
                 '        _lmSkinCacheKey(skinUrl) {', '        cacheCustomSkin(nick, color, skinUrl, vanilla) {', '        _lmSkinSet(key, url, vanilla) {', '        clearOwnCustomSkin(nick, color) {'].map(blk).join(',\n');
             const clan = /\nvar _RE_CLAN_TAG = [^\n]*/.exec(src);
-            const sps = _lmReadSource('ogario/spect.js').replace(/\r\n/g, '\n'), c103 = sps.indexOf('            case 103:'), c104 = sps.indexOf('            case 104:', c103);
+            const sps = _lmReadSource('ogario/spect.js').replace(/\r\n/g, '\n'), c103 = sps.indexOf('            case 103:'), c104 = sps.indexOf('            case 114:', c103); /* the case after 103 */
             /* onPlayerSpawn's re-register of the skins, 200 ms after the spawn (its setTimeout) */
             const rgA = src.indexOf('            // Force re-register skins for main player'), rgB = src.indexOf('}, 200);', rgA);
             if (!clan || c103 < 0 || c104 < 0 || rgA < 0 || rgB < 0)

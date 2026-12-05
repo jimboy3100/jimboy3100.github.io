@@ -127,7 +127,7 @@ const S = (() => {
     /* the per-connection observation index of the core (a spectator's flushCellsData empties it) */
     vm.runInContext(cut(src, 'var _lmSrcObs = new Map();', '/* Speed of a cell'), ctx);
     /* lmStateTable of lib-guard.js (STATE-2), the body of a tile's and a unit's state steps */
-    vm.runInContext(sourcePaths.readStateTable() + shiftSrc + '\n' + spectSrc + '\n;window.Spect = Spect;', ctx);
+    vm.runInContext(sourcePaths.readOpcodeReaders() + sourcePaths.readStateTable() + shiftSrc + '\n' + spectSrc + '\n;window.Spect = Spect;', ctx);
     /* the core's "Inactive players" rule, which the cursor loop of spect.js reads */
     vm.runInContext(cut(src, 'function lmMbInactiveMoves() {', '/* The HUD editor'), ctx);
     /* the core's "a player of ours alive" test, which spect.js calls on a death */
@@ -272,7 +272,7 @@ const M = (() => {
     vm.runInContext(evSrc.replace('var L = Object.create(null)', 'var L = window._lmSoakL = Object.create(null)') + '\n' +
         cut(src, 'function lmTimeAlive(p, n, now) {', '/* Session summary') + '\n' + cut(src, '    function quickSwapDelete(arr, index, idxProp) {', '    var ogarCellPool') +
         '\nwindow.lmCellIdx = { push: indexedPush, of: lmIdxOf, remove: lmIdxRemove, filter: lmIdxFilter };', ctx);
-    vm.runInContext(shiftSrc + '\n' + spectSrc + '\n;window.Spect = Spect;', ctx);
+    vm.runInContext(sourcePaths.readOpcodeReaders() + shiftSrc + '\n' + spectSrc + '\n;window.Spect = Spect;', ctx);
     vm.runInContext(cut(src, 'function lmMbInactiveMoves() {', '/* The HUD editor'), ctx);
     const m = (name: string, next: string): string => { const b = cut(src, '        ' + name + '(', next); return b.slice(0, b.lastIndexOf('\n        }') + 10); };
     const lmMethods = [

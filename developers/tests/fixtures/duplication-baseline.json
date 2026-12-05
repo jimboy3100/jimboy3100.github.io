@@ -822,14 +822,6 @@
   },
   {
    "members": [
-    "LMexpress/engine/spect.js#encode",
-    "LMexpress/engine/spect.js#encode"
-   ],
-   "lines": 9,
-   "exact": false
-  },
-  {
-   "members": [
     "LMexpress/utils/legendhelper.js#agariowhitesettings",
     "LMexpress/utils/legendhelper.js#galaxysettings",
     "LMexpress/utils/legendhelper.js#legenddefaultsettings",

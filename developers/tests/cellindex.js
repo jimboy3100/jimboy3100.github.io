@@ -94,7 +94,7 @@ vm.runInContext([
     'this.LM = LM;'
 ].join('\n'), gObj);
 /* lmStateTable of lib-guard.js (STATE-2), the body of a tile's and a unit's state steps */
-vm.runInContext(sourcePaths.readStateTable() + spectSrc + '\nthis.Spect = Spect;', gObj);
+vm.runInContext(sourcePaths.readOpcodeReaders() + sourcePaths.readStateTable() + spectSrc + '\nthis.Spect = Spect;', gObj);
 /* count every indexOf/includes, and those on the indexed lists */
 vm.runInContext(`var __scan = { calls: 0, lists: 0, elems: 0 };
 (function () {

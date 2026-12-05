@@ -856,7 +856,7 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
     ok(pd2.indexOf('if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.ghostByte(this, _lmGhIn.tail, n, this.ghostCells[n]);') > 0 &&
         pd2.indexOf('if (_lb54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) window.lmProtocolAudit.lb54Board(') > 0 &&
         pd2.indexOf('_lmAuditEpoch: inflateAudit') > 0 && pd2.indexOf('protoFields(this, type, r.uncompressedData, r._lmAuditEpoch)') > 0, 'Idea 10 packet-dispatcher hooks');
-    ok(sp.indexOf('window.lmProtocolAudit.ghostByte(this, view.getUint8(offset - 1), i, this.ghostCells[i]);') > 0 && sp.indexOf('window.lmProtocolAudit.lb54Board(this, _lm54H,') > 0 &&
+    ok(sp.indexOf('window.lmProtocolAudit.ghostByte(this, g.tail, i, ghosts[i]);') > 0 && sp.indexOf('window.lmProtocolAudit.lb54Board(this, _lm54H,') > 0 &&
         sp.split('protoFields(this, u.type, u, _lm102').length === 3, 'Idea 10 spect.js hooks');
 }
 // Account identity: independent wire fixtures, real decoder and both production login paths.

@@ -848,6 +848,8 @@ const ringBody = (() => {
         ].join('\n'), g);
         /* the core's world update walk: Spect.updateCells walks with it */
         Object.assign(g.LM, vm.runInContext(differential.worldWalk(csrc), g));
+        /* the byte readers spect.js calls (protocols/opcode-readers.js, ARCH-A13) */
+        vm.runInContext(sourcePaths.readOpcodeReaders(), g);
         vm.runInContext(lf(spectSrc) + '\nthis.Spect = Spect;', g);
         /* the split reach (lmPhysicsRules, real code) the controller's split sets are checked against
          * (OP-R05: a new piece inside its parent's launch envelope) */

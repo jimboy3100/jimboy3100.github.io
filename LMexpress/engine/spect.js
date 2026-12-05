@@ -2551,25 +2551,12 @@ class Spect {
         return window.legendmod.decompressMessage(message);
     }
     /** @param {DataView} view */
+    /* One packet of this connection. The opcodes the main connection decodes too (17, 32, 49, 53/54,
+     * 64, 69, 241, 242) are read by lmOpcodeReaders (protocols/opcode-readers.js); what they mean for
+     * this connection (its own state, checks and _lmDecodeError) stays here and in the _lmOn* methods. */
     handleMessage(view) {
-        /** @type {number} */
-        let offset;
-        //view.getStringUTF8();
-        let temp;
-        /** @returns {string} the 0-ended text at offset (offset moves past it) */
-        const encode = () => {
-            let text;
-            for (text = '';;) {
-                const string = view.getUint8(offset++);
-                if (string === 0) {
-                    break;
-                }
-                text += String.fromCharCode(string);
-            }
-            return text;
-        };
-        offset = 0;
-        let opCode = view.getUint8(offset++);
+        const offset = 1;
+        let opCode = view.getUint8(0);
         /* AP-23: the raw opcode as the main connection counts it (before 54 -> 53), role from .player */
         if (window._lmProtocolAuditEnabled && window.lmProtocolAudit)
             window.lmProtocolAudit.add(this, 'raw', opCode, view.byteLength);
@@ -2580,7 +2567,34 @@ class Spect {
             case 5:
                 lmSpectTrace('[SPECT] case 5');
                 break;
-            case 17:
+            case 50:
+                lmSpectTrace('[SPECT] case 50');
+                break;
+            case 54:
+                lmSpectTrace('[SPECT] case 54');
+                break;
+            case 104:
+                lmSpectTrace('[SPECT] case 104');
+                break;
+            case 160:
+                lmSpectTrace('[SPECT] case 160');
+                break;
+            case 176:
+                lmSpectTrace('[SPECT] case 176');
+                break;
+            case 177:
+                lmSpectTrace('[SPECT] case 177');
+                break;
+            case 178:
+                lmSpectTrace('[SPECT] case 178');
+                break;
+            case 179:
+                lmSpectTrace('[SPECT] case 179');
+                break;
+            case 180:
+                lmSpectTrace('[SPECT] case 180');
+                break;
+            case 17: {
                 /* This connection's own server camera (its server space). The main
                  * camera follows the unit's drawn cells instead (playerX/Y, see
                  * drawRender.getMultiboxFrame); these packets used to move it too,
@@ -2588,56 +2602,26 @@ class Spect {
                  * A short packet or a broken position keeps the last camera (a cut one moved x
                  * only); a scale out of (0.01, 4] keeps the last usable one (else the free
                  * spectate scale, as lmServerViewSize) and the position is still taken. */
-                if (view.byteLength < offset + 12) {
+                const cam = lmOpcodeReaders.camera17(view, offset);
+                if (!cam) {
                     this._lmDecodeError('opcode 17: ' + view.byteLength + ' bytes');
                     break;
                 }
-                {
-                    const camX = view.getFloat32(offset, true), camY = view.getFloat32(offset + 4, true), camScale = view.getFloat32(offset + 8, true);
-                    if (!Number.isFinite(camX) || !Number.isFinite(camY)) {
-                        this._lmDecodeError('opcode 17: bad camera');
-                        break;
-                    }
-                    this.viewX = camX;
-                    this.viewY = camY;
-                    if (camScale > 0.01 && camScale <= 4)
-                        this.scale = camScale;
-                    else if (!(this.scale > 0.01 && this.scale <= 4))
-                        this.scale = LM_SPECT_FREE_SCALE;
+                if (!Number.isFinite(cam.x) || !Number.isFinite(cam.y)) {
+                    this._lmDecodeError('opcode 17: bad camera');
+                    break;
                 }
+                this.viewX = cam.x;
+                this.viewY = cam.y;
+                if (cam.scale > 0.01 && cam.scale <= 4)
+                    this.scale = cam.scale;
+                else if (!(this.scale > 0.01 && this.scale <= 4))
+                    this.scale = LM_SPECT_FREE_SCALE;
                 this._lmCamAt = this._lmMsgRx || Date.now();
                 break;
+            }
             case 18:
-                /* No key rotation on 18 (same as the main client since PROTO-3 and Delta). */
-                if (this.player) {
-                    const ids18 = this._lmServerType === 'expandingland' && this.active === true
-                        ? this.playerCellIDs.slice() : null;
-                    const gen18 = this.connectionGeneration;
-                    const sock18 = this.socket;
-                    this.flushCellsData();
-                    if (this.socket !== sock18 || this.connectionGeneration !== gen18)
-                        break;
-                    if (ids18 !== null && this.active === true)
-                        this.playerCellIDs = ids18;
-                    /* a reset, not a death: the next world update without own cells waits (_lmOwnLost) */
-                    this._lmWorldReset();
-                }
-                else {
-                    /* A spectator is still (free) spectating on the server: only its entities go.
-                     * Its flags were cleared (the in-game spectator's cursor then stopped following
-                     * while the server stayed in free spectate), and its old world kept counting
-                     * as coverage. The camera stays (a settled camera may get no new 17), coverage
-                     * waits for the next world update and the tile target goes out again at the
-                     * next tick (as a refresh: the target itself did not change). */
-                    var spOn = this.isSpectateEnabled, freeOn = this.isFreeSpectate;
-                    this.flushCellsData();
-                    this.isSpectateEnabled = spOn;
-                    this.isFreeSpectate = freeOn;
-                    this.time = 0;
-                    this._lmWorldAt = 0;
-                    this._lmTileSentAt = 0;
-                }
-                lmSpectTrace('[SPECT] case 18');
+                this._lmOnClearAll();
                 break;
             case 20:
                 /* ClearOwned, as on the main connection (packet-dispatcher): which cells are ours is
@@ -2647,228 +2631,30 @@ class Spect {
                     this._lmWorldReset();
                 }
                 break;
-            case 32:
-                if (view.byteLength < offset + 4) {
+            case 32: {
+                const ownId = lmOpcodeReaders.ownCell32(view, offset);
+                if (ownId === null) {
                     this._lmDecodeError('opcode 32: ' + view.byteLength + ' bytes');
                     break;
                 }
-                temp = view.getUint32(offset, true);
                 /* the cell is adopted now when its record came first, else when it comes */
-                this._lmOwnAdd(this.newID(temp));
+                this._lmOwnAdd(this.newID(ownId));
                 this._lmHasSpawned = true;
                 this.isSpectateEnabled = false;
-                //this.active = true
                 lmSpectTrace('[SPECT] case 32');
-                /*if (!this.openSecond){
-                    this.openSecond = true
-                    this.getTheOppositeSocialToken()
-                }*/
-                break;
-            case 50:
-                lmSpectTrace('[SPECT] case 50');
-                break;
-            case 49: //leaderboard for specific private servers
-                this.leaderboard = /** @type {LmLbRow[]} */ ([]);
-                const count = view.getUint32(offset, true);
-                offset += 4;
-                for (let i = 0; i < count; ++i) {
-                    /** @type {boolean | 'isPlayer'} */
-                    let isMe = !!view.getUint32(offset, true);
-                    offset += 4;
-                    if (isMe) {
-                        isMe = 'isPlayer';
-                    }
-                    let nick;
-                    const rawNick = encode();
-                    try {
-                        nick = window.decodeURIComponent(window.escape(rawNick));
-                    }
-                    catch (e) {
-                        nick = rawNick || '';
-                    }
-                    temp = null;
-                    if (nick.includes('}')) {
-                        temp = nick.split('}')[0].split('{')[1];
-                        nick = nick.split('}')[1];
-                    }
-                    if (!application.customSkinsMap[nick] && temp) {
-                        core.registerSkin(nick, null, "https://dkyriak.github.io/imsolo/" + temp + ".png", null);
-                        application.customSkinsMap[nick + "\'s imsolo.pro bot"] = "https://dkyriak.github.io/imsolo/" + temp + ".png";
-                        //core.registerSkin(nick, null, "https://imsolo.pro/web/skins/" + temp + ".png", null);
-                    }
-                    this.leaderboard.push({
-                        id: isMe,
-                        nick: nick
-                    });
-                }
-                break;
-            //this.handleLeaderboard();
-            case 53: {
-                /* a raw 54 (aliased to 53 above) starts with a u16 header, as the main connection
-                 * reads it (its rows were read from the header on). As the main connection
-                 * (packet-dispatcher.js case 53) the whole board is read first (rows, friends, own rank)
-                 * and replaces the old one only when complete: a cut header, a name without its 0 or an
-                 * id flag without its 4 bytes keeps the previous board, friends and rank (counted as an
-                 * unreadable packet); a whole board without an own row is rank 0. */
-                let _lm54H = -1, _lmLbCut = '', nextFriends = 0, nextPosition = 0;
-                const nextRows = [];
-                if (view.getUint8(0) === 54) {
-                    if (offset + 2 > view.byteLength)
-                        _lmLbCut = 'header';
-                    else {
-                        _lm54H = view.getUint16(offset, true);
-                        offset += 2;
-                        /* the raw header as received (the inventory's histogram), also of a board cut later */
-                        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit)
-                            window.lmProtocolAudit.lb54(this, _lm54H);
-                    }
-                }
-                for (let position = 0; !_lmLbCut && offset < view.byteLength;) {
-                    const flags = view.getUint8(offset++);
-                    let nick = '';
-                    /** @type {number | 'isPlayer'} */
-                    let id = 0;
-                    /* the id as sent (flag 4) beside id ('isPlayer' on the own row), as the main connection */
-                    let wireId = 0, hasWireId = false;
-                    let isFriend = false;
-                    let isFBFriend = false;
-                    position++;
-                    if (flags & 2) {
-                        /* encode() reads up to the name's 0 (one pass): a name running past the end of
-                         * the packet throws (cut board); a whole name that is no UTF-8 is an empty one */
-                        let raw;
-                        try {
-                            raw = encode();
-                        }
-                        catch (e) {
-                            _lmLbCut = 'name';
-                            break;
-                        }
-                        try {
-                            nick = window.decodeURIComponent(window.escape(raw));
-                        }
-                        catch (e) {
-                            nick = '';
-                        }
-                    }
-                    if (flags & 4) {
-                        if (offset + 4 > view.byteLength) {
-                            _lmLbCut = 'id';
-                            break;
-                        }
-                        id = wireId = view.getUint32(offset, true);
-                        hasWireId = true;
-                        offset += 4;
-                    }
-                    if (flags & 8) {
-                        nick = this.playerNick;
-                        id = 'isPlayer';
-                        nextPosition = position;
-                    }
-                    if (flags & 16) {
-                        isFriend = true;
-                        nextFriends++;
-                    }
-                    nextRows.push({
-                        nick: nick,
-                        id: id,
-                        wireId: wireId,
-                        hasWireId: hasWireId,
-                        isFriend: isFriend,
-                        isFBFriend: isFBFriend
-                    });
-                }
-                if (_lmLbCut) {
-                    this._lmDecodeError('opcode ' + view.getUint8(0) + ': leaderboard cut at a ' + _lmLbCut + ' (' + view.byteLength + ' bytes)');
-                    break;
-                }
-                this.leaderboard = nextRows;
-                this.friends = nextFriends;
-                this.playerPosition = nextPosition;
-                /* a whole 54 only: its header beside the board's length, own row and friends (counts only) */
-                if (_lm54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board)
-                    window.lmProtocolAudit.lb54Board(this, _lm54H, nextRows.length, nextPosition, nextFriends);
                 break;
             }
-            case 54:
-                lmSpectTrace('[SPECT] case 54');
+            case 49: //leaderboard for specific private servers
+                this._lmOnBoard49(view, offset);
+                break;
+            case 53:
+                this._lmOnBoard53(view, offset);
                 break;
             case 69:
-                /* as the main client: a cut list keeps the last ghost cells (it was cleared,
-                 * then threw half-way) */
-                if (view.byteLength < 3) {
-                    this._lmDecodeError('opcode 69: ' + view.byteLength + ' bytes');
-                    break;
-                }
-                const length = view.getUint16(offset, true);
-                if (3 + length * 13 > view.byteLength) {
-                    this._lmDecodeError('opcode 69: ' + view.byteLength + ' bytes for ' + length + ' records');
-                    break;
-                }
-                offset += 2;
-                this.ghostCells = /** @type {LmSpectGhost[]} */ ([]);
-                for (let i = 0; i < length; i++) {
-                    const x = view.getInt32(offset, true);
-                    offset += 4;
-                    const y = view.getInt32(offset, true);
-                    offset += 4;
-                    const mass = view.getUint32(offset, true);
-                    offset += 4;
-                    //false&&console.log(view.getUint8(offset))
-                    offset += 1;
-                    const size = ~~Math.sqrt(100 * mass);
-                    this.ghostCells.push({
-                        'x': x,
-                        'y': y,
-                        'size': size,
-                        'mass': mass
-                    });
-                    /* the record's last byte (not known), with its rank and ghost, as the main connection */
-                    if (window._lmProtocolAuditEnabled && window.lmProtocolAudit)
-                        window.lmProtocolAudit.ghostByte(this, view.getUint8(offset - 1), i, this.ghostCells[i]);
-                }
-                this._lmGhostTime = this._lmMsgRx || Date.now();
-                this.GhostFix();
+                this._lmOnGhosts69(view, offset);
                 break;
             case 85:
-                lmSpectTrace('[SPECT] case 85');
-                /* A spectator: no unit died and nothing to spawn, so no terminate / menu. It was
-                 * removed from spects, and LM.addSpect then opened its Full Map tile again (and
-                 * met the captcha again) on the next border packet. */
-                if (!this.player) {
-                    this._lmSpectStop('captcha', 'captcha requested (opcode 85)', 'pkg.fmg4w.spCaptcha');
-                    break;
-                }
-                toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT('game2.spCaptchaClosed'));
-                /* removed like Remove Player (its slot is free again, the others keep theirs) */
-                if (typeof lmMbRemoveUnit === 'function') {
-                    lmMbRemoveUnit(this, 'removed');
-                    break;
-                }
-                /* MB-R40: a throw in terminate / closeConnection still closes the socket and
-                 * takes the unit out of spects (finally; the error goes on after) */
-                try {
-                    this.terminate();
-                }
-                finally {
-                    try {
-                        /* The v2 captcha is not answered on this socket, so really close the
-                         * unit: left connected it stayed in multibox switching and every
-                         * respawn() on it got another 85. */
-                        this.closeConnection();
-                    }
-                    finally {
-                        var closedIndex = spects.indexOf(this);
-                        if (closedIndex !== -1)
-                            spects.splice(closedIndex, 1);
-                        if (window.multiboxPlayerEnabled === this.number)
-                            this._lmFocusTo(0, 'removed');
-                        if (typeof lmMbSyncExists === 'function')
-                            lmMbSyncExists();
-                        else if (this.player && !spects.some(function (s) { return s && s.player; }))
-                            legendmod.multiBoxPlayerExists = false;
-                    }
-                }
+                this._lmOnCaptcha85();
                 break;
             case 87:
                 var _lm87Sock = this.socket, _lm87Gen = this.connectionGeneration;
@@ -2893,95 +2679,7 @@ class Spect {
                 });
                 break;
             case 102:
-                //this.sendCursor()
-                //console.log("[SPECT] SendNick with")
-                /* Every 102 used to (re)spawn the unit: honour "Background auto-respawn" after
-                 * the first life, and never start a new spawn within 2 s of the last one. */
-                /* Since these sockets ping every 3 s, the server's pong (type 31) is a 102 too:
-                 * it must not trigger a spawn (spectators spawned, dead units captcha'd every 3 s). */
-                /* Spectator sockets never spawn; which 102 spawns, and how: _lm102Kind / _lmSpawn
-                 * (an unreadable one never). */
-                var _lm102Type = -1, _lm102 = null;
-                try {
-                    _lm102 = window.decodeMobileData(new Uint8Array(view.buffer, view.byteOffset + 1, view.byteLength - 1));
-                    if (_lm102 && _lm102.uncompressedData)
-                        _lm102Type = _lm102.uncompressedData.type;
-                }
-                catch (e102) {
-                    _lm102 = null;
-                }
-                /* AP-23: the decoded type and its field presence, as the main unpackageMessage */
-                if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && Number.isInteger(_lm102Type) && _lm102Type >= 0) {
-                    window.lmProtocolAudit.add(this, 'proto', _lm102Type, 0);
-                    window.lmProtocolAudit.protoFields(this, _lm102Type, /** @type {LmProtoEnvelope} decoded (its type was read) */ (_lm102).uncompressedData);
-                }
-                var _lm102Z = !!(_lm102 && !_lm102.uncompressedData && _lm102.compressedData && _lm102.compressedData.length &&
-                    typeof window.decodeCompressedMobileData === 'function');
-                if (this.player && _lm102Z) {
-                    /* a compressed envelope (the main client inflates it too): decided once inflated,
-                     * only for the socket and slot it came on, a game over only for the unit's life
-                     * as it was when it came (_lm102: not one read while it lived, nor before a life
-                     * that began since; the login answer whatever the life) */
-                    var _lm102Sock = this.socket, _lm102Gen = this.connectionGeneration, _lm102Epoch = this.slotEpoch;
-                    var _lm102Audit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
-                    var _lm102At = { life: this._lmLife || 0, active: this.active === true };
-                    window.decodeCompressedMobileData(/** @type {LmProtoEnvelope} decoded (_lm102Z) */ (_lm102).compressedData).then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
-                        /* AP-01: counted as the main connection's stale inflate (no replay here: these
-                         * sockets never open for a replay, so no protocol epoch to compare) */
-                        if (this.socket !== _lm102Sock || this.connectionGeneration !== _lm102Gen || this.slotEpoch !== _lm102Epoch || this.closedByUser) {
-                            window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
-                            return;
-                        }
-                        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) {
-                            window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102Audit);
-                            window.lmProtocolAudit.protoFields(this, u.type, u, _lm102Audit);
-                        }
-                        /* still the unit it was (a spectator's 102 never plays) */
-                        if (this.player === true)
-                            this._lm102(u ? u.type : -1, _lm102At);
-                    }, () => { });
-                }
-                else {
-                    /* AP-23: a passive spectator's compressed envelope, inflated only for the protocol
-                     * inventory while it is on (its inner type and field presence; nothing of it
-                     * plays: it goes on as an unreadable 102, below, as with the inventory off), at
-                     * most 4 at a time per spectator, one more dropped and counted as a stale inflate */
-                    if (_lm102Z && !this.player && window._lmProtocolAuditEnabled && window.lmProtocolAudit) {
-                        if ((this._lm102Audits | 0) >= 4) {
-                            window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
-                        }
-                        else {
-                            var _lm102ASock = this.socket, _lm102AGen = this.connectionGeneration, _lm102AEpoch = this.slotEpoch, _lm102AP = null, _lm102AAudit = window.lmProtocolAudit.epoch;
-                            try {
-                                _lm102AP = window.decodeCompressedMobileData(/** @type {LmProtoEnvelope} decoded (_lm102Z) */ (_lm102).compressedData);
-                            }
-                            catch (eZ) {
-                                _lm102AP = null;
-                            }
-                            if (_lm102AP && typeof _lm102AP.then === 'function') {
-                                this._lm102Audits = (this._lm102Audits | 0) + 1;
-                                _lm102AP.then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
-                                    this._lm102Audits--;
-                                    if (this.socket !== _lm102ASock || this.connectionGeneration !== _lm102AGen || this.slotEpoch !== _lm102AEpoch || this.closedByUser) {
-                                        window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
-                                        return;
-                                    }
-                                    if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) {
-                                        window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102AAudit);
-                                        window.lmProtocolAudit.protoFields(this, u.type, u, _lm102AAudit);
-                                    }
-                                }, () => { this._lm102Audits--; });
-                            }
-                        }
-                    }
-                    this._lm102(_lm102Type);
-                }
-                lmSpectTrace('[SPECT] case 102');
-                //console.log(Date.now() - this.timeStarted, this.player, this.active, this.annoucementTold)
-                if (this._lmServerType !== 'expandingland' && Date.now() - this.timeStarted > 4000 && this.player && !this.active && !this.annoucementTold) {
-                    this.annoucementTold = true;
-                    toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT('game2.spSlowStart'));
-                }
+                this._lmOnProto102(view);
                 break;
             case 103:
                 this.accessTokenSent = true;
@@ -2997,9 +2695,6 @@ class Spect {
                  * logging in again here could send none (sendAccessToken) and only opened a popup
                  * or a second guest spawn (getTheOppositeSocialToken is once per socket) */
                 break;
-            case 104:
-                lmSpectTrace('[SPECT] case 104');
-                break;
             case 114:
                 console.error('[Agario] Spectate mode is full');
                 lmSpectTrace('[SPECT] case 114');
@@ -3010,101 +2705,40 @@ class Spect {
                 if (!this.player)
                     this._lmRefusePending();
                 break;
-            case 160:
-                lmSpectTrace('[SPECT] case 160');
-                break;
-            case 161:
-                //console.log('case 161');
-                break;
-            case 176:
-                lmSpectTrace('[SPECT] case 176');
-                break;
-            case 177:
-                lmSpectTrace('[SPECT] case 177');
-                break;
-            case 178:
-                lmSpectTrace('[SPECT] case 178');
-                break;
-            case 179:
-                lmSpectTrace('[SPECT] case 179');
-                break;
-            case 180:
-                lmSpectTrace('[SPECT] case 180');
-                break;
-            case 226:
+            case 226: {
                 const ping = view.getUint16(1, true);
-                view = this.createView(3);
-                view.setUint8(0, 227);
+                const pong = this.createView(3);
+                pong.setUint8(0, 227);
                 /* little-endian, like the read above (main client and Delta do the same) */
-                view.setUint16(1, ping, true);
-                this.sendMessage(view);
+                pong.setUint16(1, ping, true);
+                this.sendMessage(pong);
                 break;
-            case 241:
-                this.protocolKey = view.getUint32(offset, true);
+            }
+            case 241: {
+                const cipher = lmOpcodeReaders.cipher241(view, offset);
+                if (!cipher) {
+                    this._lmDecodeError('opcode 241: ' + view.byteLength + ' bytes');
+                    break;
+                }
+                this.protocolKey = cipher.key;
                 //console.log('[SPECT] Received protocol key:', this.protocolKey);
-                const agarioReader = new Uint8Array(view.buffer, offset += 4);
-                this.clientKey = this.generateClientKey(/** @type {string} the URL connect() opened */ (this.ws), agarioReader);
+                this.clientKey = this.generateClientKey(/** @type {string} the URL connect() opened */ (this.ws), cipher.version);
                 if (this.integrity && !this.pingInterval)
                     this.pingInterval = setInterval(() => this.sendPing(), 3000);
                 /* lifecycle: the cipher key (with the hello, the socket takes a spawn: _lmSpawnReady) */
                 this._lmUnitSync('hello');
                 break;
-            case 242:
+            }
+            case 242: {
                 lmSpectTrace('[SPECT] case 242');
-                this.serverTime = view.getUint32(offset, true) * 1000;
-                this.serverTimeDiff = Date.now() - this.serverTime;
-                /* AP-04: the main connection's monotonic anchor (lmNativeServerNow), one object
-                 * per connection; generation: this socket's connectionGeneration */
-                const _lmClk = this._lmServerClock || (this._lmServerClock = { generation: 0, serverMs: 0, receivedMono: 0 });
-                _lmClk.generation = this.connectionGeneration;
-                _lmClk.serverMs = this.serverTime;
-                _lmClk.receivedMono = typeof performance !== 'undefined' ? performance.now() : 0;
-                this._lmHello = true;
-                if (this.player == true) {
-                    if (this._lmServerType === 'expandingland' && !this.integrity) {
-                        this._lmUnitSync('hello');
-                        this._lmTryElInitialSpawn();
-                        break;
-                    }
-                    /* AUTH-3: the hello read (_lmSpawnReady) written before its spawn or login below,
-                     * whose dead wait test (_lmSpawn: _lmDeadIdle) then finds the state current */
-                    this._lmUnitSync('hello');
-                    /* one unit logs in with the other provider's account (lmMbTokenSlot), the
-                     * others play as guests: one account on two sockets logs the other out. A
-                     * repeated hello after this socket's first spawn went out asks for nothing. */
-                    if (this._lmSpawnGen === this.connectionGeneration) {
-                        /* nothing */
-                    }
-                    else if (typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(this)) {
-                        this._lmSpawn('hello');
-                    }
-                    else {
-                        /* every socket of the holder logs in the same way, by connection
-                         * generation (getTheOppositeSocialToken is once per socket: the token,
-                         * then the login answer spawns it). The same server URL as before
-                         * (window.MultiWS) sent the token and a spawn at once: a guest spawn
-                         * before the login was answered, or while its new popup opened. */
-                        this.getTheOppositeSocialToken();
-                    }
-                    /* lifecycle: the hello read (its spawn or login wrote their own step) */
-                    this._lmUnitSync('hello');
+                const serverMs = lmOpcodeReaders.clock242(view, offset);
+                if (serverMs === null) {
+                    this._lmDecodeError('opcode 242: ' + view.byteLength + ' bytes');
+                    break;
                 }
-                else {
-                    this.sendSpectate();
-                }
-                if (this.staticX != null && this.staticY != null) {
-                    this.startStaticPositionController();
-                    if (!this.player) {
-                        /* MB-R30/R31: on a repeated hello, sendSpectate above
-                         * resets the server's spectate state. Reset the local
-                         * flag so sendFreeSpectate re-sends the free-spectate
-                         * packet instead of skipping (the idempotency guard
-                         * in sendFreeSpectate compares local vs desired). */
-                        this.isFreeSpectate = false;
-                        this.sendFreeSpectate(true);
-                    }
-                }
+                this._lmOnHello242(serverMs);
                 break;
+            }
             case 255:
                 //this.constantrecalculation2()
                 /* MB-R38: a block refused (it does not decode, decodes to nothing, an unknown or cut
@@ -3123,62 +2757,30 @@ class Spect {
                     this.beforecalculation();
                 }
                 break;
-            case 64: //specific private servers
+            case 64: { //specific private servers
                 /* setMapOffset keeps the first usable (on agar.io: full-map) border;
                  * taking only the very first packet could fix a partial one. */
                 /* a cut border set some of the four sides, then threw */
-                if (view.byteLength < offset + 32) {
+                const border = lmOpcodeReaders.border64(view, offset);
+                if (!border) {
                     this._lmDecodeError('opcode 64: ' + view.byteLength + ' bytes');
                     break;
                 }
                 if (!this.mapOffsetFixed || this._lmServerType === 'expandingland') {
-                    if (!this._lmAcceptBorder(view.getFloat64(offset, true), view.getFloat64(offset + 8, true), view.getFloat64(offset + 16, true), view.getFloat64(offset + 24, true)))
+                    if (!this._lmAcceptBorder(border.minX, border.minY, border.maxX, border.maxY))
                         this._lmDecodeError('opcode 64: invalid border');
                 }
                 break;
+            }
             case 99:
-                if (this.player && !this.active && this._lmServerType === 'expandingland' &&
-                    this._lmSpawnGen === this.connectionGeneration && this._lmLastSpawnReq &&
-                    Date.now() - this._lmLastSpawnReq <= 10000 && view.byteLength >= 7 && view.byteLength <= 1024 && (view.getUint8(1) & 128)) {
-                    const readZero = (at) => {
-                        let text = '';
-                        while (at < view.byteLength) {
-                            const c = view.getUint8(at++);
-                            if (!c)
-                                return { text, at };
-                            text += String.fromCharCode(c);
-                        }
-                        return null;
-                    };
-                    const from = readZero(5), msg = from && from.text === 'SERVER' ? readZero(from.at) : null;
-                    if (msg) {
-                        /** @type {'capacity' | 'entity-pool' | null} */
-                        const kind = /^(?:Room|Server) has maximum [0-9]+ players\. You can spectate\.$/.test(msg.text) ? 'capacity' :
-                            msg.text === 'Too many entities! Try again in a moment.' ? 'entity-pool' : null;
-                        if (kind)
-                            this._lmElSpawnNotice = { kind, at: Date.now() };
-                    }
-                }
+                this._lmOnElNotice99(view);
                 break;
             case 240:
-                if (!this.integrity && view.byteLength >= 3 && view.getUint8(1) === 0x4c && view.getUint8(2) === 0x57) {
-                    const newlyIdentified = this._lmServerType !== 'expandingland';
-                    this._lmServerType = 'expandingland';
-                    if (newlyIdentified) {
-                        this._lmArmElStartupNotice(true);
-                        if (this.viewMinX != null && this.viewMinY != null && this.viewMaxX != null && this.viewMaxY != null) {
-                            this.setMapOffset(this.viewMinX, this.viewMinY, this.viewMaxX, this.viewMaxY);
-                        }
-                    }
-                    if (!this._lmElBeacon) {
-                        this._lmElBeacon = this.sendMessage(new DataView(new Uint8Array([240, 0x4c, 0x4d]).buffer)) === true;
-                    }
-                    if (this.player)
-                        this._lmTryElInitialSpawn();
-                }
+                this._lmOnElBeacon240(view);
                 break;
             case 56:
             case 130:
+            case 161:
             case 182:
             case 214:
             case 243:
@@ -3187,6 +2789,390 @@ class Spect {
             default:
                 console.log('[SPECT] Unknown opcode:', view.getUint8(0));
                 break;
+        }
+    }
+    /* opcode 18 (ClearAll). No key rotation on 18 (same as the main client since PROTO-3 and Delta). */
+    _lmOnClearAll() {
+        if (this.player) {
+            const ids18 = this._lmServerType === 'expandingland' && this.active === true
+                ? this.playerCellIDs.slice() : null;
+            const gen18 = this.connectionGeneration;
+            const sock18 = this.socket;
+            this.flushCellsData();
+            if (this.socket !== sock18 || this.connectionGeneration !== gen18)
+                return;
+            if (ids18 !== null && this.active === true)
+                this.playerCellIDs = ids18;
+            /* a reset, not a death: the next world update without own cells waits (_lmOwnLost) */
+            this._lmWorldReset();
+        }
+        else {
+            /* A spectator is still (free) spectating on the server: only its entities go.
+             * Its flags were cleared (the in-game spectator's cursor then stopped following
+             * while the server stayed in free spectate), and its old world kept counting
+             * as coverage. The camera stays (a settled camera may get no new 17), coverage
+             * waits for the next world update and the tile target goes out again at the
+             * next tick (as a refresh: the target itself did not change). */
+            var spOn = this.isSpectateEnabled, freeOn = this.isFreeSpectate;
+            this.flushCellsData();
+            this.isSpectateEnabled = spOn;
+            this.isFreeSpectate = freeOn;
+            this.time = 0;
+            this._lmWorldAt = 0;
+            this._lmTileSentAt = 0;
+        }
+        lmSpectTrace('[SPECT] case 18');
+    }
+    /* opcode 49, the leaderboard of some private servers (lmOpcodeReaders.board49): a cut board keeps
+     * the previous one (counted as an unreadable packet; it was emptied, then threw half-way) */
+    _lmOnBoard49(view, offset) {
+        const rows = lmOpcodeReaders.board49(view, offset, Infinity, (b) => {
+            const rawNick = lmOpcodeReaders.latin1(b);
+            try {
+                return window.decodeURIComponent(window.escape(rawNick));
+            }
+            catch (e) {
+                return rawNick || '';
+            }
+        });
+        if (!rows) {
+            this._lmDecodeError('opcode 49: leaderboard cut (' + view.byteLength + ' bytes)');
+            return;
+        }
+        /** @type {LmLbRow[]} */
+        const board = [];
+        for (let i = 0; i < rows.length; ++i) {
+            let nick = rows[i].nick, temp = null;
+            if (nick.includes('}')) {
+                temp = nick.split('}')[0].split('{')[1];
+                nick = nick.split('}')[1];
+            }
+            if (!application.customSkinsMap[nick] && temp) {
+                core.registerSkin(nick, null, "https://dkyriak.github.io/imsolo/" + temp + ".png", null);
+                application.customSkinsMap[nick + "\'s imsolo.pro bot"] = "https://dkyriak.github.io/imsolo/" + temp + ".png";
+                //core.registerSkin(nick, null, "https://imsolo.pro/web/skins/" + temp + ".png", null);
+            }
+            board.push({
+                id: rows[i].isMe ? 'isPlayer' : false,
+                nick: nick
+            });
+        }
+        this.leaderboard = board;
+    }
+    /* opcode 53, or a raw 54 (aliased to 53; its u16 header read as the main connection reads it).
+     * As the main connection (packet-dispatcher.js case 53) the whole board is read first (rows,
+     * friends, own rank: lmOpcodeReaders.board53) and replaces the old one only when complete: a cut
+     * header, a name without its 0 or an id flag without its 4 bytes keeps the previous board, friends
+     * and rank (counted as an unreadable packet); a whole board without an own row is rank 0. */
+    _lmOnBoard53(view, offset) {
+        const read = lmOpcodeReaders.board53(view, offset, view.getUint8(0) === 54, (b) => {
+            /* a whole name that is no UTF-8 is an empty one */
+            try {
+                return window.decodeURIComponent(window.escape(lmOpcodeReaders.latin1(b)));
+            }
+            catch (e) {
+                return '';
+            }
+        });
+        const _lm54H = read.header54;
+        /* the raw header as received (the inventory's histogram), also of a board cut later */
+        if (_lm54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit)
+            window.lmProtocolAudit.lb54(this, _lm54H);
+        if (read.cut) {
+            this._lmDecodeError('opcode ' + view.getUint8(0) + ': leaderboard cut at a ' + read.cut + ' (' + view.byteLength + ' bytes)');
+            return;
+        }
+        let nextFriends = 0, nextPosition = 0;
+        const nextRows = [];
+        for (let i = 0; i < read.rows.length; i++) {
+            const row = read.rows[i];
+            let nick = row.nick;
+            /* the id as sent (flag 4: wireId) beside id ('isPlayer' on the own row), as the main connection */
+            /** @type {number | 'isPlayer'} */
+            let id = row.wireId;
+            if (row.flags & 8) {
+                nick = this.playerNick;
+                id = 'isPlayer';
+                nextPosition = i + 1;
+            }
+            if (row.flags & 16)
+                nextFriends++;
+            nextRows.push({
+                nick: nick,
+                id: id,
+                wireId: row.wireId,
+                hasWireId: row.hasWireId,
+                isFriend: !!(row.flags & 16),
+                isFBFriend: false
+            });
+        }
+        this.leaderboard = nextRows;
+        this.friends = nextFriends;
+        this.playerPosition = nextPosition;
+        /* a whole 54 only: its header beside the board's length, own row and friends (counts only) */
+        if (_lm54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board)
+            window.lmProtocolAudit.lb54Board(this, _lm54H, nextRows.length, nextPosition, nextFriends);
+    }
+    /* opcode 69 (lmOpcodeReaders.ghosts69): as the main client, a cut list keeps the last ghost cells
+     * (it was cleared, then threw half-way) */
+    _lmOnGhosts69(view, offset) {
+        const list = lmOpcodeReaders.ghosts69(view, offset);
+        if (!list) {
+            this._lmDecodeError('opcode 69: ' + view.byteLength + ' bytes');
+            return;
+        }
+        if (!list.ghosts) {
+            this._lmDecodeError('opcode 69: ' + view.byteLength + ' bytes for ' + list.count + ' records');
+            return;
+        }
+        /** @type {LmSpectGhost[]} */
+        const ghosts = [];
+        this.ghostCells = ghosts;
+        for (let i = 0; i < list.ghosts.length; i++) {
+            const g = list.ghosts[i];
+            ghosts.push({
+                'x': g.x,
+                'y': g.y,
+                'size': g.size,
+                'mass': g.mass
+            });
+            /* the record's last byte (not known), with its rank and ghost, as the main connection */
+            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit)
+                window.lmProtocolAudit.ghostByte(this, g.tail, i, ghosts[i]);
+        }
+        this._lmGhostTime = this._lmMsgRx || Date.now();
+        this.GhostFix();
+    }
+    /* opcode 85, the v2 captcha */
+    _lmOnCaptcha85() {
+        lmSpectTrace('[SPECT] case 85');
+        /* A spectator: no unit died and nothing to spawn, so no terminate / menu. It was
+         * removed from spects, and LM.addSpect then opened its Full Map tile again (and
+         * met the captcha again) on the next border packet. */
+        if (!this.player) {
+            this._lmSpectStop('captcha', 'captcha requested (opcode 85)', 'pkg.fmg4w.spCaptcha');
+            return;
+        }
+        toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT('game2.spCaptchaClosed'));
+        /* removed like Remove Player (its slot is free again, the others keep theirs) */
+        if (typeof lmMbRemoveUnit === 'function') {
+            lmMbRemoveUnit(this, 'removed');
+            return;
+        }
+        /* MB-R40: a throw in terminate / closeConnection still closes the socket and
+         * takes the unit out of spects (finally; the error goes on after) */
+        try {
+            this.terminate();
+        }
+        finally {
+            try {
+                /* The v2 captcha is not answered on this socket, so really close the
+                 * unit: left connected it stayed in multibox switching and every
+                 * respawn() on it got another 85. */
+                this.closeConnection();
+            }
+            finally {
+                var closedIndex = spects.indexOf(this);
+                if (closedIndex !== -1)
+                    spects.splice(closedIndex, 1);
+                if (window.multiboxPlayerEnabled === this.number)
+                    this._lmFocusTo(0, 'removed');
+                if (typeof lmMbSyncExists === 'function')
+                    lmMbSyncExists();
+                else if (this.player && !spects.some(function (s) { return s && s.player; }))
+                    legendmod.multiBoxPlayerExists = false;
+            }
+        }
+    }
+    /* opcode 102, the protobuf channel */
+    _lmOnProto102(view) {
+        //this.sendCursor()
+        //console.log("[SPECT] SendNick with")
+        /* Every 102 used to (re)spawn the unit: honour "Background auto-respawn" after
+         * the first life, and never start a new spawn within 2 s of the last one. */
+        /* Since these sockets ping every 3 s, the server's pong (type 31) is a 102 too:
+         * it must not trigger a spawn (spectators spawned, dead units captcha'd every 3 s). */
+        /* Spectator sockets never spawn; which 102 spawns, and how: _lm102Kind / _lmSpawn
+         * (an unreadable one never). */
+        var _lm102Type = -1, _lm102 = null;
+        try {
+            _lm102 = window.decodeMobileData(new Uint8Array(view.buffer, view.byteOffset + 1, view.byteLength - 1));
+            if (_lm102 && _lm102.uncompressedData)
+                _lm102Type = _lm102.uncompressedData.type;
+        }
+        catch (e102) {
+            _lm102 = null;
+        }
+        /* AP-23: the decoded type and its field presence, as the main unpackageMessage */
+        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && Number.isInteger(_lm102Type) && _lm102Type >= 0) {
+            window.lmProtocolAudit.add(this, 'proto', _lm102Type, 0);
+            window.lmProtocolAudit.protoFields(this, _lm102Type, /** @type {LmProtoEnvelope} decoded (its type was read) */ (_lm102).uncompressedData);
+        }
+        var _lm102Z = !!(_lm102 && !_lm102.uncompressedData && _lm102.compressedData && _lm102.compressedData.length &&
+            typeof window.decodeCompressedMobileData === 'function');
+        if (this.player && _lm102Z) {
+            /* a compressed envelope (the main client inflates it too): decided once inflated,
+             * only for the socket and slot it came on, a game over only for the unit's life
+             * as it was when it came (_lm102: not one read while it lived, nor before a life
+             * that began since; the login answer whatever the life) */
+            var _lm102Sock = this.socket, _lm102Gen = this.connectionGeneration, _lm102Epoch = this.slotEpoch;
+            var _lm102Audit = window._lmProtocolAuditEnabled && window.lmProtocolAudit ? window.lmProtocolAudit.epoch : undefined;
+            var _lm102At = { life: this._lmLife || 0, active: this.active === true };
+            window.decodeCompressedMobileData(/** @type {LmProtoEnvelope} decoded (_lm102Z) */ (_lm102).compressedData).then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
+                /* AP-01: counted as the main connection's stale inflate (no replay here: these
+                 * sockets never open for a replay, so no protocol epoch to compare) */
+                if (this.socket !== _lm102Sock || this.connectionGeneration !== _lm102Gen || this.slotEpoch !== _lm102Epoch || this.closedByUser) {
+                    window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                    return;
+                }
+                if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) {
+                    window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102Audit);
+                    window.lmProtocolAudit.protoFields(this, u.type, u, _lm102Audit);
+                }
+                /* still the unit it was (a spectator's 102 never plays) */
+                if (this.player === true)
+                    this._lm102(u ? u.type : -1, _lm102At);
+            }, () => { });
+        }
+        else {
+            /* AP-23: a passive spectator's compressed envelope, inflated only for the protocol
+             * inventory while it is on (its inner type and field presence; nothing of it
+             * plays: it goes on as an unreadable 102, below, as with the inventory off), at
+             * most 4 at a time per spectator, one more dropped and counted as a stale inflate */
+            if (_lm102Z && !this.player && window._lmProtocolAuditEnabled && window.lmProtocolAudit) {
+                if ((this._lm102Audits | 0) >= 4) {
+                    window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                }
+                else {
+                    var _lm102ASock = this.socket, _lm102AGen = this.connectionGeneration, _lm102AEpoch = this.slotEpoch, _lm102AP = null, _lm102AAudit = window.lmProtocolAudit.epoch;
+                    try {
+                        _lm102AP = window.decodeCompressedMobileData(/** @type {LmProtoEnvelope} decoded (_lm102Z) */ (_lm102).compressedData);
+                    }
+                    catch (eZ) {
+                        _lm102AP = null;
+                    }
+                    if (_lm102AP && typeof _lm102AP.then === 'function') {
+                        this._lm102Audits = (this._lm102Audits | 0) + 1;
+                        _lm102AP.then(/** @param {LmProtoMessage | null | undefined} u */ (u) => {
+                            this._lm102Audits--;
+                            if (this.socket !== _lm102ASock || this.connectionGeneration !== _lm102AGen || this.slotEpoch !== _lm102AEpoch || this.closedByUser) {
+                                window.lmCounters && window.lmCounters.inc('obsoleteAsyncProto');
+                                return;
+                            }
+                            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && u && Number.isInteger(u.type)) {
+                                window.lmProtocolAudit.add(this, 'proto', u.type, 0, _lm102AAudit);
+                                window.lmProtocolAudit.protoFields(this, u.type, u, _lm102AAudit);
+                            }
+                        }, () => { this._lm102Audits--; });
+                    }
+                }
+            }
+            this._lm102(_lm102Type);
+        }
+        lmSpectTrace('[SPECT] case 102');
+        //console.log(Date.now() - this.timeStarted, this.player, this.active, this.annoucementTold)
+        if (this._lmServerType !== 'expandingland' && Date.now() - this.timeStarted > 4000 && this.player && !this.active && !this.annoucementTold) {
+            this.annoucementTold = true;
+            toastr.warning("<b>[" + Premadeletter123 + "]:</b> " + lmT('game2.spSlowStart'));
+        }
+    }
+    /* opcode 242, the hello: the server time (ms, lmOpcodeReaders.clock242), then the login or spawn */
+    _lmOnHello242(serverMs) {
+        this.serverTime = serverMs;
+        this.serverTimeDiff = Date.now() - this.serverTime;
+        /* AP-04: the main connection's monotonic anchor (lmNativeServerNow), one object
+         * per connection; generation: this socket's connectionGeneration */
+        const _lmClk = this._lmServerClock || (this._lmServerClock = { generation: 0, serverMs: 0, receivedMono: 0 });
+        _lmClk.generation = this.connectionGeneration;
+        _lmClk.serverMs = this.serverTime;
+        _lmClk.receivedMono = typeof performance !== 'undefined' ? performance.now() : 0;
+        this._lmHello = true;
+        if (this.player == true) {
+            if (this._lmServerType === 'expandingland' && !this.integrity) {
+                this._lmUnitSync('hello');
+                this._lmTryElInitialSpawn();
+                return;
+            }
+            /* AUTH-3: the hello read (_lmSpawnReady) written before its spawn or login below,
+             * whose dead wait test (_lmSpawn: _lmDeadIdle) then finds the state current */
+            this._lmUnitSync('hello');
+            /* one unit logs in with the other provider's account (lmMbTokenSlot), the
+             * others play as guests: one account on two sockets logs the other out. A
+             * repeated hello after this socket's first spawn went out asks for nothing. */
+            if (this._lmSpawnGen === this.connectionGeneration) {
+                /* nothing */
+            }
+            else if (typeof lmMbTokenSlot === 'function' && !lmMbTokenSlot(this)) {
+                this._lmSpawn('hello');
+            }
+            else {
+                /* every socket of the holder logs in the same way, by connection
+                 * generation (getTheOppositeSocialToken is once per socket: the token,
+                 * then the login answer spawns it). The same server URL as before
+                 * (window.MultiWS) sent the token and a spawn at once: a guest spawn
+                 * before the login was answered, or while its new popup opened. */
+                this.getTheOppositeSocialToken();
+            }
+            /* lifecycle: the hello read (its spawn or login wrote their own step) */
+            this._lmUnitSync('hello');
+        }
+        else {
+            this.sendSpectate();
+        }
+        if (this.staticX != null && this.staticY != null) {
+            this.startStaticPositionController();
+            if (!this.player) {
+                /* MB-R30/R31: on a repeated hello, sendSpectate above
+                 * resets the server's spectate state. Reset the local
+                 * flag so sendFreeSpectate re-sends the free-spectate
+                 * packet instead of skipping (the idempotency guard
+                 * in sendFreeSpectate compares local vs desired). */
+                this.isFreeSpectate = false;
+                this.sendFreeSpectate(true);
+            }
+        }
+    }
+    /* opcode 99 on Expanding Land: a refused spawn's notice (capacity or entity pool) */
+    _lmOnElNotice99(view) {
+        if (this.player && !this.active && this._lmServerType === 'expandingland' &&
+            this._lmSpawnGen === this.connectionGeneration && this._lmLastSpawnReq &&
+            Date.now() - this._lmLastSpawnReq <= 10000 && view.byteLength >= 7 && view.byteLength <= 1024 && (view.getUint8(1) & 128)) {
+            const readZero = (at) => {
+                let text = '';
+                while (at < view.byteLength) {
+                    const c = view.getUint8(at++);
+                    if (!c)
+                        return { text, at };
+                    text += String.fromCharCode(c);
+                }
+                return null;
+            };
+            const from = readZero(5), msg = from && from.text === 'SERVER' ? readZero(from.at) : null;
+            if (msg) {
+                /** @type {'capacity' | 'entity-pool' | null} */
+                const kind = /^(?:Room|Server) has maximum [0-9]+ players\. You can spectate\.$/.test(msg.text) ? 'capacity' :
+                    msg.text === 'Too many entities! Try again in a moment.' ? 'entity-pool' : null;
+                if (kind)
+                    this._lmElSpawnNotice = { kind, at: Date.now() };
+            }
+        }
+    }
+    /* opcode 240, the Expanding Land beacon */
+    _lmOnElBeacon240(view) {
+        if (!this.integrity && view.byteLength >= 3 && view.getUint8(1) === 0x4c && view.getUint8(2) === 0x57) {
+            const newlyIdentified = this._lmServerType !== 'expandingland';
+            this._lmServerType = 'expandingland';
+            if (newlyIdentified) {
+                this._lmArmElStartupNotice(true);
+                if (this.viewMinX != null && this.viewMinY != null && this.viewMaxX != null && this.viewMaxY != null) {
+                    this.setMapOffset(this.viewMinX, this.viewMinY, this.viewMaxX, this.viewMaxY);
+                }
+            }
+            if (!this._lmElBeacon) {
+                this._lmElBeacon = this.sendMessage(new DataView(new Uint8Array([240, 0x4c, 0x4d]).buffer)) === true;
+            }
+            if (this.player)
+                this._lmTryElInitialSpawn();
         }
     }
     /** @returns {boolean} */
