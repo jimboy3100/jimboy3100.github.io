@@ -248,7 +248,7 @@
   },
   "LMexpress/engine/core/app/app-play-controls.ts": {
    "window": 2,
-   "lmIndex": 13,
+   "lmIndex": 12,
    "anyReceiver": 34
   },
   "LMexpress/engine/core/app/app-play-entry.ts": {
@@ -388,7 +388,7 @@
   },
   "LMexpress/engine/core/multibox/mb-camera-hud.ts": {
    "window": 9,
-   "lmIndex": 41,
+   "lmIndex": 40,
    "anyReceiver": 66
   },
   "LMexpress/engine/core/multibox/mb-feed-match.ts": {
@@ -618,7 +618,7 @@
   },
   "LMexpress/engine/core/spectator/follow-target.ts": {
    "window": 3,
-   "lmIndex": 86,
+   "lmIndex": 77,
    "anyReceiver": 111
   },
   "LMexpress/engine/core/spectator/spect-controller.ts": {
@@ -783,7 +783,7 @@
   },
   "LMexpress/engine/core/world/world-session.ts": {
    "window": 4,
-   "lmIndex": 86,
+   "lmIndex": 85,
    "anyReceiver": 9
   },
   "LMexpress/engine/core/world/world-state.ts": {
@@ -793,17 +793,17 @@
   },
   "LMexpress/engine/core/world/ws-actions.ts": {
    "window": 8,
-   "lmIndex": 39,
+   "lmIndex": 32,
    "anyReceiver": 6
   },
   "LMexpress/engine/core/world/ws-aim-auth.ts": {
    "window": 27,
-   "lmIndex": 124,
+   "lmIndex": 122,
    "anyReceiver": 73
   },
   "LMexpress/engine/core/world/ws-client.ts": {
    "window": 49,
-   "lmIndex": 80,
+   "lmIndex": 79,
    "anyReceiver": 51
   },
   "LMexpress/engine/core/world/ws-close.ts": {
@@ -1053,7 +1053,7 @@
   },
   "LMexpress/modules/director.ts": {
    "window": 14,
-   "lmIndex": 51,
+   "lmIndex": 47,
    "anyReceiver": 33
   },
   "LMexpress/modules/discovery.ts": {
@@ -1593,7 +1593,7 @@
   },
   "LMmobile/LMmobile.ts": {
    "window": 49,
-   "lmIndex": 16,
+   "lmIndex": 14,
    "anyReceiver": 84
   },
   "developers/bench/pixi-mesh-page.ts": {
