@@ -9,6 +9,7 @@
     "check:ts-output": "node tools/build-typescript.js --check",
     "build:node-ts": "node tools/build-node-typescript.js --write",
     "check:node-ts-output": "node tools/build-node-typescript.js --check",
+    "doctor": "node tools/doctor.js",
     "generated": "node tests/generated.js",
     "verify:plan": "node tools/verify.js --changed --dry"
   },

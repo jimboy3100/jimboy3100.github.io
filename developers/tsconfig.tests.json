@@ -213,6 +213,7 @@
     "tests/lib/generated-plan.ts",
     "tests/lib/inline-owner.ts",
     "tests/lib/inline-fixture.ts",
-    "tests/lib/test-entrypoints.ts"
+    "tests/lib/test-entrypoints.ts",
+    "tests/doctor.test.cts"
   ]
 }

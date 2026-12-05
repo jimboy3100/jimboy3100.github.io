@@ -1106,7 +1106,8 @@
         "developers/bench/calibbench.js",
         "developers/bench/mbframe.js",
         "developers/bench/netbench.js",
-        "developers/bench/pixi-mesh.js"
+        "developers/bench/pixi-mesh.js",
+        "developers/tools/doctor.js"
       ],
       "inputs": [
         "developers/loader/build.ts",
@@ -1162,7 +1163,8 @@
         "developers/bench/calibbench.ts",
         "developers/bench/mbframe.ts",
         "developers/bench/netbench.ts",
-        "developers/bench/pixi-mesh.ts"
+        "developers/bench/pixi-mesh.ts",
+        "developers/tools/doctor.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
@@ -1408,7 +1410,8 @@
         "developers/tests/lib/generated-plan.js",
         "developers/tests/lib/inline-owner.js",
         "developers/tests/lib/inline-fixture.js",
-        "developers/tests/lib/test-entrypoints.js"
+        "developers/tests/lib/test-entrypoints.js",
+        "developers/tests/doctor.test.cjs"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1613,7 +1616,8 @@
         "developers/tests/lib/generated-plan.ts",
         "developers/tests/lib/inline-owner.ts",
         "developers/tests/lib/inline-fixture.ts",
-        "developers/tests/lib/test-entrypoints.ts"
+        "developers/tests/lib/test-entrypoints.ts",
+        "developers/tests/doctor.test.cts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
