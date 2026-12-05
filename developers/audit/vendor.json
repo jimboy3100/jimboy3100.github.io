@@ -1,0 +1,480 @@
+{
+  "version": 1,
+  "about": "Third-party files Legend Mod serves or loads. sha256 is of the committed bytes (LF line ends, what GitHub Pages serves). match: exact = the upstream file; final-newline = the upstream file plus a final newline; whitespace = the upstream file re-indented; modified / custom-build = see changes; unverified = no published file has these bytes. Checked by developers/tests/vendor.js.",
+  "files": [
+    {
+      "path": "lib/jquery-3.7.1.min.js",
+      "name": "jQuery",
+      "version": "3.7.1",
+      "upstream": "npm:jquery@3.7.1/dist/jquery.min.js",
+      "match": "exact",
+      "sha256": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
+      "license": "MIT",
+      "notice": "header",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/jquery-ui-1.13.3-draggable.js",
+      "name": "jQuery UI (Draggable only)",
+      "version": "1.13.3",
+      "upstream": "npm:jquery-ui@1.13.3/ui/ (custom build of the core, mouse and draggable modules)",
+      "match": "custom-build",
+      "changes": "Concatenated from the official 1.13.3 ui/ modules (header in the file); no published file of the same bytes exists.",
+      "sha256": "bb596bff28e23e8a9830cdf2b016d963d50f8191425931ca8cb0013baf7fe277",
+      "license": "MIT",
+      "notice": "header",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/bootstrap-3.4.1.min.js",
+      "name": "Bootstrap (JS)",
+      "version": "3.4.1",
+      "upstream": "npm:bootstrap@3.4.1/dist/js/bootstrap.min.js",
+      "match": "modified",
+      "changes": "Legend Mod security patches named in the header: fail-closed DOMParser sanitizer (CVE-2025-1647), button state text and non-carousel link guard (CVE-2024-6485, CVE-2024-6484).",
+      "sha256": "61a984c5b092e4a99ee4a60ec0fd950f8dc5f0fa9e6aa7e5af7c949a3cc407f2",
+      "license": "MIT",
+      "notice": "header",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html",
+        "LMexpress/engine/core/boot/lib-guard.ts"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/bootstrap-colorpicker.min.js",
+      "name": "Bootstrap Colorpicker",
+      "version": "2.3.3",
+      "upstream": "npm:bootstrap-colorpicker@2.3.3/dist/js/bootstrap-colorpicker.min.js",
+      "match": "final-newline",
+      "sha256": "4c4b7317e7af04edd383948776685c95b582830f77ac1f088836a87e4687231d",
+      "license": "Apache-2.0",
+      "notice": "header of LMexpress/vendor/bootstrap-colorpicker.min.css (the JS header names no licence)",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html",
+        "LMexpress/engine/core/boot/lib-guard.ts"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/bootstrap-colorpicker.min.css",
+      "name": "Bootstrap Colorpicker",
+      "version": "2.3.3",
+      "upstream": "npm:bootstrap-colorpicker@2.3.3/dist/css/bootstrap-colorpicker.min.css",
+      "match": "modified",
+      "changes": "The 6 image URLs ../img/ point to ../assets/img/ (0401a9bb8), plus a final newline.",
+      "sha256": "da786cb04842f19d43fe0b8d39af2790ba4d27a21413c89f221c8aea63a92f5e",
+      "license": "Apache-2.0",
+      "notice": "header",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/bootstrap-colorpicker.min.css.map",
+      "name": "Bootstrap Colorpicker source map",
+      "version": "3.1.2",
+      "upstream": "npm:bootstrap-colorpicker@3.1.2/dist/css/bootstrap-colorpicker.min.css.map",
+      "match": "exact",
+      "changes": "This is the map of the 3.1.2 stylesheet (added 384bff219, 2020), not of the 2.3.3 stylesheet that names it; only developer tools read it.",
+      "sha256": "0ade635317552a0c0e59149fc7ab0de368e04bd2c237e67b6bc1be23568cd592",
+      "license": "MIT",
+      "notice": "none (source map)",
+      "consumers": [
+        "LMexpress/vendor/bootstrap-colorpicker.min.css"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/toastr.min.js",
+      "name": "toastr",
+      "version": "2.1.2",
+      "upstream": "npm:toastr@2.1.2/build/toastr.min.js",
+      "match": "final-newline",
+      "sha256": "06143bff7e781943320c874b864169b091cbbe81e34a0af34a02df933cfafe61",
+      "license": "MIT",
+      "notice": "LMexpress/vendor/toastr.LICENSE.txt",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html",
+        "LMexpress/engine/core/boot/lib-guard.ts"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/toastr.min.css",
+      "name": "toastr",
+      "version": "2.1.2",
+      "upstream": "npm:toastr@2.1.2/build/toastr.min.css",
+      "match": "modified",
+      "changes": "9 bytes inside the base64 icon images differ from the published file (2017 copy), plus a final newline.",
+      "sha256": "88005aab867858ac35eb34378606aa4a674fcdb6aba71acd97fda4f3efbb856e",
+      "license": "MIT",
+      "notice": "LMexpress/vendor/toastr.LICENSE.txt",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/toastr.js.map",
+      "name": "toastr source map",
+      "version": "2.1.2",
+      "upstream": "npm:toastr@2.1.2/build/toastr.js.map",
+      "match": "unverified",
+      "changes": "Not byte-identical to any published toastr.js.map (2.1.2: 23830 bytes; 2.1.3 and 2.1.4: 25657 bytes); only developer tools read it.",
+      "sha256": "9efd2cffc72c18f6cd1dbcd4e01cbdc7e2b97a57a22b76721785931c324a3c5b",
+      "license": "MIT",
+      "notice": "LMexpress/vendor/toastr.LICENSE.txt",
+      "consumers": [
+        "LMexpress/vendor/toastr.min.js"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/switchery.min.js",
+      "name": "Switchery",
+      "version": "0.8.1",
+      "upstream": "github:abpetkov/switchery@0.8.1/dist/switchery.min.js",
+      "match": "final-newline",
+      "sha256": "fe55621bc2159165d1f24a467b6b136f45fe3b320a8c400d2bf50c46812e83b3",
+      "license": "MIT",
+      "notice": "LMexpress/vendor/switchery.LICENSE.txt",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html",
+        "LMexpress/engine/core/boot/lib-guard.ts"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/switchery.min.css",
+      "name": "Switchery",
+      "version": "0.8.1",
+      "upstream": "github:abpetkov/switchery@0.8.1/dist/switchery.min.css",
+      "match": "final-newline",
+      "sha256": "95ec04463db2103272d7d852f296f8d66f96d609bb90efd02e440a070fe48113",
+      "license": "MIT",
+      "notice": "LMexpress/vendor/switchery.LICENSE.txt",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/rangeslider.min.js",
+      "name": "rangeslider.js",
+      "version": "2.2.1",
+      "upstream": "npm:rangeslider.js@2.2.1/dist/rangeslider.min.js",
+      "match": "modified",
+      "changes": "The window resize handler (this.$window.on(\"resize.\"+id, ...update...)) is missing (2017 copy), plus a final newline.",
+      "sha256": "fa5086ad176b11aaecf2667ed3f3825830c6487d7ba13890d8bb1c48b4071c34",
+      "license": "MIT",
+      "notice": "header",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html",
+        "LMexpress/engine/core/boot/lib-guard.ts"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/rangeslider.css",
+      "name": "rangeslider.js",
+      "version": "2.2.1",
+      "upstream": "npm:rangeslider.js@2.2.1/dist/rangeslider.css",
+      "match": "exact",
+      "sha256": "dda610d63f995466b9f497cb53f8a45c6c71bba040e1280c1cfdc5264053ebf2",
+      "license": "MIT",
+      "notice": "header of LMexpress/vendor/rangeslider.min.js",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/perfect-scrollbar.jquery.min.js",
+      "name": "perfect-scrollbar",
+      "version": "0.6.12",
+      "upstream": "npm:perfect-scrollbar@0.6.12/dist/js/perfect-scrollbar.jquery.min.js",
+      "match": "modified",
+      "changes": "Legend Mod touch-speed fix described in the header (821ba8886).",
+      "sha256": "8baedf79f4c97052ed0d4aea74d0118fc7b751bb54cd7394e6d8d45fb0621485",
+      "license": "MIT",
+      "notice": "none in the file (upstream LICENSE of npm:perfect-scrollbar@0.6.12)",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html",
+        "LMexpress/engine/core/boot/lib-guard.ts"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/perfect-scrollbar.min.css",
+      "name": "perfect-scrollbar",
+      "version": "0.6.12",
+      "upstream": "npm:perfect-scrollbar@0.6.12/dist/css/perfect-scrollbar.min.css",
+      "match": "exact",
+      "sha256": "18421c9b666ec431589190b6fd510947473d34b604dc1596d323def02e22aa20",
+      "license": "MIT",
+      "notice": "none in the file (upstream LICENSE of npm:perfect-scrollbar@0.6.12)",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/protobuf.min.js",
+      "name": "protobuf.js",
+      "version": "7.6.5",
+      "upstream": "npm:protobufjs@7.6.5/dist/protobuf.min.js",
+      "match": "exact",
+      "sha256": "20ec795c1e65c18d54fb13a685574961ed9e601487f43811c543f019e70a6c60",
+      "license": "BSD-3-Clause",
+      "notice": "LMexpress/vendor/protobuf.LICENSE.txt",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/protobuf.min.js.map",
+      "name": "protobuf.js source map",
+      "version": "7.6.5",
+      "upstream": "npm:protobufjs@7.6.5/dist/protobuf.min.js.map",
+      "match": "exact",
+      "sha256": "233874647e68f1e5736d80bea8c0d960b4fccfe3ccdeae2aeade0c1e9b5d99f0",
+      "license": "BSD-3-Clause",
+      "notice": "LMexpress/vendor/protobuf.LICENSE.txt",
+      "consumers": [
+        "LMexpress/vendor/protobuf.min.js"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/TweenMax.min.js",
+      "name": "GSAP TweenMax",
+      "version": "1.20.2",
+      "upstream": "npm:gsap@1.20.2/src/minified/TweenMax.min.js",
+      "match": "final-newline",
+      "sha256": "cf3246e01579ca65500e62dc6c88f8589f0098c083fd76bbc148b6e775308298",
+      "license": "LicenseRef-GreenSock-Standard-No-Charge",
+      "notice": "header (terms at http://greensock.com/standard-license)",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/context-menu.min.js",
+      "name": "context-menu",
+      "version": "unversioned",
+      "upstream": "https://codepen.io/richardbranvo/pen/OJLqxWq (\"Context Menu\" by Richard); a plain ES class ContextMenu, no jQuery",
+      "match": "unverified",
+      "changes": "The pen itself cannot be fetched by script; the copy is byte-identical to the context-menu.min.js copies other projects took from it (e.g. Kaszub09/SSMap scripts/).",
+      "sha256": "eb444e79ece5b5219a5147751291bc2495fdd4bb2c87d589e5d97301fc66f114",
+      "license": "MIT",
+      "notice": "LMexpress/vendor/context-menu.LICENSE.txt",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/context-menu.min.css",
+      "name": "context-menu",
+      "version": "unversioned",
+      "upstream": "https://codepen.io/richardbranvo/pen/OJLqxWq",
+      "match": "unverified",
+      "changes": "As context-menu.min.js.",
+      "sha256": "8d2b02dd1a5c87b0d0d4c8459b4fda03b43d219eb4fb5f2ab1e9d81e531f2422",
+      "license": "MIT",
+      "notice": "LMexpress/vendor/context-menu.LICENSE.txt",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/DisMojiPicker.js",
+      "name": "DisMojiPicker",
+      "version": "16b62f40d6bd",
+      "upstream": "github:Je7z/disMojiPicker@16b62f40d6bd/js/DisMojiPicker.js",
+      "match": "exact",
+      "changes": "The upstream repository has one commit (2020-07-03) and no release or version number.",
+      "sha256": "ab661f88b69ffb3864a6fd68046bf2cfec5cb0fcaea2d7c651ad65cd6405ff5c",
+      "license": "NOASSERTION",
+      "notice": "none (the upstream repository states no licence)",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html",
+        "nicks/emoji/index.html"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/fingerprintjs-3.4.1.min.js",
+      "name": "FingerprintJS",
+      "version": "3.4.1",
+      "upstream": "npm:@fingerprintjs/fingerprintjs@3.4.1/dist/fp.min.js",
+      "match": "modified",
+      "changes": "The licence header is dropped (kept in the notice file) and the two emoji of the debug output are double-encoded; the code is otherwise identical.",
+      "sha256": "300b184a4f9e805f5d7c3c7cf146530fd775c6f58d2dc92a6c92f622a8a56045",
+      "license": "MIT",
+      "notice": "LMexpress/vendor/fingerprintjs-3.4.1.LICENSE.txt",
+      "consumers": [
+        "developers/tools/build-typescript.ts"
+      ],
+      "embeddedIn": [
+        "LMexpress/standby-server.js"
+      ]
+    },
+    {
+      "path": "LMexpress/vendor/pixi-8.23.0.min.js",
+      "name": "PixiJS",
+      "version": "8.23.0",
+      "upstream": "npm:pixi.js@8.23.0/dist/pixi.min.js",
+      "match": "modified",
+      "changes": "Without the final //# sourceMappingURL=pixi.min.js.map line.",
+      "sha256": "53b3b4e1f362ab1d4a3ba3cc0c09c225ca7169e7e570d6ce82937a94fab8477e",
+      "license": "MIT",
+      "notice": "LMexpress/vendor/pixi-8.23.0.LICENSE.txt",
+      "consumers": [
+        "LMexpress/engine/core/render/render-pixi-init.ts"
+      ]
+    },
+    {
+      "path": "skins/jquery.lazyload.min.js",
+      "name": "Lazy Load",
+      "version": "1.9.7",
+      "upstream": "github:tuupola/jquery_lazyload@1.9.7/jquery.lazyload.min.js",
+      "match": "final-newline",
+      "sha256": "74e585954e99fced036810999783b5d23fd5c10019fc92ad9cca228bc74f98b1",
+      "license": "MIT",
+      "notice": "header",
+      "consumers": [
+        "LMexpress/shop/shop.ts"
+      ]
+    },
+    {
+      "path": "LMexpress/utils/buffer.js",
+      "name": "buffer (browserify standalone bundle)",
+      "version": "5.x",
+      "upstream": "npm:buffer@5 (>= 5.2.0, < 6) with base64-js and ieee754, browserify --standalone buffer",
+      "match": "unverified",
+      "changes": "No published file has these bytes (committed 5e1450cc1, 2020); the version range comes from its error texts.",
+      "sha256": "bb2ceead04209a46265457b156acd6d6a521b32654efaf3c8958936be6a0b71e",
+      "license": "MIT",
+      "notice": "none in the file (upstream LICENSE of npm:buffer)",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    },
+    {
+      "path": "LMexpress/engine/senpa_module.js",
+      "name": "Senpa.io WASM runtime (Emscripten glue)",
+      "version": "45704877b",
+      "upstream": "https://senpa.io (glue of its bundle.wasm)",
+      "match": "modified",
+      "changes": "Legend Mod changed only the IIFE wrapper, the wasm URL (aa78a6496) and the window._SenpaModule export.",
+      "sha256": "eed6dd6cd8cea13d9563d9597aec0cb79b38f47c543b07011dc82fddf8952ae3",
+      "license": "NOASSERTION",
+      "notice": "none (Senpa.io states no licence)",
+      "consumers": [
+        "LMexpress/engine/core/world/ws-client.ts"
+      ]
+    },
+    {
+      "path": "LMexpress/addons/compatibility/socket-io.min.js",
+      "name": "socket.io-client",
+      "version": "1.7.4",
+      "upstream": "npm:socket.io-client@1.7.4/dist/socket.io.min.js (1.7.2 and 1.7.3 ship the same code)",
+      "match": "whitespace",
+      "changes": "Re-indented by a code formatter; identical to the published file apart from whitespace.",
+      "sha256": "373a80cba3ef59e1a7bb7ebf017cb419f2213e4f0b93d9bba492bd9d6cdc13a0",
+      "license": "MIT",
+      "notice": "none in the file (upstream LICENSE of npm:socket.io-client)",
+      "consumers": [
+        "LMexpress/addons/compatibility/LMAgartool.ts"
+      ]
+    },
+    {
+      "path": "ExampleScripts/socket-io.min.js",
+      "name": "socket.io-client",
+      "version": "1.7.4",
+      "upstream": "npm:socket.io-client@1.7.4/dist/socket.io.min.js",
+      "match": "whitespace",
+      "changes": "Byte-identical copy of LMexpress/addons/compatibility/socket-io.min.js at its old address.",
+      "sha256": "373a80cba3ef59e1a7bb7ebf017cb419f2213e4f0b93d9bba492bd9d6cdc13a0",
+      "license": "MIT",
+      "notice": "none in the file (upstream LICENSE of npm:socket.io-client)",
+      "consumers": [],
+      "externalConsumers": "AgarTool bridges installed before bd316285e load https://jimboy3100.github.io/ExampleScripts/socket-io.min.js (developers/audit/public-urls.json)."
+    },
+    {
+      "path": "LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js",
+      "name": "socket.io-client",
+      "version": "1.4.5",
+      "upstream": "https://cdnjs.cloudflare.com/ajax/libs/socket.io/1.4.5/socket.io.min.js",
+      "match": "final-newline",
+      "sha256": "db16ee93f01330547f607bb006d503e607db053d8b0916cf108fa5f7c7041e4b",
+      "license": "MIT",
+      "notice": "none in the file (upstream LICENSE of npm:socket.io-client)",
+      "consumers": [
+        "LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.ts"
+      ]
+    },
+    {
+      "path": "ExampleScripts/AgarPacketSniffer/socket.io_agar.js",
+      "name": "socket.io-client",
+      "version": "1.4.5",
+      "upstream": "https://cdnjs.cloudflare.com/ajax/libs/socket.io/1.4.5/socket.io.min.js",
+      "match": "final-newline",
+      "changes": "Byte-identical copy of LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js at its old address.",
+      "sha256": "db16ee93f01330547f607bb006d503e607db053d8b0916cf108fa5f7c7041e4b",
+      "license": "MIT",
+      "notice": "none in the file (upstream LICENSE of npm:socket.io-client)",
+      "consumers": [],
+      "externalConsumers": "AgarPacketSniffer v2 userscripts installed from ExampleScripts/ before bd316285e @require this address (developers/audit/public-urls.json)."
+    }
+  ],
+  "external": [
+    {
+      "url": "https://cdn.jsdelivr.net/npm/@twemoji/api@17.0.3/dist/twemoji.min.js",
+      "name": "Twemoji",
+      "version": "17.0.3",
+      "upstream": "npm:@twemoji/api@17.0.3/dist/twemoji.min.js",
+      "integrity": "sha384-Y5xukbGJwykbHHkTbLJykYLcBPFxrwipTbEh0puxhkz9CZ90raTPGe2Ks4vCxsYU",
+      "license": "MIT AND CC-BY-4.0",
+      "notice": "LICENSE of npm:@twemoji/api@17.0.3",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html",
+        "nicks/emoji/index.html"
+      ]
+    },
+    {
+      "url": "https://www.google.com/recaptcha/api.js",
+      "name": "Google reCAPTCHA",
+      "version": "service",
+      "upstream": "https://www.google.com/recaptcha/api.js (Google service script, changes without notice: no SRI possible)",
+      "integrity": null,
+      "license": "NOASSERTION",
+      "notice": "Google reCAPTCHA terms of service",
+      "consumers": [
+        "play.html",
+        "LMexpress/LMexpress.html"
+      ]
+    }
+  ],
+  "firstParty": [
+    {
+      "path": "LMexpress/vendor/Youtubeiframe_api.ts",
+      "reason": "Own code (TypeScript source of Youtubeiframe_api.js); it loads https://www.youtube.com/iframe_api."
+    },
+    {
+      "path": "LMexpress/vendor/Youtubeiframe_api.js",
+      "reason": "Generated from Youtubeiframe_api.ts; kept at its public address."
+    }
+  ]
+}
