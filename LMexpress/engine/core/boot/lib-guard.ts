@@ -1,4 +1,4 @@
-/* lib-guard.js — Library guards, console ad filter, LMEvents bus & core engine object setup.
+/* lib-guard.js — Library guards, console ad filter, LMEvents bus, _lmHooks (internal hooks) & core engine object setup.
  * Extracted from LMexpress/engine/ogario.v4.js (L1-L224).
  */
 interface LmGuardCollection {
@@ -301,6 +301,48 @@ interface LmGuardSwitchConstructor {
     var ev = { _lm: 1, on: on, off: off, once: once, emit: emit, _has: _has, api: Object.freeze(api) };
     Object.freeze(ev);
     try { Object.defineProperty(window, 'LMEvents', { value: ev, writable: false, enumerable: true, configurable: false }); } catch (e) { window.LMEvents = ev; }
+})();
+/* _lmHooks: the engine's internal hooks (event-driven EV-2), an extension of LMEvents for the mod's
+ * own owners: one owner announces a step (emit) and the owners that must follow it subscribe (on)
+ * instead of being called by it. Not for user scripts: not in developers/LMEvents.md or
+ * public-api.json; names and payloads are typed by LmHookMap (developers/types/modules.d.ts). Unlike
+ * LMEvents, payloads are passed as they are (not frozen, no context) and are delivered during the
+ * quiet replay rebuild too (_lmReplayQuiet), since core resets must run then. As in LMEvents,
+ * dispatch is synchronous and in registration order, a throwing listener is logged once and never
+ * stops the next one, and emit returns at once while nobody listens. */
+(function () {
+    if (window._lmHooks && window._lmHooks._lm === 1) return;
+    var L: Record<string, LmHookListener[]> = Object.create(null), failed = typeof WeakSet === 'function' ? new WeakSet<LmHookListener>() : null;
+    function on(name: string, fn: LmHookListener) {
+        if (typeof name !== 'string' || typeof fn !== 'function') return hooks;
+        (L[name] || (L[name] = [])).push(fn);
+        return hooks;
+    }
+    function off(name: string, fn: LmHookListener) {
+        var a = L[name];
+        if (!a) return hooks;
+        a = a.filter(function (l: LmHookListener) { return l !== fn; });
+        if (a.length) L[name] = a; else delete L[name];
+        return hooks;
+    }
+    function listened(name: string) {
+        var a = L[name];
+        return !!(a && a.length);
+    }
+    function emit(name: string, data: unknown) {
+        var a = L[name];
+        if (!a || !a.length) return;
+        a = a.slice();
+        for (var i = 0; i < a.length; i++) {
+            try { a[i].call(null, data); } catch (e) {
+                if (failed && failed.has(a[i])) continue;
+                if (failed) failed.add(a[i]);
+                try { console.warn('[LM] a "' + name + '" hook listener failed:', e); } catch (e2) { }
+            }
+        }
+    }
+    var hooks = Object.freeze({ _lm: 1, on: on, off: off, emit: emit, has: listened });
+    try { Object.defineProperty(window, '_lmHooks', { value: hooks, writable: false, enumerable: false, configurable: false }); } catch (e) { window._lmHooks = hooks; }
 })();
 /* lmStateCell: one owned value and its one writer, for new state stores (centralized-state STATE-1).
  * set(value, why) returns whether it was applied: the same value (Object.is) is a no-op (no

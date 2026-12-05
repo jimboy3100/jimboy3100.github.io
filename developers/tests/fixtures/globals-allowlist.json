@@ -220,7 +220,8 @@
   "_lmCore_config_challenges": "the loaded flag of engine/core/agar-config/config-challenges.js (moved out of config-economy.js, #80 G7), read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_config_products": "the loaded flag of engine/core/agar-config/config-products.js (moved out of config-economy.js, #80 G7), read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_config_events": "the loaded flag of engine/core/agar-config/config-events.js (moved out of config-economy.js, #80 G7), read by the ogario.v4.js boot loader (MODULES)",
-  "lmStateCell": "lib-guard.js (centralized-state STATE-1): the one typed state-cell primitive (get / set(value, why) / generation / why / at / onChange, refusals counted in lmCounters, an LMEvents event only while listened), a classic-script top-level function next to LMEvents so that the owners in other core files, modules and later state packages share one writer instead of re-implementing it; read by developers/tests/libguard.js"
+  "lmStateCell": "lib-guard.js (centralized-state STATE-1): the one typed state-cell primitive (get / set(value, why) / generation / why / at / onChange, refusals counted in lmCounters, an LMEvents event only while listened), a classic-script top-level function next to LMEvents so that the owners in other core files, modules and later state packages share one writer instead of re-implementing it; read by developers/tests/libguard.js",
+  "_lmHooks": "lib-guard.js (event-driven EV-2): the engine's internal hook channel (on / off / emit / has, typed by LmHookMap in developers/types/modules.d.ts), next to LMEvents and defined once at boot before any engine file or module, so that an owner in one file announces a step and the owners in other files (engine core, modules, LMmobile) subscribe instead of being called; non-enumerable and internal: not in developers/LMEvents.md or public-api.json; read by developers/tests/lmhooks.js"
  },
  "baseline": [
   "AddAgarBannedUIDs",

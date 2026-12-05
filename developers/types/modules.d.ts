@@ -1,6 +1,7 @@
 /* Feature modules (LMexpress/modules/**): the page globals they use by bare name
  * or on window, and the shared surfaces they talk through. Referenced from lm-globals.d.ts.
  *   LMEvents  engine/core/boot/lib-guard.js (developers/LMEvents.md): typed once here
+ *   _lmHooks  engine/core/boot/lib-guard.js: the internal hooks (LmHookMap), typed here too
  *   window.LM utils/_namespace.js (LmModules in lm-globals.d.ts) */
 
 /* ------------------------------------------------------------------ LMEvents */
@@ -86,6 +87,32 @@ interface LmEvents {
 interface Window {
     /* lib-guard.js, defined at boot before any module (non-configurable) */
     LMEvents: LmEvents;
+}
+
+/* ------------------------------------------------------------------ _lmHooks */
+/* hook name -> its payload: the engine's internal hooks (lib-guard.js window._lmHooks, event-driven
+ * EV-2), for the mod's own owners only: not documented in developers/LMEvents.md, not in
+ * public-api.json, not for user scripts. The payload is passed as it is (not frozen, no context).
+ * Each change that adds an emit adds its hook here; none is emitted yet. */
+interface LmHookMap {
+}
+type LmHookName = keyof LmHookMap;
+/* what lib-guard.js stores and calls: any name, any payload. An intersection, as LMEvents'
+ * LmEventListener (app.d.ts): a plain function type would be checked as a strict callback against
+ * the typed on / off below, and lib-guard.js's implementation (any name) would not fit them */
+type LmHookListener = ((data: unknown) => unknown) & { readonly _lmHook?: never };
+interface LmHooks {
+    /* 1: the Legend Mod object (lib-guard.js) */
+    readonly _lm: number;
+    on<K extends LmHookName>(name: K, fn: (data: LmHookMap[K]) => void): LmHooks;
+    off<K extends LmHookName>(name: K, fn: (data: LmHookMap[K]) => void): LmHooks;
+    emit<K extends LmHookName>(name: K, data: LmHookMap[K]): void;
+    /* whether the hook has a listener: an emit site whose payload costs something checks it first */
+    has(name: LmHookName): boolean;
+}
+interface Window {
+    /* lib-guard.js, defined at boot before any module (non-configurable, not enumerable) */
+    _lmHooks: LmHooks;
 }
 
 /* ------------------------------------------------------------------ page globals used by bare name
