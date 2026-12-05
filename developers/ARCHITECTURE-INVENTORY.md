@@ -30,6 +30,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Region and server token | `master/master-client.ts` | 3 | 8 | reconnect.js, winstack.js, extension.js |
 | Protocol adapters | `core/protocols/registry.ts`, `core/world/ws-packet-guard.ts`, `core/world/packet-dispatcher.ts`, `core/world/proto-account.ts` | 5 | 5 | nativeproto.js, reconnect.js, lib/senpa-world.js |
 | World update | `core/protocols/world-reader.ts`, `core/world/agar-world-updates.ts`, `core/world/private-world-updates.ts` | 6 | 7 | cellparsers.js, lib/differential.js, elidentity.js |
+| Shared opcode reads | `core/protocols/opcode-readers.ts`, `core/world/packet-dispatcher.ts`, `spect.ts` | 3 | 3 | packets.js, lib/source-paths.js, mergetimer.js |
 | Coordinates | `spect/coords.ts`, `spect.ts`, `core/world/world-cell-updates.ts` | 8 | 9 | spectcoords.js, debugviewports.js, weightcamera.js |
 | Ghost identity | `core/multibox/mb-ghosts.ts` | 14 | 11 | lbbots.js, fullmaplifecycle.js, clickfollow.js |
 | Cell model | `core/world/cell-index.ts`, `core/world/cell-pool.ts`, `core/world/cell-entity.ts`, `core/world/cell-motion.ts` | 11 | 13 | cellindex.js, cellcolors.js, fullmapfood.js |
@@ -141,7 +142,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/world/proto-account.ts`
   - order: play.html #133, LMexpress.html #133; timers: setTimeout 2
   - `unpackageMessage`: defined here; callers none outside its definers
-- tests: nativeproto.js, reconnect.js, lib/senpa-world.js, lib/source-paths.js, mergetimer.js, coupling.js, duplication.js, generated.js
+- tests: nativeproto.js, reconnect.js, lib/senpa-world.js, lib/source-paths.js, packets.js, mergetimer.js, coupling.js, duplication.js
 
 ## World update
 
@@ -158,6 +159,19 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `garixUpdateCells`: defined here; callers 1: engine/core/world/packet-dispatcher.ts
   - `_handleSigmallyCellUpdate`: defined here; callers 1: engine/core/protocols/sigmally.ts
 - tests: cellparsers.js, lib/differential.js, elidentity.js, mainflush.js, malformed.js, mergetimer.js, fullmapfood.js, lib/source-paths.js
+
+## Shared opcode reads
+
+- `LMexpress/engine/core/protocols/opcode-readers.ts`
+  - order: play.html #113, LMexpress.html #113; timers: none
+  - `lmOpcodeReaders`: defined here; callers 2: engine/core/world/packet-dispatcher.ts, engine/spect.ts
+- `LMexpress/engine/core/world/packet-dispatcher.ts`
+  - order: play.html #131, LMexpress.html #131; timers: setTimeout 2
+  - `_lmHandlePacket`: defined here; callers 1: engine/core/world/ws-packet-guard.ts
+- `LMexpress/engine/spect.ts`
+  - order: play.html #188, LMexpress.html #188; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
+  - `handleMessage`: defined here; callers not traced (defined in 4 files)
+- tests: packets.js, lib/source-paths.js, mergetimer.js, mainflush.js, mapborder.js, mbdeath.js, nativeproto.js, ingamespect.js
 
 ## Coordinates
 
@@ -435,7 +449,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/replay/replay-runtime.ts`
   - order: play.html #178, LMexpress.html #178; timers: setInterval 1, addEventListener 1
   - `LM_REPLAY_PROTOCOLS`: defined here; callers 3: engine/core/world/ws-replay.ts, modules/deathrecap.ts, modules/replaystudio.ts
-- tests: mergetimer.js, nativeproto.js, reconnect.js, lbbots.js, lib/senpa-world.js, lib/source-paths.js, chatunnamed.js, mapborder.js
+- tests: mergetimer.js, nativeproto.js, reconnect.js, lbbots.js, lib/senpa-world.js, lib/source-paths.js, packets.js, chatunnamed.js
 
 ## HTML escaping
 

@@ -38,6 +38,11 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   position, cell order), `aim-controller.js` (Scan Trick, line split), `world-init.js` (`setZoom`, `LM.init`).
 - `../protocols/world-reader.js`: `lmWalkWorldLayout(view, offset, onRec, lay)`, the binary walk of a world
   update in one `_lmWuLay` layout (bytes only: no connection, world or page state); `_lmWorldWalk` wraps it.
+- `../protocols/opcode-readers.js` (ARCH-A13): `lmOpcodeReaders`, the byte readers of the opcodes both
+  `_lmHandlePacket` and `Spect.handleMessage` (spect.js) decode: `camera17`, `ownCell32`, `board49`,
+  `board53` (53 and a raw 54), `border64`, `ghosts69`, `cipher241`, `clock242`. Bytes only, null (or `cut`)
+  for a packet too short; names go to the caller's decoder. What a packet means stays with each caller and
+  connection (checks, state, warnings or `_lmDecodeError`). 18, 20 and 85 carry no payload.
 - Protocol adapters (#80 A6), loaded right after it: `../protocols/registry.js` (`lmProtocolAdapterFor(conn)`:
   Sigmally, Senpa, Garix by `serverType`, else `agario` with `connectionIntegrity`, `legacy` without; the
   stream step `lmProtocolStreamMessage`: cipher, then `handleMessage`), `agario.js` (`agario`: 254 /
