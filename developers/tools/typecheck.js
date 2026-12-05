@@ -28,6 +28,10 @@
  * The dev dependency contract (devDeps, also run by developers/tools/doctor.js): package-lock.json records the
  * devDependencies of package.json at their pinned versions, and the @types/node major equals engines.node.
  *   --contracts-only   only the quick checks; the checker part prints "typecheck SKIP", not ok.
+ * After both projects pass, the any-flow ratchet (TS-06, below anyFlow) counts per file of tsconfig.check.json the
+ * accesses through Window's any index, through the any index of LmConnection / LmCell / LmProtoMessage and on an
+ * any receiver, prints the three totals and fails when a file has more than developers/tests/fixtures/anyflow-baseline.json.
+ *   --update           lowers that baseline (drops deleted files; never raises a count).
  * The check is incremental: tsc keeps what it learned (errors included) in
  * developers/node_modules/.cache/typecheck.tsbuildinfo (not committed) and on the next run reads
  * again only the files that changed and those that depend on them (a .d.ts change: most of them).
@@ -41,6 +45,7 @@
 const path = require("path");
 const fs = require("fs");
 const cp = require("child_process");
+const wt = require("worker_threads");
 const DEV = path.join(__dirname, '..');
 const ROOT = path.join(DEV, '..');
 const CONFIG = path.join(DEV, 'tsconfig.check.json');
@@ -447,11 +452,240 @@ function check(tsc, config) {
 function version(tsc) {
     return tsc.version || cp.spawnSync(tsc.cmd, tsc.pre.concat(['--version']), { encoding: 'utf8', shell: !!tsc.shell }).stdout.trim();
 }
+/* Any-flow ratchet (TS-06, MI-01): a semantic pass over the program of tsconfig.check.json (same roots and
+ * options, built in this process with the pinned TypeScript). Per implementation root it counts the property
+ * and element accesses (reads, writes and calls alike) that
+ *   window:      resolve only through the `[key: string]: any` index of Window (types/lm-globals.d.ts),
+ *   lmIndex:     resolve only through the any index of LmConnection, LmCell or LmProtoMessage (LmProtoFields),
+ *   anyReceiver: have a receiver whose type is any.
+ * window.foo.bar is one window access (.foo) and one any-receiver access (.bar). The counts per file are
+ * compared with developers/tests/fixtures/anyflow-baseline.json (a file not in it has 0): a file with more
+ * fails, fewer is printed as an improvement; node developers/tools/typecheck.js --update lowers the baseline,
+ * drops the entries of files the program no longer has and never raises a count. Each run also proves the
+ * ratchet on an in-memory candidate: the first root with `window.__lmNoSuch.x` appended must fail, naming it. */
+const ANYFLOW_BASELINE = path.join(DEV, 'tests', 'fixtures', 'anyflow-baseline.json');
+const ANYFLOW_KINDS = ['window', 'lmIndex', 'anyReceiver'];
+/* the interface that declares the any index -> its kind (LmProtoMessage takes its index from LmProtoFields) */
+const ANY_INDEX_OWNERS = Object.freeze({
+    Window: 'window', LmConnection: 'lmIndex', LmCell: 'lmIndex', LmProtoFields: 'lmIndex'
+});
+const ANY_INDEX_LABEL = Object.freeze({ LmProtoFields: 'LmProtoMessage' });
+const zeroCounts = () => ({ window: 0, lmIndex: 0, anyReceiver: 0 });
+const relPath = (file) => path.relative(ROOT, file).split(path.sep).join('/');
+/* the pinned TypeScript as a library (the same resolver as the build tools); throws without the pinned one */
+function anyFlowCompiler() {
+    const want = pinned();
+    const hit = resolvePackage('typescript', want);
+    if (!hit || !hit.exact) {
+        throw new Error('any-flow: TypeScript ' + want + ' (pinned in developers/package.json) not found as a library' +
+            (hit ? '; found ' + hit.found.join(', ') : ''));
+    }
+    return require(hit.dir);
+}
+/* the program of a browser project (default tsconfig.check.json) without its incremental cache; host and
+ * oldProgram let a candidate reuse an existing program */
+function anyFlowProgram(ts, config = CONFIG, host, oldProgram) {
+    const parsed = ts.getParsedCommandLineOfConfigFile(config, {}, {
+        ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, ' ')); }
+    });
+    if (!parsed)
+        throw new Error('any-flow: ' + config + ' not read');
+    if (parsed.errors.length)
+        throw new Error('any-flow: ' + ts.flattenDiagnosticMessageText(parsed.errors[0].messageText, ' '));
+    const options = { ...parsed.options, noEmit: true, incremental: false };
+    delete options.tsBuildInfoFile;
+    const roots = parsed.fileNames.filter((f) => !DECLARATION_ROOT.test(f));
+    const program = ts.createProgram({ rootNames: parsed.fileNames, options, ...(host ? { host } : {}), ...(oldProgram ? { oldProgram } : {}) });
+    return { program, roots, options };
+}
+/* the any index (string key, type any) of a receiver type whose declaration is in one of ANY_INDEX_OWNERS */
+function anyIndexOwner(ts, checker, type) {
+    for (const info of checker.getIndexInfosOfType(type)) {
+        if (!(info.type.flags & ts.TypeFlags.Any) || !(info.keyType.flags & ts.TypeFlags.String))
+            continue;
+        const owner = info.declaration && info.declaration.parent;
+        if (owner && ts.isInterfaceDeclaration(owner) && Object.prototype.hasOwnProperty.call(ANY_INDEX_OWNERS, owner.name.text)) {
+            return owner.name.text;
+        }
+    }
+    return null;
+}
+/* the property names an access asks for: [] for a numeric key the type has a number index for, null when
+ * the key is not a known string (it can only resolve through an index) */
+function accessNames(ts, checker, node, receiver) {
+    if (ts.isPropertyAccessExpression(node))
+        return ts.isPrivateIdentifier(node.name) ? [] : [node.name.text];
+    const key = node.argumentExpression;
+    if (ts.isStringLiteralLike(key))
+        return [key.text];
+    const kt = checker.getTypeAtLocation(key);
+    if (kt.flags & ts.TypeFlags.NumberLike)
+        return checker.getIndexInfoOfType(receiver, ts.IndexKind.Number) ? [] : null;
+    const parts = kt.isUnion() ? kt.types : [kt];
+    return parts.every((t) => t.isStringLiteral()) ? parts.map((t) => t.value) : null;
+}
+/* the counts of the given files of a program: per file (repository-relative path), totals and per index owner */
+function countAnyFlow(ts, program, files) {
+    const checker = program.getTypeChecker();
+    const perFile = {}, totals = zeroCounts(), owners = {};
+    for (const file of files) {
+        const sf = program.getSourceFile(file);
+        if (!sf)
+            throw new Error('any-flow: ' + relPath(file) + ' is not in the program');
+        const c = zeroCounts();
+        const visit = (n) => {
+            if (ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) {
+                const rt = checker.getTypeAtLocation(n.expression);
+                if (rt.flags & ts.TypeFlags.Any)
+                    c.anyReceiver++;
+                else {
+                    const ap = checker.getApparentType(checker.getNonNullableType(rt));
+                    const names = accessNames(ts, checker, n, ap);
+                    if (names === null || names.some((name) => !checker.getPropertyOfType(ap, name))) {
+                        const owner = anyIndexOwner(ts, checker, ap);
+                        if (owner) {
+                            c[ANY_INDEX_OWNERS[owner]]++;
+                            const label = ANY_INDEX_LABEL[owner] || owner;
+                            owners[label] = (owners[label] || 0) + 1;
+                        }
+                    }
+                }
+            }
+            ts.forEachChild(n, visit);
+        };
+        visit(sf);
+        for (const k of ANYFLOW_KINDS)
+            totals[k] += c[k];
+        perFile[relPath(file)] = c;
+    }
+    return { files: perFile, totals, owners };
+}
+/* the baseline file: { about, files: { path: { window, lmIndex, anyReceiver } } }; throws on a malformed one */
+function readAnyFlowBaseline(file = ANYFLOW_BASELINE) {
+    const data = configObject(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')), 'any-flow baseline');
+    const files = configObject(data.files, 'any-flow baseline files');
+    const out = {};
+    for (const [name, raw] of Object.entries(files)) {
+        const entry = configObject(raw, 'any-flow baseline ' + name), c = zeroCounts();
+        for (const k of ANYFLOW_KINDS) {
+            const v = entry[k];
+            if (typeof v !== 'number' || !Number.isInteger(v) || v < 0)
+                throw new Error('any-flow baseline ' + name + ': ' + k + ' is not a count');
+            c[k] = v;
+        }
+        out[name] = c;
+    }
+    return out;
+}
+/* current against baseline: rises (fail, naming the file and kind), falls (improvements) and stale entries
+ * (files the program no longer has, e.g. deleted ones; not a failure: --update drops them) */
+function compareAnyFlow(current, baseline) {
+    const rises = [], falls = [];
+    for (const name of Object.keys(current).sort()) {
+        const base = baseline[name] || zeroCounts();
+        for (const k of ANYFLOW_KINDS) {
+            const now = current[name][k], was = base[k];
+            if (now > was)
+                rises.push(name + ': ' + k + ' ' + now + ' > baseline ' + was);
+            else if (now < was)
+                falls.push(name + ': ' + k + ' ' + now + ' < baseline ' + was);
+        }
+    }
+    const stale = Object.keys(baseline).filter((name) => !Object.prototype.hasOwnProperty.call(current, name)).sort();
+    return { rises, falls, stale };
+}
+/* the lowered baseline: the current counts where none rose; stale and all-zero entries dropped; refuses a rise */
+function lowerAnyFlowBaseline(current, baseline) {
+    const { rises } = compareAnyFlow(current, baseline);
+    if (rises.length)
+        throw new Error('any-flow: --update never raises a count:\n  ' + rises.join('\n  '));
+    const out = {};
+    for (const name of Object.keys(current).sort()) {
+        const c = current[name];
+        if (ANYFLOW_KINDS.some((k) => c[k] > 0))
+            out[name] = { ...c };
+    }
+    return out;
+}
+function writeAnyFlowBaseline(files, file = ANYFLOW_BASELINE) {
+    const data = {
+        about: 'Any-flow counts of each implementation root of developers/tsconfig.check.json (developers/tools/typecheck.js): ' +
+            'window = accesses resolved only through the any index of Window, lmIndex = through the any index of LmConnection, ' +
+            'LmCell or LmProtoMessage, anyReceiver = accesses on an any receiver. A file with more fails (a file not listed has 0). ' +
+            'Lower it when an access is typed: node developers/tools/typecheck.js --update (it never raises a count).',
+        files
+    };
+    fs.writeFileSync(file, JSON.stringify(data, null, 1) + '\n');
+}
+/* the fixture contract: in a candidate of the program where `file` gets `window.__lmNoSuch.x` appended, the
+ * comparison with the current counts as baseline fails on exactly that file (window and anyReceiver rise) */
+function anyFlowContract(ts, base, current, file) {
+    const name = relPath(file);
+    const original = base.program.getSourceFile(file);
+    if (!original)
+        return ['any-flow contract: ' + name + ' is not in the program'];
+    const text = original.text + '\n;window.__lmNoSuch.x;\n';
+    const host = ts.createCompilerHost(base.options);
+    const same = (f) => rootKey(path.resolve(f)) === rootKey(path.resolve(file));
+    const getSourceFile = host.getSourceFile.bind(host), readFile = host.readFile.bind(host);
+    host.getSourceFile = (f, lang, ...rest) => same(f) ? ts.createSourceFile(f, text, lang)
+        : base.program.getSourceFile(f) || getSourceFile(f, lang, ...rest);
+    host.readFile = (f) => same(f) ? text : readFile(f);
+    const candidate = anyFlowProgram(ts, CONFIG, host, base.program);
+    const counted = countAnyFlow(ts, candidate.program, [file]).files;
+    const { rises } = compareAnyFlow(counted, { [name]: current[name] || zeroCounts() });
+    const want = [name + ': window ', name + ': anyReceiver '];
+    if (rises.length !== want.length || !want.every((w, i) => rises[i].startsWith(w))) {
+        return ['any-flow contract: appending window.__lmNoSuch.x to ' + name + ' gave ' +
+                (rises.length ? rises.join('; ') : 'no rise') + ' (expected window and anyReceiver to rise, naming the file)'];
+    }
+    return [];
+}
+function anyFlow() {
+    const t0 = Date.now();
+    const ts = anyFlowCompiler();
+    const base = anyFlowProgram(ts);
+    const result = countAnyFlow(ts, base.program, base.roots);
+    const problems = base.roots.length ? anyFlowContract(ts, base, result.files, base.roots[0]) : ['any-flow: no implementation roots'];
+    let baseline;
+    try {
+        baseline = readAnyFlowBaseline();
+    }
+    catch (e) {
+        problems.push('any-flow baseline ' + relPath(ANYFLOW_BASELINE) + ': ' + (e instanceof Error ? e.message : String(e)));
+        return { result, problems, falls: [], stale: [], lowered: null, ms: Date.now() - t0 };
+    }
+    const { rises, falls, stale } = compareAnyFlow(result.files, baseline);
+    problems.push(...rises.map((r) => 'any-flow rise: ' + r));
+    return { result, problems, falls, stale, lowered: rises.length ? null : lowerAnyFlowBaseline(result.files, baseline), ms: Date.now() - t0 };
+}
+/* anyFlow in a worker thread of this script, so that it runs while the checker processes run (a failure
+ * resolves to { error }) */
+function anyFlowInWorker() {
+    return new Promise((resolve) => {
+        const w = new wt.Worker(__filename, { workerData: { lmAnyFlow: true } });
+        w.once('message', (m) => resolve(m));
+        w.once('error', (e) => resolve({ error: 'any-flow: ' + e.message }));
+        w.once('exit', (code) => resolve({ error: 'any-flow: the worker exited with ' + code + ' without a result' }));
+    });
+}
 const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, CONFIG, PROBES_CONFIG,
     validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects,
-    mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode };
+    mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode,
+    ANYFLOW_BASELINE, anyFlow, anyFlowCompiler, anyFlowProgram, countAnyFlow, compareAnyFlow, lowerAnyFlowBaseline,
+    readAnyFlowBaseline, writeAnyFlowBaseline, anyFlowContract };
 Object.assign(module.exports, api);
-if (require.main === module) {
+if (!wt.isMainThread && wt.parentPort && wt.workerData?.lmAnyFlow === true) {
+    let report;
+    try {
+        report = anyFlow();
+    }
+    catch (e) {
+        report = { error: e instanceof Error ? e.message : String(e) };
+    }
+    wt.parentPort.postMessage(report);
+}
+else if (require.main === module) {
     const t0 = Date.now();
     const secs = () => ((Date.now() - t0) / 1000).toFixed(1) + ' s';
     const problems = contracts().concat(devDeps());
@@ -483,6 +717,8 @@ if (require.main === module) {
         console.log('typecheck FAILED: ' + (e instanceof Error ? e.message : String(e)));
         process.exit(1);
     }
+    /* the any-flow pass runs in a worker while the two checker processes run */
+    const flowPending = anyFlowInWorker();
     let totalFiles = 0, totalMs = 0;
     for (const cfg of configs) {
         const r = check(tsc, cfg);
@@ -496,7 +732,36 @@ if (require.main === module) {
         }
     }
     console.log('typecheck ok: ' + totalFiles + ' files strict, 0 errors, ' + v + ' (' + totalMs + ' ms)');
-    console.log('contracts ok (' + secs() + ')');
-    process.exit(0);
+    const update = process.argv.indexOf('--update') !== -1;
+    void flowPending.then((flow) => {
+        if ('error' in flow) {
+            console.log('typecheck FAILED: ' + flow.error);
+            process.exit(1);
+        }
+        const { totals, owners, files } = flow.result;
+        console.log('any-flow: Window index ' + totals.window + ', LmConnection/LmCell/LmProtoMessage index ' + totals.lmIndex +
+            ' (' + ['LmConnection', 'LmCell', 'LmProtoMessage'].map((o) => o + ' ' + (owners[o] || 0)).join(', ') + '), any receivers ' +
+            totals.anyReceiver + ' (' + Object.keys(files).length + ' files, ' + flow.ms + ' ms)');
+        if (flow.problems.length || !flow.lowered) {
+            console.log(flow.problems.join('\n'));
+            console.log('typecheck FAILED (' + flow.problems.length + ' any-flow errors; type the new accesses, never raise the baseline ' +
+                relPath(ANYFLOW_BASELINE) + ')');
+            process.exit(1);
+        }
+        if (update) {
+            writeAnyFlowBaseline(flow.lowered);
+            console.log('any-flow baseline lowered: ' + relPath(ANYFLOW_BASELINE) + ' (' + flow.falls.length + ' counts fell, ' +
+                flow.stale.length + ' stale entries dropped)');
+        }
+        else if (flow.falls.length || flow.stale.length) {
+            for (const f of flow.falls)
+                console.log('  any-flow improved: ' + f);
+            for (const f of flow.stale)
+                console.log('  any-flow stale baseline entry (file no longer checked): ' + f);
+            console.log('  lower the baseline: node developers/tools/typecheck.js --update');
+        }
+        console.log('contracts ok (' + secs() + ')');
+        process.exit(0);
+    });
 }
 module.exports = api;
