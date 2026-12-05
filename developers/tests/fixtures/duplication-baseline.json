@@ -891,14 +891,6 @@
   "clones": [
    {
     "members": [
-     "developers/tests/glbatch.js#findChrome",
-     "developers/tests/lib/bench-client.js#findChrome"
-    ],
-    "lines": 25,
-    "exact": true
-   },
-   {
-    "members": [
      "developers/tests/director.js#cut",
      "developers/tests/fullmaplifecycle.js#blk",
      "developers/tests/ingamespect.js#fnOf"

@@ -53,35 +53,12 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const offline = require("./offline");
+const glbatch = require("../glbatch");
 const { spawn } = cp;
 const here = path.join(__dirname, '..');
-function findChrome() {
-    if (process.env.CHROME_PATH)
-        return process.env.CHROME_PATH;
-    const cands = [];
-    if (process.platform === 'win32') {
-        for (const base of [process.env['ProgramFiles'], process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA, 'C:/Program Files', 'C:/Program Files (x86)']) {
-            if (base)
-                cands.push(path.join(base, 'Google/Chrome/Application/chrome.exe'), path.join(base, 'Chromium/Application/chrome.exe'));
-        }
-    }
-    else if (process.platform === 'darwin') {
-        cands.push('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium');
-    }
-    else {
-        const dirs = (process.env.PATH || '').split(path.delimiter).concat(['/usr/bin', '/usr/local/bin', '/snap/bin']);
-        for (const n of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'])
-            for (const d of dirs)
-                if (d)
-                    cands.push(path.join(d, n));
-    }
-    return cands.find((f) => { try {
-        return fs.statSync(f).isFile();
-    }
-    catch (_e) {
-        return false;
-    } });
-}
+/* Chrome's path (CHROME_PATH or the usual install locations): the one findChrome of the Chrome tests,
+ * glbatch.ts's, which cellcolors, skinbanks and skinqueue take too */
+const { findChrome } = glbatch;
 const TYPES = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.png': 'image/png', '.gif': 'image/gif',
     '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.woff': 'font/woff', '.woff2': 'font/woff2',
     '.ttf': 'font/ttf', '.ico': 'image/x-icon', '.wasm': 'application/wasm' };
