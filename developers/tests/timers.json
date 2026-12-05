@@ -1235,6 +1235,24 @@
    "reason": "Mobile: syncs the menu state every 2 s (page lifetime; skips hidden tabs)"
   },
   {
+   "file": "developers/loader/extension-content.ts",
+   "owner": "attempt",
+   "kind": "setTimeout",
+   "period": "1500",
+   "ms": 1500,
+   "count": 1,
+   "reason": "Extension content script (LMexpress/extension/content.js): one retry of the Legend page request 1.5 s after a failed answer (two tries, then the load error)"
+  },
+  {
+   "file": "developers/loader/userscript.ts",
+   "owner": "fetchFresh",
+   "kind": "setTimeout",
+   "period": "1500",
+   "ms": 1500,
+   "count": 2,
+   "reason": "Userscript loader (LMexpress.user.js): one retry of the Legend page fetch 1.5 s after a failed or non-Legend answer (two tries, then the load error; cleared on abort)"
+  },
+  {
    "file": "lib/lm-clan-page.ts",
    "owner": "(file)",
    "kind": "setInterval",

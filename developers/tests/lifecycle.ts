@@ -1,5 +1,6 @@
 /* Resource lifecycle ratchet (LC-1) and timer ledger (PERF-08). Static, no browser: every first-party
- * runtime source of LMexpress/, LMmobile/ and lib/ (the .ts where one exists, else the .js) is parsed
+ * runtime source of LMexpress/, LMmobile/ and lib/ (the .ts where one exists, else the .js), plus the
+ * loader and i18n runtime sources in developers/ whose outputs are generated, is parsed
  * with the pinned TypeScript (developers/tests/lib/source-ast.js scanAst) and its unpaired
  * acquisitions are counted per file and rule:
  *   interval  a setInterval whose id is discarded (the call is a statement of its own), or any
@@ -11,8 +12,8 @@
  *   worker    new Worker in a file with no .terminate() call;
  *   listener  window / document addEventListener run inside a function (not a file-scope IIFE nor a
  *             DOMContentLoaded / load / $(fn) / .ready(fn) / .forEach(fn) callback) with no removeEventListener of
- *             the same type in the file, no { once: true } and no guard flag (if (!E) { E = true; ... }
- *             or if (E) return; ... E = true in the same function).
+ *             the same type in the file, not DOMContentLoaded, no { once: true } and no guard flag
+ *             (if (!E) { E = true; ... } or if (E) return; ... E = true in the same function).
  * The counts are compared with developers/tests/fixtures/lifecycle-baseline.json: a file above its
  * count fails; below it asks for --update (which only lowers counts, never raises one).
  * Timer ledger (developers/tests/timers.json): every setInterval and every recurring setTimeout (a
@@ -54,6 +55,10 @@ const ROOT = path.join(__dirname, '..', '..');
 const BASE = path.join(__dirname, 'fixtures', 'lifecycle-baseline.json');
 const LEDGER = path.join(__dirname, 'timers.json');
 const DIRS = ['LMexpress', 'LMmobile', 'lib'];
+/* runtime sources outside DIRS whose outputs are generated (so skipped above): the userscript loader
+ * (LMexpress.user.js), the extension content script and its texts, and the i18n runtime (lib/lm-i18n.js) */
+const GENERATOR_SOURCES = ['developers/loader/userscript.ts', 'developers/loader/extension-content.ts', 'developers/loader/shared.ts',
+    'developers/i18n/runtime.ts', 'developers/i18n/extension-runtime.ts'];
 const SKIP = /(?:^|\/)(?:vendor|node_modules)\/|\.min\.js$|\.d\.[cm]?ts$|^LMexpress\/engine\/core\/render\/|^lib\/lm-monitor-|^monitor\//;
 const SOURCE = /\.(?:[cm]?ts|[cm]?js)$/;
 const RELEVANT = /setInterval|setTimeout|\.observe\b|WebSocket|createObjectURL|Worker\b|addEventListener/;
@@ -92,6 +97,7 @@ function listSources(root: string = ROOT): string[] {
         }
     };
     for (const d of DIRS) if (fs.existsSync(path.join(root, d))) walk(d);
+    for (const rel of GENERATOR_SOURCES) if (fs.existsSync(path.join(root, rel))) out.push(rel);
     return out.sort();
 }
 
@@ -341,7 +347,8 @@ function analyse(rel: string, text: string): FileResult {
         const t = p.call.arguments[0];
         if (!t) continue;
         const type = ts.isStringLiteralLike(t) ? t.text : short(t);
-        if (removedTypes.has(type)) continue;
+        /* DOMContentLoaded fires once per document: the listener is spent after it */
+        if (removedTypes.has(type) || type === 'DOMContentLoaded') continue;
         const opts = p.call.arguments[2] && unwrap(p.call.arguments[2]);
         if (opts && ts.isObjectLiteralExpression(opts) && opts.properties.some((q) => q.name && lastName(q.name as tsApi.Node) === 'once' && !(ts.isPropertyAssignment(q) && q.initializer.kind === K.FalseKeyword))) continue;
         if (guarded(p.call, p.fn)) continue;
