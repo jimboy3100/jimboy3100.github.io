@@ -531,6 +531,11 @@
    "lmIndex": 27,
    "anyReceiver": 47
   },
+  "LMexpress/engine/core/render/render-pixi-deathfx.ts": {
+   "window": 3,
+   "lmIndex": 0,
+   "anyReceiver": 0
+  },
   "LMexpress/engine/core/render/render-pixi-fx.ts": {
    "window": 5,
    "lmIndex": 5,
@@ -602,7 +607,7 @@
    "anyReceiver": 220
   },
   "LMexpress/engine/core/settings/theme-presets.ts": {
-   "window": 14,
+   "window": 11,
    "lmIndex": 0,
    "anyReceiver": 9
   },

@@ -162,6 +162,7 @@
         ['_lmCore_render_2d_rings', 'render/render-2d-rings.js'],
         ['_lmCore_render_2d_areas', 'render/render-2d-areas.js'],
         ['_lmCore_render_2d_overlays', 'render/render-2d-overlays.js'],
+        ['_lmCore_render_pixi_deathfx', 'render/render-pixi-deathfx.js'],
         ['_lmCore_hotkeys_setup', 'input/hotkeys-setup.js'],
         ['_lmCore_input_handlers', 'input/input-handlers.js'],
         ['_lmCore_core_init', 'boot/core-init.js'],

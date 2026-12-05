@@ -870,6 +870,10 @@
       "output": "LMexpress/engine/core/render/render-pixi-fx.js"
     },
     {
+      "source": "LMexpress/engine/core/render/render-pixi-deathfx.ts",
+      "output": "LMexpress/engine/core/render/render-pixi-deathfx.js"
+    },
+    {
       "source": "LMexpress/engine/core/render/render-pixi-world.ts",
       "output": "LMexpress/engine/core/render/render-pixi-world.js"
     },

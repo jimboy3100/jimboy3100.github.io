@@ -6498,8 +6498,8 @@ async function main(): Promise<void> {
             }
             /* P5 / P8: the Canvas2D drawing code on the PixiJS stand-in context against Canvas2D itself
              * (no GPU path draws these on WebGL: Canvas2D is the reference) */
-            /* P8: the death cinematic's own drawing code (theme-presets.js), in the scene's source */
-            const tp = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'settings', 'theme-presets.js'), 'utf8');
+            /* P8: the death cinematic's own drawing code (render-pixi-deathfx.js), in the scene's source */
+            const tp = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-deathfx.js'), 'utf8');
             const fnSrc = (name: string): string => {
                 const a = tp.indexOf('function ' + name + '(');
                 if (a < 0) throw new Error(name + ' not found');

@@ -12,7 +12,8 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   `lmRenderBackendPref`, its fold `lmFoldRenderBackend` (called by `lmFoldLegacySettings`) and notice
   `lmRenderBackendNote`, the Renderer select and change (`lmRenderBackendMenu`, `lmRenderBackendSet`),
   the anti-aliasing state and notice (`lmGlAAState`, `lmGlAASet`).
-- `theme-presets.js`: theme presets, `LM_THEME_SCHEMA`, `lmThemeValue`.
+- `theme-presets.js`: theme presets, `LM_THEME_SCHEMA`, `lmThemeValue`, the Expanding Land teams board
+  and chat helpers (the death FX: `../render/render-pixi-deathfx.js`).
 - `settings-theme.js`: `window.Settings` (theme load, save, apply).
 - Saving: `application.saveSettings(option, name)` in `../app/app-settings-storage.js`.
 - Export / import and cloud copies: `LMexpress/modules/settings/` (`settings-io.js`, `settings-ui.js`,

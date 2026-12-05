@@ -155,6 +155,7 @@
         ['_lmCore_render_2d_rings', 'render/render-2d-rings.js'],
         ['_lmCore_render_2d_areas', 'render/render-2d-areas.js'],
         ['_lmCore_render_2d_overlays', 'render/render-2d-overlays.js'],
+        ['_lmCore_render_pixi_deathfx', 'render/render-pixi-deathfx.js'],
         ['_lmCore_hotkeys_setup', 'input/hotkeys-setup.js'],
         ['_lmCore_input_handlers', 'input/input-handlers.js'],
         ['_lmCore_core_init', 'boot/core-init.js'],
@@ -178,12 +179,17 @@
         return true;
     }
     /* lm-required-failure:end */
-    for (var ri = 0; ri < requiredCore.length; ri++) {
-        if (window[requiredCore[ri][0]] === true) continue;
-        window._lmEngineBootReady = false;
-        markRequiredFailure('core/' + requiredCore[ri][1]);
-        return;
+    /* the first required core file that has not run fails the boot (true: one has not) */
+    function requiredCoreMissing(): boolean {
+        for (var ri = 0; ri < requiredCore.length; ri++) {
+            if (window[requiredCore[ri][0]] === true) continue;
+            window._lmEngineBootReady = false;
+            markRequiredFailure('core/' + requiredCore[ri][1]);
+            return true;
+        }
+        return false;
     }
+    if (requiredCoreMissing()) return;
 
     /* Preserve the original feature stubs, queued calls and observer on repeated execution. */
     if (window._lmCore_feature_loaders === true && window._lmEngineBootReady === true) return;

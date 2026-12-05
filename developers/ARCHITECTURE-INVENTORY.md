@@ -109,7 +109,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #124, LMexpress.html #124; timers: setInterval 1
   - `closeConnection`: defined here (also engine/core/app/app-ppv7.ts, engine/spect.ts); callers 7: engine/core/boot/core-init.ts, engine/core/multibox/mb-players.ts, engine/core/spectator/spect-controller.ts, engine/core/world/world-session.ts, engine/core/world/ws-client.ts, engine/spect/factories.ts, modules/practice.ts
 - `LMexpress/engine/spect.ts`
-  - order: play.html #198, LMexpress.html #198; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
+  - order: play.html #199, LMexpress.html #199; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
   - `connect`: defined here; callers not traced (defined in 10 files)
   - `closeConnection`: defined here (also engine/core/app/app-ppv7.ts, engine/core/world/ws-close.ts); callers 7: engine/core/boot/core-init.ts, engine/core/multibox/mb-players.ts, engine/core/spectator/spect-controller.ts, engine/core/world/world-session.ts, engine/core/world/ws-client.ts, engine/spect/factories.ts, modules/practice.ts
 - state named by the invariants:
@@ -170,19 +170,19 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #131, LMexpress.html #131; timers: setTimeout 2
   - `_lmHandlePacket`: defined here; callers 1: engine/core/world/ws-packet-guard.ts
 - `LMexpress/engine/spect.ts`
-  - order: play.html #198, LMexpress.html #198; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
+  - order: play.html #199, LMexpress.html #199; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
   - `handleMessage`: defined here; callers not traced (defined in 4 files)
 - tests: packets.js, lib/source-paths.js, mergetimer.js, mainflush.js, mapborder.js, mbdeath.js, nativeproto.js, ingamespect.js
 
 ## Coordinates
 
 - `LMexpress/engine/spect/coords.ts`
-  - order: play.html #194, LMexpress.html #194; timers: none
+  - order: play.html #195, LMexpress.html #195; timers: none
   - `lmRawToWorld`: defined here; callers 1: engine/spect.ts
   - `lmWorldToRaw`: defined here; callers 1: engine/spect.ts
   - `lmDisplayFlip`: defined here; callers 2: engine/spect.ts, engine/spect/anchors.ts
 - `LMexpress/engine/spect.ts`
-  - order: play.html #198, LMexpress.html #198; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
+  - order: play.html #199, LMexpress.html #199; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
   - `_lmXf`: defined here; callers none outside its definers
   - `detectOrientation`: defined here (also bots/botcore.ts); callers none outside its definers
   - `_lmCalibrate`: defined here; callers none outside its definers
@@ -268,10 +268,10 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `_lmSpecReconcile`: defined here; callers 1: engine/spect/fullmap-health.ts
   - `_lmSpecSetMode`: defined here; callers 5: engine/core/app/app-multibox.ts, engine/core/app/app-targeting.ts, engine/core/app/app-visibility.ts, engine/core/world/ws-actions.ts, engine/spect/fullmap-health.ts
 - `LMexpress/engine/spect/factories.ts`
-  - order: play.html #200, LMexpress.html #200; timers: none
+  - order: play.html #201, LMexpress.html #201; timers: none
   - `addFullSpectator`: defined here; callers 1: engine/core/spectator/spect-controller.ts
 - `LMexpress/engine/spect.ts`
-  - order: play.html #198, LMexpress.html #198; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
+  - order: play.html #199, LMexpress.html #199; timers: setTimeout 9, setInterval 3, addEventListener 1, new WebSocket 1
   - `_lmTileStateNow`: defined here; callers 1: engine/spect/fullmap-health.ts
 - `LMexpress/engine/core/multibox/mb-feed-match.ts`
   - order: play.html #41, LMexpress.html #41; timers: none
@@ -339,15 +339,15 @@ readers are a text scan, not a call graph: a name in another object of the same 
 ## Keyboard bindings
 
 - `LMexpress/engine/hotkeysCommand.ts`
-  - order: play.html #191, LMexpress.html #191; timers: none
+  - order: play.html #192, LMexpress.html #192; timers: none
   - `hotkeysCommand`: defined here; callers 6: engine/core/app/app-menu.ts, engine/core/app/app-settings-storage.ts, engine/core/input/hotkeys-setup.ts, engine/core/input/input-handlers.ts, engine/gamepad.ts, modules/smalltools.ts
 - `LMexpress/engine/core/input/hotkeys-setup.ts`
-  - order: play.html #182, LMexpress.html #182; timers: setTimeout 2, addEventListener 1, jQuery .on 4
+  - order: play.html #183, LMexpress.html #183; timers: setTimeout 2, addEventListener 1, jQuery .on 4
   - `loadHotkeys`: defined here; callers none outside its definers
   - `saveHotkeys`: defined here; callers none outside its definers
   - `migrateMouseControls`: defined here; callers 1: engine/core/app/app-menu.ts
 - `LMexpress/engine/core/input/input-handlers.ts`
-  - order: play.html #183, LMexpress.html #183; timers: setTimeout 2, requestAnimationFrame 2, addEventListener 10
+  - order: play.html #184, LMexpress.html #184; timers: setTimeout 2, requestAnimationFrame 2, addEventListener 10
   - `onkeydown`: defined here (also engine/core/world/world-init.ts); callers 2: addons/LMTiny.user.ts, addons/expanding-land.user.ts
   - `onkeyup`: defined here (also engine/core/world/world-init.ts); callers 2: addons/LMTiny.user.ts, addons/expanding-land.user.ts
 - tests: deadhotkeys.js, hudhide.js, lib/source-paths.js, loader-contract.js, zoomlevels.js, hotkeysautosave.js, bots.js, clickfollow.js
@@ -440,7 +440,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 ## Feature loading
 
 - `LMexpress/engine/core/loader/feature-loaders.ts`
-  - order: play.html #189, LMexpress.html #189; timers: none
+  - order: play.html #190, LMexpress.html #190; timers: none
   - `_lmLoader`: defined here; callers not traced (defined in 8 files)
   - `load`: defined here; callers not traced (defined in 18 files)
   - `isLoaded`: defined here; callers 1: modules/shop/shop-loader.ts
@@ -456,14 +456,14 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #131, LMexpress.html #131; timers: setTimeout 2
   - `_lmHandlePacket`: defined here; callers 1: engine/core/world/ws-packet-guard.ts
 - `LMexpress/engine/core/replay/replay-runtime.ts`
-  - order: play.html #188, LMexpress.html #188; timers: setInterval 1, addEventListener 1
+  - order: play.html #189, LMexpress.html #189; timers: setInterval 1, addEventListener 1
   - `LM_REPLAY_PROTOCOLS`: defined here; callers 3: engine/core/world/ws-replay.ts, modules/deathrecap.ts, modules/replaystudio.ts
 - tests: mergetimer.js, nativeproto.js, reconnect.js, lbbots.js, lib/senpa-world.js, lib/source-paths.js, packets.js, chatunnamed.js
 
 ## HTML escaping
 
 - `LMexpress/modules/utils/html-escape.ts`
-  - order: play.html #-, LMexpress.html #207; timers: none
+  - order: play.html #-, LMexpress.html #208; timers: none
   - `escapeHtml`: defined here; callers not traced (defined in 7 files)
   - `escapeBasic`: defined here (also modules/i18n/i18n-bridge.ts); callers 3: modules/director.ts, modules/theme/ui-kit.ts, modules/ui/copy-tools.ts
 - tests: helperowners.js, htmlsinks.js, copytools.js, director.js, dyinglightdirector.js, plugins.js, practice.js, shortcutrows.js

@@ -36,7 +36,12 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   meshes take (the custom WebGL contexts `gl` and `gridGl` are gone).
 - `render-pixi-*.js`: PixiJS, its backends, stage and meshes ([below](#pixijs-the-game-renderer));
   `render-pixi-skin-upload.js` the skin upload queue (`_lmQueueSkinUpload`, `_lmDropSkinJob`: the
-  off-main-thread decode and the pending job of each skin, emptied by `_lmScheduleSkinUploads`).
+  off-main-thread decode and the pending job of each skin, emptied by `_lmScheduleSkinUploads`);
+  `render-pixi-deathfx.js` (loaded after `render-2d-overlays.js`) the death FX taken out of
+  `../settings/theme-presets.js`: the death particle burst (`_spawnDeathBurst`, `_deathParticles`,
+  `_getParticleBlob`), the eat pulse and screen shake settings, and the Expanding Land death cinematic
+  (`_rememberExpandingLandPlayerVisual`, `_startExpandingLandDeathVisual`, `_elDeathVisual`,
+  `_drawExpandingLandDeathSnapshotCell`), started by the world files and drawn by `render-frame.js`.
 - Canvas2D cells: `Cell.draw` in `../world/cell-model.js`.
 
 ## Responsibilities

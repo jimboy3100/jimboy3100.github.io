@@ -3,7 +3,7 @@
  * particle colours inside the existing count and cap, the spawn burst through
  * drawRender.startSpawnBurst, the Game Over card class, each effect suppressible on its own and
  * nothing left after the theme is turned off. Also the Expanding Land death cinematic of
- * theme-presets (snapshot, surviving eater and its pulse, fallback, replay guard). node developers/tests/dlfx.js */
+ * render-pixi-deathfx.js (snapshot, surviving eater and its pulse, fallback, replay guard). node developers/tests/dlfx.js */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import fs = require('fs');
@@ -38,7 +38,7 @@ function burstHarness(dlApi: { particlePalette(): string[] | null } | null): Bur
         _isExpandingLandClient: () => true, LM: {}, _lmDl: !!dlApi, _lmDlApi: dlApi || null };
     vm.createContext(c);
     vm.runInContext('var _DEATH_PARTICLE_COUNT = 10, _DEATH_PARTICLE_SPEED = 350, _DEATH_PARTICLE_DURATION = 350, _DEATH_PARTICLE_SIZE_RATIO = 0.18, _deathParticles = [];' +
-        cutIn(main, 'function _spawnDeathBurst(', '\n/* ─── §3.2 defaultmapsettings'), c);
+        cutIn(main, 'function _spawnDeathBurst(', '\nwindow._lmCore_render_pixi_deathfx'), c);
     return c;
 }
 let h = burstHarness(null);
@@ -87,7 +87,7 @@ check('Reduced motion: none, also with Dying Light', h._deathParticles!.length =
 }
 
 /* 1b. the Expanding Land death cinematic: the real _rememberExpandingLandPlayerVisual and
- * _startExpandingLandDeathVisual of theme-presets (the snapshot taken while the live world exists, the
+ * _startExpandingLandDeathVisual of render-pixi-deathfx.js (the snapshot taken while the live world exists, the
  * surviving eater, its pulse only on the indexed live cell, the fallback after 2 s, the replay guard) */
 interface ElCellStub {
     id: number; x: number; y: number; size: number; color: string; targetNick: string; skin: string | null;
@@ -109,7 +109,9 @@ interface ElDeathCtx {
     state?: () => { visual: ElVisualStub | null; shake: number; lock: number; particles: unknown[] };
 }
 {
-    const elHelpers = cutIn(main, 'function _isExpandingLandClient(', 'function _drawExpandingLandDeathSnapshotCell(');
+    /* _isExpandingLandClient stays in theme-presets.js, the death cinematic is in render-pixi-deathfx.js */
+    const elHelpers = cutIn(main, 'function _isExpandingLandClient(', '\n/* ─── §3.2 defaultmapsettings') + '\n' +
+        cutIn(main, 'function _elCanDrawImageNode(', 'function _drawExpandingLandDeathSnapshotCell(');
     const elHarness = (o: { pulse?: boolean; quiet?: boolean } = {}): ElDeathCtx => {
         const c: ElDeathCtx = { env: { now: 10000, skin: { naturalWidth: 64 }, quiet: !!o.quiet, settings: { deathParticles: true, eatPulse: o.pulse !== false } } };
         vm.createContext(c);

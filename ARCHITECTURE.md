@@ -74,7 +74,7 @@ All tags are parser-blocking classic scripts, in this order:
    `economy/*` (potions, boosts, quests), `account/*` (user-settings, user-info), `world/leaderboard.js`,
    `spectator/follow-target.js`, `world/world-session.js`, `spectator/spect-controller.js`, `world/map-bounds.js`,
    `world/*` (world-cell-updates and its slices private-world-updates .. world-init, profiler), `render/*` (el-map, webgl-init, shaders, land, shapes, text, cells,
-   pixi-init, pixi-cells, pixi-text, pixi-world, pixi-fx, frame, 2d-overlays; the `webgl-*` files keep their
+   pixi-init, pixi-cells, pixi-text, pixi-world, pixi-fx, frame, 2d-overlays, pixi-deathfx; the `webgl-*` files keep their
    names but hold only the shared GLSL, packers and uploads of the PixiJS meshes since #74 R; PixiJS itself
    loads lazily through `L.load('pixi')`, started by `setCanvas`), `input/*`, `boot/core-init.js`, `ui/*`, `replay/replay-runtime.js`,
    `loader/feature-loaders.js` (starts the `L.load` features).
