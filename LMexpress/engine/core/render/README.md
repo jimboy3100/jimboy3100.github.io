@@ -104,7 +104,8 @@ the backend: `_lmPixiBoot()`, `_lmPixiChain()`, `lmRenderBackendPref()` (setting
 `node developers/tests/<name>.js`: `renderbatch.js`, `overlayfx.js`, `gltextstate.js`, `textskin.js`,
 `viewbounds.js`, `hotpaths.js`, `jelly.js`, `jellycadence.js`, `gridclear.js`, `spawnburst.js`,
 `frametime.js`, `weightcamera.js`, `skincache.js`, `fullmapgpu.js`, `cellcolors.js --no-chrome`,
-`pixiscene.js` (stage, adoption, context loss), `pixibackend.js` (backend chain, `?renderer=`, the
+`pixiscene.js` (stage, adoption, context loss; 30 renderer rounds with a counting stand-in PixiJS
+leave no live PixiJS object above baseline: `_lmPixiFreeOwnedDraws` frees them all), `pixibackend.js` (backend chain, `?renderer=`, the
 canvas backend), `fullmapfood.js`, `mapborder.js`. They check the PixiJS path and the Canvas2D
 painters; none needs the retired custom WebGL renderer (#74 R). Headless Chrome checks
 (`glbatch.js`: PixiJS against Canvas2D and the PNG goldens, `glbatch.js --pixi`, `skinbanks.js`,
