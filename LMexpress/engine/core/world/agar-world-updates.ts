@@ -40,7 +40,7 @@
         /** @param {Uint8Array} view @param {number} offset @param {((r: LmWuRecord) => void) | null} [onRec]
          * @param {LmWuLayout} [lay] @returns {number} */
         _lmWorldWalk(view: Uint8Array, offset: number, onRec?: ((r: LmWuRecord) => void) | null, lay?: LmWuLayout): number {
-            lay = lay || /** @type {LmWuLayout} */ ((this._lmWuLegacy() ? this._lmWuLay.legacy : this._lmWuLay.agar) as LmWuLayout);
+            lay = lay || (this._lmWuLegacy() ? this._lmWuLay.legacy : this._lmWuLay.agar);
             return lmWalkWorldLayout(view, offset, onRec, lay);
         },
         /* All or nothing: the packet is walked whole first (_lmWorldWalk) and only then applied,
@@ -56,6 +56,11 @@
             if (typeof lmMbWorldPacket === 'function') lmMbWorldPacket();
             this._lmUpdateCellsRun(view, offset);
         },
+        /* The apply of a world update updateCells walked whole, in phases: the own ids and team
+         * colours of this packet (_lmWuOwnIds, _lmWuTeamColours), the eat records (_lmWuEats), the
+         * cell records of the layout (_lmWuRecords), the remove list (_lmWuRemovals), then the commit
+         * and its events (merge timing, own death check, auto play). Each phase reads its section at
+         * the offset the one before it ended at; nothing is made per cell. */
         /** @param {LmWuBuffer} view @param {number} offset */
         _lmUpdateCellsRun(view: LmWuBuffer, offset: number) {
             /* (updateCells walked the whole packet first: every read below is inside it) */
@@ -68,23 +73,9 @@
             var _wasmT0 = 0, _jsT0 = 0;
             if (typeof performance !== 'undefined') _jsT0 = performance.now();
 
-            var encode = function () {
-                for (var text = ''; ;) {
-                    var string = view.readUInt8(offset++);
-                    if (0 === string) break;
-                    text += String.fromCharCode(string);
-                }
-                try {
-                    return decodeURIComponent(escape(text));
-                } catch (e) {
-                    return text;
-                }
-            };
-            this.time =
-                Date.now();
+            this.time = Date.now();
 
-            this.removePlayerCell =
-                false;
+            this.removePlayerCell = false;
 
 
             /*
@@ -97,13 +88,84 @@
              * Capture the last visible screen-space state NOW, while the
              * playerCells still exist.
              */
-            _rememberExpandingLandPlayerVisual(
-                this
-            );
+            _rememberExpandingLandPlayerVisual(this);
+
+            /* own-cell bookkeeping: the own ids of this packet, then the team colours */
+            this._lmWuOwnIds();
+            this._lmWuTeamColours();
+
+            /*
+             * ============================================================
+             * EAT EVENTS
+             * ============================================================
+             *
+             * IMPORTANT:
+             *
+             * Expanding Land uses THIS normal updateCells() parser.
+             *
+             * Cinematic death effects therefore belong HERE, not inside
+             * garixUpdateCells().
+             *
+             * Other servers continue using the exact normal eat animation.
+             */
+            /* (eatEventsLength: read and checked at the top) */
+            offset += 2;
 
 
-            /* Pre-build O(1) lookup structures once per packet instead of
-             * O(N) forEach/indexOf inside the per-cell loop. */
+            /*
+             * Exact server isolation.
+             *
+             * Do NOT use:
+             *
+             *     legendModFromWebsite
+             *     location.hostname
+             *     connectionIntegrity
+             *
+             * because those are not equivalent to actually being connected
+             * to the Expanding Land game protocol.
+             */
+            var _isExpandingLandEatFx = _isExpandingLandClient(this);
+
+            /* Expanding Land sends a cell's colour, skin and name only when it adds the cell;
+             * later records are plain updates. Our respawn wipe (onPlay / sendNick) clears cells
+             * the server still counts as ours, so they came back from those updates with no
+             * nick, skin or colour. Keep what each cell was added with until the server
+             * removes it (also from dropped updates: _lmCellIdentityScan). Elsewhere only once the
+             * multibox death switch (onPlayerDeath) has wiped the cells of an open socket. */
+            var _lmIdMem = _isExpandingLandEatFx ? (this._lmCellIdentity || (this._lmCellIdentity = new Map())) : (this._lmCellIdentity || null);
+            /* an own cell ate a virus (MergeTimerController: a pop, not a split) */
+            var _lmMtPop = this._lmWuEats(view, offset, eatEventsLength, _lmIdMem, _isExpandingLandEatFx);
+            offset += eatEventsLength * 8; /* eater, victim: 4 bytes each */
+
+            /* the cell records, up to id 0, then the remove list */
+            offset = this._lmWuRecords(view, offset, _lmIdMem);
+            this._lmWuRemovals(view, offset, _lmIdMem);
+
+            /* a packet that passed the walk in updateCells: a committed world update */
+            this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
+            if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, _lmMtPop); /* merge timing (LMexpress/engine/mergetimer.js): an accepted update */
+
+            this._lmOwnDeathCheck();
+
+            //window.counterCell=0;
+            if (
+                window.autoPlay &&
+                legendmod.play
+            ) {
+                calcTarget();
+            }
+
+
+            //if(defaultmapsettings.clickTargeting) clickTargeting.check();
+            //if (window.historystate && legendmod.play) {historystate();}
+
+
+
+        },
+        /* Own-cell bookkeeping at the start of a world update: the own ids of this packet. Pre-build
+         * O(1) lookup structures once per packet instead of O(N) forEach/indexOf inside the per-cell
+         * loop. */
+        _lmWuOwnIds() {
             if (!this._playerCellIDSet) {
                 this._playerCellIDSet = new Set();
             } else {
@@ -114,6 +176,9 @@
                     this._playerCellIDSet.add(this.playerCellIDs[_pidx]);
                 }
             }
+        },
+        /* The team colours of a world update (by teammate nick), before its records take them */
+        _lmWuTeamColours() {
             if (!this._teamColorMap) {
                 this._teamColorMap = new Map();
             }
@@ -149,82 +214,30 @@
                     }
                 }
             }
-
-            /*
-             * ============================================================
-             * EAT EVENTS
-             * ============================================================
-             *
-             * IMPORTANT:
-             *
-             * Expanding Land uses THIS normal updateCells() parser.
-             *
-             * Cinematic death effects therefore belong HERE, not inside
-             * garixUpdateCells().
-             *
-             * Other servers continue using the exact normal eat animation.
-             */
-            /* (eatEventsLength: read and checked at the top) */
-            offset += 2;
-
-
-            /*
-             * Exact server isolation.
-             *
-             * Do NOT use:
-             *
-             *     legendModFromWebsite
-             *     location.hostname
-             *     connectionIntegrity
-             *
-             * because those are not equivalent to actually being connected
-             * to the Expanding Land game protocol.
-             */
-            var _isExpandingLandEatFx =
-                _isExpandingLandClient(
-                    this
-                );
-
-            /* Expanding Land sends a cell's colour, skin and name only when it adds the cell;
-             * later records are plain updates. Our respawn wipe (onPlay / sendNick) clears cells
-             * the server still counts as ours, so they came back from those updates with no
-             * nick, skin or colour. Keep what each cell was added with until the server
-             * removes it (also from dropped updates: _lmCellIdentityScan). Elsewhere only once the
-             * multibox death switch (onPlayerDeath) has wiped the cells of an open socket. */
-            var _lmIdMem = _isExpandingLandEatFx ? (this._lmCellIdentity || (this._lmCellIdentity = new Map())) : (this._lmCellIdentity || null);
-            var _lmMtPop = false; /* an own cell ate a virus (MergeTimerController: a pop, not a split) */
-
-
+        },
+        /* The eat records of a world update (eatEventsLength pairs eater, victim from offset): each
+         * victim we have is moved towards its eater and removed (_lmWuEat). Returns true when an own
+         * cell of this packet ate a virus (MergeTimerController: a pop, not a split). */
+        _lmWuEats(view: LmWuBuffer, offset: number, eatEventsLength: number, _lmIdMem: Map<number, LmCellIdentity> | null, _isExpandingLandEatFx: boolean): boolean {
+            var _lmMtPop = false;
             for (
                 var length = 0;
                 length < eatEventsLength;
                 length++
             ) {
-                var eaterRawID =
-                    view.readUInt32LE(
-                        offset
-                    );
+                var eaterRawID = view.readUInt32LE(offset);
 
-                var victimRawID =
-                    view.readUInt32LE(
-                        offset + 4
-                    );
+                var victimRawID = view.readUInt32LE(offset + 4);
 
                 offset += 8;
                 if (_lmIdMem) _lmIdMem.delete(victimRawID);
 
 
                 /** @type {LmCell | undefined} */
-                var eaterID: LmCell | undefined =
-                    this.indexedCells[
-                        eaterRawID
-                    ];
+                var eaterID: LmCell | undefined = this.indexedCells[eaterRawID];
 
                 /** @type {LmCell | undefined} */
-                var victimID: LmCell | undefined =
-                    this.indexedCells[
-                        victimRawID
-                    ];
+                var victimID: LmCell | undefined = this.indexedCells[victimRawID];
 
 
                 /*
@@ -236,370 +249,371 @@
                     continue;
                 }
 
-
-                /*
-                 * Capture the CURRENT interpolated/rendered victim state
-                 * BEFORE changing any target values.
-                 *
-                 * This is especially important for the 600 ms player
-                 * absorption animation. Starting from stale startX/startY
-                 * would make the dying cell visibly jump backwards first.
-                 */
                 if (victimID.isVirus && eaterID && this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)) _lmMtPop = true;
-                var _victimStartX =
-                    victimID.x;
+                this._lmWuEat(eaterRawID, eaterID, victimRawID, victimID, _isExpandingLandEatFx);
+            }
+            return _lmMtPop;
+        },
+        /* One eat record whose victim we have: the eat animation from the victim's current state,
+         * the eat's events (_lmWuEatEvents), Expanding Land's death effects (_lmWuEatFx), then the
+         * victim's removal */
+        _lmWuEat(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, _isExpandingLandEatFx: boolean) {
+            /*
+             * Capture the CURRENT interpolated/rendered victim state
+             * BEFORE changing any target values.
+             *
+             * This is especially important for the 600 ms player
+             * absorption animation. Starting from stale startX/startY
+             * would make the dying cell visibly jump backwards first.
+             */
+            var _victimStartX = victimID.x;
 
-                var _victimStartY =
-                    victimID.y;
+            var _victimStartY = victimID.y;
 
-                var _victimStartSize =
-                    victimID.size;
+            var _victimStartSize = victimID.size;
 
-                /*
-                 * ========================================================
-                 * AUTHORITATIVE LOCAL-PLAYER DETECTION
-                 * ========================================================
-                 *
-                 * Do not trust only cell.isPlayerCell here.
-                 *
-                 * The ownership flag can already have become stale during
-                 * the same update packet. updateCells() made
-                 * _playerCellIDSet at packet entry specifically so we retain
-                 * authoritative ownership information throughout parsing.
-                 */
-                var _victimWasPlayer =
-                    !!victimID.isPlayerCell ||
-                    lmIdxOf(this.playerCells, victimID, '_playerIdx') !== -1 ||
-                    (
-                        this._playerCellIDSet &&
-                        this._playerCellIDSet.has(
-                            victimRawID
-                        )
-                    );
-
-
-                /*
-                 * Start the eat animation from this packet's timestamp.
-                 *
-                 * Do not depend on an old updateTime left behind by the
-                 * victim's previous movement update.
-                 */
-                victimID.time =
-                    this.time;
-
-                victimID.updateTime =
-                    this.time;
-
-                /*
-                 * moveCell() interpolates start -> target from updateTime, so the
-                 * start must be the current rendered state; otherwise the victim
-                 * snaps back to the previous packet's position first.
-                 */
-                victimID.startX =
-                    _victimStartX;
-
-                victimID.startY =
-                    _victimStartY;
-
-                victimID.startSize =
-                    _victimStartSize;
+            /*
+             * ========================================================
+             * AUTHORITATIVE LOCAL-PLAYER DETECTION
+             * ========================================================
+             *
+             * Do not trust only cell.isPlayerCell here.
+             *
+             * The ownership flag can already have become stale during
+             * the same update packet. updateCells() made
+             * _playerCellIDSet at packet entry specifically so we retain
+             * authoritative ownership information throughout parsing.
+             */
+            var _victimWasPlayer =
+                !!victimID.isPlayerCell ||
+                lmIdxOf(this.playerCells, victimID, '_playerIdx') !== -1 ||
+                (this._playerCellIDSet && this._playerCellIDSet.has(victimRawID));
 
 
-                /*
-                 * Normal eat destination.
-                 *
-                 * When the eater is unavailable, keep the victim at its
-                 * current position instead of throwing away the death FX.
-                 */
-                if (eaterID) {
-                    victimID.targetX =
-                        eaterID.x;
+            /*
+             * Start the eat animation from this packet's timestamp.
+             *
+             * Do not depend on an old updateTime left behind by the
+             * victim's previous movement update.
+             */
+            victimID.time = this.time;
 
-                    victimID.targetY =
-                        eaterID.y;
+            victimID.updateTime = this.time;
 
-                    victimID.targetSize =
-                        victimID.size;
-                } else {
-                    victimID.targetX =
-                        victimID.x;
+            /*
+             * moveCell() interpolates start -> target from updateTime, so the
+             * start must be the current rendered state; otherwise the victim
+             * snaps back to the previous packet's position first.
+             */
+            victimID.startX = _victimStartX;
 
-                    victimID.targetY =
-                        victimID.y;
+            victimID.startY = _victimStartY;
 
-                    victimID.targetSize =
-                        victimID.size;
-                }
+            victimID.startSize = _victimStartSize;
 
 
-                /* optional: remember who ate my cell (Game Over card "Eaten by") */
-                /* not when the eater is one of mine: own cell (ownership set of this packet) or my
-                 * multibox unit (its copy is stored under lmUnitCellId(id, unit number) with isPlayerCellMulti) */
-                /* (a server report from this death, lmKiller, is kept: the last remove packet can come after it) */
-                if (_victimWasPlayer && eaterID && !eaterID.isPlayerCell && !eaterID.isPlayerCellMulti && this.playerCells.indexOf(eaterID) === -1 &&
-                    !(this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)) &&
-                    !(window.spects || []).some(function (s) { var c = s && s.player && legendmod.indexedCells[lmUnitCellId(eaterRawID, s.number)]; return !!(c && c.isPlayerCellMulti); }) &&
-                    !(this._lmKiller && this._lmKiller.server && Date.now() - this._lmKiller.at < 3000)) {
-                    this._lmKiller = { nick: String(eaterID.targetNick || ''), mass: ~~(eaterID.size * eaterID.size / 100), virus: !!eaterID.isVirus, at: Date.now() };
-                }
-                /* my multibox unit ate my cell: a server lmKiller report right after would name that unit */
-                if (_victimWasPlayer && eaterID && !eaterID.isPlayerCell && (eaterID.isPlayerCellMulti ||
-                    (window.spects || []).some(function (s) { var c = s && s.player && legendmod.indexedCells[lmUnitCellId(eaterRawID, s.number)]; return !!(c && c.isPlayerCellMulti); }))) {
-                    this._lmKillerMultiAt = Date.now();
-                }
-                /* LMEvents 'kill': one of my cells ate a cell of another player (not food, ejected
-                 * mass, viruses or my multibox units' cells: on this connection the victim is the
-                 * main copy of a unit cell, lmMbOwnUnitCell); only built while someone listens */
-                if (eaterID && !_victimWasPlayer && window.LMEvents._has('kill') &&
-                    (eaterID.isPlayerCell || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID))) &&
-                    !victimID.isFood && !victimID.isEjected && !victimID.isVirus && !lmMbOwnUnitCell(victimID, victimRawID)) {
-                    window.LMEvents.emit('kill', { time: Date.now(), nick: String(victimID.targetNick || '').slice(0, 60), mass: ~~(victimID.size * victimID.size / 100) });
-                }
-                /* LMEvents 'merge': one of my cells ate another of mine (counted only while a script
-                 * listens; reported by calculatePlayerMassAndPosition) */
-                if (_victimWasPlayer && eaterID && window.LMEvents._has('merge') && (eaterID.isPlayerCell ||
-                    this.playerCells.indexOf(eaterID) !== -1 || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)))) {
-                    this._lmEvMergeN = (this._lmEvMergeN || 0) + 1;
-                }
-                /* Virus sound (Settings > Sounds): also when an own cell pops a virus or eats one at 16 pieces
-                 * (all servers), with the same sound as a virus shot */
-                if (eaterID && victimID.isVirus && (eaterID.isPlayerCell || eaterID.isPlayerCellMulti) && window.application &&
-                    defaultmapsettings.virusSound && Date.now() - (this._lmVirSndAt || 0) > 300) {
-                    this._lmVirSndAt = Date.now();
-                    application.playSound(application.virusSoundurl);
-                }
-                /* Death recap (LMexpress/modules/deathrecap.js): exact eats by and of my cells
-                 * (merges, viruses, kills, who ate my pieces); one flag check while its options are off */
-                if (window._lmDROn && eaterID) {
-                    var _lmDrMine = !!(eaterID.isPlayerCell || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)));
-                    /* my multibox unit eating my cell is no killer (the recap's killer is also the Game Over
-                     * card's "Eaten by" and the match history's): its copy, not this cell, may carry
-                     * isPlayerCellMulti, as in the "Eaten by" check above */
-                    /* my cell feeding my multibox unit is no "ate" either: on this connection the victim is
-                     * the main copy of the unit's cell, which never carries isPlayerCellMulti (the recap's
-                     * own test), so it is asked as the 'kill' check above asks (lmMbOwnUnitCell) */
-                    if ((_lmDrMine && (_victimWasPlayer || victimID.isFood || victimID.isEjected || victimID.isVirus ||
-                        !lmMbOwnUnitCell(victimID, victimRawID))) || (_victimWasPlayer && !eaterID.isPlayerCellMulti &&
-                        !(window.spects || []).some(function (s) { var c = s && s.player && legendmod.indexedCells[lmUnitCellId(eaterRawID, s.number)]; return !!(c && c.isPlayerCellMulti); }))) {
-                        try { window.LMDeathRecap.eat(eaterID, victimID, _lmDrMine, _victimWasPlayer, _victimStartSize); } catch (e) { }
-                    }
-                }
-                /* Replay Studio bookmarks (recording only): an own cell ate another player's cell (not one of
-                 * my multibox units') or popped a virus */
-                if (window._lmRecLive && eaterID && this === window.legendmod && !_victimWasPlayer && !victimID.isFood && !victimID.isEjected &&
-                    (eaterID.isPlayerCell || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)))) {
-                    if (victimID.isVirus) window._lmRecEv('v', 1);
-                    else if (!lmMbOwnUnitCell(victimID, victimRawID) && victimID.size * victimID.size >= 2500) window._lmRecEv('k', victimID.size * victimID.size / 100);
-                }
-                /*
-                 * ========================================================
-                 * EXPANDING LAND CINEMATIC EAT EFFECTS
-                 * ========================================================
-                 */
-                if (_isExpandingLandEatFx) {
+            /*
+             * Normal eat destination.
+             *
+             * When the eater is unavailable, keep the victim at its
+             * current position instead of throwing away the death FX.
+             */
+            if (eaterID) {
+                victimID.targetX = eaterID.x;
 
-                    /*
-                     * ----------------------------------------------------
-                     * 1. DEATH PARTICLES
-                     * ----------------------------------------------------
-                     *
-                     * Any meaningful normal cell can burst.
-                     *
-                     * Food and ejected mass are intentionally excluded.
-                     */
-                    if (
-                        !victimID.isFood &&
-                        !victimID.isEjected &&
-                        _victimStartSize > 36
-                    ) {
-                        _spawnDeathBurst(
-                            _victimStartX,
-                            _victimStartY,
-                            _victimStartSize,
-                            victimID.color ||
-                            '#808080',
-                            /* a virus, an own cell and a multibox unit's cell keep their colour
-                             * (Dying Light's colours are for the other players, as its skins).
-                             * The unit lookup runs only while Dying Light is on: unused without it */
-                            !!victimID.isVirus || (_lmDl && (_victimWasPlayer || !!victimID.isPlayerCellMulti ||
-                            lmMbOwnUnitCell(victimID, victimRawID)))
-                        );
-                    }
+                victimID.targetY = eaterID.y;
 
+                victimID.targetSize = victimID.size;
+            } else {
+                victimID.targetX = victimID.x;
 
-                    /*
-                     * ----------------------------------------------------
-                     * 2. EATER PULSE
-                     * ----------------------------------------------------
-                     *
-                     * The eater itself remains alive, therefore its
-                     * timestamp is consumed later by the render path.
-                     */
-                    if (
-                        eaterID &&
-                        defaultmapsettings
-                            .eatPulse
-                    ) {
-                        eaterID._eatPulseTime =
-                            Date.now();
-                    }
+                victimID.targetY = victimID.y;
 
-
-                    /*
-                     * ----------------------------------------------------
-                     * 3. PLAYER-ONLY CINEMATIC ABSORPTION
-                     * ----------------------------------------------------
-                     *
-                     * Other cells continue using the normal animation
-                     * duration.
-                     *
-                     * Player cells:
-                     *
-                     *     current position
-                     *          ↓
-                     *     eater position
-                     *
-                     * while:
-                     *
-                     *     current radius
-                     *          ↓
-                     *          0
-                     *
-                     * over _DEATH_SLOWMO_ANIM (600 ms).
-                     */
-                    if (
-                        _victimWasPlayer &&
-                        /* Death only when this was the last own cell and not one of our own cells eating it (merge). */
-                        this.playerCells.length <= 1 &&
-                        !(eaterID && eaterID.isPlayerCell)
-                    ) {
-                        /*
-                         * ====================================================
-                         * EXPANDING LAND — AUTHORITATIVE PLAYER DEATH FX
-                         * ====================================================
-                         */
-
-                        victimID._deathSlowMo =
-                            true;
-
-                        /*
-                         * Start from the CURRENT rendered state.
-                         */
-                        victimID.startX =
-                            _victimStartX;
-
-                        victimID.startY =
-                            _victimStartY;
-
-                        victimID.startSize =
-                            _victimStartSize;
-
-
-                        /*
-                         * Eat-pair packets give us the real eater, so use it.
-                         */
-                        victimID.targetX =
-                            eaterID
-                                ? eaterID.x
-                                : _victimStartX;
-
-                        victimID.targetY =
-                            eaterID
-                                ? eaterID.y
-                                : _victimStartY;
-
-                        /*
-                         * Complete absorption.
-                         */
-                        victimID.targetSize =
-                            0;
-
-
-                        /*
-                         * Restart the 600 ms interpolation exactly at the
-                         * current update packet time.
-                         */
-                        victimID.time =
-                            this.time;
-
-                        victimID.updateTime =
-                            this.time;
-
-                        victimID.alpha =
-                            0;
-
-
-                        /*
-                         * Screen shake begins NOW (not for a death Replay Studio handles
-                         * again to rebuild: lmReplayChatCut).
-                         */
-                        if (!window._lmReplayQuiet) _screenShakeStart =
-                            Date.now();
-
-
-                        /*
-                         * Launch overlay top-layer snapshot cinematic so death FX is
-                         * visible regardless of WebGL/Canvas rendering mode or server cell removals.
-                         */
-                        _startExpandingLandDeathVisual(
-                            this,
-                            'eat-pair'
-                        );
-
-
-                        /*
-                         * From this moment until the cinematic completes,
-                         * NO other death path is allowed to open stats,
-                         * overlays or helloContainer.
-                         */
-                        window._elDeathUiLockedUntil =
-                            Date.now() +
-                            _DEATH_SLOWMO_ANIM +
-                            50;
-
-
-                        console.log(
-                            '[EL DEATH FX] eater/victim path fired',
-                            {
-                                eaterID:
-                                    eaterRawID,
-
-                                victimID:
-                                    victimRawID,
-
-                                x:
-                                    _victimStartX,
-
-                                y:
-                                    _victimStartY,
-
-                                size:
-                                    _victimStartSize
-                            }
-                        );
-                    }
-                }
-
-
-                /*
-                 * removeCell() will remove it from authoritative active
-                 * collections, but _deathSlowMo victims are retained in
-                 * removedCells by the patch below.
-                 */
-                victimID.removeCell(true);
+                victimID.targetSize = victimID.size;
             }
 
+            this._lmWuEatEvents(eaterRawID, eaterID, victimRawID, victimID, _victimWasPlayer, _victimStartSize);
+            /*
+             * ========================================================
+             * EXPANDING LAND CINEMATIC EAT EFFECTS
+             * ========================================================
+             */
+            if (_isExpandingLandEatFx) {
+                this._lmWuEatFx(eaterRawID, eaterID, victimRawID, victimID, _victimWasPlayer, _victimStartX, _victimStartY, _victimStartSize);
+            }
+
+
+            /*
+             * removeCell() will remove it from authoritative active
+             * collections, but _deathSlowMo victims are retained in
+             * removedCells by the patch below.
+             */
+            victimID.removeCell(true);
+        },
+        /* The events of one eat (eaterID / victimID: the cells we have, or undefined; victimRawID's
+         * cell was ours by _victimWasPlayer; _victimStartSize: its size before the eat): who ate my
+         * cell, LMEvents 'kill' and 'merge', the virus sound, the death recap and the Replay Studio
+         * bookmarks */
+        _lmWuEatEvents(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, _victimWasPlayer: boolean, _victimStartSize: number) {
+            /* optional: remember who ate my cell (Game Over card "Eaten by") */
+            /* not when the eater is one of mine: own cell (ownership set of this packet) or my
+             * multibox unit (its copy is stored under lmUnitCellId(id, unit number) with isPlayerCellMulti) */
+            /* (a server report from this death, lmKiller, is kept: the last remove packet can come after it) */
+            if (_victimWasPlayer && eaterID && !eaterID.isPlayerCell && !eaterID.isPlayerCellMulti && this.playerCells.indexOf(eaterID) === -1 &&
+                !(this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)) &&
+                !(window.spects || []).some(function (s) { var c = s && s.player && legendmod.indexedCells[lmUnitCellId(eaterRawID, s.number)]; return !!(c && c.isPlayerCellMulti); }) &&
+                !(this._lmKiller && this._lmKiller.server && Date.now() - this._lmKiller.at < 3000)) {
+                this._lmKiller = { nick: String(eaterID.targetNick || ''), mass: ~~(eaterID.size * eaterID.size / 100), virus: !!eaterID.isVirus, at: Date.now() };
+            }
+            /* my multibox unit ate my cell: a server lmKiller report right after would name that unit */
+            if (_victimWasPlayer && eaterID && !eaterID.isPlayerCell && (eaterID.isPlayerCellMulti ||
+                (window.spects || []).some(function (s) { var c = s && s.player && legendmod.indexedCells[lmUnitCellId(eaterRawID, s.number)]; return !!(c && c.isPlayerCellMulti); }))) {
+                this._lmKillerMultiAt = Date.now();
+            }
+            /* LMEvents 'kill': one of my cells ate a cell of another player (not food, ejected
+             * mass, viruses or my multibox units' cells: on this connection the victim is the
+             * main copy of a unit cell, lmMbOwnUnitCell); only built while someone listens */
+            if (eaterID && !_victimWasPlayer && window.LMEvents._has('kill') &&
+                (eaterID.isPlayerCell || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID))) &&
+                !victimID.isFood && !victimID.isEjected && !victimID.isVirus && !lmMbOwnUnitCell(victimID, victimRawID)) {
+                window.LMEvents.emit('kill', { time: Date.now(), nick: String(victimID.targetNick || '').slice(0, 60), mass: ~~(victimID.size * victimID.size / 100) });
+            }
+            /* LMEvents 'merge': one of my cells ate another of mine (counted only while a script
+             * listens; reported by calculatePlayerMassAndPosition) */
+            if (_victimWasPlayer && eaterID && window.LMEvents._has('merge') && (eaterID.isPlayerCell ||
+                this.playerCells.indexOf(eaterID) !== -1 || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)))) {
+                this._lmEvMergeN = (this._lmEvMergeN || 0) + 1;
+            }
+            /* Virus sound (Settings > Sounds): also when an own cell pops a virus or eats one at 16 pieces
+             * (all servers), with the same sound as a virus shot */
+            if (eaterID && victimID.isVirus && (eaterID.isPlayerCell || eaterID.isPlayerCellMulti) && window.application &&
+                defaultmapsettings.virusSound && Date.now() - (this._lmVirSndAt || 0) > 300) {
+                this._lmVirSndAt = Date.now();
+                application.playSound(application.virusSoundurl);
+            }
+            /* Death recap (LMexpress/modules/deathrecap.js): exact eats by and of my cells
+             * (merges, viruses, kills, who ate my pieces); one flag check while its options are off */
+            if (window._lmDROn && eaterID) {
+                var _lmDrMine = !!(eaterID.isPlayerCell || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)));
+                /* my multibox unit eating my cell is no killer (the recap's killer is also the Game Over
+                 * card's "Eaten by" and the match history's): its copy, not this cell, may carry
+                 * isPlayerCellMulti, as in the "Eaten by" check above */
+                /* my cell feeding my multibox unit is no "ate" either: on this connection the victim is
+                 * the main copy of the unit's cell, which never carries isPlayerCellMulti (the recap's
+                 * own test), so it is asked as the 'kill' check above asks (lmMbOwnUnitCell) */
+                if ((_lmDrMine && (_victimWasPlayer || victimID.isFood || victimID.isEjected || victimID.isVirus ||
+                    !lmMbOwnUnitCell(victimID, victimRawID))) || (_victimWasPlayer && !eaterID.isPlayerCellMulti &&
+                    !(window.spects || []).some(function (s) { var c = s && s.player && legendmod.indexedCells[lmUnitCellId(eaterRawID, s.number)]; return !!(c && c.isPlayerCellMulti); }))) {
+                    try { window.LMDeathRecap.eat(eaterID, victimID, _lmDrMine, _victimWasPlayer, _victimStartSize); } catch (e) { }
+                }
+            }
+            /* Replay Studio bookmarks (recording only): an own cell ate another player's cell (not one of
+             * my multibox units') or popped a virus */
+            if (window._lmRecLive && eaterID && this === window.legendmod && !_victimWasPlayer && !victimID.isFood && !victimID.isEjected &&
+                (eaterID.isPlayerCell || (this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)))) {
+                if (victimID.isVirus) window._lmRecEv('v', 1);
+                else if (!lmMbOwnUnitCell(victimID, victimRawID) && victimID.size * victimID.size >= 2500) window._lmRecEv('k', victimID.size * victimID.size / 100);
+            }
+        },
+        /* Expanding Land's cinematic effects of one eat: the death particles, the eater pulse and,
+         * for my last cell, the 600 ms absorption, screen shake and death cinematic
+         * (_victimStartX / Y / Size: the victim before the eat) */
+        _lmWuEatFx(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, _victimWasPlayer: boolean, _victimStartX: number, _victimStartY: number, _victimStartSize: number) {
+            /*
+             * ----------------------------------------------------
+             * 1. DEATH PARTICLES
+             * ----------------------------------------------------
+             *
+             * Any meaningful normal cell can burst.
+             *
+             * Food and ejected mass are intentionally excluded.
+             */
+            if (
+                !victimID.isFood &&
+                !victimID.isEjected &&
+                _victimStartSize > 36
+            ) {
+                _spawnDeathBurst(
+                    _victimStartX,
+                    _victimStartY,
+                    _victimStartSize,
+                    victimID.color ||
+                    '#808080',
+                    /* a virus, an own cell and a multibox unit's cell keep their colour
+                     * (Dying Light's colours are for the other players, as its skins).
+                     * The unit lookup runs only while Dying Light is on: unused without it */
+                    !!victimID.isVirus || (_lmDl && (_victimWasPlayer || !!victimID.isPlayerCellMulti ||
+                    lmMbOwnUnitCell(victimID, victimRawID)))
+                );
+            }
+
+
+            /*
+             * ----------------------------------------------------
+             * 2. EATER PULSE
+             * ----------------------------------------------------
+             *
+             * The eater itself remains alive, therefore its
+             * timestamp is consumed later by the render path.
+             */
+            if (
+                eaterID &&
+                defaultmapsettings
+                    .eatPulse
+            ) {
+                eaterID._eatPulseTime = Date.now();
+            }
+
+
+            /*
+             * ----------------------------------------------------
+             * 3. PLAYER-ONLY CINEMATIC ABSORPTION
+             * ----------------------------------------------------
+             *
+             * Other cells continue using the normal animation
+             * duration.
+             *
+             * Player cells:
+             *
+             *     current position
+             *          ↓
+             *     eater position
+             *
+             * while:
+             *
+             *     current radius
+             *          ↓
+             *          0
+             *
+             * over _DEATH_SLOWMO_ANIM (600 ms).
+             */
+            if (
+                _victimWasPlayer &&
+                /* Death only when this was the last own cell and not one of our own cells eating it (merge). */
+                this.playerCells.length <= 1 &&
+                !(eaterID && eaterID.isPlayerCell)
+            ) {
+                /*
+                 * ====================================================
+                 * EXPANDING LAND — AUTHORITATIVE PLAYER DEATH FX
+                 * ====================================================
+                 */
+
+                victimID._deathSlowMo = true;
+
+                /*
+                 * Start from the CURRENT rendered state.
+                 */
+                victimID.startX = _victimStartX;
+
+                victimID.startY = _victimStartY;
+
+                victimID.startSize = _victimStartSize;
+
+
+                /*
+                 * Eat-pair packets give us the real eater, so use it.
+                 */
+                victimID.targetX = eaterID ? eaterID.x : _victimStartX;
+
+                victimID.targetY = eaterID ? eaterID.y : _victimStartY;
+
+                /*
+                 * Complete absorption.
+                 */
+                victimID.targetSize = 0;
+
+
+                /*
+                 * Restart the 600 ms interpolation exactly at the
+                 * current update packet time.
+                 */
+                victimID.time = this.time;
+
+                victimID.updateTime = this.time;
+
+                victimID.alpha = 0;
+
+
+                /*
+                 * Screen shake begins NOW (not for a death Replay Studio handles
+                 * again to rebuild: lmReplayChatCut).
+                 */
+                if (!window._lmReplayQuiet) _screenShakeStart = Date.now();
+
+
+                /*
+                 * Launch overlay top-layer snapshot cinematic so death FX is
+                 * visible regardless of WebGL/Canvas rendering mode or server cell removals.
+                 */
+                _startExpandingLandDeathVisual(this, 'eat-pair');
+
+
+                /*
+                 * From this moment until the cinematic completes,
+                 * NO other death path is allowed to open stats,
+                 * overlays or helloContainer.
+                 */
+                window._elDeathUiLockedUntil = Date.now() + _DEATH_SLOWMO_ANIM + 50;
+
+
+                console.log(
+                    '[EL DEATH FX] eater/victim path fired',
+                    {
+                        eaterID:
+                            eaterRawID,
+
+                        victimID:
+                            victimRawID,
+
+                        x:
+                            _victimStartX,
+
+                        y:
+                            _victimStartY,
+
+                        size:
+                            _victimStartSize
+                    }
+                );
+            }
+        },
+        /* The cell records of a world update from offset, up to id 0, in the agar.io / Expanding Land
+         * / MultiOgar layout or the protocol 6-10 one (_lmWuLegacy); returns the offset after the
+         * id 0. A record is read whole first (one record object, LM._lmWuCur, filled again for
+         * each record: nothing is made per cell), then given its identity and kind
+         * (_lmWuRecIdentity), its player's look (_lmWuRecLook) and its cell (_lmWuRecCell,
+         * _lmWuRecApply). */
+        _lmWuRecords(view: LmWuBuffer, offset: number, _lmIdMem: Map<number, LmCellIdentity> | null): number {
+            var encode = function () {
+                for (var text = ''; ;) {
+                    var string = view.readUInt8(offset++);
+                    if (0 === string) break;
+                    text += String.fromCharCode(string);
+                }
+                try {
+                    return decodeURIComponent(escape(text));
+                } catch (e) {
+                    return text;
+                }
+            };
+            var rec = this._lmWuCur || (this._lmWuCur = {
+                x: 0, y: 0, rawX: 0, rawY: 0, size: 0, flags: 0, ext: 0, legacy: false, ownerID: 0, cellType: -1,
+                color: null, serverColor: null, rawServerColor: null, skin: null, name: '', namePresent: false,
+                accountID: undefined, accountPresent: false, isFood: 0, isVirus: 0, isEjected: false, isFriend: 0,
+                look: null, cell: undefined, isNew: false
+            });
             var _lmLegacy = this._lmWuLegacy();
             for (var cellIdx = 0; ;) {
                 //extendedFlags = false;
                 var id = /** @type {CellId} the main connection: the id as sent */ ((view.readUInt32LE(offset)) as CellId);
                 if (offset += 4, 0 === id) break;
                 var x = view.readInt32LE(offset);
-                var _lmRawX = x; /* before Rotate Map (see cellUpdateCells._lmRawX) */
+                rec.rawX = x; /* before Rotate Map (see cellUpdateCells._lmRawX) */
                 if (window.legendmod.vector[window.legendmod.vnr][0]) x = this.translateX(x); //Sonia3
                 offset += 4;
                 var y = view.readInt32LE(offset);
-                var _lmRawY = y;
+                rec.rawY = y;
                 if (window.legendmod.vector[window.legendmod.vnr][1]) y = this.translateY(y); //Sonia3
                 offset += 4;
                 var size = view.readUInt16LE(offset);
@@ -615,17 +629,15 @@
                 if (!isLegacyMultiOgar) {
                     128 & flags && (extendedFlags = view.readUInt8(offset++));
                 }
-                //128 & d && (f = t.readUInt8(i++));	
+                //128 & d && (f = t.readUInt8(i++));
                 var color = null;
                 /* the colour exactly as the packet gave it (color is 0.9 of it, as always) */
                 var serverColor = null;
                 var skin = null;
                 var name = '';
                 var namePresent = false;
-                var accountID = null;
-                var isAgitated = false;
-                var isOwnEjected = false;
-                var isOtherEjected = false;
+                /** @type {number | undefined} */
+                var accountID: number | undefined = undefined;
                 if (2 & flags) { //offset
                     var r = view.readUInt8(offset++);
                     var g = view.readUInt8(offset++);
@@ -669,291 +681,322 @@
                     accountID = view.readUInt32LE(offset);
                     offset += 4;
                 }
-                /* (_lmIdMem) keep the colour, skin, name and account id of each non-food cell; a
-                 * cell we no longer have gets them back when the server only sends an update for
-                 * it (the account id finds its Facebook friend again: fbID) */
-                if (_lmIdMem && !(extendedFlags & 1)) {
-                    var _lmId = _lmIdMem.get(id);
-                    if (color || skin !== null || namePresent || accountPresent) {
-                        if (!_lmId) _lmIdMem.set(id, _lmId = { color: null, srv: null, skin: null, name: '', named: false });
-                        if (color) { _lmId.color = color; _lmId.srv = serverColor; }
-                        if (skin !== null) _lmId.skin = skin;
-                        if (namePresent) { _lmId.name = name; _lmId.named = true; }
-                        if (accountPresent) { _lmId.acc = accountID; _lmId.accKnown = true; }
-                    }
-                    if (_lmId && !this.indexedCells[id]) {
-                        if (!color) { color = _lmId.color; serverColor = _lmId.srv; }
-                        if (skin === null) skin = _lmId.skin;
-                        if (!namePresent && _lmId.named) { name = _lmId.name; namePresent = true; }
-                        if (!accountPresent && _lmId.accKnown) { accountID = _lmId.acc; accountPresent = true; }
-                    }
+                rec.x = x; rec.y = y; rec.size = size; rec.flags = flags; rec.ext = extendedFlags; rec.legacy = isLegacyMultiOgar;
+                rec.ownerID = imsoloOwnerID; rec.cellType = imsoloCellType;
+                rec.color = color; rec.serverColor = serverColor; rec.rawServerColor = null; rec.skin = skin;
+                rec.name = name; rec.namePresent = namePresent; rec.accountID = accountID; rec.accountPresent = accountPresent;
+                rec.look = null; rec.cell = undefined; rec.isNew = false;
+                this._lmWuRecIdentity(rec, id, _lmIdMem);
+                this._lmWuRecLook(rec, id);
+                this._lmWuRecApply(rec, id, this._lmWuRecCell(rec, id));
+            }
+            /* (no cell kept past the packet) */
+            rec.look = null; rec.cell = undefined;
+            return offset;
+        },
+        /* A record's identity and kind: what _lmIdMem kept for a cell we no longer have, the
+         * vanilla skins, the protocol 6-10 owner's name and the food, virus, ejected and friend
+         * flags */
+        _lmWuRecIdentity(rec: LmWuCellRec, id: CellId, _lmIdMem: Map<number, LmCellIdentity> | null) {
+            var flags = rec.flags, extendedFlags = rec.ext, isLegacyMultiOgar = rec.legacy;
+            var color = rec.color, serverColor = rec.serverColor, skin = rec.skin, name = rec.name, namePresent = rec.namePresent;
+            var accountID = rec.accountID, accountPresent = rec.accountPresent, imsoloOwnerID = rec.ownerID, imsoloCellType = rec.cellType;
+            /* (_lmIdMem) keep the colour, skin, name and account id of each non-food cell; a
+             * cell we no longer have gets them back when the server only sends an update for
+             * it (the account id finds its Facebook friend again: fbID) */
+            if (_lmIdMem && !(extendedFlags & 1)) {
+                var _lmId = _lmIdMem.get(id);
+                if (color || skin !== null || namePresent || accountPresent) {
+                    if (!_lmId) _lmIdMem.set(id, _lmId = { color: null, srv: null, skin: null, name: '', named: false });
+                    if (color) { _lmId.color = color; _lmId.srv = serverColor; }
+                    if (skin !== null) _lmId.skin = skin;
+                    if (namePresent) { _lmId.name = name; _lmId.named = true; }
+                    if (accountPresent) { _lmId.acc = accountID; _lmId.accKnown = true; }
                 }
-                if (skin || namePresent) {
-                    if (legendmod && legendmod.gameMode && legendmod.gameMode != ":teams") {
-                        this.vanillaskins(name, skin, color);
-                    }
-                }
-                // MultiOgar / LegacyProtocol (protocols 6-10): flag 0x40 and 0x80 come AFTER color/skin/name in byte stream
-                if (isLegacyMultiOgar && (flags & 0x40)) {
-                    /* (imsoloOwnerID: read with the record above) */
-                    if ((!namePresent || name === "") && this.imsoloPlayersByID && this.imsoloPlayersByID.has(imsoloOwnerID)) {
-                        var _ownerPlayer = this.imsoloPlayersByID.get(imsoloOwnerID);
-                        if (_ownerPlayer && _ownerPlayer.name) {
-                            name = _ownerPlayer.name;
-                            namePresent = true;
-                        }
-                    }
-                }
-                /* (flag 0x80: cell type and party code read with the record above) */
-                //Jimboy's
-                if (16 & flags) {
-                    //isAgitated = true;
-                }
-                if (32 & flags) {
-                    //isOwnEjected = true;
-                }
-                if (64 & flags) {
-                    //isOtherEjected = true;
-                }
-                //
-                //8 & d && (y = window.decodeURIComponent(escape(s())));
-                //var isVirus = 1 & flags,
-                //    isFood = 1 & extendedFlags,
-                //    isFriend = extendedFlags & 2,
-
-                const isVirus = flags & 1;
-                const isEjected = Boolean(flags & 32);
-                var isFood = extendedFlags & 1;
-                const isFriend = extendedFlags & 2;
-
-                // MultiOgar / LegacyProtocol: use cellType-based food detection (cellType 1 = food/pellet, 5 = event pellet)
-                if (isLegacyMultiOgar && imsoloCellType >= 0) {
-                    isFood = (imsoloCellType === 1 || imsoloCellType === 5) ? 1 : 0; // 1=pellet, 5=event pellet
-                } else if (extendedFlags & 1) {
-                    isFood = 1;
-                } else if (!LM.integrity) { //fix of food for private servers
-                    if (size <= 30 && name === '') isFood = 1; //only nameless small cells are food; pop pieces have names
-                }
-                //const invisible = this.staticX!=null?this.isInView(x, y):false;
-                //id = this.newID(id),
-                //x = this.getX(x),
-                //y = this.getY(y);	
-                //FOR COLOR
-                //if (!isVirus && !isFood && name != "" && this.gameMode != ":teams") {
-                //
-                //
-                /** @type {LmCell | undefined} */
-                var cellUpdateCells: LmCell | undefined = this.indexedCells[id];
-                /* a name that comes later for a live piece (agar.io too: a piece can come nameless
-                 * and get its name a few packets later): its look is decided again, once, as with
-                 * a colour record */
-                var _lmReRaw = null;
-                if (!color && name && cellUpdateCells && !cellUpdateCells._lmSrvName && cellUpdateCells._lmRawColor && !cellUpdateCells.isPlayerCell && !isFood && !isVirus) {
-                    /* (from the colour it has: a look it shared with another connection's copy
-                     * stays, unless the name has a team or nick colour) */
-                    _lmReRaw = cellUpdateCells._lmRawColor;
-                    serverColor = cellUpdateCells._lmServerColor || null;
-                    color = cellUpdateCells.color || _lmReRaw;
-                }
-                var rawServerColor = _lmReRaw || color;
-                var _lmLook = null, _lmTmColor = undefined, _lmNew = false;
-                /* The colour of a player's piece is decided once per player (lmMbLookPut, shared
-                 * with spect.js): a split piece is a new cell, and decided from the team / nick /
-                 * raw-colour state of its own moment, one player was drawn in two or three colours.
-                 * A record without the name is the known cell's player (a private server sends the
-                 * colour alone: also the player its look was given for); a new nameless piece is
-                 * the one named player of its server colour (lmMbRawName), or its own. */
-                var _lmIdCol = serverColor || rawServerColor, _lmSeq = /** @type {ConnectionGeneration | 0} 0: before the first connect */ ((this._connectSeq || 0) as ConnectionGeneration | 0);
-                /* (the known piece's player: one resolver with spect.js and the share step) */
-                var _lmColName = name || (cellUpdateCells ? lmMbLookName(cellUpdateCells, /** @type {ConnectionId} the main connection */ ((0) as ConnectionId), _lmSeq, _lmIdCol) : '');
-                var _lmOwnRec = cellUpdateCells ? !!cellUpdateCells.isPlayerCell : (this._playerCellIDSet ? this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) != -1);
-                /* a new socket: the old one's looks go (lmMbLooksDropSrc), once */
-                if (this._lmLookSeq !== _lmSeq) {
-                    if (this._lmLookSeq !== undefined) lmMbLooksDropSrc(/** @type {ConnectionId} the main connection */ ((0) as ConnectionId), this._lmLookSeq);
-                    this._lmLookSeq = _lmSeq;
-                }
-                if (!isVirus && !isFood) {
-                    /* split pieces come without the name: private servers, Expanding Land */
-                    var _lmNamelessPieces = !isEjected && _lmIdCol && (!LM.integrity || _isExpandingLandClient(this));
-                    /* (only near a live piece of that player: where its split piece can be) */
-                    if (!_lmColName && _lmIdCol && !isEjected) _lmColName = lmMbRawName(/** @type {ConnectionId} the main connection */ ((0) as ConnectionId), _lmSeq, _lmIdCol, x, y, size);
-                    /* Ejected mass keeps its server colour (it took the teammate's or nick's). A
-                     * nick's colour is one live player's (lmMbNickOwns): two players of one nick
-                     * at once are two colours (the second one took the first one's, and so did its
-                     * nameless pieces); a player of that nick after it (a respawn) takes it. */
-                    var _lmNickOn = this.gameMode != ":teams" && this.gameMode != ":party" && !isEjected;
-                    if (_lmNickOn && _lmColName != "" && !_lmOwnRec && _lmIdCol) _lmNickOn = lmMbNickOwns(/** @type {ConnectionId} the main connection */ ((0) as ConnectionId), _lmSeq, _lmIdCol, _lmColName);
-                    if (_lmColName != "" && _lmNickOn) {
-                        /* Team colour first: a nick cached before the team relay gave its
-                         * colour must not keep the raw server colour for the session. */
-                        _lmTmColor = this._teamColorMap ? this._teamColorMap.get(_lmColName) : undefined;
-                        if (_lmTmColor) {
-                            color = _lmTmColor;
-                        } else if (LM.cellcolors[_lmColName]) {
-                            /* the colour first seen for this nick on this server (all its cells one
-                             * colour; the spectators read the same one) */
-                            color = LM.cellcolors[_lmColName];
-                        }
-                    }
-                    /* the player's look on this connection (its first pieces' colour, or the one
-                     * another connection's copy of it was shown with: each connection gets its own
-                     * server colour for one player); a team colour replaces it */
-                    if (_lmIdCol && color && !_lmOwnRec && !isEjected) {
-                        /* (a nameless one: the look of its split group, by its cell or place) */
-                        _lmLook = lmMbLookPut(/** @type {ConnectionId} the main connection */ ((0) as ConnectionId), _lmSeq, _lmIdCol, _lmColName, color, !!_lmTmColor, /** @type {LmCell | null} undefined for a new cell, read as null */ ((cellUpdateCells) as LmCell | null), x, y, size);
-                        if (_lmLook) color = _lmLook.c;
-                        if (_lmLook && name) lmMbRawNote(/** @type {ConnectionId} the main connection */ ((0) as ConnectionId), _lmSeq, _lmIdCol, name, _lmLook, !!_lmNamelessPieces, x, y, size);
-                    }
-                    /* the nick's colour is the one its piece is shown with, stored after the look
-                     * was read (stored from the server colour before, the first piece showed the
-                     * look and every later one the server colour) */
-                    if (_lmColName != "" && _lmNickOn && !_lmTmColor && !LM.cellcolors[_lmColName] && color) LM.cellcolors[_lmColName] = color;
-                }
-                //
-                if (imsoloOwnerID > 0) {
-                    cellUpdateCells ? (cellUpdateCells.imsoloOwnerID = imsoloOwnerID) : null;
-                }
-                if (cellUpdateCells) {
-                    /* an own cell's later colour record (or the first, for a piece made without
-                     * one): the server colour is kept for "My custom colour" off
-                     * (_lmOwnColorsRestore), the cell keeps the profile colour (it was set to the
-                     * server colour, the renderers still drew the profile colour) */
-                    if (cellUpdateCells.isPlayerCell && color && this.gameMode != ":teams") {
-                        if (rawServerColor) cellUpdateCells.rawServerColor = rawServerColor;
-                        var _lmPp = typeof profiles !== 'undefined' ? profiles[application.selectedProfile] : null;
-                        if (_lmPp && _lmPp.color && defaultmapsettings.myCustomColor) color = _lmPp.color;
-                    }
-                    /* the player's look, colour and kept look together (lmMbApplyLook); an own
-                     * cell, or one with no look, as before: a copy that took the colour another
-                     * connection's copy was shown with keeps it while the server's colour stays */
-                    if (color &&!cellUpdateCells.isFood && !cellUpdateCells.isVirus && !(_lmLook && lmMbApplyLook(cellUpdateCells, _lmLook)) &&
-                        !(cellUpdateCells._lmMbLook && (!rawServerColor || rawServerColor === cellUpdateCells._lmRawColor))) {
-                        cellUpdateCells.color = color;
-                        cellUpdateCells._lmMbLook = null;
-                    }
-                } else {
-                    _lmNew = true;
-                    cellUpdateCells = new (ogarbasicassembly as LmCellConstructor)(id, x, y, size, color, isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
-                    if (imsoloOwnerID > 0) cellUpdateCells.imsoloOwnerID = imsoloOwnerID;
-                    cellUpdateCells.time = this.time;
-                    cellUpdateCells.spectator = false;
-                    if (!isFood) {
-                        if (isVirus && defaultmapsettings.virusesRange) {
-                            indexedPush(this.viruses, cellUpdateCells, '_virusIdx');
-                        }
-                        indexedPush(this.cells, cellUpdateCells, '_cellsIdx');
-                        this._cellsDirty = true;
-
-                        /* Fast Player Cell & Fragment Detection */
-                        var isOwnPlayerCell = (this._playerCellIDSet ? this._playerCellIDSet.has(id) : (this.playerCellIDs.indexOf(id) != -1));
-                        if (isLegacyMultiOgar && imsoloOwnerID > 0 && this.imsoloPlayerID && imsoloOwnerID === this.imsoloPlayerID) {
-                            isOwnPlayerCell = true;
-                        }
-                        if (isEjected) {
-                            isOwnPlayerCell = false;
-                            if (this._playerCellIDSet) this._playerCellIDSet.delete(id);
-                            var _pIndex = this.playerCellIDs.indexOf(id);
-                            if (_pIndex !== -1) quickSwapDelete(this.playerCellIDs, _pIndex);
-                        }
-
-                        /*
-                         * Player ownership must come exclusively from authoritative protocol IDs.
-                         * Never infer ownership from colour, nickname, position, size or skin.
-                         */
-                        if (!isEjected && isOwnPlayerCell) this._lmOwnCellAdopt(cellUpdateCells, color, rawServerColor);
-                    } else if (isFood) {
-                        indexedPush(this.food, cellUpdateCells, '_foodIdx');
-                    }
-                    this.indexedCells[id] = cellUpdateCells;
-                }
-                /* a copy of a cell another connection also sees is hidden by the twin search
-                 * (lmMultiboxPositionTwin) at the next frame, not here */
-                cellUpdateCells.invisible = false;
-                /* a new piece: made in its player's look, which it joins (a change of the look
-                 * reaches it, lmMbApplyLook) */
-                if (_lmLook && _lmNew) lmMbApplyLook(cellUpdateCells, _lmLook);
-                /* the server's name, before the own cells' nick (copies on other connections are
-                 * compared by it, lmMultiboxPositionTwin) */
-                if (namePresent) cellUpdateCells._lmSrvName = name;
-                if (cellUpdateCells.isPlayerCell) {
-                    name = this.playerNick;
-                    if (this.ws && this.ws.includes("replay")) {
-                        name = /** @type {string} slot 3: the nick the recording keeps (app-ppv7.js lastSentNick) */ ((window.RecordedArenasSpecifications[legendmod.playingReplayServer][3]) as string)
-                    }
-                }
-                if (name || namePresent) {
-                    cellUpdateCells.targetNick = name;
-                }
-                //15/7/2020
-                if (name === "℄🌀JustWatchPro" || name === "℄🌀Ꭵᑎᖴᗝᖇᗰᗩ丅Ꭵᗝᑎ") {
-                    if (name === "℄🌀JustWatchPro") cellUpdateCells.targetNick = "℄🌀Let\'s fight for glory. Let\'s fight for our kids";
-                    if (name === "℄🌀Ꭵᑎᖴᗝᖇᗰᗩ丅Ꭵᗝᑎ") cellUpdateCells.targetNick = "℄🌀Avoid (Anti ,Corners, Random)";
-                    if (!application.customSkinsMap[cellUpdateCells.targetNick] && application.customSkinsMap[name]) {
-                        application.customSkinsMap[cellUpdateCells.targetNick] = application.customSkinsMap[name];
-                        application.loadSkin(application.customSkinsCache, application.customSkinsMap[name]);
-                    }
-                }
-                //
-                /* the server's colour (multibox copies are compared by it, lmMultiboxPositionTwin)
-                 * and the speed from the last packet (copies are compared at one time) */
-                if (rawServerColor) cellUpdateCells._lmRawColor = rawServerColor;
-                /* and the server's own RGB, unscaled; a record without colour keeps the last one */
-                if (serverColor) cellUpdateCells._lmServerColor = serverColor;
-                if (!isFood && typeof lmObsVelocity === 'function') lmObsVelocity(cellUpdateCells, x, y, this.time || Date.now());
-                cellUpdateCells.startX = cellUpdateCells.x;
-                cellUpdateCells.startY = cellUpdateCells.y;
-                cellUpdateCells.startSize = cellUpdateCells.size;
-                cellUpdateCells.targetX = x;
-                cellUpdateCells.targetY = y;
-                cellUpdateCells.targetSize = size;
-                /* the observation as the main connection sent it (spect.js does the same for
-                 * its connections): source 0, socket generation, raw id and raw position,
-                 * never Rotate Map'd; world = raw - LM._lmBorderCX/CY */
-                cellUpdateCells._lmSrc = /** @type {ConnectionId} the main connection */ ((0) as ConnectionId);
-                cellUpdateCells._lmGen = this._connectSeq || 0;
-                cellUpdateCells._lmRawId = id;
-                cellUpdateCells._lmRawX = _lmRawX;
-                cellUpdateCells._lmRawY = _lmRawY;
-                cellUpdateCells.updateTime = this.time || Date.now();
-                cellUpdateCells.isFood = isFood;
-                cellUpdateCells.isVirus = isVirus;
-                cellUpdateCells.isEjected = isEjected;
-                if (cellUpdateCells._lmFoodEnt) lmFoodTouch(cellUpdateCells);
-                if (isEjected) {
-                    cellUpdateCells.isPlayerCell = false;
-                    cellUpdateCells.targetNick = "";
-                    cellUpdateCells.skin = null;
-                }
-                if (skin !== null && !isEjected) {
-                    /* Empty is an explicit server update; omitted fields leave the asset alone.
-                     * A local profile override remains authoritative until the profile changes. */
-                    if (cellUpdateCells._lmProfileSkin) cellUpdateCells._lmSrvSkin = skin;
-                    else cellUpdateCells.skin = skin || null;
-                }
-                /* LW Potion detection: server sends name="$potion" instead of a
-                 * skin URL (saves bandwidth). Client assigns the image locally. */
-                if (name === '$potion') {
-                    cellUpdateCells.skin = 'https://www.legendmod.ml/LMexpress/assets/img/skins/potion-blue.jpg';
-                    cellUpdateCells.nick = '';
-                    cellUpdateCells.isPotion = true;
-                    cellUpdateCells.isFood = false;
-                    name = '';
-                }
-                if (accountPresent) {
-                    /* (accountID: read with the record above, or kept by _lmIdMem) */
-                    cellUpdateCells.accID = accountID;
-                    let friend = LM.fbOnline.length ? _lmFbFriend(LM.fbOnline, accountID) : undefined;
-                    /* AP-05: an account without a friend clears the previous one's fbID (it stayed;
-                     * undefined as on a new cell: its readers test !== undefined) */
-                    if (friend !== undefined) cellUpdateCells.fbID = friend.fbId;
-                    else if (cellUpdateCells.fbID !== undefined) cellUpdateCells.fbID = undefined;
-                }
-                if (extendedFlags & 2) {
-                    cellUpdateCells.isFriend = isFriend;
-                    //console.log('FB friend cell in view', isFriend)
+                if (_lmId && !this.indexedCells[id]) {
+                    if (!color) { color = _lmId.color; serverColor = _lmId.srv; }
+                    if (skin === null) skin = _lmId.skin;
+                    if (!namePresent && _lmId.named) { name = _lmId.name; namePresent = true; }
+                    if (!accountPresent && _lmId.accKnown) { accountID = _lmId.acc; accountPresent = true; }
                 }
             }
+            if (skin || namePresent) {
+                if (legendmod && legendmod.gameMode && legendmod.gameMode != ":teams") {
+                    this.vanillaskins(name, skin, color);
+                }
+            }
+            // MultiOgar / LegacyProtocol (protocols 6-10): flag 0x40 and 0x80 come AFTER color/skin/name in byte stream
+            if (isLegacyMultiOgar && (flags & 0x40)) {
+                /* (imsoloOwnerID: read with the record above) */
+                if ((!namePresent || name === "") && this.imsoloPlayersByID && this.imsoloPlayersByID.has(imsoloOwnerID)) {
+                    var _ownerPlayer = this.imsoloPlayersByID.get(imsoloOwnerID);
+                    if (_ownerPlayer && _ownerPlayer.name) {
+                        name = _ownerPlayer.name;
+                        namePresent = true;
+                    }
+                }
+            }
+            /* (flag 0x80: cell type and party code read with the record above) */
+            //8 & d && (y = window.decodeURIComponent(escape(s())));
+            //var isVirus = 1 & flags,
+            //    isFood = 1 & extendedFlags,
+            //    isFriend = extendedFlags & 2,
 
+            const isVirus = flags & 1;
+            const isEjected = Boolean(flags & 32);
+            var isFood = extendedFlags & 1;
+            const isFriend = extendedFlags & 2;
+
+            // MultiOgar / LegacyProtocol: use cellType-based food detection (cellType 1 = food/pellet, 5 = event pellet)
+            if (isLegacyMultiOgar && imsoloCellType >= 0) {
+                isFood = (imsoloCellType === 1 || imsoloCellType === 5) ? 1 : 0; // 1=pellet, 5=event pellet
+            } else if (extendedFlags & 1) {
+                isFood = 1;
+            } else if (!LM.integrity) { //fix of food for private servers
+                if (rec.size <= 30 && name === '') isFood = 1; //only nameless small cells are food; pop pieces have names
+            }
+            rec.color = color; rec.serverColor = serverColor; rec.skin = skin; rec.name = name; rec.namePresent = namePresent;
+            rec.accountID = accountID; rec.accountPresent = accountPresent;
+            rec.isVirus = isVirus; rec.isEjected = isEjected; rec.isFood = isFood; rec.isFriend = isFriend;
+        },
+        /* A record's colour: the cell we have of it (rec.cell), its player's look (rec.look) and the
+         * colour it is shown with (rec.color, rec.serverColor, rec.rawServerColor) */
+        _lmWuRecLook(rec: LmWuCellRec, id: CellId) {
+            var x = rec.x, y = rec.y, size = rec.size, name = rec.name, color = rec.color, serverColor = rec.serverColor;
+            var isVirus = rec.isVirus, isFood = rec.isFood, isEjected = rec.isEjected;
+            /** @type {LmCell | undefined} */
+            var cellUpdateCells: LmCell | undefined = this.indexedCells[id];
+            /* a name that comes later for a live piece (agar.io too: a piece can come nameless
+             * and get its name a few packets later): its look is decided again, once, as with
+             * a colour record */
+            var _lmReRaw = null;
+            if (!color && name && cellUpdateCells && !cellUpdateCells._lmSrvName && cellUpdateCells._lmRawColor && !cellUpdateCells.isPlayerCell && !isFood && !isVirus) {
+                /* (from the colour it has: a look it shared with another connection's copy
+                 * stays, unless the name has a team or nick colour) */
+                _lmReRaw = cellUpdateCells._lmRawColor;
+                serverColor = cellUpdateCells._lmServerColor || null;
+                color = cellUpdateCells.color || _lmReRaw;
+            }
+            var rawServerColor = _lmReRaw || color;
+            var _lmLook = null, _lmTmColor = undefined;
+            /* The colour of a player's piece is decided once per player (lmMbLookPut, shared
+             * with spect.js): a split piece is a new cell, and decided from the team / nick /
+             * raw-colour state of its own moment, one player was drawn in two or three colours.
+             * A record without the name is the known cell's player (a private server sends the
+             * colour alone: also the player its look was given for); a new nameless piece is
+             * the one named player of its server colour (lmMbRawName), or its own. */
+            var _lmIdCol = serverColor || rawServerColor, _lmSeq = /** @type {ConnectionGeneration | 0} 0: before the first connect */ ((this._connectSeq || 0) as ConnectionGeneration | 0);
+            /* (the known piece's player: one resolver with spect.js and the share step) */
+            var _lmColName = name || (cellUpdateCells ? lmMbLookName(cellUpdateCells, /** @type {ConnectionId} the main connection */ ((0) as ConnectionId), _lmSeq, _lmIdCol) : '');
+            var _lmOwnRec = cellUpdateCells ? !!cellUpdateCells.isPlayerCell : (this._playerCellIDSet ? this._playerCellIDSet.has(id) : this.playerCellIDs.indexOf(id) != -1);
+            /* a new socket: the old one's looks go (lmMbLooksDropSrc), once */
+            if (this._lmLookSeq !== _lmSeq) {
+                if (this._lmLookSeq !== undefined) lmMbLooksDropSrc(/** @type {ConnectionId} the main connection */ ((0) as ConnectionId), this._lmLookSeq);
+                this._lmLookSeq = _lmSeq;
+            }
+            if (!isVirus && !isFood) {
+                /* split pieces come without the name: private servers, Expanding Land */
+                var _lmNamelessPieces = !isEjected && _lmIdCol && (!LM.integrity || _isExpandingLandClient(this));
+                /* (only near a live piece of that player: where its split piece can be) */
+                if (!_lmColName && _lmIdCol && !isEjected) _lmColName = lmMbRawName(/** @type {ConnectionId} the main connection */ ((0) as ConnectionId), _lmSeq, _lmIdCol, x, y, size);
+                /* Ejected mass keeps its server colour (it took the teammate's or nick's). A
+                 * nick's colour is one live player's (lmMbNickOwns): two players of one nick
+                 * at once are two colours (the second one took the first one's, and so did its
+                 * nameless pieces); a player of that nick after it (a respawn) takes it. */
+                var _lmNickOn = this.gameMode != ":teams" && this.gameMode != ":party" && !isEjected;
+                if (_lmNickOn && _lmColName != "" && !_lmOwnRec && _lmIdCol) _lmNickOn = lmMbNickOwns(/** @type {ConnectionId} the main connection */ ((0) as ConnectionId), _lmSeq, _lmIdCol, _lmColName);
+                if (_lmColName != "" && _lmNickOn) {
+                    /* Team colour first: a nick cached before the team relay gave its
+                     * colour must not keep the raw server colour for the session. */
+                    _lmTmColor = this._teamColorMap ? this._teamColorMap.get(_lmColName) : undefined;
+                    if (_lmTmColor) {
+                        color = _lmTmColor;
+                    } else if (LM.cellcolors[_lmColName]) {
+                        /* the colour first seen for this nick on this server (all its cells one
+                         * colour; the spectators read the same one) */
+                        color = LM.cellcolors[_lmColName];
+                    }
+                }
+                /* the player's look on this connection (its first pieces' colour, or the one
+                 * another connection's copy of it was shown with: each connection gets its own
+                 * server colour for one player); a team colour replaces it */
+                if (_lmIdCol && color && !_lmOwnRec && !isEjected) {
+                    /* (a nameless one: the look of its split group, by its cell or place) */
+                    _lmLook = lmMbLookPut(/** @type {ConnectionId} the main connection */ ((0) as ConnectionId), _lmSeq, _lmIdCol, _lmColName, color, !!_lmTmColor, /** @type {LmCell | null} undefined for a new cell, read as null */ ((cellUpdateCells) as LmCell | null), x, y, size);
+                    if (_lmLook) color = _lmLook.c;
+                    if (_lmLook && name) lmMbRawNote(/** @type {ConnectionId} the main connection */ ((0) as ConnectionId), _lmSeq, _lmIdCol, name, _lmLook, !!_lmNamelessPieces, x, y, size);
+                }
+                /* the nick's colour is the one its piece is shown with, stored after the look
+                 * was read (stored from the server colour before, the first piece showed the
+                 * look and every later one the server colour) */
+                if (_lmColName != "" && _lmNickOn && !_lmTmColor && !LM.cellcolors[_lmColName] && color) LM.cellcolors[_lmColName] = color;
+            }
+            rec.cell = cellUpdateCells; rec.look = _lmLook;
+            rec.color = color; rec.serverColor = serverColor; rec.rawServerColor = rawServerColor;
+        },
+        /* A record's cell: the one we have (its colour from the record) or a new one in the cell
+         * lists, an own one adopted (_lmOwnCellAdopt); rec.isNew for a new one */
+        _lmWuRecCell(rec: LmWuCellRec, id: CellId): LmCell {
+            var x = rec.x, y = rec.y, size = rec.size, color = rec.color, rawServerColor = rec.rawServerColor, _lmLook = rec.look;
+            var isFood = rec.isFood, isVirus = rec.isVirus, isEjected = rec.isEjected, isLegacyMultiOgar = rec.legacy, imsoloOwnerID = rec.ownerID;
+            var cellUpdateCells = rec.cell;
+            //
+            if (imsoloOwnerID > 0) {
+                cellUpdateCells ? (cellUpdateCells.imsoloOwnerID = imsoloOwnerID) : null;
+            }
+            if (cellUpdateCells) {
+                /* an own cell's later colour record (or the first, for a piece made without
+                 * one): the server colour is kept for "My custom colour" off
+                 * (_lmOwnColorsRestore), the cell keeps the profile colour (it was set to the
+                 * server colour, the renderers still drew the profile colour) */
+                if (cellUpdateCells.isPlayerCell && color && this.gameMode != ":teams") {
+                    if (rawServerColor) cellUpdateCells.rawServerColor = rawServerColor;
+                    var _lmPp = typeof profiles !== 'undefined' ? profiles[application.selectedProfile] : null;
+                    if (_lmPp && _lmPp.color && defaultmapsettings.myCustomColor) color = _lmPp.color;
+                }
+                /* the player's look, colour and kept look together (lmMbApplyLook); an own
+                 * cell, or one with no look, as before: a copy that took the colour another
+                 * connection's copy was shown with keeps it while the server's colour stays */
+                if (color &&!cellUpdateCells.isFood && !cellUpdateCells.isVirus && !(_lmLook && lmMbApplyLook(cellUpdateCells, _lmLook)) &&
+                    !(cellUpdateCells._lmMbLook && (!rawServerColor || rawServerColor === cellUpdateCells._lmRawColor))) {
+                    cellUpdateCells.color = color;
+                    cellUpdateCells._lmMbLook = null;
+                }
+                return cellUpdateCells;
+            }
+            rec.isNew = true;
+            cellUpdateCells = new (ogarbasicassembly as LmCellConstructor)(id, x, y, size, /** @type {string} null: a record without colour, as always */ ((color) as string), isFood, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
+            if (imsoloOwnerID > 0) cellUpdateCells.imsoloOwnerID = imsoloOwnerID;
+            cellUpdateCells.time = this.time;
+            cellUpdateCells.spectator = false;
+            if (!isFood) {
+                if (isVirus && defaultmapsettings.virusesRange) {
+                    indexedPush(this.viruses, cellUpdateCells, '_virusIdx');
+                }
+                indexedPush(this.cells, cellUpdateCells, '_cellsIdx');
+                this._cellsDirty = true;
+
+                /* Fast Player Cell & Fragment Detection */
+                var isOwnPlayerCell = (this._playerCellIDSet ? this._playerCellIDSet.has(id) : (this.playerCellIDs.indexOf(id) != -1));
+                if (isLegacyMultiOgar && imsoloOwnerID > 0 && this.imsoloPlayerID && imsoloOwnerID === this.imsoloPlayerID) {
+                    isOwnPlayerCell = true;
+                }
+                if (isEjected) {
+                    isOwnPlayerCell = false;
+                    if (this._playerCellIDSet) this._playerCellIDSet.delete(id);
+                    var _pIndex = this.playerCellIDs.indexOf(id);
+                    if (_pIndex !== -1) quickSwapDelete(this.playerCellIDs, _pIndex);
+                }
+
+                /*
+                 * Player ownership must come exclusively from authoritative protocol IDs.
+                 * Never infer ownership from colour, nickname, position, size or skin.
+                 */
+                if (!isEjected && isOwnPlayerCell) this._lmOwnCellAdopt(cellUpdateCells, color, rawServerColor);
+            } else if (isFood) {
+                indexedPush(this.food, cellUpdateCells, '_foodIdx');
+            }
+            this.indexedCells[id] = cellUpdateCells;
+            return cellUpdateCells;
+        },
+        /* A record applied to its cell: its name, colours, position (start and target), flags,
+         * skin and account */
+        _lmWuRecApply(rec: LmWuCellRec, id: CellId, cellUpdateCells: LmCell) {
+            var name = rec.name, namePresent = rec.namePresent, skin = rec.skin, x = rec.x, y = rec.y, size = rec.size;
+            var isFood = rec.isFood, isVirus = rec.isVirus, isEjected = rec.isEjected, isFriend = rec.isFriend, extendedFlags = rec.ext;
+            var serverColor = rec.serverColor, rawServerColor = rec.rawServerColor, _lmLook = rec.look;
+            var accountID = rec.accountID, accountPresent = rec.accountPresent;
+            /* a copy of a cell another connection also sees is hidden by the twin search
+             * (lmMultiboxPositionTwin) at the next frame, not here */
+            cellUpdateCells.invisible = false;
+            /* a new piece: made in its player's look, which it joins (a change of the look
+             * reaches it, lmMbApplyLook) */
+            if (_lmLook && rec.isNew) lmMbApplyLook(cellUpdateCells, _lmLook);
+            /* the server's name, before the own cells' nick (copies on other connections are
+             * compared by it, lmMultiboxPositionTwin) */
+            if (namePresent) cellUpdateCells._lmSrvName = name;
+            if (cellUpdateCells.isPlayerCell) {
+                name = this.playerNick;
+                if (this.ws && this.ws.includes("replay")) {
+                    name = /** @type {string} slot 3: the nick the recording keeps (app-ppv7.js lastSentNick) */ ((window.RecordedArenasSpecifications[legendmod.playingReplayServer][3]) as string)
+                }
+            }
+            if (name || namePresent) {
+                cellUpdateCells.targetNick = name;
+            }
+            //15/7/2020
+            if (name === "℄🌀JustWatchPro" || name === "℄🌀Ꭵᑎᖴᗝᖇᗰᗩ丅Ꭵᗝᑎ") {
+                if (name === "℄🌀JustWatchPro") cellUpdateCells.targetNick = "℄🌀Let\'s fight for glory. Let\'s fight for our kids";
+                if (name === "℄🌀Ꭵᑎᖴᗝᖇᗰᗩ丅Ꭵᗝᑎ") cellUpdateCells.targetNick = "℄🌀Avoid (Anti ,Corners, Random)";
+                if (!application.customSkinsMap[cellUpdateCells.targetNick] && application.customSkinsMap[name]) {
+                    application.customSkinsMap[cellUpdateCells.targetNick] = application.customSkinsMap[name];
+                    application.loadSkin(application.customSkinsCache, application.customSkinsMap[name]);
+                }
+            }
+            //
+            /* the server's colour (multibox copies are compared by it, lmMultiboxPositionTwin)
+             * and the speed from the last packet (copies are compared at one time) */
+            if (rawServerColor) cellUpdateCells._lmRawColor = rawServerColor;
+            /* and the server's own RGB, unscaled; a record without colour keeps the last one */
+            if (serverColor) cellUpdateCells._lmServerColor = serverColor;
+            if (!isFood && typeof lmObsVelocity === 'function') lmObsVelocity(cellUpdateCells, x, y, this.time || Date.now());
+            cellUpdateCells.startX = cellUpdateCells.x;
+            cellUpdateCells.startY = cellUpdateCells.y;
+            cellUpdateCells.startSize = cellUpdateCells.size;
+            cellUpdateCells.targetX = x;
+            cellUpdateCells.targetY = y;
+            cellUpdateCells.targetSize = size;
+            /* the observation as the main connection sent it (spect.js does the same for
+             * its connections): source 0, socket generation, raw id and raw position,
+             * never Rotate Map'd; world = raw - LM._lmBorderCX/CY */
+            cellUpdateCells._lmSrc = /** @type {ConnectionId} the main connection */ ((0) as ConnectionId);
+            cellUpdateCells._lmGen = this._connectSeq || 0;
+            cellUpdateCells._lmRawId = id;
+            cellUpdateCells._lmRawX = rec.rawX;
+            cellUpdateCells._lmRawY = rec.rawY;
+            cellUpdateCells.updateTime = this.time || Date.now();
+            cellUpdateCells.isFood = isFood;
+            cellUpdateCells.isVirus = isVirus;
+            cellUpdateCells.isEjected = isEjected;
+            if (cellUpdateCells._lmFoodEnt) lmFoodTouch(cellUpdateCells);
+            if (isEjected) {
+                cellUpdateCells.isPlayerCell = false;
+                cellUpdateCells.targetNick = "";
+                cellUpdateCells.skin = null;
+            }
+            if (skin !== null && !isEjected) {
+                /* Empty is an explicit server update; omitted fields leave the asset alone.
+                 * A local profile override remains authoritative until the profile changes. */
+                if (cellUpdateCells._lmProfileSkin) cellUpdateCells._lmSrvSkin = skin;
+                else cellUpdateCells.skin = skin || null;
+            }
+            /* LW Potion detection: server sends name="$potion" instead of a
+             * skin URL (saves bandwidth). Client assigns the image locally. */
+            if (name === '$potion') {
+                cellUpdateCells.skin = 'https://www.legendmod.ml/LMexpress/assets/img/skins/potion-blue.jpg';
+                cellUpdateCells.nick = '';
+                cellUpdateCells.isPotion = true;
+                cellUpdateCells.isFood = false;
+                name = '';
+            }
+            if (accountPresent) {
+                /* (accountID: read with the record above, or kept by _lmIdMem) */
+                cellUpdateCells.accID = accountID;
+                let friend = LM.fbOnline.length ? _lmFbFriend(LM.fbOnline, accountID) : undefined;
+                /* AP-05: an account without a friend clears the previous one's fbID (it stayed;
+                 * undefined as on a new cell: its readers test !== undefined) */
+                if (friend !== undefined) cellUpdateCells.fbID = friend.fbId;
+                else if (cellUpdateCells.fbID !== undefined) cellUpdateCells.fbID = undefined;
+            }
+            if (extendedFlags & 2) {
+                cellUpdateCells.isFriend = isFriend;
+                //console.log('FB friend cell in view', isFriend)
+            }
+        },
+        /* The remove list of a world update (a count, then the ids, from offset): each cell we
+         * have is removed; Expanding Land's death effects for my last cell when no eat record gave
+         * them (_lmWuRemoveFx) */
+        _lmWuRemovals(view: LmWuBuffer, offset: number, _lmIdMem: Map<number, LmCellIdentity> | null) {
             /*
              * ============================================================
              * FINAL REMOVE-ID LIST
@@ -983,16 +1026,13 @@
              *
              * That precisely explains a death UI with ZERO visual FX.
              */
-            eatEventsLength =
-                view.readUInt16LE(
-                    offset
-                );
+            var eatEventsLength = view.readUInt16LE(offset);
 
             offset += 2;
 
 
             for (
-                length = 0;
+                var length = 0;
                 length < eatEventsLength;
                 length++
             ) {
@@ -1006,10 +1046,7 @@
 
 
                 /** @type {LmCell | undefined} */
-                var cell: LmCell | undefined =
-                    this.indexedCells[
-                        id
-                    ];
+                var cell: LmCell | undefined = this.indexedCells[id];
 
 
                 if (!cell) {
@@ -1028,12 +1065,7 @@
                 var _removedWasPlayer =
                     !!cell.isPlayerCell ||
                     lmIdxOf(this.playerCells, cell, '_playerIdx') !== -1 ||
-                    (
-                        this._playerCellIDSet &&
-                        this._playerCellIDSet.has(
-                            id
-                        )
-                    );
+                    (this._playerCellIDSet && this._playerCellIDSet.has(id));
 
 
                 /*
@@ -1042,10 +1074,7 @@
                  * If we have several split cells and one ordinary piece
                  * disappears, do not treat that as player death.
                  */
-                var _playerCellsBeforeRemove =
-                    this.playerCells
-                        ? this.playerCells.length
-                        : 0;
+                var _playerCellsBeforeRemove = this.playerCells ? this.playerCells.length : 0;
 
 
                 var _isFinalRemovedPlayer =
@@ -1064,268 +1093,9 @@
                     _isFinalRemovedPlayer &&
                     !cell._deathSlowMo
                 ) {
-                    var _removeStartX =
-                        cell.x;
-
-                    var _removeStartY =
-                        cell.y;
-
-                    var _removeStartSize =
-                        cell.size;
-
-
-                    /*
-                     * ----------------------------------------------------
-                     * FIND THE MOST PLAUSIBLE EATER
-                     * ----------------------------------------------------
-                     *
-                     * The remove-ID list does not include an eater ID.
-                     *
-                     * Search ONLY nearby live normal cells that are larger
-                     * than the victim.
-                     *
-                     * If none exists, the cell still shrinks/fades in place;
-                     * therefore the cinematic can never silently disappear
-                     * merely because no eater ID was supplied.
-                     */
-                    var _fallbackEater =
-                        null;
-
-                    var _fallbackEatDistSq =
-                        Infinity;
-
-
-                    for (
-                        var _efi = 0;
-                        _efi <
-                            this.cells.length;
-                        _efi++
-                    ) {
-                        var _candidate =
-                            this.cells[
-                                _efi
-                            ];
-
-
-                        if (
-                            !_candidate ||
-                            _candidate ===
-                                cell ||
-                            _candidate.removed ||
-                            _candidate.invisible ||
-                            _candidate.isFood ||
-                            _candidate.isEjected ||
-                            _candidate.isVirus ||
-                            _candidate.size <=
-                                _removeStartSize *
-                                1.10
-                        ) {
-                            continue;
-                        }
-
-
-                        var _edx =
-                            _candidate.x -
-                            _removeStartX;
-
-                        var _edy =
-                            _candidate.y -
-                            _removeStartY;
-
-
-                        var _ed2 =
-                            _edx *
-                                _edx +
-                            _edy *
-                                _edy;
-
-
-                        /*
-                         * Never pick some unrelated big cell on the other
-                         * side of the map.
-                         *
-                         * Candidate must be spatially close enough to have
-                         * plausibly consumed the removed cell.
-                         */
-                        var _maxEatVisualDistance =
-                            _candidate.size +
-                            _removeStartSize *
-                            1.5;
-
-
-                        if (
-                            _ed2 >
-                            _maxEatVisualDistance *
-                                _maxEatVisualDistance
-                        ) {
-                            continue;
-                        }
-
-
-                        if (
-                            _ed2 <
-                            _fallbackEatDistSq
-                        ) {
-                            _fallbackEatDistSq =
-                                _ed2;
-
-                            _fallbackEater =
-                                _candidate;
-                        }
-                    }
-
-
-                    /*
-                     * ----------------------------------------------------
-                     * PARTICLE BURST
-                     * ----------------------------------------------------
-                     */
-                    if (
-                        !cell.isFood &&
-                        !cell.isEjected &&
-                        _removeStartSize >
-                            36
-                    ) {
-                        _spawnDeathBurst(
-                            _removeStartX,
-                            _removeStartY,
-                            _removeStartSize,
-                            cell.color ||
-                            '#808080',
-                            /* as above: a virus or a cell of ours keeps its colour */
-                            !!cell.isVirus || !!cell.isPlayerCell || !!cell.isPlayerCellMulti
-                        );
-                    }
-
-
-                    /*
-                     * ----------------------------------------------------
-                     * EATER PULSE
-                     * ----------------------------------------------------
-                     */
-                    if (
-                        _fallbackEater &&
-                        defaultmapsettings
-                            .eatPulse
-                    ) {
-                        _fallbackEater
-                            ._eatPulseTime =
-                            Date.now();
-                    }
-
-
-                    /*
-                     * ----------------------------------------------------
-                     * 600 ms PLAYER ABSORPTION
-                     * ----------------------------------------------------
-                     */
-                    cell._deathSlowMo =
-                        true;
-
-
-                    cell.startX =
-                        _removeStartX;
-
-                    cell.startY =
-                        _removeStartY;
-
-                    cell.startSize =
-                        _removeStartSize;
-
-
-                    cell.targetX =
-                        _fallbackEater
-                            ? _fallbackEater.x
-                            : _removeStartX;
-
-                    cell.targetY =
-                        _fallbackEater
-                            ? _fallbackEater.y
-                            : _removeStartY;
-
-
-                    cell.targetSize =
-                        0;
-
-
-                    cell.time =
-                        this.time;
-
-                    cell.updateTime =
-                        this.time;
-
-
-                    /*
-                     * Removed-cell alpha is removal PROGRESS.
-                     *
-                     * 0 = fully visible
-                     * 1 = completely faded
-                     */
-                    cell.alpha =
-                        0;
-
-
-                    /*
-                     * ----------------------------------------------------
-                     * SCREEN SHAKE (not for a death Replay Studio handles
-                     * again to rebuild: lmReplayChatCut)
-                     * ----------------------------------------------------
-                     */
-                    if (!window._lmReplayQuiet) _screenShakeStart =
-                        Date.now();
-
-
-                    /*
-                     * Launch overlay top-layer snapshot cinematic so death FX is
-                     * visible regardless of WebGL/Canvas rendering mode or server cell removals.
-                     */
-                    _startExpandingLandDeathVisual(
-                        this,
-                        'remove-list'
-                    );
-
-
-                    /*
-                     * ----------------------------------------------------
-                     * LOCK DEATH UI UNTIL CINEMATIC FINISHES
-                     * ----------------------------------------------------
-                     */
-                    window
-                        ._elDeathUiLockedUntil =
-                        Date.now() +
-                        _DEATH_SLOWMO_ANIM +
-                        50;
-
-
-                    /*
-                     * Keep this diagnostic for the first test.
-                     *
-                     * If this appears in DevTools, we know conclusively that
-                     * Expanding Land killed the final cell through the
-                     * remove-ID path.
-                     */
-                    console.log(
-                        '[EL DEATH FX] remove-list fallback fired',
-                        {
-                            cellId:
-                                id,
-
-                            size:
-                                _removeStartSize,
-
-                            x:
-                                _removeStartX,
-
-                            y:
-                                _removeStartY,
-
-                            eaterId:
-                                _fallbackEater
-                                    ? _fallbackEater.id
-                                    : null
-                        }
-                    );
+                    this._lmWuRemoveFx(cell, id);
                 }
+
 
 
                 /*
@@ -1338,27 +1108,238 @@
                  */
                 cell.removeCell();
             }
+        },
+        /* Expanding Land's death effects for my last cell removed by the remove list: the particle
+         * burst, the pulse of the nearest plausible eater (_lmWuNearestEater), the 600 ms absorption,
+         * screen shake and death cinematic */
+        _lmWuRemoveFx(cell: LmCell, id: CellId) {
+            var _removeStartX = cell.x;
 
-            /* a packet that passed the walk in updateCells: a committed world update */
-            this._lmLastWorldUpdate = Date.now(); /* freeze detector (drawRender.render) */
-            if (window.MergeTimerController) window.MergeTimerController.onWorldCommit(this, this.playerCells, _lmMtPop); /* merge timing (LMexpress/engine/mergetimer.js): an accepted update */
+            var _removeStartY = cell.y;
 
-            this._lmOwnDeathCheck();
+            var _removeStartSize = cell.size;
 
-            //window.counterCell=0;
+
+            var _fallbackEater = this._lmWuNearestEater(cell, _removeStartX, _removeStartY, _removeStartSize);
+
+
+            /*
+             * ----------------------------------------------------
+             * PARTICLE BURST
+             * ----------------------------------------------------
+             */
             if (
-                window.autoPlay &&
-                legendmod.play
+                !cell.isFood &&
+                !cell.isEjected &&
+                _removeStartSize >
+                    36
             ) {
-                calcTarget();
+                _spawnDeathBurst(
+                    _removeStartX,
+                    _removeStartY,
+                    _removeStartSize,
+                    cell.color ||
+                    '#808080',
+                    /* as above: a virus or a cell of ours keeps its colour */
+                    !!cell.isVirus || !!cell.isPlayerCell || !!cell.isPlayerCellMulti
+                );
             }
 
 
-            //if(defaultmapsettings.clickTargeting) clickTargeting.check();
-            //if (window.historystate && legendmod.play) {historystate();}
+            /*
+             * ----------------------------------------------------
+             * EATER PULSE
+             * ----------------------------------------------------
+             */
+            if (
+                _fallbackEater &&
+                defaultmapsettings
+                    .eatPulse
+            ) {
+                _fallbackEater._eatPulseTime = Date.now();
+            }
 
 
+            /*
+             * ----------------------------------------------------
+             * 600 ms PLAYER ABSORPTION
+             * ----------------------------------------------------
+             */
+            cell._deathSlowMo = true;
 
+
+            cell.startX = _removeStartX;
+
+            cell.startY = _removeStartY;
+
+            cell.startSize = _removeStartSize;
+
+
+            cell.targetX = _fallbackEater ? _fallbackEater.x : _removeStartX;
+
+            cell.targetY = _fallbackEater ? _fallbackEater.y : _removeStartY;
+
+
+            cell.targetSize = 0;
+
+
+            cell.time = this.time;
+
+            cell.updateTime = this.time;
+
+
+            /*
+             * Removed-cell alpha is removal PROGRESS.
+             *
+             * 0 = fully visible
+             * 1 = completely faded
+             */
+            cell.alpha = 0;
+
+
+            /*
+             * ----------------------------------------------------
+             * SCREEN SHAKE (not for a death Replay Studio handles
+             * again to rebuild: lmReplayChatCut)
+             * ----------------------------------------------------
+             */
+            if (!window._lmReplayQuiet) _screenShakeStart = Date.now();
+
+
+            /*
+             * Launch overlay top-layer snapshot cinematic so death FX is
+             * visible regardless of WebGL/Canvas rendering mode or server cell removals.
+             */
+            _startExpandingLandDeathVisual(this, 'remove-list');
+
+
+            /*
+             * ----------------------------------------------------
+             * LOCK DEATH UI UNTIL CINEMATIC FINISHES
+             * ----------------------------------------------------
+             */
+            window._elDeathUiLockedUntil = Date.now() + _DEATH_SLOWMO_ANIM + 50;
+
+
+            /*
+             * Keep this diagnostic for the first test.
+             *
+             * If this appears in DevTools, we know conclusively that
+             * Expanding Land killed the final cell through the
+             * remove-ID path.
+             */
+            console.log(
+                '[EL DEATH FX] remove-list fallback fired',
+                {
+                    cellId:
+                        id,
+
+                    size:
+                        _removeStartSize,
+
+                    x:
+                        _removeStartX,
+
+                    y:
+                        _removeStartY,
+
+                    eaterId:
+                        _fallbackEater
+                            ? _fallbackEater.id
+                            : null
+                }
+            );
+        },
+        /* The eater the remove list does not name (_lmWuRemoveFx): the nearest live normal cell
+         * bigger than the removed one (at _removeStartX / Y, _removeStartSize) and near enough to
+         * have eaten it, or null */
+        _lmWuNearestEater(cell: LmCell, _removeStartX: number, _removeStartY: number, _removeStartSize: number): LmCell | null {
+            /*
+             * ----------------------------------------------------
+             * FIND THE MOST PLAUSIBLE EATER
+             * ----------------------------------------------------
+             *
+             * The remove-ID list does not include an eater ID.
+             *
+             * Search ONLY nearby live normal cells that are larger
+             * than the victim.
+             *
+             * If none exists, the cell still shrinks/fades in place;
+             * therefore the cinematic can never silently disappear
+             * merely because no eater ID was supplied.
+             */
+            var _fallbackEater = null;
+
+            var _fallbackEatDistSq = Infinity;
+
+
+            for (
+                var _efi = 0;
+                _efi <
+                    this.cells.length;
+                _efi++
+            ) {
+                var _candidate = this.cells[_efi];
+
+
+                if (
+                    !_candidate ||
+                    _candidate ===
+                        cell ||
+                    _candidate.removed ||
+                    _candidate.invisible ||
+                    _candidate.isFood ||
+                    _candidate.isEjected ||
+                    _candidate.isVirus ||
+                    _candidate.size <=
+                        _removeStartSize *
+                        1.10
+                ) {
+                    continue;
+                }
+
+
+                var _edx =
+                    _candidate.x -
+                    _removeStartX;
+
+                var _edy =
+                    _candidate.y -
+                    _removeStartY;
+
+
+                var _ed2 = _edx * _edx + _edy * _edy;
+
+
+                /*
+                 * Never pick some unrelated big cell on the other
+                 * side of the map.
+                 *
+                 * Candidate must be spatially close enough to have
+                 * plausibly consumed the removed cell.
+                 */
+                var _maxEatVisualDistance = _candidate.size + _removeStartSize * 1.5;
+
+
+                if (
+                    _ed2 >
+                    _maxEatVisualDistance *
+                        _maxEatVisualDistance
+                ) {
+                    continue;
+                }
+
+
+                if (
+                    _ed2 <
+                    _fallbackEatDistSq
+                ) {
+                    _fallbackEatDistSq = _ed2;
+
+                    _fallbackEater = _candidate;
+                }
+            }
+            return _fallbackEater;
         },
     });
     window._lmCore_world_agar_updates = true;

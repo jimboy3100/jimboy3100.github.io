@@ -41,8 +41,44 @@ interface LmCellIdentity {
     skin: string | null;
     name: string;
     named: boolean;
-    acc?: number;
+    acc?: number | undefined;
     accKnown?: boolean;
+}
+/* the cell record updateCells is applying (LM._lmWuCur, _lmWuRecords: one object, filled again for
+ * each record, nothing made per cell): its position (raw: before Rotate Map), size, flags and
+ * extended flags, the protocol 6-10 owner id and cell type (-1: none), the colour it is shown with
+ * and the server's own (rawServerColor: the colour its look is decided from), skin, name, account
+ * id, its kind, its player's look, and the cell it updates (isNew: made by this record) */
+interface LmWuCellRec {
+    x: number; y: number; rawX: number; rawY: number; size: number;
+    flags: number; ext: number; legacy: boolean; ownerID: number; cellType: number;
+    color: string | null; serverColor: string | null; rawServerColor: string | null;
+    skin: string | null; name: string; namePresent: boolean;
+    accountID: number | undefined; accountPresent: boolean;
+    isFood: number; isVirus: number; isEjected: boolean; isFriend: number;
+    look: LmMbLook | null; cell: LmCell | undefined; isNew: boolean;
+}
+/* The phases of a world update's apply (agar-world-updates.js _lmUpdateCellsRun, after updateCells
+ * walked the packet whole): the own ids and team colours of the packet, the eat records (true: an own
+ * cell ate a virus), the cell records (the offset after their id 0), the remove list; and their steps */
+interface LmConnection {
+    /* the record layouts of _lmWorldWalk */
+    _lmWuLay: LmWuLayouts;
+    _lmWuCur?: LmWuCellRec;
+    _lmWuOwnIds(): void;
+    _lmWuTeamColours(): void;
+    _lmWuEats(view: LmWuBuffer, offset: number, eatEventsLength: number, idMem: Map<number, LmCellIdentity> | null, elFx: boolean): boolean;
+    _lmWuEat(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, elFx: boolean): void;
+    _lmWuEatEvents(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, victimWasPlayer: boolean, victimStartSize: number): void;
+    _lmWuEatFx(eaterRawID: number, eaterID: LmCell | undefined, victimRawID: number, victimID: LmCell, victimWasPlayer: boolean, startX: number, startY: number, startSize: number): void;
+    _lmWuRecords(view: LmWuBuffer, offset: number, idMem: Map<number, LmCellIdentity> | null): number;
+    _lmWuRecIdentity(rec: LmWuCellRec, id: CellId, idMem: Map<number, LmCellIdentity> | null): void;
+    _lmWuRecLook(rec: LmWuCellRec, id: CellId): void;
+    _lmWuRecCell(rec: LmWuCellRec, id: CellId): LmCell;
+    _lmWuRecApply(rec: LmWuCellRec, id: CellId, cell: LmCell): void;
+    _lmWuRemovals(view: LmWuBuffer, offset: number, idMem: Map<number, LmCellIdentity> | null): void;
+    _lmWuRemoveFx(cell: LmCell, id: CellId): void;
+    _lmWuNearestEater(cell: LmCell, x: number, y: number, size: number): LmCell | null;
 }
 /* LM.Waves (sendWaves / changeWaves; drawn by render drawWaves): a team wave on the map */
 interface LmWave {
