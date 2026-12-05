@@ -260,6 +260,30 @@ const CONTRACT_FIXTURES = [{
             ['((c: LmGameConfiguration) => { const m: Record<string, unknown> = c.gameConfig; return m; });', 2322],
             ['((c: LmGameConfiguration) => { const a: unknown[] = c.gameConfig; return a; });', 2322]
         ]
+    }, {
+        /* the engine's side of LMEvents (modules.d.ts): emit takes an event of LmEventMap and its data
+         * without context (lib-guard.js adds it); the multibox player events go through a name of their union */
+        name: 'LMEvents.emit typed by LmEventMap (EVT-1)',
+        valid: [
+            "window.LMEvents.emit('spawn', { time: 1 });",
+            "window.LMEvents.emit('death', { time: 1, mass: 2, msAlive: 3, unit: 0, scope: 'all' });",
+            "window.LMEvents.emit('split', { time: 1, count: 2, before: 1 });",
+            "window.LMEvents.emit('split', { time: 1, count: 2, before: 1, unit: 3 });",
+            "window.LMEvents.emit('personalBest', { time: 1, mass: 2, msAlive: 3, massRecord: true, timeRecord: false });",
+            "window.LMEvents.emit('replayStop', { reason: 'left' });",
+            "window.LMEvents.emit('settingsChange', { key: 'showGrid', value: true });",
+            'declare const playerEvent: LmPlayerEventName, playerData: Omit<LmPlayerEvent, keyof LmEventBase>;',
+            'window.LMEvents.emit(playerEvent, playerData);',
+            "window.LMEvents.on('death', function (e) { const m: number = e.mass; const c: LmEventContext = e.context; void m; void c; });"
+        ],
+        invalid: [
+            ["window.LMEvents.emit('death', { time: 1 });", 2345],
+            ["window.LMEvents.emit('spawn', { time: 'x' });", 2322],
+            ["window.LMEvents.emit('nosuch', {});", 2345],
+            ["window.LMEvents.emit('spawn', { time: 1, context: 'live' });", 2353],
+            ["window.LMEvents.emit('replayStop', { reason: 'gone' });", 2322],
+            ["window.LMEvents.emit('spawn');", 2554]
+        ]
     }];
 function contractDiagnostics(lines, tag) {
     const cfg = compiler.getParsedCommandLineOfConfigFile(path.join(DEV, 'tsconfig.check.json'), {}, {
