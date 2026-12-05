@@ -248,6 +248,7 @@ interface GlAtlas {
 }
 interface GlPixiState {
     state: string;
+    canvas?: GlCanvas;
     err?: string;
     renderer: { gl: GlContext; resetState(): void; destroy(): void; texture: { managedTextures?: unknown[] } };
     rawGl?: boolean;
@@ -334,6 +335,8 @@ interface GlRenderer {
     ctx: GlCanvas2D | null;
     canvas?: GlCanvas;
     glCanvas: GlCanvas;
+    overlayCanvas?: GlCanvas | null;
+    overlayCtx?: GlCanvas2D | null;
     gridCanvas: GlCanvas;
     canvasWidth: number;
     canvasHeight: number;
@@ -813,7 +816,7 @@ const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassLag'
     /* V1-12: Cell.draw's gradient avatar of a cell without a colour (runtime-globals.js) */
     '_djb2Hash', '_getFallbackGradient'];
 const VARS = ['LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus', '_lmDlThr', 'LM_BG_FADE_MS', 'LM_BG_BACK_FADE_MS',
-    'lmPhysicsRules', '_fallbackGradientCache', '_FALLBACK_GRADIENT_MAX', '_FALLBACK_GRADIENT_SIZE'];
+    'lmPhysicsRules', '_fallbackGradientCache', '_FALLBACK_GRADIENT_MAX', '_FALLBACK_GRADIENT_SIZE', '_EAT_PULSE_MAGNITUDE'];
 
 function rendererFactory(src: string): RendererBundle {
     src = src.replace(/\r\n/g, '\n');
@@ -3391,6 +3394,15 @@ function pageLib() {
                 await Rb._lmPixiStart();
                 var P = Rb._lmPixi;
                 if (!P || P.state !== 'ready') return { why: 'PixiJS not ready' };
+                /* the page's stack, as the renderer's setup and the PixiJS adoption leave it (the ordered
+                 * retry of a pending video runs the scene gate again, which asks for them) */
+                var ovl = document.createElement('canvas');
+                ovl.width = W; ovl.height = H;
+                host.appendChild(ovl);
+                Rb.glCanvas = P.canvas!; Rb.overlayCanvas = ovl; Rb.overlayCtx = ovl.getContext('2d');
+                /* renderFrame's main context with the world transform (an ordered frame's slots read it) */
+                Rb.ctx = mainCanvas.getContext('2d');
+                Rb.ctx.setTransform(s, 0, 0, s, W / 2, H / 2);
                 var cells = mkCells(envP);
                 var frame = function (): boolean {
                     Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
