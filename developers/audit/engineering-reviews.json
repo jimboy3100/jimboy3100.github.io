@@ -28,34 +28,34 @@
     {
       "path": "ExampleScripts/AgarPacketSniffer/socket.io_agar.js",
       "blob": "2d4b617935f67454be914fc836152a6df1bb6dbf",
-      "kind": "external-compatibility",
-      "owner": "compatibility-copies",
-      "reason": "Kept copy at the @require address of installed AgarPacketSniffer v2 userscripts (socket.io client bundle). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
-      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+      "kind": "vendor",
+      "owner": "compatibility-copies (copy of LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js)",
+      "reason": "Third-party socket.io-client 2.x browserify standalone build (socket.io protocol 4, engine.io protocol 3, UMD header setting window.io), committed unmodified (0eb18b72f, 2019). Byte-identical copy at the @require address of AgarPacketSniffer v2 userscripts installed from ExampleScripts/ before bd316285e, so both addresses stay.",
+      "evidence": "Same blob 2d4b61793 as LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js; developers/tests/repo-integrity.js SOCKET_COMPATIBILITY pins the pair (blob and 97689 bytes); developers/audit/public-urls.json compatibility entry; f4b5b4d9e:ExampleScripts/AgarPacketSniffer/AgarPacketSniffer.user.js @require https://jimboy3100.github.io/ExampleScripts/AgarPacketSniffer/socket.io_agar.js."
     },
     {
       "path": "ExampleScripts/socket-io.min.js",
       "blob": "dcd947638ea60697b93dc66302b732dd4b7f1219",
-      "kind": "external-compatibility",
-      "owner": "compatibility-copies",
-      "reason": "Kept copy at the socketIoURL address of the pre-bd316285e AgarTool bridge (socket.io client bundle). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
-      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+      "kind": "vendor",
+      "owner": "compatibility-copies (copy of LMexpress/addons/compatibility/socket-io.min.js)",
+      "reason": "Third-party socket.io-client 2.x browser build (socket.io protocol 4, engine.io protocol 3, UMD header setting window.io), committed unmodified (07290573d, 2018). Byte-identical copy at the old address: LMtoAgartool.ts (the 2018 bridge, generated LMtoAgartool.js and ExampleScripts/LMtoAgartool.js) loads https://jimboy3100.github.io/ExampleScripts/socket-io.min.js, and the pre-bd316285e AgarTool bridge used it as socketIoURL, so both addresses stay.",
+      "evidence": "Same blob dcd947638 as LMexpress/addons/compatibility/socket-io.min.js; developers/tests/repo-integrity.js SOCKET_COMPATIBILITY pins the pair (blob and 130692 bytes); developers/audit/public-urls.json compatibility entry; the _0xbccd table of LMexpress/addons/compatibility/LMtoAgartool.ts holds the address."
     },
     {
       "path": "LMexpress/addons/compatibility/socket-io.min.js",
       "blob": "dcd947638ea60697b93dc66302b732dd4b7f1219",
-      "kind": "external-compatibility",
-      "owner": "compatibility-copies",
-      "reason": "socket.io client bundle of the AgarTool bridge; same bytes as ExampleScripts/socket-io.min.js (developers/tests/repo-integrity.js legacy/canonical pair). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
-      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+      "kind": "vendor",
+      "owner": "compatibility-copies (the AgarTool bridges load it by URL when window.io is missing)",
+      "reason": "Third-party socket.io-client 2.x browser build (socket.io protocol 4, engine.io protocol 3, UMD header setting window.io), committed unmodified in 07290573d (2018-05-03) and only moved since: no first-party source to convert. The AgarTool bridge LMexpress/addons/compatibility/LMAgartool.ts loads it by this address (socketIoURL). ExampleScripts/socket-io.min.js is its byte-identical copy at the old address.",
+      "evidence": "git rev-parse 07290573d:ExampleScripts/socket-io.min.js = dcd947638 (the current blob); git log --follow: 07290573d (created), bd316285e and c1a38099d (moves only). developers/tests/repo-integrity.js SOCKET_COMPATIBILITY pins both addresses to blob dcd947638 and 130692 bytes; developers/types/addons.d.ts LmSocketIoClient types the calls the bridges make."
     },
     {
       "path": "LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js",
       "blob": "2d4b617935f67454be914fc836152a6df1bb6dbf",
-      "kind": "external-compatibility",
-      "owner": "compatibility-copies",
-      "reason": "socket.io client bundle required by AgarPacketSniffer; same bytes as the ExampleScripts copy (developers/tests/repo-integrity.js legacy/canonical pair). Byte-pinned for installed userscripts and old addresses: not converted or modified.",
-      "evidence": "developers/audit/public-urls.json compatibility entries and developers/REPOSITORY.md ExampleScripts/LMexpress/addons row; repo-integrity.js and agartool.js copy checks."
+      "kind": "vendor",
+      "owner": "compatibility-copies (@require of AgarPacketSniffer.user.js)",
+      "reason": "Third-party socket.io-client 2.x browserify standalone build (socket.io protocol 4, engine.io protocol 3, UMD header setting window.io), committed unmodified in 0eb18b72f (2019-06-18) and only moved since: no first-party source to convert. LMexpress/addons/packet-sniffer/AgarPacketSniffer/AgarPacketSniffer.user.js (generated from its .ts) and its ExampleScripts copy @require it by this address; ExampleScripts/AgarPacketSniffer/socket.io_agar.js is its byte-identical copy at the old address.",
+      "evidence": "git rev-parse 0eb18b72f:ExampleScripts/AgarPacketSniffer/socket.io_agar.js = 2d4b61793 (the current blob); git log --follow: 0eb18b72f (created), bd316285e and c1a38099d (moves only). developers/tests/repo-integrity.js SOCKET_COMPATIBILITY pins both addresses to blob 2d4b61793 and 97689 bytes."
     },
     {
       "path": "LMexpress/vendor/DisMojiPicker.js",
