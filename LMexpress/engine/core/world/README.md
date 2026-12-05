@@ -133,7 +133,11 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   Its body is `lmStateTable` (core/boot/lib-guard.js, STATE-2, shared with the multibox units and the
   spectator tiles; `LM._lmConnStep`, made at the first step): a step to the same state needs its row.
 - `../protocols/world-reader.js`: `lmWalkWorldLayout(view, offset, onRec, lay)` (layout required).
-- `agar-world-updates.js`: `_lmWorldWalk(view, offset, onRec, lay)`, `updateCells`;
+- `agar-world-updates.js`: `_lmWorldWalk(view, offset, onRec, lay)`, `updateCells`, which applies a walked
+  packet in phases (`_lmUpdateCellsRun`): `_lmWuOwnIds` and `_lmWuTeamColours`, the eat records (`_lmWuEats`),
+  the cell records (`_lmWuRecords`: each read whole into one reused record object, `_lmWuCur`, then
+  `_lmWuRecIdentity`, `_lmWuRecLook`, `_lmWuRecCell`, `_lmWuRecApply`), the remove list (`_lmWuRemovals`),
+  then the commit (`_lmLastWorldUpdate`, merge timing, own death check);
   `private-world-updates.js`: `garixUpdateCells`, `_handleSigmallyCellUpdate`, `_lmWuIncomplete`.
 - `world-session.js`: `flushCellsData`, `_lmWorldReset(scope, why)` (scopes `'connection'`,
   `'connection-keep-spect'`, `'replay'`, `'main-only'`: the main connection's world with its socket open,
