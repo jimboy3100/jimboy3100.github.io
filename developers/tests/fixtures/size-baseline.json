@@ -33,7 +33,7 @@
   "LMexpress/engine/core/ui/server-browser.ts": 1245,
   "LMexpress/engine/core/world/agar-world-updates.ts": 1339,
   "LMexpress/engine/core/world/cell-model.ts": 2184,
-  "LMexpress/engine/core/world/packet-dispatcher.ts": 2543,
+  "LMexpress/engine/core/world/packet-dispatcher.ts": 2491,
   "LMexpress/engine/core/world/ws-client.ts": 1148,
   "LMexpress/engine/master/master-client.ts": 1588,
   "LMexpress/engine/spect.ts": 4863,
@@ -186,7 +186,7 @@
    "(iife) > handleLeaderboard": 208
   },
   "LMexpress/engine/core/world/packet-dispatcher.ts": {
-   "(iife) > _lmHandlePacket": 2410
+   "(iife) > _lmHandlePacket": 2356
   },
   "LMexpress/engine/core/world/player-metrics.ts": {
    "(iife) > compareCells": 235

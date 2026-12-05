@@ -141,7 +141,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/world/proto-account.ts`
   - order: play.html #133, LMexpress.html #133; timers: setTimeout 2
   - `unpackageMessage`: defined here; callers none outside its definers
-- tests: nativeproto.js, reconnect.js, lib/senpa-world.js, mergetimer.js, coupling.js, duplication.js, generated.js, globals.js
+- tests: nativeproto.js, reconnect.js, lib/senpa-world.js, lib/source-paths.js, mergetimer.js, coupling.js, duplication.js, generated.js
 
 ## World update
 
@@ -435,7 +435,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/replay/replay-runtime.ts`
   - order: play.html #178, LMexpress.html #178; timers: setInterval 1, addEventListener 1
   - `LM_REPLAY_PROTOCOLS`: defined here; callers 3: engine/core/world/ws-replay.ts, modules/deathrecap.ts, modules/replaystudio.ts
-- tests: mergetimer.js, nativeproto.js, reconnect.js, lbbots.js, lib/senpa-world.js, chatunnamed.js, mapborder.js, replayload.js
+- tests: mergetimer.js, nativeproto.js, reconnect.js, lbbots.js, lib/senpa-world.js, lib/source-paths.js, chatunnamed.js, mapborder.js
 
 ## HTML escaping
 

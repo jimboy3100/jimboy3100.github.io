@@ -93,6 +93,8 @@ function boot(opts) {
     ctx.window = ctx;
     vm.createContext(ctx);
     vm.runInContext(teams, ctx);
+    /* the byte readers the packet handler calls (protocols/opcode-readers.js, ARCH-A13) */
+    vm.runInContext(sourcePaths.readOpcodeReaders(), ctx);
     const h = vm.runInContext('({' + methods.map((m) => m[1]).join(',\n') + ',\n' + src.slice(pktStart, pktEnd).replace(/,\s*$/, '') + '})', ctx);
     Object.assign(h, {
         _connectSeq: 0, mapEvent: {}, mapTier: -1, mapSize: 0, mapOffset: 0, isLegendWorld: false, serverType: 'private',

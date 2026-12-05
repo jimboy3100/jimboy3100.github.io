@@ -26,6 +26,8 @@ const ctx = {
 };
 ctx.window = ctx;
 vm.createContext(ctx);
+/* the byte readers the handler calls (protocols/opcode-readers.js, ARCH-A13) */
+vm.runInContext(sourcePaths.readOpcodeReaders(), ctx);
 /* the ghost list's board rows (lmGhostRowLevel), called by the leaderboard and ghost-list handlers */
 const rowsA = src.indexOf('/* Which leaderboard row is an opcode-69 ghost'), rowsB = rowsA < 0 ? -1 : src.indexOf('\n}', src.indexOf('function lmGhostRowsList(', rowsA));
 if (rowsA >= 0 && rowsB > rowsA)

@@ -568,11 +568,13 @@ function death(o: { unitAlive: boolean; focus?: number; switchOff?: boolean; rem
 /* 3. the main socket's opcode 17 while no multibox frame drives the camera */
 {
     const i0 = v4.indexOf('window.testobjectsOpcode17 = data;');
-    const caseStart = v4.lastIndexOf('case 17:', i0), caseEnd = v4.indexOf('break;', v4.indexOf('this.scale = data.getFloat32(s, true);', i0));
+    const caseStart = v4.lastIndexOf('case 17:', i0), caseEnd = v4.indexOf('break;', v4.indexOf('this.scale = _camScale;', i0));
     const frame = block(v4, '        getMultiboxFrame(mainSize) {');
+    /* the byte reader of the camera (protocols/opcode-readers.js, ARCH-A13) */
+    const opReaders = block(v4, 'var lmOpcodeReaders = {');
     /* the camera helpers the frame uses (lmMbEachPlayer, lmMbCameraBox, ...) */
     const camA = v4.indexOf('var LM_MB_CAMERA_NEAR = '), camHelpers = v4.slice(camA, v4.indexOf('/* OgVer set above', camA));
-    if (i0 < 0 || caseStart < 0 || caseEnd < 0 || !frame) { console.log('FAIL opcode 17 not found'); process.exit(1); }
+    if (i0 < 0 || caseStart < 0 || caseEnd < 0 || !frame || !opReaders) { console.log('FAIL opcode 17 not found'); process.exit(1); }
     const body = 'do {' + v4.slice(v4.indexOf(':', caseStart) + 1, caseEnd) + '} while (0);';
     const view = (middle: boolean, focus: number | null, framed?: boolean): string => {
         const ctx: {
@@ -588,7 +590,7 @@ function death(o: { unitAlive: boolean; focus?: number; switchOff?: boolean; rem
         vm.runInContext('var defaultmapsettings = { middleMultiView: ' + middle + ' };\n' +
             'var legendmod = window.legendmod = { multiBoxPlayerExists: true, vector: [[0, 0]], vnr: 0, playerCells: [], viewX: 100, viewY: 100 }, LM = legendmod;\n' +
             'var spects = window.spects = [{ number: 1, player: true, playerCellIDs: [], getOwnPlayerCells() { return []; } }];\n' +
-            'function getActiveSpect() { return null; }\n' + camHelpers + '\nvar drawRender = { ' + frame + ' };\n' +
+            'function getActiveSpect() { return null; }\n' + opReaders + ';\n' + camHelpers + '\nvar drawRender = { ' + frame + ' };\n' +
             'window.op17 = function (x, y) { var data = new DataView(new ArrayBuffer(13)); data.setFloat32(1, x, true); data.setFloat32(5, y, true); data.setFloat32(9, 0.4, true); var s = 1;\n' +
             body + '\n}.bind(legendmod);', ctx);
         ctx.multiboxPlayerEnabled = focus;

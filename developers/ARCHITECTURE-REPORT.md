@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 171 | 123,839 | 13 | 33 | 6,234 |
+| now | 171 | 123,787 | 13 | 33 | 6,234 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
@@ -32,7 +32,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | --- | ---: | ---: |
 | `spect.js` | 5,211 | 4,863 |
 | `core/world/economy-handlers.js` | 4,911 | 568 |
-| `core/world/packet-dispatcher.js` | 4,644 | 2,543 |
+| `core/world/packet-dispatcher.js` | 4,644 | 2,491 |
 | `core/render/render-webgl-cells.js` | 4,328 | 2,556 |
 | `core/app/app-menu.js` | 4,269 | 1,049 |
 | `core/world/ws-client.js` | 3,996 | 1,148 |
@@ -67,7 +67,7 @@ Files above 2,000 lines today:
 | `core/app/app-ppv7.ts` | 2,921 | 2,881 |
 | `core/render/render-webgl-land.ts` | 2,701 | 3,796 |
 | `core/render/render-webgl-cells.ts` | 2,556 | 4,328 |
-| `core/world/packet-dispatcher.ts` | 2,543 | 4,644 |
+| `core/world/packet-dispatcher.ts` | 2,491 | 4,644 |
 | `core/render/render-frame.ts` | 2,362 | 2,757 |
 | `core/settings/theme-presets.ts` | 2,213 | 2,425 |
 | `core/world/cell-model.ts` | 2,184 | 3,906 |

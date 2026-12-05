@@ -116,7 +116,9 @@ function boot(opts?: { token?: string; integrity?: boolean }) {
     ctx.window = ctx;
     vm.createContext(ctx);
     vm.runInContext(teams!, ctx);
-    const h = vm.runInContext('({' + methods.map((m) => m[1]).join(',\n') + ',\n' + src.slice(pktStart, pktEnd).replace(/,\s*$/, '') + '})', ctx) as MapH;
+    /* the byte readers the packet handler calls (protocols/opcode-readers.js, ARCH-A13) */
+    vm.runInContext(sourcePaths.readOpcodeReaders(), ctx);
+    const h =vm.runInContext('({' + methods.map((m) => m[1]).join(',\n') + ',\n' + src.slice(pktStart, pktEnd).replace(/,\s*$/, '') + '})', ctx) as MapH;
     Object.assign(h, {
         _connectSeq: 0, mapEvent: {}, mapTier: -1, mapSize: 0, mapOffset: 0, isLegendWorld: false, serverType: 'private',
         connectionIntegrity: !!o.integrity, socket: { id: 1 }, viewX: 0, viewY: 0, food: [], viewXTrue: 0, viewYTrue: 0,

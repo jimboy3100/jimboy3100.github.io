@@ -215,13 +215,12 @@
                     //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' opcode: ', data.getUint8(0));
                     break;
                 case 17:
-                    if (data.byteLength < 13) {
+                    var _lmCam17 = lmOpcodeReaders.camera17(data, s);
+                    if (!_lmCam17) {
                         console.warn('[Protocol] Ignoring truncated opcode 17 packet:', data.byteLength);
                         break;
                     }
-                    var x = data.getFloat32(s, true);
-                    var y = data.getFloat32(s + 4, true);
-                    var _camScale = data.getFloat32(s + 8, true);
+                    var x = _lmCam17.x, y = _lmCam17.y, _camScale = _lmCam17.scale;
                     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(_camScale) || _camScale <= 0) {
                         console.warn('[Protocol] Ignoring invalid opcode 17 camera values:', x, y, _camScale);
                         break;
@@ -236,13 +235,11 @@
                         this.viewX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(x) : x;
                     }
                     this.viewXTrue = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(x) : x;
-                    s += 4;
                     if (!_lmMbCam) {
                         this.viewY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(y) : y;
                     }
                     this.viewYTrue = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(y) : y;
-                    s += 4;
-                    this.scale = data.getFloat32(s, true);
+                    this.scale = _camScale;
                     break;
                 case 18:
                     window.testobjectsOpcode18 = data;
@@ -284,7 +281,8 @@
                     this._lmClearOwned();
                     break;
                 case 32:
-                    if (data.byteLength < 5) {
+                    var _lmOwn32 = lmOpcodeReaders.ownCell32(data, s);
+                    if (_lmOwn32 === null) {
                         console.warn('[Protocol] Ignoring truncated opcode 32 packet:', data.byteLength);
                         break;
                     }
@@ -319,7 +317,7 @@
                         }
                     }
                     /* the id the server gave the cell (cell.id, world-cell-updates.js) */
-                    var _lmOwnId = /** @type {CellId} */ (data.getUint32(s, true)), _lmOwnC = this.indexedCells[_lmOwnId];
+                    var _lmOwnId = /** @type {CellId} */ (_lmOwn32), _lmOwnC = this.indexedCells[_lmOwnId];
                     /* listed once: removeCell takes one copy out, a second one stayed as a stale own id */
                     if (this.playerCellIDs.indexOf(_lmOwnId) === -1)
                         this.playerCellIDs.push(_lmOwnId);
@@ -402,60 +400,37 @@
                 case 53:
                     window.lmCounters && window.lmCounters.inc('leaderboardUpdates');
                     window.testobjectsOpcode53 = data;
-                    /* Read the whole board first and replace the old one only when it is complete:
-                     * a record cut short (id flag without its 4 bytes) keeps the previous board
-                     * instead of an empty or half one. */
-                    var _lbPrev = { leaderboard: this.leaderboard, friends: this.friends, playerPosition: this.playerPosition };
+                    /* The whole board is read first (protocols/opcode-readers.js) and replaces the old
+                     * one only when it is complete: every name ends with its 0 (agar.io, Delta
+                     * writeZTStringZero), so a name that runs to the end of the packet without it, or an
+                     * id flag without its 4 bytes, keeps the previous board instead of an empty or half one. */
+                    var _lbRead = lmOpcodeReaders.board53(data, s, data.getUint8(0) === 54, function (b) { return textDecoder.decode(b); });
+                    /* the raw 54 header (-1: a 53), meaning not known (friends? position?): counted by the protocol inventory */
+                    var _lb54H = _lbRead.header54;
+                    if (_lb54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit)
+                        window.lmProtocolAudit.lb54(this, _lb54H);
+                    if (_lbRead.cut) {
+                        console.warn('[Protocol] Ignoring truncated leaderboard packet:', data.byteLength);
+                        lmGhostRowsBoardCut(this);
+                        break;
+                    }
                     this.leaderboard = [];
                     this.friends = this.fbOnline.length;
                     this.playerPosition = 0;
-                    var _lbCut = false;
-                    /* the raw 54 header (-1: a 53) and the friends before the flag-16 rows, for the inventory's research */
-                    var _lb54H = -1, _lbFb0 = this.friends;
-                    if (data.getUint8(0) === 54) {
-                        if (s + 2 > data.byteLength)
-                            _lbCut = true;
-                        else {
-                            const pos = data.getUint16(s, true);
-                            s += 2;
-                            _lb54H = pos;
-                            /* meaning not known (friends? position?): counted by the protocol inventory */
-                            if (window._lmProtocolAuditEnabled && window.lmProtocolAudit)
-                                window.lmProtocolAudit.lb54(this, pos);
-                        }
-                    }
-                    for (let position = 0; !_lbCut && s < data.byteLength;) {
-                        var flags = data.getUint8(s++);
-                        let nick = '';
+                    /* the friends before the flag-16 rows, for the inventory's research */
+                    var _lbFb0 = this.friends;
+                    for (let position = 1; position <= _lbRead.rows.length; position++) {
+                        const _lbIn = _lbRead.rows[position - 1];
+                        var flags = _lbIn.flags;
+                        let nick = _lbIn.nick;
+                        /* the id as sent (flag 4: wireId, hasWireId), kept beside id, which the own row
+                         * replaces with 'isPlayer': 0 is an id when sent; no flag 4, no wire id */
                         /** @type {number | 'isPlayer'} */
-                        let id = 0;
-                        /* the id as sent (flag 4), kept beside id, which the own row replaces with
-                         * 'isPlayer': 0 is an id when sent; no flag 4, no wire id (hasWireId false) */
-                        let wireId = 0, hasWireId = false;
+                        let id = _lbIn.wireId;
                         let isFriend = false;
                         /* the friend's fbId (LmFbFriend: the server's value) or false */
                         /** @type {unknown} */
                         let isFBFriend = false;
-                        position++;
-                        if (flags & 2) {
-                            var _lbS = s;
-                            nick = encode();
-                            /* every name ends with its 0 (agar.io, Delta writeZTStringZero): one that
-                             * runs to the end of the packet without it is cut short */
-                            if (s === _lbS || data.getUint8(s - 1) !== 0) {
-                                _lbCut = true;
-                                break;
-                            }
-                        }
-                        if (flags & 4) {
-                            if (s + 4 > data.byteLength) {
-                                _lbCut = true;
-                                break;
-                            }
-                            id = wireId = data.getUint32(s, true);
-                            hasWireId = true;
-                            s += 4;
-                        }
                         /* delt.io (Delta ProtocolLegacy.writeLeaderboard) never sets flag 8:
                          * its id is the player id our own cells carry as account id. */
                         if (this.serverType === 'deltio' && (flags & 4) && !(flags & 8) && this.playerCellIDs && this.playerCellIDs.length) {
@@ -477,19 +452,11 @@
                         this.leaderboard.push({
                             nick: nick,
                             id: id,
-                            wireId: wireId,
-                            hasWireId: hasWireId,
+                            wireId: _lbIn.wireId,
+                            hasWireId: _lbIn.hasWireId,
                             isFriend: isFriend,
                             isFBFriend: isFBFriend
                         });
-                    }
-                    if (_lbCut) {
-                        this.leaderboard = _lbPrev.leaderboard;
-                        this.friends = _lbPrev.friends;
-                        this.playerPosition = _lbPrev.playerPosition;
-                        console.warn('[Protocol] Ignoring truncated leaderboard packet:', data.byteLength);
-                        lmGhostRowsBoardCut(this);
-                        break;
                     }
                     if (LM.fbOnline && LM.fbOnline.length) {
                         /** @type {Record<string, number>} */
@@ -574,23 +541,9 @@
                      * and the board, its bot skins and the leaderboard update come only when the
                      * whole list was there (the board was emptied above). */
                     this.leaderboard = _lb49Prev || [];
-                    if (s + 4 > data.byteLength) {
-                        lmGhostRowsBoardCut(this);
-                        break;
-                    }
-                    var count = data.getUint32(s, true);
-                    s += 4;
-                    if (count > 200) {
-                        lmGhostRowsBoardCut(this);
-                        break;
-                    }
-                    var _lb49Rows = [];
-                    for (i = 0; i < count && s + 4 <= data.byteLength && !_lmStrCut; ++i) {
-                        _lb49Rows.push(!!data.getUint32(s, true));
-                        s += 4;
-                        _lb49Rows.push(encode());
-                    }
-                    if (i < count || _lmStrCut) {
+                    /* the names decoded once, as UTF-8 (TextDecoder) */
+                    var _lb49Rows = lmOpcodeReaders.board49(data, s, 200, function (b) { return textDecoder.decode(b); });
+                    if (!_lb49Rows) {
                         lmGhostRowsBoardCut(this);
                         break;
                     }
@@ -599,14 +552,14 @@
                      * garix paths do; set only for a whole board, so a cut one keeps the old one */
                     this.playerPosition = 0;
                     {
-                        for (i = 0; i < count; ++i) {
-                            var isMe = _lb49Rows[2 * i];
+                        for (i = 0; i < _lb49Rows.length; ++i) {
+                            /** @type {boolean | 'isPlayer'} */
+                            var isMe = _lb49Rows[i].isMe;
                             if (isMe) {
                                 isMe = 'isPlayer';
                                 this.playerPosition = i + 1;
                             }
-                            /* encode() already decoded UTF-8 via TextDecoder; do not double-decode. */
-                            var nick = _lb49Rows[2 * i + 1];
+                            var nick = _lb49Rows[i].nick;
                             /** @type {string | null} */
                             var temp = null;
                             if (nick.charAt(0) === '{' && nick.includes('}')) {
@@ -678,31 +631,24 @@
                     window.testobjectsOpcode54 = data;
                     break;
                 case 69:
-                    if (data.byteLength < 3) {
+                    /* u16 count, 13-byte records (protocols/opcode-readers.js) */
+                    var _lmGh69 = lmOpcodeReaders.ghosts69(data, s);
+                    if (!_lmGh69) {
                         console.warn('[Protocol] Ignoring truncated opcode 69 packet:', data.byteLength);
                         break;
                     }
-                    var u = data.getUint16(s, true);
-                    var ghostRecordSize = 13;
-                    var requiredGhostPacketLength = 3 + (u * ghostRecordSize);
-                    if (requiredGhostPacketLength > data.byteLength) {
-                        console.warn('[Protocol] Ignoring truncated opcode 69 packet:', data.byteLength, 'expected at least', requiredGhostPacketLength, 'for', u, 'records');
+                    var u = _lmGh69.count;
+                    if (!_lmGh69.ghosts) {
+                        console.warn('[Protocol] Ignoring truncated opcode 69 packet:', data.byteLength, 'expected at least', 3 + u * 13, 'for', u, 'records');
                         break;
                     }
                     window.testobjectsOpcode65 = data;
-                    s += 2;
                     this.ghostCells = [];
                     var max = 0; //Sonia3
                     var mmax = 0; //Sonia3
                     var rawFirstX = null, rawFirstY = null; // raw coords for bgpi (no rotation applied)
                     for (var n = 0; n < u; n++) {
-                        var d = data.getInt32(s, true);
-                        s += 4;
-                        var f = data.getInt32(s, true);
-                        s += 4;
-                        var m = data.getUint32(s, true);
-                        s += 5;
-                        var g = ~~Math.sqrt(100 * m);
+                        var _lmGhIn = _lmGh69.ghosts[n], d = _lmGhIn.x, f = _lmGhIn.y, m = _lmGhIn.mass, g = _lmGhIn.size;
                         /* Capture raw server coordinates of the first ghost cell
                          * BEFORE rotation is applied, so calculatebgpi doesn't
                          * feed back into the rotation matrix (fixes shaking). */
@@ -725,9 +671,9 @@
                             'inView': this.isInView(_ghostX, _ghostY, g)
                         });
                         /* the 13th byte of a record is not known: counted by the protocol inventory with
-                         * the record's rank and its decoded ghost (the list's length was checked above) */
-                        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && s <= data.byteLength)
-                            window.lmProtocolAudit.ghostByte(this, data.getUint8(s - 1), n, this.ghostCells[n]);
+                         * the record's rank and its decoded ghost */
+                        if (window._lmProtocolAuditEnabled && window.lmProtocolAudit)
+                            window.lmProtocolAudit.ghostByte(this, _lmGhIn.tail, n, this.ghostCells[n]);
                         if (m > mmax) { //Sonia3
                             mmax = m; //Sonia3
                             max = n; //Sonia3
@@ -2334,7 +2280,8 @@
                     this.sendMessage(data);
                     break;
                 case 241:
-                    if (data.byteLength < 5) {
+                    var _lmCipher = lmOpcodeReaders.cipher241(data, s);
+                    if (!_lmCipher) {
                         console.warn('[Protocol] Ignoring truncated opcode 241 packet:', data.byteLength);
                         break;
                     }
@@ -2344,12 +2291,11 @@
                         _d241.rx241 = true;
                     }
                     window.testobjectsOpcode241 = data;
-                    this.protocolKey = data.getUint32(s, true);
+                    this.protocolKey = _lmCipher.key;
                     //window.testobjectsOpcode241.getUint32(1, true);
                     //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Received protocol key:', this.protocolKey);
                     window.generatedProtocolKey = this.protocolKey;
-                    s += 4;
-                    var key = new Uint8Array(data.buffer, data.byteOffset + s, data.byteLength - s);
+                    var key = _lmCipher.version;
                     /* delt.io (Delta ProtocolLegacy.writeCipherKey): the server version is
                      * zero-terminated and the server hashes host + version without the 0. */
                     if (this.serverType === 'deltio') {
@@ -2397,12 +2343,13 @@
                     }
                     break;
                 case 242:
-                    if (data.byteLength < 5) {
+                    var _lmSrvMs = lmOpcodeReaders.clock242(data, s);
+                    if (_lmSrvMs === null) {
                         console.warn('[Protocol] Ignoring truncated opcode 242 packet:', data.byteLength);
                         break;
                     }
                     window.testobjectsOpcode242 = data;
-                    this.serverTime = 1000 * data.getUint32(s, true);
+                    this.serverTime = _lmSrvMs;
                     this.serverTimeDiff = Date.now() - this.serverTime;
                     /* AP-04: a monotonic anchor too (lmNativeServerNow): a jump of the wall clock
                      * after this packet does not move server-time countdowns. One object per instance. */
@@ -2456,28 +2403,24 @@
                     this.countPps();
                     break;
                 case 64: //2020 jimboy3100 specific private servers
-                    if (data.byteLength < 33) {
+                    /* read into locals (protocols/opcode-readers.js): the border is stored only after it is checked (_lmOnServerBorder) */
+                    var _lmB64 = lmOpcodeReaders.border64(data, s);
+                    if (!_lmB64) {
                         console.warn('[Protocol] Ignoring truncated opcode 64 packet:', data.byteLength);
                         break;
                     }
-                    /* read into locals: the border is stored only after it is checked (_lmOnServerBorder) */
-                    var _lmBMinX = data.getFloat64(s, true), _lmBMinY = data.getFloat64(s + 8, true);
-                    var _lmBMaxX = data.getFloat64(s + 16, true), _lmBMaxY = data.getFloat64(s + 24, true);
                     /* Expanding Land gameType (see _lmElTeamsActive); other servers are not affected */
                     var _lmElWasTeams = _lmElTeamsActive(this);
                     /* Only a SetBorder that states the game type (0 FFA, 1 Teams; the handshake one) changes
                      * it: after Play the server sends gameType 0xFFFFFFFF, and the tab-return resync and
-                     * map tier changes send no game type at all, which used to switch Teams off. */
-                    if (data.byteLength >= 37) {
-                        var _lmElGt = data.getUint32(33, true);
-                        if (_lmElGt === 0 || _lmElGt === 1)
-                            this._lmElTeamsSocket = _lmElGt === 1 ? this.socket : null;
-                    }
+                     * map tier changes send no game type at all (-1), which used to switch Teams off. */
+                    if (_lmB64.gameType === 0 || _lmB64.gameType === 1)
+                        this._lmElTeamsSocket = _lmB64.gameType === 1 ? this.socket : null;
                     if (_lmElTeamsActive(this))
                         this.gameMode = ':teams';
                     else if (_lmElWasTeams)
                         this.gameMode = ':expandingland';
-                    this._lmOnServerBorder(_lmBMinX, _lmBMinY, _lmBMaxX, _lmBMaxY, 'packet');
+                    this._lmOnServerBorder(_lmB64.minX, _lmB64.minY, _lmB64.maxX, _lmB64.maxY, 'packet');
                     break;
                 //2020 jimboy3100
                 default:

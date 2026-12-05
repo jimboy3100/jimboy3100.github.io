@@ -27,10 +27,12 @@ const fl = srcAst.members('flushCellsData', '_lmSpecSetMode');
 const helpers = srcAst.members('quickSwapDelete', 'ogarCellPool');
 /* the world update reader _lmWorldWalk wraps (protocols/world-reader.js, #80 C3) */
 const reader = srcAst.members('lmWalkWorldLayout');
+/* the byte readers of the shared opcodes (protocols/opcode-readers.js, ARCH-A13) */
+const opReaders = srcAst.members('lmOpcodeReaders');
 /* the wipe of application.onPlayerDeath when it switches to a living unit */
 const Q = String.fromCharCode(39);
 const wipe = srcAst.members("onPlayerDeath/legendmod._lmWorldReset('main-only')");
-if (!hm || !uc || !fl || !helpers || !wipe || !reader) { console.log('FAIL game handler not found in ogario.v4.js'); process.exit(1); }
+if (!hm || !uc || !fl || !helpers || !wipe || !reader || !opReaders) { console.log('FAIL game handler not found in ogario.v4.js'); process.exit(1); }
 const helpersSrc = helpers;
 
 interface FlushCell {
@@ -166,6 +168,7 @@ function client(): FlushHandle {
     vm.createContext(g);
     vm.runInContext(helpersSrc + '\n' + srcAst.functions('quickSwapDelete', 'ogarCellPool').map(f => 'this.' + f + ' = ' + f + ';').join(' '), g);
     vm.runInContext(reader!, g);
+    vm.runInContext(opReaders || '', g);
     g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g), get: (t: Record<string, unknown>, k: string) => k in t ? t[k] : noop });
     vm.runInContext('with (__env) { __h = ({' + hm + ',\n' + uc + ',\n' + fl + '}); }', g);
     const L = g.__h!;

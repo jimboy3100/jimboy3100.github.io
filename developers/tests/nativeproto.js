@@ -749,7 +749,7 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
     // the call sites: guarded by the flag, the 54 header kept before 53, the 69 byte after its ghost
     const pd2 = readPdFamily().replace(/\s+/g, ' ');
     const sp = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
-    ok(pd2.indexOf('if (window._lmProtocolAuditEnabled && window.lmProtocolAudit && s <= data.byteLength) window.lmProtocolAudit.ghostByte(this, data.getUint8(s - 1), n, this.ghostCells[n]);') > 0 &&
+    ok(pd2.indexOf('if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.ghostByte(this, _lmGhIn.tail, n, this.ghostCells[n]);') > 0 &&
         pd2.indexOf('if (_lb54H >= 0 && window._lmProtocolAuditEnabled && window.lmProtocolAudit && window.lmProtocolAudit.lb54Board) window.lmProtocolAudit.lb54Board(') > 0 &&
         pd2.indexOf('_lmAuditEpoch: inflateAudit') > 0 && pd2.indexOf('protoFields(this, type, r.uncompressedData, r._lmAuditEpoch)') > 0, 'Idea 10 packet-dispatcher hooks');
     ok(sp.indexOf('window.lmProtocolAudit.ghostByte(this, view.getUint8(offset - 1), i, this.ghostCells[i]);') > 0 && sp.indexOf('window.lmProtocolAudit.lb54Board(this, _lm54H,') > 0 &&

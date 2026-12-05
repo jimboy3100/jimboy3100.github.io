@@ -451,14 +451,22 @@ function readSource(target: string, root: string = ROOT): string {
 }
 
 /* The protocol adapters of the main connection (#80 A6: engine/core/protocols/ registry.js and one file
- * per family, in boot order; not world-reader.js): their classic scripts as they are, for a test that
- * runs cut LM methods in its own scope or context and gives them window.lmProtocolAdapters there. */
+ * per family, in boot order, with opcode-readers.js (ARCH-A13: the byte readers the packet dispatcher
+ * calls); not world-reader.js): their classic scripts as they are, for a test that runs cut LM methods
+ * in its own scope or context and gives them window.lmProtocolAdapters and lmOpcodeReaders there. */
 function readProtocolAdapters(root: string = ROOT): string {
     const loader = path.join(root, 'LMexpress', 'engine', 'ogario.v4.js');
     return parseBootModules(loader, 'core')
         .filter((p) => /[\\/]protocols[\\/]/.test(p) && !/world-reader\.js$/.test(p))
         .map((p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n'))
         .join('\n');
+}
+
+/* opcode-readers.js (ARCH-A13): lmOpcodeReaders, the byte readers of the opcodes the main connection
+ * (packet-dispatcher.js) and spect.js both decode, for a test that runs either of them in its own
+ * context or scope without the engine core */
+function readOpcodeReaders(root: string = ROOT): string {
+    return fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'protocols', 'opcode-readers.js'), 'utf8').replace(/\r\n/g, '\n');
 }
 
 /* lmStateCell and lmStateTable of lib-guard.js (STATE-2: the shared transition body of the main
@@ -482,6 +490,7 @@ const api = {
     ROOT,
     readEngineCore,
     readProtocolAdapters,
+    readOpcodeReaders,
     readStateTable,
     stateTableOf,
     readMasterBundle,

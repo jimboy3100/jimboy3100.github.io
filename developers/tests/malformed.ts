@@ -52,6 +52,7 @@ interface ParserParts {
     wi?: string | null;
     sg?: string | null;
     rd?: string | null;
+    or?: string | null;
     helperFns?: string[];
 }
 
@@ -92,6 +93,8 @@ function parts(src: string): ParserParts {
     p.sg = block('        _handleSigmallyLeaderboard(data) {');
     /* the world update reader _lmWorldWalk wraps (protocols/world-reader.js, #80 C3; versions before it: none) */
     p.rd = block('function lmWalkWorldLayout(view, offset, onRec, lay) {');
+    /* the byte readers of the shared opcodes (protocols/opcode-readers.js, ARCH-A13; versions before it: none) */
+    p.or = block('var lmOpcodeReaders = {');
     return p;
 }
 
@@ -201,6 +204,7 @@ function client(src: string): MalformedClient {
     vm.runInContext(p.helpers! + '\n' + p.helperFns!.map(f => 'this.' + f + ' = ' + f + ';').join(' ') + '\n' + p.isEl! + '\nthis._isExpandingLandClient = _isExpandingLandClient;', gObj);
     gObj.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t: Record<string, unknown>, k: string) => k in t ? t[k] : noop });
     if (p.rd) vm.runInContext(p.rd, gObj);
+    if (p.or) vm.runInContext(p.or + ';', gObj);
     vm.runInContext('with (__env) { __h = ({' + [p.dm!, p.hm!, p.sub!, p.uc!, p.fl!].concat(p.sp ? [p.sp] : [], p.wi ? [p.wi] : [], p.sg ? [p.sg] : []).join(',\n') + '}); }', gObj);
     const L = gObj.__h!;
     L.pps = 0;

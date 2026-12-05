@@ -57,6 +57,8 @@ const sub = srcAst.members('handleSubmessage', 'handleLeaderboard');
 const isEl = block('function _isExpandingLandClient(');
 /* the world update reader _lmWorldWalk wraps (protocols/world-reader.js, #80 C3; versions before it: none) */
 const reader = block('function lmWalkWorldLayout(view, offset, onRec, lay) {');
+/* the byte readers of the shared opcodes (protocols/opcode-readers.js, ARCH-A13; versions before it: none) */
+const opReaders = block('var lmOpcodeReaders = {');
 const helpers = srcAst.members('quickSwapDelete', 'ogarCellPool');
 if (!hm || !uc || !fl || !isEl || !helpers) {
     console.log('FAIL game handler not found in ogario.v4.js');
@@ -109,6 +111,8 @@ vm.createContext(g);
 vm.runInContext(helpers + '\n' + srcAst.functions('quickSwapDelete', 'ogarCellPool').map(f => 'this.' + f + ' = ' + f + ';').join(' ') + '\n' + isEl + '\nthis._isExpandingLandClient = _isExpandingLandClient;', g);
 if (reader)
     vm.runInContext(reader, g);
+if (opReaders)
+    vm.runInContext(opReaders + ';', g);
 g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g), get: (t, k) => k in t ? t[k] : noop });
 vm.runInContext('with (__env) { __h = ({' + hm + ',\n' + uc + ',\n' + fl + (sub ? ',\n' + sub : '') + '}); }', g);
 const L = g.__h;
