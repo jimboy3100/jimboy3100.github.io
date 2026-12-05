@@ -9,14 +9,15 @@
  * ones added since, each with the reason it has to be global. A global in neither list fails.
  * Writers ratchet (developers/tests/fixtures/globals-writers-baseline.json): the number of globals
  * created in more than one file (shared objects re-created by every file that uses them instead of
- * taken from their owner) may only go down; a higher count fails, a lower one asks for --update.
+ * taken from their owner), and the number of files that create them, may only go down; a higher
+ * number fails, a lower one asks for --update.
  * Not scanned: vendor/ and *.min.js (third-party), engine/skinregistry.js (generated), bots/agario-bots2/
  * (the Node bot server), extension/ (the browser extension's own runtime). In addons/ only window.X
  * counts (a userscript's top level runs inside the userscript manager's wrapper).
  * node developers/tests/globals.js [--list] [--update]
  *   --list    every global with the files that create it
  *   --update  drop the baseline names no file creates any more (never adds one) and lower the
- *             writers count to today's (never raises it) */
+ *             writers counts to today's (never raises them) */
 'use strict';
 import fs = require('fs');
 import path = require('path');
@@ -26,6 +27,7 @@ type ScanResult = ReturnType<typeof jsscan.scan>;
 interface WritersBaseline {
     about?: string;
     count: number;
+    files: number;
 }
 interface GlobalsAllowlist {
     about?: string;
@@ -70,7 +72,12 @@ function multiWriters(found: Map<string, string[]>): [string, string[]][] {
     }
     return out.sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1));
 }
-const api = { collect, multiWriters };
+/* the files that create those globals, counted once per global (a file that re-creates
+ * window.legendmod adds one even though legendmod already has several writers) */
+function writerFiles(writers: [string, string[]][]): number {
+    return writers.reduce((n, w) => n + w[1].length, 0);
+}
+const api = { collect, multiWriters, writerFiles };
 Object.assign(module.exports, api);
 
 if (require.main === module) {
@@ -90,15 +97,17 @@ if (require.main === module) {
     const fresh = names.filter((n) => !base.has(n) && !Object.prototype.hasOwnProperty.call(allow, n));
     const gone = list.baseline.filter((n) => !found.has(n));
     const noReason = Object.keys(allow).filter((n) => typeof allow[n] !== 'string' || allow[n].trim().length < 8);
-    const writers = multiWriters(found);
+    const writers = multiWriters(found), wfiles = writerFiles(writers);
     const wbase = JSON.parse(fs.readFileSync(WRITERS, 'utf8')) as WritersBaseline;
     if (args.has('--update')) {
         list.baseline = list.baseline.filter((n) => found.has(n));
         fs.writeFileSync(LIST, JSON.stringify(list, null, 1) + '\n');
         console.log('baseline lowered by ' + gone.length + ' (' + list.baseline.length + ' names)');
-        if (writers.length < wbase.count) {
-            console.log('writers baseline lowered from ' + wbase.count + ' to ' + writers.length);
-            wbase.count = writers.length;
+        if (writers.length < wbase.count || wfiles < wbase.files) {
+            console.log('writers baseline lowered from ' + wbase.count + ' globals in ' + wbase.files + ' files to ' +
+                Math.min(writers.length, wbase.count) + ' in ' + Math.min(wfiles, wbase.files));
+            wbase.count = Math.min(writers.length, wbase.count);
+            wbase.files = Math.min(wfiles, wbase.files);
             fs.writeFileSync(WRITERS, JSON.stringify(wbase, null, 1) + '\n');
         }
         process.exit(0);
@@ -115,7 +124,11 @@ if (require.main === module) {
     check('globals created in more than one file: ' + writers.length + ' (baseline ' + wbase.count + ', may only go down)', writers.length <= wbase.count,
         'Take the shared object from its owner (var LM = window.legendmod) instead of re-creating it (window.X = window.X || {}).' +
         '\n       Most files: ' + writers.slice(0, 8).map((w) => w[0] + ' ' + w[1].length).join(', '));
+    check('files that create a global another file creates too: ' + wfiles + ' (baseline ' + wbase.files + ', may only go down)', wfiles <= wbase.files,
+        'Take the shared object from its owner (var LM = window.legendmod) instead of re-creating it (window.X = window.X || {}).' +
+        '\n       Most files: ' + writers.slice(0, 8).map((w) => w[0] + ' ' + w[1].length).join(', '));
     if (writers.length < wbase.count) console.log('improvement: ' + (wbase.count - writers.length) + ' fewer global(s) with several writers; lower the baseline: node developers/tests/globals.js --update');
+    if (wfiles < wbase.files) console.log('improvement: ' + (wbase.files - wfiles) + ' fewer file(s) re-create a shared global; lower the baseline: node developers/tests/globals.js --update');
     const unused = Object.keys(allow).filter((n) => !found.has(n));
     if (unused.length) console.log('allowed but not created yet (fine while another branch adds them): ' + unused.join(', '));
     if (gone.length) console.log('improvement: ' + gone.length + ' baseline global(s) are gone (' + gone.slice(0, 8).join(', ') + (gone.length > 8 ? ', ...' : '') + '); lower the baseline: node developers/tests/globals.js --update');

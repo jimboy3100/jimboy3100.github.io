@@ -90,7 +90,8 @@ script does not define, and that no load-time dependency cycle is new or grew (b
 engine objects (`window.legendmod`, `window.application`, `Settings`, `drawRender`, `hotkeysSetup`, `core`); a later engine
 file takes them (`var application = window.application`, `var LM = window.legendmod`) and does not create them again, so the files do
 not depend on each other through them (#80 A10, A15). `developers/tests/globals.js` keeps the number of globals
-created in more than one file at or below `developers/tests/fixtures/globals-writers-baseline.json`.
+created in more than one file, and the number of files that create them, at or below
+`developers/tests/fixtures/globals-writers-baseline.json`.
 
 ## State ownership
 
