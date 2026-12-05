@@ -1,0 +1,321 @@
+{
+ "about": "Files over 1,000 lines and functions over 200 own lines (lines of functions nested in them not counted) of the TypeScript sources of developers/typescript.sources.json, monitor excluded (node developers/tools/architecture-inventory.js). A listed file or function may not grow; a new one may not cross its threshold. Lower it when they shrink: node developers/tools/architecture-inventory.js --update (it only lowers, and drops what is deleted, renamed or under its threshold). Never add to it to make new code pass: split the code.",
+ "fileLines": 1000,
+ "functionLines": 200,
+ "files": {
+  "LMexpress/addons/LmAddonForDelta.user.ts": 2155,
+  "LMexpress/bots/botcore.ts": 1518,
+  "LMexpress/engine/core/agar-config/agar-actions.ts": 2032,
+  "LMexpress/engine/core/agar-config/agar-auth.ts": 1581,
+  "LMexpress/engine/core/agar-config/config-evaluators.ts": 1135,
+  "LMexpress/engine/core/agar-config/config-index.ts": 2410,
+  "LMexpress/engine/core/agar-config/config-products.ts": 1639,
+  "LMexpress/engine/core/agar-config/config-values.ts": 1486,
+  "LMexpress/engine/core/app/app-menu.ts": 1067,
+  "LMexpress/engine/core/app/app-ppv7.ts": 2921,
+  "LMexpress/engine/core/app/app-skin-upload.ts": 1335,
+  "LMexpress/engine/core/app/app-skins.ts": 1037,
+  "LMexpress/engine/core/boot/runtime-globals.ts": 1567,
+  "LMexpress/engine/core/economy/potions.ts": 1124,
+  "LMexpress/engine/core/multibox/mb-ghosts.ts": 1501,
+  "LMexpress/engine/core/multibox/mb-twins.ts": 1407,
+  "LMexpress/engine/core/render/render-2d-overlays.ts": 6433,
+  "LMexpress/engine/core/render/render-el-map.ts": 3003,
+  "LMexpress/engine/core/render/render-frame.ts": 2568,
+  "LMexpress/engine/core/render/render-pixi-cells.ts": 3551,
+  "LMexpress/engine/core/render/render-pixi-init.ts": 2034,
+  "LMexpress/engine/core/render/render-webgl-cells.ts": 3427,
+  "LMexpress/engine/core/render/render-webgl-init.ts": 3050,
+  "LMexpress/engine/core/render/render-webgl-land.ts": 3285,
+  "LMexpress/engine/core/render/render-webgl-shaders.ts": 4458,
+  "LMexpress/engine/core/render/render-webgl-shapes.ts": 1147,
+  "LMexpress/engine/core/render/render-webgl-text.ts": 2028,
+  "LMexpress/engine/core/settings/map-settings.ts": 1328,
+  "LMexpress/engine/core/settings/theme-presets.ts": 2217,
+  "LMexpress/engine/core/ui/server-browser.ts": 1248,
+  "LMexpress/engine/core/world/agar-world-updates.ts": 1365,
+  "LMexpress/engine/core/world/cell-model.ts": 2184,
+  "LMexpress/engine/core/world/packet-dispatcher.ts": 4875,
+  "LMexpress/engine/core/world/ws-client.ts": 1148,
+  "LMexpress/engine/master/master-client.ts": 1589,
+  "LMexpress/engine/spect.ts": 4867,
+  "LMexpress/modules/analytics.ts": 1457,
+  "LMexpress/modules/director.ts": 2135,
+  "LMexpress/modules/economy/economy-panel.ts": 1392,
+  "LMexpress/modules/leagues/leagues-core.ts": 1503,
+  "LMexpress/modules/leagues/leagues-modal.ts": 1045,
+  "LMexpress/modules/plugins.ts": 1086,
+  "LMexpress/modules/practice-sim.ts": 1391,
+  "LMexpress/modules/replaystudio.ts": 2802,
+  "LMexpress/modules/shop/shop-payment.ts": 1523,
+  "LMexpress/modules/shop/skin-shop-core.ts": 1184,
+  "LMexpress/modules/skins/animated-skins.ts": 1452,
+  "LMexpress/modules/themeworkshop.ts": 1370,
+  "LMexpress/proto.decoder.ts": 1054,
+  "LMexpress/utils/dyinglight.ts": 2381,
+  "LMmobile/LMmobile-editor.ts": 1072,
+  "LMmobile/LMmobile.ts": 3790,
+  "developers/bench/pixi-mesh-page.ts": 1173,
+  "developers/tests/lib/bench-scene.ts": 1725,
+  "nicks/nick-generator.ts": 1857
+ },
+ "functions": {
+  "LMexpress/addons/compatibility/LMAgartool.ts": {
+   "(iife)": 226
+  },
+  "LMexpress/addons/gamepad.user.ts": {
+   "(iife) > init": 272
+  },
+  "LMexpress/engine/core/agar-config/agar-auth.ts": {
+   "window._clearAccountDomainRuntime": 214,
+   "window.logout": 206
+  },
+  "LMexpress/engine/core/agar-config/config-economy.ts": {
+   "_initGameConfigSectionsBody": 264
+  },
+  "LMexpress/engine/core/agar-config/config-events.ts": {
+   "window.getAgarTimedEventInfo": 254
+  },
+  "LMexpress/engine/core/agar-config/config-index.ts": {
+   "window.rebuildAgarConfigIndex": 2160
+  },
+  "LMexpress/engine/core/agar-config/config-products.ts": {
+   "window.getAgarBoostInfo": 222,
+   "window.getAgarPotionInfo": 258
+  },
+  "LMexpress/engine/core/app/app-menu-build.ts": {
+   "(iife) > setMenu": 421
+  },
+  "LMexpress/engine/core/app/app-menu.ts": {
+   "(iife) > setSettings": 252
+  },
+  "LMexpress/engine/core/app/app-minimap.ts": {
+   "(iife) > drawMiniMap": 319
+  },
+  "LMexpress/engine/core/app/app-ppv7.ts": {
+   "(iife) > _retranslateAllOnFlip": 501,
+   "(iife) > readPpv7": 416
+  },
+  "LMexpress/engine/core/app/app-skin-upload.ts": {
+   "(iife) > uploadCustomSkin": 611
+  },
+  "LMexpress/engine/core/app/app-skins.ts": {
+   "(iife) > loadSkin": 258
+  },
+  "LMexpress/engine/core/app/app-targeting.ts": {
+   "(iife) > updateTarget": 247
+  },
+  "LMexpress/engine/core/app/xp-panel.ts": {
+   "window.getOfficialAgarXpState": 233
+  },
+  "LMexpress/engine/core/economy/boosts.ts": {
+   "(iife) > displayActiveBoosts": 299
+  },
+  "LMexpress/engine/core/economy/potions.ts": {
+   "(iife) > newPotion": 280,
+   "(iife) > updatePotions": 386
+  },
+  "LMexpress/engine/core/economy/quests.ts": {
+   "(iife) > displayActiveQuests": 343
+  },
+  "LMexpress/engine/core/loader/feature-loaders.ts": {
+   "(iife)": 254
+  },
+  "LMexpress/engine/core/multibox/mb-twins.ts": {
+   "lmMbFrameHide": 349
+  },
+  "LMexpress/engine/core/protocols/senpa.ts": {
+   "(iife) > onMessage": 319
+  },
+  "LMexpress/engine/core/render/render-2d-overlays.ts": {
+   "(iife)": 298,
+   "(iife) > _lmPixiRemovedCtx": 400,
+   "(iife) > drawBattleAreaOnMinimap": 268,
+   "(iife) > drawGhostCells": 320
+  },
+  "LMexpress/engine/core/render/render-el-map.ts": {
+   "(iife)": 407,
+   "(iife) > getLegendWorldLandMaterialAlpha": 742,
+   "(iife) > onLegendWorldConnected": 570,
+   "(iife) > spawnLegendWorldMapDebris": 414,
+   "(iife) > updateLegendWorldMapDeformation": 282
+  },
+  "LMexpress/engine/core/render/render-frame.ts": {
+   "(iife) > renderFrame": 2016
+  },
+  "LMexpress/engine/core/render/render-pixi-init.ts": {
+   "(iife)": 239
+  },
+  "LMexpress/engine/core/render/render-webgl-cells.ts": {
+   "(iife) > _lmCellPack": 669,
+   "(iife) > _lmJellyPack": 835,
+   "(iife) > drawWebGLCellBatch": 375,
+   "(iife) > initWebGLJellyRenderer": 465,
+   "(iife) > writeWebGLJellyStrokeBand": 268
+  },
+  "LMexpress/engine/core/render/render-webgl-init.ts": {
+   "(iife)": 211,
+   "(iife) > _lmGlslGrid": 288,
+   "(iife) > canUseWebGLScene": 620,
+   "(iife) > initGridWebGL": 705
+  },
+  "LMexpress/engine/core/render/render-webgl-land.ts": {
+   "(iife) > drawLegendWorldMapFoodWebGL": 329,
+   "(iife) > drawLegendWorldMapMaterialWebGL": 941,
+   "(iife) > ensureLegendWorldMapMaterialWebGL": 340
+  },
+  "LMexpress/engine/core/render/render-webgl-shaders.ts": {
+   "(iife)": 268,
+   "(iife) > _lmGlslCell": 923,
+   "(iife) > initWebGL": 808
+  },
+  "LMexpress/engine/core/render/render-webgl-text.ts": {
+   "(iife) > drawWebGLCellText": 337
+  },
+  "LMexpress/engine/core/settings/theme-presets.ts": {
+   "_startExpandingLandDeathVisual": 356
+  },
+  "LMexpress/engine/core/ui/match-results.ts": {
+   "(iife) > showSessionStats": 263
+  },
+  "LMexpress/engine/core/ui/server-browser.ts": {
+   "lmServerBrowser": 216
+  },
+  "LMexpress/engine/core/world/agar-world-updates.ts": {
+   "(iife) > _lmUpdateCellsRun": 1288
+  },
+  "LMexpress/engine/core/world/aim-controller.ts": {
+   "(iife) > getCursorPosition": 238
+  },
+  "LMexpress/engine/core/world/cell-jelly.ts": {
+   "(iife) > (anonymous) > this.movePoints": 388
+  },
+  "LMexpress/engine/core/world/cell-model.ts": {
+   "(iife) > (anonymous) > this.drawSpecialSkin": 322,
+   "(iife) > (anonymous) > this.paint": 1224
+  },
+  "LMexpress/engine/core/world/economy-handlers.ts": {
+   "(iife) > updateWalletInfo": 292
+  },
+  "LMexpress/engine/core/world/leaderboard.ts": {
+   "(iife) > handleLeaderboard": 208
+  },
+  "LMexpress/engine/core/world/packet-dispatcher.ts": {
+   "(iife) > _lmHandlePacket": 2410,
+   "(iife) > _lmProtoGameOver": 263,
+   "(iife) > _lmProtoSkinCreate": 298,
+   "(iife) > _lmProtoSoftPurchase": 240
+  },
+  "LMexpress/engine/core/world/player-metrics.ts": {
+   "(iife) > compareCells": 235
+  },
+  "LMexpress/engine/core/world/private-world-updates.ts": {
+   "(iife) > _handleSigmallyCellUpdate": 222
+  },
+  "LMexpress/engine/core/world/world-state.ts": {
+   "(iife)": 315,
+   "(iife) > updateQuadtree": 278
+  },
+  "LMexpress/engine/core/world/ws-aim-auth.ts": {
+   "(iife) > sendPosition": 283
+  },
+  "LMexpress/engine/core/world/ws-client.ts": {
+   "(iife) > connect": 660
+  },
+  "LMexpress/engine/core/world/ws-codec.ts": {
+   "(iife) > decompressMessage": 218
+  },
+  "LMexpress/engine/gamepad.ts": {
+   "(iife)": 253
+  },
+  "LMexpress/engine/mergetimer.ts": {
+   "(iife)": 233
+  },
+  "LMexpress/engine/spect.ts": {
+   "Spect.handleMessage": 540,
+   "Spect.updateCells": 465
+  },
+  "LMexpress/modules/analytics.ts": {
+   "(iife)": 274
+  },
+  "LMexpress/modules/director.ts": {
+   "(iife)": 627
+  },
+  "LMexpress/modules/economy/economy-panel.ts": {
+   "(iife) > renderAgarEconomyPanel": 693
+  },
+  "LMexpress/modules/leagues/leagues-core.ts": {
+   "(iife) > _captureLeagueCurrentUserIdentity": 548,
+   "(iife) > _resolveOfficialLeaguePrizeData": 307
+  },
+  "LMexpress/modules/leagues/leagues-modal.ts": {
+   "(iife) > renderLeaguesContent": 290
+  },
+  "LMexpress/modules/leagues/leagues-views.ts": {
+   "(iife) > showMorePrizesModal": 333
+  },
+  "LMexpress/modules/notifications.ts": {
+   "(iife)": 302
+  },
+  "LMexpress/modules/plugins.ts": {
+   "(iife)": 233
+  },
+  "LMexpress/modules/practice-sim.ts": {
+   "(iife)": 297
+  },
+  "LMexpress/modules/replaystudio.ts": {
+   "(iife)": 535
+  },
+  "LMexpress/modules/shop/shop-auth-state.ts": {
+   "(iife) > updateShopLoginState": 201
+  },
+  "LMexpress/modules/shop/shop-buy-skin.ts": {
+   "(iife) > buySkin": 569
+  },
+  "LMexpress/modules/shop/shop-deals-grid.ts": {
+   "(iife) > populateDealsGrid": 275
+  },
+  "LMexpress/modules/shop/shop-modal.ts": {
+   "(iife) > SpecialDeals": 218
+  },
+  "LMexpress/modules/shop/shop-payment.ts": {
+   "(iife) > _showIAPBetaRiskModal": 242,
+   "(iife) > openOfficialAgarIAP": 292
+  },
+  "LMexpress/modules/shop/skin-shop-core.ts": {
+   "(iife) > renderSkinPage": 580
+  },
+  "LMexpress/modules/skins/animated-skins.ts": {
+   "(iife)": 1447
+  },
+  "LMexpress/modules/store/daily-deals.ts": {
+   "(iife) > openDailyDealsModal": 204
+  },
+  "LMexpress/modules/themeworkshop.ts": {
+   "(iife)": 271
+  },
+  "LMexpress/utils/LanguagePackHandler.ts": {
+   "window.lmApplyLanguagePack": 419
+  },
+  "LMexpress/utils/dyinglight.ts": {
+   "(iife)": 214,
+   "(iife) #2": 367
+  },
+  "LMmobile/LMmobile-editor.ts": {
+   "(iife)": 225
+  },
+  "LMmobile/LMmobile.ts": {
+   "(iife)": 348,
+   "(iife) > boot": 679
+  },
+  "developers/i18n/runtime.ts": {
+   "(iife)": 204
+  },
+  "developers/tests/probes/zzz-rotate.ts": {
+   "(iife)": 279
+  },
+  "nicks/nick-generator.ts": {
+   "(iife)": 1662
+  }
+ }
+}

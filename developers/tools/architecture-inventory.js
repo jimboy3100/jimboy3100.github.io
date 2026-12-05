@@ -14,6 +14,23 @@
  *                                                               developers/ARCHITECTURE-REPORT.md (engine file
  *                                                               sizes against the #80 baseline, load-time
  *                                                               dependency graph and cycles)
+ *   node developers/tools/architecture-inventory.js --update   also lowers developers/tests/fixtures/size-baseline.json
+ *   node developers/tools/architecture-inventory.js --size-only   only the size ratchet (with --update: only lower it)
+ *   node developers/tools/architecture-inventory.js --self-test   proves the size ratchet: runs --size-only on changed
+ *                                                               copies of the sources (a baselined file one line
+ *                                                               longer, a new 201-line function, a new 1,001-line
+ *                                                               file: exit 1; a deleted baselined file, a new
+ *                                                               200-line function: exit 0) and checks --update
+ *
+ * Size ratchet (ARCH-A1): every TypeScript source of developers/typescript.sources.json (monitor excluded)
+ * is parsed with the pinned TypeScript (the one build-typescript.js loads); files over 1,000 lines and
+ * functions over 200 own lines (the lines of the function that no function nested in it spans) are
+ * recorded in developers/tests/fixtures/size-baseline.json. The check fails when a recorded file or
+ * function grows, or a file or function not recorded crosses its threshold. A function is keyed by its
+ * name in its file (declared name, assignment target, key or method, `callee(arg n)` for a callback),
+ * prefixed by the functions it is nested in (`outer > inner`) and numbered (#2) when repeated. A
+ * recorded file that is deleted, or a function that is renamed or under its threshold, passes and is
+ * dropped by --update, which only lowers values and never adds one (as duplication.js --update).
  *
  * The table is the one list of owners: this tool adds no second one. A segment of an owner cell is
  * checked when it starts with a backticked file and a colon (`core/world/ws-client.js`: `connect`, ...);
@@ -31,6 +48,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("fs");
 const path = require("path");
 const cp = require("child_process");
+const os = require("os");
 const jsscan = require('../tests/lib/jsscan.js');
 const ROOT = path.join(__dirname, '..', '..');
 const ARCH = 'ARCHITECTURE.md';
@@ -45,8 +63,262 @@ const git = (args) => cp.execFileSync('git', ['-C', ROOT].concat(args), { encodi
 const esc = (s) => s.replace(/[$]/g, '\\$');
 const lineCount = (t) => t.length ? t.split('\n').length - (t.endsWith('\n') ? 1 : 0) : 0;
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-/* ---- the scanned code: every registered classic script ---- */
 const manifest = JSON.parse(rd('developers/typescript.sources.json'));
+/* ---- size ratchet (ARCH-A1): file and function length only go down ---- */
+const SIZE_BASELINE = 'developers/tests/fixtures/size-baseline.json';
+const FILE_LINES = 1000;
+const FUNCTION_LINES = 200;
+const SIZE_ABOUT = 'Files over ' + fmt(FILE_LINES) + ' lines and functions over ' + FUNCTION_LINES + ' own lines (lines of functions nested in them not counted) of the TypeScript sources of developers/typescript.sources.json, monitor excluded (node developers/tools/architecture-inventory.js). A listed file or function may not grow; a new one may not cross its threshold. Lower it when they shrink: node developers/tools/architecture-inventory.js --update (it only lowers, and drops what is deleted, renamed or under its threshold). Never add to it to make new code pass: split the code.';
+/* the monitor sources (lib/lm-monitor-*, lib/lm-public-monitor) are the owner's own work: not ratcheted */
+const MONITOR = /^monitor\/|^lib\/lm-(?:public-)?monitor[-.]/;
+const UPDATE = process.argv.indexOf('--update') !== -1;
+let tsApi = null;
+const compiler = () => tsApi || (tsApi = require('./build-typescript.js').loadCompiler());
+function sizeSources(input) {
+    const out = new Map();
+    const gone = new Set(input.remove || []);
+    for (const e of manifest.sources)
+        if (!MONITOR.test(e.source) && !gone.has(e.source) && exists(e.source))
+            out.set(e.source, rd(e.source));
+    for (const [rel, text] of Object.entries(input.add || {}))
+        out.set(rel, text.replace(/\r\n/g, '\n'));
+    return out;
+}
+/* a function's name in its file: its declared name, or what it is assigned to, the key or method it is,
+ * the call it is an argument of; prefixed by its class and the functions it is nested in, and numbered
+ * (#2, ...) when the same name comes again in the file */
+function functionName(ts, sf, n) {
+    const key = (p) => ts.isIdentifier(p) || ts.isStringLiteral(p) || ts.isNumericLiteral(p) || ts.isPrivateIdentifier(p) ? p.text : '[' + p.getText(sf).replace(/\s+/g, ' ') + ']';
+    const short = (t) => { const s = t.replace(/\s+/g, ' '); return s.length > 60 ? s.slice(0, 57) + '...' : s; };
+    const member = (owner, name) => ts.isClassLike(owner) ? (owner.name ? owner.name.text : '(class)') + '.' + name : name;
+    if ((ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n)) && n.name)
+        return n.name.text;
+    if (ts.isMethodDeclaration(n))
+        return member(n.parent, key(n.name));
+    if (ts.isGetAccessorDeclaration(n))
+        return member(n.parent, 'get ' + key(n.name));
+    if (ts.isSetAccessorDeclaration(n))
+        return member(n.parent, 'set ' + key(n.name));
+    if (ts.isConstructorDeclaration(n))
+        return member(n.parent, 'constructor');
+    let child = n, p = n.parent;
+    while (ts.isParenthesizedExpression(p) || ts.isAsExpression(p) || ts.isTypeAssertionExpression(p) || ts.isSatisfiesExpression(p) || ts.isNonNullExpression(p)) {
+        child = p;
+        p = p.parent;
+    }
+    if (ts.isVariableDeclaration(p) && ts.isIdentifier(p.name))
+        return p.name.text;
+    if (ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p))
+        return member(p.parent, key(p.name));
+    if (ts.isBinaryExpression(p) && p.right === child)
+        return short(p.left.getText(sf));
+    if (ts.isCallExpression(p) || ts.isNewExpression(p)) {
+        if (p.expression === child)
+            return '(iife)';
+        const callee = ts.isPropertyAccessExpression(p.expression) ? p.expression.name.text : ts.isIdentifier(p.expression) ? p.expression.text : '(call)';
+        return callee + '(arg ' + ((p.arguments ? p.arguments.indexOf(child) : -1) + 1) + ')';
+    }
+    return '(anonymous)';
+}
+/* own lines of every function with a body: the lines of its span that no function nested in it spans */
+function measureFile(ts, rel, text, into) {
+    const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, /\.tsx$/.test(rel) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const line = (pos) => sf.getLineAndCharacterOfPosition(pos).line;
+    const isFn = (x) => ts.isFunctionLike(x) && !!x.body;
+    const seen = new Map();
+    /* returns the line spans of the functions directly inside n */
+    const visit = (n, prefix) => {
+        const spans = [];
+        ts.forEachChild(n, function walk(c) {
+            if (!isFn(c)) {
+                ts.forEachChild(c, walk);
+                return;
+            }
+            const name = prefix + functionName(ts, sf, c);
+            const k = (seen.get(name) || 0) + 1;
+            seen.set(name, k);
+            const id = k === 1 ? name : name + ' #' + k;
+            const start = line(c.getStart(sf)), end = line(c.end);
+            const inner = visit(c, id + ' > ').sort((a, b) => a[0] - b[0]);
+            let nested = 0, upTo = -1;
+            for (const [a, b] of inner) {
+                const from = Math.max(a, upTo + 1);
+                if (b >= from)
+                    nested += b - from + 1;
+                upTo = Math.max(upTo, b);
+            }
+            into.set(id, end - start + 1 - nested);
+            spans.push([start, end]);
+        });
+        return spans;
+    };
+    visit(sf, '');
+}
+function measureSizes(sources) {
+    const ts = compiler();
+    const files = new Map(), functions = new Map();
+    for (const [rel, text] of sources) {
+        files.set(rel, lineCount(text));
+        const fns = new Map();
+        measureFile(ts, rel, text, fns);
+        functions.set(rel, fns);
+    }
+    return { files, functions };
+}
+const readSizeBaseline = () => exists(SIZE_BASELINE) ? JSON.parse(rd(SIZE_BASELINE)) : null;
+/* growth and new entries fail; what is smaller or gone (a deleted file, a renamed function) only asks for --update */
+function sizeCheck(m, base) {
+    const problems = [], lower = [];
+    for (const [rel, n] of m.files) {
+        const was = base.files[rel];
+        if (was === undefined) {
+            if (n > FILE_LINES)
+                problems.push(rel + ': ' + fmt(n) + ' lines, a file not in the baseline over ' + fmt(FILE_LINES));
+        }
+        else if (n > was)
+            problems.push(rel + ': ' + fmt(n) + ' lines, grew from ' + fmt(was));
+        else if (n < was)
+            lower.push(rel + ' ' + fmt(was) + ' -> ' + fmt(n));
+        const fns = m.functions.get(rel) || new Map();
+        const fb = base.functions[rel] || {};
+        for (const [name, k] of fns) {
+            const had = fb[name];
+            if (had === undefined) {
+                if (k > FUNCTION_LINES)
+                    problems.push(rel + ': function ' + name + ' has ' + k + ' own lines, a function not in the baseline over ' + FUNCTION_LINES);
+            }
+            else if (k > had)
+                problems.push(rel + ': function ' + name + ' has ' + k + ' own lines, grew from ' + had);
+            else if (k < had)
+                lower.push(rel + ' ' + name + ' ' + had + ' -> ' + k);
+        }
+        for (const name of Object.keys(fb))
+            if (!fns.has(name))
+                lower.push(rel + ' ' + name + ' gone');
+    }
+    for (const rel of new Set(Object.keys(base.files).concat(Object.keys(base.functions))))
+        if (!m.files.has(rel))
+            lower.push(rel + ' gone');
+    return { problems, lower };
+}
+/* the baseline with no value above its old one and nothing added; with no old baseline, everything over the thresholds */
+function lowerSizes(m, base) {
+    const files = {}, functions = {};
+    const byName = (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+    for (const rel of [...m.files.keys()].sort()) {
+        const n = m.files.get(rel) || 0;
+        const was = base ? base.files[rel] : n;
+        if (n > FILE_LINES && was !== undefined)
+            files[rel] = Math.min(n, was);
+        const fb = base ? base.functions[rel] || {} : null;
+        const keep = {};
+        for (const [name, k] of [...(m.functions.get(rel) || new Map())].sort(byName)) {
+            const had = fb ? fb[name] : k;
+            if (k > FUNCTION_LINES && had !== undefined)
+                keep[name] = Math.min(k, had);
+        }
+        if (Object.keys(keep).length)
+            functions[rel] = keep;
+    }
+    return { about: SIZE_ABOUT, fileLines: FILE_LINES, functionLines: FUNCTION_LINES, files, functions };
+}
+/* the size check: 0 when nothing grew and nothing new crossed a threshold, else 1 */
+function sizeRun(input, update) {
+    const base = readSizeBaseline();
+    if (base && (base.fileLines !== FILE_LINES || base.functionLines !== FUNCTION_LINES)) {
+        console.log('FAIL sizes: ' + SIZE_BASELINE + ' has the thresholds ' + base.fileLines + '/' + base.functionLines + ', the tool checks ' + FILE_LINES + '/' + FUNCTION_LINES);
+        return 1;
+    }
+    const m = measureSizes(sizeSources(input));
+    const r = base ? sizeCheck(m, base) : { problems: [], lower: [] };
+    if (update) {
+        /* as duplication.js --update: it only lowers, so it writes nothing while something grew or is new */
+        if (r.problems.length) {
+            console.log('FAIL sizes: --update only lowers ' + SIZE_BASELINE + '; split these first:\n       ' + r.problems.join('\n       '));
+            return 1;
+        }
+        fs.writeFileSync(path.join(ROOT, SIZE_BASELINE), JSON.stringify(lowerSizes(m, base), null, 1) + '\n');
+        console.log('size baseline ' + (base ? 'lowered (' + r.lower.length + ' entries smaller or gone)' : 'written') + ': ' + SIZE_BASELINE);
+        return 0;
+    }
+    if (!base) {
+        console.log('FAIL sizes: no baseline ' + SIZE_BASELINE + ' (write it once: node developers/tools/architecture-inventory.js --update)');
+        return 1;
+    }
+    const over = (v, t) => [...v].filter((x) => x > t).length;
+    console.log('sizes: ' + m.files.size + ' TypeScript sources (monitor excluded), ' + over(m.files.values(), FILE_LINES) + ' files over ' + fmt(FILE_LINES) + ' lines, ' +
+        [...m.functions.values()].reduce((a, f) => a + over(f.values(), FUNCTION_LINES), 0) + ' functions over ' + FUNCTION_LINES + ' own lines');
+    if (r.lower.length)
+        console.log('improvement: ' + r.lower.length + ' baseline entr' + (r.lower.length === 1 ? 'y is' : 'ies are') + ' smaller or gone (' + r.lower.slice(0, 6).join('; ') + (r.lower.length > 6 ? '; ...' : '') + '); lower the baseline: node developers/tools/architecture-inventory.js --update');
+    if (r.problems.length) {
+        console.log('FAIL sizes: ' + r.problems.length + ' file(s) or function(s) grew or crossed a threshold (split them; ' + SIZE_BASELINE + ' only goes down):\n       ' + r.problems.join('\n       '));
+        return 1;
+    }
+    console.log('ok   sizes: no baselined file or function grew, no new file over ' + fmt(FILE_LINES) + ' lines or function over ' + FUNCTION_LINES + ' own lines');
+    return 0;
+}
+/* --self-test: runs the tool (--size-only) on changed copies of the sources and reads its exit code */
+function sizeSelfTest() {
+    const base = readSizeBaseline();
+    const baselined = base ? Object.keys(base.files).filter((f) => exists(f) && !MONITOR.test(f)).sort() : [];
+    if (!base || baselined.length < 2) {
+        console.log('FAIL size ratchet self-test: ' + SIZE_BASELINE + ' lists fewer than two existing files');
+        return 1;
+    }
+    const big = baselined[0], other = baselined[baselined.length - 1];
+    const text = rd(big);
+    const longer = text + (text.endsWith('\n') ? '' : '\n') + '// one line more (size ratchet self-test)\n';
+    const fn = (lines) => 'function sizeRatchetSelfTest(): number {\n    let n = 0;\n' + '    n++;\n'.repeat(lines - 3) + '}\n';
+    const NEW = 'developers/size-ratchet-self-test.ts';
+    const cases = [
+        ['the sources as they are', {}, 0],
+        ['a baselined file one line longer (' + big + ', ' + fmt(lineCount(text)) + ' -> ' + fmt(lineCount(longer)) + ' lines)', { add: { [big]: longer } }, 1],
+        ['a new 201-line function', { add: { [NEW]: fn(201) } }, 1],
+        ['a new 200-line function', { add: { [NEW]: fn(200) } }, 0],
+        ['a new ' + fmt(FILE_LINES + 1) + '-line file', { add: { [NEW]: '// line\n'.repeat(FILE_LINES + 1) } }, 1],
+        ['a deleted baselined file (' + other + ')', { remove: [other] }, 0]
+    ];
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-size-'));
+    let bad = 0;
+    const report = (what, ok, detail) => { if (!ok)
+        bad++; console.log((ok ? 'ok   ' : 'FAIL ') + what + detail); };
+    try {
+        cases.forEach(([what, input, want], i) => {
+            const file = path.join(tmp, 'input-' + i + '.json');
+            fs.writeFileSync(file, JSON.stringify(input));
+            const r = cp.spawnSync(process.execPath, [__filename, '--size-only', '--size-input', file], { encoding: 'utf8', maxBuffer: 1 << 26 });
+            report(what, r.status === want, ': exit ' + r.status + (r.status === want ? '' : ', expected ' + want + '\n' + (r.stdout || '') + (r.stderr || '')));
+        });
+    }
+    finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    /* --update only lowers: a grown value stays, a smaller one is lowered, a deleted file is dropped, nothing is added */
+    const m = measureSizes(sizeSources({ add: { [big]: longer, [NEW]: fn(201) }, remove: [other] }));
+    const low = lowerSizes(m, base);
+    const fnFile = Object.keys(base.functions).filter((f) => m.files.has(f)).sort()[0];
+    report('--update keeps the old value of a grown file', low.files[big] === base.files[big], '');
+    report('--update drops a deleted file', !(other in low.files) && !(other in low.functions), '');
+    report('--update adds no file or function', !(NEW in low.functions) && Object.keys(low.files).every((f) => f in base.files) &&
+        Object.entries(low.functions).every(([f, x]) => Object.keys(x).every((k) => k in (base.functions[f] || {}))), '');
+    report('--update raises no value', Object.entries(low.files).every(([f, n]) => n <= (base.files[f] || 0)) &&
+        Object.entries(low.functions).every(([f, x]) => Object.entries(x).every(([k, n]) => n <= ((base.functions[f] || {})[k] || 0))), '');
+    if (fnFile) {
+        const [fnName, had] = Object.entries(base.functions[fnFile] || {})[0] || ['', 0];
+        const low2 = lowerSizes({ files: m.files, functions: new Map([[fnFile, new Map([[fnName, had - 1]])]]) }, base);
+        const now = (low2.functions[fnFile] || {})[fnName];
+        report('--update lowers a function that shrank (' + fnFile + ' ' + fnName + ' ' + had + ' -> ' + (had - 1) + ')', had - 1 > FUNCTION_LINES ? now === had - 1 : now === undefined, '');
+    }
+    console.log(bad ? 'FAIL size ratchet self-test: ' + bad + ' case(s)' : 'size ratchet self-test ok');
+    return bad ? 1 : 0;
+}
+if (process.argv.indexOf('--self-test') !== -1)
+    process.exit(sizeSelfTest());
+if (process.argv.indexOf('--size-only') !== -1) {
+    const at = process.argv.indexOf('--size-input');
+    process.exit(sizeRun(at !== -1 ? JSON.parse(fs.readFileSync(process.argv[at + 1] || '', 'utf8')) : {}, UPDATE));
+}
+/* ---- the scanned code: every registered classic script ---- */
 const scripts = new Map();
 for (const e of manifest.sources) {
     /* the game's scripts: the tests' own browser probes are reported as tests, not callers */
@@ -512,6 +784,8 @@ if (WRITE) {
         console.log('refreshed ' + REPORT + ' (sizes, graph)');
     }
 }
-if (problems.length)
+/* the size ratchet runs with the owner check (--update lowers its baseline) */
+const sizeStatus = sizeRun({}, UPDATE);
+if (problems.length || sizeStatus)
     process.exit(1);
 console.log('architecture inventory ok');
