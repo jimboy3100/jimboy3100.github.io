@@ -2065,13 +2065,13 @@
             if (!L.isFreeSpectate && !L.play && (L.isSpectateEnabled || L._isWorldSpectating) && typeof L._lmSpecFree === 'function') { L._lmSpecFree(); return; }
             L.sendFreeSpectate();
         }
-        /* lit while free spectate is on; the game also ends it without this button (a spawn, the
-         * spectator director, a server change), so the buttons' 500 ms update checks it too */
+        /* lit while free spectate is on; the game also ends it without this button (a spawn, the spectator
+         * director, a server change): the main connection's freeSpectateChange hook (lmSetFreeSpectate) */
         function syncFreeSpec() {
-            if (!bFreeSpec) return;
             var on = !!(window.legendmod && window.legendmod.isFreeSpectate);
-            if (bFreeSpec.classList.contains('lm-active') !== on) bFreeSpec.classList.toggle('lm-active', on);
+            if (bFreeSpec && bFreeSpec.classList.contains('lm-active') !== on) bFreeSpec.classList.toggle('lm-active', on);
         }
+        if (window._lmHooks) window._lmHooks.on('freeSpectateChange', function (d) { if (d.conn === window.legendmod) syncFreeSpec(); });
         buildFreeSpecButton();
         /* optional Quick respawn button (the Y hotkey's command, application.quickResp: it works with
          * Settings > Quick respawn on, else the button says so) */
@@ -2289,7 +2289,7 @@
             return !!(rb && rb.style.display !== 'none' && rb.getClientRects().length);
         }
         /* background timers skip work while the tab is hidden */
-        setInterval(function () { if (!document.hidden) { syncAiPause(); syncMbIndicator(); syncFreeSpec(); } }, 500);
+        setInterval(function () { if (!document.hidden) { syncAiPause(); syncMbIndicator(); } }, 500);
 
         /* ═══════════════════════════════════════════════════════
          *  PAUSE — calls application.setPause()

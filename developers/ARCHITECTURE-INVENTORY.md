@@ -483,7 +483,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 ## Phone mouse input
 
 - `LMmobile/LMmobile.ts`
-  - order: not a page script (loaded on demand or by a loader); timers: setTimeout 15, setInterval 6, requestAnimationFrame 4, addEventListener 119, jQuery .on 9
+  - order: not a page script (loaded on demand or by a loader); timers: setTimeout 15, setInterval 6, requestAnimationFrame 4, addEventListener 119, jQuery .on 10
   - `lmIsEmulatedMouse`: defined here; callers 4: engine/core/app/app-multibox-roster.ts, engine/core/input/input-handlers.ts, engine/core/render/render-scene-gate.ts, engine/core/world/world-init.ts
 - state named by the invariants:
   - `firesTouchEvents`: written in no scanned file; read in 1 other file
