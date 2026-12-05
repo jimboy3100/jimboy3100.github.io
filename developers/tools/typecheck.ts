@@ -24,6 +24,8 @@
  * the PATH (npm install -g typescript@<pinned>). No checker of the pinned version, or one that does
  * not start: the check FAILS (exit 1) and names the versions it found. It never prints ok without
  * having run the checker.
+ * The dev dependency contract (devDeps, also run by developers/tools/doctor.js): package-lock.json records the
+ * devDependencies of package.json at their pinned versions, and the @types/node major equals engines.node.
  *   --contracts-only   only the quick checks; the checker part prints "typecheck SKIP", not ok.
  * The check is incremental: tsc keeps what it learned (errors included) in
  * developers/node_modules/.cache/typecheck.tsbuildinfo (not committed) and on the next run reads
@@ -151,19 +153,109 @@ function contracts(readFn?: (rel: string) => string): string[] {
 
 /* the TypeScript version developers/package.json pins (written there only; package-lock.json follows it) */
 function pinned(): string {
-    const pkg = JSON.parse(fs.readFileSync(path.join(DEV, 'package.json'), 'utf8')) as { devDependencies?: { typescript?: string } };
-    const v = String((pkg.devDependencies || {}).typescript || '');
-    return v.replace(/^[~^=v]+/, '');
+    return devPin('typescript');
 }
 
-/* the main checkout's developers/ when ROOT is a linked git worktree (null otherwise) */
+/* a devDependencies pin of developers/package.json without its range prefix ('' when absent) */
+function devPin(name: string, dev: string = DEV): string {
+    const pkg = JSON.parse(fs.readFileSync(path.join(dev, 'package.json'), 'utf8')) as { devDependencies?: Record<string, string> };
+    return String((pkg.devDependencies || {})[name] || '').replace(/^[~^=v]+/, '');
+}
+
+/* the main checkout's developers/ when ROOT is a linked git worktree (null otherwise); asked once per process */
+let mainDevCache: string | null | undefined;
 function mainCheckoutDev(): string | null {
+    if (mainDevCache !== undefined) return mainDevCache;
     try {
         const common = cp.execFileSync('git', ['-C', ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
             { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
         const main = path.dirname(common);
-        return path.resolve(main) !== path.resolve(ROOT) ? path.join(main, 'developers') : null;
-    } catch (e) { return null; }
+        mainDevCache = path.resolve(main) !== path.resolve(ROOT) ? path.join(main, 'developers') : null;
+    } catch (e) { mainDevCache = null; }
+    return mainDevCache;
+}
+
+/* the global npm package folder (npm root -g), null when npm does not answer; asked once per process */
+let globalRootCache: string | null | undefined;
+function globalNpmRoot(): string | null {
+    if (globalRootCache !== undefined) return globalRootCache;
+    try {
+        const out = cp.execSync('npm root -g', { cwd: DEV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000 }).trim();
+        globalRootCache = out && path.isAbsolute(out) ? out : null;
+    } catch (e) { globalRootCache = null; }
+    return globalRootCache;
+}
+
+/* The folders packages are resolved from, in order: developers/ (its node_modules: cd developers && npm ci),
+ * the main checkout's developers/ when this is a linked worktree, the global npm root (asked only when the
+ * first two do not have the package). Node's resolver starts from `from`; for the global root that is its
+ * parent folder, from which Node looks in the root itself. */
+interface PackageOrigin { from: string; where: string }
+function packageOrigins(): Array<() => PackageOrigin | null> {
+    return [
+        () => ({ from: DEV, where: 'developers/node_modules' }),
+        () => { const m = mainCheckoutDev(); return m ? { from: m, where: 'main checkout ' + path.join(m, 'node_modules') } : null; },
+        () => { const g = globalNpmRoot(); return g ? { from: path.dirname(g), where: 'global npm root ' + g } : null; }
+    ];
+}
+
+/* A dev dependency as the build tools find it: the first origin with the wanted version, else the first one
+ * found at all (exact false); null when no origin has it. found: every version seen, with where. */
+interface ResolvedPackage { dir: string; version: string; where: string; from: string; exact: boolean; found: string[] }
+function resolvePackage(name: string, want?: string): ResolvedPackage | null {
+    const found: string[] = [];
+    let first: ResolvedPackage | null = null;
+    for (const next of packageOrigins()) {
+        const o = next();
+        if (!o) continue;
+        let file: string, version: string;
+        try {
+            file = require.resolve(name + '/package.json', { paths: [o.from] });
+            version = String((JSON.parse(fs.readFileSync(file, 'utf8')) as { version?: unknown }).version || '');
+        } catch (e) { continue; }
+        found.push(version + ' (' + o.where + ')');
+        const hit: ResolvedPackage = { dir: path.dirname(file), version, where: o.where, from: o.from, exact: !want || version === want, found };
+        if (hit.exact) return hit;
+        if (!first) first = hit;
+    }
+    return first;
+}
+
+/* @types/node for the Node projects (build-node-typescript.js typeRoots): the pinned version first */
+function findTypesNode(): ResolvedPackage | null {
+    return resolvePackage('@types/node', devPin('@types/node'));
+}
+
+/* The dev dependency contract of developers/package.json (problems; empty: ok): package-lock.json records the
+ * same devDependencies and locks each exact pin at that version, engines.node is ">=<major>", and the
+ * @types/node major equals it (the declarations describe the Node the tools run on). */
+function devDeps(dev: string = DEV): string[] {
+    const problems: string[] = [];
+    let pkg: { devDependencies?: Record<string, string>; engines?: { node?: string } };
+    let lock: { packages?: Record<string, { version?: string; devDependencies?: Record<string, string> }> };
+    try {
+        pkg = JSON.parse(fs.readFileSync(path.join(dev, 'package.json'), 'utf8')) as typeof pkg;
+        lock = JSON.parse(fs.readFileSync(path.join(dev, 'package-lock.json'), 'utf8')) as typeof lock;
+    } catch (e: unknown) { return ['devdeps: ' + (e instanceof Error ? e.message : String(e))]; }
+    const want = pkg.devDependencies || {};
+    const packages = lock.packages || {};
+    const locked = (packages[''] || {}).devDependencies || {};
+    for (const n of [...new Set([...Object.keys(want), ...Object.keys(locked)])].sort()) {
+        const pin = want[n], at = (packages['node_modules/' + n] || {}).version;
+        if (pin !== locked[n]) {
+            problems.push('devdeps: ' + n + ' is ' + String(pin) + ' in package.json but ' + String(locked[n]) +
+                ' in package-lock.json (cd developers && npm install --package-lock-only)');
+        } else if (/^\d+\.\d+\.\d+$/.test(pin) && at !== pin) {
+            problems.push('devdeps: package-lock.json locks ' + n + ' ' + String(at) + ', package.json pins ' + pin);
+        }
+    }
+    const engine = /^>=\s*(\d+)(?:\.\d+){0,2}$/.exec(String((pkg.engines || {}).node || '').trim());
+    if (!engine) problems.push('devdeps: package.json engines.node must be ">=<major>"');
+    const types = /^(\d+)\.\d+\.\d+$/.exec(String(want['@types/node'] || ''));
+    if (!types) problems.push('devdeps: package.json pins no exact @types/node version');
+    if (engine && types && engine[1] !== types[1])
+        problems.push('devdeps: @types/node major ' + types[1] + ' differs from the engines.node major ' + engine[1]);
+    return problems;
 }
 
 /* the checker of the pinned version: { tsc, want, found } (tsc null when none; found: the other versions seen) */
@@ -353,14 +445,15 @@ function version(tsc: TscSpec): string {
     return tsc.version || cp.spawnSync(tsc.cmd, tsc.pre.concat(['--version']), { encoding: 'utf8', shell: !!tsc.shell }).stdout.trim();
 }
 
-const api = { findTsc, pinned, check, version, contracts, CONFIG, PROBES_CONFIG,
-    validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects };
+const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, CONFIG, PROBES_CONFIG,
+    validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects,
+    mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode };
 Object.assign(module.exports, api);
 
 if (require.main === module) {
     const t0 = Date.now();
     const secs = (): string => ((Date.now() - t0) / 1000).toFixed(1) + ' s';
-    const problems = contracts();
+    const problems = contracts().concat(devDeps());
     if (problems.length) {
         console.log(problems.join('\n'));
         console.log('typecheck FAILED (' + problems.length + ' contract errors, ' + secs() + ')');

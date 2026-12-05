@@ -8,10 +8,15 @@
     "build:ts": "node tools/build-typescript.js --write",
     "check:ts-output": "node tools/build-typescript.js --check",
     "build:node-ts": "node tools/build-node-typescript.js --write",
-    "check:node-ts-output": "node tools/build-node-typescript.js --check"
+    "check:node-ts-output": "node tools/build-node-typescript.js --check",
+    "generated": "node tests/generated.js",
+    "verify:plan": "node tools/verify.js --changed --dry"
+  },
+  "engines": {
+    "node": ">=22"
   },
   "devDependencies": {
-    "@types/node": "20.12.12",
+    "@types/node": "22.20.7",
     "typescript": "5.4.5"
   }
 }
