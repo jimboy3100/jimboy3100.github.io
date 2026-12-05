@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 170 | 125,539 | 14 | 34 | 6,234 |
+| now | 170 | 123,684 | 13 | 33 | 6,234 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
 
@@ -44,7 +44,7 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | `core/multibox/mb-food-dedup.js` | 3,587 | 132 |
 | `core/agar-config/config-economy.js` | 3,245 | 398 |
 | `core/agar-config/agar-actions.js` | 3,203 | 2,032 |
-| `core/agar-config/config-index.js` | 3,122 | 2,410 |
+| `core/agar-config/config-index.js` | 3,122 | 555 |
 | `core/render/render-el-map.js` | 2,983 | 2,999 |
 | `core/render/render-webgl-shaders.js` | 2,980 | 3,254 |
 | `core/render/render-webgl-init.js` | 2,908 | 1,959 |
@@ -68,7 +68,6 @@ Files above 2,000 lines today:
 | `core/render/render-webgl-land.ts` | 2,701 | 3,796 |
 | `core/render/render-webgl-cells.ts` | 2,556 | 4,328 |
 | `core/world/packet-dispatcher.ts` | 2,543 | 4,644 |
-| `core/agar-config/config-index.ts` | 2,410 | 3,122 |
 | `core/render/render-frame.ts` | 2,362 | 2,757 |
 | `core/settings/theme-presets.ts` | 2,213 | 2,425 |
 | `core/world/cell-model.ts` | 2,184 | 3,906 |

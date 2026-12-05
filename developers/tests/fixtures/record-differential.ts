@@ -84,7 +84,8 @@ const write = (name: string, obj: unknown): void => fs.writeFileSync(path.join(O
 {
     const rev = 'cf79cd21a';
     const old = show(rev, 'LMexpress/engine/core/agar-config/config-index.js');
-    const live = (JSON.parse(show(rev, 'agario/live/GameConfiguration.json')) as { gameConfig: Record<string, unknown> }).gameConfig;
+    const record = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? Object.fromEntries(Object.entries(v)) : {});
+    const live = record(record(JSON.parse(show(rev, 'agario/live/GameConfiguration.json'))).gameConfig);
     /* every branch of a section: last wins, groups, null rows, missing / blank / padded / falsy keys, __proto__,
      * the sort orders and their ties; fresh objects per section (a row is identified by its section and place) */
     const keyValue = (): unknown[] => [{ key: 0, value: false }, { key: false }, { key: ' ' }, { key: '  x  ', n: 1 }, { key: 'x', n: 2 },
@@ -156,7 +157,7 @@ const write = (name: string, obj: unknown): void => fs.writeFileSync(path.join(O
         const rows = live[name];
         sections[name] = (Array.isArray(rows) ? rows.slice(0, 12) : []).concat([null], edge[name] ? edge[name]() : []);
     }
-    const input = JSON.parse(JSON.stringify(sections)) as Record<string, unknown>;
+    const input = record(JSON.parse(JSON.stringify(sections)));
     write('diff-configindex.json', {
         about: 'ARCH-A9 (the section builders of config-index.js): window.rebuildAgarConfigIndex of git show cf79cd21a:LMexpress/engine/core/agar-config/config-index.js, the last single-function version, run on `sections` (12 rows per section of that revision\'s agario/live/GameConfiguration.json, a null row and edge rows; Default Settings - Battle R. missing) by lib/differential.js runConfigIndex: the sections asked for in order, the index (a served row as "@<section>#<n>", "$plain" on an object with a prototype), whether it was stored as window._agarConfigIndex with its source, and the result without getAgarConfigSection.',
         sections: input,

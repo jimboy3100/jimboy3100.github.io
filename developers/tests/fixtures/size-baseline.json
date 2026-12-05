@@ -8,7 +8,6 @@
   "LMexpress/engine/core/agar-config/agar-actions.ts": 2032,
   "LMexpress/engine/core/agar-config/agar-auth.ts": 1566,
   "LMexpress/engine/core/agar-config/config-evaluators.ts": 1135,
-  "LMexpress/engine/core/agar-config/config-index.ts": 2410,
   "LMexpress/engine/core/agar-config/config-products.ts": 1639,
   "LMexpress/engine/core/agar-config/config-values.ts": 1486,
   "LMexpress/engine/core/app/app-menu.ts": 1066,
@@ -74,9 +73,6 @@
   },
   "LMexpress/engine/core/agar-config/config-events.ts": {
    "window.getAgarTimedEventInfo": 254
-  },
-  "LMexpress/engine/core/agar-config/config-index.ts": {
-   "window.rebuildAgarConfigIndex": 2160
   },
   "LMexpress/engine/core/agar-config/config-products.ts": {
    "window.getAgarBoostInfo": 222,

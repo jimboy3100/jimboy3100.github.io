@@ -32,7 +32,7 @@
   "LMexpress/engine/core/agar-config/config-catalog.ts": {"as":2},
   "LMexpress/engine/core/agar-config/config-challenges.ts": {"as":13},
   "LMexpress/engine/core/agar-config/config-economy.ts": {"as":1},
-  "LMexpress/engine/core/agar-config/config-index.ts": {"as":10},
+  "LMexpress/engine/core/agar-config/config-index.ts": {"as":2},
   "LMexpress/engine/core/agar-config/config-products.ts": {"as":1},
   "LMexpress/engine/core/app/app-audio.ts": {"as":2},
   "LMexpress/engine/core/app/app-cell-style.ts": {"as":1},
