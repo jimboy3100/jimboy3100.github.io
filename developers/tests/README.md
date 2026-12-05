@@ -30,6 +30,15 @@ prefix stay together and in order). The default leaves out the slow probes (the 
 `--full` (or `SMOKE_FULL=1`) runs them too; `--quick` is still accepted and is the default.
 `--node` runs every node test (below) with `--jobs` at once (default 4), each at most 300 s, and prints
 each one's time.
+
+Known failures: `fixtures/known-failures.json` lists the node tests that fail for a reason outside the change
+at hand (`test` id, `reason`, `owner`, `expiry` YYYY-MM-DD, optional `lines`: patterns every `FAIL ...` line of
+the test's output must match). `run.js --node` and `tools/verify.js` report such a failure as `KNOWN` and do not
+fail on it; any other failure is a `FAIL`. A listed test that passes fails the run as a stale known failure
+(remove its entry), and so does a listed test run after its expiry, one with a `FAIL` line outside its `lines`
+(or none of them) and a malformed entry or one naming no test. `--known-failures FILE` reads another list.
+`known-failures.js` (`lib/known-failures.ts`) checks these rules and runs both commands with a list naming a
+passing test. Never list a failure your own change causes.
 Chrome is found automatically; set `CHROME_PATH` to use a specific binary.
 Output goes to `developers/tests/out/` (ignored by git). `--prune DAYS` first removes the run folders there
 and the temporary Chrome profiles of the tests that start their own Chrome (`%TEMP%lm-glbatch-*` and the like)
