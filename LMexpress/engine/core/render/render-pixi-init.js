@@ -1339,6 +1339,9 @@
             }
             else
                 A.lowFrames = A.lowPeak = 0;
+            /* (a borrowed arena: none of its owner's instances drawable until the owner packs this frame) */
+            if (!A.own)
+                A.live = 0;
             A.n = 0;
         },
         /* count instances of src from instance from on at the end of the arena: their first index */
@@ -1386,6 +1389,27 @@
             /* (raw WebGL2 only: a renderer without gl draws nothing here) */
             if (!(D.n > 0) || !r.gl)
                 return;
+            /* the range is checked against what its producer filled this frame, never against a
+             * buffer's capacity alone: an indexed run in indices (the geometry's index count, set by
+             * _lmPixiJellySubmit, inside its index buffer), an instance run in instances (an own
+             * arena: A.n; the borrowed cell buffer, whose A.n stays 0: the frame's packed count
+             * A.live, drawPixiCellScene) inside the data drawn. Out of range: nothing is drawn and
+             * the frame fails (linkFail: _lmPixiPresent hands over) */
+            var base = D.base, end = base + D.n, ok = Number.isSafeInteger(base) && base >= 0 && Number.isSafeInteger(end);
+            if (ok && A.indexed) {
+                var ib = A.geom.indexBuffer, cnt = A.geom.indexCount;
+                ok = !!ib && !!ib.data && Number.isSafeInteger(cnt) && end <= cnt && end <= ib.data.length;
+            }
+            else if (ok && !A.indexed) {
+                var live = A.own ? A.n : A.live, st0 = A.stride, held = A.own ? A.data : A.buf.data;
+                ok = Number.isSafeInteger(live) && end <= live && Number.isSafeInteger(st0) && st0 > 0 && !!held && end * st0 <= held.length;
+            }
+            if (!ok) {
+                var P = this._lmPixi;
+                if (P && !P.linkFail)
+                    P.linkFail = 'Pixi run range out of bounds';
+                return;
+            }
             /* an indexed geometry (the jelly meshes): its index range base .. base + n */
             if (A.indexed) {
                 r.shader.bind(D.shader, false);

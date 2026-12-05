@@ -766,6 +766,7 @@ interface LmPixiWorldAttribute {
 interface LmPixiWorldGeometry {
     instanceCount: number;
     indexCount: number;
+    indexBuffer?: LmPixiWorldBuffer<LmPixiWorldData> | null;
     unload?(): void;
     destroy?(destroyBuffers?: boolean): void;
     buffers?: LmPixiWorldBuffer<LmPixiWorldData>[];
@@ -875,6 +876,8 @@ interface LmPixiTextArena {
     stride: number; data: Float32Array; buf: LmPixiWorldBuffer<Float32Array>;
     geom: LmPixiWorldGeometry; n: number; own: boolean; dirty: boolean;
     indexed?: false; inst: LmPixiInstanceAttr[]; lowFrames: number; lowPeak: number;
+    /* a borrowed arena (own false, n 0): the instances its owner packed this frame (_lmPxRunDraw) */
+    live?: number;
 }
 interface LmPixiTextBaseRun {
     A: LmPixiTextArena; shader: LmPixiTextShader; state: LmPixiTextDrawState;
@@ -1946,6 +1949,7 @@ interface DrawRender {
     _lmPxBoxHit(b: Float64Array, n: number, u: number[] | Float64Array, x0: number, y0: number, x1: number, y1: number): boolean;
     _lmPixiJellyBounds(ci: number, O: LmPixiOrderedState, x: number, y: number, R: number): number[];
     _lmPixiOrdAdd(c: LmCell): void; _lmPixiOrdEmit(): void; _lmPixiOrdFlush(): void;
+    _lmPixiCellArena(P: LmPixiCellState): LmPixiTextArena;
     _lmPixiOrdSeg(P: LmPixiCellState, k: number): LmPixiBodyRuns;
     _lmPixiOrdJSeg(P: LmPixiCellState, k: number): LmPixiJellyRuns;
     _lmPixiOrdShRun(P: LmPixiCellState): LmPixiCellRun;

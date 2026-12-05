@@ -571,14 +571,19 @@
             O.tn = 0;
             O.fl++;
         },
+        /* the ordered runs' arena of the frame's instance buffer: borrowed (A.own false, A.n 0), its
+         * drawable count A.live the frame's packed count (drawPixiCellScene, _lmPxRunDraw) */
+        _lmPixiCellArena(P) {
+            return this._lmPxArena(P, 'cells', 10, { a_cellPos: [0, 'float32x2'], a_radius: [8, 'float32'], a_color: [12, 'float32x4'], a_skinLayer: [28, 'float32'],
+                a_skinAlpha: [32, 'float32'], a_z: [36, 'float32'] }, ['a_unitPos', P.cellQuad], P.cellBuf, P.cellData);
+        },
         /* body run k: draws of the body and glow shaders from the frame's instance buffer (the one
          * the normal frame draws, P.cellBuf: an arena with a geometry of its own, _lmPxArena) */
         _lmPixiOrdSeg(P, k) {
             var segs = P.ordSegs || (P.ordSegs = []);
             if (segs[k]) return segs[k];
             var X = window.PIXI as LmPixiCellApi;
-            var A = this._lmPxArena(P, 'cells', 10, { a_cellPos: [0, 'float32x2'], a_radius: [8, 'float32'], a_color: [12, 'float32x4'], a_skinLayer: [28, 'float32'],
-                a_skinAlpha: [32, 'float32'], a_z: [36, 'float32'] }, ['a_unitPos', P.cellQuad], P.cellBuf, P.cellData);
+            var A = this._lmPixiCellArena(P);
             var st = function (src: LmPixiCellMesh) {
                 var s = X.State.for2d();
                 s.depthTest = src.state.depthTest;
@@ -1078,8 +1083,10 @@
                 if (this._lmPackNoSkin) this._lmGlWhy = this.GLW.PIXI_TODO;
                 return false;
             }
-            /* ordered mode (P7): the bodies go with the labels in the cell order (_lmPixiOrdPass) */
+            /* ordered mode (P7): the bodies go with the labels in the cell order (_lmPixiOrdPass); its
+             * runs may draw the n instances packed now (_lmPxRunDraw's range check) */
             var ord = !!this._lmPxOrd;
+            if (ord) this._lmPixiCellArena(P).live = n;
             if (n === 0 && !ord) return true;
             /* the labels and marks of these cells (render-pixi-text.js); one it cannot draw: Canvas2D */
             if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray, ord)) {

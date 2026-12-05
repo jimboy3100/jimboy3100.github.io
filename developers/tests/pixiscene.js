@@ -4330,6 +4330,61 @@ b = adopted();
     D._lmPxArenaPut(G, Float32Array.from([1, 2, 3, 4]), 0, 2);
     check('PX-DRAW-WORKING-SET: growth keeps the arena prefix', G.n === 5 && G.data.length >= 10 && Array.from(G.data.subarray(0, 10)).join() === '10,11,12,13,14,15,1,2,3,4');
 }
+/* PX-DRAW-WORKING-SET 2b: _lmPxRunDraw draws a run only inside what its producer filled this frame
+ * (an own arena: A.n; the borrowed cell buffer: A.live, the frame's packed count; an indexed run: the
+ * geometry's index count inside its index buffer); out of range nothing is drawn and the frame fails */
+{
+    const D = page('', makeStorage()).dr;
+    let draws = [];
+    const r = {
+        gl: { FLOAT: 5126, vertexAttribPointer() { } },
+        shader: { bind() { } }, state: { set() { } }, buffer: { bind() { } },
+        geometry: { bind() { }, draw(mode, n, base, inst) { draws.push(mode + ':' + n + ':' + base + ':' + (inst === undefined ? '-' : inst)); } }
+    };
+    const prog = { _attributeData: { a_x: { location: 0 } } };
+    const inst = (o) => {
+        const data = new Float32Array(o.len), bufData = o.bufLen === undefined ? data : new Float32Array(o.bufLen);
+        return { stride: 2, data, buf: { data: bufData, update() { } }, geom: {}, inst: [{ name: 'a_x', off: 0, size: 2 }], n: o.n, live: o.live, own: o.own, dirty: false, lowFrames: 0, lowPeak: 0 };
+    };
+    const idx = (count, len) => ({ indexed: true, geom: { indexCount: count, indexBuffer: len === null ? null : { data: new Uint32Array(len) } } });
+    const draw = (A, base, n, fail0) => {
+        draws = [];
+        const P = fail0 ? { linkFail: fail0 } : {};
+        D._lmPixi = P;
+        D._lmPxRunDraw(r, { A, shader: { glProgram: prog }, state: {}, base, n });
+        return { drew: draws.join(), fail: P.linkFail || '' };
+    };
+    const bad = 'Pixi run range out of bounds';
+    const cases = [
+        ['own arena inside A.n', draw(inst({ own: true, n: 5, len: 10 }), 3, 2), 'triangle-strip:4:0:2', ''],
+        ['own arena past A.n', draw(inst({ own: true, n: 5, len: 20 }), 4, 2), '', bad],
+        ['own arena count beyond its data', draw(inst({ own: true, n: 5, len: 8 }), 0, 5), '', bad],
+        ['negative base', draw(inst({ own: true, n: 5, len: 10 }), -1, 2), '', bad],
+        ['fractional base', draw(inst({ own: true, n: 5, len: 10 }), 0.5, 2), '', bad],
+        ['borrowed arena inside the packed count (A.n 0)', draw(inst({ own: false, n: 0, live: 4, len: 40 }), 0, 4), 'triangle-strip:4:0:4', ''],
+        ['borrowed arena past the packed count (capacity is no proof)', draw(inst({ own: false, n: 0, live: 4, len: 40 }), 2, 3), '', bad],
+        ['borrowed arena without a packed count this frame', draw(inst({ own: false, n: 0, len: 40 }), 0, 1), '', bad],
+        ['borrowed arena whose GPU buffer is shorter than the count', draw(inst({ own: false, n: 0, live: 4, len: 40, bufLen: 6 }), 0, 4), '', bad],
+        ['indexed inside the index count', draw(idx(12, 12), 6, 6), 'triangle-list:6:6:-', ''],
+        ['indexed past the index count', draw(idx(12, 64), 6, 9), '', bad],
+        ['indexed count beyond its index buffer', draw(idx(30, 12), 6, 9), '', bad],
+        ['indexed without an index buffer', draw(idx(12, null), 0, 3), '', bad],
+        ['an earlier failure kept', draw(inst({ own: true, n: 1, len: 2 }), 0, 2, 'first'), '', 'first']
+    ];
+    const wrong = cases.filter((c) => c[1].drew !== c[2] || c[1].fail !== c[3]).map((c) => c[0] + ' ' + JSON.stringify(c[1]));
+    check('PX-DRAW-WORKING-SET 2b: a run draws only inside its producer\'s range of this frame (own, borrowed, indexed); out of range nothing is drawn and the frame fails', wrong.length === 0, wrong.join(' | '));
+    const B = inst({ own: false, n: 0, live: 7, len: 40 });
+    D._lmPxArenaReset(B);
+    const own = inst({ own: true, n: 3, live: 9, len: 4096 });
+    D._lmPxArenaReset(own);
+    check('PX-DRAW-WORKING-SET 2b: the frame start clears a borrowed arena\'s packed count (an own arena keeps A.n as its count)', B.live === 0 && B.n === 0 && own.n === 0 && own.live === 9);
+    /* drawPixiCellScene gives the ordered runs the count it packed, after the pack and before the
+     * label pass that emits the runs */
+    const scene = R('LMexpress/engine/core/render/render-pixi-cells.ts');
+    const sc = scene.slice(scene.indexOf('drawPixiCellScene(cellsArray) {'));
+    const pk = sc.indexOf('var n = this._lmCellPack('), lv = sc.indexOf('if (ord) this._lmPixiCellArena(P).live = n;'), tx = sc.indexOf('this.drawPixiTextPass(cellsArray, ord)');
+    check('PX-DRAW-WORKING-SET 2b: the ordered frame publishes its packed count to the borrowed cell arena after the pack, before its runs are emitted', pk > 0 && lv > pk && tx > lv && /var A = this\._lmPixiCellArena\(P\);/.test(scene));
+}
 /* PX-60: an ordered jelly body's overlap box covers its packed geometry (contour ring, fan, stroke /
  * glow bands) united with the old radius box, one device pixel wider; ranges not whole fail the frame */
 {
