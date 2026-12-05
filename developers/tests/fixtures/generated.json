@@ -1429,7 +1429,9 @@
         "developers/tests/lifecycle.js",
         "developers/tests/origins.js",
         "developers/tests/hooks.test.cjs",
-        "developers/tests/release-identity.js"
+        "developers/tests/release-identity.js",
+        "developers/tests/resourceledger.js",
+        "developers/tests/lib/resource-ledger.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1646,7 +1648,9 @@
         "developers/tests/lifecycle.ts",
         "developers/tests/origins.ts",
         "developers/tests/hooks.test.cts",
-        "developers/tests/release-identity.ts"
+        "developers/tests/release-identity.ts",
+        "developers/tests/resourceledger.ts",
+        "developers/tests/lib/resource-ledger.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

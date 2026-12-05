@@ -171,6 +171,10 @@
    "paths": ["developers/tests/lib/source-paths.js"],
    "tests": ["debugreport", "x16sound", "chatunnamed", "legacyextras", "copytools", "plugins", "themebridge", "bots"]
   },
+  "resourceledger": {
+   "paths": ["developers/tests/lib/resource-ledger.ts", "developers/tests/lib/resource-ledger.js", "developers/tests/resourceledger.ts", "developers/tests/resourceledger.js", "developers/tests/lib/fakedom.ts", "developers/tests/lib/fakedom.js"],
+   "tests": ["resourceledger", "soak"]
+  },
   "differential": {
    "paths": ["developers/tests/lib/differential.js", "developers/tests/fixtures/diff-*.json"],
    "tests": ["mergetimer", "renderbatch", "sendbounds", "skinresolver", "jelly", "fullmapfood"]
