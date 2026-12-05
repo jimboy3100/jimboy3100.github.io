@@ -134,7 +134,11 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `github_pat_` tokens, PEM private key headers, `client_secret` values (the JSON form included), `MONITOR_KEY` assignments with a
   literal value; no tracked `.env`, `.pem`, `.key`, `.db` or `.sqlite` file, and `.gitignore` keeps them
   out; known test fakes are in `fixtures/secrets-allowlist.json` with a reason; a found value is printed
-  masked; a self-test with fakes runs first).
+  masked; a self-test with fakes runs first), `../tools/architecture-inventory.js` (the owners of the State
+  ownership table, and the size ratchet: no TypeScript source of `developers/typescript.sources.json`,
+  monitor excluded, over 1,000 lines and no function over 200 own lines, nested functions not counted,
+  unless `fixtures/size-baseline.json` lists it, and a listed one never grows; a deleted or renamed one
+  passes; `--update` only lowers it, `--self-test` runs the ratchet on changed copies of the sources).
 - `node developers/tools/verify.js <feature>` runs a feature's quick tests from
   `fixtures/features.json`; `--list` shows them, `--chrome` adds the feature's headless Chrome tests,
   `--dry` only prints them. `--changed` (since the merge base with `origin/master`, or `--base REF`;
@@ -146,8 +150,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   skip-worktree) and on unmerged index stages instead of reporting them clean: verify in a clean, fully
   materialized checkout; `index-evidence.js` checks it in temporary repositories)
   picks the features whose `paths` (or `tsconfig` files) match the changed files and always adds
-  `architecture` (the architecture checks of the bullet above plus `helperowners.js`, `settings.js` and
-  `tools/typecheck`); it also lists every quick test (a feature's `tests`) whose source names a changed
+  `architecture` (the architecture checks of the bullet above plus `helperowners.js`, `settings.js`,
+  `tools/typecheck` and `tools/architecture-inventory`); it also lists every quick test (a feature's `tests`) whose source names a changed
   file by its basename, and a changed test itself (its `.ts`/`.cts` source or `.js`/`.cjs` output; a file more than 15 tests name, like
   `lib/source-paths.js`, keeps to its feature's set). Being checked by a `tsconfig` alone does not cover a
   file: changed files no feature path and no test name covers are listed. Features: one per area and per feature module, plus `types`, `app`,
