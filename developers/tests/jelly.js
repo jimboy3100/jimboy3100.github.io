@@ -17,6 +17,7 @@ const os = require("os");
 const path = require("path");
 const cp = require("child_process");
 const inspector = require("inspector");
+const vm = require("vm");
 const sourcePaths = require("./lib/source-paths");
 const B = require("./bench-dense");
 const diff = require("./lib/differential");
@@ -285,9 +286,122 @@ function moveAllocPerPoint() {
     s.disconnect();
     return { per, seen, readings };
 }
+function cellShapes() {
+    const files = ['cell-index', 'cell-pool', 'cell-entity', 'cell-jelly', 'cell-motion', 'cell-labels', 'cell-model'];
+    const draw = { scale: 0.35, _jellyFrameId: 0 };
+    const LM = { quadtree: null };
+    const ctx = { legendmod: {}, application: {}, Settings: {}, master: {}, console, drawRender: draw,
+        LM: LM, defaultSettings: { virusSpikesSize: 6 }, defaultmapsettings: {}, localStorage: { getItem: () => null } };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    for (const f of files)
+        vm.runInContext(fs.readFileSync(_lmResolvePath('LMexpress/engine/core/world/' + f + '.js'), 'utf8'), ctx, { filename: f + '.js' });
+    vm.runInContext(fs.readFileSync(_lmResolvePath('ogario/' + 'wasm_quadtree.js'), 'utf8'), ctx, { filename: 'wasm_quadtree.js' });
+    /* (what the context's scripts define, read by name) */
+    const C = vm.runInContext('ogarbasicassembly', ctx), pool = vm.runInContext('ogarCellPool', ctx);
+    const getPooled = vm.runInContext('getPooledCell', ctx);
+    const grid = vm.runInContext('WasmQuadTree', ctx);
+    const sameMap = vm.runInContext('(function (a, b) { return %HaveSameMap(a, b); })', ctx);
+    const rng = B.makeRng(41);
+    let id = 1;
+    const args = (food, virus, own) => [id++, (rng() - 0.5) * 5000, (rng() - 0.5) * 3000, food ? 12 : 30 + rng() * 200, '#33cc66', food, virus, own, false, false];
+    const ref = Object.keys(new C(...args(0, 0, false)));
+    const cells = [], path = [];
+    const add = (c, how) => { cells.push(c); path.push(how); return c; };
+    /* the later fields, first written in different orders (as the game's paths gave them) */
+    const early = [
+        (c, i) => { c._lmJellyQtBuild = -1; c._lmJellyQtOrd = i; },
+        (c) => { c._lmEm = 1.5 + rng(); c._lmEmNick = 'n'; c._lmEmFont = 'bold 100px Ubuntu'; c._lmEmGen = 1; },
+        (c) => { c._jellyFrameId = 0; c._jellyBodyRGB = [1, 0.5, 0.25]; c._jellyBodyHex = '#ff8040'; c._webglZ = 0.4 + rng() * 0.1; c._lmJellyI = 3; },
+        (c) => { c._lmNickKey = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '' }; c._lmProfileSkin = true; c._lmSrvSkin = null; },
+        (c) => { c.accID = 7; c.fbID = undefined; c.isFriend = 0; c._lmFgLab = 2; c._lmPxSlotF = 2; c._lmPxSlotK = 0; },
+        () => { }
+    ];
+    for (let i = 0; i < 400; i++) {
+        const k = i % 10;
+        const c = add(new C(...args(k === 9 ? 1 : 0, k === 8 ? 1 : 0, k === 7)), 'new');
+        early[i % early.length](c, i);
+    }
+    /* a released cell reused by the pool (reset) and a spectator pellet made new on its old object */
+    for (let i = 0; i < 40; i++)
+        pool.push(cells[i]);
+    for (let i = 0; i < 40; i++)
+        add(getPooled(...args(0, i % 9 === 0 ? 1 : 0, false)), 'reset');
+    const renewed = new C(...args(1, 0, false));
+    renewed._lmFgLab = 5;
+    add(renewed._lmRenew(...args(1, 0, false)), '_lmRenew');
+    const renewKeeps = renewed._lmFgLab === 5;
+    for (let i = 0; i < 40; i++)
+        add(new C(...args(1, 0, false))._lmRenew(...args(i % 2, 0, false)), '_lmRenew');
+    const fresh = new C(...args(0, 0, false));
+    const lateUndef = ['_jellyFrameId', '_lmJellyTouching', '_lmJellyQtBuild', '_lmJellyQtOrd', '_lmEm', '_lmNickKey', '_webglZ', '_lmProfileSkin', 'accID']
+        .every((k) => Object.prototype.hasOwnProperty.call(fresh, k) && fresh[k] === undefined);
+    const live = Array.from(new Set(cells)).filter((c) => !c.isFood);
+    const frame = () => {
+        draw._jellyFrameId++;
+        for (const c of live)
+            c.updateNumPoints();
+        grid.rebuild(-1e5, -1e5, 2e5, 2e5, live);
+        LM.quadtree = grid;
+        for (const c of live)
+            c.movePoints();
+    };
+    for (let i = 0; i < 150; i++)
+        frame();
+    const all = Array.from(new Set(cells));
+    /* a load through one site migrates a cell whose map a field generalisation deprecated */
+    let sink = 0;
+    for (const c of all)
+        sink += Number(c.maxPointRad) || 0;
+    void sink;
+    const badKeys = [];
+    let badN = 0;
+    all.forEach((c, i) => {
+        const ks = Object.keys(c);
+        if (ks.join() === ref.join())
+            return;
+        if (badN++ < 3)
+            badKeys.push(path[cells.indexOf(c)] + ' #' + i + ': ' + ks.filter((k, j) => ref[j] !== k).slice(0, 4).join(','));
+    });
+    if (badN > 3)
+        badKeys.push('and ' + (badN - 3) + ' more');
+    const reps = [];
+    for (const c of all)
+        if (!reps.some((r) => sameMap(r, c)))
+            reps.push(c);
+    /* movePoints / updateNumPoints' own allocation per cell and frame, in windows of 20 frames
+     * until one is under 1 byte, at most 3 s */
+    const s = new inspector.Session();
+    s.connect();
+    const sampling = { samplingInterval: 256, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true };
+    const N = 20, end = Date.now() + 3000, readings = [];
+    let perCell = Infinity;
+    do {
+        s.post('HeapProfiler.startSampling', sampling);
+        for (let i = 0; i < N; i++)
+            frame();
+        const got = { head: null };
+        s.post('HeapProfiler.stopSampling', (e, r) => { if (!e)
+            got.head = r.profile.head; });
+        const head = got.head;
+        if (head === null)
+            throw new Error('inspector: no heap profile');
+        let total = 0;
+        (function walk(n) { if (/(^|\.)(movePoints|updateNumPoints)$/.test(n.callFrame.functionName))
+            total += n.selfSize; n.children.forEach(walk); })(head);
+        readings.push(Math.round(total / (N * live.length) * 100) / 100);
+        perCell = Math.min(perCell, readings[readings.length - 1]);
+    } while (perCell >= 1 && Date.now() < end);
+    s.disconnect();
+    return { cells: all.length, paths: Array.from(new Set(path)), badKeys, keys: ref.length, maps: reps.length, lateUndef, renewKeeps, perCell, readings };
+}
 (async function main() {
     if (process.argv.indexOf('--alloc-child') >= 0) {
         console.log(JSON.stringify(moveAllocPerPoint()));
+        return;
+    }
+    if (process.argv.indexOf('--shape-child') >= 0) {
+        console.log(JSON.stringify(cellShapes()));
         return;
     }
     /* ---- 1. dense seeded scene: grid = brute force ---- */
@@ -854,6 +968,27 @@ function moveAllocPerPoint() {
         const m = v && typeof v === 'object' && 'per' in v && typeof v.per === 'number' && 'seen' in v && typeof v.seen === 'number' &&
             'readings' in v && Array.isArray(v.readings) ? { per: v.per, seen: v.seen, readings: v.readings.map(String) } : null;
         check('movePoints allocates no heap number per point (frozen world' + (m ? ', ' + m.seen + ' points per window' : '') + ')', !!m && m.per < 2 && m.seen > 0, m ? m.per + ' bytes per point in ' + m.readings.length + ' window(s) of 50 frames: ' + m.readings.slice(0, 8).join(', ') : String(r.stdout || r.stderr).trim().slice(0, 500));
+    }
+    {
+        /* PERF-JELLY-SHAPE: every cell has one hidden class. The constructor creates the fields the
+         * jelly passes, packers, labels and packet readers add later, in one order: cells made by
+         * every path (new, the pool's reset, _lmRenew), with later fields first written in other
+         * orders and jelly frames run, keep a new cell's keys in its order and share one map
+         * (before: some 16 maps, movePoints' maxPointRad store megamorphic, ~100 bytes per cell
+         * and frame). In a new Node process with --allow-natives-syntax (%HaveSameMap). */
+        const r = cp.spawnSync(process.execPath, ['--allow-natives-syntax', __filename, '--shape-child'], { encoding: 'utf8', maxBuffer: 1 << 20 });
+        let v = null;
+        try {
+            v = JSON.parse(String(r.stdout).trim().split('\n').pop() || 'null');
+        }
+        catch (_e) {
+            v = null;
+        }
+        const fail = String(r.stdout || r.stderr).trim().slice(0, 500);
+        check('cell shape: cells made by every path keep a new cell\'s keys in its order after later fields and jelly frames' + (v ? ' (' + v.cells + ' cells: ' + v.paths.join(', ') + ')' : ''), !!v && v.badKeys.length === 0 && v.cells > 400 && v.paths.length === 3, v ? v.keys + ' keys; ' + (v.badKeys.slice(0, 3).join('; ') || 'none different') : fail);
+        check('cell shape: all of them share one hidden class (%HaveSameMap)', !!v && v.maps === 1, v ? v.maps + ' map(s)' : fail);
+        check('cell shape: a new cell has the later fields as own properties, undefined; _lmRenew keeps what a pellet had', !!v && v.lateUndef && v.renewKeeps, v ? 'undefined ' + v.lateUndef + ', kept ' + v.renewKeeps : fail);
+        check('cell shape: movePoints and updateNumPoints allocate nothing per cell and frame (no megamorphic store)', !!v && v.perCell < 1, v ? v.perCell + ' bytes per cell and frame in ' + v.readings.length + ' window(s) of 20 frames: ' + v.readings.slice(0, 8).join(', ') : fail);
     }
     if (failed) {
         console.log(failed + ' check(s) failed');

@@ -369,7 +369,11 @@ or the JS PointQuadTree fallback), `--src file` / `--qt file` (another ogario.v4
 e.g. an older version from `git show`), `--json`. Without `--bench` it runs a quick self-check.
 `jelly.js` checks the collision index against a direct scan and whole frames against the
 previous code, and that movePoints allocates no heap number per point on a frozen world (a
-sampling heap profile of its own allocation).
+sampling heap profile of its own allocation). It also loads the real cell files and checks that
+cells made by every path (the constructor, the pool's reset, `_lmRenew`), with later fields first
+written in different orders and jelly frames run, keep one key order and one hidden class
+(`%HaveSameMap` in a Node process with `--allow-natives-syntax`), so movePoints' stores stay
+monomorphic.
 
 ## Full Map ghost-matcher benchmark
 
