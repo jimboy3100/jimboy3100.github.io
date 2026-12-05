@@ -359,6 +359,29 @@ const CONTRACT_FIXTURES = [{
             ["window.LMEvents.emit('replayStop', { reason: 'gone' });", 2322],
             ["window.LMEvents.emit('spawn');", 2554]
         ]
+    }, {
+        /* the engine objects on window (MI-02): window.Settings (LmSettingsTheme, settings.d.ts), window.core
+         * (LmCore, app-core.d.ts), window.hotkeysSetup and its alias legendmod6 (LmHotkeysSetup, input.d.ts),
+         * window.spects (spect.d.ts) and window.master (LmMaster, config.d.ts), no longer Window's any index */
+        name: 'Engine objects on Window: Settings, core, hotkeysSetup, spects, master (MI-02)',
+        valid: [
+            'window.Settings.setTheme();',
+            "window.Settings.addCustomCSS('hudCSS', '#hud { }');",
+            "window.Settings.addColorBox('#theme-main', 'bgColor', 'setBgColor');",
+            'const sent: boolean = window.core.split(null); void sent;',
+            "window.hotkeysSetup.lastPressedKey = 'Q';",
+            'const alias: LmHotkeysSetup = window.legendmod6; void alias;',
+            'const units: Spect[] = window.spects; void units;',
+            'const m: LmMaster = window.master; void m;'
+        ],
+        invalid: [
+            ['window.Settings.noSuch();', 2339],
+            ['window.hotkeysSetup.lastPressedKey = 1;', 2322],
+            ['window.core.noSuch;', 2339],
+            ["window.Settings.addCustomCSS('noSuchCSS', '');", 2345],
+            ["window.Settings.addColorBox('#theme-main', 'bgColor', 'noSuchSetter');", 2345],
+            ['window.legendmod6.saveHotkeys(1);', 2554]
+        ]
     }];
 function contractDiagnostics(lines, tag) {
     const cfg = compiler.getParsedCommandLineOfConfigFile(path.join(DEV, 'tsconfig.check.json'), {}, {
