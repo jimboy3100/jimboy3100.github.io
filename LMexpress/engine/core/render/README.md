@@ -67,7 +67,9 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
 
 - `drawRender.render` always schedules the next frame, also when `renderFrame` throws.
 - No file of `LMexpress/engine` but `render-pixi-gl.js` calls `gl.*` (developers/tests/boundaries.js
-  `raw-gl`; the GPU name probes of `world/profiler.js` and `rooms/private-rooms.js` excepted). Each
+  `raw-gl`; the GPU name probes of `world/profiler.js` and `rooms/private-rooms.js` excepted, and the
+  WebGL2 capability probe `_lmGl2Ok` of `render-pixi-init.js`, which lets go of a scratch context of its
+  own before PixiJS exists and draws nothing). Each
   upload outside a PixiJS pass takes the context from `_lmSkinGl` / `_lmTextGl`, which set `P.rawGl`
   (PixiJS resets its state cache before it draws again); a draw callback uses its own `r.gl`.
 - The skin and label uploads on the PixiJS raw context set the program only through `_lmGlProgram`

@@ -369,7 +369,7 @@
             /* a 2D context is never lost */
             if (k === 'canvas') return !(R && R.canvasContext && R.canvasContext.rootContext);
             var g = R && R.gl;
-            return !g || !!(g.isContextLost && g.isContextLost());
+            return !g || this._lmRawGlLost(g);
         },
         /* WebGPU: a lost device is never restored here, PixiJS on it fails (made again once, then
          * the next backend: _lmPixiFail); an uncaptured validation error fails the next present
