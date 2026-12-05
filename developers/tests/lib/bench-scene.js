@@ -74,6 +74,13 @@
             w.own.push({ id: 2, x: 700, y: 120, r: 130, vx: 0, vy: 0, color: [255, 120, 0], name: 'Unit', unit: 1 });
         if (spec.sockets > 2 && spec.layout !== 'fullmap')
             w.own.push({ id: 3, x: -700, y: -120, r: 120, vx: 0, vy: 0, color: [160, 80, 255], name: 'Unit 2', unit: 2 });
+        /* P4..P6 (a 6-unit multibox, #74 release matrix P6): above, below and at the main player */
+        if (spec.sockets > 3 && spec.layout !== 'fullmap')
+            w.own.push({ id: 4, x: 150, y: 520, r: 110, vx: 0, vy: 0, color: [80, 220, 120], name: 'Unit 3', unit: 3 });
+        if (spec.sockets > 4 && spec.layout !== 'fullmap')
+            w.own.push({ id: 5, x: -150, y: -520, r: 100, vx: 0, vy: 0, color: [240, 220, 60], name: 'Unit 4', unit: 4 });
+        if (spec.sockets > 5 && spec.layout !== 'fullmap')
+            w.own.push({ id: 6, x: 260, y: -60, r: 90, vx: 0, vy: 0, color: [240, 80, 160], name: 'Unit 5', unit: 5 });
         var crowd = spec.layout === 'crowd', wide = spec.layout === 'wide', full = spec.layout === 'fullmap', span = wide ? 4 : 1.25;
         var spanX = crowd ? 2600 : full ? 2 * MAP_HALF - 400 : vw * span, spanY = crowd ? 2000 : full ? 2 * MAP_HALF - 400 : vh * span;
         function size() {
@@ -219,7 +226,8 @@
             var v = w.views[unit];
             return !!v && c.x >= v[0] && c.x <= v[2] && c.y >= v[1] && c.y <= v[3];
         }
-        return unit === 0 || (unit === 1 ? c.x > -300 : c.x < 300);
+        /* units 1 and 2: right and left; 3 and 4 (6-unit multibox): below and above; 0 and 5: all */
+        return unit === 1 ? c.x > -300 : unit === 2 ? c.x < 300 : unit === 3 ? c.y > -300 : unit === 4 ? c.y < 300 : true;
     }
     function seenFood(w, sockets) {
         var n = 0;
@@ -1045,7 +1053,7 @@
         if (spec.layout !== 'fullmap' && spec.sockets > 1 && typeof window.addBox === 'function' && window.spects) {
             var prevCreate = winGlobals.createLegendWebSocket;
             var mset = window.defaultmapsettings || null, prevMax = mset ? mset.multiboxAmount : undefined;
-            for (var u = 1; u < spec.sockets && u < 3; u++) {
+            for (var u = 1; u < spec.sockets && u < 6; u++) {
                 winGlobals.createLegendWebSocket = function (url) { return fakeSocket(url); };
                 var unit = null;
                 if (mset)
