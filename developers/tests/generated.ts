@@ -496,8 +496,10 @@ function cachedDigest(root: string, cache: FactCache): LedgerDigest {
     const read = classicLedger.ledgerDigest(root);
     return (rel, region) => cache.get(path.join(root, rel), 'sha256' + (region ? '#' + region.start : ''), () => read(rel, region));
 }
+let classicEntries: LedgerEntry[] = [];
 try {
-    const expected = [...classicLedger.classicLedgerEntries(classicLedger.manifest()), ...nodeLedger.nodeLedgerEntries()];
+    classicEntries = classicLedger.classicLedgerEntries(classicLedger.manifest());
+    const expected = [...classicEntries, ...nodeLedger.nodeLedgerEntries()];
     let rows: LedgerRow[] = [];
     const problems: string[] = [];
     try { rows = classicLedger.readLedger(); }
@@ -543,10 +545,9 @@ try {
  * where userscript managers still read the block first */
 try {
     const markerKind = new Map(marked.map((f) => [f.path, f.kind]));
-    const userscripts = classicLedger.classicLedgerEntries(classicLedger.manifest())
-        .filter((e) => e.region === undefined && /\.user\.js$/.test(e.output)).map((e) => e.output);
+    const userscripts = classicEntries.filter((e) => e.region === undefined && /\.user\.js$/.test(e.output)).map((e) => e.output);
     const unmarked = userscripts.filter((p) => markerKind.get(p) !== 'userscript');
-    check('userscript outputs carry the GENERATED marker after ==/UserScript== (' + userscripts.length + ' files)', unmarked.length === 0,
+    check('userscript outputs carry the GENERATED marker after ==/UserScript== (' + userscripts.length + ' files)', unmarked.length === 0 && userscripts.length > 0,
         unmarked.join('\n       ') + '\n       Regenerate with node developers/tools/build-typescript.js --write.');
 } catch (err: unknown) {
     check('userscript outputs carry the GENERATED marker after ==/UserScript==', false, err instanceof Error ? err.message : String(err));
@@ -1206,7 +1207,8 @@ try {
         const matches = globMatcher(g.outputs.filter((p) => /[*?]/.test(p)));
         for (const p of present) if (matches(p)) lfPaths.add(p);
     }
-    for (const row of classicApi.manifest()) { lfPaths.add(row.source); lfPaths.add(row.output); }
+    const manifestRows = classicEntries.length ? classicEntries.filter((e) => e.owner === nativeId) : classicApi.manifest();
+    for (const row of manifestRows) { lfPaths.add(row.source); lfPaths.add(row.output); }
     for (const proj of nodeApi.PROJECTS) for (const rel of proj.sources) {
         lfPaths.add(proj.outPrefix + rel);
         lfPaths.add(proj.outPrefix + rel.replace(/\.([cm]?)ts$/, '.$1js'));

@@ -390,8 +390,10 @@ function cachedDigest(root, cache) {
     const read = classicLedger.ledgerDigest(root);
     return (rel, region) => cache.get(path.join(root, rel), 'sha256' + (region ? '#' + region.start : ''), () => read(rel, region));
 }
+let classicEntries = [];
 try {
-    const expected = [...classicLedger.classicLedgerEntries(classicLedger.manifest()), ...nodeLedger.nodeLedgerEntries()];
+    classicEntries = classicLedger.classicLedgerEntries(classicLedger.manifest());
+    const expected = [...classicEntries, ...nodeLedger.nodeLedgerEntries()];
     let rows = [];
     const problems = [];
     try {
@@ -445,10 +447,9 @@ catch (err) {
  * where userscript managers still read the block first */
 try {
     const markerKind = new Map(marked.map((f) => [f.path, f.kind]));
-    const userscripts = classicLedger.classicLedgerEntries(classicLedger.manifest())
-        .filter((e) => e.region === undefined && /\.user\.js$/.test(e.output)).map((e) => e.output);
+    const userscripts = classicEntries.filter((e) => e.region === undefined && /\.user\.js$/.test(e.output)).map((e) => e.output);
     const unmarked = userscripts.filter((p) => markerKind.get(p) !== 'userscript');
-    check('userscript outputs carry the GENERATED marker after ==/UserScript== (' + userscripts.length + ' files)', unmarked.length === 0, unmarked.join('\n       ') + '\n       Regenerate with node developers/tools/build-typescript.js --write.');
+    check('userscript outputs carry the GENERATED marker after ==/UserScript== (' + userscripts.length + ' files)', unmarked.length === 0 && userscripts.length > 0, unmarked.join('\n       ') + '\n       Regenerate with node developers/tools/build-typescript.js --write.');
 }
 catch (err) {
     check('userscript outputs carry the GENERATED marker after ==/UserScript==', false, err instanceof Error ? err.message : String(err));
@@ -1088,7 +1089,8 @@ try {
             if (matches(p))
                 lfPaths.add(p);
     }
-    for (const row of classicApi.manifest()) {
+    const manifestRows = classicEntries.length ? classicEntries.filter((e) => e.owner === nativeId) : classicApi.manifest();
+    for (const row of manifestRows) {
         lfPaths.add(row.source);
         lfPaths.add(row.output);
     }
