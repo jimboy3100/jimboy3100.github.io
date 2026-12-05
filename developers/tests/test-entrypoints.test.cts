@@ -4,8 +4,8 @@
  * retired aliases and explicit extensions resolve, and a failing .cjs suite fails its process. The
  * synthetic part runs in a temporary folder; the next part checks the real developers/tests. The last
  * part runs developers/tools/verify.js --changed in a temporary git repository (TEST-T2): a README-only
- * change selects no runtime test, a change to app-skin-jobs.ts ranks skincache (the test naming it)
- * first, and --run --jobs 4 --budget 60 fails on an injected failing test within the budget and writes
+ * change selects no runtime test (a document a feature lists by its exact path selects that feature),
+ * a change to app-skin-jobs.ts ranks skincache (the test naming it) first, and --run --jobs 4 --budget 60 fails on an injected failing test within the budget and writes
  * developers/tests/out/verify-last.json; a short budget prints the tests it skipped. */
 'use strict';
 import assert = require('node:assert/strict');
@@ -103,13 +103,15 @@ try {
     put('developers/tests/fixtures/features.json', JSON.stringify({ features: {
         architecture: { paths: ['developers/tests/fixtures/*.json'], tests: ['archcheck', 'archtypes'] },
         skins: { paths: ['LMexpress/engine/core/app/app-skin-jobs.js'], tests: ['skinresolver', 'teamskins', 'skincache'] },
-        app: { paths: ['LMexpress/engine/core/app/**'], tests: ['appcore'] }
+        app: { paths: ['LMexpress/engine/core/app/**'], tests: ['appcore'] },
+        plugins: { paths: ['LMexpress/modules/plugins.js', 'developers/LMEvents.md'], tests: ['publicapi'] }
     } }));
     /* every test names README.md: without the *.md rule a README change would select them all */
     const sleeper = (note: string, code = 0): string => '/* ' + note + ' README.md */\nsetTimeout(() => process.exit(' + code + '), 300);\n';
-    for (const t of ['archcheck', 'archtypes', 'skinresolver', 'teamskins', 'appcore']) put('developers/tests/' + t + '.js', sleeper(t));
+    for (const t of ['archcheck', 'archtypes', 'skinresolver', 'teamskins', 'appcore', 'publicapi']) put('developers/tests/' + t + '.js', sleeper(t));
     put('developers/tests/skincache.js', sleeper('skincache reads LMexpress/engine/core/app/app-skin-jobs.js'));
     put('README.md', '# readme\n');
+    put('developers/LMEvents.md', '# events\n');
     put('LMexpress/engine/core/app/README.md', '# app\n');
     put('LMexpress/engine/core/app/app-skin-jobs.ts', 'export const jobs = 1;\n');
     put('LMexpress/engine/core/app/app-skin-jobs.js', 'var jobs = 1;\n');
@@ -141,6 +143,12 @@ try {
     assert.equal(r.status, 0, r.out);
     assert.equal(readLast().tests.length, 0);
     assert.equal(readLast().docsOnly, true);
+    git('checkout', '-q', '--', '.');
+    /* a document a feature lists by its exact path (LMEvents.md, which publicapi checks) still selects that feature */
+    put('developers/LMEvents.md', '# events, changed\n');
+    r = verify('--run', '--dry');
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(ranked(r.out), ['publicapi'], r.out);
     git('checkout', '-q', '--', '.');
 
     /* 2. a change to app-skin-jobs.ts: skincache (it names the file) first, then the feature tests, the architecture checks last */

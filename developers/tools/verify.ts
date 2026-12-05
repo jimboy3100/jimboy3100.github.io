@@ -29,7 +29,9 @@
  * --known-failures FILE  read another known-failure list than developers/tests/fixtures/known-failures.json
  *
  * Changed *.md files select no runtime tests (a README-only change runs nothing); only a deleted or
- * renamed one still selects repo-integrity, and *.md under developers/tests/fixtures/ count as fixtures.
+ * renamed one still selects repo-integrity, one a feature lists by its exact path in features.json (not
+ * by a glob: developers/LMEvents.md, which publicapi checks) still selects that feature, and *.md under
+ * developers/tests/fixtures/ count as fixtures.
  * Each executed run writes developers/tests/out/verify-last.json (untracked): HEAD sha, base and merge
  * base, the ranked tests, each result with its time, the skipped tests and the total time.
  *
@@ -192,10 +194,14 @@ if (flag('--changed')) {
         : []);
     const addExtra = (t: string): void => { if (extra.indexOf(t) === -1) extra.push(t); };
     let gone = 0;
-    let docs = 0;
+    let docs = 0, listedDocs = 0;
     for (const p of changed) {
         if (isDoc(p)) {
             docs++;
+            /* a document a feature lists by its exact path is checked by that feature's tests */
+            const owners = Object.keys(features).filter((n) => features[n].paths.indexOf(p) !== -1);
+            for (const n of owners) hit.add(n);
+            if (owners.length) { listedDocs++; console.log(p + ' is listed by feature ' + owners.join(', ') + ': its tests check it'); }
             /* a deleted or renamed document may still be linked: repo-integrity checks that nothing refers to it */
             if (!fs.existsSync(path.join(ROOT, p))) gone++;
             continue;
@@ -226,13 +232,13 @@ if (flag('--changed')) {
     }
     /* a deleted (or renamed: deleted + new) file may still be loaded by a page or another repository */
     if (gone) { addExtra('repo-integrity'); console.log(gone + ' changed file(s) deleted or renamed: repo-integrity checks that nothing refers to them'); }
-    if (docs) console.log(docs + ' changed *.md file(s) select no runtime tests');
+    if (docs > listedDocs) console.log((docs - listedDocs) + ' changed *.md file(s) select no runtime tests');
     docsOnly = changed.length > 0 && docs === changed.length;
     const found = [...hit];
     if (!docsOnly) hit.add(ALWAYS);
     const since = changed.fallback ? 'HEAD (no merge base with ' + base + ': commits of this branch not counted)' : base + ' (merge base ' + String(changed.from).slice(0, 9) + ')';
     console.log(changed.length + ' changed file(s) since ' + since + ' -> ' + (found.length ? found.join(', ') : 'no feature') +
-        (found.indexOf(ALWAYS) === -1 ? ' (+ ' + ALWAYS + ' checks, always)' : '') +
+        (found.indexOf(ALWAYS) === -1 && !docsOnly ? ' (+ ' + ALWAYS + ' checks, always)' : '') +
         (extra.length ? '; ' + extra.length + ' tests naming a changed file or changed tests' + (flag('--integration') ? ': ' + extra.join(', ') : '') : ''));
     if (loose.length) {
         console.log('no feature tests selected for ' + loose.length + ' changed file(s), only the ' + ALWAYS + ' checks cover them' +

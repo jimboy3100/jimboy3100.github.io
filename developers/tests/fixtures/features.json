@@ -51,7 +51,7 @@
    "chrome": ["agarloader"]
   },
   "bots": {
-   "paths": ["LMexpress/bots/**", "developers/bots-zip.js", "developers/tools/packaging/bots-zip.js", "developers/tests/bot-update-check.test.cts", "developers/tests/bot-update-check.test.cjs"],
+   "paths": ["LMexpress/bots/**", "LMexpress/bots/agario-bots2/README.md", "developers/bots-zip.js", "developers/tools/packaging/bots-zip.js", "developers/tests/bot-update-check.test.cts", "developers/tests/bot-update-check.test.cjs"],
    "tests": ["bots", "lbbots", "bot-update-check.test"]
   },
   "hotkeys": {

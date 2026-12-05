@@ -154,7 +154,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `--changed --run` executes that plan ranked: the changed tests, then the tests naming a changed file,
   then the feature tests, then `repo-integrity` and the architecture checks. Changed `*.md` files select
   no runtime tests (a README-only change runs none; a deleted or renamed one still selects
-  `repo-integrity`; `*.md` under `fixtures/` count as fixtures). `--jobs N` runs N tests at once
+  `repo-integrity`; one a feature lists by its exact path, such as `developers/LMEvents.md` for
+  `publicapi`, still selects that feature; `*.md` under `fixtures/` count as fixtures). `--jobs N` runs N tests at once
   (`lib/node-run.ts`, shared with `run.js`; default 1), `--budget S` starts no test after S seconds and
   prints the ones it skipped, each test may take 300 s, known failures are handled as in `run.js --node`.
   Every executed run writes `out/verify-last.json` (HEAD sha, base and merge base, ranked tests, results
