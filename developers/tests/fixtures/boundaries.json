@@ -1,5 +1,5 @@
 {
- "about": "Dependency directions that are not allowed (developers/tests/boundaries.js; owner plan \"new 7\" sections 2 and 12C). from: path prefixes the rule applies to. tokens: code patterns (regular expressions, comments and strings left out). names.definedIn: path prefixes whose functions the from-files must not call. debt: the uses that existed on 2026-11-30 (file: count): never raise it, lower it with node developers/tests/boundaries.js --update. allow: \"file|what\": \"reason\" for a use that is right for a reason the scan cannot see (what: the function name, or the matched text such as document. / $( / toastr. / .sendMessage(, as --list prints it).",
+ "about": "Dependency directions that are not allowed (developers/tests/boundaries.js; owner plan \"new 7\" sections 2 and 12C). from: path prefixes the rule applies to. tokens: code patterns (regular expressions, comments and strings left out). names.definedIn: path prefixes whose functions the from-files must not call (names.reads: nor read their globals; names.each: every folder under definedIn, but names.except, against the others). writes: assignments to a state field (regular expressions used as written) outside its owner files (owner). members.definedIn: path prefixes whose private members (._name) the from-files must not read or write. sample / clean: code every tokens / writes pattern must hit / none may hit (the self-test). pool: folders whose files share one debt key (renderer retirement: moving a use inside the folder is neutral). selftest: a line added to a copy of a file (or to a new file) that the named rule must catch. debt: the uses that existed when the rule was added (2026-11-30; the domain, feature, state, privates, mergetimer, quick-respawn and protobuf rules 2026-12-05) (file or pooled folder: count): never raise it, lower it with node developers/tests/boundaries.js --update. allow: \"file|what\": \"reason\" for a use that is right for a reason the scan cannot see (what: the function name, or the matched text such as document. / $( / toastr. / .sendMessage(, as --list prints it).",
  "rules": [
   {
    "id": "world-dom",
@@ -12,6 +12,8 @@
     "\\$\\s*\\(",
     "jQuery\\s*\\("
    ],
+   "sample": "document.body; $(\"#x\"); jQuery(\"#x\");",
+   "clean": "var documents = 1; o.$(x);",
    "fix": "Keep world state and packet handling free of the page: call the owner in engine/core/ui/ or modules/ (or emit an LMEvents event / a hook the UI registers) instead of reading or changing elements here.",
    "allow": {},
    "debt": {
@@ -74,6 +76,8 @@
     "document\\.",
     "alert\\s*\\("
    ],
+   "sample": "toastr.info(x); $(\"#x\"); jQuery(\"#x\"); document.title; alert(1);",
+   "clean": "o.alert(x); var mytoastr = 1;",
    "fix": "A parser decodes and updates state only: record what happened (a field, a counter, an LMEvents event) and show it from the UI side (engine/core/ui/, engine/core/app/ or modules/).",
    "allow": {},
    "debt": {
@@ -97,11 +101,13 @@
     "\\$\\s*\\(",
     "jQuery\\s*\\("
    ],
+   "sample": "document.body; $(\"#x\"); jQuery(\"#x\");",
+   "clean": "var documents = 1; o.$(x);",
    "fix": "Keep the definitions (defaults, presets, schema) data only; apply them to the page from the settings UI (modules/settings/, engine/core/app/app-menu.js).",
    "allow": {},
    "debt": {
     "LMexpress/engine/core/settings/map-settings.js": 5,
-    "LMexpress/engine/core/settings/settings-theme.js": 80,
+    "LMexpress/engine/core/settings/settings-theme.js": 79,
     "LMexpress/engine/core/settings/theme-presets.js": 3
    }
   },
@@ -130,6 +136,8 @@
     "\\.send(?:Message|Buffer|Position|Spawn|Nick)?\\s*\\(",
     "new\\s+WebSocket\\b"
    ],
+   "sample": "conn.sendMessage(b); ws.send(b); new WebSocket(u);",
+   "clean": "o.sender = 1; new WebSocketish(u);",
    "fix": "The renderer draws state; actions go through the connection owner (engine/core/world/ws-client.js) from input or game logic, not from a frame.",
    "allow": {},
    "debt": {
