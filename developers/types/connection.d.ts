@@ -2,8 +2,8 @@
  * written by ws-client.js connect / _finishConnect, ws-close.js closeConnection, packet-dispatcher.js for the
  * keys). LmConnection has no index signature: every member of the object is declared, here, in the
  * block below (each group under the file that defines it or writes it first) and in the area files
- * that add theirs. A field only one owner writes is readonly. A spect.js unit is another object (its
- * own socket, number, connectionGeneration). */
+ * that add theirs. A field whose writes all go through its owner (a setter or one writer) is readonly,
+ * as its comment says. A spect.js unit is another object (its own socket, number, connectionGeneration). */
 /* a Buffer as LM.shiftMessage / Spect.shiftMessage take it with write set (runtime-globals.js lmShiftMessage) */
 interface LmCipherBuffer {
     readonly length: number;
@@ -277,7 +277,6 @@ interface LmConnection {
     _lmSpecEligible(): boolean;
     _lmSpecSetMode(mode: string): void;
 }
-/* @@POSTR-CONN-FLIP generated block */
 /* The records of the connection's world and session fields (the LmConnection block below) */
 /* opcode 178 / 249 Battle Royale state (world-state.js initial value; packet-dispatcher.js) */
 interface LmBattleRoyale {
