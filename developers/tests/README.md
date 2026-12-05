@@ -558,12 +558,23 @@ this nor PixiJS.
 ```
 node developers/bench/mbframe.js                    # single, 2P, 6P, single+FM, 2P+FM, 6P+FM
 node developers/bench/mbframe.js --skip-hidden      # most a frame saves by not moving hidden copies
+node developers/bench/mbframe.js --check            # exit 1 over a budget of perf-budgets.json
 ```
 
 Plain Node, the real code in one function scope (as ghostbench.js): every connection sends a world
 update every 40 ms, and each frame runs every cell's moveCell, sortCells and lmMbFrameHide (the start
 of drawRender's frame), each timed alone (p50 / p95 ms), with the observations (all, drawn, hidden,
 on the camera). Compare runs of one machine only.
+
+`--check` (both benches) divides each timing by `calibrationMs`, the bench-scene `calibrate()` loop
+measured in the same process before the scenes, and compares it with the generous limits of
+`developers/bench/perf-budgets.json` (`perf-budget.ts`): mbframe the frame ms p50 / p95 per scene
+(`--food`: the food list's), netbench (`--check [--runs N]`) the message ms p50 / p95 per role and the
+update round's p95 per scenario; both the GC ms per frame / round. Garbage collections are counted
+with `PerformanceObserver('gc')` over the measured part of every child process. `--inject-ms N` adds
+N ms of busy work to every measured frame / message: `--inject-ms 5` must make `--check` exit 1 (its
+self-test). `--json FILE` writes `calibrationMs`, `gc` (`minor`, `major`, `incremental`, `weak`,
+`count`, `ms`), the rows (each with its GC per run) and the check.
 
 ## Connection-role baseline
 
