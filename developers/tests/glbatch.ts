@@ -44,6 +44,10 @@
  *                                 active multibox ring (P1, then P2) and a foreground layer: ordered =
  *                                 ordinary, labels from own textures = the atlas frame (each byte within
  *                                 1), every label centre within 1 px of Canvas2D's
+ *     --pixi --freshness-controlled  a file video (MediaRecorder webm) under the real registry
+ *                                 (lmVideoSkinRegistry) with requestVideoFrameCallback held while the
+ *                                 decoder plays on: the PixiJS picture must follow the video under the
+ *                                 same frame serial (needs the playback count freshness of eeed581ac)
  *     --pixi --standalone-labels  B4: labels from textures of their own, forced direct and staged, from
  *                                 cold entries, against the atlas frame
  *     --ref REF      git revision of the reference version (default c677d1ba = 3.608; --pixi: PIXI_REF), with
@@ -5147,9 +5151,129 @@ const VIDEO_PAGE = String.raw`
         return { checks: C.list };
     }
 
+    /* ---- --freshness-controlled: a file-backed video (a MediaRecorder webm blob, src not
+     * srcObject) under the real registry (lmVideoSkinRegistry of video-skins.js: its frameClock
+     * counts the decoded frames through requestVideoFrameCallback). The callback is then held
+     * while the video plays on: the frame serial stays, the decoder advances (its playback
+     * quality count grows), and the PixiJS layer must follow the picture, not keep the old one ---- */
+    async function freshnessControlled(newSrc, defaults, registrySrc) {
+        var C = Checks(), w = null, v = null, url = null, keepReg = window._lmVideoSkins;
+        var COLS = [[230, 40, 40], [40, 200, 70], [40, 90, 230], [235, 200, 40]], SEG = 1200;
+        try {
+            /* the recording: four colours, SEG ms each, the canvas repainted at 30 fps (a frame each time) */
+            var cv = document.createElement('canvas');
+            cv.width = 256; cv.height = 128;
+            var g = cv.getContext('2d'), st = cv.captureStream(30);
+            var mime = ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'].filter(function (m) { return window.MediaRecorder && MediaRecorder.isTypeSupported(m); })[0];
+            if (!mime) return { why: 'no MediaRecorder webm encoder in this Chrome' };
+            var rec = new MediaRecorder(st, { mimeType: mime }), parts = [];
+            rec.ondataavailable = function (e) { if (e.data && e.data.size) parts.push(e.data); };
+            var t0 = performance.now(), k = 0;
+            var paint = function () {
+                var seg = Math.min(COLS.length - 1, Math.floor((performance.now() - t0) / SEG));
+                g.fillStyle = css(COLS[seg]); g.fillRect(0, 0, 256, 128);
+                g.fillStyle = (k++ & 1) ? '#000001' : '#010000'; g.fillRect(0, 0, 2, 2);
+            };
+            paint();
+            rec.start(250);
+            var iv = setInterval(paint, 33);
+            await wait(SEG * COLS.length + 150);
+            clearInterval(iv);
+            var stopped = new Promise(function (r) { rec.onstop = r; });
+            rec.stop();
+            await within(stopped, 4000, 'recording');
+            st.getTracks().forEach(function (t) { t.stop(); });
+            url = URL.createObjectURL(new Blob(parts, { type: 'video/webm' }));
+            v = document.createElement('video');
+            v.muted = true; v.playsInline = true; v.loop = true; v.src = url;
+            /* (in the page, as a shown element: its decoded frames are presented, which is what
+             * requestVideoFrameCallback reports) */
+            v.style.cssText = 'position:fixed;left:0;top:0;width:64px;height:32px';
+            document.body.appendChild(v);
+            await within(new Promise(function (r, j) { v.onloadeddata = r; v.onerror = function () { j(Error('the recording does not play')); }; }), 4000, 'loadeddata');
+            /* the real registry, its element ours (createVideo), its timers off */
+            var reg = (0, eval)('(' + registrySrc + ')')({
+                now: function () { return Date.now(); }, createVideo: function () { return v; }, startTimer: function () { return 1; }, clearTimer: function () { },
+                top5: function () { return []; }, cells: function () { return []; }, own: function () { return {}; },
+                settings: function () { return { music2: false, proportional: false, level: 0 }; }, mixVol: function (x) { return x; }
+            });
+            window._lmVideoSkins = reg;
+            var skinUrl = 'https://skins.test/fresh.webm';
+            w = await pixiWorld(newSrc, defaults, { scale: 0.5, checkVideos: function () { }, map: { showGrid: false, noNames: true, showMass: false,
+                showCellShadows: false, cellContours: false, virusGlow: false, videoSkins: true, videoDestorted: false, customSkins: true } });
+            w.env.application.customSkinsMap.Fresh = skinUrl;
+            w.players[skinUrl] = v;
+            var cells = w.cells([sceneCell(1, 0, 0, 200, '#405060', 'Fresh', false)]);
+            var colourNow = function () {
+                var c2 = document.createElement('canvas');
+                c2.width = 64; c2.height = 32;
+                var x2 = c2.getContext('2d', { willReadFrequently: true });
+                x2.drawImage(v, 0, 0, 64, 32);
+                var d = x2.getImageData(32, 16, 1, 1).data;
+                return [d[0], d[1], d[2]];
+            };
+            var quality = function () { var q = v.getVideoPlaybackQuality(); return q.totalVideoFrames - q.droppedVideoFrames; };
+            /* frames until the picture is the video's current one (the same task reads both) */
+            var follow = async function (ms) {
+                var t = performance.now(), r = null, want = null, got = null;
+                while (performance.now() - t < ms) {
+                    r = await w.settle(cells, 2);
+                    want = colourNow(); got = w.at(r.px, 0, -60);
+                    if (near(got, want.concat([255]), 24)) return { ok: true, got: got, want: want, r: r };
+                }
+                return { ok: false, got: got, want: want, r: r };
+            };
+            /* 1: the registry takes the URL (its first draw; later draws would start a stopped video
+             * again, so the case moves the video itself). requestVideoFrameCallback is held from the
+             * start (callbacks kept, run only when the case presents a frame): its clock counts the
+             * frames the case presents, none while the decoder plays on */
+            reg.draw(skinUrl, 'Fresh', 0);
+            v.pause(); v.loop = false;
+            await within(new Promise(function (r) { v.addEventListener('seeked', r, { once: true }); v.currentTime = 0; }), 4000, 'seek');
+            var held = [], hid = 0;
+            v.requestVideoFrameCallback = function (cb) { held.push(cb); return ++hid; };
+            v.cancelVideoFrameCallback = function () { };
+            var present = function () { var cbs = held.splice(0); cbs.forEach(function (cb) { cb(performance.now(), { presentedFrames: 0 }); }); return cbs.length; };
+            await w.settle(cells, 2);
+            var clock = reg.state(skinUrl) && reg.state(skinUrl).frameClock, presented = present();
+            var first = await follow(1500);
+            C.add('the file video under the real registry: its clock counts a presented frame (frameClock), that picture on PixiJS', first.ok && !!clock && clock.presented && clock.serial > 0 && presented === 1 && !v.srcObject,
+                { got: first.got, want: first.want, serial: clock && clock.serial, presented: clock && clock.presented, mime: mime });
+            /* 2: the video played on to its next colour and stopped there, no frame presented to the
+             * clock: the picture must follow (#74 freshness: the playback count moved) */
+            var advance = async function () {
+                var from = colourNow(), t = performance.now();
+                await v.play().catch(function () { });
+                while (near(colourNow(), from, 24) && performance.now() - t < 4000) await wait(10);
+                v.pause();
+                var f2 = await follow(1000);
+                return { want: f2.want, got: f2.got, ok: f2.ok && !near(f2.want, from, 24), serial: clock.serial, quality: quality(), t: +v.currentTime.toFixed(2) };
+            };
+            var serial0 = clock.serial, q0 = quality(), seen = [];
+            for (var round = 0; round < 3; round++) seen.push(await advance());
+            C.add('requestVideoFrameCallback held: the serial stays while the decoder advances (playback count, time)',
+                seen.every(function (s) { return s.serial === serial0; }) && seen[2].quality > q0 && seen[2].t > seen[0].t,
+                { serial: [serial0].concat(seen.map(function (s) { return s.serial; })), quality: [q0].concat(seen.map(function (s) { return s.quality; })), t: seen.map(function (s) { return s.t; }), held: held.length });
+            C.add('...and the PixiJS picture follows the video through its three colour changes under the same serial', seen.every(function (s) { return s.ok; }), seen);
+            /* 3: the held callback run: the clock counts again, the picture still the current one */
+            var released = present();
+            delete v.requestVideoFrameCallback; delete v.cancelVideoFrameCallback;
+            var last = await follow(1500);
+            C.add('released: the clock counts again, the picture the current one', last.ok && released === 1 && clock.serial > serial0, { released: released, got: last.got, want: last.want, serial: clock.serial });
+        } catch (e) {
+            C.add('the case ran to its end', false, String(e && e.stack || e));
+        } finally {
+            if (w) w.close();
+            if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); } catch (_e) { } }
+            if (url) URL.revokeObjectURL(url);
+            if (keepReg) window._lmVideoSkins = keepReg; else delete window._lmVideoSkins;
+        }
+        return { checks: C.list };
+    }
+
     return { wait: wait, within: within, Checks: Checks, filtered: filtered, streamSource: streamSource, sources: sources, stopAll: stopAll,
         pixiWorld: pixiWorld, sceneCell: sceneCell, jellyPts: jellyPts, sampleCells: sampleCells, hexRgb: hexRgb, near: near, css: css,
-        videoModes: videoModes, videoEl: videoEl, videoCombined: videoCombined, videoReconcile: videoReconcile, refPicture: refPicture, cmpInside: cmpInside };
+        videoModes: videoModes, videoEl: videoEl, videoCombined: videoCombined, videoReconcile: videoReconcile, freshnessControlled: freshnessControlled, refPicture: refPicture, cmpInside: cmpInside };
 })()
 `;
 
@@ -5711,6 +5835,11 @@ async function main(): Promise<void> {
                         const sc = reconcileScene();
                         if (sc.why) { console.log('FAIL C93 reconciled multibox scene: ' + sc.why); pf2++; continue; }
                         pf2 += await pageCase('C93 reconciled multibox scene:', '__glbV.videoReconcile(__glbNew, __glbDefaults, ' + JSON.stringify(sc) + ')');
+                    } else if (flag === '--freshness-controlled') {
+                        /* the real video skin registry (video-skins.js), its frame clock included */
+                        const regSrc = grabFn(_lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n'), 'lmVideoSkinRegistry');
+                        if (!regSrc) { console.log('FAIL --freshness-controlled: lmVideoSkinRegistry could not be cut out of the engine core'); pf2++; continue; }
+                        pf2 += await pageCase('freshness of a file video with requestVideoFrameCallback held:', '__glbV.freshnessControlled(__glbNew, __glbDefaults, ' + JSON.stringify(regSrc) + ')');
                     } else if (flag === '--standalone-labels') pf2 += await standaloneLabels();
                 }
                 if (errors.length) { console.log('page errors:\n  ' + errors.join('\n  ')); pf2++; }
