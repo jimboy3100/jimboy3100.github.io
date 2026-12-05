@@ -103,7 +103,7 @@
             var pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
             var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
             var fb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
-            var binding: WebGLTexture | null = null, changedUnit = false;
+            var binding: WebGLTexture | null = null, changedUnit = false, written = false, restored = true;
             try {
                 gl.activeTexture(gl.TEXTURE0);
                 changedUnit = true;
@@ -131,23 +131,31 @@
                     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
                 }
                 if (gl.isContextLost && gl.isContextLost()) throw new Error('own text context lost');
+                written = true;
+            } catch (err) {
+                written = false;
+            } finally {
+                /* every restore is tried; one that throws fails the upload (#74 B4): the GL state the
+                 * frame goes on with is not known then */
+                try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); } catch (e2) { restored = false; }
+                try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre); } catch (e2) { restored = false; }
+                if (changedUnit) { try { gl.bindTexture(gl.TEXTURE_2D, binding); } catch (e2) { restored = false; } }
+                try { gl.activeTexture(unit); } catch (e2) { restored = false; }
+                P.rawGl = true;
+            }
+            if (written && restored) {
+                /* published only now: the entry's previous texture goes once the new one is complete */
                 if (!reuse) {
                     this._lmTextOwnFree!(e);
                     e.pxSrc = src!; e.tex = tex!; e.pxGen = gen;
                     e.pxW = w; e.pxH = h; e.pxPinned = -1;
                 }
                 return true;
-            } catch (err) {
-                if (!reuse && src) try { src.destroy(); } catch (e2) { }
-                if (reuse || e.tex || e.pxSrc) this._lmTextOwnFree!(e);
-                return false;
-            } finally {
-                try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); } catch (e2) { }
-                try { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre); } catch (e2) { }
-                if (changedUnit) { try { gl.bindTexture(gl.TEXTURE_2D, binding); } catch (e2) { } }
-                try { gl.activeTexture(unit); } catch (e2) { }
-                P.rawGl = true;
             }
+            /* failed: a fresh texture is destroyed and the entry keeps the one it had; a reused one
+             * may hold half its pixels, so the entry loses it */
+            if (!reuse) { if (src) { try { src.destroy(); } catch (e2) { } } } else this._lmTextOwnFree!(e);
+            return false;
         },
         _lmPixiTextOwnQuad(e, x, y, hw, hh, oy, z, alpha) {
             var P = this._lmPixi as LmPixiTextState | null | undefined;

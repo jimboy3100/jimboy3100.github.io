@@ -1858,6 +1858,45 @@ check('skins, PixiJS: the body mesh takes skins once the arrays exist (same _lmC
     const stored2 = (Dt._lmTextStore as (e: unknown, w: number, h: number, at: unknown) => boolean)(entry2, 40, 16, [40, 16]);
     check('C10: its own texture failing too: the label miss as before (the frame goes to Canvas2D)', stored2 === false && Dt._lmPixiTextMiss === true);
 }
+/* #74 B4: a label's own texture is one transaction. Each of the 4 GL state restores that throws fails it: a
+ * fresh texture is destroyed and the entry keeps its previous one; a reused texture (maybe half written) is
+ * retired from the entry. A failed fresh upload keeps the previous texture too; success publishes as before */
+{
+    type Src = { destroyed: boolean; destroy(): void };
+    type OwnE = { pxSrc: Src | null; tex: object | null; pxGen: number; pxW: number; pxH: number; pxPinned: number };
+    const ptextSrc = R('LMexpress/engine/core/render/render-pixi-text.js');
+    let failAt = '', made: Src | null = null;
+    const mk = (): Src => ({ destroyed: false, destroy() { this.destroyed = true; } });
+    /* getParameter hands out 'saved': a call with it is a restore of the finally */
+    const glO = new Proxy({} as Record<string, unknown>, { get: (_t, k: string) => /^[A-Z]/.test(k) ? k : (...a: unknown[]) => {
+        if (k === 'getParameter') return 'saved';
+        if (k === 'isContextLost') return false;
+        if (k === failAt && (failAt === 'texSubImage2D' || a.indexOf('saved') >= 0)) throw new Error(k + ' fixture');
+        return undefined;
+    } });
+    const T = vm.runInNewContext('({' + ['_lmPixiTextOwnPut', '_lmTextOwnFree'].map((n) => method(ptextSrc, n)).join(',') + '})', {
+        window: { PIXI: { TextureSource: function () { made = mk(); return made; } } }
+    }) as { _lmPixiTextOwnPut(e: OwnE, w: number, h: number, at: unknown, st: unknown): boolean };
+    Object.assign(T, { _lmPixi: { lost: false, frameN: 5, rawGl: false, renderer: { texture: { getGlSource: () => ({ texture: {} }) } } },
+        _lmTextGl: () => glO, _lmGlGen: 1, _lmUpPremul: false, _textCanvas: {} });
+    const bad: string[] = [];
+    for (const site of ['bindFramebuffer', 'pixelStorei', 'bindTexture', 'activeTexture', 'texSubImage2D', '']) {
+        for (const reuse of [false, true]) {
+            const oldSrc = mk(), oldTex = {}, e: OwnE = { pxSrc: oldSrc, tex: oldTex, pxGen: 1, pxW: 20, pxH: reuse ? 10 : 8, pxPinned: -1 };
+            made = null; failAt = site;
+            const r = T._lmPixiTextOwnPut(e, 20, 10, null, null);
+            failAt = '';
+            const fresh = made as Src | null;
+            const ok = site === ''
+                ? r === true && (reuse ? e.pxSrc === oldSrc && !oldSrc.destroyed && !fresh : e.pxSrc === fresh && !!fresh && !fresh.destroyed && oldSrc.destroyed && e.pxH === 10)
+                : r === false && (reuse ? e.pxSrc === null && e.tex === null && oldSrc.destroyed && !fresh
+                    : !!fresh && fresh.destroyed && e.pxSrc === oldSrc && e.tex === oldTex && !oldSrc.destroyed && e.pxH === 8);
+            if (!ok) bad.push((site || 'success') + (reuse ? ' reused' : ' fresh'));
+        }
+    }
+    check('B4: a throwing restore (read framebuffer, premultiply, texture binding, active unit) or upload fails the own label texture: a fresh one destroyed with the previous kept, a reused one retired; success publishes',
+        bad.length === 0, bad.join(', '));
+}
 /* PX-LINK-UPLOAD B: the shared linker deletes its temporary shaders and a failed program whatever throws,
  * null for an optional program, an Error for a mandatory one */
 {
