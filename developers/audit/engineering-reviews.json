@@ -210,14 +210,6 @@
       "evidence": "Header and provenance read 2026-12-04 (head of file, git log --follow); consumers by git grep of the file name in *.html and *.ts."
     },
     {
-      "path": "quarantine/server-side/server-side/lm-server/server.js",
-      "blob": "17921f875c873affea5128e5a9f0e80e42c825e2",
-      "kind": "external-compatibility",
-      "owner": "server-side",
-      "reason": "First-party Node source of the deployed settings store and player relay (runs on its own host, not GitHub Pages); maintained in place (0c59ffe6e, 9aafe072e) and named by developers/EXTENSION-RELEASE.md and developers/LIFECYCLE.md (\"preserve its deploy paths\"); the home page links the folder. Must stay; a TypeScript conversion needs a server build and deployment parity check and is outstanding owner work, not part of the Pages TypeScript projects.",
-      "evidence": "Deletion gate 2026-12-04: index.html and developers/i18n/src/site-index.json link quarantine/server-side/server-side; LIFECYCLE.md row \"Server deployment source\"; git log shows relay fixes on 2026-12-01."
-    },
-    {
       "path": "skins/jquery.lazyload.min.js",
       "blob": "54961065e16683b180b80b896b66e1e493ccffc3",
       "kind": "vendor",

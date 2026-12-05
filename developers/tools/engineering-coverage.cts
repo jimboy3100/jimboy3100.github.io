@@ -108,10 +108,11 @@ const PROJECTS: readonly Project[] = [
     { id: 'browser-probes', config: 'tsconfig.probes.json' },
     { id: 'native-typescript-node', config: 'tsconfig.node.json' },
     { id: 'native-typescript-bots', config: 'tsconfig.bots.json' },
-    { id: 'native-typescript-tests', config: 'tsconfig.tests.json' }
+    { id: 'native-typescript-tests', config: 'tsconfig.tests.json' },
+    { id: 'native-typescript-lm-server', config: 'tsconfig.lm-server.json' }
 ];
 const NODE_IDS = new Set([
-    'native-typescript-node', 'native-typescript-bots', 'native-typescript-tests'
+    'native-typescript-node', 'native-typescript-bots', 'native-typescript-tests', 'native-typescript-lm-server'
 ]);
 const JS = /\.(?:jsx?|cjs|mjs)$/;
 const TS = /\.(?:tsx?|cts|mts)$/;
