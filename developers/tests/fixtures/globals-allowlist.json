@@ -219,7 +219,8 @@
   "_lmCore_config_party": "the loaded flag of engine/core/agar-config/config-party.js (moved out of config-evaluators.js and config-economy.js, #80 D3 / G7), read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_config_challenges": "the loaded flag of engine/core/agar-config/config-challenges.js (moved out of config-economy.js, #80 G7), read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_config_products": "the loaded flag of engine/core/agar-config/config-products.js (moved out of config-economy.js, #80 G7), read by the ogario.v4.js boot loader (MODULES)",
-  "_lmCore_config_events": "the loaded flag of engine/core/agar-config/config-events.js (moved out of config-economy.js, #80 G7), read by the ogario.v4.js boot loader (MODULES)"
+  "_lmCore_config_events": "the loaded flag of engine/core/agar-config/config-events.js (moved out of config-economy.js, #80 G7), read by the ogario.v4.js boot loader (MODULES)",
+  "lmStateCell": "lib-guard.js (centralized-state STATE-1): the one typed state-cell primitive (get / set(value, why) / generation / why / at / onChange, refusals counted in lmCounters, an LMEvents event only while listened), a classic-script top-level function next to LMEvents so that the owners in other core files, modules and later state packages share one writer instead of re-implementing it; read by developers/tests/libguard.js"
  },
  "baseline": [
   "AddAgarBannedUIDs",

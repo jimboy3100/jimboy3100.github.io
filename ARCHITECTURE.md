@@ -103,6 +103,12 @@ timers, script order and tests of every owner in [developers/ARCHITECTURE-INVENT
 (#80 A0). The #80 report (file sizes, load-time graph, what was removed and kept, appendix mapping):
 [developers/ARCHITECTURE-REPORT.md](developers/ARCHITECTURE-REPORT.md).
 
+A new store takes its writer from `lmStateCell(name, initial, {validate, table, event, counter})`
+(`core/boot/lib-guard.js`, STATE-1): `set(value, why)` returns whether it was applied (the same value
+is a no-op), a refused value or step is counted in `lmCounters` (`stateCellRefused` unless a counter is
+named), each change raises `generation` and sets `why` / `at`, and the optional LMEvents event is
+built only while it has a listener. `onChange` is for the owner's follow-ups, not a second event bus.
+
 | Domain | Owner (file: function) | Invariants |
 | --- | --- | --- |
 | Selected player | `core/multibox/mb-players.js`: `lmMbPlayers.selectPlayer`, `lmSetMbUnit`; `core/app/app-multibox.js`: `application._lmMbFocus` | Every focus change is `lmMbPlayers.selectPlayer(target, why)` (only `lmMbFocusCheck` calls `lmSetMbUnit` itself). `lmSetMbUnit` is the only writer of `window.multiboxPlayerEnabled`; it sets `lmMbPlayers.activeSlot` (read-only getter), bumps `lmMbPlayers.focusSeq` and emits `multiboxSwap`. Routes: the user's whys go to `_lmMbFocus` (selection and manual respawn); the automatic ones to `lmSetMbUnit` (no spawn). Details: [multibox README](LMexpress/engine/core/multibox/README.md) |

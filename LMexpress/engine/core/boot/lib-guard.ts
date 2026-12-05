@@ -302,6 +302,84 @@ interface LmGuardSwitchConstructor {
     Object.freeze(ev);
     try { Object.defineProperty(window, 'LMEvents', { value: ev, writable: false, enumerable: true, configurable: false }); } catch (e) { window.LMEvents = ev; }
 })();
+/* lmStateCell: one owned value and its one writer, for new state stores (centralized-state STATE-1).
+ * set(value, why) returns whether it was applied: the same value (Object.is) is a no-op (no
+ * generation, no listener, no event); a value validate refuses (false or a throw) or a step not in
+ * table ([from ('*': any), why, to], as _lmConnTable) is refused, counted in lmCounters (the counter
+ * named, else stateCellRefused) and warned once per cell and step; the value stays. A change bumps
+ * generation and sets why and at (Date.now()), then calls the owner's onChange listeners and emits
+ * the event named (an LMEvents event, only while it has a listener: nothing is built otherwise)
+ * with { cell, value, from, why, generation }; value and from are undefined when they are objects,
+ * since LMEvents freezes what it passes. Not a second event bus: onChange is for the owner's own
+ * follow-ups, user scripts listen on LMEvents. A classic script's top-level function: window.lmStateCell. */
+function lmStateCell<T>(name: string, initial: T, opts?: LmStateCellOptions<T>): LmStateCell<T> {
+    var o: LmStateCellOptions<T> = opts || {};
+    var value = initial, gen = 0, why = 'initial', at = Date.now();
+    var subs: LmStateCellListener<T>[] = [];
+    var warned: Record<string, boolean> = Object.create(null);
+    function plain(x: unknown): LmStateCellPlain | undefined {
+        return x === null || typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean' ? x : undefined;
+    }
+    function refuse(step: string, reason: string): false {
+        var c = window.lmCounters;
+        if (c) c.inc(o.counter || 'stateCellRefused');
+        if (!warned[step]) {
+            warned[step] = true;
+            try { console.warn('[LM] state ' + name + ': ' + step + ' (' + reason + ') refused'); } catch (e) { }
+        }
+        return false;
+    }
+    function inTable(next: T, reason: string) {
+        var rows = o.table;
+        if (!rows) return true;
+        for (var i = 0; i < rows.length; i++) {
+            var r = rows[i];
+            if (r[2] === next && r[1] === reason && (r[0] === '*' || r[0] === value)) return true;
+        }
+        return false;
+    }
+    var cell: LmStateCell<T> = {
+        name: name,
+        get: function () { return value; },
+        set: function (next: T, reason: string) {
+            if (Object.is(next, value)) return false;
+            var w = reason == null ? '' : String(reason), valid = true;
+            if (o.validate) {
+                try { valid = o.validate(next, value) === true; } catch (e) { valid = false; }
+            }
+            if (!valid) return refuse('invalid value', w);
+            if (!inTable(next, w)) return refuse(String(value) + ' > ' + String(next), w);
+            var prev = value;
+            value = next;
+            var g = ++gen;
+            why = w;
+            at = Date.now();
+            var s = subs.slice();
+            for (var i = 0; i < s.length; i++) {
+                try { s[i](next, prev, w); } catch (e) {
+                    try { console.warn('[LM] state ' + name + ': a change listener failed:', e); } catch (e2) { }
+                }
+            }
+            var E = window.LMEvents;
+            if (o.event && E && E._has(o.event)) {
+                /* LmStateCellEventName: only the events whose data is LmStateCellEvent, so this view of
+                 * the generic emit is the one that applies to them */
+                var emit = E.emit as (name: LmStateCellEventName, data: Omit<LmStateCellEvent, keyof LmEventBase>) => void;
+                emit.call(E, o.event, { cell: name, value: plain(next), from: plain(prev), why: w, generation: g });
+            }
+            return true;
+        },
+        get generation() { return gen; },
+        get why() { return why; },
+        get at() { return at; },
+        onChange: function (fn: LmStateCellListener<T>) {
+            if (typeof fn !== 'function') return function () { };
+            subs.push(fn);
+            return function () { subs = subs.filter(function (f) { return f !== fn; }); };
+        }
+    };
+    return Object.freeze(cell);
+}
 
 var legendmod: LmConnection = window.legendmod = (window.legendmod && typeof window.legendmod === 'object') ? window.legendmod : (({}) as LmConnection);
 if (window.ogario && window.ogario !== legendmod) {

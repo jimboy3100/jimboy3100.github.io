@@ -126,7 +126,46 @@ interface Window {
     LMLegendHelper?: { _open?: boolean; open(): void; close(event?: Event): boolean; openDiscover?(event?: Event): boolean; templates?: () => void };
     lmSpecAccessRefresh?: () => void;             /* engine/core/boot/runtime-globals.js */
     getParameterByName2?: (name: string | null | undefined) => string; /* modules/boot/launch-params.js */
+    lmStateCell: LmStateCellFactory;              /* engine/core/boot/lib-guard.js (STATE-1) */
 }
+/* lmStateCell (engine/core/boot/lib-guard.js): one owned value with its one writer. An event's data
+ * carries value and from only when they are plain (LMEvents freezes what it passes) */
+type LmStateCellPlain = string | number | boolean | null;
+type LmStateCellEvent = LmEventBase & {
+    readonly cell: string;
+    readonly value: LmStateCellPlain | undefined;
+    readonly from: LmStateCellPlain | undefined;
+    readonly why: string;
+    readonly generation: number;
+};
+/* the LMEvents events a cell may emit: those of LmEventMap whose data is LmStateCellEvent */
+type LmStateCellEventName = { [K in LmEventName]: [LmEventMap[K]] extends [LmStateCellEvent] ? ([LmStateCellEvent] extends [LmEventMap[K]] ? K : never) : never }[LmEventName];
+/* a step of a transition table: [from ('*': any), why, to] */
+type LmStateCellRow<T> = readonly [T | '*', string, T];
+interface LmStateCellOptions<T> {
+    /* false (or a throw) refuses the value: counted, warned once, the value stays */
+    validate?: (next: T, prev: T) => boolean;
+    /* the allowed steps; a step not in it is refused like an invalid value */
+    table?: ReadonlyArray<LmStateCellRow<T>>;
+    /* emitted after each change, only while LMEvents has a listener for it */
+    event?: LmStateCellEventName;
+    /* the counter a refusal adds to (default stateCellRefused) */
+    counter?: LmCounterName;
+}
+type LmStateCellListener<T> = (value: T, prev: T, why: string) => void;
+interface LmStateCell<T> {
+    readonly name: string;
+    get(): T;
+    /* whether it was applied: false for the same value and for a refused one */
+    set(value: T, why: string): boolean;
+    /* changes applied so far, the why and Date.now() of the last one ('initial' and the creation time before any) */
+    readonly generation: number;
+    readonly why: string;
+    readonly at: number;
+    /* the owner's follow-ups after each change; returns the function that removes it */
+    onChange(fn: LmStateCellListener<T>): () => void;
+}
+type LmStateCellFactory = <T>(name: string, initial: T, opts?: LmStateCellOptions<T>) => LmStateCell<T>;
 declare var defaultSettings: any;                 /* engine/core/settings/settings-theme.js */
 declare var toastr: any;                          /* vendor/toastr.min.js */
 /* the toastr calls a typed caller makes (toastr stays any for the rest): read it into a variable of this
