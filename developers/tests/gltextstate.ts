@@ -5,12 +5,8 @@
  *   - the label pass allocates (almost) nothing per frame when every label is cached, and a
  *     changed nick, font or colour still gets its own texture key;
  *   - new labels of the text pass are staged and go to the GPU together (_lmTextStageFlush);
- *   - the frame's local hour matches Date.getHours() without a Date every frame.
- * A separate last part checks the custom WebGL renderer only and goes with it:
- *   - the multibox rings leave the premultiplied frame blend for the label pass after them;
- *   - with WebGL acceleration off the GL canvas is cleared once and hidden, the skin arrays are
- *     freed after 10 s, and turning it on shows the canvas and makes the array again;
- *   - every pass sets its own state; the main-context state cache.
+ *   - the frame's local hour matches Date.getHours() without a Date every frame;
+ *   - the program cache of the raw context PixiJS lends to the skin and label uploads (_lmGlProgram).
  * node developers/tests/gltextstate.js */
 'use strict';
 import sourcePaths = require('./lib/source-paths');
@@ -38,32 +34,12 @@ interface TextEntry { w: number; h: number; tex?: unknown; slot?: { x: number; y
 interface RendererInst {
     gl: unknown;
     _lmPixi?: Record<string, unknown>;
-    gridGl: unknown;
-    glCanvas: { width?: number; height?: number; style: { display: string } };
-    gridCanvas: { width?: number; height?: number };
     canvasWidth: number; canvasHeight: number; scale: number; camX: number; camY: number; dpr: number;
-    glMbRingProgram: Record<string, unknown>; glMbRingVAO: unknown; glMbRingInstanceVBO: unknown;
-    glMbRingData: Float32Array; glMbRingMax: number;
-    glTextProgram: Record<string, unknown>; glTextVAO?: unknown;
-    glTextAtlasProgram?: Record<string, unknown>; glTextAtlasVAO?: unknown; glTextAtlasVBO?: unknown;
-    glTextAtlasMax?: number; glTextAtlasData?: Float32Array; glTextAtlasBanks?: number;
-    glCellProgram?: Record<string, unknown>; glCellVAO?: unknown; glCellInstanceVBO?: unknown;
-    glCellMaxInstances?: number; glCellInstanceData?: Float32Array;
-    glLineProgram?: Record<string, unknown>; glLineVAO?: unknown; glLineInstanceVBO?: unknown; glLineData?: Float32Array;
-    gridGlProgram?: Record<string, unknown>; gridGlVAO?: unknown; gridGlVBO?: unknown; _gridHelperRingContext?: unknown;
-    gridGlSolidRingProgram?: Record<string, unknown>; gridGlSolidRingVAO?: unknown; gridGlSolidRingInstanceVBO?: unknown; gridGlSolidRingData?: Float32Array;
-    gridGlDashedRingProgram?: Record<string, unknown>; gridGlDashedRingVAO?: unknown; gridGlDashedRingInstanceVBO?: unknown;
-    gridGlMapFoodProgram?: Record<string, unknown>; gridGlMapFoodQuadVBO?: unknown;
-    glJellyProgram: { id?: string }; glJellyStrokeProgram: { id?: string };
-    glSkinArray: unknown; glSkinArray2: unknown; glSkinMap?: Record<string, unknown>;
-    _glSkinLayers: { max: number; next: number; used: number[]; owner: unknown[] };
+    glTextAtlasBanks?: number;
     glTextCache: Map<string, TextEntry>; glTextCacheMaxSize: number; _lmTextBytes: number;
     _textCanvas: unknown; _textCtx: unknown; _lmTextFrame: number;
     _lmTextBatchOn: boolean;
     _lmTextAtlas: { gl?: unknown; banks?: unknown[]; code?: number[]; layers?: number; w?: number; h?: number; stage: { n: number; list: unknown[] } };
-    _lmGlStMain: { drawArrays: unknown };
-    buildWebGLMultiboxRingData(): number;
-    drawWebGLMultiboxRings(): void;
     getOrCreateTextTexture(text: string, font: string, fg?: string, bg?: string, lw?: number): TextEntry | null;
     _lmMassTexture(cell: unknown, text: string, font: string, fg?: string, bg?: string, lw?: number): TextEntry | null;
     _lmTextCached(key: string, img?: unknown): TextEntry | null;
@@ -74,28 +50,9 @@ interface RendererInst {
     _lmTextFrameBegin(): void;
     drawWebGLTextQuad(): void;
     drawWebGLCellText(cell: unknown): void;
-    drawWebGLCellBatch(cells: unknown[]): boolean;
-    drawWebGLTextPass(gl: unknown, cells: unknown[]): void;
-    drawWebGLSelectedRing(): void;
-    drawWebGLLineBatch(cells: unknown[], x: number, y: number, c: string, a: number, w: number): void;
-    drawWebGLGridShader(): void;
-    drawWebGLRingsBatch(cells: unknown[], t: number, c: string, a: number, s: number, w: number): void;
-    drawFoodWebGL(food: unknown[]): void;
-    initWebGLJellyRenderer(gl: unknown, fn: () => unknown): void;
-    initWebGLMultiboxRings(gl: unknown, fn: () => unknown, o: unknown): void;
     _lmFrameHours(t: number): number;
-    _lmGlFrameStart(t: number): void;
-    _lmGlPass(gl: unknown, prog: unknown, vao: unknown, blend: number, df: number, dm?: boolean): void;
-    _lmGlDepthMask(gl: unknown, m: boolean): void;
     _lmGlStReset(gl: unknown): void;
     _lmGlProgram(gl: unknown, prog: unknown): void;
-    _lmGlUniform1i(gl: unknown, loc: unknown, v: number): void;
-    _lmGlUniform1f(gl: unknown, loc: unknown, v: number): void;
-    _lmGlUniform2f(gl: unknown, loc: unknown, x: number, y: number): void;
-    _lmGlUniform3f(gl: unknown, loc: unknown, x: number, y: number, z: number): void;
-    _lmSkinBind(gl: unknown): void;
-    _lmGlForgetDrawArrays(gl: unknown): void;
-    _lmGlBindDrawArray(gl: unknown, unit: number, tex: unknown): void;
 }
 function make(win?: Record<string, unknown> | null, LM?: Record<string, unknown>) {
     const defs = new Function('return ' + F.defaults)() as { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> };
@@ -113,7 +70,6 @@ function recGL(log: GLCall[], extra?: Record<string, unknown>): Record<string, u
         get(t: Record<string, unknown>, k: string) { if (k in t) return t[k]; return (...a: unknown[]) => { log.push([k, a]); return k === 'createTexture' ? { tex: log.length } : k === 'createFramebuffer' ? { fb: log.length } : undefined; }; }
     });
 }
-const FRAME_BLEND = [GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA, GL.ONE, GL.ONE_MINUS_SRC_ALPHA].join();
 /* labels as PixiJS makes them: no custom WebGL context, the PixiJS label meshes ready (_lmTextOk) on its context */
 function pixiLabels(R: RendererInst, gl?: unknown): void {
     R.gl = null;
@@ -284,11 +240,10 @@ function labelFontsCheck(): void {
 // -- 6. staged labels: new labels of the text pass are drawn on one staging canvas and go to the GPU
 //    together (one canvas upload, one GPU copy per label, in their order); outside the pass each
 //    one is uploaded at once as before; a label put into the atlas directly, or one left without a
-//    slot, uploads the stage first; a label whose slot was given back is not copied. pixi: the atlas
-//    and the labels' own textures on PixiJS's context (the shared code PixiJS draws with); otherwise
-//    on the custom WebGL renderer's context (its own texture copied with copyTexImage2D)
-function stagedLabelsCheck(pixi: boolean): void {
-    const name = (pixi ? '' : 'WebGL ') + 'staged labels: ';
+//    slot, uploads the stage first; a label whose slot was given back is not copied. The atlas and
+//    the labels' own textures on PixiJS's context (the shared code PixiJS draws with)
+function stagedLabelsCheck(): void {
+    const name = 'staged labels: ';
     const log: GLCall[] = [];
     const ctx2d = (tag: string) => {
         const c: { calls: GLCall[]; font: string; tag: string; measureText(t: string): { width: number }; [k: string]: unknown } = {
@@ -305,11 +260,10 @@ function stagedLabelsCheck(pixi: boolean): void {
     try {
         /* PixiJS: its texture sources (stand-ins) */
         const PIXI = { TextureSource: class { constructor(o: Record<string, unknown>) { Object.assign(this, o); } destroy() { } } };
-        const { R } = make(pixi ? { LM_DPR: 1, PIXI } : { LM_DPR: 1 });
+        const { R } = make({ LM_DPR: 1, PIXI });
         const gl = recGL(log, { TEXTURE_2D: 0xde1, READ_FRAMEBUFFER: 0x8ca8, MAX_ARRAY_TEXTURE_LAYERS: 0x88ff }) as Record<string, number>;
         const tc = { width: 0, height: 0, tag: 'text' };
-        if (pixi) pixiLabels(R, gl);
-        else Object.assign(R, { gl, glTextProgram: {}, glTextAtlasProgram: {} });
+        pixiLabels(R, gl);
         Object.assign(R, { glTextAtlasBanks: 1, glTextCache: new Map(), glTextCacheMaxSize: 500, _lmTextBytes: 0, _textCanvas: tc, _textCtx: ctx2d('text'), _lmTextFrame: 5 });
         const F = '700 30px Ubuntu';
         const srcTag = (c: unknown) => (c as { tag?: string } | null | undefined)?.tag;
@@ -361,16 +315,35 @@ function stagedLabelsCheck(pixi: boolean): void {
         R._lmTextAtlasSlot = () => null;
         const own = R.getOrCreateTextTexture('NoRoom', F, '#fff', '#000', 3);
         R._lmTextAtlasSlot = slotFn;
-        /* PixiJS: copyTexSubImage2D into its own source (width, height at 6, 7); WebGL: copyTexImage2D (at 5, 6) */
-        const cti = log.find(([k]) => k === (pixi ? 'copyTexSubImage2D' : 'copyTexImage2D')), wi = pixi ? 6 : 5;
-        check(!!(own && own.tex && !own.slot && uploads().length === 1 && srcTag(uploads()[0][1][8]) === 'stage' && cti && cti[1][wi] === own.w && cti[1][wi + 1] === own.h),
+        /* copyTexSubImage2D into its own PixiJS source (width, height at 6, 7) */
+        const cti = log.find(([k]) => k === 'copyTexSubImage2D');
+        check(!!(own && own.tex && !own.slot && uploads().length === 1 && srcTag(uploads()[0][1][8]) === 'stage' && cti && cti[1][6] === own.w && cti[1][7] === own.h),
             name + 'a label without a slot gets its own texture, copied on the GPU from the uploaded stage');
         R._lmTextBatchOn = false;
     } finally {
         gRec['document'] = prevDoc;
     }
 }
-stagedLabelsCheck(true);
+stagedLabelsCheck();
+
+// -- 7. the program cache of the raw context PixiJS lends to the skin and label uploads (_lmGlProgram,
+//    _lmGlStReset): a program the context already uses is not set again; a reset or another
+//    context (a restored or new one) sets it again
+{
+    const { R } = make();
+    const log: GLCall[] = [], other: GLCall[] = [];
+    const gl = recGL(log), gl2 = recGL(other);
+    const a = {}, b = {};
+    const uses = (ls: GLCall[]) => ls.filter((e) => e[0] === 'useProgram').length;
+    for (let i = 0; i < 101; i++) R._lmGlProgram(gl, a);
+    check(uses(log) === 1, 'program cache: 101 uses of one program set it once (' + uses(log) + ')');
+    R._lmGlProgram(gl, b); R._lmGlProgram(gl, a);
+    check(uses(log) === 3, 'program cache: another program is set, and the first one again after it');
+    R._lmGlStReset(gl); R._lmGlProgram(gl, a);
+    check(uses(log) === 4, 'program cache: after a reset (a raw upload, a restored context) the program is set again');
+    R._lmGlProgram(gl2, a);
+    check(uses(other) === 1, 'program cache: another context does not take the state of the first');
+}
 
 // -- 3d. the Canvas2D label raster (irenderfromagario.drawTxt) is published only once it is complete:
 //        a measure, stroke or fill that throws leaves it dirty and is tried again; a device pixel
@@ -479,274 +452,6 @@ function labelRasterCheck(): void {
     fontLabel.drawTxt();
     check(cv._lmDrawn === vMr + 1 && last()[0] === 'wide' && !fontLabel.redraw, 'label raster: a repaint for a font revision whose fill threw is done on the next call');
     delete win._lmFontRev;
-}
-
-/* ==================================================================================================
- * The custom WebGL renderer only (its context gl and gridGl, the main-context state cache, the
- * multibox rings of its pass, its canvas with WebGL acceleration off): what PixiJS does not run.
- * Retirement package R deletes this part with that renderer; everything above checks the shared
- * label code PixiJS draws with and stays.
- * ================================================================================================== */
-
-// -- 1. the multibox rings keep the premultiplied frame blend
-{
-    const { R } = make(null, { multiBoxPlayerExists: true, playerCells: [], playerCellsMulti: [] });
-    let blend = FRAME_BLEND;
-    const log: string[] = [];
-    const gl = new Proxy(GL, { get(t: Record<string, unknown>, k: string) {
-        if (k in t) return t[k];
-        return (...a: number[]) => { log.push(k); if (k === 'blendFunc') blend = [a[0], a[1], a[0], a[1]].join(); if (k === 'blendFuncSeparate') blend = a.join(); };
-    } });
-    R.gl = gl; R.glMbRingProgram = {}; R.glMbRingVAO = {}; R.glMbRingInstanceVBO = {}; R.glMbRingData = new Float32Array(90); R.glMbRingMax = 10;
-    R.canvasWidth = 800; R.canvasHeight = 600; R.scale = 1; R.camX = 0; R.camY = 0;
-    R.buildWebGLMultiboxRingData = () => 1;
-    R.drawWebGLMultiboxRings();
-    check(log.indexOf('drawArraysInstanced') >= 0, 'multibox rings: one ring is drawn');
-    check(blend === FRAME_BLEND, 'multibox rings: the blend after them is the frame blend (alpha ONE, ONE_MINUS_SRC_ALPHA) for the labels drawn next (' + blend + ')');
-}
-
-// -- 6w. staged labels on the custom WebGL renderer's context (its own texture: copyTexImage2D)
-stagedLabelsCheck(false);
-
-// -- 4. WebGL acceleration off: GL canvas cleared once and hidden, skin arrays freed, on again
-{
-    const { R, env } = make();
-    const log: GLCall[] = [];
-    R.gl = recGL(log, { isContextLost: () => false });
-    R.glCanvas = { style: { display: '' } };
-    R.glSkinArray = { first: 1 }; R.glSkinArray2 = { second: 1 };
-    const count = (name: string) => log.filter((c) => c[0] === name).length;
-    R._lmGlFrameStart(1000);
-    const clearAt = log.findIndex((c) => c[0] === 'clear');
-    check(count('clear') === 1 && log.slice(0, clearAt).some((c) => c[0] === 'depthMask' && c[1][0] === true), 'WebGL on: the frame clears the GL canvas, the depth too (depth writes on before the clear)');
-    env.defaultmapsettings.renderBackend = 'canvas';
-    log.length = 0;
-    R._lmGlFrameStart(2000);
-    check(count('clear') === 1 && R.glCanvas.style.display === 'none', 'WebGL off: the GL canvas is cleared once and hidden');
-    for (let t = 2016; t < 11000; t += 16) R._lmGlFrameStart(t);
-    check(count('clear') === 1 && !!R.glSkinArray && !!R.glSkinArray2, 'WebGL off: no clear in later frames; skin arrays kept for the first 10 s');
-    R._lmGlFrameStart(12100);
-    check(count('deleteTexture') === 2 && !R.glSkinArray && !R.glSkinArray2, 'WebGL off for 10 s: both skin texture arrays are freed');
-    R._lmGlFrameStart(13000);
-    check(count('deleteTexture') === 2, 'WebGL off: freed once');
-    env.defaultmapsettings.renderBackend = 'auto';
-    log.length = 0;
-    R._lmGlFrameStart(14000);
-    check(R.glCanvas.style.display === '' && count('createTexture') === 1 && count('texStorage3D') === 1 && !!R.glSkinArray && !R.glSkinArray2 && !!R._glSkinLayers && R._glSkinLayers.max === 128,
-        'WebGL on again: the GL canvas shows, the skin array and its layer bookkeeping are made again');
-    check(count('clear') === 1, 'WebGL on again: the frame clears the GL canvas');
-    R._lmGlFrameStart(14016);
-    check(count('createTexture') === 1 && count('clear') === 2, 'WebGL on: the array is made once, the canvas cleared every frame');
-}
-
-// -- 5. every pass sets its own state (_lmGlPass), whatever ran before it; no call sets a value the
-//       context already has (the state cache). Before it, a frame here took 326 (cells) / 330 (jelly)
-//       calls on gl, plus 3 renderFrame made around the cell batch, and 46 on gridGl; 20 / 22 of
-//       the gl calls and 12 of the gridGl ones set a value the context already had.
-{
-    const K: Record<string, number> = Object.assign({}, GL, { ZERO: 0, LESS: 0x201, CULL_FACE: 0xb44, TEXTURE0: 0x84c0, TEXTURE_2D: 0xde1 });
-    const CACHED = ['useProgram', 'bindVertexArray', 'enable', 'disable', 'blendFunc', 'blendFuncSeparate', 'viewport', 'depthFunc', 'depthMask'];
-    interface StateCounters { total: number; redundant: number; pass: string; draws: Record<string, Set<string>> }
-    function stateGL() {
-        const s: { prog: { id?: string } | null; vao: unknown; cap: Record<number, boolean>; bf: string; vp: string; df: number; dm: boolean; [k: string]: unknown } = { prog: null, vao: null, cap: {}, bf: '', vp: '', df: 0, dm: true };
-        const c: StateCounters = { total: 0, redundant: 0, pass: '', draws: {} };
-        const set = (k: string, v: unknown): boolean => { const same = s[k] === v; s[k] = v; return same; };
-        const fn: Record<string, (...a: unknown[]) => boolean> = {
-            useProgram: (p) => set('prog', p), bindVertexArray: (v) => set('vao', v), viewport: (...a) => set('vp', a.join()),
-            enable: (k) => { const n = k as number; const same = s.cap[n] === true; s.cap[n] = true; return same; }, disable: (k) => { const n = k as number; const same = !s.cap[n]; s.cap[n] = false; return same; },
-            blendFunc: (a, b) => set('bf', [a, b, a, b].join()), blendFuncSeparate: (...a) => set('bf', a.join()), depthFunc: (f) => set('df', f), depthMask: (m) => set('dm', m)
-        };
-        return new Proxy(K, { get(t: Record<string, number>, k: string) {
-            if (k in t) return t[k];
-            if (k === '_c') return c;
-            if (k === 'canvas') return undefined;
-            return (...a: unknown[]) => {
-                c.total++;
-                if (fn[k] && fn[k](...a) && CACHED.indexOf(k) >= 0) c.redundant++;
-                if (/^draw/.test(k)) {
-                    const key = c.pass + ':' + (s.prog && s.prog.id), st = (s.cap[K.BLEND] ? s.bf : 'off') + ' ' + (s.cap[K.DEPTH_TEST] ? s.df + '/' + s.dm : 'off') + (s.cap[K.CULL_FACE] ? ' cull' : '') + ' ' + s.vp;
-                    (c.draws[key] = c.draws[key] || new Set()).add(st);
-                }
-                return /^create/.test(k) ? {} : k === 'getUniformLocation' ? {} : k === 'getAttribLocation' ? 0 : k === 'isContextLost' ? false : undefined;
-            };
-        } }) as unknown as Record<string, unknown> & { _c: StateCounters };
-    }
-    const LMf: Record<string, unknown> = { cells: [], multiBoxPlayerExists: true, play: true, gameMode: ':ffa' };
-    const app = { gameMode: ':ffa', customSkinsMap: {}, customSkinsCache: {}, getCustomSkin: () => null, setAutoHideCellInfo: () => false, loadSkin() { }, _lmTouchSkin() { },
-        customSkinKey: () => null, setVirusColor: () => '#33ff33', setVirusStrokeColor: () => '#33ff33', playSound() { } };
-    const defs = new Function('return ' + F.defaults)() as { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> };
-    const id = (n: string) => ({ id: n });
-    function scene(jelly: boolean) {
-        const env: RendererEnv = { window: { legendmod: LMf, LM_DPR: 1 }, LM: LMf, application: app, defaultSettings: Object.assign({}, defs.defaultSettings),
-            defaultmapsettings: Object.assign({}, defs.defaultmapsettings, { jellyPhisycs: jelly, showMass: true, virusGlow: false }), ogarcopythelb: { color: '#01d9cc' }, ogario: { viewScale: 0.5 } };
-        const factory = new Function('return (' + F.factory + ')') as () => (e: RendererEnv) => RendererInst;
-        const R = factory()(env);
-        const gl = stateGL(), grid = stateGL();
-        Object.assign(R, { gl, gridGl: grid, glCanvas: { width: 1920, height: 1080, style: { display: '' } }, gridCanvas: { width: 1920, height: 1080 }, canvasWidth: 1920, canvasHeight: 1080, scale: 0.5, camX: 0, camY: 0, dpr: 1 });
-        const log = console.log; console.log = () => { };
-        R.initWebGLJellyRenderer(gl, () => ({}));
-        console.log = log;
-        R.glJellyProgram.id = 'jelly'; R.glJellyStrokeProgram.id = 'band';
-        R.initWebGLMultiboxRings(gl, () => id('mbRing'), {});
-        Object.assign(R, { glCellProgram: id('cell'), glCellVAO: {}, glCellInstanceVBO: {}, glCellMaxInstances: 2000, glCellInstanceData: new Float32Array(20000),
-            glTextProgram: id('text'), glTextVAO: {}, glTextAtlasProgram: id('atlas'), glTextAtlasVAO: {}, glTextAtlasVBO: {}, glTextAtlasMax: 1024, glTextAtlasData: new Float32Array(11264), glTextAtlasBanks: 1,
-            glLineProgram: id('line'), glLineVAO: {}, glLineInstanceVBO: {}, glLineData: new Float32Array(1600), glSkinArray: {}, glSkinMap: {},
-            gridGlProgram: id('grid'), gridGlVAO: {}, gridGlVBO: {}, _gridHelperRingContext: grid,
-            gridGlSolidRingProgram: id('ring'), gridGlSolidRingVAO: {}, gridGlSolidRingInstanceVBO: {}, gridGlSolidRingData: new Float32Array(40000),
-            gridGlDashedRingProgram: id('dring'), gridGlDashedRingVAO: {}, gridGlDashedRingInstanceVBO: {}, gridGlMapFoodProgram: id('food'), gridGlMapFoodQuadVBO: {} });
-        R._glSkinLayers = { max: 128, next: 0, used: new Array<number>(128).fill(-1), owner: new Array<unknown>(128).fill(null) };
-        const atlas = R._lmTextAtlas = { gl, banks: [{ tex: {} }], code: [0], layers: 1, w: 2048, h: 1024, stage: { n: 0, list: [] } };
-        let n = 0;
-        /* every 4th nick with its own texture (a full atlas), the others and the mass in the atlas */
-        R.getOrCreateTextTexture = () => (++n % 4 ? { w: 10, h: 10, slot: { page: 0, x: 0, y: 0 }, atlas } : { w: 10, h: 10, tex: {} });
-        R._lmMassTexture = () => ({ w: 10, h: 10, slot: { page: 0, x: 0, y: 0 }, atlas });
-        R._lmTextFrameBegin = () => { };
-        const cells: Array<Record<string, unknown>> = [], food: Array<Record<string, unknown>> = [];
-        for (let i = 0; i < 60; i++) {
-            const size = 40 + i * 5, x = (i % 10) * 300 - 1500, y = ((i / 10) | 0) * 300 - 900;
-            const c = { id: i + 1, x, y, size, isVirus: i % 12 === 0, color: '#3388ff', targetNick: i % 3 ? 'P' + i : '', skin: '', points: [] as Array<{ x: number; y: number }>, maxPointRad: size, isPlayerCell: i === 59, isInView: () => true };
-            for (let k = 0; k < 24; k++) c.points.push({ x: x + Math.cos(k / 24 * 6.2832) * size, y: y + Math.sin(k / 24 * 6.2832) * size });
-            cells.push(c);
-        }
-        for (let i = 0; i < 200; i++) food.push({ id: 1000 + i, x: (i % 20) * 100 - 1000, y: ((i / 20) | 0) * 100 - 500, size: 10, color: '#ff0000' });
-        Object.assign(LMf, { cells, playerCells: [cells[59]], playerCellsMulti: [cells[58]], indexedCells: { 60: cells[59] }, selected: 60 });
-        const passes: Record<string, () => void> = {
-            cells: () => R.drawWebGLCellBatch(cells), mbRings: () => R.drawWebGLMultiboxRings(), text: () => R.drawWebGLTextPass(gl, cells),
-            selRing: () => R.drawWebGLSelectedRing(), line: () => R.drawWebGLLineBatch([cells[59]], 100, 100, '#ffffff', 0.5, 4),
-            grid: () => R.drawWebGLGridShader(), rings: () => R.drawWebGLRingsBatch(cells.slice(0, 20), 0, '#ff0000', 0.5, 1, 2), food: () => R.drawFoodWebGL(food)
-        };
-        return { gl, grid, run(order: string[], t: number) { R._lmGlFrameStart(t); for (const p of order) { gl._c.pass = grid._c.pass = p; passes[p](); } } };
-    }
-    const ORDER = ['cells', 'mbRings', 'text', 'selRing', 'line', 'grid', 'rings', 'food'];
-    const PRE = '770,771,1,771', VP = ' 0,0,1920,1080';
-    for (const jelly of [false, true]) {
-        const S = scene(jelly), tag = jelly ? 'jelly' : 'cells';
-        for (let f = 0; f < 3; f++) S.run(ORDER, 1000 + 16 * f);
-        S.gl._c.total = S.gl._c.redundant = S.grid._c.total = S.grid._c.redundant = 0;
-        S.run(ORDER, 1100);
-        const frame = { main: S.gl._c.total, grid: S.grid._c.total, red: S.gl._c.redundant + S.grid._c.redundant };
-        /* the passes the other way round and shuffled: each draws with the same state */
-        for (const o of [ORDER.slice().reverse(), ['text', 'line', 'cells', 'food', 'selRing', 'rings', 'mbRings', 'grid']]) S.run(o, 1200);
-        const want: Record<string, string> = Object.assign(jelly ? { 'cells:jelly': PRE + ' 515/true', 'cells:band': PRE + ' 515/false' } : { 'cells:cell': PRE + ' 513/true' }, {
-            'mbRings:mbRing': PRE + ' 515/false', 'text:text': PRE + ' 515/false', 'text:atlas': PRE + ' 515/false', 'selRing:mbRing': PRE + ' off', 'line:line': PRE + ' off',
-            /* gridGl is premultiplied too: its passes blend as the main canvas (RD-3) */
-            'grid:grid': PRE + ' off', 'rings:ring': PRE + ' off', 'food:food': PRE + ' off' });
-        const draws = Object.assign({}, S.gl._c.draws, S.grid._c.draws);
-        const bad = Object.keys(want).filter((k) => !draws[k] || draws[k].size !== 1 || !draws[k].has(want[k] + VP));
-        check(!bad.length && Object.keys(draws).length === Object.keys(want).length,
-            tag + ' frame: every pass draws with its own blend, depth test, depth writes and viewport, in order, reversed and shuffled' +
-            (bad.length ? ' (wrong: ' + bad.map((k) => k + ' [' + (draws[k] ? Array.from(draws[k]).join(' | ') : 'not drawn') + ']').join(', ') + ')' : ''));
-        check(frame.red === 0, tag + ' frame: ' + frame.main + ' GL calls on gl and ' + frame.grid + ' on gridGl (' + (jelly ? 333 : 329) + ' and 46 before the state cache, with the calls renderFrame made), ' +
-            frame.red + ' setting a program, vertex array, switch, blend function, depth state or viewport the context already had');
-    }
-}
-
-// Depth state must survive disabled testing, but not context replacement
-// or explicit cache invalidation. Verify exact API call counts without a
-// timing threshold and verify the clear happens with depth writes enabled.
-{
-    const { R } = make({ legendmod: { cells: [] } });
-    const log: GLCall[] = [], gridLog: GLCall[] = [];
-    const gl = recGL(log, { LESS: 0x201, LEQUAL: 0x203, CULL_FACE: 0xb44 }) as Record<string, number> & { clear(b: number): void };
-    const grid = recGL(gridLog, { LESS: 0x201, LEQUAL: 0x203, CULL_FACE: 0xb44 }) as Record<string, number>;
-    Object.assign(R, { gl, gridGl: grid, glCanvas: { width: 800, height: 600, style: { display: '' } }, gridCanvas: { width: 800, height: 600 }, glSkinArray: {} });
-    const program = {}, vao = {};
-    const depth = (ls: GLCall[]) => ls.filter(e => e[0] === 'depthFunc' || e[0] === 'depthMask').map(e => [e[0], ...e[1]]);
-    R._lmGlPass(gl, program, vao, 1, gl.LEQUAL, true);
-    for (let i = 0; i < 100; i++) R._lmGlPass(gl, program, vao, 1, gl.LEQUAL, true);
-    check(JSON.stringify(depth(log)) === JSON.stringify([['depthFunc', gl.LEQUAL], ['depthMask', true]]),
-        'depth cache: 101 identical passes issue only two depth state calls instead of 202');
-    log.length = 0;
-    R._lmGlDepthMask(gl, false);
-    R._lmGlPass(gl, program, vao, 1, 0);
-    R._lmGlPass(gl, program, vao, 1, gl.LEQUAL, false);
-    R._lmGlPass(gl, program, vao, 1, gl.LESS, true);
-    check(JSON.stringify(depth(log)) === JSON.stringify([['depthMask', false], ['depthFunc', gl.LESS], ['depthMask', true]]),
-        'depth cache: disabled depth testing preserves mask and comparison state');
-    R._lmGlPass(grid, program, vao, 1, grid.LESS, true);
-    check(depth(gridLog).length === 2, 'depth cache: main and grid contexts have independent state');
-    log.length = 0;
-    R._lmGlStReset(gl);
-    R._lmGlPass(gl, program, vao, 1, gl.LESS, true);
-    check(depth(log).length === 2, 'depth cache: explicit context reset requires both state writes again');
-    log.length = 0; R._lmGlDepthMask(gl, false);
-    R._lmGlDepthMask(gl, true);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    check(log[0][0] === 'depthMask' && log[0][1][0] === false && log[1][0] === 'depthMask' && log[1][1][0] === true && log[2][0] === 'clear',
-        'depth cache: mask transitions before a depth clear remain ordered');
-}
-
-// Raw uniform cache: linked-location identity, context and program ownership,
-// successful-call publication, and independent mutable scalar/vector values.
-{
-    const { R } = make(), log: GLCall[] = [], other: GLCall[] = [];
-    const gl = recGL(log), grid = recGL(other);
-    R.gl = gl; R.gridGl = grid;
-    const a = {}, b = {}, scalar = {}, pair = {}, triple = {}, sampler = {};
-    R._lmGlProgram(gl, a);
-    const set = () => {
-        R._lmGlUniform1i(gl, sampler, 11);
-        R._lmGlUniform1f(gl, scalar, .5);
-        R._lmGlUniform2f(gl, pair, 1.25, 2.5);
-        R._lmGlUniform3f(gl, triple, .1, .2, .3);
-    };
-    const calls = (ls: GLCall[]) => ls.filter(e => /^uniform/.test(e[0]));
-    for (let i = 0; i < 101; i++) set();
-    check(calls(log).length === 4, 'uniform cache: 101 identical four-uniform passes use 4 calls instead of 404');
-    R._lmGlUniform2f(gl, pair, 1.25, 3.5);
-    R._lmGlUniform1f(gl, scalar, 0);
-    R._lmGlUniform1f(gl, scalar, -0);
-    check(calls(log).length === 7 && Object.is(calls(log).at(-1)![1][1], -0), 'uniform cache: changed components and signed zero are forwarded');
-    R._lmGlProgram(gl, b); R._lmGlUniform2f(gl, {}, 9, 8);
-    R._lmGlProgram(gl, a); R._lmGlUniform2f(gl, pair, 1.25, 3.5);
-    check(calls(log).length === 8, 'uniform cache: separate linked locations preserve values across program switches');
-    R._lmGlProgram(grid, a); R._lmGlUniform1i(grid, sampler, 11);
-    check(calls(other).length === 1, 'uniform cache: grid context does not inherit main context state');
-    R._lmGlStReset(gl); R._lmGlProgram(gl, a);
-    R._lmGlUniform1i(gl, sampler, 11);
-    check(calls(log).length === 9, 'uniform cache: reset forces first write after restoration or raw upload');
-    R._lmGlUniform1i(gl, null, 0); R._lmGlUniform1i(gl, null, 0);
-    check(calls(log).length === 11, 'uniform cache: inactive/null locations retain existing no-op call semantics');
-    let attempts = 0;
-    const failing = recGL([], { uniform1f() { if (++attempts === 1) throw Error('fixture'); } });
-    R.gl = failing; R._lmGlProgram(failing, {});
-    const loc = {};
-    try { R._lmGlUniform1f(failing, loc, 5); } catch (_e) { }
-    R._lmGlUniform1f(failing, loc, 5); R._lmGlUniform1f(failing, loc, 5);
-    check(attempts === 2, 'uniform cache: a throwing call is not recorded as applied');
-}
-
-// Draw array bindings: only explicit sampler units are cached, never
-// implicit upload bindings or a Pixi-owned context's state.
-{
-    const { R } = make(), log: GLCall[] = [], foreign: GLCall[] = [];
-    const gl = recGL(log, { TEXTURE0: 0x84c0, TEXTURE11: 0x84cb }) as Record<string, number> & { bindTexture(t: number, x: unknown): void };
-    const px = recGL(foreign, { TEXTURE0: 0x84c0, TEXTURE11: 0x84cb });
-    Object.assign(R, { gl, glSkinArray: {}, glSkinArray2: null });
-    const bindCount = (ls: GLCall[]) => ls.filter(e => e[0] === 'bindTexture').length;
-    const activeCount = (ls: GLCall[]) => ls.filter(e => e[0] === 'activeTexture').length;
-    for (let i = 0; i < 101; i++) R._lmSkinBind(gl);
-    check(bindCount(log) === 2 && activeCount(log) === 102 && log.at(-1)![0] === 'activeTexture' && log.at(-1)![1][0] === gl.TEXTURE0,
-        'array binds: 101 skin setups use 2 binds instead of 202, retaining unit zero');
-    R.glSkinArray2 = {}; log.length = 0; R._lmSkinBind(gl);
-    check(bindCount(log) === 1 && log[1][1][1] === R.glSkinArray2 && log.at(-1)![1][0] === gl.TEXTURE0,
-        'array binds: second-bank replacement only binds the changed sampler');
-    log.length = 0; gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); R._lmGlForgetDrawArrays(gl);
-    R._lmSkinBind(gl);
-    check(bindCount(log) === 3 && log.at(-1)![1][1] === R.glSkinArray,
-        'array binds: raw upload invalidation restores both sampler bindings');
-    log.length = 0; R._lmGlStReset(gl); R._lmSkinBind(gl);
-    check(bindCount(log) === 2, 'array binds: full context reset forgets all bindings');
-    const before = R._lmGlStMain.drawArrays;
-    R._lmSkinBind(px); R._lmSkinBind(px);
-    check(bindCount(foreign) === 4 && R._lmGlStMain.drawArrays === before,
-        'array binds: a foreign/Pixi context is never cached or allowed to replace raw state');
-    let attempts = 0;
-    const failing = recGL([], { bindTexture() { if (++attempts === 1) throw Error('fixture'); } });
-    R.gl = failing; const t = {};
-    try { R._lmGlBindDrawArray(failing, gl.TEXTURE0, t); } catch (_e) { }
-    R._lmGlBindDrawArray(failing, gl.TEXTURE0, t); R._lmGlBindDrawArray(failing, gl.TEXTURE0, t);
-    check(attempts === 2, 'array binds: a failed bind does not publish cache state');
 }
 
 labelFontsCheck();
