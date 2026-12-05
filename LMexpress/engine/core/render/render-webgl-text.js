@@ -1271,6 +1271,13 @@
                 if (entry.frame !== frame)
                     this._lmMassTouched = (this._lmMassTouched || 0) + 1;
                 entry.frame = frame;
+                /* unchanged text and style (a backing checked above): lmMassTexDue says 0 for it
+                 * whatever the clock, so no clock read (#74 PX-TEXT-EXACT-WORK B) */
+                if (entry.txt === text && entry.style === style) {
+                    if (entry.tex)
+                        this._lmTextAdopt(entry);
+                    return entry;
+                }
             }
             /* (performance.now is missing in very old browsers) */
             var clock = typeof performance !== 'undefined' && (performance).now ? performance : Date;
@@ -1877,7 +1884,11 @@
             /* no context: nothing can be drawn (the callers' own gl checks) */
             if (!gl)
                 return false;
-            if (texEntry.slot) {
+            /* a slot is drawn only while it belongs to the current atlas, is not given back and its
+             * page has a bank code (#74 PX-61); otherwise the entry's own texture, if any, or a miss */
+            var sl = texEntry.slot, slAtlas = sl ? texEntry.atlas : null;
+            var slCode = sl && slAtlas && slAtlas === this._lmTextAtlas && !sl.freed ? slAtlas.code[sl.page] : undefined;
+            if (sl && typeof slCode === 'number') {
                 /* another alpha than the queued labels: they are drawn first */
                 if (alpha >= 0 && this._lmTextBatchN)
                     this._lmTextFlush();
@@ -1895,7 +1906,7 @@
                         gl.bindBuffer(gl.ARRAY_BUFFER, null);
                     }
                 }
-                var d = this.glTextAtlasData, o = n * 11, sl = texEntry.slot;
+                var d = this.glTextAtlasData, o = n * 11;
                 d[o] = worldX;
                 d[o + 1] = worldY;
                 d[o + 2] = halfW;
@@ -1906,8 +1917,7 @@
                 d[o + 7] = sl.y;
                 d[o + 8] = texEntry.w;
                 d[o + 9] = texEntry.h;
-                /* an entry with a slot has its atlas (set together) */
-                d[o + 10] = texEntry.premul ? -1 - (texEntry.atlas).code[sl.page] : (texEntry.atlas).code[sl.page];
+                d[o + 10] = texEntry.premul ? -1 - slCode : slCode;
                 this._lmTextBatchN = n + 1;
                 /* outside the text pass nothing would draw the queue */
                 if (alpha >= 0 || !this._lmTextBatchOn)
@@ -2016,12 +2026,6 @@
             var strokeScale = defaultSettings.strokeScale || 1;
             var baseWorldFontSize = Math.max(cellSize * 0.3, 26);
             var nickWorldFontSize = baseWorldFontSize * namesScale;
-            /* Raster size in ~12.5% steps (power-of-1.125 buckets): the on-screen size comes from
-             * nickWorldH, so this only affects sharpness, and a zoom no longer makes a new texture
-             * for every whole pixel (20->40 px: 7 textures per name instead of 21). */
-            /* times the canvas pixel ratio (as drawTxt does): the GL canvas has dpr pixels per CSS pixel */
-            var _lmNickRaw = nickWorldFontSize * viewScale * (this.dpr || 1);
-            var nickFontSize = Math.max(6, Math.round(Math.pow(1.125, Math.round(Math.log(_lmNickRaw) / Math.log(1.125)))));
             /* Read colors and font from settings (matching Canvas2D path) */
             var nickColor = defaultSettings.namesColor || '#ffffff';
             var massColor = defaultSettings.massColor || '#ffffff';
@@ -2029,9 +2033,6 @@
             var fontWeight = defaultSettings.namesFontWeight || 'bold';
             var nickStrokeColor = defaultSettings.namesStrokeColor || '#000000';
             var massStrokeColor = defaultSettings.massStrokeColor || '#000000';
-            var nickFont = this._lmNickFont(fontWeight, nickFontSize, fontFamily);
-            var nickStrokeW = defaultmapsettings.namesStroke
-                ? ~~(nickFontSize * 0.1 * strokeScale) : 0;
             var showNick = !cell.isVirus
                 && cell.targetNick
                 && !defaultmapsettings.noNames
@@ -2055,6 +2056,16 @@
             /* the nick font of the Canvas2D label in CSS pixels (Cell.setFontSize) */
             var nickPx = Math.max(6, Math.round(nickWorldFontSize * viewScale));
             if (showNick) {
+                /* the nick raster font is made only for a nick that is drawn (#74 PX-TEXT-EXACT-WORK A).
+                 * Raster size in ~12.5% steps (power-of-1.125 buckets): the on-screen size comes from
+                 * nickWorldH, so this only affects sharpness, and a zoom no longer makes a new texture
+                 * for every whole pixel (20->40 px: 7 textures per name instead of 21). */
+                /* times the canvas pixel ratio (as drawTxt does): the GL canvas has dpr pixels per CSS pixel */
+                var _lmNickRaw = nickWorldFontSize * viewScale * (this.dpr || 1);
+                var nickFontSize = Math.max(6, Math.round(Math.pow(1.125, Math.round(Math.log(_lmNickRaw) / Math.log(1.125)))));
+                var nickFont = this._lmNickFont(fontWeight, nickFontSize, fontFamily);
+                var nickStrokeW = defaultmapsettings.namesStroke
+                    ? ~~(nickFontSize * 0.1 * strokeScale) : 0;
                 var nickEntry = this.getOrCreateTextTexture(cell.targetNick, nickFont, nickColor, nickStrokeColor, nickStrokeW, cell._lmNickKey || (cell._lmNickKey = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '' }));
                 if (nickEntry) {
                     nickWorldH = nickWorldFontSize * 1.4;

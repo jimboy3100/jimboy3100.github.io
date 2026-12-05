@@ -566,8 +566,8 @@ stagedLabelsCheck(false);
         const atlas = R._lmTextAtlas = { gl, banks: [{ tex: {} }], code: [0], layers: 1, w: 2048, h: 1024, stage: { n: 0, list: [] } };
         let n = 0;
         /* every 4th nick with its own texture (a full atlas), the others and the mass in the atlas */
-        R.getOrCreateTextTexture = () => (++n % 4 ? { w: 10, h: 10, slot: { x: 0, y: 0 }, atlas } : { w: 10, h: 10, tex: {} });
-        R._lmMassTexture = () => ({ w: 10, h: 10, slot: { x: 0, y: 0 }, atlas });
+        R.getOrCreateTextTexture = () => (++n % 4 ? { w: 10, h: 10, slot: { page: 0, x: 0, y: 0 }, atlas } : { w: 10, h: 10, tex: {} });
+        R._lmMassTexture = () => ({ w: 10, h: 10, slot: { page: 0, x: 0, y: 0 }, atlas });
         R._lmTextFrameBegin = () => { };
         const cells: Array<Record<string, unknown>> = [], food: Array<Record<string, unknown>> = [];
         for (let i = 0; i < 60; i++) {
