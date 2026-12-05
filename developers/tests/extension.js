@@ -966,6 +966,65 @@ check('header rule: UTF-8 only on the Legend and captcha pages (agar.io\'s 404 p
     header.condition.resourceTypes.join() === 'main_frame,sub_frame' && header.action.responseHeaders.length === 1 && /charset=utf-8/.test(header.action.responseHeaders[0].value));
 check('manifest: the rule set is declared and enabled; the rule follows the switch (background.js)', manifest.declarative_net_request.rule_resources.some((x) => x.id === 'legend_page' && x.path === 'rules_legend.json' && x.enabled) &&
     /updateEnabledRulesets/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'extension', 'background.js'), 'utf8')));
+/* SEC-02: the network rules act only for the pages the extension runs on. A rule that rewrites headers or
+ * redirects names its initiators (hosts of the content scripts), or touches only top pages and frames;
+ * otherwise any site the player visits could open WebSockets that pass these servers' Origin check. Every
+ * host permission is used by a content script, a rule or the worker's fetch allowlist (isAllowedUrl). */
+const extDir = path.join(__dirname, '..', '..', 'LMexpress', 'extension');
+const ruleSets = manifest.declarative_net_request.rule_resources.map((x) => ({ id: x.id, rules: JSON.parse(fs.readFileSync(path.join(extDir, x.path), 'utf8')) }));
+const allRules = ruleSets.flatMap((set) => set.rules.map((rule) => ({ set: set.id, rule })));
+/* host of a match pattern / host permission; sub: the pattern also covers its subdomains (*.host) */
+const patternHost = (p) => {
+    const m = /^(?:\*|https?|wss?):\/\/(\*\.)?([a-z0-9.-]+)\/.*$/.exec(p);
+    return m ? { host: m[2], sub: !!m[1] } : null;
+};
+const hostIn = (host, p) => !!p && (host === p.host || (p.sub && host.endsWith('.' + p.host)));
+const csHosts = cs.flatMap((x) => x.matches).map(patternHost);
+/* the hosts a rule's requests go to; sub: the condition also matches their subdomains */
+const ruleHosts = (rule) => {
+    const c = rule.condition;
+    const out = (c.requestDomains || []).map((host) => ({ host, sub: true }));
+    const filter = c.urlFilter ? /^\|\|([a-z0-9.-]+)/.exec(c.urlFilter) : null;
+    if (filter)
+        out.push({ host: filter[1], sub: true });
+    const regex = c.regexFilter ? /^\^https?:\/\/((?:[a-z0-9-]|\\\.)+)\//.exec(c.regexFilter) : null;
+    if (regex)
+        out.push({ host: regex[1].replace(/\\\./g, '.'), sub: false });
+    return out;
+};
+const frameOnly = (rule) => !!rule.condition.resourceTypes && rule.condition.resourceTypes.length > 0 &&
+    rule.condition.resourceTypes.every((t) => t === 'main_frame' || t === 'sub_frame');
+const scoped = (rule) => (rule.action.type !== 'modifyHeaders' && rule.action.type !== 'redirect') || frameOnly(rule) ||
+    (!!rule.condition.initiatorDomains && rule.condition.initiatorDomains.length > 0);
+check('SEC-02 rule scope: a header or redirect rule for any initiator and request type is refused; frame-only and agar.io-initiated ones pass', !scoped({ id: 9, action: { type: 'modifyHeaders' }, condition: { requestDomains: ['senpa.io'], resourceTypes: ['websocket'] } }) &&
+    !scoped({ id: 9, action: { type: 'redirect' }, condition: { urlFilter: '||agar.io/' } }) &&
+    !scoped({ id: 9, action: { type: 'modifyHeaders' }, condition: { urlFilter: '||agar.io/', initiatorDomains: [] } }) &&
+    scoped({ id: 9, action: { type: 'modifyHeaders' }, condition: { regexFilter: '^https://agar\\.io/', resourceTypes: ['main_frame', 'sub_frame'] } }) &&
+    scoped({ id: 9, action: { type: 'modifyHeaders' }, condition: { requestDomains: ['senpa.io'], initiatorDomains: ['agar.io'], resourceTypes: ['websocket'] } }));
+const unscoped = allRules.filter((x) => !scoped(x.rule)).map((x) => x.set + '#' + x.rule.id);
+check('SEC-02: every modifyHeaders / redirect rule of every rule set has initiatorDomains or is main_frame/sub_frame only', allRules.length >= 4 && unscoped.length === 0, unscoped.join(' '));
+const strayInitiators = allRules.flatMap((x) => (x.rule.condition.initiatorDomains || []).filter((h) => !csHosts.some((p) => hostIn(h, p))).map((h) => x.set + '#' + x.rule.id + ':' + h));
+check('SEC-02: every initiatorDomains host is a host the content scripts run on', allRules.some((x) => !!x.rule.condition.initiatorDomains) && strayInitiators.length === 0, strayInitiators.join(' '));
+const bgSource = fs.readFileSync(path.join(extDir, 'background.js'), 'utf8');
+const allowedMatch = /const allowedOrigins = (\[[^\]]*\]);/.exec(bgSource);
+const allowedHosts = allowedMatch ? JSON.parse(allowedMatch[1].replace(/'/g, '"')).map((o) => new URL(o).hostname) : [];
+const usedHosts = csHosts.filter((p) => !!p).map((p) => p.host)
+    .concat(allRules.flatMap((x) => ruleHosts(x.rule).map((h) => h.host).concat(x.rule.condition.initiatorDomains || [])), allowedHosts);
+const unusedPermissions = manifest.host_permissions.filter((hp) => !usedHosts.some((h) => hostIn(h, patternHost(hp))));
+check('SEC-02: every host permission is used by a content script, a rule or isAllowedUrl (background.js allowedOrigins)', allowedHosts.length === 2 && manifest.host_permissions.length > 0 && unusedPermissions.length === 0, unusedPermissions.join(' '));
+/* Chrome applies a header or redirect rule only where the extension has host access to the request and its initiator */
+const uncovered = allRules.flatMap((x) => ruleHosts(x.rule).filter((h) => !manifest.host_permissions.some((hp) => {
+    const p = patternHost(hp);
+    return !!p && (h.sub ? p.sub && hostIn(h.host, p) : hostIn(h.host, p));
+})).map((h) => h.host).concat((x.rule.condition.initiatorDomains || []).filter((h) => !manifest.host_permissions.some((hp) => hostIn(h, patternHost(hp))))));
+check('SEC-02: every host a rule acts on (with its subdomains where the rule matches them) and every initiator has a host permission', uncovered.length === 0, uncovered.join(' '));
+const originRules = (ruleSets.find((x) => x.id === 'sigmally_origin') || { rules: [] }).rules;
+check('SEC-02: the Origin rules only set Origin on WebSockets opened from agar.io, to Sigmally and Senpa only', originRules.length === 2 && originRules.every((r) => r.action.type === 'modifyHeaders' && (r.action.requestHeaders || []).map((h) => h.header).join() === 'Origin' &&
+    (r.condition.resourceTypes || []).join() === 'websocket' && (r.condition.initiatorDomains || []).join() === 'agar.io') &&
+    originRules.flatMap(ruleHosts).map((h) => h.host).sort().join() === 'senpa.io,sigmally.com');
+/* mi.com was a Senpa alias in the rules: Legend Mod's client connects mi.com addresses to senpa.io, so no rule or permission needs it */
+check('SEC-02: no mi.com rule or host permission; the client turns a mi.com Senpa address into senpa.io before it connects', !manifest.host_permissions.some((hp) => /mi\.com/.test(hp)) && !allRules.some((x) => JSON.stringify(x.rule.condition).includes('mi.com')) &&
+    /t = t\.replace\('mi\.com', 'senpa\.io'\);\s*this\.ws = t;/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'ws-client.js'), 'utf8')));
 /* the Firefox package: same files, the manifest differs only where Firefox needs it */
 const extZip = require(path.join(__dirname, '..', 'extension-zip.js'));
 const ff = extZip.firefoxManifest(manifest);
