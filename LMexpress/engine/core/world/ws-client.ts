@@ -3,7 +3,7 @@
  * Extracted from LMexpress/engine/ogario.v4.js legendmod (connect..handleMessage).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ (({}) as LmConnection);
+    var LM = window.legendmod;
     var application = window.application;
     var Settings = window.Settings;
     var drawRender = window.drawRender;

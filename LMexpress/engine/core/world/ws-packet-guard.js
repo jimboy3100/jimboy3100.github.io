@@ -5,7 +5,7 @@
  * LM right after map-event.js (the same property order and descriptors).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
+    var LM = window.legendmod;
     var application = window.application;
     var Settings = window.Settings;
     var drawRender = window.drawRender;

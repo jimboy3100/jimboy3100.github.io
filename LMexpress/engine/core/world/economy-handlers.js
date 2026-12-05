@@ -7,7 +7,7 @@
  * economy/quests.js, account/user-info.js; handleSubmessage to world/packet-dispatcher.js.
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
+    var LM = window.legendmod;
     window._lmMergeDescriptors(LM, {
         /** @param {Array<{ type?: number, productId: string, amount: number }>} items */
         updateWalletInfo(items) {

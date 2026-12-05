@@ -4,7 +4,7 @@
  * application.init, the application.user accessor).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ (({}) as LmConnection); /* before world-state.js: the object it fills */
+    var LM = window.legendmod; /* made by lib-guard.js; world-state.js fills it */
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
     var Settings = window.Settings;
     var drawRender = window.drawRender;

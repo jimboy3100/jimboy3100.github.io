@@ -3,7 +3,7 @@
  * app-skin-jobs, app-skin-lookup, app-minimap, app-cell-style, app-party-state, app-server-session.
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ (({}) as LmConnection);
+    var LM = window.legendmod;
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
     var Settings = window.Settings;
     var drawRender = window.drawRender;

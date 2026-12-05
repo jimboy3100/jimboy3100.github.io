@@ -306,7 +306,7 @@ window.getPooledCell = getPooledCell;
 window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
 
 (function () {
-    var LM = window.legendmod = window.legendmod || (({}) as LmConnection);
+    var LM = window.legendmod;
     var application = window.application;
     var Settings = window.Settings;
     var drawRender = window.drawRender;

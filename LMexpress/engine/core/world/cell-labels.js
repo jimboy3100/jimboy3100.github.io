@@ -202,7 +202,7 @@ function irenderfromagario() {
         };
 }
 (function () {
-    var LM = window.legendmod = window.legendmod || ({});
+    var LM = window.legendmod;
     var application = window.application;
     var drawRender = window.drawRender;
     ( /** @this {LmCell} */function () {

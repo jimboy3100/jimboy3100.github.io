@@ -5,7 +5,7 @@
  * app-play-entry.js, app-life-events.js and app-profile-identity.js.
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ (({}) as LmConnection);
+    var LM = window.legendmod;
     var drawRender = window.drawRender;
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
     var Settings = window.Settings;

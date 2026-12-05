@@ -6,7 +6,7 @@
  * app-chat-state, app-menu-visibility, app-settings-storage.
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
+    var LM = window.legendmod;
     var application = /** @type {LmApplication} */ (window.application);
     var Settings = window.Settings;
     var drawRender = window.drawRender;

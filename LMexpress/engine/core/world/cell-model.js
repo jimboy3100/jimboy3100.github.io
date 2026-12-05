@@ -23,7 +23,7 @@ window.ogarCellPool = ogarCellPool;
 window.getPooledCell = getPooledCell;
 window.ogarbasicassembly = ogarbasicassembly;
 (function () {
-    var LM = window.legendmod = window.legendmod || ({});
+    var LM = window.legendmod;
     var application = window.application;
     var Settings = window.Settings;
     var drawRender = window.drawRender;

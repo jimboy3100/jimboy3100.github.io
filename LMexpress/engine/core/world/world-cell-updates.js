@@ -4,7 +4,7 @@
  * Extracted from LMexpress/engine/ogario.v4.js legendmod (vanillaskins..init).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
+    var LM = window.legendmod;
     var application = window.application;
     var Settings = window.Settings;
     var drawRender = window.drawRender;

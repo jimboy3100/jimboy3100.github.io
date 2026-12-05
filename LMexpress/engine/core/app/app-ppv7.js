@@ -3,7 +3,7 @@
 /* app-ppv7.js — Protocol v7/SLG relay reader, wave pings, VNR rotation & retranslation.
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
+    var LM = window.legendmod;
     var drawRender = window.drawRender;
     var application = /** @type {LmApplication} */ (window.application);
     var Settings = window.Settings;

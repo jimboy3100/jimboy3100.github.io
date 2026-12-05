@@ -4,7 +4,7 @@
  * Extracted from LMexpress/engine/ogario.v4.js (L60675-L60984).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
+    var LM = window.legendmod;
     var application = window.application;
     /* Network back while an auto-reconnect is waiting: connect now instead of
      * sitting out the backoff; after the retries gave up, reopen that server

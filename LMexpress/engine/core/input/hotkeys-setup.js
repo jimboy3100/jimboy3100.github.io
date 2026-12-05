@@ -4,7 +4,7 @@
  * Extracted from LMexpress/engine/ogario.v4.js (L89408-L90081).
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || /** @type {LmConnection} */ ({});
+    var LM = window.legendmod;
     var application = window.application;
     /** @type {LmHotkeysSetup} the members below and the fields input-handlers.js adds (input.d.ts) */
     var hotkeysSetup = window.hotkeysSetup;

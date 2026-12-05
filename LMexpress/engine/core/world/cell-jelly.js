@@ -8,7 +8,7 @@
  * prototype methods are added to ogarbasicassembly.prototype in their old order, one block per file.
  */
 (function () {
-    var LM = window.legendmod = window.legendmod || ({});
+    var LM = window.legendmod;
     var drawRender = window.drawRender;
     ( /** @this {LmCell} */function () {
         /*
