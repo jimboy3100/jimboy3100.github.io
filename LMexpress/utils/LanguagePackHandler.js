@@ -39,25 +39,21 @@ window.lmApplyLanguagePack = function () {
     $(".ogicon-music").attr('data-original-title', Languageletter5);
     $(".legend-tab").attr('data-original-title', Languageletter6);
     $("#clantag").attr('placeholder', Languageletter7a).attr('data-original-title', Languageletter7);
-    $("#nick").attr('placeholder', Languageletter8a).attr('data-original-title', Languageletter8);
     $("#skin").attr('placeholder', Languageletter9a).attr('data-original-title', Languageletter9);
-    $("#region").attr('data-original-title', Languageletter10);
-    $("#gamemode").attr('data-original-title', Languageletter11);
     $("#connect2").text(Languageletter12a).attr('data-original-title', Languageletter12);
     $("#server-join").text(Languageletter13);
     $("#join-party-btn-2").text(Languageletter13);
-    $(".btn.btn-play-guest.btn-success.btn-needs-server").text(Languageletter14);
-    $(".btn.btn-play-guest.btn-success").text(Languageletter14);
-    $(".btn.btn-warning.btn-login-play.btn-needs-server").text(Languageletter15);
-    $(".btn.btn-warning.btn-login-play").text(Languageletter15);
+    /* The main-menu Home tab controls of play.html and LMexpress.html (#nick, #region, #gamemode, Play, Play as guest,
+     * Login and play, the Facebook / Google sign-in texts, Spectate, Logout) carry data-i18n / data-i18n-placeholder /
+     * data-i18n-data-original-title attributes with the pack keys of Languageletter8, 8a, 10, 11, 14-19 and 31;
+     * LMi18n.apply fills them on every language change. agar.io's setUI writes the data-itr texts of the same buttons
+     * once at start, after the page's own pass, so the elements that have both are applied again here. */
+    if (typeof LMi18n !== 'undefined')
+        $('[data-itr][data-i18n]').each(function () { LMi18n.apply(this); });
     $(".btn.btn-warning.btn-spectate.btn-needs-server").tooltip({
         title: Languageletter16,
         placement: "top"
     });
-    $(".btn.btn-warning.btn-spectate.btn-needs-server").attr('data-original-title', Languageletter16);
-    $(".btn.btn-primary.btn-login.btn-fb").children().last().text(Languageletter17);
-    $(".btn.btn-primary.btn-login.btn-gplus").children().last().text(Languageletter18);
-    $(".btn.btn-play.btn-primary.btn-needs-server").text(Languageletter19);
     $(".quick-shop.ogicon-cart").attr('data-original-title', Languageletter20);
     $(".quick-free-coins.ogicon-coin-dollar").attr('data-original-title', Languageletter21);
     $(".quick-free-gifts.ogicon-gift").attr('data-original-title', Languageletter22);
@@ -72,7 +68,6 @@ window.lmApplyLanguagePack = function () {
     $("#gifting").text(Languageletter22);
     $("#dailyQuests").text(Languageletter23);
     $("#openShopBtn").text(Languageletter20);
-    $(".btn.btn-danger.btn-logout").attr('data-original-title', Languageletter31);
     $("#UserProfileName").replace('Name', Languageletter362);
     $("#UserProfileUID").replace('Social ID', Languageletter363);
     $("#TimesUsedPanel").replaceWith('<div id="TimesUsedPanel" align="left" style="display:inline-block; margin-top: -10px; margin-bottom: -10px; "><h6><i>' + Languageletter32 + ': ' + timesopened +

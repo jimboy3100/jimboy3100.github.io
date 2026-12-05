@@ -162,6 +162,38 @@
     const play = $('[data-itr="page_play"]').first();
     if (play.length)
         need('agar.io text Greek', /[\u0370-\u03ff]/.test(String(play.text())));
+    /* the main-menu Home tab controls of play.html / LMexpress.html: texts from their data-i18n* attributes (the pack
+     * keys of the old globals), no longer written one by one by the language pack handler (DUP-15) */
+    const homeTab = [['#nick', 'placeholder', 'pack.name'], ['#nick', 'data-original-title', 'pack.insertYourInGame'],
+        ['#region', 'data-original-title', 'pack.theRegionToPlay'], ['#gamemode', 'data-original-title', 'pack.theModeToPlay'],
+        ['[data-itr="page_play"]', '', 'pack.play'], ['[data-itr="page_play_as_guest"]', '', 'pack.playAsGuest'], ['[data-itr="page_login_and_play"]', '', 'pack.loginAndPlay'],
+        ['[data-itr="page_menu_login_facebook"]', '', 'pack.signInWithFacebook'], ['[data-itr="page_menu_login_google"]', '', 'pack.signInWithGoogle'],
+        ['[data-itr="page_spectate"]', 'data-original-title', 'pack.spectate'], ['[data-itr="page_logout"]', 'data-original-title', 'pack.logout']];
+    const homeBad = [];
+    homeTab.forEach((h) => {
+        const e = document.querySelector(h[0]);
+        /* agar-auth.js replaces the Facebook button with the Discord one */
+        if (!e) {
+            if (h[2] !== 'pack.signInWithFacebook')
+                homeBad.push(h[0] + ' missing');
+            return;
+        }
+        const got = h[1] ? e.getAttribute(h[1]) : e.textContent;
+        if (e.getAttribute(h[1] ? 'data-i18n-' + h[1] : 'data-i18n') !== h[2])
+            homeBad.push(h[0] + ' not marked ' + h[2]);
+        else if (got !== lmT(h[2]))
+            homeBad.push(h[0] + ' ' + (h[1] || 'text') + ': ' + String(got).slice(0, 24));
+    });
+    /* agar.io's setUI writes the data-itr texts once at start; the language pack handler applies the pack texts again */
+    const playEl = document.querySelector('[data-itr="page_play"]');
+    if (playEl && typeof window.lmApplyLanguagePack === 'function') {
+        playEl.textContent = 'x';
+        window.lmApplyLanguagePack();
+        if (playEl.textContent !== lmT('pack.play'))
+            homeBad.push('Play not applied again by the handler: ' + playEl.textContent);
+    }
+    info.homeTab = homeTab.length - homeBad.length;
+    need('main-menu Home tab controls from data-i18n in Greek' + (homeBad.length ? ': ' + homeBad.slice(0, 4).join(', ') : ''), !homeBad.length);
     need('languagemod saved', localStorage.getItem('languagemod') === '2');
     const miss = L.missing();
     info.missing = Object.keys(miss).length;
