@@ -806,9 +806,6 @@ interface LmApplication {
     displayTop5(): void;
 }
 
-/* vendor jQuery: untyped library (compatibility boundary) */
-declare var $: any;
-
 /* window.LMEvents (lib-guard.js): what an event carries (frozen before the listeners get it; an
  * object gets .context) and a listener (_lmOrig: the listener a once() wrapper calls) */
 type LmEventData = { [key: string]: unknown } | string | number | boolean | null | undefined;

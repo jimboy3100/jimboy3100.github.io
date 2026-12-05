@@ -10,8 +10,14 @@ interface LmKeyEvent {
     ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean;
 }
 interface LmKeyEventData { keyCode: number; charCode: number; modifiers: string[]; }
-/* the page's jQuery under its other name (vendor/jquery; $ is declared in config.d.ts) */
-declare var jQuery: any;
+/* the page's jQuery under its other name (vendor/jquery; $ and LmJQueryStatic are declared in config.d.ts) */
+declare var jQuery: LmJQueryStatic;
+/* window.$ and window.jQuery stay untyped (LmJqUntypedValue, config.d.ts says why): the scripts test
+ * them before use, and the callers of the jq() helpers of plugins.js and themeworkshop.js do not */
+interface Window {
+    $: LmJqUntypedValue;
+    jQuery: LmJqUntypedValue;
+}
 
 /* utils/rotating500images.js (the "rotating" nick easter egg): one flying copy of the profile picture */
 interface LmRotatingSprite {

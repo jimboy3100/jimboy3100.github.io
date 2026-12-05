@@ -3,9 +3,287 @@
  * (master-config.js, master-client.js, master-oauth.js). The gameplay settings themselves are
  * settings.d.ts + settings.generated.d.ts. */
 
-/* jQuery (vendor/jquery): the page's own copy, untyped (no @types/jquery here). Compatibility
- * boundary: every call through $ is any. */
-declare var $: any;
+/* ---- jQuery 3.7.1 (vendor/jquery), the page's own copy: $ and jQuery ----
+ * A reviewed structural declaration of what the checked files call (no @types/jquery here): the core
+ * methods, the statics and the plugins the page loads (perfect-scrollbar, bootstrap-colorpicker,
+ * rangeslider, bootstrap tooltip/popover/modal, magnific-popup, lazyload, jquery-ui draggable/resizable,
+ * foggy.js, waypoints, countTo, DisMojiPicker) and the ones utils/key-event.js adds ($.fn.replace,
+ * getStyles, copyCSS). The getters return what they return for the elements the mod reads (html,
+ * css, attr of an attribute its markup sets: a string); the setters take any value (jQuery converts
+ * it to text), as the library does. */
+/* The untyped rest (a compatibility boundary, any as before), until the callers below are changed:
+ *   - val() and text(): a string, but some callers use it as more than one: they compare val() with a
+ *     number (runtime-globals.js #gamemode), give its variable another value (app-party-state.js
+ *     setPartyToken: the split array; master-client.js checkRegion: localStorage's string or null)
+ *     or take text().split().pop() as a string (shop-modal.js, skin-grid-helpers.js findSDescription);
+ *   - an element of a collection ([n], get(n), get(), toArray(), $.find): the callers read the
+ *     element they know it is without a narrowing (video.play() in skins.js, input.value in
+ *     DiscordSIP.user.js, select.selectedIndex in runtime-globals.js, the window flags _lmEsc and
+ *     _lmCloseCallback in themeworkshop.js and modal-chrome.js, a text node's nodeValue in
+ *     LanguagePackHandler.js);
+ *   - window.$ and window.jQuery (engine.d.ts): the scripts test them before use (typed, the test is
+ *     an error: always true), and the callers of the jq() helpers of plugins.js and themeworkshop.js
+ *     call its result (jQuery or null) without a test. */
+type LmJqUntypedValue = any;
+/* what $() takes: a selector or HTML text, an element, the window or the document, a list of
+ * elements, a collection, or a function to run when the page is ready (it gets jQuery) */
+type LmJqInput = string | EventTarget | ArrayLike<Node> | LmJQuery | ((jq: LmJQueryStatic) => void) | null | undefined;
+/* what the insertion methods (append, after, html, ...) take */
+type LmJqContent = string | number | Node | ArrayLike<Node> | LmJQuery | null | undefined;
+/* where appendTo / insertAfter / ... put the elements (jQuery makes it a collection with $(): a
+ * list of nodes may be another library's collection, as foggy.js's) */
+type LmJqTarget = string | Node | LmJQuery | { readonly [index: number]: Node | undefined };
+/* what is(), not(), filter(), has() test the elements against */
+type LmJqTest = string | LmJqEach | EventTarget | ArrayLike<Node> | LmJQuery | null;
+/* an event handler: this is the element, the arguments are the event and what trigger() passed. A
+ * handler that reads more than LmJqEvent declares the event it reads (a native Event, KeyboardEvent,
+ * a plugin's event such as the colorpicker's): jQuery's event carries the native fields and the
+ * plugins add theirs, so E and the element T are the handler's own (inferred from its parameters) */
+type LmJqHandler<E = LmJqEvent, T = HTMLElement> = { handler(this: T, event: E, ...extra: unknown[]): unknown }['handler'];
+/* a callback of each(), filter(), map() and of the function forms of the setters (this: the element) */
+type LmJqEach = { each(this: HTMLElement, index: number, element: HTMLElement): unknown }['each'];
+/* an animation's duration ('fast', 'slow' or ms) and its easing name or the function run at its end */
+type LmJqDuration = number | string;
+type LmJqEasing = string | (() => void);
+/* the options of a plugin: what the plugin reads (it calls the callbacks among them with the element as this) */
+type LmJqPluginOptions = { [option: string]: unknown } & ThisType<HTMLElement>;
+type LmJqPluginArg = string | boolean | LmJqPluginOptions;
+/* waypoints: the handler gets the direction, this is the Waypoint (its element) */
+type LmJqWaypointHandler = (this: { element: HTMLElement }, direction: string) => unknown;
+/* a jQuery collection */
+interface LmJQuery {
+    readonly length: number;
+    [index: number]: LmJqUntypedValue;
+    jquery: string;
+    /* traversal */
+    find(selector: string | Node | LmJQuery): LmJQuery;
+    closest(selector: string | Node | LmJQuery): LmJQuery;
+    parent(selector?: string): LmJQuery;
+    parents(selector?: string): LmJQuery;
+    children(selector?: string): LmJQuery;
+    siblings(selector?: string): LmJQuery;
+    next(selector?: string): LmJQuery;
+    prev(selector?: string): LmJQuery;
+    first(): LmJQuery;
+    last(): LmJQuery;
+    eq(index: number): LmJQuery;
+    filter(selector: LmJqTest): LmJQuery;
+    not(selector: LmJqTest): LmJQuery;
+    is(selector: LmJqTest): boolean;
+    has(selector: LmJqTest): LmJQuery;
+    slice(start: number, end?: number): LmJQuery;
+    add(selector: LmJqInput): LmJQuery;
+    index(selector?: string | Node | LmJQuery): number;
+    get(): LmJqUntypedValue[];
+    get(index: number): LmJqUntypedValue;
+    toArray(): LmJqUntypedValue[];
+    each(fn: LmJqEach): this;
+    map(fn: LmJqEach): LmJQuery;
+    /* content */
+    val(): LmJqUntypedValue;
+    val(value: unknown): this;
+    text(): LmJqUntypedValue;
+    text(value: unknown): this;
+    html(): string;
+    html(value: unknown): this;
+    /* T: the caller names the values its markup sets (a key of a settings object) */
+    attr<T extends string = string>(name: string): T;
+    attr(name: string, value: unknown): this;
+    attr(values: { [name: string]: unknown }): this;
+    removeAttr(name: string): this;
+    prop(name: 'checked' | 'disabled' | 'selected' | 'readOnly' | 'multiple'): boolean;
+    prop(name: 'selectedIndex' | 'scrollTop' | 'scrollHeight'): number;
+    prop(name: string): unknown;
+    prop(name: string, value: unknown): this;
+    prop(values: { [name: string]: unknown }): this;
+    removeProp(name: string): this;
+    /* the element's data (data-* attributes, converted, and what data(key, value) stored): T, the
+     * caller names the type it stored */
+    data<T = unknown>(key: string): T;
+    data(): { [key: string]: unknown };
+    data(key: string, value: unknown): this;
+    removeData(key?: string): this;
+    /* style and size */
+    css(name: string): string;
+    css(name: string, value: unknown): this;
+    css(values: { [name: string]: unknown }): this;
+    addClass(name: string | LmJqEach): this;
+    removeClass(name?: string | LmJqEach): this;
+    toggleClass(name: string, on?: boolean): this;
+    hasClass(name: string): boolean;
+    width(): number;
+    width(value: string | number): this;
+    height(): number;
+    height(value: string | number): this;
+    innerWidth(): number;
+    innerHeight(): number;
+    outerWidth(includeMargin?: boolean): number;
+    outerHeight(includeMargin?: boolean): number;
+    /* (undefined for an empty collection: the callers read it of an element the page has) */
+    offset(): { top: number; left: number };
+    offset(value: { top: number; left: number }): this;
+    position(): { top: number; left: number };
+    scrollTop(): number;
+    scrollTop(value: number): this;
+    scrollLeft(): number;
+    scrollLeft(value: number): this;
+    /* insertion and removal */
+    append(...content: (LmJqContent | LmJqContent[])[]): this;
+    prepend(...content: (LmJqContent | LmJqContent[])[]): this;
+    after(...content: (LmJqContent | LmJqContent[])[]): this;
+    before(...content: (LmJqContent | LmJqContent[])[]): this;
+    appendTo(target: LmJqTarget): this;
+    prependTo(target: LmJqTarget): this;
+    insertAfter(target: LmJqTarget): this;
+    insertBefore(target: LmJqTarget): this;
+    replaceWith(content: LmJqContent): this;
+    wrap(content: LmJqContent): this;
+    remove(selector?: string): this;
+    detach(selector?: string): this;
+    empty(): this;
+    clone(withEvents?: boolean): LmJQuery;
+    /* events */
+    on<E = LmJqEvent, T = HTMLElement>(events: string, handler: LmJqHandler<E, T> | false): this;
+    on<E = LmJqEvent, T = HTMLElement>(events: string, selector: string | null | undefined, handler: LmJqHandler<E, T> | false): this;
+    on<E = LmJqEvent, T = HTMLElement>(events: string, selector: string | null | undefined, data: unknown, handler: LmJqHandler<E, T>): this;
+    on(events: { [events: string]: LmJqHandler }, selector?: string): this;
+    one<E = LmJqEvent, T = HTMLElement>(events: string, handler: LmJqHandler<E, T>): this;
+    one<E = LmJqEvent, T = HTMLElement>(events: string, selector: string | null | undefined, handler: LmJqHandler<E, T>): this;
+    off<E = LmJqEvent, T = HTMLElement>(events?: string, handler?: LmJqHandler<E, T>): this;
+    off<E = LmJqEvent, T = HTMLElement>(events: string, selector: string | null | undefined, handler?: LmJqHandler<E, T>): this;
+    bind<E = LmJqEvent, T = HTMLElement>(events: string, handler: LmJqHandler<E, T>): this;
+    unbind<E = LmJqEvent, T = HTMLElement>(events?: string, handler?: LmJqHandler<E, T>): this;
+    trigger(event: string | LmJqEvent, extra?: unknown): this;
+    triggerHandler(event: string | LmJqEvent, extra?: unknown): unknown;
+    ready(fn: (jq: LmJQueryStatic) => void): this;
+    /* the shorthands: with a handler they bind it, without one they trigger the event */
+    click<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    dblclick<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    change<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    blur<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    focus<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    focusin<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    focusout<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    keydown<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    keyup<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    keypress<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    mousedown<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    mouseup<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    mousemove<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    mouseenter<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    mouseleave<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    mouseover<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    mouseout<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    hover<E = LmJqEvent, T = HTMLElement>(over: LmJqHandler<E, T>, out?: LmJqHandler<E, T>): this;
+    submit<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    select<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    resize<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    scroll<E = LmJqEvent, T = HTMLElement>(handler?: LmJqHandler<E, T>): this;
+    /* effects: duration, then the easing or the function run at the end */
+    show(duration?: LmJqDuration, easing?: LmJqEasing, complete?: () => void): this;
+    hide(duration?: LmJqDuration, easing?: LmJqEasing, complete?: () => void): this;
+    toggle(display?: boolean | LmJqDuration, easing?: LmJqEasing, complete?: () => void): this;
+    fadeIn(duration?: LmJqDuration, easing?: LmJqEasing, complete?: () => void): this;
+    fadeOut(duration?: LmJqDuration, easing?: LmJqEasing, complete?: () => void): this;
+    fadeToggle(duration?: LmJqDuration, easing?: LmJqEasing, complete?: () => void): this;
+    fadeTo(duration: LmJqDuration, opacity: number, easing?: LmJqEasing, complete?: () => void): this;
+    slideUp(duration?: LmJqDuration, easing?: LmJqEasing, complete?: () => void): this;
+    slideDown(duration?: LmJqDuration, easing?: LmJqEasing, complete?: () => void): this;
+    slideToggle(duration?: LmJqDuration, easing?: LmJqEasing, complete?: () => void): this;
+    animate(properties: { [name: string]: unknown }, duration?: LmJqDuration | LmJqPluginOptions, easing?: LmJqEasing, complete?: () => void): this;
+    stop(clearQueue?: boolean, jumpToEnd?: boolean): this;
+    delay(duration: number): this;
+    /* plugins: perfect-scrollbar ('update', 'destroy' or the options), bootstrap-colorpicker (the
+     * options, or a method name and its value), rangeslider.js, bootstrap 3 tooltip/popover/modal,
+     * magnific-popup, lazyload, jquery-ui, waypoints, countTo, DisMojiPicker, foggy.js (misc.d.ts) */
+    perfectScrollbar(options?: LmJqPluginArg): this;
+    colorpicker(options?: LmJqPluginArg, value?: unknown): this;
+    rangeslider(options?: LmJqPluginArg, value?: unknown): this;
+    tooltip(options?: LmJqPluginArg): this;
+    popover(options?: LmJqPluginArg): this;
+    modal(options?: LmJqPluginArg): this;
+    magnificPopup(options?: LmJqPluginArg, index?: number): this;
+    lazyload(options?: LmJqPluginOptions): this;
+    draggable(options?: LmJqPluginArg): this;
+    resizable(options?: LmJqPluginArg): this;
+    waypoint(handler: LmJqWaypointHandler | LmJqPluginOptions, options?: LmJqPluginOptions): this;
+    countTo(options?: LmJqPluginOptions): this;
+    disMojiPicker(): this;
+    foggy(options?: boolean | Partial<LmFoggySettings>): this;
+    /* utils/key-event.js: replace the text of the elements (outside blackList), read or copy their computed style */
+    replace(finder: string | RegExp, replacement: string, blackList?: string): this;
+    getStyles(only?: string[], except?: string[]): { [name: string]: unknown };
+    copyCSS(source: unknown, only?: string[], except?: string[]): this;
+}
+/* $.fn: the prototype of the collections, where the plugins are (one may be missing until its file
+ * has loaded: lib-guard.js puts stand-ins in place; _lmStandIn marks them) */
+type LmJqPlugin = ((...args: never[]) => unknown) & { _lmStandIn?: boolean };
+interface LmJQueryFn { [name: string]: LmJqPlugin | undefined; }
+/* the jqXHR of $.ajax / $.get: a promise of the reply R (what the caller's success / done reads; its
+ * responseJSON is read only through window.userData, LmUserDataXhr) */
+type LmJqAjax<R = unknown> = {
+    done(fn: (data: R, status: string, xhr: LmJqAjax<R>) => unknown): LmJqAjax<R>;
+    fail(fn: (xhr: LmJqAjax<R>, status: string, error: string) => unknown): LmJqAjax<R>;
+    always(fn: () => unknown): LmJqAjax<R>;
+    then(done: (data: R) => unknown, fail?: (xhr: LmJqAjax<R>, status: string, error: string) => unknown): LmJqAjax<R>;
+    abort(reason?: string): void;
+    setRequestHeader(name: string, value: string | number): void;
+    readonly readyState: number;
+    readonly status: number;
+    readonly statusText: string;
+    readonly responseText?: string;
+};
+/* the $.ajax options the mod passes (success / error / beforeSend get the reply, the jqXHR) */
+interface LmJqAjaxSettings<R = unknown> {
+    url?: string;
+    type?: string;
+    method?: string;
+    data?: unknown;
+    dataType?: string;
+    /* misspelt dataType in master-config.js (jQuery ignores it; the reply is parsed by its content type) */
+    datatype?: string;
+    contentType?: string | false;
+    processData?: boolean;
+    cache?: boolean;
+    async?: boolean;
+    timeout?: number;
+    crossDomain?: boolean;
+    headers?: { [name: string]: string };
+    xhrFields?: { [name: string]: unknown };
+    beforeSend?: (xhr: LmJqXhr) => unknown;
+    success?: (data: R, status: string, xhr: LmJqAjax<R>) => unknown;
+    error?: (xhr: LmJqAjax<R>, status: string, error: string) => unknown;
+    complete?: (xhr: LmJqAjax<R>, status: string) => unknown;
+}
+/* $ / jQuery */
+interface LmJQueryStatic {
+    (selector?: LmJqInput, context?: Node | LmJQuery | string | { [attribute: string]: unknown }): LmJQuery;
+    /* a list of values (foggy.js's offsets): each() gets them */
+    <T>(list: T[]): { each(fn: (index: number, value: T) => unknown): unknown };
+    /* any other object: jQuery wraps it (a plain object as an event target) */
+    (object: unknown): LmJQuery;
+    fn: LmJQueryFn;
+    ajax<R = unknown>(url: string, settings?: LmJqAjaxSettings<R>): LmJqAjax<R>;
+    ajax<R = unknown>(settings: LmJqAjaxSettings<R>): LmJqAjax<R>;
+    get<R = unknown>(url: string, success: (data: R, status: string, xhr: LmJqAjax<R>) => unknown, dataType?: string): LmJqAjax<R>;
+    get<R = unknown>(url: string, data?: unknown, success?: (data: R, status: string, xhr: LmJqAjax<R>) => unknown, dataType?: string): LmJqAjax<R>;
+    trim(text: string | number | null | undefined): string;
+    each<T>(list: ArrayLike<T>, fn: (index: number, value: T) => unknown): ArrayLike<T>;
+    each<T>(object: { [key: string]: T }, fn: (key: string, value: T) => unknown): { [key: string]: T };
+    extend<T extends object, U>(target: T, source: U): T & U;
+    extend<T extends object>(target: T, ...sources: unknown[]): T;
+    extend<T extends object>(deep: boolean, target: T, ...sources: unknown[]): T;
+    grep<T>(list: ArrayLike<T>, test: (item: T, index: number) => boolean, invert?: boolean): T[];
+    inArray<T>(value: T, list: ArrayLike<T>, fromIndex?: number): number;
+    find(selector: string): LmJqUntypedValue[];
+    contains(container: Node, contained: Node | null): boolean;
+    Event(type: string, props?: { [name: string]: unknown }): LmJqEvent;
+    /* jQuery's internal data of an element: under 'events' the bound handlers by event type */
+    _data(element: Node | Window, key: 'events'): { [type: string]: { handler: LmJqHandler; namespace: string; selector?: string }[] } | undefined;
+    /* magnific-popup's own API */
+    magnificPopup: { open(options: LmJqPluginOptions, index?: number): void; close(): void; instance: unknown };
+}
+declare var $: LmJQueryStatic;
 
 /* window.legendmod and window.application by their bare names (the page's globals) */
 declare var legendmod: LmConnection;
