@@ -3087,8 +3087,8 @@ class Spect {
             if (Number.isFinite(cell.y)) cell.y = mapY(cell.y);
             if (Number.isFinite(cell.startX)) cell.startX = mapX(cell.startX!);
             if (Number.isFinite(cell.startY)) cell.startY = mapY(cell.startY!);
-            if (Number.isFinite(cell.oldX)) cell.oldX = mapX(cell.oldX);
-            if (Number.isFinite(cell.oldY)) cell.oldY = mapY(cell.oldY);
+            if (typeof cell.oldX === 'number' && Number.isFinite(cell.oldX)) cell.oldX = mapX(cell.oldX);
+            if (typeof cell.oldY === 'number' && Number.isFinite(cell.oldY)) cell.oldY = mapY(cell.oldY);
             if (live && Number.isFinite(cell._lmRawX)) cell.targetX = lmXfFwd(cell._lmRawX!, 0, newT);
             else if (Number.isFinite(cell.targetX)) cell.targetX = mapX(cell.targetX);
             if (live && Number.isFinite(cell._lmRawY)) cell.targetY = lmXfFwd(cell._lmRawY!, 1, newT);

@@ -459,9 +459,10 @@ interface LmMbRing {
     width: number;
 }
 /* ---- the text texture cache (render-pixi-shape-pack.js / render-pixi-label-atlas.js) ---- */
-/* the last key of getOrCreateTextTexture, kept by the caller */
+/* the last key of getOrCreateTextTexture, kept by the caller (null text / font / fill: an empty
+ * memo that matches no text yet) */
 interface LmTextMemo {
-    text: string; font: string; fill: string; stroke: string | null; sw: number; key: string;
+    text: string | null; font: string | null; fill: string | null; stroke: string | null; sw: number; key: string;
     /* the font revision of key (window._lmFontRev) */
     rev?: number;
 }

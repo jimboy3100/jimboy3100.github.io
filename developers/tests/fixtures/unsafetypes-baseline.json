@@ -18,7 +18,6 @@
   "developers/types/app.d.ts": 3,
   "developers/types/config.d.ts": 1,
   "developers/types/connection.d.ts": 1,
-  "developers/types/core.d.ts": 1,
   "developers/types/engine.d.ts": 2,
   "developers/types/lm-globals.d.ts": 3,
   "developers/types/misc.d.ts": 1,

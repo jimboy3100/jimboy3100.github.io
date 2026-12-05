@@ -78,7 +78,7 @@
   },
   "LMexpress/engine/autoplay.ts": {
    "window": 4,
-   "lmIndex": 82,
+   "lmIndex": 80,
    "anyReceiver": 31
   },
   "LMexpress/engine/captcha.ts": {
@@ -483,7 +483,7 @@
   },
   "LMexpress/engine/core/render/render-2d-guides.ts": {
    "window": 2,
-   "lmIndex": 108,
+   "lmIndex": 107,
    "anyReceiver": 69
   },
   "LMexpress/engine/core/render/render-2d-map.ts": {
@@ -538,12 +538,12 @@
   },
   "LMexpress/engine/core/render/render-pixi-cell-pack.ts": {
    "window": 2,
-   "lmIndex": 47,
-   "anyReceiver": 36
+   "lmIndex": 4,
+   "anyReceiver": 27
   },
   "LMexpress/engine/core/render/render-pixi-cells.ts": {
    "window": 16,
-   "lmIndex": 27,
+   "lmIndex": 2,
    "anyReceiver": 47
   },
   "LMexpress/engine/core/render/render-pixi-deathfx.ts": {
@@ -568,7 +568,7 @@
   },
   "LMexpress/engine/core/render/render-pixi-label-atlas.ts": {
    "window": 4,
-   "lmIndex": 13,
+   "lmIndex": 0,
    "anyReceiver": 51
   },
   "LMexpress/engine/core/render/render-pixi-land-pack.ts": {
@@ -578,7 +578,7 @@
   },
   "LMexpress/engine/core/render/render-pixi-shape-pack.ts": {
    "window": 2,
-   "lmIndex": 2,
+   "lmIndex": 0,
    "anyReceiver": 0
   },
   "LMexpress/engine/core/render/render-pixi-text.ts": {
@@ -593,7 +593,7 @@
   },
   "LMexpress/engine/core/render/render-scene-gate.ts": {
    "window": 17,
-   "lmIndex": 53,
+   "lmIndex": 25,
    "anyReceiver": 46
   },
   "LMexpress/engine/core/replay/replay-runtime.ts": {
@@ -658,7 +658,7 @@
   },
   "LMexpress/engine/core/world/agar-world-updates.ts": {
    "window": 11,
-   "lmIndex": 114,
+   "lmIndex": 111,
    "anyReceiver": 69
   },
   "LMexpress/engine/core/world/aim-controller.ts": {
@@ -693,7 +693,7 @@
   },
   "LMexpress/engine/core/world/cell-model.ts": {
    "window": 32,
-   "lmIndex": 12,
+   "lmIndex": 10,
    "anyReceiver": 35
   },
   "LMexpress/engine/core/world/cell-motion.ts": {
@@ -793,7 +793,7 @@
   },
   "LMexpress/engine/core/world/world-state.ts": {
    "window": 1,
-   "lmIndex": 30,
+   "lmIndex": 28,
    "anyReceiver": 1
   },
   "LMexpress/engine/core/world/ws-actions.ts": {
@@ -903,7 +903,7 @@
   },
   "LMexpress/engine/spect.ts": {
    "window": 65,
-   "lmIndex": 81,
+   "lmIndex": 75,
    "anyReceiver": 137
   },
   "LMexpress/engine/spect/anchors.ts": {
@@ -930,11 +930,6 @@
    "window": 3,
    "lmIndex": 0,
    "anyReceiver": 1
-  },
-  "LMexpress/engine/wasm_quadtree.ts": {
-   "window": 0,
-   "lmIndex": 6,
-   "anyReceiver": 0
   },
   "LMexpress/extension/background.ts": {
    "window": 0,

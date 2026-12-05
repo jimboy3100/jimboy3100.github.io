@@ -433,7 +433,7 @@
                 /* a jelly body: its centre vertex (deformation included), its perimeter within 1.25 r
                  * (spikes, wobble), its contour ring or bands 10 more */
                 ci = c._lmJellyI;
-                if (!(ci >= 0)) return;
+                if (ci === undefined || !(ci >= 0)) return;
                 var jv = this.glJellyVertexData;
                 jo = this.glJellyDrawStarts[ci] * this.glJellyStride;
                 x = jv[jo];
@@ -443,7 +443,7 @@
                 R = r * 1.25 + 10;
             } else {
                 ci = c._lmGpuI;
-                if (!(ci >= 0)) return;
+                if (ci === undefined || !(ci >= 0)) return;
                 var o = ci * 10;
                 x = d[o];
                 y = d[o + 1];

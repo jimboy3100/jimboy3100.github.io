@@ -5,9 +5,8 @@
 
 /* A cell: an ogarbasicassembly of engine/core/world/cell-model.js. Its constructor declares the fields
  * with their JSDoc types (the jelly perimeter, position, size, flags, the indexed list slots); its
- * methods are on the prototype (each typed there, `this` an LmCell). The world, multibox, skin and
- * render code add more fields and read the methods, so any other key stays `any` (the compatibility
- * boundary while those files are unchecked). */
+ * methods are on the prototype (each typed there, `this` an LmCell). The fields the world, multibox,
+ * skin and render code add are declared here; there is no other key. */
 interface LmCell extends ogarbasicassembly {
     _lmCanonId: number | undefined;
     _lmMbAmb: boolean | undefined;
@@ -54,7 +53,61 @@ interface LmCell extends ogarbasicassembly {
     SpecialEffect2: string | null | undefined;
     _specialEffectNick: string | undefined;
     _specialEffectRaw: unknown;
-    [key: string]: any;
+    /* the renderer's per-cell memos (undefined until the first frame that draws the cell): the
+     * frame (drawRender._glSkinFrame) its label / mass / merge text was looked at (_lmFgLab, ...At)
+     * and found ready (...Ok), its body radius and index in the GPU lists (_lmGpuR, _lmGpuI, _lmJellyI,
+     * _webglZ, _webglCellIdx), the parsed colours of its last colour strings, the nick width memo
+     * (_lmEm*) and the text texture key (_lmNickKey) */
+    _lmFgLab: number | undefined;
+    _lmFgOk: number | undefined;
+    _lmFgAt: number | undefined;
+    _lmMgOk: number | undefined;
+    _lmMgAt: number | undefined;
+    _lmMkOk: number | undefined;
+    _lmMkAt: number | undefined;
+    _lmGpuR: number | undefined;
+    _lmGpuI: number | undefined;
+    _lmJellyI: number | undefined;
+    _webglZ: number | undefined;
+    _webglCellIdx: number | undefined;
+    _gpuColorRaw: string | undefined;
+    _gpuColorValid: string | undefined;
+    _gpuColorFb: boolean | undefined;
+    _colorInt: number | undefined;
+    _colorStr: string | undefined;
+    _colorBad: boolean | undefined;
+    _jellyBodyRGB: number[] | undefined;
+    _jellyBodyHex: string | undefined;
+    _jellyBodyFb: string | undefined;
+    _jellyStrokeRGB: number[] | undefined;
+    _jellyStrokeHex: string | undefined;
+    _jellyStrokeFb: string | undefined;
+    /* the nick width memo: _lmEm is written with _lmEmGen / _lmEmNick and read only after them */
+    _lmEm: number;
+    _lmEmNick: string | undefined;
+    _lmEmFont: string | undefined;
+    _lmEmGen: number | undefined;
+    _lmNickKey: LmTextMemo | undefined;
+    /* render-pixi-cells.js: the frame its Pixi slot was assigned and the slot's key (both written
+     * together; the key is read only while _lmPxSlotF is the current frame) */
+    _lmPxSlotF: number | undefined;
+    _lmPxSlotK: number;
+    /* render-2d-guides.js split prediction: this cell does not split */
+    _lmNoSplit: boolean | undefined;
+    /* world-state.js jellyFromOk: the jelly pass this cell last gave its shape in */
+    _lmJellyGaveP: number | undefined;
+    /* wasm_quadtree.js: the index build its point order (_lmJellyQtOrd) belongs to (the order is
+     * written with it and read only while the build is current) */
+    _lmJellyQtBuild: number | undefined;
+    _lmJellyQtOrd: number;
+    /* Imsolo: the owner id of a cell (agar-world-updates.js) and a potion pickup */
+    imsoloOwnerID: number | undefined;
+    isPotion: boolean | undefined;
+    /* the previous position spect.js moves with the frame (never set by the world code) */
+    oldX: number | undefined;
+    oldY: number | undefined;
+    /* never set: a cell's name is its nick; autoplay.js reads it (always undefined) */
+    readonly name?: undefined;
     /* multibox/mb-observations.js lmObsVelocity: when its speed (_lmVX / _lmVY) was last recomputed (the packets'
      * Date.now() clock, as updateTime; 0: no speed the motion-aware threat may use) and the authoritative
      * size (targetSize) that speed starts from (lmObsMotionConf's size-jump test) */

@@ -13,8 +13,15 @@ interface minimapCell {
     size?: number;
 }
 
+/* the cell fields the probes read (engine/core/world/cell-model.js declares them all; LmCell, core.d.ts,
+ * has no other key) */
 interface ogarbasicassembly {
     [key: string]: unknown;
+    x: number;
+    y: number;
+    targetX: number;
+    targetY: number;
+    color: string;
 }
 
 interface LmLabelTextContext {

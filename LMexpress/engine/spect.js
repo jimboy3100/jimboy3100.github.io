@@ -3471,9 +3471,9 @@ class Spect {
                 cell.startX = mapX(cell.startX);
             if (Number.isFinite(cell.startY))
                 cell.startY = mapY(cell.startY);
-            if (Number.isFinite(cell.oldX))
+            if (typeof cell.oldX === 'number' && Number.isFinite(cell.oldX))
                 cell.oldX = mapX(cell.oldX);
-            if (Number.isFinite(cell.oldY))
+            if (typeof cell.oldY === 'number' && Number.isFinite(cell.oldY))
                 cell.oldY = mapY(cell.oldY);
             if (live && Number.isFinite(cell._lmRawX))
                 cell.targetX = lmXfFwd(cell._lmRawX, 0, newT);

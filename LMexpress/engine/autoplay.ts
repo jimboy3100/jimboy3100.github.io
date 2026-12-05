@@ -150,7 +150,7 @@ function calcTarget(): void {
                 } else if (distancePlayerCell < PlayerCell.size + window.legendmod.playerSize + 760 && window.teammatenicks.includes(PlayerCell.nick) && application.lastSentClanTag != "") { //feed teammates on tag
                     //if (!window.autoteammatenicks.includes(PlayerCell.name)) {
                     console.log("feed!");
-                    (window.autoteammatenicks as LmApNamedMarks)[PlayerCell.name] = true;
+                    (window.autoteammatenicks as LmApNamedMarks)[String(PlayerCell.name)] = true;
                     target2.x = PlayerCell.x;
                     target2.y = PlayerCell.y;
                     //console.log("Target mass: " + PlayerCell.mass);
