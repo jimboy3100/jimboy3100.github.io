@@ -9,11 +9,13 @@ import sourcePaths = require('./lib/source-paths');
 import fs = require('fs');
 import vm = require('vm');
 import path = require('path');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
 const root = path.join(__dirname, '..', '..');
 const main = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
-const cut = (a: string, b: string): string => { const i = main.indexOf(a), j = main.indexOf(b, i + a.length); if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a); return main.slice(i, j); };
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 let fail = 0;
 const check = (n: string, c: boolean): void => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 const J = (v: unknown): string => JSON.stringify(v);
@@ -80,15 +82,15 @@ const ctx: ThemeCtx = {
 };
 ctx.window = ctx;
 vm.createContext(ctx);
-vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage'), ctx);
-vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
-vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
-vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
+vm.runInContext(mainAst.span('readLocalStorageJSON'), ctx);
+vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), ctx);
+vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), ctx);
+vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
 vm.runInContext('var profiles = [];', ctx);
 const TD = ctx.LM_THEME_DEFAULTS!, SCH = ctx.LM_THEME_SCHEMA!, V = ctx.lmThemeValue!;
 const Settings = vm.runInContext('({\n' +
-  cut('        loadThemeSettings() {', '        saveThemeSettings() {') +
-  cut('        addSliderBox(id, name, min, max, step, callback) {', '        addInputBox(id, name, holder, callback) {') + '\n})', ctx) as {
+  mainAst.span('loadThemeSettings') +
+  mainAst.span('Settings/addSliderBox', 'addInputBox') + '\n})', ctx) as {
   loadThemeSettings(): void;
   addSliderBox(id: string, name: string, min: number, max: number, step: number, cb?: string): void;
   cbTest?: () => void;
@@ -111,8 +113,8 @@ check('a saved theme picture at its old address (moved into LMexpress/ on 2026-1
   check('the Mod Info theme templates name no cdn.ogario.ovh address; the local cursors / pattern they name exist', !/ogario\.ovh/.test(helper) && local.length >= 9 && local.every(f => fs.existsSync(path.join(root, f))));
   check('a saved / imported cdn.ogario.ovh cursor or menu pattern loads from the local copy; other ogario addresses stay', V('customCursor', 'http://cdn.ogario.ovh/static/img/cursors/cursor_14.cur') === 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_14.cur' && V('menuBg', 'http://cdn.ogario.ovh/static/img/pattern.png') === 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/pattern.png' && V('customCursor', 'http://cdn.ogario.ovh/static/img/cursors/cursor_99.cur') === 'http://cdn.ogario.ovh/static/img/cursors/cursor_99.cur' && V('menuBg', 'http://cdn.ogario.ovh/static/img/other.png') === 'http://cdn.ogario.ovh/static/img/other.png');
 }
-const menu = cut('        setThemeMenu() {', "            this.addInputBox('#theme-images', 'customCursor'");
-const calls = [...menu.matchAll(/this\.addSliderBox\('[^']+', '(\w+)', ([-\d.]+), ([-\w.]+), ([\d.]+)/g)].map(m => [m[1], +m[2], m[3], +m[4]] as [string, number, string, number]);
+const menu = mainAst.symbol('setThemeMenu');
+const calls = [...menu.matchAll(/this\.addSliderBox\s*\('[^']+', '(\w+)', ([-\d.]+), ([-\w.]+), ([\d.]+)/g)].map(m => [m[1], +m[2], m[3], +m[4]] as [string, number, string, number]);
 check('the Theme tab has its sliders (' + calls.length + ')', calls.length >= 34);
 check('every stepped range of the schema is a Theme tab slider', Object.keys(SCH).every(k => {
   const r = SCH[k];
@@ -176,7 +178,7 @@ check('load: the stored defaults come back unchanged', Object.keys(TD).every(k =
 
 // ── the multibox player colours P1..P6
 {
-  vm.runInContext(cut('var LM_MB_RING_DEFAULT_COLORS', 'var LM_MB_RING_SIZE'), ctx);
+  vm.runInContext(mainAst.span('LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_SIZE'), ctx);
   const slot = (n: number): string => ctx.lmMbSlotColor!(n), PAL = ctx.LM_MB_RING_DEFAULT_COLORS!, keys = [1, 2, 3, 4, 5, 6].map(n => 'mbRingColorP' + n);
   check('slot colours: six theme colours, their defaults the ring palette (nothing changes for a player who keeps them)',
     keys.every((k, i) => TD[k] === PAL[i + 1] && SCH[k] && !Array.isArray(SCH[k]) && (SCH[k] as { color?: boolean }).color === true) && [1, 2, 3, 4, 5, 6].every(n => slot(n) === PAL[n]) && slot(0) === '' && slot(7) === '');
@@ -192,7 +194,7 @@ check('load: the stored defaults come back unchanged', Object.keys(TD).every(k =
   DS.mbRingColorP6 = '#abc';
   check('slot colours: a theme colour the ring cannot use (a name) gives the default; #rgb is read as #rrggbb', slot(5) === PAL[5] && slot(6) === '#aabbcc');
   const imp = { ogarioThemeSettings: { mbRingColorP1: '#00ff00', mbRingColorP2: 'url(x)', mbRingColorP9: '#000000' } };
-  (vm.runInContext('(function (importValue) {\n' + cut("                    var _impT = importValue.ogarioThemeSettings;", "                /* Transaction:").replace(/\}\s*$/, '') + '\n})', ctx) as (x: typeof imp) => void)(imp);
+  (vm.runInContext('(function (importValue) {\n' + mainAst.block('_impT') + '\n})', ctx) as (x: typeof imp) => void)(imp);
   check('slot colours import: a colour kept, an unusable one and an unknown slot dropped', J(imp.ogarioThemeSettings) === J({ mbRingColorP1: '#00ff00' }));
   ctx.localStorage.setItem('ogarioThemeSettings', JSON.stringify(TD));
   Settings.loadThemeSettings();
@@ -207,9 +209,9 @@ check('load: the stored defaults come back unchanged', Object.keys(TD).every(k =
 }
 
 // ── the settings import
-const impLoop = cut("                    var _impT = importValue.ogarioThemeSettings;", "                /* Transaction:");
+const impLoop = mainAst.block('_impT');
 const imported = { ogarioThemeSettings: { bordersWidth: 13, chatScale: 7, bgColor: 'url(x)', mVirusColor: '#ce6363', graphics: 'ultra', indicators: 'smile', hudFont: 'roboto', nope: 1, menuOpacity: 'NaN' } };
-(vm.runInContext('(function (importValue) {\n' + impLoop.replace(/\}\s*$/, '') + '\n})', ctx) as (x: typeof imported) => void)(imported);
+(vm.runInContext('(function (importValue) {\n' + impLoop + '\n})', ctx) as (x: typeof imported) => void)(imported);
 check('import: values fitted, unusable ones dropped (their defaults apply)', J(imported.ogarioThemeSettings) === J({ bordersWidth: 14, chatScale: 2, mVirusColor: '#ce6363', indicators: 'smile', hudFont: 'roboto' }));
 
 // ── the Theme tab sliders
@@ -288,9 +290,9 @@ const pc2: {
 } = { console, JSON, Math, Date, Object, Array, Number, String, isFinite, setTimeout() { }, clearTimeout() { }, lmT: k => k, localStorage: makeStorage() };
 pc2.window = pc2;
 vm.createContext(pc2);
-vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), pc2);
-vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), pc2);
-vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), pc2);
+vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), pc2);
+vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), pc2);
+vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), pc2);
 vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/' + 'themeworkshop.js')), pc2);
 const W = pc2.LMThemeWorkshop!.core;
 check('workshop: the same schema (fitted, choices, colours)', W.themeValue('bordersWidth', 13) === 14 && W.themeValue('namesScale', 99) === 2 && W.themeValue('namesFont', 'bad') === undefined && W.themeValue('preset', 'legendv1') === undefined && W.themeValue('bgColor', 'url(x)') === undefined && W.themeValue('bgColor', '#010203') === '#010203');
@@ -307,10 +309,10 @@ check('workshop: every default it takes is kept exactly', Object.keys(TD).every(
   const fe = (): unknown => new Proxy(function () { }, { get: (_t, p) => p === 'length' ? 0 : fe, apply: () => fe() });
   fc.window = fc; fc.$ = fe;
   vm.createContext(fc);
-  vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), fc);
-  vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), fc);
-  const FS = vm.runInContext('({ addCustomCSS() { },\n' + cut('        setFont(id, fontFamily) {', '        addFontBox(') + cut('        setFontFamily(name) {', '        setThemeMenu() {') +
-    cut('        setFonts() {', '        setBgColor() {') + cut('        setHudFont() {', '        setHudScale() {') + cut('        setMiniMapFont() {', '        setMiniMapWidth() {') + '\n})', fc) as {
+  vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), fc);
+  vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), fc);
+  const FS = vm.runInContext('({ addCustomCSS() { },\n' + mainAst.span('setFont') + mainAst.span('setFontFamily', 'setThemeMenu') +
+    mainAst.span('setFonts') + mainAst.span('setHudFont') + mainAst.span('setMiniMapFont') + '\n})', fc) as {
     setFonts(): void; setHudFont(): void; setMiniMapFont(): void; setFontFamily(n: unknown): unknown; setFontWeight(n: unknown): unknown;
   };
   const FD = fc.defaultSettings!, base = JSON.parse(JSON.stringify(FD)) as Record<string, unknown>;
@@ -329,7 +331,7 @@ check('workshop: every default it takes is kept exactly', Object.keys(TD).every(
 
 /* Game brightness / saturation */
 {
-  const fsrc = cut('        setGameFilter() {', '        setChatScale() {').replace(/,\s*$/, '');
+  const fsrc = mainAst.span('setGameFilter').replace(/,\s*$/, '');
   interface StyleNode { id: string; textContent: string; parentNode?: { removeChild(x: StyleNode): void } }
   const styles: Record<string, StyleNode> = {};
   const doc = {
@@ -387,8 +389,8 @@ check('workshop: every default it takes is kept exactly', Object.keys(TD).every(
     };
     h.window = h;
     vm.createContext(h);
-    vm.runInContext(cut('function _lmCssUrl(u) {', '/* Theme colours an expansion'), h);
-    vm.runInContext(cut('window.lmHudBg = (function () {', '/* Time alive of a player'), h);
+    vm.runInContext(mainAst.span('_lmCssUrl'), h);
+    vm.runInContext(mainAst.span('window.lmHudBg'), h);
     const owner = h.lmHudBg!, sel = '#leaderboard-hud';
     elements[sel] = make();
     owner.apply(sel, url);
@@ -429,7 +431,7 @@ check('workshop: every default it takes is kept exactly', Object.keys(TD).every(
     const x: { $: () => typeof style; lmThemeChanged: () => number; window?: unknown } = { $: () => style, lmThemeChanged: () => notices++ };
     x.window = x;
     vm.createContext(x);
-    const settings = vm.runInContext('({' + cut('        addCustomCSS(name, css) {', '        addPresetBox(') + '})', x) as { addCustomCSS(n: string, css: string): void };
+    const settings = vm.runInContext('({' + mainAst.span('addCustomCSS') + '})', x) as { addCustomCSS(n: string, css: string): void };
     settings.addCustomCSS('hudCSS', '.hud{color:red}');
     settings.addCustomCSS('hudCSS', '.hud{color:red}');
     check('theme CSS: equal text skips stylesheet mutation but preserves change notification', writes === 1 && notices === 2 && creates === 1);
@@ -507,7 +509,7 @@ check('workshop: every default it takes is kept exactly', Object.keys(TD).every(
 // -- #80 permanent fault: the stored theme cannot be read at all (every read throws): the theme
 // saves stay refused, the stored theme is never written over with the defaults
 {
-  const St = vm.runInContext('({\n' + cut('        loadThemeSettings() {', '        /* Hotkey (no default key)') + '\n})', ctx) as {
+  const St = vm.runInContext('({\n' + mainAst.span('loadThemeSettings', 'lmToggleBigMinimap') + '\n})', ctx) as {
     loadThemeSettings(): void; saveThemeSettings(): void; _lmThemeReadBlocked?: boolean;
   };
   const ls = ctx.localStorage, realGet = ls.getItem, warn = console.warn;

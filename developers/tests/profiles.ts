@@ -9,15 +9,13 @@ import fs = require('fs');
 import vm = require('vm');
 import path = require('path');
 import i18n = require('./lib/i18n-env');
+import sourceAst = require('./lib/source-ast');
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const root = path.join(__dirname, '..', '..');
 const main = _lmReadSource('ogario/ogario.v4.js');
-const cut = (a: string, b: string): string => {
-    const i = main.indexOf(a), j = main.indexOf(b, i);
-    if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a);
-    return main.slice(i, j);
-};
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 
 interface StorageMock {
     getItem(k: string): string | null;
@@ -77,11 +75,11 @@ ctx.localStorage = makeStorage(0);
 vm.createContext(ctx);
 i18n(ctx as unknown as Parameters<typeof i18n>[0]);
 /* the real schemas and validators (defaultmapsettings + LM_SETTINGS_DEFAULTS + lmSettingValue, the export registry) */
-vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
-vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
-vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
+vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), ctx);
+vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), ctx);
+vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
 /* the presets of Settings (the one list of starter setups), as the menu publishes them */
-vm.runInContext('(function () {\n' + cut('                var presets = {', '                application.lmPresets = presets;') + '\nwindow.application = { lmPresets: presets }; })();', ctx);
+vm.runInContext('(function () {\n' + mainAst.span('presets') + '\nwindow.application = { lmPresets: presets }; })();', ctx);
 let fail = 0;
 const check = (n: string, c: unknown, info?: unknown): void => {
     console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : ' [' + String(info) + ']'));
@@ -97,9 +95,9 @@ check('settings profiles removed: texts gone from the packs', ['modules.profiles
  * no badge CSS in the core or skins/skins.css, and choosing a profile still updates the multibox slots */
 check('profile badges: no badge CSS left (core, skins.css), setProfile still updates the multibox slots',
     !/mb-badge|updateProfileBadges|_mbBadgeCSSInjected/.test(main) && !/mb-badge/.test(fs.readFileSync(path.join(root, 'skins', 'skins.css'), 'utf8')) &&
-    /if \(allocated\)[\s\S]{0,120}this\.ensureMbSlots\(\);/.test(cut('        setProfile(allocated) {', '        _lmMbSlotsLoad(adopt, stored) {')) &&
-    /this\._lmCommitProfileSelection\(\);/.test(cut('        ensureMbSlots(stageOnly) {', '        _lmPublishMbAllocation(was) {')) &&
-    /lmMbSlotsPack\(this\.mbSlots\)/.test(cut('        _lmCommitProfileSelection() {', '        syncFromMbSlots() {')));
+    /if \(allocated\)[\s\S]{0,120}this\.ensureMbSlots\s*\(\);/.test(mainAst.span('setProfile')) &&
+    /this\._lmCommitProfileSelection\s*\(\);/.test(mainAst.span('ensureMbSlots')) &&
+    /lmMbSlotsPack\s*\(this\.mbSlots\)/.test(mainAst.span('_lmCommitProfileSelection')));
 {
     /* the loader deletes what the removed feature kept */
     const at = main.indexOf("['lmSettingsProfiles', 'lmSettingsProfilesRules', 'lmSettingsBackups', 'lmSettingsProfilesUndo', 'lmSettingsProfilesLast', 'lmGamepadPending']");
@@ -819,7 +817,7 @@ tplIds.forEach(id => {
             const frameFiles = fs.readdirSync(path.join(eng, 'render')).map((f) => path.join(eng, 'render', f))
                 .concat(['mb-feed-match.js', 'mb-looks.js', 'mb-twins.js', 'mb-observations.js', 'mb-motion-conf.js', 'mb-food-store.js', 'mb-food-frame.js', 'mb-food-dedup.js', 'mb-camera-hud.js', 'mb-ghosts.js'].map((f) => path.join(eng, 'multibox', f)));
             const callers = frameFiles.filter((f) => /\.js$/.test(f) && fs.readFileSync(f, 'utf8').indexOf('ensureMbSlots(') >= 0);
-            const reader = src.slice(src.indexOf('function lmMbProfileIdx('), src.indexOf('window.lmMbProfileIdx = lmMbProfileIdx;'));
+            const reader = mainAst.span('lmMbProfileIdx', 'window.lmMbProfileIdx');
             check('MB-02: no frame-time code calls ensureMbSlots, lmMbProfileIdx only reads (' + callers.map((f) => path.basename(f)).join() + ')',
                 callers.length === 0 && reader.length > 0 && reader.indexOf('ensureMbSlots') < 0 && !/mbSlots\s*=[^=]/.test(reader));
         }
@@ -927,7 +925,7 @@ tplIds.forEach(id => {
             c.clearTimeout = (id: number) => { const t = pending.find((x) => x.id === id); if (t) { t.cancelled = true; cleared++; } };
             a.checkSkinURL = (u: string) => u;
             a.saveProfileFields = vm.runInContext('({' + blk('        saveProfileFields(stageOnly) {') + '}).saveProfileFields', c) as SlotsApp['saveProfileFields'];
-            const pickerSrc = src.slice(src.indexOf('            app._lmProfColorT = null;'), src.indexOf('$(document).on("change", "#og-options', src.indexOf('            app._lmProfColorT = null;')));
+            const pickerSrc = mainAst.span('/application/setUI/app._lmProfColorT', "$(document).on('change')");
             vm.runInContext('(function (app) {\n' + pickerSrc + '\n})(application);', c);
             a.ensureMbSlots();
             c._colorCb!();
@@ -1193,10 +1191,10 @@ tplIds.forEach(id => {
             J(pack!([0, 1, 2, 3, 4, 5, 6, 7]).slots) === '[0,1,2,3,4,5]' && J(pack!([1, 'x', -1, 2.5, {}, 4])) === J({ v: 1, slots: [1, null, null, null, null, 4] }) && J(pack!('x')) === J({ v: 1, slots: [] }));
         check('stored form read: nothing usable is null (none saved yet), a profile not in the list is null', [null, 'x', 5, [], { v: 1 }, { slots: 'x' }].every(v => read!(v, 10) === null) &&
             J(read!({ v: 1, slots: [0, 20, 4, 'x', 9] }, 10)) === '[0,null,4,null,9]');
-        const rls = cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage');
+        const rls = mainAst.span('readLocalStorageJSON');
         const helpers = blk('function lmMbSlotsPack(slots) {') + '\n' + blk('function lmMbSlotsRead(raw, n) {') + '\n' +
             /* the slot colours and their one reader (lmMbSlotColor), up to LM_MB_RING_SIZE */
-            src.slice(src.indexOf('var LM_MB_RING_DEFAULT_COLORS'), src.indexOf('var LM_MB_RING_SIZE', src.indexOf('var LM_MB_RING_DEFAULT_COLORS')));
+            mainAst.span('LM_MB_RING_DEFAULT_COLORS', 'LM_MB_RING_SIZE');
         const all = ['        setProfile(allocated) {', '        _lmMbSlotsLoad(adopt, stored) {', '        ensureMbSlots(stageOnly) {', '        _lmPublishMbAllocation(was) {', '        _lmCommitProfileSelection() {',
             '        _lmReadProfileValue(key, fallback) {', '        _lmProfileStorageFailed() {', '        _lmCommitProfilePartition(next, extra, visibleRaw, extraRaw, extraChanged, hiddenFirst, tail) {', '        syncFromMbSlots() {', '        eraseProfileboxShadow() {',
             '        setProfileboxShadow() {', '        _lmMbSlotState(sl) {', '        assignMbSlot(slot, value) {', '        _lmRefreshP1ProfileSkin() {', '        _lmPromoteProfile(value) {', '        selectProfile(value) {', '        setProfileCount() {']
@@ -1230,7 +1228,7 @@ tplIds.forEach(id => {
         };
         const saved = (ls: StorageMock): { v: number; slots: Array<number | null> } | null =>
             JSON.parse(ls.getItem('lmMbProfileSlots') || 'null') as { v: number; slots: Array<number | null> } | null;
-        check('loadProfiles reads the saved slots after the saved pair (and before the nick of P1 is set)', /'ogarioSelectedOldProfile',[\s\S]*this\.selectedOldProfile =\s*this\.selectedProfile;\s*\}[\s\S]*this\._lmMbSlotsLoad\([^)]*slotsValue\)[\s\S]*if \(!ogario\.play && profiles\[this\.selectedProfile\]\)/.test(src.slice(src.indexOf('        loadProfiles(importMode) {'), src.indexOf('        _lmSkinCollectionsToProfiles() {'))));
+        check('loadProfiles reads the saved slots after the saved pair (and before the nick of P1 is set)', /'ogarioSelectedOldProfile',[\s\S]*this\.selectedOldProfile =\s*this\.selectedProfile;\s*\}[\s\S]*this\._lmMbSlotsLoad\s*\([^)]*slotsValue\)[\s\S]*if \(!ogario\.play && profiles\[this\.selectedProfile\]\)/.test(mainAst.span('loadProfiles', '_lmSkinCollectionsToProfiles')));
         {
             /* an older version's save: the pair only */
             const ls = makeStorage(0);
@@ -1464,21 +1462,21 @@ tplIds.forEach(id => {
         {
             /* onPlayerSpawn's skin preload (its 200 ms timer run at once): P1 / P2 and the slots Add Player may
              * open (the maximum) or open now; a slot above the maximum and not open keeps its profile, nothing loaded */
-            const sp = src.slice(src.indexOf('        onPlayerSpawn() {'), src.indexOf('        onPlayerDeath() {'));
-            const i0 = sp.indexOf('            var self = this;'), i1 = sp.indexOf('}, 200);', i0);
+            /* var self = this; through its setTimeout(function () { ... }, 200); */
+            const spawnTimer = mainAst.through('onPlayerSpawn/self', 'setTimeout()');
             const ls = makeStorage(0);
             ls.setItem('lmMbProfileSlots', J({ v: 1, slots: [0, 1, 2, 3, 4, 5] }));
             ls.setItem('ogarioSelectedProfile', '0');
             ls.setItem('ogarioSelectedOldProfile', '1');
             const c = reload(ls, 4, 12), a = c.application, pre: string[] = [], reg: string[] = [];
             vm.runInContext('var ogarcopythelb = { nick: "", skinURL: "" }, ogario = {}, core = { registerSkin(n, a, u) { window._reg.push(n + "=" + u); } };\n' +
-                'function lmPreloadUnitSkin(u) { window._pre.push(u); }\n' + 'application._lmSpawnSkins = function () { var setTimeout = function (f) { f(); };\n' + sp.slice(i0, i1 + 8) + '\n};', c);
+                'function lmPreloadUnitSkin(u) { window._pre.push(u); }\n' + 'application._lmSpawnSkins = function () { var setTimeout = function (f) { f(); };\n' + spawnTimer + '\n};', c);
             c._pre = pre;
             c._reg = reg;
             (a as unknown as { cacheCustomSkin(): void }).cacheCustomSkin = function () { };
             a._lmSpawnSkins!();
             check('spawn skin preload: P1 registered, P2..P4 (within the maximum 4) preloaded, P5 / P6 (above it, not open) not (' + J(pre) + ')',
-                i0 > 0 && i1 > i0 && J(reg) === '["p0=s0"]' && J(pre) === '["s1","s2","s3"]');
+                /\}, 200\);$/.test(spawnTimer) && J(reg) === '["p0=s0"]' && J(pre) === '["s1","s2","s3"]');
             c.defaultmapsettings.multiboxAmount = 2;
             pre.length = 0;
             const r = c.lmMbPlayers.reserve(), r4 = c.lmMbPlayers.reserve(), r5 = c.lmMbPlayers.reserve();
@@ -1640,10 +1638,10 @@ tplIds.forEach(id => {
     };
     c.window = c;
     vm.createContext(c);
-    vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage'), c);
+    vm.runInContext(mainAst.span('readLocalStorageJSON'), c);
     vm.runInContext('var ogario = {}; var defaultmapsettings = { profileNumber: 4 }; var defaultSettings = { mainColor: "#01d9cc" }; var profiles = []; var ogarcopythelb = {};' +
         'function lmMbSlotsRead() { return null; } function lmMergeSkinCollections() { return {}; }', c);
-    const app = vm.runInContext('({' + cut('        loadProfiles(importMode) {', '        setProfile(allocated) {') +
+    const app = vm.runInContext('({' + mainAst.span('loadProfiles', 'setProfile') +
         '\n _lmMbSlotsLoad() {}, saveSettings(v, k) { localStorage.setItem(k, JSON.stringify(v)); }, profiling() {} })', c) as { loadProfiles(): void };
     c.application = app;
     const evil = '"><img src=x onerror=alert(1)>';
@@ -1664,10 +1662,11 @@ tplIds.forEach(id => {
         normalized[0].nick === 'Profile #1' && normalized[1].nick === 'valid' && normalized[2].nick === 'Profile #3' &&
         normalized.every(p => !Array.isArray(p) && typeof p.skinURL === 'string' && typeof p.color === 'string'));
     /* the skin row as setMenu builds it (the real line), with a colour that slipped through anyway */
-    const line = cut("            $(\".nick\").after('<div class=\"input-group skin\">", '\n');
-    const arg = line.slice(line.indexOf('.after(') + 7, line.lastIndexOf(');'));
+    /* the argument of $(".nick").after(...) */
+    const afterCall = mainAst.findAs('$(".nick").after()', mainAst.ts.isExpressionStatement).expression;
+    const arg = mainAst.ts.isCallExpression(afterCall) ? afterCall.arguments[0].getText(mainAst.sf) : '';
     const html = vm.runInNewContext(arg, { _lmG1a: (a: string) => ' ' + a + '="x"', ogarcopythelb: { color: evil } }) as string;
-    const setMenu = cut('        setMenu() {', "$('#stream-mode').before(");
+    const setMenu = mainAst.symbol('application/setMenu').replace(/\s+/g, '');
     check('setMenu: the colour is set with .val(), not written into the skin row\'s HTML (no extra element)',
         html.indexOf('<img') < 0 && html.indexOf('onerror') < 0 && (html.match(/</g) || []).length === (html.replace(evil, '').match(/</g) || []).length &&
         /<input type="hidden" id="color" maxlength="7" \/>/.test(html) && setMenu.indexOf("$('#color').val(ogarcopythelb.color);") > 0, html);

@@ -15,25 +15,21 @@ import path = require('path');
 import vm = require('vm');
 import sourcePaths = require('./lib/source-paths');
 import i18n = require('./lib/i18n-env');
+import sourceAst = require('./lib/source-ast');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
 const _root = path.join(__dirname, '..', '..');
 void _root;
 const src = _lmReadSource(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js'))).replace(/\r\n/g, '\n');
 const master = _lmReadSource(_lmResolvePath('ogario/' + ('ogario.v4.master.js'))).replace(/\r\n/g, '\n');
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const mainAst = sourceAst.symbols(src, 'ogario.v4.js');
 let failed = 0;
 const check = (name: string, ok: unknown, info?: unknown): void => {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || info === undefined ? '' : '  [' + String(info) + ']'));
     if (!ok) failed++;
 };
 
-function between(text: string, a: string, b: string, from?: number): string {
-    const i = text.indexOf(a, from || 0);
-    if (i < 0) throw new Error('marker not found: ' + a.slice(0, 60));
-    const j = text.indexOf(b, i + a.length);
-    if (j < 0) throw new Error('end marker not found: ' + b.slice(0, 60));
-    return text.slice(i, j);
-}
 /* a function from its header to the matching closing brace */
 function fnFrom(text: string, header: string): string {
     const i = text.indexOf(header);
@@ -48,19 +44,17 @@ function fnFrom(text: string, header: string): string {
 
 const helpers = (() => {
     const i = src.indexOf('var LM_EL_UNNAMED_SENDER');
-    return i < 0 ? '' : between(src, 'var LM_EL_UNNAMED_SENDER', '/* Expanding Land team chat (opcode 202');
+    return i < 0 ? '' : mainAst.members('LM_EL_UNNAMED_SENDER', '_lmElTeamChat');
 })();
-const reader = between(src, '            var encode = function () {\n                var start = s;', '            var s = 0;\n            var opcode');
-const case99 = between(src, '                case 99: //chat for specific private servers', '                case 102:');
-const dcmHead = src.search(/\n {8}displayChatMessage\(time, caseof, plId, msg[^)]*\) \{/) + 1;
-/* the method up to the next one (its strings hold braces): drop the closing "}," */
-const dcm = between(src.slice(dcmHead), 'displayChatMessage(', '        displayUserList(').replace(/\},\s*$/, '}');
-const lookup = between(src, '            var _ch = application.chatHistory;', '            var _cmd = application.commandHistory;');
+const reader = mainAst.members('_lmHandlePacket/encode', 's');
+const case99 = mainAst.members('case 99');
+const dcm = mainAst.members('displayChatMessage');
+const lookup = mainAst.members('renderFrame/_ch', '_cmd');
 const fancy = fnFrom(master, 'function fancyCount2(');
 /* the relay (agar.io / Delta chat) packet reader */
-const rcm = between(src, '        readChatMessage(t) {', '        sendChatMessage(type, message) {').replace(/\},\s*$/, '}');
+const rcm = mainAst.members('readChatMessage');
 /* knows the echo of a line this socket just sent (Expanding Land own lines) */
-const scm = between(src, '        sendChatMessage(type, message) {', '        prepareCommand(command) {').replace(/\},\s*$/, '}');
+const scm = mainAst.members('sendChatMessage');
 const ownEcho = fnFrom(src, '        _lmElOwnChatEcho(text, socket) {').trim();
 
 interface ChatHistoryItem {
@@ -477,9 +471,9 @@ const msgText = (html: string): string | null => {
      * the two lists drifted apart. Run on an Expanding Land private room connection. */
     const recalls = (src.match(/(?:'#message'|id !== 'message')[\s\S]{0,600}?(?:keyCode|k) === 38/g) || []).length;
     check('EN-4: the rebuilt source has one Up/Down recall of the chat box', recalls === 1, recalls);
-    const ecm = between(src, '        enterChatMessage() {', '        /* ─── §4.5 Menu & Settings ─── */').replace(/\},\s*$/, '}');
-    const recall = between(src, '/* Chat box: Up/Down recall your last sent messages.', '/* Chat box: click a nick');
-    const roomTail = between(src, 'window._lmTrimChatToasts = function', '/* Last 30 uncaught errors');
+    const ecm = mainAst.members('enterChatMessage');
+    const recall = mainAst.members('/$(document).on(\'keydown\')');
+    const roomTail = mainAst.members('window._lmTrimChatToasts', 'window._lmRecentErrors');
     const box = { id: 'message', value: '', setSelectionRange() { } };
     const capture: Array<(ev: unknown) => void> = [];
     let delegated: ((this: unknown, ev: unknown) => void) | null = null;
@@ -536,14 +530,14 @@ const msgText = (html: string): string | null => {
 {
     const realTooSoon = fnFrom(src, '        lmLegendChatTooSoon() {').trim();
     const realB99 = fnFrom(src, '        buildChat99View(text) {').trim();
-    const mPrepare = between(src, '        prepareCommand(command) {', '        sendCommand(command) {').replace(/\},\s*$/, '}');
-    const mCmd = between(src, '        sendCommand(command) {', '        addChatUser(id, name) {').replace(/\},\s*$/, '}');
-    const mAdd = between(src, '        addChatUser(id, name) {', '        /* stable chat id per nick').replace(/\},\s*$/, '}');
-    const mSrvId = between(src, '        serverChatUserId(nick) {', '        getChatUserNick(id) {').replace(/\},\s*$/, '}');
-    const mGetNick = between(src, '        getChatUserNick(id) {', '        /* the answer to the player').replace(/\},\s*$/, '}');
-    const mMute = between(src, '        muteChatUser(id) {', '        unmuteChatUser(id) {').replace(/\},\s*$/, '}');
-    const mUnmute = between(src, '        unmuteChatUser(id) {', '        isChatUserMuted(id) {').replace(/\},\s*$/, '}');
-    const mIsMuted = between(src, '        isChatUserMuted(id) {', '        parseMessage(string) {').replace(/\},\s*$/, '}');
+    const mPrepare = mainAst.members('/application/prepareCommand');
+    const mCmd = mainAst.members('sendCommand');
+    const mAdd = mainAst.members('addChatUser');
+    const mSrvId = mainAst.members('serverChatUserId');
+    const mGetNick = mainAst.members('getChatUserNick');
+    const mMute = mainAst.members('muteChatUser');
+    const mUnmute = mainAst.members('unmuteChatUser');
+    const mIsMuted = mainAst.members('isChatUserMuted');
 
     // #60: EL team-chat sendMessage returning false must abort before cooldown/echo/display and return false
     {

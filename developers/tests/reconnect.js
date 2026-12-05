@@ -21,6 +21,7 @@ const sourcePaths = require("./lib/source-paths");
 const hostHelpers = require("./lib/host-helpers");
 const differential = require("./lib/differential");
 const inlineFixture = require("./lib/inline-fixture");
+const sourceAst = require("./lib/source-ast");
 const _lmReadSource = sourcePaths.readSource;
 /* the protocol adapters (#80 A6, engine/core/protocols/): LM.onOpen / onMessage / _clearKeepalives call them
  * through window, and lmStateTable of lib-guard.js (STATE-2), the body of LM._lmConnTo; each stubbed
@@ -39,6 +40,9 @@ const wsClientSrc = () => ['ws-client', 'ws-receive', 'ws-lifecycle', 'ws-replay
     .map((f) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', f + '.js'), 'utf8')).join('\n');
 const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
 const msrc = _lmReadSource('ogario/ogario.v4.master.js').replace(/\r\n/g, '\n');
+/* their code by symbol name (lib/source-ast.ts) */
+const srcAst = sourceAst.symbols(src, 'ogario.v4.js');
+const masterAst = sourceAst.symbols(msrc, 'ogario.v4.master.js');
 let fail = 0;
 const check = (n, c, info) => {
     console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : ' (' + String(info) + ')'));
@@ -56,19 +60,14 @@ const cut = (s, from, to) => {
 };
 /* ---- LM connection methods in a stubbed scope ---- */
 const methods = [
-    cut(src, '        connect(t) {\n', '        onOpen() {'),
-    cut(src, '        onClose(t) {\n', '        replayfunctions() {'),
+    srcAst.members('LM/connect', 'onOpen'),
+    srcAst.members('LM/onClose', 'replayfunctions'),
     /* connect() ends the map event of the server before with it */
-    cut(src, '        _lmResetMapEvent() {\n', '        /* ms since the current map event began'),
-    cut(src, '        closeConnection() {\n            /* P1 fix', '        isSocketOpen() {')
+    srcAst.members('_lmResetMapEvent'),
+    srcAst.members('LM/closeConnection', 'isSocketOpen')
 ].join(',\n');
-const onlineBody = (() => {
-    const a = src.indexOf("    window.addEventListener('online', function () {\n", src.indexOf('    window.legendmod = LM;'));
-    const b = src.indexOf('\n    });', a);
-    if (a < 0 || b < 0)
-        throw new Error("code not found: 'online' listener");
-    return src.slice(src.indexOf('{', a + 40) + 1, b);
-})();
+/* the body of the file-level window.addEventListener('online', ...) of ogario.v4.js */
+const onlineBody = srcAst.body("/window.addEventListener('online')");
 function mkStub() {
     const f = function () { return p; };
     const p = new Proxy(f, { get: (_t, k) => k === Symbol.toPrimitive ? () => '' : k === 'length' ? 1 : k === 'then' ? undefined : p, set: () => true, apply: () => p });
@@ -214,8 +213,8 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
  * master's agar.io reconnect; nothing for a server the player has left */
 (() => {
     const w = world({ loggedIn: false }), L = w.LM;
-    const pbr = new Function('window', cut(src, 'function lmPlayBlockReason(', '/* Applies lmPlayBlockReason') + '\nreturn lmPlayBlockReason;')({ LMPractice: null });
-    const play = cut(msrc, '        /* Play / Spectate after a give-up', '        /*\n                setNick() {') + ',\n' + cut(msrc, '        spectate() {', '        updatePartyToken() {');
+    const pbr = new Function('window', srcAst.members('lmPlayBlockReason') + '\nreturn lmPlayBlockReason;')({ LMPractice: null });
+    const play = masterAst.members('_lmPlayReconnect', 'spectate') + ',\n' + masterAst.members('spectate');
     const master = new Function('self', '$', 'fancyCount2', 'return ({' + play + '});')({ core: { sendNick() { }, sendSpectate() { } }, legendmod: L }, () => ({ val: () => 'me' }), (s) => s.length);
     let mReconnects = 0;
     master.login = () => { };
@@ -359,7 +358,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     const base = { window: w.win, LM: L, console: { log: noop, warn: noop, error: noop }, Date: { now: () => w.now }, setTimeout: () => 0, clearTimeout: noop,
         setInterval: () => 0, clearInterval: noop, Object, Array, String, Number, Boolean, JSON, Math, undefined };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
-    const real = new Function('scope', 'with (scope) { return ({' + cut(src, '        onOpen() {\n', '        onError(t) {') + '}); }')(scope);
+    const real = new Function('scope', 'with (scope) { return ({' + srcAst.members('LM/onOpen', 'onError') + '}); }')(scope);
     Object.assign(L, { onOpen: real.onOpen, onMessage: real.onMessage, handleMessage: noop, _lmNetDiagStart: noop });
     const to = L._lmConnTo;
     L._lmConnTo = function (n, why, from) { const r = to.call(this, n, why, from); if (r)
@@ -434,7 +433,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
  * master give-up, a connect master makes inside onClose, and a replay all walk the table with no
  * illegal step */
 (() => {
-    const table = cut(src, '        _lmConnTable: [', '        ],');
+    const table = srcAst.symbol('_lmConnTable');
     const rows = [...table.matchAll(/\['([^']+)', '([^']+)', '([^']+)'\]/g)].map((m) => ({ from: m[1], why: m[2], to: m[3] }));
     const calls = [];
     (function walk(d) {
@@ -559,7 +558,7 @@ pending.push((async () => {
             w.timers.splice(i, 1); },
         setInterval: () => 0, clearInterval: noop, Object, Array, String, Number, Boolean, JSON, Math, undefined };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
-    const real = new Function('scope', 'with (scope) { return ({' + cut(src, '        onOpen() {\n', '        onError(t) {') + '}); }')(scope);
+    const real = new Function('scope', 'with (scope) { return ({' + srcAst.members('LM/onOpen', 'onError') + '}); }')(scope);
     Object.assign(L, { onOpen: real.onOpen, onMessage: real.onMessage, handleMessage: noop, _lmNetDiagStart: noop });
     const to = L._lmConnTo;
     L._lmConnTo = function (n, why, from) { const r = to.call(this, n, why, from); if (r)
@@ -567,7 +566,7 @@ pending.push((async () => {
     const reset = () => { L._connectSeq++; L.closeConnection(); L._lmConnTo('idle', 'disconnect'); w.timers.length = 0; seq.length = 0; };
     const after = (ms) => w.run(w.now + ms);
     /* the real play gate (mb-camera-hud.js): Play waits while the closed socket is kept */
-    const playGate = new Function('window', cut(src, 'function lmPlayBlockReason(', '/* Applies lmPlayBlockReason') + '\nreturn lmPlayBlockReason;')({ LMPractice: null });
+    const playGate = new Function('window', srcAst.members('lmPlayBlockReason') + '\nreturn lmPlayBlockReason;')({ LMPractice: null });
     L.connect(EL);
     const s0 = L.socket;
     after(9999);
@@ -683,10 +682,10 @@ pending.push((async () => {
 })());
 /* 2. agar.io: after 8 failed reconnects Play is enabled and reconnects */
 (() => {
-    const od = cut(msrc, '        onDisconnect() {', '        recaptchaRequested() {');
-    const oc = cut(msrc, '        onConnect() {', '        onDisconnect() {');
-    const sn = cut(msrc, '        /* Play / Spectate after a give-up', '        /*\n                setNick() {');
-    const pbr = cut(src, 'function lmPlayBlockReason(', '/* Applies lmPlayBlockReason');
+    const od = masterAst.members('onDisconnect');
+    const oc = masterAst.members('onConnect');
+    const sn = masterAst.members('_lmPlayReconnect', 'spectate');
+    const pbr = srcAst.members('lmPlayBlockReason');
     let now = 1e6;
     const timers = [];
     let reconnects = 0;
@@ -783,7 +782,7 @@ pending.push((async () => {
     s5.onclose({ code: 1006 });
     check('AP-18 agar.io: onClose tells master.onDisconnect which close was an outdated client', calls.length === 2 && calls[0].clientOutdated === true && calls[1].clientOutdated === false && !w3.LM._reconnTimer, JSON.stringify(calls.map((c) => c.clientOutdated)));
     /* master.onDisconnect: no reconnect, no give-up toast; an intended replacement still connects */
-    const od = cut(msrc, '        onDisconnect() {', '        recaptchaRequested() {');
+    const od = masterAst.members('onDisconnect');
     let now = 1e6;
     const timers = [];
     let reconnects = 0;
@@ -821,8 +820,8 @@ pending.push((async () => {
         throw new Error('code not found: recording step');
     const step = src.slice(a, b);
     /* the real writer (updateServerInfo's) and reader of the box */
-    const tb = cut(src, 'function _lmSetTokenBox(sel, value) {', '/* The Private list entries');
-    const rf = src.slice(src.indexOf('function lmRecRoom('), src.indexOf('\n}\n', src.indexOf('function lmRecRoom(')) + 3);
+    const tb = srcAst.members('_lmSetTokenBox', '_lmPrivateListUrls');
+    const rf = srcAst.symbol('lmRecRoom') + '\n';
     const box = { value: '', _lmHeld: null, _lmTyped: false };
     const doc = { getElementById: () => box, activeElement: null, addEventListener() { } };
     const $ = () => ({ val: (v) => { if (v === undefined)
@@ -867,7 +866,7 @@ pending.push((async () => {
     const coreInitSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'core-init.js'), 'utf8').replace(/\r\n/g, '\n');
     const mcSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'master', 'master-client.js'), 'utf8').replace(/\r\n/g, '\n');
     const moSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'master', 'master-oauth.js'), 'utf8').replace(/\r\n/g, '\n');
-    const pbr = cut(src, 'function lmPlayBlockReason(', '/* Applies lmPlayBlockReason');
+    const pbr = srcAst.members('lmPlayBlockReason');
     function createMasterHarness(opts) {
         const o = opts || {};
         let now = 1e6;
@@ -1101,7 +1100,7 @@ pending.push((async () => {
      * and dropped the player into an arena). The same supersede as core.connect (master._lmSupersede). */
     {
         const prSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'practice.js'), 'utf8').replace(/\r\n/g, '\n');
-        const cancel = cut(prSrc, '            /* a pending automatic reconnect or delayed join', '            if (tok)\n');
+        const cancel = sourceAst.symbols(prSrc, 'practice.js').members('if(window.master&&typeof window.master._lmSupersede===\'function\')', 'if(tok)');
         const practiceStart = (h) => new Function('l', 'window', 'document', cancel)(h.s.legendmod, h.s, { getElementById: () => null });
         const settle = (h) => {
             for (let i = 0; i < 5; i++) {
@@ -1345,7 +1344,7 @@ pending.push((async () => {
         const authSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
         const wsSrc = wsClientSrc().replace(/\r\n/g, '\n');
         /* Discord _lwBeginLogin bumps master.authGeneration */
-        const beginFnSrc = cut(authSrc, '    window._lwBeginLogin = function (provider, relogin) {', '    /* Accept one OAuth result');
+        const beginFnSrc = sourceAst.symbols(authSrc, 'agar-auth.js').members('window._lwBeginLogin');
         const authScope = {
             window: {
                 master: { authGeneration: 3 },
@@ -1387,7 +1386,7 @@ pending.push((async () => {
             check('private room: a provider switch opens the room Rejoin, not the spent ticket', rooms.join() === 'rejoin' && hm.coreConnects.length === 0, JSON.stringify({ rooms, c: hm.coreConnects }));
         }
         /* ws-client closeConnection() clears _reconnStabilityTimer */
-        const closeSrc = cut(wsSrc, '        closeConnection() {', '        isSocketOpen() {');
+        const closeSrc = sourceAst.symbols(wsSrc, 'ws-client.js').members('closeConnection', 'isSocketOpen');
         const cleared = [];
         const wsObj = Object.assign({
             _reconnStabilityTimer: 987,
@@ -1500,8 +1499,8 @@ pending.push((async () => {
         const pdSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'proto-account.js'), 'utf8').replace(/\r\n/g, '\n');
         /* case 20 calls _lmProtoDisconnect (#80 C4): the real case and the real method */
         const case20Body = cut(pdSrc, '                case 20:\n                    this._lmProtoDisconnect(', '                case 22:\n');
-        const disconnectSrc = cut(pdSrc, '        _lmProtoDisconnect(u) {', '        /* #80 C4: no proper response');
-        const discMsgSrc = cut(pdSrc, '        disconnectMessage(type) {', '        /* #80 C4: stale-connection');
+        const disconnectSrc = sourceAst.symbols(pdSrc, 'proto-account.js').members('_lmProtoDisconnect');
+        const discMsgSrc = sourceAst.symbols(pdSrc, 'proto-account.js').members('disconnectMessage');
         function makePd(h) {
             const code = 'return { handle20(r) { switch (20) {\n' + case20Body + '\n} }, ' + disconnectSrc + ', ' + discMsgSrc + ' };';
             return new Function('window', 'LM', 'toastr', 'Premadeletter123', 'lmT', 'Date', 'console', code)(h.s, h.s.legendmod, h.s.toastr, 'Server', (k, args) => k + (args ? ':' + args.join(',') : ''), h.s.Date, h.s.console);
@@ -1549,7 +1548,7 @@ pending.push((async () => {
         const wsSrc = wsClientSrc().replace(/\r\n/g, '\n');
         const authSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
         const pdSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n');
-        const clsBody = cut(wsSrc, '            var _lmHost = _lmAddrParts(t).host;', '            /*\n             * Keep a pending World Spectate request');
+        const clsBody = sourceAst.symbols(wsSrc, 'ws-client.js').members('_lmHost', '_preserveWorldSpectatePending');
         const classify = new Function('t', clsBody + '\nreturn { type: _earlyType, official: _lmOfficialHost, el: _lmElHost };');
         const want = {
             'wss://live-arena-19bfbrb.agar.io:443': ['agario', true, false],
@@ -1569,7 +1568,7 @@ pending.push((async () => {
         };
         const bad = Object.keys(want).filter((u) => { const r = classify(u); return JSON.stringify([r.type, r.official, r.el]) !== JSON.stringify(want[u]); });
         check('SEC-1: connect() classifies agar.io / Expanding Land by exact host or dot-suffix (look-alike hosts are private)', bad.length === 0, bad.join(' '));
-        const sendSrc = cut(wsSrc, '        sendAccessToken(shapes, options, oW) {', '        sendFbToken(token) {');
+        const sendSrc = sourceAst.symbols(wsSrc, 'ws-client.js').members('sendAccessToken');
         const mk = (o) => {
             const sent = [];
             const lm = Object.assign(new Function('LM', 'application', 'return {' + sendSrc + '};')({}, { writeUint32(a, v) { a.push(v & 127); } }), {
@@ -1611,7 +1610,7 @@ pending.push((async () => {
             const agOk = mkFail({ serverType: 'agario' }, 'fb-tok-123', 2);
             check('#44: sendAccessToken keeps accessTokenSent false on failed sendMessage (EL JWT & protobuf), retries cleanly, isolates LM, and binds _connectSeq', elOk && agOk, JSON.stringify({ elOk, agOk }));
         }
-        const gateSrc = cut(authSrc, '    function _lw_authServerGate() {', '    function _lw_sendLogin102(');
+        const gateSrc = sourceAst.symbols(authSrc, 'agar-auth.js').members('_lw_authServerGate');
         const gate = (lm) => new Function('legendmod', gateSrc + '\nreturn _lw_authServerGate();')(lm);
         check('SEC-2: Discord gate: send only on an Expanding Land host, skip after a beacon from another host, wait on a plain private server', gate({ isLegendWorld: true, serverType: 'expandingland', _lmElTokenHost: true }) === 'send' &&
             gate({ isLegendWorld: true, serverType: 'expandingland', _lmElTokenHost: false }) === 'skip' &&
@@ -1715,7 +1714,7 @@ pending.push((async () => {
         check('R20-3/4: onClose() reconnects senpa.io / mi.com / garix.io by host or bounded proxy token, never ami.com; a bare ffa.legendmod host is none', txt.senpa && txt.mi && txt.garix && !txt.ami && !txt.ffaBare && txt.ffa && !txt.elQuery, JSON.stringify(txt));
         /* ws-client sendNick / sendNick2 accepted-connection identity (#72: never read #server-token box) */
         /* sendNick and sendNick2, the end of ws-spawn.js (#80 C1 slice of ws-client.js) */
-        const nickFull = cut(wsSrc, '        sendNick(nick) {', '\n    });\n    window._lmCore_ws_spawn');
+        const nickFull = sourceAst.symbols(wsSrc, 'ws-client.js').through('sendNick', 'sendNick2');
         const testSendNick = (tokenVal, viaNick2, opts) => {
             let flushed = 0;
             const sent = [];
@@ -1760,8 +1759,8 @@ pending.push((async () => {
         /* setMainButtons (app-play-controls.js) + updateWorldSpecButton + onPlay() host checks (onPlay: app-play-entry.js) */
         const menuSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-play-controls.js'), 'utf8').replace(/\r\n/g, '\n');
         const playSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-play-entry.js'), 'utf8').replace(/\r\n/g, '\n');
-        const smbSrc = cut(menuSrc, '        setMainButtons() {', '\n    });\n    window._lmCore_app_play_controls = true;');
-        const onPlaySrc = cut(playSrc, '        onPlay() {', '        onSpectate() {');
+        const smbSrc = sourceAst.symbols(menuSrc, 'app-play-controls.js').members('setMainButtons');
+        const onPlaySrc = sourceAst.symbols(playSrc, 'app-play-entry.js').members('onPlay');
         const testMenu = (wsUrl, typedWs, typedTok) => {
             const handlers = {};
             let hidMenu = 0, played = 0, worldSpecShown = false, wsCalls = 0, btnCreated = false, statsToggled = 0;
@@ -1875,9 +1874,13 @@ pending.push((async () => {
      * never connects and the 3-attempt budget holds. */
     {
         const dts = fs.readFileSync(path.join(root, 'developers', 'types', 'config.d.ts'), 'utf8').replace(/\r\n/g, '\n');
-        const decl = cut(dts, 'interface LmMaster {\n', '\n}\n').split('\n')
-            .map((line) => /^ {4}(\w+)(\??)(\(|: )(.*?);?$/.exec(line)).filter((x) => !!x)
-            .map((x) => ({ name: x[1], optional: x[2] === '?', method: x[3] === '(', type: x[4] }));
+        /* the members of interface LmMaster: name, optional, method, declared type of a field */
+        const dtsAst = sourceAst.symbols(dts, 'config.d.ts'), dtsTs = dtsAst.ts;
+        const decl = dtsAst.findAs('LmMaster', dtsTs.isInterfaceDeclaration).members
+            .flatMap((m) => m.name && dtsTs.isIdentifier(m.name) ? [{
+                name: m.name.text, optional: !!m.questionToken, method: dtsTs.isMethodSignature(m),
+                type: dtsTs.isPropertySignature(m) && m.type ? m.type.getText(dtsAst.sf) : ''
+            }] : []);
         const kindOk = (type, v) => type.split('|').map((k) => k.trim()).some((k) => k === 'null' ? v === null : k === 'string' || k === 'number' || k === 'boolean' ? typeof v === k :
             /^(Record<|Lm)/.test(k) ? !!v && typeof v === 'object' : false);
         const fresh = createMasterHarness();
@@ -2044,7 +2047,7 @@ pending.push((async () => {
 /* private room address in the server box: #server-connect (gameServerConnect) opens the room window's
  * Join with the room code instead of the spent single-use ticket; the box shows the room without ?t= */
 (() => {
-    const ms = cut(src, '        updateServerInfo() {', '        gameServerReconnect() {');
+    const ms = srcAst.members('updateServerInfo', 'gameServerReconnect');
     const rooms = [], connects = [], boxes = {};
     const win = { _lmIsRoomUrl: (u) => typeof u === 'string' && u.indexOf('/el-room/') !== -1, _lmRoomOpen: (t, c) => rooms.push(t + ':' + c),
         core: { connect: (u) => connects.push(u) }, master: null };
@@ -2075,7 +2078,7 @@ pending.push((async () => {
     const base = { window: w.win, master, LM: L, console: { log: noop, warn: noop, error: noop }, Date: { now: () => w.now }, setTimeout: () => 0, clearTimeout: noop,
         setInterval: () => 0, clearInterval: noop, ReqPing: noop, Object, Array, String, Number, Boolean, JSON, Math, DataView, ArrayBuffer, undefined };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
-    const real = new Function('scope', 'with (scope) { return ({' + cut(src, '        onOpen() {\n', '        onError(t) {') + '}); }')(scope);
+    const real = new Function('scope', 'with (scope) { return ({' + srcAst.members('LM/onOpen', 'onError') + '}); }')(scope);
     let sent = [];
     Object.assign(L, { onOpen: real.onOpen, _lmNetDiagStart: noop, createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (v) => sent.push(v), protocolVersion: 23, clientVersion: 31200 });
     const open = (url, integrity) => {
@@ -2125,7 +2128,7 @@ pending.push((async () => {
             _lmResetRealmRecovery() { },
             login: () => { masterLogins.push({ ws: LM.ws, seq: LM._connectSeq }); }
         };
-        const discSrc = cut(src, '        disconnect() {\n', '        sendNick(nick) {');
+        const discSrc = srcAst.members('disconnect');
         const win = new Proxy({
             agarioUID: loggedIn ? 'uid' : '', expandingLandUID: '', _lmReplayQuiet: false,
             logout() { this.agarioUID = ''; this.expandingLandUID = ''; masterState.context = null; },
@@ -2146,7 +2149,7 @@ pending.push((async () => {
             pauseVideos: () => calls.push('pv'), Universalchatfix: () => calls.push('ucf'), preEmbPassword: () => calls.push('pep')
         };
         const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
-        const onOpenSrc = cut(src, '        onOpen() {\n', '        onError(t) {');
+        const onOpenSrc = srcAst.members('LM/onOpen', 'onError');
         LM = Object.assign(new Function('scope', 'with (scope) { return ({' + methods + ',\n' + onOpenSrc + '}); }')(scope), {
             flushCellsData() { }, replayfunctions() { }, flushMegaFFAscore() { }, _lmResetFreezeDetector() { }, _lmNetDiagEnd() { },
             createView: (n) => new DataView(new ArrayBuffer(n)),
@@ -2609,14 +2612,14 @@ pending.push((async () => {
     win.lmProtocolAdapters = undefined; /* own key: the adapters make their own (onOpen: the agar.io handshake) */
     installAdapters(scope);
     const parts = [
-        cut(src, '        onOpen() {\n', '        onError(t) {'),
+        srcAst.members('LM/onOpen', 'onError'),
         block(src, '        _lmNetDiagStart() {'),
         block(src, '        _lmNetDiagEnd() {'),
         block(src, '        _lmWuRx() {'),
         block(src, '        _lmConnPhase() {'),
         block(src, '        _lmClearWorldSpectatePending() {'),
         block(src, '        _lmClearServerCounts() {'),
-        cut(src, '        onClose(t) {\n', '        replayfunctions() {')
+        srcAst.members('LM/onClose', 'replayfunctions')
     ];
     const lm = Object.assign(new Function('scope', 'with (scope) { return ({' + parts.join(',\n') + '}); }')(scope), {
         _connectSeq: 1, serverType: 'agario', integrity: true, connectionIntegrity: true, protocolVersion: 23, clientVersion: 31200,

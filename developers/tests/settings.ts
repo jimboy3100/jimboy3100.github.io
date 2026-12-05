@@ -10,6 +10,7 @@ import vm = require('vm');
 import path = require('path');
 import hostHelpers = require('./lib/host-helpers');
 import jsscan = require('./lib/jsscan');
+import sourceAst = require('./lib/source-ast');
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const root = path.join(__dirname, '..', '..');
@@ -19,6 +20,8 @@ const cut = (a: string, b: string): string => {
     if (i < 0 || j < 0) throw new Error('not found in ogario.v4.js: ' + a);
     return main.slice(i, j);
 };
+/* the code of ogario.v4.js by symbol name (lib/source-ast.ts) */
+const mainAst = sourceAst.symbols(main, 'ogario.v4.js');
 let fail = 0;
 const check = (n: string, c: unknown, info?: unknown): void => {
     console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : ' [' + String(info) + ']'));
@@ -214,12 +217,12 @@ ctx.LMEvents = {
 vm.createContext(ctx);
 /* lmSettingNames escapes with the engine's _lmG1e (stats/history-badges.js, which loads first; here without its owner module, with the same output) */
 vm.runInContext((/^function _lmG1e\(s\) \{.*$/m.exec(_lmReadSource('LMexpress/engine/core/stats/history-badges.js')) || [''])[0], ctx);
-vm.runInContext(cut('function readLocalStorageJSON(', '/* ─── Persistent Skin & Audio Storage'), ctx);
-vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);
-vm.runInContext(cut('var defaultSettings = {', 'cimg2 = new Image;'), ctx);
-vm.runInContext(cut('var defaultmapsettings = {', '/* ─── §3.3 profiles'), ctx);
+vm.runInContext(mainAst.span('readLocalStorageJSON'), ctx);
+vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), ctx);
+vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), ctx);
+vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
 /* render-backend-pref.js (loaded just after map-settings.js): the renderer setting's fold, page choice and Settings change */
-vm.runInContext(cut('var _lmRenderBackend = ', 'window._lmCore_render_backend_pref'), ctx);
+vm.runInContext(mainAst.span('_lmRenderBackend', 'window._lmCore_render_backend_pref'), ctx);
 vm.runInContext('var profiles = [];', ctx);
 const D = ctx.LM_SETTINGS_DEFAULTS, SCH = ctx.LM_SETTINGS_SCHEMA, V = ctx.lmSettingValue;
 
@@ -289,8 +292,8 @@ check('maximum Multibox players: shipped 2 (P1 + P2), the slider range 2-6 step 
     main.includes('this.addSliderBox(".multiBox", "multiboxAmount", 2, 6, 1);'));
 
 // ── S1 the import path
-const impLoop = cut('                    var _impS = importValue.ogarioSettings;', "                if (Object.prototype.hasOwnProperty.call(importValue, 'ogarioThemeSettings')");
-const impFn = vm.runInContext('(function (importValue) {\n' + impLoop.replace(/\}\s*$/, '') + '\n})', ctx) as (v: { ogarioSettings: Record<string, unknown> }) => void;
+const impLoop = mainAst.block('_impS');
+const impFn = vm.runInContext('(function (importValue) {\n' + impLoop + '\n})', ctx) as (v: { ogarioSettings: Record<string, unknown> }) => void;
 const imported = { ogarioSettings: { macroFeeding: -100, fpsLimit: 'x', massFormat: 1.7, showMass: 'false', positionClass: 'toast-middle', scanTrickDirections: 8, scanTrickDistance: 20000, scanTrickRounded: false, nope: 1, profileNumber: 30, animation: Infinity } };
 impFn(imported);
 check('import: values fitted, unusable ones dropped (their defaults apply)', J(imported.ogarioSettings) === J({ macroFeeding: 1, massFormat: 2, showMass: false, profileNumber: 30, shortMass: true }));
@@ -302,7 +305,7 @@ impFn(importedR);
 check('import: an old recordReplays false is dropped quietly (every game is recorded)', J(importedR.ogarioSettings) === J({ showMass: false }));
 
 // ── S1 loading (the real loadSettings)
-const app = vm.runInContext('({\n' + cut('        loadSettings() {', '        exportSettings() {') + '\n})', ctx) as AppSaveObj;
+const app = vm.runInContext('({\n' + mainAst.span('loadSettings', 'exportSettings') + '\n})', ctx) as AppSaveObj;
 ctx.ogario = {};
 const saved = Object.assign({}, D, { fpsLimit: 145, massFormat: 1.7, macroFeeding: 3, hudBlur: 3, showMass: !D.showMass, positionClass: 'toast-middle', scanTrickDirections: 8, scanTrickDistance: 20000, scanTrickRounded: false, messageSound: 'spam.mp3' });
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(saved));
@@ -322,7 +325,7 @@ check('HUD background blur: off (0) by default, 0-8 px, a saved value is read ag
         createElement: (): HbStyle => ({ id: '', textContent: '' })
     };
     const hctx = vm.createContext({ Math, document: hb, defaultmapsettings: { hudBlur: 0 } }) as vm.Context & { defaultmapsettings: { hudBlur: number } };
-    const A = vm.runInContext('({\n' + cut('        applyHudBlur() {', '        displayTime() {') + '\n})', hctx) as { applyHudBlur(): void };
+    const A = vm.runInContext('({\n' + mainAst.span('applyHudBlur') + '\n})', hctx) as { applyHudBlur(): void };
     A.applyHudBlur();
     const off = hb.head.kids.length === 0;
     hctx.defaultmapsettings.hudBlur = 4; A.applyHudBlur();
@@ -473,7 +476,7 @@ S.lbPassToast = D.lbPassToast;
     check('pass toast off: nothing', toasts.length === 2);
 }
 check('sound mixer: the notification sounds volume (1) and audio ducking (off) are settings again, a saved value is read', D.volNotifications === 1 && D.audioDucking === false && J(SCH.volNotifications.range) === J([0, 1, 0.01]) && S.audioDucking === true && S.volNotifications === 0.2);
-vm.runInContext(cut('/* Settings > Sounds: a volume setting is a number', 'function checkIfPlayerIsInView'), ctx);
+vm.runInContext(mainAst.span('_lmVol01', 'checkIfPlayerIsInView'), ctx);
 S.volMaster = 0.5; S.volChat = 0.4; S.volGameplay = 1;
 check('sound volume: own volume x master; other sounds the master only; video level x master', Math.abs(ctx.lmSoundVolume('volChat') - 0.2) < 1e-12 && ctx.lmSoundVolume('volGameplay') === 0.5 && ctx.lmSoundVolume('') === 0.5 && Math.abs(ctx._lmVideoVol(0.8) - 0.4) < 1e-12);
 S.volMaster = 'x'; S.volChat = 7;
@@ -506,7 +509,7 @@ ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, save
 app.loadSettings();
 check('timeFormat is no setting: refused, and a saved value is skipped on load', !('timeFormat' in D) && V('timeFormat', 2) === undefined && !('timeFormat' in S));
 {
-    const csrc = cut('displayTime() {', '/* The clock has a fixed top');
+    const csrc = mainAst.span('displayTime');
     const cctx = { defaultmapsettings: { showTime: true, timeFormat: 2 }, $() { return { hide() { } }; }, setInterval() { return 1; }, clearInterval() { }, Date: function () { return { toLocaleString: () => 'DATE+TIME', toLocaleTimeString: () => 'TIME', getHours: () => 1, getMinutes: () => 2, getSeconds: () => 3 }; } } as unknown as vm.Context;
     vm.createContext(cctx);
     const clock = vm.runInContext('({' + csrc.trim().replace(/,\s*$/, '') + '})', cctx) as { timeHUD: { textContent?: string }; _lmClockClear(): void; displayTime(): void };
@@ -524,7 +527,7 @@ ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, save
 app.loadSettings();
 check('zoomSmooth is no setting: refused, and a saved value is skipped on load', !('zoomSmooth' in D) && !('zoomSmooth' in SCH) && V('zoomSmooth', 40) === undefined && !('zoomSmooth' in S));
 {
-    const zsrc = cut('setScale(size, fit, unitPlaying) {', 'LM.viewScale = this.scale;') + 'LM.viewScale = this.scale; }';
+    const zsrc = mainAst.symbol('setScale');
     const zctx = { defaultmapsettings: { zoomSmooth: 40 }, LM: {} as { viewScale?: number } };
     vm.createContext(zctx);
     const cam = vm.runInContext('({' + zsrc + '})', zctx) as { getTargetScale(): number; scale: number; _lmFrameF: number; setScale(a: number, b: number): void };
@@ -678,8 +681,8 @@ check('text values in events are cut at 500 characters, the save keeps the whole
 S.messageSound = D.messageSound;
 
 // ── S5 the real setSettings
-const ss = cut('        setSettings(id, checked) {', '        profiling() {');
-const app2 = vm.runInContext('({\n' + ss + cut('        _lmChoiceSync(name) {', '        addSliderBox(id, name') + '\n})', ctx) as AppMenuObj;
+const ss = mainAst.span('setSettings', 'profiling');
+const app2 = vm.runInContext('({\n' + ss + mainAst.span('_lmChoiceSync') + '\n})', ctx) as AppMenuObj;
 app2.saveSettings = app.saveSettings;
 app2._lmLoadOptSounds = function () { };
 ctx.hotkeys = {};
@@ -772,7 +775,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     ctx.confirm = () => true;
     ctx.application = app2;
     ctx.box = mk('box');
-    const pre = cut('                var _lmTx = function (k, en) {', '                /* the NEW badges');
+    const pre = mainAst.through('_lmTx', 'undoBtn.on(\'click\')');
     vm.runInContext('(function () {\n' + pre + '\n})();', ctx);
     const row = made.find((o) => o.html.indexOf('lm-presets-row') >= 0)!, undo = made.find((o) => o.html.indexOf('lm-preset-undo') >= 0)!;
     const g0 = S.showGrid, m0 = S.macroFeeding;
@@ -949,7 +952,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
 
 // ── S5c one path for a value
 {
-    const H = vm.runInContext('({\n' + ss + cut('        toggleSkins() {', '        /* a board (leaderboard-positions') + '\n})', ctx) as AppMenuObj;
+    const H = vm.runInContext('({\n' + ss + mainAst.span('toggleSkins', 'boardText') + '\n})', ctx) as AppMenuObj;
     H.saveSettings = app.saveSettings;
     H._lmChoiceSync = app2._lmChoiceSync;
     const fx: string[] = [];
@@ -976,7 +979,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
         const jellyWas = S.jellyPhisycs;
         H.setSettings('performanceMode', true);
         check('setSettings("performanceMode") of an old script: no setting, the effects unchanged', !('performanceMode' in S) && S.highDPI === true && S.jellyPhisycs === jellyWas && rs === 2);
-        const presetSet = vm.runInContext('(function (application) {' + cut('                var setOpt = function (k, v) {', '                /* The values from before the first of consecutive presets') + 'return setOpt; })', ctx) as (app: AppMenuObj) => (k: string, v: unknown) => void;
+        const presetSet = vm.runInContext('(function (application) {' + mainAst.span('setOpt') + 'return setOpt; })', ctx) as (app: AppMenuObj) => (k: string, v: unknown) => void;
         presetSet(H)('highDPI', false);
         check('a preset without the menu: High DPI through setSettings (canvas resized, copy in ogario)', rd(S, 'highDPI') === false && rd(ctx.ogario, 'highDPI') === false && rs === 3);
         fx.length = 0; S.hudMergeSound = false;
@@ -1061,7 +1064,7 @@ check('mention notification: off by default', D.mentionNotify === false);
     check('mention notification: shown for a mention in a hidden tab, once per 5 s, not with the tab shown, the switch off or no mention', one && shown.length === 1);
 }
 ctx.legendmod = ctx.ogario = { showFood: true, _lmFoodAutoHid: false, play: true };
-const F = vm.runInContext('({\n' + cut('        setShowFood() {', '        /* Show/hide HUD (Alt+H)') + cut('        onPlay() {', '        join() {') + '\n})', ctx) as {
+const F = vm.runInContext('({\n' + mainAst.span('setShowFood') + mainAst.span('onPlay', 'join') + '\n})', ctx) as {
     play: () => void; hideMenu: () => void; onJoin: () => void; sendPlayerJoin: () => void;
     setShowFood(): void; onPlay(): void; onSpectate(): void;
 };
@@ -1081,7 +1084,7 @@ ctx.hotkeysSetup = { inputClassName: 'custom-key-in', getPressedKey: (e: { k: st
 ctx.application = { showMenu() { } };
 ctx.addEventListener = function () { };
 ctx.document.addEventListener = function () { };
-vm.runInContext(cut('    var _lmHeldByCode = {};', '    var _lmMouseHeld = {};'), ctx);
+vm.runInContext(mainAst.span('_lmHeldByCode', '_lmMouseHeld'), ctx);
 const kev = (k: string) => ({ k, keyCode: k.charCodeAt(0), target: { tagName: 'CANVAS', className: '' }, preventDefault() { } });
 ctx.document.onkeydown!(kev('Q')); ctx.hotkeys.Q = ''; ctx.document.onkeyup!(kev('Q'));
 ctx.hotkeys.Q = 'hk-scanTrick'; ctx.document.onkeydown!(kev('Q')); ctx.hotkeys.Q = 'hk-other'; ctx.document.onkeyup!(kev('Q'));
@@ -1115,7 +1118,7 @@ const box = (sel: string) => {
 };
 ctx.$ = box as unknown as (x?: unknown) => unknown;
 ctx.ogarcopythelb = {};
-const P = vm.runInContext('({\n' + cut('        loadProfiles(importMode) {', '        setProfile(allocated) {') + '\n})', ctx) as ProfileAppObj;
+const P = vm.runInContext('({\n' + mainAst.span('loadProfiles', 'setProfile') + '\n})', ctx) as ProfileAppObj;
 P.saveSettings = app.saveSettings;
 ctx.application = P;
 P.setSkinPreview = function () { };
@@ -1124,7 +1127,7 @@ P.setProfileboxShadow = function () { };
 P.ensureMbSlots = function () { };
 P.setProfile = function () { this.setProfileCalls = (this.setProfileCalls || 0) + 1; };
 P.saveProfileFields = function () { this.savedFields = (this.savedFields || 0) + 1; };
-P._lmMbSlotsLoad = (vm.runInContext('({\n' + cut('        _lmMbSlotsLoad(adopt, stored) {', '        /* ─── mbSlots: player slot') + '\n})', ctx) as { _lmMbSlotsLoad: ProfileAppObj['_lmMbSlotsLoad'] })._lmMbSlotsLoad;
+P._lmMbSlotsLoad = (vm.runInContext('({\n' + mainAst.span('_lmMbSlotsLoad') + '\n})', ctx) as { _lmMbSlotsLoad: ProfileAppObj['_lmMbSlotsLoad'] })._lmMbSlotsLoad;
 const named = (n: number): ProfileEntry[] => Array.from({ length: n }, (_, i) => ({ nick: 'P' + i, clanTag: 'T', skinURL: 'https://i.imgur.com/s' + i + '.png', color: '#00ff00' }));
 const nicks = () => (vm.runInContext('profiles', ctx) as ProfileEntry[]).map((p) => p.nick);
 const extraNicks = () => (JSON.parse(ctx.localStorage.getItem('ogarioPlayerProfilesExtra') || '[]') as ProfileEntry[]).map((p) => p.nick);
@@ -1216,7 +1219,7 @@ interface DepWrapper {
     attr(k: string, v?: string): string | DepWrapper | undefined;
     removeAttr(k: string): DepWrapper;
 }
-const depSrc = cut('var DEPS = {', 'app._lmDepRefresh = refresh;');
+const depSrc = mainAst.span('DEPS', 'app._lmDepRefresh');
 const rows: Record<string, DepRow> = {};
 const row = (k: string): DepRow => rows[k] || (rows[k] = { cls: new Set<string>(), at: {} });
 const wrap = (it: DepRow): DepWrapper => ({
@@ -1253,7 +1256,7 @@ check('No skins on: custom, vanilla and own vanilla skins dimmed, naming No skin
     ['customSkins', 'vanillaSkins', 'ownVanillaSkin'].every((k) => depWhy(k) === 'pkg.hor0w.depOffWhile noSkins') && depWhy('videoSkins') === '',
     ['customSkins', 'vanillaSkins', 'ownVanillaSkin'].map(depWhy).join('|'));
 {
-    const shown = vm.runInNewContext(cut('function lmSkinsShown() {', '/* Dying Light in the world renderers.') + '\n[lmSkinsShown(), (window.legendmod.showCustomSkins = false, lmSkinsShown())]',
+    const shown = vm.runInNewContext(mainAst.span('lmSkinsShown') + '\n[lmSkinsShown(), (window.legendmod.showCustomSkins = false, lmSkinsShown())]',
         { defaultmapsettings: { customSkins: true, vanillaSkins: true, ownVanillaSkin: true }, window: { legendmod: { showCustomSkins: true } } }) as boolean[];
     check('No skins on (LM.showCustomSkins false): no cell draws a skin whatever the three switches say', shown[0] === true && shown[1] === false);
 }
@@ -1274,8 +1277,8 @@ check('No skins off: the skin switches are not dimmed', ['customSkins', 'vanilla
     /* every text a dimmed option's note is made of (lmT keys, the lmDep* labels) is translated in every language */
     const i18nDir = path.join(root, 'developers', 'i18n', 'src'), table: Record<string, Record<string, string>> = {};
     for (const f of fs.readdirSync(i18nDir)) if (f.endsWith('.json')) Object.assign(table, JSON.parse(fs.readFileSync(path.join(i18nDir, f), 'utf8')));
-    const noteKeys = Array.from(new Set(Array.from(depSrc.matchAll(/lmT\('([^']+)'/g), (m) => m[1])
-        .concat(Array.from(depSrc.matchAll(/_lmMenuText\('(lmDep[^']+)'\)/g), (m) => 'settings.' + m[1]))));
+    const noteKeys = Array.from(new Set(Array.from(depSrc.matchAll(/lmT\s*\(\s*'([^']+)'/g), (m) => m[1])
+        .concat(Array.from(depSrc.matchAll(/_lmMenuText\s*\(\s*'(lmDep[^']+)'\s*\)/g), (m) => 'settings.' + m[1]))));
     const langs = Object.keys(table['settings.lmDepNeeds'] || {}).filter((l) => /^[a-z]{2}$/.test(l));
     const untranslated = noteKeys.filter((k) => !table[k] || langs.some((l) => !table[k][l]));
     check('the dimmed options\' notes use only texts translated in all ' + langs.length + ' languages (' + noteKeys.length + ' texts)',
@@ -1288,11 +1291,11 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
 /* what a dimmed option really draws */
 {
-    vm.runInContext(cut('function _lmBorderColorNow() {', '/* Translations: window.lmT'), ctx);
+    vm.runInContext(mainAst.span('_lmBorderColorNow'), ctx);
     const bm = /!_elMapMaterialHandled &&\s*defaultmapsettings\.showMapBorders[\s\S]*?(?= {16}if \(window\.clientProfiler\)\s*window\.clientProfiler\.recordGrid\()/.exec(main);
     const border = bm ? 'if (' + bm[0] : '';
     check('the Canvas map border block found', border.indexOf('this.drawMapBorders(') > 0);
-    const rings = cut('                if (defaultmapsettings.oppRings) {', '                if (defaultmapsettings.splitRange) {');
+    const rings = mainAst.span('if(defaultmapsettings.oppRings)');
     const run = (src: string, set: Partial<SettingsMap>): Array<[string, string?]> => {
         Object.assign(dmsDep, D, set);
         const calls: Array<[string, string?]> = [];
