@@ -1010,13 +1010,16 @@ function lmThemeValue(key, value) {
     if (typeof def === 'string') {
         if (typeof value !== 'string')
             return undefined;
-        /* files moved into LMexpress/ on 2026-11-29 under the same names (cursors/ -> assets/cursors/,
-         * banners/dyinglight/ -> assets/dyinglight/, banners/ -> assets/icons/): saved themes and imported
-         * settings may still hold the old address, which is gone */
+        /* old addresses saved themes and imported settings may hold: files moved into LMexpress/ on 2026-11-29 under
+         * the same names (cursors/ -> assets/cursors/, banners/dyinglight/ -> assets/dyinglight/, banners/ -> assets/icons/) */
         var s = value.replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io))\/(cursors|banners\/dyinglight|banners)\//, function (m, site, dir) { return site + '/LMexpress/assets/' + (dir === 'banners' ? 'icons' : dir === 'cursors' ? 'cursors' : 'dyinglight') + '/'; })
             /* the old OGARio host (cdn.ogario.ovh) no longer resolves: its cursors 01-42 and the menu
              * pattern have local copies under the same names */
-            .replace(/^https?:\/\/cdn\.ogario\.ovh\/static\/img\/(?:cursors\/(cursor_(?:0[1-9]|[1-3]\d|4[0-2])\.cur)|pattern\.png)$/, function (m, cur) { return 'https://www.legendmod.ml/LMexpress/assets/' + (cur ? 'cursors/' + cur : 'icons/static/img/pattern.png'); });
+            .replace(/^https?:\/\/cdn\.ogario\.ovh\/static\/img\/(?:cursors\/(cursor_(?:0[1-9]|[1-3]\d|4[0-2])\.cur)|pattern\.png)$/, function (m, cur) { return 'https://www.legendmod.ml/LMexpress/assets/' + (cur ? 'cursors/' + cur : 'icons/static/img/pattern.png'); })
+            /* duplicate pictures removed from assets/icons/ (REPO-O9; a banners/ address moved above too): the byte-identical copy that stays */
+            .replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io)\/)LMexpress\/assets\/icons\/(iconJustWatchPro\.png|iconexpanding-land\.png|expanding-land-50bots\.png|Lcclan33\.jpg)$/, function (m, site, n) {
+            return site + (n === 'iconJustWatchPro.png' ? 'LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png' : n === 'Lcclan33.jpg' ? 'Lc/articles/images/indonesia-inggris.jpg' : 'banners/' + n);
+        });
         if (rule && rule.choices)
             return rule.choices.indexOf(s) >= 0 ? s : undefined;
         if (rule && rule.color)
@@ -1046,8 +1049,6 @@ cimg5.crossOrigin = 'anonymous';
 cimg5.src = defaultSettings.commanderImage5;
 cimg6 = new Image;
 cimg6.src = defaultSettings.commanderImage6;
-//cimg7 = new Image;
-//cimg7.src = 'https://www.legendmod.ml/LMexpress/assets/icons/iconLcForCanvas.png';
 /* the icon name: window[val] and assets/icons/<val>.png; producer-owned certificate for B43 static PNGs.
  * Declared here, set by the block right below before anything calls them (world/cell-model.js and
  * the render files at run time; app/app-skins.js sets neither) */

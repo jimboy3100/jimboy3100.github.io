@@ -56,8 +56,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 - Control bindings are not settings: they live in the Hotkeys window only.
 - Theme values follow the same pattern with `LM_THEME_SCHEMA` and `lmThemeValue`. `lmThemeValue` also
   maps old picture addresses of stored and imported themes: `cursors/`, `banners/` and
-  `banners/dyinglight/` (moved under `LMexpress/assets/` on 2026-11-29) and the dead
-  `cdn.ogario.ovh` cursors and menu pattern (to the local copies).
+  `banners/dyinglight/` (moved under `LMexpress/assets/` on 2026-11-29), the dead
+  `cdn.ogario.ovh` cursors and menu pattern (to the local copies) and the duplicate pictures removed
+  from `assets/icons/` (`iconJustWatchPro.png`, `iconexpanding-land.png`, `expanding-land-50bots.png`,
+  `Lcclan33.jpg`: to the byte-identical copy that stays).
 
 ## Entry points
 

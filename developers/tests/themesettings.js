@@ -77,6 +77,23 @@ check('the schema names only real theme settings of the right type', Object.keys
 check('the schema is frozen', Object.isFrozen(SCH) && Object.keys(SCH).every(k => Object.isFrozen(SCH[k])));
 check('a saved theme picture at its old address (moved into LMexpress/ on 2026-11-29) loads from the new folder; other addresses stay', V('customCursor', 'https://www.legendmod.ml/cursors/cursor_05.cur') === 'https://www.legendmod.ml/LMexpress/assets/cursors/cursor_05.cur' && V('customCursor', 'http://jimboy3100.github.io/cursors/cursor_31.cur') === 'http://jimboy3100.github.io/LMexpress/assets/cursors/cursor_31.cur' && V('commanderImage', 'https://www.legendmod.ml/banners/drawCommander.png') === 'https://www.legendmod.ml/LMexpress/assets/icons/drawCommander.png' && V('menuBg', 'https://legendmod.ml/banners/static/img/pattern.png') === 'https://legendmod.ml/LMexpress/assets/icons/static/img/pattern.png' && V('customBackground', 'https://www.legendmod.ml/banners/dyinglight/backgrounds/back0-1920.webp') === 'https://www.legendmod.ml/LMexpress/assets/dyinglight/backgrounds/back0-1920.webp' && Object.keys(TD).every(k => typeof TD[k] !== 'string' || V(k, TD[k]) === TD[k]) && V('customCursor', 'https://example.com/cursors/cursor_05.cur') === 'https://example.com/cursors/cursor_05.cur' && V('menuBg', 'https://www.legendmod.ml/LMexpress/banners/x.png') === 'https://www.legendmod.ml/LMexpress/banners/x.png');
 {
+    /* REPO-O9: the duplicate pictures removed from LMexpress/assets/icons/; a saved / imported theme may hold
+     * their address there or their banners/ address of before the 2026-11-29 move */
+    const gone = ['iconJustWatchPro.png', 'iconexpanding-land.png', 'expanding-land-50bots.png', 'Lcclan33.jpg'];
+    const sites = ['https://www.legendmod.ml', 'https://legendmod.ml', 'http://jimboy3100.github.io'];
+    const off = [];
+    for (const n of gone)
+        for (const site of sites)
+            for (const dir of ['LMexpress/assets/icons/', 'banners/'])
+                for (const k of ['commanderImage6', 'customBackground']) {
+                    const u = site + '/' + dir + n, v = V(k, u);
+                    const rel = typeof v === 'string' && v.startsWith(site + '/') ? v.slice(site.length + 1) : '';
+                    if (!rel || rel === 'LMexpress/assets/icons/' + n || !fs.existsSync(path.join(root, rel)))
+                        off.push(k + ' ' + u + ' -> ' + J(v));
+                }
+    check('a saved theme picture at the address of a removed duplicate (iconJustWatchPro, iconexpanding-land, expanding-land-50bots, Lcclan33) loads its copy that stays, on the same site', off.length === 0 || (console.log('   ' + off.join('; ')), false));
+}
+{
     const helper = fs.readFileSync(path.join(root, 'LMexpress/utils/legendhelper.js'), 'utf8');
     const local = [...helper.matchAll(/https:\/\/www\.legendmod\.ml\/(LMexpress\/assets\/[\w/.]+\.(?:cur|png))/g)].map(m => m[1]);
     check('the Mod Info theme templates name no cdn.ogario.ovh address; the local cursors / pattern they name exist', !/ogario\.ovh/.test(helper) && local.length >= 9 && local.every(f => fs.existsSync(path.join(root, f))));
