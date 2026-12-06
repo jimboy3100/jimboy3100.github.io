@@ -154,3 +154,15 @@ interface LmMobileJoyZone { l: number; t: number; r: number; b: number }
 /* #leaderboard-hud with the compact leaderboard's state: 0 five rows, 1 ten, 2 all (set to 0 when
  * the leaderboard is found at start) */
 interface LmMobileLeaderboard extends HTMLElement { _lmExpanded: number }
+
+/* the window names LMmobile-editor.js and LMexpress/i18n.js write */
+interface Window {
+    /* LMmobile-editor.js: the control editor (LMmobile.js and app-menu.js read it) and its loaded flag */
+    LMMobileEditor?: LmMobileEditorApi;
+    _lmMobileEditorLoaded?: boolean;
+    /* LMexpress/i18n.js: agar.io's page texts: the language they are in, the texts of each language
+     * loaded (key -> text) and those of the current one */
+    i18n_lang: string;
+    i18n_dict: Record<string, Record<string, string>>;
+    i18_list: Record<string, string>;
+}

@@ -352,6 +352,15 @@ interface Window {
     drawApp?: LmAddonDrawApp;
     unsafeWindow?: LmDeltaAddonWindow;
     stat?: LibLmApi;
+    /* addons/VidMod.user.js reads these through its window parameter (typed Window): the old agar.io
+     * client's MC (config.d.ts declares the global) and the page's URL constructor */
+    MC?: LmMiniclipApi | null;
+    URL: typeof URL;
+    /* addons/compatibility/LMtoAgartool.js: the bridge's state for the AgarTool page (its own player,
+     * stats and dialog settings; their types are local to that file) */
+    ao2t?: { my: object; stat: object; cfg: object };
+    /* addons/compatibility/Neoprivate.js: the private server script's hook, run once a socket is set */
+    hs?: () => void;
 }
 
 /* LMexpress/addons/compatibility/LMtoAgartool.ts (the Legend Mod to AgarTool bridge, ExampleScripts/LMtoAgartool.js

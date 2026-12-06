@@ -137,3 +137,9 @@ interface LmDl {
     startup?: () => void;
     OPT_KEYS?: LmDlOptKey[];
 }
+
+/* the page globals utils/dyinglight.js reads that no other area writes */
+interface Window {
+    /* old Safari's AudioContext (acMake falls back to it) */
+    webkitAudioContext?: typeof AudioContext;
+}
