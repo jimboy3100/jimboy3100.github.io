@@ -11,6 +11,13 @@
  *   commit-msg <file>: rejects Co-Authored-By and similar attribution trailers and assistant or tool
  *     attribution lines (AGENTS.md, Authorship), and a change to the window.OgVer literal unless the title
  *     is exactly 'Version <OgVer>' (the changelog releases a build from that title: changelog-releases.js).
+ * install also defines the local merge driver "ours" (merge.ours.driver = true) that .gitattributes gives the
+ * generated outputs (merge=ours): a merge, rebase or cherry-pick keeps our side of them instead of writing
+ * conflict markers; uninstall removes it again.
+ *   post-merge, post-rewrite (rebase; an amend is left alone): run the incremental build of the merged sources,
+ *     build-node-typescript.js then build-typescript.js --write --changed ORIG_HEAD, and generated.js --base
+ *     ORIG_HEAD; they only warn (git has already merged): a failed build or a stale output is printed with what
+ *     to run, and the rewritten outputs are left to commit.
  *   pre-commit: `node --check` on the staged .js/.cjs/.mjs (their staged bytes), the classic TypeScript
  *     outputs of developers/typescript.sources.json whose source or output is staged against what
  *     build-typescript.js emits from the staged source, and
@@ -30,7 +37,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const cp = require("node:child_process");
 const HOOKS_DIR = 'developers/hooks';
-const HOOK_NAMES = ['commit-msg', 'pre-commit', 'pre-push'];
+const HOOK_NAMES = ['commit-msg', 'pre-commit', 'pre-push', 'post-merge', 'post-rewrite'];
+/* the merge driver of the generated outputs in .gitattributes (merge=ours): keeps our side, never conflict markers */
+const MERGE_DRIVER = { key: 'merge.ours.driver', value: 'true', nameKey: 'merge.ours.name', name: 'keep our side of a generated output (developers/tools/hooks.js; the build writes it again)' };
 const MANIFEST = 'developers/typescript.sources.json';
 function git(root, args, input) {
     const r = cp.spawnSync('git', args, { cwd: root, encoding: 'utf8', input: input ?? '', maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -66,9 +75,12 @@ function stagedPaths(root, pickaxe) {
     return r.out.split('\0').filter(Boolean);
 }
 /* ---------- install, uninstall, status ---------- */
-function localHooksPath(root) {
-    const r = git(root, ['config', '--local', '--get', 'core.hooksPath']);
+function localConfig(root, key) {
+    const r = git(root, ['config', '--local', '--get', key]);
     return r.status === 0 ? r.out.trim() : null;
+}
+function localHooksPath(root) {
+    return localConfig(root, 'core.hooksPath');
 }
 function isOurs(root, value) {
     if (!value)
@@ -91,16 +103,44 @@ function install(root) {
         console.error('FAIL core.hooksPath is already ' + s.value + ' in this repository; unset it first (git config --local --unset core.hooksPath)');
         return 1;
     }
+    const driver = localConfig(root, MERGE_DRIVER.key);
+    if (driver !== null && driver !== MERGE_DRIVER.value) {
+        console.error('FAIL ' + MERGE_DRIVER.key + ' is already "' + driver + '" in this repository; unset it first (git config --local --unset ' + MERGE_DRIVER.key + ')');
+        return 1;
+    }
     const r = git(root, ['config', '--local', 'core.hooksPath', HOOKS_DIR]);
     if (r.status !== 0) {
         console.error('FAIL git config --local core.hooksPath: ' + r.err.trim());
         return 1;
     }
+    const settings = [[MERGE_DRIVER.nameKey, MERGE_DRIVER.name], [MERGE_DRIVER.key, MERGE_DRIVER.value]];
+    for (const [key, value] of settings) {
+        const d = git(root, ['config', '--local', key, value]);
+        if (d.status !== 0) {
+            console.error('FAIL git config --local ' + key + ': ' + d.err.trim());
+            return 1;
+        }
+    }
     console.log('hooks installed: core.hooksPath = ' + HOOKS_DIR + ' (local config only; git commit --no-verify skips them)');
+    console.log('merge driver installed: ' + MERGE_DRIVER.key + ' = ' + MERGE_DRIVER.value + ' (generated outputs keep our side in a merge; the post-merge build writes them again)');
+    return 0;
+}
+/* removes the merge driver when it is the one install sets */
+function uninstallDriver(root) {
+    if (localConfig(root, MERGE_DRIVER.key) !== MERGE_DRIVER.value || localConfig(root, MERGE_DRIVER.nameKey) !== MERGE_DRIVER.name)
+        return 0;
+    const r = git(root, ['config', '--local', '--remove-section', 'merge.ours']);
+    if (r.status !== 0) {
+        console.error('FAIL git config --local --remove-section merge.ours: ' + r.err.trim());
+        return 1;
+    }
+    console.log('merge driver uninstalled: generated outputs merge as text again');
     return 0;
 }
 function uninstall(root) {
     const s = status(root);
+    if (uninstallDriver(root) !== 0)
+        return 1;
     if (s.state === 'not installed') {
         console.log('hooks not installed: nothing to do');
         return 0;
@@ -125,6 +165,9 @@ function printStatus(root) {
         console.log('hooks: not installed (core.hooksPath = ' + s.value + ', another hooks folder)');
     else
         console.log('hooks: not installed (node developers/tools/hooks.js install)');
+    const driver = localConfig(root, MERGE_DRIVER.key);
+    console.log(driver === MERGE_DRIVER.value ? 'merge driver: installed (' + MERGE_DRIVER.key + ' = ' + driver + ')'
+        : 'merge driver: not installed (' + (driver === null ? 'generated outputs merge as text' : MERGE_DRIVER.key + ' = ' + driver) + ')');
     return 0;
 }
 /* ---------- commit-msg ---------- */
@@ -485,7 +528,44 @@ async function prePush(root, args) {
     }
     return runPrePush(root, target);
 }
-const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry]';
+/* ---------- post-merge, post-rewrite ---------- */
+/* After git merged (the generated outputs kept our side): the incremental build writes them from the merged
+   sources, then generated.js reports any other stale output. Only warnings: the exit code is always 0. */
+async function rebuildAfter(root, what) {
+    const t0 = Date.now();
+    const base = git(root, ['rev-parse', '-q', '--verify', 'ORIG_HEAD^{commit}']).status === 0 ? 'ORIG_HEAD' : null;
+    const scope = base ? ['--changed', base] : [];
+    console.log(what + ': building the generated outputs from the merged TypeScript sources' + (base ? ' (sources changed since ' + base + ')' : ''));
+    const warnings = [];
+    let rewritten = 0;
+    for (const [name, script] of [['Node', 'developers/tools/build-node-typescript.js'], ['classic', 'developers/tools/build-typescript.js']]) {
+        if (!fs.existsSync(path.join(root, script)))
+            continue;
+        const r = await runNode(root, [path.join(root, script), '--write', ...scope]);
+        rewritten += (r.out.match(/^generated: /gm) || []).length;
+        const last = r.out.trim().split('\n').slice(-1)[0] || '';
+        if (r.status === 0)
+            console.log('ok   ' + name + ' build (' + r.ms + ' ms): ' + last);
+        else
+            warnings.push(name + ' build failed, its outputs are stale (' + r.out.trim().split('\n').slice(-6).join(' | ') + '); fix the sources, then run node ' + script + ' --write');
+    }
+    if (fs.existsSync(path.join(root, 'developers/tests/generated.js'))) {
+        const g = await runNode(root, [path.join(root, 'developers/tests/generated.js'), '--base', base || 'HEAD']);
+        if (g.status !== 0) {
+            const fails = g.out.split('\n').filter((l) => /^(?:FAIL|STALE)\b/.test(l) || /^\s+(?:Do not|run|fix)\b/i.test(l));
+            warnings.push('stale generated outputs (generated.js --base ' + (base || 'HEAD') + '):\n       ' + (fails.join('\n       ') || g.out.trim().split('\n').slice(-6).join('\n       ')));
+        }
+        else
+            console.log('ok   generated.js --base ' + (base || 'HEAD') + ' (' + g.ms + ' ms)');
+    }
+    for (const w of warnings)
+        console.log('WARN ' + w);
+    if (rewritten)
+        console.log(what + ': ' + rewritten + ' generated file(s) rewritten from the merged sources; review and commit them');
+    console.log(what + ' build ' + (warnings.length ? 'left ' + warnings.length + ' warning(s); generated.js fails until they are fixed' : 'ok') + ' (' + (Date.now() - t0) + ' ms)');
+    return 0;
+}
+const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry] | post-merge | post-rewrite <amend|rebase>';
 async function main(argv) {
     const cmd = argv[0];
     const root = topLevel(process.cwd());
@@ -501,10 +581,14 @@ async function main(argv) {
         return preCommit(root);
     if (cmd === 'pre-push')
         return prePush(root, argv.slice(1));
+    if (cmd === 'post-merge')
+        return rebuildAfter(root, 'post-merge');
+    if (cmd === 'post-rewrite')
+        return argv[1] === 'rebase' ? rebuildAfter(root, 'post-rewrite (rebase)') : 0;
     console.error(USAGE);
     return 2;
 }
-const api = { messageLines, ogVerChange, status, ATTRIBUTION_TRAILER, ATTRIBUTION_LINE, ASSISTANT_PHRASE, OGVER_LITERAL, HOOKS_DIR };
+const api = { messageLines, ogVerChange, status, ATTRIBUTION_TRAILER, ATTRIBUTION_LINE, ASSISTANT_PHRASE, OGVER_LITERAL, HOOKS_DIR, HOOK_NAMES, MERGE_DRIVER };
 Object.assign(module.exports, api);
 if (require.main === module) {
     main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => {

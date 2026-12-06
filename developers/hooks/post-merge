@@ -1,0 +1,4 @@
+#!/bin/sh
+# Legend Mod post-merge hook (opt-in: node developers/tools/hooks.js install): rebuilds the generated outputs
+# from the merged TypeScript sources and warns about stale ones; it never undoes the merge. The steps live in developers/tools/hooks.ts.
+exec node "$(dirname "$0")/../tools/hooks.js" post-merge "$@"

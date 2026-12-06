@@ -9,7 +9,10 @@
  *   - pre-push: a pushed stale classic output exits 1 and names the file, a clean push exits 0, a failing test
  *     (a stub verify.js) is refused until known-failures.json lists it, LM_PREPUSH_SKIP=<reason> is logged,
  *     a pushed sha other than HEAD is refused, and --dry lists the steps without running them;
- *   - install / uninstall / status report and set only the repository's own core.hooksPath;
+ *   - install / uninstall / status report and set only the repository's own core.hooksPath and merge driver;
+ *   - with the merge driver, a merge of two branches that both changed one generated output and the hash ledger
+ *     (merge=ours in .gitattributes) leaves no conflict markers and keeps our side, the .ts merges as text;
+ *     without it the same merge conflicts; the post-merge and post-rewrite hooks run (an amend builds nothing);
  *   - the global git config is untouched (a fake GIT_CONFIG_GLOBAL file and the user's own file, compared
  *     byte for byte). */
 'use strict';
@@ -22,6 +25,8 @@ const path = require("node:path");
 const cp = require("node:child_process");
 /* the parts of developers/tools/build-typescript.js used to regenerate an output (another compiler project) */
 const bt = require('../tools/build-typescript.js');
+/* developers/hooks holds exactly these wrappers (checked below); install needs every one */
+const HOOK_NAMES = ['commit-msg', 'pre-commit', 'pre-push', 'post-merge', 'post-rewrite'];
 const ROOT = path.join(__dirname, '..', '..');
 const HOOKS = path.join(ROOT, 'developers', 'hooks');
 const TOOL = path.join(ROOT, 'developers', 'tools', 'hooks.js');
@@ -162,11 +167,9 @@ nodeTest.test('pre-commit: a staged hand edit to a generated .js exits 1, a rege
 });
 nodeTest.test('install, uninstall and status set and report only the local core.hooksPath', () => {
     const r = repo();
-    base(r, {
-        'developers/hooks/commit-msg': fs.readFileSync(path.join(HOOKS, 'commit-msg'), 'utf8'),
-        'developers/hooks/pre-commit': fs.readFileSync(path.join(HOOKS, 'pre-commit'), 'utf8')
-    });
+    base(r, Object.fromEntries(HOOK_NAMES.filter((h) => h !== 'pre-push').map((h) => ['developers/hooks/' + h, fs.readFileSync(path.join(HOOKS, h), 'utf8')])));
     const local = () => r.git('config', '--local', '--get', 'core.hooksPath').out.trim();
+    const driver = () => r.git('config', '--local', '--get', 'merge.ours.driver').out.trim();
     /* install needs every hook wrapper, pre-push included */
     let s = r.hooks('install');
     assert.equal(s.status, 1, s.out);
@@ -179,13 +182,21 @@ nodeTest.test('install, uninstall and status set and report only the local core.
     s = r.hooks('install');
     assert.equal(s.status, 0, s.out);
     assert.equal(local(), 'developers/hooks');
-    assert.match(r.hooks('status').out, /^hooks: installed \(core\.hooksPath = developers\/hooks\)/m);
+    assert.equal(driver(), 'true');
+    assert.match(r.hooks('status').out, /^hooks: installed \(core\.hooksPath = developers\/hooks\)\nmerge driver: installed/m);
     /* the effective value in this repository is the local one; the fake global keeps its own */
     assert.equal(r.git('config', '--global', '--get', 'core.hooksPath').out.trim(), '/global/hooks/must/stay');
     s = r.hooks('uninstall');
     assert.equal(s.status, 0, s.out);
     assert.equal(local(), '');
-    assert.match(r.hooks('status').out, /^hooks: not installed/m);
+    assert.equal(driver(), '');
+    assert.match(r.hooks('status').out, /^hooks: not installed[^\n]*\nmerge driver: not installed/m);
+    /* a merge driver of another meaning is refused, not overwritten */
+    r.git('config', '--local', 'merge.ours.driver', 'my-tool %A');
+    assert.equal(r.hooks('install').status, 1);
+    assert.equal(driver(), 'my-tool %A');
+    assert.equal(local(), '');
+    r.git('config', '--local', '--unset', 'merge.ours.driver');
     /* another hooks folder is reported and left alone */
     r.git('config', '--local', 'core.hooksPath', '.husky');
     assert.match(r.hooks('status').out, /^hooks: not installed \(core\.hooksPath = \.husky, another hooks folder\)/m);
@@ -306,8 +317,54 @@ nodeTest.test('pre-push --dry lists the gate of this checkout and runs none of i
         /^pre-push --dry: \d+ step\(s\), nothing run$/m])
         assert.match(r.stdout, re);
 });
+nodeTest.test('merge=ours outputs merge without conflict markers once the driver is installed; the post-merge hook runs', () => {
+    const attrs = 'gen/a.js merge=ours\nledger.json merge=ours\n';
+    const files = (ts, js, ledger) => ({ 'gen/a.ts': ts, 'gen/a.js': js, 'ledger.json': ledger });
+    const ts0 = 'export {};\nconst a = 1;\n\n\n\nconst b = 2;\n';
+    function branches(r) {
+        base(r, { '.gitattributes': attrs, ...files(ts0, '// GENERATED\nconst a = 1;\nconst b = 2;\n', '{"a":"0"}\n') });
+        r.git('checkout', '-q', '-b', 'theirs');
+        for (const [rel, text] of Object.entries(files(ts0.replace('b = 2', 'b = 3'), '// GENERATED\nconst a = 1;\nconst b = 3;\n', '{"a":"theirs"}\n')))
+            r.put(rel, text);
+        assert.equal(r.git('commit', '-q', '--no-verify', '-am', 'theirs').status, 0);
+        r.git('checkout', '-q', 'master');
+        for (const [rel, text] of Object.entries(files(ts0.replace('a = 1', 'a = 4'), '// GENERATED\nconst a = 4;\nconst b = 2;\n', '{"a":"ours"}\n')))
+            r.put(rel, text);
+        assert.equal(r.git('commit', '-q', '--no-verify', '-am', 'ours').status, 0);
+    }
+    /* without the driver: the generated output and the ledger conflict */
+    const plain = repo();
+    branches(plain);
+    const conflict = plain.git('merge', '--no-edit', 'theirs');
+    assert.notEqual(conflict.status, 0, conflict.out);
+    assert.match(fs.readFileSync(path.join(plain.dir, 'gen/a.js'), 'utf8'), /^<<<<<<< /m);
+    /* with the driver (hooks.js install): no conflict markers, our side of the outputs, the merged source */
+    const r = repo();
+    branches(r);
+    for (const h of HOOK_NAMES)
+        r.put('developers/hooks/' + h, fs.readFileSync(path.join(HOOKS, h), 'utf8'));
+    assert.equal(r.hooks('install').status, 0);
+    /* git runs commit-msg and post-merge of this checkout's developers/hooks (the copies above have no hooks.js) */
+    const merged = r.git('-c', 'core.hooksPath=' + HOOKS, 'merge', '--no-edit', 'theirs');
+    assert.equal(merged.status, 0, merged.out);
+    assert.match(merged.out, /^post-merge build ok/m);
+    assert.equal(fs.readFileSync(path.join(r.dir, 'gen/a.ts'), 'utf8'), 'export {};\nconst a = 4;\n\n\n\nconst b = 3;\n');
+    assert.equal(fs.readFileSync(path.join(r.dir, 'gen/a.js'), 'utf8'), '// GENERATED\nconst a = 4;\nconst b = 2;\n');
+    assert.equal(fs.readFileSync(path.join(r.dir, 'ledger.json'), 'utf8'), '{"a":"ours"}\n');
+    assert.equal(r.git('diff', '--name-only', '--diff-filter=U').out.trim(), '');
+    /* the hook entries: no builder in this repository, so only the summary (exit 0 whatever the build says) */
+    const pm = r.hooks('post-merge');
+    assert.equal(pm.status, 0, pm.out);
+    assert.match(pm.out, /^post-merge: building the generated outputs from the merged TypeScript sources \(sources changed since ORIG_HEAD\)/m);
+    assert.match(pm.out, /^post-merge build ok/m);
+    const amend = r.hooks('post-rewrite', 'amend');
+    assert.equal(amend.status, 0, amend.out);
+    assert.equal(amend.out, '');
+    assert.match(r.hooks('post-rewrite', 'rebase').out, /^post-rewrite \(rebase\) build ok/m);
+});
 nodeTest.test('the hook wrappers are LF sh scripts that run developers/tools/hooks.js', () => {
-    for (const h of ['commit-msg', 'pre-commit', 'pre-push']) {
+    assert.deepEqual([...HOOK_NAMES].sort(), fs.readdirSync(HOOKS).sort());
+    for (const h of HOOK_NAMES) {
         const text = fs.readFileSync(path.join(HOOKS, h), 'utf8');
         assert.ok(text.startsWith('#!/bin/sh\n') && !text.includes('\r'), h);
         assert.match(text, new RegExp('exec node "\\$\\(dirname "\\$0"\\)/\\.\\./tools/hooks\\.js" ' + h));

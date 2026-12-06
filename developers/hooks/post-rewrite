@@ -1,0 +1,4 @@
+#!/bin/sh
+# Legend Mod post-rewrite hook (opt-in: node developers/tools/hooks.js install): after a rebase, rebuilds the generated
+# outputs from the rebased TypeScript sources and warns about stale ones (an amend is left alone). The steps live in developers/tools/hooks.ts.
+exec node "$(dirname "$0")/../tools/hooks.js" post-rewrite "$@"
