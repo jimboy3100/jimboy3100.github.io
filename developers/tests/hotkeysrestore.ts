@@ -2,8 +2,9 @@
  * hk-bigMinimap and hk-precisionZoom were removed (the functions stay in LMexpress/engine/core/).
  * The next / previous / Undo settings profile hotkeys stay gone with the settings profiles, the
  * conflict list of the Hotkeys window stays removed (owner 2026-11-28). The real
- * LMexpress/engine/hotkeysCommand.js, Settings (LMexpress/engine/core/settings/settings-theme.js)
- * and lmRenameOldHotkeys (LMexpress/engine/core/settings/map-settings.js) run in a vm.
+ * LMexpress/engine/hotkeysCommand.js, Settings (LMexpress/engine/core/settings/settings-theme.js with
+ * its page appliers LMexpress/engine/core/app/app-theme-apply.js) and lmRenameOldHotkeys
+ * (LMexpress/engine/core/settings/map-settings.js) run in a vm.
  * node developers/tests/hotkeysrestore.js */
 'use strict';
 import fs = require('fs');
@@ -36,6 +37,7 @@ interface SettingsLike {
 
 const hkSrc = _lmReadSource('LMexpress/engine/hotkeysCommand.js');
 const themeSrc = _lmReadSource('LMexpress/engine/core/settings/settings-theme.js');
+const themeApplySrc = _lmReadSource('LMexpress/engine/core/app/app-theme-apply.js');
 const mapSettingsSrc = _lmReadSource('LMexpress/engine/core/settings/map-settings.js');
 const mapSettingsSf = ast.sourceAst(ts, mapSettingsSrc, 'map-settings.js');
 const hkSf = ast.sourceAst(ts, hkSrc, 'hotkeysCommand.js');
@@ -100,6 +102,7 @@ const hkSf = ast.sourceAst(ts, hkSrc, 'hotkeysCommand.js');
     ctx.Settings = {} as SettingsLike;
     vm.createContext(ctx);
     vm.runInContext(themeSrc, ctx);
+    vm.runInContext(themeApplySrc, ctx);
     const St = ctx.Settings!;
     check('lmToggleBigMinimap, saveThemeSettings and setMiniMapWidth found',
         typeof St.lmToggleBigMinimap === 'function' && typeof St.saveThemeSettings === 'function' && typeof St.setMiniMapWidth === 'function');

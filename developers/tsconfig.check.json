@@ -139,6 +139,8 @@
     "../LMexpress/engine/core/settings/map-settings.ts",
     "../LMexpress/engine/core/settings/render-backend-pref.ts",
     "../LMexpress/engine/core/settings/settings-theme.ts",
+    "../LMexpress/engine/core/app/app-theme-controls.ts",
+    "../LMexpress/engine/core/app/app-theme-apply.ts",
     "../LMexpress/engine/core/settings/theme-presets.ts",
     "../LMexpress/engine/core/spectator/follow-target.ts",
     "../LMexpress/engine/core/spectator/spect-controller.ts",

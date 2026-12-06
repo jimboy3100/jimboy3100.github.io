@@ -146,6 +146,8 @@
     "LMexpress/engine/core/settings/map-settings.js",
     "LMexpress/engine/core/settings/render-backend-pref.js",
     "LMexpress/engine/core/settings/settings-theme.js",
+    "LMexpress/engine/core/app/app-theme-controls.js",
+    "LMexpress/engine/core/app/app-theme-apply.js",
     "LMexpress/engine/core/app/app-helpers.js",
     "LMexpress/engine/core/app/app-core.js",
     "LMexpress/engine/core/app/app-input-actions.js",

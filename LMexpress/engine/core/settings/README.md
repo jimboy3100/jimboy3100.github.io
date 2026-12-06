@@ -17,7 +17,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   (`loadIconSpecialSkins`, `lmSpecialStaticReady`). The Expanding Land Teams state, chat helpers and board
   rows: `../world/el-teams.js`; the board in the Leaderboard box and the team pie position `_lmPieX`:
   `../app/app-hud.js`; the death FX: `../render/render-pixi-deathfx.js`.
-- `settings-theme.js`: `window.Settings` (theme load, save, apply).
+- `settings-theme.js`: `window.Settings` theme data (load, save, restore, font names). The Theme tab
+  builders and `setThemeMenu` are `core/app/app-theme-controls.js`, the page appliers (`addCustomCSS`,
+  `setTheme`'s setters) `core/app/app-theme-apply.js`; both load right after it and merge into the
+  same `Settings` object (ARCH-A16), so this folder stays data-only (boundaries rule `settings-dom`).
 - Saving: `application.saveSettings(option, name)` in `../app/app-settings-storage.js`.
 - Export / import and cloud copies: `LMexpress/modules/settings/` (`settings-io.js`, `settings-ui.js`,
   `cloud-settings.js`).

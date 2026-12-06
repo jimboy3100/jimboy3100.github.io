@@ -369,7 +369,17 @@
   "LMexpress/engine/core/settings/settings-theme.ts": {
    "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 140
+   "anyReceiver": 16
+  },
+  "LMexpress/engine/core/app/app-theme-controls.ts": {
+   "window": 0,
+   "lmIndex": 0,
+   "anyReceiver": 21
+  },
+  "LMexpress/engine/core/app/app-theme-apply.ts": {
+   "window": 0,
+   "lmIndex": 0,
+   "anyReceiver": 103
   },
   "LMexpress/engine/core/settings/theme-presets.ts": {
    "window": 0,

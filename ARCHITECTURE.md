@@ -34,7 +34,8 @@ folders whose names or private members it forbids; the uses that existed when a 
   `window.drawRender` (= `window.legendmod2`: canvases, PixiJS (the only game renderer: WebGL2, opt-in
   WebGPU, its canvas backend) with the Canvas2D painters as its inputs, frame; `core/render/*`),
   `window.application` (menus, skins, profiles, minimap; `core/app/*`),
-  `window.Settings` (theme; `core/settings/settings-theme.js`).
+  `window.Settings` (theme; data in `core/settings/settings-theme.js`, the Theme tab in
+   `core/app/app-theme-controls.js`, the page appliers in `core/app/app-theme-apply.js`).
   Multibox units and Full Map tiles are `Spect` objects (`engine/spect.js`), each with its own socket,
   listed in `window.spects` and, for players, in the `lmMbPlayers` registry (`core/multibox/mb-players.js`).
   `engine/master/` is the agar.io master API (`window.master`: versions, regions, `findServer`, login).
@@ -69,7 +70,7 @@ All tags are parser-blocking classic scripts, in this order:
    `boot/runtime-globals.js`, `agar-config/agar-actions.js`, `world/native-proto.js`, `app/xp-panel.js`,
    `app/video-skins.js`, `agar-config/config-*.js` (index, values, catalog, evaluators, party, challenges,
    products, events, economy), `settings/theme-presets.js`, `world/el-teams.js`,
-   `map-settings.js`, `render-backend-pref.js`, `settings-theme.js`, `app/*` (helpers, core, menu, skins, ppv7, chat-upload),
+   `map-settings.js`, `render-backend-pref.js`, `settings-theme.js`, `app/*` (theme-controls, theme-apply, helpers, core, menu, skins, ppv7, chat-upload),
    `world/*` (cell-index, cell-pool, cell-entity, cell-jelly, cell-motion, cell-labels, cell-model),
    `protocols/*` (world-reader, opcode-readers, then the protocol adapters registry, agario, garix, sigmally, senpa),
    `world/*` (world-state, ws-client and its slices

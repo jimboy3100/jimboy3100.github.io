@@ -42,7 +42,7 @@
    "probes": ["skin-key", "skin-layers", "skin-resolver", "skin-toggles", "videoskins"]
   },
   "settings": {
-   "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js", "LMexpress/engine/core/app/app-menu-controls.js", "LMexpress/engine/core/app/app-menu-build.js", "lib/lm-theme-bridge.js", "LMexpress/themes/catalogue.json"],
+   "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js", "LMexpress/engine/core/app/app-menu-controls.js", "LMexpress/engine/core/app/app-menu-build.js", "LMexpress/engine/core/app/app-theme-controls.js", "LMexpress/engine/core/app/app-theme-apply.js", "lib/lm-theme-bridge.js", "LMexpress/themes/catalogue.json"],
    "tests": ["settings", "settingsmerge", "profiles", "themesettings", "toolstab", "importlive", "cloudsettings", "massformat", "themebridge", "frametime"],
    "probes": ["settings-menu", "settings-schema", "settings-switch-once", "settings-deps-helpers", "theme-schema", "tools-tab", "dropdown-options", "themebridge"]
   },
@@ -100,7 +100,7 @@
    "tests": ["playerkeys", "minimaptrail", "timealive", "massformat", "skinresolver", "skincache", "teamskins", "skintoggles", "videoskins", "specialskins", "animskins", "textskin"]
   },
   "hud": {
-   "paths": ["LMexpress/modules/hudhelpers.js", "LMexpress/engine/core/app/app-core.js", "LMexpress/engine/core/app/app-hud.js", "LMexpress/engine/core/input/input-handlers.js", "LMexpress/engine/core/settings/settings-theme.js", "LMexpress/engine/core/ui/match-results.js", "LMexpress/engine/hotkeysCommand.js", "LMexpress/modules/smalltools.js", "LMexpress/modules/ui/copy-tools.js", "LMexpress/modules/utils/inject.js"],
+   "paths": ["LMexpress/modules/hudhelpers.js", "LMexpress/engine/core/app/app-core.js", "LMexpress/engine/core/app/app-hud.js", "LMexpress/engine/core/input/input-handlers.js", "LMexpress/engine/core/settings/settings-theme.js", "LMexpress/engine/core/app/app-theme-apply.js", "LMexpress/engine/core/ui/match-results.js", "LMexpress/engine/hotkeysCommand.js", "LMexpress/modules/smalltools.js", "LMexpress/modules/ui/copy-tools.js", "LMexpress/modules/utils/inject.js"],
    "tests": ["hudhelpers", "hudscale", "hudhide", "massformat", "menufit", "gameovershare", "copytools", "mboffscreen"],
    "probes": ["hudhelpers", "quick-toggles", "leaderboard-rows"]
   },

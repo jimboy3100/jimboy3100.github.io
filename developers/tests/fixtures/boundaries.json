@@ -167,7 +167,6 @@
    "allow": {},
    "debt": {
     "LMexpress/engine/core/settings/map-settings.js": 5,
-    "LMexpress/engine/core/settings/settings-theme.js": 79,
     "LMexpress/engine/core/settings/theme-presets.js": 1
    }
   },
@@ -264,7 +263,7 @@
     "LMexpress/engine/core/replay/replay-runtime.js": 13,
     "LMexpress/engine/core/rooms/private-rooms.js": 5,
     "LMexpress/engine/core/settings/map-settings.js": 2,
-    "LMexpress/engine/core/settings/settings-theme.js": 4,
+    "LMexpress/engine/core/app/app-theme-apply.js": 4,
     "LMexpress/engine/core/spectator/spect-controller.js": 1,
     "LMexpress/engine/core/stats/history-badges.js": 5,
     "LMexpress/engine/core/ui/match-results.js": 2,
@@ -776,7 +775,7 @@
     "LMexpress/engine/core/render/": 3,
     "LMexpress/engine/core/replay/replay-runtime.js": 5,
     "LMexpress/engine/core/settings/map-settings.js": 1,
-    "LMexpress/engine/core/settings/settings-theme.js": 1,
+    "LMexpress/engine/core/app/app-theme-controls.js": 1,
     "LMexpress/engine/core/ui/match-results.js": 1,
     "LMexpress/engine/core/world/agar-world-updates.js": 3,
     "LMexpress/engine/core/world/map-event.js": 3,

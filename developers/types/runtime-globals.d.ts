@@ -147,6 +147,8 @@ interface Window {
     _lmCore_app_skin_upload?: boolean;        /* engine/core/app/app-skin-upload.js */
     _lmCore_app_spectator_controls?: boolean; /* engine/core/app/app-spectator-controls.js */
     _lmCore_app_targeting?: boolean;          /* engine/core/app/app-targeting.js */
+    _lmCore_app_theme_apply?: boolean;        /* engine/core/app/app-theme-apply.js */
+    _lmCore_app_theme_controls?: boolean;     /* engine/core/app/app-theme-controls.js */
     _lmCore_app_ui_bindings?: boolean;        /* engine/core/app/app-ui-bindings.js */
     _lmCore_app_visibility?: boolean;         /* engine/core/app/app-visibility.js */
     _lmCore_app_visual_controls?: boolean;    /* engine/core/app/app-visual-controls.js */

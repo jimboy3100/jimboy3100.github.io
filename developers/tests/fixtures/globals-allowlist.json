@@ -80,6 +80,8 @@
   "_lmCore_app_ui_bindings": "the loaded flag of engine/core/app/app-ui-bindings.js, read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_app_menu_panels": "the loaded flag of engine/core/app/app-menu-panels.js, read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_app_play_controls": "the loaded flag of engine/core/app/app-play-controls.js, read by the ogario.v4.js boot loader (MODULES)",
+  "_lmCore_app_theme_controls": "the loaded flag of engine/core/app/app-theme-controls.js, read by the ogario.v4.js boot loader (MODULES)",
+  "_lmCore_app_theme_apply": "the loaded flag of engine/core/app/app-theme-apply.js, read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_leaderboard": "the loaded flag of engine/core/world/leaderboard.js, read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_follow_target": "the loaded flag of engine/core/spectator/follow-target.js, read by the ogario.v4.js boot loader (MODULES)",
   "_lmCore_world_session": "the loaded flag of engine/core/world/world-session.js, read by the ogario.v4.js boot loader (MODULES)",

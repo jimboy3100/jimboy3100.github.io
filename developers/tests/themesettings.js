@@ -294,7 +294,7 @@ check('workshop: every default it takes is kept exactly', Object.keys(TD).every(
     vm.createContext(fc);
     vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), fc);
     vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), fc);
-    const FS = vm.runInContext('({ addCustomCSS() { },\n' + mainAst.span('setFont') + mainAst.span('setFontFamily', 'setThemeMenu') +
+    const FS = vm.runInContext('({ addCustomCSS() { },\n' + mainAst.span('setFont') + mainAst.span('setFontFamily', 'setTheme') +
         mainAst.span('setFonts') + mainAst.span('setHudFont') + mainAst.span('setMiniMapFont') + '\n})', fc);
     const FD = fc.defaultSettings, base = JSON.parse(JSON.stringify(FD));
     const fontKeys = Object.keys(TD).filter(k => /Font$/.test(k) && own(TD, k + 'Family') && own(TD, k + 'Weight'));

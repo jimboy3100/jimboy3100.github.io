@@ -810,6 +810,14 @@
       "output": "LMexpress/engine/core/settings/settings-theme.js"
     },
     {
+      "source": "LMexpress/engine/core/app/app-theme-controls.ts",
+      "output": "LMexpress/engine/core/app/app-theme-controls.js"
+    },
+    {
+      "source": "LMexpress/engine/core/app/app-theme-apply.ts",
+      "output": "LMexpress/engine/core/app/app-theme-apply.js"
+    },
+    {
       "source": "LMexpress/engine/core/settings/theme-presets.ts",
       "output": "LMexpress/engine/core/settings/theme-presets.js"
     },
