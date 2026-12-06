@@ -526,11 +526,26 @@
    "clean": "var agarioID = 1; if (window.expandingLandUID !== u) x = 1; o.myagarioID = 1;",
    "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
    "allow": {},
-   "debt": {
-    "LMexpress/engine/core/account/user-info.js": 4,
-    "LMexpress/engine/core/world/packet-dispatcher.js": 2,
-    "LMexpress/engine/core/world/ws-client.js": 1
-   }
+   "debt": {}
+  },
+  {
+   "id": "state-identity-xp",
+   "rule": "the account level, XP, LM score, leagues response and friend list are written by the account identity owner only, lmIdentitySet(partial, why) (STATE-9b: agar-identity)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\bwindow\\.(?:agarioLEVEL|agarioXP|agarioNextXP|LMscore|lastLeaguesResponse|_friendListData)\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/agar-config/agar-identity.js"
+   ],
+   "sample": "window.agarioXP = 5; window.lastLeaguesResponse = null; window.LMscore = 0;",
+   "clean": "if (window.agarioXP === 5) x = 1; state.agarioLEVEL = window.agarioLEVEL; var LMscore = 0;",
+   "fix": "Call window.lmIdentitySet({ name: value }, why) (agar-identity.js) instead of assigning it here.",
+   "allow": {},
+   "debt": {}
   },
   {
    "id": "state-region",
