@@ -183,8 +183,11 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `modules/boot/launch-params.ts`); prints the edges, references, SCCs and the
   engine -> modules and modules -> modules edges with file:line; a new unit edge or a larger largest SCC fails, `fixtures/coupling-baseline.json`, `--update`
   only lowers it; a self-test proves a fake modules/a -> modules/b call fails),
-  `globals.js` (no new global unless `fixtures/globals-allowlist.json` gives a reason; globals created in more
-  than one file, and the files that create them, only go down, `fixtures/globals-writers-baseline.json`), `boundaries.js`
+  `globals.js` (no new global unless `fixtures/globals-allowlist.json` gives a reason; every allowed global is declared
+  for the type check, a `Window` member or `declare` in `developers/types/*.d.ts` whose comment names the file that creates it,
+  or the top-level declaration of that file's type-checked `.ts`, the baseline names excepted, and a self-test proves an
+  undeclared candidate fails; globals created in more than one file, and the files that create them, only go down,
+  `fixtures/globals-writers-baseline.json`), `boundaries.js`
   (forbidden dependency directions in `fixtures/boundaries.json`, today's uses kept as debt: DOM tokens,
   calls of another part's functions, state-field writes outside the owner file, cross-area private
   members; each rule is self-tested on a sample first), `publicapi.js`

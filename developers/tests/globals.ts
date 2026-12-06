@@ -14,6 +14,17 @@
  * Not scanned: vendor/ and *.min.js (third-party), engine/skinregistry.js (generated), bots/agario-bots2/
  * (the Node bot server), extension/ (the browser extension's own runtime). In addons/ only window.X
  * counts (a userscript's top level runs inside the userscript manager's wrapper).
+ * Declarations (MI-05): every "allow" global (so every global added since the baseline) is declared
+ * for the type check, naming the file that creates it:
+ *   - a Window member, or a top-level declare var / let / const / function / class / namespace, in
+ *     developers/types/*.d.ts whose comment names the owner file (its own comment before or after it,
+ *     the nearest comment above it in its interface, or the interface's comment), e.g. app-audio.js
+ *     or app-audio.ts. The owner is a file that creates the global; for a global no scanned file
+ *     creates (vendor/), a file its allow reason names;
+ *   - or the top-level declaration in the owner's own TypeScript source, when that source is one of
+ *     the type-checked files (developers/tsconfig.check.json "files"): the declaration is the owner.
+ * The baseline names are not asked for one. A self-test first proves that a candidate allow entry
+ * with no declaration, or with one that does not name its owner, fails.
  * node developers/tests/globals.js [--list] [--update]
  *   --list    every global with the files that create it
  *   --update  drop the baseline names no file creates any more (never adds one) and lower the
@@ -22,8 +33,16 @@
 import fs = require('fs');
 import path = require('path');
 import jsscan = require('./lib/jsscan');
+import sourceAst = require('./lib/source-ast');
+import tsApi = require('typescript');
 
 type ScanResult = ReturnType<typeof jsscan.scan>;
+type TsCompiler = typeof tsApi;
+/* a declaration of a global for the type check: where it is and the comments that document it */
+interface GlobalDeclaration {
+    where: string;
+    notes: string;
+}
 interface WritersBaseline {
     about?: string;
     count: number;
@@ -39,6 +58,8 @@ const ROOT = path.join(__dirname, '..', '..');
 const LIST = path.join(__dirname, 'fixtures', 'globals-allowlist.json');
 const WRITERS = path.join(__dirname, 'fixtures', 'globals-writers-baseline.json');
 const SKIP = /^LMexpress\/(vendor|bots\/agario-bots2|extension)\/|\.min\.js$|^LMexpress\/engine\/skinregistry\.js$/;
+const TYPES = path.join(ROOT, 'developers', 'types');
+const CHECK_CONFIG = path.join(ROOT, 'developers', 'tsconfig.check.json');
 
 /* the globals LMexpress/ creates: { found: Map name -> ['file:line', ...], files, scans: Map file -> jsscan result }
  * (also used by publicapi.js) */
@@ -77,7 +98,116 @@ function multiWriters(found: Map<string, string[]>): [string, string[]][] {
 function writerFiles(writers: [string, string[]][]): number {
     return writers.reduce((n, w) => n + w[1].length, 0);
 }
-const api = { collect, multiWriters, writerFiles };
+/* the text of the comments before n (from the end of the previous token's line) and, with trailing,
+ * after it on its own line */
+function commentsOf(ts: TsCompiler, text: string, n: tsApi.Node, trailing: boolean): string {
+    const ranges = (ts.getLeadingCommentRanges(text, n.pos) || []).concat(trailing ? ts.getTrailingCommentRanges(text, n.end) || [] : []);
+    return ranges.map((r) => text.slice(r.pos, r.end)).join('\n');
+}
+/* the globals the .d.ts files declare: name -> where and the comments that document each declaration
+ * (top-level declare var / let / const / function / class / enum / namespace, also inside declare
+ * global, and the members of interface Window) */
+function declarations(ts: TsCompiler, files: { name: string; text: string }[]): Map<string, GlobalDeclaration[]> {
+    const out = new Map<string, GlobalDeclaration[]>();
+    for (const f of files) {
+        const sf = ts.createSourceFile(f.name, f.text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+        const add = (name: string, n: tsApi.Node, notes: string): void => {
+            let arr = out.get(name);
+            if (!arr) { arr = []; out.set(name, arr); }
+            arr.push({ where: f.name + ':' + (sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1), notes });
+        };
+        const visit = (statements: readonly tsApi.Statement[]): void => {
+            for (const s of statements) {
+                const own = commentsOf(ts, f.text, s, true);
+                if (ts.isVariableStatement(s)) {
+                    for (const d of s.declarationList.declarations) if (ts.isIdentifier(d.name)) add(d.name.text, d, own);
+                } else if ((ts.isFunctionDeclaration(s) || ts.isClassDeclaration(s) || ts.isEnumDeclaration(s)) && s.name) {
+                    add(s.name.text, s, own);
+                } else if (ts.isModuleDeclaration(s) && ts.isIdentifier(s.name)) {
+                    if (s.name.text === 'global' && s.body && ts.isModuleBlock(s.body)) visit(s.body.statements);
+                    else add(s.name.text, s, own);
+                } else if (ts.isInterfaceDeclaration(s) && s.name.text === 'Window') {
+                    /* a member is documented by its own comments, else by the nearest comment above it
+                     * in the interface (a group's heading), and by the interface's comment */
+                    let heading = '';
+                    for (const m of s.members) {
+                        const lead = commentsOf(ts, f.text, m, false);
+                        if (lead) heading = lead;
+                        const name = m.name && (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name)) ? m.name.text : null;
+                        if (name !== null) add(name, m, [own, heading, commentsOf(ts, f.text, m, true)].join('\n'));
+                    }
+                }
+            }
+        };
+        visit(sf.statements);
+    }
+    return out;
+}
+/* the .d.ts files of developers/types */
+function typeFiles(): { name: string; text: string }[] {
+    return fs.readdirSync(TYPES).filter((f) => f.endsWith('.d.ts')).sort()
+        .map((f) => ({ name: 'developers/types/' + f, text: fs.readFileSync(path.join(TYPES, f), 'utf8') }));
+}
+/* the names declared at the top level of a type-checked TypeScript source (repository path ->
+ * names; null: not type-checked) */
+function checkedTopLevel(ts: TsCompiler): (rel: string) => Set<string> | null {
+    const cfg: unknown = JSON.parse(fs.readFileSync(CHECK_CONFIG, 'utf8'));
+    const files = cfg && typeof cfg === 'object' && 'files' in cfg && Array.isArray(cfg.files) ? cfg.files.filter((f): f is string => typeof f === 'string') : [];
+    const checked = new Set(files.map((f) => path.relative(ROOT, path.join(path.dirname(CHECK_CONFIG), f)).replace(/\\/g, '/')));
+    const cache = new Map<string, Set<string>>();
+    return (rel: string): Set<string> | null => {
+        if (!checked.has(rel)) return null;
+        let names = cache.get(rel);
+        if (!names) {
+            names = new Set<string>();
+            const sf = ts.createSourceFile(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8'), ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+            for (const s of sf.statements) {
+                if (ts.isVariableStatement(s)) { for (const d of s.declarationList.declarations) if (ts.isIdentifier(d.name)) names.add(d.name.text); }
+                else if ((ts.isFunctionDeclaration(s) || ts.isClassDeclaration(s)) && s.name) names.add(s.name.text);
+            }
+            cache.set(rel, names);
+        }
+        return names;
+    };
+}
+/* the allowed globals not declared with their owner named: one line each. creators: name -> the
+ * 'file:line' that create it (collect); reason: the allow reason, whose file names stand for the owner
+ * of a global no scanned file creates; topLevel: checkedTopLevel */
+function undeclared(allow: Record<string, string>, creators: Map<string, string[]>, decl: Map<string, GlobalDeclaration[]>,
+    topLevel: (rel: string) => Set<string> | null): string[] {
+    const out: string[] = [];
+    for (const name of Object.keys(allow).sort()) {
+        const files = [...new Set((creators.get(name) || []).map((w) => w.replace(/:\d+$/, '')))];
+        if (files.some((f) => { const top = topLevel(f.replace(/\.js$/, '.ts')); return !!top && top.has(name); })) continue;
+        const owners = files.length ? files.map((f) => path.basename(f)) : String(allow[name]).match(/[\w.-]+\.(?:js|ts)\b/g) || [];
+        const stems = [...new Set(owners.map((f) => f.replace(/\.(?:js|ts)$/, '')))];
+        const names = (notes: string): boolean => stems.some((s) =>
+            new RegExp('(?:^|[^\\w.-])' + s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\.(?:js|ts)\\b').test(notes));
+        const found = decl.get(name) || [];
+        if (found.some((d) => names(d.notes))) continue;
+        const owner = stems.length ? stems.map((s) => s + '.js').join(' / ') : 'its owner file';
+        out.push(name + ' (' + (files.length ? 'created by ' + files.slice(0, 3).join(', ') : 'created by no scanned file') + '): ' +
+            (found.length ? 'declared at ' + found.map((d) => d.where).join(', ') + ' without a comment naming ' + owner
+                : 'no Window member or declare in developers/types, naming ' + owner));
+    }
+    return out;
+}
+/* the declaration check fails a candidate allow entry that has no declaration or one that does not
+ * name its owner, and passes it once its declaration names the owner (self-test: [label, ok][]) */
+function declarationSelfTest(ts: TsCompiler): [string, boolean][] {
+    const name = '_lmGlobalsCandidate', allow = { [name]: 'candidate.js: a candidate allow entry of the self-test' };
+    const creators = new Map([[name, ['LMexpress/modules/candidate.js:1']]]);
+    const none = (): null => null;
+    const run = (text: string | null): string[] =>
+        undeclared(allow, creators, declarations(ts, text === null ? [] : [{ name: 'candidate.d.ts', text }]), none);
+    return [
+        ['no declaration fails', run(null).length === 1],
+        ['a declaration naming another file fails', run('interface Window {\n    /* modules/other.js */\n    ' + name + '?: number;\n}\n').length === 1],
+        ['a declaration naming candidate.js passes', run('interface Window {\n    ' + name + '?: number; /* modules/candidate.js */\n}\n').length === 0],
+        ['a declare naming candidate.js passes', run('/* candidate.js: the candidate */\ndeclare var ' + name + ': number;\n').length === 0]
+    ];
+}
+const api = { collect, multiWriters, writerFiles, declarations, undeclared };
 Object.assign(module.exports, api);
 
 if (require.main === module) {
@@ -121,6 +251,15 @@ if (require.main === module) {
         '\n       Settings...). If it really must be global (read by userscripts, plugins, another file before the owner exists,' +
         '\n       tests), add it to "allow" in developers/tests/fixtures/globals-allowlist.json as "name": "reason".');
     check('every allowed global has a reason', noReason.length === 0, noReason.join(', '));
+    const ts = sourceAst.loadCompiler();
+    const selfTest = declarationSelfTest(ts).filter((t) => !t[1]).map((t) => t[0]);
+    check('self-test: a candidate allow entry without a declaration naming its owner fails', selfTest.length === 0, selfTest.join(', '));
+    const missing = undeclared(allow, found, declarations(ts, typeFiles()), checkedTopLevel(ts));
+    check('every allowed global is declared (' + missing.length + ' missing)', missing.length === 0, missing.join('\n       ') +
+        '\n       Declare it for the type check with a comment naming the file that creates it: a Window member or a declare' +
+        '\n       in the developers/types/*.d.ts of its domain (runtime-globals.d.ts when none fits), e.g.' +
+        '\n         lmFoo?: (x: number) => void; /* modules/foo.js */' +
+        '\n       or, in a type-checked TypeScript source, as a top-level declaration of the file that creates it.');
     check('globals created in more than one file: ' + writers.length + ' (baseline ' + wbase.count + ', may only go down)', writers.length <= wbase.count,
         'Take the shared object from its owner (var LM = window.legendmod) instead of re-creating it (window.X = window.X || {}).' +
         '\n       Most files: ' + writers.slice(0, 8).map((w) => w[0] + ' ' + w[1].length).join(', '));
