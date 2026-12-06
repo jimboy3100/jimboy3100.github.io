@@ -214,8 +214,6 @@ interface Window {
     _lmLegendSniff2Loaded?: boolean;               /* LMexpress/legend.sniff2.js */
     _lmExtendedUiInitDone?: boolean;               /* LMexpress/lm_extended_ui.js */
     addBox: () => Spect | null;                    /* engine/spect/factories.js: a multibox / spectator unit */
-    /* the renderer (engine/core/boot/lib-guard.js makes it, engine/core/render/ fills it; alias legendmod2) */
-    drawRender: DrawRender;
     /* modules/boot/boot-state.js, boot/launch-params.js, modules/dyinglight/dyinglight.js: localStorage 'dyinglight1load' ('yes': on) */
     dyinglight1load: string | null;
     isMobile?: boolean;                            /* modules/boot/post-boot.js (engine/core/boot/runtime-globals.js) */
