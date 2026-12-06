@@ -34,8 +34,8 @@ labels = `textLanguage`, `settings.*`), `agario` (agar.io's page texts = `i18n_d
 `boot`, `site` (texts shared by the web pages), `site-index`, `site-features`, `site-faq`,
 `site-banners` (the banner iframes in extras/: Mod Info, gift page, home page, clan pages, members,
 clan history slideshow), `site-extras` (the 2020 promo videos and the clan birthday pages in
-extras/), `site-gamble` (extras/website/gamble.html and its game). The scanner does not see texts a
-script sets (phrase arrays) or SVG text: open the page and look for English that is left.
+extras/). The scanner does not see texts a script sets (phrase arrays) or SVG text: open the page
+and look for English that is left.
 
 ## Keys
 
