@@ -116,8 +116,8 @@ Load-time cycles: none.
 <!-- /architecture-inventory:graph -->
 
 Reading: the edge counts are high because the check counts every file that assigns a global as its
-definer, and the render files still create `window.drawRender` again (each needing file gets an edge
-to all of them); a count is not a number of calls.
+definer; a count is not a number of calls. The render files no longer create `window.drawRender`
+again: lib-guard is its only creator and each render file takes the object (POSTR-DRAWRENDER).
 
 The cycle #80 started with (17 files: app-chat-upload, app-core, app-menu, app-ppv7, app-skins,
 core-init, hotkeys-setup, settings-theme and nine render files) was the engine core's shared objects,
@@ -223,10 +223,6 @@ run, because no code they measure changed.
 
 ## 7. Remaining debt
 
-- **Repeated creation of `window.drawRender`.** 14 render files (the PixiJS renderer, its mesh packers
-  and GLSL, `render-el-map`, `render-scene-gate`, `render-frame` and `render-2d-overlays`) still create it again. No cycle comes of it (section 2) and it does
-  nothing at run time; it only inflates the load-time edge counts. Left for the renderer work of #74,
-  which edits those files.
 - **Implicit globals.** Modules still read and write each other's state on `window` (`legendmod`,
   `application`, `drawRender`, `spects`, `defaultmapsettings`); the owners are a convention checked
   by the inventory (owners defined where the table says), `loadorder.js`, `duplication.js`,
