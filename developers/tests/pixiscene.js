@@ -6395,13 +6395,25 @@ check('C2: _lmPixiBuild turns the live suffix route on (liveJellyRasterProbe and
             const rcSf = sourceAstMod.sourceAst(tsMod, rcSrc, 'render-pixi-cells.js');
             const wsSf = sourceAstMod.sourceAst(tsMod, wsSrcAll, 'render-pixi-glsl.js');
             const cmSf = sourceAstMod.sourceAst(tsMod, cmSrcAll, 'cell-model.js');
-            const sliceMethod = (sf, name) => sourceAstMod.slice(sf, sourceAstMod.unique(sourceAstMod.all(tsMod, sf, (n) => tsMod.isMethodDeclaration(n) && sourceAstMod.ident(tsMod, n.name, name)), 'method ' + name));
-            const sliceCellAssign = (name) => {
+            // The sources are fixed for the whole run, so each method text is sliced once (one AST walk per
+            // name) and reused by every matrix case; each case still builds a fresh owner object from the text.
+            const sliceMemo = new Map();
+            const memoSlice = (sf, name, make) => {
+                let bySf = sliceMemo.get(sf);
+                if (!bySf)
+                    sliceMemo.set(sf, bySf = new Map());
+                let text = bySf.get(name);
+                if (text === undefined)
+                    bySf.set(name, text = make());
+                return text;
+            };
+            const sliceMethod = (sf, name) => memoSlice(sf, 'method ' + name, () => sourceAstMod.slice(sf, sourceAstMod.unique(sourceAstMod.all(tsMod, sf, (n) => tsMod.isMethodDeclaration(n) && sourceAstMod.ident(tsMod, n.name, name)), 'method ' + name)));
+            const sliceCellAssign = (name) => memoSlice(cmSf, 'cell.' + name, () => {
                 const st = sourceAstMod.unique(sourceAstMod.all(tsMod, cmSf, (n) => tsMod.isBinaryExpression(n) && n.operatorToken.kind === tsMod.SyntaxKind.EqualsToken &&
                     tsMod.isPropertyAccessExpression(n.left) && n.left.expression.kind === tsMod.SyntaxKind.ThisKeyword &&
                     n.left.name.text === name), 'cell.' + name);
                 return sourceAstMod.slice(cmSf, st.right);
-            };
+            });
             // 1. PX-B39C: 80-case confirmation + barrier-during-paint + duplicate-confirm matrix using integrated methods
             let b39cCases = 0, b39cChecks = 0, b39cBad = 0;
             const b39cCk = (ok) => { b39cChecks++; if (!ok)

@@ -6461,17 +6461,27 @@ check('C2: _lmPixiBuild turns the live suffix route on (liveJellyRasterProbe and
             const rcSf = sourceAstMod.sourceAst(tsMod, rcSrc, 'render-pixi-cells.js');
             const wsSf = sourceAstMod.sourceAst(tsMod, wsSrcAll, 'render-pixi-glsl.js');
             const cmSf = sourceAstMod.sourceAst(tsMod, cmSrcAll, 'cell-model.js');
+            // The sources are fixed for the whole run, so each method text is sliced once (one AST walk per
+            // name) and reused by every matrix case; each case still builds a fresh owner object from the text.
+            const sliceMemo = new Map<ReturnType<typeof sourceAstMod.sourceAst>, Map<string, string>>();
+            const memoSlice = (sf: ReturnType<typeof sourceAstMod.sourceAst>, name: string, make: () => string): string => {
+                let bySf = sliceMemo.get(sf);
+                if (!bySf) sliceMemo.set(sf, bySf = new Map<string, string>());
+                let text = bySf.get(name);
+                if (text === undefined) bySf.set(name, text = make());
+                return text;
+            };
             const sliceMethod = (sf: ReturnType<typeof sourceAstMod.sourceAst>, name: string): string =>
-                sourceAstMod.slice(sf, sourceAstMod.unique(sourceAstMod.all(tsMod, sf,
+                memoSlice(sf, 'method ' + name, () => sourceAstMod.slice(sf, sourceAstMod.unique(sourceAstMod.all(tsMod, sf,
                     (n): n is typeof n & { name: unknown } => tsMod.isMethodDeclaration(n) && sourceAstMod.ident(tsMod, n.name, name)),
-                    'method ' + name));
-            const sliceCellAssign = (name: string): string => {
+                    'method ' + name)));
+            const sliceCellAssign = (name: string): string => memoSlice(cmSf, 'cell.' + name, () => {
                 const st = sourceAstMod.unique(sourceAstMod.all(tsMod, cmSf, (n): n is typeof n & { right: typeof n } =>
                     tsMod.isBinaryExpression(n) && n.operatorToken.kind === tsMod.SyntaxKind.EqualsToken &&
                     tsMod.isPropertyAccessExpression(n.left) && n.left.expression.kind === tsMod.SyntaxKind.ThisKeyword &&
                     n.left.name.text === name), 'cell.' + name);
                 return sourceAstMod.slice(cmSf, st.right);
-            };
+            });
 
             // 1. PX-B39C: 80-case confirmation + barrier-during-paint + duplicate-confirm matrix using integrated methods
             let b39cCases = 0, b39cChecks = 0, b39cBad = 0;
