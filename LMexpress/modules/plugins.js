@@ -1325,7 +1325,8 @@
     /* the panel is built by LMexpress/modules/userscripts/userscripts.js once the menu exists */
     var tries = 0;
     (function wait() {
-        if (mount() || ++tries > 240)
+        /* and once LM.ui.el (theme/ui-kit.js, a module list that can load after this file) builds its elements */
+        if ((window.LM && window.LM.ui && window.LM.ui.el && mount()) || ++tries > 240)
             return;
         setTimeout(wait, 500);
     })();
