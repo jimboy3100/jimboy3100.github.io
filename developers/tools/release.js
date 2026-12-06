@@ -329,8 +329,12 @@ function bump(version, opts = {}) {
         console.log('\n== release bump ' + (i + 1) + '/' + steps.length + ': ' + commandText(step));
         const rec = runStep(root, step, i + 1, env);
         if (rec.status !== 'passed') {
+            /* a rerun of --bump repeats only a build-typescript that did not finish (it sees history-badges.js);
+             * after that it is a no-op, so a later step is named for a rerun by hand */
+            const rest = step.id === 'build-typescript' ? 'node developers/tools/release.js --bump ' + version
+                : steps.slice(i).map(commandText).join(', then ');
             console.error('\nrelease bump FAILED at ' + step.id + ': ' + (rec.note || 'exit ' + rec.exitCode) +
-                '. The literal and play.html are written: fix the failure and run --bump ' + version + ' again to finish');
+                '. The literal and play.html are written: fix the failure, then run ' + rest + ' to finish');
             return 1;
         }
     }
