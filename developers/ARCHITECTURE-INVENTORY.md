@@ -337,7 +337,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `addSpectator`: defined here; callers 1: engine/core/spectator/spect-controller.ts
   - `addFullSpectator`: defined here; callers 1: engine/core/spectator/spect-controller.ts
 - state named by the invariants:
-  - `spects`: written in engine/core/multibox/mb-players.ts, engine/core/spectator/spect-controller.ts, engine/core/world/world-session.ts, engine/spect.ts; read in 19 other files
+  - `spects`: written in engine/core/multibox/mb-players.ts, engine/core/spectator/spect-controller.ts, engine/core/world/world-session.ts, engine/spect.ts; read in 20 other files
 - tests: loader-contract.js, spectcoords.js, debugviewports.js, ingamespect.js, importlive.js, lib/bench-scene.js, lib/mbplayers.js, mbdeath.js
 
 ## Spectator follow target
