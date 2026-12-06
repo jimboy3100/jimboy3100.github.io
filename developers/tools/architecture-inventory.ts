@@ -781,8 +781,29 @@ function engineBaseline(): Map<string, number> {
     }
     return out;
 }
+/* the rename records of developers/audit/manifest.json (oldPath -> canonicalPath), so the sizes
+   region names a renamed engine file by its current path instead of reporting it gone */
+function engineRenames(): Map<string, string> {
+    const out = new Map<string, string>();
+    if (!exists('developers/audit/manifest.json')) return out;
+    const m: { records?: Array<{ oldPath?: unknown; canonicalPath?: unknown }> } = JSON.parse(rd('developers/audit/manifest.json'));
+    for (const r of m.records || []) {
+        if (typeof r.oldPath !== 'string' || typeof r.canonicalPath !== 'string' || r.oldPath === r.canonicalPath) continue;
+        if (!/^LMexpress\/engine\/.+\.js$/.test(r.oldPath) || !/^LMexpress\/engine\/.+\.js$/.test(r.canonicalPath)) continue;
+        out.set(r.oldPath, r.canonicalPath);
+    }
+    return out;
+}
 function sizes(): string {
-    const now = engineNow(), base = engineBaseline();
+    const now = engineNow(), base = engineBaseline(), renames = engineRenames();
+    /* follow a chain of renames to the path the file has today */
+    const current = (f: string): string => {
+        let p = f;
+        for (let i = 0; i < 16 && !now.has(p) && !now.has(p.replace(/\.js$/, '.ts')); i++) { const n = renames.get(p); if (!n) break; p = n; }
+        return p;
+    };
+    const previous = new Map<string, string>();
+    for (const f of base.keys()) { const c = current(f); if (c !== f) previous.set(c, f); }
     const stat = (m: Map<string, number>): number[] => { const v = [...m.values()]; return [v.length, v.reduce((a, x) => a + x, 0), v.filter((x) => x > 2000).length, v.filter((x) => x > 1000).length, Math.max(...v)]; };
     const a = stat(base), b = stat(now);
     /* the tree itself, not a commit: the region is the same bytes whatever HEAD is */
@@ -797,15 +818,16 @@ function sizes(): string {
     L.push('| ' + BASELINE + ' | ' + a.map(fmt).join(' | ') + ' |');
     L.push('| ' + head + ' | ' + b.map(fmt).join(' | ') + ' |');
     L.push('');
-    L.push('The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):');
+    L.push('The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now; a renamed file');
+    L.push('under its current path, from the rename records of `developers/audit/manifest.json`):');
     L.push('');
     L.push('| File (under `LMexpress/engine/`) | ' + BASELINE + ' | ' + head + ' |');
     L.push('| --- | ---: | ---: |');
     const bySize = (x: [string, number], y: [string, number]): number => y[1] - x[1] || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0);
     for (const [f, n] of [...base].filter((x) => x[1] > 2000).sort(bySize)) {
-        const ts = f.replace(/\.js$/, '.ts');
-        const cur = now.get(ts) ?? now.get(f);
-        L.push('| `' + f.replace('LMexpress/engine/', '') + '` | ' + fmt(n) + ' | ' + (cur === undefined ? 'gone' : fmt(cur)) + ' |');
+        const p = current(f);
+        const cur = now.get(p.replace(/\.js$/, '.ts')) ?? now.get(p);
+        L.push('| `' + p.replace('LMexpress/engine/', '') + '`' + (p === f ? '' : ' (renamed)') + ' | ' + fmt(n) + ' | ' + (cur === undefined ? 'gone' : fmt(cur)) + ' |');
     }
     L.push('');
     L.push('Files above 2,000 lines today:');
@@ -813,8 +835,10 @@ function sizes(): string {
     L.push('| File (under `LMexpress/engine/`) | ' + head + ' | ' + BASELINE + ' |');
     L.push('| --- | ---: | ---: |');
     for (const [f, n] of [...now].filter((x) => x[1] > 2000).sort(bySize)) {
-        const old = base.get(f.replace(/\.ts$/, '.js'));
-        L.push('| `' + f.replace('LMexpress/engine/', '') + '` | ' + fmt(n) + ' | ' + (old === undefined ? 'new file' : fmt(old)) + ' |');
+        const js = f.replace(/\.ts$/, '.js');
+        const was = previous.get(js);
+        const old = base.get(was ?? js);
+        L.push('| `' + f.replace('LMexpress/engine/', '') + '`' + (was ? ' (renamed)' : '') + ' | ' + fmt(n) + ' | ' + (old === undefined ? 'new file' : fmt(old)) + ' |');
     }
     return L.join('\n');
 }

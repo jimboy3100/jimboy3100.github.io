@@ -26,19 +26,20 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
 | now | 187 | 124,262 | 9 | 32 | 4,800 |
 
-The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now):
+The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now; a renamed file
+under its current path, from the rename records of `developers/audit/manifest.json`):
 
 | File (under `LMexpress/engine/`) | 99bc69d72 | now |
 | --- | ---: | ---: |
 | `spect.js` | 5,211 | 4,800 |
 | `core/world/economy-handlers.js` | 4,911 | 567 |
 | `core/world/packet-dispatcher.js` | 4,644 | 2,475 |
-| `core/render/render-webgl-cells.js` | 4,328 | gone |
+| `core/render/render-pixi-cell-pack.js` (renamed) | 4,328 | 2,552 |
 | `core/app/app-menu.js` | 4,269 | 1,042 |
 | `core/world/ws-client.js` | 3,996 | 1,143 |
 | `core/world/cell-model.js` | 3,906 | 2,183 |
 | `core/world/world-cell-updates.js` | 3,857 | 242 |
-| `core/render/render-webgl-land.js` | 3,796 | gone |
+| `core/render/render-pixi-land-pack.js` (renamed) | 3,796 | 2,685 |
 | `core/render/render-2d-overlays.js` | 3,780 | 762 |
 | `core/agar-config/config-evaluators.js` | 3,688 | 1,135 |
 | `core/multibox/mb-food-dedup.js` | 3,587 | 132 |
@@ -46,8 +47,8 @@ The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.t
 | `core/agar-config/agar-actions.js` | 3,203 | 2,031 |
 | `core/agar-config/config-index.js` | 3,122 | 555 |
 | `core/render/render-el-map.js` | 2,983 | 2,992 |
-| `core/render/render-webgl-shaders.js` | 2,980 | gone |
-| `core/render/render-webgl-init.js` | 2,908 | gone |
+| `core/render/render-pixi-glsl.js` (renamed) | 2,980 | 1,484 |
+| `core/render/render-scene-gate.js` (renamed) | 2,908 | 1,917 |
 | `core/app/app-ppv7.js` | 2,881 | 2,905 |
 | `core/render/render-frame.js` | 2,757 | 1,566 |
 | `core/app/app-skins.js` | 2,536 | 1,030 |
@@ -63,8 +64,8 @@ Files above 2,000 lines today:
 | `core/render/render-pixi-cells.ts` | 3,550 | 816 |
 | `core/render/render-el-map.ts` | 2,992 | 2,983 |
 | `core/app/app-ppv7.ts` | 2,905 | 2,881 |
-| `core/render/render-pixi-land-pack.ts` | 2,685 | new file |
-| `core/render/render-pixi-cell-pack.ts` | 2,552 | new file |
+| `core/render/render-pixi-land-pack.ts` (renamed) | 2,685 | 3,796 |
+| `core/render/render-pixi-cell-pack.ts` (renamed) | 2,552 | 4,328 |
 | `core/world/packet-dispatcher.ts` | 2,475 | 4,644 |
 | `core/world/cell-model.ts` | 2,183 | 3,906 |
 | `core/agar-config/agar-actions.ts` | 2,031 | 3,203 |
@@ -74,7 +75,7 @@ Reading: the acceptance asked for a meaningful reduction of the 24 engine files 
 not a line quota. The splits of #80 were mechanical, by owner, with every method moved whole in its
 old order (economy-handlers, ws-client, world-cell-updates, cell-model, mb-food-dedup, app-core,
 app-menu, app-skins, app-chat-upload, config-evaluators, config-economy, agar-actions, spect).
-Not reduced: the renderer files. `render-2d-overlays.ts` and `render-webgl-shaders.ts` grew with the
+Not reduced: the renderer files. `render-2d-overlays.ts` and the shader file of the retired WebGL renderer files grew with the
 PixiJS work (#74) and the D1 split of the WebGL renderers was not made, because package R of the
 PixiJS plan deletes the custom Canvas2D / WebGL renderers once Pixi is the only renderer; splitting
 code that is to be deleted would be churn. `packet-dispatcher.ts` grew although C2 / C4 moved its
@@ -248,7 +249,7 @@ invariant the change had to keep.
 | B.1 economy-handlers by domain (A3) | done | `core/world/leaderboard.ts`, `world-session.ts`, `map-bounds.ts`, `core/spectator/follow-target.ts`, `spect-controller.ts`, `core/ui/match-results.ts`, `core/economy/*`, `core/account/*`; `economy-handlers.ts` keeps the wallet and timed events (4,911 -> 568 lines) | methods merged into `LM` unchanged and in their old order; public API kept | `0e0c0d127`, `a704df965`, `5cb1d4f49` | `lbbots.js`, `mainflush.js`, `fullmaplifecycle.js`, `mapborder.js`, `potionquest.js`, `gameovershare.js` |
 | B.2 cell indexes | done | `core/world/cell-index.ts` (`quickSwapDelete`, `indexedPush`, `lmIdx*`) | the existing retained indexes moved unchanged; no new class | `41d3920af` | `cellindex.js`, `fullmapfood.js` |
 | B.3 Full Map viewport planner | done | `engine/spect/viewport-plan.ts` (`lmFullMapPlan`, `lmFullMapTilePlan`, `lmServerViewSize`) | pure planner moved unchanged | `8b0864fda` | `spectcoords.js`, `debugviewports.js` |
-| B.4 shared label eligibility | not made | (proposed `lmLabelBaseMask` in the renderers) | the equivalence of the WebGL text pass and the `render-webgl-init.ts` conditions was not proven, and the label passes move to PixiJS (#74, renderer retirement package R); the shared label baseline `_lmLabelBase` exists | - | - |
+| B.4 shared label eligibility | not made | (proposed `lmLabelBaseMask` in the renderers) | the equivalence of the WebGL text pass and the label conditions of the retired WebGL renderer files (their init file) was not proven, and the label passes move to PixiJS (#74, renderer retirement package R); the shared label baseline `_lmLabelBase` exists | - | - |
 | B.5 explicit dependencies | kept as is | `developers/tests/fixtures/boundaries.json`, `loadorder-cycles.json` | no runtime registry or service locator; new files take globals when used (`_lmHooks` is not one: [below](#_lmhooks-and-c5--b5)) | fixtures in `d92f8d755`, `0e0c0d127` | `boundaries.js`, `loadorder.js`, `globals.js` |
 | B.6 integration order | followed | - | one owner per series of commits, mechanical moves before consolidations | - | - |
 | C1 ws-client and world-cell-updates slices | done | `core/world/ws-client.ts` + `ws-receive`, `ws-lifecycle`, `ws-replay`, `ws-close`, `ws-actions`, `ws-spawn`, `ws-aim-auth`, `ws-codec`, `map-event`, `ws-packet-guard`; `world-cell-updates.ts` + `private-world-updates`, `cell-identity-scan`, `agar-world-updates`, `own-cell-lifecycle`, `player-metrics`, `aim-controller`, `world-init` | consecutive classic scripts, each merging its methods into `LM` in the original order | `0ce5cf9b6`, `4b9cf84ac` | `packets.js`, `reconnect.js`, `sendbounds.js`, `cellparsers.js`, `malformed.js` |
@@ -256,7 +257,7 @@ invariant the change had to keep.
 | C3 canonical binary world reader | done | `core/protocols/world-reader.ts` `lmWalkWorldLayout`; `agar-world-updates.ts` `_lmWorldWalk` its wrapper | bytes only (no connection, world or page state); all-or-nothing world updates | `0ca1ec1fb`, `6709ed442` | `cellparsers.js`, `elidentity.js`, `mainflush.js`, `malformed.js` |
 | C4 further dispatcher extraction | done | `packet-dispatcher.ts`: one `_lmProto*` method per protobuf message; protocol adapters `core/protocols/registry.ts`, `agario.ts`, `garix.ts`, `sigmally.ts`, `senpa.ts` (A6) | one switch hands each message to its method, moved whole in order; families stay separate, adapters keep no state | `0e8200c33`, `f6b43d4d8`, `186e5b401`, `8f3c2bbdb`, `513b9fc85`, `349433177`; A6 `fdb7e7aac`, `99e961456`, `8dd27f4ca`, `4bda15227` | `nativeproto.js`, `packets.js`, `leagues.js`, `privatepackets.js`, `sendbounds.js` |
 | C5 no architecture inflation | kept as is | `core/boot/lib-guard.ts` (`LMEvents`, `_lmHooks`) | no mega-dispatcher, no generic event bus (`_lmHooks` is an extension of `LMEvents` with one owner: [below](#_lmhooks-and-c5--b5)) | - | `lmhooks.js`, `statehooks.js` |
-| D1 WebGL renderer split | not made | the WebGL cell and land renderers (`core/render/render-webgl-cells.ts`, `render-webgl-land.ts`, deleted by package R) | the appendix asked to coordinate with #74; the owner's decision of 2026-12-04 makes PixiJS the only game renderer and package R deletes these renderers, so splitting them now is churn | - | - |
+| D1 WebGL renderer split | not made | the WebGL cell and land renderers (the retired WebGL renderer files, deleted by package R) | the appendix asked to coordinate with #74; the owner's decision of 2026-12-04 makes PixiJS the only game renderer and package R deletes these renderers, so splitting them now is churn | - | - |
 | D2 reconciliation owners | done | `core/multibox/mb-feed-match.ts`, `mb-looks.ts`, `mb-twins.ts`, `mb-observations.ts`, `mb-motion-conf.ts`, `mb-food-store.ts`, `mb-food-frame.ts`, `mb-food-dedup.ts` | split unchanged at its top-level owners; one food store, one world reset `lmObsResetAll` (index, food, looks) | `2b8a05a57`, `9bc0091a5`, `a653aef5a` | `fullmapfood.js`, `fullmaptwin.js`, `mbtwin.js`, `profiles.js` |
 | D3 config evaluators | done | `core/agar-config/config-catalog.ts`, `config-challenges.ts`, `config-events.ts`, `config-party.ts`, `config-products.ts`, `config-values.ts`, `core/app/video-skins.ts`, `xp-panel.ts`, `core/world/native-proto.ts` | moved unchanged out of `config-evaluators`, `config-economy`, `agar-actions`; the readiness flags in `feature-loaders.ts` and `ogario.v4.ts` list the new files | `8f9c0d6ed`, `2028bbdc7` | `economypanel.js`, `shopentry.js`, `nativeproto.js`, `notifications.js` |
 | D4 source location tooling | done | `developers/tests/lib/source-paths.ts` (updated with each split) | no runtime source resolver; tests read the owner the browser loads | `41d3920af`, `2b8a05a57`, `90bd49bd5`, `8b0864fda`, `fdb7e7aac` | the tests that use `source-paths.js` |
