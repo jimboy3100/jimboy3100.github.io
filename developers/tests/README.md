@@ -816,7 +816,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [gltextstate](gltextstate.ts) | render | Node | Label raster size, per-frame label work and frame state of the real renderer (window.drawRender |
 | [gridclear](gridclear.ts) | render | Node | Jelly point grid lifecycle (ogario/wasm\_quadtree.js, LM.clearJellyIndex in ogario/ogario.v4.js): |
 | [helperowners](helperowners.ts) | architecture, shop, i18n | Node | One owner per shared helper (owner audit "new 6", rule 18): modules take the translation, |
-| [hooks.test](hooks.test.cts) | hooks | Node | The local git hooks (developers/hooks/commit-msg and pre-commit, developers/tools/hooks.js), each case in its |
+| [hooks.test](hooks.test.cts) | hooks | Node | The local git hooks (developers/hooks/commit-msg, pre-commit and pre-push, developers/tools/hooks.js), each case |
 | [hotkeysautosave](hotkeysautosave.ts) | hotkeys | Node | Hotkeys window auto-save: runs the real hotkeysSetup of ogario/ogario.v4.js with the real |
 | [hotkeysrestore](hotkeysrestore.ts) | hotkeys | Node | Hotkeys brought back as they were: Multibox middle view (hk-middleMultiView) without a default key. |
 | [hotpaths](hotpaths.ts) | render | Node | Per-frame and per-second hot paths in ogario.v4.js: |

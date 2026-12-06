@@ -1,10 +1,13 @@
-/* The local git hooks (developers/hooks/commit-msg and pre-commit, developers/tools/hooks.js), each case in its
- * own temporary repository; commits go through real `git commit` with `-c core.hooksPath=<this checkout's
- * developers/hooks>`, so the sh wrappers run too:
+/* The local git hooks (developers/hooks/commit-msg, pre-commit and pre-push, developers/tools/hooks.js), each case
+ * in its own temporary repository; commits and pushes go through real `git commit` / `git push` (to a temporary
+ * bare remote) with `-c core.hooksPath=<this checkout's developers/hooks>`, so the sh wrappers run too:
  *   - a Co-Authored-By trailer or an attribution line is refused, a clean message (comments included) passes;
  *   - a window.OgVer change titled 'fix: x' is refused, 'Version 3.710' passes;
  *   - a staged hand edit to a classic TypeScript output makes pre-commit exit 1, the output regenerated
  *     from an edited source passes, a staged syntax error fails;
+ *   - pre-push: a pushed stale classic output exits 1 and names the file, a clean push exits 0, a failing test
+ *     (a stub verify.js) is refused until known-failures.json lists it, LM_PREPUSH_SKIP=<reason> is logged,
+ *     a pushed sha other than HEAD is refused, and --dry lists the steps without running them;
  *   - install / uninstall / status report and set only the repository's own core.hooksPath;
  *   - the global git config is untouched (a fake GIT_CONFIG_GLOBAL file and the user's own file, compared
  *     byte for byte). */
@@ -40,6 +43,7 @@ for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) env[k] 
 env['GIT_CONFIG_GLOBAL'] = fakeGlobal;
 env['GIT_CONFIG_NOSYSTEM'] = '1';
 env['GIT_CEILING_DIRECTORIES'] = scratch;
+delete env['LM_PREPUSH_SKIP'];
 
 interface Run { status: number | null; out: string }
 interface Repo {
@@ -207,6 +211,128 @@ nodeTest.test('install, uninstall and status set and report only the local core.
     const bare = repo();
     assert.equal(bare.hooks('install').status, 1);
     assert.equal(bare.git('config', '--local', '--get', 'core.hooksPath').out.trim(), '');
+});
+
+/* a temp repository whose base commit is on master of a temp bare remote (origin, fetched); push() runs the
+   real `git push` with this checkout's developers/hooks, so the pre-push wrapper runs */
+interface PushRepo extends Repo {
+    push(refspec: string, extra?: NodeJS.ProcessEnv): Run;
+    remoteMaster(): string;
+    head(): string;
+    commitAll(msg: string): void;
+}
+function pushRepo(files: Record<string, string>): PushRepo {
+    const r = repo();
+    base(r, files);
+    const remote = path.join(scratch, 'remote' + n + '.git');
+    assert.equal(cp.spawnSync('git', ['init', '-q', '--bare', remote], { env }).status, 0);
+    for (const a of [['remote', 'add', 'origin', remote], ['push', '-q', '--no-verify', 'origin', 'HEAD:master'], ['fetch', '-q', 'origin']]) {
+        const g = r.git(...a);
+        assert.equal(g.status, 0, g.out);
+    }
+    const rev = (args: string[]): string => r.git(...args).out.trim();
+    return Object.assign(r, {
+        push: (refspec: string, extra: NodeJS.ProcessEnv = {}): Run => {
+            const p = cp.spawnSync('git', ['-c', 'core.hooksPath=' + HOOKS, 'push', 'origin', refspec],
+                { cwd: r.dir, env: { ...env, ...extra }, encoding: 'utf8', timeout: 120000 });
+            return { status: p.status, out: (p.stdout || '') + (p.stderr || '') + (p.error ? p.error.message : '') };
+        },
+        remoteMaster: (): string => rev(['--git-dir', remote, 'rev-parse', 'master']),
+        head: (): string => rev(['rev-parse', 'HEAD']),
+        commitAll: (msg: string): void => {
+            assert.equal(r.git('add', '-A').status, 0);
+            const c = r.git('commit', '-q', '--no-verify', '-m', msg);
+            assert.equal(c.status, 0, c.out);
+        }
+    });
+}
+
+nodeTest.test('pre-push: a stale generated output in the pushed range is refused and named, a clean push passes', () => {
+    const src = fs.readFileSync(path.join(ROOT, PAIR.source), 'utf8');
+    const out = fs.readFileSync(path.join(ROOT, PAIR.output), 'utf8').replace(/\r\n/g, '\n');
+    const r = pushRepo({
+        'developers/typescript.sources.json': fs.readFileSync(path.join(ROOT, 'developers/typescript.sources.json'), 'utf8'),
+        [PAIR.source]: src, [PAIR.output]: out
+    });
+    const before = r.remoteMaster();
+    r.put(PAIR.output, out + '// hand edit\n');
+    r.commitAll('fix: hand edit');
+    let p = r.push('HEAD:master');
+    assert.equal(p.status, 1, p.out);
+    assert.match(p.out, /FAIL pushed classic TypeScript outputs/);
+    assert.match(p.out, /LMexpress\/modules\/utils\/html-escape\.js is not what build-typescript\.js writes from the pushed .*html-escape\.ts/);
+    assert.match(p.out, /pre-push FAILED/);
+    assert.equal(r.remoteMaster(), before, 'the remote is unchanged');
+    /* the source edited and its output regenerated on top: the push passes */
+    const ts = bt.loadCompiler();
+    const edited = src + '/* one more comment */\n';
+    r.put(PAIR.source, edited);
+    r.put(PAIR.output, bt.emitArtifact(PAIR, edited, bt.compileClassic(ts, edited, PAIR.source)));
+    r.commitAll('utils: one more comment');
+    p = r.push('HEAD:master');
+    assert.equal(p.status, 0, p.out);
+    assert.match(p.out, /^ok   pushed classic TypeScript outputs/m);
+    assert.match(p.out, /^pre-push ok/m);
+    assert.equal(r.remoteMaster(), r.head());
+});
+
+nodeTest.test('pre-push: a failing test is refused, and the push passes once known-failures.json lists it', () => {
+    /* a stub verify.js judges a failing test 'stubfail' with this checkout's known-failures.js against the temp
+       repository's own list, as verify.js --changed --run does */
+    const stub = "'use strict';\nconst path = require('node:path');\n" +
+        'const kf = require(' + JSON.stringify(path.join(ROOT, 'developers', 'tests', 'lib', 'known-failures.js')) + ');\n' +
+        "const table = kf.loadKnownFailures(path.join(__dirname, '..', 'tests', 'fixtures', 'known-failures.json'));\n" +
+        "const j = kf.judge(table.get('stubfail'), false, 'FAIL stubfail: the stub test fails\\n');\n" +
+        "console.log(j.verdict + ' stubfail ' + j.note + ' args ' + process.argv.slice(2).join(' '));\n" +
+        "process.exitCode = j.verdict === 'FAIL' ? 1 : 0;\n";
+    const KF = 'developers/tests/fixtures/known-failures.json';
+    const r = pushRepo({ 'developers/tools/verify.js': stub, [KF]: '{ "failures": [] }\n', 'notes.txt': 'a\n' });
+    const before = r.remoteMaster();
+    r.put('notes.txt', 'b\n');
+    r.commitAll('docs: notes');
+    let p = r.push('HEAD:master');
+    assert.equal(p.status, 1, p.out);
+    assert.match(p.out, /FAIL verify\.js --changed --run --budget 120[^\n]*\n\s+FAIL stubfail/);
+    assert.match(p.out, /args --changed --run --base [0-9a-f]{40} --budget 120/);
+    assert.equal(r.remoteMaster(), before);
+    r.put(KF, JSON.stringify({ failures: [{ test: 'stubfail', reason: 'the stub fails', owner: 'fixture', expiry: '2099-12-31' }] }) + '\n');
+    r.commitAll('tests: stubfail is known');
+    p = r.push('HEAD:master');
+    assert.equal(p.status, 0, p.out);
+    assert.match(p.out, /^ok   verify\.js --changed --run --budget 120/m);
+    assert.equal(r.remoteMaster(), r.head());
+});
+
+nodeTest.test('pre-push: LM_PREPUSH_SKIP=<reason> is logged, a bare 1 is refused, a pushed sha other than HEAD is refused', () => {
+    const r = pushRepo({ 'notes.txt': 'a\n' });
+    const first = r.head();
+    r.put('notes.txt', 'b\n');
+    r.commitAll('docs: notes');
+    let p = r.push('HEAD:master', { LM_PREPUSH_SKIP: '1' });
+    assert.equal(p.status, 1, p.out);
+    assert.match(p.out, /LM_PREPUSH_SKIP needs a reason in words/);
+    assert.equal(r.remoteMaster(), first);
+    p = r.push('HEAD:master', { LM_PREPUSH_SKIP: 'docs only' });
+    assert.equal(p.status, 0, p.out);
+    assert.match(p.out, /pre-push SKIPPED: docs only/);
+    assert.equal(r.remoteMaster(), r.head());
+    const log = fs.readFileSync(path.join(r.dir, '.git', 'lm-prepush-skips.log'), 'utf8');
+    assert.match(log, new RegExp('^\\d{4}-\\d\\d-\\d\\dT[^\\t]+\\t' + r.head() + '\\trefs/heads/master\\tdocs only\\n$'));
+    /* the tools read the working tree: an older sha is refused */
+    p = r.push(first + ':refs/heads/x');
+    assert.equal(p.status, 1, p.out);
+    assert.match(p.out, /pre-push checks the working tree: check out [0-9a-f]{12} or push HEAD/);
+});
+
+nodeTest.test('pre-push --dry lists the gate of this checkout and runs none of it', () => {
+    const t = Date.now();
+    const r = cp.spawnSync(process.execPath, [TOOL, 'pre-push', '--dry'], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(Date.now() - t < 5000, 'took ' + (Date.now() - t) + ' ms');
+    for (const re of [/node developers\/tests\/generated\.js --base \S+/, /node developers\/tests\/duplication\.js/, /node developers\/tools\/typecheck\.js/,
+        /node developers\/audit\/deletion-guard\.js \S+ HEAD/, /node developers\/tests\/public-url-contract\.js/, /node developers\/tests\/loader-contract\.js/,
+        /node developers\/tests\/release-identity\.js/, /node developers\/tools\/verify\.js --changed --run --base \S+ --budget 120/,
+        /^pre-push --dry: \d+ step\(s\), nothing run$/m]) assert.match(r.stdout, re);
 });
 
 nodeTest.test('the hook wrappers are LF sh scripts that run developers/tools/hooks.js', () => {
