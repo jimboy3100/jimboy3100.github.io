@@ -32,6 +32,8 @@
  * accesses through Window's any index, through the any index of LmConnection / LmCell / LmProtoMessage and on an
  * any receiver, prints the three totals and fails when a file has more than developers/tests/fixtures/anyflow-baseline.json.
  *   --update           lowers that baseline (drops deleted files; never raises a count).
+ * In the same pass the typed renderer contract (MI-03, typedWindowContract): window.drawRender.noSuch() and
+ * window.legendmod2.noSuch() must each give a "no such property" error (the renderer is DrawRender, not any).
  * The check is incremental: tsc keeps what it learned (errors included) in
  * developers/node_modules/.cache/typecheck.tsbuildinfo (not committed) and on the next run reads
  * again only the files that changed and those that depend on them (a .d.ts change: most of them).
@@ -630,21 +632,57 @@ function writeAnyFlowBaseline(files: AnyFlowFiles, file: string = ANYFLOW_BASELI
     fs.writeFileSync(file, JSON.stringify(data, null, 1) + '\n');
 }
 
-/* the fixture contract: in a candidate of the program where `file` gets `window.__lmNoSuch.x` appended, the
- * comparison with the current counts as baseline fails on exactly that file (window and anyReceiver rise) */
-function anyFlowContract(ts: TsCompiler, base: AnyFlowProgram, current: AnyFlowFiles, file: string): string[] {
-    const name = relPath(file);
-    const original = base.program.getSourceFile(file);
-    if (!original) return ['any-flow contract: ' + name + ' is not in the program'];
-    const text = original.text + '\n;window.__lmNoSuch.x;\n';
+/* the program of tsconfig.check.json with `file` read as `text` (the other files reused from base) */
+function candidateProgram(ts: TsCompiler, base: AnyFlowProgram, file: string, text: string): import('typescript').Program {
     const host = ts.createCompilerHost(base.options);
     const same = (f: string): boolean => rootKey(path.resolve(f)) === rootKey(path.resolve(file));
     const getSourceFile = host.getSourceFile.bind(host), readFile = host.readFile.bind(host);
     host.getSourceFile = (f, lang, ...rest) => same(f) ? ts.createSourceFile(f, text, lang)
         : base.program.getSourceFile(f) || getSourceFile(f, lang, ...rest);
     host.readFile = (f) => same(f) ? text : readFile(f);
-    const candidate = anyFlowProgram(ts, CONFIG, host, base.program);
-    const counted = countAnyFlow(ts, candidate.program, [file]).files;
+    return anyFlowProgram(ts, CONFIG, host, base.program).program;
+}
+
+/* The typed renderer contract (MI-03): window.drawRender and its old name window.legendmod2 are the PixiJS
+ * renderer, DrawRender (developers/types/render.d.ts), so a member it does not declare is a type error. In a
+ * candidate where `file` gets each probe appended, the checker must report TS2339 (no such property) on it;
+ * an any type or an any index on Window would accept the probe silently. */
+const TYPED_WINDOW_PROBES: readonly string[] = Object.freeze(['window.drawRender.noSuch()', 'window.legendmod2.noSuch()']);
+const TS_NO_SUCH_PROPERTY = 2339;
+function typedWindowContract(ts: TsCompiler, base: AnyFlowProgram, file: string): string[] {
+    const name = relPath(file);
+    const original = base.program.getSourceFile(file);
+    if (!original) return ['typed window contract: ' + name + ' is not in the program'];
+    let text = original.text + '\n';
+    const spans = TYPED_WINDOW_PROBES.map((probe) => {
+        const start = text.length + 1;
+        text += ';' + probe + ';\n';
+        return { probe, start, end: start + probe.length };
+    });
+    const candidate = candidateProgram(ts, base, file, text);
+    const sf = candidate.getSourceFile(file);
+    if (!sf) return ['typed window contract: ' + name + ' is not in the candidate program'];
+    const diags = candidate.getSemanticDiagnostics(sf);
+    const problems: string[] = [];
+    for (const s of spans) {
+        const at = diags.filter((d) => d.start !== undefined && d.start >= s.start && d.start < s.end);
+        if (!at.some((d) => d.code === TS_NO_SUCH_PROPERTY)) {
+            problems.push('typed window contract: ' + s.probe + ' appended to ' + name + ' gave ' +
+                (at.length ? at.map((d) => 'TS' + d.code).join(', ') : 'no diagnostic') +
+                ' (expected TS' + TS_NO_SUCH_PROPERTY + ': the renderer is typed DrawRender, not any)');
+        }
+    }
+    return problems;
+}
+
+/* the fixture contract: in a candidate of the program where `file` gets `window.__lmNoSuch.x` appended, the
+ * comparison with the current counts as baseline fails on exactly that file (window and anyReceiver rise) */
+function anyFlowContract(ts: TsCompiler, base: AnyFlowProgram, current: AnyFlowFiles, file: string): string[] {
+    const name = relPath(file);
+    const original = base.program.getSourceFile(file);
+    if (!original) return ['any-flow contract: ' + name + ' is not in the program'];
+    const candidate = candidateProgram(ts, base, file, original.text + '\n;window.__lmNoSuch.x;\n');
+    const counted = countAnyFlow(ts, candidate, [file]).files;
     const { rises } = compareAnyFlow(counted, { [name]: current[name] || zeroCounts() });
     const want = [name + ': window ', name + ': anyReceiver '];
     if (rises.length !== want.length || !want.every((w, i) => rises[i].startsWith(w))) {
@@ -670,6 +708,7 @@ function anyFlow(): AnyFlowReport {
     const base = anyFlowProgram(ts);
     const result = countAnyFlow(ts, base.program, base.roots);
     const problems = base.roots.length ? anyFlowContract(ts, base, result.files, base.roots[0]) : ['any-flow: no implementation roots'];
+    if (base.roots.length) problems.push(...typedWindowContract(ts, base, base.roots[0]));
     let baseline: AnyFlowFiles;
     try { baseline = readAnyFlowBaseline(); } catch (e: unknown) {
         problems.push('any-flow baseline ' + relPath(ANYFLOW_BASELINE) + ': ' + (e instanceof Error ? e.message : String(e)));
@@ -694,7 +733,7 @@ const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, CONFI
     validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects,
     mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode,
     ANYFLOW_BASELINE, anyFlow, anyFlowCompiler, anyFlowProgram, countAnyFlow, compareAnyFlow, lowerAnyFlowBaseline,
-    readAnyFlowBaseline, writeAnyFlowBaseline, anyFlowContract };
+    readAnyFlowBaseline, writeAnyFlowBaseline, anyFlowContract, typedWindowContract, TYPED_WINDOW_PROBES };
 Object.assign(module.exports, api);
 
 if (!wt.isMainThread && wt.parentPort && (wt.workerData as { lmAnyFlow?: unknown } | null)?.lmAnyFlow === true) {
