@@ -64,8 +64,7 @@
    "(iife) > init": 272
   },
   "LMexpress/engine/core/agar-config/agar-auth.ts": {
-   "window._clearAccountDomainRuntime": 207,
-   "window.logout": 204
+   "window._clearAccountDomainRuntime": 207
   },
   "LMexpress/engine/core/agar-config/config-economy.ts": {
    "_initGameConfigSectionsBody": 244
