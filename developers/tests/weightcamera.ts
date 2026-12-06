@@ -13,6 +13,7 @@
  * LM_MB_STALL_MS does not pull the frame (a shorter gap and the controlled one do), Rotate Map flips
  * mirror the frame; wide / tall screens, manual and Auto zoom, split players. setScale: zooming out to a frame that fits
  * several players as fast as the camera centre (a far unit taking the focus is on screen at once).
+ * setView(frameAt) timing (CAM-TIMING) and the cursor as the inverse of the drawn transform, Rotate Map too (D-05).
  * node developers/tests/weightcamera.js */
 'use strict';
 import vm = require('vm');
@@ -788,6 +789,57 @@ setMain([big].concat(pieces), 0, 0);
     check('  multibox fit zoom-out (fit ' + fz.toFixed(3) + ' < 1): the same camera and zoom', fz < 1 && e.ok && e.ref[2] < R.getTargetScale(100, true), JSON.stringify(e.all));
     ctx.spects.length = 0; LM.multiBoxPlayerExists = false; ctx.multiboxPlayerEnabled = 0; S.middleMultiView = false;
     /* the clock of frame() again: a high-water above the stub clock would freeze every later frame */
+    setMain([big].concat(pieces), 0, 0);
+    Object.assign(LM, { autoZoom: saved.autoZoom, clientX: saved.clientX, clientY: saved.clientY });
+    R.camX = saved.camX; R.camY = saved.camY; R.scale = saved.scale;
+    delete R._lmViewT;
+}
+/* D-05: the sent cursor is the inverse of the drawn transform. getCursorPosition aims at the world
+ * point under the mouse around the drawn camera (drawRender.camX/Y at LM.viewScale), not LM.viewX:
+ * after setView(frameAt) frames, screen -> world -> screen gives the mouse back on a 5 x 3 grid with
+ * the corners. Rotate Map (LM.vnr 3: both axes flipped with translateX/Y, world-cell-updates.js)
+ * needs nothing of its own there: the cursor works in the displayed frame, so the mirrored scene with
+ * the mirrored mouse gives the mirrored camera and cursor (the server translation is sendPosition's). */
+{
+    const saved = { autoZoom: LM.autoZoom, clientX: LM.clientX, clientY: LM.clientY, camX: R.camX, camY: R.camY, scale: R.scale };
+    const tr: { translateX(x: number): number; translateY(y: number): number } = vm.runInContext('({ mapMinX: 0, mapMaxX: 14142, mapMinY: -6000, mapMaxY: 0,\n' +
+        ['translateX', 'translateY'].map((m) => extractMethod(worldCellUpdatesSrc, m)).join(',\n') + '\n})', ctx);
+    const gridX = [0, 480, 960, 1440, 1920], gridY = [0, 540, 1080], STEPS = [16.667, 8.3335, 33.334, 6.9, 16.667, 4.16675];
+    const sceneA: CamCell[] = [{ x: 1200, y: -800, size: 150, targetSize: 150 }, { x: 1500, y: -500, size: 90, targetSize: 90 }];
+    const sceneB: CamCell[] = sceneA.map((c) => ({ x: tr.translateX(c.x), y: tr.translateY(c.y), size: c.size, targetSize: c.targetSize }));
+    const play = (cells: CamCell[], x0: number, y0: number) => {
+        setMain(cells, 0, 0); LM.autoZoom = false;
+        R.camX = x0; R.camY = y0; R.scale = 0.8; R._lmViewT = 50000;
+        let at = 50000;
+        for (const h of STEPS) { at += h; R.setView(at); }
+        LM.viewScale = R.scale;
+        LM.viewX = R.camX + 777; LM.viewY = R.camY - 555; /* where the camera heads, not what is drawn: not read */
+    };
+    const aim = (x: number, y: number): [number, number] => { LM.clientX = x; LM.clientY = y; LM.getCursorPosition(); return [LM.cursorX, LM.cursorY]; };
+    play(sceneA, 1600, -400);
+    const camA: [number, number, number] = [R.camX, R.camY, R.scale], curA: [number, number][] = [];
+    let exact = 0, round = 0;
+    for (const y of gridY) for (const x of gridX) {
+        const [cx, cy] = aim(x, y);
+        curA.push([cx, cy]);
+        if (cx === R.camX + (x - 960) / R.scale && cy === R.camY + (y - 540) / R.scale) exact++;
+        if (near((cx - R.camX) * R.scale + 960, x, 1e-9) && near((cy - R.camY) * R.scale + 540, y, 1e-9)) round++;
+    }
+    check('D-05: after setView(frameAt) frames the cursor is the world point under the mouse around the drawn camera (camX/Y, not viewX), 15 grid points',
+        exact === 15 && camA[0] !== 1600 && camA[2] !== 0.8, exact);
+    check('D-05: world -> screen -> world: the cursor maps back to the mouse (15 points, 1e-9 px)', round === 15, round);
+    Object.assign(LM, { vector: [[0, 0], [1, 0], [0, 1], [1, 1]], vnr: 3 });
+    play(sceneB, tr.translateX(1600), tr.translateY(-400));
+    let mirror = 0, roundB = 0, k = 0;
+    for (const y of gridY) for (const x of gridX) {
+        const [cx, cy] = aim(1920 - x, 1080 - y), a = curA[k++] ?? [NaN, NaN];
+        if (near(cx, tr.translateX(a[0]), 1e-6) && near(cy, tr.translateY(a[1]), 1e-6)) mirror++;
+        if (near((cx - R.camX) * R.scale + 960, 1920 - x, 1e-9) && near((cy - R.camY) * R.scale + 540, 1080 - y, 1e-9)) roundB++;
+    }
+    check('D-05 Rotate Map (both axes flipped): the mirrored scene gives the mirrored camera and the same zoom',
+        near(R.camX, tr.translateX(camA[0]), 1e-6) && near(R.camY, tr.translateY(camA[1]), 1e-6) && near(R.scale, camA[2], 1e-12));
+    check('  the mirrored mouse aims at the mirrored cursor (15 points) and the round trip holds there', mirror === 15 && roundB === 15, mirror + ' / ' + roundB);
+    delete LM.vector; delete LM.vnr;
     setMain([big].concat(pieces), 0, 0);
     Object.assign(LM, { autoZoom: saved.autoZoom, clientX: saved.clientX, clientY: saved.clientY });
     R.camX = saved.camX; R.camY = saved.camY; R.scale = saved.scale;
