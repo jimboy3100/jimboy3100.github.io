@@ -676,13 +676,18 @@ self-test). `--json FILE` writes `calibrationMs`, `gc` (`minor`, `major`, `incre
 
 ```
 node developers/bench/netbench.js [--runs N] [--scenarios single,2p,6p,single-fm,2p-fm,6p-fm] [--root DIR]
+node developers/bench/netbench.js --runs 1 --scenarios 6p-fm --profile
 ```
 
 Plain Node: the real spect.js socket path (shift, LZ4 block, updateCells) of every connection of
 single, 2P, 6P and each with Full Map (15 tiles), on one seeded workload per connection, 25 updates a
 second. Prints per role the message ms (p50/p95/p99/max), the cost of one update round of all
 connections and per simulated second, and the overhead of `clientProfiler.net`; `--root` runs
-another checkout for before/after numbers.
+another checkout for before/after numbers. `--profile` then runs one more child per scenario under
+`node:inspector`'s CPU profiler (100 µs samples, `clientProfiler.net` off) and prints the top 20
+functions by self time per role (main, unit, spect, tile; `other` = GC and program), each attributed
+by its role's delivery frame on the sample's stack; it does not change the plain table and is
+rejected with `--check`, `--loop` and `--inject-ms`.
 
 `overlayfx.js` checks the marks drawn above the PixiJS cells on the overlay canvas (teammate indicator,
 chat bubble, FB badge and arrow, special effects): the real frame block of renderFrame, its late

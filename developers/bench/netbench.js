@@ -46,6 +46,9 @@
  *     ms } (the plain runs' measured rounds), rows (each with its gc per run), check }
  *     --root DIR   another checkout (e.g. a worktree of the revision before) for BEFORE numbers;
  *                  without clientProfiler.net every round runs off
+ *     --profile    after the plain table, one extra child per scenario under node:inspector's CPU
+ *                  profiler (100 µs samples, role timing off): the top 20 functions by self time per
+ *                  role (main, unit, spect, tile; other = GC/program); not with --check, --loop, --inject-ms
  *   node developers/bench/netbench.js --loop [--budgets 0,2 (0,2,3,4)] [--cpu K (1)] [--render MS (4)] [--model MS]
  *     the simulated event loop around the real handlers (runLoop below): input delay, cursor
  *     lateness, frame delay and apply lag with the Full Map tile queue off (0) and per slice time
@@ -58,6 +61,7 @@ const fs = require("fs");
 const path = require("path");
 const cp = require("child_process");
 const perfHooks = require("perf_hooks");
+const inspector = require("inspector");
 const perfBudget = require("./perf-budget");
 const { performance: realPerf } = perfHooks;
 const { readSource, ROOT, stateTableOf } = require('../tests/lib/source-paths');
@@ -82,7 +86,7 @@ function plan(name) {
     return out;
 }
 function parseArgs(argv) {
-    const o = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, check: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1, model: 0, budgetFile: '', injectMs: 0 };
+    const o = { runs: 3, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, check: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1, model: 0, budgetFile: '', injectMs: 0, profile: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--runs') {
@@ -141,6 +145,8 @@ function parseArgs(argv) {
             o.budgetFile = v;
             i++;
         }
+        else if (a === '--profile')
+            o.profile = true;
         else if (a === '--inject-ms') {
             o.injectMs = +v;
             i++;
@@ -154,6 +160,8 @@ function parseArgs(argv) {
         else
             throw new Error('unknown argument ' + a);
     }
+    if (o.profile && (o.check || o.loop || o.injectMs > 0))
+        throw new Error('--profile runs after the plain table: not with --check, --loop or --inject-ms');
     return o;
 }
 /* ---------------------------------------------------------------- source */
@@ -367,10 +375,11 @@ function quantiles(a) {
         sum += v;
     return { n: s.length, mean: s.length ? sum / s.length : 0, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: s.length ? s[s.length - 1] : 0, sum };
 }
-function runChild(o, gcRec) {
+/* the connections of scenario o.child, each with its seeded workload on the wire (runChild, profileChild) */
+function buildConns(o) {
     const cs = plan(o.child);
     const env = makeEnv(loadSource(o.root || ROOT));
-    const { W, LM, api, clock } = env;
+    const { W, LM, api } = env;
     const conns = [];
     const total = o.warm + o.ticks;
     for (let k = 0; k < cs.length; k++) {
@@ -387,6 +396,11 @@ function runChild(o, gcRec) {
         W.spects.push(sp);
         conns.push({ sp, role, packets: st.packets.map((p) => wire(p, KEY)) });
     }
+    return { env, conns, total };
+}
+function runChild(o, gcRec) {
+    const { env, conns, total } = buildConns(o);
+    const { W, LM, clock } = env;
     /* the role timing on every even update round, off on every odd one (one process, one JIT
      * state): its overhead is the even rounds' cost against the odd ones'. A checkout without it
      * (--root of an older revision) runs every round off; the role numbers are the odd rounds'. */
@@ -431,6 +445,113 @@ function runChild(o, gcRec) {
     if (hasNet && P && P.net)
         res.net = P.net.report();
     return res;
+}
+function profRoleMain(sp, m) { sp.onmessage(m); }
+function profRoleUnit(sp, m) { sp.onmessage(m); }
+function profRoleSpect(sp, m) { sp.onmessage(m); }
+function profRoleTile(sp, m) { sp.onmessage(m); }
+const PROF_ROLE = { main: profRoleMain, unit: profRoleUnit, spect: profRoleSpect, tile: profRoleTile };
+const NET_ROLES = ['main', 'unit', 'spect', 'tile'];
+const PROF_ROLES = [...NET_ROLES, 'other'];
+const PROF_MARKER = new Map(NET_ROLES.map((r) => [PROF_ROLE[r].name, r]));
+const PROF_TOP = 20;
+/* self time per role and function: a node's role is its nearest marker frame (itself or above),
+ * none (GC, (program), (idle), the loop itself) is 'other'; sample i lasts until sample i + 1 */
+function profileTop(p) {
+    const byId = new Map(), parent = new Map(), roleOf = new Map();
+    for (const n of p.nodes) {
+        byId.set(n.id, n);
+        for (const c of n.children || [])
+            parent.set(c, n.id);
+    }
+    const role = (id) => {
+        const known = roleOf.get(id);
+        if (known)
+            return known;
+        const n = byId.get(id), up = parent.get(id);
+        const r = (n && PROF_MARKER.get(n.callFrame.functionName)) || (up === undefined ? 'other' : role(up));
+        roleOf.set(id, r);
+        return r;
+    };
+    const self = new Map(), total = new Map();
+    const samples = p.samples || [], deltas = p.timeDeltas || [];
+    let sampled = 0;
+    for (let i = 0; i < samples.length; i++) {
+        const n = byId.get(samples[i]), us = deltas[i + 1] ?? 0;
+        if (!n)
+            continue;
+        const r = role(n.id), cf = n.callFrame;
+        const fn = cf.functionName || '(anonymous)', loc = cf.lineNumber < 0 ? '-' : (cf.url ? path.basename(cf.url) : 'body') + ':' + (cf.lineNumber + 1), key = fn + '\t' + loc;
+        let m = self.get(r);
+        if (!m)
+            self.set(r, m = new Map());
+        const e = m.get(key);
+        if (e)
+            e.us += us;
+        else
+            m.set(key, { fn, loc, us });
+        total.set(r, (total.get(r) || 0) + us);
+        sampled += us;
+    }
+    const roles = {};
+    for (const r of PROF_ROLES) {
+        const m = self.get(r);
+        if (!m)
+            continue;
+        const top = [...m.values()].sort((a, b) => b.us - a.us).slice(0, PROF_TOP).map((e) => ({ fn: e.fn, loc: e.loc, selfMs: e.us / 1000 }));
+        roles[r] = { totalMs: (total.get(r) || 0) / 1000, top };
+    }
+    return { sampledMs: sampled / 1000, roles };
+}
+/* --child S --profile: the warm rounds unprofiled, then the measured rounds under the CPU profiler
+ * (clientProfiler.net stays off: the production path without the role timing) */
+function profileChild(o) {
+    const { env, conns, total } = buildConns(o);
+    const { clock } = env;
+    for (let t = 0; t < o.warm; t++) {
+        clock.t += 40;
+        for (const c of conns)
+            c.sp.onmessage({ data: c.packets[t], at: clock.t });
+    }
+    const s = new inspector.Session();
+    s.connect();
+    s.post('Profiler.enable', () => s.post('Profiler.setSamplingInterval', { interval: 100 }, () => s.post('Profiler.start', () => {
+        for (let t = o.warm; t < total; t++) {
+            clock.t += 40;
+            for (const c of conns)
+                PROF_ROLE[c.role](c.sp, { data: c.packets[t], at: clock.t });
+        }
+        s.post('Profiler.stop', (err, res) => {
+            s.disconnect();
+            if (err)
+                throw err;
+            let errors = 0;
+            for (const c of conns)
+                errors += c.sp._lmDecodeErrors || 0;
+            const out = Object.assign({ scenario: o.child, conns: conns.length, errors, consoleErrors: env.errors }, profileTop(res.profile));
+            process.stdout.write(JSON.stringify(out));
+        });
+    })));
+}
+/* --profile: one profile child per scenario after the plain table, the top functions per role */
+function profileMain(o, list) {
+    for (const s of list) {
+        const args = [__filename, '--child', s, '--profile', '--warm', String(o.warm), '--ticks', String(o.ticks)].concat(o.root ? ['--root', o.root] : []);
+        const res = JSON.parse(String(cp.execFileSync(process.execPath, args, { maxBuffer: 1 << 26 })));
+        console.log('profile ' + s + ': ' + res.conns + ' connections, ' + o.ticks + ' rounds, ' + res.sampledMs.toFixed(1) + ' ms sampled (100 us), role timing off, errors ' + res.errors);
+        if (res.consoleErrors.length)
+            console.log('   console errors: ' + res.consoleErrors.join(' | '));
+        if (res.errors)
+            process.exitCode = 1;
+        for (const r of PROF_ROLES) {
+            const st = res.roles[r];
+            if (!st)
+                continue;
+            console.log('  role ' + r + ': ' + st.totalMs.toFixed(1) + ' ms sampled; top ' + PROF_TOP + ' by self ms (% of the role), function, location');
+            for (const e of st.top)
+                console.log('   ' + e.selfMs.toFixed(2).padStart(9) + ' ' + (st.totalMs ? e.selfMs / st.totalMs * 100 : 0).toFixed(1).padStart(5) + '%  ' + e.fn + '  ' + e.loc);
+        }
+    }
 }
 /* ---------------------------------------------------------------- event loop (--loop) */
 /* The page's event loop simulated around the real handlers, for the Full Map tile queue (spect.js
@@ -642,6 +763,10 @@ function main() {
         process.stdout.write(JSON.stringify(runLoop(o)));
         return;
     }
+    if (o.child && o.profile) {
+        profileChild(o);
+        return;
+    }
     if (o.child) {
         const rec = perfBudget.gcRecorder(), res = runChild(o, rec);
         void rec.collect().then((gc) => { process.stdout.write(JSON.stringify(Object.assign(res, { gc }))); });
@@ -660,6 +785,8 @@ function main() {
         return;
     }
     plainMain(o, list, perfBudget.calibrate());
+    if (o.profile)
+        profileMain(o, list);
 }
 /* --check: every scenario once, plain and --loop (budgets 0 and 2), a few rounds each (seconds):
  * each runs without an error, every connection's messages are handled and each role it has is
