@@ -68,10 +68,7 @@
 
     /** @param {unknown} [_nbToClear] not used @returns {boolean} */
     function clear(_nbToClear?: unknown): boolean {
-        if (
-            self.FB &&
-            typeof self.FB.login === "function"
-        ) {
+        if (self.FB && typeof self.FB.login === "function") {
             /* A multibox login (window.MultiPending) must not change the main
              * account's saved provider. */
             var forMulti = !!window.MultiPending;
@@ -96,19 +93,13 @@
                         return;
                     }
                     if (!requestTokenResult) {
-                        console.warn(
-                            "[Master] Facebook login returned no result"
-                        );
+                        console.warn("[Master] Facebook login returned no result");
                         if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(req);
                         return;
                     }
 
                     init(requestTokenResult, forMulti, req, fbAuthGen);
-                },
-                {
-                    scope: "public_profile, email"
-                }
-            );
+            }, { scope: "public_profile, email" });
 
             return true;
         }
@@ -129,23 +120,15 @@
             if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(req);
             return;
         }
-        if (
-            !response ||
-            response.status !== "connected" ||
-            !response.authResponse
-        ) {
-            console.warn(
-                "[Master] Invalid Facebook authentication response:",
-                response
-            );
+        if (!response || response.status !== "connected" || !response.authResponse) {
+            console.warn("[Master] Invalid Facebook authentication response:", response);
             /* the multibox popup cancelled: its unit plays as guest now, not after 60 s */
             if (forMulti && typeof window.lmMbLoginCancelled === "function") window.lmMbLoginCancelled(req);
             return;
         }
 
         if (response.status === "connected") {
-            var accessToken =
-                response.authResponse.accessToken;
+            var accessToken = response.authResponse.accessToken;
             if (accessToken) {
 				if (forMulti) {
 					/* This popup was opened for a multibox unit (req): its token goes only to
@@ -158,9 +141,7 @@
 				}
 				else{
 					/* Advance auth epoch so older startup status/profile requests cannot overwrite this login. */
-					var fbLiveGen = (typeof master !== "undefined" && master)
-						? (master.authGeneration = (master.authGeneration || 0) + 1)
-						: (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
+					var fbLiveGen = (typeof master !== "undefined" && master) ? (master.authGeneration = (master.authGeneration || 0) + 1) : (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
 					/* saved on success too: the relogin path calls logout() right after
 					 * FB.login(), which clears the provider while the popup is open */
 					options.loginIntent = "1";
@@ -177,11 +158,8 @@
 							self.updateStorage();
 						}
 					});
-					
 					doFB(fbLiveGen)
-					
 					$("#helloContainer").attr("data-logged-in", "1");
-					//$(".progress-bar-striped").width("100%");
 					$("#login-google").attr("class", "menu-bar-button");
 					$("#login-facebook").attr("class", "menu-bar-button barf");
 					toastr.info(_lmMTag('server') + _lmMT("misc.login.loggedInTo", "Logged in to {0}!", ["Facebook"]));
@@ -906,21 +884,13 @@ function doFB() {
 			setLevelProgressBar();
 		}		
 		userfirstname = firstName;
-        if (userfirstname != null) {
-            localStorage.setItem("userfirstname", userfirstname);
-        }
+        if (userfirstname != null) localStorage.setItem("userfirstname", userfirstname);
         userlastname = lastName;
-        if (userlastname != null) {
-            localStorage.setItem("userlastname", userlastname);
-        }
+        if (userlastname != null) localStorage.setItem("userlastname", userlastname);
         userid = facebookID;
-        if (userid != null) {
-            localStorage.setItem("userid", userid);
-        }
+        if (userid != null) localStorage.setItem("userid", userid);
         usergender = gender;
-        if (usergender != null) {
-            localStorage.setItem("usergender", usergender);
-        }
+        if (usergender != null) localStorage.setItem("usergender", usergender);
         return userid;
 
     });
@@ -975,15 +945,9 @@ function doGl() {
     userfirstname = GgProfileName;
     userid = GgUID;
     userlastname = GgProfileSurName;
-    if (userfirstname != null) {
-        localStorage.setItem("userfirstname", userfirstname);
-    }
-    if (userlastname != null) {
-        localStorage.setItem("userlastname", userlastname);
-    }
-    if (userid != null) {
-        localStorage.setItem("userid", userid);
-    }
+    if (userfirstname != null) localStorage.setItem("userfirstname", userfirstname);
+    if (userlastname != null) localStorage.setItem("userlastname", userlastname);
+    if (userid != null) localStorage.setItem("userid", userid);
     return userid;
 
 }
