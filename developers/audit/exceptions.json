@@ -17,7 +17,7 @@
         { "glob": "LMexpress/LegendExpressExtension-firefox.zip", "class": "GENERATED", "why": "the Firefox build of the extension (desktop and Android), written by developers/tools/packaging/extension-zip.js" },
         { "glob": "ExampleScripts/agario-bots2/agario-bots.zip", "class": "GENERATED", "why": "the bot server download (its README links it), written by developers/tools/packaging/bots-zip.js" },
         { "glob": "ogario/protocols/*.md", "class": "DEVELOPMENT", "why": "protocol notes" },
-        { "glob": "agario/bundle_start.js", "class": "DEVELOPMENT", "why": "agar.io client copy that developers/tests/probes/keys-held.js reads agar.io's key handler from (LM does not load it)" },
+        { "glob": "agario/bundle_start.js", "class": "DEVELOPMENT", "why": "agar.io client copy kept as a reference for agar.io's key handler (LM does not load it)" },
         { "glob": "scripts/**", "class": "DEVELOPMENT", "why": "maintenance scripts" },
         { "glob": "server/**", "class": "DEVELOPMENT", "why": "source of the services behind the site that run on their own hosts (player relay and monitor backend, older PHP settings store, private server notes; server/README.md), kept for redeploying them; the home page links the folder as source; robots.txt keeps it out of search" },
         { "glob": ".github/**", "class": "DEVELOPMENT", "why": "repository settings" },

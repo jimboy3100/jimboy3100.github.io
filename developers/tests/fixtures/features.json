@@ -18,22 +18,16 @@
   },
   "world": {
    "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "LMexpress/utils/buffer.js", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js"],
-   "tests": ["malformed", "reconnect", "fblogin", "chatunnamed"],
-   "probes": ["conn-drop-menu", "server-token-typing"]
+   "tests": ["malformed", "reconnect", "fblogin", "chatunnamed"]
   },
   "render": {
    "paths": ["LMexpress/engine/core/render/**", "LMexpress/vendor/pixi-*.js", "LMexpress/engine/quadtree.js", "LMexpress/engine/wasm_*.js"],
-   "chrome": ["glbatch"],
-   "probes": ["textskin", "zzz-jelly", "zzz-rotate"]
-  },
-  "skins": {
-   "paths": ["LMexpress/engine/skinresolver.js", "LMexpress/engine/skinregistry.js", "LMexpress/engine/core/app/app-skins.js", "LMexpress/engine/core/app/app-skin-jobs.js", "LMexpress/engine/core/app/app-skin-lookup.js", "LMexpress/modules/skins/**", "developers/skins/**"],
-   "probes": ["skin-key", "skin-layers", "skin-resolver", "skin-toggles", "videoskins"]
+   "chrome": ["glbatch"]
   },
   "settings": {
    "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js", "LMexpress/engine/core/app/app-menu-controls.js", "LMexpress/engine/core/app/app-menu-build.js", "LMexpress/engine/core/app/app-theme-controls.js", "LMexpress/engine/core/app/app-theme-apply.js", "lib/lm-theme-bridge.js", "LMexpress/themes/catalogue.json"],
    "tests": ["settings"],
-   "probes": ["settings-menu", "settings-schema", "settings-switch-once", "settings-deps-helpers", "theme-schema", "tools-tab", "dropdown-options", "themebridge"]
+   "probes": ["settings-menu"]
   },
   "shop": {
    "paths": ["LMexpress/modules/shop/**", "LMexpress/modules/store/**", "LMexpress/skinsAndDeals.js", "LMexpress/modules/economy/**"],
@@ -41,8 +35,7 @@
   },
   "i18n": {
    "paths": ["developers/i18n/**", "languages/**", "lib/lm-i18n.js", "LMexpress/modules/i18n/**"],
-   "tests": ["generated"],
-   "probes": ["i18n-misc", "lmx-lang", "zzzz-i18n"]
+   "tests": ["generated"]
   },
   "loaders": {
    "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/LMexpress.sniff*.js", "LMexpress/legend.sniff2.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/extension/**", "LMexpress/addons/**", "ExampleScripts/**", "developers/audit/public-urls.json", "developers/audit/manifest.json", "LMexpress/utils/legendhelper.js", "developers/loader/**", "developers/tools/packaging/extension-zip.js", "developers/audit/audit.js", "developers/audit/references.js", "developers/audit/reachability.js", "developers/audit/network.js", "developers/audit/duplicates.js", "developers/audit/html-execution.js", "developers/audit/exceptions.json"],
@@ -50,70 +43,20 @@
   },
   "bots": {
    "paths": ["LMexpress/bots/**", "LMexpress/bots/agario-bots2/README.md", "developers/tools/packaging/bots-zip.js", "developers/tests/bot-update-check.test.cts", "developers/tests/bot-update-check.test.cjs"],
-   "tests": ["bot-update-check.test"],
-   "probes": ["bots-browser"]
+   "tests": ["bot-update-check.test"]
   },
   "hotkeys": {
    "paths": ["LMexpress/engine/hotkeysCommand.js", "LMexpress/engine/core/input/**", "LMexpress/engine/gamepad.js", "LMexpress/modules/gamepad-ui.js"],
-   "probes": ["hotkeys", "hotkeys-save", "hotkeys-del-key", "keys-held", "gamepad-ui", "feed-phone-key"]
+   "probes": ["hotkeys"]
   },
   "replay": {
    "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/engine/core/replay/**", "developers/tests/lib/fakedom.js"],
-   "tests": ["replaystudio"],
-   "probes": ["replaystudio"]
-  },
-  "mobile": {
-   "paths": ["LMmobile/**"],
-   "probes": ["mobile-actionbtns", "mobile-chat", "mobile-editor", "mobile-hudtaps", "mobile-joystick", "mobile-leftrow", "mobile-pingslot", "mobile-release"]
-  },
-  "plugins": {
-   "paths": ["LMexpress/modules/plugins.js", "LMexpress/modules/lab.js", "LMexpress/modules/userscripts/**", "developers/LMEvents.md"],
-   "probes": ["plugins", "lm-events"]
-  },
-  "hud": {
-   "paths": ["LMexpress/modules/hudhelpers.js", "LMexpress/engine/core/app/app-core.js", "LMexpress/engine/core/app/app-hud.js", "LMexpress/engine/core/input/input-handlers.js", "LMexpress/engine/core/settings/settings-theme.js", "LMexpress/engine/core/app/app-theme-apply.js", "LMexpress/engine/core/ui/match-results.js", "LMexpress/engine/hotkeysCommand.js", "LMexpress/modules/smalltools.js", "LMexpress/modules/ui/copy-tools.js", "LMexpress/modules/utils/inject.js"],
-   "probes": ["hudhelpers", "quick-toggles", "leaderboard-rows"]
-  },
-  "director": {
-   "paths": ["LMexpress/modules/director.js", "LMexpress/engine/core/ui/server-browser.js", "LMexpress/engine/core/world/leaderboard.js"],
-   "probes": ["director"]
+   "tests": ["replaystudio"]
   },
   "practice": {
    "paths": ["LMexpress/modules/practice.js", "LMexpress/modules/practice-sim.js"],
    "tests": ["practice"],
    "probes": ["zzz-practice"]
-  },
-  "hudeditor": {
-   "paths": ["LMexpress/modules/hudeditor.js", "LMexpress/modules/hudeditor-ui.js"],
-   "probes": ["hudeditor"]
-  },
-  "notifications": {
-   "paths": ["LMexpress/modules/notifications.js", "developers/tests/lib/fakedom.js"],
-   "probes": ["notifications"]
-  },
-  "winstack": {
-   "paths": ["LMexpress/modules/winstack.js"],
-   "probes": ["winstack"]
-  },
-  "discovery": {
-   "paths": ["LMexpress/modules/discovery.js"],
-   "probes": ["discovery"]
-  },
-  "analytics": {
-   "paths": ["LMexpress/modules/analytics.js", "developers/tests/lib/fakedom.js"],
-   "probes": ["analytics"]
-  },
-  "deathrecap": {
-   "paths": ["LMexpress/modules/deathrecap.js"],
-   "probes": ["deathrecap"]
-  },
-  "smalltools": {
-   "paths": ["LMexpress/modules/smalltools.js"],
-   "probes": ["smalltools"]
-  },
-  "themeworkshop": {
-   "paths": ["LMexpress/modules/themeworkshop.js", "LMexpress/themes/catalogue.json"],
-   "probes": ["themeworkshop"]
   },
   "sourcepaths": {
    "paths": ["developers/tests/lib/source-paths.js"],

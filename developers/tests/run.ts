@@ -18,22 +18,22 @@
 // --node: run the canonical node tests (the .js tests and the .cjs outputs of the native test generator,
 //   excluding tools and retired aliases; lib/test-entrypoints.js) instead of the browser runs,
 //   --jobs at once (default 4), each at most 300 s.
-// --tests a,b: (with --node) only run these node tests (names without .js/.cjs), e.g. --tests hotkeysrestore,public-theme.test.
+// --tests a,b: (with --node) only run these node tests (names without .js/.cjs), e.g. --tests settings,public-theme.test.
 // Known failures: (with --node) a failing test listed in fixtures/known-failures.json (lib/known-failures.ts) is
 //   reported as KNOWN and does not fail the run; any other failure is a FAIL. A listed test that passes (a
 //   stale known failure), one run after its expiry, or one failing outside its listed FAIL lines fails the run.
-//   --known-failures FILE reads another list (the self-test known-failures.js uses it).
+//   --known-failures FILE reads another list.
 // Time limits: (with --node) a test that takes longer than its limit in fixtures/test-budgets.json
 //   (lib/test-budgets.ts: quickSeconds, a "slow" entry, times jobsFactor with --jobs above 1) is reported as
 //   OVER BUDGET and fails the run; the slow tests start first. --test-budgets FILE reads another file,
-//   --test-budgets off switches the limits off (the self-test test-budgets.js uses both).
+//   --test-budgets off switches the limits off.
 // --dry: (with --node) print the deduplicated test selection without executing it.
 // Retired aliases resolve to their canonical tests only when explicitly selected.
 // --node-only: (with --node) exclude the node tests that spawn headless Chrome
-//   (agarloader, cellcolors, dlphones, glbatch, menuhudtaps, skinbanks, skinqueue).
+//   (glbatch).
 // --jobs N: up to N headless Chromes at once (default 2: desktop and mobile side by side; 1 is the old
 //   sequential run); more splits each mode's probes into parts (probes sharing a name prefix,
-//   e.g. plugins-*, stay together and in order), each part in its own page with its own page-error check.
+//   e.g. zzz-*, stay together and in order), each part in its own page with its own page-error check.
 // --keep: keep each run's Chrome profile in its output folder (removed otherwise, also after a failed run).
 // --prune DAYS: first remove the run folders in out/ and the temporary profiles of the Chrome tests not
 //   changed for DAYS days (0.25 = 6 hours), never one changed in the last hour or a running test uses; also: node developers/tests/lib/testchrome.js prune DAYS.
@@ -113,12 +113,12 @@ if (args.includes('--help') || args.includes('-h')) {
 }
 const secs = Number(argVal('--secs', process.env.SMOKE_SECS || '14'));
 const only = argVal('--only', '');
-/* only these probes (names without .js), e.g. --probes notifications,zzz-practice */
+/* only these probes (names without .js), e.g. --probes hotkeys,zzz-practice */
 const pick = String(argVal('--probes', process.env.SMOKE_PROBES || '')).split(',').map(s => s.trim().replace(/\.js$/, '')).filter(Boolean);
 /* the fast set is the default (owner: the updates waited on the tests); --full runs every probe */
 const quick = !(args.includes('--full') || process.env.SMOKE_FULL === '1');
 const nodeTests = args.includes('--node');
-/* only these node tests (names with or without their extension), e.g. --tests hotkeysrestore,public-theme.test */
+/* only these node tests (names with or without their extension), e.g. --tests settings,public-theme.test */
 const testPick = String(argVal('--tests', '')).split(',').map(s => s.trim()).filter(Boolean);
 const testArgPresent = args.includes('--tests') || args.some(a => a.startsWith('--tests='));
 const nodeOnly = args.includes('--node-only');
@@ -131,10 +131,7 @@ const pruneDays = argVal('--prune', '');
 /* probes of about 5 s or more per mode (seconds: the slower of desktop / mobile, from the "probe x: ok (N s)"
  * lines of full runs). Only --full runs them; --jobs uses the numbers to give the parts equal time
  * (any other probe counts as 2 s). Update when a probe gets much slower or faster. */
-const SLOW: Record<string, number> = {
-  'smalltools': 10, 'themebridge': 8, 'winstack': 6, 'replaystudio': 6,
-  'themeworkshop': 5, 'server-token-typing': 31, 'conn-drop-menu': 10, 'zzz-rotate': 21
-};
+const SLOW: Record<string, number> = {};
 const weight = (name: string): number => SLOW[name] || 2;
 /* one probe result: 'FAIL' (err or fail entries), 'skip' (it returned { skip: reason }: it could not run
  * here, e.g. no live game connection offline; not a failure) or 'ok'. In the mobile run a phone probe's

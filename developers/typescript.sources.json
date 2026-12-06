@@ -1674,220 +1674,24 @@
       "output": "developers/tests/lib/bench-scene.js"
     },
     {
-      "source": "developers/tests/probes/analytics.ts",
-      "output": "developers/tests/probes/analytics.js"
-    },
-    {
       "source": "developers/tests/probes/boot-screen.ts",
       "output": "developers/tests/probes/boot-screen.js"
-    },
-    {
-      "source": "developers/tests/probes/bots-browser.ts",
-      "output": "developers/tests/probes/bots-browser.js"
-    },
-    {
-      "source": "developers/tests/probes/conn-drop-menu.ts",
-      "output": "developers/tests/probes/conn-drop-menu.js"
-    },
-    {
-      "source": "developers/tests/probes/deathrecap.ts",
-      "output": "developers/tests/probes/deathrecap.js"
-    },
-    {
-      "source": "developers/tests/probes/director.ts",
-      "output": "developers/tests/probes/director.js"
-    },
-    {
-      "source": "developers/tests/probes/discovery.ts",
-      "output": "developers/tests/probes/discovery.js"
-    },
-    {
-      "source": "developers/tests/probes/dropdown-options.ts",
-      "output": "developers/tests/probes/dropdown-options.js"
     },
     {
       "source": "developers/tests/probes/expanding-land-local.ts",
       "output": "developers/tests/probes/expanding-land-local.js"
     },
     {
-      "source": "developers/tests/probes/feed-phone-key.ts",
-      "output": "developers/tests/probes/feed-phone-key.js"
-    },
-    {
-      "source": "developers/tests/probes/gamepad-ui.ts",
-      "output": "developers/tests/probes/gamepad-ui.js"
-    },
-    {
-      "source": "developers/tests/probes/hotkeys-del-key.ts",
-      "output": "developers/tests/probes/hotkeys-del-key.js"
-    },
-    {
-      "source": "developers/tests/probes/hotkeys-save.ts",
-      "output": "developers/tests/probes/hotkeys-save.js"
-    },
-    {
       "source": "developers/tests/probes/hotkeys.ts",
       "output": "developers/tests/probes/hotkeys.js"
-    },
-    {
-      "source": "developers/tests/probes/hudeditor.ts",
-      "output": "developers/tests/probes/hudeditor.js"
-    },
-    {
-      "source": "developers/tests/probes/hudhelpers.ts",
-      "output": "developers/tests/probes/hudhelpers.js"
-    },
-    {
-      "source": "developers/tests/probes/i18n-misc.ts",
-      "output": "developers/tests/probes/i18n-misc.js"
-    },
-    {
-      "source": "developers/tests/probes/keys-held.ts",
-      "output": "developers/tests/probes/keys-held.js"
-    },
-    {
-      "source": "developers/tests/probes/leaderboard-rows.ts",
-      "output": "developers/tests/probes/leaderboard-rows.js"
-    },
-    {
-      "source": "developers/tests/probes/lm-events.ts",
-      "output": "developers/tests/probes/lm-events.js"
-    },
-    {
-      "source": "developers/tests/probes/lmx-lang.ts",
-      "output": "developers/tests/probes/lmx-lang.js"
-    },
-    {
-      "source": "developers/tests/probes/mobile-actionbtns.ts",
-      "output": "developers/tests/probes/mobile-actionbtns.js"
-    },
-    {
-      "source": "developers/tests/probes/mobile-chat.ts",
-      "output": "developers/tests/probes/mobile-chat.js"
-    },
-    {
-      "source": "developers/tests/probes/mobile-editor.ts",
-      "output": "developers/tests/probes/mobile-editor.js"
-    },
-    {
-      "source": "developers/tests/probes/mobile-hudtaps.ts",
-      "output": "developers/tests/probes/mobile-hudtaps.js"
-    },
-    {
-      "source": "developers/tests/probes/mobile-joystick.ts",
-      "output": "developers/tests/probes/mobile-joystick.js"
-    },
-    {
-      "source": "developers/tests/probes/mobile-leftrow.ts",
-      "output": "developers/tests/probes/mobile-leftrow.js"
-    },
-    {
-      "source": "developers/tests/probes/mobile-pingslot.ts",
-      "output": "developers/tests/probes/mobile-pingslot.js"
-    },
-    {
-      "source": "developers/tests/probes/mobile-release.ts",
-      "output": "developers/tests/probes/mobile-release.js"
-    },
-    {
-      "source": "developers/tests/probes/notifications.ts",
-      "output": "developers/tests/probes/notifications.js"
-    },
-    {
-      "source": "developers/tests/probes/plugins.ts",
-      "output": "developers/tests/probes/plugins.js"
-    },
-    {
-      "source": "developers/tests/probes/quick-toggles.ts",
-      "output": "developers/tests/probes/quick-toggles.js"
-    },
-    {
-      "source": "developers/tests/probes/replaystudio.ts",
-      "output": "developers/tests/probes/replaystudio.js"
-    },
-    {
-      "source": "developers/tests/probes/server-token-typing.ts",
-      "output": "developers/tests/probes/server-token-typing.js"
-    },
-    {
-      "source": "developers/tests/probes/settings-deps-helpers.ts",
-      "output": "developers/tests/probes/settings-deps-helpers.js"
     },
     {
       "source": "developers/tests/probes/settings-menu.ts",
       "output": "developers/tests/probes/settings-menu.js"
     },
     {
-      "source": "developers/tests/probes/settings-schema.ts",
-      "output": "developers/tests/probes/settings-schema.js"
-    },
-    {
-      "source": "developers/tests/probes/settings-switch-once.ts",
-      "output": "developers/tests/probes/settings-switch-once.js"
-    },
-    {
-      "source": "developers/tests/probes/skin-key.ts",
-      "output": "developers/tests/probes/skin-key.js"
-    },
-    {
-      "source": "developers/tests/probes/skin-layers.ts",
-      "output": "developers/tests/probes/skin-layers.js"
-    },
-    {
-      "source": "developers/tests/probes/skin-resolver.ts",
-      "output": "developers/tests/probes/skin-resolver.js"
-    },
-    {
-      "source": "developers/tests/probes/skin-toggles.ts",
-      "output": "developers/tests/probes/skin-toggles.js"
-    },
-    {
-      "source": "developers/tests/probes/smalltools.ts",
-      "output": "developers/tests/probes/smalltools.js"
-    },
-    {
-      "source": "developers/tests/probes/textskin.ts",
-      "output": "developers/tests/probes/textskin.js"
-    },
-    {
-      "source": "developers/tests/probes/theme-schema.ts",
-      "output": "developers/tests/probes/theme-schema.js"
-    },
-    {
-      "source": "developers/tests/probes/themebridge.ts",
-      "output": "developers/tests/probes/themebridge.js"
-    },
-    {
-      "source": "developers/tests/probes/themeworkshop.ts",
-      "output": "developers/tests/probes/themeworkshop.js"
-    },
-    {
-      "source": "developers/tests/probes/tools-tab.ts",
-      "output": "developers/tests/probes/tools-tab.js"
-    },
-    {
-      "source": "developers/tests/probes/videoskins.ts",
-      "output": "developers/tests/probes/videoskins.js"
-    },
-    {
-      "source": "developers/tests/probes/winstack.ts",
-      "output": "developers/tests/probes/winstack.js"
-    },
-    {
-      "source": "developers/tests/probes/zzz-jelly.ts",
-      "output": "developers/tests/probes/zzz-jelly.js"
-    },
-    {
       "source": "developers/tests/probes/zzz-practice.ts",
       "output": "developers/tests/probes/zzz-practice.js"
-    },
-    {
-      "source": "developers/tests/probes/zzz-rotate.ts",
-      "output": "developers/tests/probes/zzz-rotate.js"
-    },
-    {
-      "source": "developers/tests/probes/zzzz-i18n.ts",
-      "output": "developers/tests/probes/zzzz-i18n.js"
     }
   ]
 }

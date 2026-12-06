@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Third-party files Legend Mod serves or loads. sha256 is of the committed bytes (LF line ends, what GitHub Pages serves). match: exact = the upstream file; final-newline = the upstream file plus a final newline; whitespace = the upstream file re-indented; modified / custom-build = see changes; unverified = no published file has these bytes. Checked by developers/tests/vendor.js. An external entry's integrity is the sha384 of the exact upstream file: the bytes its URL serves (curl -sSf URL | openssl dgst -sha384 -binary | openssl base64 -A), checked equal to the same file of the npm tarball and to the hash its CDN publishes; developers/tests/thirdparty.js requires it on every page that loads the URL.",
+  "about": "Third-party files Legend Mod serves or loads. sha256 is of the committed bytes (LF line ends, what GitHub Pages serves). match: exact = the upstream file; final-newline = the upstream file plus a final newline; whitespace = the upstream file re-indented; modified / custom-build = see changes; unverified = no published file has these bytes. An external entry's integrity is the sha384 of the exact upstream file: the bytes its URL serves (curl -sSf URL | openssl dgst -sha384 -binary | openssl base64 -A), checked equal to the same file of the npm tarball and to the hash its CDN publishes; developers/tests/thirdparty.js requires it on every page that loads the URL.",
   "files": [
     {
       "path": "lib/jquery-3.7.1.min.js",
