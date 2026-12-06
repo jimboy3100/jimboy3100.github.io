@@ -413,7 +413,9 @@
                     if (window.LMThemeWorkshop && window.LMThemeWorkshop.settle) { try { window.LMThemeWorkshop.settle(); } catch (eTw) { } }
                     /* a second preset keeps the values from before the first one */
                     var snap = undoSnap || {};
-                    keys.forEach(function (k) { if (!snap.hasOwnProperty(k)) snap[k] = /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[k]; });
+                    /* the player's values (lmSettingsUserView), not a session override's (STATE-10) */
+                    var userNow = lmSettingsUserView() as LmSettingsByName;
+                    keys.forEach(function (k) { if (!snap.hasOwnProperty(k)) snap[k] = userNow[k]; });
                     undoSnap = snap;
                     writeUndo(snap);
                     /* every setting as it was: a preset key can change another one (the merge rings

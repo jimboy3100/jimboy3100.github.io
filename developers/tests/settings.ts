@@ -217,8 +217,9 @@ vm.runInContext(mainAst.span('readLocalStorageJSON'), ctx);
 vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), ctx);
 vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), ctx);
 vm.runInContext(mainAst.span('defaultmapsettings', 'profiles'), ctx);
-/* setting-writer.js (loaded just after map-settings.js): lmSettingSet, the one settings writer (STATE-11) */
-vm.runInContext(mainAst.span('lmSettingSet'), ctx);
+/* setting-writer.js (loaded just after map-settings.js): lmSettingSet, the one settings writer (STATE-11),
+ * and the session override layer (STATE-10) */
+vm.runInContext(mainAst.span('lmSettingSet', 'window._lmCore_setting_writer'), ctx);
 /* render-backend-pref.js (loaded just after map-settings.js): the renderer setting's fold, page choice and Settings change */
 vm.runInContext(mainAst.span('_lmRenderBackend', 'window._lmCore_render_backend_pref'), ctx);
 vm.runInContext('var profiles = [];', ctx);
@@ -677,6 +678,41 @@ S.messageSound = long;
 app.saveSettings(S, 'ogarioSettings');
 check('text values in events are cut at 500 characters, the save keeps the whole text', events.length === 1 && (events[0][2] as string).length === 500 && (JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>).messageSound === long);
 S.messageSound = D.messageSound;
+
+// ── S10 session overrides (setting-writer.js lmSettingsOverride / lmSettingsClearOverrides, STATE-10)
+{
+    const run = (code: string) => vm.runInContext(code, ctx) as unknown;
+    const stored = () => JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
+    S.showMass = false;
+    app.saveSettings(S, 'ogarioSettings');
+    events.length = 0;
+    run("lmSettingsOverride('autoplay', { showMass: true })");
+    check('override: readers see the forced value', (S.showMass as boolean) === true);
+    check('override: the user view reports the player value', (run('lmSettingsUserView()') as Record<string, unknown>).showMass === false && run('lmSettingsUserView()') !== S);
+    S.macroFeeding = 7;
+    app.saveSettings(S, 'ogarioSettings');
+    check('override: a save stores the player value, no settingsChange for the forced key, one for another changed key',
+        stored().showMass === false && stored().macroFeeding === 7 && J(events) === J([['settingsChange', 'macroFeeding', 7]]) || (console.log('   ' + J(events)), false));
+    check('override: the export carries the player values (lmSettingsUserView)', /ogarioSettings:lmSettingsUserView\(\)/.test(mainAst.symbol('exportSettings').replace(/\s+/g, '')));
+    run("lmSettingsOverride('autoplay', { showMass: true })");
+    check('override: the same map again changes nothing', (S.showMass as boolean) === true && (run('lmSettingsUserView()') as Record<string, unknown>).showMass === false);
+    run("lmSettingsOverride('autoplay', { noSuchSetting: true, macroFeeding: 'x' })");
+    check('override: an unknown key or a refused value is ignored', !('noSuchSetting' in S) && S.macroFeeding === 7);
+    events.length = 0;
+    run("lmSettingsClearOverrides('autoplay')");
+    check('clear: the player value is back', S.showMass === false && run('lmSettingsUserView()') === S);
+    app.saveSettings(S, 'ogarioSettings');
+    check('clear: the next save announces nothing', events.length === 0 && stored().showMass === false);
+    run("lmSettingsOverride('autoplay', { macroFeeding: 3 })");
+    const forcedMf = S.macroFeeding;
+    S.macroFeeding = 5; /* the player's choice during the override */
+    events.length = 0;
+    app.saveSettings(S, 'ogarioSettings');
+    run("lmSettingsClearOverrides('autoplay')");
+    check('a held key the player changed during the override: saved, announced and kept after clear', forcedMf === 3 && S.macroFeeding === 5 && stored().macroFeeding === 5 && J(events) === J([['settingsChange', 'macroFeeding', 5]]) || (console.log('   ' + J(events)), false));
+    events.length = 0;
+    app.saveSettings(S, 'ogarioSettings');
+}
 
 // ── S5 the real setSettings
 const ss = mainAst.span('setSettings', 'profiling');

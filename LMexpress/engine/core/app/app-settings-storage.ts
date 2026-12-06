@@ -162,7 +162,7 @@
                     ogarioHotkeys: hotkeys,
                     /* profiles hidden by a lower profile count were left out (lost on a new browser) */
                     ogarioPlayerProfiles: profiles.concat(hidden),
-                    ogarioSettings: defaultmapsettings,
+                    ogarioSettings: lmSettingsUserView(), /* the player's values, not an override's (STATE-10) */
                     ogarioThemeSettings: _expTheme
 
                 };

@@ -928,8 +928,8 @@ var _lmSettingsSeen: Record<string, unknown> | null = null, _lmSettingsBy = /** 
 /* true while a change is in effect but the browser storage refused to keep it (the next save
  * writes every setting again) */
 var _lmSettingsUnsaved = false;
-function lmSettingsUserView() {
-    return defaultmapsettings;
+function lmSettingsUserView(): LmSettingsValues {
+    return typeof lmSettingsOverrideView === 'function' ? lmSettingsOverrideView() : defaultmapsettings; /* STATE-10: setting-writer.js */
 }
 /** @param {LmSettingsValues} view */
 function lmSettingsCommit(view: LmSettingsValues) {

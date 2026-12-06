@@ -441,8 +441,10 @@
                     }
                     /* a second preset keeps the values from before the first one */
                     var snap = undoSnap || {};
+                    /* the player's values (lmSettingsUserView), not a session override's (STATE-10) */
+                    var userNow = lmSettingsUserView();
                     keys.forEach(function (k) { if (!snap.hasOwnProperty(k))
-                        snap[k] = /** @type {LmSettingsByName} */ (defaultmapsettings)[k]; });
+                        snap[k] = userNow[k]; });
                     undoSnap = snap;
                     writeUndo(snap);
                     /* every setting as it was: a preset key can change another one (the merge rings

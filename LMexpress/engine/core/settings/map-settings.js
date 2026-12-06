@@ -1012,7 +1012,7 @@ var _lmSettingsSeen = null, _lmSettingsBy = /** @type {Record<string, number>} *
  * writes every setting again) */
 var _lmSettingsUnsaved = false;
 function lmSettingsUserView() {
-    return defaultmapsettings;
+    return typeof lmSettingsOverrideView === 'function' ? lmSettingsOverrideView() : defaultmapsettings; /* STATE-10: setting-writer.js */
 }
 /** @param {LmSettingsValues} view */
 function lmSettingsCommit(view) {

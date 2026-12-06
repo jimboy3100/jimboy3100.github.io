@@ -10,7 +10,9 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   `lmFold*` functions), `lmSettingsCommit`, export keys (`LM_EXPORT_KEYS`).
 - `setting-writer.js` (loaded just after `map-settings.js`): `lmSettingSet(key, value, why, save)`, the one
   writer of a gameplay setting: it validates with `lmSettingValue`, writes and saves through
-  `application.saveSettings` unless `save` is false (STATE-11).
+  `application.saveSettings` unless `save` is false (STATE-11). The session override layer (STATE-10):
+  `lmSettingsOverride(owner, map)` forces values that readers see while `lmSettingsUserView()` (save,
+  load commit, export) keeps the player's, `lmSettingsClearOverrides(owner)` gives them back.
 - `render-backend-pref.js` (loaded just after `setting-writer.js`): the renderer setting `renderBackend`:
   `lmRenderBackendPref`, its fold `lmFoldRenderBackend` (called by `lmFoldLegacySettings`) and notice
   `lmRenderBackendNote`, the Renderer select (`lmRenderBackendMenu`) and its change (a `settingApplied` listener of
