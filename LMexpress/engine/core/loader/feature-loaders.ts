@@ -196,7 +196,7 @@
     if (requiredCoreMissing()) return;
     /* Preserve the original feature stubs, queued calls and observer on repeated execution. */
     if (window._lmCore_feature_loaders === true && window._lmEngineBootReady === true) return;
-    /* Expanding Land link rewriter: initial pass over the page, then watch for new elements added to the DOM */
+    /* Expanding Land link rewriter: initial pass over the page, then one rewrite scan per batch of added elements */
     function _watchExpandingLinks(): void {
         var _elRewriteMap = [
             { match: /(?:www\.)?legendmod\.ml\/vanillaskins/g, replace: 'www.legendmod.ml/LMexpress/skins/vanilla' },
@@ -225,11 +225,28 @@
         _rewriteExpandingLinks();
         if (typeof MutationObserver === 'undefined') return;
         new MutationObserver(function (mutations) {
-            mutations.forEach(function (m) {
-                m.addedNodes.forEach(function (n) {
-                    /* Scan only the added subtree, not its parent (often document.body). */
-                    if (n.nodeType === 1) _rewriteExpandingLinks(/* n.nodeType === 1 */ ((n) as Element));
-                });
+            /* Scan only the added subtrees, not their parent (often document.body), and at most
+             * once per mutation batch: an added element is checked on its own (cheaply, by its
+             * attributes) and only roots with descendants are queued for the subtree scan. */
+            var deep: Element[] = [];
+            for (var mi = 0; mi < mutations.length; mi++) {
+                var added = mutations[mi].addedNodes;
+                for (var ai = 0; ai < added.length; ai++) {
+                    if (added[ai].nodeType !== 1) continue;
+                    var el = /* nodeType 1 */ ((added[ai]) as Element);
+                    /* the selector needs href, src or style on the element itself */
+                    if ((el.hasAttribute('href') || el.hasAttribute('src') || el.hasAttribute('style')) && el.matches(_elRewriteSelector)) _rewriteElement(el);
+                    if (el.firstElementChild) deep.push(el);
+                }
+            }
+            if (!deep.length) return;
+            if (deep.length === 1) { deep[0].querySelectorAll(_elRewriteSelector).forEach(_rewriteElement); return; }
+            /* Several subtrees: one query over the page, kept to descendants of this batch's roots.
+             * A root no longer in the page (added and removed in the same batch) is scanned on its own. */
+            var live: Element[] = [];
+            deep.forEach(function (r) { if (r.isConnected) live.push(r); else r.querySelectorAll(_elRewriteSelector).forEach(_rewriteElement); });
+            if (live.length) document.documentElement.querySelectorAll(_elRewriteSelector).forEach(function (match) {
+                for (var ri = 0; ri < live.length; ri++) if (live[ri] !== match && live[ri].contains(match)) { _rewriteElement(match); return; }
             });
         }).observe(document.documentElement, { childList: true, subtree: true });
     }

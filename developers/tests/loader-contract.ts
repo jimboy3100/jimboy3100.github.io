@@ -1828,10 +1828,10 @@ async function verifyBootHardening(): Promise<void> {
         LMPracticeSim?: { createWorld(): void; step?(): void };
         LMPractice?: { run(a: string): void };
     }
-    function makeFeatureCtx(opts?: { missingCoreFlag?: string }) {
+    function makeFeatureCtx(opts?: { missingCoreFlag?: string; docEl?: { querySelectorAll(sel: string): unknown[] } }) {
         opts = opts || {};
         const tags: HardeningTag[] = [];
-        const observers: Array<{ cb: () => void; observe(): void; disconnect(): void }> = [];
+        const observers: Array<{ cb: (mutations: Array<{ addedNodes: unknown[] }>) => void; observe(): void; disconnect(): void }> = [];
         const removedKeys: string[] = [];
         const toasts: string[] = [];
         const ran: string[] = [];
@@ -1845,12 +1845,12 @@ async function verifyBootHardening(): Promise<void> {
             document: {
                 currentScript: null,
                 scripts: [],
-                documentElement: { querySelectorAll() { return []; } },
+                documentElement: opts.docEl || { querySelectorAll() { return []; } },
                 head: { appendChild(el: HardeningTag) { tags.push(el); } },
                 createElement: makeTagFactory(tags),
                 querySelectorAll() { qsaCalls++; return []; }
             },
-            MutationObserver: function (cb: () => void) {
+            MutationObserver: function (cb: (mutations: Array<{ addedNodes: unknown[] }>) => void) {
                 const obs = { cb, observe() { }, disconnect() { } };
                 observers.push(obs);
                 return obs;
@@ -1888,6 +1888,69 @@ async function verifyBootHardening(): Promise<void> {
     au4.tags.find((t) => /replaystudio\.js/.test(t.src))!.onload!();
     await tick();
     assert.deepEqual(au4.ran, ['open:undefined', 'view:dash'], 'AU4: pending lazy queue survives repeated feature-loader');
+
+    /* AU4b (LIFE-OBSERVERS): the link rewriter scans at most once per mutation batch, skips added
+     * elements that cannot match and rewrites the same URLs as a per-node scan. */
+    interface RwEl {
+        nodeType: number; isConnected: boolean; firstElementChild: RwEl | null; kids: RwEl[];
+        attrs: { href?: string; src?: string; style?: string }; assigned: string[];
+        href?: string; src?: string; style: { cssText: string };
+        hasAttribute(n: string): boolean; matches(sel: string): boolean;
+        querySelectorAll(sel: string): RwEl[]; contains(o: RwEl): boolean;
+    }
+    let rwQsa = 0;
+    const rwAll: RwEl[] = [];
+    function rwEl(attrs: RwEl['attrs'], kids?: RwEl[], connected?: boolean): RwEl {
+        const k = kids || [];
+        const el: RwEl = {
+            nodeType: 1, isConnected: connected !== false, firstElementChild: k[0] || null, kids: k, attrs, assigned: [],
+            style: { get cssText() { return attrs.style || ''; }, set cssText(v: string) { attrs.style = v; el.assigned.push(v); } },
+            hasAttribute(n) { return (n === 'href' || n === 'src' || n === 'style') && attrs[n] !== undefined; },
+            matches() { return [attrs.href, attrs.src, attrs.style].some((v) => !!v && v.includes('legendmod.ml')); },
+            querySelectorAll(sel) {
+                rwQsa++;
+                const out: RwEl[] = [];
+                (function walk(list: RwEl[]) { list.forEach((c) => { if (c.matches(sel)) out.push(c); walk(c.kids); }); })(k);
+                return out;
+            },
+            contains(o) { return o === el || k.some((c) => c.contains(o)); }
+        };
+        const rwProps: Array<'href' | 'src'> = ['href', 'src'];
+        rwProps.forEach((p) => {
+            if (attrs[p] !== undefined) Object.defineProperty(el, p, { get() { return attrs[p]; }, set(v: string) { attrs[p] = v; el.assigned.push(v); } });
+        });
+        rwAll.push(el);
+        return el;
+    }
+    const rwLines: RwEl[] = [];
+    for (let i = 0; i < 250; i++) rwLines.push(rwEl({}));
+    for (let i = 0; i < 250; i++) rwLines.push(rwEl({}, [rwEl({})]));
+    const rwA = rwEl({ href: 'https://legendmod.ml/vanillaskins/x.png' });
+    const rwImg = rwEl({ src: 'https://legendmod.ml/lowresskins/y.png' });
+    rwLines.push(rwEl({}, [rwEl({}), rwImg]));
+    const rwDiv = rwEl({ style: 'background:url(https://legendmod.ml/agario/live/flags/gr.png)' });
+    const rwOutside = rwEl({ href: 'https://legendmod.ml/vanillaskins/z.png' });
+    let rwPage: RwEl[] = [rwImg, rwOutside];
+    const au4b = makeFeatureCtx({ docEl: { querySelectorAll() { rwQsa++; return rwPage; } } });
+    vm.runInNewContext(flSrc, au4b.ctx);
+    assert.equal(au4b.observers.length, 1, 'AU4b: one observer');
+    const rwBatch = (nodes: unknown[]) => { rwQsa = 0; au4b.observers[0].cb([{ addedNodes: nodes.slice(0, 200) }, { addedNodes: nodes.slice(200) }]); return rwQsa; };
+    const rwMixed: unknown[] = [{ nodeType: 3 }, ...rwLines, rwA, rwDiv];
+    assert.ok(rwBatch(rwMixed) <= 1, 'AU4b: 500 chat lines + 3 legendmod.ml URLs cost at most one querySelectorAll');
+    assert.equal(rwA.href, 'https://www.legendmod.ml/LMexpress/skins/vanilla/x.png', 'AU4b: added link rewritten');
+    assert.equal(rwImg.src, 'https://www.legendmod.ml/LMexpress/skins/lowres/y.png', 'AU4b: nested image rewritten');
+    assert.equal(rwDiv.style.cssText, 'background:url(https://www.legendmod.ml/agario/live/flags/gr.png)', 'AU4b: added style rewritten');
+    assert.deepEqual(rwAll.filter((e) => e.assigned.length).map((e) => e.assigned.length), [1, 1, 1], 'AU4b: exactly the 3 batch URLs rewritten, once each; the page element outside the batch is untouched');
+    const rwSpan = rwEl({ src: 'https://legendmod.ml/lowresskins/b.png' });
+    const rwRootB = rwEl({}, [rwSpan]);
+    rwPage = [];
+    assert.equal(rwBatch([rwRootB]), 1, 'AU4b: one added subtree is scanned once, on its root');
+    assert.equal(rwSpan.src, 'https://www.legendmod.ml/LMexpress/skins/lowres/b.png');
+    assert.equal(rwBatch(rwLines.slice(0, 10)), 0, 'AU4b: leaf chat lines cost no querySelectorAll');
+    const rwDetached = rwEl({ src: 'https://legendmod.ml/vanillaskins/d.png' });
+    rwBatch([rwEl({}, [rwDetached], false), rwEl({}, [rwEl({})])]);
+    assert.equal(rwDetached.src, 'https://www.legendmod.ml/LMexpress/skins/vanilla/d.png', 'AU4b: a root added and removed in the same batch is still scanned');
+    assert.equal(rwOutside.assigned.length, 0);
 
     /* AU4 guard order: missing requiredCore / requiredFailed still fails after healthy first run */
     au4.ctx._lmCore_map_settings = false;
