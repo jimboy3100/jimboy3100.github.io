@@ -230,6 +230,10 @@ type LmProtoEnvelope = {
 };
 
 interface LmConnection {
+    /* opcode 203 Section 2 (the personal decay stats) at offset into target, for the main connection and
+     * the multibox units; false (target's danger tail cleared, nothing else) when too short or its 4-byte
+     * danger tail is cut */
+    _lmReadElDecay(data: DataView, offset: number, target: LmElDecayInfo): boolean;
     /* opcode 178 read into a new record; null when the packet is cut inside a part its flags announce */
     _lmParseBr178(data: DataView): LmBr178 | null;
     /* one binary packet of the main connection (ws-packet-guard.js handleMessage, after the cipher) */

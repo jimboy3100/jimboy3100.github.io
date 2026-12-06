@@ -149,8 +149,8 @@
                      *                    150 = 1.50× when anti has built up)
                      *   di.decayIntervalSecs = interval in seconds (e.g. 4)
                      * Show: "−0.80%/4s" baseline, orange badge if multiplier > 1× */
-                    var basePct = (di.decayScore / 100).toFixed(2);
-                    var mult = di.multiplier / 100;   // e.g. 1.00, 1.50
+                    var basePct = ((di.decayScore || 0) / 100).toFixed(2);
+                    var mult = (di.multiplier || 0) / 100;   // e.g. 1.00, 1.50
 
                     var _decayInt = (di.decayIntervalSecs || 0) > 0 ? '/' + di.decayIntervalSecs + 's' : '';
                     if (mult > 1.005) {

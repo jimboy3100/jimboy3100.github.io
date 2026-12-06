@@ -289,16 +289,17 @@ interface LmBattleRoyale {
 }
 /* a row of the Battle Royale ranking (opcode 249) */
 interface LmBattleRoyaleRank { place: number; name: string; }
-/* the Expanding Land decay notice (opcode 201, world-state.js initial value; scores x10, threshold x10000,
- * multiplier x100) */
-interface LmDecayInfo {
-    active: boolean; totalScore: number; threshold: number; multiplier: number;
-    virusCount: number; virusScore: number; virusMaxSecs: number;
-    splitCount: number; splitScore: number; splitMaxSecs: number;
-    ejectCount: number; ejectScore: number; ejectMaxSecs: number;
-    dangerCount: number; dangerScore: number; dangerMaxSecs: number;
-    decayCount: number; decayScore: number; decayMaxSecs: number;
-    /* only while the notice carries them (packet-dispatcher.js deletes them otherwise) */
+/* the Expanding Land decay stats (opcode 203 Section 2, read by LM._lmReadElDecay; scores x10, threshold
+ * x10000, multiplier x100): the main player's LM.decayInfo (world-state.js initial value) and each
+ * multibox unit's own Spect._lmElDecay (starts { active: false }: nothing read yet) */
+interface LmElDecayInfo {
+    active: boolean; totalScore?: number; threshold?: number; multiplier?: number;
+    virusCount?: number; virusScore?: number; virusMaxSecs?: number;
+    splitCount?: number; splitScore?: number; splitMaxSecs?: number;
+    ejectCount?: number; ejectScore?: number; ejectMaxSecs?: number;
+    dangerCount?: number; dangerScore?: number; dangerMaxSecs?: number;
+    decayCount?: number; decayScore?: number; decayMaxSecs?: number;
+    /* only while the notice carries them (_lmReadElDecay deletes them otherwise) */
     inDangerZone?: boolean; dangerPhaseSecs?: number; decayIntervalSecs?: number;
 }
 /* the Facebook friend arrow (Garix DualInfo, packet-dispatcher.js; drawn by the minimap): where and on
@@ -718,7 +719,7 @@ interface LmConnection {
     cursorX: number;
     cursorY: number;
     dance: boolean;
-    decayInfo: LmDecayInfo;
+    decayInfo: LmElDecayInfo;
     drawCommander: number | boolean;
     fbOnline: LmFbOnlineUser[];
     food: LmCell[];

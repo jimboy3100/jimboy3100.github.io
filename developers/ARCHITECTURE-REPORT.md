@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 187 | 124,271 | 9 | 32 | 4,800 |
+| now | 187 | 124,282 | 9 | 32 | 4,800 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now; a renamed file
 under its current path, from the rename records of `developers/audit/manifest.json`):
@@ -33,7 +33,7 @@ under its current path, from the rename records of `developers/audit/manifest.js
 | --- | ---: | ---: |
 | `spect.js` | 5,211 | 4,800 |
 | `core/world/economy-handlers.js` | 4,911 | 567 |
-| `core/world/packet-dispatcher.js` | 4,644 | 2,475 |
+| `core/world/packet-dispatcher.js` | 4,644 | 2,486 |
 | `core/render/render-pixi-cell-pack.js` (renamed) | 4,328 | 2,552 |
 | `core/app/app-menu.js` | 4,269 | 1,042 |
 | `core/world/ws-client.js` | 3,996 | 1,143 |
@@ -66,7 +66,7 @@ Files above 2,000 lines today:
 | `core/app/app-ppv7.ts` | 2,905 | 2,881 |
 | `core/render/render-pixi-land-pack.ts` (renamed) | 2,685 | 3,796 |
 | `core/render/render-pixi-cell-pack.ts` (renamed) | 2,552 | 4,328 |
-| `core/world/packet-dispatcher.ts` | 2,475 | 4,644 |
+| `core/world/packet-dispatcher.ts` | 2,486 | 4,644 |
 | `core/world/cell-model.ts` | 2,183 | 3,906 |
 | `core/agar-config/agar-actions.ts` | 2,031 | 3,203 |
 <!-- /architecture-inventory:sizes -->

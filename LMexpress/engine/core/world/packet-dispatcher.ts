@@ -1,5 +1,5 @@
 // @ts-check
-/* packet-dispatcher.js — Protocol packet parser & dispatcher (_lmHandlePacket, _lmClearOwned, _lmParseBr178).
+/* packet-dispatcher.js — Protocol packet parser & dispatcher (_lmHandlePacket, _lmReadElDecay, _lmClearOwned, _lmParseBr178).
  * Extracted from LMexpress/engine/ogario.v4.js legendmod (_lmHandlePacket..updateProducts). The
  * protobuf (102) channel and its responses, handleSubmessage and countPps moved to proto-economy.js,
  * proto-account.js, proto-skins.js and proto-arena.js, loaded just after this file (ARCH-A5).
@@ -12,6 +12,42 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(LM, {
+        /* Opcode 203 Section 2 (old 0xCA), a player's own decay stats, read at s into di: the main
+         * connection's LM.decayInfo and each multibox unit's _lmElDecay (spect.ts), one decoder for
+         * both; the shared population and the HUD are not touched here. 31 bytes, then an optional
+         * 4-byte danger tail: a cut tail (32-34 bytes) reads nothing, only clears the stale danger
+         * fields, and is false; a 31-byte body without the tail clears them too. */
+        _lmReadElDecay(data: DataView, s: number, di: LmElDecayInfo): boolean {
+            var rem = data.byteLength - s;
+            if (!(s >= 0) || rem < 31) return false;
+            var tail = rem - 31;
+            if (tail > 0 && tail < 4) {
+                delete di.inDangerZone;
+                delete di.dangerPhaseSecs;
+                delete di.decayIntervalSecs;
+                return false;
+            }
+            di.totalScore = data.getUint16(s, true); s += 2;
+            di.threshold = data.getUint16(s, true); s += 2;
+            di.multiplier = data.getUint16(s, true); s += 2;
+            di.virusCount = data.getUint8(s++); di.virusScore = data.getUint16(s, true); s += 2; di.virusMaxSecs = data.getUint16(s, true); s += 2;
+            di.splitCount = data.getUint8(s++); di.splitScore = data.getUint16(s, true); s += 2; di.splitMaxSecs = data.getUint16(s, true); s += 2;
+            di.ejectCount = data.getUint8(s++); di.ejectScore = data.getUint16(s, true); s += 2; di.ejectMaxSecs = data.getUint16(s, true); s += 2;
+            di.dangerCount = data.getUint8(s++); di.dangerScore = data.getUint16(s, true); s += 2; di.dangerMaxSecs = data.getUint16(s, true); s += 2;
+            di.decayCount = data.getUint8(s++); di.decayScore = data.getUint16(s, true); s += 2; di.decayMaxSecs = data.getUint16(s, true); s += 2;
+            if (tail >= 4) {
+                di.inDangerZone = data.getUint8(s++) === 1;
+                di.dangerPhaseSecs = data.getUint16(s, true); s += 2;
+                di.decayIntervalSecs = data.getUint8(s++);
+            } else {
+                /* Legacy 31-byte Section 2 without the tail: no stale danger / interval fields */
+                delete di.inDangerZone;
+                delete di.dangerPhaseSecs;
+                delete di.decayIntervalSecs;
+            }
+            di.active = true;
+            return true;
+        },
         /* ClearOwned (opcode 20 of agar.io and the Ogar servers, Sigmally's too): forget which cells
          * are ours; the world itself stays (ClearAll is 18). */
         _lmClearOwned() {
@@ -870,35 +906,10 @@
                         /* Section 2: Per-player decay info (old 0xCA) */
                         var _decayRem = data.byteLength - s;
                         if (_decayRem >= 31) {
-                            var di = LM.decayInfo;
-                            var _decayTail = _decayRem - 31;
-                            if (_decayTail > 0 && _decayTail < 4) {
-                                /* Incomplete 4-byte danger tail (32-34 byte Section 2): reject partial tail and clear stale danger fields */
-                                console.warn('[EL Stats] Ignoring truncated opcode 203 danger tail:', _decayRem);
-                                delete di.inDangerZone;
-                                delete di.dangerPhaseSecs;
-                                delete di.decayIntervalSecs;
-                            } else {
-                                di.totalScore = data.getUint16(s, true); s += 2;
-                                di.threshold = data.getUint16(s, true); s += 2;
-                                di.multiplier = data.getUint16(s, true); s += 2;
-                                di.virusCount = data.getUint8(s++); di.virusScore = data.getUint16(s, true); s += 2; di.virusMaxSecs = data.getUint16(s, true); s += 2;
-                                di.splitCount = data.getUint8(s++); di.splitScore = data.getUint16(s, true); s += 2; di.splitMaxSecs = data.getUint16(s, true); s += 2;
-                                di.ejectCount = data.getUint8(s++); di.ejectScore = data.getUint16(s, true); s += 2; di.ejectMaxSecs = data.getUint16(s, true); s += 2;
-                                di.dangerCount = data.getUint8(s++); di.dangerScore = data.getUint16(s, true); s += 2; di.dangerMaxSecs = data.getUint16(s, true); s += 2;
-                                di.decayCount = data.getUint8(s++); di.decayScore = data.getUint16(s, true); s += 2; di.decayMaxSecs = data.getUint16(s, true); s += 2;
-                                if (_decayTail >= 4) {
-                                    di.inDangerZone = data.getUint8(s++) === 1;
-                                    di.dangerPhaseSecs = data.getUint16(s, true); s += 2;
-                                    di.decayIntervalSecs = data.getUint8(s++);
-                                } else {
-                                    /* Legacy 31-byte Section 2 without 4-byte tail: clear any prior danger/interval fields */
-                                    delete di.inDangerZone;
-                                    delete di.dangerPhaseSecs;
-                                    delete di.decayIntervalSecs;
-                                }
-                                di.active = true;
-                            }
+                            /* Incomplete 4-byte danger tail (32-34 byte Section 2): the decoder rejects it
+                             * and clears the stale danger fields */
+                            if (_decayRem > 31 && _decayRem < 35) console.warn('[EL Stats] Ignoring truncated opcode 203 danger tail:', _decayRem);
+                            LM._lmReadElDecay(data, s, LM.decayInfo);
                         }
                     } catch (e203) {
                         console.error('[EL Stats] opcode 203 parse error:', e203);
