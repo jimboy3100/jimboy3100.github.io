@@ -192,6 +192,11 @@ interface LmModules {
 interface Window {
     [key: string]: any;
     LM?: LmModules;                               /* LMexpress/modules/utils/_namespace.js */
+    /* LMexpress/modules/utils/_namespace.js: the one dynamic page-global access, window[name] for a
+     * name built at run time; the value is unknown until the caller narrows it. lmWinSet throws a
+     * TypeError when the property cannot be written (as a strict-mode assignment does). */
+    lmWinGet(name: string): unknown;
+    lmWinSet(name: string, value: unknown): void;
     legendmod: LmConnection;                      /* engine/core/world/world-state.js + ws-client.js */
     application: LmApplication;                   /* engine/core/app/app-core.js (developers/types/app.d.ts) */
     lmMbPlayers: LmMbPlayers;                     /* engine/core/multibox/mb-players.js */

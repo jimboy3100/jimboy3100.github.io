@@ -10,8 +10,13 @@
  *   advanceClock(clock, ms)         a virtual clock { now, timers, frames } moved on: its timers in time
  *                                   order and the animation frames every 16 ms
  *   sccs(graph, order?)             the strongly connected groups of more than one node of a graph
+ *   loadNamespace(ctx)              modules/utils/_namespace.js run in a vm context, as the first file of
+ *                                   every module list: window.LM and window.lmWinGet / lmWinSet
  * const { codeBlock } = require('./lib/test-helpers.js'); */
 'use strict';
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
 /* from `start` (searched from index `from`) to the brace that closes the first block that opens at or
  * after it, counting every brace; null when `start` is not found or the block does not close */
 function braceBlock(src, start, from) {
@@ -148,5 +153,11 @@ function sccs(g, order) {
             visit(v);
     return out;
 }
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs };
+/* modules/utils/_namespace.js run in the vm context ctx (its window: ctx.window), as every module list
+ * loads it first: window.LM with its sub-namespaces and the one dynamic page-global access the modules
+ * call, window.lmWinGet / lmWinSet */
+function loadNamespace(ctx) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'LMexpress', 'modules', 'utils', '_namespace.js'), 'utf8'), ctx);
+}
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace };
 module.exports = api;

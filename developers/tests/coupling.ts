@@ -105,7 +105,9 @@ const SHARED: Record<string, string> = {
     '_lmUE': 'the same function as _lmxE, under the name the storefront and extended UI modules take',
     'LM.launch': 'the launch state (modules/boot/launch-params.ts): frozen, read-only values of the launch link, loaded before every module list; reading it calls nothing in boot',
     'lmSetGameMode': 'the one writer of legendmod.gameMode (core/world/world-state.ts, STATE-5): a module that sets the game mode calls it instead of writing the shared legendmod container, which was no edge either',
-    'lmSetLegendWorld': 'the one writer of isLegendWorld (core/world/world-state.ts, STATE-7): a module that resets the flag calls it instead of writing the shared legendmod container, which was no edge either'
+    'lmSetLegendWorld': 'the one writer of isLegendWorld (core/world/world-state.ts, STATE-7): a module that resets the flag calls it instead of writing the shared legendmod container, which was no edge either',
+    'lmWinGet': 'the one dynamic page-global read (modules/utils/_namespace.ts, the first file of every module list): window[name] for a name built at run time, which was no edge either',
+    'lmWinSet': 'the one dynamic page-global write (modules/utils/_namespace.ts), the pair of lmWinGet: window[name] = value, which was no edge either'
 };
 /* browser globals a first-party file replaces (a use is the browser API, not that file) */
 const BROWSER: Record<string, string> = {

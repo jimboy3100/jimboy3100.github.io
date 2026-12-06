@@ -11,6 +11,21 @@
  */
 (function () {
     'use strict';
+    /* The one dynamic page-global access: window[name] for a name built at run time (a fixed name is
+     * declared on Window instead, developers/types). lmWinGet reads it as unknown, so the caller
+     * narrows it (typeof, instanceof, LM.utils.asType); lmWinSet assigns it and, like an assignment in
+     * strict code, throws a TypeError when the property cannot be written. This file is the first of
+     * every module list, so the modules and the engine can use both; the loaders, which run before
+     * it, read their [path, flag] lists through the declared flags (LmLoadFlag, types/loader.d.ts). */
+    if (typeof window.lmWinGet !== 'function') {
+        window.lmWinGet = function lmWinGet(name) { return Reflect.get(window, name); };
+    }
+    if (typeof window.lmWinSet !== 'function') {
+        window.lmWinSet = function lmWinSet(name, value) {
+            if (!Reflect.set(window, name, value))
+                throw new TypeError('Cannot assign to read only property \'' + name + '\' of window');
+        };
+    }
     if (window._lmNamespaceLoaded)
         return;
     window._lmNamespaceLoaded = true;

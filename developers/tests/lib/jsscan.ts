@@ -194,8 +194,8 @@ function topDeclarations(top: string): { name: string; index: number }[] {
 
 /* the window.X a file assigns anywhere (also inside functions): window.X = (also ||= &&= ??= and the
  * chain window.a = window.b = ...; also through an alias: var W = window; W.X =), window['X'] =,
- * Object.defineProperty(window, 'X', ...) and the copy loop window[k] = obj[k] of an object literal
- * of the file (var obj = { a: ..., 'b': ... }: its keys). Not counted: window.X.y = (a property of a
+ * Object.defineProperty(window, 'X', ...) and the copy loop window[k] = obj[k] (or window.lmWinSet(k,
+ * obj[k])) of an object literal of the file (var obj = { a: ..., 'b': ... }: its keys). Not counted: window.X.y = (a property of a
  * global), names built at run time, browser properties of window (on* handlers, location, name,
  * status, opener). [{ name, index }] */
 const BROWSER_PROPS = /^(?:on[a-z]+|location|name|status|opener)$/;
@@ -209,7 +209,10 @@ function windowAssignments(res: ScanResult): { name: string; index: number }[] {
     for (const m of code.matchAll(new RegExp('(?:^|[^.\\w$])' + W + '\\.(' + ID + ')\\s*(?:=(?![=>])|\\|\\|=|&&=|\\?\\?=)', 'g'))) push(m[1], (m.index ?? 0) + m[0].length - m[0].slice(m[0].indexOf('.') + 1).length);
     for (const m of code.matchAll(new RegExp('(?:^|[^.\\w$])' + W + '\\s*\\[\\s*([\'"])[^\'"\\n]*\\1\\s*\\]\\s*=(?![=>])', 'g'))) { const q = (m.index ?? 0) + m[0].indexOf(m[1]); push(quoted(q), q + 1); }
     for (const m of code.matchAll(new RegExp('\\bObject\\.defineProperty\\s*\\(\\s*' + W + '\\s*,\\s*([\'"])[^\'"\\n]*\\1', 'g'))) { const q = (m.index ?? 0) + m[0].indexOf(m[1], m[0].indexOf(',')); push(quoted(q), q + 1); }
-    for (const m of code.matchAll(new RegExp('(?:^|[^.\\w$])' + W + '\\s*\\[\\s*(' + ID + ')\\s*\\]\\s*=(?![=>])\\s*(' + ID + ')\\s*\\[\\s*\\1\\s*\\]', 'g'))) {
+    const copyLoops = [...code.matchAll(new RegExp('(?:^|[^.\\w$])' + W + '\\s*\\[\\s*(' + ID + ')\\s*\\]\\s*=(?![=>])\\s*(' + ID + ')\\s*\\[\\s*\\1\\s*\\]', 'g')),
+        /* the same loop through the dynamic page-global setter (utils/_namespace.js): window.lmWinSet(k, obj[k]) */
+        ...code.matchAll(new RegExp('(?:^|[^.\\w$])' + W + '\\s*\\.\\s*lmWinSet\\s*\\(\\s*(' + ID + ')\\s*,\\s*(' + ID + ')\\s*\\[\\s*\\1\\s*\\]\\s*\\)', 'g'))];
+    for (const m of copyLoops) {
         const lit = new RegExp('\\b(?:var|let|const)\\s+' + m[2].replace(/\$/g, '\\$') + '\\s*=\\s*\\{').exec(code);
         if (!lit) continue;
         /* the keys at the literal's own level: after its { or a comma, a name or a quoted string */
