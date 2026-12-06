@@ -977,7 +977,7 @@
    "file": "LMexpress/modules/replaystudio.ts",
    "owner": "tick",
    "kind": "setTimeout",
-   "period": "Math.max(0, Math.min(250, (vt - /** @type {RsRec} */ ((REC) as RsRec).t[P.pos - 1]) / P.speed + 1))",
+   "period": "Math.max(0, Math.min(250, (vt - rsNeed(REC).t[P.pos - 1]) / P.speed + 1))",
    "ms": null,
    "count": 1,
    "reason": "Replay Studio: playback tick, re-armed at the time to the next frame (at most 250 ms) while playing"
