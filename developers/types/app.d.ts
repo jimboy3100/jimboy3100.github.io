@@ -981,3 +981,73 @@ interface LmRoomRangeInput extends HTMLInputElement {
     get step(): string; set step(v: string | number);
     get value(): string; set value(v: string | number);
 }
+
+/* ---- TYPE-W2: the window names engine/core/ui, engine/core/rooms and engine/core/stats read or write,
+ * each with the file that writes it ---- */
+/* stats/history-badges.js: the Expanding Land events of this connection (off: local - server seconds) */
+interface LmElEventState { off: number; events: LmElEvent[]; socket: WebSocket | null }
+/* stats/history-badges.js: the box images of the HUD (lmHudBg) */
+interface LmHudBgApi { apply(sel: string, url: string | null | undefined): void; restore(): void }
+/* ui/server-browser.js: the server finder (window.LMServerBrowser) */
+interface LmServerBrowserApi {
+    settings: Readonly<Record<string, number>>;
+    lists: Map<string, LmSbList>;
+    scan(): boolean;
+    refresh(): void;
+    join(host: string): boolean;
+    helpers: Record<string, unknown>;
+}
+interface Window {
+    /* ui/gui-context-chat.js: the Battle Royale lobby fill (filling, stop, reset: true when it ran)
+     * and the Bots panel's calls of other files */
+    _brFilling: boolean;
+    _brResetFill: () => boolean;
+    _brStopFilling: () => void;
+    _brUpdateSection: () => void;
+    _lmBotsServerPlayersRefresh: () => void;
+    _lmBotsServerPlayersText: () => string;
+    /* ui/gui-context-chat.js: the map point the context menu opened at */
+    _lmContextMenuX: number;
+    _lmContextMenuY: number;
+    /* ui/gui-context-chat.js (agar-config/agar-actions.js resets anualTop): the animated skins' state,
+     * timer and period, the celebration of today (LMexpress/shop/shop.js reads it) */
+    _lmAnimSkins?: LmAnimSkinsState;
+    animateSkinsTimer: number | null;
+    anualTop: number;
+    celebrationDay: string;
+    /* ui/team-panels.js: the invisible team data in chat, the team socket is open (agar-actions.js
+     * resets it), the fullscreen state, the embed passed once, the Team panel's rotation (manual
+     * choice, locked: world/ws-client.js resets both) and the menu panels a window hid */
+    encodeLMInvisibleData: (dataObj: unknown) => string | null;
+    decodeLMInvisibleData: (str: unknown) => unknown;
+    socket3Opened: boolean;
+    fullornot: boolean;
+    preEmbPass: boolean;
+    manualRotation: number | undefined;
+    manualRotationLocked: boolean;
+    _lmMenuPanelsShown: LmJQuery | null;
+    /* ui/server-browser.js: the server finder; the probe iframe's window gives its WebSocket */
+    LMServerBrowser: LmServerBrowserApi;
+    WebSocket: typeof WebSocket;
+    /* rooms/private-rooms.js: the private rooms and the calls other files make */
+    _lmInPrivateRoom: () => boolean;
+    _lmRoomShopOff: () => boolean;
+    _lmJoinPrevServer: () => boolean;
+    _lmLastServerSet: (ws: string | null | undefined) => void;
+    _lmRoomOnOpen: (ws: string | null | undefined) => void;
+    _lmRoomOnClose: (ws: string | null | undefined) => void;
+    /* (login field 19 or a leagues reply, server data; a method: world/proto-account.js passes the message) */
+    _lmNoteLeaguesReset(info: unknown): void;
+    _lmLeaguesResetAt: number;
+    _lmPurchaseFailToast: (what: string, reason: unknown) => void;
+    _lmTrimChatToasts: () => void;
+    _lmRecentErrors: string[];
+    /* stats/history-badges.js */
+    _lmLoginHint: () => string;
+    _lmSplitDelay: (n?: number) => number;
+    _lmPopSplitDelay: () => number;
+    lmHudBg: LmHudBgApi;
+    _lmBadgesLast?: { earned: string[]; toasted: string[] };
+    _lmEventState: LmElEventState | null;
+    _lmEventTimer: number | null;
+}
