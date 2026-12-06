@@ -2475,7 +2475,7 @@
             if (_lmMbHeld || this._spawnTransitGate) {
                 /* the cells it adds must not come back nameless and grey later */
                 if (this._lmCellIdentity)
-                    this._lmCellIdentityScan(new window.buffer.Buffer(data.buffer, data.byteOffset, data.byteLength), s);
+                    this._lmCellIdentityScan(new window.LmByteReader(data.buffer, data.byteOffset, data.byteLength), s);
                 return;
             }
             /* Grey-cell fix: while the spawn transit gate is active,
@@ -2489,7 +2489,7 @@
                 }
                 else {
                     //this.updateCells(new LMbuffer(data['buffer']), s);
-                    this.updateCells(new window.buffer.Buffer(data.buffer, data.byteOffset, data.byteLength), s);
+                    this.updateCells(new window.LmByteReader(data.buffer, data.byteOffset, data.byteLength), s);
                 }
             }
             catch (e) {

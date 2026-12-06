@@ -299,7 +299,6 @@ check('determinism: every exercise runs and repeats exactly', allEx);
         g.window = g;
         /* the page always defines LMEvents before the game runs (emit points check _has first) */
         g.LMEvents = { _has: function () { return false; }, emit: noop, on: noop, off: noop };
-        g.buffer = { Buffer: function (ab) { return Buffer.from(ab); } };
         g.defaultmapsettings = {};
         g.$ = () => ({ val: () => '' });
         g.application = new Proxy({ teamPlayers: [], customSkinsMap: {}, deaths: 0 }, { get: (t, k) => k in t ? t[k] : (k === 'onPlayerDeath' ? () => { g.deaths = (g.deaths || 0) + 1; } : noop) });
@@ -335,6 +334,8 @@ check('determinism: every exercise runs and repeats exactly', allEx);
             vm.runInContext(helpers + '\n' + [...helpers.matchAll(/^ +function (\w+)\s*\(/gm)].map(m => 'this.' + m[1] + ' = ' + m[1] + ';').join(' '), gObj);
         /* the byte readers the handler calls (protocols/opcode-readers.js, ARCH-A13) */
         vm.runInContext(sourcePaths.readOpcodeReaders(), gObj);
+        /* the packet reader of the opcode 16 world updates (core/world/byte-reader.js) */
+        vm.runInContext(sourcePaths.readByteReader(), gObj);
         /* every other name the handler touches (EL effects, HUD hooks) resolves to a no-op */
         g.__h = null;
         g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t, k) => typeof k === 'string' && k in t ? t[k] : noop }); /* implicit globals of the handler (cell, cellUpdateCells) keep their values */

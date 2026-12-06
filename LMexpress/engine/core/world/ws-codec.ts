@@ -66,7 +66,7 @@
             }
         },
         decompressMessage(message) {
-            const buffer = window.buffer.Buffer;
+            const buffer = window.LmByteReader;
 
             if (!message ||
                 !message.buffer ||

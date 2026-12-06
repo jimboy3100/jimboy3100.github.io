@@ -1,7 +1,7 @@
 /* Malformed world updates on agar.io / Expanding Land / private servers (the normal parser):
  * the real handleMessage, handleSubmessage, decompressMessage, updateCells,
  * _lmCellIdentityScan and flushCellsData of ogario/ogario.v4.js run in a vm with the site's own
- * Buffer (extras/buffer.js) and are fed
+ * packet reader (core/world/byte-reader.js; a version from before it: extras/buffer.js) and are fed
  *   - golden packets: the 979 world updates of the real recording extras/jim.lm (private server,
  *     protocol 6 records) and agar.io / Expanding Land packets written to the layouts below,
  *     plain (opcode 16) and LZ4 compressed (opcode 255); the world they build must stay exactly
@@ -38,6 +38,7 @@ const oldAt = args.indexOf('--old');
 const oldFile = oldAt >= 0 ? args.splice(oldAt, 2)[1] : null;
 const srcFile = args[0] || _lmResolvePath('ogario/' + ('ogario.v4.js'));
 const bufferSrc = _lmReadSource(_lmResolvePath('extras/' + ('buffer.js')));
+const byteReaderSrc = sourcePaths.readByteReader();
 let fail = 0;
 const check = (n: string, c: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fail++; };
 
@@ -191,7 +192,8 @@ function client(src: string): MalformedClient {
     } as unknown as vm.Context & MalformedGlobal;
     gObj.window = gObj; gObj.self = gObj; gObj.global = gObj;
     vm.createContext(gObj);
-    vm.runInContext(bufferSrc, gObj);
+    /* the packet reader the source wraps its bytes in: LmByteReader, or window.buffer.Buffer before it */
+    vm.runInContext(/window\.buffer\.Buffer\b/.test(src) ? bufferSrc : byteReaderSrc, gObj);
     vm.runInContext(p.helpers! + '\n' + p.helperFns!.map(f => 'this.' + f + ' = ' + f + ';').join(' ') + '\n' + p.isEl! + '\nthis._isExpandingLandClient = _isExpandingLandClient;', gObj);
     gObj.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t: Record<string, unknown>, k: string) => k in t ? t[k] : noop });
     if (p.rd) vm.runInContext(p.rd, gObj);
@@ -740,7 +742,7 @@ function same(kind: string, pre: number[][], bad: number[]): boolean {
     check('#113: opcode 16 sub-view method exists', op16.indexOf('_lmOp16(') === 0);
     {
         const op16With = vm.runInNewContext('(function(window){return ({' + op16 + '})._lmOp16;})') as (
-            w: { buffer: { Buffer: new (buf: ArrayBuffer, off: number, len: number) => Uint8Array } }
+            w: { LmByteReader: new (buf: ArrayBuffer, off: number, len: number) => Uint8Array }
         ) => (this: { _spawnTransitGate: boolean; _lmCellIdentity: Map<number, unknown>; updateCells: (b: Uint8Array, s: number) => void; _lmCellIdentityScan: (b: Uint8Array, s: number) => void; countPps: () => void }, d: DataView) => void;
         function PacketBuffer(this: unknown, buf: ArrayBuffer, off: number, len: number): Uint8Array {
             return new Uint8Array(buf, off, len);
@@ -757,7 +759,7 @@ function same(kind: string, pre: number[][], bad: number[]): boolean {
                 _lmCellIdentityScan(b: Uint8Array, s: number) { calls.push(['identity', Array.from(b), s]); },
                 countPps() { }
             };
-            op16With({ buffer: { Buffer: PacketBuffer as unknown as new (buf: ArrayBuffer, off: number, len: number) => Uint8Array } }).call(rec, dv);
+            op16With({ LmByteReader: PacketBuffer as unknown as new (buf: ArrayBuffer, off: number, len: number) => Uint8Array }).call(rec, dv);
             const expected = [gate ? 'identity' : 'apply', Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)), 1];
             if (JSON.stringify(calls) !== JSON.stringify([expected])) winOk = false;
         }

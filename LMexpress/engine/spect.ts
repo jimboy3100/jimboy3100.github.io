@@ -963,10 +963,10 @@ class Spect {
                 break;
             case 16: //specific private servers
                 //console.log('[SPECT] case 16');
-                /* the message as this view holds it (its byteOffset / byteLength: the bundled Buffer
+                /* the message as this view holds it (its byteOffset / byteLength: the LmByteReader
                  * wraps that part of the ArrayBuffer, no copy). MB-R38: only a whole update applied
                  * (updateCells true) is evidence of a death; a refused one leaves the life as it is. */
-                if (this.updateCells(new window.buffer.Buffer(view.buffer, view.byteOffset, view.byteLength), offset) === true) {
+                if (this.updateCells(new window.LmByteReader(view.buffer, view.byteOffset, view.byteLength), offset) === true) {
                     //jimboy3100
                     this._lmOwnLost(false);
                     this.beforecalculation()

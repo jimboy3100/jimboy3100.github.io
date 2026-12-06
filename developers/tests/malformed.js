@@ -2,7 +2,7 @@
 /* Malformed world updates on agar.io / Expanding Land / private servers (the normal parser):
  * the real handleMessage, handleSubmessage, decompressMessage, updateCells,
  * _lmCellIdentityScan and flushCellsData of ogario/ogario.v4.js run in a vm with the site's own
- * Buffer (extras/buffer.js) and are fed
+ * packet reader (core/world/byte-reader.js; a version from before it: extras/buffer.js) and are fed
  *   - golden packets: the 979 world updates of the real recording extras/jim.lm (private server,
  *     protocol 6 records) and agar.io / Expanding Land packets written to the layouts below,
  *     plain (opcode 16) and LZ4 compressed (opcode 255); the world they build must stay exactly
@@ -39,6 +39,7 @@ const oldAt = args.indexOf('--old');
 const oldFile = oldAt >= 0 ? args.splice(oldAt, 2)[1] : null;
 const srcFile = args[0] || _lmResolvePath('ogario/' + ('ogario.v4.js'));
 const bufferSrc = _lmReadSource(_lmResolvePath('extras/' + ('buffer.js')));
+const byteReaderSrc = sourcePaths.readByteReader();
 let fail = 0;
 const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
     fail++; };
@@ -116,7 +117,8 @@ function client(src) {
     gObj.self = gObj;
     gObj.global = gObj;
     vm.createContext(gObj);
-    vm.runInContext(bufferSrc, gObj);
+    /* the packet reader the source wraps its bytes in: LmByteReader, or window.buffer.Buffer before it */
+    vm.runInContext(/window\.buffer\.Buffer\b/.test(src) ? bufferSrc : byteReaderSrc, gObj);
     vm.runInContext(p.helpers + '\n' + p.helperFns.map(f => 'this.' + f + ' = ' + f + ';').join(' ') + '\n' + p.isEl + '\nthis._isExpandingLandClient = _isExpandingLandClient;', gObj);
     gObj.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t, k) => k in t ? t[k] : noop });
     if (p.rd)
@@ -732,7 +734,7 @@ function same(kind, pre, bad) {
                 _lmCellIdentityScan(b, s) { calls.push(['identity', Array.from(b), s]); },
                 countPps() { }
             };
-            op16With({ buffer: { Buffer: PacketBuffer } }).call(rec, dv);
+            op16With({ LmByteReader: PacketBuffer }).call(rec, dv);
             const expected = [gate ? 'identity' : 'apply', Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)), 1];
             if (JSON.stringify(calls) !== JSON.stringify([expected]))
                 winOk = false;

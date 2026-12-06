@@ -236,6 +236,8 @@ function makeEnv(factory, perf) {
         legendmod: LM, spects: [], profiles: [], multiboxPlayerEnabled: 1, _lz4wasmLoading: true,
         LMEvents: { _has: () => false, emit() { } }, addEventListener() { },
         buffer: { Buffer: function (ab, o, l) { return Buffer.from(ab, o, l); } },
+        /* the packet reader of core/world/byte-reader.js (a --root from before it: window.buffer.Buffer above) */
+        LmByteReader: function (ab, o, l) { return Buffer.from(ab, o, l); },
         decodeURIComponent: decodeURIComponent, master: { clientVersion: 31116, protocolVersion: 23 },
         application: { mbSlots: [0, 1, 2, 3, 4, 5, 6], selectedOldProfile: 0, selectedProfile: 0, teamPlayers: [], customSkinsCache: {}, loadSkin() { }, checkSkinURL: (u) => u, writeUint32() { }, hideMenu() { }, getCustomSkin() { return null; } },
         defaultmapsettings: { animation: 120, virusesRange: true, shortMass: false, virMassShots: false, rainbowFood: true, myCustomColor: false, oneColoredSpectator: false,

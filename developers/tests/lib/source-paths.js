@@ -530,6 +530,11 @@ function readProtocolAdapters(root = ROOT) {
 function readOpcodeReaders(root = ROOT) {
     return fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'protocols', 'opcode-readers.js'), 'utf8').replace(/\r\n/g, '\n');
 }
+/* byte-reader.js (DEP-DECODE): window.LmByteReader, the packet reader decompressMessage returns and the
+ * opcode 16 world updates wrap their bytes in, for a test that runs the parser in its own context */
+function readByteReader(root = ROOT) {
+    return fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'byte-reader.js'), 'utf8').replace(/\r\n/g, '\n');
+}
 /* lmStateCell and lmStateTable of lib-guard.js (STATE-2: the shared transition body of the main
  * connection, a multibox unit and a spectator tile), lmSetFreeSpectate (event-driven EV-6: the one
  * writer of isFreeSpectate, called by ws-actions.js, ws-client.js, world-session.js,
@@ -617,6 +622,7 @@ const api = {
     readEngineCore,
     readProtocolAdapters,
     readOpcodeReaders,
+    readByteReader,
     readStateTable,
     readMergeDescriptors,
     readWorldSetters,

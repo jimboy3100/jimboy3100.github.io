@@ -150,10 +150,6 @@ interface LmSenpaModule {
         onMessage: (a: ArrayBuffer) => void, onError: (a: unknown) => void): WebSocket;
     _alloc?(slot: number, data: unknown): void;
 }
-/* window.buffer (LMexpress/vendor/buffer.js): Buffer over the bytes of a packet */
-interface LmBufferModule {
-    Buffer: new (buffer: ArrayBufferLike, byteOffset?: number, length?: number) => LmPacketBuffer;
-}
 interface Window {
     /* the loaded flags of their files */
     _lmCore_cell_model?: boolean;
@@ -289,8 +285,6 @@ interface Window {
     /* ws-codec.js: the LZ4 WebAssembly decoder and its load */
     _lz4wasm?: LmLz4Wasm;
     _lz4wasmLoading?: boolean;
-    /* LMexpress/vendor/buffer.js */
-    buffer: LmBufferModule;
     /* core/world/byte-reader.js: the packet byte reader (the Uint8Array signature) and its loaded flag */
     LmByteReader: new (buffer: ArrayBufferLike, byteOffset?: number, length?: number) => LmByteReaderView;
     _lmCore_byte_reader?: boolean;

@@ -4,7 +4,7 @@
  * a Uint8Array (indexing, length, byteOffset, subarray as before) with the Node Buffer readers the
  * packet parsers call. decompressMessage (ws-codec.js) returns one, and the opcode 16 world
  * updates of the main connection (packet-dispatcher.js) and of spect.js wrap their DataView in
- * one, with no copy (the same ArrayBuffer, offset and length). It replaces window.buffer.Buffer
+ * one, with no copy (the same ArrayBuffer, offset and length). It replaces the browserified Buffer
  * of utils/buffer.js, which stays served at its URL for the legacy page and older copies.
  *
  * Every read goes through a DataView over the same bytes, built on the first read: an offset
