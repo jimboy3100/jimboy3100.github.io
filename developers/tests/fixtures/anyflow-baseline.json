@@ -232,9 +232,9 @@
    "anyReceiver": 18
   },
   "LMexpress/engine/core/boot/core-init.ts": {
-   "window": 1,
+   "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 2
+   "anyReceiver": 1
   },
   "LMexpress/engine/core/boot/lib-guard.ts": {
    "window": 0,
@@ -392,7 +392,7 @@
    "anyReceiver": 140
   },
   "LMexpress/engine/core/settings/theme-presets.ts": {
-   "window": 3,
+   "window": 2,
    "lmIndex": 0,
    "anyReceiver": 5
   },
@@ -447,9 +447,9 @@
    "anyReceiver": 26
   },
   "LMexpress/engine/core/world/leaderboard.ts": {
-   "window": 5,
+   "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 18
+   "anyReceiver": 11
   },
   "LMexpress/engine/core/world/map-event.ts": {
    "window": 0,

@@ -25,6 +25,10 @@ interface LmRecordingSide {
     t: number[] | null; est: boolean; s: number[]; e: (number | string)[]; c: number[]; start: number;
     p?: string; dl: LmRecDlEntry[] | null; live?: LmRecordingLive;
 }
+/* a skin core.registerSkin (boot/core-init.js) registered: the name, the URL and the animated flag as
+ * the caller passed it (addons pass their own values, VidMod 3; loadSkin tells only true,
+ * 'animatedSkins' and 'fbSkin' apart) */
+interface LmRegisteredSkin { customskinsname: string; customskinsurl: string | null | undefined; customskinanimated: unknown }
 /* Dying Light now (lmRecDlState): on 1, intensity, Day and night 1/0, the director's clock and ps 1
  * while it stands still */
 interface LmRecDlState { on: number; i: string; cy: number; ck?: number; ps?: number; }
@@ -327,6 +331,9 @@ interface Window {
     get canvasElem(): HTMLElement;
     set canvasElem(v: HTMLElement | null);
     customskinsname: string | null;
+    /* settings/theme-presets.js (made with Object.create(null)): the skins core.registerSkin registered,
+     * by name; world/leaderboard.js loads the one customskinsname names */
+    customskinsarray: Record<string, LmRegisteredSkin>;
     /* boot/lib-guard.js: its loader (a second copy of the file reuses it) */
     _lmLibGuardLoad?: ((file: string, done: (ok: unknown) => void) => void) & { _lmLibGuard?: boolean };
     /* loader/feature-loaders.js (ogario.v4.js before it): the engine files have run */

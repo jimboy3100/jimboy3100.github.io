@@ -214,11 +214,11 @@
 
 
             ///////////////// establish core.registerSkin
-            if (window.customskinsname != null && window.customskinsarray && window.customskinsarray[window.customskinsname] && window.customskinsarray[window.customskinsname].customskinsurl != null) {
-                var cSkinUrl = window.customskinsarray[window.customskinsname].customskinsurl;
-                var cSkinAnim = window.customskinsarray[window.customskinsname].customskinanimated;
+            var cSkinReg = window.customskinsname != null && window.customskinsarray ? window.customskinsarray[window.customskinsname] : null; /* the entry the test read */
+            if (window.customskinsname != null && cSkinReg && cSkinReg.customskinsurl != null) {
+                var cSkinUrl = cSkinReg.customskinsurl, cSkinAnim = cSkinReg.customskinanimated;
                 application.cacheCustomSkin(window.customskinsname, '#000000', cSkinUrl);
-                application.loadSkin(application.customSkinsCache, cSkinUrl, cSkinAnim);
+                application.loadSkin(application.customSkinsCache, cSkinUrl, cSkinAnim === true || cSkinAnim === 'animatedSkins' || cSkinAnim === 'fbSkin' ? cSkinAnim : false); /* loadSkin and its jobs compare the flag with === only: another value (VidMod's 3, none) acts as false, as in core-init's load */
                 window.customskinsname = null;
             }
             //if ($("#ao2t-capture").length && $("#ao2t-capture").hasClass("connected")) { //if existed and connected and visible
