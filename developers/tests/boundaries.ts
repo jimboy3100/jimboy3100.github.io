@@ -16,7 +16,8 @@
  *            outside the field's "owner" files (path prefixes), which are not scanned;
  *   members  reads and writes of another part's private members (._name / window._name) whose name is
  *            assigned (or defined as a function or method) only under definedIn; names of 4 letters or
- *            less are left out.
+ *            less are left out. "except": folders inside definedIn that are not part of it (their
+ *            names count as defined outside, and the rule applies to their files).
  * The uses that existed when the check was added are the rule's "debt" (file: count). A file using
  * more than its debt fails; a file using less is an improvement (lower the debt:
  * node developers/tests/boundaries.js --update, which never raises it). A debt key that is a folder
@@ -45,7 +46,7 @@ interface BoundaryRule {
     names?: { definedIn: string[]; reads?: boolean; each?: boolean; except?: string[] };
     writes?: string[];
     owner?: string[];
-    members?: { definedIn: string[] };
+    members?: { definedIn: string[]; except?: string[] };
     sample?: string;
     clean?: string;
     allow?: Record<string, string>;
@@ -122,9 +123,9 @@ const lowered: string[] = [];
 let write = false;
 
 /* the names defined under definedIn and nowhere else that is scanned (long enough to be specific) */
-const watchedNames = (defs: Map<string, Set<string>>, definedIn: readonly string[]): string[] => {
+const watchedNames = (defs: Map<string, Set<string>>, definedIn: readonly string[], except?: readonly string[]): string[] => {
     const inside = new Set<string>(), outside = new Set<string>();
-    for (const [f, d] of defs) for (const n of d) (under(f, definedIn) ? inside : outside).add(n);
+    for (const [f, d] of defs) for (const n of d) (under(f, definedIn) && !under(f, except || []) ? inside : outside).add(n);
     return [...inside].filter((n) => !outside.has(n) && n.length >= 5 && ID.test(n)).sort();
 };
 const regex = (rule: BoundaryRule, src: string, shown: string): RegExp | null => {
@@ -203,13 +204,15 @@ const compile = (rule: BoundaryRule): CompiledRule => {
     }
     if (rule.members) {
         const definedIn = rule.members.definedIn;
-        const watched = watchedNames(memberDefsOf, definedIn);
+        const watched = watchedNames(memberDefsOf, definedIn, rule.members.except);
         check(rule.id + ': ' + definedIn.join(', ') + ' defines private members to watch (' + watched.length + ')', watched.length > 0, 'no definitions found: fix "definedIn" in developers/tests/fixtures/boundaries.json');
         /* every read or write of the member, through any object (window._x, this._x, conn._x) */
         if (watched.length) { pats.push({ group: true, re: new RegExp('\\.\\s*(' + watched.map(esc).join('|') + ')(?![\\w$])', 'g') }); probe = [watched[0] || '', '']; }
     }
     const exempt = (rule.names ? rule.names.definedIn : []).concat(rule.members ? rule.members.definedIn : [], rule.owner || []);
-    return { rule, probe, patsFor: () => pats, applies: (f) => under(f, rule.from) && !under(f, exempt) };
+    /* members.except: folders inside definedIn that are not part of it (render/ inside engine/) */
+    const kept = (rule.members && rule.members.except) || [];
+    return { rule, probe, patsFor: () => pats, applies: (f) => under(f, rule.from) && (!under(f, exempt) || under(f, kept)) };
 };
 /* the uses of a rule in one file's code: [what, offset]; what: the name, or the matched text such as
  * document. / $( / toastr. / .gameMode= as --list prints it; allowed uses are left out */
