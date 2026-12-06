@@ -468,5 +468,45 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
     check('friend arrow: opcode 160 stores the connection with the position', /fbArrow\.visible = true;[\s\S]{0,700}fbArrow\.seq = this\._connectSeq \|\| 0;/.test(src));
 }
 
+/* ---- PERF-12: updateTarget (app-targeting.js, real code) looks #target-skin and its img up once and
+ * writes the background and the picture only on change ---- */
+{
+    interface HudEl { 0?: { isConnected: boolean }; css(k: string, v?: string): HudEl; attr(k: string, v?: string): HudEl | string | undefined; text(): HudEl; html(): HudEl }
+    const els: Record<string, HudEl> = {}, attrs: Record<string, string> = {};
+    let q: Record<string, number> = {}, cssW = 0, attrW = 0;
+    const $ = (sel: string): HudEl => {
+        q[sel] = (q[sel] || 0) + 1;
+        const el: HudEl = els[sel] || (els[sel] = {
+            css(_k, v) { if (v !== undefined) cssW++; return el; },
+            attr(k, v) { if (v === undefined) return attrs[sel + ' ' + k]; attrW++; attrs[sel + ' ' + k] = v; return el; },
+            text() { return el; }, html() { return el; }
+        });
+        return el;
+    };
+    const app = { escapeHTML: (s: string) => s, shortMassFormat: (m: number) => String(m), calculateMapSector: () => 'C3', targetStatus: 1, customSkinsCache: {} };
+    const hctx: Record<string, unknown> = { $, Number, String, Date, Math, ogario: { setTargetPosition() { }, targetDistance: 0 }, textLanguage: { targetDistance: 'd', targetMass: 'm' }, application: app, legendmod: {} };
+    hctx.window = hctx; vm.createContext(hctx);
+    const guard = _lmReadSource('LMexpress/engine/core/boot/lib-guard.js'), ga = guard.indexOf('window._lmMergeDescriptors = function'), gb = guard.indexOf('window._lmCore_boot_lib_guard', ga);
+    vm.runInContext(guard.slice(ga, gb), hctx);
+    vm.runInContext(_lmReadSource('LMexpress/engine/core/app/app-targeting.js'), hctx);
+    const upd: unknown = Reflect.get(app, 'updateTarget');
+    if (typeof upd !== 'function') throw new Error('updateTarget missing in app-targeting.js');
+    const call = (color: string): void => { upd.call(app, 'Mate', '', 100, 100, 500, color); };
+    const reset = (): void => { q = {}; cssW = 0; attrW = 0; };
+    const skinQ = (): number => (q['#target-skin'] || 0) + (q['#target-skin img'] || 0);
+    call('#ff0000');
+    check('updateTarget, first call: background and blank picture written once, both elements looked up', cssW === 1 && attrW === 1 && q['#target-skin'] === 1 && q['#target-skin img'] === 1, [cssW, attrW, skinQ()]);
+    reset();
+    for (let i = 0; i < 100; i++) call('#ff0000');
+    check('updateTarget: 100 unchanged calls give 0 css / attr writes and 0 #target-skin lookups', cssW === 0 && attrW === 0 && skinQ() === 0, [cssW, attrW, skinQ()]);
+    reset(); call('#00ff00');
+    check('updateTarget: a new colour is one css write, no lookup', cssW === 1 && attrW === 0 && skinQ() === 0, [cssW, attrW, skinQ()]);
+    /* the HUD rebuilt: the cached node left the page; the next call looks both up again and writes
+     * the colour and the picture to the new nodes (the DOM src stays the authority) */
+    els['#target-skin'][0] = { isConnected: false }; delete els['#target-skin']; delete els['#target-skin img']; delete attrs['#target-skin img src'];
+    reset(); call('#00ff00'); call('#00ff00');
+    check('updateTarget after the HUD was rebuilt: one lookup each, colour and picture written again once', q['#target-skin'] === 1 && q['#target-skin img'] === 1 && cssW === 1 && attrW === 1, [cssW, attrW, skinQ()]);
+}
+
 console.log(failed ? 'FAILED: ' + failed : 'all hotpaths checks passed');
 process.exit(failed ? 1 : 0);

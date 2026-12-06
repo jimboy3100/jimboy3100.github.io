@@ -96,7 +96,7 @@
    "(iife) > loadSkin": 257
   },
   "LMexpress/engine/core/app/app-targeting.ts": {
-   "(iife) > updateTarget": 244
+   "(iife) > updateTarget": 215
   },
   "LMexpress/engine/core/app/xp-panel.ts": {
    "window.getOfficialAgarXpState": 233

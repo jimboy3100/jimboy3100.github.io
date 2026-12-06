@@ -148,6 +148,7 @@ interface LmApplication {
     _lmAppInitState?: 'starting' | 'complete' | 'failed';
     _lmSecPt?: { x?: number; y?: number };
     _targetRequestedSkin?: string;
+    _lmTargetSkinEl?: LmJQuery; _lmTargetImgEl?: LmJQuery; _lmTargetBg?: string; // updateTarget: cached #target-skin, its img, the background written
     targetLbgpi?: number | undefined;
 }
 /* application.user: the agar.io account (account/user-info.js keeps it on legendmod.user, server JSON

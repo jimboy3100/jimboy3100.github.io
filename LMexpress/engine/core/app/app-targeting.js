@@ -159,22 +159,13 @@
          * updateTeamPlayerPosition(), but its implementation had been removed.
          */
         updateTarget(nick, skinUrl, x, y, mass, color, lbgpi) {
-            var safeX = Number(x);
-            var safeY = Number(y);
-            var safeMass = Number(mass);
-            if (!Number.isFinite(safeX)) {
-                safeX =
-                    0;
-            }
-            if (!Number.isFinite(safeY)) {
-                safeY =
-                    0;
-            }
-            if (!Number.isFinite(safeMass) ||
-                safeMass < 0) {
-                safeMass =
-                    0;
-            }
+            var safeX = Number(x), safeY = Number(y), safeMass = Number(mass);
+            if (!Number.isFinite(safeX))
+                safeX = 0;
+            if (!Number.isFinite(safeY))
+                safeY = 0;
+            if (!Number.isFinite(safeMass) || safeMass < 0)
+                safeMass = 0;
             /*
              * Keep the targeting vector used by the game renderer and HUD.
              */
@@ -196,8 +187,19 @@
             }
             var safeColor = color ||
                 '#000000';
-            $('#target-skin')
-                .css('background-color', safeColor);
+            /* #target-skin and its img are looked up once (again when the HUD was rebuilt: the node
+             * left the page); the background is written only when the colour changed */
+            var skinEl = this._lmTargetSkinEl, imgEl = this._lmTargetImgEl;
+            var skinNode = skinEl ? skinEl[0] : undefined;
+            if (!skinEl || !imgEl || (skinNode && skinNode.isConnected === false)) {
+                skinEl = this._lmTargetSkinEl = $('#target-skin');
+                imgEl = this._lmTargetImgEl = $('#target-skin img');
+                this._lmTargetBg = '';
+            }
+            if (this._lmTargetBg !== safeColor) {
+                this._lmTargetBg = safeColor;
+                skinEl.css('background-color', safeColor);
+            }
             /*
              * Resolve whichever skin-cache representation is currently ready.
              */
@@ -221,8 +223,8 @@
             var reqKey = /** @type {string} */ (skinKeyUrl || skinUrl || '');
             if (skinUrl && cachedSkin && !cachedSkin._failed) {
                 var readySrc = /** @type {string} */ (skinKeyUrl);
-                if ($('#target-skin img').attr('src') !== readySrc) {
-                    $('#target-skin img').attr('src', readySrc);
+                if (imgEl.attr('src') !== readySrc) {
+                    imgEl.attr('src', readySrc);
                 }
                 if (typeof this._lmTouchSkin === 'function')
                     this._lmTouchSkin(readySrc);
@@ -244,14 +246,14 @@
                         this.loadSkin(this.customSkinsCache, skinUrl);
                     }
                 }
-                if ($('#target-skin img').attr('src') !== blankSkinUrl) {
-                    $('#target-skin img').attr('src', blankSkinUrl);
+                if (imgEl.attr('src') !== blankSkinUrl) {
+                    imgEl.attr('src', blankSkinUrl);
                 }
                 this.targetSkinURL = '';
             }
             else {
-                if ($('#target-skin img').attr('src') !== blankSkinUrl) {
-                    $('#target-skin img').attr('src', blankSkinUrl);
+                if (imgEl.attr('src') !== blankSkinUrl) {
+                    imgEl.attr('src', blankSkinUrl);
                 }
                 this.targetSkinURL = '';
                 this._targetRequestedSkin = '';
