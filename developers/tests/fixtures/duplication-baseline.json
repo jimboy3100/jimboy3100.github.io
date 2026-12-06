@@ -770,14 +770,6 @@
   },
   {
    "members": [
-    "LMexpress/engine/master/master-client.js#doLoginWithFB",
-    "LMexpress/engine/master/master-client.js#doLoginWithGPlus"
-   ],
-   "lines": 10,
-   "exact": false
-  },
-  {
-   "members": [
     "LMexpress/engine/spect.js#getX",
     "LMexpress/engine/spect.js#getY"
    ],

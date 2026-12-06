@@ -6,7 +6,7 @@
   "LMexpress/addons/LmAddonForDelta.user.ts": 2154,
   "LMexpress/bots/botcore.ts": 1518,
   "LMexpress/engine/core/agar-config/agar-actions.ts": 2031,
-  "LMexpress/engine/core/agar-config/agar-auth.ts": 1566,
+  "LMexpress/engine/core/agar-config/agar-auth.ts": 1564,
   "LMexpress/engine/core/agar-config/config-evaluators.ts": 1135,
   "LMexpress/engine/core/agar-config/config-products.ts": 1639,
   "LMexpress/engine/core/agar-config/config-values.ts": 1486,
@@ -34,7 +34,7 @@
   "LMexpress/engine/core/world/cell-model.ts": 2183,
   "LMexpress/engine/core/world/packet-dispatcher.ts": 2474,
   "LMexpress/engine/core/world/ws-client.ts": 1143,
-  "LMexpress/engine/master/master-client.ts": 1587,
+  "LMexpress/engine/master/master-client.ts": 1575,
   "LMexpress/engine/spect.ts": 4798,
   "LMexpress/modules/analytics.ts": 1457,
   "LMexpress/modules/director.ts": 2135,
@@ -65,7 +65,7 @@
   },
   "LMexpress/engine/core/agar-config/agar-auth.ts": {
    "window._clearAccountDomainRuntime": 214,
-   "window.logout": 206
+   "window.logout": 204
   },
   "LMexpress/engine/core/agar-config/config-economy.ts": {
    "_initGameConfigSectionsBody": 264
@@ -188,7 +188,7 @@
    "(iife) > _lmHandlePacket": 2316
   },
   "LMexpress/engine/core/world/player-metrics.ts": {
-   "(iife) > compareCells": 235
+   "(iife) > compareCells": 233
   },
   "LMexpress/engine/core/world/private-world-updates.ts": {
    "(iife) > _handleSigmallyCellUpdate": 221
