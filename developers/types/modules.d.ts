@@ -154,6 +154,9 @@ interface LmFreeSpectateWrite { isFreeSpectate?: boolean | undefined; }
  * (world-state.js); on LmConnection they are readonly */
 interface LmGameModeWrite { gameMode: string; }
 interface LmLegendWorldWrite { isLegendWorld?: boolean | undefined; }
+/* the replay flags as their one writers see them: lmSetRecLive (world/ws-replay.js), lmSetReplayPaused
+ * and lmSetReplayQuiet (replay/replay-runtime.js); on Window they are readonly */
+interface LmReplayFlagsWrite { _lmRecLive?: boolean | undefined; _lmReplayPaused?: boolean; _lmReplayQuiet?: 0 | 1 | 2; }
 type LmHookName = keyof LmHookMap;
 /* what lib-guard.js stores and calls: any name, any payload. An intersection, as LMEvents'
  * LmEventListener (app.d.ts): a plain function type would be checked as a strict callback against

@@ -1023,7 +1023,7 @@
     function vNow(now: number) { return P.baseT + (now - P.baseWall) * P.speed * P.dir; }
     /* the replay bar and the phone pause button show the paused state */
     /** @param {boolean} on */
-    function setPaused(on: boolean) { window._lmReplayPaused = !!on; }
+    function setPaused(on: boolean) { lmSetReplayPaused(!!on); }
     /* Dying Light in a replay: a recording made with the theme on (REC.side.dl, see cleanDl) is
      * shown with its look while the Studio plays it (LMDyingLight.replayLook in
      * LMexpress/utils/dyinglight.js: the fallback zombie skins, the recorded intensity, the scene of the
@@ -1191,12 +1191,12 @@
         if (!d || !l) return;
         if (P.cpRec && rsNeed(REC).cpSet[i] && !P.cpRec[i] && P.cpN < CP_MAX) { P.cpRec[i] = grab(); P.cpN++; }
         window._lmRpAt = i;
-        window._lmReplayQuiet = quiet ? (i < P.chatTo ? 2 : 1) : 0;
+        lmSetReplayQuiet(quiet ? (i < P.chatTo ? 2 : 1) : 0);
         try { l.handleMessage(d); } catch (e) {
             /* P1 fix #48: allow up to 5 warnings per replay instead of silencing after the first */
             if (P.warnCount < 5) { P.warnCount++; console.warn('[Replay Studio] packet ' + i + ' failed:', e); }
         } finally {
-            window._lmReplayQuiet = 0;
+            lmSetReplayQuiet(0);
             window._lmRpAt = -1;
         }
         if (i >= P.chatTo) P.chatTo = i + 1;

@@ -221,10 +221,10 @@
             /* start() calls it with true right after making the session */
             prNeed(ses).rec = { slot: window.temporaryRecordedProtocol, live: window._lmRecLive };
             window.temporaryRecordedProtocol = null;
-            window._lmRecLive = false;
+            lmSetRecLive(false, 'practice');
         } else if (ses && ses.rec) {
             if (window.temporaryRecordedProtocol == null) window.temporaryRecordedProtocol = ses.rec.slot;
-            window._lmRecLive = ses.rec.live;
+            lmSetRecLive(!!ses.rec.live, 'practice end');
         }
     }
     /* starts a session (or restarts it: the original server stays the one to go back to) */

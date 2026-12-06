@@ -25,8 +25,7 @@ window.catholicCalculator = 0;
  * cells and leaderboard place (4/s, while playing), the cursor (at most 10/s, while playing),
  * own deaths, spawns, kills, virus pops and splits. It lives on the recording's packet array
  * as ._lm, so it is freed together with it. Nothing is kept during a replay or on connections
- * that are not recorded (_lmRecLive is set per connection). */
-window._lmRecLive = false;
+ * that are not recorded (_lmRecLive is set per connection by its owner, ws-replay.js lmSetRecLive). */
 window._lmRecM = function () {
     if (!window._lmRecLive)
         return null;

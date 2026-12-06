@@ -723,7 +723,7 @@ S.SPLIT_MODES.forEach(mode => {
     vm.createContext(wObj);
     const w = wObj as unknown as PracticeWindow;
     i18n(wObj);
-    vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc + sourcePaths.readWorldSetters(), wObj);
+    vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc + sourcePaths.readWorldSetters() + sourcePaths.readReplaySetters(), wObj);
     vm.runInContext(simSrc, wObj);
     vm.runInContext(uiSrc, wObj);
     w.LM!.ui.toast('info', '<script>&"');
@@ -893,7 +893,7 @@ S.SPLIT_MODES.forEach(mode => {
     vm.createContext(wObj);
     const w = wObj as unknown as PauseWindow;
     i18n(wObj);
-    vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc + sourcePaths.readWorldSetters(), wObj);
+    vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc + sourcePaths.readWorldSetters() + sourcePaths.readReplaySetters(), wObj);
     vm.runInContext(simSrc, wObj);
     vm.runInContext(uiSrc, wObj);
     const P = w.LMPractice!, PS = w.LMPracticeSim!;
@@ -948,7 +948,7 @@ S.SPLIT_MODES.forEach(mode => {
         lObj.window = lObj;
         vm.createContext(lObj);
         i18n(lObj);
-        vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc + sourcePaths.readWorldSetters(), lObj);
+        vm.runInContext(nsSrc + '\n' + escSrc + '\n' + kitSrc + sourcePaths.readWorldSetters() + sourcePaths.readReplaySetters(), lObj);
         vm.runInContext(simSrc, lObj);
         vm.runInContext(uiSrc, lObj);
         const LP: { start(o: Record<string, unknown>): void; stop(rejoin?: boolean): void; restart(): void; open(): void; isOpen(): boolean; state(): { on: boolean } } = vm.runInContext('LMPractice', lObj);

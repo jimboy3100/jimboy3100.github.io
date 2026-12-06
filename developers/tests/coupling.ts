@@ -108,6 +108,9 @@ const SHARED: Record<string, string> = {
     'lmSetLegendWorld': 'the one writer of isLegendWorld (core/world/world-state.ts, STATE-7): a module that resets the flag calls it instead of writing the shared legendmod container, which was no edge either',
     'lmIdentitySet': 'the one writer of the account identity, level, XP, LM score, leagues response and friend list (core/agar-config/agar-identity.ts, STATE-9): a module that changes them calls it instead of assigning the window names, which was no edge either',
     'lmSettingSet': 'the one writer of a gameplay setting (core/settings/setting-writer.ts, STATE-11): a part that changes a setting calls it instead of assigning the shared settings container (defaultmapsettings / legendmod5), which was no edge either',
+    '_lmRecLive': 'a replay flag every part reads (a life recording runs); its one writer is lmSetRecLive (core/world/ws-replay.ts, STATE-14), where the state-recLive boundaries rule keeps the writes: before, practice and ws-close wrote it too, which was no edge either',
+    '_lmReplayPaused': 'a replay flag every part reads (the replay is paused); its one writer is lmSetReplayPaused (core/replay/replay-runtime.ts, STATE-14), where the state-replayPaused boundaries rule keeps the writes',
+    '_lmReplayQuiet': 'a replay flag every part reads (a rebuild runs quietly); its one writer is lmSetReplayQuiet (core/replay/replay-runtime.ts, STATE-14), where the state-replayQuiet boundaries rule keeps the writes: before, Replay Studio wrote it, which was no edge either',
     'lmWinGet': 'the one dynamic page-global read (modules/utils/_namespace.ts, the first file of every module list): window[name] for a name built at run time, which was no edge either',
     'lmWinSet': 'the one dynamic page-global write (modules/utils/_namespace.ts), the pair of lmWinGet: window[name] = value, which was no edge either'
 };

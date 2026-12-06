@@ -101,8 +101,9 @@ interface Window {
     _elPendingGameSessionStats?: LmSessionStats | null;
     _elPendingGameSessionStatsForced?: boolean;
     _elGameOverStatsTimer?: ReturnType<typeof setTimeout> | null;
-    /* modules/replaystudio.js: a replay rebuild runs quietly (1: no sound or menu; 2: no chat either) */
-    _lmReplayQuiet?: 0 | 1 | 2;
+    /* a replay rebuild runs quietly (1: no sound or menu; 2: no chat either): written by
+     * lmSetReplayQuiet (replay/replay-runtime.js) for modules/replaystudio.js */
+    readonly _lmReplayQuiet?: 0 | 1 | 2;
     /* engine/core/boot/runtime-globals.js: one event of the life recording (type letter, value) */
     _lmRecEv: (type: string, v: number | string) => void;
     /* app-input-actions.js crazyDoubleSplit: the aim lock (lockPosition) and the player it holds (to) */
@@ -110,8 +111,8 @@ interface Window {
     _lmLockBy?: { to: unknown } | null;
     /* engine/hotkeysCommand.js: the straight-line follow of the hotkey (app-life-events.js clears it) */
     followStraight?: boolean;
-    /* engine/core/boot/runtime-globals.js: a life recording runs (ws-close.js, ws-replay.js stop it) */
-    _lmRecLive?: boolean | undefined;
+    /* a life recording runs: written by lmSetRecLive (world/ws-replay.js) */
+    readonly _lmRecLive?: boolean | undefined;
     /* the main player died while multibox units play on; written only by lmMbPlayers.setMainHeld
      * (STATE-13; app-life-events.js sets it, app-play-entry.js, cell-identity-scan.js, ws-client.js and practice.js clear it) */
     mainPlayerDeadMbActive?: boolean;

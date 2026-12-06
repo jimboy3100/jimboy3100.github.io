@@ -1188,7 +1188,7 @@
     function vNow(now) { return P.baseT + (now - P.baseWall) * P.speed * P.dir; }
     /* the replay bar and the phone pause button show the paused state */
     /** @param {boolean} on */
-    function setPaused(on) { window._lmReplayPaused = !!on; }
+    function setPaused(on) { lmSetReplayPaused(!!on); }
     /* Dying Light in a replay: a recording made with the theme on (REC.side.dl, see cleanDl) is
      * shown with its look while the Studio plays it (LMDyingLight.replayLook in
      * LMexpress/utils/dyinglight.js: the fallback zombie skins, the recorded intensity, the scene of the
@@ -1410,7 +1410,7 @@
             P.cpN++;
         }
         window._lmRpAt = i;
-        window._lmReplayQuiet = quiet ? (i < P.chatTo ? 2 : 1) : 0;
+        lmSetReplayQuiet(quiet ? (i < P.chatTo ? 2 : 1) : 0);
         try {
             l.handleMessage(d);
         }
@@ -1422,7 +1422,7 @@
             }
         }
         finally {
-            window._lmReplayQuiet = 0;
+            lmSetReplayQuiet(0);
             window._lmRpAt = -1;
         }
         if (i >= P.chatTo)

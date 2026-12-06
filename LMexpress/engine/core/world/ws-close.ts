@@ -12,7 +12,7 @@
             /* P1 fix: clear _lmRecLive on disconnect so the Replay Studio's Live
              * indicator goes away. Without this, _lmRecLive stays true after a
              * disconnect and liveKey() returns a stale key. */
-            window._lmRecLive = false;
+            lmSetRecLive(false, 'close');
             /* A deliberate close must not be undone by the retry timer, an online
              * event or Play's lost-connection recovery. Do not reset the attempt
              * counters here: connect() owns those when reusing the backoff. */

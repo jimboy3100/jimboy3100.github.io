@@ -42,9 +42,6 @@
   "LMexpress/engine/core/loader/feature-loaders.ts": {
    "observer": 1
   },
-  "LMexpress/engine/core/replay/replay-runtime.ts": {
-   "interval": 1
-  },
   "LMexpress/engine/core/ui/server-browser.ts": {
    "interval": 1
   },

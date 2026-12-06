@@ -208,7 +208,7 @@ interface Window {
     LMPractice?: LmPractice;                       /* modules/practice.js */
     OgVer: number;                                 /* engine/core/stats/history-badges.js: the build number */
     _lmEvReplayOn?: boolean;                       /* engine/core/replay/replay-runtime.js: a replay is playing */
-    _lmReplayPaused?: boolean;                     /* replay-runtime.js, world/ws-replay.js, modules/replaystudio.js */
+    readonly _lmReplayPaused?: boolean;            /* written by lmSetReplayPaused (replay/replay-runtime.js) */
     _lmStaticInitPending?: boolean;                /* engine/ogario.v4.static.js (true), boot/core-init.js (false) */
     _lmLaunchParamsLoaded?: boolean;               /* modules/boot/launch-params.js */
     _lmLegendSniff2Loaded?: boolean;               /* LMexpress/legend.sniff2.js */

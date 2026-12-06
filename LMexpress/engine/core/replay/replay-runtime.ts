@@ -93,6 +93,12 @@ function _lmEvReplay(on: boolean, reason?: string, start?: number | string) {
         window.LMEvents.emit('replayStart', { packets: rec && rec.length ? Math.max(0, rec.length - 2) : 0, start: Math.max(0, parseInt(/** @type {string} parseInt makes a number a string itself */ ((start) as string), 10) || 0) });
     } else if (window.LMEvents._has('replayStop')) window.LMEvents.emit('replayStop', { reason: reason === 'left' ? 'left' : 'stopped' });
 }
+/* lmSetReplayPaused / lmSetReplayQuiet: the one writers (centralized-state STATE-14) of the replay
+ * pause flag (read by the replay bar and the phone pause button) and of the quiet rebuild flag
+ * (Replay Studio handle(): 1 while a packet is shown again or skipped over, 2 while its chat lines
+ * are still in the chat box, else 0) */
+function lmSetReplayPaused(on: boolean): void { var w: LmReplayFlagsWrite = window; w._lmReplayPaused = !!on; }
+function lmSetReplayQuiet(q: 0 | 1 | 2): void { var w: LmReplayFlagsWrite = window; w._lmReplayQuiet = q; }
 window._lmEvReplay = _lmEvReplay;
 /* Replay packets are read as the server they were recorded on sends them (legendmod.serverType).
  * The replay URL imsolo.pro.replay made every replay Imsolo, so agar.io cell updates were read
@@ -154,7 +160,7 @@ window.lmReplayApplyType = lmReplayApplyType;
  */
 function playReplayLM(temp: string, startAt?: number) {
     if (temp && window.RecordedProtocol[temp]) {
-        window._lmReplayPaused = false;
+        lmSetReplayPaused(false);
         lmReplayResetWorld()
 
         legendmod.playingReplayRecord = 0
@@ -162,7 +168,7 @@ function playReplayLM(temp: string, startAt?: number) {
         legendmod.playingReplayServer = temp
         lmReplayApplyType(temp)
         /* Replay Studio drives the playback it started itself (real packet times, stepping, seeking) */
-        if (window.LMReplayStudio && typeof window.LMReplayStudio.takeOver === 'function' && window.LMReplayStudio.takeOver(temp, startAt)) return;
+        if (window.LMReplayStudio && typeof window.LMReplayStudio.takeOver === 'function' && window.LMReplayStudio.takeOver(temp, startAt)) { lmReplayBarTick.run(); return; }
         /* joined some other way (a typed replay^ token, the recent servers list): the Studio
          * opens on this recording and plays it */
         if (typeof window.lmReplayStudio === 'function') window.lmReplayStudio('watch', [temp, startAt || 0]);
@@ -252,7 +258,17 @@ function lmReplayBarTick() {
     /** @type {HTMLElement} */ ((bar.firstChild) as HTMLElement).style.width = (cur / total * 100).toFixed(1) + '%';
     /** @type {ChildNode} */ ((bar.lastChild) as ChildNode).textContent = (window._lmReplayPaused ? '\u275A\u275A ' : '') + cur + ' / ' + total;
 }
-setInterval(function () { try { lmReplayBarTick(); } catch (e) { } }, 250);
+/* The replay bar's 250 ms tick runs only while Replay Studio drives a replay (resource-lifecycle LC-7):
+ * lmReplayBarTick.run starts it at the take-over (playReplayLM); the tick that finds no replay driven
+ * hides the bar (the final hide tick) and clears it. No replay: no timer. */
+lmReplayBarTick.id = 0;
+lmReplayBarTick.run = function (): void {
+    if (lmReplayBarTick.id) return;
+    lmReplayBarTick.id = window.setInterval(function () {
+        try { lmReplayBarTick(); } catch (e) { }
+        if (!(window.legendmod && window.legendmod.playingReplayServer) || !lmReplayActive()) { window.clearInterval(lmReplayBarTick.id); lmReplayBarTick.id = 0; }
+    }, 250);
+};
 
 /**
  * @param {Record<string, unknown>[]} arr

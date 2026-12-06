@@ -774,8 +774,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         });
         vm.createContext(g);
         /* the game mode's writer a rebuild puts the carried mode back through (world-state.js, EV-10a) */
-        vm.runInContext(sourcePaths.readWorldSetters(), g);
-        vm.runInContext(coreSrc.eviction + '\n' + coreSrc.tbv + '\n' + coreSrc.events + '\n' + coreSrc.reset + '\nwindow.lmReplayResetWorld = lmReplayResetWorld;\n' + coreSrc.ev + '\nwindow._lmEvReplay = _lmEvReplay;\n' + coreSrc.types + '\n' + coreSrc.play + '\nwindow.playReplayLM = playReplayLM;', g);
+        vm.runInContext(sourcePaths.readWorldSetters() + sourcePaths.readReplaySetters(), g);
+        vm.runInContext(coreSrc.eviction + '\n' + coreSrc.tbv + '\n' + coreSrc.events + '\n' + coreSrc.reset + '\nwindow.lmReplayResetWorld = lmReplayResetWorld;\n' + coreSrc.ev + '\nwindow._lmEvReplay = _lmEvReplay;\n' + coreSrc.types + '\n' + coreSrc.play + '\nwindow.playReplayLM = playReplayLM;\n/* the replay bar (replay-runtime.js) is not loaded here: its on-demand tick start is a no-op */ function lmReplayBarTick() { } lmReplayBarTick.run = function () { };', g);
         Object.assign(l, vm.runInContext('({' + (coreSrc.wreset || '').replace(/,\s*$/, '') + '})', g));
         if (mevSrc && rcSrc) {
             g.LM = l;

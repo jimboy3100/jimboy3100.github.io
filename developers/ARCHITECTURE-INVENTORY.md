@@ -58,8 +58,8 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Cell labels | `core/world/cell-labels.ts`, `core/render/render-pixi-label-atlas.ts`, `core/render/render-scene-gate.ts` | 6 | 5 | pixiscene.js, overlayfx.js, glbatch.js |
 | Frame scheduling | `core/render/render-2d-overlays.ts`, `core/render/render-frame.ts`, `core/render/render-pixi-init.ts` | 6 | 2 | pixiscene.js, overlayfx.js, glbatch.js |
 | Feature loading | `core/loader/feature-loaders.ts` | 5 | 1 | loader-contract.js, libguard.js, pixiscene.js |
-| Replay recording | `core/world/packet-dispatcher.ts`, `core/replay/replay-runtime.ts` | 2 | 4 | mergetimer.js, nativeproto.js, reconnect.js |
-| Replay flags | `core/world/ws-replay.ts`, `LMexpress/modules/replaystudio.ts` | 2 | 2 | replaystudio.js, dlreplay.js, dyinglightdirector.js |
+| Replay recording | `core/world/packet-dispatcher.ts`, `core/replay/replay-runtime.ts` | 2 | 4 | lib/source-paths.js, mergetimer.js, nativeproto.js |
+| Replay flags | `core/world/ws-replay.ts`, `core/replay/replay-runtime.ts` | 5 | 5 | coupling.js, lib/source-paths.js, replaystudio.js |
 | HTML escaping | `LMexpress/modules/utils/html-escape.ts` | 2 | 3 | helperowners.js, htmlsinks.js, copytools.js |
 | Phone mouse input | `LMmobile/LMmobile.ts` | 1 | 4 | mbdeath.js, scantrick.js, clickfollow.js |
 | Diagnostics | `core/world/profiler.ts` | 3 | 24 | ingamespect.js, nativeproto.js, lib/source-paths.js |
@@ -136,7 +136,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - state named by the invariants:
   - `onDisconnect`: written in no scanned file; read in 1 other file
   - `_lmConnState`: written in engine/core/world/ws-lifecycle.ts; read in 10 other files
-- tests: soak.js, mapborder.js, reconnect.js, ingamespect.js, replaystudio.js, cellindex.js, lib/mbplayers.js, lib/source-paths.js
+- tests: soak.js, mapborder.js, reconnect.js, ingamespect.js, lib/source-paths.js, replaystudio.js, cellindex.js, lib/mbplayers.js
 
 ## Region and server token
 
@@ -551,21 +551,24 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/replay/replay-runtime.ts`
   - order: play.html #193, LMexpress.html #193; timers: setInterval 1, addEventListener 1
   - `LM_REPLAY_PROTOCOLS`: defined here; callers 3: engine/core/world/ws-replay.ts, modules/deathrecap.ts, modules/replaystudio.ts
-- tests: mergetimer.js, nativeproto.js, reconnect.js, fullmapfood.js, lbbots.js, lib/senpa-world.js, lib/source-paths.js, malformed.js
+- tests: lib/source-paths.js, mergetimer.js, nativeproto.js, reconnect.js, replaystudio.js, coupling.js, fullmapfood.js, lbbots.js
 
 ## Replay flags
 
 - `LMexpress/engine/core/world/ws-replay.ts`
   - order: play.html #124, LMexpress.html #124; timers: none
+  - `lmSetRecLive`: defined here; callers 2: engine/core/world/ws-close.ts, modules/practice.ts
   - `replayfunctions`: defined here; callers 1: engine/core/world/ws-client.ts
-- `LMexpress/modules/replaystudio.ts`
-  - order: not a page script (loaded on demand or by a loader); timers: setTimeout 9, setInterval 1, requestAnimationFrame 3, addEventListener 24
-  - `handle`: defined here (also modules/shop/shop-modal.ts, modules/ui/promo.ts); callers 1: addons/expanding-land.user.ts
+- `LMexpress/engine/core/replay/replay-runtime.ts`
+  - order: play.html #193, LMexpress.html #193; timers: setInterval 1, addEventListener 1
+  - `lmSetReplayPaused`: defined here; callers 2: engine/core/world/ws-replay.ts, modules/replaystudio.ts
+  - `lmSetReplayQuiet`: defined here; callers 1: modules/replaystudio.ts
+  - `lmReplayBarTick`: defined here; callers none outside its definers
 - state named by the invariants:
-  - `_lmRecLive`: written in engine/core/boot/runtime-globals.ts, engine/core/world/ws-close.ts, engine/core/world/ws-replay.ts, modules/practice.ts; read in 8 other files
-  - `_lmReplayPaused`: written in engine/core/replay/replay-runtime.ts, engine/core/world/ws-replay.ts, modules/replaystudio.ts; read in 1 other file
-  - `_lmReplayQuiet`: written in modules/replaystudio.ts; read in 17 other files
-- tests: replaystudio.js, dlreplay.js, dyinglightdirector.js, helperowners.js, malformed.js, probes/analytics.js, reconnect.js, replaydl.js
+  - `_lmRecLive`: written in engine/core/world/ws-replay.ts; read in 10 other files
+  - `_lmReplayPaused`: written in engine/core/replay/replay-runtime.ts; read in 1 other file
+  - `_lmReplayQuiet`: written in engine/core/replay/replay-runtime.ts; read in 17 other files
+- tests: coupling.js, lib/source-paths.js, replaystudio.js, lbbots.js, mergetimer.js, reconnect.js, soak.js
 
 ## HTML escaping
 

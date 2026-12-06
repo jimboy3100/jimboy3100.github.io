@@ -642,12 +642,12 @@
   },
   {
    "file": "LMexpress/engine/core/replay/replay-runtime.ts",
-   "owner": "(file)",
+   "owner": "lmReplayBarTick.run",
    "kind": "setInterval",
    "period": "250",
    "ms": 250,
    "count": 1,
-   "reason": "Replay bar: updates the replay progress bar 4 times a second; page lifetime, returns at once while no replay plays"
+   "reason": "Replay bar: updates the replay progress bar 4 times a second while Replay Studio drives a replay; started at the take-over (playReplayLM), cleared by the tick that hides the bar when no replay is driven (LC-7)"
   },
   {
    "file": "LMexpress/engine/core/stats/history-badges.ts",

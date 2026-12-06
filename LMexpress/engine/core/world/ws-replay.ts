@@ -19,7 +19,7 @@
             if (this.ws && !_rfIsReplay) {
                 if (window.LMReplayStudio && typeof window.LMReplayStudio.dispose === 'function') { try { window.LMReplayStudio.dispose('left'); } catch (e) { } }
                 if (window._lmEvReplayOn && typeof _lmEvReplay === 'function') _lmEvReplay(false, 'left');
-                window._lmReplayPaused = false;
+                lmSetReplayPaused(false);
                 /* no replay plays any more: the one watched last is not kept from the memory budget
                  * as the playing one (it was, until the next replay) */
                 this.playingReplayServer = null;
@@ -36,7 +36,7 @@
                 if (window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws)) _lmTok = _lmTok.split('?')[0];
                 if (!_lmTok) {
                     window.temporaryRecordedProtocol = null;
-                    window._lmRecLive = false;
+                    lmSetRecLive(false, 'unrecorded');
                     return;
                 }
                 /* every connect attempt opened a new slot: 5 failed reconnects pushed every real
@@ -53,7 +53,7 @@
                  * recording before; Replay Studio and the Death recap say there are no replays. */
                 if (typeof this.serverType === 'string' && window.LM_REPLAY_PROTOCOLS && window.LM_REPLAY_PROTOCOLS.indexOf(/** @type {LmReplayProtocol} indexOf is the membership test */ ((this.serverType) as LmReplayProtocol)) === -1) {
                     window.temporaryRecordedProtocol = null;
-                    window._lmRecLive = false;
+                    lmSetRecLive(false, 'no replay protocol');
                     return;
                 }
                 if (window.RecordedArenasSpecifications[_lmTok]) {
@@ -77,7 +77,7 @@
                 window._lmRecChkAt = 0
                 window.RecordedProtocol[window.temporaryRecordedProtocol] = []
                 /* Replay Studio times and samples (see window._lmRecM) */
-                window._lmRecLive = true;
+                lmSetRecLive(true, 'recording');
                 window.RecordedProtocol[window.temporaryRecordedProtocol]._lm = { v: 1, t0: Date.now(), ct: 0, st: 0, t: [], s: [], e: [], c: [] };
                 /* the server's protocol, so a replay is read the same way whatever its file is called */
                 if (window.LM_REPLAY_PROTOCOLS && window.LM_REPLAY_PROTOCOLS.indexOf(/** @type {LmReplayProtocol} */ ((this.serverType) as LmReplayProtocol)) !== -1) /* undefined: not in it */ window.RecordedProtocol[window.temporaryRecordedProtocol]._lm.p = this.serverType;
@@ -101,7 +101,7 @@
             } else {
                 /* a replay, practice, or an unrecorded connection: clear slot and Studio samples */
                 window.temporaryRecordedProtocol = null;
-                window._lmRecLive = false;
+                lmSetRecLive(false, 'replay or practice');
             }
 
 
@@ -110,3 +110,12 @@
     });
     window._lmCore_ws_replay = true;
 })();
+/* lmSetRecLive: the one writer of window._lmRecLive (centralized-state STATE-14): true only while the
+ * main connection is recorded (replayfunctions above), false on a replay, practice, an unrecorded or
+ * a closed connection (ws-close.js closeConnection, modules/practice.js setRecording). why: the
+ * caller, kept in lmSetRecLive.why for a reader of the last change. */
+function lmSetRecLive(on: boolean, why: string): void {
+    var w: LmReplayFlagsWrite = window; w._lmRecLive = !!on; lmSetRecLive.why = why;
+}
+lmSetRecLive.why = 'initial';
+lmSetRecLive(false, 'initial'); /* the start value (set in runtime-globals.js before) */

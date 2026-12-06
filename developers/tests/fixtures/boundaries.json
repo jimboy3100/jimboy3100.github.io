@@ -27,7 +27,7 @@
   {
    "rule": "engine-feature-privates",
    "file": "LMexpress/engine/core/world/packet-dispatcher.js",
-   "insert": "if (window._lmReplayQuiet) x = 1;"
+   "insert": "if (window._lmReplayHoldUntil) x = 1;"
   },
   {
    "rule": "state-gameMode",
@@ -237,52 +237,48 @@
     "LMexpress/engine/core/agar-config/agar-identity.js": 4,
     "LMexpress/engine/core/agar-config/config-evaluators.js": 6,
     "LMexpress/engine/core/agar-config/config-products.js": 2,
-    "LMexpress/engine/core/app/app-audio.js": 1,
-    "LMexpress/engine/core/app/app-chat-upload.js": 6,
+    "LMexpress/engine/core/app/app-chat-upload.js": 3,
     "LMexpress/engine/core/app/app-input-actions.js": 2,
-    "LMexpress/engine/core/app/app-life-events.js": 12,
+    "LMexpress/engine/core/app/app-life-events.js": 9,
     "LMexpress/engine/core/app/app-menu-build.js": 3,
-    "LMexpress/engine/core/app/app-menu-visibility.js": 2,
     "LMexpress/engine/core/app/app-menu.js": 3,
     "LMexpress/engine/core/app/app-minimap.js": 1,
     "LMexpress/engine/core/app/app-ppv7.js": 8,
-    "LMexpress/engine/core/app/app-respawn.js": 6,
+    "LMexpress/engine/core/app/app-respawn.js": 3,
     "LMexpress/engine/core/app/app-skin-upload.js": 5,
     "LMexpress/engine/core/app/app-ui-bindings.js": 4,
     "LMexpress/engine/core/app/app-visibility.js": 1,
     "LMexpress/engine/core/boot/core-init.js": 2,
-    "LMexpress/engine/core/boot/lib-guard.js": 3,
+    "LMexpress/engine/core/boot/lib-guard.js": 2,
     "LMexpress/engine/core/boot/runtime-globals.js": 6,
     "LMexpress/engine/core/economy/boosts.js": 2,
     "LMexpress/engine/core/input/hotkeys-setup.js": 3,
     "LMexpress/engine/core/input/input-handlers.js": 5,
     "LMexpress/engine/core/loader/feature-loaders.js": 1,
-    "LMexpress/engine/core/multibox/mb-camera-hud.js": 6,
+    "LMexpress/engine/core/multibox/mb-camera-hud.js": 5,
     "LMexpress/engine/core/protocols/senpa.js": 3,
-    "LMexpress/engine/core/render/": 28,
+    "LMexpress/engine/core/render/": 27,
     "LMexpress/engine/core/replay/replay-runtime.js": 13,
     "LMexpress/engine/core/rooms/private-rooms.js": 5,
     "LMexpress/engine/core/settings/map-settings.js": 2,
     "LMexpress/engine/core/app/app-theme-apply.js": 4,
     "LMexpress/engine/core/spectator/spect-controller.js": 1,
     "LMexpress/engine/core/stats/history-badges.js": 5,
-    "LMexpress/engine/core/ui/match-results.js": 2,
+    "LMexpress/engine/core/ui/match-results.js": 1,
     "LMexpress/engine/core/ui/team-panels.js": 3,
-    "LMexpress/engine/core/world/agar-world-updates.js": 6,
+    "LMexpress/engine/core/world/agar-world-updates.js": 4,
     "LMexpress/engine/core/world/cell-entity.js": 3,
     "LMexpress/engine/core/world/cell-labels.js": 7,
     "LMexpress/engine/core/world/cell-model.js": 2,
     "LMexpress/engine/core/world/economy-handlers.js": 6,
-    "LMexpress/engine/core/world/map-event.js": 3,
-    "LMexpress/engine/core/world/packet-dispatcher.js": 5,
+    "LMexpress/engine/core/world/packet-dispatcher.js": 3,
     "LMexpress/engine/core/world/proto-account.js": 6,
     "LMexpress/engine/core/world/private-world-updates.js": 4,
     "LMexpress/engine/core/world/world-session.js": 3,
     "LMexpress/engine/core/world/ws-actions.js": 3,
     "LMexpress/engine/core/world/ws-aim-auth.js": 3,
     "LMexpress/engine/core/world/ws-client.js": 1,
-    "LMexpress/engine/core/world/ws-lifecycle.js": 4,
-    "LMexpress/engine/core/world/ws-spawn.js": 1
+    "LMexpress/engine/core/world/ws-lifecycle.js": 3
    }
   },
   {
@@ -640,7 +636,7 @@
   },
   {
    "id": "state-recLive",
-   "rule": "window._lmRecLive is written by its owner only (STATE-14: ws-replay)",
+   "rule": "window._lmRecLive is written by its owner only (STATE-14: ws-replay lmSetRecLive)",
    "from": [
     "LMexpress/",
     "LMmobile/"
@@ -655,15 +651,11 @@
    "clean": "if (window._lmRecLive === true) x = 1;",
    "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
    "allow": {},
-   "debt": {
-    "LMexpress/engine/core/boot/runtime-globals.js": 1,
-    "LMexpress/engine/core/world/ws-close.js": 1,
-    "LMexpress/modules/practice.js": 2
-   }
+   "debt": {}
   },
   {
    "id": "state-replayPaused",
-   "rule": "window._lmReplayPaused is written by its owner only (STATE-14: ws-replay)",
+   "rule": "window._lmReplayPaused is written by its owner only (STATE-14: replay-runtime lmSetReplayPaused)",
    "from": [
     "LMexpress/",
     "LMmobile/"
@@ -672,16 +664,32 @@
     "\\b_lmReplayPaused\\s*=(?!=)"
    ],
    "owner": [
-    "LMexpress/engine/core/world/ws-replay.js"
+    "LMexpress/engine/core/replay/replay-runtime.js"
    ],
    "sample": "window._lmReplayPaused = !!on;",
    "clean": "if (window._lmReplayPaused == true) x = 1;",
    "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
    "allow": {},
-   "debt": {
-    "LMexpress/engine/core/replay/replay-runtime.js": 1,
-    "LMexpress/modules/replaystudio.js": 1
-   }
+   "debt": {}
+  },
+  {
+   "id": "state-replayQuiet",
+   "rule": "window._lmReplayQuiet is written by its owner only (STATE-14: replay-runtime lmSetReplayQuiet)",
+   "from": [
+    "LMexpress/",
+    "LMmobile/"
+   ],
+   "writes": [
+    "\\b_lmReplayQuiet\\s*=(?!=)"
+   ],
+   "owner": [
+    "LMexpress/engine/core/replay/replay-runtime.js"
+   ],
+   "sample": "window._lmReplayQuiet = 0;",
+   "clean": "if (window._lmReplayQuiet === 2) x = 1;",
+   "fix": "Change this state through its owner (the \"owner\" file of this rule) instead of assigning it here; the owner keeps the mirrors and the event in step.",
+   "allow": {},
+   "debt": {}
   },
   {
    "id": "state-mbDeathMenuAt",
@@ -769,30 +777,18 @@
    "allow": {},
    "debt": {
     "LMexpress/engine/core/agar-config/config-economy.js": 2,
-    "LMexpress/engine/core/app/app-audio.js": 1,
-    "LMexpress/engine/core/app/app-chat-upload.js": 6,
-    "LMexpress/engine/core/app/app-life-events.js": 3,
-    "LMexpress/engine/core/app/app-menu-visibility.js": 2,
+    "LMexpress/engine/core/app/app-chat-upload.js": 3,
     "LMexpress/engine/core/app/app-menu.js": 3,
-    "LMexpress/engine/core/app/app-respawn.js": 3,
     "LMexpress/engine/core/boot/core-init.js": 2,
-    "LMexpress/engine/core/boot/lib-guard.js": 1,
     "LMexpress/engine/core/boot/runtime-globals.js": 1,
     "LMexpress/engine/core/loader/feature-loaders.js": 5,
-    "LMexpress/engine/core/multibox/mb-camera-hud.js": 1,
-    "LMexpress/engine/core/render/": 3,
+    "LMexpress/engine/core/render/": 2,
     "LMexpress/engine/core/replay/replay-runtime.js": 5,
     "LMexpress/engine/core/settings/map-settings.js": 1,
     "LMexpress/engine/core/app/app-theme-controls.js": 1,
-    "LMexpress/engine/core/ui/match-results.js": 1,
-    "LMexpress/engine/core/world/agar-world-updates.js": 3,
-    "LMexpress/engine/core/world/map-event.js": 3,
-    "LMexpress/engine/core/world/packet-dispatcher.js": 2,
+    "LMexpress/engine/core/world/agar-world-updates.js": 1,
     "LMexpress/engine/core/world/proto-account.js": 2,
-    "LMexpress/engine/core/world/ws-lifecycle.js": 1,
-    "LMexpress/engine/core/world/ws-spawn.js": 1,
     "LMexpress/engine/master/master-oauth.js": 1,
-    "LMexpress/engine/mergetimer.js": 1,
     "LMexpress/engine/ogario.v4.js": 1,
     "LMexpress/engine/ogario.v4.master.js": 1
    }
@@ -810,7 +806,10 @@
    },
    "fix": "Read the engine state through an owner contract (LM namespace getter, LMEvents payload) instead of its private member.",
    "allow": {
-    "*|_lmHooks": "the internal hook channel (engine/core/boot/lib-guard.js, EV-2, typed by LmHookMap): a feature subscribes to the step its engine owner announces (DEP-D3b: shopSkinsChanged, shopDealsChanged, profileDataChanged); it is the owner contract this rule asks for, not a private member"
+    "*|_lmHooks": "the internal hook channel (engine/core/boot/lib-guard.js, EV-2, typed by LmHookMap): a feature subscribes to the step its engine owner announces (DEP-D3b: shopSkinsChanged, shopDealsChanged, profileDataChanged); it is the owner contract this rule asks for, not a private member",
+    "*|_lmRecLive": "a replay flag the engine owns (STATE-14) and every part may read: written only by its setter (lmSetRecLive in world/ws-replay.js, lmSetReplayPaused / lmSetReplayQuiet in replay/replay-runtime.js; the state-recLive / state-replayPaused / state-replayQuiet rules keep the writes there), typed readonly on Window",
+    "*|_lmReplayPaused": "a replay flag the engine owns (STATE-14) and every part may read: written only by its setter (lmSetRecLive in world/ws-replay.js, lmSetReplayPaused / lmSetReplayQuiet in replay/replay-runtime.js; the state-recLive / state-replayPaused / state-replayQuiet rules keep the writes there), typed readonly on Window",
+    "*|_lmReplayQuiet": "a replay flag the engine owns (STATE-14) and every part may read: written only by its setter (lmSetRecLive in world/ws-replay.js, lmSetReplayPaused / lmSetReplayQuiet in replay/replay-runtime.js; the state-recLive / state-replayPaused / state-replayQuiet rules keep the writes there), typed readonly on Window"
    },
    "debt": {
     "LMexpress/modules/analytics.js": 7,
@@ -933,7 +932,10 @@
     "*|_lmWaveStats": "the team wave statistics of application (app/app-ppv7.ts, typed in developers/types/app.d.ts): the map overlay only reads them",
     "*|_lmFontRev": "the font revision core/boot/runtime-globals.ts bumps when the web fonts finish loading (window._lmFontRev, typed in developers/types/render.d.ts, Window): every text cache of the renderer keys on it, read only",
     "*|_lmTeammateNickSet": "the Set of teammate nicks world/leaderboard.ts rebuilds from window.teammatenicks: the label passes only read it (a lookup instead of an array scan per cell)",
-    "*|_chatLookup": "the chat bubble map of the frame (DrawRender._chatLookup in developers/types/render.d.ts) that world/frame-step.ts fills through LmFrameView (developers/types/world.d.ts, a typed Pick of DrawRender): the label pass only reads it"
+    "*|_chatLookup": "the chat bubble map of the frame (DrawRender._chatLookup in developers/types/render.d.ts) that world/frame-step.ts fills through LmFrameView (developers/types/world.d.ts, a typed Pick of DrawRender): the label pass only reads it",
+    "*|_lmRecLive": "a replay flag the engine owns (STATE-14) and every part may read: written only by its setter (lmSetRecLive in world/ws-replay.js, lmSetReplayPaused / lmSetReplayQuiet in replay/replay-runtime.js; the state-recLive / state-replayPaused / state-replayQuiet rules keep the writes there), typed readonly on Window",
+    "*|_lmReplayPaused": "a replay flag the engine owns (STATE-14) and every part may read: written only by its setter (lmSetRecLive in world/ws-replay.js, lmSetReplayPaused / lmSetReplayQuiet in replay/replay-runtime.js; the state-recLive / state-replayPaused / state-replayQuiet rules keep the writes there), typed readonly on Window",
+    "*|_lmReplayQuiet": "a replay flag the engine owns (STATE-14) and every part may read: written only by its setter (lmSetRecLive in world/ws-replay.js, lmSetReplayPaused / lmSetReplayQuiet in replay/replay-runtime.js; the state-recLive / state-replayPaused / state-replayQuiet rules keep the writes there), typed readonly on Window"
    },
    "debt": {}
   },
