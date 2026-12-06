@@ -541,3 +541,248 @@ declare function _lmUE(key: string, vars?: LmShopI18nVars): string;
 /* the legacy texts of the language packs (languages/*: var Premadeletter...) the shop modal prints */
 declare var Premadeletter24: string, Premadeletter25: string, Premadeletter90: string, Premadeletter91a: string,
     Premadeletter92: string, Premadeletter93: string, Premadeletter114: string, Premadeletter116: string, Premadeletter117: string;
+
+/* TYPE-W3: the window globals modules/shop, modules/store and shop/ read or write, under the file(s)
+ * that write them (paths under LMexpress/; "no writer": a library or page sets it, the program only reads it) */
+/* window.getAgarUnifiedSkinInfo: a skin's rows per configuration sheet and its resolved fields
+ * (skin-config-resolver.js copies one) */
+interface LmAgarUnifiedSkinInfo {
+    gameplay?: Record<string, unknown> | null; free?: Record<string, unknown> | null;
+    visual?: Record<string, unknown> | null; shop?: Record<string, unknown> | null;
+    productId?: string; image?: string; cellColor?: unknown;
+}
+interface Window {
+    /* modules/shop/deal-skin-helpers.js */
+    _bundleSkinEntriesCache: Record<string, LmDealSkinEntry[]>;
+    _bundleSkinEntriesCacheConfig?: unknown;
+    _bundleSkinImagesCache: Record<string, string[]>;
+    _lmDealSkinHelpersLoaded?: boolean;
+    getDealSkinEntries: (bundleId: string) => LmDealSkinEntry[];
+    getDealSkinImage: (bundleId: string) => string | null;
+    getDealSkinImages: (bundleId: string) => string[];
+    renderDealSkinMiniIcons: (bundleId: string, maxIcons?: number) => string;
+    /* modules/shop/deal-utils.js */
+    _lmDealUtilsLoaded?: boolean;
+    letterCount: (string: string, letter: string, caseSensitive?: boolean) => number;
+    /* modules/shop/shop-auth-state.js */
+    MiniclipDestination?: string;
+    _lmShopAuthStateLoaded?: boolean;
+    startShopLoginSync: () => void;
+    updateShopLoginState: () => void;
+    validateShopIntegrity: (actionName?: string) => boolean;
+    /* modules/shop/shop-balance.js */
+    _lmShopBalanceLoaded?: boolean;
+    claimFreeCoins: () => void;
+    updateDealsBalance: () => void;
+    updateUploadBalance: () => void;
+    /* modules/shop/shop-button-helpers.js */
+    _lmSetDealBtns: (enabled: boolean, selector?: string) => void;
+    _lmShopButtonHelpersLoaded?: boolean;
+    /* modules/shop/shop-buy-skin.js */
+    _executeSkinPurchase: (productId: string, purchaseInfo: LmSkinPurchaseInfo | null | undefined, confirmSnap?: {
+        uid: string;
+        encodedUid: string;
+        authGen: number;
+        connSeq: number;
+        cfg: unknown;
+        dest: string;
+        ver: string;
+    } | undefined) => boolean;
+    _lmShopBuySkinLoaded?: boolean;
+    buySkin: (productId: string | null | undefined) => boolean;
+    /* modules/shop/shop-config-loader.js */
+    _lmShopConfigLoaderLoaded?: boolean;
+    /* modules/shop/shop-config-validation.js */
+    _lmIAPBundleMap: (config: LmGameConfiguration | null | undefined) => Record<string, string> | null;
+    _lmLiveIAPMap?: Record<string, string>;
+    _lmPurchaseAllowedForShownConfig: (purchaseId: string) => boolean;
+    _lmRememberLiveIAPs: (config: LmGameConfiguration | null | undefined) => void;
+    _lmShopConfigValidationLoaded?: boolean;
+    _lmShopShowsLiveConfig: () => boolean;
+    /* modules/shop/shop-deal-card.js */
+    _lmShopDealCardLoaded?: boolean;
+    /* modules/shop/shop-deals-grid.js */
+    _dealSoftTimeout?: ReturnType<typeof setTimeout> | null;
+    _lmShopDealsGridLoaded?: boolean;
+    _rewardLinkTimeout?: ReturnType<typeof setTimeout> | null;
+    populateDealsGrid: () => void;
+    refreshDealsTab: () => void;
+    /* modules/shop/shop-i18n.js */
+    _lmShopI18nLoaded?: boolean;
+    /* modules/shop/shop-image-loader.js */
+    _lmShopImageLoaderLoaded?: boolean;
+    loadSkinShopImage: (image: HTMLImageElement | null) => void;
+    observeSkinShopImages: (grid: HTMLElement | null) => void;
+    resumeSkinGridImages: () => void;
+    /* modules/shop/shop-loader.js */
+    BeforeLegendmodShop: () => void;
+    BeforeSpecialDeals: (tab?: string) => false | void;
+    _lmShopLoaderLoaded?: boolean;
+    _specialDealsScriptLoading?: boolean;
+    /* modules/shop/shop-modal-factory.js */
+    _lmShopConfirmModal: (id: string, opts: LmShopConfirmModalOpts) => HTMLDivElement;
+    _lmShopCreateModal: (id: string, opts: LmShopModalOpts) => HTMLDivElement;
+    _lmShopModalFactoryLoaded?: boolean;
+    /* modules/shop/shop-modal.js */
+    _lmShopConfigUrlChosen?: boolean;
+    _lmShopModalLoaded?: boolean;
+    _lmShopSubEsc?: boolean;
+    /* modules/shop/shop-payment.js */
+    _getTrustedXsollaPaymentUrl: (rawUrl: unknown) => string | null;
+    _lmShopPaymentLoaded?: boolean;
+    _showIAPBetaRiskModal: (title: string, purchaseId: string, onAgree: () => void) => void;
+    activateBoost: (productId: string) => void;
+    buyDealBundle: (bundleId: string, dealDesc?: string) => boolean | void;
+    buyDealIAP: (dealId: string, dealDesc?: string) => boolean;
+    buyDealSoft: (purchaseId: string, cost: number, currencyType?: string) => void;
+    buydeals: () => void;
+    getOfficialAgarPaymentService: () => LmAgarPaymentService;
+    openOfficialAgarIAP: (purchaseId: string | null | undefined, options?: LmIapOptions) => boolean;
+    /* modules/shop/shop-promo.js */
+    _lmCheckForOffersManual: () => void;
+    _lmPromoHasSkin: (promo: LmOfficialPromotion | null | undefined, productId: string) => boolean;
+    _lmScanDomForPromos: () => boolean;
+    _lmShopPromoLoaded?: boolean;
+    _lmStartPromoRefresh: () => void;
+    _lmStopPromoRefresh: () => void;
+    _promoConfigHasSkin: (config: unknown, productId: string) => boolean;
+    /* modules/shop/shop-theme.js */
+    _lmShopThemeLoaded?: boolean;
+    /* modules/shop/shop-uploader.js */
+    _lmAgarUPNGLoadPromise: Promise<LmAgarPngEncoder> | null;
+    _lmAgarWebpackBridgeCounter?: number;
+    _lmAgarWebpackRequire: LmAgarWebpackRequire;
+    _lmShopUploaderLoaded?: boolean;
+    require?: unknown;
+    /* modules/shop/skin-config-resolver.js */
+    _lmSkinConfigResolverLoaded?: boolean;
+    _skinPurchaseIndex?: LmSkinPurchaseIndex;
+    _skinPurchaseIndexConfiguration?: unknown;
+    /* modules/shop/skin-discovery.js */
+    _getMaxGameplayId: (skins: LmShopSkinEntry[] | null | undefined) => number;
+    _lmSkinDiscoveryLoaded?: boolean;
+    _sdDealPriceLabel: (tier: unknown) => string;
+    _skinDealPacksCache: Record<string, LmGcIapRow[]>;
+    _skinDealPacksCacheConfig?: unknown;
+    _skinDealPacksVisual: Record<string, LmGcVisualBundleRow>;
+    getNewestSkins: (skins: LmShopSkinEntry[], limit?: number) => LmShopSkinEntry[];
+    getSkinDealPacks: (productId: string) => LmShopDealPack[];
+    markSkinsAsSeen: (skins: LmShopSkinEntry[] | null | undefined) => void;
+    /* modules/shop/skin-equip.js */
+    _lmSkinEquipLoaded?: boolean;
+    _sdAccountReadyFor: (label: string) => boolean;
+    _sdActionLabel: (action: string | undefined) => string;
+    deleteCustomSkin: (skinId: string) => void;
+    equipSkin: (productId: string, imageName?: string) => void;
+    openCustomSkinUploader: () => void;
+    refreshSkinGrid: () => void;
+    syncEquippedSkinFromServer: () => void;
+    unequipSkin: () => void;
+    updateEquippedSkinUI: () => void;
+    /* modules/shop/skin-grid-helpers.js */
+    _fetchConfigFallback: (callback: (owner?: LmConfigLoadOwner) => void, owner?: LmConfigLoadOwner) => void;
+    _lmSkinGridHelpersLoaded?: boolean;
+    _lmsdLangChanged: () => void;
+    _lmsdLangHooked?: boolean;
+    _showSkinPacksModal: (skinName: string, productId: string) => void;
+    findSDescription: () => void;
+    getSkinPurchaseId: (productId: unknown) => string | null;
+    populateSD: () => void;
+    populateSDlines: (select: HTMLSelectElement, i: number) => void;
+    selectVariable: HTMLOptionsCollection;
+    setNewSkinPackButton: (button: HTMLButtonElement, productId: string, displayName: string, purchaseInfo: LmSkinPurchaseInfo) => void;
+    updatePaginationUI: () => void;
+    /* modules/shop/skin-ownership.js */
+    _lmSkinOwnershipLoaded?: boolean;
+    getOwnedCustomSkinEntries: (ownedSkinsObj: LmOwnedSkinsMap | null | undefined) => LmShopSkinEntry[];
+    getOwnedSkinsMap: () => LmOwnedSkinsMap;
+    isSkinOwned: (s: LmShopSkinEntry | null | undefined, ownedSkinsObj?: LmOwnedSkinsMap | null) => boolean;
+    /* modules/shop/skin-shop-core.js */
+    _lmSkinMoreObs?: IntersectionObserver | null;
+    _lmSkinMoreObsEl?: Element | null;
+    _lmSkinShopCoreLoaded?: boolean;
+    _lmsdFilterLabels: () => void;
+    _skinPriceCache?: unknown;
+    _skinShopNewMode?: boolean;
+    _skinShopRefresh: () => void;
+    populateSkins: () => void;
+    renderSkinPage: (appendNextPage?: boolean) => void;
+    /* modules/store/boost-store.js */
+    _lmBoostStoreLoaded?: boolean;
+    _lmGetBoostInventory: () => Record<string, unknown>;
+    _lmGetBoostOwnedCount: (productId: string) => number;
+    _lmGetRushBoostOwnedCount: (productId: string) => number;
+    _lmRefreshOpenBoostShop: () => void;
+    _lmRefreshOpenRushShop: () => void;
+    showConfiguredBoostModal: (boostType: unknown) => boolean;
+    showMassBoostModal: () => boolean;
+    showRushBoostModal: () => boolean;
+    showXPBoostModal: () => boolean;
+    /* modules/store/daily-deals.js */
+    _lmDailyDealOpening?: boolean;
+    _lmDailyDealsLoaded?: boolean;
+    openDailyDealsModal: () => boolean;
+    showDailyDealsCarouselModal: () => boolean;
+    /* modules/store/potions-store.js */
+    _lmPotionsStoreLoaded?: boolean;
+    showPotionDetailModal: (potionType: string) => boolean;
+    showPremiumPotionsModal: () => false | void;
+    /* modules/store/promo-capture.js */
+    _lmPromoCaptureLoaded?: boolean;
+    /* modules/store/shop-hub.js */
+    _lmShopHubLoaded?: boolean;
+    onShopCategoryClick: (catId: string) => void;
+    openShop: (cat: unknown) => false | void;
+    showShopModal: () => false | void;
+    /* shop/shop.js */
+    _lmShopOpenId?: number;
+    freeSkinCelebrationDays: string;
+    tempAnimatedCool: string;
+    tempModeratorSkin: string;
+    /* shop/shopscript.js */
+    _lmShopUnbindLazy: () => void;
+    /* engine/core/account/user-settings.js, modules/shop/skin-equip.js */
+    serverEquippedSkinId: string;
+    /* engine/core/world/proto-economy.js, modules/shop/shop-deals-grid.js */
+    _adRewardTimeout?: ReturnType<typeof setTimeout> | null;
+    /* modules/shop/shop-auth-state.js, modules/shop/shop-modal.js */
+    _shopLoginCheckInterval?: ReturnType<typeof setInterval> | null;
+    /* modules/shop/shop-balance.js, modules/shop/shop-deals-grid.js */
+    _freeCoinsTimeout?: ReturnType<typeof setTimeout> | null;
+    /* modules/shop/shop-deals-grid.js, modules/shop/shop-payment.js */
+    _boostTimeout?: ReturnType<typeof setTimeout> | null;
+    _dealBundleTimeout?: ReturnType<typeof setTimeout> | null;
+    /* modules/shop/shop-i18n.js (its backward-compatible globals, by name) */
+    lmShopAttr?: (attr: string, key: string) => string;
+    lmShopMsg?: LmShopMsg;
+    lmShopSpan?: (key: string, vars?: LmShopI18nVars) => string;
+    /* modules/shop/shop-image-loader.js, modules/shop/shop-modal.js */
+    _skinShopImageObserver?: IntersectionObserver | null;
+    /* modules/shop/shop-modal.js, modules/shop/skin-shop-core.js */
+    _skinSearchTimer?: ReturnType<typeof setTimeout> | null;
+    /* modules/shop/shop-modal.js, skinsAndDeals.js */
+    _lmShopAutoOpenOnLoad?: boolean;
+    closeSpecialShopModal: () => void;
+    /* modules/shop/skin-config-resolver.js (its backward-compatible globals, by name) */
+    findSkinInConfig?: (productId: unknown) => LmShopSkinEntry | null;
+    getSkinPurchaseInfo?: (productId: unknown, gameplaySkin?: LmShopSkinEntry | null) => LmSkinPurchaseInfo;
+    resolveSkinAssetUrl?: (productId: unknown, imageName: unknown) => string;
+    /* engine/core/world/proto-skins.js, modules/shop/shop-deals-grid.js, modules/shop/skin-equip.js */
+    _deleteTimeout?: ReturnType<typeof setTimeout> | null;
+    /* modules/shop/shop-auth-state.js, modules/shop/shop-config-loader.js, modules/shop/shop-modal.js */
+    MiniclipConfigDestination?: string;
+    /* modules/shop/shop-config-loader.js, modules/shop/shop-deals-grid.js, modules/shop/shop-modal.js */
+    _dealsShopBuilt?: boolean;
+    /* modules/shop/shop-config-loader.js, modules/shop/shop-modal.js, modules/shop/skin-grid-helpers.js */
+    _isLoadingGameConfig?: boolean;
+    /* modules/shop/shop-config-loader.js, modules/shop/shop-modal.js, modules/shop/skin-shop-core.js */
+    _skinShopBuilt?: boolean;
+    /* no writer in the program: agar.io's UPNG encoder script (shop-uploader.js loads and reads it) */
+    UPNG?: LmAgarPngEncoder;
+    /* no writer in the program: agar.io's webpack chunk loader (shop-uploader.js bridges through it) */
+    webpackJsonp?: (chunkIds: unknown[], modules: Record<string, unknown>, entries: unknown[]) => unknown;
+    /* no writer in the program: an optional central skin lookup (skin-config-resolver.js uses it when present) */
+    getAgarUnifiedSkinInfo?: (productId: string) => LmAgarUnifiedSkinInfo | null;
+    /* no writer in the program: the pako script agar.io's encoder needs (shop-uploader.js waits for it) */
+    pako?: unknown;
+}
