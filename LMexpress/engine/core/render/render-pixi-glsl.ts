@@ -3,10 +3,6 @@
  */
 (function () {
     var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ ((window.drawRender || {}) as DrawRender);
-    var Settings = window.Settings;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
 

@@ -303,7 +303,8 @@ function countFiles(config: string): number {
 
 /* Fail-closed audit of the EFFECTIVE options of the two browser projects (tsconfig.check.json and
  * tsconfig.probes.json), read from tsc --showConfig: strict=true alone still lets a config turn single
- * strict flags off, and a successful compile is no proof of strictness. Only for these two projects: the
+ * strict flags off, and a successful compile is no proof of strictness (REQUIRED_TRUE includes noUnusedLocals
+ * and noUnusedParameters: every project of the six enforces them). Only for these two projects: the
  * Node, bot and test CommonJS projects have other reviewed libraries and ambient types. */
 type JsonObject = Record<string, unknown>;
 type CompilerCommand = Pick<TscSpec, 'cmd' | 'pre' | 'shell'>;
@@ -313,7 +314,7 @@ const STRICT_FLAGS = ['noImplicitAny', 'strictNullChecks', 'strictFunctionTypes'
     'strictBindCallApply', 'strictPropertyInitialization', 'noImplicitThis',
     'useUnknownInCatchVariables', 'alwaysStrict'] as const;
 const REQUIRED_TRUE = ['strict', 'noEmit', 'noImplicitReturns', 'noImplicitOverride',
-    'noFallthroughCasesInSwitch', 'exactOptionalPropertyTypes'] as const;
+    'noFallthroughCasesInSwitch', 'exactOptionalPropertyTypes', 'noUnusedLocals', 'noUnusedParameters'] as const;
 const REQUIRED_FALSE = ['allowJs', 'checkJs', 'skipLibCheck'] as const;
 const FORBIDDEN_TRUE = ['noCheck', 'noResolve', 'noLib', 'skipDefaultLibCheck'] as const;
 

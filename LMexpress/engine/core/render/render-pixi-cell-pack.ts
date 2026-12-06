@@ -5,11 +5,7 @@
 (function () {
     var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
     var application = window.application;
-    var Settings = window.Settings;
     var drawRender = window.drawRender = window.legendmod2 =  ((window.drawRender || {}) as DrawRender);
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
         /*
          * The frame of skin url a cell draws now (#74 PX-SKIN-VARIANT-DEMAND 2): the one lookup of the
@@ -845,7 +841,7 @@
          */
         _resolveWebGLJellySkin(
             cell,
-            isParty,
+            _isParty,
             skinArrayAtStart
         ) {
             /* one scratch result, reused per cell (the batch reads it before resolving the

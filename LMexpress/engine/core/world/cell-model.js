@@ -25,7 +25,6 @@ window.ogarbasicassembly = ogarbasicassembly;
 (function () {
     var LM = window.legendmod;
     var application = window.application;
-    var Settings = window.Settings;
     var drawRender = window.drawRender;
     ( /** @this {LmCell} */function () {
         /** Authoritative 120-point static virus fallback perimeter shared between painter and capture.
@@ -139,8 +138,8 @@ window.ogarbasicassembly = ogarbasicassembly;
                 new Float64Array(pointsHolder.values) : undefined;
             return ctxfx;
         };
-        /** @this {LmCell} @param {LmCellSpecialContext} style @param {number} y */
-        this.drawSpecialSkinDancer = function (style, y) {
+        /** @this {LmCell} @param {LmCellSpecialContext} _style @param {number} _y */
+        this.drawSpecialSkinDancer = function (_style, _y) {
             let tempcolor, node2, c;
             if (LM.gameMode !== ":party") {
                 if (defaultmapsettings.videoSkins && this.targetNick && application.customSkinsMap[this.targetNick] !== "https://dkyriak.github.io/VideoFloRidaLow.mp4") {

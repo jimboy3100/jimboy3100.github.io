@@ -6,11 +6,7 @@
 (function () {
     var LM = window.legendmod = (window.legendmod || {});
     var application = window.application;
-    var Settings = window.Settings;
     var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {});
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
         /*
          * The frame of skin url a cell draws now (#74 PX-SKIN-VARIANT-DEMAND 2): the one lookup of the
@@ -720,7 +716,7 @@
          * If the requested skin is not GPU-ready, return requested=true with
          * layer=-1. The caller then aborts the WHOLE GPU world for that frame.
          */
-        _resolveWebGLJellySkin(cell, isParty, skinArrayAtStart) {
+        _resolveWebGLJellySkin(cell, _isParty, skinArrayAtStart) {
             /* one scratch result, reused per cell (the batch reads it before resolving the
              * next cell and keeps no reference): no allocation per visible cell per frame */
             var result = this._lmJellySkinRes || (this._lmJellySkinRes = {

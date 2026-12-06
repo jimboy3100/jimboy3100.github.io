@@ -1103,8 +1103,8 @@ function assertBrowserConfigContracts(): void {
         const options = (): Record<string, unknown> => ({
             target: 'es2020', lib: ['es2022', 'dom', 'dom.iterable'], types: [], noEmit: true, strict: true,
             exactOptionalPropertyTypes: true, noImplicitReturns: true, noImplicitOverride: true,
-            noFallthroughCasesInSwitch: true, skipLibCheck: false, allowJs: false, checkJs: false,
-            noImplicitAny: true, strictNullChecks: true, alwaysStrict: true
+            noFallthroughCasesInSwitch: true, noUnusedLocals: true, noUnusedParameters: true, skipLibCheck: false,
+            allowJs: false, checkJs: false, noImplicitAny: true, strictNullChecks: true, alwaysStrict: true
         });
         const appFiles = ['types/lm-globals.d.ts', 'a.ts'];
         const config = (files: string[], opts: Record<string, unknown> = options()): Record<string, unknown> =>
@@ -1123,7 +1123,7 @@ function assertBrowserConfigContracts(): void {
         const flip = (key: string, value: unknown): Record<string, unknown> => ({ ...options(), [key]: value });
         const without = (key: string): Record<string, unknown> => { const o = options(); delete o[key]; return o; };
         for (const key of ['strict', 'noEmit', 'noImplicitReturns', 'noImplicitOverride', 'noFallthroughCasesInSwitch',
-            'exactOptionalPropertyTypes']) {
+            'exactOptionalPropertyTypes', 'noUnusedLocals', 'noUnusedParameters']) {
             rejects(appFiles, flip(key, false), new RegExp('expected ' + key + '=true'));
             rejects(appFiles, without(key), new RegExp('expected ' + key + '=true'));
         }
@@ -1163,7 +1163,8 @@ function assertBrowserConfigContracts(): void {
         if (!tsc) throw new Error('pinned TypeScript ' + want + ' required');
         const compilerOptions = { target: 'ES2020', lib: ['ES2022', 'DOM', 'DOM.Iterable'], types: [], noEmit: true,
             strict: true, exactOptionalPropertyTypes: true, noImplicitReturns: true, noImplicitOverride: true,
-            noFallthroughCasesInSwitch: true, skipLibCheck: false, allowJs: false, checkJs: false };
+            noFallthroughCasesInSwitch: true, noUnusedLocals: true, noUnusedParameters: true, skipLibCheck: false,
+            allowJs: false, checkJs: false };
         const writeApp = (cfg: Record<string, unknown>): void => put('tsconfig.check.json', JSON.stringify(cfg));
         writeApp({ compilerOptions, files: appFiles });
         assert.equal(tc.auditBrowserConfig(tsc, app, root), 1);

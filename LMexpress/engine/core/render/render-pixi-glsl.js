@@ -4,10 +4,6 @@
  */
 (function () {
     var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ (window.drawRender || {});
-    var Settings = window.Settings;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the soft disc (PixiJS only: no WebGL program draws these, Canvas2D
          * does): a disc with the canvas edge of the food program, a Canvas2D shadow of the same

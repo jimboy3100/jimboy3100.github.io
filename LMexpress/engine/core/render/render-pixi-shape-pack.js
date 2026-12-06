@@ -3,12 +3,8 @@
 /* render-pixi-shape-pack.js — WebGL borders, helper/multibox rings, dashed/line/rect batches.
  */
 (function () {
-    var LM = window.legendmod = (window.legendmod || {});
+    window.legendmod = (window.legendmod || {});
     var drawRender = window.drawRender = window.legendmod2 = (window.drawRender || {});
-    var Settings = window.Settings;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the helper ring programs (one instanced quad per ring; solid and dashed): the
          * PixiJS ring meshes (render-pixi-world.js) */

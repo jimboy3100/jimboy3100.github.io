@@ -303,7 +303,7 @@ const STRICT_FLAGS = ['noImplicitAny', 'strictNullChecks', 'strictFunctionTypes'
     'strictBindCallApply', 'strictPropertyInitialization', 'noImplicitThis',
     'useUnknownInCatchVariables', 'alwaysStrict'];
 const REQUIRED_TRUE = ['strict', 'noEmit', 'noImplicitReturns', 'noImplicitOverride',
-    'noFallthroughCasesInSwitch', 'exactOptionalPropertyTypes'];
+    'noFallthroughCasesInSwitch', 'exactOptionalPropertyTypes', 'noUnusedLocals', 'noUnusedParameters'];
 const REQUIRED_FALSE = ['allowJs', 'checkJs', 'skipLibCheck'];
 const FORBIDDEN_TRUE = ['noCheck', 'noResolve', 'noLib', 'skipDefaultLibCheck'];
 function configObject(value, label) {

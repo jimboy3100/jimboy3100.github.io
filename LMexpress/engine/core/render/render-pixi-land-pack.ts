@@ -4,10 +4,6 @@
 (function () {
     var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
     var drawRender = window.drawRender = window.legendmod2 =  ((window.drawRender || {}) as DrawRender);
-    var Settings = window.Settings;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the instanced food program: the PixiJS food meshes (render-pixi-world.js,
          * render-2d-pixi-ctx.js) */
@@ -1267,18 +1263,6 @@
                 var halfBorder =
                     borderWidth *
                     0.5;
-                var borderMinX =
-                    mapMinX -
-                    halfBorder;
-                var borderMinY =
-                    mapMinY -
-                    halfBorder;
-                var borderMaxX =
-                    mapMaxX +
-                    halfBorder;
-                var borderMaxY =
-                    mapMaxY +
-                    halfBorder;
                 var borderRGBA =
                     this._legendWorldMapParseRGBA(
                         _lmBorderColorNow() ||

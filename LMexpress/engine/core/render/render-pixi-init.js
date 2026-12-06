@@ -961,7 +961,7 @@
         },
         /* the stage: layers in today's z order, the #canvas bridge, the meshes of the ported parts */
         _lmPixiBuild(P) {
-            var X = window.PIXI, self = this;
+            var X = window.PIXI;
             P.stage = new X.Container();
             P.layers = {};
             ['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over', 'top'].forEach(function (k) {

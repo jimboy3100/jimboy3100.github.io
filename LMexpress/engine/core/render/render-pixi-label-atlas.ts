@@ -4,10 +4,6 @@
 (function () {
     var LM = window.legendmod =  ((window.legendmod || {}) as LmConnection);
     var drawRender = window.drawRender = window.legendmod2 =  ((window.drawRender || {}) as DrawRender);
-    var Settings = window.Settings;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(drawRender, {
         /* GLSL of the label atlas program for banks texture arrays: the PixiJS label meshes
          * (render-pixi-text.js) */
@@ -54,7 +50,7 @@
             flat in vec4 v_rect;
             flat in float v_layer;
             flat in float v_premul;
-            uniform sampler2DArray ` + Array.from({ length: banks }, function (x, k) { return 'u_atlas' + k; }).join(', ') + `;
+            uniform sampler2DArray ` + Array.from({ length: banks }, function (_x, k) { return 'u_atlas' + k; }).join(', ') + `;
             uniform vec2 u_atlasInv;
             uniform float u_alpha;
             out vec4 fragColor;

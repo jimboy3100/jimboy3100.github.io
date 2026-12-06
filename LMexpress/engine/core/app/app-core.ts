@@ -5,12 +5,7 @@
  * app-chat-state, app-menu-visibility, app-settings-storage.
  */
 (function () {
-    var LM = window.legendmod;
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
-    var Settings = window.Settings;
-    var drawRender = window.drawRender;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(application, {

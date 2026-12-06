@@ -994,13 +994,13 @@ function lmThemeValue(key: string, value: unknown): unknown {
         /* old addresses saved themes and imported settings may hold: files moved into LMexpress/ on 2026-11-29 under
          * the same names (cursors/ -> assets/cursors/, banners/dyinglight/ -> assets/dyinglight/, banners/ -> assets/icons/) */
         var s = value.replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io))\/(cursors|banners\/dyinglight|banners)\//,
-            function (m: string, site: string, dir: string) { return site + '/LMexpress/assets/' + (dir === 'banners' ? 'icons' : dir === 'cursors' ? 'cursors' : 'dyinglight') + '/'; })
+            function (_m: string, site: string, dir: string) { return site + '/LMexpress/assets/' + (dir === 'banners' ? 'icons' : dir === 'cursors' ? 'cursors' : 'dyinglight') + '/'; })
             /* the old OGARio host (cdn.ogario.ovh) no longer resolves: its cursors 01-42 and the menu
              * pattern have local copies under the same names */
             .replace(/^https?:\/\/cdn\.ogario\.ovh\/static\/img\/(?:cursors\/(cursor_(?:0[1-9]|[1-3]\d|4[0-2])\.cur)|pattern\.png)$/,
-                function (m: string, cur: string) { return 'https://www.legendmod.ml/LMexpress/assets/' + (cur ? 'cursors/' + cur : 'icons/static/img/pattern.png'); })
+                function (_m: string, cur: string) { return 'https://www.legendmod.ml/LMexpress/assets/' + (cur ? 'cursors/' + cur : 'icons/static/img/pattern.png'); })
             /* duplicate pictures removed from assets/icons/ (REPO-O9; a banners/ address moved above too): the byte-identical copy that stays */
-            .replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io)\/)LMexpress\/assets\/icons\/(iconJustWatchPro\.png|iconexpanding-land\.png|expanding-land-50bots\.png|Lcclan33\.jpg)$/, function (m: string, site: string, n: string) {
+            .replace(/^(https?:\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io)\/)LMexpress\/assets\/icons\/(iconJustWatchPro\.png|iconexpanding-land\.png|expanding-land-50bots\.png|Lcclan33\.jpg)$/, function (_m: string, site: string, n: string) {
                 return site + (n === 'iconJustWatchPro.png' ? 'LMexpress/assets/icons/iconSpecialSkinEffectsGladiator.png' : n === 'Lcclan33.jpg' ? 'Lc/articles/images/indonesia-inggris.jpg' : n === 'iconexpanding-land.png' ? 'banners/iconexpanding-land.png' : 'banners/expanding-land-50bots.png'); });
         if (rule && rule.choices) return rule.choices.indexOf(s) >= 0 ? s : undefined;
         if (rule && rule.color) return LM_THEME_COLOR.test(s) ? s : undefined;

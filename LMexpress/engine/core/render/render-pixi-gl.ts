@@ -73,7 +73,7 @@
             return st;
         },
         /* forget what the cache knows of the context */
-        _lmGlStReset(gl) {
+        _lmGlStReset(_gl) {
             this._lmGlStMain = null;
         },
         _lmGlProgram(gl, prog) {

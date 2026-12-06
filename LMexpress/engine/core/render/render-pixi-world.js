@@ -575,7 +575,7 @@
          * (more than 32 translucent colours in the box, no AlphaFilter). */
         _lmPixiFoodRuns(P, Fd, T, fill) {
             var X = window.PIXI;
-            var S = Fd.S, cols = T.cols, k = S.gk || 0, ord = S.ord, cnt = S.cnt, nG = k || 1, j, e, g, nt = 0;
+            var S = Fd.S, cols = T.cols, k = S.gk || 0, ord = S.ord, cnt = S.cnt, nG = k || 1, j, e, nt = 0;
             var copy = fill || !Fd.runsOk;
             Fd.runsOk = false;
             var colOf = function (i) { return cols[k ? ord[i] : 0]; };

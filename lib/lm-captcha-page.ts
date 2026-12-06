@@ -122,7 +122,7 @@ class Recaptcha {
     validateExpire: () => void;
     onExpire: () => void;
     render: () => boolean;
-    constructor(curtin: string, e: string, n?: unknown) {
+    constructor(curtin: string, e: string, _n?: unknown) {
     var i = this;
     this.init = function(this: Recaptcha) {
         this.ready = true
