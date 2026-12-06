@@ -9,31 +9,19 @@
     if (window._lmExtendedUiInitDone) return;
     window._lmExtendedUiInitDone = true;
 
-    /* lm-loader bootstrap (begin): the same block in every public loader (LMexpress.js,
-     * LMexpress.sniff*.js, legend.sniff2.js, lm_extended_ui.js, engine/ogario.v4.js) and in
-     * engine/core/loader/feature-loaders.js. Each of them can be the first Legend Mod file a page,
-     * userscript or extension loads, so none can wait for a shared file: the first one to run
-     * installs window._lmLoader, the others use it. developers/tests/loader-contract.js keeps
-     * the copies identical. */
+    /* lm-loader bootstrap (begin): generated region, edit it only in engine/core/loader/feature-loaders.ts;
+     * node developers/loader/build.js --core copies it into every public loader (LMexpress, LMexpress.sniff*,
+     * legend.sniff2, lm_extended_ui, engine/ogario.v4) and loader-contract.js fails on a hand-edited copy.
+     * Each of them can be the first Legend Mod file a page, userscript or extension loads, so none can
+     * wait for a shared file: the first one to run installs window._lmLoader, the others use it. */
     var L = window._lmLoader || (window._lmLoader = {
         /* folder and ?query (none: ?v=OgVer) of the running loader: document.currentScript when
          * its file name matches re, else the last <script> that does, else dflt */
         self: function (re, dflt) {
             var src = dflt, cs = document.currentScript, all = document.scripts || [], i = all.length, u;
-            if (cs && 'src' in cs && re.test(cs.src || ''))
-                src = cs.src;
-            else
-                while (i--)
-                    if (re.test(all[i].src || '')) {
-                        src = all[i].src;
-                        break;
-                    }
-            try {
-                u = new URL(src, location.href);
-            }
-            catch (e) {
-                u = new URL(dflt);
-            }
+            if (cs && 'src' in cs && re.test(cs.src || '')) src = cs.src;
+            else while (i--) if (re.test(all[i].src || '')) { src = all[i].src; break; }
+            try { u = new URL(src, location.href); } catch (e) { u = new URL(dflt); }
             return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: u.search || (window.OgVer ? '?v=' + encodeURIComponent(String(window.OgVer)) : '') };
         },
         /* one <script>; ordered ones (async = false) run in the order they were added */
@@ -53,8 +41,7 @@
             var out: Record<string, HTMLScriptElement> = {};
             for (var i = 0; i < list.length; i++) {
                 var item = list[i], p = typeof item === 'string' ? item : item[0], f = typeof item === 'string' ? undefined : item[1];
-                if (!(f && window[f]))
-                    out[p] = this.script(base + p + ver, true);
+                if (!(f && window[f])) out[p] = this.script(base + p + ver, true);
             }
             return out;
         }

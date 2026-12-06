@@ -30,6 +30,7 @@
     ];
 
     /* lm-required-failure:begin */
+    /* generated region: edit it only in engine/core/loader/feature-loaders.ts, then build.js --core */
     function markRequiredFailure(path: string, checkOnly?: boolean): boolean {
         var curBoot = window.LM && window.LM.boot, bs = window._lmBootStatus;
         if (checkOnly && !(curBoot && (curBoot.requiredFailed || curBoot.initState === 'failed')) &&

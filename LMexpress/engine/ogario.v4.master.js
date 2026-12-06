@@ -31,6 +31,7 @@
         ['_lmMaster_oauth', 'master-oauth.js']
     ];
     /* lm-required-failure:begin */
+    /* generated region: edit it only in engine/core/loader/feature-loaders.ts, then build.js --core */
     function markRequiredFailure(path, checkOnly) {
         var curBoot = window.LM && window.LM.boot, bs = window._lmBootStatus;
         if (checkOnly && !(curBoot && (curBoot.requiredFailed || curBoot.initState === 'failed')) &&

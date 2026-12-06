@@ -77,6 +77,7 @@ A documentation-only change needs no runtime tests: `npm --prefix developers run
 | New user-visible text | `node developers/i18n/add.js`, then `node developers/i18n/scan.js --strict` |
 | Line endings back to HEAD's | `node developers/tests/crlf.js <repoDir>` |
 | Feature loader | `node developers/loader/build.js` (`--check` compares) |
+| Loader bootstrap / lm-required-failure (edit only `engine/core/loader/feature-loaders.ts`) | `node developers/loader/build.js --core`, then `build-typescript.js --write` (`--core --check` compares) |
 | Release gate (releases only) | `node developers/tools/release.js --gate` |
 
 The npm scripts of [package.json](package.json) run the same tools (`npm --prefix developers run <name>`):

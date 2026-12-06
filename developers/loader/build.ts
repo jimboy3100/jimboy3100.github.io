@@ -3,6 +3,9 @@
  * Everything outside the markers is that loader's own browser adapter.
  *   node developers/loader/build.js            write both
  *   node developers/loader/build.js --check    exit 1 when one is out of date (nothing written)
+ *   node developers/loader/build.js --core     copy the lm-loader bootstrap and lm-required-failure regions of
+ *     engine/core/loader/feature-loaders.ts into the other .ts loaders (then build-typescript.js --write)
+ *   node developers/loader/build.js --core --check   exit 1 when a .ts copy or a core-loader output is stale
  * After a change of content.js, rebuild the extension packages: node developers/tools/packaging/extension-zip.js */
 import fs = require('fs');
 import path = require('path');
@@ -250,11 +253,36 @@ function buildCore(read: LoaderReader = readRepo): LoaderProducts {
         out[rel] = old.slice(0, region.index) + canonical + old.slice(region.index + region[0].length);
     }
     const engine = 'LMexpress/engine/ogario.v4.js', main = 'LMexpress/LMexpress.js', master = 'LMexpress/engine/ogario.v4.master.js';
-    const fail = marked(out[main], 'lm-required-failure', main).body;
+    const fail = marked(src, 'lm-required-failure', CORE_OWNER).body;
+    out[main] = inject(out[main], 'lm-required-failure', fail, main);
     out[engine] = inject(out[engine], 'lm-required-failure', fail, engine);
     out[master] = inject(norm(read(master)), 'lm-required-failure', fail, master);
     out[CORE_OWNER] = inject(inject(src, 'lm-required-failure', fail, CORE_OWNER),
         'lm-required-core', coreInventory(out[engine], read), CORE_OWNER);
+    return out;
+}
+
+/* Source side: the canonical lm-loader bootstrap and lm-required-failure regions of feature-loaders.ts
+ * are generated regions in the other .ts loaders (lists derived from the JS ones above). */
+const toTs = (rel: string): string => rel.replace(/\.js$/, '.ts');
+const CORE_SOURCE_OWNER = toTs(CORE_OWNER);
+const CORE_SOURCE_TARGETS = CORE_TARGETS.map(toTs);
+const CORE_FAILURE_SOURCES = [CORE_MAIN, CORE_ENGINE, CORE_MASTER].map(toTs);
+/* the .ts copies that differ from feature-loaders.ts, with their regenerated text */
+function buildCoreSources(read: LoaderReader = readRepo): LoaderProducts {
+    const src = norm(read(CORE_SOURCE_OWNER)), out: LoaderProducts = {};
+    const canonical = coreRegion(src, CORE_SOURCE_OWNER)[0];
+    const fail = marked(src, 'lm-required-failure', CORE_SOURCE_OWNER).body;
+    for (const rel of new Set([...CORE_SOURCE_TARGETS, ...CORE_FAILURE_SOURCES])) {
+        const old = norm(read(rel));
+        let text = old;
+        if (CORE_SOURCE_TARGETS.indexOf(rel) >= 0) {
+            const r = coreRegion(text, rel);
+            text = text.slice(0, r.index) + canonical + text.slice(r.index + r[0].length);
+        }
+        if (CORE_FAILURE_SOURCES.indexOf(rel) >= 0) text = inject(text, 'lm-required-failure', fail, rel);
+        if (text !== old) out[rel] = text;
+    }
     return out;
 }
 
@@ -271,11 +299,17 @@ function apply(files: LoaderProducts, check: boolean): string[] {
 }
 function run(check: boolean): string[] { return apply(build(), check); }
 function runCore(check: boolean): string[] {
+    /* .ts copies first: while one is stale the JS is expected to be stale too */
+    const sources = apply(buildCoreSources(), check);
+    if (sources.length && !check) {
+        console.log('.ts loader regions regenerated; now run node developers/tools/build-typescript.js --write');
+        return sources;
+    }
     const native = nativeCoreOutputs();
     const products = buildCore();
     // Compare every artifact. The classic emitter is the only writer of native
     // artifacts; this command never patches those in place.
-    if (check || !native.length) return apply(products, check);
+    if (check || !native.length) return sources.concat(apply(products, check));
     const stale = native.filter(rel => norm(readRepo(rel)) !== products[rel]);
     if (stale.length)
         throw new Error('Native core-loader output differs; run build-typescript.js --write first: ' + stale.join(', '));
@@ -294,5 +328,5 @@ function main(): void {
     console.log(stale.length ? (check ? '' : 'written: ') + stale.join(', ') : 'loaders up to date');
 }
 
-export = { build, run, region, TARGETS, CORE_TARGETS, CORE_NATIVE_OUTPUTS, nativeCoreOutputs, buildCore, runCore, main };
+export = { build, run, region, TARGETS, CORE_TARGETS, CORE_NATIVE_OUTPUTS, CORE_SOURCE_TARGETS, CORE_FAILURE_SOURCES, nativeCoreOutputs, buildCore, buildCoreSources, runCore, main };
 if (require.main === module) main();
