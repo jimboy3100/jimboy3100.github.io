@@ -344,7 +344,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
      * connection itself, so a saved or imported value never does either */
     multiboxAmount: { owner: 'multibox', range: [2, 6, 1], consumers: ['app-menu', 'mb-players'] },
     mbSwitchAfterDeath: { owner: 'multibox', consumers: ['app-menu-build', 'app-life-events', 'mb-players', 'private-world-updates'] },
-    mbAutoRespawn: { owner: 'multibox', consumers: ['app-respawn', 'app-menu-build', 'app-life-events', 'spect'] },
+    mbAutoRespawn: { owner: 'multibox', consumers: ['app-respawn', 'app-menu-build', 'app-life-events', 'spect', 'unit-spawn'] },
     cameraSmoothLerp: { owner: 'multibox', consumers: ['app-menu-build', 'render-frame'] },
     mbOffscreenArrows: { owner: 'multibox', consumers: ['hudhelpers'] },
     mbOffscreenDistance: { owner: 'multibox', consumers: ['hudhelpers'] },

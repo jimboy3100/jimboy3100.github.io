@@ -57,6 +57,9 @@ function verify(html: string, name: string): void {
     const pos = (f: string): number => unit.indexOf(f);
     assert(pos('spect.js') < pos('spect/mb-login.js') && pos('spect/mb-login.js') < pos('spect/factories.js') && pos('spect/factories.js') < pos('spect/fullmap-health.js'),
         name + ': spect.js, then mb-login.js, factories.js, fullmap-health.js');
+    /* the Spect methods merged into Spect.prototype (ARCH-A11, ARCH-A12) load right after spect.js */
+    const merges = ['spect/unit-transform.js', 'spect/unit-own.js', 'spect/unit-socket.js', 'spect/unit-spawn.js', 'spect/unit-send.js'].map(pos);
+    assert(merges.every((p, i) => p === pos('spect.js') + 1 + i), name + ': spect.js, then its unit-*.js prototype merges');
     const api = tags.filter(t => t.src.startsWith('https://www.google.com/recaptcha/api.js?'));
     assert.equal(api.length, 1, name + ': single captcha API request');
     assert(api[0].src.includes('onload=onloadRecaptcha'), name + ': combined callback');

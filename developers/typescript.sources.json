@@ -1170,6 +1170,18 @@
       "output": "LMexpress/engine/spect/unit-own.js"
     },
     {
+      "source": "LMexpress/engine/spect/unit-socket.ts",
+      "output": "LMexpress/engine/spect/unit-socket.js"
+    },
+    {
+      "source": "LMexpress/engine/spect/unit-spawn.ts",
+      "output": "LMexpress/engine/spect/unit-spawn.js"
+    },
+    {
+      "source": "LMexpress/engine/spect/unit-send.ts",
+      "output": "LMexpress/engine/spect/unit-send.js"
+    },
+    {
       "source": "LMexpress/engine/spect/mb-login.ts",
       "output": "LMexpress/engine/spect/mb-login.js"
     },
