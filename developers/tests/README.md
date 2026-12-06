@@ -215,7 +215,10 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `as` (not `as const`), `as unknown as` chains, `<T>` and the non-null `!`, per file and kind at or
   below `fixtures/assertions-baseline.json`, with the production and test totals printed; `--update`
   lowers it too, never raises a count and drops a deleted file; typed replacements of a removed `any` keep consumer fixtures:
-  their valid uses compile and each invalid use gives its own expected diagnostic), `secrets.js` (no
+  their valid uses compile and each invalid use gives its own expected diagnostic; the public API usage
+  contract `fixtures/public-api-usage.ts` uses each name and member of `fixtures/public-api.json` (count
+  checked, types in `developers/types/public-api.d.ts`), compiles, each of its invalid uses gives its own
+  diagnostic, and a use still typed `any` must be in its `STILL_ANY`), `secrets.js` (no
   credential in a tracked text file: Discord webhook URLs with a token, `AIza` / `AKIA` keys, `ghp_` (and `gho_`, `ghu_`, `ghs_`, `ghr_`) /
   `github_pat_` tokens, PEM private key headers, `client_secret` values (the JSON form included), `MONITOR_KEY` assignments with a
   literal value; no tracked `.env`, `.pem`, `.key`, `.db` or `.sqlite` file, and `.gitignore` keeps them
