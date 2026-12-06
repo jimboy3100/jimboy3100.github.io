@@ -27,9 +27,6 @@
   "LMexpress/engine/core/app/app-hud.ts": {
    "listener": 1
   },
-  "LMexpress/engine/core/app/app-menu-build.ts": {
-   "observer": 1
-  },
   "LMexpress/engine/core/app/app-multibox-roster.ts": {
    "listener": 7
   },

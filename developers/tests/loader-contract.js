@@ -1655,6 +1655,44 @@ async function verifyBootHardening() {
     rwBatch([rwEl({}, [rwDetached], false), rwEl({}, [rwEl({})])]);
     assert.equal(rwDetached.src, 'https://www.legendmod.ml/LMexpress/skins/vanilla/d.png', 'AU4b: a root added and removed in the same batch is still scanned');
     assert.equal(rwOutside.assigned.length, 0);
+    /* AU4c (LIFE-OBSERVERS): setMenu's agar.io ad observer watches only the direct children of the
+     * ad containers' parents and of the body (no subtree), and still removes re-injected ads. */
+    {
+        const adTs = sourceAst.loadCompiler();
+        const adSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.js'), 'utf8').replace(/\r\n/g, '\n');
+        const adSf = sourceAst.sourceAst(adTs, adSrc, 'app-menu-build.js');
+        const adFn = sourceAst.slice(adSf, sourceAst.unique(sourceAst.all(adTs, adSf, (n) => adTs.isFunctionDeclaration(n) && sourceAst.ident(adTs, n.name, '_lmSuppressAgarAds')), '_lmSuppressAgarAds'));
+        assert.ok(!/subtree/.test(adFn), 'AU4c: the ad observer has no subtree option');
+        const runAds = (adsFor) => {
+            const observed = [];
+            const jqRemoved = [];
+            const cbs = [];
+            const body = { name: 'body' };
+            const ads = adsFor(body);
+            const adCtx = {
+                window: {},
+                document: { body, head: { appendChild() { } }, createElement() { return {}; }, querySelectorAll() { return ads; } },
+                $: (sel) => ({ remove() { jqRemoved.push(sel); } }),
+                MutationObserver: function (cb) {
+                    cbs.push(cb);
+                    return { observe(target, opts) { observed.push([target, opts]); } };
+                }
+            };
+            vm.runInNewContext(adFn + '\n_lmSuppressAgarAds();', adCtx);
+            return { observed, jqRemoved, body, cbs };
+        };
+        const adParentA = { name: 'parentA' };
+        const withAds = runAds(() => [{ parentElement: adParentA }, { parentElement: adParentA }]);
+        assert.equal(withAds.jqRemoved.length, 1, 'AU4c: the listed ad containers are removed once through jQuery');
+        assert.deepEqual(withAds.observed.map(([t, o]) => [t, JSON.stringify(o)]), [[adParentA, '{"childList":true}'], [withAds.body, '{"childList":true}']], 'AU4c: observes each ad parent once, then the body, childList only');
+        assert.equal(runAds((body) => [{ parentElement: body }]).observed.length, 1, 'AU4c: the body is not observed twice when it is an ad parent');
+        assert.equal(runAds(() => []).observed.length, 1, 'AU4c: no ad containers: only the body children are watched');
+        assert.equal(withAds.cbs.length, 1, 'AU4c: one ad observer');
+        let adGone = 0, keptGone = 0;
+        withAds.cbs[0]([{ addedNodes: [{ nodeType: 3 }, { nodeType: 1, id: 'advertisement', className: '', remove() { adGone++; } }, { nodeType: 1, id: 'chat-box', className: 'chat', remove() { keptGone++; } }] }]);
+        assert.equal(adGone, 1, 'AU4c: a re-injected #advertisement is removed');
+        assert.equal(keptGone, 0, 'AU4c: a non-ad node is kept');
+    }
     /* AU4 guard order: missing requiredCore / requiredFailed still fails after healthy first run */
     au4.ctx._lmCore_map_settings = false;
     vm.runInNewContext(flSrc, au4.ctx);

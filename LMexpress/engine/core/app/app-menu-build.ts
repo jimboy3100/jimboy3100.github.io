@@ -8,6 +8,48 @@
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
     var Settings = window.Settings;
 
+    /* ── Persistent Agario Ad Suppression (called from setMenu) ──
+     * One-time hide is not enough — agario's code re-shows ads dynamically.
+     * This uses multiple layers: DOM removal + function nooping + MutationObserver + CSS.
+     * The observer watches only the direct children of the ad containers' parents and of
+     * the body (where agario re-appends them), not the whole body subtree. */
+    function _lmSuppressAgarAds(): void {
+        var _adList = "#advertisement, #adbg, #a320x250, #g320x250, #s320x250, #adsBottom, .agario-promo-container, #adContainer, #preroll-container";
+        var _adParents: HTMLElement[] = [];
+        document.querySelectorAll(_adList).forEach(function (ad) {
+            var p = ad.parentElement;
+            if (p && _adParents.indexOf(p) === -1) _adParents.push(p);
+        });
+        $(_adList).remove();
+        /* Noop ad display functions if they exist on the Core/UI objects */
+        try {
+            if (window.Core && window.Core.ui && window.Core.ui.mainUI) {
+                window.Core.ui.mainUI.showAds = function () { };
+                if (window.Core.ui.mainUI.showInterstitial) window.Core.ui.mainUI.showInterstitial = function () { };
+            }
+        } catch (e) { }
+        /* MutationObserver: catch dynamically injected ad containers */
+        var _adSelectors = ['advertisement', 'adbg', 'a320x250', 'g320x250', 's320x250', 'adsBottom', 'adContainer', 'preroll-container', 'agario-promo-container'];
+        var _adObserver = new MutationObserver(function (mutations) {
+            for (var m = 0; m < mutations.length; m++) {
+                var added = mutations[m].addedNodes;
+                for (var n = 0; n < added.length; n++) {
+                    var node = /** @type {Element} used only when nodeType is 1 (an element), checked next */ ((added[n]) as Element);
+                    if (node.nodeType !== 1) continue;
+                    if (_adSelectors.indexOf(node.id) !== -1 || (node.className && typeof node.className === 'string' && (node.className.includes('agario-promo') || node.className.includes('ad-container')))) {
+                        node.remove();
+                    }
+                }
+            }
+        });
+        _adParents.forEach(function (p) { _adObserver.observe(p, { childList: true }); });
+        if (_adParents.indexOf(document.body) === -1) _adObserver.observe(document.body, { childList: true });
+        /* CSS safety net: hide any surviving ad elements */
+        var _adStyle = document.createElement('style');
+        _adStyle.textContent = '#advertisement,#adbg,#a320x250,#g320x250,#s320x250,#adsBottom,#adContainer,#preroll-container,.agario-promo-container,.agario-promo{display:none!important;visibility:hidden!important;width:0!important;height:0!important;overflow:hidden!important;pointer-events:none!important}';
+        document.head.appendChild(_adStyle);
+    }
+
     window._lmMergeDescriptors(application, {
         setMenu() {
             document.title = this.name;
@@ -224,36 +266,7 @@
             $(".right-container").append('<div id="skins-panel" class="agario-panel agario-side-panel"><div id="skins"></div><a href="https://www.legendmod.ml/skins/" id="more-skins" class="btn btn-block btn-success" target="_blank">' + this.escapeHTML(textLanguage.moreSkins) + "</a></div>");
             /* Skin editor removed — use the standalone Skin Checker & Editor at legendmod.ml/skins/skinchecker.html */
             $(".btn-settings, .text-muted, .tosBox, .agario-promo, #agario-web-incentive, span[data-itr='page_option_dark_theme'], #options #darkTheme").remove();
-            /* ── Persistent Agario Ad Suppression ──
-             * One-time hide is not enough — agario's code re-shows ads dynamically.
-             * This uses multiple layers: DOM removal + function nooping + MutationObserver + CSS. */
-            $("#advertisement, #adbg, #a320x250, #g320x250, #s320x250, #adsBottom, .agario-promo-container, #adContainer, #preroll-container").remove();
-            /* Noop ad display functions if they exist on the Core/UI objects */
-            try {
-                if (window.Core && window.Core.ui && window.Core.ui.mainUI) {
-                    window.Core.ui.mainUI.showAds = function () { };
-                    if (window.Core.ui.mainUI.showInterstitial) window.Core.ui.mainUI.showInterstitial = function () { };
-                }
-            } catch (e) { }
-            /* MutationObserver: catch dynamically injected ad containers */
-            var _adSelectors = ['advertisement', 'adbg', 'a320x250', 'g320x250', 's320x250', 'adsBottom', 'adContainer', 'preroll-container', 'agario-promo-container'];
-            var _adObserver = new MutationObserver(function (mutations) {
-                for (var m = 0; m < mutations.length; m++) {
-                    var added = mutations[m].addedNodes;
-                    for (var n = 0; n < added.length; n++) {
-                        var node = /** @type {Element} used only when nodeType is 1 (an element), checked next */ ((added[n]) as Element);
-                        if (node.nodeType !== 1) continue;
-                        if (_adSelectors.indexOf(node.id) !== -1 || (node.className && typeof node.className === 'string' && (node.className.includes('agario-promo') || node.className.includes('ad-container')))) {
-                            node.remove();
-                        }
-                    }
-                }
-            });
-            _adObserver.observe(document.body, { childList: true, subtree: true });
-            /* CSS safety net: hide any surviving ad elements */
-            var _adStyle = document.createElement('style');
-            _adStyle.textContent = '#advertisement,#adbg,#a320x250,#g320x250,#s320x250,#adsBottom,#adContainer,#preroll-container,.agario-promo-container,.agario-promo{display:none!important;visibility:hidden!important;width:0!important;height:0!important;overflow:hidden!important;pointer-events:none!important}';
-            document.head.appendChild(_adStyle);
+            _lmSuppressAgarAds();
             /* Remove agar.io's native settings checkboxes that Legend Mod replaces with its own in #og-options.
              * Remove the whole label to avoid orphaned text. */
             $("#noNames, #noSkins, #noColors, #showMass").each(/** @this {HTMLElement} */ function (this: HTMLElement) {
