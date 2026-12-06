@@ -27,10 +27,19 @@
  * Every public name is also declared (developers/types/public-api.d.ts or its domain .d.ts: window.<name> must not
  * resolve through Window's any index) and documented (the generated 'Public window API' table of LMEvents.md);
  * --write writes that table again.
+ * Some globals the mod creates are used from another file on purpose and still are no public API: the
+ * internal cross-file wiring of INTERNAL below (each with the file that creates it and why it stays
+ * internal), which the tests or the mod's own mobile app also read. They are in neither tier, the
+ * snapshot never takes them in, and each must still be created by its owner file. A global the mod
+ * creates that outside code or a test uses and that is neither in the snapshot nor in INTERNAL fails
+ * (--update adds it: public when outside code uses it, else a test hook; or list it in INTERNAL with
+ * its owner and reason). A self-test proves that check on a temp copy of an example script with an
+ * injected use of a new global.
  * node developers/tests/publicapi.js [--update] [--write] */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const jsscan = require("./lib/jsscan");
 const sourceAst = require("./lib/source-ast");
@@ -60,6 +69,14 @@ const SOURCES = {
 const used = new Map();
 /* the test files that use a name, also a name the mod no longer creates (a test hook's users) */
 const testUsers = new Map();
+const addUse = (to, name, who) => {
+    let set = to.get(name);
+    if (!set) {
+        set = new Set();
+        to.set(name, set);
+    }
+    set.add(who);
+};
 const use = (name, who, file) => {
     if (who === 'tests' && file && name !== 'window') {
         let files = testUsers.get(name);
@@ -71,29 +88,31 @@ const use = (name, who, file) => {
     }
     if (!found.has(name) || name === 'window')
         return;
-    let set = used.get(name);
-    if (!set) {
-        set = new Set();
-        used.set(name, set);
-    }
-    set.add(who);
+    addUse(used, name, who);
 };
 /* the mobile app, the extension and the loaders also write page code into strings (the init call the
  * loaders add to agar.io's page, the extension's page scripts): their string literals are read as code too */
 const PAGE_CODE_IN_STRINGS = new Set(['mobile', 'extension', 'loaders']);
 const RE_USE = new RegExp('(?:^|[^.\\w$])(?:window|unsafeWindow)\\.(' + ID + ')', 'g');
+/* the window.X / unsafeWindow.X names a source of that user reads (comments and strings left out, but
+ * the strings of PAGE_CODE_IN_STRINGS users) */
+function windowUses(who, src) {
+    const r = jsscan.scan(src);
+    const texts = [r.code];
+    /* a string literal: the scanned code keeps its quotes and blanks its contents */
+    if (PAGE_CODE_IN_STRINGS.has(who))
+        for (const m of r.code.matchAll(/(['"`])[ \n]*\1/g))
+            texts.push(r.src.slice((m.index ?? 0) + 1, (m.index ?? 0) + m[0].length - 1));
+    const out = [];
+    for (const t of texts)
+        for (const m of t.matchAll(RE_USE))
+            out.push(m[1]);
+    return out;
+}
 for (const [who, list] of Object.entries(SOURCES))
-    for (const f of list) {
-        const r = jsscan.scan(rd(f));
-        const texts = [r.code];
-        /* a string literal: the scanned code keeps its quotes and blanks its contents */
-        if (PAGE_CODE_IN_STRINGS.has(who))
-            for (const m of r.code.matchAll(/(['"`])[ \n]*\1/g))
-                texts.push(r.src.slice((m.index ?? 0) + 1, (m.index ?? 0) + m[0].length - 1));
-        for (const t of texts)
-            for (const m of t.matchAll(RE_USE))
-                use(m[1], who, f);
-    }
+    for (const f of list)
+        for (const n of windowUses(who, rd(f)))
+            use(n, who, f);
 /* LMEvents.md: the names in its code (`...` spans and ``` blocks) that start a span or are followed by . or (
  * (not in the generated Public window API table: it lists every public name, it is not a use) */
 const TABLE_BEGIN = '<!-- public-window-api:begin (node developers/tests/publicapi.js --write) -->';
@@ -304,6 +323,45 @@ if (snap.globals) {
     snap.testHooks = [...new Set((snap.testHooks || []).concat(Object.keys(legacy).filter((n) => !outsideUse(legacy[n]))))];
     delete snap.globals;
 }
+const INTERNAL = {
+    '_lmHooks': {
+        owner: 'LMexpress/engine/core/boot/lib-guard.js',
+        reason: 'the engine\'s internal hook bus (event-driven EV-2; LmHookMap, developers/types/modules.d.ts: for the mod\'s own owners, ' +
+            'not for user scripts, which have LMEvents). The mod\'s own mobile app (LMmobile.ts, built from this repository) follows its ' +
+            'freeSpectateChange hook; the probes read it'
+    },
+    'lmSetGameMode': {
+        owner: 'LMexpress/engine/core/world/world-state.js',
+        reason: 'the one writer of legendmod.gameMode (STATE-5), which the engine and the modules call; the bench scene ' +
+            '(developers/tests/lib/bench-scene.ts) sets the mode through it. Scripts read the mode and follow the LMEvents gameModeChange event'
+    },
+    'lmSetLegendWorld': {
+        owner: 'LMexpress/engine/core/world/world-state.js',
+        reason: 'the one writer of isLegendWorld (STATE-7), which the engine and the modules call; the bench scene ' +
+            '(developers/tests/lib/bench-scene.ts) resets the flag through it'
+    },
+    'lmSetFreeSpectate': {
+        owner: 'LMexpress/engine/core/boot/lib-guard.js',
+        reason: 'the one writer of isFreeSpectate on the main connection and the spect.js units, which the engine and the app call ' +
+            '(its change is the internal freeSpectateChange hook); the tests run it in a vm'
+    },
+    '_lmSkinEquipLoaded': {
+        owner: 'LMexpress/modules/shop/skin-equip.js',
+        reason: 'the module\'s load guard, read by skinsAndDeals.js to skip a loaded module; the lm-events probe reads it to know the shop is loaded'
+    },
+    '_lmShopDealsGridLoaded': {
+        owner: 'LMexpress/modules/shop/shop-deals-grid.js',
+        reason: 'the module\'s load guard, read by skinsAndDeals.js to skip a loaded module; the lm-events probe reads it to know the shop is loaded'
+    },
+    '_lmPieX': {
+        owner: 'LMexpress/engine/core/app/app-hud.js',
+        reason: 'the team pie\'s corner off the Expanding Land Teams board (ARCH-A14b teams board split), which ' +
+            'render/render-frame-layers.js calls; the lm-events probe checks it'
+    }
+};
+/* the names the mod creates that outside code or a test uses and that are in neither tier nor internal: a name
+ * outside code uses must be public (a test hook is not enough), a name only the tests use a test hook */
+const unlisted = (u, pub, hooks, internal) => [...u.keys()].filter((n) => !pub[n] && !internal[n] && (outsideUse([...(u.get(n) || [])]) || hooks.indexOf(n) === -1)).sort();
 const hookUsers = (n) => [...(testUsers.get(n) || [])].sort();
 /* a test hook nothing creates and no test uses any more (window.X in a test; a test may also read it
  * from a stand-in window object): --update drops it. Created: a file globals.js reads creates it, the
@@ -312,6 +370,8 @@ const staleHook = (n) => !found.has(n) && !hookUsers(n).length;
 if (args.has('--update') || !snap.public) {
     const g = Object.assign({}, snap.public || {});
     for (const n of [...used.keys()].sort()) {
+        if (INTERNAL[n])
+            continue;
         const u = [...(used.get(n) || [])];
         if (g[n] || outsideUse(u))
             g[n] = [...new Set((g[n] || []).concat(u))].sort();
@@ -319,7 +379,7 @@ if (args.has('--update') || !snap.public) {
     /* test hooks: the names only the tests use now and the old ones not stale */
     const hooks = new Set((snap.testHooks || []).filter((n) => !staleHook(n)));
     for (const n of used.keys())
-        if (!g[n])
+        if (!g[n] && !INTERNAL[n])
             hooks.add(n);
     const a = Object.assign({}, snap.addonGlobals || {});
     for (const n of Object.keys(g))
@@ -329,7 +389,7 @@ if (args.has('--update') || !snap.public) {
         about: snap.about || '',
         members: snap.members,
         public: Object.fromEntries(Object.keys(g).sort().map((k) => [k, g[k]])),
-        testHooks: [...hooks].filter((n) => !g[n]).sort(),
+        testHooks: [...hooks].filter((n) => !g[n] && !INTERNAL[n]).sort(),
         addonGlobals: Object.fromEntries(Object.keys(a).sort().map((k) => [k, a[k]])),
         events: [...new Set((snap.events || []).concat(docEvents, [...emitted]))].sort()
     };
@@ -480,10 +540,73 @@ if (decls.length) {
     if (region && docNow.slice(region[0], region[1]) !== table)
         console.log('the Public window API table of ' + DOC + ' differs from the declarations now (a type changed): node developers/tests/publicapi.js --write');
 }
-/* new names: outside code uses a name not public yet, or only the tests use a name in neither tier */
-const fresh = [...used.keys()].filter((n) => !snapPublic[n] && (outsideUse([...(used.get(n) || [])]) || snapHooks.indexOf(n) === -1));
-if (fresh.length)
-    console.log('used from outside but not in the snapshot yet (add: node developers/tests/publicapi.js --update): ' + fresh.slice(0, 12).join(', ') + (fresh.length > 12 ? ', ...' : ''));
+/* the internal cross-file wiring stays out of both tiers and is still created by its owner file */
+const internalBad = Object.keys(INTERNAL).sort().map((n) => {
+    const why = [];
+    if (snapPublic[n])
+        why.push('in public');
+    if (snapHooks.indexOf(n) !== -1)
+        why.push('in testHooks');
+    if (creators(n).indexOf(INTERNAL[n].owner) === -1)
+        why.push('not created by ' + INTERNAL[n].owner + ' (now: ' + (creators(n).join(', ') || 'nowhere') + ')');
+    return why.length ? n + ': ' + why.join('; ') : '';
+}).filter(Boolean);
+check('the internal globals are in neither tier and created by their owner file (' + Object.keys(INTERNAL).length + ')', !internalBad.length, internalBad.join('\n       ') + '\n       A public name stays public. Otherwise take it out of the snapshot (--update leaves internal names out), or ' +
+    'give INTERNAL in developers/tests/publicapi.ts its new owner, or drop the entry with the global.');
+const usersOf = (u, n) => [...(u.get(n) || [])].sort().join(', ');
+/* new names: outside code uses a name not public yet, or only the tests use a name in neither tier nor internal */
+const fresh = unlisted(used, snapPublic, snapHooks, INTERNAL);
+check('every global outside code or a test uses is in the snapshot or internal (' + used.size + ' used)', !fresh.length, fresh.map((n) => n + ' (used by ' + usersOf(used, n) + ')').join('\n       ') +
+    '\n       Public API (outside code may use it): node developers/tests/publicapi.js --update, declare it (developers/types/public-api.d.ts)' +
+    '\n       and node developers/tests/publicapi.js --write; only the tests use it: --update makes it a test hook;' +
+    '\n       internal cross-file wiring: add it to INTERNAL in developers/tests/publicapi.ts with its owner file and the reason.');
+/* self-test: a temp copy of an example script with an injected use of a new global the mod creates fails the check
+ * above (a comment or a string naming it does not count); listed in INTERNAL, or public, it passes; a test hook is
+ * not enough for outside code; a name only a test uses passes as a test hook */
+function selfTest() {
+    const NAME = 'lmPublicApiSelfTestGlobal';
+    if (found.has(NAME))
+        return [['the self-test name is free', false]];
+    const example = SOURCES.examples[0];
+    if (!example)
+        return [['an example script to copy', false]];
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-publicapi-'));
+    try {
+        const copyOf = (extra) => {
+            const p = path.join(tmp, path.basename(example));
+            fs.writeFileSync(p, rd(example) + '\n' + extra);
+            return fs.readFileSync(p, 'utf8');
+        };
+        /* the real uses, plus the copy's: the self-test name counts as created by the mod */
+        const withUses = (who, src) => {
+            const u = new Map([...used].map(([k, v]) => [k, new Set(v)]));
+            for (const n of windowUses(who, src))
+                if (n === NAME || (found.has(n) && n !== 'window'))
+                    addUse(u, n, who);
+            return u;
+        };
+        const injected = withUses('examples', copyOf('if (window.' + NAME + ') window.' + NAME + '.start();\n'));
+        const mentioned = withUses('examples', copyOf('// window.' + NAME + '.start()\nvar lmSelfTestText = "window.' + NAME + '";\n'));
+        const byTest = withUses('tests', 'window.' + NAME + ' = window.' + NAME + ' || null;\n');
+        const listed = (u, pub, hooks, internal) => unlisted(u, pub, hooks, internal).indexOf(NAME) !== -1;
+        const asInternal = Object.assign({}, INTERNAL, { [NAME]: { owner: example, reason: 'self-test' } });
+        const asPublic = Object.assign({}, snapPublic, { [NAME]: ['examples'] });
+        const others = unlisted(injected, snapPublic, snapHooks, INTERNAL).filter((n) => n !== NAME).join(',');
+        return [
+            ['an injected use in a temp copy of ' + example + ' fails as the one new global', listed(injected, snapPublic, snapHooks, INTERNAL) && others === fresh.join(',')],
+            ['a comment and a string naming it do not count', !listed(mentioned, snapPublic, snapHooks, INTERNAL)],
+            ['listed in INTERNAL it passes', !listed(injected, snapPublic, snapHooks, asInternal)],
+            ['in the public tier it passes', !listed(injected, asPublic, snapHooks, INTERNAL)],
+            ['a test hook is not enough for outside code', listed(injected, snapPublic, snapHooks.concat(NAME), INTERNAL)],
+            ['a name only a test uses fails until it is a test hook', listed(byTest, snapPublic, snapHooks, INTERNAL) && !listed(byTest, snapPublic, snapHooks.concat(NAME), INTERNAL)]
+        ];
+    }
+    finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+}
+const selfBad = selfTest().filter((c) => !c[1]).map((c) => c[0]);
+check('self-test: a new global used from outside or by a test fails unless it is public, a test hook or internal', !selfBad.length, 'failed: ' + selfBad.join('; '));
 console.log('(' + (Date.now() - t0) + ' ms)');
 if (fail)
     process.exit(1);
