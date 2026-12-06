@@ -91,6 +91,9 @@ function page(opts) {
         _lmMT: (k, en) => k + ':' + en,
         _lmMTag: () => '',
         _lmG1e: (v) => String(v == null ? '' : v),
+        /* agar-identity.js's owner of the account identity (STATE-9a): writes the names onto the page */
+        lmIdentitySet: (partial) => { const keys = Object.keys(partial); for (const k of keys)
+            s[k] = partial[k]; return keys; },
         _lmRememberMonitorProfile() { }, _lmRefreshMonitorProfile() { }, _lmSetProfileName() { },
         setLevelProgressBar() { }, potionsLogout() { }, fancyCount2: (t) => t.length,
         core: { sendFbToken: (t) => { sent.push(t); }, sendGplusToken() { } },
