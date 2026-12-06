@@ -1,7 +1,8 @@
 # lib/: shared libraries
 
-`lib/` holds the one jQuery copy of every Legend page and Legend's own shared page scripts; the other
-third-party libraries of the game page are in `LMexpress/vendor/`. A page loads them with an absolute address
+`lib/` holds the one jQuery copy of every Legend page and Legend's own shared page scripts (see
+[First-party page scripts](#first-party-page-scripts)); the other
+third-party libraries of the game page are in `LMexpress/vendor/`. A page loads the libraries with an absolute address
 (`https://www.legendmod.ml/lib/...`, `https://www.legendmod.ml/LMexpress/vendor/...`), so the game, the site
 pages and the old game page share one file (and one browser cache entry). Before adding a copy somewhere else,
 use the one here; before removing one, search every page, script, test and the other repositories
@@ -36,6 +37,61 @@ Licence notices that the minified files lack are next to them as `LMexpress/vend
 Libraries that belong to one page stay next to it: `skins/jquery.lazyload.min.js` (Lazy Load 1.9.7: the
 shop window, which LMexpress/shop/shop.js loads once for LMexpress/shop/shopscript.js). The themes page's 2018 plugins (easing 1.3,
 Waypoints, countTo, Magnific Popup, Modernizr) were deleted on 2026-12-05: no page loaded them.
+
+## First-party page scripts
+
+The other `.ts` files in `lib/` and `lib/home/` are Legend's own scripts for the public site pages (never the
+game page). Each is registered in `developers/typescript.sources.json`: edit the `.ts` source and run
+`node developers/tools/build-typescript.js --write`, which writes the `.js` next to it and, for an inline region,
+the same code between the page's `<!-- name:start -->` and `<!-- name:end -->` markers. Never edit either copy by
+hand. A page uses a script in one of two ways:
+
+- **src**: `<script src="/lib/....js?v=<hash>">`. The hash follows the file content;
+  `node developers/website/build-public-versions.cjs` restamps it, and its `--check` (generator `public-versions`)
+  fails on a stale one. `lib/lm-theme-bridge.js` is the exception: the pages load it from its absolute address
+  `https://www.legendmod.ml/lib/lm-theme-bridge.js`, without a hash, as the other sites do.
+- **region**: the page carries the code inline in the named region and no page loads the `.js` file, which is the
+  reference copy the region must equal.
+
+Every row is also covered by `node developers/tests/generated.js` (`build-typescript.js --check`: each output and
+each region equals its source), `node developers/tools/typecheck.js` (all of them are in
+`developers/tsconfig.check.json`) and `node developers/tests/htmlsinks.js`. The Test column names the checks beyond
+those; "none" means no behaviour test yet. `lib/lm-monitor-*.ts` belong to the monitor pages (`monitor/`) and are
+not listed.
+
+| Source | Purpose | Page that uses it | Test |
+| --- | --- | --- | --- |
+| `lib/lm-public-site.ts` | Shared site theme preference (`LMPublicTheme`) and the theme toolbar of the documentation pages | src on 18 pages: `index.html`, `404.html`, `changelog.html`, `compare.html`, `privacy.html`, `terms.html`, `skinrotator.html`, `knowledge/index.html`, `skins/index.html`, `skins/skinchecker.html`, `themes/index.html`, `nicks/index.html`, `Lc/Lc.html`, `extras/legendffa.html`, `LMexpress/olddeals.html`, `LMmobile/index.html`, `monitor/index.html`, `monitor/history.html` | `developers/tests/public-theme.test.cjs`, `developers/tests/csp.js`, `developers/tests/cspchrome.js`, `developers/tests/public-url-contract.js` |
+| `lib/lm-theme-bridge.ts` | The game's theme names on Legend web pages (also expanding.land and help.expanding.land; see the library table) | src on 17 pages: those of `lib/lm-public-site.ts` except `404.html`, `Lc/Lc.html` and `LMmobile/index.html`, plus `LMexpress/pages/helper.html` and `releases/v3659.html` | `developers/tests/themebridge.js`, `developers/tests/origins.js`, `developers/tests/cspchrome.js` |
+| `lib/lm-public-media.ts` | Iframe lifecycle of the site pages (`LMPublicMedia`) | src on `index.html`, `Lc/Lc.html`, `developers/videoskins.html` | `developers/tests/public-media.test.cjs`, `developers/tests/public-url-contract.js` |
+| `lib/lm-server-status.ts` | Expanding Land server status (`LMServerStatus`) | src on `index.html`, `extras/legendffa.html` | `developers/tests/public-server-status.test.cjs`, `developers/tests/public-url-contract.js` |
+| `lib/lm-public-utilities.ts` | Shared presentation of the skin utility pages | src on `skinrotator.html`, `skins/skinchecker.html`, `LMexpress/olddeals.html` | `developers/tests/public-url-contract.js` (Skin Rotator catalogue) |
+| `lib/lm-public-galleries.ts` | The skin and theme galleries | src on `skins/index.html`, `themes/index.html` | none |
+| `lib/lm-public-monitor.ts` | Theme button of the monitor pages (presentation only) | src on `monitor/index.html`, `monitor/history.html` | none |
+| `lib/lm-news-changelog.ts` | Loads the release archive (`changelog.html`) when News opens | src on `index.html` | none |
+| `lib/lm-knowledge-assistant.ts` | Site knowledge assistant (local retrieval, no external requests) | src on `index.html` | `developers/tests/knowledge-assistant.js` |
+| `lib/lm-public-redirects.ts` | Compatibility redirects of old addresses | region `lm-redirect` in `faq.html`, `features.html`, `Lc/index.html`, `developers/index.html`, `extras/website/index.html`, `extras/website/index2.html`, `extras/website/index3.html`, `skins/skins.html`, `skins/skins3.html`, `skins/skinsworking.html` | `developers/tests/public-url-contract.js`, `developers/tests/cspchrome.js` (faq, features) |
+| `lib/lm-public-console-compat.ts` | The old no-op `console` fallback | regions `lm-members-console` in `Lc/members.html`, `lm-rules-console` in `Lc/rules.html`, `lm-ffa-console` in `extras/legendffa.html` | `developers/tests/public-url-contract.js` |
+| `lib/lm-public-ffa-status.ts` | Expanding Land status badge | region `lm-ffa-status` in `extras/legendffa.html` | `developers/tests/public-url-contract.js` |
+| `lib/lm-videoskins-page.ts` | Registers the video tutorial media with `LMPublicMedia` | region `lm-videoskins-media` in `developers/videoskins.html` | `developers/tests/public-url-contract.js` |
+| `lib/lm-clan-theme.ts` | Early theme subscription of the Clan page | region `lm-clan-theme` in `Lc/Lc.html` | `developers/tests/public-url-contract.js` |
+| `lib/lm-clan-page.ts` | Main script of the Clan page (tabs, video and gallery dialogs) | region `lm-clan-page` in `Lc/Lc.html` | `developers/tests/public-url-contract.js` |
+| `lib/lm-clan-quote.ts` | Text scramble effect of the Clan banner | src on `Lc/Lc.html` | `developers/tests/public-url-contract.js` (load order only) |
+| `lib/lm-clan-party-page.ts` | Clan Party title and icon timer | region `lm-clan-party` in `Lc/LcPartyMode.html` | `developers/tests/public-url-contract.js` |
+| `lib/home/lm-home-manifest.ts` | Adds the web app manifest on legendmod.ml | region `lm-home-manifest` in `index.html` | `developers/tests/public-url-contract.js` |
+| `lib/home/lm-home-embed.ts` | Embed mode (`?type=embed`) resize message | regions `lm-home-embed` in `index.html`, `lm-members-embed` in `Lc/members.html`, `lm-rules-embed` in `Lc/rules.html`, `lm-ffa-embed` in `extras/legendffa.html` | `developers/tests/public-url-contract.js` |
+| `lib/home/lm-home-theme-body.ts` | Dark theme class of the body | region `lm-home-theme-body` in `index.html` | `developers/tests/public-url-contract.js` |
+| `lib/home/lm-home-presentation.ts` | Marks the presentation as loaded and restores page scrolling | region `lm-home-presentation` in `index.html` | `developers/tests/public-url-contract.js` |
+| `lib/home/lm-home-motion.ts` | Pauses the decorative animations while hidden or offscreen | region `lm-home-motion` in `index.html` | `developers/tests/public-url-contract.js` |
+| `lib/home/lm-home-replay.ts` | Opens and closes the homepage replay frame | region `lm-home-replay` in `index.html` | `developers/tests/public-url-contract.js` |
+| `lib/home/lm-home-analytics-compat.ts` | `ga` and `gtag` stubs that never replace existing ones | regions `lm-home-analytics-compat` in `index.html`, `lm-skins-analytics` in `skins/index.html` | `developers/tests/public-url-contract.js` |
+| `lib/home/lm-home-navigation.ts` | The homepage panels: tabs, URL hash and `nav` parameter | region `lm-home-navigation` in `index.html` | `developers/tests/public-url-contract.js` |
+| `lib/home/lm-home-status.ts` | Expanding Land status on the homepage (uses `LMServerStatus`) | region `lm-home-status` in `index.html` | `developers/tests/public-url-contract.js` |
+| `lib/home/lm-home-referral.ts` | Stores a `?ref=` referrer and shows its welcome banner | region `lm-home-referral` in `index.html` | `developers/tests/public-url-contract.js` |
+
+Run a test with `node <file>`, a `.test.cjs` one with `node --test <file>`. The page scripts of the skin pages and
+of the nickname pages are listed in [skins/README.md](../skins/README.md#page-scripts) and
+[nicks/README.md](../nicks/README.md#page-scripts).
 
 ## Why an older version is still here
 
