@@ -116,6 +116,7 @@ check('radial store: garbage gives an empty ring', J(C.cleanRadial('x')) === '[]
     c2.window = c2;
     vm.createContext(c2);
     i18n(c2 as unknown as Parameters<typeof i18n>[0]);
+    for (const f of ['utils/_namespace.js', 'utils/html-escape.js', 'theme/ui-kit.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), c2); /* LM.ui.el */
     vm.runInContext(fs.readFileSync(path.join(dir, 'smalltools.js'), 'utf8'), c2);
     const T = c2.LMSmallTools!;
     check('their stored data (radial commands, screenshot options) is kept at start', store.get('lmRadialMenu') === '{"v":1,"items":["hk-split"]}' && store.get('lmSmallTools') === '{"shot":{"lb":true}}' && store.get('other') === 'x');
@@ -236,6 +237,7 @@ function shotPage() {
     ctx.window = ctx;
     vm.createContext(ctx);
     i18n(ctx as unknown as Parameters<typeof i18n>[0]);
+    for (const f of ['utils/_namespace.js', 'utils/html-escape.js', 'theme/ui-kit.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx); /* LM.ui.el */
     vm.runInContext(fs.readFileSync(path.join(dir, 'smalltools.js'), 'utf8'), ctx);
     /* the game: #canvas, the HUD beside it, PixiJS's canvas appended next to #canvas (hidden while it waits) */
     const game = body.appendChild(node('div', 'game')), hud = body.appendChild(node('div', 'hud'));

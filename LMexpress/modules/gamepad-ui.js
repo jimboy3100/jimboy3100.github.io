@@ -78,21 +78,13 @@
             return r;
         return { mc: 'var(--lm-mc,' + r.mc + ')', pc: 'var(--lm-pc,' + r.pc + ')', pc2: 'var(--lm-pc2,' + r.pc2 + ')', tc: 'var(--lm-tc,' + r.tc + ')', tc2: 'var(--lm-tc2,' + r.tc2 + ')' };
     }
-    /**
-     * @template {keyof HTMLElementTagNameMap} K
-     * @param {K} tag
-     * @param {string} [css]
-     * @param {string} [text]
-     * @returns {HTMLElementTagNameMap[K]}
-     */
-    function el(tag, css, text) {
-        var e = document.createElement(tag);
-        if (css)
-            e.style.cssText = css;
-        if (text !== undefined)
-            e.textContent = text;
-        return e;
-    }
+    var el = function (tag, css, text) {
+        /* the one element builder, LM.ui.el (theme/ui-kit.js), looked up when called (this file can load first) */
+        var u = window.LM && window.LM.ui;
+        if (!u || !u.el)
+            throw new TypeError('gamepad-ui: LM.ui.el (theme/ui-kit.js) is not loaded');
+        return u.el(tag, css, text);
+    };
     /** @param {string} text @param {string} [cls] @returns {HTMLButtonElement} */
     function btn(text, cls) {
         var b = el('button', '', text);

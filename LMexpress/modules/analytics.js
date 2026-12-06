@@ -1240,14 +1240,13 @@
     var BLUE = '#3987e5';
     var RAMP_BLUE = ['#0d366b', '#184f95', '#256abf', '#3987e5', '#6da7ec', '#9ec5f4', '#cde2fb'];
     var RAMP_ORANGE = ['#5c2a06', '#86400c', '#b35a12', '#dd7a20', '#f39c4b', '#f8bf86', '#fde0c2'];
-    function el(tag, css, text) {
-        var e = document.createElement(tag);
-        if (css)
-            e.style.cssText = css;
-        if (text !== undefined && text !== null)
-            e.textContent = text;
-        return e;
-    }
+    var el = function (tag, css, text) {
+        /* the one element builder, LM.ui.el (theme/ui-kit.js), looked up when called (this file can load first) */
+        var u = window.LM && window.LM.ui;
+        if (!u || !u.el)
+            throw new TypeError('analytics: LM.ui.el (theme/ui-kit.js) is not loaded');
+        return u.el(tag, css, text);
+    };
     function btn(label, css, on) {
         var b = el('button', 'cursor:pointer;font:inherit;font-size:var(--lm-w-fs,12px);min-height:var(--lm-w-ctl,28px);padding:3px 10px;border-radius:var(--lm-radius-s,4px);border:1px solid var(--lm-pc2,rgba(255,255,255,0.15));background:var(--lm-w-btn,rgba(255,255,255,0.06));color:inherit;touch-action:manipulation;' + (css || ''), label);
         b.type = 'button';

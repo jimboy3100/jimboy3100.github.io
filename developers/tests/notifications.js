@@ -66,6 +66,8 @@ function boot(opts) {
     vm.createContext(ctx);
     i18n(ctx);
     vm.runInContext(volOwner, ctx);
+    for (const f of ['utils/_namespace.js', 'utils/html-escape.js', 'theme/ui-kit.js'])
+        vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/' + f)), ctx); /* LM.ui.el */
     vm.runInContext(src, ctx);
     const flush = () => { const q = timers.splice(0); q.forEach(f => f()); };
     const api = ctx.LMNotifications;

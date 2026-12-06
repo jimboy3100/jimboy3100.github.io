@@ -847,15 +847,10 @@
         e.stopPropagation();
         ui.close();
     }
-    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string | null} [cls] @param {string | null} [text] */
-    function el(tag, cls, text) {
-        var e = root.document.createElement(tag);
-        if (cls)
-            e.className = cls;
-        if (text != null)
-            e.textContent = text;
-        return e;
-    }
+    var el = function (tag, cls, text) {
+        /* the one element builder, LM.ui.el (theme/ui-kit.js), looked up when called (this file can load first) */
+        return ntNeed(ntNeed(root.LM && root.LM.ui).el)(tag, null, text, cls ? { 'class': cls } : undefined); /* cls: its class */
+    };
     /** @param {string} text @param {() => void} fn */
     function btn(text, fn) {
         var b = el('button', null, text);

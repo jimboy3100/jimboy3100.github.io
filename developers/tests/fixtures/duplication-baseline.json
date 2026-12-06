@@ -188,16 +188,6 @@
    "LMexpress/modules/practice.js",
    "LMexpress/modules/replaystudio.js"
   ],
-  "el": [
-   "LMexpress/modules/analytics.js",
-   "LMexpress/modules/gamepad-ui.js",
-   "LMexpress/modules/notifications.js",
-   "LMexpress/modules/plugins.js",
-   "LMexpress/modules/practice.js",
-   "LMexpress/modules/replaystudio.js",
-   "LMexpress/modules/smalltools.js",
-   "LMmobile/LMmobile-editor.js"
-  ],
   "emit": [
    "LMexpress/engine/core/boot/lib-guard.js",
    "LMexpress/utils/dyinglight.js"

@@ -173,15 +173,13 @@
             return false;
         }
     }
-    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string} [text] @returns {HTMLElementTagNameMap[K]} */
-    function el(tag, css, text) {
-        var e = D.createElement(tag);
-        if (css)
-            e.style.cssText = css;
-        if (text !== undefined)
-            e.textContent = text;
-        return e;
-    }
+    var el = function (tag, css, text) {
+        /* the one element builder, LM.ui.el (theme/ui-kit.js), looked up when called (this file can load first) */
+        var u = W.LM && W.LM.ui;
+        if (!u || !u.el)
+            throw new TypeError('smalltools: LM.ui.el (theme/ui-kit.js) is not loaded');
+        return u.el(tag, css, text);
+    };
     function colors() {
         var ds = W.defaultSettings || {};
         var ok = /** @param {unknown} v @param {string} d @returns {string} */ function (v, d) { return typeof v === 'string' && /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$/i.test(v) ? v : d; };

@@ -389,7 +389,11 @@ function _lmMatchHistoryPaint(host: HTMLElement | null) {
     var mc = V('mc', ds.menuMainColor, '#01d9cc'), pc = V('pc', ds.menuPanelColor, '#00243e'), pc2 = V('pc2', ds.menuPanelColor2, '#002f52');
     var tc2 = V('tc2', ds.menuTextColor2, '#8096a7');
     /* * * * */
-    var el = function (tag: string, css?: string, text?: string): HTMLElement { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; return e; };
+    /* the one element builder, LM.ui.el (theme/ui-kit.js; the window opens from Replay Studio, after it) */
+    var el = function (tag: keyof HTMLElementTagNameMap, css?: string, text?: string): HTMLElement {
+        var u = window.LM && window.LM.ui; if (!u || !u.el) throw new TypeError('match history: LM.ui.el (theme/ui-kit.js) is not loaded');
+        return u.el(tag, css, text);
+    };
     var fmtTime = function (ms: number) { var s = Math.max(0, Math.round((+ms || 0) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); s = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s; };
     while (host.firstChild) host.removeChild(host.firstChild);
     var md = /* ('div') makes a div */ ((el('div')) as LmMhView);

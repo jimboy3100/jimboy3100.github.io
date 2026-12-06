@@ -765,13 +765,10 @@
         e.stopPropagation();
         ui.close();
     }
-    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string | null} [cls] @param {string | null} [text] */
-    function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, text?: string | null) {
-        var e = root.document.createElement(tag);
-        if (cls) e.className = cls;
-        if (text != null) e.textContent = text;
-        return e;
-    }
+    var el = function <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, text?: string | null): HTMLElementTagNameMap[K] {
+        /* the one element builder, LM.ui.el (theme/ui-kit.js), looked up when called (this file can load first) */
+        return ntNeed(ntNeed(root.LM && root.LM.ui).el)(tag, null, text, cls ? { 'class': cls } : undefined); /* cls: its class */
+    };
     /** @param {string} text @param {() => void} fn */
     function btn(text: string, fn: () => void) {
         var b = el('button', null, text);

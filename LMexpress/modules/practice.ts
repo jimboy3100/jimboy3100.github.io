@@ -478,9 +478,9 @@
     /* ------------------------------------------------------------------ */
     var H: PrHud | null = null, hudTimer = 0;
     /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string | null} [text] @param {Record<string, string>} [attrs] @returns {HTMLElementTagNameMap[K]} */
-    function el<K extends keyof HTMLElementTagNameMap>(tag: K, css?: string, text?: string | null, attrs?: Record<string, string>): HTMLElementTagNameMap[K] {
+    var el = function <K extends keyof HTMLElementTagNameMap>(tag: K, css?: string, text?: string | null, attrs?: Record<string, string>): HTMLElementTagNameMap[K] {
         return prNeed(prNeed(window.LM && window.LM.ui).el)(tag, css, text, attrs);
-    }
+    };
     /** @param {PrLabel} label @param {PrLabel} title @param {(e: MouseEvent) => void} fn @param {string} [css] */
     function btn(label: PrLabel, title: PrLabel, fn: (e: MouseEvent) => void, css?: string) {
         if (!ctl) ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ ((prNeed(window.LM && window.LM.ui).LocalizedControls) as NonNullable<LmUi['LocalizedControls']>)('lm-pr-b');

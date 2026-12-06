@@ -2148,9 +2148,9 @@
         arm.button.textContent = '\u2716';
     }
     /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string | null} [text] @param {Record<string, string>} [attrs] @returns {HTMLElementTagNameMap[K]} */
-    function el<K extends keyof HTMLElementTagNameMap>(tag: K, css?: string, text?: string | null, attrs?: Record<string, string>): HTMLElementTagNameMap[K] {
+    var el = function <K extends keyof HTMLElementTagNameMap>(tag: K, css?: string, text?: string | null, attrs?: Record<string, string>): HTMLElementTagNameMap[K] {
         return rsNeed(rsNeed(window.LM && window.LM.ui).el)(tag, css, text, attrs);
-    }
+    };
     /** @param {string | (() => string)} label @param {string | (() => string)} title @param {(e: MouseEvent) => void} fn @param {string} [css] */
     function btn(label: string | (() => string), title: string | (() => string), fn: (e: MouseEvent) => void, css?: string) {
         if (!ctl) ctl = new /** @type {NonNullable<LmUi['LocalizedControls']>} */ ((rsNeed(window.LM && window.LM.ui).LocalizedControls) as NonNullable<LmUi['LocalizedControls']>)('lm-rs-b');

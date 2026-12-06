@@ -266,6 +266,7 @@ function pluginsPage(store: Record<string, string>, noOwner?: boolean) {
         window?: typeof ctx;
         _lmUsGate?(n: number, code: string, ask: boolean): boolean;
         LMPlugins?: { ready(o: { onDisable(): void }): void; list(): Array<{ status: string }>; setEnabled(n: number, v: boolean): boolean };
+        LM?: { ui?: { toast?: unknown } };
     } = {
         console, JSON, URL, setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: () => { },
         localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
@@ -277,7 +278,9 @@ function pluginsPage(store: Record<string, string>, noOwner?: boolean) {
     ctx.window = ctx;
     vm.createContext(ctx);
     i18n(ctx);
-    if (!noOwner) for (const f of ['utils/html-escape.js', 'theme/ui-kit.js']) vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', f), 'utf8'), ctx);
+    /* LM.ui.el builds the window in both cases; noOwner takes the toast owner away */
+    for (const f of ['utils/html-escape.js', 'theme/ui-kit.js']) vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', f), 'utf8'), ctx);
+    if (noOwner && ctx.LM && ctx.LM.ui) delete ctx.LM.ui.toast;
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'plugins.js'), 'utf8'), ctx);
     const flush = (): void => { for (let i = 0; i < 20 && timers.length; i++) timers.splice(0).forEach((f) => f()); };
     flush();

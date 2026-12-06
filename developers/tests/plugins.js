@@ -217,9 +217,11 @@ function pluginsPage(store, noOwner) {
     ctx.window = ctx;
     vm.createContext(ctx);
     i18n(ctx);
-    if (!noOwner)
-        for (const f of ['utils/html-escape.js', 'theme/ui-kit.js'])
-            vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', f), 'utf8'), ctx);
+    /* LM.ui.el builds the window in both cases; noOwner takes the toast owner away */
+    for (const f of ['utils/html-escape.js', 'theme/ui-kit.js'])
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', f), 'utf8'), ctx);
+    if (noOwner && ctx.LM && ctx.LM.ui)
+        delete ctx.LM.ui.toast;
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'plugins.js'), 'utf8'), ctx);
     const flush = () => { for (let i = 0; i < 20 && timers.length; i++)
         timers.splice(0).forEach((f) => f()); };

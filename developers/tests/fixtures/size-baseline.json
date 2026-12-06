@@ -36,12 +36,12 @@
   "LMexpress/engine/core/world/ws-client.ts": 1143,
   "LMexpress/engine/master/master-client.ts": 1571,
   "LMexpress/engine/spect.ts": 3784,
-  "LMexpress/modules/analytics.ts": 1457,
+  "LMexpress/modules/analytics.ts": 1456,
   "LMexpress/modules/director.ts": 2135,
   "LMexpress/modules/economy/economy-panel.ts": 1392,
   "LMexpress/modules/leagues/leagues-core.ts": 1503,
   "LMexpress/modules/leagues/leagues-modal.ts": 1045,
-  "LMexpress/modules/plugins.ts": 1082,
+  "LMexpress/modules/plugins.ts": 1079,
   "LMexpress/modules/practice-sim.ts": 1352,
   "LMexpress/modules/replaystudio.ts": 2801,
   "LMexpress/modules/shop/shop-payment.ts": 1522,
@@ -238,10 +238,10 @@
    "(iife) > showMorePrizesModal": 330
   },
   "LMexpress/modules/notifications.ts": {
-   "(iife)": 302
+   "(iife)": 301
   },
   "LMexpress/modules/plugins.ts": {
-   "(iife)": 226
+   "(iife)": 225
   },
   "LMexpress/modules/practice-sim.ts": {
    "(iife)": 245

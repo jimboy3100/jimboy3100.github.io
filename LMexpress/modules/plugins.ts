@@ -632,13 +632,10 @@ declare var module: { exports: unknown } | undefined;
     /* the list of the 5 slots is the main view; the editor of one slot opens from its Edit button
      * (a separate Editor tab showed the same slots a second way) */
     var view: string | null = 'plugins', settingsFor = 0, opening = false;
-    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [cls] @param {string} [text] */
-    function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) {
-        var e = document.createElement(tag);
-        if (cls) e.className = cls;
-        if (text !== undefined) e.textContent = text;
-        return e;
-    }
+    var el = function <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
+        /* the one element builder, LM.ui.el (theme/ui-kit.js), looked up when called (this file can load first) */
+        return plNeed(plNeed(window.LM && window.LM.ui).el)(tag, null, text, cls ? { 'class': cls } : undefined); /* cls: its class */
+    };
     /** @param {string} text @param {string} act @param {number | null} [n] @param {string} [cls] */
     function btn(text: string, act: string, n?: number | null, cls?: string) {
         var b = el('button', 'btn btn-xs lm-us-btn' + (cls ? ' ' + cls : ''), text);

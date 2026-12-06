@@ -644,6 +644,7 @@ check('niceFloor keeps 2 digits, rounds down', C.niceFloor(3456) === 3400 && C.n
     const foot = makeEl(e.doc, 'div'); foot.id = 'menu-footer';
     const us = makeEl(e.doc, 'div'); us.id = 'user-stats';
     e.doc.body.appendChild(us); e.doc.body.appendChild(foot);
+    for (const f of ['utils/_namespace.js', 'utils/html-escape.js', 'theme/ui-kit.js']) e.run(_lmReadSource(_lmResolvePath('ogario/modules/' + f))); /* LM.ui.el */
     e.run(src);
     e.flush();
     const E = eCtx.LMEvents, S = eCtx.defaultmapsettings, id = (x: string) => e.doc.getElementById(x), T = (k: string) => eCtx.lmT(k);

@@ -577,9 +577,9 @@
     /* ------------------------------------------------------------------ */
     var H = null, hudTimer = 0;
     /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string | null} [text] @param {Record<string, string>} [attrs] @returns {HTMLElementTagNameMap[K]} */
-    function el(tag, css, text, attrs) {
+    var el = function (tag, css, text, attrs) {
         return prNeed(prNeed(window.LM && window.LM.ui).el)(tag, css, text, attrs);
-    }
+    };
     /** @param {PrLabel} label @param {PrLabel} title @param {(e: MouseEvent) => void} fn @param {string} [css] */
     function btn(label, title, fn, css) {
         if (!ctl)

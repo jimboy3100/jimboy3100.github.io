@@ -170,13 +170,11 @@
     function lsSet(k: string, v: unknown) {
         try { W.localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; }
     }
-    /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string} [css] @param {string} [text] @returns {HTMLElementTagNameMap[K]} */
-    function el<K extends keyof HTMLElementTagNameMap>(tag: K, css?: string, text?: string): HTMLElementTagNameMap[K] {
-        var e = D.createElement(tag);
-        if (css) e.style.cssText = css;
-        if (text !== undefined) e.textContent = text;
-        return e;
-    }
+    var el = function <K extends keyof HTMLElementTagNameMap>(tag: K, css?: string, text?: string): HTMLElementTagNameMap[K] {
+        /* the one element builder, LM.ui.el (theme/ui-kit.js), looked up when called (this file can load first) */
+        var u = W.LM && W.LM.ui; if (!u || !u.el) throw new TypeError('smalltools: LM.ui.el (theme/ui-kit.js) is not loaded');
+        return u.el(tag, css, text);
+    };
     function colors() {
         var ds = W.defaultSettings || {};
         var ok = /** @param {unknown} v @param {string} d @returns {string} */ function (v: unknown, d: string): string { return typeof v === 'string' && /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$/i.test(v) ? v : d; };

@@ -102,6 +102,8 @@ RS.run('close');
     i18n(m.ctx);
     m.ctx._lmMhServerAvailable = () => false;
     m.ctx.lmT = m.ctx.lmT || m.ctx.window.lmT;
+    for (const p of ['ogario/modules/utils/_namespace.js', 'ogario/modules/utils/html-escape.js', 'ogario/modules/theme/ui-kit.js'])
+        m.run(_lmReadSource(_lmResolvePath(p))); /* LM.ui.el */
     m.run(mainAst.symbol('_lmMatchHistory') + '\n' + mainAst.symbol('_lmMhT') + '\n' + mainAst.symbol('_lmMatchHistoryPaint'));
     m.ctx.localStorage.setItem('lmMatchHistory', JSON.stringify([{ t: 1, mass: 500, ms: 60000 }]));
     const host = m.doc.createElement('div');
