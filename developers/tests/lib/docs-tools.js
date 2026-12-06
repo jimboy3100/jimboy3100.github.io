@@ -17,9 +17,6 @@ const README = TOOLS + '/README.md';
 const SOURCE_EXT = { '.js': '.ts', '.cjs': '.cts', '.mjs': '.mts' };
 const TS_SOURCE = /\.(?:ts|cts|mts)$/;
 const DECLARATION = /\.d\.(?:ts|cts|mts)$/;
-function posix(rel) {
-    return rel.split(path.sep).join('/');
-}
 /* the TypeScript source of a generated output, or null when the file has none */
 function sourceOf(root, rel) {
     const ext = path.posix.extname(rel);

@@ -16,9 +16,6 @@ const SOURCE_EXT: Readonly<Record<string, string>> = { '.js': '.ts', '.cjs': '.c
 const TS_SOURCE = /\.(?:ts|cts|mts)$/;
 const DECLARATION = /\.d\.(?:ts|cts|mts)$/;
 
-function posix(rel: string): string {
-    return rel.split(path.sep).join('/');
-}
 /* the TypeScript source of a generated output, or null when the file has none */
 function sourceOf(root: string, rel: string): string | null {
     const ext = path.posix.extname(rel);
