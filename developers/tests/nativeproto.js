@@ -860,6 +860,10 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
     const hooksSrc = guard.slice(guard.indexOf('/* _lmHooks:'), guard.indexOf('/* lmStateCell:'));
     if (!hooksSrc)
         throw new Error('lib-guard.js: the _lmHooks block not found');
+    const cellSrc = guard.slice(guard.indexOf('/* lmStateCell:'), guard.indexOf('/* lmStateTable:'));
+    const ownerSrc = identity.slice(identity.indexOf('/* lmIdentitySet:'), identity.indexOf('(function installOfficialAgarIdentityCapture'));
+    if (cellSrc.indexOf('function lmStateCell(') < 0 || ownerSrc.indexOf('function lmIdentitySet(') < 0)
+        throw new Error('lmStateCell (lib-guard.js) or lmIdentitySet (agar-identity.js) not found');
     const loginStart = pdSrc.indexOf('                case 11:\n                    this._lmProtoLogin(');
     const loginEnd = pdSrc.indexOf('                case 20:', loginStart);
     const rawStart = pdSrc.indexOf('                case 102:\n                    if (data.byteLength < 2)');
@@ -907,6 +911,8 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
             w[k] = () => { };
         w.updateUserInfo = (i) => { w.user.userId = i.userId; w.user.level = i.level; };
         vm.createContext(w);
+        /* the identity's owner (lmIdentitySet over lmStateCell, STATE-9a): the login's writes go through it */
+        vm.runInContext(cellSrc + ownerSrc, w);
         /* the engine announces the profile change on _lmHooks (lib-guard.js); modules/profile/profile-sync.js
          * syncs the profile tab on it (DEP-D3b) */
         vm.runInContext(hooksSrc, w);
@@ -926,6 +932,43 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
             w.loggedIn === true && w.user.level === 101 && w.LM.auth.hasValidUID() === !!want &&
             sync.length > 0 && sync.every(pair => pair[0] === want && pair[1] === expectedToken) && uidField.value === want, 'account login: ' + label + ' retains only decoded credentials and syncs complete state (the UID field too)');
     }
+}
+// STATE-9a: lmIdentitySet (agar-identity.js) owns the account identity: one lmStateCell per name, the
+// window names accessors over them, the logout document event clearing them through it
+{
+    const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const identity = read('LMexpress/engine/core/agar-config/agar-identity.js');
+    const guard = read('LMexpress/engine/core/boot/lib-guard.js');
+    const cellSrc = guard.slice(guard.indexOf('/* lmStateCell:'), guard.indexOf('/* lmStateTable:'));
+    const ownerA = identity.indexOf('/* lmIdentitySet:'), iifeA = identity.indexOf('(function installOfficialAgarIdentityCapture');
+    const iifeB = identity.indexOf('\n})();', iifeA) + 6;
+    ok(cellSrc.indexOf('function lmStateCell(') >= 0 && ownerA > 0 && iifeA > ownerA && iifeB > iifeA, 'STATE-9a: lmStateCell (lib-guard.js) and lmIdentitySet, ahead of the identity capture (agar-identity.js), found');
+    const listeners = {};
+    const chain = { prop: () => chain, css: () => chain, attr: () => chain };
+    const quiet = { log() { }, warn() { }, error() { }, info() { } };
+    const w = {
+        console: quiet, Date, Object, String, JSON, agarioUID: 'adopted-uid-1234',
+        document: { addEventListener(t, fn) { listeners[t] = fn; }, getElementById: () => null },
+        addEventListener() { }, localStorage: { removeItem() { }, setItem() { }, getItem: () => null },
+        $: () => chain, lmT: (k) => k, setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { }
+    };
+    w.window = w;
+    vm.createContext(w);
+    vm.runInContext(cellSrc + identity.slice(ownerA, iifeB), w);
+    const cells = w.lmIdentitySet.store;
+    const desc = Object.getOwnPropertyDescriptor(w, 'agarioUID');
+    ok(!!cells && w.agarioUID === 'adopted-uid-1234' && w.loggedIn === false && w.agarioEncodedUID === '' && !!desc && typeof desc.get === 'function' && typeof desc.set === 'function' && desc.configurable === true, 'STATE-9a: the window names are configurable accessors over the cells, adopting what window held');
+    const ch = w.lmIdentitySet({ agarioUID: 'x1234567890' }, 'test');
+    ok(ch.join() === 'agarioUID' && w.agarioUID === 'x1234567890' && cells.agarioUID.why === 'test', 'STATE-9a: lmIdentitySet changes the window read and returns what changed');
+    const g = cells.agarioUID.generation;
+    ok(w.lmIdentitySet({ agarioUID: 'x1234567890' }, 'again').length === 0 && cells.agarioUID.generation === g && cells.agarioUID.why === 'test', 'STATE-9a: the same value is a no-op (no generation)');
+    vm.runInContext('window.loggedIn = true; window.agarioProfileName = null; window.agarioID = 5;', w);
+    ok(w.loggedIn === true && cells.loggedIn.why === 'window' && w.agarioProfileName === '' && w.agarioID === '', 'STATE-9a: a plain window assignment goes through the cell (why window); null means empty, a number is refused');
+    w.lmIdentitySet({ agarioEncodedUID: 'tok', agarioProfileName: 'Name', loggedIn: true }, 'test');
+    ok(typeof listeners.logout === 'function', 'STATE-9a: the identity capture listens to the logout document event');
+    if (listeners.logout)
+        listeners.logout();
+    ok(w.agarioUID === '' && w.agarioEncodedUID === '' && w.agarioProfileName === '' && w.loggedIn === false && cells.loggedIn.why === 'logout', 'STATE-9a: the logout document event clears the four names through lmIdentitySet');
 }
 console.log(failed ? failed + ' check(s) failed' : 'all native protobuf checks passed');
 process.exit(failed ? 1 : 0);

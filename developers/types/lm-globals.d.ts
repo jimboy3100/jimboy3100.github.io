@@ -233,6 +233,8 @@ interface Window {
     lmStateTable: LmStateTableFactory;            /* engine/core/boot/lib-guard.js (STATE-2) */
     /* engine/core/boot/lib-guard.js (event-driven EV-6): the one writer of isFreeSpectate */
     lmSetFreeSpectate: (conn: LmFreeSpectateConn | null | undefined, on: boolean) => boolean;
+    /* engine/core/agar-config/agar-identity.js (centralized-state STATE-9a): the one writer of the account identity */
+    lmIdentitySet: (partial: Partial<LmIdentity>, why: string) => Array<keyof LmIdentity>;
     /* vendor/toastr.min.js (absent until it has loaded); the bare name toastr stays any below */
     toastr?: LmToastr;
 }
@@ -274,6 +276,17 @@ interface LmStateCell<T> {
     onChange(fn: LmStateCellListener<T>): () => void;
 }
 type LmStateCellFactory = <T>(name: string, initial: T, opts?: LmStateCellOptions<T>) => LmStateCell<T>;
+/* the account identity (engine/core/agar-config/agar-identity.js, centralized-state STATE-9a): the
+ * window names of the same names are accessors over one lmStateCell each, written by lmIdentitySet */
+interface LmIdentity {
+    loggedIn: boolean;
+    agarioUID: string;
+    agarioEncodedUID: string;
+    agarioID: string;
+    agarioProfileName: string;
+    expandingLandUID: string;
+}
+type LmIdentityCells = { readonly [K in keyof LmIdentity]: LmStateCell<LmIdentity[K]> };
 /* lmStateTable (engine/core/boot/lib-guard.js, STATE-2): the transition writer of a state S kept on
  * each object O (connection, multibox unit, spectator tile); P: the patterns of the table's rows */
 type LmStateTableRow<P, W extends string = string> = readonly [P, W, P];

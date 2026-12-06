@@ -2,6 +2,69 @@
 /* agar-identity.js — Official Agar.io identity capture and Facebook/protocol bridge.
  * Extracted from LMexpress/engine/ogario.v4.js (L5570-L6443).
  */
+/* lmIdentitySet: the one writer of the account identity (centralized-state STATE-9a): loggedIn,
+ * agarioUID, agarioEncodedUID, agarioID, agarioProfileName and expandingLandUID, one lmStateCell each
+ * (lib-guard.js, named 'identity.<name>'). It applies the names partial holds in the order agarioUID,
+ * agarioEncodedUID, agarioID, agarioProfileName, expandingLandUID, loggedIn and returns those that
+ * changed. It adds no rule of its own: a caller that clears the encoded UID for a new UID says so.
+ * The window names stay, as configurable accessors: the getter reads the cell, the setter comes here
+ * with why 'window' (Delta, user scripts and the files not moved here yet still assign them), null
+ * and undefined meaning '' (false for loggedIn); a value of another type is refused by the cell
+ * (counted in stateCellRefused, warned once). Installed when this file loads, adopting what window
+ * already holds; without lmStateCell (a test that runs this file alone) it writes the window names as
+ * before. A classic script's top-level function: window.lmIdentitySet. */
+function lmIdentitySet(partial: Partial<LmIdentity>, why: string): Array<keyof LmIdentity> {
+    var keys: Array<keyof LmIdentity> = ['agarioUID', 'agarioEncodedUID', 'agarioID', 'agarioProfileName', 'expandingLandUID', 'loggedIn'];
+    var changed: Array<keyof LmIdentity> = [];
+    for (var i = 0; partial && i < keys.length; i++) {
+        if (lmIdentitySet.one(keys[i], partial, why)) changed.push(keys[i]);
+    }
+    return changed;
+}
+lmIdentitySet.one = function <K extends keyof LmIdentity>(k: K, partial: Partial<LmIdentity>, why: string): boolean {
+    var next: LmIdentity[K] | undefined = partial[k];
+    if (next === undefined) return false;
+    var cells = lmIdentitySet.store;
+    if (cells) return cells[k].set(next, why);
+    var w: Partial<LmIdentity> = window;
+    if (w[k] === next) return false;
+    w[k] = next;
+    return true;
+};
+/* the window name k as an accessor over its cell; empty: what null and undefined mean */
+lmIdentitySet.accessor = function <K extends keyof LmIdentity>(k: K, cell: LmStateCell<LmIdentity[K]>, empty: LmIdentity[K]): void {
+    Object.defineProperty(window, k, {
+        get: function () { return cell.get(); },
+        set: function (v: LmIdentity[K] | null | undefined) {
+            var p: Partial<LmIdentity> = {};
+            p[k] = v == null ? empty : v;
+            lmIdentitySet(p, 'window');
+        },
+        enumerable: true,
+        configurable: true
+    });
+};
+lmIdentitySet.store = (function (): LmIdentityCells | null {
+    if (typeof lmStateCell !== 'function') return null;
+    var w = window;
+    function isText(v: string) { return typeof v === 'string'; }
+    function text(v: unknown): string { return typeof v === 'string' ? v : ''; }
+    var cells: LmIdentityCells = {
+        loggedIn: lmStateCell('identity.loggedIn', w.loggedIn === true, { validate: function (v: boolean) { return typeof v === 'boolean'; } }),
+        agarioUID: lmStateCell('identity.agarioUID', text(w.agarioUID), { validate: isText }),
+        agarioEncodedUID: lmStateCell('identity.agarioEncodedUID', text(w.agarioEncodedUID), { validate: isText }),
+        agarioID: lmStateCell('identity.agarioID', text(w.agarioID), { validate: isText }),
+        agarioProfileName: lmStateCell('identity.agarioProfileName', text(w.agarioProfileName), { validate: isText }),
+        expandingLandUID: lmStateCell('identity.expandingLandUID', text(w.expandingLandUID), { validate: isText })
+    };
+    lmIdentitySet.accessor('loggedIn', cells.loggedIn, false);
+    lmIdentitySet.accessor('agarioUID', cells.agarioUID, '');
+    lmIdentitySet.accessor('agarioEncodedUID', cells.agarioEncodedUID, '');
+    lmIdentitySet.accessor('agarioID', cells.agarioID, '');
+    lmIdentitySet.accessor('agarioProfileName', cells.agarioProfileName, '');
+    lmIdentitySet.accessor('expandingLandUID', cells.expandingLandUID, '');
+    return cells;
+})();
 (function installOfficialAgarIdentityCapture() {
     if (window._lmOfficialIdentityCaptureInstallerStarted) {
         return;
@@ -201,8 +264,7 @@
             uid &&
             uid !== "0"
         ) {
-            if (window.agarioUID !== uid) window.agarioEncodedUID = '';
-            window.agarioUID = uid;
+            lmIdentitySet(window.agarioUID !== uid ? { agarioUID: uid, agarioEncodedUID: '' } : { agarioUID: uid }, 'official user');
             saveIdentityValue(
                 "agarioUID",
                 uid
@@ -214,8 +276,7 @@
          * Never call encodeURIComponent or any other encoder here.
          */
         if (encodedUid) {
-            window.agarioEncodedUID =
-                encodedUid;
+            lmIdentitySet({ agarioEncodedUID: encodedUid }, 'official user');
             saveIdentityValue(
                 "agarioEncodedUID",
                 encodedUid
@@ -227,8 +288,7 @@
             profileName.toLowerCase() !==
             "guest"
         ) {
-            window.agarioProfileName =
-                profileName;
+            lmIdentitySet({ agarioProfileName: profileName }, 'official user');
         }
         /*
          * Mark the Legend Mod login as ready only after both required
@@ -238,7 +298,7 @@
             window.agarioUID &&
             window.agarioEncodedUID
         ) {
-            window.loggedIn = true;
+            lmIdentitySet({ loggedIn: true }, 'official user');
         }
         if (changed) {
             refreshIdentityUI();
@@ -280,8 +340,7 @@
             ) {
                 return;
             }
-            if (window.agarioUID !== uid) window.agarioEncodedUID = '';
-            window.agarioUID = uid;
+            lmIdentitySet(window.agarioUID !== uid ? { agarioUID: uid, agarioEncodedUID: '' } : { agarioUID: uid }, 'update_user_info');
             saveIdentityValue(
                 "agarioUID",
                 uid
@@ -295,11 +354,10 @@
                 profileName.toLowerCase() !==
                 "guest"
             ) {
-                window.agarioProfileName =
-                    profileName;
+                lmIdentitySet({ agarioProfileName: profileName }, 'update_user_info');
             }
             if (window.agarioEncodedUID) {
-                window.loggedIn = true;
+                lmIdentitySet({ loggedIn: true }, 'update_user_info');
             }
             refreshIdentityUI();
         },
@@ -312,10 +370,7 @@
     document.addEventListener(
         "logout",
         function () {
-            window.agarioUID = "";
-            window.agarioEncodedUID = "";
-            window.agarioProfileName = "";
-            window.loggedIn = false;
+            lmIdentitySet({ agarioUID: '', agarioEncodedUID: '', agarioProfileName: '', loggedIn: false }, 'logout');
             removeIdentityValue(
                 "agarioUID"
             );
@@ -341,9 +396,7 @@
         var officialUser = (window.agarApp && window.agarApp.API && typeof window.agarApp.API.getUserInfo === 'function') ? window.agarApp.API.getUserInfo() : null;
         var isExplicitGuestOrLoggedOut = officialUser && (officialUser.isGuest === true || officialUser.loggedIn === false);
         if (isExplicitGuestOrLoggedOut) {
-            window.agarioUID = "";
-            window.agarioEncodedUID = "";
-            window.loggedIn = false;
+            lmIdentitySet({ agarioUID: '', agarioEncodedUID: '', loggedIn: false }, 'guest at start');
         }
     } catch (error) {
     }
