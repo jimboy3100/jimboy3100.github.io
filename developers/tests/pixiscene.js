@@ -2287,6 +2287,17 @@ check('ordered mode: a body reaching a box of the run starts a new run, one betw
     check('C1: canUseWebGLScene keeps a shifted virus glow on Canvas2D only outside the PixiJS ordered mode; a jelly virus takes its ordered slot there (_lmPixiVirusSlotSafe, run in the C11 block)', /\(_glShadowVir && cell\.isVirus && !_ord\)/.test(init) && /if \(_ord && _glVirShift && cell\.isVirus && defaultmapsettings\.jellyPhisycs\) \{\s+if \(!this\._lmPixiVirusSlotSafe\(cell\)\)/.test(init) &&
         !/jellyPhisycs\)\)\) \{/.test(init));
 }
+{
+    /* GLSL-PACKED (#115): no GLSL ES 1.00 / 3.00 reserved or layout-qualifier word is declared as an identifier
+     * in the GLSL of the PixiJS meshes (Mesa rejects 'packed'; ANGLE accepts it). The regex matches declarations
+     * (a type followed by the word), not bare tokens, since JS ${...} interpolations sit inside the literals */
+    const glslSrc = R('LMexpress/engine/core/render/render-pixi-glsl.js');
+    const bodies = (glslSrc.match(/`[^`]*`/g) || []).filter((b) => /#version|void main/.test(b))
+        .map((b) => b.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' '));
+    const RESERVED = 'packed|shared|input|output|filter|sample|common|partition|active|superp|half|fixed|long|short|double|unsigned|union|enum|typedef|template|class|goto|inline|noinline|public|static|extern|external|interface|namespace|using|sizeof|cast|asm|resource|patch|subroutine|hvec2|hvec3|hvec4|fvec2|fvec3|fvec4|dvec2|dvec3|dvec4';
+    const decl = new RegExp('\\b(?:float|int|uint|bool|[iu]?vec[234]|mat[234](?:x[234])?)\\s+(?:' + RESERVED + ')\\b');
+    check('GLSL-PACKED: no reserved GLSL word is declared as an identifier in the PixiJS GLSL (unpackRgb24 uses packedRgb)', bodies.length > 0 && !bodies.some((b) => decl.test(b)) && /float packedRgb =/.test(glslSrc));
+}
 const wlm = OD;
 check('ordered mode: the replay colour filter only in a replay, the CSS grayscale / sepia / hue-rotate(90deg) matrices', (function () {
     const g = vm.createContext({ window: { legendmod: { _isReplay: false }, replayGreyScale: true } });
