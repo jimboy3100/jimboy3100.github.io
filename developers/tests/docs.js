@@ -15,9 +15,9 @@
  * 4. tests: every canonical node test (lib/test-entrypoints.ts; features.json holds each one too) is named
  *    in a document as <name>.js / <name>.cjs, or listed in fixtures/docs-baseline.json "unnamedTests"; the
  *    list only goes down (--update drops the tests a document now names, never adds one);
- * 5. contradictions: while every developers/tsconfig*.json has checkJs false, AGENTS.md,
+ * 5. contradictions: while every developers/tsconfig*.json has checkJs false, AGENTS.md, ARCHITECTURE.md,
  *    developers/tools/README.md and developers/tests/README.md claim no checkJs, @ts-check or JSDoc type
- *    checking, and a count of compiler configs there equals CONFIGS of lib/unsafe-inventory.ts.
+ *    checking, and a count of compiler (TypeScript) configs there equals CONFIGS of lib/unsafe-inventory.ts.
  * The baseline's "stale" entries (doc, text, reason) are references another package corrects: KNOWN, not
  * failures; --update drops an entry nothing matches any more.
  * A self-test first proves that a broken link, a bad anchor, a missing path, a missing command, an
@@ -38,7 +38,7 @@ const args = process.argv.slice(2);
 /* documents left out: archived, temporary, the owner's monitor and handed-off work */
 const EXCLUDED = /^(?:quarantine|temp|monitor)\/|(?:^|\/)handoffs\//;
 /* the documents of rule 5 */
-const GUARDED = ['AGENTS.md', 'developers/tools/README.md', 'developers/tests/README.md'];
+const GUARDED = ['AGENTS.md', 'ARCHITECTURE.md', 'developers/tools/README.md', 'developers/tests/README.md'];
 /* the extensions that make an inline code span a path */
 const EXT = /\.(?:[cm]?[jt]s|d\.ts|json|md|html?|css|txt|xml|png|jpe?g|gif|webp|svg|ico|wasm|py|sh|ps1|cmd|bat|zip|lm|yml|yaml|c|h)$/i;
 /* the folders a short path in a code span may be written from (after the document's own folder and those above it) */
@@ -281,7 +281,7 @@ function check(input) {
             const claim = /\bcheckJs\b(?!\s*:\s*false)|@ts-check|JSDoc[^.;]{0,40}\btype[- ]check|type[- ]check[^.;]{0,40}\bJSDoc/i.exec(line);
             if (claim && !/checkJs:?\s*false|no config type checks|no `?\.js`? file is type checked/i.test(line))
                 add('contradiction', i, 'claims ' + claim[0] + ' while every tsconfig has checkJs false');
-            const count = /\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:TypeScript\s+)?(?:compiler configs?|tsconfigs?|tsconfig files?)\b/gi;
+            const count = /\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:(?:TypeScript|compiler) configs?|(?:TypeScript\s+)?tsconfigs?|tsconfig files?)\b/gi;
             for (let m = count.exec(line); m; m = count.exec(line)) {
                 const word = (m[1] || '').toLowerCase();
                 const n = NUMBERS[word] ?? Number(word);
@@ -361,6 +361,7 @@ function selfTest() {
     run('checkJs claim', (i) => ({ ...i, docs: i.docs.concat({ path: 'AGENTS.md', text: 'Run the type check (checkJs) on edited files.\n' }) }), 'contradiction');
     run('JSDoc claim', (i) => ({ ...i, docs: i.docs.concat({ path: 'AGENTS.md', text: 'Plain files keep a JSDoc type check.\n' }) }), 'contradiction');
     run('config count', (i) => ({ ...i, configs: ['a', 'b', 'c', 'd', 'e'] }), 'contradiction');
+    run('config count in ARCHITECTURE.md', (i) => ({ ...i, docs: i.docs.concat({ path: 'ARCHITECTURE.md', text: 'All five TypeScript configs enforce `checkJs: false`.\n' }) }), 'contradiction');
     const stale = applyStale(check(extra('[gone](tests/gone.md)\n')(base)), [{ doc: 'developers/extra.md', text: 'tests/gone.md', reason: 'r' }, { doc: 'x.md', text: 'y', reason: 'r' }]);
     if (stale.failing.length || stale.known.length !== 1 || stale.unused.length !== 1)
         errors.push('stale entries: ' + JSON.stringify(stale));

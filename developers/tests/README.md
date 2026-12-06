@@ -181,8 +181,8 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   canonical test is named in a document as `<name>.js` / `<name>.cjs` unless `fixtures/docs-baseline.json`
   `unnamedTests` lists it; a reference another package corrects is in its `stale` list with the reason and
   prints as KNOWN (`--update` drops named tests and fixed entries, never adds one). While every compiler config
-  has `checkJs: false`, AGENTS.md, `developers/tools/README.md` and this README claim no type check of plain
-  JavaScript, and a count of compiler configs there equals `CONFIGS` of `lib/unsafe-inventory.ts`. A self-test
+  has `checkJs: false`, AGENTS.md, ARCHITECTURE.md, `developers/tools/README.md` and this README claim no type
+  check of plain JavaScript, and a count of compiler (TypeScript) configs there equals `CONFIGS` of `lib/unsafe-inventory.ts`. A self-test
   first proves that a broken link, a bad anchor, a missing path, command or test and both contradictions are
   reported.
 - Architecture checks (a second or two each, all on `lib/jsscan.js`; each fails only on something new and
