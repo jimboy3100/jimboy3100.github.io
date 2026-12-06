@@ -1,0 +1,95 @@
+# Legend Mod benchmarks
+
+`developers/bench/` holds the plain-Node timing benches of the multibox / Full Map paths and a PixiJS
+prototype. The other benchmarks are canonical tests of `developers/tests/` (`bench.js`, `bench-dense.js`,
+`ghostbench.js`) and are described in the [tests README](../tests/README.md). No benchmark runs for each
+change ([AGENTS.md](../../AGENTS.md#verification)): run one when a change is meant to alter its numbers, and
+before a release. Each `.js` here is generated from the `.ts` next to it (`node developers/tools/build-node-typescript.js --write`).
+
+| Script | Measures | Needs | Usage |
+| --- | --- | --- | --- |
+| `mbframe.js` | the start of a frame with several connections (moveCell, sortCells, the hide step) | Node | [tests README](../tests/README.md#frame-start-with-several-connections-multibox--full-map) |
+| `netbench.js` | the main-thread cost of each connection role's world updates | Node | [tests README](../tests/README.md#connection-role-baseline) |
+| `calibbench.js` | how the Full Map tiles' food calibration checks fall into frames | Node | its header: `node developers/bench/calibbench.js [--spect FILE] [--secs N] [--runs N]` |
+| `perf-budget.js`, `perf-budgets.json` | the budgets of `mbframe.js --check` and `netbench.js --check` | Node | [tests README](../tests/README.md#frame-start-with-several-connections-multibox--full-map) |
+| `pixi-mesh.js`, `pixi-mesh-page.js` | the game's jelly pack against a PixiJS custom mesh (prototype, not part of the game) | headless Chrome | [tests README](../tests/README.md#pixijs-custom-mesh-comparison-benchmark-prototype-not-part-of-the-game) |
+
+## Comparing with an older version (the virtual monolith paths)
+
+Tests and benches name the engine by its old one-file paths, for example `ogario/ogario.v4.js` and
+`ogario/spect.js`. Those files no longer exist: `developers/tests/lib/source-paths.ts` (`readSource`,
+`resolvePath`) maps the names to the current tree.
+
+- `ogario/ogario.v4.js` (and `LMexpress/engine/ogario.v4.js`, which is now only the loader) reads as the
+  engine core rebuilt into one text from the core modules that loader lists (`LMexpress/engine/core/`),
+  so a test can cut a function out of it or run the whole core in one scope.
+- `ogario/spect.js` (and `LMexpress/engine/spect.js`) reads as the Spect unit: `spect.js` with the
+  `LMexpress/engine/spect/*.js` scripts that `play.html` loads around it.
+- `ogario/ogario.v4.master.js` reads as the modules its loader lists, and `LMexpress/LMexpress.js` (also
+  `lm_extended_ui.js`, `skinsAndDeals.js`) as the feature modules (`LMexpress/modules/`) its loaders list.
+- The other old paths (`ogario/*.js`, `ogario/modules/*`, `extras/*`, `css/*`, ...) resolve to their file
+  under `LMexpress/` (`LEGACY_MAP` and `resolvePath`).
+
+The options that take another version of the engine read through `readSource` too: `--src` and `--spect`
+of `ghostbench.js`, `mbframe.js` and `bench-dense.js` (with `--qt` for `wasm_quadtree.js`), `--spect` of
+`calibbench.js`, the first argument of `overlayfx.js`, `cellcolors.js` and `malformed.js` and its `--old`.
+A virtual path gives the current tree; any other file is read as it is, so it must hold the whole engine
+(or the whole Spect unit) in one file. The engine was split into core modules at d5dc7a474, so
+`git show <commit>:LMexpress/engine/ogario.v4.js` (`ogario/ogario.v4.js` before the move into `LMexpress/`
+at 0d53d0c86) gives a whole engine only for older commits. For a later commit, write the virtual files with
+that commit's own `source-paths.js` (present from a5da14d8f on):
+
+```
+git worktree add --detach ../lm-old <commit>
+node -e "const s = require('../lm-old/developers/tests/lib/source-paths.js'), fs = require('fs'); fs.writeFileSync('old.js', s.readSource('ogario/ogario.v4.js')); fs.writeFileSync('old-spect.js', s.readSource('ogario/spect.js'))"
+node developers/tests/ghostbench.js --bench --src old.js --spect old-spect.js
+git worktree remove ../lm-old
+```
+
+The whole-client benchmark `bench.js` (headless Chrome) takes `--repo DIR` instead: it serves another
+checkout, such as that worktree.
+
+## Measurements
+
+Dated results kept for reference. They were taken on one machine and are not baselines: the gates read
+`developers/tests/bench-baseline.json` and `perf-budgets.json`.
+
+### PixiJS canvas backend against direct Canvas2D (#74 B6a)
+
+Measured before #74 R, when `?renderer=canvas` was still the direct Canvas2D page (now it is the PixiJS
+canvas backend, so this comparison can no longer be run from the working tree):
+
+```
+node developers/tests/bench.js --compare-renderers --backends pixi-canvas,canvas --disable-webgl --repeat 3   --scenes b100-f2000-s1,b1000-f10000-s2,b400-f10000-s16-fullmap-ids,b150-f2000-s1-bots0.004 [--rotate 1]
+```
+
+Measured 2026-12-05 on 4d46ca903 plus the B6a change (Chrome 158, headless, `--disable-webgl`, 1600x900 at
+DPR 1, a shared Windows machine under other load). Four compare runs, two in each order (`--rotate 0` and
+`1`): whichever backend ran second was faster by up to 2x, so the ratio is the geometric mean of the four
+per-run ratios of frame p95 (pixi-canvas / canvas). Pass condition (D3): p95 at most 1.10x and the world
+frame at most 2 apart. Every run: backend `pixi-canvas` / `canvas2d`, every frame `off`, 0 failed presents.
+The compare table marks the rows INVALID only because Chrome without WebGL logs `WebGL2 unavailable`
+(a page error) for both backends.
+
+| scene | frame p95 ms pixi-canvas / canvas | p95 ratio | p99 ratio | per-run p95 ratios | frame diff max |
+|---|---|---|---|---|---|
+| b100-f2000-s1 | 49.9 / 50.2 | 0.99 | 1.02 | 1.24 0.93 1.14 0.74 | 0 |
+| b1000-f10000-s2 | 209.4 / 215.8 | 0.97 | 0.97 | 1.14 1.01 1.10 0.70 | 0 |
+| b400-f10000-s16-fullmap-ids | 46.7 / 44.2 | 1.06 | 1.01 | 1.04 0.99 1.22 0.98 | 0 |
+| b150-f2000-s1-bots0.004 (skins, labels) | 88.9 / 118.2 | 0.75 | 0.77 | 0.75 0.88 0.99 0.49 | 0 |
+| phone 915x412 DPR 2, b100-f2000-s1 (one run, canvas first) | 37.9 / 37.2 | 1.02 | 1.11 | 1.02 | |
+| phone 915x412 DPR 2, b1000-f10000-s2 (one run, canvas first) | 172.0 / 165.9 | 1.04 | 1.00 | 1.04 | |
+
+The spike passes: the canvas backend is PixiJS's CanvasRenderer showing the Canvas2D frame as the bridge
+sprite ([render README](../../LMexpress/engine/core/render/README.md), PixiJS). Its render p50 (renderFrame
+plus present) is higher, 19-246 ms against 4-39 ms, because the bridge `drawImage` flushes the commands
+recorded on `#canvas` inside the present; with direct Canvas2D the browser rasterises them after the task,
+so frame time does not grow. Anti-aliasing does not apply to Canvas2D and was not varied. Single runs on
+this machine spread from 0.49x to 1.24x: measure again on an idle machine before using these numbers for
+anything finer than the 10% gate.
+
+Re-checked 2026-12-05 on 2cb5e8c8d (same machine and flags, `--repeat 3`, one run in each order) with
+b100-f2000-s1 and b150-f2000-s1-bots0.004: frame p95 pixi-canvas / canvas 52.98 / 54.02 and 72.64 / 71.16 ms
+(ratio 1.00), 118.9 / 111.57 and 144.7 / 138.42 ms (ratio 1.06, not the 0.75 above: that one was noise);
+the captured world frames (`legendmod-pixi` against `#canvas`, each over the background canvas) are
+identical (max difference 0). The gate still passes, with less margin in the skins-and-labels scene.

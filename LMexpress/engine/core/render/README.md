@@ -195,7 +195,7 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   still runs PixiJS WebGL2. Measured against direct Canvas2D (B6a, before #74 R, when `canvas` was
   still the Canvas2D page: `bench.js --compare-renderers --backends pixi-canvas,canvas --disable-webgl`): frame p95 0.97x to 1.06x (the
   skins-and-labels scene's 0.75x was noise: re-measured 1.06x), pixel difference 0
-  ([developers/tests/README.md](../../../../developers/tests/README.md#pixijs-canvas-backend-against-direct-canvas2d-74-b6a)).
+  ([developers/bench/README.md](../../../../developers/bench/README.md#pixijs-canvas-backend-against-direct-canvas2d-74-b6a)).
   The present costs the main thread what the browser otherwise rasterises later (the bridge
   `drawImage` flushes `#canvas`'s recorded commands: render p50 rises, frame time does not).
 - A `window.PIXI` already on the page (a userscript's): used as it is only when its `VERSION` is ours
