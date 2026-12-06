@@ -7,9 +7,9 @@
 (function () {
     var LM = window.legendmod;
     window._lmMergeDescriptors(LM, {
-        /** The one writer of window.agarioLEVEL: the raw account response (packet-dispatcher.js) and the game over XP update. */
+        /** window.agarioLEVEL of the raw account response (packet-dispatcher.js), through its owner lmIdentitySet (agar-identity.js, STATE-9b). */
         _lmSetAgarioLevel(level) {
-            window.agarioLEVEL = level;
+            window.lmIdentitySet({ agarioLEVEL: level }, 'raw-102');
         },
         countPps() {
             const Time = Date.now();
@@ -183,10 +183,8 @@
                     this.user.xp = gXp;
                     this.user.nextLevelXp = gNextXp;
                 }
-                this._lmSetAgarioLevel(gLevel);
                 /* updateOfficialXpPanel reads these; without them the XP text kept the pre-game values. */
-                window.agarioXP = gXp;
-                window.agarioNextXP = gNextXp;
+                window.lmIdentitySet({ agarioLEVEL: gLevel, agarioXP: gXp, agarioNextXP: gNextXp }, 'game-over');
                 window.updateOfficialXpPanel(gLevel, exp);
             }
             /* ═══ CHALLENGES ═══ */

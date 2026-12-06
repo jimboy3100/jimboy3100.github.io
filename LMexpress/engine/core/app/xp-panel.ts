@@ -292,14 +292,7 @@ window.updateOfficialXpPanel = function (
             )
         );
 
-    window.agarioLEVEL =
-        lvlVal;
-
-    window.agarioXP =
-        currentXp;
-
-    window.agarioNextXP =
-        totalXp;
+    window.lmIdentitySet({ agarioLEVEL: lvlVal, agarioXP: currentXp, agarioNextXP: totalXp }, 'xp-panel');
 
     /*
      * Legend Mod's compact level panel.

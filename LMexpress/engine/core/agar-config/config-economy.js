@@ -282,7 +282,7 @@ function userLeaguesInfoResponse() {
             window.lastWeekLeaguesResponse = detail;
         }
         else {
-            window.lastLeaguesResponse = detail;
+            window.lmIdentitySet({ lastLeaguesResponse: detail }, 'legacy-leagues');
             window.currentLeaguesResponse = detail;
         }
         console.log('[LM] Leagues data dispatched (' + entries.length + ' entries, isLastWeek=' + isLastWeek + ')');

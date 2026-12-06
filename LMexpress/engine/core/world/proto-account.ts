@@ -410,7 +410,7 @@
                     console.log("[LM] Friend List Update received:", flu);
                     var friendArr = flu.userFriends || flu.friends || [];
                     var totalOnline = flu.totalOnlineFriends || 0;
-                    window._friendListData = { friends: friendArr, totalOnline: totalOnline };
+                    window.lmIdentitySet({ _friendListData: { friends: friendArr, totalOnline: totalOnline } }, 'friend-list');
                     /* this.user is created by the login response; do not let an early push skip the event */
                     if (this.user) this.user.friendList = friendArr;
                     this._lmUiDocEvent('friendListUpdate', { friends: friendArr, totalOnline: totalOnline });
@@ -442,7 +442,7 @@
                     if (isLastWeek) {
                         window.lastWeekLeaguesResponse = lr;
                     } else {
-                        window.lastLeaguesResponse = lr;
+                        window.lmIdentitySet({ lastLeaguesResponse: lr }, 'leagues-131');
                     }
                     /* Field 8 is a realmInfo message; keep the flat avatarUrl/realm/realmId the UI reads. */
                     (['league', 'country', 'world', 'friends'] as const).forEach(function (listName) {

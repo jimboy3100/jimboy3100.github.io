@@ -49,7 +49,7 @@
         activeModal = null;
     }
     function resetFriends() {
-        window._friendListData = null;
+        window.lmIdentitySet({ _friendListData: null }, 'friends-reset');
         var modal = activeModal;
         releaseModal(modal);
         if (modal)

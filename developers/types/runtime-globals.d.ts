@@ -321,7 +321,7 @@ interface Window {
     lmAccountReady: () => boolean;
     /* boot/runtime-globals.js: the Dying Light threat of the last frame */
     lmDlThreat: () => LmDlThreatSnapshot;
-    /* account/user-info.js (agar-config/agar-auth.js, boot/runtime-globals.js reset it): the LM score */
+    /* the LM score: an accessor of agar-config/agar-identity.js, written through lmIdentitySet (STATE-9b) */
     LMscore: number;
     /* boot/core-init.js */
     thelegendmodproject: () => void;

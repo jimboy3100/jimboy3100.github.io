@@ -186,7 +186,8 @@ interface Window {
     _lmLoginResponseAt?: number;
     _lmLoginHasLeaguesInfo?: boolean | undefined;
     _wasLoggedInOfficial?: boolean;
-    /* proto-account.js: the league responses (config-economy.js and leagues-modal.js store theirs too) and the pass */
+    /* proto-account.js: the league responses (config-economy.js and leagues-modal.js store theirs too) and the pass;
+     * lastLeaguesResponse and _friendListData: accessors of agar-identity.js, written through lmIdentitySet (STATE-9b) */
     lastLeaguesResponse: LmLeaguesInfoDetail | null;
     lastWeekLeaguesResponse: LmLeaguesInfoDetail | null;
     lastLeaguesPassUpdate: LmProtoFields | null;

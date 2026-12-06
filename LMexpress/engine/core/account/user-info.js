@@ -27,7 +27,7 @@
              * do NOT overwrite a previously known score. */
             if (rawAllTimeScore !== null && !isNaN(rawAllTimeScore) && rawAllTimeScore > 0) {
                 window._lastAllTimeScore = rawAllTimeScore;
-                window.LMscore = Math.trunc(rawAllTimeScore / 2000000);
+                window.lmIdentitySet({ LMscore: Math.trunc(rawAllTimeScore / 2000000) }, 'user-info stats');
             }
             var allTimeScore = window._lastAllTimeScore || 0;
             var lmScoreVal = window.LMscore || 0;
@@ -130,8 +130,7 @@
              * variable. Do not store it in window.agarioID.
              */
             if (i.displayName) {
-                window.agarioProfileName =
-                    String(i.displayName).trim();
+                window.lmIdentitySet({ agarioProfileName: String(i.displayName).trim() }, 'user-info');
                 /* Populate userfirstname/userlastname from the server-confirmed
                  * display name when they aren't already set (e.g. Discord login,
                  * or any provider that doesn't go through doFB/doGl). */
@@ -147,9 +146,7 @@
                     catch (e) { }
                 }
             }
-            window.agarioLEVEL = level;
-            window.agarioXP = xp;
-            window.agarioNextXP = nextLevelXp;
+            window.lmIdentitySet({ agarioLEVEL: level, agarioXP: xp, agarioNextXP: nextLevelXp }, 'user-info');
             window.updateOfficialXpPanel(level, exp);
             /* LW: Extract UID and social ID from decoded protobuf userInfo.
              * Server sends userId="provider$UUID" (e.g. "discord$abc-123-def").
@@ -159,14 +156,13 @@
                 i.userId) {
                 var parts = i.userId.split('$');
                 if (parts.length >= 2) {
-                    window.expandingLandUID =
-                        parts[1].substr(0, 36);
+                    window.lmIdentitySet({ expandingLandUID: parts[1].substr(0, 36) }, 'user-info');
                     $("#UserProfileUUID1").val(window.expandingLandUID);
                     console.log('[LW 102] Expanding Land UID from protobuf:', window.expandingLandUID);
                 }
                 /* realmInfo.realmId (field 2) is the social ID; realmInfo has no userId field. */
                 if (i.realmInfo && i.realmInfo.realmId) {
-                    window.agarioID = i.realmInfo.realmId;
+                    window.lmIdentitySet({ agarioID: i.realmInfo.realmId }, 'user-info');
                     try {
                         localStorage.setItem("agarioID", window.agarioID);
                     }
@@ -184,8 +180,7 @@
                  * Display name is separate from realmInfo.userId.
                  */
                 if (i.displayName) {
-                    window.agarioProfileName =
-                        String(i.displayName).trim();
+                    window.lmIdentitySet({ agarioProfileName: String(i.displayName).trim() }, 'user-info');
                     var profileName = document.querySelector('.agario-profile-name');
                     if (profileName) {
                         profileName.textContent =

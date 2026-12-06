@@ -148,9 +148,7 @@
         appUser.level = level;
         appUser.xp = xp;
         appUser.nextLevelXp = nextXp;
-        window.agarioLEVEL = level;
-        window.agarioXP = xp;
-        window.agarioNextXP = nextXp;
+        window.lmIdentitySet({ agarioLEVEL: level, agarioXP: xp, agarioNextXP: nextXp }, 'profile-sync');
 
         if (typeof window.updateOfficialXpPanel === 'function') {
             window.updateOfficialXpPanel(level, percent);

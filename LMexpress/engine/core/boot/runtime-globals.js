@@ -601,7 +601,7 @@ if (typeof document !== 'undefined' && document && typeof document.addEventListe
 window.renderDelay = 0;
 //window.specificRecordedProtocol = []
 window.chatLimit = 15;
-window.LMscore = 0;
+/* window.LMscore: 0 until the account's stats (agar-identity.js lmIdentitySet owns it, STATE-9b) */
 //inject gamepad libraries if Mobile
 //var isMobile = window.orientation > -1; //false for PC, true for mobile 
 /* jQuery.browser no longer exists (jQuery 3), so detect a touch-only device the same way play.html does (touch laptops have a mouse). */

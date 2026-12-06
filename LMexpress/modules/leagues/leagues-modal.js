@@ -804,8 +804,7 @@
              */
             window.currentLeaguesResponse =
                 detail;
-            window.lastLeaguesResponse =
-                detail;
+            window.lmIdentitySet({ lastLeaguesResponse: detail }, 'leagues-modal');
             /*
              * Resolve and freeze the user from My League before rendering the
              * currently selected category.

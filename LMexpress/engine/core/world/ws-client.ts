@@ -143,8 +143,7 @@
                                 _previousDomain
                             );
                         } else {
-                            window.lastLeaguesResponse =
-                                null;
+                            window.lmIdentitySet({ lastLeaguesResponse: null }, 'domain-change');
 
                             window.currentLeaguesResponse =
                                 null;
@@ -157,7 +156,7 @@
                         }
 
                         if (_previousDomain === 'expandingland') {
-                            window.expandingLandUID = '';
+                            window.lmIdentitySet({ expandingLandUID: '' }, 'domain-change');
                         }
                     }
 

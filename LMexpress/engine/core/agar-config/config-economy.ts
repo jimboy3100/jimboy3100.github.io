@@ -383,7 +383,7 @@ function userLeaguesInfoResponse() {
         if (isLastWeek) {
             window.lastWeekLeaguesResponse = detail;
         } else {
-            window.lastLeaguesResponse = detail;
+            window.lmIdentitySet({ lastLeaguesResponse: detail }, 'legacy-leagues');
             window.currentLeaguesResponse = detail;
         }
 

@@ -891,6 +891,10 @@ ok(M.lastValidPacket === 1, 'an incomplete world update (_lmWuIncomplete): not v
     uctx.window = uctx;
     vm.createContext(uctx);
     vm.runInContext(uiHooksSrc, uctx);
+    /* lmIdentitySet (agar-identity.js, STATE-9b: the friend list and the leagues response go through it);
+     * without lmStateCell here it writes the window names */
+    const idSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/agar-config/agar-identity.js'), 'utf8').replace(/\r\n/g, '\n');
+    vm.runInContext(idSrc.slice(idSrc.indexOf('/* lmIdentitySet:'), idSrc.indexOf('(function installOfficialAgarIdentityCapture')) + '\nwindow.lmIdentitySet = lmIdentitySet;', uctx);
     const names = ['_lmUiNotice', '_lmUiDocEvent', 'disconnectMessage', '_lmProtoIapResponse', '_lmProtoNoProperResponse', '_lmProtoFriendList',
         '_lmProtoLeaguesInfo', '_lmProtoLeaguesPass', '_lmProtoPartyMembership', '_lmProtoUserRewards', '_lmProtoOpenPotionForProduct',
         '_lmProtoOpenPotion', '_lmProtoSkinDelete', '_lmProtoArenaPhase'];

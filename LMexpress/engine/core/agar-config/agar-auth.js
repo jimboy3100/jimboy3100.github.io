@@ -712,8 +712,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             'userInfo' in window.legendmod) {
             window.legendmod.userInfo = null;
         }
-        window.lastLeaguesResponse =
-            null;
+        window.lmIdentitySet({ lastLeaguesResponse: null }, 'account reset');
         window.currentLeaguesResponse =
             null;
         window.lastWeekLeaguesResponse =
@@ -905,7 +904,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 clearInterval(window._lmQuestTicker);
                 window._lmQuestTicker = null;
             }
-            window._friendListData = null;
+            window.lmIdentitySet({ _friendListData: null }, 'account reset');
             $('#quest-active, #xp-active, #mass-active').empty();
             document.dispatchEvent(new CustomEvent('lm-timed-events-updated'));
         }
@@ -1000,15 +999,13 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             window._lw_loginNotifShown = false;
             /* The website does not load the official client, so its 'logout' event that
              * clears these never fires there; clear the cached account identity here too. */
-            window.lmIdentitySet({ agarioUID: '', agarioEncodedUID: '', agarioProfileName: '', expandingLandUID: '', loggedIn: false }, 'logout');
+            window.lmIdentitySet({ agarioUID: '', agarioEncodedUID: '', agarioProfileName: '', expandingLandUID: '', loggedIn: false, lastLeaguesResponse: null }, 'logout');
             /* (agar-identity's removeIdentityValue is private to that file: never called from here) */
             try {
                 localStorage.removeItem('agarioUID');
                 localStorage.removeItem('agarioEncodedUID');
             }
             catch (e) { }
-            window.lastLeaguesResponse =
-                null;
             window.currentLeaguesResponse =
                 null;
             window.lastWeekLeaguesResponse =
@@ -1045,7 +1042,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 slc.style.display = '';
             console.log('[LW AUTH] Logout — all login state cleared');
             /* Clear LM level on logout — it must come from server, not localStorage */
-            window.LMscore = 0;
+            window.lmIdentitySet({ LMscore: 0 }, 'logout');
             window._lastAllTimeScore = 0;
             try {
                 localStorage.removeItem('LMscore');

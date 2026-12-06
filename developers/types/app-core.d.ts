@@ -452,8 +452,8 @@ interface Window {
     getOfficialAgarXpState(fallbackLevel?: unknown, fallbackXp?: unknown, fallbackLimit?: unknown): LmOfficialXpState;
     updateLegendXpPanel: () => void;
     updateOfficialXpPanel: (level?: string | number | null, expPercent?: string | number | null) => void;
-    /* account/user-info.js, app/xp-panel.js (world/proto-arena.js, modules/profile/profile-sync.js): the
-     * account's level, XP and the XP of the next level */
+    /* the account's level, XP and the XP of the next level: accessors of agar-config/agar-identity.js,
+     * written through lmIdentitySet (STATE-9b; undefined until the account's first level) */
     agarioLEVEL: number;
     agarioXP: number;
     agarioNextXP: number;

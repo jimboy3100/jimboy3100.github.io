@@ -186,12 +186,7 @@ window.updateOfficialXpPanel = function (level, expPercent) {
         Math.max(0, Math.min(100, isFinite(resolvedPercent)
             ? resolvedPercent
             : 0));
-    window.agarioLEVEL =
-        lvlVal;
-    window.agarioXP =
-        currentXp;
-    window.agarioNextXP =
-        totalXp;
+    window.lmIdentitySet({ agarioLEVEL: lvlVal, agarioXP: currentXp, agarioNextXP: totalXp }, 'xp-panel');
     /*
      * Legend Mod's compact level panel.
      */
