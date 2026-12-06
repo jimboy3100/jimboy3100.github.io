@@ -18,28 +18,46 @@ const cp = require("node:child_process");
 /* the generated inventory.js of another TypeScript project: required by its shape */
 const { changedFiles } = require('../audit/inventory.js');
 let cases = 0;
-function fixture(fn) {
-    cases++;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-change-'));
-    const git = (...args) => cp.execFileSync('git', args, {
+function gitIn(dir) {
+    return (...args) => cp.execFileSync('git', args, {
         cwd: dir, stdio: ['ignore', 'pipe', 'pipe']
     }).toString().trim();
-    const put = (p, s) => {
+}
+function putIn(dir) {
+    return (p, s) => {
         fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
         fs.writeFileSync(path.join(dir, p), s);
     };
+}
+/* the base repository is built once (each git start costs a lot on a busy Windows machine) and copied
+ * into a fresh folder per case, so every case still starts from the same untouched repository */
+let template = '';
+function baseRepository() {
+    if (template)
+        return template;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-change-base-'));
+    template = dir;
+    const git = gitIn(dir), put = putIn(dir);
+    git('init', '-q', '-b', 'master');
+    git('config', 'user.name', 'Regression');
+    git('config', 'user.email', 'fixture@example.invalid');
+    git('config', 'core.autocrlf', 'false');
+    git('config', 'commit.gpgsign', 'false');
+    put('a.ts', 'base\n');
+    put('b.js', 'base\n');
+    put('.gitignore', 'ignored.tmp\n');
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    git('branch', 'baseline');
+    return dir;
+}
+function fixture(fn) {
+    cases++;
+    const base = baseRepository();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-change-'));
+    const git = gitIn(dir), put = putIn(dir);
     try {
-        git('init', '-q', '-b', 'master');
-        git('config', 'user.name', 'Regression');
-        git('config', 'user.email', 'fixture@example.invalid');
-        git('config', 'core.autocrlf', 'false');
-        git('config', 'commit.gpgsign', 'false');
-        put('a.ts', 'base\n');
-        put('b.js', 'base\n');
-        put('.gitignore', 'ignored.tmp\n');
-        git('add', '.');
-        git('commit', '-qm', 'base');
-        git('branch', 'baseline');
+        fs.cpSync(base, dir, { recursive: true });
         fn({ dir, git, put,
             actual: (base = 'baseline') => Array.from(changedFiles(dir, base)),
             /* the former single net diff against the merge base */
@@ -153,5 +171,11 @@ function assertChangeInventory() {
         fs.rmSync(dir, { recursive: true, force: true });
     }
 }
-assertChangeInventory();
+try {
+    assertChangeInventory();
+}
+finally {
+    if (template)
+        fs.rmSync(template, { recursive: true, force: true });
+}
 console.log('change inventory: ' + cases + ' cases ok');

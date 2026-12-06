@@ -28,25 +28,42 @@ interface Fixture {
     old(): string[];
 }
 let cases = 0;
-function fixture(fn: (f: Fixture) => void): void {
-    cases++;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-change-'));
-    const git = (...args: string[]): string => cp.execFileSync('git', args, {
+function gitIn(dir: string): (...args: string[]) => string {
+    return (...args: string[]): string => cp.execFileSync('git', args, {
         cwd: dir, stdio: ['ignore', 'pipe', 'pipe']
     }).toString().trim();
-    const put = (p: string, s: string): void => {
+}
+function putIn(dir: string): (p: string, s: string) => void {
+    return (p: string, s: string): void => {
         fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
         fs.writeFileSync(path.join(dir, p), s);
     };
+}
+/* the base repository is built once (each git start costs a lot on a busy Windows machine) and copied
+ * into a fresh folder per case, so every case still starts from the same untouched repository */
+let template = '';
+function baseRepository(): string {
+    if (template) return template;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-change-base-'));
+    template = dir;
+    const git = gitIn(dir), put = putIn(dir);
+    git('init', '-q', '-b', 'master');
+    git('config', 'user.name', 'Regression');
+    git('config', 'user.email', 'fixture@example.invalid');
+    git('config', 'core.autocrlf', 'false');
+    git('config', 'commit.gpgsign', 'false');
+    put('a.ts', 'base\n'); put('b.js', 'base\n');
+    put('.gitignore', 'ignored.tmp\n');
+    git('add', '.'); git('commit', '-qm', 'base'); git('branch', 'baseline');
+    return dir;
+}
+function fixture(fn: (f: Fixture) => void): void {
+    cases++;
+    const base = baseRepository();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-change-'));
+    const git = gitIn(dir), put = putIn(dir);
     try {
-        git('init', '-q', '-b', 'master');
-        git('config', 'user.name', 'Regression');
-        git('config', 'user.email', 'fixture@example.invalid');
-        git('config', 'core.autocrlf', 'false');
-        git('config', 'commit.gpgsign', 'false');
-        put('a.ts', 'base\n'); put('b.js', 'base\n');
-        put('.gitignore', 'ignored.tmp\n');
-        git('add', '.'); git('commit', '-qm', 'base'); git('branch', 'baseline');
+        fs.cpSync(base, dir, { recursive: true });
         fn({ dir, git, put,
             actual: (base = 'baseline') => Array.from(changedFiles(dir, base)),
             /* the former single net diff against the merge base */
@@ -124,5 +141,6 @@ function assertChangeInventory(): void {
     try { assert.throws(() => changedFiles(dir, 'baseline')); }
     finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
-assertChangeInventory();
+try { assertChangeInventory(); }
+finally { if (template) fs.rmSync(template, { recursive: true, force: true }); }
 console.log('change inventory: ' + cases + ' cases ok');
