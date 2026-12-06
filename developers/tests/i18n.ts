@@ -1,7 +1,7 @@
 // Translations: the language packs (developers/i18n/src), the generated files, the runtime
 // (languages/lm-i18n.js, lib/lm-i18n.js), the old globals and the hard-coded text scanner.
 // Usage: node developers/tests/i18n.js [--update]   (--require-complete is accepted for old scripts and ignored;
-// --update lowers the legacy language pack handler writes baseline, never raises it)
+// --update lowers the legacy handler writes and legacy global readers baselines, never raises them)
 // New and changed texts are written in English only: a text another language does not have yet passes
 // (the player sees the English one) and is only counted; node developers/i18n/todo.js lists them.
 'use strict';
@@ -11,6 +11,7 @@ import vm = require('vm');
 import cp = require('child_process');
 import inlineFixture = require('./lib/inline-fixture');
 import sourceAst = require('./lib/source-ast');
+import i18nLegacy = require('./lib/i18n-legacy');
 import type tsApi = require('typescript');
 const { execSync } = cp;
 
@@ -58,7 +59,9 @@ const ok = (cond: unknown, msg: string): void => { if (!cond) { failed++; consol
 /* The legacy language pack handler (LMexpress/utils/LanguagePackHandler.ts) writes texts into the menus one by one;
  * texts move to data-i18n attributes instead (DUP-15). Its writes are counted on the syntax tree, so comments never
  * count: calls of .text / .html / .val with an argument and of .attr with a value (or an object of values). The count
- * may only go down (developers/tests/fixtures/i18n-legacy-baseline.json; --update lowers it, never raises it). */
+ * may only go down (developers/tests/fixtures/i18n-legacy-baseline.json; --update lowers it, never raises it). The same
+ * baseline holds the browser TS sources that read the Languageletter/Premadeletter/Externalletter globals (readerFiles)
+ * and their reads (readerRefs), both lower only (counted by tests/lib/i18n-legacy, DUP-14). */
 const LEGACY_BASELINE = path.join(__dirname, 'fixtures', 'i18n-legacy-baseline.json');
 function legacyWrites(src: string, file: string): number {
     const ts = sourceAst.loadCompiler();
@@ -1142,8 +1145,10 @@ async function chatTranslationRun(o: ChatFixtureOpts, mode: string): Promise<Cha
         const handlerRel = 'LMexpress/utils/LanguagePackHandler.ts';
         const handlerSrc = fs.readFileSync(path.join(repo, handlerRel), 'utf8');
         const baseRaw: unknown = JSON.parse(fs.readFileSync(LEGACY_BASELINE, 'utf8'));
-        const base = { about: '', count: NaN };
+        const base = { about: '', count: NaN, readerFiles: NaN, readerRefs: NaN };
         if (baseRaw && typeof baseRaw === 'object' && 'count' in baseRaw && typeof baseRaw.count === 'number') base.count = baseRaw.count;
+        if (baseRaw && typeof baseRaw === 'object' && 'readerFiles' in baseRaw && typeof baseRaw.readerFiles === 'number') base.readerFiles = baseRaw.readerFiles;
+        if (baseRaw && typeof baseRaw === 'object' && 'readerRefs' in baseRaw && typeof baseRaw.readerRefs === 'number') base.readerRefs = baseRaw.readerRefs;
         if (baseRaw && typeof baseRaw === 'object' && 'about' in baseRaw && typeof baseRaw.about === 'string') base.about = baseRaw.about;
         ok(Number.isInteger(base.count), 'legacy writes baseline ' + path.relative(repo, LEGACY_BASELINE) + ' has a whole-number count');
         const count = legacyWrites(handlerSrc, handlerRel);
@@ -1157,11 +1162,30 @@ async function chatTranslationRun(o: ChatFixtureOpts, mode: string): Promise<Cha
         const withinBaseline = (n: number, limit: number): boolean => n <= limit;
         ok(copyCount === count + 1 && withinBaseline(count, count) && !withinBaseline(copyCount, count),
             'legacy writes self-test: an added write counts and fails a baseline at the current count, comments do not count (' + count + ' -> ' + copyCount + ')');
-        if (process.argv.indexOf('--update') >= 0 && count < base.count) {
-            console.log('legacy writes baseline lowered from ' + base.count + ' to ' + count);
-            base.count = count;
-            fs.writeFileSync(LEGACY_BASELINE, JSON.stringify(base, null, 1) + '\n');
-        }
+        ok(Number.isInteger(base.readerFiles) && Number.isInteger(base.readerRefs), 'legacy global readers baseline has whole-number readerFiles and readerRefs');
+        const readers = i18nLegacy.legacyReaders(repo);
+        const cur = { files: readers.files.length, refs: readers.refs };
+        /* self-test on synthetic text: bare, window. and lmWinGet reads count; comments, strings and other properties do not */
+        const ts = sourceAst.loadCompiler();
+        ok(i18nLegacy.legacyReads(ts, "toastr.info(Premadeletter0); window.Languageletter1; lmWinGet('Externalletter2');", 'x.ts') === 3
+            && i18nLegacy.legacyReads(ts, "// Premadeletter0\nvar s = 'Externalletter2'; o.Languageletter3; ({ Premadeletter4: 1 });", 'y.ts') === 0
+            && i18nLegacy.readersVerdict({ files: cur.files + 1, refs: cur.refs + 1 }, cur) === 'fail'
+            && i18nLegacy.readersVerdict({ files: cur.files, refs: cur.refs + 1 }, cur) === 'fail'
+            && i18nLegacy.readersVerdict({ files: cur.files + 1, refs: cur.refs }, cur) === 'split',
+        'legacy global readers self-test: reads count, comments / strings / other properties do not, one more read fails the baseline');
+        const update = process.argv.indexOf('--update') >= 0;
+        const lower = { count: update && count < base.count, files: update && cur.files < base.readerFiles, refs: update && cur.refs < base.readerRefs };
+        if (lower.count) { console.log('legacy writes baseline lowered from ' + base.count + ' to ' + count); base.count = count; }
+        if (lower.files) { console.log('legacy global reader files baseline lowered from ' + base.readerFiles + ' to ' + cur.files); base.readerFiles = cur.files; }
+        if (lower.refs) { console.log('legacy global reads baseline lowered from ' + base.readerRefs + ' to ' + cur.refs); base.readerRefs = cur.refs; }
+        if (lower.count || lower.files || lower.refs) fs.writeFileSync(LEGACY_BASELINE, JSON.stringify(base, null, 1) + '\n');
+        const verdict = i18nLegacy.readersVerdict(cur, { files: base.readerFiles, refs: base.readerRefs });
+        const readersLine = 'legacy global readers: ' + cur.files + ' files, ' + cur.refs + ' reads (baseline ' + base.readerFiles + ' files, ' + base.readerRefs + ' reads';
+        ok(verdict !== 'fail', readersLine + ', may only go down). Take the text from lmT(\'<pack key>\') / data-i18n instead of the' +
+            ' Languageletter/Premadeletter/Externalletter globals. Readers: ' + readers.files.join(', '));
+        if (verdict === 'split') console.log('warning: legacy global reader files rose to ' + cur.files + ' with no new reads (a module split): allowed');
+        if (cur.files < base.readerFiles || cur.refs < base.readerRefs) console.log('improvement: ' + readersLine + '); lower the baseline: node developers/tests/i18n.js --update');
+        else console.log(readersLine + ')');
         ok(withinBaseline(count, base.count), 'legacy writes in ' + handlerRel + ': ' + count + ' (baseline ' + base.count + ', may only go down).' +
             ' Give the element a data-i18n / data-i18n-<attr> attribute with the pack key instead (LMi18n.apply fills it on every language change)');
         if (count < base.count) console.log('improvement: ' + (base.count - count) + ' fewer legacy write(s) in ' + handlerRel + '; lower the baseline: node developers/tests/i18n.js --update');

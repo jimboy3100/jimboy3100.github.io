@@ -1546,7 +1546,8 @@
         "developers/tests/pixiscene-deep.js",
         "developers/tests/test-budgets.js",
         "developers/tests/lib/pixi-page.js",
-        "developers/tests/lib/test-budgets.js"
+        "developers/tests/lib/test-budgets.js",
+        "developers/tests/lib/i18n-legacy.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1787,7 +1788,8 @@
         "developers/tests/pixiscene-deep.ts",
         "developers/tests/test-budgets.ts",
         "developers/tests/lib/pixi-page.ts",
-        "developers/tests/lib/test-budgets.ts"
+        "developers/tests/lib/test-budgets.ts",
+        "developers/tests/lib/i18n-legacy.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

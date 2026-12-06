@@ -1,4 +1,6 @@
 {
- "about": "Legacy writes ratchet of developers/tests/i18n.js: count is the number of .text / .html / .val calls with an argument and .attr calls with a value (outside comments) in LMexpress/utils/LanguagePackHandler.ts, the handler that writes the menu texts one by one. Texts move to data-i18n attributes instead. It may only go down: lower it with node developers/tests/i18n.js --update, never raise it.",
- "count": 212
+ "about": "Legacy writes ratchet of developers/tests/i18n.js: count is the number of .text / .html / .val calls with an argument and .attr calls with a value (outside comments) in LMexpress/utils/LanguagePackHandler.ts, the handler that writes the menu texts one by one. Texts move to data-i18n attributes instead. readerFiles is the number of browser TS sources (developers/typescript.sources.json, monitor and LanguagePackHandler.ts excluded) that read a Languageletter* / Premadeletter* / Externalletter* global (bare, window.X or lmWinGet/lmWinSet('X'), outside comments), and readerRefs is the number of those reads; they take the text from lmT('<pack key>') / data-i18n instead. readerRefs may never rise; readerFiles may rise only when readerRefs does not (a pure module split, reported as a warning). All of them may only go down: lower them with node developers/tests/i18n.js --update, never raise them.",
+ "count": 212,
+ "readerFiles": 24,
+ "readerRefs": 157
 }

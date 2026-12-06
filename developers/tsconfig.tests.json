@@ -251,6 +251,7 @@
     "tests/pixiscene-deep.ts",
     "tests/test-budgets.ts",
     "tests/lib/pixi-page.ts",
-    "tests/lib/test-budgets.ts"
+    "tests/lib/test-budgets.ts",
+    "tests/lib/i18n-legacy.ts"
   ]
 }
