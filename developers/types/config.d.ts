@@ -1403,7 +1403,7 @@ interface Window {
  *   - another folder's reader or writer breaks on the precise type:
  *     _leagueCurrentUserIdentity (leagues-modal.js reads it || {}), proLicenceUID (boot/init.js,
  *     premium.js pass it on as a string), agarversionDestinations (agar-versions.js indexes it by text;
- *     skins/skinrotator-page.ts declares it optional), bots and _lmBotsMax (gui-context-chat.js keeps
+ *     skins/skinrotator-page.ts declares it optional), bots (gui-context-chat.js keeps
  *     the number in a string variable), mesega (native-proto.js writes it possibly undefined,
  *     app-skin-upload.js calls encode unguarded), LMSkinStorage (app-skins.js tests put()'s result as
  *     a promise);
@@ -1412,3 +1412,10 @@ interface Window {
  *     agar-actions.js stores an unchecked Function), _lmUserGifts (rewards.js writes claimable),
  *     _lmOfficialAgarUPNG (shop-uploader.js resolves window.UPNG, which may be undefined);
  *   - logout: agar-auth.js passes arguments on with apply(this, arguments). */
+/* WF-3: the window names engine/core/{world,app,replay,ui,stats,account,rooms,render,spectator,multibox,
+ * economy} read that engine/master and engine/core/agar-config write (EnvConfig, LMagarioheaders,
+ * LM_CUSTOM_SKINS_CDN and EquippableSkins are declared above with their writers) */
+interface Window {
+    /* agar-config/agar-actions.js: the most bots Start may start */
+    _lmBotsMax: number;
+}

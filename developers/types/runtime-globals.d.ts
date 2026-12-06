@@ -350,3 +350,11 @@ interface Window {
     _lmCore_server_browser?: boolean;         /* engine/core/ui/server-browser.js */
     _lmCore_team_panels?: boolean;            /* engine/core/ui/team-panels.js */
 }
+
+/* WF-3: the window names boot/runtime-globals.js and loader/feature-loaders.js write that
+ * engine/core/{world,app,replay,account,rooms} read */
+interface Window {
+    /* boot/runtime-globals.js (_lmOnSkinResolver): the vanilla skins, id -> URL (unset until the
+     * GameConfiguration and the skin resolver are there) */
+    VanillaSkinUrlMap?: Record<string, string>;
+}

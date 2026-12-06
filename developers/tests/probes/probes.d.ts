@@ -167,7 +167,6 @@ interface Window {
     LMMyThemes?: unknown;
     LMPerf?: unknown;
     LMReplayStudio?: LmProbeReplayStudioApi;
-    LMWinStack?: unknown;
     LMAccessibility?: { sync(): void };
     LM_THEME_SCHEMA?: Record<string, readonly number[]>;
     VanillaSkinUrlMap?: Record<string, string>;
@@ -187,7 +186,6 @@ interface Window {
     setcanvasbgname?: () => void;
     lmApplyLanguagePack?: (...args: unknown[]) => void;
     lmPractice?: (action: string) => void;
-    lmReplayStudio?: (action: string, arg?: unknown) => unknown;
     lmShowStopwatch?: unknown;
     lmThemeChanged?: () => void;
     lmThemeData?: () => { bg?: string };

@@ -1046,9 +1046,6 @@ interface Window {
     _lmPurchaseFailToast: (what: string, reason: unknown) => void;
     _lmTrimChatToasts: () => void;
     _lmRecentErrors: string[];
-    /* stats/history-badges.js (agar-config/agar-auth.js clears it): the server match history of the
-     * account (102 type 1081; askedAt: Date.now() of the request, at: of the reply), null: not asked */
-    _lmServerMatchHistory: { state: string; askedAt: number; at?: number; games: LmServerGame[] } | null;
     /* stats/history-badges.js */
     _lmLoginHint: () => string;
     _lmSplitDelay: (n?: number) => number;
@@ -1057,4 +1054,18 @@ interface Window {
     _lmBadgesLast?: { earned: string[]; toasted: string[] };
     _lmEventState: LmElEventState | null;
     _lmEventTimer: number | null;
+}
+
+/* WF-3: the window names engine/core/stats writes that were still read through the Window index */
+/* window._lmServerMatchHistory (stats/history-badges.js; agar-config/agar-auth.js clears it): the
+ * server match history of the account (102 type 1081): asked at, answered at (at), its games */
+interface LmServerMatchHistory {
+    state: 'loading' | 'noreply' | 'done';
+    askedAt: number;
+    at?: number;
+    games: LmServerGame[];
+}
+interface Window {
+    /* stats/history-badges.js (unset until the first request or login) */
+    _lmServerMatchHistory?: LmServerMatchHistory | null;
 }

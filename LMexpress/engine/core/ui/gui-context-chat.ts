@@ -16,7 +16,7 @@ function setGUIEvents() {
     }
     window.bots.nameLM = storedbotsname;
     $('#botsNameLM').val(storedbotsname)
-    var storedbotsamount = localStorage.getItem("localStoredBotsAmount");
+    var storedbotsamount: string | number | null = localStorage.getItem("localStoredBotsAmount");
     if (storedbotsamount == null || storedbotsamount === "") {
         storedbotsamount = window._lmBotsMax;
 

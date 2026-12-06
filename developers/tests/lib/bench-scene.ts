@@ -167,7 +167,7 @@ interface BenchSession {
     rec: { slot: number | null | undefined; live: boolean | undefined };
     sock?: FakeSocket;
     w: SimWorld;
-    prevFull?: boolean;
+    prevFull?: boolean | undefined;
     socketsRequested?: number;
     socketsActual?: number;
     timer?: ReturnType<typeof setInterval>;

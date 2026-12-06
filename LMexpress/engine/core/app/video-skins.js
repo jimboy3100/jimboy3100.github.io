@@ -719,7 +719,7 @@ function lmSoundVolume(key) {
 /* video skin volume: their own "Video skin sound level" (Settings > Skins) times the master volume,
  * through the sound mixer (ogario/modules/notifications.js) when it is loaded: lowered for a moment
  * by a chat sound when "audioDucking" is on (off by default) */
-/** @param {unknown} v @returns {number} */
+/** @param {number} v @returns {number} */
 function _lmVideoVol(v) {
     var m = window.LMNotifications;
     if (m && typeof m.videoVolume === 'function')

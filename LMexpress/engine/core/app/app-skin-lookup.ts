@@ -365,7 +365,7 @@
              * for both and could switch skin whenever a frame changed renderer). */
             var partyUrl = (nick && color && typeof LM !== 'undefined' && LM && LM.gameMode === ':party') ?
                 (this._lmSkinAt(_k.nc, useC, allowNameVanilla) || this._lmSkinAt(_k.nh, useC, allowNameVanilla)) : null;
-            var skinUrl = ownUrl || partyUrl || (useC ? this.teamSkinUrl(nick) : null) ||
+            var skinUrl: string | null | undefined = ownUrl || partyUrl || (useC ? this.teamSkinUrl(nick) : null) ||
                 (nick ? (
                     this._lmSkinAt(nick, useC, allowNameVanilla) ||
                     this._lmSkinAt(_k.nh, useC, allowNameVanilla) ||

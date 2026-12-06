@@ -633,11 +633,11 @@ type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBe
  *     shift()), _lmRewardPresentation (a label no entry has),
  *     the leagues responses (_leagueCurrentUserIdentity, currentLeaguesResponse, lastLeaguesResponse,
  *     lastWeekLeaguesResponse, _captureLeagueCurrentUserIdentity, _resolveOfficialLeaguePrizeData,
- *     renderLeaguesContent, _renderLastWeekContent: each writer has its own shape), LMNotifications
- *     (app-chat-upload.js apply(N, arguments)), LMDirector (ws-aim-auth.js), LMReplayStudio (written as
+ *     renderLeaguesContent, _renderLastWeekContent: each writer has its own shape), LMDirector
+ *     (ws-aim-auth.js cursorX / cursorY), LMReplayStudio (written as
  *     { lib } first, command() called unguarded), LMPracticeSim (practice.js reads it as its own PrSim);
  *   - another Window view declares it otherwise: LMi18n, lmT (the public site pages, i18n/runtime.ts,
- *     nicks/), agarversionDestinations (skins/skinrotator-page.ts), LMWinStack, LMAccessibility,
+ *     nicks/), agarversionDestinations (skins/skinrotator-page.ts), LMAccessibility,
  *     LMAnalytics, lmThemeData (developers/tests/probes/probes.d.ts);
  *   - typed by another area, without the members these readers use: agarApp (LmAgarApp), hotkeysCommand,
  *     toastr, ogarcopythelb, LMSkinResolver (LmSkinResolver);
@@ -1277,4 +1277,47 @@ interface Window {
     voiceStarted?: null | boolean;
     /* modules/winstack.js */
     _lmWinStackLoaded?: boolean;
+}
+
+/* WF-3: the window names LMexpress/modules write that engine/core/{app,rooms} read */
+/* window.LMNotifications (modules/notifications.js): the Notification centre and the sound mixer;
+ * showAlways shows a toast even when its category is muted (app/app-chat-upload.js passes its own
+ * arguments object on, which apply takes as an array-like) */
+interface LmNotifyShowAlways {
+    (type: string, message: unknown, title?: unknown, options?: unknown): unknown;
+    apply(thisArg: unknown, args: IArguments): unknown;
+}
+type LmNotifyAudio = (HTMLMediaElement & { _lmDuckL?: boolean }) | null | undefined;
+interface LmNotificationsApi {
+    record(type: string, message: unknown, title?: unknown): { id: number; t: number; ty: string; c: string; m: string } | null;
+    showAlways: LmNotifyShowAlways;
+    items(): Array<{ id: number; t: number; type: string; category: string; text: string }>;
+    unread(): number;
+    markAllRead(): void;
+    clear(): void;
+    open(): void;
+    close(): void;
+    toggle(): void;
+    refresh(): void;
+    isMuted(cat: string): boolean;
+    setMuted(cat: string, on: unknown): void;
+    reloadPrefs(): void;
+    soundVolume(channel: string): number;
+    duckPlayback(audio: LmNotifyAudio, channel: string, p?: Promise<void>): void;
+    channelVolume(channel: string): number;
+    videoVolume(base: number): number;
+    play(audio: LmNotifyAudio, channel?: string, gain?: unknown): void;
+    categories: string[];
+}
+/* window.LMWinStack (modules/winstack.js): the window stacking; escFor: Esc closes el (false: another
+ * window takes it) */
+interface LmWinStackApi {
+    front(el: HTMLElement | null): void;
+    escFor(el: HTMLElement | null, e?: Event & { _lmEscTaken?: boolean }): boolean;
+    _core: { order(bases: number[], keepTop: boolean): number[] };
+    _stack(): HTMLElement[];
+}
+interface Window {
+    LMNotifications?: LmNotificationsApi;
+    LMWinStack?: LmWinStackApi;
 }

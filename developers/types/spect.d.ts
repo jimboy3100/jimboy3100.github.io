@@ -309,4 +309,6 @@ interface Window {
     lmFullMapRetry?: () => number;
     /* spect.js: the capture listener that marks a menu use (made and added at the first death menu) */
     _lmMbMenuUse: (e: Event) => void;
+    /* spect-controller.js lmSpecSetMode: the Full Map spectator mode is on (WF-3) */
+    fullSpectator?: boolean;
 }
