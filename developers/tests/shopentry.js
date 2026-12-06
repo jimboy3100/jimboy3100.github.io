@@ -186,6 +186,53 @@ function makeJq(handlers) {
         runRest();
     });
 }
+/* SEC-10b: master-config.js reads agar.io's `EnvConfig = {...}` as a plain object literal, never runs it.
+ * A real-shaped literal replaces window.EnvConfig (all keys kept) and stores the four keys; an expression,
+ * a concatenation or a __proto__ key is rejected with one warning, no write and the old EnvConfig kept. */
+function envConfigParseChecks() {
+    const mcSrc = rd('LMexpress/engine/master/master-config.js');
+    const run = (literal) => {
+        const writes = [];
+        const warns = [];
+        const calls = [];
+        const chain = { done: () => chain, fail: () => chain, then: () => chain };
+        const el = {};
+        el.removeAttr = el.attr = el.text = el.show = el.hide = () => el;
+        el.val = () => '';
+        const jq = Object.assign(() => el, {
+            ajax: (a, b) => {
+                calls.push({ url: typeof a === 'string' ? a : a.url, opts: b || {} });
+                return chain;
+            }
+        });
+        const ctx = {
+            console: { log() { }, debug() { }, error() { }, warn: (...a) => { warns.push(a); } },
+            Promise, CustomEvent: function () { }, dispatchEvent() { }, $: jq, agarversion: 'v15/10935/',
+            document: { URL: 'https://agar.io/' },
+            localStorage: { getItem: () => null, setItem: (k, v) => { writes.push([k, String(v)]); } }
+        };
+        ctx.window = ctx;
+        ctx.self = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(mcSrc, ctx, { filename: 'master-config.js' });
+        const before = ctx.EnvConfig;
+        const idx = calls.find((c) => c.url === '//agar.io/index.html');
+        if (idx && idx.opts.success)
+            idx.opts.success('<script>window.EnvConfig = ' + literal.replace(/^EnvConfig = /, '') + ';</script>');
+        return { ctx, before, writes, warns, fetched: !!idx };
+    };
+    const good = run('EnvConfig = { fb_app_id: 677505792353827, google_client_id: "x.apps.googleusercontent.com", ' +
+        'master_url: "https://webbouncer-live-v8-0.agario.miniclippt.com", configVersion: "3", custom_skins_url: \'https://cdn/x/\', }');
+    const env = good.ctx.EnvConfig || {};
+    check('SEC-10b: master-config.js reads a real-shaped agar.io EnvConfig literal as data (all keys kept, four stored)', good.fetched && env !== good.before && env.fb_app_id === 677505792353827 &&
+        env.google_client_id === 'x.apps.googleusercontent.com' &&
+        env.master_url === 'https://webbouncer-live-v8-0.agario.miniclippt.com' && env.configVersion === '3' &&
+        env.custom_skins_url === 'https://cdn/x/' && good.writes.length === 4 && good.warns.length === 0, { env, writes: good.writes, warns: good.warns });
+    for (const bad of ['EnvConfig = { a: (globalThis.__lmPwn = 1) }', 'EnvConfig = { a: "x" + y }', 'EnvConfig = { __proto__: "x" }']) {
+        const r = run(bad);
+        check('SEC-10b: master-config.js rejects the EnvConfig literal ' + bad + ' (nothing runs, nothing stored, one warning)', r.fetched && r.ctx.__lmPwn === undefined && r.ctx.EnvConfig === r.before && r.writes.length === 0 && r.warns.length === 1, { pwn: r.ctx.__lmPwn, same: r.ctx.EnvConfig === r.before, writes: r.writes, warns: r.warns });
+    }
+}
 async function runRest() {
     /* ═══ 2. app-skin-upload.js .quick-custom-skin click handler ═══ */
     {
@@ -1876,6 +1923,7 @@ async function runRest() {
         uCtx.LM.utils.hexToRgb = hex;
         check('DUP-01: LM.skins.parseCellColor converts through LM.utils.hexToRgb over ' + colorRows.length + ' rows, \'\' for no value or an invalid one', colorBad.length === 0 && delegated, { colorBad, delegated, seen });
     }
+    envConfigParseChecks();
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

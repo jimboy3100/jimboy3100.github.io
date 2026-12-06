@@ -111,6 +111,121 @@ if (!(document.URL &&
             console.debug("[Master] Could not refresh EnvConfig:", status, errorThrown);
         },
         success(sketchContents) {
+            /* agar.io's `EnvConfig = {...}` read as data: a plain object of string / number / true / false / null
+             * values (comments and a trailing comma allowed). Anything else (an identifier, a call, an operator,
+             * a template, a nested object or array, text after the closing brace, or the keys __proto__,
+             * constructor, prototype) gives null, so nothing from the fetched page is ever run. */
+            function _lmParseEnvConfigLiteral(text) {
+                var i = 0, n = text.length;
+                var out = {};
+                function skip() {
+                    for (;;) {
+                        while (i < n && /\s/.test(text.charAt(i)))
+                            i++;
+                        if (text.startsWith("//", i)) {
+                            var eol = text.indexOf("\n", i);
+                            i = eol < 0 ? n : eol + 1;
+                        }
+                        else if (text.startsWith("/*", i)) {
+                            var end = text.indexOf("*/", i + 2);
+                            if (end < 0) {
+                                i = n + 1;
+                                return;
+                            }
+                            i = end + 2;
+                        }
+                        else
+                            return;
+                    }
+                }
+                function str() {
+                    var q = text.charAt(i), j = i + 1, raw = "";
+                    while (j < n && text.charAt(j) !== q) {
+                        var ch = text.charAt(j);
+                        if (ch === "\\") {
+                            var nx = text.charAt(j + 1);
+                            raw += (q === "'" && nx === "'") ? "'" : ch + nx;
+                            j += 2;
+                            continue;
+                        }
+                        raw += (q === "'" && ch === '"') ? '\\"' : ch;
+                        j++;
+                    }
+                    if (j >= n)
+                        return null;
+                    i = j + 1;
+                    try {
+                        var v = JSON.parse('"' + raw + '"');
+                        return typeof v === "string" ? v : null;
+                    }
+                    catch (e) {
+                        return null;
+                    }
+                }
+                function value() {
+                    var ch = text.charAt(i);
+                    if (ch === '"' || ch === "'") {
+                        var s = str();
+                        return s === null ? undefined : s;
+                    }
+                    var num = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(text.slice(i));
+                    if (num) {
+                        i += num[0].length;
+                        var f = Number(num[0]);
+                        return isFinite(f) ? f : undefined;
+                    }
+                    var word = /^[A-Za-z_$][\w$]*/.exec(text.slice(i));
+                    if (!word)
+                        return undefined;
+                    i += word[0].length;
+                    return word[0] === "true" ? true : word[0] === "false" ? false : word[0] === "null" ? null : undefined;
+                }
+                skip();
+                if (text.charAt(i) !== "{")
+                    return null;
+                i++;
+                for (;;) {
+                    skip();
+                    if (text.charAt(i) === "}") {
+                        i++;
+                        break;
+                    }
+                    var key = null;
+                    var k0 = text.charAt(i);
+                    if (k0 === '"' || k0 === "'")
+                        key = str();
+                    else {
+                        var id = /^[A-Za-z_$][\w$]*/.exec(text.slice(i));
+                        if (id) {
+                            key = id[0];
+                            i += key.length;
+                        }
+                    }
+                    if (key === null || key === "__proto__" || key === "constructor" || key === "prototype")
+                        return null;
+                    skip();
+                    if (text.charAt(i) !== ":")
+                        return null;
+                    i++;
+                    skip();
+                    var v = value();
+                    if (v === undefined)
+                        return null;
+                    out[key] = v;
+                    skip();
+                    if (text.charAt(i) === ",") {
+                        i++;
+                        continue;
+                    }
+                    if (text.charAt(i) === "}") {
+                        i++;
+                        break;
+                    }
+                    return null;
+                }
+                skip();
+                return i === n ? out : null;
+            }
             if (typeof sketchContents !== "string") {
                 console.warn("[Master] Agar.io index returned no text EnvConfig source");
                 return;
@@ -120,16 +235,15 @@ if (!(document.URL &&
                 console.warn("[Master] EnvConfig declaration was not found in Agar.io index");
                 return;
             }
-            try {
-                new Function('"use strict";\n' +
-                    "window." +
-                    envConfigMatch[0] +
-                    ";")();
-            }
-            catch (envConfigError) {
-                console.error("[Master] Failed to evaluate EnvConfig:", envConfigError);
+            var envLiteral = envConfigMatch[0];
+            var parsedEnv = _lmParseEnvConfigLiteral(envLiteral.slice(envLiteral.indexOf("{")));
+            if (!parsedEnv) {
+                console.warn("[Master] EnvConfig literal rejected (not a plain object of literals)");
                 return;
             }
+            var env = {};
+            Object.assign(env, parsedEnv);
+            window.EnvConfig = env;
             if (!window.EnvConfig ||
                 typeof window.EnvConfig !== "object") {
                 console.warn("[Master] Evaluated EnvConfig is invalid");
