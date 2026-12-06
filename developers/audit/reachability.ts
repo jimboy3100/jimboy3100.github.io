@@ -7,7 +7,9 @@
 // otherwise the file is kept as a candidate (evidence for UNKNOWN, not for deletion).
 // Usage: node developers/audit/reachability.js   (runs the audit and prints the totals)
 'use strict';
+import path = require('path');
 import refMod = require('./references');
+import buildTs = require('../tools/build-typescript');
 const { patternMatches } = refMod;
 
 interface ReachInfo {
@@ -174,6 +176,58 @@ function orphanGroups(files: readonly string[], scan: Map<string, ReachScanEntry
         .sort((a, b) => b.size - a.size);
 }
 
+interface SourceOwner {
+    outputs: string[];
+    via: string;
+    fallback?: string;
+}
+/* a JSON file of the repository; a malformed manifest stops the audit instead of being skipped */
+function jsonFile(readText: (rel: string) => string, rel: string): unknown {
+    try { return JSON.parse(readText(rel)); } catch (e) { throw new Error(rel + ': ' + (e instanceof Error ? e.message : String(e))); }
+}
+function listOf(v: unknown, key: string, rel: string): unknown[] {
+    if (typeof v === 'object' && v !== null && key in v) {
+        const list: unknown = Reflect.get(v, key);
+        if (Array.isArray(list)) return list;
+    }
+    throw new Error(rel + ': no ' + key + ' list');
+}
+const NODE_OUT: Record<string, string> = { '.ts': '.js', '.cts': '.cjs', '.mts': '.mjs' };
+/* SOURCE owners: the TypeScript sources of developers/typescript.sources.json (source -> output), the
+   scripts inlined into pages (inline region: script output -> page) and the members of the
+   developers/tsconfig.*.json projects (.ts -> .js, .cts -> .cjs, .mts -> .mjs, .d.ts -> none; never served,
+   so DEVELOPMENT when no output has a class); the audit gives each the class of its output */
+function sourceOwners(repoFiles: readonly string[], readText: (rel: string) => string): Map<string, SourceOwner> {
+    const owners = new Map<string, SourceOwner>();
+    const add = (p: string, out: string | null, via: string, fallback?: string): void => {
+        const o = owners.get(p);
+        if (!o) { owners.set(p, fallback ? { outputs: out ? [out] : [], via, fallback } : { outputs: out ? [out] : [], via }); return; }
+        if (out && o.outputs.indexOf(out) < 0) o.outputs.push(out);
+    };
+    const manifest = 'developers/typescript.sources.json';
+    const rows: { source: string; output: string }[] = [];
+    for (const r of listOf(jsonFile(readText, manifest), 'sources', manifest)) {
+        const source: unknown = typeof r === 'object' && r !== null ? Reflect.get(r, 'source') : undefined;
+        const output: unknown = typeof r === 'object' && r !== null ? Reflect.get(r, 'output') : undefined;
+        if (typeof source !== 'string' || typeof output !== 'string') throw new Error(manifest + ': a row without source and output');
+        rows.push({ source, output });
+        add(source, output, 'typescript.sources.json');
+    }
+    for (const region of buildTs.activeInlineRegions(rows)) add(region.scriptOutput, region.output, 'inline region of ' + region.output);
+    for (const rel of repoFiles) {
+        if (!/^developers\/tsconfig\.[^/]+\.json$/.test(rel)) continue;
+        for (const f of listOf(jsonFile(readText, rel), 'files', rel)) {
+            if (typeof f !== 'string') throw new Error(rel + ': files holds a non-string');
+            const p = path.posix.normalize('developers/' + f);
+            if (owners.has(p)) continue;
+            const ext = /\.d\.[cm]?ts$/.test(p) ? '' : path.posix.extname(p);
+            const out = NODE_OUT[ext];
+            add(p, out ? p.slice(0, -ext.length) + out : null, 'node project ' + rel, 'DEVELOPMENT');
+        }
+    }
+    return owners;
+}
+
 /* the chain of files from an entry point to p */
 function chain(reached: Map<string, ReachInfo>, p: string, max?: number): string[] {
     const out: string[] = [];
@@ -187,7 +241,7 @@ function chain(reached: Map<string, ReachInfo>, p: string, max?: number): string
     return out.reverse();
 }
 
-const api = { reach, orphanGroups, chain, named, stemOf, tokenize, patternFiles };
+const api = { reach, orphanGroups, chain, named, stemOf, tokenize, patternFiles, sourceOwners };
 Object.assign(module.exports, api);
 
 if (require.main === module) {

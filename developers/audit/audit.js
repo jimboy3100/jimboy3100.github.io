@@ -29,9 +29,11 @@ const reachMod = require("./reachability");
 const netMod = require("./network");
 const { inventory, textFiles, readTexts, requireCompleteTextScan, otherRepoTexts, globMatcher, readJson, git } = invMod;
 const { duplicateGroups, folderPairs } = dupMod;
-const { reach, orphanGroups, chain, named } = reachMod;
+const { reach, orphanGroups, chain, named, sourceOwners } = reachMod;
 const { runtimeLoaded } = netMod;
 const CLASSES = ['ACTIVE', 'COMPATIBILITY', 'GENERATED', 'DEVELOPMENT', 'DUPLICATE', 'HISTORICAL', 'UNREACHABLE', 'UNKNOWN'];
+/* SOURCE inheritance: the strongest class among the outputs of a source wins */
+const SOURCE_RANK = ['ACTIVE', 'COMPATIBILITY', 'GENERATED', 'DEVELOPMENT', 'HISTORICAL'];
 /* folder that holds the other repositories (next to the main checkout, also from a worktree) */
 function reposBase(repo) {
     if (process.env.LM_AUDIT_REPOS)
@@ -342,6 +344,53 @@ function classify(ctx) {
         }
         first.set(p, { cls, why, from, rule: r });
     }
+    /* SOURCE: a TypeScript source, a node project member or an inlined script takes the class of what it is
+       built into (reachability.js sourceOwners); a page never fetches a .ts, so for one the inherited class
+       replaces the reach result (no inherited class and no fallback: the second loop decides, and the summary
+       lists it); a script output keeps a reach class other than HISTORICAL; a GENERATED, DEVELOPMENT or
+       COMPATIBILITY rule still wins */
+    const owners = sourceOwners(inv.sorted, ctx.readText);
+    const inheritedCache = new Map();
+    const strongest = (a, b) => !a ? b : !b ? a : SOURCE_RANK.indexOf(b.cls) < SOURCE_RANK.indexOf(a.cls) ? b : a;
+    const inherit = (p, seen) => {
+        const hit = inheritedCache.get(p);
+        if (hit !== undefined)
+            return hit;
+        const o = owners.get(p);
+        if (!o || seen.has(p))
+            return null;
+        seen.add(p);
+        let best = null;
+        for (const out of o.outputs) {
+            const own = first.get(out)?.cls;
+            best = strongest(best, own && SOURCE_RANK.indexOf(own) >= 0 ? { cls: own, out } : null);
+            const up = inherit(out, seen);
+            best = strongest(best, up ? { cls: up.cls, out } : null);
+        }
+        inheritedCache.set(p, best);
+        return best;
+    };
+    const sourceClass = new Map();
+    for (const [p, o] of owners) {
+        const c = first.get(p);
+        if (!c || (c.rule && (c.rule.class === 'GENERATED' || c.rule.class === 'DEVELOPMENT' || c.rule.class === 'COMPATIBILITY')))
+            continue;
+        const isSource = /\.[cm]?ts$/.test(p);
+        if (!isSource && c.cls && c.cls !== 'HISTORICAL')
+            continue;
+        const got = inherit(p, new Set());
+        if (got)
+            sourceClass.set(p, { cls: got.cls, why: 'SOURCE of ' + got.out + ' (' + o.via + ')', from: [got.out, p] });
+        else if (o.fallback)
+            sourceClass.set(p, { cls: o.fallback, why: 'SOURCE (' + o.via + '; not served)', from: undefined });
+        else if (isSource)
+            sourceClass.set(p, { cls: undefined, why: undefined, from: undefined });
+    }
+    for (const [p, s] of sourceClass) {
+        const c = first.get(p);
+        if (c)
+            first.set(p, { cls: s.cls, why: s.why, from: s.from, rule: c.rule });
+    }
     /* duplicates and unknowns need the classes above */
     const usedClass = (q) => { const c = first.get(q); return !!(c && (c.cls === 'ACTIVE' || c.cls === 'COMPATIBILITY' || c.cls === 'GENERATED')); };
     for (const f of inv.files) {
@@ -390,7 +439,7 @@ function classify(ctx) {
     }
     const byPath = new Map(files.map((x) => [x.path, x]));
     const orphans = orphanGroups(files.filter((x) => x.class === 'UNREACHABLE' || x.class === 'UNKNOWN' || x.class === 'HISTORICAL' || x.class === 'DUPLICATE').map((x) => x.path), scan, sizeOf);
-    return { files, byPath, groups, A, C, H, roots, compatRoots, histRoots, external, externalPatterns, orphans };
+    return { files, byPath, groups, A, C, H, roots, compatRoots, histRoots, external, externalPatterns, orphans, owners };
 }
 function mib(n) { return (n / 1048576).toFixed(2) + ' MiB'; }
 function summarize(ctx, res, missing, top) {
@@ -426,6 +475,10 @@ function summarize(ctx, res, missing, top) {
     lines.push('');
     lines.push('Groups of files that only reference each other (not reached from any entry point):');
     res.orphans.slice(0, top).forEach((g) => lines.push('  ' + mib(g.size).padStart(10) + '  ' + g.files.length + ' files: ' + g.files.slice(0, 6).join(', ') + (g.files.length > 6 ? ', ...' : '')));
+    lines.push('');
+    const unusedOutput = [...res.owners].filter(([p]) => { const c = res.byPath.get(p)?.class; return c === 'UNKNOWN' || c === 'UNREACHABLE'; });
+    lines.push('TypeScript sources whose output is not used: ' + unusedOutput.length);
+    unusedOutput.slice(0, top).forEach(([p, o]) => lines.push('  ' + p + ' -> ' + o.outputs.map((q) => q + ' [' + (res.byPath.get(q)?.class ?? 'missing') + ']').join(', ')));
     lines.push('');
     const byDir = {};
     for (const f of res.files) {
