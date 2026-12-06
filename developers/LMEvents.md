@@ -103,7 +103,7 @@ Each unit spawns with the nick of its slot's profile (the main nick only when th
 
 ## Dying Light
 
-The Dying Light expansion (`extras/dyinglight.js`) is an optional look that changes nothing of the
+The Dying Light expansion (`LMexpress/utils/dyinglight.js`) is an optional look that changes nothing of the
 player's theme, settings, profiles, hotkeys or chat commands. Its script is loaded the first time
 the player turns it on, so `window.LMDyingLight` (and `dyingLightChange`) only exist from then on;
 while it is off every hook in the game is a single flag check.
