@@ -97,7 +97,7 @@
         return String(el && el.value || '').trim().slice(0, 30);
     }
     function nick() {
-        var n = root.ogarcopythelb && root.ogarcopythelb.nick;
+        var n: string | null | undefined = root.ogarcopythelb && root.ogarcopythelb.nick;
         if (!n) { var el = root.document && /** @type {HTMLInputElement | null} */ ((root.document.getElementById('nick')) as HTMLInputElement | null); n = el && el.value; }
         return String(n || '').slice(0, 30);
     }

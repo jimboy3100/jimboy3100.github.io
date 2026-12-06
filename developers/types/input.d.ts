@@ -250,7 +250,8 @@ interface LmPbNode {
 interface Window {
     /* engine/gamepad.js: the file has run (a second copy returns) */
     _lmGamepadLoaded?: boolean;
-    /* engine/hotkeysCommand.js: the hotkey commands (the bare global hotkeysCommand, above) */
+    /* engine/hotkeysCommand.js: the hotkey commands (the bare global hotkeysCommand, above), read
+     * through window by engine/gamepad.js, engine/core/app/app-menu.js and modules/smalltools.js */
     hotkeysCommand: Record<string, LmHotkeyCommand>;
     /* app/app-menu.js (input-handlers.js, gui-context-chat.js read it): the hotkeys (see hotkeys above) */
     hotkeys: Record<string, string>;
@@ -265,6 +266,6 @@ interface Window {
     /* the reader is a function constructor (input-handlers.js Node): packet-dispatcher.js calls it with new */
     get _lmPbNode(): new (view: DataView, offset: number) => LmPbNode;
     set _lmPbNode(v: (this: LmPbNode, view: DataView, offset: number) => void);
-    addKeyListeners?: ((...args: unknown[]) => void) | undefined;   /* (as tests/probes/probes.d.ts declares it) */
+    addKeyListeners?: ((...args: unknown[]) => void) | undefined;   /* (the browser probes read it too) */
     spectateBlind: () => void;
 }

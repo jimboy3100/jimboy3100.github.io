@@ -211,12 +211,13 @@
      * holds a hold command owns its release: then this neither presses it again nor releases it */
     /** @param {string} id */
     function runHotkey(id: string) {
-        var hc = W.hotkeysCommand, c = hc && hc[id];
+        const hc = W.hotkeysCommand, c = hc && hc[id];
         if (!c || typeof c.keyDown !== 'function') return;
         var hold = typeof c.keyUp === 'function';
         if (hold && heldElsewhere(id)) return;
         try { c.keyDown(); } catch (e) { console.warn('[LM tools] ' + id, e); }
-        if (hold) setTimeout(function () { if (!heldElsewhere(id)) { try { c.keyUp?.(); } catch (e) { } } }, 250);
+        /* a keyUp gone by then threw into the empty catch; the test skips it (the same no-op) */
+        if (hold) setTimeout(function () { if (!heldElsewhere(id)) { try { if (c.keyUp) c.keyUp(); } catch (e) { } } }, 250);
     }
 
     var styleDone = false;

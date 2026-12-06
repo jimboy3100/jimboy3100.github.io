@@ -16,7 +16,7 @@
     const A = window.LMAccessibility;
     const s = window.legendmod5;
     need('modules loaded', !!(T && typeof T.open === 'function' && A && typeof A.sync === 'function'));
-    if (!T || !A || !s)
+    if (!T || !A || !A.sync || !s)
         return { fail, info };
     const KEYS = ['lmRadialMenu', 'lmSmallTools'], stored = {};
     KEYS.forEach((k) => { try {

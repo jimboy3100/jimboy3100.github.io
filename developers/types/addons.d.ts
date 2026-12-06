@@ -174,14 +174,6 @@ interface LmDeltaApiExportImport<T = unknown> {
     export(): T;
     import(data: T): void;
 }
-interface LmDeltaToastr {
-    __LM_CHATCMD_HOOKED__?: boolean;
-    info(msg: string, title?: string, opts?: Record<string, unknown>): unknown;
-    warning(msg: string, title?: string, opts?: Record<string, unknown>): unknown;
-    error(msg: string, title?: string, opts?: Record<string, unknown>): unknown;
-    success(msg: string, title?: string, opts?: Record<string, unknown>): unknown;
-    [key: string]: unknown;
-}
 interface LmDeltaWebSocket extends WebSocket {
     _isLegendPrivate?: boolean;
 }
@@ -227,7 +219,7 @@ interface LmDeltaAddonWindow {
     profiles?: LmDeltaApiExportImport;
     settings?: LmDeltaApiExportImport;
     theme?: LmDeltaApiExportImport;
-    toastr?: LmDeltaToastr;
+    toastr?: LmToastr;   /* lm-globals.d.ts */
     HTMLInputElement: typeof HTMLInputElement;
     HTMLSelectElement: typeof HTMLSelectElement;
     WebSocket: LmDeltaWebSocketConstructor;

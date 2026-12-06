@@ -23,7 +23,7 @@
         return v;
     }
     /* without a window: the function's this (undefined here in strict mode) */
-    var W = typeof window !== 'undefined' ? window :  ((this) as Window);
+    var W = typeof window !== 'undefined' ? window :  ((this) as typeof window);
     if (W._lmMobileEditorLoaded) return;
     W._lmMobileEditorLoaded = true;
     var KEY = 'lm-mobile-layouts';

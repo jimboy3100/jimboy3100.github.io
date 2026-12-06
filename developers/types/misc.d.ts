@@ -8,6 +8,17 @@
  * so shop.js reads it once the table exists (typeof check) */
 type LmProLicenceUsers = NonNullable<NonNullable<typeof ProLicenceUsersTable>['ProLicenceUsers']>;
 
+/* ---- developers/tests/lib/bench-scene.js (the dense-world benchmark in the page) ---- */
+/* window.LMBenchDense: the part developers/bench/pixi-mesh-page.js uses (BenchFullApi of bench-scene.ts
+ * is the whole API): the running scene (on false and no name while none runs) and its pause */
+interface LmBenchDenseApi {
+    state(): { on: boolean; name?: string };
+    pause(paused?: boolean): void;
+}
+interface Window {
+    LMBenchDense?: LmBenchDenseApi;
+}
+
 /* ---- utils/foggy.js (the vendor jQuery plugin $.fn.foggy) ---- */
 /* its settings (the defaults merged with the options) */
 interface LmFoggySettings { opacity: number; blurRadius: number; quality: number; cssFilterSupport: boolean; }

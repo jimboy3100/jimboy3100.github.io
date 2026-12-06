@@ -621,26 +621,34 @@ type HeApi = {
  * and play state before a change, null once restored; read back by server/snez-relay.js) */
 type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBefore?: string | null; playerColorBefore?: string | null; playBefore?: boolean | null };
 
+/* ------------------------------------------------------------------ module APIs on window */
+/* window.LMAccessibility (modules/accessibility.js): written as { _core } first, the rest once the
+ * file has set up (sync: the options again, force: remeasure the HUD) */
+interface LmAccessibilityApi {
+    _core: object;
+    sync?: (force?: boolean) => void;
+    remeasure?: () => void;
+    _hudTimerOn?: () => boolean;
+}
+/* window.LMAnalytics (modules/analytics.js, frozen): sync (the option and the listeners again), paint
+ * (a view into an element of the Replays window) and the pure parts for the tests */
+interface LmAnalyticsApi {
+    readonly sync: () => void;
+    paint(host?: HTMLElement | null, which?: string | null, fresh?: boolean): void;
+    readonly core: { readonly encodeCell: (x: number, y: number) => string; readonly [part: string]: unknown };
+}
+
 /* ------------------------------------------------------------------ page globals on window
  * The window.X names LMexpress/modules/** reads or writes (outside shop/ and store/: shop.d.ts), each
  * under the file that writes it. A name another area writes is declared with that area's types
  * (app.d.ts, app-core.d.ts, config.d.ts, world.d.ts ...). The modules read most of them through a
- * variable typed Window (W, root), which does not see the bare-name globals of typeof globalThis.
- * Still on the any index, for the change that types their readers:
- *   - a reader breaks on the precise type: realmode (server-search.js returns it from a void callback),
- *     proLicenceUID, previousnickname, commandMsg, otherMsg (null where a string is passed on),
- *     _lmConfigPopupQueue (closures over its shift()),
- *     the leagues responses (_leagueCurrentUserIdentity, currentLeaguesResponse, lastLeaguesResponse,
- *     lastWeekLeaguesResponse, _captureLeagueCurrentUserIdentity, _resolveOfficialLeaguePrizeData,
- *     renderLeaguesContent, _renderLastWeekContent: each writer has its own shape),
- *     LMPracticeSim (practice.js reads it as its own PrSim);
- *   - another Window view declares it otherwise: LMi18n, lmT (the public site pages, i18n/runtime.ts,
- *     nicks/ and lib/lm-public-*.js test window.lmT, always a function once typed),
- *     agarversionDestinations (skins/skinrotator-page.ts; deal-utils.js and agar-versions.js index it
- *     by string keys inside callbacks), LMAccessibility, LMAnalytics (developers/tests/probes/probes.d.ts:
- *     the probes call members the modules add after they create the object);
- *   - typed by another area, without the members these readers use: agarApp (LmAgarApp),
- *     toastr, ogarcopythelb, LMSkinResolver (LmSkinResolver);
+ * variable typed Window (W, root), which does not see the bare-name globals of typeof globalThis;
+ * lmT is the bare-name function of lm-globals.d.ts (no Window member: the public site pages and nicks/
+ * test window.lmT before they call it), which discovery.js, notifications.js, practice-sim.js and
+ * LMmobile/LMmobile-editor.js read through a root typed typeof window.
+ * Still on the any index, for the change that types their readers in another area:
+ *   - LMPracticeSim: practice.js reads it as its own PrSim, which is not practice-sim.js's API (its
+ *     worlds' ex is the exercise's own state): typing it needs that file's types here;
  *   - the window[name] = globals[name] export loops and the computed names (chat-media.js pic<n>urlimg,
  *     userscripts.js Userscript<n>, panel-toggles.js flags): a typed export needs a code change. */
 /* window.LMReplayStudio (modules/replaystudio.js): { lib } as soon as the file runs (the tests use
@@ -820,8 +828,11 @@ interface Window {
     Premadeletter63?: string;
     Premadeletter66?: string;
     Premadeletter67?: string;
+    /* engine/core/settings/map-settings.js (its top-level var): the player's profile */
+    ogarcopythelb?: LmPlayerProfile;
     /* modules/accessibility.js */
     _lmA11yLoaded?: boolean;
+    LMAccessibility?: LmAccessibilityApi;
     /* modules/admin/admin.js */
     _lmAdminLoaded?: boolean;
     AdminClanSymbol: string;
@@ -841,6 +852,7 @@ interface Window {
     LMAgarTool?: LmAgarToolApi;
     /* modules/analytics.js */
     _lmAnalyticsLoaded?: boolean;
+    LMAnalytics?: LmAnalyticsApi;
     /* modules/auth/auth.js */
     _lmAuthModuleLoaded?: boolean;
     _lmExtendedMenuEnabled?: () => boolean;

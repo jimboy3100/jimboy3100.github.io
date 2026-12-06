@@ -14,7 +14,7 @@ declare var module: { exports: unknown } | undefined;
  * seconds (30 s base = agar.io's 30 s + 2.33% of the mass), a cell eats another 1.25x its mass
  * once its centre is inside (radius - other radius / 3), viruses of 100 mass pop cells into up
  * to 16 pieces and split after being fed 7 times. */
-(function (root: Window | null) {
+(function (root: typeof window | null) {
     'use strict';
     function simNeed<T>(v: T | null | undefined): T { /* the checked non-null cast: a missing value throws, as the cast did */
         if (v == null) throw new TypeError('practice-sim: a needed value is not set');

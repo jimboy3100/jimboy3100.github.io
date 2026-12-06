@@ -395,10 +395,13 @@
     /** @param {string} type @param {unknown} message @param {unknown} [title] @param {unknown} [_options] */
     function showAlways(type, message, title, _options) {
         var t = root.toastr;
-        if (!t || TYPES.indexOf(type) < 0 || typeof t[type] !== 'function')
+        if (!t || TYPES.indexOf(type) < 0)
             return undefined;
-        var fn = t[type]._lmOriginal || t[type];
-        if (fn !== t[type] && enabled()) {
+        var show = t[type];
+        if (typeof show !== 'function')
+            return undefined;
+        var fn = show._lmOriginal || show;
+        if (fn !== show && enabled()) {
             try {
                 record(type, message, title);
             }

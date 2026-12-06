@@ -14,7 +14,7 @@
  * asks LMNotifications.soundVolume / videoVolume where it plays a sound and reports the started
  * playback with duckPlayback (LMNotifications.play does both).
  */
-(/** @param {Window} root */ function (root: Window) {
+(/** @param {Window} root */ function (root: typeof window) {
     'use strict';
     function ntNeed<T>(v: T | null | undefined): T { /* the checked non-null cast: a missing value throws, as the cast did */
         if (v == null) throw new TypeError('notifications: a needed value is not set');
@@ -342,9 +342,11 @@
     /** @param {string} type @param {unknown} message @param {unknown} [title] @param {unknown} [_options] */
     function showAlways(type: string, message: unknown, title?: unknown, _options?: unknown) {
         var t = root.toastr;
-        if (!t || TYPES.indexOf(type) < 0 || typeof t[type] !== 'function') return undefined;
-        var fn = t[type]._lmOriginal || t[type];
-        if (fn !== t[type] && enabled()) { try { record(type, message, title); } catch (e) { } }
+        if (!t || TYPES.indexOf(type) < 0) return undefined;
+        var show = t[type];
+        if (typeof show !== 'function') return undefined;
+        var fn = show._lmOriginal || show;
+        if (fn !== show && enabled()) { try { record(type, message, title); } catch (e) { } }
         return fn.apply(t, Array.prototype.slice.call(arguments, 1));
     }
 

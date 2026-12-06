@@ -19,7 +19,7 @@
  */
 (/** @this {unknown} undefined (strict mode); window is used in a page */ function (this: unknown) {
     'use strict';
-    var W = typeof window !== 'undefined' ? window : /** @type {Window} */ ((this) as Window);
+    var W = typeof window !== 'undefined' ? window : /** @type {Window} */ ((this) as typeof window);
     if (W._lmDiscoveryLoaded) return;
     W._lmDiscoveryLoaded = true;
 
@@ -176,7 +176,7 @@
     function isPhone() { return !!(W._lmMobileHost && typeof W._lmMobileHost.openEditor === 'function'); }
     function visibleCards() { return CARDS.filter(function (c) { return !c.phoneOnly || isPhone(); }); }
     function mainColor() {
-        var ds = W.defaultSettings;
+        var ds: Window['defaultSettings'] = W.defaultSettings;   /* Window's view (the bare name is any) */
         var c = ds && typeof ds.menuMainColor === 'string' && /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$/i.test(ds.menuMainColor) ? ds.menuMainColor : '#01d9cc';
         /* the theme variable first, so a theme change shows at once */
         return 'var(--lm-mc,' + c + ')';

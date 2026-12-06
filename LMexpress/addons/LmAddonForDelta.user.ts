@@ -2035,7 +2035,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             const orig = win.toastr![type];
             if (typeof orig !== "function") return;
 
-            win.toastr![type] = function (this: LmDeltaToastr, msg: string, title?: string, opts?: Record<string, unknown>) {
+            win.toastr![type] = function (this: LmToastr, msg: string, title?: string, opts?: object) {
                 try {
                     if (typeof msg === "string" && shouldParse(msg)) {
                         const t = String(msg);

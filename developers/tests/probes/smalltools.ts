@@ -30,7 +30,7 @@
   const A = window.LMAccessibility;
   const s = window.legendmod5 as unknown as Record<string, unknown> | undefined;
   need('modules loaded', !!(T && typeof T.open === 'function' && A && typeof A.sync === 'function'));
-  if (!T || !A || !s) return { fail, info };
+  if (!T || !A || !A.sync || !s) return { fail, info };
   const KEYS = ['lmRadialMenu', 'lmSmallTools'], stored: Record<string, string | null> = {};
   KEYS.forEach((k) => { try { stored[k] = localStorage.getItem(k); } catch (e) { } });
   const OPTS = ['a11yTextScale', 'a11yHudTextScale'], keep: Record<string, unknown> = {};

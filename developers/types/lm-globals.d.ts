@@ -227,6 +227,8 @@ interface Window {
     lmStateTable: LmStateTableFactory;            /* engine/core/boot/lib-guard.js (STATE-2) */
     /* engine/core/boot/lib-guard.js (event-driven EV-6): the one writer of isFreeSpectate */
     lmSetFreeSpectate: (conn: LmFreeSpectateConn | null | undefined, on: boolean) => boolean;
+    /* vendor/toastr.min.js (absent until it has loaded); the bare name toastr stays any below */
+    toastr?: LmToastr;
 }
 /* lmStateCell (engine/core/boot/lib-guard.js): one owned value with its one writer. An event's data
  * carries value and from only when they are plain (LMEvents freezes what it passes) */
@@ -306,12 +308,20 @@ interface LmStateTable<S, O, W extends string = string> {
 type LmStateTableFactory = <S, O, P = S | '*', W extends string = string>(name: string, table: ReadonlyArray<LmStateTableRow<P, W>>, opts: LmStateTableOptions<S, O, P, W>) => LmStateTable<S, O, W>;
 declare var defaultSettings: any;                 /* engine/core/settings/settings-theme.js */
 declare var toastr: any;                          /* vendor/toastr.min.js */
-/* the toastr calls a typed caller makes (toastr stays any for the rest): read it into a variable of this
- * type (var t: LmToastr = toastr) after the window.toastr check */
+/* toastr (window.toastr, the one declaration of it; the bare name stays any for the rest): the calls a
+ * typed caller makes (or read it into a variable of this type, var t: LmToastr = toastr, after the
+ * window.toastr check), the marks of the hooks that wrap them (modules/notifications.js
+ * _lmNotifWrapped, addons/LmAddonForDelta.user.js __LM_CHATCMD_HOOKED__) and its other members:
+ * a call by its kind (toastr[type]), its options, its version */
 interface LmToastr {
-    info(msg: string, title?: string, opts?: object): unknown;
-    success(msg: string, title?: string, opts?: object): unknown;
-    warning(msg: string, title?: string, opts?: object): unknown;
-    error(msg: string, title?: string, opts?: object): unknown;
+    info: LmToastrShow;
+    success: LmToastrShow;
+    warning: LmToastrShow;
+    error: LmToastrShow;
+    _lmNotifWrapped?: boolean;
+    __LM_CHATCMD_HOOKED__?: boolean;
+    [member: string]: LmToastrShow | Record<string, unknown> | string | boolean | undefined;
 }
+/* a toastr call (message, title, options); notifications.js keeps the one it wrapped as _lmOriginal */
+type LmToastrShow = ((msg: string, title?: string, opts?: object) => unknown) & { _lmOriginal?: LmToastrShow };
 declare function lmT(key: string, vars?: unknown): string;                   /* languages/lm-i18n.js */

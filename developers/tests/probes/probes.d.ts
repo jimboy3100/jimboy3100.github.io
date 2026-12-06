@@ -156,33 +156,19 @@ interface LmProbeMobileEditorApi {
 interface Window {
     __lmInput?: (payload: string) => void;
     __lmInputDone?: ((id: string) => void) | null;
-    LM_IS_MOBILE?: boolean;
-    _lmDROn?: boolean;
     _lmMatchHistoryRefreshOpen?: () => void;
-    _lmUsGate?: (slot: number, src: string, quiet?: boolean) => boolean;
     _lmRoomOpen?: () => void;
-    LMAnalytics?: LmProbeAnalytics;
     LMBotsWorkerSocket?: new (url: string) => LmProbeBotsWorkerSocket;
     LMCommandCentre?: unknown;
     LMMyThemes?: unknown;
     LMPerf?: unknown;
-    LMAccessibility?: { sync(): void };
     LM_THEME_SCHEMA?: Record<string, readonly number[]>;
     BeforeReplay?: unknown;
     loadReplayFromWeb?: unknown;
-    RecordedProtocolArenas: string[];
     connectionBots?: { connect: (...args: unknown[]) => void };
-    addKeyListeners?: ((...args: unknown[]) => void) | undefined;
-    mainPlayerDeadMbActive?: boolean;
     languagemod?: string | null;
-    replayGreyScale?: boolean;
-    replayHueRotate?: boolean;
-    replaySepia?: boolean;
     setcanvasbgname?: () => void;
-    lmApplyLanguagePack?: (...args: unknown[]) => void;
-    lmPractice?: (action: string) => void;
     lmShowStopwatch?: unknown;
-    lmThemeChanged?: () => void;
     videoSkinPlayer: Record<string, HTMLVideoElement>;
     videoSkinSweeper: number | null | undefined;
 }

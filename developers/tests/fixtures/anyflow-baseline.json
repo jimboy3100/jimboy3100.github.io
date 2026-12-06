@@ -576,11 +576,6 @@
    "lmIndex": 0,
    "anyReceiver": 0
   },
-  "LMexpress/modules/accessibility.ts": {
-   "window": 1,
-   "lmIndex": 0,
-   "anyReceiver": 0
-  },
   "LMexpress/modules/admin/admin.ts": {
    "window": 0,
    "lmIndex": 0,
@@ -592,12 +587,12 @@
    "anyReceiver": 17
   },
   "LMexpress/modules/agartool.ts": {
-   "window": 2,
+   "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 12
+   "anyReceiver": 11
   },
   "LMexpress/modules/analytics.ts": {
-   "window": 1,
+   "window": 0,
    "lmIndex": 0,
    "anyReceiver": 80
   },
@@ -662,7 +657,7 @@
    "anyReceiver": 4
   },
   "LMexpress/modules/discovery.ts": {
-   "window": 7,
+   "window": 3,
    "lmIndex": 0,
    "anyReceiver": 8
   },
@@ -727,9 +722,9 @@
    "anyReceiver": 8
   },
   "LMexpress/modules/notifications.ts": {
-   "window": 7,
+   "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 26
+   "anyReceiver": 23
   },
   "LMexpress/modules/plugins.ts": {
    "window": 0,
@@ -737,7 +732,7 @@
    "anyReceiver": 39
   },
   "LMexpress/modules/practice-sim.ts": {
-   "window": 4,
+   "window": 2,
    "lmIndex": 0,
    "anyReceiver": 8
   },
@@ -1036,20 +1031,15 @@
    "lmIndex": 0,
    "anyReceiver": 3
   },
-  "LMmobile/LMmobile-editor.ts": {
-   "window": 2,
-   "lmIndex": 0,
-   "anyReceiver": 0
-  },
   "LMmobile/LMmobile.ts": {
    "window": 0,
    "lmIndex": 0,
    "anyReceiver": 54
   },
   "developers/bench/pixi-mesh-page.ts": {
-   "window": 1,
+   "window": 0,
    "lmIndex": 0,
-   "anyReceiver": 39
+   "anyReceiver": 35
   },
   "developers/i18n/runtime.ts": {
    "window": 0,

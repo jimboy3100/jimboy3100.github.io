@@ -1132,7 +1132,7 @@ interface CompareOptions {
 }
 interface CompareResult {
     pixi: string;
-    scene: string;
+    scene: string | undefined;   /* the bench scene's name (none while no scene runs) */
     settings: Record<string, unknown>;
     lmFrameGL?: boolean;
     error?: string;
@@ -1149,13 +1149,5 @@ interface CompareResult {
     timed?: Record<string, unknown>;
     gpuDisjoint?: number;
     syncMsPerFrame?: Record<'lm' | 'pixi' | 'raw', DistStats>;
-}
-interface LmBenchDenseApi {
-    state(): { name: string };
-    pause(paused: boolean): void;
-}
-interface LmGlobalWindow {
-    LMBenchDense?: LmBenchDenseApi;
-    ogarcopythelb?: { color?: string };
 }
 declare var module: { exports: unknown } | undefined;
