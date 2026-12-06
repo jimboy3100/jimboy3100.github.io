@@ -31,13 +31,9 @@ window.lmApplyLanguagePack = function () {
     }
     $('#gamemode').replace("FFA", Premadeletter141).replace("Battle Royale", Premadeletter142).replace("Teams", Premadeletter143).replace("Experimental", Premadeletter144).replace("Party Mode", Premadeletter145);
     //languagemod
-    $(".ogicon-home").attr('data-original-title', Languageletter0);
-    $(".ogicon-user").attr('data-original-title', Languageletter1);
-    $(".ogicon-cog").attr('data-original-title', Languageletter2);
-    $(".ogicon-droplet").attr('data-original-title', Languageletter3);
-    $(".hotkeys-link.ogicon-keyboard").attr('data-original-title', Languageletter4);
-    $(".ogicon-music").attr('data-original-title', Languageletter5);
-    $(".legend-tab").attr('data-original-title', Languageletter6);
+    /* The main-menu tab tooltips (Home, Settings, Theme, Hotkeys, Profile in core/app/app-menu-build.ts and Tools in
+     * modules/boot/dom-setup.ts) carry data-i18n-data-original-title with the pack keys of Languageletter0-4 and 6;
+     * LMi18n.apply fills them on every language change (DUP-15b). Languageletter5's .ogicon-music tab no longer exists. */
     $("#clantag").attr('placeholder', Languageletter7a).attr('data-original-title', Languageletter7);
     $("#skin").attr('placeholder', Languageletter9a).attr('data-original-title', Languageletter9);
     $("#connect2").text(Languageletter12a).attr('data-original-title', Languageletter12);

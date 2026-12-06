@@ -76,7 +76,8 @@
             ytUrlInputs  += '<input id="yt' + i + 'url" class="form-control" placeholder="' + xE('pack.youtubeMessageUrl') + ' ' + i + '" value="" style="margin-top: 2px; display: none;" onblur="setyt' + i + 'url();" data-toggle="tooltip" data-placement="right" data-original-title="' + xE('pack.urlOfYoutubeTo') + '" >';
         }
 
-        $('.menu-tabs>:nth-child(2)').after('<li class="legend-tab" style="width: 16.66%; padding:12px;" data-toggle="tooltip" data-original-title="' + xE('pack.tools') + '" data-placement="top"><a style="margin-top: 2px; height: 100%; padding:12px;" onclick="$(\'#main-menu\').children(\'div\').hide(); $(\'.menu-tabs\').children(\'li\').removeClass(\'active\'); $(\'.menu-tabs\').children(\'li\').children(\'a\').removeClass(\'active\'); $(\'#legend\').fadeIn(); $(this).addClass(\'active\'); $(this).parent().addClass(\'active\'); " href="javascript:void(0);" class="fa fa-puzzle-piece fa-lg"></a></li>');
+        /* its tooltip text follows the language through LMi18n.apply (data-i18n-data-original-title, DUP-15b) */
+        $('.menu-tabs>:nth-child(2)').after('<li class="legend-tab" style="width: 16.66%; padding:12px;" data-toggle="tooltip" data-i18n-data-original-title="pack.tools" data-original-title="' + xE('pack.tools') + '" data-placement="top"><a style="margin-top: 2px; height: 100%; padding:12px;" onclick="$(\'#main-menu\').children(\'div\').hide(); $(\'.menu-tabs\').children(\'li\').removeClass(\'active\'); $(\'.menu-tabs\').children(\'li\').children(\'a\').removeClass(\'active\'); $(\'#legend\').fadeIn(); $(this).addClass(\'active\'); $(this).parent().addClass(\'active\'); " href="javascript:void(0);" class="fa fa-puzzle-piece fa-lg"></a></li>');
         $('.menu-tabs').children().attr('style', 'width: 16.66%');
 
         $('#main-menu>#profile').after(

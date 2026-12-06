@@ -202,6 +202,37 @@
     }
     info.homeTab = homeTab.length - homeBad.length;
     need('main-menu Home tab controls from data-i18n in Greek' + (homeBad.length ? ': ' + homeBad.slice(0, 4).join(', ') : ''), !homeBad.length);
+    /* the main-menu tab tooltips, built by core/app/app-menu-build.ts and modules/boot/dom-setup.ts: Bootstrap's
+     * data-original-title copy from their data-i18n-data-original-title pack keys, not written by the handler (DUP-15b) */
+    const tabs = [['.menu-tabs .ogicon-home', 'pack.home'], ['.menu-tabs .ogicon-cog', 'pack.settings'],
+        ['.menu-tabs .ogicon-droplet', 'pack.theme'], ['.menu-tabs .hotkeys-link.ogicon-keyboard', 'pack.hotkeys'],
+        ['.menu-tabs .ogicon-user', 'pack.user'], ['.menu-tabs .legend-tab', 'pack.tools']];
+    const tabBad = [];
+    tabs.forEach((t) => {
+        const e = document.querySelector(t[0]);
+        if (!e) {
+            tabBad.push(t[0] + ' missing');
+            return;
+        }
+        const got = e.getAttribute('data-original-title');
+        if (e.getAttribute('data-i18n-data-original-title') !== t[1])
+            tabBad.push(t[0] + ' not marked ' + t[1]);
+        else if (got !== lmT(t[1]) || !greek(got))
+            tabBad.push(t[0] + ': ' + String(got).slice(0, 24));
+    });
+    const homeIcon = document.querySelector('.menu-tabs .ogicon-home');
+    if (homeIcon && typeof window.lmApplyLanguagePack === 'function') {
+        homeIcon.setAttribute('data-original-title', 'x');
+        window.lmApplyLanguagePack();
+        if (homeIcon.getAttribute('data-original-title') !== 'x')
+            tabBad.push('the handler still writes the Home tab tooltip');
+        if (typeof L.apply === 'function')
+            L.apply(homeIcon);
+        if (homeIcon.getAttribute('data-original-title') !== lmT('pack.home'))
+            tabBad.push('LMi18n.apply does not fill the Home tab tooltip');
+    }
+    info.menuTabs = tabs.length - tabBad.length;
+    need('main-menu tab tooltips from data-i18n in Greek' + (tabBad.length ? ': ' + tabBad.slice(0, 4).join(', ') : ''), !tabBad.length);
     need('languagemod saved', localStorage.getItem('languagemod') === '2');
     const miss = L.missing();
     info.missing = Object.keys(miss).length;
