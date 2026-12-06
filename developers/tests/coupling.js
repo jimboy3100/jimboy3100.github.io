@@ -98,6 +98,9 @@ function factsOf(file, source) {
         defs.add(d.name);
     for (const m of r.code.matchAll(new RegExp('(?:^|[^.\\w$])(?:window\\.)?LM\\.(' + ID + ')\\s*(?:=(?![=>])|\\|\\|=|&&=|\\?\\?=)', 'g')))
         defs.add('LM.' + m[1]);
+    /* the namespace a file makes with LM, as loadorder reads it: var LM = Object.assign(window.LM ..., { shop: window.LM.shop || {} }) */
+    for (const m of r.code.matchAll(new RegExp('\\b(?:var|let|const)\\s+LM\\s*=\\s*Object\\.assign\\([^\\n]*?\\{\\s*(' + ID + ')\\s*:', 'g')))
+        defs.add('LM.' + m[1]);
     const uses = [];
     for (const m of r.code.matchAll(new RegExp('(?:^|[^.\\w$])(window\\.(' + ID + ')(?:\\.(' + ID + '))?)', 'g'))) {
         const at = (m.index ?? 0) + m[0].length - (m[1] || '').length;
