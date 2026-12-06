@@ -1153,13 +1153,15 @@ async function chatTranslationRun(o: ChatFixtureOpts, mode: string): Promise<Cha
         fs.writeFileSync(copy, handlerSrc + "\n// $('#x').text('y');\n/* $('#x').attr('title', 'y'); */\n$('#lm-sample').text(Languageletter0);\n");
         const copyCount = legacyWrites(fs.readFileSync(copy, 'utf8'), path.relative(repo, copy));
         fs.unlinkSync(copy);
-        ok(copyCount === count + 1 && copyCount > Math.min(count, base.count), 'legacy writes self-test: an added write counts, comments do not (' + count + ' -> ' + copyCount + ')');
+        const withinBaseline = (n: number, limit: number): boolean => n <= limit;
+        ok(copyCount === count + 1 && withinBaseline(count, count) && !withinBaseline(copyCount, count),
+            'legacy writes self-test: an added write counts and fails a baseline at the current count, comments do not count (' + count + ' -> ' + copyCount + ')');
         if (process.argv.indexOf('--update') >= 0 && count < base.count) {
             console.log('legacy writes baseline lowered from ' + base.count + ' to ' + count);
             base.count = count;
             fs.writeFileSync(LEGACY_BASELINE, JSON.stringify(base, null, 1) + '\n');
         }
-        ok(count <= base.count, 'legacy writes in ' + handlerRel + ': ' + count + ' (baseline ' + base.count + ', may only go down).' +
+        ok(withinBaseline(count, base.count), 'legacy writes in ' + handlerRel + ': ' + count + ' (baseline ' + base.count + ', may only go down).' +
             ' Give the element a data-i18n / data-i18n-<attr> attribute with the pack key instead (LMi18n.apply fills it on every language change)');
         if (count < base.count) console.log('improvement: ' + (base.count - count) + ' fewer legacy write(s) in ' + handlerRel + '; lower the baseline: node developers/tests/i18n.js --update');
         else console.log('legacy writes in ' + handlerRel + ': ' + count + ' (baseline ' + base.count + ')');
