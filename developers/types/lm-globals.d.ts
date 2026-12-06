@@ -58,16 +58,40 @@
  * writes (gameMode, safeAreaRing, lastGameOver, playerCells: their live copies are on legendmod /
  * window._lmLastGameOverField). A field not listed here is a type error: declare it with its writer. */
 /* LM.utils: escapeHtml / escapeBasic are the one HTML escaper (modules/utils/html-escape.js); the
- * other utils modules add their own fields */
+ * other utils modules add their own fields (each optional: present once its owner has loaded) */
 interface LmUtils {
-    [key: string]: unknown;
+    /* modules/utils/html-escape.js: escapeHtml (escHtml: its old name) escapes & < > " ' `, escapeBasic & < > */
     escapeHtml?: (value: unknown) => string;
+    escHtml?: (value: unknown) => string;
     escapeBasic?: (value: unknown) => string;
+    /* modules/utils/css-color.js */
+    cssColor?: (c: unknown) => string;                  /* a value safe as a CSS color */
+    cssUrl?: (u: unknown) => string;                    /* a value safe inside CSS url() */
+    hexToRgb?: (hex: number | string) => string;        /* 0xRRGGBB -> "rgb(r,g,b)" */
+    hexToRgba?: (hex: number | string, a?: number) => string;
+    parseHex3or6?: (str: string) => number[] | null;    /* #abc / #aabbcc -> [r, g, b] */
     rgbLuminance?: (r: number, g: number, b: number) => number;
-    hexToRgb?: (hex: number | string) => string; /* modules/utils/css-color.js */
+    luminance?: (hex: string) => number;                /* relative luminance of a #hex string */
     inject?: (type: string, code: string) => void; /* modules/utils/inject.js: a script ('javascript') or style ('stylesheet') */
-    copyText?: (text: string, done?: (ok: boolean) => void) => boolean; /* modules/utils/clipboard.js: the one clipboard write */
-    asType?: <T>(node: unknown, type: (abstract new (...args: never[]) => T) | undefined) => T | null; /* modules/utils/object.js: node when an instance of type, else null (the checked DOM cast) */
+    /* modules/utils/clipboard.js: copyText is the one clipboard write */
+    copyText?: (text: string, done?: (ok: boolean) => void) => boolean;
+    copyHtml?: (element: string | Element) => boolean;  /* an element's (or selector's) decoded HTML */
+    copySync?: (text: string) => boolean;
+    boardHtml?: (id: string) => string;
+    /* modules/utils/object.js */
+    isEquivalent?: (a: Record<string, unknown>, b: Record<string, unknown>) => boolean; /* shallow property equality */
+    isObject?: (val: unknown) => boolean;               /* not null, an object, not an array */
+    joint?: (a: LmUtilsJointConstructor[]) => LmUtilsJoint; /* consumes a; legacy apply/new chain */
+    asType?: <T>(node: unknown, type: (abstract new (...args: never[]) => T) | undefined) => T | null; /* node when an instance of type, else null (the checked DOM cast) */
+}
+/* LM.utils.joint (modules/utils/object.js): its input constructors and the function it returns,
+ * which is also constructible */
+interface LmUtilsJointConstructor {
+    new (): object;
+    apply(receiver: object): unknown;
+}
+interface LmUtilsJoint extends LmUtilsJointConstructor {
+    (): void;
 }
 /* LM.ui shared panel/control helpers (modules/theme/ui-kit.js; modal chrome in theme/modal-chrome.js) */
 interface LmUiLocalizedControls {
@@ -119,14 +143,47 @@ interface LmLaunch {
     readonly LMVersion: string | undefined;                 /* the version the loader passed to init() */
 }
 type LmBootInitState = 'idle' | 'waiting' | 'running' | 'ready' | 'failed';
+/* LM.boot: the boot state (written by modules/boot/init.js and by the loaders and engine files that
+ * report a failed start: LMexpress.js, ogario.v4*.js, feature-loaders.js, core-init.js,
+ * master-oauth.js) and the boot modules' functions (each optional: present once its owner loaded) */
 interface LmBoot {
-    [key: string]: unknown;
     initState?: LmBootInitState;
     initError?: string;
-    requiredFailed?: string;
+    requiredFailed?: string;                            /* the path of the first required script that failed */
+    /* modules/boot/init.js */
+    triggerLMbtns?: () => void;
+    initializeLM?: (modVersion: string) => void;
+    startLM?: (modVersion: string, loaderName?: string) => void;
+    init?: (modVersion: string, loaderName?: string) => void;
+    runImmediateStartup?: () => void;
+    /* modules/boot/dom-setup.js, event-bindings.js */
     buildDom?: (modVersion: string) => void;
-    bindEvents?: () => void;
     snapshotThemeInputs?: () => void;
+    bindEvents?: () => void;
+    /* modules/boot/boot-state.js */
+    onLegendWebsite?: () => boolean;
+    launchLink?: () => string | null;                   /* this page's launch link (localStorage url, else the session's) */
+    loadericon?: () => void;
+    loadersettings?: () => void;
+    changeFrameWork?: () => void;
+    changeFrameWorkStart?: () => void;
+    /* modules/boot/launch-params.js, post-boot.js */
+    getParameterByName2?: (name: string | null | undefined) => string;
+    openGamepad?: () => void;
+    /* modules/boot/premium.js */
+    checkLegacyPremium?: (ls: Storage) => boolean;
+    toastLegacyPremium?: (tries: number) => void;
+    premiumUsers?: () => void;
+    premiumUsersScore?: () => void;
+    /* modules/boot/version.js: the published loader versions and update links by loader kind
+     * (userscript, extension) */
+    LMX_LATEST?: Record<string, string>;
+    LMX_OWNER_SINCE?: string;
+    LMX_UPDATE_URL?: Record<string, string>;
+    compareVersions?: (a: unknown, b: unknown) => number;
+    ownerLoader?: () => string;
+    loaderKind?: (modVersion: unknown, loaderName?: string) => string;
+    updateNotice?: (modVersion: unknown, loaderName?: string) => string;
 }
 interface LmModules {
     utils?: LmUtils; auth?: LmAuth; chat?: Record<string, unknown>;

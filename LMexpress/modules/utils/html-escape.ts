@@ -21,7 +21,7 @@
     window._lmEscapeHtmlLoaded = true;
 
     /* window.LM: the modules' namespace (utils/_namespace.js); only utils is used here */
-    var LM: { utils?: Record<string, unknown> } = window.LM || (window.LM = {});
+    var LM: LmModules = window.LM || (window.LM = {});
     LM.utils = LM.utils || {};
 
     var ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };

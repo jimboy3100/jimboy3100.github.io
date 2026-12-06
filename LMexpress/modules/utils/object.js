@@ -52,7 +52,8 @@
     }
     /* The original helper consumes its input array and returns an ordinary
      * function which is also constructible. Preserve its legacy apply/new
-     * ordering and its deferred errors for too-short arrays. */
+     * ordering and its deferred errors for too-short arrays (types: LmUtilsJoint*,
+     * developers/types/lm-globals.d.ts). */
     function joint(a) {
         var b = a[a.length - 1];
         a.pop();

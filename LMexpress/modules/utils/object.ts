@@ -44,24 +44,18 @@
     function asType<T>(node: unknown, type: (abstract new (...args: never[]) => T) | undefined): T | null {
         return typeof type === 'function' && node instanceof type ? node : null;
     }
-    interface JointConstructor {
-        new (): object;
-        apply(receiver: object): unknown;
-    }
-    interface JointResult extends JointConstructor {
-        (): void;
-    }
     /* The original helper consumes its input array and returns an ordinary
      * function which is also constructible. Preserve its legacy apply/new
-     * ordering and its deferred errors for too-short arrays. */
-    function joint(a: JointConstructor[]): JointResult {
+     * ordering and its deferred errors for too-short arrays (types: LmUtilsJoint*,
+     * developers/types/lm-globals.d.ts). */
+    function joint(a: LmUtilsJointConstructor[]): LmUtilsJoint {
         var b = a[a.length - 1];
         a.pop();
         var next = a.length > 1 ? joint(a) : a[0];
         // Ordinary function expressions have [[Construct]] in JavaScript.
         return function () {
             b.apply(new next());
-        } as JointResult;
+        } as LmUtilsJoint;
     }
     LM.utils.isEquivalent = isEquivalent;
     LM.utils.isObject     = isObject;
