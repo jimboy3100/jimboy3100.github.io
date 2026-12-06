@@ -49,10 +49,10 @@ window.getOfficialAgarXpState = function (fallbackLevel, fallbackXp, fallbackLim
          * own), so its level/XP replaced the Expanding Land values passed in. */
         if (!_isExpandingLandClient(window.legendmod) &&
             window.Core &&
-            Core.user &&
-            Core.user.userInfo) {
-            var officialLevel = Number(Core.user.userInfo.level);
-            var officialXp = Number(Core.user.userInfo.xp);
+            window.Core.user &&
+            window.Core.user.userInfo) {
+            var officialLevel = Number(window.Core.user.userInfo.level);
+            var officialXp = Number(window.Core.user.userInfo.xp);
             if (isFinite(officialLevel) &&
                 officialLevel > 0) {
                 level = officialLevel;
@@ -63,12 +63,12 @@ window.getOfficialAgarXpState = function (fallbackLevel, fallbackXp, fallbackLim
             }
         }
         if (window.Core &&
-            Core.models &&
-            Core.models.xpModel &&
-            typeof Core.models.xpModel
+            window.Core.models &&
+            window.Core.models.xpModel &&
+            typeof window.Core.models.xpModel
                 .getMaxXpForLevel ===
                 'function') {
-            var officialLimit = Number(Core.models.xpModel
+            var officialLimit = Number(window.Core.models.xpModel
                 .getMaxXpForLevel(level));
             if (isFinite(officialLimit) &&
                 officialLimit > 0) {

@@ -19,6 +19,7 @@
     if (window._lmOfficialPromotion === undefined) {
         window._lmOfficialPromotion = null;
     }
+    /* Core.ui.mainUI and its promo badge: LmAgarMainUI and LmAgarPromoBadge (config.d.ts) */
     /* Hook 2: Wrap Core.ui.mainUI.showPromoBadge before loadResources runs */
     var hookAttempts = 0;
     var maxHookAttempts = 30;

@@ -520,8 +520,7 @@ interface LmSkins {
 
 /* ---- page globals the area uses by bare name ---- */
 /* jQuery: $ is declared in config.d.ts */
-/* the agar.io client's game object (store/promo-capture.js: Core.ui.mainUI; untyped game code) */
-declare var Core: any;
+/* Core (agar.io's game object): LmAgarCore, config.d.ts */
 /* i18n/i18n-bridge.js (window._lmxT): lmT for the LMexpress.js modules */
 declare function _lmxT(key: string, vars?: LmShopI18nVars): string;
 /* the owners' window globals (shop-i18n.js, shop-theme.js, deal-utils.js); the modules that use

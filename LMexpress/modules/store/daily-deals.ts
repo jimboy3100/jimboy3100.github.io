@@ -58,32 +58,11 @@
     /* Local views of the official UI; capability checks below remain the runtime boundary. */
     /* the Vue component: LmAgarVueVm (shop.d.ts), Element.__vue__ */
     type DealVue = LmAgarVueVm;
-    interface DealSystem {
-        getActiveOffers?: () => ArrayLike<{ offerName?: unknown } | null | undefined> | null | undefined;
-        isOfferActive?: (offerId: unknown) => unknown;
-    }
-    interface DealDelegate {
-        canShowOfferBadge?: (offerId: unknown, system: DealSystem) => unknown;
-        badgeButtonPressed?: (offerId: unknown, system: DealSystem) => unknown;
-    }
-    interface DealClient {
-        get_gameDelegate?: () => DealDelegate | null | undefined;
-        getNextShowableBadgeOfferId?: () => unknown;
-    }
-    interface DealService {
-        getActivePromotionSystem?: () => DealSystem | null | undefined;
-        getActivePromotionClient?: () => DealClient | null | undefined;
-    }
-    interface DealBadge {
-        get_offerId?: () => unknown;
-        getBadgeConfiguration?: () => { badgeConfiguration?: unknown } | null | undefined;
-        executeCallback?: () => unknown;
-        system?: DealSystem | null;
-    }
-    interface DealCore {
-        ui?: { mainUI?: { _badgeButton?: DealBadge | null } | null } | null;
-        services?: { promo?: DealService | null } | null;
-    }
+    /* agar.io's Core and its promotions: LmAgarCore and LmAgarPromo* (config.d.ts) */
+    type DealSystem = LmAgarPromoSystem;
+    type DealDelegate = LmAgarPromoDelegate;
+    type DealClient = LmAgarPromoClient;
+    type DealCore = LmAgarCore;
     type CapturedDeal = LmOfficialPromotion & { source?: 'Core.ui.mainUI._badgeButton' | 'Core.services.promo' };
     /* Offers Vue component, null when absent. */
     function findOffersVueVm(): DealVue | null {

@@ -114,9 +114,12 @@
         /* Try Core.services.promo */
         if (!callback) {
             try {
-                var core = window.Core || window.core;
+                /* agar.io's Core, else whatever window.core is (Legend Mod's own has no services) */
+                var lmCoreView: object | null | undefined = window.core;
+                var core: LmAgarCore | null | undefined = window.Core || lmCoreView;
                 if (core && core.services && core.services.promo && typeof core.services.promo.openOffer === 'function') {
-                    callback = function () { core.services.promo.openOffer(); };
+                    var promoCore: LmAgarCore = core;
+                    callback = function () { var p = promoCore.services && promoCore.services.promo; if (p && p.openOffer) p.openOffer(); };
                 }
             } catch (e) { /* ignore */ }
         }

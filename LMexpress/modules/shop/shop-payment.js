@@ -668,7 +668,9 @@
          */
         var officialCurrency = '';
         try {
-            officialCurrency = String(window.Core.services.shop._payModel.getCurrencyCode() || '').toUpperCase();
+            /* a missing part of the pay model gives '' as the throw of the direct read did */
+            var officialPay = window.Core && window.Core.services && window.Core.services.shop ? window.Core.services.shop._payModel : null;
+            officialCurrency = String((officialPay && officialPay.getCurrencyCode ? officialPay.getCurrencyCode() : '') || '').toUpperCase();
         }
         catch (officialCurrencyError) {
             officialCurrency = '';

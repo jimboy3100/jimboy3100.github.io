@@ -17,30 +17,17 @@
     if (window._lmOfficialPromotion === undefined) {
         window._lmOfficialPromotion = null;
     }
-    interface PromoBadgeView {
-        get_offerId?: () => unknown;
-        getBadgeConfiguration?: () => { badgeConfiguration?: unknown } | null | undefined;
-        executeCallback?: () => unknown;
-        system?: unknown;
-    }
-    interface PromoShow {
-        (this: unknown, pBadge?: PromoBadgeView | null, ...args: unknown[]): unknown;
-        apply(receiver: unknown, args: IArguments): unknown;
-    }
-    interface PromoMainUI {
-        _lmShowPromoBadgeHooked?: boolean;
-        showPromoBadge: PromoShow;
-    }
+    /* Core.ui.mainUI and its promo badge: LmAgarMainUI and LmAgarPromoBadge (config.d.ts) */
     /* Hook 2: Wrap Core.ui.mainUI.showPromoBadge before loadResources runs */
     var hookAttempts = 0;
     var maxHookAttempts = 30;
     function tryHookShowPromoBadge() {
         hookAttempts++;
-        var mainUI: PromoMainUI | null = null;
+        var mainUI: LmAgarMainUI | null = null;
         try {
             if (typeof Core !== 'undefined' && Core && Core.ui && Core.ui.mainUI &&
                 typeof Core.ui.mainUI.showPromoBadge === 'function') {
-                mainUI = Core.ui.mainUI as PromoMainUI;
+                mainUI = Core.ui.mainUI;
             }
         } catch (e) { /* Core not available yet */ }
         if (!mainUI) {
@@ -53,7 +40,7 @@
         mainUI._lmShowPromoBadgeHooked = true;
         var origShowPromoBadge = mainUI.showPromoBadge;
         /* Narrow external game-object view; no change to the invocation contract. */
-        mainUI.showPromoBadge = function (this: unknown, pBadge?: PromoBadgeView | null) {
+        mainUI.showPromoBadge = function (this: unknown, pBadge?: LmAgarPromoBadge | null) {
             try {
                 if (pBadge && typeof pBadge.get_offerId === 'function') {
                     var offerId = pBadge.get_offerId();

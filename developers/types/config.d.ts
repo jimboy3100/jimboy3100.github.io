@@ -557,6 +557,8 @@ interface LmAgarApp {
 interface LmAgarOfficialUser {
     id?: unknown; userId?: unknown; displayName?: unknown; name?: unknown;
     loggedIn?: boolean; isGuest?: boolean; hasVIPSubscription?: unknown;
+    /* Core.user: the Xsolla token the official client encoded (shop-payment.js passes it on as it is) */
+    xsollaToken?: string | null;
     userInfo?: { id?: unknown; userId?: unknown; displayName?: unknown; name?: unknown; [field: string]: unknown } | null;
     [field: string]: unknown;
 }
@@ -595,6 +597,63 @@ interface LmMiniclipApi {
     onConnect2?: () => void;
 }
 declare var MC: LmMiniclipApi | null | undefined;
+
+/* window.Core: the agar.io page's game object (Haxe-built vendor code, untyped): only the members
+ * Legend Mod reads, all optional; every reader checks them before use. Readers: agar-config/agar-identity.js
+ * and config-evaluators.js (user), app/xp-panel.js (user, models.xpModel), app/app-menu-build.js
+ * (ui.mainUI ads), modules/leagues/leagues-core.js (user), modules/shop/shop-payment.js (user, the pay
+ * model's currency) and shop-promo.js, modules/store/promo-capture.js and daily-deals.js (the promotions) */
+interface LmAgarCore {
+    user?: LmAgarOfficialUser | null;
+    ui?: { mainUI?: LmAgarMainUI | null } | null;
+    models?: { xpModel?: { getMaxXpForLevel?: (level: number) => unknown } | null } | null;
+    services?: {
+        shop?: { _payModel?: { getCurrencyCode?: () => unknown } | null } | null;
+        promo?: LmAgarPromoService | null;
+    } | null;
+    /* the native event bus (UserEvent::USER_LOGGED) */
+    get_events?: () => { addEventListener?: (type: string, listener: () => void) => unknown } | null | undefined;
+}
+/* Core.ui.mainUI: the ad functions app-menu-build.js turns off, the promo badge promo-capture.js wraps
+ * (_lmShowPromoBadgeHooked: wrapped once) and the badge daily-deals.js opens */
+interface LmAgarMainUI {
+    showAds?: () => void;
+    showInterstitial?: () => void;
+    showPromoBadge?: LmAgarShowPromoBadge;
+    _lmShowPromoBadgeHooked?: boolean;
+    _badgeButton?: LmAgarPromoBadge | null;
+}
+interface LmAgarShowPromoBadge {
+    (this: unknown, badge?: LmAgarPromoBadge | null, ...args: unknown[]): unknown;
+    apply(receiver: unknown, args: IArguments): unknown;
+}
+/* a promo badge (Core.ui.mainUI._badgeButton, showPromoBadge's argument); offer ids are opaque */
+interface LmAgarPromoBadge {
+    get_offerId?: () => unknown;
+    getBadgeConfiguration?: () => { badgeConfiguration?: unknown } | null | undefined;
+    executeCallback?: () => unknown;
+    system?: LmAgarPromoSystem | null;
+}
+interface LmAgarPromoSystem {
+    getActiveOffers?: () => ArrayLike<{ offerName?: unknown } | null | undefined> | null | undefined;
+    isOfferActive?: (offerId: unknown) => unknown;
+}
+interface LmAgarPromoDelegate {
+    canShowOfferBadge?: (offerId: unknown, system: LmAgarPromoSystem) => unknown;
+    badgeButtonPressed?: (offerId: unknown, system: LmAgarPromoSystem) => unknown;
+}
+interface LmAgarPromoClient {
+    get_gameDelegate?: () => LmAgarPromoDelegate | null | undefined;
+    getNextShowableBadgeOfferId?: () => unknown;
+}
+/* Core.services.promo */
+interface LmAgarPromoService {
+    openOffer?: () => unknown;
+    getActivePromotionSystem?: () => LmAgarPromoSystem | null | undefined;
+    getActivePromotionClient?: () => LmAgarPromoClient | null | undefined;
+}
+/* the bare name: absent before agar.io's client loads (and on other pages) */
+declare var Core: LmAgarCore | undefined;
 /* agar-auth.js: a Discord login result (the Expanding Land callback relays it; acceptDiscordUser checks
  * id, token and the nonce before it is used) */
 interface LmDiscordUser { id: string; token: string; username: string; globalName?: string | null; avatar?: string | null; nonce?: unknown; }
