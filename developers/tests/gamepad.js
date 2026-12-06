@@ -575,7 +575,7 @@ async function gcRun() {
     let minor = 0;
     const obs = new perfHooks.PerformanceObserver(list => {
         for (const e of list.getEntries())
-            if (kindOf(e.detail) === perfHooks.constants.NODE_PERFORMANCE_GC_MINOR)
+            if (kindOf('detail' in e ? e.detail : undefined) === perfHooks.constants.NODE_PERFORMANCE_GC_MINOR)
                 minor++;
     });
     obs.observe({ entryTypes: ['gc'] });
