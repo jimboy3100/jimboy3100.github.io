@@ -19,7 +19,8 @@ deploy branch, GitHub Pages serves master as pushed. The extension's store relea
    checks it).
 3. **Release notes.** `node developers/tools/release.js --changelog` runs
    `node developers/tools/changelog-releases.js` and then its `--check` (refused in a shallow clone). Review
-   `changelog.html`, `rss.xml`, `releases/`, `sitemap.xml` and the project facts it rewrote, then commit them.
+   `changelog.html`, `rss.xml`, `releases/`, `sitemap.xml`, the project facts and the `README.md` version badge
+   it rewrote, then commit them.
 4. **Extension (only when `LMexpress/extension` changed).** Follow the release identity and focused release
    checks of [EXTENSION-RELEASE.md](EXTENSION-RELEASE.md), rebuild both zips with
    `node developers/tools/packaging/extension-zip.js` and commit them.
