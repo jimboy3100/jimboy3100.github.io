@@ -4525,7 +4525,7 @@ async function sec26() {
     const fself = { FB: { login(cb) { fq.cbs.push(cb); }, api() { } }, updateStorage() { } };
     const fopt = { loginIntent: '0', context: 'google', userInfo: {} };
     const fmaster = { doLoginWithFB(t) { fq.logins.push(t); } };
-    const fbClick = new Function('self', 'window', 'options', 'master', '$', 'toastr', '_lmMT', '_lmMTag', 'doFB', 'console', 'alert', 'var f = 0;\n' + fbSrc.join('\n') + '\nreturn clear;')(fself, fwin, fopt, fmaster, gq, { info() { }, warning() { } }, (_k, d) => d, () => '', () => { }, { log() { }, warn() { }, error() { } }, () => { });
+    const fbClick = new Function('self', 'window', 'options', 'master', '$', 'toastr', '_lmMT', '_lmMTag', 'doFB', 'console', 'alert', 'var f = 0, fbClickSeq = 0;\n' + fbSrc.join('\n') + '\nreturn clear;')(fself, fwin, fopt, fmaster, gq, { info() { }, warning() { } }, (_k, d) => d, () => '', () => { }, { log() { }, warn() { }, error() { } }, () => { });
     const ans = (t) => ({ status: 'connected', authResponse: { accessToken: t } });
     const U1 = { name: 'U1' }, U2 = { name: 'U2' };
     fbClick(); /* the main player's own Facebook click */

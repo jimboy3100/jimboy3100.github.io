@@ -35,6 +35,8 @@
      * "blocked", before that "still loading". fbSdkLoaded: its script's load event came. */
     var fbSdkFailed = false, fbSdkLoaded = false;
     var FB_SDK_RE = /^https:\/\/connect\.facebook\.net\/[^/]+\/sdk\.js/;
+    /* the newest main-player Facebook popup (clear): a dropped answer of an older one says nothing */
+    var fbClickSeq = 0;
     var api = null;
     function login() {
         if (l) {
@@ -44,6 +46,7 @@
                 self.FB.getLoginStatus(/** @param {LmFbLoginStatus | null | undefined} res */ function (res) {
                     var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                     if (liveAuthGen !== statusAuthGen || "1" !== options.loginIntent || "facebook" !== options.context) {
+                        console.log("[Master] Facebook login status at load dropped: a newer login or a logout came first");
                         return;
                     }
                     if (res && res.status === "connected") {
@@ -82,6 +85,7 @@
              * its answer or cancel acts only for them, never for a unit that waits later */
             var req = forMulti && typeof window.lmMbLoginReq === "function" ? window.lmMbLoginReq("facebook") : null;
             var fbAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+            var clickSeq = forMulti ? 0 : ++fbClickSeq;
             if (!forMulti) {
                 if (typeof master !== "undefined" && master)
                     fbAuthGen = master.authGeneration = (master.authGeneration || 0) + 1;
@@ -94,12 +98,16 @@
             /** @param {LmFbLoginStatus | null | undefined} requestTokenResult */
             function (requestTokenResult) {
                 var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                var auth = requestTokenResult && requestTokenResult.status === "connected" && requestTokenResult.authResponse;
                 if (liveAuthGen !== fbAuthGen) {
+                    console.log("[Master] Facebook login answer dropped: a newer login or a logout came first");
                     if (forMulti && typeof window.lmMbLoginCancelled === "function")
                         window.lmMbLoginCancelled(req);
+                    /* the player's own popup (no newer click replaced it) logged in, too late to count */
+                    else if (!forMulti && clickSeq === fbClickSeq && auth && auth.accessToken && tq)
+                        tq.warning(_lmMT("misc.login.fbInterrupted", "The Facebook login was interrupted. Please try again."));
                     return;
                 }
-                var auth = requestTokenResult && requestTokenResult.status === "connected" && requestTokenResult.authResponse;
                 /* no token (cancelled, blocked, refused): a player who is not logged in sees the login buttons */
                 if (!forMulti && !(auth && auth.accessToken) && !window.loggedIn)
                     $("#helloContainer").attr("data-logged-in", "0");
@@ -124,6 +132,7 @@
         var expectedAuthGen = arguments.length > 3 ? arguments[3] : undefined;
         var currentAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
         if (expectedAuthGen != null && expectedAuthGen !== currentAuthGen) {
+            console.log("[Master] Facebook login answer dropped: a newer login or a logout came first");
             if (forMulti && typeof window.lmMbLoginCancelled === "function")
                 window.lmMbLoginCancelled(req);
             return;

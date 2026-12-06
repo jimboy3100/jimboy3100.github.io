@@ -4294,7 +4294,7 @@ async function sec26() {
     const fopt = { loginIntent: '0', context: 'google', userInfo: {} };
     const fmaster: { accessTokenFB?: string; doLoginWithFB(t: string): void } = { doLoginWithFB(t: string) { fq.logins.push(t); } };
     const fbClick = new Function('self', 'window', 'options', 'master', '$', 'toastr', '_lmMT', '_lmMTag', 'doFB', 'console', 'alert',
-        'var f = 0;\n' + fbSrc.join('\n') + '\nreturn clear;')(fself, fwin, fopt, fmaster, gq, { info() { }, warning() { } }, (_k: unknown, d: unknown) => d, () => '', () => { }, { log() { }, warn() { }, error() { } }, () => { }) as (forUnit?: string) => void;
+        'var f = 0, fbClickSeq = 0;\n' + fbSrc.join('\n') + '\nreturn clear;')(fself, fwin, fopt, fmaster, gq, { info() { }, warning() { } }, (_k: unknown, d: unknown) => d, () => '', () => { }, { log() { }, warn() { }, error() { } }, () => { }) as (forUnit?: string) => void;
     const ans = (t: string) => ({ status: 'connected', authResponse: { accessToken: t } });
     const U1 = { name: 'U1' }, U2 = { name: 'U2' };
     fbClick(); /* the main player's own Facebook click */

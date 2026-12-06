@@ -10,7 +10,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
  *   3. a cancelled popup keeps the previous loginIntent / context, the login buttons visible;
  *   4. getLoginStatus not connected at load (third-party cookies blocked): the login buttons again;
  *   5. the token refresh follows expiresIn; a failed refresh keeps the token and shows one toast;
- *   6. the main Facebook button while a multibox unit waits logs in the main player.
+ *   6. the main Facebook button while a multibox unit waits logs in the main player;
+ *   7. a popup answer dropped by a logout or a newer login: a console line, "interrupted" after a click.
  * node developers/tests/fblogin.js */
 const fs = require("fs");
 const path = require("path");
@@ -272,6 +273,33 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
         Reflect.apply(mm.facebookLogin, mm, ['multibox']);
     nth(p.fb.logins, 1, 'FB.login').cb(ok('unit-tok'));
     check('    ... the unit\'s own flow (master.facebookLogin("multibox")): its token goes to the unit, the main player keeps its login', p.m().accessToken === 'main-tok' && isRecord(mm) && mm.accessTokenFB === 'unit-tok' && done.length === 1, JSON.stringify({ token: p.m().accessToken, done: done.length }));
+}
+/* 7. An answer dropped because the login generation moved on (a logout, a newer login) while the popup was
+ * open: one console line, and a short "interrupted, try again" notice when the player's own click (not a
+ * newer one) had logged in. */
+{
+    const interrupted = (p) => p.toasts.filter((t) => /fbInterrupted/.test(t.msg)).length;
+    const p = page({ fb: 'before' });
+    call(p, 'facebookLogin');
+    p.s._isUserManualLogout = true;
+    call(p, 'logout');
+    p.s._isUserManualLogout = false;
+    const logs0 = p.logs.length;
+    nth(p.fb.logins, 0, 'FB.login').cb(ok('late-tok'));
+    const lines = p.logs.slice(logs0).filter((l) => /dropped/i.test(l));
+    check('7. a logout while the Facebook popup was open, then the popup logs in: dropped (not logged in), one console line, one "interrupted" notice', p.m().accessToken !== 'late-tok' && lines.length === 1 && interrupted(p) === 1, JSON.stringify({ token: p.m().accessToken, lines, toasts: p.toasts }));
+    const q = page({ fb: 'before' });
+    call(q, 'facebookLogin');
+    call(q, 'facebookLogin');
+    nth(q.fb.logins, 0, 'FB.login').cb(ok('first-tok'));
+    const quiet = !interrupted(q) && q.m().accessToken !== 'first-tok';
+    nth(q.fb.logins, 1, 'FB.login').cb(ok('second-tok'));
+    check('    ... two clicks: the first popup\'s answer dropped without a notice (a newer click replaced it), the second logs in', quiet && !interrupted(q) && q.m().accessToken === 'second-tok', JSON.stringify({ token: q.m().accessToken, toasts: q.toasts }));
+    const c = page({ fb: 'before' });
+    call(c, 'facebookLogin');
+    call(c, 'logout');
+    nth(c.fb.logins, 0, 'FB.login').cb({ status: 'unknown', authResponse: null });
+    check('    ... a popup cancelled after a logout: no notice (nothing was lost)', !interrupted(c), JSON.stringify(c.toasts));
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);
