@@ -49,12 +49,26 @@
                     }
                 }
                 if (defaultmapsettings.splitRange) {
+                    /* Opponent split rings only above 200 mass, opponent double
+                     * split rings only above 1500 (owner): the largest mass of
+                     * the main or of a living multibox unit of ours. */
+                    var ownMass = LM.playerCells && LM.playerCells.length ? +LM.playerMass || 0 : 0;
+                    if (typeof spects !== "undefined" && spects) {
+                        for (var m = 0; m < spects.length; m++) {
+                            var mu = spects[m];
+                            if (mu && lmMbAlive(mu) && lmMbUnitValid(mu)) {
+                                ownMass = Math.max(ownMass, +mu.playerMass || 0);
+                            }
+                        }
+                    }
+                    var oppSplit = ownMass > 200;
+                    var oppDouble = ownMass > 1500;
                     if (LM.playerCells && LM.playerCells.length) {
-                        this.drawSplitRange(this.ctx, LM.biggerSTECellsCache, LM.playerCells, LM.selectBiggestCell);
+                        this.drawSplitRange(this.ctx, oppSplit ? LM.biggerSTECellsCache : null, LM.playerCells, LM.selectBiggestCell);
                         /* Own ring is already drawn by the call above: pass
                          * no players so it is not stroked twice. */
-                        this.drawSplitRange(this.ctx, LM.biggerSTEDCellsCache, null, LM.selectBiggestCell);
-                        this.drawDoubleSplitRange(this.ctx, LM.biggerSTEDCellsCache, LM.playerCells, LM.selectBiggestCell);
+                        this.drawSplitRange(this.ctx, oppSplit ? LM.biggerSTEDCellsCache : null, null, LM.selectBiggestCell);
+                        this.drawDoubleSplitRange(this.ctx, oppDouble ? LM.biggerSTEDCellsCache : null, LM.playerCells, LM.selectBiggestCell);
                     }
                     /* The enemy caches are also filled while only a
                      * multibox unit plays: when the main is dead, the
@@ -84,11 +98,11 @@
                              * draw only this unit's own rings here. */
                             var drawEnemy = !enemySplitDrawn;
                             enemySplitDrawn = true;
-                            this.drawSplitRange(this.ctx, drawEnemy ? LM.biggerSTECellsCache : null, unitCells, LM.selectBiggestCell);
-                            if (drawEnemy) {
+                            this.drawSplitRange(this.ctx, drawEnemy && oppSplit ? LM.biggerSTECellsCache : null, unitCells, LM.selectBiggestCell);
+                            if (drawEnemy && oppSplit) {
                                 this.drawSplitRange(this.ctx, LM.biggerSTEDCellsCache, null, LM.selectBiggestCell);
                             }
-                            this.drawDoubleSplitRange(this.ctx, drawEnemy ? LM.biggerSTEDCellsCache : null, unitCells, LM.selectBiggestCell);
+                            this.drawDoubleSplitRange(this.ctx, drawEnemy && oppDouble ? LM.biggerSTEDCellsCache : null, unitCells, LM.selectBiggestCell);
                         }
                     }
                 }

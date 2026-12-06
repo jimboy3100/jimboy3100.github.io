@@ -87,7 +87,7 @@ export function gcRecorder(): { start(): void; stop(): void; collect(): Promise<
     const entries: { startTime: number; duration: number; kind: number }[] = [];
     const obs = new PerformanceObserver((list) => {
         for (const e of list.getEntries()) {
-            const d: unknown = e.detail;
+            const d: unknown = 'detail' in e ? e.detail : undefined;
             const kind = d && typeof d === 'object' && 'kind' in d && typeof d.kind === 'number' ? d.kind : 0;
             entries.push({ startTime: e.startTime, duration: e.duration, kind });
         }

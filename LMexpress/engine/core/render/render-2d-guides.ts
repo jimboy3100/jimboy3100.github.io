@@ -68,10 +68,26 @@
                 }
 
                 if (defaultmapsettings.splitRange) {
+                    /* Opponent split rings only above 200 mass, opponent double
+                     * split rings only above 1500 (owner): the largest mass of
+                     * the main or of a living multibox unit of ours. */
+                    var ownMass =
+                        LM.playerCells && LM.playerCells.length ? +LM.playerMass || 0 : 0;
+                    if (typeof spects !== "undefined" && spects) {
+                        for (var m = 0; m < spects.length; m++) {
+                            var mu = spects[m];
+                            if (mu && lmMbAlive(mu) && lmMbUnitValid(mu)) {
+                                ownMass = Math.max(ownMass, +mu.playerMass || 0);
+                            }
+                        }
+                    }
+                    var oppSplit = ownMass > 200;
+                    var oppDouble = ownMass > 1500;
+
                     if (LM.playerCells && LM.playerCells.length) {
                         this.drawSplitRange(
                             this.ctx,
-                            LM.biggerSTECellsCache,
+                            oppSplit ? LM.biggerSTECellsCache : null,
                             LM.playerCells,
                             LM.selectBiggestCell
                         );
@@ -80,14 +96,14 @@
                          * no players so it is not stroked twice. */
                         this.drawSplitRange(
                             this.ctx,
-                            LM.biggerSTEDCellsCache,
+                            oppSplit ? LM.biggerSTEDCellsCache : null,
                             null,
                             LM.selectBiggestCell
                         );
 
                         this.drawDoubleSplitRange(
                             this.ctx,
-                            LM.biggerSTEDCellsCache,
+                            oppDouble ? LM.biggerSTEDCellsCache : null,
                             LM.playerCells,
                             LM.selectBiggestCell
                         );
@@ -140,12 +156,12 @@
 
                             this.drawSplitRange(
                                 this.ctx,
-                                drawEnemy ? LM.biggerSTECellsCache : null,
+                                drawEnemy && oppSplit ? LM.biggerSTECellsCache : null,
                                 unitCells,
                                 LM.selectBiggestCell
                             );
 
-                            if (drawEnemy) {
+                            if (drawEnemy && oppSplit) {
                                 this.drawSplitRange(
                                     this.ctx,
                                     LM.biggerSTEDCellsCache,
@@ -156,7 +172,7 @@
 
                             this.drawDoubleSplitRange(
                                 this.ctx,
-                                drawEnemy ? LM.biggerSTEDCellsCache : null,
+                                drawEnemy && oppDouble ? LM.biggerSTEDCellsCache : null,
                                 unitCells,
                                 LM.selectBiggestCell
                             );

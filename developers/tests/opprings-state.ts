@@ -43,6 +43,7 @@ interface RsUnit {
     _lmRemoved?: boolean | undefined;
     playerMinMass: number;
     playerMaxMass: number;
+    playerMass?: number | undefined;
     playerCellIDs: number[];
     getOwnPlayerCells(): RsCell[];
 }
@@ -63,6 +64,7 @@ interface RsLegendMod {
     playerCellsMulti: RsCell[];
     playerMinMass: number;
     playerMaxMass: number;
+    playerMass?: number | undefined;
     biggerSTEDCellsCache?: RsCell[] | undefined;
     biggerSTECellsCache?: RsCell[] | undefined;
     biggerCellsCache?: RsCell[] | undefined;
@@ -161,7 +163,7 @@ const cell = (x: number, mass: number, o?: Partial<RsCell>): RsCell => {
     return Object.assign({ id: nextId++, x, y: 0, size, targetX: x, targetY: 0, targetSize: size }, o || {});
 };
 const unit = (n: number, o: Partial<RsUnit>, cells: RsCell[]): RsUnit => Object.assign({
-    number: n, player: true, active: true, playerMinMass: 100, playerMaxMass: 100,
+    number: n, player: true, active: true, playerMinMass: 100, playerMaxMass: 100, playerMass: 2000,
     playerCellIDs: cells.map((c) => c.id), getOwnPlayerCells: () => cells
 }, o);
 /* the reference: an own cell of mass 100; the opponent 10 times it */
@@ -177,6 +179,7 @@ interface Scene {
     spects?: RsUnit[] | undefined;
     focus?: number | null | undefined;
     practice?: boolean | undefined;
+    mass?: number | undefined;
 }
 interface Frame { rings: RsRing[]; lists: number; live: boolean | undefined }
 /* one frame as renderFrame runs it: the replay flag, the world step's compareCells, then drawHelpers */
@@ -184,6 +187,8 @@ const frame = (s: Scene, bubbles: boolean): Frame => {
     LM.play = s.play;
     LM.ws = s.ws === undefined ? 'wss://live-arena-x.agar.io:443' : s.ws;
     LM.playerCells = s.own || [];
+    /* the HUD mass the split range gates read (opponent split above 200, double above 1500) */
+    LM.playerMass = s.mass === undefined ? 2000 : s.mass;
     LM.playerCellsMulti = s.multi || [];
     LM.cells = [cell(ENEMY_X, 1000)].concat(LM.playerCells, LM.playerCellsMulti);
     g.spects = s.spects || [];
@@ -270,6 +275,21 @@ check('LM.ringsLive: false in every frame without rings, true in every frame wit
         JSON.stringify(f.rings.filter((x) => x.x === ENEMY_X)));
 }
 
+/* the opponent split ranges follow your mass: none up to 200, the split range above 200, the
+ * double split ranges (quick and slow) only above 1500; the opponent ring itself always */
+for (const [mass, want] of [[150, 1], [1000, 2], [1600, 4]] as Array<[number, number]>) {
+    const c = cell(0, 100, { isPlayerCell: true });
+    const f = frame({ play: true, own: [c], mass }, false);
+    check('opponent split ranges at mass ' + mass + ': ' + want + ' ring(s) at the opponent, the own split range kept',
+        atEnemy(f) === want && ownRing(f, c), JSON.stringify(f.rings));
+}
+{
+    /* a living multibox unit's mass counts too */
+    const c = cell(0, 100, { isPlayerCell: true });
+    const a = cell(-1500, 100, { spectator: 2, isPlayerCellMulti: true });
+    const f = frame({ play: true, own: [c], multi: [a], spects: [unit(2, { playerMass: 1600 }, [a])], mass: 150 }, false);
+    check('opponent split ranges: a living unit above 1500 mass shows them while the main is at 150', atEnemy(f) === 4, JSON.stringify(f.rings));
+}
 /* the hot path: the focused unit's own cells are kept in one list (no array per frame) */
 {
     const c = cell(-1500, 100, { spectator: 2, isPlayerCellMulti: true });
