@@ -7,45 +7,62 @@ TypeScript is the source: each `x.js` / `x.cjs` named here is generated
 from its `x.ts` / `x.cts` by `build-node-typescript.js` (listed in `developers/tests/fixtures/generated.json`).
 Edit the `.ts`, run `node developers/tools/build-node-typescript.js --write`, then `--check` and
 `node --check` on the output, `node developers/tools/typecheck.js` and 1–3 tests of the tool.
+The links below point to those sources; the commands run the generated files.
 
-| Responsibility | Canonical implementation | Existing compatible command |
+## Tools
+
+Every source of this folder has a row here, linked to its source rather than its generated output
+(`node developers/tests/docs-tools.js` checks it).
+
+| Responsibility | Source | Command |
 | --- | --- | --- |
-| Extension packages | [packaging/extension-zip.js](packaging/extension-zip.js) | `node developers/tools/packaging/extension-zip.js` (`npm run package:extension`) |
-| Bot server package | [packaging/bots-zip.js](packaging/bots-zip.js) | `node developers/tools/packaging/bots-zip.js` (`npm run package:bots`) |
-| Shared userscript/extension bootstrap | [../loader/build.js](../loader/build.js) | `node developers/loader/build.js` (or `--check`; `npm run build:loader` / `check:loader`) |
-| Public knowledge MCP (local stdio) | [knowledge/knowledge-mcp.cjs](knowledge/knowledge-mcp.cjs) | `node developers/tools/knowledge/knowledge-mcp.cjs` (`npm run knowledge-mcp`) |
+| Extension packages | [packaging/extension-zip.ts](packaging/extension-zip.ts) | `node developers/tools/packaging/extension-zip.js` (`npm run package:extension`) |
+| Bot server package | [packaging/bots-zip.ts](packaging/bots-zip.ts) | `node developers/tools/packaging/bots-zip.js` (`npm run package:bots`) |
+| Shared userscript/extension bootstrap | [../loader/build.ts](../loader/build.ts) | `node developers/loader/build.js` (or `--check`; `npm run build:loader` / `check:loader`) |
+| Public knowledge MCP (local stdio) | [knowledge/knowledge-mcp.cts](knowledge/knowledge-mcp.cts) | `node developers/tools/knowledge/knowledge-mcp.cjs` (`npm run knowledge-mcp`) |
 | Manual IndexNow | [site/indexnow.py](site/indexnow.py) | `python developers/indexnow.py` (use `--dry-run` to preview) |
-| Type check (`.ts` sources; every compiler config has `allowJs: false`) | [typecheck.js](typecheck.js) | `node developers/tools/typecheck.js` (needs the TypeScript pinned in `developers/package.json`, 5.4.5: `developers/node_modules`, the main checkout's from a worktree, global `npm root -g`, or `tsc` on the PATH; else exit 1. `--contracts-only`: contracts only, prints SKIP. Then the any-flow ratchet: per file the accesses through Window's any index, through the LmConnection / LmCell / LmProtoMessage any index and on an any receiver, against `developers/tests/fixtures/anyflow-baseline.json`; `--update` only lowers it) |
-| Node TypeScript build | [build-node-typescript.js](build-node-typescript.js) | `node developers/tools/build-node-typescript.js --write` / `--check` (tools, bots, tests, relay server to committed CommonJS). The top-level `tools/*.ts\|cts` and `tests/*.ts\|cts` (also `tests/lib/`, `tests/fixtures/`) are found by glob with an explicit exclusion list: a new tool or test needs no list edit, `--write` compiles it and records it in `tsconfig.node.json`/`tsconfig.tests.json` `files` and `tests/fixtures/generated.json`, `--check` reports a stale inventory. TypeScript and `@types/node` are resolved like the type check (`developers/node_modules`, the main checkout's from a worktree, global `npm root -g`); when one is missing it prints one `cd developers && npm ci` line |
-| Toolchain doctor | [doctor.js](doctor.js) | `node developers/tools/doctor.js` (`cd developers && npm run doctor`): reports Node against `engines.node`, the pinned TypeScript and `@types/node` as the tools resolve them, the dev dependency contract (lock = `package.json`, `@types/node` major = `engines.node` major), Chrome for the release-only tests, `core.autocrlf` and a shallow clone; exit 1 names what is missing. Changes nothing. In a worktree without `developers/node_modules`, run `cd developers && npm ci` once in the main checkout |
-| Local git hooks (opt-in) | [hooks.js](hooks.js), sh wrappers in `developers/hooks/` | `node developers/tools/hooks.js install` / `uninstall` / `status` (sets, unsets or reports only this repository's local `core.hooksPath` = `developers/hooks`; never installed automatically, the global config is never touched; `git commit --no-verify` skips them). `commit-msg` refuses `Co-Authored-By` and similar attribution trailers and assistant or tool attribution lines, and a change to the `window.OgVer` literal unless the title is exactly `Version <OgVer>`. `pre-commit` runs `node --check` on the staged `.js`/`.cjs`/`.mjs` bytes, compares each staged classic TypeScript pair of `typescript.sources.json` with what `build-typescript.js` emits from the staged source (a hand edit of a generated `.js` fails), runs `unsafetypes.js` when a `.ts`/`.cts` is staged and `generated.js --base HEAD` (with its eol=lf attribute check), the last two side by side. `tests/hooks.test.cjs` checks them in temporary repositories |
-| Classic TypeScript build | [build-typescript.js](build-typescript.js) | `node developers/tools/build-typescript.js --write` / `--check` / `--parity <ref> [output.js ...]` (emits classic sibling `.js` scripts listed in `developers/typescript.sources.json`; `--write` of this and of the Node build records the source and output sha256 of every product, mirror and inline region in `developers/tests/fixtures/generated-hashes.json`, which `--check` and `developers/tests/generated.js` compare) |
-| Release notes | [changelog-releases.js](changelog-releases.js) | `node developers/tools/changelog-releases.js [--write]` (or `--check`): `changelog.html`, `rss.xml`, `releases/`, `news/`, `sitemap.xml`, the project facts and the version badge of the root `README.md`, all from the newest `Version 3.xxx` commit; full Git history only |
-| Release gate | [release.js](release.js) | `node developers/tools/release.js --gate [--dry]` (the nine release steps in order, from doctor to `indexnow.py --all --dry-run`; stops at the first failure and writes the sha and each step's exit code to the git-ignored `developers/tests/out/release-<sha>.json`; `--dry` lists the commands) / `--changelog [--dry]` (`changelog-releases.js`, then `--check`; refused in a shallow clone) / `--bump <version> [--dry]` (the version step: refuses a version below `window.OgVer`, writes the OgVer literal of `history-badges.ts` and every non-hash `www.legendmod.ml` `?v=<old>` of `play.html` through publish-snapshot, runs `build-typescript.js --write` and `build-public-versions.cjs`, prints the ref count and the `Version <version>` title; never commits; the same version again is a no-op or finishes a stopped build; `--dry` writes nothing). The ordered checklist is [../RELEASE.md](../RELEASE.md); `tests/release-gate.test.cjs` runs the gate on stub steps, `tests/release-bump.test.cjs` the bump on a temporary copy of the checkout with the real build (about 80 s) |
-| Source export | [concat_mod.js](concat_mod.js) | Existing source-export tool |
-| Architecture inventory (#80 A0) | [architecture-inventory.js](architecture-inventory.js) | `node developers/tools/architecture-inventory.js` (checks the owners of the State ownership table of `ARCHITECTURE.md` against the code) / `--write` (regenerates `developers/ARCHITECTURE-INVENTORY.md` and the size and graph regions of `developers/ARCHITECTURE-REPORT.md`; no HEAD or commit stamp, so two runs give the same bytes) / `--check` (renders both in memory and fails when they differ: the architecture-docs generator of `developers/tests/generated.js`); also the size ratchet (ARCH-A1): files over 1,000 lines and functions over 200 own lines may not grow, new ones may not appear (`developers/tests/fixtures/size-baseline.json`; `--update` only lowers it, `--size-only` runs only the ratchet, `--self-test` proves it) |
-| Feature verification | [verify.js](verify.js) | `node developers/tools/verify.js <feature> --dry` / `--changed --dry` (plan candidates and uncovered files; choose 1–3 per patch) / `--changed --run [--jobs N] [--budget S]` (run the ranked plan: changed tests, tests naming a changed file, feature tests, architecture checks; `*.md`-only changes run nothing; writes `developers/tests/out/verify-last.json`) / `--changed --integration` (explicit broad gate) / `--list` |
+| Type check (`.ts` sources; every compiler config has `allowJs: false`) | [typecheck.ts](typecheck.ts) | `node developers/tools/typecheck.js` (`npm run typecheck`; needs the TypeScript pinned in `developers/package.json`, 5.4.5: `developers/node_modules`, the main checkout's from a worktree, global `npm root -g`, or `tsc` on the PATH; else exit 1. `--contracts-only`: contracts only, prints SKIP. The contracts include the settings-types check of `gen-settings-types.js`. Then the any-flow ratchet: per file the accesses through Window's any index, through the LmConnection / LmCell / LmProtoMessage any index and on an any receiver, against `developers/tests/fixtures/anyflow-baseline.json`; `--update` only lowers it) |
+| Node TypeScript build | [build-node-typescript.ts](build-node-typescript.ts) | `node developers/tools/build-node-typescript.js --write` / `--check` (`npm run build:node-ts` / `check:node-ts-output`; tools, bots, tests, relay server to committed CommonJS). The top-level `tools/*.ts\|cts` and `tests/*.ts\|cts` (also `tests/lib/`, `tests/fixtures/`) are found by glob with an explicit exclusion list: a new tool or test needs no list edit, `--write` compiles it and records it in `tsconfig.node.json`/`tsconfig.tests.json` `files` and `tests/fixtures/generated.json`, `--check` reports a stale inventory. TypeScript and `@types/node` are resolved like the type check (`developers/node_modules`, the main checkout's from a worktree, global `npm root -g`); when one is missing it prints one `cd developers && npm ci` line |
+| Classic TypeScript build | [build-typescript.ts](build-typescript.ts) | `node developers/tools/build-typescript.js --write` / `--check` / `--parity <ref> [output.js ...]` (`npm run build:ts` / `check:ts-output`; emits classic sibling `.js` scripts listed in `developers/typescript.sources.json`; `--write` of this and of the Node build records the source and output sha256 of every product, mirror and inline region in `developers/tests/fixtures/generated-hashes.json`, which `--check` and `developers/tests/generated.js` compare) |
+| Generator publication (library, no command) | [publish-snapshot.ts](publish-snapshot.ts) | The one writer of the classic and Node builds (`build-typescript.js` `publishProducts`, which `build-node-typescript.js` calls) and of `release.js --bump`: each target is a repository-relative regular file with a snapshot hash; changed bytes are staged next to the target, the input/output snapshot is revalidated before the renames and the expected snapshot after them (drift fails the build; not a multi-file atomic transaction). `developers/tests/generated.js` tests it on temporary folders |
+| Settings types | [gen-settings-types.ts](gen-settings-types.ts) | `node developers/tools/gen-settings-types.js` (writes `developers/types/settings.generated.d.ts`: interface `LmSettingsValues`, one property per gameplay setting, from `LM_SETTINGS_DEFAULTS` and `LM_SETTINGS_SCHEMA` of `LMexpress/engine/core/settings/map-settings.js`; choices become a union) / `--check` (exit 1 when the file is stale; `typecheck.js` runs it, `generated.js` lists the generator). Run it after changing the settings defaults or schema |
+| Toolchain doctor | [doctor.ts](doctor.ts) | `node developers/tools/doctor.js` (`cd developers && npm run doctor`): reports Node against `engines.node`, the pinned TypeScript and `@types/node` as the tools resolve them, the dev dependency contract (lock = `package.json`, `@types/node` major = `engines.node` major), Chrome for the release-only tests, `core.autocrlf` and a shallow clone; exit 1 names what is missing. Changes nothing. In a worktree without `developers/node_modules`, run `cd developers && npm ci` once in the main checkout |
+| Local git hooks (opt-in) | [hooks.ts](hooks.ts), sh wrappers in `developers/hooks/` | `node developers/tools/hooks.js install` / `uninstall` / `status` (sets, unsets or reports only this repository's local `core.hooksPath` = `developers/hooks`; never installed automatically, the global config is never touched; `git commit --no-verify` skips them). `commit-msg` refuses `Co-Authored-By` and similar attribution trailers and assistant or tool attribution lines, and a change to the `window.OgVer` literal unless the title is exactly `Version <OgVer>`. `pre-commit` runs `node --check` on the staged `.js`/`.cjs`/`.mjs` bytes, compares each staged classic TypeScript pair of `typescript.sources.json` with what `build-typescript.js` emits from the staged source (a hand edit of a generated `.js` fails), runs `unsafetypes.js` when a `.ts`/`.cts` is staged and `generated.js --base HEAD` (with its eol=lf attribute check), the last two side by side. `tests/hooks.test.cjs` checks them in temporary repositories |
+| Release notes, release pages and editorial news | [changelog-releases.ts](changelog-releases.ts), [site/editorial-news.ts](site/editorial-news.ts) | `node developers/tools/changelog-releases.js` (or `--check`; full Git history only). `site/editorial-news.ts` is its library for `developers/news/articles.json`. See [Release notes and news](#release-notes-and-news) |
+| Release gate | [release.ts](release.ts) | `node developers/tools/release.js --gate [--dry]` (the nine release steps in order, from doctor to `indexnow.py --all --dry-run`; stops at the first failure and writes the sha and each step's exit code to the git-ignored `developers/tests/out/release-<sha>.json`; `--dry` lists the commands) / `--changelog [--dry]` (`changelog-releases.js`, then `--check`; refused in a shallow clone) / `--bump <version> [--dry]` (the version step: refuses a version below `window.OgVer`, writes the OgVer literal of `history-badges.ts` and every non-hash `www.legendmod.ml` `?v=<old>` of `play.html` through publish-snapshot, runs `build-typescript.js --write` and `build-public-versions.cjs`, prints the ref count and the `Version <version>` title; never commits; the same version again is a no-op or finishes a stopped build; `--dry` writes nothing). The ordered checklist is [../RELEASE.md](../RELEASE.md); `tests/release-gate.test.cjs` runs the gate on stub steps, `tests/release-bump.test.cjs` the bump on a temporary copy of the checkout with the real build (about 80 s) |
+| Engineering coverage inventory | [engineering-coverage.cts](engineering-coverage.cts) | `node developers/tools/engineering-coverage.cjs [--json] [--require-reviewed] [--verify-generated]` (read-only: classifies every tracked file through `developers/audit/inventory.js` and the TypeScript manifest and configs, lists the executable sites of every HTML page with offsets and sha256, and with `--json` the per-file gates of the registered classic sources; `--verify-generated` claims inline regions only after a same-snapshot `build-typescript.js --check`; `--require-reviewed` exits 1 while a file or HTML site is unresolved). Its programme and gates are described in [../ENGINEERING-MODERNISATION.md](../ENGINEERING-MODERNISATION.md); `developers/tests/generated.js` checks its gate contracts |
+| Source export | [concat_mod.ts](concat_mod.ts) | `node developers/tools/concat_mod.js [--out <dir>] [--only client,render,...] [--repo <dir>] [--legendworld <dir>] [--discord <dir>]` (joins the sources of each component into one text file for reading; writes only into `--out`, by default the existing `garbadge` folder next to the repository; skips a component whose sources are missing; the exports are not committed) |
+| Architecture inventory (#80 A0) | [architecture-inventory.ts](architecture-inventory.ts) | `node developers/tools/architecture-inventory.js` (checks the owners of the State ownership table of `ARCHITECTURE.md` against the code) / `--write` (regenerates `developers/ARCHITECTURE-INVENTORY.md` and the size and graph regions of `developers/ARCHITECTURE-REPORT.md`; no HEAD or commit stamp, so two runs give the same bytes) / `--check` (renders both in memory and fails when they differ: the architecture-docs generator of `developers/tests/generated.js`); also the size ratchet (ARCH-A1): files over 1,000 lines and functions over 200 own lines may not grow, new ones may not appear (`developers/tests/fixtures/size-baseline.json`; `--update` only lowers it, `--size-only` runs only the ratchet, `--self-test` proves it) |
+| Feature verification | [verify.ts](verify.ts) | `node developers/tools/verify.js <feature> --dry` / `--changed --dry` (`npm run verify:plan`; plan candidates and uncovered files; choose 1–3 per patch) / `--changed --run [--jobs N] [--budget S]` (run the ranked plan: changed tests, tests naming a changed file, feature tests, architecture checks; `*.md`-only changes run nothing; writes `developers/tests/out/verify-last.json`) / `--changed --integration` (explicit broad gate) / `--list` |
+| Multibox Tab-switch trace (#95) | [mb-tab-trace.ts](mb-tab-trace.ts) | No command: paste the generated `mb-tab-trace.js` into the game page's console. See [Multibox Tab-switch trace](#multibox-tab-switch-trace-95) |
 
-Run the canonical implementations above directly, or through the `developers/package.json` scripts
-(`package:extension`, `package:bots`, `build:loader`, `check:loader`, `knowledge-mcp`). The root
-adapters `extension-zip`, `bots-zip`, `loader-build` and `knowledge-mcp` of `developers/` are retired
-(REPO-O14, records in `developers/audit/manifest.json`); `developers/indexnow.py` remains the one thin
-compatibility adapter. Package locations, invocation arguments and the MCP stdio protocol are unchanged.
+Run the tools above directly, or through the `developers/package.json` scripts
+(`typecheck`, `build:ts`, `check:ts-output`, `build:node-ts`, `check:node-ts-output`, `doctor`,
+`generated`, `verify:plan`, `build:loader`, `check:loader`, `package:extension`, `package:bots`,
+`knowledge-mcp`). The root adapters `extension-zip`, `bots-zip`, `loader-build` and `knowledge-mcp`
+of `developers/` are retired (REPO-O14, records in `developers/audit/manifest.json`);
+`developers/indexnow.py` remains the one thin compatibility adapter. Package locations, invocation
+arguments and the MCP stdio protocol are unchanged.
 Do not run packaging or IndexNow merely to check the folder layout. Use the existing
 extension, bots and loader checks when their underlying functionality changes.
 
-## Multibox Tab-switch diagnostic (#95)
+## Multibox Tab-switch trace (#95)
 
-[mb-tab-trace.js](mb-tab-trace.js) is a manually installed, developer-only
+### What it is
+
+[mb-tab-trace.ts](mb-tab-trace.ts) is a manually installed, developer-only
 console recorder. It is not part of the engine boot list, is not shipped as
-an automatic runtime hook, and sends nothing over the network. On the game
-page with two playing clients (preferably original Agar.io, Full Map off on
-the first run), open DevTools Console in the game page's main context and run
-the reviewed contents of the file. Do not fetch/eval arbitrary remote code.
-Return focus to the game, move normally, and press Tab to switch players.
-The recorder keeps the last 30 frames before the first focus change and up
-to 90 frames afterward. It stops automatically after that window or 45 s.
-Repeat on another capture if the intermittent symptom did not occur.
+an automatic runtime hook, and sends nothing over the network.
+
+### Capturing a trace
+
+On the game page with two playing clients (preferably original Agar.io, Full Map
+off on the first run), open DevTools Console in the game page's main context and
+run the reviewed contents of the generated `mb-tab-trace.js`. Do not fetch/eval
+arbitrary remote code. Return focus to the game, move normally, and press Tab to
+switch players. The recorder keeps the last 30 frames before the first focus
+change and up to 90 frames afterward. It stops automatically after that window
+or 45 s. Repeat on another capture if the intermittent symptom did not occur.
 
 When the duplicate appears, note the selected slot, active backend, whether
 Full Map and jelly are enabled, and if possible retain a screenshot/video.
@@ -64,7 +81,8 @@ page reload also removes this temporary diagnostic. Do not use the recorder
 for performance benchmarking: its bounded scans and allocations run only
 while manually armed.
 
-Trace interpretation:
+### Reading a trace
+
 - `ref` = [source number, local id, socket generation, per-capture object id];
   raw IDs across official sockets do not establish physical-cell identity.
 - Cells include current owned pieces and nearby non-food bodies, including
@@ -73,12 +91,12 @@ Trace interpretation:
   after the reconciliation pass, before draw-list compaction. Transform
   revision, rotation and source packet age are also recorded. The matching
   position uses the existing engine helper and its last build time.
-- `gpu` entries report accepted circular instance records (10 floats,
-  including body RGB/alpha, texture layer, skin alpha and depth) or jelly
-  packing indices. `keys` records the actual skin resolver's results using
-  trace-local aliases and the jelly layer decision. A negative pack result
-  means the batch aborted. `backend` is the renderer's final world-path
-  decision, not a guarantee of successful presentation on screen.
+- `gpu` entries report accepted circular instance records of the PixiJS body
+  mesh (10 floats, including body RGB/alpha, texture layer, skin alpha and
+  depth) or jelly packing indices. `keys` records the actual skin resolver's
+  results using trace-local aliases and the jelly layer decision. A negative
+  pack result means the batch aborted. `backend` is the renderer's final
+  world-path decision, not a guarantee of successful presentation on screen.
 - `canvas` entries describe calls and draw-counter changes, distinguish
   GPU-owned overlay calls from non-GPU candidates, and identify a removed
   context supporting the native-disc path. They do not prove that the body
@@ -95,18 +113,29 @@ Trace interpretation:
   evidence only; it is not a GPU readback, packet capture or proof that two
   observations represent the same cell.
 
-Focused verification: `node developers/tests/mbtabtrace.js` (recorder
-contract with a renderer test double) and `node developers/tests/mbtwin.js`
-(actual reconciliation pass and synthetic static-offset trace).
+### Verification
 
-## Release archive
+`node developers/tests/mbtabtrace.js` (recorder contract with a renderer test
+double) and `node developers/tests/mbtwin.js` (actual reconciliation pass and
+synthetic static-offset trace).
+
+## Release notes and news
+
+[changelog-releases.ts](changelog-releases.ts) writes `changelog.html`, `rss.xml`,
+the release pages, the editorial article pages and their sitemap entries;
+[site/editorial-news.ts](site/editorial-news.ts) reads and validates the
+editorial articles for it. The release steps around it (version bump, gate,
+`--changelog`) are in [../RELEASE.md](../RELEASE.md) and the `release.js` row above.
+
+### Release archive
 
 Run the release generator after a version commit in a full-history checkout. It
 fills missing historical releases as well as new releases, preserves existing
 changelog anchors, and publishes every recorded release at the existing
 `/rss.xml` address. Individual RSS summaries remain bounded; full notes are in
 `changelog.html`. Use `--check` to verify without writing. Do not generate from a
-shallow checkout: missing Git history could otherwise remove archived releases.
+shallow checkout: the generator refuses one, since missing Git history could
+otherwise remove archived releases.
 Both documented commit-title conventions (Version 3.xxx and Legend Mod 3.xxx:)
 are recognized; the earliest release uses its explicit commit-body notes when available.
 The manual test workflow uses shallow history, so release generation is a
@@ -124,7 +153,7 @@ release section of the sitemap manually. The generator's `--check` covers both.
 Use real editorial news articles, with verified publication dates and authors,
 for any future news sitemap. Keep all existing public release URLs.
 
-## Editorial news
+### Editorial news
 
 The News tab on the home page is the existing editorial entry point. The release
 generator also reads developers/news/articles.json through site/editorial-news.js.
@@ -149,7 +178,7 @@ Google News inclusion is not guaranteed. Editorial announcements disclose
 that they concern the publisher's own software, identify their sources and link
 to the public issue tracker for corrections.
 
-### Optional article images
+#### Optional article images
 
 Add an images array to the article in developers/news/articles.json only when
 an authentic, relevant image is available. Each item contains src (root-relative
