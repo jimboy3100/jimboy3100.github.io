@@ -99,36 +99,16 @@ function _initGameConfigSectionsBody(gc: LmGameConfiguration) {
     /*
      * ── Section globals (thin wrappers) ──
      *
-     * These remain for backward compatibility with
-     * consumers in skinsAndDeals.js, lm_extended_ui.js,
-     * and ogario.v4.js (e.g. WalletSoftPurchasesConfig).
+     * PotionHelpConfig is read by modules/economy/potions-help;
+     * the others are documented globals (agar-config README)
+     * kept for backward compatibility.
      *
      * New code should use getAgarConfigSection() instead.
      */
     try {
-        window.LeaguesPrizesConfig =
-            getAgarConfigSection(
-                "Leagues - Prizes"
-            );
         window.LeaguesTiersConfig =
             getAgarConfigSection(
                 "Leagues - Tiers"
-            );
-        window.OfferableBundlesConfig =
-            getAgarConfigSection(
-                "Wallet - Offerable Bundles"
-            );
-        window.VisualBundlesConfig =
-            getAgarConfigSection(
-                "Visual - Bundles"
-            );
-        window.WalletProductBundlesConfig =
-            getAgarConfigSection(
-                "Wallet - Product Bundles"
-            );
-        window.PricesMatrixConfig =
-            getAgarConfigSection(
-                "Prices - Matrix"
             );
         window.PotionHelpConfig =
             getAgarConfigSection(

@@ -1186,15 +1186,10 @@ interface Window {
     FreeSkins: LmGcField;
     FreskinsMap: unknown[];
     LMAgarGameConfiguration: LmGcField;
-    LeaguesPrizesConfig: unknown;
     LeaguesTiersConfig: unknown;
     MysterySkinTypesConfig: unknown;
-    OfferableBundlesConfig: unknown;
     PotionHelpConfig: LmGcField;
-    PricesMatrixConfig: unknown;
     SpineSkinMap: Record<string, LmGcField>;
-    VisualBundlesConfig: unknown;
-    WalletProductBundlesConfig: unknown;
     WalletSoftPurchasesConfig: unknown;
     _lmCore_config_economy?: boolean;
     _lmGameConfigInitFailed?: LmGameConfiguration | null;
@@ -1337,9 +1332,6 @@ interface Window {
         rawSafeOutline: LmGcField;
         rawMinimapVisuals: LmGcField;
     };
-    getAgarBattleRoyaleSetting: (key: string, fallback: unknown) => LmGcField;
-    getAgarCommSetting: (key: string, fallback: unknown) => LmGcField;
-    getAgarControlSetting: (key: string, fallback: unknown) => LmGcField;
     getAgarGameplayCapabilities: (mode: unknown) => {
         mode: LmGcField;
         baseMass: number | null;
@@ -1362,7 +1354,6 @@ interface Window {
     };
     getAgarGameplaySetting: (key: string, mode: string | undefined) => LmGcField;
     getAgarHelpSetting: (key: string, fallback: unknown) => LmGcField;
-    getAgarLeagueDefaultSetting: (key: string, fallback: unknown) => LmGcField;
     getAgarMinimapSetting: (key: string, fallback: unknown) => LmGcField;
     getAgarMinimapVisuals: () => {
         minimapFillColor: LmGcField;
@@ -1374,7 +1365,6 @@ interface Window {
         playerDotRadius: number;
     } | null;
     getAgarPopupPriority: (popupId: unknown, stateId: unknown) => LmGcField;
-    getAgarSpineAnimation: (productId: string, action: string) => LmGcField;
     getAgarSpineAnimations: (productId: string) => LmGcField;
     getAgarSpineFile: (productId: string) => LmGcField;
     getAgarUserSetting: (key: string, fallback: unknown) => LmGcField;

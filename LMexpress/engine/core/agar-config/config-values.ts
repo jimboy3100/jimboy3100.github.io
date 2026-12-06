@@ -534,9 +534,9 @@ window.getAgarVisualLeague =
  * ═════════════════════════════════════════════════════════════════════════════
  */
 /* Shared lookup of scalar settings; gameplay and party have different contracts. */
-/** @param {'visualMinimapSettingByKey' | 'helpSettingByKey' | 'userSettingByKey' | 'controlSettingByKey' | 'battleRoyaleSettingByKey' | 'leagueSettingByKey' | 'commSettingByKey'} section
+/** @param {'visualMinimapSettingByKey' | 'helpSettingByKey' | 'userSettingByKey'} section
  * @param {string} key @param {unknown} fallback */
-function lmAgarScalarSetting(section: 'visualMinimapSettingByKey' | 'helpSettingByKey' | 'userSettingByKey' | 'controlSettingByKey' | 'battleRoyaleSettingByKey' | 'leagueSettingByKey' | 'commSettingByKey', key: string, fallback: unknown) {
+function lmAgarScalarSetting(section: 'visualMinimapSettingByKey' | 'helpSettingByKey' | 'userSettingByKey', key: string, fallback: unknown) {
     var index = window.getAgarConfigIndex();
     var map = index && index[section];
     if (!map) return fallback;
@@ -956,38 +956,6 @@ window.getAgarSpineAnimations =
     };
 
 
-window.getAgarSpineAnimation =
-    function (
-        /** @type {string} */ productId: string,
-        /** @type {string} */ action: string
-    ) {
-        var index =
-            window
-                .getAgarConfigIndex();
-
-        if (!index) {
-            return null;
-        }
-
-        var byProduct =
-            index
-                .spineAnimationByProductAndAction[
-                    productId
-                ];
-
-        if (!byProduct) {
-            return null;
-        }
-
-        return (
-            byProduct[
-                action
-            ] ||
-            null
-        );
-    };
-
-
 window.getAgarSpineFile =
     function (
         /** @type {string} */ productId: string
@@ -1365,55 +1333,6 @@ window.canAgarConfigSplitMass =
 /** @param {string} key @param {unknown} fallback */
 window.getAgarUserSetting = function (key: string, fallback: unknown) {
     return lmAgarScalarSetting('userSettingByKey', key, fallback);
-};
-
-
-/*
- * ═════════════════════════════════════════════════════════════════════════════
- * DEFAULT SETTINGS - CONTROLS
- * ═════════════════════════════════════════════════════════════════════════════
- *
- * IMPORTANT: these must NOT blindly replace desktop LM control settings.
- * They are advisory / initial defaults from the server configuration.
- */
-/** @param {string} key @param {unknown} fallback */
-window.getAgarControlSetting = function (key: string, fallback: unknown) {
-    return lmAgarScalarSetting('controlSettingByKey', key, fallback);
-};
-
-
-/*
- * ═════════════════════════════════════════════════════════════════════════════
- * DEFAULT SETTINGS - BATTLE R.
- * ═════════════════════════════════════════════════════════════════════════════
- */
-/** @param {string} key @param {unknown} fallback */
-window.getAgarBattleRoyaleSetting = function (key: string, fallback: unknown) {
-    return lmAgarScalarSetting('battleRoyaleSettingByKey', key, fallback);
-};
-
-
-/*
- * ═════════════════════════════════════════════════════════════════════════════
- * DEFAULT SETTINGS - LEAGUES
- * ═════════════════════════════════════════════════════════════════════════════
- */
-/** @param {string} key @param {unknown} fallback */
-window.getAgarLeagueDefaultSetting = function (key: string, fallback: unknown) {
-    return lmAgarScalarSetting('leagueSettingByKey', key, fallback);
-};
-
-
-/*
- * ═════════════════════════════════════════════════════════════════════════════
- * DEFAULT SETTINGS - COMM.
- * ═════════════════════════════════════════════════════════════════════════════
- *
- * Metadata only. LM does NOT turn WebSocket into fake UDP.
- */
-/** @param {string} key @param {unknown} fallback */
-window.getAgarCommSetting = function (key: string, fallback: unknown) {
-    return lmAgarScalarSetting('commSettingByKey', key, fallback);
 };
 })();
 

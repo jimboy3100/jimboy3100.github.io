@@ -9,7 +9,7 @@
   "LMexpress/engine/core/agar-config/agar-auth.ts": 1557,
   "LMexpress/engine/core/agar-config/config-evaluators.ts": 1135,
   "LMexpress/engine/core/agar-config/config-products.ts": 1639,
-  "LMexpress/engine/core/agar-config/config-values.ts": 1486,
+  "LMexpress/engine/core/agar-config/config-values.ts": 1405,
   "LMexpress/engine/core/app/app-menu.ts": 1042,
   "LMexpress/engine/core/app/app-ppv7.ts": 2905,
   "LMexpress/engine/core/app/app-skin-upload.ts": 1311,
@@ -67,7 +67,7 @@
    "window._clearAccountDomainRuntime": 211
   },
   "LMexpress/engine/core/agar-config/config-economy.ts": {
-   "_initGameConfigSectionsBody": 264
+   "_initGameConfigSectionsBody": 244
   },
   "LMexpress/engine/core/agar-config/config-events.ts": {
    "window.getAgarTimedEventInfo": 254
