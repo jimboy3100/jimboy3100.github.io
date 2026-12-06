@@ -540,20 +540,14 @@
             _lmSetupGis();
             return;
         }
-        if (!self.gapi ||
-            typeof self.gapi.load !== "function") {
+        if (!self.gapi || typeof self.gapi.load !== "function") {
             console.warn("[Master] Google API library is unavailable");
             _lmGoogleSdkFailed();
             return;
         }
         self.gapi.load("auth2", function () {
             try {
-                api = self.gapi.auth2.init({
-                    client_id: headers.gplus_client_id,
-                    cookie_policy: "single_host_origin",
-                    scope: "profile",
-                    app_package_name: "com.miniclip.agar.io"
-                });
+                api = self.gapi.auth2.init({ client_id: headers.gplus_client_id, cookie_policy: "single_host_origin", scope: "profile", app_package_name: "com.miniclip.agar.io" });
             }
             catch (googleInitError) {
                 console.error("[Master] Google auth initialization failed:", googleInitError);
@@ -617,9 +611,7 @@
             });
             _lmGoogleBound = true;
             api.currentUser.listen(transform);
-            Promise.resolve(api)
-                .then(get)
-                .catch(function (error) {
+            Promise.resolve(api).then(get).catch(function (error) {
                 console.error("[Master] Google auth setup failed:", error);
             });
         });

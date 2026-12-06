@@ -24,7 +24,7 @@ physical lines with comments and blank lines. Baseline `99bc69d72` (`git grep -c
 | | Files | Lines | Above 2,000 | Above 1,000 | Largest |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 99bc69d72 | 72 | 119,689 | 24 | 35 | 5,211 |
-| now | 187 | 124,282 | 9 | 32 | 4,798 |
+| now | 187 | 124,245 | 9 | 32 | 4,798 |
 
 The 24 baseline files above 2,000 lines and the same path today (`.js` then, `.ts` now; a renamed file
 under its current path, from the rename records of `developers/audit/manifest.json`):

@@ -525,54 +525,29 @@
             _lmSetupGis();
             return;
         }
-        if (
-            !self.gapi ||
-            typeof self.gapi.load !== "function"
-        ) {
-            console.warn(
-                "[Master] Google API library is unavailable"
-            );
+        if (!self.gapi || typeof self.gapi.load !== "function") {
+            console.warn("[Master] Google API library is unavailable");
             _lmGoogleSdkFailed();
             return;
         }
 
         self.gapi.load("auth2", function() {
             try {
-                api = self.gapi.auth2.init({
-                    client_id:
-                        headers.gplus_client_id,
-                    cookie_policy:
-                        "single_host_origin",
-                    scope:
-                        "profile",
-                    app_package_name:
-                        "com.miniclip.agar.io"
-                });
+                api = self.gapi.auth2.init({ client_id: headers.gplus_client_id, cookie_policy: "single_host_origin", scope: "profile", app_package_name: "com.miniclip.agar.io" });
             } catch (googleInitError) {
-                console.error(
-                    "[Master] Google auth initialization failed:",
-                    googleInitError
-                );
+                console.error("[Master] Google auth initialization failed:", googleInitError);
                 _lmGoogleSdkFailed();
                 return;
             }
 
-            var contextMenu =
-                document.getElementById(
-                    "gplusLogin"
-                );
-
+            var contextMenu = document.getElementById("gplusLogin");
             if (!contextMenu) {
-                console.warn(
-                    "[Master] Google login button #gplusLogin was not found"
-                );
+                console.warn("[Master] Google login button #gplusLogin was not found");
                 return;
             }
 
             var gapiClickGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
-            contextMenu.addEventListener(
-                "click",
-                function() {
+            contextMenu.addEventListener("click", function() {
                     /* A multibox login must not change the main account's saved provider. Its
                      * unit, request and provider are taken now (spect.js lmMbLoginReq): the
                      * answer (transform) or the cancel goes only to them. */
@@ -590,15 +565,11 @@
                     options.loginIntent = "1";
                     options.context = "google";
                     self.updateStorage();
-                }
-            );
+            });
 
             /* Success already arrives through api.currentUser.listen(transform) below, so the
              * success callback here is a no-op; a cancelled or blocked sign-in was silent. */
-            (api as LmGapiAuthView).attachClickHandler(
-                contextMenu,
-                {},
-                function () { },
+            (api as LmGapiAuthView).attachClickHandler(contextMenu, {}, function () { },
                 /** @param {LmGapiError | null | undefined} err */
                 function (err: LmGapiError | null | undefined) {
                     var liveGapiGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
@@ -624,22 +595,14 @@
                             ? _lmMT("misc.login.googleCancelled", "Google sign-in was cancelled.")
                             : _lmMT("misc.login.googleFailed", "Google sign-in failed. Allow popups and third-party cookies for this site, then try again."));
                     }
-                }
-            );
+            });
 
             _lmGoogleBound = true;
-            (api as LmGapiAuthView).currentUser.listen(
-                transform
-            );
+            (api as LmGapiAuthView).currentUser.listen(transform);
 
-            Promise.resolve(api)
-                .then(get)
-                .catch(function(error) {
-                    console.error(
-                        "[Master] Google auth setup failed:",
-                        error
-                    );
-                });
+            Promise.resolve(api).then(get).catch(function(error) {
+                console.error("[Master] Google auth setup failed:", error);
+            });
         });
     }
 
