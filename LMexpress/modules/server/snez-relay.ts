@@ -90,7 +90,21 @@
             return 'h:' + ('0000000' + h.toString(16)).slice(-8);
         }
         /* the presence sent to the relay (agarioUID, AID, agarioLEVEL: untyped window values) */
-        var state: { nickname: string | null, server: string | null, tag: string | null, tagPlain: string | null, hidecountry: boolean, isPlaying: boolean, AID: unknown, agarioUID: unknown, agarioLEVEL?: unknown, userfirstname: string, userlastname: string, skinURL: string } = {
+        var FEATURE_FULL_MAP = 1;
+        var FEATURE_BOTS = 2;
+        var FEATURE_MULTIBOX = 4;
+        var FEATURE_ONLY_COOLDOWN_MS = 20000;
+        var lastPresenceSentAt = 0;
+        var hookFullMap = false;
+        var hookBots = false;
+        if (window._lmHooks && typeof window._lmHooks.on === 'function') {
+            window._lmHooks.on('presenceFeatures', function (d) {
+                if (!d) return;
+                if (typeof d.fullMap === 'boolean') hookFullMap = d.fullMap;
+                if (typeof d.bots === 'boolean') hookBots = d.bots;
+            });
+        }
+        var state: { nickname: string | null, server: string | null, tag: string | null, tagPlain: string | null, hidecountry: boolean, isPlaying: boolean, AID: unknown, agarioUID: unknown, agarioLEVEL?: unknown, userfirstname: string, userlastname: string, skinURL: string, features: number } = {
             nickname: null,
             server: null,
             tag: null,
@@ -101,8 +115,39 @@
             agarioUID: null,
             userfirstname: '',
             userlastname: '',
-            skinURL: ''
+            skinURL: '',
+            features: 0
         };
+        function readPresenceFeatures(): number {
+            var bits = 0;
+            var lm = window.legendmod;
+            var sp = typeof window.spects !== 'undefined' && Array.isArray(window.spects) ? window.spects : null;
+            var pf = window.LM && window.LM.presenceFeatures ? window.LM.presenceFeatures : null;
+            if ((pf && typeof pf.fullMap === 'boolean' ? pf.fullMap : hookFullMap)) {
+                bits |= FEATURE_FULL_MAP;
+            } else if (sp) {
+                for (var fi = 0; fi < sp.length; fi++) {
+                    if (sp[fi] && !sp[fi].player && sp[fi].staticX != null) {
+                        bits |= FEATURE_FULL_MAP;
+                        break;
+                    }
+                }
+            }
+            if ((pf && typeof pf.bots === 'boolean' ? pf.bots : hookBots)) {
+                bits |= FEATURE_BOTS;
+            }
+            var mb = !!(lm && lm.multiBoxPlayerExists);
+            if (!mb && sp) {
+                for (var mi = 0; mi < sp.length; mi++) {
+                    if (sp[mi] && sp[mi].player) {
+                        mb = true;
+                        break;
+                    }
+                }
+            }
+            if (mb) bits |= FEATURE_MULTIBOX;
+            return bits;
+        }
         // Report only existing release labels; no new identifiers or browser fingerprint.
         function presenceVersion(value: unknown): string {
             var version = typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)) ? String(value) : '';
@@ -161,6 +206,7 @@
                     presenceDirty = !id || !socket.send({ id: id, type: 'update_details', data: {
                         ...state, gameBuild: presenceVersion(window.OgVer), loaderVersion: presenceVersion(LM.launch && LM.launch.LMVersion)
                     } });
+                    if (!presenceDirty) lastPresenceSentAt = Date.now();
                 } catch (e) {
                     // Restricted storage must not interrupt the update loop or publish an incomplete packet.
                     presenceDirty = true;
@@ -181,7 +227,8 @@
                 var tagHash = _lmTagHash(tag.value);
                 var hideCountry = !!(window.defaultmapsettings && window.defaultmapsettings.hidecountry);
                 var isPlaying = !!(window.ogario && window.ogario.play);
-                if (force === true || state.nickname !== nick.value ||
+                var features = readPresenceFeatures();
+                var coreChanged = force === true || state.nickname !== nick.value ||
                     state.server !== servertemp ||
                     state.tag !== tagHash ||
                     state.tagPlain !== tag.value ||
@@ -192,7 +239,10 @@
                     state.hidecountry !== hideCountry ||
                     state.userfirstname !== first ||
                     state.userlastname !== last ||
-                    state.skinURL !== skin) {
+                    state.skinURL !== skin;
+                var featuresChanged = state.features !== features;
+                var canSendFeaturesOnly = featuresChanged && (!lastPresenceSentAt || (Date.now() - lastPresenceSentAt) >= FEATURE_ONLY_COOLDOWN_MS);
+                if (coreChanged || canSendFeaturesOnly) {
                     state.nickname      = nick.value;
                     state.server        = servertemp;
                     state.tag           = tagHash;
@@ -205,7 +255,10 @@
                     state.userfirstname = first;
                     state.userlastname  = last;
                     state.skinURL       = skin;
+                    state.features      = features;
                     presenceDirty = true;
+                } else if (presenceDirty && featuresChanged) {
+                    state.features = features;
                 }
                 if (presenceDirty) socket.updateServerDetails();
             },

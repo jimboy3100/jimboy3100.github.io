@@ -188,6 +188,8 @@ interface LmModules {
     safeAreaRing?: { x: number; y: number; radius: number }; /* app-minimap.js minimap ring */
     lastGameOver?: LmProtoFields;                 /* challenges.js, before window._lmLastGameOverField (the same Game Over message) */
     playerCells?: LmCell[];                       /* LMmobile.js, after legendmod.playerCells */
+    /* spect-controller.js & agar-actions.js publish Full Map / Bots flags; modules/server/snez-relay.js reads them */
+    presenceFeatures?: { fullMap?: boolean; bots?: boolean };
 }
 interface Window {
     LM?: LmModules;                               /* LMexpress/modules/utils/_namespace.js */

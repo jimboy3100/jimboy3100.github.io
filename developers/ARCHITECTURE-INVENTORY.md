@@ -320,7 +320,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `addSpectator`: defined here; callers 1: engine/core/spectator/spect-controller.ts
   - `addFullSpectator`: defined here; callers 1: engine/core/spectator/spect-controller.ts
 - state named by the invariants:
-  - `spects`: written in engine/core/multibox/mb-players.ts, engine/core/spectator/spect-controller.ts, engine/core/world/world-session.ts, engine/spect.ts; read in 18 other files
+  - `spects`: written in engine/core/multibox/mb-players.ts, engine/core/spectator/spect-controller.ts, engine/core/world/world-session.ts, engine/spect.ts; read in 19 other files
 - tests: loader-contract.js, spectcoords.js, debugviewports.js, ingamespect.js, importlive.js, lib/bench-scene.js, lib/mbplayers.js, mbdeath.js
 
 ## Spectator follow target
@@ -341,7 +341,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #36, LMexpress.html #36; timers: none
   - `lmSetFreeSpectate`: defined here; callers 5: engine/core/app/app-play-controls.ts, engine/core/world/world-session.ts, engine/core/world/ws-actions.ts, engine/core/world/ws-client.ts, engine/spect.ts
 - state named by the invariants:
-  - `_lmHooks`: written in engine/core/boot/lib-guard.ts; read in 14 other files
+  - `_lmHooks`: written in engine/core/boot/lib-guard.ts; read in 17 other files
 - tests: cellparsers.js, clickfollow.js, fullmaplifecycle.js, ingamespect.js, lib/senpa-world.js, lib/source-paths.js, mergetimer.js, phoneextras.js
 
 ## Map borders

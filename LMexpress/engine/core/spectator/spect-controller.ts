@@ -61,9 +61,15 @@
                 this._lmSpecRetryAt = 0;
                 this._lmSpecRetryFailures = 0;
             }
+            var fmOn = mode === 'full';
             window.lmSpecMode = mode;
-            window.fullSpectator = mode === 'full';
+            window.fullSpectator = fmOn;
             window.ingameSpectator = mode === 'ingame';
+            if (window.LM) {
+                window.LM.presenceFeatures = window.LM.presenceFeatures || {};
+                window.LM.presenceFeatures.fullMap = fmOn;
+            }
+            if (window._lmHooks) window._lmHooks.emit('presenceFeatures', { fullMap: fmOn });
             /* MB-R40 (here and in the close loops below, as flushSpecsData): a close that throws (its
              * socket is closed anyway, Spect.closeConnection) is reported and does not stop the
              * loop: it skipped the connections after it and the compaction of spects */

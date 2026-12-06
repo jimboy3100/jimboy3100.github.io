@@ -74,6 +74,7 @@ function setGUIEvents() {
         window.userBots.sessionAmount = _lmBotsN
         cb.send(window.buffers.startBots(legendmod.ws, window.gameBots.protocolVersion, window.gameBots.clientVersion, window.userBots.isAlive, window.unescape(window.encodeURIComponent(window.bots.nameLM)), _lmBotsN))
         if (legendmod.gameMode != ":party") cb.send(window.buffers.sendMode(window.unescape(window.encodeURIComponent(ogarcopythelb.nick))))
+        _lmPublishBotsPresence()
     }
     window._lmBotsStart = botsStart
     document.getElementById('startBots').addEventListener('click', () => botsStart())
@@ -128,10 +129,25 @@ function setGUIEvents() {
     /* ─── Battle Royale lobby fill ─── */
     window._brFilling = false
 
+    function _lmPublishBotsPresence(): void {
+        var ub = window.userBots, cb = window.connectionBots
+        var on = !!(
+            (ub && (ub.startedBots || ub.startSent || ((ub.spawned || 0) > 0))) ||
+            (cb && (cb.pending === 'start' || cb.pending === 'fill' || !!cb.live)) ||
+            !!window._brFilling
+        )
+        if (window.LM) {
+            window.LM.presenceFeatures = window.LM.presenceFeatures || {}
+            window.LM.presenceFeatures.bots = on
+        }
+        if (window._lmHooks) window._lmHooks.emit('presenceFeatures', { bots: on })
+    }
+
     /* No timer: runs on every Battle Royale lobby packet of the main connection (176 countdown,
        177 battle begun, 178 lobby players, 180 end), when our bots' count changes (bot messages
        2 and 4, Stop, the bot connection closing) and on a server or mode switch (syncQuickPanels). */
     function brUpdateSection() {
+        _lmPublishBotsPresence()
         var sec = document.getElementById('brBotsSection')
         if (!sec) return
         var isBR = legendmod.gameMode === ':battleroyale'
@@ -256,6 +272,7 @@ function setGUIEvents() {
         cb.send(window.buffers.sendMode(window.unescape(window.encodeURIComponent(ogarcopythelb.nick))))
 
         window._brFilling = true
+        _lmPublishBotsPresence()
         document.getElementById('brFillLobby').style.display = 'none'
         document.getElementById('brStopFill').style.display = ''
         toastr.info('<b>[' + Premadeletter123 + ']:</b> ' + _lmTH('game2.brFilling', 'Filling BR lobby with {0} bots…').replace('{0}', /** @type {unknown} replace() makes the count a string */ ((needed) as unknown as string)))

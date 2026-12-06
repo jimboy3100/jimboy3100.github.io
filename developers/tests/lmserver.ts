@@ -44,7 +44,7 @@ const answers: Array<[RegExp, (kind: string, a: unknown[]) => unknown]> = [
     [/^SELECT tag, tag_plain FROM players/, () => [{ tag: fnv('Clan'), tag_plain: 'Clan' }, { tag: 'h:00000000', tag_plain: 'Wrong' }]],
     [/^SELECT session_id, nickname/, () => [
         { session_id: 's1', nickname: 'One', server: 'srv', tag: fnv('Clan'), tag_plain: '', aid: 'a1', hidecountry: 1, userfirstname: 'F', userlastname: null,
-            agario_uid: 'u1', agario_level: '50', ip_address: '1.1.1.1', country: 'gr', is_playing: 1, skin_url: null, updated: sec - 5 },
+            agario_uid: 'u1', agario_level: '50', ip_address: '1.1.1.1', country: 'gr', is_playing: 1, skin_url: null, features: 5, updated: sec - 5 },
         { session_id: 's2', nickname: 'Two', server: '', tag: '', tag_plain: null, aid: null, hidecountry: 0, userfirstname: null, userlastname: null,
             agario_uid: null, agario_level: null, ip_address: null, country: 'de', is_playing: 0, skin_url: 'https://x/s.png', updated: sec - 9 }]],
     [/^SELECT COUNT\(\*\) as count FROM players/, () => ({ count: 2 })],
@@ -170,8 +170,9 @@ check('requires exactly http, crypto, ws, better-sqlite3, path, net and geoip-li
 check('exports stay one empty object (no __esModule marker)', mod.exports === initialExports && Object.keys(mod.exports).length === 0 && !('__esModule' in mod.exports));
 check('opens lm.db with WAL and busy timeout',
     startup.some(e => e[0] === 'db.open' && e[1] === 'lm.db') && startup.some(e => e[1] === 'journal_mode = WAL') && startup.some(e => e[1] === 'busy_timeout = 5000'));
-check('creates the schema and adds missing columns', startup.filter(e => e[0] === 'db.exec').length === 8 &&
-    startup.some(e => e[0] === 'db.exec' && String(e[1]).startsWith('ALTER TABLE players ADD COLUMN loader_version')));
+check('creates the schema and adds missing columns', startup.filter(e => e[0] === 'db.exec').length === 9 &&
+    startup.some(e => e[0] === 'db.exec' && String(e[1]).startsWith('ALTER TABLE players ADD COLUMN loader_version')) &&
+    startup.some(e => e[0] === 'db.exec' && String(e[1]).startsWith('ALTER TABLE players ADD COLUMN features')));
 check('relay server on 63051 with a 64 KiB message limit', startup.some(e => e[0] === 'ws.server' && JSON.stringify(e[1]) === '{"port":63051,"maxPayload":65536}'));
 check('HTTP server listens on 0.0.0.0:63052', startup.some(e => e[0] === 'http.listen' && e[1] === 63052 && e[2] === '0.0.0.0'));
 check('intervals: rate limit, heartbeat, cleanup, version samples', JSON.stringify(timers.map(t => t.ms)) === '[60000,30000,120000,60000]');
@@ -201,9 +202,10 @@ r = request('GET', '/stats', { 'x-monitor-key': 'wrong' });
 check('/stats without the monitor key is 401', r.status === 401 && r.body === '{"error":"unauthorized"}' && r.headers['Cache-Control'] === 'no-store');
 r = request('GET', '/stats', key);
 const stats = json(r), players = stats.players as Row[];
-check('/stats lists players with hidden country, known clan tag and player ids', r.status === 200 && stats.online === 2 && stats.ws_connections === 0 &&
+check('/stats lists players with hidden country, known clan tag, features and player ids', r.status === 200 && stats.online === 2 && stats.ws_connections === 0 &&
     players[0].country === 'un' && players[0].hidecountry === true && players[0].tagPlain === 'Clan' && players[0].name === 'F' && players[0].playerId === 'u1' &&
-    players[1].country === 'de' && players[1].playerId === 'ws:s2' && players[1].skinURL === 'https://x/s.png' && players[1].aid === '', players);
+    players[0].features === 5 && players[1].country === 'de' && players[1].playerId === 'ws:s2' && players[1].skinURL === 'https://x/s.png' && players[1].aid === '' &&
+    players[1].features === 0, players);
 check('/stats version analytics and health', JSON.stringify(stats.versionAnalytics) === '{"schema":1,"total":2,"build":{"known":1,"versions":[{"version":"1.2.3","count":1}]},"loader":{"known":0,"versions":[]}}' &&
     (stats.health as Row).statsOk === 1 && JSON.stringify((stats.health as Row).storage) === '{"sampledAt":100,"databaseBytes":40960}', stats.health);
 r = request('GET', '/history/search?q=On', key);
@@ -274,13 +276,13 @@ check('behind the local proxy without X-Forwarded-For, X-Real-IP is used', ip ==
 log.length = 0;
 const ws = connect({ 'x-forwarded-for': '1.2.3.4, 5.5.5.5' }, '::ffff:127.0.0.1');
 message(ws, { type: 'update_details', id: 'sid\u00011', data: { nickname: ' Nick\u0002 ', server: 'wss://x?r=EU-London&m=:teams', tag: 'Clan', isPlaying: true,
-    agarioUID: 'u1', AID: 'a1', hidecountry: 0, gameBuild: '1.2.3', loaderVersion: 'beta', skinURL: 's' } });
+    agarioUID: 'u1', AID: 'a1', hidecountry: 0, gameBuild: '1.2.3', loaderVersion: 'beta', skinURL: 's', features: 7 } });
 let w = runs();
 const upsert = w[0][2] as Row[];
-check('update_details writes the live row (sanitized, hashed tag, normalized versions)', String(w[0][1]).startsWith('INSERT INTO players') &&
+check('update_details writes the live row (sanitized, hashed tag, normalized versions and features)', String(w[0][1]).startsWith('INSERT INTO players') &&
     JSON.stringify(upsert[0]) === JSON.stringify({ session_id: 'sid1', nickname: 'Nick', server: 'wss://x?r=EU-London&m=:teams', tag: fnv('Clan'), tag_plain: 'Clan', aid: 'a1',
         hidecountry: 0, userfirstname: '', userlastname: '', agario_uid: 'u1', agario_level: '', ip_address: '5.5.5.5', country: 'gr', is_playing: 1, skin_url: 's',
-        game_build: '1.2.3', loader_version: '' }), upsert[0]);
+        game_build: '1.2.3', loader_version: '', features: 7 }), upsert[0]);
 check('first update creates profile, history session and connect event', w.map(e => String(e[1]).split(' ').slice(0, 3).join(' ')).join('|') ===
     'INSERT INTO players|INSERT INTO player_profiles|INSERT INTO player_sessions|UPDATE player_profiles SET|INSERT INTO player_events' &&
     JSON.stringify(w[4][2]) === JSON.stringify([{ player_id: 'u1', session_id: 7, event_type: 'connect', nickname: 'Nick', tag: fnv('Clan'), tag_plain: 'Clan',
@@ -297,8 +299,8 @@ check('search answers players_list with hidden countries masked', list.type === 
     { nickname: 'Hidden', server: 's', agario_level: '', country: 'un', isPlaying: true, updated: sec, hidecountry: true, extra: { ip_info: { country: 'un' } } },
     { nickname: 'Shown', server: 's', agario_level: '9', country: 'de', isPlaying: false, updated: sec, hidecountry: false, extra: { ip_info: { country: 'de' } } }]) &&
     log.some(e => e[0] === 'ws.send' && JSON.stringify(e[2]) === '{"binary":false}'), list);
-check('players_list publishes no clan tag (no tag key, no "h:" hash, no tag_plain)', (list.data as Row[]).every(p => !('tag' in p) && !('tagPlain' in p)) &&
-    !packet.includes('h:') && !packet.includes('tag_plain') && !packet.includes('Clan') &&
+check('players_list publishes no clan tag or private features (no tag key, no "h:" hash, no tag_plain, no features)', (list.data as Row[]).every(p => !('tag' in p) && !('tagPlain' in p) && !('features' in p)) &&
+    !packet.includes('h:') && !packet.includes('tag_plain') && !packet.includes('Clan') && !packet.includes('"features"') &&
     log.some(e => e[0] === 'sql.all' && /^SELECT nickname, server, agario_level/.test(String(e[1]))), packet);
 log.length = 0;
 timers[1].fn();

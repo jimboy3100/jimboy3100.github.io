@@ -59,6 +59,7 @@ interface UpdateData {
   skinURL?: unknown;
   gameBuild?: unknown;
   loaderVersion?: unknown;
+  features?: unknown;
 }
 /** Per-connection relay state (the clients map). */
 interface ClientInfo {
@@ -97,6 +98,7 @@ interface LivePlayerRow {
   country: string | null;
   is_playing: number | null;
   skin_url: string | null;
+  features: number | null;
   updated: number;
 }
 type SearchPlayerRow = Pick<LivePlayerRow, 'nickname' | 'server' | 'agario_level' | 'country' | 'is_playing' | 'updated' | 'hidecountry'>;
@@ -290,6 +292,7 @@ db.exec(`
     skin_url   TEXT DEFAULT '',
     game_build TEXT NOT NULL DEFAULT '',
     loader_version TEXT NOT NULL DEFAULT '',
+    features   INTEGER NOT NULL DEFAULT 0,
     updated    INTEGER NOT NULL DEFAULT (unixepoch())
   );
 
@@ -375,6 +378,11 @@ for (const column of ['game_build', 'loader_version']) {
   }
 }
 
+// Compact 3-bit live feature bitmask (1 = Full Map, 2 = Bots, 4 = Multibox).
+if (!db.prepare<{ name: string }>('PRAGMA table_info(players)').all().some(c => c.name === 'features')) {
+  db.exec('ALTER TABLE players ADD COLUMN features INTEGER NOT NULL DEFAULT 0');
+}
+
 // Clients without tagPlain (older Legend Mod builds still cached in a browser)
 // send only the hash. Everyone with the same clan tag has the same hash, so the
 // tag is learned from any row that sent both and filled in for the others, both
@@ -411,10 +419,10 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_ip ON player_sessions(ip_addres
 const stmtUpsertPlayer = db.prepare(`
   INSERT INTO players (session_id, nickname, server, tag, tag_plain, aid, hidecountry,
                        userfirstname, userlastname, agario_uid, agario_level,
-                       ip_address, country, is_playing, skin_url, game_build, loader_version, updated)
+                       ip_address, country, is_playing, skin_url, game_build, loader_version, features, updated)
   VALUES (@session_id, @nickname, @server, @tag, @tag_plain, @aid, @hidecountry,
           @userfirstname, @userlastname, @agario_uid, @agario_level,
-          @ip_address, @country, @is_playing, @skin_url, @game_build, @loader_version, unixepoch())
+          @ip_address, @country, @is_playing, @skin_url, @game_build, @loader_version, @features, unixepoch())
   ON CONFLICT(session_id) DO UPDATE SET
     nickname = excluded.nickname,
     server = excluded.server,
@@ -432,6 +440,7 @@ const stmtUpsertPlayer = db.prepare(`
     skin_url = excluded.skin_url,
     game_build = excluded.game_build,
     loader_version = excluded.loader_version,
+    features = excluded.features,
     updated = unixepoch()
 `);
 
@@ -978,7 +987,7 @@ function geolocateDetails(ip: string) {
 
 const stmtAllPlayers = db.prepare<LivePlayerRow>(`
   SELECT session_id, nickname, server, tag, tag_plain, aid, hidecountry, userfirstname, userlastname,
-         agario_uid, agario_level, ip_address, country, is_playing, skin_url, updated
+         agario_uid, agario_level, ip_address, country, is_playing, skin_url, features, updated
   FROM players
   WHERE updated > unixepoch() - 120
   ORDER BY updated DESC
@@ -988,6 +997,11 @@ const stmtAllPlayers = db.prepare<LivePlayerRow>(`
 const stmtPlayerCount = db.prepare<{ count: number }>(`
   SELECT COUNT(*) as count FROM players WHERE updated > unixepoch() - 120
 `);
+
+function normalizeFeatures(raw: unknown): number {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : 0;
+  return Number.isSafeInteger(n) && n >= 0 ? (n & 7) : 0;
+}
 
 function normalizeVersion(value: unknown): string {
   const version = typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)) ? String(value) : '';
@@ -1215,6 +1229,7 @@ const httpServer = http.createServer((req, res) => {
         playerId: resolvePlayerId({ agarioUID: p.agario_uid, AID: p.aid }, p.session_id),
         isPlaying: p.is_playing === 1,
         skinURL: p.skin_url || '',
+        features: normalizeFeatures(p.features),
         updated: p.updated
       }));
       const count = stmtPlayerCount.get()!.count;
@@ -1592,7 +1607,8 @@ function handleUpdateDetails(ws: RelaySocket, msg: Json, clientIP: string, count
       is_playing: data.isPlaying ? 1 : 0,
       skin_url: sanitize(data.skinURL, 500),
       game_build: normalizeVersion(data.gameBuild),
-      loader_version: normalizeVersion(data.loaderVersion)
+      loader_version: normalizeVersion(data.loaderVersion),
+      features: normalizeFeatures(data.features)
     });
     if (previousSid !== sid) releaseLiveRow(ws, previousSid);
     info.sessionId = sid;

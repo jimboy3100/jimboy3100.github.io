@@ -373,10 +373,16 @@
         @media (max-width:900px) {.lm-live-filters {grid-template-columns:repeat(2,minmax(0,1fr));}.lm-live-search-field {grid-column:1/-1;}}
         @media (max-width:460px) {.lm-live-filters {grid-template-columns:1fr;}}
         @media (max-width:780px) {.lm-world-map-layout {grid-template-columns:minmax(0,1fr);}}
+        .lm-monitor .lm-mon-feats {display:inline-flex;align-items:center;gap:3px;margin-inline-start:6px;vertical-align:middle;}
+        .lm-monitor .lm-mon-feat {display:inline-flex;align-items:center;padding:1px 4px;border-radius:4px;font-size:9px;font-weight:700;letter-spacing:.03em;line-height:1.2;border:1px solid var(--lmweb-line);background:var(--lmweb-subtle);color:var(--lmweb-muted);opacity:.7;cursor:default;user-select:none;transition:opacity .15s;}
+        .lm-monitor tbody tr:hover .lm-mon-feat,.lm-monitor .lm-mon-feat:hover {opacity:1;}
+        .lm-monitor .lm-mon-feat-fm {color:var(--lmweb-blue);}
+        .lm-monitor .lm-mon-feat-bot {color:var(--lmweb-gold);}
+        .lm-monitor .lm-mon-feat-mb {color:var(--lmweb-link);}
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor:4ea011a9b9b2"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=7b7bd41859e8" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor:c0dea35f21f7"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=5feae40894de">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=e148b0db09f4">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -504,7 +510,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             <label>Region<select id="lm-live-region"><option value="">All regions</option></select></label>
             <label>Mode<select id="lm-live-mode"><option value="">All modes</option></select></label>
             <label>Country<select id="lm-live-country"><option value="">All countries</option></select></label>
-            <label>Activity<select id="lm-live-activity"><option value="">All activity</option><option value="playing">Playing</option><option value="idle">Not playing</option></select></label>
+            <label>Activity<select id="lm-live-activity"><option value="">All activity</option><option value="playing">Playing</option><option value="idle">Not playing</option><option value="fullmap" data-i18n="site.monitor.fullMap">Full Map</option><option value="bots" data-i18n="site.monitor.bots">Bots</option><option value="multibox" data-i18n="site.monitor.multibox">Multibox</option></select></label>
         </div>
         <p class="lm-live-note" id="lm-live-server-filter"></p>
     </section>
@@ -868,6 +874,31 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         const n = Number(value);
         return Number.isFinite(n) ? n : 0;
     }
+    function featureMask(value) {
+        if (typeof value !== 'number' && typeof value !== 'string')
+            return 0;
+        const n = Number(value);
+        return Number.isSafeInteger(n) && n >= 0 ? (n & 7) : 0;
+    }
+    function renderFeatureBadges(mask) {
+        const m = mask & 7;
+        if (!m)
+            return '';
+        const out = [];
+        if (m & 1) {
+            const label = _lmMonT('site.monitor.fullMap', 'Full Map');
+            out.push('<span class="lm-mon-feat lm-mon-feat-fm" title="' + esc(label) + '" aria-label="' + esc(label) + '">FM</span>'); // i18n-ok: compact technical abbreviation on monitor badge
+        }
+        if (m & 2) {
+            const label = _lmMonT('site.monitor.bots', 'Bots');
+            out.push('<span class="lm-mon-feat lm-mon-feat-bot" title="' + esc(label) + '" aria-label="' + esc(label) + '">BOT</span>'); // i18n-ok: compact technical abbreviation on monitor badge
+        }
+        if (m & 4) {
+            const label = _lmMonT('site.monitor.multibox', 'Multibox');
+            out.push('<span class="lm-mon-feat lm-mon-feat-mb" title="' + esc(label) + '" aria-label="' + esc(label) + '">MB</span>'); // i18n-ok: compact technical abbreviation on monitor badge
+        }
+        return '<span class="lm-mon-feats">' + out.join('') + '</span>';
+    }
     function decodeLiveRows(value) {
         const data = record(value);
         if (!data || !Array.isArray(data.players))
@@ -889,6 +920,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 updated: timestamp(p.updated), isPlaying: !!p.isPlaying,
                 hidecountry: !!p.hidecountry, ip: stringValue(p.ip),
                 playerId: stringValue(p.playerId),
+                features: featureMask(p.features),
                 ...(ipInfo ? { extra: { ip_info: { country: stringValue(ipInfo.country) } } } : {})
             };
         });
@@ -1621,7 +1653,15 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 return false;
             if (filter.country && liveCountry(row) !== filter.country)
                 return false;
-            if (filter.activity && (filter.activity === 'playing') !== row.isPlaying)
+            if (filter.activity === 'playing' && !row.isPlaying)
+                return false;
+            if (filter.activity === 'idle' && row.isPlaying)
+                return false;
+            if (filter.activity === 'fullmap' && !(row.features & 1))
+                return false;
+            if (filter.activity === 'bots' && !(row.features & 2))
+                return false;
+            if (filter.activity === 'multibox' && !(row.features & 4))
                 return false;
             if (filter.server && row.server !== filter.server)
                 return false;
@@ -1832,7 +1872,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 const modeColor = modeColors[srv.mode] || '#636e72';
                 return `<tr>
                 <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
-                <td><span class="status-dot ${isPlaying ? 'playing' : 'idle'}"></span><span class="nick ${isPlaying ? 'playing' : 'idle'}">${esc(p.nickname || '—')}</span></td>
+                <td><span class="status-dot ${isPlaying ? 'playing' : 'idle'}"></span><span class="nick ${isPlaying ? 'playing' : 'idle'}">${esc(p.nickname || '—')}</span>${renderFeatureBadges(p.features)}</td>
                 <td>${skinURL ? '<img class="skin-thumb" src="' + esc(skinURL) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" data-skin-url="' + esc(skinURL) + '" data-skin-nick="' + esc(p.nickname || '') + '">' : '<span class="skin-none">—</span>'}</td>
                 <td>${lmMonTagCell(p)}</td>
                 <td class="name-text">${esc(name)}</td>

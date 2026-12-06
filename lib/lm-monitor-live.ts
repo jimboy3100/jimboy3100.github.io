@@ -26,6 +26,7 @@
         extra?: {ip_info?: {country: string}};
         ip: string;
         playerId: string;
+        features: number;
     }
     interface PopupContext {
         ip: string; pid: string; sid: string; cc: string; hidden: boolean;
@@ -56,6 +57,29 @@
         const n = Number(value);
         return Number.isFinite(n) ? n : 0;
     }
+    function featureMask(value: unknown): number {
+        if (typeof value !== 'number' && typeof value !== 'string') return 0;
+        const n = Number(value);
+        return Number.isSafeInteger(n) && n >= 0 ? (n & 7) : 0;
+    }
+    function renderFeatureBadges(mask: number): string {
+        const m = mask & 7;
+        if (!m) return '';
+        const out: string[] = [];
+        if (m & 1) {
+            const label = _lmMonT('site.monitor.fullMap', 'Full Map');
+            out.push('<span class="lm-mon-feat lm-mon-feat-fm" title="' + esc(label) + '" aria-label="' + esc(label) + '">FM</span>'); // i18n-ok: compact technical abbreviation on monitor badge
+        }
+        if (m & 2) {
+            const label = _lmMonT('site.monitor.bots', 'Bots');
+            out.push('<span class="lm-mon-feat lm-mon-feat-bot" title="' + esc(label) + '" aria-label="' + esc(label) + '">BOT</span>'); // i18n-ok: compact technical abbreviation on monitor badge
+        }
+        if (m & 4) {
+            const label = _lmMonT('site.monitor.multibox', 'Multibox');
+            out.push('<span class="lm-mon-feat lm-mon-feat-mb" title="' + esc(label) + '" aria-label="' + esc(label) + '">MB</span>'); // i18n-ok: compact technical abbreviation on monitor badge
+        }
+        return '<span class="lm-mon-feats">' + out.join('') + '</span>';
+    }
     function decodeLiveRows(value: unknown): LiveRow[] {
         const data = record(value);
         if (!data || !Array.isArray(data.players))
@@ -76,6 +100,7 @@
                 updated:timestamp(p.updated), isPlaying:!!p.isPlaying,
                 hidecountry:!!p.hidecountry, ip:stringValue(p.ip),
                 playerId:stringValue(p.playerId),
+                features:featureMask(p.features),
                 ...(ipInfo ? {extra:{ip_info:{country:stringValue(ipInfo.country)}}} : {})
             };
         });
@@ -823,7 +848,15 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
                 return false;
             if (filter.country && liveCountry(row) !== filter.country)
                 return false;
-            if (filter.activity && (filter.activity === 'playing') !== row.isPlaying)
+            if (filter.activity === 'playing' && !row.isPlaying)
+                return false;
+            if (filter.activity === 'idle' && row.isPlaying)
+                return false;
+            if (filter.activity === 'fullmap' && !(row.features & 1))
+                return false;
+            if (filter.activity === 'bots' && !(row.features & 2))
+                return false;
+            if (filter.activity === 'multibox' && !(row.features & 4))
                 return false;
             if (filter.server && row.server !== filter.server)
                 return false;
@@ -1043,7 +1076,7 @@ function updateUI() {
 
             return `<tr>
                 <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
-                <td><span class="status-dot ${isPlaying ? 'playing' : 'idle'}"></span><span class="nick ${isPlaying ? 'playing' : 'idle'}">${esc(p.nickname || '—')}</span></td>
+                <td><span class="status-dot ${isPlaying ? 'playing' : 'idle'}"></span><span class="nick ${isPlaying ? 'playing' : 'idle'}">${esc(p.nickname || '—')}</span>${renderFeatureBadges(p.features)}</td>
                 <td>${skinURL ? '<img class="skin-thumb" src="' + esc(skinURL) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display=\'none\'" data-skin-url="' + esc(skinURL) + '" data-skin-nick="' + esc(p.nickname || '') + '">' : '<span class="skin-none">—</span>'}</td>
                 <td>${lmMonTagCell(p)}</td>
                 <td class="name-text">${esc(name)}</td>

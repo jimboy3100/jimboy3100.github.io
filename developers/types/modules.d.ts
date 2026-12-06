@@ -130,6 +130,8 @@ interface LmHookMap {
     /* accountChanged: a login (11) set the agar.io UID (uid: '' when the login carries none); the profile
      * tab's UID field (#UserProfileUUID1) shows it */
     accountChanged: { readonly uid: string };
+    /* presenceFeatures: Full Map (spect-controller.js) or Bots (agar-actions.js) availability changed */
+    presenceFeatures: { readonly fullMap?: boolean; readonly bots?: boolean };
 }
 /* a uiNotice hook: the toastr kind, its HTML message (escaped by the sender) and toastr's own title and
  * options when the sender gives them */

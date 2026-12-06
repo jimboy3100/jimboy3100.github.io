@@ -746,7 +746,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
         server: servers[i % servers.length], agario_level: i % 6 === 0 ? 'x' : i % 2 ? String(i % 30) : i % 30,
         country: i % 10 === 0 ? '' : i % 9 === 0 ? 'zz9' : ['GR', 'de', 'US'][i % 3],
         updated: NOW / 1000 - (i % 17) * 61, isPlaying: i % 3 === 0, hidecountry: i % 5 === 1,
-        ip: '192.0.2.' + (i % 250), playerId: 'pid' + i
+        ip: '192.0.2.' + (i % 250), playerId: 'pid' + i, features: i % 8
     });
     // The pinned comparator: enriched server fields, lower-case text, parseInt for level and time, stable ties
     const oracle = (rows: Array<Record<string, unknown>>, col: string, asc: boolean, parse: (s: string) => { id: string; region: string; mode: string }): string[] => {
@@ -786,6 +786,15 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     assert(body.includes('🌐') && body.includes('flag-icon-gr'), 'unknown and known countries');
     assert(body.includes('<span style="color:#dfe6e9">—</span>'), 'row without a server');
     assert(/⭐ [1-9]\d*</.test(body) && !/⭐ (x|0)</.test(body), 'numeric string levels');
+    assert(body.includes('class="lm-mon-feat lm-mon-feat-fm" title="Full Map"') &&
+        body.includes('class="lm-mon-feat lm-mon-feat-bot" title="Bots"') &&
+        body.includes('class="lm-mon-feat lm-mon-feat-mb" title="Multibox"'), 'discrete feature badges rendered');
+    const actFilter = t.box.el('lm-live-activity');
+    for (const [val, bit] of [['fullmap', 1], ['bots', 2], ['multibox', 4]] as const) {
+        actFilter.value = val; actFilter.fire('change');
+        assert.equal(t.nicks().length, Math.min(rows.filter(r => (Number(r.features) & bit) !== 0).length, 50), 'filter ' + val);
+    }
+    actFilter.value = ''; actFilter.fire('change');
     // All eleven columns, ascending then descending, header marks and the single sort direction
     for (const col of COLS) {
         const th = t.box.headers[COLS.indexOf(col)];

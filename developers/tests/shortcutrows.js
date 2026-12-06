@@ -432,10 +432,12 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
         nodes[id] = el(id);
     const p = { provider: 'google', id: 'synthetic-id', token: 'synthetic-token', first: 'Test', last: 'Player' };
     const storage = new Map();
+    let nowMs = 1780000000000;
     const sc = {
-        URL, Math, Date, JSON, encodeURIComponent, decodeURIComponent, unescape,
+        URL, Math, Date: { now: () => nowMs }, JSON, encodeURIComponent, decodeURIComponent, unescape,
         console: { log() { }, warn() { } }, master: { context: p.provider, accessToken: p.token, _lmMonitorProfile: p },
         defaultmapsettings: { hideSkinUrl: true },
+        LM: { presenceFeatures: { fullMap: false, bots: false } }, legendmod: { multiBoxPlayerExists: false },
         document: { cookie: '', getElementById: (id) => nodes[id] || null, createElement: () => el(), createTextNode: () => el() },
         localStorage: { getItem: (k) => { if (denyRead)
                 throw Error('Storage denied'); return storage.get(k) || null; }, setItem: (k, v) => { if (denyWrite)
@@ -607,7 +609,33 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     staleClose();
     check('presence: obsolete timers cannot affect a restored connection', packets.length === count && retries.size === 0);
     update();
-    check('presence: current update interval still sends changed state', packets.length === count + 1 && packets[packets.length - 1].data.nickname === nodes.nick.value);
+    check('presence: current update interval still sends changed state', packets.length === count + 1 && packets[packets.length - 1].data.nickname === nodes.nick.value && packets[packets.length - 1].data.features === 0);
+    count = packets.length;
+    nowMs += 5000;
+    sc.LM.presenceFeatures.fullMap = true;
+    update();
+    check('presence: flag-only change inside cooldown does not spam the server', packets.length === count);
+    nodes.nick.value = 'piggyback nickname';
+    update();
+    check('presence: core change piggybacks latest feature bitmask in one update', packets.length === count + 1 && packets[packets.length - 1].data.features === 1);
+    count = packets.length;
+    nowMs += 5000;
+    sc.LM.presenceFeatures.bots = true;
+    sc.legendmod.multiBoxPlayerExists = true;
+    update();
+    check('presence: hidden bots + multibox toggle inside cooldown is coalesced', packets.length === count);
+    nowMs += 16000;
+    update();
+    check('presence: settled feature bitmask sends once after cooldown and stays clean', packets.length === count + 1 && packets[packets.length - 1].data.features === 7);
+    count = packets.length;
+    update();
+    check('presence: unchanged feature flags do not resend', packets.length === count);
+    sc.LM.presenceFeatures.fullMap = false;
+    sc.LM.presenceFeatures.bots = false;
+    sc.legendmod.multiBoxPlayerExists = false;
+    nowMs += 25000;
+    nodes.nick.value = 'next nickname';
+    update();
     third.readyState = 3;
     third.onclose();
     const staleRetry = [...retries.values()][0].fn;
