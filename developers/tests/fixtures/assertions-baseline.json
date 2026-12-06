@@ -73,7 +73,7 @@
   "LMexpress/engine/core/app/xp-panel.ts": {"as":1},
   "LMexpress/engine/core/boot/core-init.ts": {"as":13},
   "LMexpress/engine/core/boot/lib-guard.ts": {"as":9,"unknownAs":1,"nonNull":9},
-  "LMexpress/engine/core/boot/runtime-globals.ts": {"as":22,"unknownAs":2,"nonNull":4},
+  "LMexpress/engine/core/boot/runtime-globals.ts": {"as":20,"unknownAs":1,"nonNull":4},
   "LMexpress/engine/core/economy/boosts.ts": {"as":1},
   "LMexpress/engine/core/economy/potions.ts": {"as":3},
   "LMexpress/engine/core/economy/quests.ts": {"as":1},
