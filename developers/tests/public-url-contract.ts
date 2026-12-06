@@ -71,9 +71,11 @@ check('bare origin in postMessage does not protect all files by itself', () => {
    style names is a public-urls.json compatibility entry whose why names a live referrer, and
    deletion-guard refuses to delete it (quarantine/README.md, live legacy content). */
 interface PublicUrlEntry { path?: string; glob?: string; why?: string }
-interface PublicUrlsCompat { compatibility?: PublicUrlEntry[] }
+interface PublicUrlsCompat { compatibility?: PublicUrlEntry[]; hosts?: { own?: string[]; mirror?: string[] } }
 interface DeletionGuardMod {
-    validate(paths: readonly string[], before: PublicUrlsCompat, after: PublicUrlsCompat, oldRecords: readonly never[], records: readonly never[]): string[];
+    validate(paths: readonly string[], before: PublicUrlsCompat, after: PublicUrlsCompat, oldRecords: readonly never[], records: readonly never[], sitemap?: readonly string[]): string[];
+    protectedMatcher(configs: readonly PublicUrlsCompat[], extra?: readonly string[]): (p: string) => unknown;
+    sitemapPages(xml: string, doc: PublicUrlsCompat): string[];
 }
 check('live quarantine/extras-old files are compatibility URLs with a live referrer, and deletion-guard refuses to delete them', () => {
     const repoRoot = path.resolve(__dirname, '../..');
@@ -111,6 +113,20 @@ check('live quarantine/extras-old files are compatibility URLs with a live refer
     }
     const problems = guard.validate(live, pu, pu, [], []);
     for (const p of live) assert(problems.includes(p + ': protected public path; retain original address'), 'deletion-guard does not refuse to delete ' + p);
+});
+
+/* Every sitemap.xml page keeps its address: deletion-guard protects each <loc> on our own or mirror hosts. */
+const puRoot = path.resolve(__dirname, '../..');
+const puGuard: DeletionGuardMod = require('../audit/deletion-guard');
+const puDoc: PublicUrlsCompat = JSON.parse(fs.readFileSync(path.join(puRoot, 'developers/audit/public-urls.json'), 'utf8'));
+const puSitemap = puGuard.sitemapPages(fs.readFileSync(path.join(puRoot, 'sitemap.xml'), 'utf8'), puDoc);
+check('deletion-guard protects every sitemap.xml page', () => {
+    assert.deepEqual(puGuard.sitemapPages('<loc>https://www.legendmod.ml/</loc><loc>https://www.legendmod.ml/skins/</loc><loc>https://example.com/a.html</loc><loc>https://jimboy3000.github.io/a%20b.html</loc>', puDoc),
+        ['index.html', 'skins/index.html', 'a b.html']);
+    assert(puSitemap.includes('compare.html') && puSitemap.length > 50, 'sitemap.xml pages not read');
+    const kept = ['compare.html', 'lib/lm-theme-bridge.js', ...puSitemap];
+    const problems = puGuard.validate(kept, puDoc, puDoc, [], [], puSitemap);
+    for (const p of kept) assert(problems.includes(p + ': protected public path; retain original address'), 'deletion-guard does not refuse to delete ' + p);
 });
 
 const redirectRoot = path.resolve(__dirname, '../..');

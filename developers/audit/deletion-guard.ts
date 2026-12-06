@@ -2,6 +2,8 @@
 // Lightweight deletion/rename gate. Existing manifest records are grandfathered:
 // only paths removed by this proposed diff require the new evidence schema.
 // This is an evidence gate, not a proof that no external user exists.
+// Every page of the sitemaps (at BASE and at HEAD) is protected too: a page dropped from
+// sitemap.xml and deleted in the same push is refused, so retiring one takes two pushes.
 'use strict';
 import path = require('path');
 import invMod = require('./inventory');
@@ -13,6 +15,8 @@ interface PublicUrlsDoc {
     compatibility?: { path?: string; glob?: string }[];
     externalConsumers?: { id: string; entryPaths?: string[] }[];
     crossRepos?: { name: string }[];
+    hosts?: { own?: string[]; mirror?: string[] };
+    sitemaps?: string[];
 }
 interface DeletionEvidence {
     repositories?: Record<string, { commit?: string; result?: string }>;
@@ -43,8 +47,22 @@ const MAN = 'developers/audit/manifest.json';
 function removedPaths(repo: string, base: string, head: string): string[] {
     return git(repo, ['diff', '--name-only', '--diff-filter=D', '--no-renames', '-z', base, head, '--']).split('\0').filter(Boolean);
 }
-function protectedMatcher(configs: readonly PublicUrlsDoc[]): (p: string) => unknown {
-    const globs: string[] = [];
+/* repository paths of the sitemap's <loc> pages on our own or mirror hosts ('/' and 'x/' are index.html pages) */
+function sitemapPages(xml: string, doc: PublicUrlsDoc): string[] {
+    const hosts = new Set([...(doc.hosts?.own || []), ...(doc.hosts?.mirror || [])].map(h => h.toLowerCase()));
+    const out: string[] = [];
+    for (const l of xml.match(/<loc>[^<]+<\/loc>/g) || []) {
+        const u = /^(?:https?:)?\/\/([^/]+)(\/[^?#]*)?/i.exec(l.replace(/<\/?loc>/g, '').trim());
+        if (!u || !hosts.has(u[1].toLowerCase())) continue;
+        let p = (u[2] || '/').replace(/^\/+/, '');
+        try { p = decodeURIComponent(p); } catch (e) { /* keep the raw path */ }
+        if (p === '' || p.endsWith('/')) p += 'index.html';
+        if (!out.includes(p)) out.push(p);
+    }
+    return out;
+}
+function protectedMatcher(configs: readonly PublicUrlsDoc[], extra: readonly string[] = []): (p: string) => unknown {
+    const globs: string[] = [...extra];
     for (const c of configs) {
         globs.push(...(c.protectedPaths || []));
         for (const e of [...(c.entryPoints || []), ...(c.compatibility || [])]) globs.push(e.path || e.glob || '');
@@ -57,9 +75,10 @@ function validate(
     before: PublicUrlsDoc,
     after: PublicUrlsDoc,
     oldRecords: readonly ManifestRecord[],
-    records: readonly ManifestRecord[]
+    records: readonly ManifestRecord[],
+    sitemap: readonly string[] = []
 ): string[] {
-    const problems: string[] = [], protectedPath = protectedMatcher([before, after]);
+    const problems: string[] = [], protectedPath = protectedMatcher([before, after], sitemap);
     const old = new Map(oldRecords.map(r => [r.oldPath, r]));
     const all = new Map<string, ManifestRecord>();
     for (const r of records) {
@@ -104,6 +123,15 @@ function main(): void {
     const read = <T>(rev: string, file: string): T => JSON.parse(git(repo, ['show', rev + ':' + file])) as T;
     const before = read<PublicUrlsDoc>(base, REG), after = read<PublicUrlsDoc>(head, REG);
     const prior = read<ManifestDoc>(base, MAN), next = read<ManifestDoc>(head, MAN);
+    const sitemap: string[] = [];
+    const revs: [string, PublicUrlsDoc][] = [[base, before], [head, after]];
+    for (const [rev, doc] of revs) {
+        for (const sm of doc.sitemaps || []) {
+            let xml = '';
+            try { xml = git(repo, ['show', rev + ':' + sm]); } catch (e) { continue; }
+            for (const p of sitemapPages(xml, doc)) if (!sitemap.includes(p)) sitemap.push(p);
+        }
+    }
     // Exact, one-time owner-directed retirement. Not external compatibility certification.
     // Any other base, path or modified scope must satisfy the normal evidence gate.
     const retirementBase = '072ff1ce1b4e8aed62838e1889460a0e3b6ed46b';
@@ -118,7 +146,7 @@ function main(): void {
             console.warn('deletion-guard: 118 explicitly retired paths; external compatibility not certified');
         }
     }
-    const errors = validate(normalPaths, before, after, prior.records, next.records);
+    const errors = validate(normalPaths, before, after, prior.records, next.records, sitemap);
     for (const r of next.records) if (paths.includes(r.oldPath) && r.canonicalPath) {
         try { git(repo, ['cat-file', '-e', head + ':' + r.canonicalPath]); }
         catch (e) { errors.push(r.oldPath + ': missing canonical destination ' + r.canonicalPath); }
@@ -126,7 +154,7 @@ function main(): void {
     if (errors.length) { errors.forEach(e => console.error('FAIL ' + e)); process.exitCode = 1; return; }
     console.log('deletion-guard: ' + normalPaths.length + ' evidence-reviewed removals; ' + (paths.length - normalPaths.length) + ' explicit owner retirements; run integrity and affected runtime probes before deployment');
 }
-const api = { validate, protectedMatcher, removedPaths };
+const api = { validate, protectedMatcher, removedPaths, sitemapPages };
 Object.assign(module.exports, api);
 if (require.main === module) { try { main(); } catch (e: unknown) { console.error('FAIL deletion-guard: ' + (e instanceof Error ? e.message : String(e))); process.exitCode = 1; } }
 export = api;

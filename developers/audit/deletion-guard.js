@@ -3,6 +3,8 @@
 // Lightweight deletion/rename gate. Existing manifest records are grandfathered:
 // only paths removed by this proposed diff require the new evidence schema.
 // This is an evidence gate, not a proof that no external user exists.
+// Every page of the sitemaps (at BASE and at HEAD) is protected too: a page dropped from
+// sitemap.xml and deleted in the same push is refused, so retiring one takes two pushes.
 'use strict';
 const path = require("path");
 const invMod = require("./inventory");
@@ -12,8 +14,28 @@ const MAN = 'developers/audit/manifest.json';
 function removedPaths(repo, base, head) {
     return git(repo, ['diff', '--name-only', '--diff-filter=D', '--no-renames', '-z', base, head, '--']).split('\0').filter(Boolean);
 }
-function protectedMatcher(configs) {
-    const globs = [];
+/* repository paths of the sitemap's <loc> pages on our own or mirror hosts ('/' and 'x/' are index.html pages) */
+function sitemapPages(xml, doc) {
+    const hosts = new Set([...(doc.hosts?.own || []), ...(doc.hosts?.mirror || [])].map(h => h.toLowerCase()));
+    const out = [];
+    for (const l of xml.match(/<loc>[^<]+<\/loc>/g) || []) {
+        const u = /^(?:https?:)?\/\/([^/]+)(\/[^?#]*)?/i.exec(l.replace(/<\/?loc>/g, '').trim());
+        if (!u || !hosts.has(u[1].toLowerCase()))
+            continue;
+        let p = (u[2] || '/').replace(/^\/+/, '');
+        try {
+            p = decodeURIComponent(p);
+        }
+        catch (e) { /* keep the raw path */ }
+        if (p === '' || p.endsWith('/'))
+            p += 'index.html';
+        if (!out.includes(p))
+            out.push(p);
+    }
+    return out;
+}
+function protectedMatcher(configs, extra = []) {
+    const globs = [...extra];
     for (const c of configs) {
         globs.push(...(c.protectedPaths || []));
         for (const e of [...(c.entryPoints || []), ...(c.compatibility || [])])
@@ -23,8 +45,8 @@ function protectedMatcher(configs) {
     }
     return globMatcher(globs);
 }
-function validate(paths, before, after, oldRecords, records) {
-    const problems = [], protectedPath = protectedMatcher([before, after]);
+function validate(paths, before, after, oldRecords, records, sitemap = []) {
+    const problems = [], protectedPath = protectedMatcher([before, after], sitemap);
     const old = new Map(oldRecords.map(r => [r.oldPath, r]));
     const all = new Map();
     for (const r of records) {
@@ -95,6 +117,22 @@ function main() {
     const read = (rev, file) => JSON.parse(git(repo, ['show', rev + ':' + file]));
     const before = read(base, REG), after = read(head, REG);
     const prior = read(base, MAN), next = read(head, MAN);
+    const sitemap = [];
+    const revs = [[base, before], [head, after]];
+    for (const [rev, doc] of revs) {
+        for (const sm of doc.sitemaps || []) {
+            let xml = '';
+            try {
+                xml = git(repo, ['show', rev + ':' + sm]);
+            }
+            catch (e) {
+                continue;
+            }
+            for (const p of sitemapPages(xml, doc))
+                if (!sitemap.includes(p))
+                    sitemap.push(p);
+        }
+    }
     // Exact, one-time owner-directed retirement. Not external compatibility certification.
     // Any other base, path or modified scope must satisfy the normal evidence gate.
     const retirementBase = '072ff1ce1b4e8aed62838e1889460a0e3b6ed46b';
@@ -109,7 +147,7 @@ function main() {
             console.warn('deletion-guard: 118 explicitly retired paths; external compatibility not certified');
         }
     }
-    const errors = validate(normalPaths, before, after, prior.records, next.records);
+    const errors = validate(normalPaths, before, after, prior.records, next.records, sitemap);
     for (const r of next.records)
         if (paths.includes(r.oldPath) && r.canonicalPath) {
             try {
@@ -126,7 +164,7 @@ function main() {
     }
     console.log('deletion-guard: ' + normalPaths.length + ' evidence-reviewed removals; ' + (paths.length - normalPaths.length) + ' explicit owner retirements; run integrity and affected runtime probes before deployment');
 }
-const api = { validate, protectedMatcher, removedPaths };
+const api = { validate, protectedMatcher, removedPaths, sitemapPages };
 Object.assign(module.exports, api);
 if (require.main === module) {
     try {
