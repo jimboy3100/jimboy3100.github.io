@@ -17,6 +17,8 @@ developers/tests/out/
 # Generated analysis output
 graphify-out/
 developers/node_modules/
+# Local incremental build caches of build-typescript.js and build-node-typescript.js
+developers/.cache/
 
 # Secrets and local data never go into a commit (developers/tests/secrets.js checks these patterns)
 lm.db*

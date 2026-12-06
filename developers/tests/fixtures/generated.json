@@ -1282,7 +1282,8 @@
         "developers/tests/fblogin.js",
         "developers/tests/lib/tracked-ignored.js",
         "developers/tests/lib/bench-gc.js",
-        "developers/tests/lib/test-budgets.js"
+        "developers/tests/lib/test-budgets.js",
+        "developers/tests/incremental-build.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1354,7 +1355,8 @@
         "developers/tests/fblogin.ts",
         "developers/tests/lib/tracked-ignored.ts",
         "developers/tests/lib/bench-gc.ts",
-        "developers/tests/lib/test-budgets.ts"
+        "developers/tests/lib/test-budgets.ts",
+        "developers/tests/incremental-build.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

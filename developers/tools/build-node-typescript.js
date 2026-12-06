@@ -319,7 +319,94 @@ function marker(source, code) {
     const shebang = /^#![^\r\n]*\n/.exec(code);
     return shebang ? shebang[0] + line + code.slice(shebang[0].length) : line + code;
 }
-function buildProject(ts, proj, inventory = new Map(), tools = null) {
+/* ---------- incremental build (BUILD-FAST) ----------
+ * Each project keeps, in the local ignored developers/.cache/build-node-typescript/<owner>.json, the TypeScript
+ * builder state of its last successful build (the .tsbuildinfo text: per-file sha256 versions, signatures and
+ * semantic diagnostics) and the text of every output. Its key covers the compiler and Node versions, both
+ * builders' bytes, the tsconfig text, the compiler options, the root files and every .d.ts of the program:
+ * when any of them changes the project is checked and emitted in full. Otherwise TypeScript re-checks and
+ * re-emits only the files whose text changed and the files their change can affect; every other output is
+ * the cached text of the same file version. developers/tests/incremental-build.js compares the bytes with a
+ * full build.
+ *   scope 'all'     no cached state is read (the cache is rewritten)
+ *   changed         (--changed <ref>) a project without a cache whose program files, config, tool inputs and
+ *                   outputs are all unchanged since <ref>, and whose ledger rows (generated-hashes.json) still
+ *                   match its sources and outputs, keeps its committed outputs without a check or emit */
+const NODE_CACHE_DIR = path.join(DEV, '.cache', 'build-node-typescript');
+const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
+function readNodeCache(file, key) {
+    try {
+        const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (typeof raw !== 'object' || raw === null || !('version' in raw) || raw.version !== 1 || !('key' in raw) || raw.key !== key ||
+            !('buildInfo' in raw) || typeof raw.buildInfo !== 'string' || !('outputs' in raw) || typeof raw.outputs !== 'object' || raw.outputs === null)
+            return null;
+        const outputs = {};
+        for (const [output, bytes] of Object.entries(raw.outputs))
+            if (typeof bytes === 'string')
+                outputs[output] = bytes;
+        return { version: 1, key, buildInfo: raw.buildInfo, outputs };
+    }
+    catch (_) {
+        return null;
+    }
+}
+/* atomic replace; a cache that cannot be written only makes the next build slower */
+function writeNodeCache(file, data) {
+    const tmp = file + '.' + process.pid + '.tmp';
+    try {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(tmp, JSON.stringify(data));
+        fs.renameSync(tmp, file);
+    }
+    catch (e) {
+        try {
+            fs.unlinkSync(tmp);
+        }
+        catch (_) { /* nothing staged */ }
+        console.warn('build cache not written (' + (e instanceof Error ? e.message : String(e)) + '); the next build checks again');
+    }
+}
+/* the repository paths whose change since <ref> rules out keeping a project's committed outputs */
+function nodeToolInputs(proj) {
+    return ['developers/tools/build-node-typescript.js', 'developers/tools/build-typescript.js', 'developers/package.json',
+        'developers/package-lock.json', slash(path.relative(ROOT, proj.config)),
+        ...proj.extraTracked.map(rel => slash(path.relative(ROOT, path.join(DEV, rel))))];
+}
+/* the committed outputs of a project, when the ledger still records each with its current source */
+function committedOutputs(proj) {
+    let ledger;
+    try {
+        ledger = classic.readLedger();
+    }
+    catch (_) {
+        return null;
+    }
+    const rows = new Map(ledger.filter(r => r.builder === 'node' && r.owner === proj.owner).map(r => [r.output, r]));
+    const products = [];
+    for (const rel of proj.sources) {
+        const source = proj.outPrefix + rel, output = proj.outPrefix + toJsOutput(rel);
+        const row = rows.get(output);
+        if (!row || row.source !== source)
+            return null;
+        let src, bytes;
+        try {
+            src = fs.readFileSync(path.join(ROOT, source), 'utf8');
+            bytes = fs.readFileSync(path.join(ROOT, output), 'utf8');
+        }
+        catch (_) {
+            return null;
+        }
+        if (classic.lfSha256(src) !== row.sourceSha256 || classic.lfSha256(bytes) !== row.outputSha256)
+            return null;
+        products.push({ source, output, bytes });
+    }
+    return products;
+}
+/* the options as a stable text (sorted keys) for the cache key */
+function optionsText(options) {
+    return JSON.stringify(Object.entries(options).filter(([k]) => k !== 'configFilePath').sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+}
+function buildProject(ts, proj, inventory = new Map(), tools = null, opts = {}) {
     const outputs = projectOutputs(proj);
     const before = new Map();
     function observe(file) {
@@ -368,12 +455,47 @@ function buildProject(ts, proj, inventory = new Map(), tools = null) {
     const fixture = JSON.parse(fixtureText);
     const inv = require('../audit/inventory');
     validateOwners(fixture, inv.globMatcher, proj);
-    const host = ts.createCompilerHost(parsed.options);
+    // The builder state lives in the cache file, never at this path: it is read and written in memory only.
+    const cacheFile = opts.cacheDir === null ? null : path.join(opts.cacheDir ?? NODE_CACHE_DIR, proj.owner + '.json');
+    const buildInfoPath = path.join(NODE_CACHE_DIR, proj.owner + '.tsbuildinfo');
+    parsed.options.incremental = true;
+    parsed.options.tsBuildInfoFile = slash(buildInfoPath); // as a tsconfig gives it: the builder compares the option text
+    // Sets each source file's version to the sha256 of its text (sys.createHash), which the builder compares.
+    const host = ts.createIncrementalCompilerHost(parsed.options);
     host.readFile = read;
     if (tools)
         withFallbackResolution(ts, host, parsed.options, tools.fallbacks);
     const program = ts.createProgram(parsed.fileNames, parsed.options, host);
-    fail(ts.getPreEmitDiagnostics(program));
+    const key = sha256(JSON.stringify(['node-1', ts.version, process.version, proj.owner,
+        hash(path.join(DEV, 'tools/build-node-typescript.js')), hash(path.join(DEV, 'tools/build-typescript.js')),
+        read(proj.config), optionsText(parsed.options), [...parsed.fileNames].map(f => slash(path.relative(ROOT, f))).sort(),
+        program.getSourceFiles().filter(sf => sf.isDeclarationFile).map(sf => [slash(path.resolve(sf.fileName)), sha256(sf.text)])
+            .sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)]));
+    const cache = cacheFile && opts.scope !== 'all' ? readNodeCache(cacheFile, key) : null;
+    if (!cache && opts.changed) {
+        const changed = opts.changed.paths;
+        const under = (f) => {
+            const rel = slash(path.relative(ROOT, path.resolve(f)));
+            return rel.startsWith('../') || path.isAbsolute(rel) ? null : rel;
+        };
+        const inputs = [...nodeToolInputs(proj), ...outputs,
+            ...program.getSourceFiles().map(sf => under(sf.fileName)).filter((p) => p !== null)];
+        const kept = inputs.some(p => changed.has(p)) ? null : committedOutputs(proj);
+        if (kept) {
+            for (const sf of program.getSourceFiles())
+                observe(sf.fileName);
+            return { products: kept, before, mode: 'unchanged', emitted: 0 };
+        }
+    }
+    const old = cache ? ts.readBuilderProgram(parsed.options, {
+        useCaseSensitiveFileNames: () => host.useCaseSensitiveFileNames(),
+        getCurrentDirectory: () => host.getCurrentDirectory(),
+        readFile: (f) => path.resolve(f) === path.resolve(buildInfoPath) ? cache.buildInfo : undefined
+    }) : undefined;
+    const builder = ts.createEmitAndSemanticDiagnosticsBuilderProgram(program, host, old);
+    // getPreEmitDiagnostics through the builder: unchanged files keep the (empty) diagnostics of their last check
+    fail([...builder.getConfigFileParsingDiagnostics(), ...builder.getOptionsDiagnostics(), ...builder.getSyntacticDiagnostics(),
+        ...builder.getGlobalDiagnostics(), ...builder.getSemanticDiagnostics()]);
     for (const sf of program.getSourceFiles()) {
         // Compiler may cache library files; do not omit their snapshot checks.
         observe(sf.fileName);
@@ -387,7 +509,12 @@ function buildProject(ts, proj, inventory = new Map(), tools = null) {
             throw new Error('Unexpected non-declaration compiler input: ' + sf.fileName);
     }
     const products = new Map();
-    const emitted = program.emit(undefined, (name, code, bom, _onError, sourceFiles) => {
+    let buildInfo;
+    const emitted = builder.emit(undefined, (name, code, bom, _onError, sourceFiles) => {
+        if (!bom && !sourceFiles && path.resolve(name) === path.resolve(buildInfoPath)) {
+            buildInfo = code;
+            return;
+        }
         if (bom || !sourceFiles || sourceFiles.length !== 1)
             throw new Error('Unexpected Node emit shape: ' + name);
         const rel = slash(path.relative(proj.baseDir, sourceFiles[0].fileName));
@@ -401,17 +528,33 @@ function buildProject(ts, proj, inventory = new Map(), tools = null) {
         products.set(output, { source, output, bytes });
     });
     fail(emitted.diagnostics);
+    const fresh = products.size;
+    if (cache) {
+        // The files TypeScript did not emit again: their text is that of the same file version.
+        for (const rel of proj.sources) {
+            const source = proj.outPrefix + rel, output = toJsOutput(source);
+            if (products.has(output))
+                continue;
+            const bytes = cache.outputs[output];
+            if (typeof bytes !== 'string') {
+                console.warn(proj.owner + ': build cache has no ' + output + '; building the project in full');
+                return buildProject(ts, proj, inventory, tools, { ...opts, scope: 'all', changed: undefined });
+            }
+            products.set(output, { source, output, bytes });
+        }
+    }
     if (emitted.emitSkipped || !sameSet([...products.keys()], outputs))
         throw new Error('Incomplete Node generator emission');
-    return {
-        products: outputs.map(p => {
-            const prod = products.get(p);
-            if (!prod)
-                throw new Error('Missing generated Node product: ' + p);
-            return prod;
-        }),
-        before
-    };
+    const list = outputs.map(p => {
+        const prod = products.get(p);
+        if (!prod)
+            throw new Error('Missing generated Node product: ' + p);
+        return prod;
+    });
+    const state = buildInfo ?? cache?.buildInfo;
+    if (cacheFile && state !== undefined && (fresh || !cache || buildInfo !== undefined))
+        writeNodeCache(cacheFile, { version: 1, key, buildInfo: state, outputs: Object.fromEntries(list.map(p => [p.output, p.bytes])) });
+    return { products: list, before, mode: cache ? 'incremental' : 'full', emitted: fresh };
 }
 /* A path observed by several projects keeps one hash: a change between projects stops before publication. */
 function mergeSnapshots(target, incoming) {
@@ -436,7 +579,8 @@ function nodeLedgerProduct(products) {
     return classic.ledgerProduct('node', classic.hashLedgerEntries(entries, sources, outputs));
 }
 /* products: the compiled outputs; stale: the inventories whose text changes (written by --write) */
-function build(ts, tools = null) {
+function build(ts, tools = null, opts = {}) {
+    const modes = [];
     const products = [];
     const before = new Map();
     const outputs = new Set();
@@ -452,7 +596,8 @@ function build(ts, tools = null) {
         stale.push({ source: rel, output: rel, bytes: text });
     }
     for (const proj of PROJECTS) {
-        const res = buildProject(ts, proj, inv.texts, tools);
+        const res = buildProject(ts, proj, inv.texts, tools, opts);
+        modes.push(proj.owner.replace(/^native-typescript-/, '') + ' ' + res.mode + (res.mode === 'incremental' ? ' (' + res.emitted + ' emitted)' : ''));
         mergeSnapshots(before, res.before);
         for (const product of res.products) {
             if (outputs.has(product.output))
@@ -461,11 +606,13 @@ function build(ts, tools = null) {
             products.push(product);
         }
     }
-    return { products, stale, before };
+    return { products, stale, before, modes };
 }
 function main(argv) {
-    if (argv.length !== 1 || !['--check', '--write'].includes(argv[0]))
-        throw new Error('Usage: build-node-typescript.js --check | --write');
+    const extra = argv.slice(1);
+    if (!['--check', '--write'].includes(argv[0]) || !(extra.length === 0 || (extra.length === 1 && extra[0] === '--all') ||
+        (argv[0] === '--write' && extra.length === 2 && extra[0] === '--changed')))
+        throw new Error('Usage: build-node-typescript.js --check [--all] | --write [--all | --changed <git-ref>]');
     const tools = toolchain();
     if ('hint' in tools) {
         console.error(tools.hint);
@@ -473,7 +620,9 @@ function main(argv) {
         return;
     }
     const ts = classic.loadCompiler();
-    const { products, stale: inventory, before } = build(ts, tools);
+    const opts = extra[0] === '--all' ? { scope: 'all' }
+        : extra[0] === '--changed' ? { changed: { ref: extra[1], paths: classic.changedSince(extra[1]) } } : {};
+    const { products, stale: inventory, before, modes } = build(ts, tools, opts);
     const ledger = nodeLedgerProduct(products);
     classic.assertSameSnapshot(before, new Map([...before.keys()].map(p => [p, hash(p)])));
     if (argv[0] === '--write') {
@@ -492,9 +641,9 @@ function main(argv) {
             throw new Error('Stale Node source inventories (run --write): ' + inventory.map(p => p.output).join(', '));
         classic.assertSameSnapshot(before, new Map([...before.keys()].map(p => [p, hash(p)])));
     }
-    console.log('Node TypeScript ' + argv[0] + ' ok: ' + products.length + ' CommonJS scripts');
+    console.log('Node TypeScript ' + argv[0] + ' ok: ' + products.length + ' CommonJS scripts (' + modes.join(', ') + ')');
 }
-const api = { PROJECTS, build, buildProject, mergeSnapshots, validateConfig, validateOwners, sameSet, marker, SOURCES, OUTPUTS, main,
+const api = { PROJECTS, NODE_CACHE_DIR, build, buildProject, committedOutputs, nodeToolInputs, mergeSnapshots, validateConfig, validateOwners, sameSet, marker, SOURCES, OUTPUTS, main,
     globSources, inGlobDomain, validateGlobs, syncList, syncConfigText, syncFixtureText, toolchain, nodeLedgerEntries };
 Object.assign(module.exports, api);
 if (require.main === module) {

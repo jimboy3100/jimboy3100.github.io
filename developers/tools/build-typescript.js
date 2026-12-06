@@ -238,12 +238,16 @@ function classicSourceProject(source) {
     return source.startsWith('developers/tests/probes/')
         ? 'browser-probes' : 'native-typescript-classic';
 }
+/* a browser project's tsconfig (its shape is checked where it matters: checkSourceConfig) */
+function readCheckConfig(file) {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
 function checkSourceConfig(rows) {
-    const config = JSON.parse(fs.readFileSync(path.join(DEV, 'tsconfig.check.json'), 'utf8'));
+    const config = readCheckConfig(path.join(DEV, 'tsconfig.check.json'));
     const files = config.files;
     const probesConfigPath = path.join(DEV, 'tsconfig.probes.json');
     // Both browser projects are mandatory (#114 AB): a missing probes project fails, it is never skipped.
-    const probesConfig = JSON.parse(fs.readFileSync(probesConfigPath, 'utf8'));
+    const probesConfig = readCheckConfig(probesConfigPath);
     const probesFiles = probesConfig.files;
     const checkOpts = (cfg, name) => {
         if (!Array.isArray(cfg.files) || new Set(cfg.files).size !== cfg.files.length ||
@@ -343,7 +347,7 @@ function walkDeclarations(dir, out) {
 }
 function buildSnapshot(rows) {
     const configFile = path.join(DEV, 'tsconfig.check.json');
-    const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    const config = readCheckConfig(configFile);
     const files = new Set([
         MANIFEST, configFile,
         path.join(DEV, 'package.json'),
@@ -386,7 +390,7 @@ function buildSnapshot(rows) {
     const probesConfigFile = path.join(DEV, 'tsconfig.probes.json');
     if (fs.existsSync(probesConfigFile)) {
         files.add(probesConfigFile);
-        const probesCfg = JSON.parse(fs.readFileSync(probesConfigFile, 'utf8'));
+        const probesCfg = readCheckConfig(probesConfigFile);
         for (const file of probesCfg.files)
             files.add(path.resolve(DEV, file));
     }
@@ -1022,27 +1026,227 @@ function verifyLedger(rows, digest) {
     }
     return findings;
 }
+/* ---------- incremental build (BUILD-FAST) ----------
+ * The compiled text of a source (compileClassic) depends only on its own text and on the tool key: the
+ * compiler version, Node, this builder's bytes, the tsconfig files and every .d.ts of the browser projects
+ * (a change to any of them rebuilds everything). The local, ignored developers/.cache/build-typescript.json
+ * keeps that text per source with the sha256 of the source it came from; every composition step (core
+ * loaders, vendor bytes, mirrors, inline pages, ledger) runs in full on each build, so a build that reuses
+ * cached texts writes the same bytes as one that compiles every source (developers/tests/incremental-build.js).
+ *   (default)       compile the sources whose text changed since the cached build, reuse the rest
+ *   --all           compile every source (the cache is rewritten, not read)
+ *   --changed <ref> also take a source unchanged since <ref> from its committed output when the ledger
+ *                   (developers/tests/fixtures/generated-hashes.json) still records that source and output and no
+ *                   tool-key input changed since <ref>; such texts are marked "seeded" and only another
+ *                   --changed build reuses them (--check and the default --write compile them again). */
+const CACHE_DIR = path.join(DEV, '.cache');
+const CLASSIC_CACHE = path.join(CACHE_DIR, 'build-typescript.json');
+function sha256(data) {
+    return crypto.createHash('sha256').update(data).digest('hex');
+}
+/* the repository paths (relative, /) whose change rebuilds every classic source */
+function classicToolInputs() {
+    const files = new Set(['developers/tools/build-typescript.js', 'developers/tsconfig.check.json',
+        'developers/tsconfig.probes.json', 'developers/package.json', 'developers/package-lock.json']);
+    for (const cfg of ['tsconfig.check.json', 'tsconfig.probes.json']) {
+        const config = readCheckConfig(path.join(DEV, cfg));
+        for (const f of config.files)
+            if (f.endsWith('.d.ts'))
+                files.add(path.relative(ROOT, path.resolve(DEV, f)).split(path.sep).join('/'));
+    }
+    const decl = new Set();
+    walkDeclarations(path.join(DEV, 'types'), decl);
+    for (const f of decl)
+        files.add(path.relative(ROOT, f).split(path.sep).join('/'));
+    return [...files].sort();
+}
+function classicToolKey(ts, inputs = classicToolInputs()) {
+    return sha256(JSON.stringify(['classic-1', ts.version, process.version,
+        ...inputs.map(rel => [rel, fingerprint(path.join(ROOT, rel))])]));
+}
+function isCompileCacheEntry(e) {
+    return typeof e === 'object' && e !== null && 'sha' in e && typeof e.sha === 'string' && 'code' in e && typeof e.code === 'string' &&
+        (!('seeded' in e) || e.seeded === true);
+}
+function readCompileCache(file, toolKey) {
+    const entries = new Map();
+    try {
+        const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (typeof raw !== 'object' || raw === null || !('version' in raw) || raw.version !== 1 || !('toolKey' in raw) ||
+            raw.toolKey !== toolKey || !('entries' in raw) || typeof raw.entries !== 'object' || raw.entries === null)
+            return entries;
+        for (const [source, e] of Object.entries(raw.entries))
+            if (isCompileCacheEntry(e))
+                entries.set(source, e);
+    }
+    catch (_) {
+        entries.clear();
+    } // no or unreadable cache: every source compiles
+    return entries;
+}
+/* atomic replace; a cache that cannot be written only makes the next build slower */
+function writeCompileCache(file, toolKey, entries) {
+    const tmp = file + '.' + process.pid + '.tmp';
+    try {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        const data = { version: 1, toolKey, entries: Object.fromEntries(entries) };
+        fs.writeFileSync(tmp, JSON.stringify(data));
+        fs.renameSync(tmp, file);
+    }
+    catch (e) {
+        try {
+            fs.unlinkSync(tmp);
+        }
+        catch (_) { /* nothing staged */ }
+        console.warn('build cache not written (' + (e instanceof Error ? e.message : String(e)) + '); the next build compiles again');
+    }
+}
+/* paths that differ between <ref> and the working tree (index and untracked files included) */
+function changedSince(ref, root = ROOT) {
+    const sha = gitCommit(ref);
+    const run = (args) => cp.execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).split('\0').filter(Boolean);
+    return new Set([
+        ...run(['diff', '--name-only', '-z', '--no-renames', sha, '--']),
+        ...run(['ls-files', '--others', '--exclude-standard', '-z'])
+    ]);
+}
+/* the compiled text behind a committed plain output (not a composed one), when the ledger still records
+ * exactly this source and this output: the inverse of emitArtifact, proven by emitting it again */
+function seedClassicCode(row, source, ledger) {
+    if (CORE_COMPOSED_OUTPUTS.includes(row.output) || row.output === 'LMexpress/standby-server.js')
+        return null;
+    const entry = ledger.find(r => r.builder === 'classic' && r.owner === 'native-typescript-classic' &&
+        r.output === row.output && r.region === undefined);
+    if (!entry || entry.source !== row.source)
+        return null;
+    let out;
+    try {
+        out = fs.readFileSync(path.join(ROOT, row.output), 'utf8');
+    }
+    catch (_) {
+        return null;
+    }
+    if (lfSha256(source) !== entry.sourceSha256 || lfSha256(out) !== entry.outputSha256)
+        return null;
+    const marker = '// GENERATED by developers/tools/build-typescript.js from ' + row.source + '\n';
+    let code;
+    try {
+        if (row.source.endsWith('.user.ts') || source.startsWith('// ==UserScript==')) {
+            const head = userHeader(source, row.source);
+            if (!out.startsWith(head + marker))
+                return null;
+            code = head + out.slice(head.length + marker.length);
+        }
+        else {
+            if (!out.startsWith(marker))
+                return null;
+            code = out.slice(marker.length);
+        }
+        return emitArtifact(row, source, code) === out ? code : null;
+    }
+    catch (_) {
+        return null;
+    }
+}
+/* compileClassic of every row, from the cache where its source text is unchanged; the cache is rewritten
+ * with the texts of this build only (a removed source drops out) */
+function compileSources(ts, rows, sources, scope, cacheFile = CLASSIC_CACHE) {
+    const inputs = classicToolInputs();
+    const toolKey = classicToolKey(ts, inputs);
+    let full = scope.kind === 'all' ? '--all' : null;
+    let seeding = scope.kind === 'changed';
+    if (scope.kind === 'changed') {
+        const moved = inputs.filter(rel => scope.changed.has(rel));
+        if (moved.length) {
+            seeding = false;
+            if (!full)
+                full = 'changed since ' + scope.ref + ': ' + moved.slice(0, 3).join(', ');
+        }
+    }
+    const cache = scope.kind === 'all' || cacheFile === null ? new Map() : readCompileCache(cacheFile, toolKey);
+    if (!cache.size && !full && !seeding)
+        full = 'no build cache for this compiler, tool and declarations';
+    let ledger = [];
+    if (seeding) {
+        try {
+            ledger = readLedger();
+        }
+        catch (_) {
+            seeding = false;
+        }
+    }
+    const next = new Map();
+    const codes = new Map();
+    const stats = { compiled: 0, cached: 0, seeded: 0, full };
+    for (const row of rows) {
+        const source = sources.get(row.source);
+        if (source === undefined)
+            throw new Error('Missing source text: ' + row.source);
+        const sha = sha256(source);
+        const hit = cache.get(row.source);
+        let entry = null;
+        if (hit && hit.sha === sha && (!hit.seeded || scope.kind === 'changed')) {
+            entry = hit;
+            stats.cached++;
+        }
+        else if (seeding && scope.kind === 'changed' && !scope.changed.has(row.source) && !scope.changed.has(row.output)) {
+            const code = seedClassicCode(row, source, ledger);
+            if (code !== null) {
+                entry = { sha, code, seeded: true };
+                stats.seeded++;
+            }
+        }
+        if (!entry) {
+            entry = { sha, code: compileClassic(ts, source, row.source) };
+            stats.compiled++;
+        }
+        next.set(row.source, entry);
+        codes.set(row.source, entry.code);
+    }
+    if (cacheFile !== null && (stats.compiled || stats.seeded || next.size !== cache.size))
+        writeCompileCache(cacheFile, toolKey, next);
+    return { codes, stats };
+}
+function describeCompile(stats) {
+    return stats.compiled + ' compiled, ' + stats.cached + ' cached' + (stats.seeded ? ', ' + stats.seeded + ' from committed outputs' : '') +
+        (stats.full ? '; full build: ' + stats.full : '');
+}
+/* Every product of a build (no type check, nothing written but the cache): products are the compiled
+ * outputs, allProducts adds the compatibility mirrors, the composed inline pages and the ledger. */
+function classicProducts(ts, rows, scope, cacheFile = CLASSIC_CACHE) {
+    const sources = new Map();
+    for (const row of rows)
+        sources.set(row.source, fs.readFileSync(path.join(ROOT, row.source), 'utf8'));
+    const compiled = compileSources(ts, rows, sources, scope, cacheFile);
+    const rawProducts = rows.map(row => {
+        const source = sources.get(row.source), code = compiled.codes.get(row.source);
+        if (source === undefined || code === undefined)
+            throw new Error('Missing compiled source: ' + row.source);
+        return { ...row, bytes: emitArtifact(row, source, code) };
+    });
+    const products = composeVendorArtifacts(composeCoreLoaderArtifacts(ts, [...rows], rawProducts));
+    const built = [...products, ...buildMirrorProducts(products), ...composeInlinePages(activeInlineRegions(rows), products)];
+    const allProducts = [...built, ledgerProduct('classic', hashLedgerEntries(classicLedgerEntries(rows), sources, new Map(built.map(p => [p.output, p.bytes]))))];
+    return { products, allProducts, stats: compiled.stats };
+}
 function main(argv) {
     const mode = argv[0];
-    if (!['--check', '--write', '--parity'].includes(mode) ||
-        (mode === '--parity' ? argv.length < 2 : argv.length !== 1)) {
-        throw new Error('Usage: build-typescript.js --check | --write | --parity <baseline-ref> [output.js ...]');
+    const extra = argv.slice(1);
+    const scopeArgs = mode === '--write' ? (extra.length === 0 || (extra.length === 1 && extra[0] === '--all') ||
+        (extra.length === 2 && extra[0] === '--changed')) : mode === '--check' ? (extra.length === 0 || (extra.length === 1 && extra[0] === '--all')) : true;
+    if (!['--check', '--write', '--parity'].includes(mode) || (mode === '--parity' && argv.length < 2) || !scopeArgs) {
+        throw new Error('Usage: build-typescript.js --check [--all] | --write [--all | --changed <git-ref>] | --parity <baseline-ref> [output.js ...]');
     }
     const ts = loadCompiler();
     const rows = manifest();
     checkSourceConfig(rows);
     const before = mode === '--parity' ? null : buildSnapshot(rows);
     const tc = require('./typecheck.js');
-    const sources = new Map();
-    const rawProducts = rows.map(row => {
-        const source = fs.readFileSync(path.join(ROOT, row.source), 'utf8');
-        sources.set(row.source, source);
-        const code = compileClassic(ts, source, row.source);
-        return { ...row, bytes: emitArtifact(row, source, code) };
-    });
-    const products = composeVendorArtifacts(composeCoreLoaderArtifacts(ts, rows, rawProducts));
-    const built = [...products, ...buildMirrorProducts(products), ...composeInlinePages(activeInlineRegions(rows), products)];
-    const allProducts = mode === '--parity' ? built : [...built, ledgerProduct('classic', hashLedgerEntries(classicLedgerEntries(rows), sources, new Map(built.map(p => [p.output, p.bytes]))))];
+    const scope = mode === '--parity' || extra[0] === '--all' ? { kind: 'all' }
+        : extra[0] === '--changed' ? { kind: 'changed', ref: extra[1], changed: changedSince(extra[1]) } : { kind: 'cache' };
+    const { products, allProducts: withLedger, stats } = classicProducts(ts, rows, scope, mode === '--parity' ? null : CLASSIC_CACHE);
+    const compiled = { stats };
+    const allProducts = mode === '--parity' ? withLedger.filter(p => p.output !== LEDGER) : withLedger;
     if (mode === '--parity') {
         const sha = gitCommit(argv[1]);
         const wanted = argv.slice(2);
@@ -1089,7 +1293,7 @@ function main(argv) {
         if (diskProblems.length) {
             throw new Error('Post-publish contract verification failed:\n' + diskProblems.join('\n'));
         }
-        console.log('TypeScript write ok:', n, 'updated /', products.length, 'registered (' + totalFiles + ' files strict, 0 errors)');
+        console.log('TypeScript write ok:', n, 'updated /', products.length, 'registered (' + totalFiles + ' files strict, 0 errors; ' + describeCompile(compiled.stats) + ')');
         return;
     }
     const diskProblems = tc.contracts(artifactReader(ROOT, allProducts));
@@ -1110,11 +1314,12 @@ function main(argv) {
         throw new Error(stale + ' stale TypeScript output(s); run --write');
     if (before)
         assertSameSnapshot(before, buildSnapshot(rows));
-    console.log('TypeScript check ok: ' + products.length + ' classic scripts');
+    console.log('TypeScript check ok: ' + products.length + ' classic scripts (' + describeCompile(compiled.stats) + ')');
 }
 const api = {
     loadCompiler, compileClassic, canonicalJs, jsSyntaxSignature, verifyExecutableParity,
     userHeader, emitArtifact, artifactReader, assertInlineScriptText, replaceInlineClassicRegion, composeInlinePages, inlineRegionBodySpan, activeInlineRegions, INLINE_CLASSIC_REGIONS,
+    CLASSIC_CACHE, classicProducts, describeCompile, classicToolInputs, classicToolKey, changedSince, seedClassicCode, compileSources,
     manifest, classicSourceProject, compatibilityMirrorMappings, mirrorText, checkSourceConfig, buildSnapshot, assertSameSnapshot, publishProducts, composeCoreLoaderArtifacts, FORMAT_ONLY_APPROVED,
     LEDGER, lfSha256, ledgerKey, classicLedgerEntries, hashLedgerEntries, parseLedger, ledgerText, mergeLedger, readLedger, ledgerProduct, ledgerDigest, verifyLedger
 };

@@ -82,6 +82,7 @@
     "tests/fblogin.ts",
     "tests/lib/tracked-ignored.ts",
     "tests/lib/bench-gc.ts",
-    "tests/lib/test-budgets.ts"
+    "tests/lib/test-budgets.ts",
+    "tests/incremental-build.ts"
   ]
 }
