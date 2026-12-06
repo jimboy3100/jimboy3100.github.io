@@ -1603,13 +1603,14 @@
         bAI.addEventListener('touchstart', function (e) {
             e.preventDefault();
             e.stopPropagation();
-            if (typeof application !== 'undefined' && application.setAutoPlay) {
+            if (typeof application !== 'undefined' && application.setAutoPlay)
                 application.setAutoPlay();
-                syncAiPause();
-            }
         }, { passive: false });
-        // setAutoPlay/setPause change each other's state and the J/R hotkeys change
-        // them too, so highlight both buttons from the real state, not by toggling.
+        // setAutoPlay/setPause change each other's state, and so do the J/R keys, the gamepad and a life
+        // end: the pauseChange / autoPlayChange hooks (setPause, lmSetAutoPlay) relight both buttons from
+        // the real state at once; the 500 ms poll below keeps the replay buttons in step.
+        if (window._lmHooks)
+            window._lmHooks.on('pauseChange', syncAiPause).on('autoPlayChange', syncAiPause);
         function syncAiPause() {
             bAI.classList.toggle('lm-active', !!window.autoPlay);
             bPaus.classList.toggle('lm-active', typeof application !== 'undefined' && !!application.pause);
@@ -1658,10 +1659,8 @@
                 syncAiPause();
                 return;
             }
-            if (typeof application !== 'undefined' && application.setPause) {
+            if (typeof application !== 'undefined' && application.setPause)
                 application.setPause();
-                syncAiPause();
-            }
         }, { passive: false });
         /* r: [button, packets to seek] (developers/tests/phoneextras.js finds this line as it is) */
         [[bRwd, -250], [bFwd, 250]].forEach(function (r) {
