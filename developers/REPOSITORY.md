@@ -264,7 +264,8 @@ code unchanged first, in its own commit, and keep the order in which it runs.
    - `developers/typescript.sources.json` (its `source` / `output` row), `developers/tsconfig.check.json`
      (`files`), and the outputs and inputs of the `native-typescript-classic` entry of
      `developers/tests/fixtures/generated.json`;
-   - two `text eol=lf` lines (the `.ts` and the `.js`) in `.gitattributes`;
+   - two `text eol=lf` lines (the `.ts` and the `.js`) in `.gitattributes`, and a `<dir>/<name>.js merge=ours` line in its
+     generated-outputs block at the end (`generated.js` checks both);
    - its `<script>` tag (with the `?v=` of its neighbours) in `play.html` and in `LMexpress/LMexpress.html`,
      right where the moved code ran; for `engine/core`, its `['_lmCore_<flag>', '<dir>/<name>.js']` row
      in the `lm-core-modules` list of `LMexpress/engine/ogario.v4.ts`, in the same order as the two pages

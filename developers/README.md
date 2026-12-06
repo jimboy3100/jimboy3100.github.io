@@ -53,17 +53,35 @@ The commands below run from the repository root unless they start with `cd devel
    `node --check` on the staged scripts, the TypeScript output check and
    `generated.js --base HEAD`; commit-msg refuses attribution trailers and checks the `Version <OgVer>`
    title of a version change; pre-push runs the local gate (about 3-5 min; `hooks.js pre-push --dry`
-   lists its steps).
+   lists its steps). install also sets up the merge driver of the generated outputs; see
+   [Fast builds and merges](#fast-builds-and-merges).
 
 A documentation-only change needs no runtime tests.
+
+## Fast builds and merges
+
+Both builds are incremental: `--write` (and `--check`) recompile only the sources whose text changed since the
+last build and reuse the rest from the local, git-ignored `developers/.cache/`, keyed by the source sha256, the compiler,
+the tool and every `.d.ts` and tsconfig (a change to one of those rebuilds everything). The output is byte for byte that
+of a full build (`node developers/tests/incremental-build.js` proves it). `--all` forces a full build; `--write --changed <ref>`
+(e.g. `HEAD`, useful in a fresh worktree with no cache) also keeps the committed outputs of sources unchanged since `<ref>`
+when the hash ledger still matches them. The type check of `build-typescript.js --write` stays a full program check.
+
+The generated outputs (every `.js` of the two builds, the compatibility mirrors, `tests/fixtures/generated-hashes.json`)
+carry `merge=ours` in [.gitattributes](../.gitattributes). With the driver that
+`node developers/tools/hooks.js install` defines (local `merge.ours.driver = true`), a merge, rebase or cherry-pick
+never stops on conflict markers in them: it keeps our side, and you rebuild from the merged `.ts`. The installed
+post-merge and post-rewrite (rebase) hooks run that build (`--write --changed ORIG_HEAD`) and `generated.js`, which names any
+other stale output; they only warn. Commit the rewritten outputs. After a cherry-pick, or without the hooks, run both `--write` commands yourself.
+A merge that skipped the rebuild still fails `generated.js` (stale or hand-edited output), so it is caught before push.
 
 ## Command cheat sheet
 
 | Task | Command |
 | --- | --- |
 | Check the toolchain | `node developers/tools/doctor.js` |
-| Build classic page scripts and inline regions | `node developers/tools/build-typescript.js --write` (`--check` compares) |
-| Build tools, tests, bots, relay server | `node developers/tools/build-node-typescript.js --write` (`--check` compares) |
+| Build classic page scripts and inline regions | `node developers/tools/build-typescript.js --write` (`--check` compares; incremental, `--all` full, `--changed <ref>`) |
+| Build tools, tests, bots, relay server | `node developers/tools/build-node-typescript.js --write` (`--check` compares; incremental, `--all` full, `--changed <ref>`) |
 | Strict type check | `node developers/tools/typecheck.js` |
 | Generated files equal their generator | `node developers/tests/generated.js` |
 | Plan the tests of a change | `node developers/tools/verify.js --changed --dry` |
