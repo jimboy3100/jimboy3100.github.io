@@ -221,8 +221,8 @@
    "chrome": ["cspchrome"]
   },
   "security": {
-   "paths": ["LMexpress/**/*.ts", "LMmobile/**/*.ts", "lib/**/*.ts", "nicks/**/*.ts", "skins/**/*.ts", "themes/**/*.ts", "ExampleScripts/**/*.js", "developers/loader/*.ts", "developers/i18n/runtime.ts", "developers/i18n/extension-runtime.ts", "developers/tests/htmlsinks.ts", "developers/tests/htmlsinks.js", "developers/tests/fixtures/htmlsinks-baseline.json"],
-   "tests": ["htmlsinks"]
+   "paths": ["LMexpress/**/*.ts", "LMmobile/**/*.ts", "lib/**/*.ts", "nicks/**/*.ts", "skins/**/*.ts", "themes/**/*.ts", "ExampleScripts/**/*.js", "developers/loader/*.ts", "developers/i18n/runtime.ts", "developers/i18n/extension-runtime.ts", "developers/tests/htmlsinks.ts", "developers/tests/htmlsinks.js", "developers/tests/fixtures/htmlsinks-baseline.json", "developers/tests/messaging.ts", "developers/tests/messaging.js", "developers/tests/fixtures/dynamic-code-allowlist.json", "developers/tests/fixtures/window-open-baseline.json"],
+   "tests": ["htmlsinks", "messaging"]
   },
   "hooks": {
    "paths": ["developers/hooks/*", "developers/tools/hooks.ts", "developers/tools/hooks.js", "developers/tests/hooks.test.cts", "developers/tests/hooks.test.cjs"],

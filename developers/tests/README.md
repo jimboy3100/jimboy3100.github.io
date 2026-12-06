@@ -175,6 +175,17 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   `fixtures/htmlsinks-baseline.json`; `--update` only lowers it (it refuses a raised count or a new file), `--list`
   prints the sites. A self-test proves that `el.innerHTML = '<b>' + nick + '</b>'` and the other sink samples fail
   and that `el.innerHTML = esc(nick)` and the other escaped forms pass.
+- `messaging.js`: messaging and dynamic-code ratchet (SEC-10b, the `security` feature of `tools/verify.js`). The
+  sources of `htmlsinks.js` and the inline `<script>` bodies of the tracked pages (`quarantine/`, `monitor/`, temp and
+  vendor folders and generated regions left out) are parsed with the pinned TypeScript. Every window `message`
+  listener (`addEventListener('message', fn)` on a window-like receiver, `window.onmessage = fn`) reads
+  `event.origin` or compares `event.source` in its handler, or hands the event to a function of the same file that
+  does; `postMessage(x, '*')` only for `x === 'resize'`; `new Function`, `Function()`, `eval` and string
+  `setTimeout` / `setInterval` only at the sites of `fixtures/dynamic-code-allowlist.json` (per file and enclosing
+  function); `window.open` without `noopener` per file at or below `fixtures/window-open-baseline.json`. `--update`
+  only lowers the two fixtures, `--list` prints every site. A self-test proves that an unchecked listener,
+  `opener.postMessage(tok, '*')`, `new Function` / `eval` / a string `setTimeout` in a new function and one more
+  `window.open(url)` fail, and that their safe forms pass.
 - `release-identity.js`: the version strings of one release agree. Every non-hash `www.legendmod.ml` `?v=` of
   play.html equals `window.OgVer` of `LMexpress/engine/core/stats/history-badges.ts`; every content-hash vendor
   ref (`?v=` and 12 hex digits) of play.html, LMexpress/LMexpress.html and `engine/core/boot/lib-guard.ts` equals
@@ -858,6 +869,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [menufit](menufit.ts) | hud | Node | Main menu layout: the real \_lmMenuFitPlan from ogario/ogario.v4.js (run in a vm) for the window |
 | [menuhudtaps](menuhudtaps.ts) | mobile | Chrome | Phones, main menu open: the button rows above the minimap (the .hud children LMexpress.js puts |
 | [mergetimer](mergetimer.ts) | mergetimer, differential | Node | Merge timer checks: the real ogario/mergetimer.js (MergeTimerController, the one owner of the merge |
+| [messaging](messaging.ts) | security | Node | Messaging and dynamic-code ratchet (SEC-10b). Static, no browser: the first-party runtime sources of |
 | [minimaprows](minimaprows.ts) | mobile | Node | Phones: the button rows above the minimap (shortcuts, images, commands, scripts, administration: |
 | [minimaptrail](minimaptrail.ts) | app | Node | Minimap trail (Settings \> Minimap, showMiniMapTrail) with the real code of ogario/ogario.v4.js: |
 | [mobileeditor](mobileeditor.ts) | mobile | Node | Mobile control editor checks: the pure parts of LMmobile/LMmobile-editor.js (layout validation, |

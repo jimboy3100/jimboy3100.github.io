@@ -56,7 +56,7 @@ hand. A page uses a script in one of two ways:
 
 Every row is also covered by `node developers/tests/generated.js` (`build-typescript.js --check`: each output and
 each region equals its source), `node developers/tools/typecheck.js` (all of them are in
-`developers/tsconfig.check.json`) and `node developers/tests/htmlsinks.js`. The Test column names the checks beyond
+`developers/tsconfig.check.json`), `node developers/tests/htmlsinks.js` and `node developers/tests/messaging.js`. The Test column names the checks beyond
 those; "none" means no behaviour test yet. `lib/lm-monitor-*.ts` belong to the monitor pages (`monitor/`) and are
 not listed.
 
