@@ -40,8 +40,9 @@ Waypoints, countTo, Magnific Popup, Modernizr) were deleted on 2026-12-05: no pa
 
 ## First-party page scripts
 
-The other `.ts` files in `lib/` and `lib/home/` are Legend's own scripts for the public site pages (never the
-game page). Each is registered in `developers/typescript.sources.json`: edit the `.ts` source and run
+The other `.ts` files in `lib/` and `lib/home/` are Legend's own scripts for the public site pages and the
+standalone helper pages (the one exception on the game page is `lib/lm-p2p-proxy.ts`, a region of `play.html`;
+the game's own scripts are under `LMexpress/`). Each is registered in `developers/typescript.sources.json`: edit the `.ts` source and run
 `node developers/tools/build-typescript.js --write`, which writes the `.js` next to it and, for an inline region,
 the same code between the page's `<!-- name:start -->` and `<!-- name:end -->` markers. Never edit either copy by
 hand. A page uses a script in one of two ways:
@@ -78,6 +79,11 @@ not listed.
 | `lib/lm-clan-page.ts` | Main script of the Clan page (tabs, video and gallery dialogs) | region `lm-clan-page` in `Lc/Lc.html` | `developers/tests/public-url-contract.js` |
 | `lib/lm-clan-quote.ts` | Text scramble effect of the Clan banner | src on `Lc/Lc.html` | `developers/tests/public-url-contract.js` (load order only) |
 | `lib/lm-clan-party-page.ts` | Clan Party title and icon timer | region `lm-clan-party` in `Lc/LcPartyMode.html` | `developers/tests/public-url-contract.js` |
+| `lib/lm-themes-page.ts` | Download Theme of the theme submission form (`SNEZOgarDownload`, through `getSNEZ` of `LMexpress/modules/server/snez-api.js`, which the page loads first) | region `lm-themes-page` in `themes/index.html` | none |
+| `lib/lm-nick-embedded.ts` | The compact embedded style of the nickname page shown in a frame | region `lm-nick-embedded` in `nicks/index.html` | none |
+| `lib/lm-discord-relay.ts` | The Discord login relay: hands the one-time OAuth code to the game and closes (its policy pins the region's script hash) | region `lm-discord-relay` in `Lc/auth/discord/relay.html` | `developers/tests/csp.js`, `developers/tests/cspchrome.js`, `developers/tests/origins.js` |
+| `lib/lm-captcha-page.ts` | The bots' captcha helper page (reCAPTCHA v2 / v3 tokens for the extension and the bots; not the game's captcha) | region `lm-captcha-page` in `LMexpress/engine/captcha.html` | none |
+| `lib/lm-p2p-proxy.ts` | Game page: `hash://` server addresses go through delt.io's `P2PWebSocket` (the helper itself is loaded by `LMexpress/modules/boot/inline/p2p-helper.ts`) | region `lm-p2p-proxy` in `play.html` | `developers/tests/loader-contract.js` (the optional P2P helper failing) |
 | `lib/home/lm-home-manifest.ts` | Adds the web app manifest on legendmod.ml | region `lm-home-manifest` in `index.html` | `developers/tests/public-url-contract.js` |
 | `lib/home/lm-home-embed.ts` | Embed mode (`?type=embed`) resize message | regions `lm-home-embed` in `index.html`, `lm-members-embed` in `Lc/members.html`, `lm-rules-embed` in `Lc/rules.html`, `lm-ffa-embed` in `extras/legendffa.html` | `developers/tests/public-url-contract.js` |
 | `lib/home/lm-home-theme-body.ts` | Dark theme class of the body | region `lm-home-theme-body` in `index.html` | `developers/tests/public-url-contract.js` |

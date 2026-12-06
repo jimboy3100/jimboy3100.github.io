@@ -4,7 +4,7 @@ This map separates current runtime, compatibility entry points, generated files,
 development references and retirement candidates. It is not a deletion manifest.
 All paths are relative to the repository root. Every top-level folder that git tracks has a row
 here: the paths of the second column outside parentheses exist in the tree, and a folder said to be
-removed has no tracked file (`developers/tests/lib/folder-map.js` checks both).
+removed has no tracked file (`node developers/tests/docs.js` checks both, through `developers/tests/lib/folder-map.js`).
 
 | Area | Canonical location / responsibility | Lifecycle |
 | --- | --- | --- |

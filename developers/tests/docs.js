@@ -7,21 +7,30 @@
  * 2. paths: every inline code span that is a repository path (a folder and a known extension, or a
  *    trailing /) names a tracked file or folder from the document's folder or one above it, from ROOTS or
  *    from a folder the same line names (the folder tables); a git-ignored output (out/) counts. A script
- *    named without a folder is some tracked file's name. A .js / .cjs accepts its .ts / .cts source. Spans
+ *    named without a folder is some tracked file's name. A .js / .cjs accepts its .ts / .cts source, and an
+ *    old one-file path lib/source-paths.ts maps to a tracked file (ogario/ogario.v4.js) is that file. Spans
  *    with a wildcard or placeholder are patterns, a sentence that says a file is gone (HISTORY) names it on
  *    purpose, and the protocol notes (OTHER_TREES) name other repositories' files;
  * 3. commands: every `node developers/...` command, also in code blocks, names a tracked file (a .js /
  *    .cjs accepts its .ts / .cts source, which the build writes);
  * 4. tests: every canonical node test (lib/test-entrypoints.ts; features.json holds each one too) is named
- *    in a document as <name>.js / <name>.cjs, or listed in fixtures/docs-baseline.json "unnamedTests"; the
+ *    in a document as <name>.js / <name>.cjs (or its source, as the Test index of tests/README.md links it), or listed in fixtures/docs-baseline.json "unnamedTests"; the
  *    list only goes down (--update drops the tests a document now names, never adds one);
  * 5. contradictions: while every developers/tsconfig*.json has checkJs false, AGENTS.md, ARCHITECTURE.md,
  *    developers/tools/README.md and developers/tests/README.md claim no checkJs, @ts-check or JSDoc type
- *    checking, and a count of compiler (TypeScript) configs there equals CONFIGS of lib/unsafe-inventory.ts.
+ *    checking, and a count of compiler (TypeScript) configs there equals CONFIGS of lib/unsafe-inventory.ts;
+ * 6. page scripts: lib/README.md names every first-party page script `lib/*.ts` / `lib/home/*.ts` (the
+ *    monitor pages' lib/lm-monitor-*.ts left out) as a code span;
+ * 7. developer hub (lib/docs-hub.ts): developers/README.md links the core documents and every developers/*.md,
+ *    its commands and npm scripts exist, the stated Node major is engines.node, README.md For Developers links it;
+ * 8. tools README (lib/docs-tools.ts): developers/tools/README.md links every tool source, and no generated output;
+ * 9. folder map (lib/folder-map.ts): developers/LIFECYCLE.md has a row for every tracked top-level folder, every
+ *    path it lists exists, and no removal claim there or in REPOSITORY.md names a tracked path.
  * The baseline's "stale" entries (doc, text, reason) are references another package corrects: KNOWN, not
  * failures; --update drops an entry nothing matches any more.
  * A self-test first proves that a broken link, a bad anchor, a missing path, a missing command, an
- * unknown test, a checkJs or JSDoc claim and a wrong config count are reported. About a second.
+ * unknown test, a checkJs or JSDoc claim, a wrong config count and an unlisted page script are reported, and
+ * the self-tests of rules 7 to 9 (altered copies, temporary folders and a temporary repository). A few seconds.
  * node developers/tests/docs.js [--update] */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -30,6 +39,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const cp = require("node:child_process");
 const entrypoints = require("./lib/test-entrypoints");
+const docsHub = require("./lib/docs-hub");
+const docsTools = require("./lib/docs-tools");
+const folderMap = require("./lib/folder-map");
+const sourcePaths = require("./lib/source-paths");
 const TESTS = __dirname;
 const ROOT = path.resolve(TESTS, '..', '..');
 const BASELINE = path.join(TESTS, 'fixtures', 'docs-baseline.json');
@@ -48,6 +61,9 @@ const OTHER_TREES = /^LMexpress\/protocols\//;
 /* a sentence that says a file is gone or moved names it on purpose (the record of a removal, a table row of a
  * gone file) or names a file of another package */
 const HISTORY = /\b(?:remov|delet|retir|renam)\w*|\bgit history\b|\buntil\b|\bsat in\b|\bgone\b|\bmoved (?:under|out|from|to|in)\b|\bnpm package\b|\bupstream\b/i;
+/* rule 6: the page scripts lib/README.md lists (the monitor pages' own scripts are not listed) */
+const LIB_README = 'lib/README.md';
+const PAGE_SCRIPT = /^lib\/(?:home\/)?(?!lm-monitor-)[^/]+(?<!\.d)\.ts$/;
 const NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 function makeTree(files) {
     const set = new Set(), dirs = new Set(['']), names = new Set();
@@ -260,6 +276,9 @@ function check(input) {
             for (const c of found) {
                 if (HISTORY.test(c.sentence))
                     continue;
+                const stands = input.virtual ? input.virtual(c.code) : null;
+                if (stands !== null && exists(tree, stands))
+                    continue;
                 const candidates = c.code.startsWith('/') ? resolve(c.code, ['']) : resolve(c.code, base.concat(lineRoots.get(c.line) || []));
                 if (!candidates.some((p) => exists(tree, p)))
                     findings.push({ rule: 'path', doc: doc.path, line: c.line, text: c.code, candidates });
@@ -299,13 +318,20 @@ function check(input) {
     for (const t of input.unnamedTests)
         if (!testNames.has(t))
             findings.push({ rule: 'test', doc: 'developers/tests/fixtures/docs-baseline.json', line: 0, text: 'unknown test ' + t + ' in unnamedTests (remove it)' });
+    /* 6. every first-party page script of lib/ has its row in lib/README.md */
+    const libReadme = byPath.get(LIB_README);
+    if (libReadme !== undefined)
+        for (const f of [...tree.files].sort())
+            if (PAGE_SCRIPT.test(f) && !libReadme.includes('`' + f + '`'))
+                findings.push({ rule: 'page-script', doc: LIB_README, line: 0, text: f + ' has no row in First-party page scripts (name it as `' + f + '`)' });
     return findings;
 }
 exports.check = check;
-/* the canonical tests the documents name (<name>.js / <name>.cjs) */
+/* the canonical tests the documents name (<name>.js / <name>.cjs, or its source <name>.ts / <name>.cts as the
+ * generated Test index of developers/tests/README.md links it) */
 function namedTests(docs, tests) {
     const names = new Set(tests), out = new Set();
-    const t = /(?:^|[^\w.-])([\w.-]+?)\.c?js(?![\w-])/g;
+    const t = /(?:^|[^\w.-])([\w.-]+?)\.c?[jt]s(?![\w-])/g;
     for (const d of docs)
         for (let m = t.exec(d.text); m; m = t.exec(d.text))
             if (m[1] && names.has(m[1]))
@@ -339,9 +365,10 @@ function selfTest() {
     const errors = [];
     const tree = makeTree(['README.md', 'developers/tests/README.md', 'developers/tests/run.ts', 'developers/tests/run.js',
         'developers/tests/known.ts', 'developers/tests/known.js', 'developers/tools/verify.ts', 'LMexpress/engine/core/world/net.ts',
-        'developers/tests/docs.ts']);
+        'developers/tests/docs.ts', 'lib/README.md', 'lib/lm-page.ts', 'lib/home/lm-home-a.ts', 'lib/lm-monitor-x.ts', 'lib/lm-page.d.ts']);
     const base = { tree, tests: ['known', 'docs'], unnamedTests: [], configs: ['a', 'b', 'c', 'd', 'e', 'f'], checkJs: false,
         docs: [{ path: 'README.md', text: '# Legend Mod\n\n## Tests (#74 R)\n\n<a id="kept"></a>\nSee [tests](developers/tests/README.md#run-locally), [here](#tests-74-r), [kept](#kept), `known.js`, `docs.js`.\n' },
+            { path: LIB_README, text: '# lib\n\n| Source | Page |\n| --- | --- |\n| `lib/lm-page.ts` | a |\n| `lib/home/lm-home-a.ts` | b |\n' },
             { path: 'developers/tests/README.md', text: '# Tests\n\n## Run locally\n\n`node developers/tests/run.js`, `core/world/net.js`, `../tools/verify.js`, the six compiler configs.\n\n```\nnode developers/tools/verify.js --changed\n```\n' }] };
     const run = (name, mutate, rule) => {
         const found = check(mutate(base));
@@ -366,6 +393,15 @@ function selfTest() {
     if (stale.failing.length || stale.known.length !== 1 || stale.unused.length !== 1)
         errors.push('stale entries: ' + JSON.stringify(stale));
     run('link in a code block is no link', extra('```\n[gone](nowhere.md)\n```\n'), null);
+    run('virtual monolith path', (i) => ({ ...extra('read `ogario/net.js`\n')(i), virtual: (p) => p === 'ogario/net.js' ? 'LMexpress/engine/core/world/net.ts' : null }), null);
+    run('unlisted page script', (i) => ({ ...i, tree: makeTree([...i.tree.files, 'lib/home/lm-home-new.ts']) }), 'page-script');
+    errors.push(...docsTools.toolsReadmeSelfTest(ROOT));
+    try {
+        folderMap.folderMapSelfTest();
+    }
+    catch (e) {
+        errors.push(e instanceof Error ? e.message : String(e));
+    }
     if (slug('PixiJS canvas backend against direct Canvas2D (#74 B6a)') !== 'pixijs-canvas-backend-against-direct-canvas2d-74-b6a')
         errors.push('slug');
     return errors;
@@ -383,13 +419,15 @@ function aliasesOf(features) {
 }
 function main() {
     const t0 = Date.now();
-    const failed = selfTest();
+    const hubRepo = docsHub.diskRepo(ROOT);
+    const failed = selfTest().concat(docsHub.hubSelfTest(hubRepo));
     if (failed.length) {
         for (const f of failed)
             console.log('FAIL self-test ' + f);
         process.exit(1);
     }
-    console.log('ok   self-test: a broken link, a bad anchor, a missing path or command, an unknown test and the contradictions are reported');
+    console.log('ok   self-test: a broken link, a bad anchor, a missing path or command, an unknown test, the contradictions, an unlisted page script, ' +
+        'and the hub, tools README and folder map drifts are reported');
     const files = cp.execFileSync('git', ['-c', 'core.quotepath=false', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })
         .split('\0').filter((f) => f && fs.existsSync(path.join(ROOT, f)));
     const tree = makeTree(files);
@@ -415,7 +453,14 @@ function main() {
         console.log('docs-baseline.json: unnamedTests ' + baseline.unnamedTests.length + ' -> ' + next.length + ' (never raised)');
         baseline.unnamedTests = next;
     }
-    let findings = check({ docs, tree, tests, unnamedTests: baseline.unnamedTests, configs, checkJs });
+    const virtual = (code) => {
+        const rel = path.relative(ROOT, sourcePaths.resolvePath(code)).split(path.sep).join('/');
+        return rel !== code && !rel.startsWith('..') ? rel : null;
+    };
+    let findings = check({ docs, tree, tests, unnamedTests: baseline.unnamedTests, configs, checkJs, virtual });
+    /* 7 to 9: the hub, the tools README and the folder map, on the checkout */
+    const ruleOf = (rule, doc) => (text) => ({ rule, doc, line: 0, text });
+    findings = findings.concat(docsHub.hubFindings(hubRepo).map(ruleOf('hub', 'developers/README.md')), docsTools.toolsReadmeProblems(ROOT).map(ruleOf('tools', 'developers/tools/README.md')), folderMap.checkFolderMap(ROOT).map(ruleOf('folder-map', folderMap.FOLDER_MAP)));
     /* a path git ignores is a local output (developers/tests/out/, the node_modules cache): not a missing file */
     const asked = [...new Set(findings.flatMap((f) => f.candidates || []))];
     if (asked.length) {

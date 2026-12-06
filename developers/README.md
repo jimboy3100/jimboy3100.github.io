@@ -69,7 +69,7 @@ A documentation-only change needs no runtime tests: `npm --prefix developers run
 | Run that plan, ranked | `node developers/tools/verify.js --changed --run` |
 | One feature's tests; the feature map | `node developers/tools/verify.js multibox`; `node developers/tools/verify.js --list` |
 | Architecture checks | `npm --prefix developers run check:arch` (`node developers/tools/verify.js architecture`) |
-| This hub, its links and commands | `npm --prefix developers run check:docs` (`node developers/tests/docs-hub.js`) |
+| The documents: links, paths, commands, this hub, the tools README, the folder map | `npm --prefix developers run check:docs` (`node developers/tests/docs.js`) |
 | No unsafe types | `node developers/tests/unsafetypes.js` |
 | Deleting or moving files | `node developers/tests/repo-integrity.js` |
 | Ownership table and size ratchet | `node developers/tools/architecture-inventory.js` |
@@ -100,7 +100,6 @@ The npm scripts of [package.json](package.json) run the same tools (`npm --prefi
 | [LMEvents.md](LMEvents.md) | the public script hooks (LMEvents) |
 | [RELEASE.md](RELEASE.md) | the ordered release checklist |
 | [EXTENSION-RELEASE.md](EXTENSION-RELEASE.md) | browser extension release and verification |
-| [visual-test-checklist.md](visual-test-checklist.md) | visual acceptance checklist of the theme and HUD audit |
 | [i18n/README.md](i18n/README.md), [i18n/glossary.md](i18n/glossary.md) | translations and the per-language glossary |
 | [website/README.md](website/README.md) | the public website icons |
 | [handoffs/README.md](handoffs/README.md) | public development handoffs |

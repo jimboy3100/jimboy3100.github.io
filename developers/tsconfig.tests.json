@@ -238,8 +238,8 @@
     "tests/domevents.ts",
     "tests/release-bump.test.cts",
     "tests/docs.ts",
-    "tests/docs-hub.ts",
     "tests/lib/folder-map.ts",
-    "tests/docs-tools.ts"
+    "tests/lib/docs-hub.ts",
+    "tests/lib/docs-tools.ts"
   ]
 }

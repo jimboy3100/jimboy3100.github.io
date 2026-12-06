@@ -1529,9 +1529,9 @@
         "developers/tests/domevents.js",
         "developers/tests/release-bump.test.cjs",
         "developers/tests/docs.js",
-        "developers/tests/docs-hub.js",
         "developers/tests/lib/folder-map.js",
-        "developers/tests/docs-tools.js"
+        "developers/tests/lib/docs-hub.js",
+        "developers/tests/lib/docs-tools.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1761,9 +1761,9 @@
         "developers/tests/domevents.ts",
         "developers/tests/release-bump.test.cts",
         "developers/tests/docs.ts",
-        "developers/tests/docs-hub.ts",
         "developers/tests/lib/folder-map.ts",
-        "developers/tests/docs-tools.ts"
+        "developers/tests/lib/docs-hub.ts",
+        "developers/tests/lib/docs-tools.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

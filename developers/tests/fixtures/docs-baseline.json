@@ -1,33 +1,5 @@
 {
  "about": "Documentation check (developers/tests/docs.js, developer-docs D1). unnamedTests: the canonical node tests that no tracked document names as <name>.js / <name>.cjs; a test not listed here must be named in a document (its area README or developers/tests/README.md), and docs.js --update only drops names, never adds one. stale: references of a document that another package corrects (doc, the code span or link as found, reason); they are reported as KNOWN, and --update drops an entry once nothing matches it.",
- "unnamedTests": [
-  "bot-update-check.test",
-  "deltaaddon",
-  "dlfx",
-  "dlreplay",
-  "dlthreat",
-  "dyinglightassets",
-  "legacypremium",
-  "nopresence",
-  "replaydl",
-  "replayload",
-  "replaymemory",
-  "replayviews",
-  "replaywindow",
-  "resourceledger",
-  "themepreview",
-  "voicechat"
- ],
- "stale": [
-  {
-   "doc": "developers/REPOSITORY.md",
-   "text": "scripts/",
-   "reason": "no scripts/ folder exists; DOC-8 (folder maps and stale docs) removes it from REPOSITORY.md"
-  },
-  {
-   "doc": "developers/tests/README.md",
-   "text": "temp/expanding-land-integration-README-2026-12-02.md",
-   "reason": "moved to developers/handoffs/expanding-land/ by REPO-O1; DOC-8 (folder maps and stale docs) fixes the tests/README temp/ references"
-  }
- ]
+ "unnamedTests": [],
+ "stale": []
 }

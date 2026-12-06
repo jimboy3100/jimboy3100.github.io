@@ -2,8 +2,8 @@
  * developers/tools (a .ts / .cts / .mts that is not a declaration, or a file without a TypeScript source,
  * such as site/indexnow.py) is linked from developers/tools/README.md; no link of the README points to a
  * generated .js / .cjs / .mjs whose TypeScript source exists (link the source, not the output); every
- * relative link target exists. Links inside code spans and fenced blocks do not count. toolsReadmeProblems
- * is exported for the other documentation checks; run directly, the file checks the checkout and then
+ * relative link target exists. Links inside code spans and fenced blocks do not count. The documentation
+ * check (node developers/tests/docs.js) runs toolsReadmeProblems on the checkout and toolsReadmeSelfTest, which
  * proves the rule on temporary folders (a missing row, an output link, a broken link, a link in a code block). */
 'use strict';
 import fs = require('node:fs');
@@ -28,7 +28,7 @@ function sourceOf(root: string, rel: string): string | null {
     return fs.existsSync(path.join(root, src)) ? src : null;
 }
 /* repository-relative sources of developers/tools, sorted */
-function toolSources(root: string): string[] {
+export function toolSources(root: string): string[] {
     const out: string[] = [];
     const walk = (rel: string): void => {
         for (const item of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
@@ -46,7 +46,7 @@ function toolSources(root: string): string[] {
     return out.sort();
 }
 /* relative link targets of the README (scheme and same-page links skipped), repository-relative */
-function readmeLinks(root: string, text: string): string[] {
+export function readmeLinks(text: string): string[] {
     const prose = text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '').replace(/`[^`\n]*`/g, '');
     const links: string[] = [];
     for (const m of prose.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
@@ -56,10 +56,10 @@ function readmeLinks(root: string, text: string): string[] {
     }
     return links;
 }
-function toolsReadmeProblems(root: string): string[] {
+export function toolsReadmeProblems(root: string): string[] {
     const file = path.join(root, README);
     if (!fs.existsSync(file)) return ['missing ' + README];
-    const links = readmeLinks(root, fs.readFileSync(file, 'utf8'));
+    const links = readmeLinks(fs.readFileSync(file, 'utf8'));
     const problems: string[] = [];
     const linked = new Set<string>();
     for (const rel of links) {
@@ -72,24 +72,13 @@ function toolsReadmeProblems(root: string): string[] {
     return [...new Set(problems)];
 }
 
-const api = { toolsReadmeProblems, toolSources, readmeLinks };
-Object.assign(module.exports, api);
-
-if (require.main === module) {
-    let fail = 0;
+/* the rule on temporary folders, and the checkout has tool sources; the errors (empty: the rule works) */
+export function toolsReadmeSelfTest(root: string): string[] {
+    const errors: string[] = [];
     const check = (name: string, ok: boolean, detail?: string): void => {
-        console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok || !detail ? '' : '\n       ' + detail));
-        if (!ok) fail++;
+        if (!ok) errors.push('tools README: ' + name + (detail ? ' [' + detail + ']' : ''));
     };
-    const ROOT = path.join(__dirname, '..', '..');
-    const t0 = Date.now();
-    const sources = toolSources(ROOT);
-    const problems = toolsReadmeProblems(ROOT);
-    check(README + ' links every one of the ' + sources.length + ' developers/tools sources, and only sources (' +
-        problems.length + ' problems)', problems.length === 0, problems.join('\n       '));
-    check('the checkout has tool sources to check', sources.length > 0 && sources.includes(TOOLS + '/verify.ts'));
-
-    /* self-test on temporary folders */
+    check('the checkout has tool sources to check', toolSources(root).includes(TOOLS + '/verify.ts'));
     const fixture = (readme: string, fn: (problems: string[]) => void): void => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-docs-tools-'));
         try {
@@ -117,7 +106,5 @@ if (require.main === module) {
         check('self-test: a broken link fails', p.length === 1 && p[0] === 'broken link: ' + TOOLS + '/gone.ts', p.join('; ')));
     fixture(good.replace('| C | [c.py](./c.py) |\n', '```md\n[c.py](c.py)\n```\n`[c.py](c.py)`\n'), (p) =>
         check('self-test: a link in a code block or code span does not count', p.length === 1 && p[0] === 'source without a linked row: ' + TOOLS + '/c.py', p.join('; ')));
-    if (fail) { console.log(fail + ' FAILED'); process.exit(1); }
-    console.log('docs-tools ok (' + (Date.now() - t0) + ' ms)');
+    return errors;
 }
-export = api;

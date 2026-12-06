@@ -12,7 +12,7 @@ The links below point to those sources; the commands run the generated files.
 ## Tools
 
 Every source of this folder has a row here, linked to its source rather than its generated output
-(`node developers/tests/docs-tools.js` checks it).
+(`node developers/tests/docs.js` checks it).
 
 | Responsibility | Source | Command |
 | --- | --- | --- |
