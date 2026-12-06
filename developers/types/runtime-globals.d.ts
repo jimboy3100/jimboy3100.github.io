@@ -238,3 +238,112 @@ interface LmDiscoveryApi {
     isOpen?: () => boolean;
     core?: { parseStore(raw: string | null): { seen: unknown[] } };
 }
+
+/* ---- TYPE-W2: the window names engine/core/boot, engine/core/loader and the ogario.v4*.js boot
+ * loaders read or write (each with the file that writes it; no writer: set by hand or by a page script) */
+/* window.LMSkinResolver (engine/skinresolver.js): the resolver and the parts runtime-globals.js,
+ * the skin registry and the probes call besides LmSkinResolver */
+interface LmSkinResolverLive extends LmSkinResolver {
+    version: number;
+    /* the two skin hosts (site, mirror) */
+    origins: { site: string; mirror: string };
+    onChange(fn: (() => unknown) | null | undefined): void;
+    setRegistry(r: { lr?: string; a?: Record<string, string>; x?: string; j?: string; src?: string } | null | undefined): void;
+    registryLoaded(): boolean;
+    cacheSize(): number;
+    /* the next place to try after netUrl failed */
+    next(url: unknown, netUrl: string): string;
+    canonicalPath(p: string): string;
+    fileUrl(p: unknown): string;
+    /* a nick's skin kind: '' (none), 'flag' or 'free' */
+    classifyName(name: unknown, flags?: Record<string, unknown> | null, free?: Record<string, unknown> | null): string;
+}
+/* what skinresolver.js puts there: its key gives the URL back when it resolves nothing */
+type LmSkinResolverBuilt = Omit<LmSkinResolverLive, 'key'> & { key(url: unknown): unknown };
+interface Window {
+    /* boot/runtime-globals.js: the keys of window.RecordedProtocol in recording order (world/ws-replay.js
+     * pushes each new one) */
+    RecordedProtocolArenas: string[];
+    /* boot/runtime-globals.js (world/ws-replay.js resets it): the recorded packets' count */
+    catholicCalculator: number;
+    /* boot/runtime-globals.js: the replay memory budget (bytes), a recording at its limit, and the
+     * recording calls of the world files (_lmRecM: the Replay Studio data of the recording now, null
+     * when none records) */
+    _lmRecBudget: number;
+    _lmRecFull: boolean;
+    _lmRecM: () => LmRecording['_lm'] | null;
+    _lmRecBudgetCheck: () => void;
+    _lmRecKeepLatest: () => void;
+    _lmRecCur: (x: number, y: number) => void;
+    _lmRecSample: (lm: LmConnection) => void;
+    _lmRecDl(at?: number): void;
+    /* boot/runtime-globals.js: the rebuild of window.VanillaSkinUrlMap skinresolver.js calls once it is there */
+    _lmOnSkinResolver: () => void;
+    /* engine/skinresolver.js (unset until it has run: the readers check it) */
+    get LMSkinResolver(): LmSkinResolverLive;
+    set LMSkinResolver(v: LmSkinResolverBuilt);
+    /* boot/runtime-globals.js: page constants and switches of the old code */
+    chatLimit: number;
+    clanTagLc: string;
+    renderDelay: number;
+    tempH: number;
+    autoRandomPotion: number;
+    changeOnline: (option: number) => void;
+    /* boot/runtime-globals.js: the agar.io game modes (#gamemode's HTML) kept while Private lists
+     * the private servers, the region change count and the last private game mode */
+    gamemodeBackup: string | null;
+    _lmGamemodeSeq: number;
+    _lmPrivGmPrev: string;
+    /* boot/runtime-globals.js: the account is logged in and its data has come */
+    lmAccountReady: () => boolean;
+    /* boot/runtime-globals.js: the Dying Light threat of the last frame */
+    lmDlThreat: () => LmDlThreatSnapshot;
+    /* account/user-info.js (agar-config/agar-auth.js, boot/runtime-globals.js reset it): the LM score */
+    LMscore: number;
+    /* set by hand (developer tools): the protocol inventory (world/profiler.js) and the main
+     * connection's plain bytes */
+    _lmProtocolAuditEnabled?: boolean;
+    disableIntegrity?: boolean;
+    /* boot/core-init.js */
+    thelegendmodproject: () => void;
+    _lmEngineProjectStarted?: boolean;
+    botscaptcha: boolean;
+    lastRecaptchaResponseToken: string;
+    lastejected: boolean;
+    /* boot/core-init.js: the game canvas (found when core-init runs: the page has it) */
+    get canvasElem(): HTMLElement;
+    set canvasElem(v: HTMLElement | null);
+    customskinsname: string | null;
+    /* boot/lib-guard.js: its loader (a second copy of the file reuses it) */
+    _lmLibGuardLoad?: ((file: string, done: (ok: unknown) => void) => void) & { _lmLibGuard?: boolean };
+    /* loader/feature-loaders.js (ogario.v4.js before it): the engine files have run */
+    _lmEngineBootReady: boolean;
+    /* engine/ogario.v4.master.js (engine/master/master-oauth.js): the master files have run */
+    _lmMasterBootReady?: boolean;
+    /* loader/feature-loaders.js */
+    _lmAnalyticsLoad: () => void;
+    _lmAnalyticsLoadFailed: boolean;
+    /* (as tests/probes/probes.d.ts declares it: both projects read one Window) the lazy opener of the
+     * practice arena: the first call loads the module, then runs the action */
+    lmPractice?: (action: string) => void;
+    /* the loaded flags of the files of this area (see the list above) */
+    _lmCore_app_chat_upload?: boolean;        /* engine/core/app/app-chat-upload.js */
+    _lmCore_app_helpers?: boolean;            /* engine/core/app/app-helpers.js */
+    _lmCore_app_menu?: boolean;               /* engine/core/app/app-menu.js */
+    _lmCore_app_ppv7?: boolean;               /* engine/core/app/app-ppv7.js */
+    _lmCore_app_skins?: boolean;              /* engine/core/app/app-skins.js */
+    _lmCore_boot_lib_guard?: boolean;         /* engine/core/boot/lib-guard.js */
+    _lmCore_core_init?: boolean;              /* engine/core/boot/core-init.js */
+    _lmCore_runtime_globals?: boolean;        /* engine/core/boot/runtime-globals.js */
+    _lmCore_hotkeys_setup?: boolean;          /* engine/core/input/hotkeys-setup.js */
+    _lmCore_input_handlers?: boolean;         /* engine/core/input/input-handlers.js */
+    _lmCore_feature_loaders?: boolean;        /* engine/core/loader/feature-loaders.js */
+    _lmCore_private_rooms?: boolean;          /* engine/core/rooms/private-rooms.js */
+    _lmCore_map_settings?: boolean;           /* engine/core/settings/map-settings.js */
+    _lmCore_settings_theme?: boolean;         /* engine/core/settings/settings-theme.js */
+    _lmCore_theme_presets?: boolean;          /* engine/core/settings/theme-presets.js */
+    _lmCore_history_badges?: boolean;         /* engine/core/stats/history-badges.js */
+    _lmCore_gui_context_chat?: boolean;       /* engine/core/ui/gui-context-chat.js */
+    _lmCore_server_browser?: boolean;         /* engine/core/ui/server-browser.js */
+    _lmCore_team_panels?: boolean;            /* engine/core/ui/team-panels.js */
+}
