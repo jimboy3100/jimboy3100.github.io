@@ -29,8 +29,9 @@
         var unavailable = function () {
             var msg = typeof _lmMT === "function" ? _lmMT("misc.login.unavailableReload", "Login is unavailable because the page did not load completely. Please reload the page.")
                 : "Login is unavailable because the page did not load completely. Please reload the page.";
-            if (window.toastr)
-                window.toastr.warning(msg);
+            var tq = window.toastr;
+            if (tq)
+                tq.warning(msg);
             else if (typeof self.alert === "function")
                 self.alert(msg);
         };
