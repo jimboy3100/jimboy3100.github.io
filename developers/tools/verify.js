@@ -35,6 +35,10 @@
  *   --budget S start no test after S seconds: the ones left are printed as SKIPPED (a skip is no failure)
  *
  * --known-failures FILE  read another known-failure list than developers/tests/fixtures/known-failures.json
+ * --test-budgets FILE|off  read other per-test time limits than developers/tests/fixtures/test-budgets.json
+ *              (developers/tests/lib/test-budgets.ts), or none: a test (not the probes unit) that passes or
+ *              is KNOWN but takes longer than its limit is printed as OVER BUDGET and fails the run (exit 1).
+ *              Not the same as --budget S, which only stops starting tests and is no failure.
  *
  * Changed *.md files select no runtime tests of the code they describe (a README-only change runs only
  * the docs check): a deleted or renamed one still selects repo-integrity, a feature path ending in .md
@@ -42,7 +46,8 @@
  * developers/LMEvents.md, which publicapi checks: that feature), and *.md under developers/tests/fixtures/
  * count as fixtures.
  * Each executed run writes developers/tests/out/verify-last.json (untracked): HEAD sha, base and merge
- * base, the ranked tests, each result with its time, the skipped tests and the total time.
+ * base, the ranked tests, each result with its time and time limit, the skipped tests, the tests over
+ * their time limit (overBudget) and the total time.
  *
  * Each test runs once (each at most 300 s, as in run.js --node: generated.js alone takes about 100 s) and prints its time. A failing test listed
  * in fixtures/known-failures.json (developers/tests/lib/known-failures.ts) is reported as KNOWN and does
@@ -63,6 +68,7 @@ const { git, globMatcher, changedFiles } = require('../audit/inventory');
 const testEntries = require('../tests/lib/test-entrypoints.js');
 const knownFailures = require('../tests/lib/known-failures.js');
 const nodeRun = require('../tests/lib/node-run.js');
+const testBudgets = require('../tests/lib/test-budgets.js');
 const ROOT = path.join(__dirname, '..', '..');
 const TESTS = path.join(ROOT, 'developers', 'tests');
 const { features, releaseOnly = [], legacyTestAliases = {} } = JSON.parse(fs.readFileSync(path.join(TESTS, 'fixtures', 'features.json'), 'utf8'));
@@ -78,7 +84,7 @@ function tsconfigFiles(rel) {
 const argv = process.argv.slice(2);
 const flag = (f) => argv.indexOf(f) !== -1;
 /* the options that take a value: that value is no feature name */
-const VALUED = ['--base', '--known-failures', '--jobs', '--budget'];
+const VALUED = ['--base', '--known-failures', '--jobs', '--budget', '--test-budgets'];
 const valueOf = (f) => { const i = argv.indexOf(f); return i !== -1 ? argv[i + 1] : undefined; };
 const base = valueOf('--base') || 'origin/master';
 const names = argv.filter((a, i) => a[0] !== '-' && !(i > 0 && VALUED.indexOf(argv[i - 1] || '') !== -1));
@@ -199,16 +205,18 @@ if (flag('--list') || (!names.length && !flag('--changed'))) {
         console.log(n + ': ' + f.tests.join(', ') + (chromeAll.length ? '  [--chrome: ' + chromeAll.join(', ') + ']' : ''));
     }
     if (!flag('--list')) {
-        console.log('\nusage: node developers/tools/verify.js <feature> ... | --changed [--base <ref>] [--chrome] [--dry] [--run | --integration] [--jobs N] [--budget S] | --write-docs | --check-docs');
+        console.log('\nusage: node developers/tools/verify.js <feature> ... | --changed [--base <ref>] [--chrome] [--dry] [--run | --integration] [--jobs N] [--budget S] [--test-budgets FILE|off] | --write-docs | --check-docs');
         process.exit(1);
     }
     process.exit(0);
 }
 let entries;
 let known;
+let budgets;
 try {
     entries = testEntries.discoverTestEntries(TESTS, legacyTestAliases);
     known = knownFailures.loadKnownFailures(knownFailures.fileArg(argv), new Set(entries.keys()));
+    budgets = testBudgets.loadTestBudgets(testBudgets.fileArg(argv), new Set(entries.keys()));
 }
 catch (e) {
     console.log(e instanceof Error ? e.message : String(e));
@@ -433,7 +441,7 @@ if (missingProbes.length) {
 const probesNote = probeList.length ? 'Chrome probes (run.js --probes): ' + probeList.join(', ') : '';
 const OUT = path.join(TESTS, 'out', 'verify-last.json');
 /* the record of an executed run (developers/tests/out/ is ignored by git) */
-function writeLast(results, skipped, started) {
+function writeLast(results, skipped, started, overBudget = []) {
     let sha = null;
     try {
         sha = git(ROOT, ['rev-parse', 'HEAD']).trim();
@@ -444,9 +452,9 @@ function writeLast(results, skipped, started) {
     const record = {
         sha, base: changedInfo ? base : null, mergeBase: changedInfo ? changedInfo.from : null,
         changedFiles: changedInfo ? changedInfo.count : null, docsOnly, features: pick, jobs, budget,
-        tests: list.map((t) => ({ test: t, tier: tierOf.get(t) || 'feature' })), probes: probeList, results, skipped,
+        tests: list.map((t) => ({ test: t, tier: tierOf.get(t) || 'feature' })), probes: probeList, results, skipped, overBudget,
         times: { started: new Date(started).toISOString(), finished: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 100) / 10 },
-        ok: results.every((r) => r.verdict !== 'FAIL')
+        ok: results.every((r) => r.verdict !== 'FAIL') && !overBudget.length
     };
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(OUT, JSON.stringify(record, null, 2) + '\n');
@@ -479,7 +487,7 @@ if (flag('--dry') || (flag('--changed') && !execute)) {
 }
 async function main() {
     const t0 = Date.now();
-    const bad = [], knownHit = [], skipped = [];
+    const bad = [], knownHit = [], skipped = [], over = [];
     const results = [];
     const day = knownFailures.today();
     await nodeRun.pool(list, jobs, async (t) => {
@@ -494,8 +502,16 @@ async function main() {
         /* a tool (tools/typecheck) has no test id and no known-failure entry */
         const j = knownFailures.judge(t.includes('/') ? undefined : known.get(testEntries.testId(t)), r.status === 0, output, day);
         const seconds = Math.round((Date.now() - s) / 100) / 10;
-        results.push({ test: t, tier: tierOf.get(t) || 'feature', verdict: j.verdict, status: r.status, seconds, ...(j.note ? { note: j.note } : {}) });
+        /* the time limit (fixtures/test-budgets.json): a FAIL stays a FAIL, a slower pass or KNOWN fails the run */
+        const tid = t.includes('/') ? t : testEntries.testId(t);
+        const limit = budgets ? testBudgets.limitOf(budgets, tid, jobs) : undefined;
+        const overNote = j.verdict === 'FAIL' ? '' : testBudgets.overBudget(budgets, tid, jobs, seconds);
+        if (overNote)
+            over.push(t);
+        results.push({ test: t, tier: tierOf.get(t) || 'feature', verdict: j.verdict, status: r.status, seconds, ...(limit !== undefined ? { limit } : {}), ...(j.note ? { note: j.note } : {}) });
         console.log((j.verdict === 'ok' ? 'ok   ' : j.verdict === 'KNOWN' ? 'KNOWN ' : 'FAIL ') + t + ' (' + seconds + ' s)' + (j.note ? ' ' + j.note : ''));
+        if (overNote)
+            console.log(overNote);
         if (j.verdict === 'KNOWN')
             knownHit.push(t);
         else if (j.verdict === 'FAIL') {
@@ -507,6 +523,7 @@ async function main() {
     /* in plan order, whatever order the jobs finished in */
     results.sort((a, b) => list.indexOf(a.test) - list.indexOf(b.test));
     skipped.sort((a, b) => list.indexOf(a) - list.indexOf(b));
+    over.sort((a, b) => list.indexOf(a) - list.indexOf(b));
     /* the page probes last, in one run.js (desktop and mobile headless Chrome; no known-failure entry) */
     if (probeList.length) {
         if (budget !== null && (Date.now() - t0) / 1000 >= budget)
@@ -531,8 +548,9 @@ async function main() {
         console.log('SKIPPED (budget ' + budget + ' s): ' + skipped.length + ' test(s) not run: ' + skipped.join(', '));
     console.log((ran - bad.length - knownHit.length) + ' of ' + ran + ' ok in ' + Math.round((Date.now() - t0) / 100) / 10 + ' s' +
         (skipped.length ? ' (' + skipped.length + ' of ' + units + ' skipped by the budget)' : '') +
-        (knownHit.length ? '; KNOWN ' + knownHit.join(', ') : '') + (bad.length ? ': FAIL ' + bad.join(', ') : '') + looseNote);
-    writeLast(results, skipped, t0);
-    return bad.length ? 1 : 0;
+        (knownHit.length ? '; KNOWN ' + knownHit.join(', ') : '') + (bad.length ? ': FAIL ' + bad.join(', ') : '') +
+        (over.length ? '; OVER BUDGET ' + over.join(', ') + ' (fixtures/test-budgets.json)' : '') + looseNote);
+    writeLast(results, skipped, t0, over);
+    return bad.length || over.length ? 1 : 0;
 }
 main().then((code) => process.exit(code), (e) => { console.log(e instanceof Error ? e.stack || e.message : String(e)); process.exit(1); });

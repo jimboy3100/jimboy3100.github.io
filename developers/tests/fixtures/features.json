@@ -4,7 +4,7 @@
  "features": {
   "architecture": {
    "paths": ["developers/tests/lib/jsscan.js", "developers/tests/fixtures/*.json", "developers/tests/duplication.js", "developers/tests/loadorder.js", "developers/tests/coupling.ts", "developers/tests/coupling.js", "developers/tests/globals.js", "developers/tests/boundaries.js", "developers/tests/publicapi.js", "developers/tests/generated.js", "developers/tests/helperowners.js", "developers/tests/unsafetypes.js", "developers/audit/inventory.js", "developers/audit/html-execution.js", "developers/tools/verify.js", "developers/tests/settings.js", "developers/tests/lib/test-entrypoints.ts", "developers/tests/lib/test-entrypoints.js", "developers/tests/run.ts", "developers/tests/run.js", "developers/tools/verify.ts", "developers/tests/test-entrypoints.test.cts", "developers/tests/test-entrypoints.test.cjs", "developers/tests/lib/known-failures.ts", "developers/tests/lib/known-failures.js", "developers/tests/known-failures.ts", "developers/tests/known-failures.js", "developers/tests/anchorratchet.ts", "developers/tests/anchorratchet.js", "developers/audit/inventory.ts", "developers/tests/change-inventory.ts", "developers/tests/change-inventory.js", "developers/tests/index-evidence.ts", "developers/tests/index-evidence.js", "developers/tests/secrets.ts", "developers/tests/secrets.js", "developers/tools/architecture-inventory.ts", "developers/tools/architecture-inventory.js", "developers/tests/lifecycle.ts", "developers/tests/lifecycle.js", "developers/tests/timers.json", "developers/tests/lib/source-ast.ts", "developers/tests/lib/source-ast.js", "developers/tests/domevents.ts", "developers/tests/domevents.js", "developers/types/dom-events.d.ts", ".gitignore"],
-   "tests": ["duplication", "loadorder", "coupling", "globals", "boundaries", "publicapi", "generated", "helperowners", "unsafetypes", "settings", "tools/typecheck", "tools/architecture-inventory", "test-entrypoints.test", "known-failures", "anchorratchet", "change-inventory", "index-evidence", "secrets", "lifecycle", "domevents", "docs"],
+   "tests": ["duplication", "loadorder", "coupling", "globals", "boundaries", "publicapi", "generated", "helperowners", "unsafetypes", "settings", "tools/typecheck", "tools/architecture-inventory", "test-entrypoints.test", "known-failures", "test-budgets", "anchorratchet", "change-inventory", "index-evidence", "secrets", "lifecycle", "domevents", "docs"],
    "probes": ["boot-screen"]
   },
   "docs": {
@@ -31,7 +31,7 @@
   },
   "render": {
    "paths": ["LMexpress/engine/core/render/**", "LMexpress/vendor/pixi-*.js", "LMexpress/engine/quadtree.js", "LMexpress/engine/wasm_*.js"],
-   "tests": ["pixiscene", "pixibackend", "renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "hotpaths", "textskin", "skincache", "jelly", "jellycadence", "gridclear", "weightcamera", "frametime", "opprings-state"],
+   "tests": ["pixiscene", "pixiscene-deep", "pixibackend", "renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "hotpaths", "textskin", "skincache", "jelly", "jellycadence", "gridclear", "weightcamera", "frametime", "opprings-state"],
    "chrome": ["glbatch", "skinbanks", "cellcolors"],
    "probes": ["textskin", "zzz-jelly", "zzz-rotate"]
   },

@@ -52,6 +52,15 @@ fail on it; any other failure is a `FAIL`. A listed test that passes fails the r
 (or none of them) and a malformed entry or one naming no test. `--known-failures FILE` reads another list.
 `known-failures.js` (`lib/known-failures.ts`) checks these rules and runs both commands with a list naming a
 passing test. Never list a failure your own change causes.
+Time limits: `fixtures/test-budgets.json` (`lib/test-budgets.ts`) gives every node test `quickSeconds` (10 s);
+a test that cannot meet that has a `slow` entry with its own `seconds` and the measurement behind it (`why`).
+With `--jobs` above 1 each limit is multiplied by `jobsFactor`. `run.js --node` and `tools/verify.js` report a
+test that passes (or is `KNOWN`) but takes longer as `OVER BUDGET <test> (<s> s > <limit> s)` and fail the
+run (exit 1); a `FAIL` stays a `FAIL`, and a limit never skips a test (that is `verify.js --budget S`).
+`run.js --node` starts the slow tests first. `--test-budgets FILE` reads other limits, `--test-budgets off`
+none. The numbers only go down: split a test that gets slower (as `pixiscene.js`, the quick structural
+part, and `pixiscene-deep.js`, the LIFE-PIXI-SOAK rounds). `test-budgets.js` checks the file and runs both
+commands with a tight and a generous limit.
 Chrome is found automatically; set `CHROME_PATH` to use a specific binary.
 Output goes to `developers/tests/out/` (ignored by git). `--prune DAYS` first removes the run folders there
 and the temporary Chrome profiles of the tests that start their own Chrome (`%TEMP%lm-glbatch-*` and the like)
@@ -325,9 +334,10 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   lists by a path ending in `.md`, such as `developers/LMEvents.md` for `publicapi`, still selects that
   feature; `*.md` under `fixtures/` count as fixtures. `--jobs N` runs N tests at once
   (`lib/node-run.ts`, shared with `run.js`; default 1), `--budget S` starts no test after S seconds and
-  prints the ones it skipped, each test may take 300 s, known failures are handled as in `run.js --node`.
+  prints the ones it skipped, each test may take 300 s, known failures and the time limits of
+  `fixtures/test-budgets.json` (`--test-budgets FILE|off`: `OVER BUDGET` fails the run) are handled as in `run.js --node`.
   Every executed run writes `out/verify-last.json` (HEAD sha, base and merge base, ranked tests, results
-  with times, skipped tests, total time; `out/` is ignored). `test-entrypoints.test.cjs` checks the
+  with times and limits, skipped tests, the tests over their limit, total time; `out/` is ignored). `test-entrypoints.test.cjs` checks the
   ranking, the `*.md` rule, the budget and the record in a temporary repository.
 - `node developers/tools/typecheck.js` (strict type check of the `.ts` sources of `tsconfig.check.json` and
   `tsconfig.probes.json`; no config type checks `.js`, see `developers/tools/README.md`) fails when the
@@ -862,6 +872,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [phoneextras](phoneextras.ts) | mobile | Node | Phone extras brought back (LMmobile/LMmobile.js), with the real code in a vm: |
 | [phonejoystick](phonejoystick.ts) | mobile | Node | Phone joystick Sensitivity slider and Response curve (LMmobile/LMmobile.js), with the real code |
 | [pixibackend](pixibackend.ts) | render | Node | The PixiJS backends (#74 WP-B, R: PixiJS is the only game renderer): the backend chain of a page, |
+| [pixiscene-deep](pixiscene-deep.ts) | render | Node | The slow part of the PixiJS renderer tests, split from pixiscene.ts (TEST-T7: pixiscene stays a quick |
 | [pixiscene](pixiscene.ts) | render | Node | The PixiJS renderer (the only game renderer, #74 R): its backend choice, its load at boot, the |
 | [playerkeys](playerkeys.ts) | app | Node | Player names used as keys: a nick, skin name or effect sender such as "constructor", |
 | [playgate](playgate.ts) | multibox | Node | Play buttons wait for a working server, with the real code of ogario.v4.js (lmPlayBlockReason, |
@@ -911,6 +922,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [statehooks](statehooks.ts) | loaders | Node | State owners with change hooks (event-driven EV-6). Free spectate (EVT-6b): lmSetFreeSpectate of |
 | [teamscale](teamscale.ts) | world | Node | Team positions (relay opcode 30) and waves (opcode 45) between two agar.io connections with |
 | [teamskins](teamskins.ts) | skins, app | Node | Teammates' custom skins on their cells: a name skin (the "bait" flag) never replaces a skin |
+| [test-budgets](test-budgets.ts) | architecture | Node | The per-test time limits (fixtures/test-budgets.json, lib/test-budgets.ts) of run.js --node and |
 | [test-entrypoints.test](test-entrypoints.test.cts) | architecture | Node | The node test identity of run.js --node and developers/tools/verify.js (lib/test-entrypoints.ts): |
 | [textskin](textskin.ts) | render, skins, app | Node | WebGL text texture and skin canvas checks: the text cache byte budget and trim (lmTextTexBudget, |
 | [themebridge](themebridge.ts) | settings, sourcepaths | Node | Theme bridge checks: lib/lm-theme-bridge.js runs against a stub page. Messages are accepted |

@@ -52,7 +52,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Keyboard bindings | `hotkeysCommand.ts`, `core/input/hotkeys-setup.ts`, `core/input/input-handlers.ts` | 6 | 8 | deadhotkeys.js, hudhide.js, lib/source-paths.js |
 | Settings values | `core/settings/map-settings.ts` | 4 | 88 | settings.js, importlive.js, weightcamera.js |
 | Settings writer | `core/app/app-settings-storage.ts`, `core/settings/map-settings.ts`, `core/app/app-menu.ts` | 5 | 18 | importlive.js, lmhooks.js, settings.js |
-| Textures | `core/app/app-skins.ts`, `core/app/app-skin-jobs.ts`, `core/app/app-core.ts`, `skinresolver.ts`, `core/render/render-pixi-skin-upload.ts`, `core/render/render-pixi-skin-gpu.ts`, `core/render/render-pixi-gl.ts`, `core/render/render-pixi-text.ts` | 12 | 25 | pixiscene.js, glbatch.js, probes/skin-resolver.js |
+| Textures | `core/app/app-skins.ts`, `core/app/app-skin-jobs.ts`, `core/app/app-core.ts`, `skinresolver.ts`, `core/render/render-pixi-skin-upload.ts`, `core/render/render-pixi-skin-gpu.ts`, `core/render/render-pixi-gl.ts`, `core/render/render-pixi-text.ts` | 12 | 25 | pixiscene.js, lib/pixi-page.js, glbatch.js |
 | Camera | `core/render/render-frame.ts` | 2 | 1 | weightcamera.js, viewbounds.js, knowledge-assistant.js |
 | World frame step | `core/world/frame-step.ts` | 2 | 1 | viewbounds.js, cellindex.js, chatunnamed.js |
 | Cell labels | `core/world/cell-labels.ts`, `core/render/render-pixi-label-atlas.ts`, `core/render/render-scene-gate.ts` | 6 | 5 | pixiscene.js, overlayfx.js, glbatch.js |
@@ -478,7 +478,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 - `LMexpress/engine/core/render/render-pixi-text.ts`
   - order: play.html #171, LMexpress.html #171; timers: none
   - `_lmPixiTexArray`: defined here; callers 2: engine/core/render/render-pixi-label-atlas.ts, engine/core/render/render-pixi-skin-gpu.ts
-- tests: pixiscene.js, glbatch.js, probes/skin-resolver.js, skinqueue.js, skincache.js, fullmapgpu.js, teamskins.js, loader-contract.js
+- tests: pixiscene.js, lib/pixi-page.js, glbatch.js, pixiscene-deep.js, probes/skin-resolver.js, skinqueue.js, skincache.js, fullmapgpu.js
 
 ## Camera
 
@@ -512,7 +512,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `_lmLabelExt2D`: defined here; callers 2: engine/core/render/render-frame.ts, engine/core/render/render-pixi-cells.ts
 - state named by the invariants:
   - `draw`: written in engine/core/world/cell-model.ts; read in 3 other files
-- tests: pixiscene.js, overlayfx.js, glbatch.js, lib/source-paths.js, viewbounds.js, knowledge-assistant.js, loader-contract.js, pixibackend.js
+- tests: pixiscene.js, overlayfx.js, glbatch.js, lib/pixi-page.js, lib/source-paths.js, viewbounds.js, knowledge-assistant.js, loader-contract.js
 
 ## Frame scheduling
 
@@ -528,7 +528,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `_lmPixiChain`: defined here; callers none outside its definers
   - `_lmPixiAdopt`: defined here; callers none outside its definers
   - `_lmPixiFrameStart`: defined here; callers none outside its definers
-- tests: pixiscene.js, overlayfx.js, glbatch.js, pixibackend.js, bench.js, opprings-state.js, viewbounds.js, weightcamera.js
+- tests: pixiscene.js, overlayfx.js, glbatch.js, lib/pixi-page.js, pixibackend.js, pixiscene-deep.js, bench.js, opprings-state.js
 
 ## Feature loading
 

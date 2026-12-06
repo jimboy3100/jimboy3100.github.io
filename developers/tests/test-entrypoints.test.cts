@@ -143,11 +143,12 @@ try {
         fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
         fs.writeFileSync(path.join(repo, rel), text);
     };
-    for (const rel of ['tools/verify.js', 'audit/inventory.js', 'tests/lib/test-entrypoints.js', 'tests/lib/known-failures.js', 'tests/lib/node-run.js'])
+    for (const rel of ['tools/verify.js', 'audit/inventory.js', 'tests/lib/test-entrypoints.js', 'tests/lib/known-failures.js', 'tests/lib/node-run.js', 'tests/lib/test-budgets.js'])
         put('developers/' + rel, fs.readFileSync(path.join(dev, rel), 'utf8'));
     put('.gitignore', 'developers/tests/out/\n');
     put('developers/tests/fixtures/generated.json', JSON.stringify({ generators: [{ id: 'native-typescript-tests', outputs: [] }] }));
     put('developers/tests/fixtures/known-failures.json', JSON.stringify({ failures: [] }));
+    put('developers/tests/fixtures/test-budgets.json', JSON.stringify({ quickSeconds: 10, jobsFactor: 2, slow: {} }));
     put('developers/typescript.sources.json', JSON.stringify({ sources: [
         { source: 'LMexpress/engine/core/app/app-skin-jobs.ts', output: 'LMexpress/engine/core/app/app-skin-jobs.js' }] }));
     put('developers/tests/fixtures/features.json', JSON.stringify({ features: {
@@ -284,11 +285,12 @@ try {
         fs.mkdirSync(path.dirname(path.join(mobileRepo, rel)), { recursive: true });
         fs.writeFileSync(path.join(mobileRepo, rel), text);
     };
-    for (const rel of ['tools/verify.js', 'audit/inventory.js', 'tests/lib/test-entrypoints.js', 'tests/lib/known-failures.js', 'tests/lib/node-run.js'])
+    for (const rel of ['tools/verify.js', 'audit/inventory.js', 'tests/lib/test-entrypoints.js', 'tests/lib/known-failures.js', 'tests/lib/node-run.js', 'tests/lib/test-budgets.js'])
         put('developers/' + rel, fs.readFileSync(path.join(devRoot, rel), 'utf8'));
     put('developers/tests/fixtures/features.json', JSON.stringify(features));
     put('developers/tests/fixtures/generated.json', JSON.stringify({ generators: [{ id: 'native-typescript-tests', outputs: [] }] }));
     put('developers/tests/fixtures/known-failures.json', JSON.stringify({ failures: [] }));
+    put('developers/tests/fixtures/test-budgets.json', JSON.stringify({ quickSeconds: 10, jobsFactor: 2, slow: {} }));
     put('developers/typescript.sources.json', JSON.stringify({ sources: [{ source: 'LMmobile/LMmobile.ts', output: 'LMmobile/LMmobile.js' }] }));
     for (const f of Object.values(features.features)) {
         /* a feature's tsconfig (its file list selects the feature) */

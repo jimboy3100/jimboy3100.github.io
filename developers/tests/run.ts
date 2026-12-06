@@ -12,6 +12,7 @@
 //
 // Usage: node developers/tests/run.js [--secs N] [--only desktop|mobile] [--probes a,b] [--limit N] [--keep]
 //                                     [--full] [--jobs N] [--prune DAYS] [--node] [--tests a,b] [--node-only]
+//                                     [--known-failures FILE] [--test-budgets FILE|off]
 // Default: the fast set, without the slow probes (the SLOW list in run.js), desktop and mobile side by side.
 // --full: every probe (the coordinator's check before a version bump). --quick is the default and still accepted.
 // --node: run the canonical node tests (the .js tests and the .cjs outputs of the native test generator,
@@ -22,6 +23,10 @@
 //   reported as KNOWN and does not fail the run; any other failure is a FAIL. A listed test that passes (a
 //   stale known failure), one run after its expiry, or one failing outside its listed FAIL lines fails the run.
 //   --known-failures FILE reads another list (the self-test known-failures.js uses it).
+// Time limits: (with --node) a test that takes longer than its limit in fixtures/test-budgets.json
+//   (lib/test-budgets.ts: quickSeconds, a "slow" entry, times jobsFactor with --jobs above 1) is reported as
+//   OVER BUDGET and fails the run; the slow tests start first. --test-budgets FILE reads another file,
+//   --test-budgets off switches the limits off (the self-test test-budgets.js uses both).
 // --dry: (with --node) print the deduplicated test selection without executing it.
 // Retired aliases resolve to their canonical tests only when explicitly selected.
 // --node-only: (with --node) exclude the node tests that spawn headless Chrome
@@ -42,6 +47,7 @@ import path = require('path');
 import testChrome = require('./lib/testchrome');
 import testEntries = require('./lib/test-entrypoints');
 import knownFailures = require('./lib/known-failures');
+import testBudgets = require('./lib/test-budgets');
 import nodeRun = require('./lib/node-run');
 const { runNode, pool } = nodeRun;
 
@@ -168,35 +174,43 @@ async function runNodeTests(n: number): Promise<void> {
   /* the canonical tests: classic .js and the registered .cjs outputs (lib/test-entrypoints.ts), without tools and retired aliases */
   let list: string[];
   let known: knownFailures.KnownTable;
+  let budgets: testBudgets.TestBudgets | null;
   try {
     if (testArgPresent && !testPick.length) throw new Error('--tests needs test names');
     const entries = testEntries.discoverTestEntries(here, aliases);
     list = testEntries.selectTestEntries(entries, aliases, testPick, chrome, nodeOnly);
     if (!list.length) throw new Error('no node tests selected');
     known = knownFailures.loadKnownFailures(knownFailures.fileArg(args), new Set(entries.keys()));
+    budgets = testBudgets.loadTestBudgets(testBudgets.fileArg(args), new Set(entries.keys()));
   } catch (e: unknown) {
     console.log(e instanceof Error ? e.message : String(e));
     process.exit(1);
   }
   if (dryNode) { console.log('NOT RUN (plan only): ' + list.length + ' node tests: ' + list.join(', ')); return; }
   const t0 = Date.now();
-  const bad: string[] = [], knownHit: string[] = [];
+  const bad: string[] = [], knownHit: string[] = [], over: string[] = [];
   const day = knownFailures.today();
-  await pool(list, n, async f => {
+  /* the slow tests first, so the longest one does not start last */
+  await pool(testBudgets.slowFirst(budgets, list, testEntries.testId), n, async f => {
     const t = Date.now();
     const r = await runNode([path.join(here, f)], { timeout: 300000 });
     const output = (r.stdout || '') + (r.stderr || '');
     const j = knownFailures.judge(known.get(testEntries.testId(f)), r.status === 0, output, day);
     if (j.verdict === 'FAIL') bad.push(f); else if (j.verdict === 'KNOWN') knownHit.push(f);
     const tail = output.trim().split('\n').slice(-15).join('\n') + (r.error ? '\n' + r.error.message : '');
-    console.log('node ' + f + ': ' + j.verdict + ' (' + Math.round((Date.now() - t) / 100) / 10 + ' s)' + (j.note ? ' ' + j.note : '') +
+    const seconds = Math.round((Date.now() - t) / 100) / 10;
+    /* a FAIL stays a FAIL; a passing (or KNOWN) test over its time limit fails the run */
+    const overNote = j.verdict === 'FAIL' ? '' : testBudgets.overBudget(budgets, testEntries.testId(f), n, seconds);
+    if (overNote) over.push(testEntries.testId(f));
+    console.log('node ' + f + ': ' + j.verdict + ' (' + seconds + ' s)' + (j.note ? ' ' + j.note : '') + (overNote ? ' ' + overNote : '') +
       (j.verdict === 'FAIL' && r.status !== 0 ? '\n' + tail : ''));
   });
   console.log('\n== node tests: ' + (list.length - bad.length - knownHit.length) + ' of ' + list.length + ' ok' +
     (knownHit.length ? ', ' + knownHit.length + ' KNOWN (' + knownHit.join(', ') + ')' : '') +
-    (bad.length ? ', ' + bad.length + ' FAIL (' + bad.join(', ') + ')' : '') + ' in ' + Math.round((Date.now() - t0) / 1000) + ' s ==');
-  console.log(bad.length ? 'RESULT: FAIL' : 'RESULT: PASS');
-  process.exit(bad.length ? 1 : 0);
+    (bad.length ? ', ' + bad.length + ' FAIL (' + bad.join(', ') + ')' : '') +
+    (over.length ? ', ' + over.length + ' OVER BUDGET (' + over.join(', ') + ')' : '') + ' in ' + Math.round((Date.now() - t0) / 1000) + ' s ==');
+  console.log(bad.length || over.length ? 'RESULT: FAIL' : 'RESULT: PASS');
+  process.exit(bad.length || over.length ? 1 : 0);
 }
 
 (async () => {

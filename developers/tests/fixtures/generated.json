@@ -1538,7 +1538,11 @@
         "developers/tests/opprings-state.js",
         "developers/tests/indexeddb-stores.test.cjs",
         "developers/tests/lib/tracked-ignored.js",
-        "developers/tests/lib/bench-gc.js"
+        "developers/tests/lib/bench-gc.js",
+        "developers/tests/pixiscene-deep.js",
+        "developers/tests/test-budgets.js",
+        "developers/tests/lib/pixi-page.js",
+        "developers/tests/lib/test-budgets.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1775,7 +1779,11 @@
         "developers/tests/opprings-state.ts",
         "developers/tests/indexeddb-stores.test.cts",
         "developers/tests/lib/tracked-ignored.ts",
-        "developers/tests/lib/bench-gc.ts"
+        "developers/tests/lib/bench-gc.ts",
+        "developers/tests/pixiscene-deep.ts",
+        "developers/tests/test-budgets.ts",
+        "developers/tests/lib/pixi-page.ts",
+        "developers/tests/lib/test-budgets.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

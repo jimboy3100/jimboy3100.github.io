@@ -247,6 +247,10 @@
     "tests/opprings-state.ts",
     "tests/indexeddb-stores.test.cts",
     "tests/lib/tracked-ignored.ts",
-    "tests/lib/bench-gc.ts"
+    "tests/lib/bench-gc.ts",
+    "tests/pixiscene-deep.ts",
+    "tests/test-budgets.ts",
+    "tests/lib/pixi-page.ts",
+    "tests/lib/test-budgets.ts"
   ]
 }
