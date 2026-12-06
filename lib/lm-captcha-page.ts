@@ -44,7 +44,7 @@ function ProcessParentMessage(message: unknown): void {
         present(page.agarCaptcha).requestCaptchaV3("play", function(token) {
             page.lasttoken=token
 			console.log("captcha-"+token)
-			present<Window>(window.opener).postMessage(token, "*");
+			present<Window>(window.opener).postMessage(token, "https://agar.io");
             //window.opener.postMessage("captcha-"+token, "*"); //
         })
 	}
