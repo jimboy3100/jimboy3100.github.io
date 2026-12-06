@@ -821,7 +821,7 @@ pending.push((async () => {
 })();
 /* 5. recording goes on while a replay token is typed into the Join box */
 (() => {
-    const a = src.indexOf('            /* every game is recorded; it stops at 100 MB'), b = src.indexOf('            var textDecoder = window._textDecoderSIMD', a);
+    const a = src.indexOf('            /* every game is recorded; it stops at 100 MB'), b = src.indexOf('            var opcode = data.getUint8(0);', a);
     if (a < 0 || b < 0)
         throw new Error('code not found: recording step');
     const step = src.slice(a, b);

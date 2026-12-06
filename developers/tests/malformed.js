@@ -712,11 +712,11 @@ function same(kind, pre, bad) {
 {
     /* A2: sub-view DataView passes exact (buffer, byteOffset, byteLength) to both updateCells and _lmCellIdentityScan */
     const rawDisp = _lmReadSource(srcFile).replace(/\r\n/g, '\n');
-    const cFrom = rawDisp.indexOf('case 16: //2020');
-    const cTo = rawDisp.indexOf('case 64:', cFrom);
-    check('#113: opcode 16 sub-view case exists', cFrom >= 0 && cTo > cFrom);
-    if (cFrom >= 0 && cTo > cFrom) {
-        const runCase = vm.runInNewContext('(function(window,data,s){switch(16){' + rawDisp.slice(cFrom, cTo) + '}})');
+    /* the opcode 16 method of the packet handler (packet-dispatcher.js _lmOp16) */
+    const op16 = sourceAst.symbols(rawDisp, 'ogario.v4.js').members('_lmOp16');
+    check('#113: opcode 16 sub-view method exists', op16.indexOf('_lmOp16(') === 0);
+    {
+        const op16With = vm.runInNewContext('(function(window){return ({' + op16 + '})._lmOp16;})');
         function PacketBuffer(buf, off, len) {
             return new Uint8Array(buf, off, len);
         }
@@ -732,7 +732,7 @@ function same(kind, pre, bad) {
                 _lmCellIdentityScan(b, s) { calls.push(['identity', Array.from(b), s]); },
                 countPps() { }
             };
-            runCase.call(rec, { buffer: { Buffer: PacketBuffer } }, dv, 1);
+            op16With({ buffer: { Buffer: PacketBuffer } }).call(rec, dv);
             const expected = [gate ? 'identity' : 'apply', Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)), 1];
             if (JSON.stringify(calls) !== JSON.stringify([expected]))
                 winOk = false;

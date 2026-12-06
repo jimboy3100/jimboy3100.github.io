@@ -229,6 +229,55 @@ type LmProtoEnvelope = {
     _lmAuditEpoch?: number | undefined;
 };
 
+/* the _lmOp<N> methods the opcode tables of _lmHandlePacket name (packet-dispatcher.js) */
+type LmPacketOp =
+    | '_lmOp5'
+    | '_lmOp16'
+    | '_lmOp17'
+    | '_lmOp18'
+    | '_lmOp20'
+    | '_lmOp21'
+    | '_lmOp32'
+    | '_lmOp49'
+    | '_lmOp50'
+    | '_lmOp53'
+    | '_lmOp64'
+    | '_lmOp69'
+    | '_lmOp85'
+    | '_lmOp87'
+    | '_lmOp99'
+    | '_lmOp101'
+    | '_lmOp102'
+    | '_lmOp103'
+    | '_lmOp104'
+    | '_lmOp112'
+    | '_lmOp114'
+    | '_lmOp118'
+    | '_lmOp128'
+    | '_lmOp131'
+    | '_lmOp160'
+    | '_lmOp161'
+    | '_lmOp172'
+    | '_lmOp176'
+    | '_lmOp177'
+    | '_lmOp178'
+    | '_lmOp179'
+    | '_lmOp180'
+    | '_lmOp200'
+    | '_lmOp201'
+    | '_lmOp203'
+    | '_lmOp220'
+    | '_lmOp222'
+    | '_lmOp226'
+    | '_lmOp241'
+    | '_lmOp242'
+    | '_lmOp249'
+    | '_lmOp250'
+    | '_lmOp251'
+    | '_lmOp252'
+    | '_lmOp253'
+    | '_lmOp254'
+    | '_lmOp255';
 interface LmConnection {
     /* opcode 203 Section 2 (the personal decay stats) at offset into target, for the main connection and
      * the multibox units; false (target's danger tail cleared, nothing else) when too short or its 4-byte
@@ -241,6 +290,33 @@ interface LmConnection {
     _lmPacketStr(data: DataView, s: number): { str: string; s: number; cut: boolean };
     /* one binary packet of the main connection (ws-packet-guard.js handleMessage, after the cipher) */
     _lmHandlePacket(data: DataView): void;
+    /* opcode -> its _lmOp<N> method, two families with disjoint keys: agar.io and the Ogar servers,
+     * and the private servers and Expanding Land (54 is read as 53 before the lookup) */
+    _lmOpsAgar: Readonly<Partial<Record<number, LmPacketOp>>>;
+    _lmOpsPrivate: Readonly<Partial<Record<number, LmPacketOp>>>;
+    /* one opcode each, the packet as _lmHandlePacket got it (its first byte is the opcode) */
+    _lmOp5(data: DataView): void; _lmOp16(data: DataView): void; _lmOp17(data: DataView): void; _lmOp18(data: DataView): void;
+    _lmOp20(data: DataView): void; _lmOp21(data: DataView): void; _lmOp32(data: DataView): void; _lmOp49(data: DataView): void;
+    _lmOp50(data: DataView): void; _lmOp53(data: DataView): void; _lmOp64(data: DataView): void; _lmOp69(data: DataView): void;
+    _lmOp85(data: DataView): void; _lmOp87(data: DataView): void; _lmOp99(data: DataView): void; _lmOp101(data: DataView): void;
+    _lmOp102(data: DataView): void; _lmOp103(data: DataView): void; _lmOp104(data: DataView): void; _lmOp112(data: DataView): void;
+    _lmOp114(data: DataView): void; _lmOp118(data: DataView): void; _lmOp128(data: DataView): void; _lmOp131(data: DataView): void;
+    _lmOp160(data: DataView): void; _lmOp161(data: DataView): void; _lmOp172(data: DataView): void; _lmOp176(data: DataView): void;
+    _lmOp177(data: DataView): void; _lmOp178(data: DataView): void; _lmOp179(data: DataView): void; _lmOp180(data: DataView): void;
+    _lmOp200(data: DataView): void; _lmOp201(data: DataView): void; _lmOp203(data: DataView): void; _lmOp220(data: DataView): void;
+    _lmOp222(data: DataView): void; _lmOp226(data: DataView): void; _lmOp241(data: DataView): void; _lmOp242(data: DataView): void;
+    _lmOp249(data: DataView): void; _lmOp250(data: DataView): void; _lmOp251(data: DataView): void; _lmOp252(data: DataView): void;
+    _lmOp253(data: DataView): void; _lmOp254(data: DataView): void; _lmOp255(data: DataView): void;
+    /* an opcode without a method (Garix captcha 230, the EL beacon 240, the older map event 200 form, ...) */
+    _lmOpDefault(data: DataView): void;
+    /* opcode 102: the raw-text agar.io login parse and the protobuf message node; its message types
+     * (option) in three ranges, each switch with the same default; type 62 is the Game Over */
+    _lmOp102Raw(data: DataView): void;
+    _lmOp102Node(data: DataView): void;
+    _lmOp102Msg1(node: LmPbNode, option: number, response: number): void;
+    _lmOp102Msg60(node: LmPbNode, option: number): void;
+    _lmOp102Msg100(node: LmPbNode, option: number): void;
+    _lmOp102GameOver(node: LmPbNode): void;
     /* the packets per second counter (pps, totalPackets) */
     countPps(): void;
     /* window.agarioLEVEL of the raw account response (proto-arena.js), through lmIdentitySet (STATE-9b) */

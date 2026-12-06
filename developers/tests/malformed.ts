@@ -735,16 +735,13 @@ function same(kind: string, pre: number[][], bad: number[]): boolean {
 {
     /* A2: sub-view DataView passes exact (buffer, byteOffset, byteLength) to both updateCells and _lmCellIdentityScan */
     const rawDisp = _lmReadSource(srcFile).replace(/\r\n/g, '\n');
-    const cFrom = rawDisp.indexOf('case 16: //2020');
-    const cTo = rawDisp.indexOf('case 64:', cFrom);
-    check('#113: opcode 16 sub-view case exists', cFrom >= 0 && cTo > cFrom);
-    if (cFrom >= 0 && cTo > cFrom) {
-        const runCase = vm.runInNewContext('(function(window,data,s){switch(16){' + rawDisp.slice(cFrom, cTo) + '}})') as (
-            this: { _spawnTransitGate: boolean; _lmCellIdentity: Map<number, unknown>; updateCells: (b: Uint8Array, s: number) => void; _lmCellIdentityScan: (b: Uint8Array, s: number) => void; countPps: () => void },
-            w: { buffer: { Buffer: new (buf: ArrayBuffer, off: number, len: number) => Uint8Array } },
-            d: DataView,
-            s: number
-        ) => void;
+    /* the opcode 16 method of the packet handler (packet-dispatcher.js _lmOp16) */
+    const op16 = sourceAst.symbols(rawDisp, 'ogario.v4.js').members('_lmOp16');
+    check('#113: opcode 16 sub-view method exists', op16.indexOf('_lmOp16(') === 0);
+    {
+        const op16With = vm.runInNewContext('(function(window){return ({' + op16 + '})._lmOp16;})') as (
+            w: { buffer: { Buffer: new (buf: ArrayBuffer, off: number, len: number) => Uint8Array } }
+        ) => (this: { _spawnTransitGate: boolean; _lmCellIdentity: Map<number, unknown>; updateCells: (b: Uint8Array, s: number) => void; _lmCellIdentityScan: (b: Uint8Array, s: number) => void; countPps: () => void }, d: DataView) => void;
         function PacketBuffer(this: unknown, buf: ArrayBuffer, off: number, len: number): Uint8Array {
             return new Uint8Array(buf, off, len);
         }
@@ -760,7 +757,7 @@ function same(kind: string, pre: number[][], bad: number[]): boolean {
                 _lmCellIdentityScan(b: Uint8Array, s: number) { calls.push(['identity', Array.from(b), s]); },
                 countPps() { }
             };
-            runCase.call(rec, { buffer: { Buffer: PacketBuffer as unknown as new (buf: ArrayBuffer, off: number, len: number) => Uint8Array } }, dv, 1);
+            op16With({ buffer: { Buffer: PacketBuffer as unknown as new (buf: ArrayBuffer, off: number, len: number) => Uint8Array } }).call(rec, dv);
             const expected = [gate ? 'identity' : 'apply', Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)), 1];
             if (JSON.stringify(calls) !== JSON.stringify([expected])) winOk = false;
         }

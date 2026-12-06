@@ -16,7 +16,12 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   split and eject senders), `ws-spawn.js` (`sendNick`), `ws-aim-auth.js` (`sendPosition`, login tokens),
   `ws-codec.js` (`decompressMessage`, client key), `map-event.js` (`handleMapEvent`), `ws-packet-guard.js`
   (`handleMessage`, `_lmBadPacket`).
-- `packet-dispatcher.js`: opcode dispatch (`_lmHandlePacket`, `_lmClearOwned`, `_lmParseBr178`). Its
+- `packet-dispatcher.js`: opcode dispatch (`_lmHandlePacket`, `_lmClearOwned`, `_lmParseBr178`, the string
+  reader `_lmPacketStr`). `_lmHandlePacket` records the packet, then calls the method of its opcode,
+  `_lmOp<N>`, from two frozen tables with disjoint keys, `_lmOpsAgar` (agar.io and the Ogar servers) and
+  `_lmOpsPrivate` (private servers and Expanding Land); 54 is read as 53 and any other opcode goes to
+  `_lmOpDefault`. Opcode 102 is `_lmOp102` with `_lmOp102Raw`, `_lmOp102Node`, the message type ranges
+  `_lmOp102Msg1` / `Msg60` / `Msg100` and `_lmOp102GameOver`. Its
   protobuf and sub message handlers are four files loaded just after it (ARCH-A5), each merging its methods
   into `LM` in the original order:
   - `proto-economy.js`: `updateProducts`, `_lmRefreshPurchaseUi` and the economy responses (in-app

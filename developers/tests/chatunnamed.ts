@@ -1,5 +1,5 @@
 /* Chat of Expanding Land players without a nick, with real code cut out of ogario/ogario.v4.js:
- * the opcode 99 (chat) case of the packet handler with its string reader, displayChatMessage and
+ * the opcode 99 (chat) method of the packet handler with its string reader, displayChatMessage and
  * the chat-bubble lookup of the frame (the map cell.lmChatLine reads), plus fancyCount2 from
  * ogario.v4.master.js. LegendWorld sends no player or cell id with a chat line (pkt_chat_message:
  * flags, colour, name, text); a guest with no nick comes as "An unnamed cell". Checked: such a
@@ -46,8 +46,8 @@ const helpers = (() => {
     const i = src.indexOf('var LM_EL_UNNAMED_SENDER');
     return i < 0 ? '' : mainAst.members('LM_EL_UNNAMED_SENDER', '_lmElTeamChat');
 })();
-const reader = mainAst.members('_lmHandlePacket/encode', 's');
-const case99 = mainAst.members('case 99');
+/* the opcode 99 method of the packet handler (packet-dispatcher.js _lmOp99) */
+const op99 = mainAst.members('_lmOp99');
 const dcm = mainAst.members('displayChatMessage');
 /* the chat lookup of the world frame step (core/world/frame-step.js lmWorldChatLookup) */
 const lookup = mainAst.symbol('lmWorldChatLookup');
@@ -181,8 +181,8 @@ function boot(lang?: string) {
     vm.runInContext('application.displayChatMessage = function ' + dcm + ';', ctx);
     vm.runInContext('application._lmElOwnChatEcho = function ' + ownEcho.replace(/^_lmElOwnChatEcho/, '') + ';', ctx);
     vm.runInContext('application.readChatMessage = function ' + rcm.replace(/^readChatMessage/, '') + ';', ctx);
-    /* the opcode 99 case run as the packet handler runs it */
-    const onChat = vm.runInContext('(function (data) {\n var textDecoder = new TextDecoder();\n' + reader + ' var s = 1;\n switch (99) {\n' + case99 + ' }\n})', ctx) as (this: unknown, dv: DataView) => void;
+    /* the opcode 99 method run as the packet handler runs it */
+    const onChat = (vm.runInContext('({' + op99 + '})', ctx) as { _lmOp99: (this: unknown, dv: DataView) => void })._lmOp99;
     const bubbles = vm.runInContext(lookup + '\n(function (now, myNick) {\n var _chatMap = new Map();\n lmWorldChatLookup(_chatMap, now, myNick);\n return _chatMap;\n})', ctx) as (now: number, myNick: string) => Map<string, ChatBubbleEntry>;
     /* the packet string reader the handler calls as this._lmPacketStr (packet-dispatcher.js) */
     const strReader = (vm.runInContext('({' + mainAst.members('_lmPacketStr') + '})', ctx) as { _lmPacketStr: unknown })._lmPacketStr;
@@ -246,7 +246,7 @@ check('the label is in the language packs (English and Greek differ)', label() &
     b.ctx.window._lmIsRoomUrl = () => false;
     b.ctx.window._lmReplayQuiet = false;
     b.app._lmElSentChat = [{ text: 'hello', at: Date.now(), socket: c99.socket, team: true }];
-    const onChatFn = vm.runInContext('(function (data) {\n var textDecoder = new TextDecoder();\n' + reader + ' var s = 1;\n switch (99) {\n' + case99 + ' }\n})', b.ctx) as (this: unknown, dv: DataView) => void;
+    const onChatFn = (vm.runInContext('({' + op99 + '})', b.ctx) as { _lmOp99: (this: unknown, dv: DataView) => void })._lmOp99;
     const feed99 = (bytes: number[]) => onChatFn.call(c99, new DataView(new Uint8Array(bytes).buffer));
     feed99([99, 128, 10, 200, 30, 83, 69, 82]); // unterminated name
     feed99([99, 0, 10, 200, 30, 65, 0]); // terminated name, missing message
