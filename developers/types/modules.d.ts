@@ -524,8 +524,9 @@ interface CanvasRenderingContext2D {
 
 /* ------------------------------------------------------------------ HUD layouts (He*) */
 /* modules/hudeditor.js (window.LMHudEditor) and the editor it loads, modules/hudeditor-ui.js
- * (window.LMHudEditorUI). Both stay `any` on Window (they are absent until loaded); each file
- * types its own variable with these. */
+ * (window.LMHudEditorUI, declared on Window below as HeUi: hudeditor.js passes it on inside a
+ * callback, where an optional one would be undefined to the checker). Each file types its own
+ * variable with these. */
 /* a HUD box the editor knows (hudeditor.js COMPONENTS); extra: parts drawn outside its box */
 type HeComp = { id: string; sel: string; extra?: string; shownOnTap?: boolean };
 /* one box of a layout (hudeditor.js cleanEntry): placed against an edge (h / v: l r c, t b c),
@@ -619,3 +620,653 @@ type HeApi = {
 /* ogarcopythelb with the fields modules/ui/leaderboard-skins.js keeps on it (the nick, skin, colour
  * and play state before a change, null once restored; read back by server/snez-relay.js) */
 type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBefore?: string | null; playerColorBefore?: string | null; playBefore?: boolean | null };
+
+/* ------------------------------------------------------------------ page globals on window
+ * The window.X names LMexpress/modules/** reads or writes (outside shop/ and store/: shop.d.ts), each
+ * under the file that writes it. A name another area writes is declared with that area's types
+ * (app.d.ts, app-core.d.ts, config.d.ts, world.d.ts ...). The modules read most of them through a
+ * variable typed Window (W, root), which does not see the bare-name globals of typeof globalThis.
+ * Still on the any index, for the change that types their readers:
+ *   - a reader breaks on the precise type: realmode (server-search.js returns it from a void callback),
+ *     proLicenceUID, previousnickname, commandMsg, otherMsg (null where a string is passed on),
+ *     temporaryRecordedProtocol (an index that may be null), getLiveTimedEventSecondsRemaining (number |
+ *     null used as a number), _lmConfigPopupQueue (closures over its shift()), _lmRewardPresentation,
+ *     the leagues responses (_leagueCurrentUserIdentity, currentLeaguesResponse, lastLeaguesResponse,
+ *     lastWeekLeaguesResponse, _captureLeagueCurrentUserIdentity, _resolveOfficialLeaguePrizeData,
+ *     renderLeaguesContent, _renderLastWeekContent: each writer has its own shape), LMNotifications
+ *     (app-chat-upload.js apply(N, arguments)), LMDirector (ws-aim-auth.js), LMReplayStudio (written as
+ *     { lib } first, command() called unguarded), LMPracticeSim, LMThemeWorkshop (called by action name);
+ *   - another Window view declares it otherwise: LMi18n, lmT (the public site pages, i18n/runtime.ts,
+ *     nicks/), agarversionDestinations (skins/skinrotator-page.ts), LMWinStack, LMAccessibility,
+ *     LMAnalytics, lmThemeData (developers/tests/probes/probes.d.ts);
+ *   - typed by another area, without the members these readers use: agarApp (LmAgarApp), hotkeysCommand,
+ *     toastr, ogarcopythelb, LMSkinResolver (LmSkinResolver);
+ *   - the window[name] = globals[name] export loops and the computed names (chat-media.js pic<n>urlimg,
+ *     userscripts.js Userscript<n>, panel-toggles.js flags): a typed export needs a code change. */
+/* window.LegendJSON (settings/settings-ui.js): a Legend settings file being imported (parsed JSON) */
+interface LmLegendJSON {
+    legendSettings?: Record<string, unknown> | null;
+    [section: string]: unknown;
+}
+/* a popup of the config popup queue (ui/popup-queue.js enqueueAgarConfigPopup): its order, the
+ * enqueue options it keeps (open, onClose) and, once shown, finish / requestClose */
+interface LmConfigPopupQueued {
+    id?: string;
+    sequence?: number;
+    popupId?: unknown;
+    stateId?: unknown;
+    priority?: number;
+    showImmediately?: boolean;
+    configuredPriority?: boolean;
+    rawPriority?: unknown;
+    dedupeKey?: string;
+    metadata?: unknown;
+    open?: (done: (reason?: string, payload?: unknown) => boolean, entry: LmConfigPopupQueued) => unknown;
+    onClose?: ((reason: string, payload: unknown, entry: LmConfigPopupQueued) => unknown) | null;
+    finish?: ((reason?: string, payload?: unknown) => boolean) | null;
+    requestClose?: ((reason?: string) => unknown) | null;
+    _finished?: boolean;
+}
+/* ui/popup-queue.js _lmResolveConfigPopupPriority: a popup's priority from agar.io's config (configured:
+ * found there; raw: the config entry) or from the caller */
+interface LmConfigPopupPriority {
+    priority?: number;
+    showImmediately?: boolean;
+    configured?: boolean;
+    popupId?: unknown;
+    stateId?: unknown;
+    raw?: unknown;
+}
+/* window.LMAgarTool (modules/agartool.js): the AgarTool team relay */
+interface LmAgarToolApi {
+    sync(): void;
+    /* true when the line went to the relay (echoed: it was sent to the game chat too) */
+    sendChat(text: string | null | undefined, echoed?: boolean): boolean;
+    status(): { on: boolean; open: boolean; ready: boolean; id: string; room: string; members: number };
+    /* the inner parts, for the tests */
+    _test?: object;
+}
+/* economy/challenges.js: how a challenge type is shown (its icon and texts) */
+interface LmChallengePresentation { icon: string; title: string; subtitle: string }
+/* economy/potions-help.js: the timing of the potions help animation (agar.io's values) and its skin */
+interface LmPotionHelpAnimation {
+    startingDelayInSecs?: number;
+    waveDurationInSecs?: number;
+    timeBetweenWaveAnimationsInSecs?: number;
+    timeAfterGlowAnimationsInSecs?: number;
+    timeAfterEatAnimationsInSecs?: number;
+    skinToShowInPotionsHelpMenu?: string;
+}
+/* leagues/leagues-core.js getLeagueTierFromLevel: the league tier of a level (agar.io's config entry
+ * and its visual league, raw / rawVisual, as read from the config) */
+interface LmLeagueTierInfo {
+    id?: unknown;
+    configName?: unknown;
+    name?: unknown;
+    localeTag?: unknown;
+    color?: unknown;
+    gradient?: string;
+    icon?: unknown;
+    isTiered?: unknown;
+    levelFrom?: unknown;
+    levelTo?: unknown;
+    spread?: unknown;
+    topSize?: unknown;
+    raw?: unknown;
+    rawVisual?: unknown;
+}
+interface Window {
+    /* set outside LMexpress/modules: the language pack texts (languages/*.js, Premadeletter*), the
+     * menu labels and the live settings (engine/core/settings/map-settings.js textLanguage,
+     * defaultmapsettings), the engine's bare-name globals (engine/core/app/video-skins.js _lmVol01,
+     * engine/core/multibox/mb-camera-hud.js lmMyPosition, engine/core/ui/gui-context-chat.js
+     * minimapCell), the browser (console, Translator, LanguageDetector, webkitSpeechRecognition), vendor
+     * scripts (twemoji) and the page (joinGame, openvidmod, LMBotsEnabled, userCoins, userDna,
+     * RecordPlayers, _lmShowChallenges) */
+    _lmShowChallenges?: boolean;
+    _lmVol01: (v: unknown) => number;
+    console: Console;
+    defaultmapsettings?: LmSettingsValues;
+    joinGame?: (realmId: string) => void;
+    LanguageDetector?: unknown;
+    LMBotsEnabled?: boolean;
+    lmMyPosition?: () => LmPlayerPoint | null;
+    minimapCell?: new (id: string, nick: string, playerName: string, skin: string) => object;
+    openvidmod?: () => void;
+    RecordPlayers?: LmLeagueEntry[];
+    textLanguage?: Record<string, string>;
+    Translator?: unknown;
+    twemoji?: { parse(el: Element, options?: { attributes?: () => Record<string, string> }): void };
+    userCoins?: number;
+    userDna?: number;
+    webkitSpeechRecognition?: new () => unknown;
+    Premadeletter109?: string;
+    Premadeletter109a?: string;
+    Premadeletter119?: string;
+    Premadeletter120?: string;
+    Premadeletter121?: string;
+    Premadeletter122?: string;
+    Premadeletter13?: string;
+    Premadeletter14?: string;
+    Premadeletter18?: string;
+    Premadeletter19?: string;
+    Premadeletter2?: string;
+    Premadeletter20?: string;
+    Premadeletter21?: string;
+    Premadeletter22?: string;
+    Premadeletter23?: string;
+    Premadeletter26?: string;
+    Premadeletter27?: string;
+    Premadeletter29?: string;
+    Premadeletter3?: string;
+    Premadeletter30?: string;
+    Premadeletter31?: string;
+    Premadeletter32?: string;
+    Premadeletter36?: string;
+    Premadeletter39?: string;
+    Premadeletter4?: string;
+    Premadeletter42?: string;
+    Premadeletter43?: string;
+    Premadeletter48?: string;
+    Premadeletter49?: string;
+    Premadeletter5?: string;
+    Premadeletter6?: string;
+    Premadeletter63?: string;
+    Premadeletter66?: string;
+    Premadeletter67?: string;
+    /* modules/accessibility.js */
+    _lmA11yLoaded?: boolean;
+    /* modules/admin/admin.js */
+    _lmAdminLoaded?: boolean;
+    AdminClanSymbol: string;
+    administrationtools?: () => void;
+    AdminPassword?: string;
+    adminstuff?: () => void;
+    banlistLM?: () => void;
+    disconnect2min?: () => void;
+    disconnectnow?: () => void;
+    dosendadmincommand?: () => void;
+    /* modules/admin/ban-system.js */
+    _lmBanApplied?: boolean;
+    _lmBanSystemLoaded?: boolean;
+    AgarBannedUIDsAdded?: boolean;
+    BannedUIDS?: () => void;
+    /* modules/agartool.js */
+    LMAgarTool?: LmAgarToolApi;
+    /* modules/analytics.js */
+    _lmAnalyticsLoaded?: boolean;
+    /* modules/auth/auth.js */
+    _lmAuthModuleLoaded?: boolean;
+    _lmExtendedMenuEnabled?: () => boolean;
+    isFacebookAgarAccount?: () => boolean;
+    /* modules/boot/boot-state.js */
+    _lmBootStateLoaded?: boolean;
+    _lmLaunchLink?: () => string | null;
+    animatedserverchanged?: boolean;
+    canvasbimg?: string;
+    changeFrameWork?: () => void;
+    changeFrameWorkStart?: () => void;
+    checkedGameNames?: number;
+    checkonlyfourtenth?: string | null;
+    checkonlyonce?: string | null;
+    checkonlytfourtheenth?: string | null;
+    clickedname?: string;
+    currentIP?: string;
+    currentToken?: string;
+    detailed?: string;
+    imgHref?: string | null;
+    imgUrl?: string | null;
+    lastIP?: string | null;
+    leadbimg?: string;
+    leadbtext?: string | null;
+    LegendClanSymbol: string;
+    LegendSettings?: string;
+    LegendSettingsfirstclicked?: string;
+    loadericon?: () => void;
+    loadersettings?: () => void;
+    minimapbckimg?: string;
+    mode?: string;
+    openthecommunication?: string;
+    playerMsg?: string | null;
+    previousMode?: string | null;
+    realmode2?: string;
+    rotateminimap?: number;
+    rotateminimapfirst?: number;
+    semimodVersion?: string;
+    seticon?: string;
+    setmessagecom?: string;
+    setscriptingcom?: string;
+    setyt?: string;
+    SHOSHOBtn?: string | null;
+    showonceusers3?: number;
+    showPlayer?: string | null;
+    showToken?: string | null;
+    teambimg?: string;
+    teambtext?: string | null;
+    timesdisconnected?: number;
+    token?: string;
+    usedonceSkin?: number;
+    usercity?: string;
+    usercountry?: string;
+    userip?: string;
+    /* modules/boot/dom-setup.js */
+    _lmBootDomSetupLoaded?: boolean;
+    legbgcolor?: string | undefined;
+    legbgpic?: string | undefined;
+    legmaincolor?: string | undefined;
+    /* modules/boot/event-bindings.js */
+    _lmBootEventBindingsLoaded?: boolean;
+    _lmHiddenHuds?: LmJQuery | null;
+    CopyTkPwLb2?: string;
+    searching?: boolean;
+    semiurl2?: string;
+    url2?: string;
+    /* modules/boot/init.js */
+    _lmBootInitLoaded?: boolean;
+    _lmImmediateStartupDone?: boolean;
+    _lmPendingInitArgs?: [string, string | undefined] | null;
+    initializeLM?: (modVersion: string) => void;
+    legendModFromWebsite?: boolean;
+    LMstarted?: boolean;
+    modVersion?: string;
+    PanelImageSrc?: string | undefined;
+    startLM?: (modVersion: string, loaderName?: string | undefined) => void;
+    triggerLMbtns?: () => void;
+    /* modules/boot/launch-params.js */
+    privateSrv?: string;
+    /* modules/boot/post-boot.js */
+    _lmPostBootLoaded?: boolean;
+    opengamepad?: () => void;
+    /* modules/boot/premium.js */
+    _lmBootPremiumLoaded?: boolean;
+    _lmLegacyPremiumCheck?: (ls: Storage) => boolean;
+    _lmLegacyPremiumToast?: (tries: number) => void;
+    /* modules/boot/version.js */
+    _lmBootVersionLoaded?: boolean;
+    _lmxCompareVersions?: (a: unknown, b: unknown) => number;
+    _lmxLoaderKind?: (modVersion: unknown, loaderName?: string | undefined) => string;
+    _lmxOwnerLoader?: () => string;
+    _lmxUpdateNotice?: (modVersion: unknown, loaderName?: string | undefined) => string;
+    LMX_LATEST?: Record<string, string>;
+    LMX_OWNER_SINCE?: string;
+    LMX_UPDATE_URL?: Record<string, string>;
+    /* modules/chat/chat-commands.js */
+    _lmMsgCommandsLoaded?: boolean;
+    dosendmsgcommand?: () => void;
+    /* modules/chat/chat-embeds.js */
+    _lmChatEmbedsLoaded?: boolean;
+    _lmEmbedObserverInit?: boolean;
+    _lmHelloNick?: string | null;
+    _lmHelloT?: number | null;
+    _lmHostIs?: (value: string, re: RegExp) => boolean;
+    _lmSafeChatUrl?: (value: unknown) => boolean;
+    _lmYoutubeId?: (url: string) => string | null;
+    MsgCommands1?: (MSGCOMMANDS: string, MSGNICK: string, MSGEL: { length: number; remove(): unknown; } | null | undefined, trusted?: boolean | undefined) => void;
+    MSGCOMMANDS2a?: string;
+    MSGCOMMANDS3?: string;
+    MSGCOMMANDSA?: string;
+    MsgServCommandsreturner?: () => string;
+    MsgServCommandsreturner2?: <T>(val: T) => T;
+    targetingLeadclientX?: string;
+    targetingLeadclientY?: string;
+    /* modules/chat/chat-emphasis.js */
+    _lmChatEmphasisLoaded?: boolean;
+    emphasischat?: () => void;
+    setdiscwebhook1?: () => void;
+    setdiscwebhook2?: () => void;
+    /* modules/chat/chat-media.js */
+    _lmChatDefaults?: Record<string, string>;
+    _lmChatMediaLoaded?: boolean;
+    /* modules/chat/chat-panel-toggles.js */
+    _lmChatPanelTogglesLoaded?: boolean;
+    changePhotoFun?: () => void;
+    /* modules/deathrecap.js */
+    _lmDeathRecapLoaded?: boolean;
+    _lmDROn?: boolean;
+    /* modules/director.js */
+    _lmDirectorLoaded?: boolean;
+    /* modules/discovery.js */
+    _lmDiscoveryLoaded?: boolean;
+    /* modules/dyinglight/dyinglight.js */
+    _lmDyingLightModuleLoaded?: boolean;
+    lmDyingLightScript?: () => Promise<LmDlSwitchApi>;
+    lmDyingLightStartup?: () => void;
+    /* modules/economy/challenges.js */
+    _lmBuildDailyChallengesSection: (t: LmModalTheme) => HTMLDivElement | null;
+    _lmChallengePresentation: Record<string, LmChallengePresentation>;
+    _lmChallengesLoaded?: boolean;
+    _lmFormatChallengeGoal: (type: string, goal: unknown) => string;
+    _lmFormatChallengeValue: (type: string, value: string | number | null | undefined) => string;
+    _lmGetChallengePresentation: (type: string | null | undefined) => LmChallengePresentation;
+    showChallengesModal: () => void;
+    /* modules/economy/economy-helpers.js */
+    _formatLmEconomySeconds: (seconds: string | number | null | undefined) => string;
+    _lmEconomyEscape: (value: unknown) => string;
+    _lmEconomyHelpersLoaded?: boolean;
+    _lmGetCurrencyBalance: (currencyId: unknown) => number;
+    _lmSkipBrewTokenForSlot?: (slot: unknown) => string;
+    getHourlyBonusTimeLeftString?: () => string;
+    getLivePotionSecondsRemaining: (potion: LmPotionTiming | null | undefined) => number | null;
+    /* modules/economy/economy-panel.js */
+    _lmEconomyPanelLoaded?: boolean;
+    _lmEconomyPanelRefreshTimer?: number;
+    _lmPotionBusy?: Record<number, number>;
+    renderAgarEconomyPanel: (currentLevel?: unknown) => boolean | void;
+    /* modules/economy/potions-help.js */
+    _lmPotionsHelpLoaded?: boolean;
+    AgarPotionHelpAnimationConfig?: LmPotionHelpAnimation;
+    showPotionsHelpModal?: (activeTabName?: string | undefined) => void;
+    /* modules/economy/rewards.js */
+    _lmClaimWasReady?: boolean;
+    _lmGetRewardPresentation: (productId: string) => { icon: string; label: string; color: string };
+    _lmRewardsModuleLoaded?: boolean;
+    _lmUpdateClaimLabel: (force: boolean) => void;
+    claimAllRewardsAndGifts?: () => void;
+    /* modules/gamepad-ui.js */
+    _lmGamepadUILoaded?: boolean;
+    /* modules/hudeditor-ui.js */
+    LMHudEditorUI: HeUi;
+    /* modules/hudeditor.js */
+    _lmHudEditorLoaded?: boolean;
+    /* modules/hudhelpers.js */
+    _lmHudHelpersLoaded?: boolean;
+    /* modules/i18n/chat-translation.js */
+    _lmChatTranslationLoaded?: boolean;
+    _lmTrGet?: (src: string, dst: string) => Promise<{ translate(text: string): Promise<string> } | null>;
+    doMainTranslation?: (targetNode: Element, bb: string, msgNode?: Element | undefined) => void;
+    findUserLang?: () => void;
+    startTranslating?: (_lmTry?: number | undefined) => void;
+    /* modules/i18n/i18n-bridge.js */
+    _lmI18nBridgeLoaded?: boolean;
+    _lmxLanguageOptions?: () => string;
+    changeModLanguage?: (fromUser?: unknown) => void;
+    languagemodfun?: () => void;
+    /* modules/lab.js */
+    _lmLabLoaded?: boolean;
+    /* modules/leagues/leagues-core.js */
+    _escapeLeagueHtmlText: (value: unknown) => string;
+    _getLeagueEntryIdentityId: (entry: unknown) => string;
+    _getLeagueEntryIdentityName: (entry: LmLeagueEntry | null | undefined) => string;
+    _isLeagueCurrentUser: (entry: LmLeagueEntry | null | undefined, currentUserName: unknown, isOfficialEntry: unknown) => boolean;
+    _lmLeaguesCoreLoaded?: boolean;
+    _normalizeLeagueAvatarUrl: (value: unknown) => string;
+    _normalizeLeagueCountryCode: (value: unknown) => string;
+    _normalizeLeagueIdentityId: (value: unknown) => string;
+    _normalizeLeagueIdentityName: (value: unknown) => string;
+    currentLeagueTab?: number;
+    getLeagueTierFromLevel: (level: unknown) => LmLeagueTierInfo;
+    /* modules/leagues/leagues-modal.js */
+    _hasRenderableCurrentLeagueRows: (rows: ArrayLike<LmLeagueEntry | null> | null | undefined) => boolean;
+    _hasUsableCurrentLeaguesCache: () => boolean;
+    _lastWeekModalToken?: number;
+    _lastWeekTimeoutTimer?: null | number;
+    _leaguesModalToken?: number;
+    _leaguesNoDataMessage: (message: string) => string;
+    _leaguesRequestState?: string;
+    _leaguesTimeoutTimer?: null | number;
+    _lmLastLeaguesRequestAt: number;
+    _lmLeaguesModalLoaded?: boolean;
+    _lmLeaguesPending?: Record<number, number>;
+    _lmLeaguesResetTimer?: null | number;
+    _lmSendLeaguesRequest: (requestType: number) => number;
+    _renderCurrentLeaguesRequestState: (icon: string, message: string, withRetry?: boolean | undefined) => void;
+    _startCurrentLeaguesRequest: () => void;
+    showLeaguesModal?: () => void;
+    switchLeagueTab: (tabType: unknown) => void;
+    /* modules/leagues/leagues-views.js */
+    _lastWeekLeagueTab?: number;
+    _lmLeaguesViewsLoaded?: boolean;
+    _renderLastWeekNoResults: () => void;
+    _switchLeaguesInfoTab: (tab: string) => void;
+    /* modules/notifications.js */
+    _lmNotificationsLoaded?: boolean;
+    /* modules/plugins.js */
+    _lmPluginsLoaded?: boolean;
+    _lmUsGate?: (slot: number, src: string, quiet?: boolean) => boolean;
+    /* modules/practice.js */
+    _lmPracticeLoaded?: boolean;
+    /* modules/profile/boost-dropdown.js */
+    _lmBoostDropdownLoaded?: boolean;
+    initBoostDropdown?: (force?: boolean | undefined) => void;
+    /* modules/profile/profile-stats.js */
+    _lmProfileStatsLoaded?: boolean;
+    showUserStatsModal?: (stats: LmProfileUserStats | null | undefined) => void;
+    /* modules/profile/profile-sync.js */
+    _lmFriendsBtnRevealBound?: boolean;
+    _lmProfileSyncLoaded?: boolean;
+    _requestedLeagueTab?: number;
+    agarioLEVEL?: number;
+    agarioNextXP?: number;
+    agarioXP?: number;
+    syncProfileTabUI?: (skipEconomy?: boolean) => void;
+    /* modules/profile/promo-banner.js */
+    _lmPromoBannerLoaded?: boolean;
+    claimPromoBannerReward?: () => void;
+    currentPromoToken?: string;
+    parseRewardToken?: (href: string) => string;
+    renderPromoRewardBanner?: () => void;
+    /* modules/replaystudio.js */
+    _lmReplayStudioLoaded?: boolean;
+    _lmRpAt: number;
+    _lmRpSess: number;
+    /* modules/server/agar-versions.js */
+    _lmAddAgarVersion?: (version: string) => void;
+    _lmAgarVersionsLoaded?: boolean;
+    agarversionDestinationFound?: boolean;
+    AgarVersionDestinations?: () => void;
+    /* modules/server/auto-join.js */
+    _lmAutoJoinLoaded?: boolean;
+    _lmPrivGmPrev?: string;
+    _lmRoomCopyLink?: () => boolean;
+    _lmRoomShareFor?: () => string;
+    currentIPopened?: boolean;
+    joinPLAYERonstart?: () => void;
+    joinreplayURLonstart?: () => void;
+    joinROOMonstart?: () => void;
+    joinSERVERfindinfo?: () => void;
+    joinSIPonstart?: () => void;
+    /* modules/server/server-search.js */
+    _lmSelectHasValue: (sel: string, value: unknown) => boolean;
+    _lmServerSearchLoaded?: boolean;
+    adres?: (info: unknown, thismode?: string | null | undefined, thisregion?: string | null | undefined) => void;
+    connectto?: (message2: string, origin?: "lm-launch" | undefined) => void;
+    connectto1a?: (message2: string) => void;
+    connectto2?: (message3: string) => void;
+    connectto3?: (message4: string) => void;
+    joinpartyfromconnect?: (thismode?: string | undefined) => string;
+    LegendModServerConnect?: () => void;
+    LMserverbox?: () => void;
+    realmodereturnfromStart?: () => string | null;
+    searchHandler?: (str: string) => void;
+    timerId?: number;
+    urlIpWhenOpened?: () => void;
+    /* modules/server/snez-api.js */
+    _lmSnezApiLoaded?: boolean;
+    /* modules/server/snez-relay.js */
+    _lmPresenceSkinURL?: () => string;
+    _lmSnezRelayLoaded?: boolean;
+    appendSafeSnezLog?: (record: LmSnezRecord | null) => void;
+    client2?: LmSnezClient;
+    getSNEZServers?: (ifcalled?: string | undefined, term?: string | undefined) => LmSnezClient;
+    normalizeSnezText?: (value: string | null | undefined, maxLength: number) => string;
+    parseSnezPlayerRecord?: (player: unknown) => LmSnezRecord | null;
+    parseSnezServer?: (serverValue: string | null | undefined) => { token: string; region: string; mode: string; } | null;
+    showonceusers3returner?: (v: unknown) => unknown;
+    SNEZServers?: () => void;
+    /* modules/settings/cloud-settings.js */
+    _lmCloudConfirmedScripts: Record<string, string>;
+    _lmCloudSettingsLoaded?: boolean;
+    IdfromLegendmod?: () => void;
+    /* modules/settings/settings-io.js */
+    _lmSettingsIOLoaded?: boolean;
+    parseLegendJSONAPI?: (obj: Record<string, unknown>) => Record<string, unknown>;
+    saveLegendJSONAPI?: () => boolean | undefined;
+    /* modules/settings/settings-ui.js */
+    _lmImportReload?: string[] | null;
+    _lmSettingsUILoaded?: boolean;
+    LegendJSON?: LmLegendJSON;
+    LegendSettingsfirst?: () => void;
+    LegendSettingsfirstAPI?: (LegendJSON: unknown, switcheryLegendSwitch: { isChecked(): boolean } | undefined) => object | undefined;
+    LegendSettingsImport?: (switcheryLegendSwitch2: { isChecked(): boolean; } | undefined) => void;
+    switcheryLegendSwitch?: { isChecked(): boolean } | undefined;
+    switcheryLegendSwitch2?: { isChecked(): boolean } | undefined;
+    /* modules/skins/animated-skins.js */
+    _lmAnimatedSkinsLoaded?: boolean;
+    /* modules/skins/skin-utils.js */
+    _lmSkinUtilsLoaded?: boolean;
+    /* modules/smalltools.js */
+    LMSmallTools?: typeof LMSmallTools;
+    _lmSmallToolsLoaded?: boolean;
+    /* modules/social/friends.js */
+    _friendListData?: null | { friends: LmProtoFields[]; totalOnline: number; };
+    _friendsModalListener?: null | ((e: CustomEvent<unknown>) => void);
+    _lmFriendsLoaded?: boolean;
+    _refreshFriendsList?: () => void;
+    _renderFriendsList?: (data: unknown) => void;
+    _spectacteFriend?: (realmId: string) => void;
+    showFriendsModal?: () => void;
+    /* modules/theme/hud-bg.js */
+    _lmHudBgLoaded?: boolean;
+    lmHudBgImage?: (sel: string, url: string) => void;
+    lmHudBgSaved?: (key: string) => string;
+    /* modules/theme/modal-chrome.js */
+    _lmEnsureModalCSS?: () => void;
+    _lmModalChromeLoaded?: boolean;
+    _lmRestoreWhenPurchaseSettled: (purchaseId: unknown, restore: () => void) => void;
+    /* modules/theme/theme-data.js */
+    _lmThemeDataLoaded?: boolean;
+    LM_THEME_ORIGINS?: string[];
+    /* modules/theme/theme-sync.js */
+    _lmSyncThemeVars?: () => void;
+    _lmThemeSyncLoaded?: boolean;
+    lmThemeChanged?: () => void;
+    lmThemeSendToModalIframes?: (sel: string) => void;
+    /* modules/theme/ui-kit.js */
+    _lmUiKitLoaded?: boolean;
+    lmUiAccent?: () => void;
+    lmUiKit?: () => void;
+    /* modules/themeworkshop.js */
+    _lmThemeWorkshopLoaded?: boolean;
+    /* modules/ui/button-hover.js */
+    _lmBlueBtnsLoaded?: boolean;
+    bluebtns?: () => void;
+    /* modules/ui/copy-tools.js */
+    _lmCopyToolsLoaded?: boolean;
+    ContinueEditGameNames?: () => void;
+    StartEditGameNames?: () => void;
+    StopEditGameNames?: () => void;
+    /* modules/ui/effects.js */
+    _lmEffectsLoaded?: boolean;
+    openbleedmod?: () => void;
+    openrotatingmod?: () => void;
+    preventcanvasimagecrash?: () => void;
+    settrolling?: () => void;
+    /* modules/ui/hud-fixes.js */
+    _lmHudFixesLoaded?: boolean;
+    /* modules/ui/hud-logs.js */
+    _lmHudLogsLoaded?: boolean;
+    appendLog?: (message: unknown) => void;
+    appendLog2?: (message: unknown, message2?: unknown) => void;
+    appendLog3?: (message: unknown, message2?: unknown, message3?: unknown, message4?: unknown) => void;
+    appendLog4?: (message: unknown, message2?: unknown) => void;
+    bumpLog?: () => void;
+    newsubmit?: () => void;
+    /* modules/ui/leaderboard-skins.js */
+    _lmLeaderboardLoaded?: boolean;
+    fakeSkinReport?: (nick: string) => void;
+    SkinBtnsPut?: () => void;
+    /* modules/ui/menu.js */
+    _lmMenuLoaded?: boolean;
+    hideMenu?: () => void;
+    hideSearchHud?: () => void;
+    showMenu2?: () => void;
+    showSearchHud?: () => void;
+    /* modules/ui/panel-toggles.js */
+    _lmPanelTogglesLoaded?: boolean;
+    NoseticonReturn?: () => string;
+    NosetMsgComReturn?: () => string;
+    NosetScriptingComReturn?: () => string;
+    NosetytReturn?: () => string;
+    seticonfunction?: () => void;
+    setmessagecomfunction?: () => void;
+    setscriptingfunction?: () => void;
+    setytfunction?: () => void;
+    YesseticonReturn?: () => string;
+    YessetMsgComReturn?: () => string;
+    YessetScriptingComReturn?: () => string;
+    YessetytReturn?: () => string;
+    /* modules/ui/popup-queue.js */
+    _lmConfigPopupActive?: LmConfigPopupQueued | null;
+    _lmConfigPopupMutationScheduled?: boolean;
+    _lmConfigPopupObserver?: MutationObserver | null;
+    _lmConfigPopupSequence: number;
+    _lmDispatchConfigPopupEvent: (eventName: string, detail: unknown) => void;
+    _lmEnsureConfigPopupObserver: () => void;
+    _lmFindConfigPopupByDedupeKey: (dedupeKey: unknown) => LmConfigPopupQueued | null;
+    _lmPopupQueueLoaded?: boolean;
+    _lmPumpConfigPopupQueue: () => boolean;
+    _lmResolveConfigPopupPriority: (popupId: unknown, stateId: unknown, explicitPriority: unknown, explicitShowImmediately: unknown) => LmConfigPopupPriority;
+    _lmSortConfigPopupQueue: () => void;
+    _lmStopConfigPopupObserverIfIdle: () => void;
+    /* modules/ui/promo.js */
+    _lmPromoLoaded?: boolean;
+    lmPromoCentre?: (sel: string) => void;
+    /* modules/ui/skin-changer.js */
+    _lmSkinChangerLoaded?: boolean;
+    BeforeReportFakesSkin?: () => void;
+    exitSkinChanger?: () => void;
+    ogarioplayfalse?: () => boolean;
+    OpenSkinChanger?: () => void;
+    OthersSkinChanger?: () => void;
+    prevnamereturner?: () => string;
+    ReportFakesSkin?: () => void;
+    /* modules/ui/visual-config.js */
+    _lmVisualConfigLoaded?: boolean;
+    applyAgarVisualConfiguration?: () => boolean;
+    /* modules/userscripts/userscripts.js */
+    _lmsnE?: (k: string, v?: unknown) => string;
+    _lmsnT?: (k: string, v?: unknown) => string;
+    _lmUsAsk: Record<number, boolean>;
+    _lmUsDefaultName?: (n: number) => string;
+    _lmUserscriptEnabled?: (n: number) => boolean;
+    _lmUserscriptSetEnabled?: (n: number, on: boolean) => void;
+    _lmUserscriptsLoaded?: boolean;
+    _lmUsGateRun?: (n: number, e: { isTrigger?: boolean; _lmWaited?: boolean; } | undefined, run: () => void) => void;
+    _lmUsRan: Record<number, string>;
+    _setupUserscripts?: () => void;
+    closeuserscripts?: () => void;
+    datatooltipfix?: () => void;
+    erasescripter?: () => void;
+    userscriptpages?: () => void;
+    /* modules/utils/_namespace.js */
+    _lmNamespaceLoaded?: boolean;
+    /* modules/utils/clipboard.js */
+    _lmBoardHtml?: (id: string) => string;
+    _lmClipboardLoaded?: boolean;
+    copy?: (text: string) => boolean;
+    copyToClipboard?: (element: string | Element) => boolean;
+    copyToClipboardAll?: () => boolean;
+    /* modules/utils/css-color.js */
+    _lmCssColor?: (c: unknown) => string;
+    _lmCssColorLoaded?: boolean;
+    _lmxCssUrl?: (u: unknown) => string;
+    /* modules/utils/html-escape.js */
+    _lmEscapeHtmlLoaded?: boolean;
+    /* modules/utils/inject.js */
+    _lmInjectLoaded?: boolean;
+    CutNameConflictwithMessage?: boolean;
+    CutNameConflictwithMessageFunction?: () => boolean;
+    /* modules/utils/object.js */
+    _lmObjectUtilsLoaded?: boolean;
+    isEquivalent?: (a: Record<string, unknown>, b: Record<string, unknown>) => boolean;
+    isObject?: (val: unknown) => boolean;
+    joint?: (a: LmUtilsJointConstructor[]) => LmUtilsJoint;
+    /* modules/voice/voice-chat.js */
+    _lmvoE?: (k: string, v?: unknown) => string;
+    _lmVoiceChatLoaded?: boolean;
+    _lmvoT?: (k: string, v?: unknown) => string;
+    SpeechRecognition?: (new () => unknown) | undefined;
+    voiceStarted?: null | boolean;
+    /* modules/winstack.js */
+    _lmWinStackLoaded?: boolean;
+}
