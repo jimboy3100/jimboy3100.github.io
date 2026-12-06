@@ -197,6 +197,110 @@ declare var Switchery: any;                          /* vendor/switchery.min.js:
 /* ------------------------------------------------------------------ shared module APIs */
 /* The LmModules namespaces below are seeded empty by utils/_namespace.js and filled by their owner
  * modules as these load, so each member is optional; the comment names the owner file. */
+/* window.LM.ui: the members of the modules/ui/* owners (the rest of LmUi: theme/ui-kit.js in
+ * lm-globals.d.ts, theme/modal-chrome.js in shop.d.ts). LmUi has no index: a new member is declared here. */
+interface LmUi {
+    /* ui/menu.js: the boot event bindings call these (window.hideMenu, showMenu2 ... stay for scripts) */
+    showMenu?: () => void;
+    hideMenu?: () => void;
+    showSearchHud?: () => void;
+    hideSearchHud?: () => void;
+    showBotNameHud?: () => void;
+    hideBotNameHud?: () => void;
+    /* ui/effects.js */
+    openBleedMod?: () => void;
+    openRotatingMod?: () => void;
+    setTrolling?: () => void;
+    preventCanvasImageCrash?: () => void;
+    /* ui/copy-tools.js (tcm2: also window.tcm2) */
+    tcm2?: LmUiTextHooks;
+    StartEditGameNames?: () => void;
+    ContinueEditGameNames?: () => void;
+    StopEditGameNames?: () => void;
+    /* ui/button-hover.js: BUTTON_SELECTORS, the buttons bluebtns() binds */
+    bluebtns?: () => void;
+    BUTTON_SELECTORS?: string[];
+    /* ui/promo.js */
+    promoCentre?: (sel: string) => void;
+    promoChrome?: (sel: string) => void;
+    ffaPromo?: () => void;
+    /* ui/hud-fixes.js: true once the element is there (done) */
+    fixProfileNameAlignment?: () => boolean;
+    hideUndefinedCommands?: () => boolean;
+    /* ui/hud-logs.js */
+    appendLog?: (message: unknown) => void;
+    appendLog2?: (message: unknown, message2: unknown) => void;
+    appendLog3?: (message: unknown, message2: unknown, message3: unknown, message4: unknown) => void;
+    appendLog4?: (message: unknown, message2: unknown) => void;
+    bumpLog?: () => void;
+    newsubmit?: () => void;
+    /* ui/leaderboard-skins.js */
+    SLOT_COUNT?: number;
+    fakeSkinReport?: (nick: string) => void;
+    leaderSkinReport?: (prefix: string, slot: number) => void;
+    skinBtnsPut?: () => void;
+    /* ui/panel-toggles.js: PANELS, panel name -> its localStorage flag ("YES": hidden) and selector */
+    togglePanel?: (name: string) => void;
+    showPanel?: (name: string) => void;
+    hidePanel?: (name: string) => void;
+    PANELS?: Record<string, { flag: string; sel: string }>;
+    /* ui/popup-queue.js: the agar.io config popups, one at a time by priority (the queue: window._lmConfigPopupQueue) */
+    _lmDispatchConfigPopupEvent?: (eventName: string, detail: unknown) => void;
+    _lmResolveConfigPopupPriority?: (popupId: unknown, stateId: unknown, explicitPriority: unknown, explicitShowImmediately: unknown) => LmUiPopupPriority;
+    _lmSortConfigPopupQueue?: () => void;
+    _lmEnsureConfigPopupObserver?: () => void;
+    _lmStopConfigPopupObserverIfIdle?: () => void;
+    _lmFindConfigPopupByDedupeKey?: (dedupeKey: unknown) => LmUiPopupEntry | null;
+    _lmPumpConfigPopupQueue?: () => boolean;
+    /* the entry id (the queued one for a known dedupeKey), null without options.open */
+    enqueueAgarConfigPopup?: (options?: LmUiPopupOptions) => string | null;
+    closeActiveAgarConfigPopup?: (reason?: string) => boolean;
+    getAgarConfigPopupQueueStatus?: () => LmUiPopupQueueStatus;
+    /* ui/skin-changer.js */
+    skinChanger?: LmUiSkinChanger;
+    /* ui/visual-config.js: false while the agar.io settings reader (getAgarMinimapSetting) is not there */
+    applyAgarVisualConfiguration?: () => boolean;
+}
+/* ui/copy-tools.js tcm2: the animated canvas text hooks (a patch of CanvasRenderingContext2D.prototype) */
+type LmUiProtoMethods = Record<string, (this: CanvasRenderingContext2D, ...args: unknown[]) => unknown>;
+interface LmUiTextHooks {
+    prototypes: { canvas: LmUiProtoMethods; old: Record<string, LmUiProtoMethods> };
+    f: {
+        prototype_override: (type: 'canvas', name: string, runat: string, callback: (ctx: CanvasRenderingContext2D, args: IArguments) => void) => void;
+        gradient: (a: CanvasRenderingContext2D) => CanvasGradient;
+        override: () => void;
+        restore: () => void;
+    };
+}
+/* ui/popup-queue.js: a queued popup, its options (see enqueueAgarConfigPopup), its resolved priority and the queue status */
+interface LmUiPopupEntry {
+    id: string; sequence: number; popupId: unknown; stateId: unknown; priority: number;
+    showImmediately: boolean; dedupeKey: string;
+}
+interface LmUiPopupOptions {
+    popupId?: unknown; stateId?: unknown; priority?: unknown; showImmediately?: unknown; dedupeKey?: unknown; metadata?: unknown;
+    open?: (done: (reason?: string, payload?: unknown) => boolean, entry: LmUiPopupEntry) => unknown;
+    onClose?: (reason: string, payload: unknown, entry: LmUiPopupEntry) => unknown;
+}
+/* raw: the GameConfiguration priority row (getAgarPopupPriority), null without one */
+interface LmUiPopupPriority {
+    priority: number; showImmediately: boolean; configured: boolean; popupId: unknown; stateId: unknown; raw: unknown;
+}
+interface LmUiPopupQueueStatus {
+    active: { id: string; popupId: unknown; stateId: unknown; priority: number } | null;
+    queueLength: number;
+    queue: Array<Pick<LmUiPopupEntry, 'id' | 'popupId' | 'stateId' | 'priority' | 'showImmediately' | 'dedupeKey'>>;
+}
+/* ui/skin-changer.js (each also on window under its own name) */
+interface LmUiSkinChanger {
+    BeforeReportFakesSkin: () => void;
+    ReportFakesSkin: () => void;
+    OthersSkinChanger: () => void;
+    exitSkinChanger: () => void;
+    OpenSkinChanger: () => void;
+    prevnamereturner: () => unknown;   /* the #nick value it keeps as window.previousnickname */
+    ogarioplayfalse: () => boolean;
+}
 /* window.LM.auth (modules/auth/auth.js) */
 interface LmAuth {
     /* application.user, else legendmod.user, else {} (untyped engine objects) */

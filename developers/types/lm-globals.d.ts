@@ -101,29 +101,15 @@ interface LmUiLocalizedControls {
     refresh(): void;
     button(label: string | (() => string), title: string | (() => string), onClick: (e: MouseEvent) => void, css?: string): HTMLButtonElement;
 }
+/* LM.ui has no index: each member is declared with its owner, theme/ui-kit.js here, theme/modal-chrome.js
+ * in shop.d.ts, the modules/ui/* owners in modules.d.ts (each optional: present once its owner has loaded) */
 interface LmUi {
-    [key: string]: unknown;
     el?: <K extends keyof HTMLElementTagNameMap>(tag: K, css?: string | null, text?: string | null, attrs?: Record<string, string>) => HTMLElementTagNameMap[K];
     shield?: (node: HTMLElement) => void;
     toast?: (kind: 'success' | 'info' | 'warning' | 'error', text: unknown, opts?: Record<string, unknown>) => unknown;
     LocalizedControls?: new (buttonClass: string) => LmUiLocalizedControls;
     ensureOverlayCanvas?: (game: HTMLElement, ov: HTMLCanvasElement | null, id: string) => HTMLCanvasElement;
     prepareOverlayCanvas?: (ov: HTMLCanvasElement, rect: DOMRect, dpr: number) => CanvasRenderingContext2D;
-    /* the menu owner (modules/ui/menu.js): the boot event bindings call it here (window.hideMenu,
-     * showMenu2 ... stay for scripts) */
-    showMenu?: () => void;
-    hideMenu?: () => void;
-    showSearchHud?: () => void;
-    hideSearchHud?: () => void;
-    showBotNameHud?: () => void;
-    /* modules/ui/effects.js, copy-tools.js, button-hover.js, promo.js */
-    openBleedMod?: () => void;
-    openRotatingMod?: () => void;
-    StartEditGameNames?: () => void;
-    ContinueEditGameNames?: () => void;
-    StopEditGameNames?: () => void;
-    bluebtns?: () => void;
-    ffaPromo?: () => void;
 }
 /* LM.launch (modules/boot/launch-params.js): the launch state, read-only. Each member reads the window
  * alias of the same name, which boot/boot-state.js sets from the launch link (boot/init.js: LMVersion);
