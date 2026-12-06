@@ -12,7 +12,8 @@
 //   "missingAllowed" (a listed path that is found again is reported, so the entry can go);
 // - developers/audit/manifest.json (deleted / moved files) is well formed;
 // - the two historical Socket.IO compatibility families keep their pinned bytes, Git index objects,
-//   public URL and deletion manifest entries (old installed userscripts load the legacy addresses).
+//   public URL and deletion manifest entries (old installed userscripts load the legacy addresses);
+// - no tracked file is ignored by a committed .gitignore (except tests/lib/tracked-ignored.ts ALLOWED).
 // Usage: node developers/tests/repo-integrity.js [--no-cross] [--list] [--comments]
 //   --list      print every reference to a missing file as JSON (for exceptions.json)
 //   --comments  also print references to missing files found inside comments (not failures)
@@ -23,6 +24,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const sourcePaths = require("./lib/source-paths");
+const trackedIgnored = require("./lib/tracked-ignored");
 /* Pinned historical distributions (#114 W): an intentional upgrade revises this evidence, both paths and
  * the protocol parity explicitly; equal new bytes in both places are not accepted silently. */
 const SOCKET_COMPATIBILITY = [
@@ -314,6 +316,20 @@ records.forEach((r, i) => {
         fail(e);
     for (const e of validateCompatibilityContracts(SOCKET_COMPATIBILITY, man, publicUrls, tracked, p => readCompatibilityFile(repo, p)))
         fail(e);
+}
+/* No tracked file is ignored by a committed .gitignore (allowlist with reasons in lib/tracked-ignored.ts). */
+{
+    try {
+        trackedIgnored.trackedIgnoredSelfTest();
+    }
+    catch (e) {
+        fail('tracked-ignored self-test: ' + (e instanceof Error ? e.message : String(e)));
+    }
+    const ti = trackedIgnored.checkTrackedIgnored(repo);
+    for (const f of ti.fails)
+        fail(f);
+    for (const s of ti.stale)
+        console.log('note: tracked-ignored allowlist ' + s + ' is not tracked-and-ignored any more; the entry can go');
 }
 /* Deleted for good by the owner's order (never bring it back): the Command Centre. Its module, its
  * loader, its button under User Scripts in the Tools tab and its hotkey must not exist again. */

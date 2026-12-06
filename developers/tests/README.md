@@ -114,7 +114,10 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   file another site loads fails here, and that `developers/audit/manifest.json` is well formed. Known old
   broken references are listed with the reason in `developers/audit/exceptions.json` (`missingAllowed`;
   `defect: true` = still to fix). `--list` prints every reference to a missing file as JSON, `--comments`
-  the ones in comments, `--no-cross` skips the other repositories.
+  the ones in comments, `--no-cross` skips the other repositories. It also fails on a tracked file that a
+  committed `.gitignore` ignores (`lib/tracked-ignored.js`, with a temporary-repository self-test; the
+  allowed ones are listed with the reason in its `ALLOWED`). The top-level folder rule is not here: it is
+  `docs.js` (`lib/folder-map.js`, `developers/LIFECYCLE.md`).
 - `vendor.js`: the third-party files of `developers/audit/vendor.json` (every file of `LMexpress/vendor/`,
   `lib/jquery-3.7.1.min.js`, `skins/jquery.lazyload.min.js`, `LMexpress/utils/buffer.js`,
   `LMexpress/engine/senpa_module.js`, the socket.io copies, and the Twemoji and reCAPTCHA scripts): each is

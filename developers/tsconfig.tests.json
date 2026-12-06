@@ -245,6 +245,7 @@
     "tests/lib/docs-tools.ts",
     "tests/fblogin.ts",
     "tests/opprings-state.ts",
-    "tests/indexeddb-stores.test.cts"
+    "tests/indexeddb-stores.test.cts",
+    "tests/lib/tracked-ignored.ts"
   ]
 }
