@@ -3,7 +3,7 @@
  * Loads the real code (the multibox block with lmMbFrameHide, the cell class with moveCell, LM's
  * sortCells and the whole of spect.js) into one function scope with a simulated clock, as
  * developers/tests/ghostbench.js does, and runs the start of drawRender's frame over seeded worlds:
- * every cell's moveCell, sortCells, lmMbFrameHide (render-frame.js), each part timed alone. Every
+ * every cell's moveCell, sortCells, lmMbFrameHide (core/world/frame-step.js), each part timed alone. Every
  * connection sends a world update every 40 ms (phases spread); a copy of one entity on two
  * connections gets the same server position. Reports per part median / p95 ms per frame and the
  * observations: all cells (n), drawn after the hide step (vis), hidden copies (hid), cells of the
@@ -17,7 +17,7 @@
  *
  *   node developers/bench/mbframe.js [--frames N (600)] [--warm N (240)] [--runs N (3)]
  *        [--scenes a,b] [--src FILE (ogario.v4.js)] [--spect FILE] [--json FILE] [--skip-hidden]
- *        [--check [--budget-file FILE (perf-budgets.json)]] [--inject-ms N]
+ *        [--check [--budget-file FILE (perf-budgets.json)]] [--inject-ms N] [--phases]
  *   --check        compare each scene's frame ms (moveCell + sortCells + lmMbFrameHide of one frame,
  *                  p50 and p95; --food: lmFoodDrawList steady p50 / p95, all p99) divided by calibrationMs
  *                  with developers/bench/perf-budgets.json (perf-budget.ts); exit 1 over a limit
@@ -27,6 +27,10 @@
  *                  measured frames), rows (each with its gc per run), check }
  *   --skip-hidden  moveCell only for the cells drawn last frame: the most a frame could save by not
  *                  interpolating hidden copies (NOT the same result: a measurement only)
+ *   --phases       time the parts of lmMbFrameHide (feed, cover, keys, rank, match, late, tail, grid) in
+ *                  the bench's copy of the code; default scenes 6P,6P+FM; not with --check, --food or
+ *                  --inject-ms. Each scene: --runs plain children and --runs timed ones, by turns; the
+ *                  sum of the phase means against the plain hide mean (reported, not a gate)
  *   --food         GP-09 food transitions: 6000 pellets, each connection's copies in its view (main:
  *                  LM.food; others: lmObsTrack + lmFoodAdd), the main socket eats 2 per update (its
  *                  eat record: lmFoodRemove(c, true)), and the tiles stall and recover by turns (every
@@ -160,6 +164,7 @@ interface ParsedArgs {
     check: boolean;
     budgetFile: string;
     injectMs: number;
+    phases: boolean;
 }
 interface FoodChildResult {
     scene: string;
@@ -187,6 +192,9 @@ interface BodyChildResult {
     sort: [number, number];
     hide: [number, number];
     total: [number, number];
+    hideMean: number;
+    /* --phases: p50, p95, mean ms of each part of lmMbFrameHide (HIDE_PHASES, then grid) */
+    phases?: Record<string, [number, number, number]>;
     gc?: perfBudget.GcStats;
 }
 interface Pellet {
@@ -214,7 +222,7 @@ const SCENES: Record<string, SceneConfig> = {
     'FM spect': { units: 0, fm: 15, spectating: true }
 };
 function parseArgs(argv: string[]): ParsedArgs {
-    const o: ParsedArgs = { frames: 600, warm: 240, runs: 3, scenes: '', src: '', spect: '', json: '', child: '', skipHidden: false, food: false, check: false, budgetFile: '', injectMs: 0 };
+    const o: ParsedArgs = { frames: 600, warm: 240, runs: 3, scenes: '', src: '', spect: '', json: '', child: '', skipHidden: false, food: false, check: false, budgetFile: '', injectMs: 0, phases: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i], v = argv[i + 1];
         if (a === '--frames') { o.frames = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; }
@@ -224,10 +232,32 @@ function parseArgs(argv: string[]): ParsedArgs {
         else if (a === '--child') { o.child = v; i++; }
         else if (a === '--check') o.check = true; else if (a === '--budget-file') { o.budgetFile = v; i++; }
         else if (a === '--inject-ms') { o.injectMs = +v; i++; if (!(o.injectMs >= 0)) throw new Error('--inject-ms needs a number of ms'); }
+        else if (a === '--phases') o.phases = true;
         else throw new Error('unknown argument ' + a);
     }
-    if (!o.scenes) o.scenes = o.food ? 'single+FM,6P+FM,FM spect' : Object.keys(SCENES).join(',');
+    if (o.phases && (o.check || o.food || o.injectMs)) throw new Error('--phases is a measurement: not with --check, --food or --inject-ms');
+    if (!o.scenes) o.scenes = o.food ? 'single+FM,6P+FM,FM spect' : o.phases ? '6P,6P+FM' : Object.keys(SCENES).join(',');
     return o;
+}
+/* --phases: the parts of lmMbFrameHide. Part i+1 starts at the line of HIDE_ANCHORS[i] (text of the
+ * generated mb-twins.js, each a line start found exactly once in the function); 'grid' is every
+ * _lmMbBuildGrid call, taken out of the part it ran in. The markers go only into the bench's loaded
+ * copy, never into the shipped code: a refactor that moves an anchor makes --phases throw. */
+const HIDE_PHASES = ['feed', 'cover', 'keys', 'rank', 'match', 'late', 'tail'];
+const HIDE_ANCHORS = ['    if (drawOnly)', '    var n = cells.length, maxConn = 0, late = 0;', '    var nb = 4 * maxConn + 5;',
+    '    for (i = 0; i < k; i++) {', '    if (late) {', '    _lmMbCanonRepair(LM);'];
+function instrumentHide(mb: string): string {
+    const start = mb.indexOf('function lmMbFrameHide() {'), end = start < 0 ? -1 : mb.indexOf('\n}\n', start);
+    if (start < 0 || end < 0) throw new Error('--phases: lmMbFrameHide not found');
+    const fn = mb.slice(start, end), at: number[] = [];
+    for (const anchor of HIDE_ANCHORS) {
+        const i = fn.indexOf('\n' + anchor);
+        if (i < 0 || fn.indexOf('\n' + anchor, i + 1) >= 0) throw new Error('--phases: anchor not found once in lmMbFrameHide: ' + anchor);
+        at.push(start + i + 1);
+    }
+    let out = mb;
+    for (let k = at.length - 1; k >= 0; k--) out = out.slice(0, at[k]) + '    __lmPh(' + (k + 1) + ');\n' + out.slice(at[k]);
+    return out + '\nif (typeof _lmMbBuildGrid !== "function") throw new Error("--phases: no _lmMbBuildGrid"); _lmMbBuildGrid = __lmPhWrap(_lmMbBuildGrid);\n';
 }
 function between(src: string, a: string, b: string, inclB?: boolean): string | null {
     const i = src.indexOf(a);
@@ -246,7 +276,7 @@ const PRELUDE = [
     'function lmTimeAlive() { } function lmSkinsShown() { return false; } function removeEmojis(s) { return s; } function lmT(k) { return k; }',
     'function lmDlSync() { } function escape(s) { return s; }'
 ].join('\n');
-function load(file: string, spectFile: string) {
+function load(file: string, spectFile: string, phases: boolean) {
     const read = (p: string): string => _lmReadSource(p).replace(/\r\n/g, '\n');
     const core = read(file), spect = read(spectFile);
     const mb = between(core, 'var LM_UNIT_ID_STEP', '\n(function installOfficialAgarIdentityCapture');
@@ -254,13 +284,15 @@ function load(file: string, spectFile: string) {
     const sort = between(core, '        sortCells() {', '        calculatePlayerMassAndPosition() {');
     if (!mb || !cls || !sort || mb.indexOf('function lmMbFrameHide(') < 0) throw new Error('code not found in ' + file);
     /* lmStateTable of lib-guard.js (STATE-2): the body of a tile's and a unit's state steps */
-    const body = PRELUDE + '\n' + stateTableOf(core) + mb + '\n' + cls + '\nwindow.legendmod1 = ogarbasicassembly;\n' +
+    const body = PRELUDE + '\n' + stateTableOf(core) + (phases ? instrumentHide(mb) : mb) + '\n' + cls + '\nwindow.legendmod1 = ogarbasicassembly;\n' +
         'var _lmSortOwner = {\n' + sort + '};\nLM.sortCells = _lmSortOwner.sortCells; LM._lmCellOrder = _lmSortOwner._lmCellOrder; LM._lmRebuildCellsIdx = _lmSortOwner._lmRebuildCellsIdx;\n' +
         spect + '\nreturn { hide: lmMbFrameHide, packet: typeof lmMbWorldPacket === "function" ? lmMbWorldPacket : function () { }, feed: _lmMbFeed,' +
         /* --food: the food list's entry points; the stale sweep wrapped from inside (timed apart) */
         ' food: typeof lmFoodDrawList === "function" ? { draw: lmFoodDrawList, add: lmFoodAdd, remove: lmFoodRemove, track: lmObsTrack, untrack: lmObsUntrack, state: _lmFood,' +
         ' wrapSweep: function (w) { _lmFoodStaleSweep = w(_lmFoodStaleSweep); } } : null };';
-    return new Function('__W', '__Date', '__perf', '__console', body) as (w: MbWorldWindow, d: { new (...args: (number | string | Date)[]): Date; now(): number }, p: { now(): number }, c: Record<string, () => void>) => LoadedMbApi;
+    /* __lmPh / __lmPhWrap: the --phases markers (never called without it: the body is then the plain code) */
+    return new Function('__W', '__Date', '__perf', '__console', '__lmPh', '__lmPhWrap', body) as (w: MbWorldWindow, d: { new (...args: (number | string | Date)[]): Date; now(): number }, p: { now(): number }, c: Record<string, () => void>,
+        ph: (i: number) => void, phWrap: (f: () => void) => () => void) => LoadedMbApi;
 }
 const T0 = 1764300000000, HALF = 7071, VIEW_W = 4400, VIEW_H = 2475;
 function rng(seed: number): () => number {
@@ -352,7 +384,11 @@ function foodWorld(api: LoadedMbApi, W: MbWorldWindow, LM: MbWorldWindow['legend
 }
 function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void }): FoodChildResult | BodyChildResult {
     const sc = SCENES[name];
-    const factory = load(o.src || _lmResolvePath('ogario/ogario.v4.js'), o.spect || _lmResolvePath('ogario/spect.js'));
+    const factory = load(o.src || _lmResolvePath('ogario/ogario.v4.js'), o.spect || _lmResolvePath('ogario/spect.js'), o.phases);
+    /* --phases: the running part (i), when it started (last), the grid builds' ms and each part's ms of one frame */
+    const ph = { i: 0, last: 0, grid: 0, acc: new Float64Array(HIDE_PHASES.length) };
+    const phMark = (i: number): void => { const t = realPerf.now(); ph.acc[ph.i] += t - ph.last; ph.last = t; ph.i = i; };
+    const phWrap = (fn: () => void) => function (): void { const a = realPerf.now(); fn(); const g = realPerf.now() - a; ph.grid += g; ph.acc[ph.i] -= g; };
     const clock = { t: T0 };
     class SimDate extends Date {
         constructor(...args: (number | string | Date)[]) {
@@ -370,7 +406,7 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
         defaultSettings: {} } as unknown as MbWorldWindow;
     W.window = W;
     for (let k = 0; k <= 6; k++) W.profiles.push({ nick: k ? 'Unit' + k : 'Main', color: '#ffffff', skinURL: '' });
-    const api = factory(W, SimDate, { now: () => clock.t - T0 }, quiet);
+    const api = factory(W, SimDate, { now: () => clock.t - T0 }, quiet, phMark, phWrap);
     /* views: main, units round it, Full Map tiles (5 x 3, 10 % overlap) */
     const c0 = { x: 600, y: -400 }, views = [[c0.x - VIEW_W / 2, c0.y - VIEW_H / 2, c0.x + VIEW_W / 2, c0.y + VIEW_H / 2]];
     for (let u = 1; u <= sc.units; u++) {
@@ -436,6 +472,7 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
     }
     const frameMs = 1000 / 60, total = o.warm + o.frames;
     const tMove: number[] = [], tSort: number[] = [], tHide: number[] = [], tTotal: number[] = [], st = { n: 0, vis: 0, hid: 0, cam: 0, camVis: 0 };
+    const tPh: number[][] = HIDE_PHASES.map(() => []), tGrid: number[] = [];
     const nextPkt = new Array<number>(nConn).fill(0).map((_, k) => clock.t + (k * 7) % 40);
     for (let f = 0; f < total; f++) {
         const t1 = T0 + Math.round((f + 1) * frameMs);
@@ -452,7 +489,13 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
         LM.camMinX = c0.x - 1920; LM.camMaxX = c0.x + 1920; LM.camMinY = c0.y - 1080; LM.camMaxY = c0.y + 1080;
         LM.sortCells();
         const c = realPerf.now();
+        if (o.phases) { ph.acc.fill(0); ph.grid = 0; ph.i = 0; ph.last = c; }
         api.hide();
+        if (o.phases) {
+            const e = realPerf.now();
+            ph.acc[ph.i] += e - ph.last;
+            if (f >= o.warm) { for (let k = 0; k < tPh.length; k++) tPh[k].push(ph.acc[k]); tGrid.push(ph.grid); }
+        }
         if (f >= o.warm && !food) perfBudget.spin(o.injectMs);
         const d = realPerf.now();
         if (f >= o.warm) {
@@ -471,8 +514,32 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
     const q = (a: readonly number[], p: number): number => { const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
     const F = o.frames;
     if (food) return Object.assign({ scene: name, conn: nConn }, food.result(q));
-    return { scene: name, conn: nConn, n: st.n / F, vis: st.vis / F, hid: st.hid / F, cam: st.cam / F, camVis: st.camVis / F,
-        move: [q(tMove, 0.5), q(tMove, 0.95)], sort: [q(tSort, 0.5), q(tSort, 0.95)], hide: [q(tHide, 0.5), q(tHide, 0.95)], total: [q(tTotal, 0.5), q(tTotal, 0.95)] };
+    const mean = (a: readonly number[]): number => a.reduce((s, v) => s + v, 0) / Math.max(1, a.length);
+    const res: BodyChildResult = { scene: name, conn: nConn, n: st.n / F, vis: st.vis / F, hid: st.hid / F, cam: st.cam / F, camVis: st.camVis / F,
+        move: [q(tMove, 0.5), q(tMove, 0.95)], sort: [q(tSort, 0.5), q(tSort, 0.95)], hide: [q(tHide, 0.5), q(tHide, 0.95)], total: [q(tTotal, 0.5), q(tTotal, 0.95)], hideMean: mean(tHide) };
+    if (o.phases) {
+        const phases: Record<string, [number, number, number]> = {};
+        HIDE_PHASES.forEach((p, k) => { phases[p] = [q(tPh[k], 0.5), q(tPh[k], 0.95), mean(tPh[k])]; });
+        phases.grid = [q(tGrid, 0.5), q(tGrid, 0.95), mean(tGrid)];
+        res.phases = phases;
+    }
+    return res;
+}
+/* --phases: one row per part of lmMbFrameHide (the medians over the timed runs of p50 / p95 / mean) and
+ * the sum of the part means against the plain runs' hide mean (by construction the parts add up to the
+ * timed run's hide; the ratio shows the markers neither inflate it nor miss a part) */
+function phaseSummary(prs: BodyChildResult[], rs: BodyChildResult[], plainHideMean: number, median: (a: number[]) => number) {
+    const names = HIDE_PHASES.concat('grid'), phases: Record<string, [number, number, number]> = {};
+    for (const p of names) { const m = (i: number): number => median(prs.map((r) => r.phases ? r.phases[p][i] : 0)); phases[p] = [m(0), m(1), m(2)]; }
+    const sums = prs.map((r) => names.reduce((s, p) => s + (r.phases ? r.phases[p][2] : 0), 0)), phaseSumMean = median(sums.slice());
+    /* the ratio: the median of each timed run against the plain run next to it (the machine's load drifts less within a pair) */
+    const meanSum = names.reduce((s, p) => s + phases[p][2], 0), phaseRatio = median(sums.map((v, k) => v / rs[k].hideMean)), f = (v: number): string => v.toFixed(3);
+    const lines = names.map((p) => '  ' + p.padEnd(6) + ' ms p50/p95/mean  ' + f(phases[p][0]) + '/' + f(phases[p][1]) + '/' + f(phases[p][2]) +
+        '  (' + (100 * phases[p][2] / Math.max(1e-9, meanSum)).toFixed(1) + '% of the sum)');
+    if (prs.length && prs[0].conn === 1) lines.push('  (no other connection: lmMbFrameHide returns early, all its time is in feed)');
+    lines.push('  sum of phase means ' + f(phaseSumMean) + ' ms; hide mean, plain runs ' + f(plainHideMean) + ' ms; ratio X/Y (median of the run pairs) = ' + phaseRatio.toFixed(3) +
+        ' (within 10%: ' + (Math.abs(phaseRatio - 1) <= 0.1 ? 'yes' : 'no') + ')');
+    return { json: { phases, phaseSumMean, plainHideMean, phaseRatio }, lines };
 }
 function main(): void {
     const o = parseArgs(process.argv.slice(2));
@@ -486,8 +553,9 @@ function main(): void {
     /* the machine's speed, before the scenes (each runs in its own process) */
     const calibrationMs = perfBudget.calibrate();
     console.log('mbframe' + (o.food ? ' --food' : '') + ': ' + o.runs + ' runs x ' + o.frames + ' frames, calibrationMs ' + calibrationMs + (o.injectMs ? ', inject ' + o.injectMs + ' ms a frame' : ''));
-    const childArgs = (name: string): string[] => {
+    const childArgs = (name: string, phases?: boolean): string[] => {
         const args = [__filename, '--child', name, '--frames', String(o.frames), '--warm', String(o.warm)];
+        if (phases) args.push('--phases');
         if (o.food) args.push('--food');
         if (o.src) args.push('--src', o.src);
         if (o.spect) args.push('--spect', o.spect);
@@ -512,21 +580,26 @@ function main(): void {
                 '  transition (' + row.turns + ' frames) ' + g(row.turn) + '  all p50/p99/max ' + g(row.all) + '  | _lmFoodStaleSweep ' + row.sweeps + ' calls, ms ' + g(row.sweep) + gcText(gc));
             continue;
         }
-        const rs: BodyChildResult[] = [];
-        for (let r = 0; r < o.runs; r++) rs.push(JSON.parse(cp.execFileSync(process.execPath, childArgs(name), { encoding: 'utf8', maxBuffer: 1 << 24 })) as BodyChildResult);
-        const med = (get: (x: BodyChildResult) => [number, number], i: number): number => rs.map((x) => get(x)[i]).sort((x, y) => x - y)[rs.length >> 1];
+        /* --phases: the plain children (rs: the summary row) and the timed ones (prs) by turns */
+        const rs: BodyChildResult[] = [], prs: BodyChildResult[] = [];
+        const child = (phases: boolean): BodyChildResult => JSON.parse(cp.execFileSync(process.execPath, childArgs(name, phases), { encoding: 'utf8', maxBuffer: 1 << 24 })) as BodyChildResult;
+        for (let r = 0; r < o.runs; r++) { rs.push(child(false)); if (o.phases) prs.push(child(true)); }
+        const median = (a: number[]): number => a.sort((x, y) => x - y)[a.length >> 1];
+        const med = (get: (x: BodyChildResult) => [number, number], i: number): number => median(rs.map((x) => get(x)[i]));
         const x = rs[0], gc = perfBudget.meanGc(rs.map((r) => r.gc));
         rs.forEach((r) => { if (r.gc) perfBudget.addGc(gcAll, r.gc); });
         const row = { scene: name, conn: x.conn, n: Math.round(x.n), vis: Math.round(x.vis), hid: Math.round(x.hid), cam: Math.round(x.cam), camVis: Math.round(x.camVis),
             move: [med((r) => r.move, 0), med((r) => r.move, 1)], sort: [med((r) => r.sort, 0), med((r) => r.sort, 1)], hide: [med((r) => r.hide, 0), med((r) => r.hide, 1)],
-            total: [med((r) => r.total, 0), med((r) => r.total, 1)], gc };
-        results.push(row);
+            total: [med((r) => r.total, 0), med((r) => r.total, 1)], hideMean: median(rs.map((r) => r.hideMean)), gc };
+        const ps = o.phases ? phaseSummary(prs, rs, row.hideMean, median) : null;
+        results.push(ps ? Object.assign(row, ps.json) : row);
         budgetRows.push({ name, metrics: { frameP50: row.total[0], frameP95: row.total[1], gcMsPerFrame: gc.ms / o.frames } });
         const f = (v: number): string => v.toFixed(3);
         console.log(name.padEnd(10) + ' conn ' + String(row.conn).padStart(2) + '  n ' + String(row.n).padStart(5) + '  vis ' + String(row.vis).padStart(5) +
             '  hid ' + String(row.hid).padStart(5) + '  cam ' + String(row.cam).padStart(4) + ' (vis ' + row.camVis + ')  n/vis ' + (row.n / Math.max(1, row.vis)).toFixed(2) +
             '  | ms p50/p95  move ' + f(row.move[0]) + '/' + f(row.move[1]) + '  sort ' + f(row.sort[0]) + '/' + f(row.sort[1]) + '  hide ' + f(row.hide[0]) + '/' + f(row.hide[1]) +
             '  frame ' + f(row.total[0]) + '/' + f(row.total[1]) + gcText(gc));
+        if (ps) for (const line of ps.lines) console.log(line);
     }
     gcAll.ms = Math.round(gcAll.ms * 1000) / 1000;
     const check = o.check ? perfBudget.checkBudgets('mbframe', budgetRows, calibrationMs, o.budgetFile || undefined) : null;

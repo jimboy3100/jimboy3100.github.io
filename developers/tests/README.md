@@ -647,7 +647,12 @@ this prototype or its PixiJS 7 (the game's PixiJS 8 comes through `L.load('pixi'
 node developers/bench/mbframe.js                    # single, 2P, 6P, single+FM, 2P+FM, 6P+FM
 node developers/bench/mbframe.js --skip-hidden      # most a frame saves by not moving hidden copies
 node developers/bench/mbframe.js --check            # exit 1 over a budget of perf-budgets.json
+node developers/bench/mbframe.js --phases           # the hide step's parts (6P, 6P+FM)
 ```
+
+`--phases` times the parts of lmMbFrameHide (feed, cover, keys, rank, match, late, tail and the grid
+builds) with markers that exist only in the bench's loaded copy of the code, never in the shipped code;
+its anchor lines (`HIDE_ANCHORS` in mbframe.ts) must stay unique inside lmMbFrameHide, or it throws.
 
 Plain Node, the real code in one function scope (as ghostbench.js): every connection sends a world
 update every 40 ms, and each frame runs every cell's moveCell, sortCells and lmMbFrameHide (the start
