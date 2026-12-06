@@ -159,6 +159,10 @@ interface Window {
     _lmCore_world_state?: boolean;
     _lmCore_ws_client?: boolean;
     _lmCore_replay_runtime?: boolean;
+    /* world-state.js (function declarations): the one writers of legendmod.gameMode and
+     * legendmod.isLegendWorld; each returns whether the value changed */
+    lmSetGameMode(mode: string, why: string, also?: ReadonlyArray<'master' | 'app'>): boolean;
+    lmSetLegendWorld(on: boolean, why: string, conn?: { readonly isLegendWorld?: boolean | undefined } | null): boolean;
     /* packet-dispatcher.js: the packets in the current recording (ws-replay.js and runtime-globals.js
      * set 0), its bytes and the byte count of the next budget check */
     catholicCalculator: number;

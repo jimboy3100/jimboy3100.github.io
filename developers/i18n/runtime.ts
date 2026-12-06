@@ -619,7 +619,9 @@
         location: Location;
         history?: History;
         console?: Console;
-        parent: Window;
+        /* a window too, seen the same way (each field is optional or one every window has), so that
+         * W.parent !== W compares like with like (Window has no catch-all index) */
+        parent: Window & LmI18nRuntimeWindow;
         opener: Window | null;
         addEventListener: Window['addEventListener'];
     }

@@ -23,7 +23,7 @@
     _jellyFrameId?: number;
   }
   const lm = window.legendmod as unknown as LmJellyExt | undefined;
-  const Q = window.WasmQuadTree as unknown as QuadTreeProbe | undefined;
+  const Q = window.WasmQuadTree as QuadTreeProbe | undefined;
   const sleep = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms); });
   if (!Q || typeof Q.touches !== 'function' || typeof Q.beginCell !== 'function') {
     fail.push('WasmQuadTree point grid missing');

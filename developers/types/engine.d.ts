@@ -71,6 +71,12 @@ declare var FlagVirusCells: CellId[];
 
 /* engine/wasm_quadtree.js (the jelly collision index): a query box */
 interface LmQtBox { x: number; y: number; w: number; h: number; }
+interface Window {
+    /* engine/wasm_quadtree.js (var WasmQuadTree, the packed point grid): where that file is compiled
+     * (tsconfig.check.json) window.WasmQuadTree has its own type; the browser probes, which do not
+     * compile it, see unknown and narrow it */
+    WasmQuadTree?: unknown;
+}
 
 /* utils/DiscordSIP.user.js: the userscript manager function it registers its menu command with
  * (@grant; absent when the page loads the file itself) */

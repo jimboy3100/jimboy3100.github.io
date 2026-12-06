@@ -79,6 +79,8 @@ interface Window {
 }
 /* the page globals engine/core/app reads (app-hud.js, app-life-events.js), with the file that writes them */
 interface Window {
+    /* app-hud.js (a function declaration): the X (CSS px) of the team pie, for render-frame.js */
+    _lmPieX(defaultX: number, pieWidth: number): number;
     /* modules/hudeditor.js, once loaded: the HUD layout editor (owns(component), place, adoptPending) */
     LMHudEditor?: HeApi;
     /* engine/core/settings/settings-theme.js: the clock's top offset (px) of the theme */
