@@ -184,7 +184,9 @@ function boot(lang?: string) {
     /* the opcode 99 case run as the packet handler runs it */
     const onChat = vm.runInContext('(function (data) {\n var textDecoder = new TextDecoder();\n' + reader + ' var s = 1;\n switch (99) {\n' + case99 + ' }\n})', ctx) as (this: unknown, dv: DataView) => void;
     const bubbles = vm.runInContext(lookup + '\n(function (now, myNick) {\n var _chatMap = new Map();\n lmWorldChatLookup(_chatMap, now, myNick);\n return _chatMap;\n})', ctx) as (now: number, myNick: string) => Map<string, ChatBubbleEntry>;
-    const client = { serverType: 'legendworld', isLegendWorld: true, ws: 'wss://x', socket: {}, rgb2Hex: (r: number, g: number, b: number) => '#' + [r, g, b].map(v => (v < 16 ? '0' : '') + v.toString(16)).join('') };
+    /* the packet string reader the handler calls as this._lmPacketStr (packet-dispatcher.js) */
+    const strReader = (vm.runInContext('({' + mainAst.members('_lmPacketStr') + '})', ctx) as { _lmPacketStr: unknown })._lmPacketStr;
+    const client = { _lmPacketStr: strReader, serverType: 'legendworld', isLegendWorld: true, ws: 'wss://x', socket: {}, rgb2Hex: (r: number, g: number, b: number) => '#' + [r, g, b].map(v => (v < 16 ? '0' : '') + v.toString(16)).join('') };
     return {
         ctx, app, box, toasts, client,
         send(name: string, text: string, flags?: number, c?: Record<string, unknown>) {

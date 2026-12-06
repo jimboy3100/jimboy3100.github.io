@@ -236,6 +236,9 @@ interface LmConnection {
     _lmReadElDecay(data: DataView, offset: number, target: LmElDecayInfo): boolean;
     /* opcode 178 read into a new record; null when the packet is cut inside a part its flags announce */
     _lmParseBr178(data: DataView): LmBr178 | null;
+    /* the zero-terminated UTF-8 string of a packet at s: str, s past its 0 byte (or the packet end), cut
+     * when the packet ended before a 0 byte */
+    _lmPacketStr(data: DataView, s: number): { str: string; s: number; cut: boolean };
     /* one binary packet of the main connection (ws-packet-guard.js handleMessage, after the cipher) */
     _lmHandlePacket(data: DataView): void;
     /* the packets per second counter (pps, totalPackets) */

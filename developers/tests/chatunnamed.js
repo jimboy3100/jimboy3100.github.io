@@ -103,7 +103,9 @@ function boot(lang) {
     /* the opcode 99 case run as the packet handler runs it */
     const onChat = vm.runInContext('(function (data) {\n var textDecoder = new TextDecoder();\n' + reader + ' var s = 1;\n switch (99) {\n' + case99 + ' }\n})', ctx);
     const bubbles = vm.runInContext(lookup + '\n(function (now, myNick) {\n var _chatMap = new Map();\n lmWorldChatLookup(_chatMap, now, myNick);\n return _chatMap;\n})', ctx);
-    const client = { serverType: 'legendworld', isLegendWorld: true, ws: 'wss://x', socket: {}, rgb2Hex: (r, g, b) => '#' + [r, g, b].map(v => (v < 16 ? '0' : '') + v.toString(16)).join('') };
+    /* the packet string reader the handler calls as this._lmPacketStr (packet-dispatcher.js) */
+    const strReader = vm.runInContext('({' + mainAst.members('_lmPacketStr') + '})', ctx)._lmPacketStr;
+    const client = { _lmPacketStr: strReader, serverType: 'legendworld', isLegendWorld: true, ws: 'wss://x', socket: {}, rgb2Hex: (r, g, b) => '#' + [r, g, b].map(v => (v < 16 ? '0' : '') + v.toString(16)).join('') };
     return {
         ctx, app, box, toasts, client,
         send(name, text, flags, c) {

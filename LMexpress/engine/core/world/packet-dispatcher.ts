@@ -85,6 +85,17 @@
             }
             return v;
         },
+        /* The zero-terminated UTF-8 string of a packet at s: it ends at a 0 byte, which is skipped, or at
+         * the end of the packet (cut: no terminator). s is where the next field starts. */
+        _lmPacketStr(data, s) {
+            var textDecoder = window._textDecoderSIMD || (window._textDecoderSIMD = new TextDecoder("utf-8"));
+            var start = s;
+            while (s < data.byteLength && data.getUint8(s) !== 0) s++;
+            var slice = new Uint8Array(data.buffer, data.byteOffset + start, s - start);
+            var cut = !(s < data.byteLength);
+            if (!cut) s++;
+            return { str: textDecoder.decode(slice), s: s, cut: cut };
+        },
         _lmHandlePacket(data) {
             //this.pingTimer();
             /* Removed: every packet was copied and posted to the worker, which only
@@ -126,14 +137,8 @@
             }			
 */
             var textDecoder = window._textDecoderSIMD || (window._textDecoderSIMD = new TextDecoder("utf-8"));
-            var encode = function () {
-                var start = s;
-                while (s < data.byteLength && data.getUint8(s) !== 0) s++;
-                var slice = new Uint8Array(data.buffer, data.byteOffset + start, s - start);
-                if (s < data.byteLength) s++;
-                else _lmStrCut = true;
-                return textDecoder.decode(slice);
-            };
+            /* the string at s (_lmPacketStr); s moves past it */
+            var encode = () => { var t = this._lmPacketStr(data, s); s = t.s; if (t.cut) _lmStrCut = true; return t.str; };
             /* true once a string ran to the end of the packet without its terminator */
             var _lmStrCut = false;
             var s = 0;
