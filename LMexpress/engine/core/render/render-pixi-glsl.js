@@ -717,29 +717,29 @@
                 vec3 unpackRgb24(
                     float packedValue
                 ) {
-                    float packed =
+                    float packedRgb =
                         floor(
                             packedValue
                         );
 
                     float red =
                         floor(
-                            packed /
+                            packedRgb /
                             65536.0
                         );
 
-                    packed -=
+                    packedRgb -=
                         red *
                         65536.0;
 
                     float green =
                         floor(
-                            packed /
+                            packedRgb /
                             256.0
                         );
 
                     float blue =
-                        packed -
+                        packedRgb -
                         green *
                         256.0;
 
