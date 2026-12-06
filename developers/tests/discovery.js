@@ -7,6 +7,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
 const fs = require("fs");
 const vm = require("vm");
+const testHelpers = require("./lib/test-helpers");
 const path = require("path");
 const i18n = require("./lib/i18n-env");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath, readEveryModule } = sourcePaths;
@@ -18,6 +19,7 @@ const check = (n, c) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c)
 const ctx = { JSON, Math, String, Array, Object, Number };
 ctx.window = ctx;
 vm.createContext(ctx);
+testHelpers.loadNamespace(ctx);
 i18n(ctx);
 vm.runInContext(src, ctx);
 const api = ctx.LMDiscovery;

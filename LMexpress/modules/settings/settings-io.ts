@@ -397,6 +397,6 @@
         _LM_IMPORT_LIVE_KEYS: IMPORT_LIVE_KEYS
     };
     Object.keys(globals).forEach(function (name) {
-        if (typeof window[name] === 'undefined') window[name] = globals[name];
+        if (typeof window.lmWinGet(name) === 'undefined') window.lmWinSet(name, globals[name]);
     });
 })();

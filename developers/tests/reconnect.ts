@@ -13,6 +13,7 @@
 import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
+import testHelpers = require('./lib/test-helpers');
 import util = require('util');
 import sourcePaths = require('./lib/source-paths');
 import hostHelpers = require('./lib/host-helpers');
@@ -2714,6 +2715,7 @@ pending.push((async () => {
             _lmMaster_config: true, LMagarioheaders: {}
         });
         vm.createContext(ctx);
+        testHelpers.loadNamespace(ctx);
         vm.runInContext(_lmReadSource('LMexpress/engine/master/master-client.js'), ctx);
         /* the mode of a Private list entry (one helper for the list and ?sip= links) */
         const gmHelper = rg.indexOf('function _lmPrivateGameMode(val) {') >= 0 ? block(rg, 'function _lmPrivateGameMode(val) {') + '\n' : '';

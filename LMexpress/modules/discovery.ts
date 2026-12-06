@@ -88,18 +88,24 @@
 
     /* name and text: card.<id> and card.<id>.desc in the packs; opts: option keys (checkboxes of the settings menu); show: where a switched-on option appears;
      * win: the window (path: the function that opens it), avail: whether it can be opened here */
+    /** @param {unknown} v @returns {v is Record<string, unknown>} */
+    function dcIsRecord(v: unknown): v is Record<string, unknown> { return (!!v && typeof v === 'object') || typeof v === 'function'; }
+    /* o's member name: window's through lmWinGet (a name built at run time), another object's directly */
+    /** @param {unknown} o @param {string} name */
+    function dcMember(o: unknown, name: string): unknown { return o === W ? W.lmWinGet(name) : dcIsRecord(o) ? o[name] : undefined; }
+    /* the owner of the path's last member (window for a single name) when that member is a function, else null */
     /** @param {string} path */
     function fn(path: string) {
-        return function () {
-            var o = W, p = path.split('.');
-            for (var i = 0; i < p.length - 1; i++) { o = o && o[p[i]]; }
-            return o && typeof o[p[p.length - 1]] === 'function' ? o : null;
+        return function (): unknown {
+            var o: unknown = W, p = path.split('.');
+            for (var i = 0; i < p.length - 1; i++) { o = o && dcMember(o, p[i]); }
+            return o && typeof dcMember(o, p[p.length - 1]) === 'function' ? o : null;
         };
     }
     /** @param {string} path @param {string} [arg] @returns {DcWin} */
     function opener(path: string, arg?: string): DcWin {
-        var get = fn(path), name = /** @type {string} */ ((path.split('.').pop()) as string);
-        return { path: path, avail: function () { return !!get(); }, run: function () { var o = get(); if (o) o[name](arg); } };
+        var get = fn(path), parts = path.split('.'), name = parts[parts.length - 1];
+        return { path: path, avail: function () { return !!get(); }, run: function () { var o = get(), f = o ? dcMember(o, name) : null; if (typeof f === 'function') f.call(o, arg); } };
     }
     /* the game stats (Dashboard, Heatmaps, Coach, Objectives) are views of the Replays window */
     var statsWin = {

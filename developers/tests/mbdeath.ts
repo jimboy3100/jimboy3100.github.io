@@ -3138,6 +3138,7 @@ interface MbSceneCtx {
     };
     c.window = c;
     vm.createContext(c);
+    testHelpers.loadNamespace(c);
     let threw: unknown = null;
     try { vm.runInContext(ss, c); } catch (e) { threw = e; }
     if (!threw && typeof c.play === 'function') c.play();

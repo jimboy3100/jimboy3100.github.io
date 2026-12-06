@@ -47,7 +47,7 @@
     };
 
     Object.keys(DEFAULT_MEDIA).forEach(function (k) {
-        if (typeof window[k] === 'undefined') window[k] = DEFAULT_MEDIA[k];
+        if (typeof window.lmWinGet(k) === 'undefined') window.lmWinSet(k, DEFAULT_MEDIA[k]);
     });
 
     if (!window._lmChatDefaults) {
@@ -63,7 +63,7 @@
 
     /** @param {number | string} n slot 1-6 */
     function sendIcon(n: number | string) {
-        var url = window['pic' + n + 'urlimg'];
+        var url = window.lmWinGet('pic' + n + 'urlimg');
         if (url && window.application && typeof window.application.sendChatMessage === 'function') {
             window.application.sendChatMessage(101, '[img]' + url + '[/img]');
         }
@@ -73,7 +73,7 @@
     function setPicData(n: number | string) {
         var $ = window.jQuery || window.$;
         var val = $ ? $('#pic' + n + 'data').val() : '';
-        window['pic' + n + 'dataimg'] = val;
+        window.lmWinSet('pic' + n + 'dataimg', val);
         try { localStorage.setItem('pic' + n + 'dataimg', val); } catch (e) { }
         if ($ && $('#sendicon' + n).length) {
             $('#sendicon' + n).attr('data-original-title', val);
@@ -86,7 +86,7 @@
         var defaults = window._lmChatDefaults || DEFAULT_MEDIA;
         var raw = $ ? String($('#pic' + n + 'url').val() || '').trim() : '';
         var val = raw || defaults['pic' + n + 'urlimg'] || '';
-        window['pic' + n + 'urlimg'] = val;
+        window.lmWinSet('pic' + n + 'urlimg', val);
         try { localStorage.setItem('pic' + n + 'urlimg', val); } catch (e) { }
         return val;
     }
@@ -96,7 +96,7 @@
         var $ = window.jQuery || window.$;
         var clantag = $ ? $('#clantag').val() : '';
         if (clantag !== '') {
-            var url = window['yt' + n + 'url'];
+            var url = window.lmWinGet('yt' + n + 'url');
             if (url && window.application && typeof window.application.sendChatMessage === 'function') {
                 window.application.sendChatMessage(101, '[yt]' + url + '[/yt]');
             }
@@ -112,7 +112,7 @@
     function setYtData(n: number | string) {
         var $ = window.jQuery || window.$;
         var val = $ ? $('#yt' + n + 'data').val() : '';
-        window['yt' + n + 'data'] = val;
+        window.lmWinSet('yt' + n + 'data', val);
         try { localStorage.setItem('yt' + n + 'dataimg', val); } catch (e) { }
         if ($ && $('#sendyt' + n).length) {
             $('#sendyt' + n).attr('data-original-title', val);
@@ -126,19 +126,19 @@
         var raw = ($ ? String($('#yt' + n + 'url').val() || '').trim() : '') || defaults['yt' + n + 'url'] || '';
         var parsed = (typeof window.getParameterByName === 'function') ? window.getParameterByName('v', raw) : null;
         var val = parsed || raw || defaults['yt' + n + 'url'] || '';
-        window['yt' + n + 'url'] = val;
+        window.lmWinSet('yt' + n + 'url', val);
         try { localStorage.setItem('yt' + n + 'urlimg', val); } catch (e) { }
         return val;
     }
 
     for (var i = 1; i <= 6; i++) {
         (function (n) {
-            if (typeof window['sendicon' + n] !== 'function')    window['sendicon' + n]    = function () { sendIcon(n); };
-            if (typeof window['setpic' + n + 'data'] !== 'function') window['setpic' + n + 'data'] = function () { setPicData(n); };
-            if (typeof window['setpic' + n + 'url'] !== 'function')  window['setpic' + n + 'url']  = function () { return setPicUrl(n); };
-            if (typeof window['sendyt' + n] !== 'function')      window['sendyt' + n]      = function () { sendYt(n); };
-            if (typeof window['setyt' + n + 'data'] !== 'function')  window['setyt' + n + 'data']  = function () { setYtData(n); };
-            if (typeof window['setyt' + n + 'url'] !== 'function')   window['setyt' + n + 'url']   = function () { return setYtUrl(n); };
+            if (typeof window.lmWinGet('sendicon' + n) !== 'function')    window.lmWinSet('sendicon' + n, function () { sendIcon(n); });
+            if (typeof window.lmWinGet('setpic' + n + 'data') !== 'function') window.lmWinSet('setpic' + n + 'data', function () { setPicData(n); });
+            if (typeof window.lmWinGet('setpic' + n + 'url') !== 'function')  window.lmWinSet('setpic' + n + 'url', function () { return setPicUrl(n); });
+            if (typeof window.lmWinGet('sendyt' + n) !== 'function')      window.lmWinSet('sendyt' + n, function () { sendYt(n); });
+            if (typeof window.lmWinGet('setyt' + n + 'data') !== 'function')  window.lmWinSet('setyt' + n + 'data', function () { setYtData(n); });
+            if (typeof window.lmWinGet('setyt' + n + 'url') !== 'function')   window.lmWinSet('setyt' + n + 'url', function () { return setYtUrl(n); });
         })(i);
     }
 

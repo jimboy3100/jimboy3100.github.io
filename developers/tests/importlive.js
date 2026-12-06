@@ -16,6 +16,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
 const fs = require("fs");
 const vm = require("vm");
+const testHelpers = require("./lib/test-helpers");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const historyBadgesSrc = _lmReadSource('LMexpress/engine/core/stats/history-badges.js');
 const appMenuSrc = _lmReadSource('LMexpress/engine/core/app/app-menu.js') + '\n' + _lmReadSource('LMexpress/engine/core/app/app-profiles.js');
@@ -297,6 +298,7 @@ const lc = {
 };
 w.LMi18n = { setLang: (n) => langs.push(n) };
 vm.createContext(lc);
+testHelpers.loadNamespace(lc);
 vm.runInContext(settingsIoSrc, lc);
 w._lmImportSet('gamemode', ':experimental');
 w._lmImportSet('previousnickname', 'Me');
@@ -322,6 +324,7 @@ delete w.LMi18n.code;
     const st = { languagemod: 'null', gamemode: ':ffa', note2: '' };
     const ec = { window: {}, localStorage: { getItem: (k) => (k in st ? st[k] : null) } };
     vm.createContext(ec);
+    testHelpers.loadNamespace(ec);
     vm.runInContext(settingsIoSrc, ec);
     const out = ec.window.parseLegendJSONAPI({}).legendSettings;
     check('Legend export: keys never stored are left out (no empty language, no 0.0.0.0:0), stored ones kept, an empty stored one too', settingsIoSrc.length > 0 &&
@@ -358,6 +361,7 @@ delete w.LMi18n.code;
         };
         c.window = { _lmImportReload: [] };
         vm.createContext(c);
+        testHelpers.loadNamespace(c);
         vm.runInContext(settingsIoSrc, c);
         return { c, asked };
     };
@@ -401,6 +405,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         const c = { localStorage: ls, String, Object, Array, confirm: () => true, $: () => ({ length: 0 }) };
         c.window = { LegendJSON: { legendSettings: legend }, _lmImportReload: [], toastr: { error: (m) => shown.push(m) }, _lmG1tag: (_t, k, v) => k + ':' + v.join(), LMi18n: { setLang: (n) => bootLangs.push(n) } };
         vm.createContext(c);
+        testHelpers.loadNamespace(c);
         vm.runInContext(settingsIoSrc + '\nthis._save = window.saveLegendJSONAPI; this._takeTx = window.LM.settings.importTx; this._switchOff = window.LM.settings.importSwitchOff;', c);
         return { c, shown, langs: bootLangs };
     };
@@ -422,6 +427,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
             localStorage: mk({ Userscript1: '', Userscripttexture1: 'one()', UserscriptEnabled1: '1', Userscripttext11: 'My HUD', Userscript2: '', Userscripttexture2: 'two()', UserscriptEnabled2: '0', Userscripttext12: 'Old bot' })
         };
         vm.createContext(ec);
+        testHelpers.loadNamespace(ec);
         vm.runInContext(settingsIoSrc, ec);
         const file = ec.window.parseLegendJSONAPI({}).legendSettings;
         const lsU = mk({});
@@ -569,6 +575,7 @@ check('Legend: the list starts with each Legend Mod import, none without it', /w
         }
     });
     vm.createContext(c);
+    testHelpers.loadNamespace(c);
     vm.runInContext(settingsIoSrc + '\n' + settingsUiSrc + '\nwindow._imp = window.LegendSettingsImport;', c);
     const sw = { isChecked: () => true };
     c._imp(sw);

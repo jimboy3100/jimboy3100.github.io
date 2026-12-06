@@ -130,7 +130,8 @@
             var el = /** @type {(HTMLElement & { value: string | null }) | null} */ ((document.getElementById(item[0])) as (HTMLElement & { value: string | null }) | null);
             if (!el) return;
             el.value = localStorage.getItem(item[1]);
-            if ($('#' + item[0]).val() !== '' && typeof window[item[2]] === 'function') window[item[2]]();
+            var setter = $('#' + item[0]).val() !== '' ? window.lmWinGet(item[2]) : undefined;
+            if (typeof setter === 'function') setter.call(window);
         });
 
         ['discwebhook1', 'discwebhook2'].forEach(function (id, idx) {
@@ -140,7 +141,8 @@
             var val = $('#' + id).val();
             if (val !== '' && val != null) {
                 var fn = idx === 0 ? 'setdiscwebhook1' : 'setdiscwebhook2';
-                if (typeof window[fn] === 'function') window[fn]();
+                var setWebhook = window.lmWinGet(fn);
+                if (typeof setWebhook === 'function') setWebhook.call(window);
             }
         });
 

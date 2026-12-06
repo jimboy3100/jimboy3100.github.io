@@ -5,6 +5,7 @@
 import sourcePaths = require('./lib/source-paths');
 import fs = require('fs');
 import vm = require('vm');
+import testHelpers = require('./lib/test-helpers');
 import path = require('path');
 import i18n = require('./lib/i18n-env');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath, readEveryModule } = sourcePaths;
@@ -65,6 +66,7 @@ interface DiscCtx {
 const ctx: DiscCtx = { JSON, Math, String, Array, Object, Number };
 ctx.window = ctx;
 vm.createContext(ctx);
+testHelpers.loadNamespace(ctx);
 i18n(ctx);
 vm.runInContext(src, ctx);
 const api = ctx.LMDiscovery!;

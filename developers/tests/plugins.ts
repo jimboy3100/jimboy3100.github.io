@@ -8,6 +8,7 @@
 import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
+import testHelpers = require('./lib/test-helpers');
 import crypto = require('crypto');
 import sourcePaths = require('./lib/source-paths');
 import i18n = require('./lib/i18n-env');
@@ -373,6 +374,7 @@ function pluginsPage(store: Record<string, string>, noOwner?: boolean) {
     };
     ctx.window = ctx;
     vm.createContext(ctx);
+    testHelpers.loadNamespace(ctx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'userscripts', 'userscripts.js'), 'utf8'), ctx);
     const user = (sel: string, v: string) => { node(sel).v = v; node(sel).on.blur.forEach((h) => h.call(node(sel), { isTrigger: false })); };
     check('user scripts: a slot with pasted code starts with it', node('#Userscripttexture1').v === 'old()' && node('#Userscriptpages3>option:nth-child(1)').txt === 'Mine');

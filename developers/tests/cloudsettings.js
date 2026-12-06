@@ -8,6 +8,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
 const path = require("path");
 const vm = require("vm");
+const testHelpers = require("./lib/test-helpers");
 const { readSource: _lmReadSource } = sourcePaths;
 const code = _lmReadSource(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'settings', 'cloud-settings.js'));
 if (!code.includes('function SNEZOgarUpload') || !code.includes('function SNEZOgarDownload')) {
@@ -83,6 +84,7 @@ function setup(opts) {
     ctx.window = ctx;
     ctx.window.master = opts.master === undefined ? { context: 'google', accessToken: jwt } : opts.master;
     vm.createContext(ctx);
+    testHelpers.loadNamespace(ctx);
     vm.runInContext(code, ctx);
     return { ctx: ctx, reqs, toasts, posts, confirmations, get imported() { return imported; }, get clicked() { return clicked; }, get prompted() { return prompted; } };
 }

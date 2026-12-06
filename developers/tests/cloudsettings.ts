@@ -6,6 +6,7 @@
 import sourcePaths = require('./lib/source-paths');
 import path = require('path');
 import vm = require('vm');
+import testHelpers = require('./lib/test-helpers');
 const { readSource: _lmReadSource } = sourcePaths;
 
 const code = _lmReadSource(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'settings', 'cloud-settings.js'));
@@ -102,6 +103,7 @@ function setup(opts: SetupOpts) {
   ctx.window = ctx;
   ctx.window.master = opts.master === undefined ? { context: 'google', accessToken: jwt } : opts.master;
   vm.createContext(ctx);
+  testHelpers.loadNamespace(ctx);
   vm.runInContext(code, ctx);
   return { ctx: ctx as CloudReadyCtx, reqs, toasts, posts, confirmations, get imported() { return imported; }, get clicked() { return clicked; }, get prompted() { return prompted; } };
 }

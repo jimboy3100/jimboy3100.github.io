@@ -78,11 +78,11 @@
         (function (slot) {
             var leaderName = 'Leader' + (slot + 10);
             var teamerName = 'Teamer' + (slot + 10);
-            if (typeof window[leaderName] !== 'function') {
-                window[leaderName] = function () { leaderSkinReport('Leaderboard', slot); };
+            if (typeof window.lmWinGet(leaderName) !== 'function') {
+                window.lmWinSet(leaderName, function () { leaderSkinReport('Leaderboard', slot); });
             }
-            if (typeof window[teamerName] !== 'function') {
-                window[teamerName] = function () { leaderSkinReport('Teamboard', slot); };
+            if (typeof window.lmWinGet(teamerName) !== 'function') {
+                window.lmWinSet(teamerName, function () { leaderSkinReport('Teamboard', slot); });
             }
         })(n);
     }

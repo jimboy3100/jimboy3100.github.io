@@ -10,6 +10,7 @@
 import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
+import testHelpers = require('./lib/test-helpers');
 import sourcePaths = require('./lib/source-paths');
 const { readEngineCore } = sourcePaths;
 
@@ -308,6 +309,7 @@ function sender(ds: Record<string, unknown>, opt?: { href?: string; origin?: str
     };
     sctx.window = sctx;
     vm.createContext(sctx);
+    testHelpers.loadNamespace(sctx);
     try { vm.runInContext((o.prefix || '') + block, sctx); sctx.ok = true; } catch (e) { if (!o.prefix) throw e; sctx.ok = false; }
     sctx._msg = wl.message;
     sctx._flush = () => { const t = timers.splice(0); t.forEach(fn => fn && fn()); };

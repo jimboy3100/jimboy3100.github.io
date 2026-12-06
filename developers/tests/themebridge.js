@@ -12,6 +12,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const testHelpers = require("./lib/test-helpers");
 const sourcePaths = require("./lib/source-paths");
 const { readEngineCore } = sourcePaths;
 const root = path.join(__dirname, '..', '..');
@@ -233,6 +234,7 @@ function sender(ds, opt) {
     };
     sctx.window = sctx;
     vm.createContext(sctx);
+    testHelpers.loadNamespace(sctx);
     try {
         vm.runInContext((o.prefix || '') + block, sctx);
         sctx.ok = true;

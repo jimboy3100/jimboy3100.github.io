@@ -6,6 +6,7 @@
 import sourcePaths = require('./lib/source-paths');
 import fs = require('fs');
 import vm = require('vm');
+import testHelpers = require('./lib/test-helpers');
 import i18n = require('./lib/i18n-env');
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 
@@ -90,6 +91,7 @@ ctx.window = ctx;
 ctx.localStorage = makeStorage(0);
 ctx.textLanguage = { bgColor: 'Background', hudScale: '<b>HUD</b> scale', messageSound: 'Message notification sound' };
 vm.createContext(ctx);
+testHelpers.loadNamespace(ctx);
 i18n(ctx as unknown as Parameters<typeof i18n>[0]);
 /* the real schema: preset maps, defaultSettings + LM_THEME_DEFAULTS + lmThemeValue, the gameplay settings validator */
 vm.runInContext(cut('var themePresets = {', 'var defaultSettings = {'), ctx);

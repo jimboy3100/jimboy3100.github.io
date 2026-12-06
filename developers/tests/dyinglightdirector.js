@@ -11,6 +11,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const sourcePaths = require("./lib/source-paths");
 const vm = require("vm");
+const testHelpers = require("./lib/test-helpers");
 const { readSource: _lmReadSource } = sourcePaths;
 const rd = (f) => _lmReadSource(f).replace(/\r\n/g, '\n');
 const main = rd('ogario/ogario.v4.js'), dl = rd('extras/dyinglight.js');
@@ -1258,6 +1259,7 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
     {
         /* a Legend page opened from the mod (link token / message) gets the colours as shown, for
          * that page only: the saved theme stays the player's, the player's colours once cleared */
+        testHelpers.loadNamespace(ctx);
         vm.runInContext(rd('LMexpress/modules/utils/css-color.js') + '\n' + rd('LMexpress/modules/theme/theme-data.js'), ctx);
         ctx.$ = () => ({ val: () => '' });
         const saved = JSON.stringify(ctx.defaultSettings);

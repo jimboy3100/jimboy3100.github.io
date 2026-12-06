@@ -60,7 +60,7 @@
     function makeHudBgSetter(inputSel: string, storageKey: string, targetSel: string, globalVar: string, opts?: { isCanvas?: boolean }) {
         return function () {
             var val = $(inputSel).val();
-            window[globalVar] = val;
+            window.lmWinSet(globalVar, val);
             localStorage.setItem(storageKey, val);
             if (opts && opts.isCanvas) {
                 var css = typeof _lmCssUrl === 'function' ? _lmCssUrl(val) : 'none';
@@ -82,7 +82,7 @@
     function makeHudTextSetter(inputSel: string, storageKey: string, targetSel: string, globalVar: string) {
         return function () {
             var val = $(inputSel).val();
-            window[globalVar] = val;
+            window.lmWinSet(globalVar, val);
             localStorage.setItem(storageKey, val);
             $(targetSel).text(val);
         };
@@ -117,6 +117,6 @@
         setteambtext:    setteambtext
     };
     Object.keys(globals).forEach(function (name) {
-        if (typeof window[name] !== 'function') window[name] = globals[name];
+        if (typeof window.lmWinGet(name) !== 'function') window.lmWinSet(name, globals[name]);
     });
 })();

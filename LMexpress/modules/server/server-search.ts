@@ -542,6 +542,6 @@
         LegendModServerConnect: LegendModServerConnect
     };
     Object.keys(globals).forEach(function (name) {
-        if (typeof window[name] !== 'function') window[name] = globals[name];
+        if (typeof window.lmWinGet(name) !== 'function') window.lmWinSet(name, globals[name]);
     });
 })();

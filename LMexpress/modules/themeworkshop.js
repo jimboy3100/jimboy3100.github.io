@@ -613,13 +613,13 @@
         /** @type {TwBuiltin[]} */
         var out = [];
         BUILTIN_SETS.forEach(function (set) {
-            var src = W[set[1]];
+            var src = W.lmWinGet(set[1]);
             if (!isObj(src))
                 return;
-            Object.keys(src).forEach(function (key) {
-                if (!isObj(src[key]) || !/^[a-z0-9]+$/i.test(key))
+            Object.entries(src).forEach(function ([key, preset]) {
+                if (!isObj(preset) || !/^[a-z0-9]+$/i.test(key))
                     return;
-                out.push({ bid: set[0] + '-' + key.toLowerCase(), kind: set[0], key: key, name: cleanText(src[key].name, NAME_MAX) || key });
+                out.push({ bid: set[0] + '-' + key.toLowerCase(), kind: set[0], key: key, name: cleanText(preset.name, NAME_MAX) || key });
             });
         });
         return out;
@@ -628,7 +628,7 @@
     /** @param {TwBuiltin} b @returns {TwTheme | null} */
     function presetMap(b) {
         var set = BUILTIN_SETS.filter(function (x) { return x[0] === b.kind; })[0];
-        var src = set && W[set[1]], p = isObj(src) && own.call(src, b.key) ? src[b.key] : null;
+        var src = set && W.lmWinGet(set[1]), p = isObj(src) && own.call(src, b.key) ? src[b.key] : null;
         if (!isObj(p))
             return null;
         var defs = schema() || {}, raw = {};
@@ -705,8 +705,8 @@
         var t = Object.assign(Object.assign({}, d), m);
         /* lbTeammateColor is no theme value (a marker LMexpress passes on), but the old lists set
          * it with the preset: applied the same way here */
-        var set = BUILTIN_SETS.filter(function (x) { return x[0] === b.kind; })[0], p = W[set[1]][b.key];
-        if (own.call(p, 'lbTeammateColor') && has(d, 'lbTeammateColor')) {
+        var set = BUILTIN_SETS.filter(function (x) { return x[0] === b.kind; })[0], setSrc = W.lmWinGet(set[1]), p = isObj(setSrc) ? setSrc[b.key] : null;
+        if (isObj(p) && own.call(p, 'lbTeammateColor') && has(d, 'lbTeammateColor')) {
             var lv = W.lmThemeValue('lbTeammateColor', p.lbTeammateColor);
             if (lv !== undefined)
                 t.lbTeammateColor = lv;

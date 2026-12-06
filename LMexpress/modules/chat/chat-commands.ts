@@ -68,8 +68,8 @@
     for (var num in COMMANDS) {
         (function (n) {
             var fnName = 'msgcommand' + n + 'f';
-            if (typeof window[fnName] === 'undefined') {
-                window[fnName] = function () { msgcommand(n); };
+            if (typeof window.lmWinGet(fnName) === 'undefined') {
+                window.lmWinSet(fnName, function () { msgcommand(n); });
             }
         })(Number(num));
     }

@@ -5,6 +5,7 @@ import sourcePaths = require('./lib/source-paths');
 import fs = require('fs');
 import path = require('path');
 import vm = require('vm');
+import testHelpers = require('./lib/test-helpers');
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const root = path.join(__dirname, '..', '..');
@@ -421,6 +422,7 @@ ctx.LM.boot.bindEvents();
     };
     c.window = c;
     vm.createContext(c);
+    testHelpers.loadNamespace(c);
     vm.runInContext(_lmReadSource(path.join(root, 'LMexpress', 'modules', 'server', 'server-search.js')), c);
     c.searchHandler('agar.io/#ABCDEF');
     check('party link search: #Backtomenu is not hidden', hidden.indexOf('#Backtomenu') < 0, hidden.join());
@@ -478,6 +480,7 @@ for (const resp of [{ status: 200, response: '["aaaa-bbbb"]' }, { status: 404, r
     };
     bc.window = bc;
     vm.createContext(bc);
+    testHelpers.loadNamespace(bc);
     vm.runInContext(_lmReadSource(path.join(root, 'LMexpress', 'modules', 'admin', 'ban-system.js')), bc);
     bc.UIDcontroller!();
     cb!(resp);

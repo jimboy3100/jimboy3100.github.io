@@ -9,6 +9,7 @@ import tsApi = require('typescript');
 import sourceAst = require('./lib/source-ast');
 import inlineFixture = require('./lib/inline-fixture');
 import sourcePaths = require('./lib/source-paths');
+import testHelpers = require('./lib/test-helpers');
 
 const { compileClassic } = require('../tools/build-typescript.js') as {
     compileClassic(ts: typeof tsApi, source: string, file: string): string;
@@ -1301,6 +1302,7 @@ function verifyStartupCoordination(): void {
     srvCtx.window = srvCtx;
     Object.assign(srvCtx, { getParameterByName: () => null, deleteGamemode() { }, legendmod: { _connectSeq: 1, integrity: true } });
     /* the game mode's writer (world-state.js lmSetGameMode, STATE-5), which server-search.js and auto-join.js call */
+    testHelpers.loadNamespace(vm.createContext(srvCtx));
     vm.runInNewContext(sourcePaths.readWorldSetters(root) + fs.readFileSync(path.join(root, 'LMexpress/modules/server/server-search.js'), 'utf8'), srvCtx);
     curDomTok = '';
     const waitTokens: string[] = [];
@@ -2179,6 +2181,7 @@ function verifyAutoJoinLifecycle(): void {
         } as unknown as AutoJoinCtx;
         ctx.window = ctx;
         vm.createContext(ctx);
+        testHelpers.loadNamespace(ctx);
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/master/master-client.js'), 'utf8'), ctx);
         Object.assign(ctx.master, { region: 'US', gameMode: ':party' });
         vm.runInContext(launchParams, ctx);

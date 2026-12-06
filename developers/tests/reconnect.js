@@ -16,6 +16,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const testHelpers = require("./lib/test-helpers");
 const util = require("util");
 const sourcePaths = require("./lib/source-paths");
 const hostHelpers = require("./lib/host-helpers");
@@ -2541,6 +2542,7 @@ pending.push((async () => {
             _lmMaster_config: true, LMagarioheaders: {}
         });
         vm.createContext(ctx);
+        testHelpers.loadNamespace(ctx);
         vm.runInContext(_lmReadSource('LMexpress/engine/master/master-client.js'), ctx);
         /* the mode of a Private list entry (one helper for the list and ?sip= links) */
         const gmHelper = rg.indexOf('function _lmPrivateGameMode(val) {') >= 0 ? block(rg, 'function _lmPrivateGameMode(val) {') + '\n' : '';

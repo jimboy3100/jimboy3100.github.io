@@ -9,6 +9,7 @@
 'use strict';
 import sourcePaths = require('./lib/source-paths');
 import vm = require('vm');
+import testHelpers = require('./lib/test-helpers');
 
 const { readSource: _lmReadSource } = sourcePaths;
 const rd = (f: string): string => _lmReadSource(f).replace(/\r\n/g, '\n');
@@ -1393,6 +1394,7 @@ check('the new settings: off by default with Dying Light, immersive, full sound,
     {
         /* a Legend page opened from the mod (link token / message) gets the colours as shown, for
          * that page only: the saved theme stays the player's, the player's colours once cleared */
+        testHelpers.loadNamespace(ctx);
         vm.runInContext(rd('LMexpress/modules/utils/css-color.js') + '\n' + rd('LMexpress/modules/theme/theme-data.js'), ctx);
         ctx.$ = () => ({ val: () => '' });
         const saved = JSON.stringify(ctx.defaultSettings);

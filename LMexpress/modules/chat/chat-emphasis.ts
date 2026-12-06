@@ -15,7 +15,7 @@
     function setDiscordWebhook(slot: number) {
         var val = $('#discwebhook' + slot).val();
         var varName = 'discwebhook' + slot;
-        window[varName] = val;
+        window.lmWinSet(varName, val);
         if (~val.indexOf('discordapp.com/api/webhooks/') || ~val.indexOf('discord.com/api/webhooks/')) {
             localStorage.setItem(varName, val);
             /* once per session, through the one feature loader (feature-loaders.js) */
@@ -56,7 +56,7 @@
 
         function initialize() {
             cfg = cfgOrg;
-            global[my.name] = { my: my, stat: stat, cfg: cfg };
+            global.lmWinSet(my.name, { my: my, stat: stat, cfg: cfg });
             stat.obs_hist = new MutationObserver(function (mutations) {
                 mutations.forEach(function (mutation) { my.hist_add(mutation.addedNodes); });
             });

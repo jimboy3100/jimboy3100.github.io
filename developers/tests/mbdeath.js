@@ -3008,6 +3008,7 @@ function death(o) {
     };
     c.window = c;
     vm.createContext(c);
+    testHelpers.loadNamespace(c);
     let threw = null;
     try {
         vm.runInContext(ss, c);

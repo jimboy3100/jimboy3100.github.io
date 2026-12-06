@@ -10,6 +10,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const testHelpers = require("./lib/test-helpers");
 const crypto = require("crypto");
 const sourcePaths = require("./lib/source-paths");
 const i18n = require("./lib/i18n-env");
@@ -316,6 +317,7 @@ function pluginsPage(store, noOwner) {
     };
     ctx.window = ctx;
     vm.createContext(ctx);
+    testHelpers.loadNamespace(ctx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'userscripts', 'userscripts.js'), 'utf8'), ctx);
     const user = (sel, v) => { node(sel).v = v; node(sel).on.blur.forEach((h) => h.call(node(sel), { isTrigger: false })); };
     check('user scripts: a slot with pasted code starts with it', node('#Userscripttexture1').v === 'old()' && node('#Userscriptpages3>option:nth-child(1)').txt === 'Mine');

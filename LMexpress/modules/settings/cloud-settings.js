@@ -257,8 +257,8 @@
     };
     for (var name in globals) {
         if (Object.prototype.hasOwnProperty.call(globals, name)) {
-            if (typeof window[name] === 'undefined') {
-                window[name] = globals[name];
+            if (typeof window.lmWinGet(name) === 'undefined') {
+                window.lmWinSet(name, globals[name]);
             }
         }
     }

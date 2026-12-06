@@ -159,7 +159,7 @@
         localStorage.setItem('Userscripttext1' + slot, '');
         $('#Userscript' + letter).val('');
         localStorage.setItem('Userscript' + slot, '');
-        window['Userscript' + slot] = '';
+        window.lmWinSet('Userscript' + slot, '');
         _lmUserscriptSetEnabled(slot, false);
     }
 
@@ -175,7 +175,7 @@
     }
 
     for (var s = 1; s <= 5; s++) {
-        window['Userscripttext1' + s] = _makeSlotNameHandler(s);
+        window.lmWinSet('Userscripttext1' + s, _makeSlotNameHandler(s));
     }
 
     /** @param {number} slot */
@@ -197,17 +197,17 @@
                 return false;
             }
             var newUrl = $('#Userscript' + letter).val();
-            var prevUrl = window[urlKey];
+            var prevUrl = window.lmWinGet(urlKey);
             var fetchable = !!safeUrl(String(newUrl || ''));
             if (!e.isTrigger && newUrl !== '' && newUrl !== prevUrl) {
                 _lmUserscriptSetEnabled(slot, fetchable);
                 window._lmUsAsk[slot] = fetchable;
             }
             if (newUrl === '' && prevUrl) {
-                window[urlKey] = '';
+                window.lmWinSet(urlKey, '');
                 localStorage.setItem(urlKey, '');
             } else if (newUrl !== '' && newUrl !== prevUrl) {
-                window[urlKey] = newUrl;
+                window.lmWinSet(urlKey, newUrl);
                 localStorage.setItem(urlKey, newUrl);
                 if (fetchable) $.get(newUrl, null, /** @param {string} code */ function (code: string) {
                     $('#Userscripttexture' + slot).val(code);
@@ -224,12 +224,12 @@
                 if (code !== localStorage.getItem(texKey) && code !== window._lmUsRan[slot]) {
                     _lmUserscriptSetEnabled(slot, false);
                 }
-                window[texKey] = code;
+                window.lmWinSet(texKey, code);
                 localStorage.setItem(texKey, code);
             } else if (!$('#Userscript' + letter).val() && localStorage.getItem(texKey)) {
                 /* the pasted code of a slot without a URL cleared: saved, and the slot off (the old
                  * code ran again at the next start) */
-                window[texKey] = '';
+                window.lmWinSet(texKey, '');
                 localStorage.setItem(texKey, '');
                 _lmUserscriptSetEnabled(slot, false);
             }
@@ -254,10 +254,11 @@
         var storedName = localStorage.getItem(nameKey);
         /** @type {HTMLInputElement} */ ((document.getElementById('Userscripttext' + letter)) as HTMLInputElement).value = /** @type {string} */ ((storedName) as string);
         /* the slot list shows the stored name too (its option took it only when the box lost focus) */
-        if (storedName) window[nameKey]();
+        var nameHandler = storedName ? window.lmWinGet(nameKey) : null;
+        if (typeof nameHandler === 'function') nameHandler.call(window);
         $('#Userscript' + letter).val(localStorage.getItem(urlKey));
         if (!_lmUserscriptEnabled(slot)) {
-            window[urlKey] = $('#Userscript' + letter).val();
+            window.lmWinSet(urlKey, $('#Userscript' + letter).val());
             /** @type {HTMLTextAreaElement} */ ((document.getElementById('Userscripttexture' + slot)) as HTMLTextAreaElement).value = /** @type {string} */ ((localStorage.getItem(texKey)) as string);
         } else if ($('#Userscript' + letter).val() !== '') {
             $('#Userscript' + letter).blur();

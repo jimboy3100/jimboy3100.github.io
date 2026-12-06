@@ -18,6 +18,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const testHelpers = require("./lib/test-helpers");
 const differential = require("./lib/differential");
 const root = path.resolve(__dirname, '../..');
 const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -594,6 +595,7 @@ async function runRest() {
             ctx.window = ctx;
             ctx.self = ctx;
             vm.createContext(ctx);
+            testHelpers.loadNamespace(ctx);
             if (o.withValidator !== false)
                 vm.runInContext(valSrc, ctx, { filename: 'shop-config-validation.js' });
             vm.runInContext(resSrc, ctx, { filename: 'skin-config-resolver.js' });
@@ -794,6 +796,7 @@ async function runRest() {
             ctx.window = ctx;
             ctx.self = ctx;
             vm.createContext(ctx);
+            testHelpers.loadNamespace(ctx);
             vm.runInContext(valSrc, ctx, { filename: 'shop-config-validation.js' });
             vm.runInContext(resSrc, ctx, { filename: 'skin-config-resolver.js' });
             vm.runInContext(buySrc, ctx, { filename: 'shop-buy-skin.js' });
@@ -1817,6 +1820,7 @@ async function runRest() {
         };
         uCtx.window = uCtx;
         vm.createContext(uCtx);
+        testHelpers.loadNamespace(uCtx);
         vm.runInContext(rd('LMexpress/modules/utils/css-color.js'), uCtx, { filename: 'css-color.js' });
         vm.runInContext(rd('LMexpress/modules/skins/skin-utils.js'), uCtx, { filename: 'skin-utils.js' });
         const skinsApi = uCtx.LM.skins;
