@@ -140,6 +140,9 @@ Use [GitHub Issues](https://github.com/jimboy3100/jimboy3100.github.io/issues) a
 
 Legend Mod is open source. Want to build your own agar.io mod?
 
+- 🧭 [Developer hub](developers/README.md) — Prerequisites, the ten-minute path, the command cheat sheet and every developer document
+- 📐 [AGENTS.md](AGENTS.md) — Working rules, verification and architecture checks for every change
+- 🏗️ [ARCHITECTURE.md](ARCHITECTURE.md) — Layers, load order and who owns which state
 - 📖 [Developer Guide](https://www.legendmod.ml/developers/) — Build your own OGario mod
 - 🎬 [Video Skins Guide](https://www.legendmod.ml/developers/videoskins.html) — Create animated skins
 - 🔌 [LMEvents API](developers/LMEvents.md) — React to game events (spawn, death, chat, mass, leaderboard)
