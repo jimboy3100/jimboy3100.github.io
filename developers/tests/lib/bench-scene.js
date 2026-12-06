@@ -40,10 +40,12 @@
             out.push(scene({ bodies: 150, food: 2000 }), scene({ bodies: 150, food: 2000, bots: 0.004, botSkins: false }), scene({ bodies: 150, food: 2000, bots: 0.0001 }), scene({ bodies: 150, food: 2000, bots: 0.004 }));
             return out;
         }
-        if (kind === 'fullmap') {
-            out.push(scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 16, socketIds: true }), scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 1, socketIds: true }));
-            return out;
-        }
+        if (kind === 'fullmap')
+            return [scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 16, socketIds: true }),
+                scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 1, socketIds: true })];
+        /* the measurement protocol (issue 115): 1p/2p/3p, crowd, Full Map 16 tiles and single, a 6-unit multibox, skin churn */
+        if (kind === 'protocol')
+            return matrix('quick').concat(matrix('fullmap').slice(1), [scene({ bodies: 1000, food: 10000, sockets: 6 }), scene({ bodies: 150, food: 2000, bots: 0.004 })]);
         if (kind === 'quick') {
             out.push(scene({ bodies: 100, food: 2000 }), scene({ bodies: 1000, food: 10000 }), scene({ bodies: 1000, food: 10000, sockets: 2 }), scene({ bodies: 500, food: 2000, layout: 'crowd' }), scene({ bodies: 1000, food: 10000, sockets: 3 }), scene({ bodies: 400, food: 10000, layout: 'fullmap', sockets: 16, socketIds: true }));
             return out;
@@ -1751,7 +1753,7 @@
             frames: fr.iv.length, secs: r2(fr.secs), fps: r2(fr.iv.length / fr.secs), ticksPerSec: r2(fr.ticks / fr.secs),
             glShare: fr.iv.length ? r2(fr.glFrames / fr.iv.length) : 0,
             whyCounts: fr.whyCounts, present: fr.present, pixi: fr.pixi,
-            frameMs: dist(fr.iv), renderMs: dist(fr.rt), packetMsPerSec: r2(fr.packetMs / fr.secs), longTasks: fr.longTasks,
+            frameMs: dist(fr.iv), renderMs: dist(fr.rt), packetMsPerSec: r2(fr.packetMs / fr.secs), longTasks: fr.longTasks, rafIntervalsMs: o.raw ? fr.iv.map(r2) : undefined,
             stages: {}, counts: cnt, world: worldEnd, foodObs: foodEnd, heapMB: { before: heap0, after: heapMB() }, errors: s.errors, missingStages: s.missing
         };
         var n = Math.max(1, fr.iv.length);

@@ -325,7 +325,7 @@
   "developers/tests/animskins.ts": {"nonNull":17},
   "developers/tests/auditmedia.ts": {"as":7,"nonNull":6},
   "developers/tests/bench-dense.ts": {"as":2,"nonNull":7},
-  "developers/tests/bench.ts": {"as":22,"nonNull":73},
+  "developers/tests/bench.ts": {"as":18,"nonNull":73},
   "developers/tests/bot-update-check.test.cts": {"as":1},
   "developers/tests/bots.ts": {"as":32,"unknownAs":3,"nonNull":114},
   "developers/tests/boundaries.ts": {"as":1},

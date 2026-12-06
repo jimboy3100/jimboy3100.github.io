@@ -7,17 +7,29 @@
  *   developers/tests/out/bench-<label>/       per scene: <scene>.png (deterministic world frame)
  *                                             and <scene>-page.png (the whole page)
  * Started by node developers/tests/bench.js (see there) with these options:
- *   --preset quick|default|full|bots   scene list (default: default)
+ *   --preset quick|default|full|bots|protocol   scene list (default: default; protocol: the scenes of the
+ *                                 measurement protocol, developers/bench/README.md)
  *   --scenes a,b                  only these scene names (from the preset)
  *   --repo DIR                    the checkout to serve (default: this one)
  *   --label NAME                  output name (default: date and time)
  *   --compare LABEL|FILE.json     a previous run: per-scene deltas and a pixel diff of the frames
  *   --warm MS / --measure MS      warm-up and measured time per scene (default 2000 / 4000)
  *   --repeat N                    measure every scene N times, report the median run by render p50 of the
- *                                 valid ones (no errors, no failed present, the usual backend); every
- *                                 repeat stays in the scene's repeats with its validity and CPU speed check
+ *                                 valid ones (no errors, no failed present, the usual backend, no live
+ *                                 profiler); every repeat stays in the scene's repeats with its validity
+ *                                 and CPU speed check
  *   --no-capture                  no screenshots
- *   --vsync                       keep Chrome's frame rate limit (default: unthrottled frames)
+ *   --vsync                       keep Chrome's frame rate limit (default: unthrottled frames); headless,
+ *                                 that is Chrome's virtual frame clock, not a display
+ *   --refresh-hz N                the display rate the run was made on (meta.refreshHz, declared, not
+ *                                 measured); without it the report says display unknown
+ *   --raw-intervals               keep every RAF callback interval of the measured window (ms) in the
+ *                                 scene's rafIntervalsMs (and in each repeat's); never stored in a baseline
+ * Every scene records the page's clientProfiler state before and after it (profiler: hud, net): the
+ * bench's own stage timing and the live profiler histograms never measure together, so a repeat with
+ * either on is not valid and bench.js fails the scene (timings INVALID). meta also keeps PixiJS's
+ * version and renderer, the CPU threads and device memory (information; not part of the same-machine
+ * check).
  *   --profile                     also a CPU profile of each scene: the 25 functions with the most
  *                                 self time (sampling slows the scene down; numbers are for finding
  *                                 the hot spots, not for comparing runs)
@@ -116,7 +128,12 @@ interface BenchResultRow {
     extra?: unknown;
     profile?: { fn: string; at: string; ms: number }[];
     alloc?: { secs: number; frames: number; totalKBps: number; perFrameKB: number; top: { fn: string; at: string; kBps: number }[] };
-    repeats?: { fps: number; frameP50: number; frameP95: number; frameP99: number; renderP50: number; renderP95: number; glShare: number; samples: number; longTasks?: { count: number; msPerSec: number; max: number } | undefined; backend?: string | undefined; valid: boolean; calibrationMs?: number | undefined }[];
+    /* the page's clientProfiler during the scene (null: no profiler in the page) */
+    profiler?: ProfilerState | null;
+    /* --raw-intervals: every RAF callback interval of the measured window, ms */
+    rafIntervalsMs?: number[] | undefined;
+    repeats?: { fps: number; frameP50: number; frameP95: number; frameP99: number; renderP50: number; renderP95: number; glShare: number; samples: number; longTasks?: { count: number; msPerSec: number; max: number } | undefined; backend?: string | undefined; valid: boolean; calibrationMs?: number | undefined;
+        profiler?: ProfilerState | null | undefined; rafIntervalsMs?: number[] | undefined }[];
     capture?: { file: string; gl: boolean; layers: string[]; world: unknown };
     diff?: { sizeDiffers?: boolean; max: number; differingPct: number };
     frames: number;
@@ -148,7 +165,16 @@ interface BenchMeta {
     adapter: AdapterIdentity | null;
     settings: Record<string, unknown> | null;
     aa: AaIdentity | null;
+    /* information, not part of the same-machine check (older runs lack them): the display rate the
+     * run declared (--refresh-hz; null: unknown), PixiJS's version and renderer, CPU threads and
+     * device memory, and the live profiler of any scene (OR over the scenes) */
+    refreshHz?: number | null;
+    pixi?: { version: string | null; renderer: string | null } | null;
+    cpu?: { cores: number | null; memoryGB: number | null } | null;
+    profiler?: ProfilerState | null;
 }
+/* the page's clientProfiler: the HUD's histograms (isEnabled) and the network capture (netOn) */
+interface ProfilerState { hud: boolean; net: boolean }
 /* the anti-aliasing of the context that drew (asked for: the setting when it was made; got: what the
  * browser gave, null where it is not known, as on WebGPU); null: no GPU context (Canvas2D) */
 interface AaIdentity { asked: boolean; got: boolean | null }
@@ -245,6 +271,9 @@ function fmtRow(r: BenchResultRow, prev?: BenchResultRow | null): string {
         r.diff ? (r.diff.sizeDiffers ? 'size' : r.diff.max + ' / ' + r.diff.differingPct + '%') : ''].join(' | ') + ' |';
 }
 
+/* what the numbers are (the reports of bench.js --run, --compare-renderers and --compare-repos) */
+const MEASURE_LABELS = 'Frame ms are RAF callback intervals (frame-begin times), not presentation intervals; presentation-to-display is UNKNOWN; unthrottled headless runs have no display rate; byte counters are payload estimates, not VRAM.';
+
 function summaryMd(meta: BenchMeta, results: readonly BenchResultRow[], prevByName?: Record<string, BenchResultRow> | null): string {
     const L: string[] = [];
     L.push('# Dense-world benchmark ' + meta.label, '');
@@ -253,6 +282,10 @@ function summaryMd(meta: BenchMeta, results: readonly BenchResultRow[], prevByNa
     L.push('- ' + meta.warm + ' ms warm-up, ' + meta.measure + ' ms measured per scene' + (meta.repeat > 1 ? ', median of ' + meta.repeat + ' runs' : '') + (meta.compare ? '; deltas against ' + meta.compare : ''));
     L.push('- machine speed check: CPU ' + meta.calibrationMs + ' ms, GPU ' + meta.calibrationGpuMs + ' ms (fixed workloads in the page; higher while other programs keep the machine busy)');
     if (meta.settings) L.push('- settings: ' + JSON.stringify(meta.settings));
+    L.push('- display: ' + displayText(meta));
+    const px = meta.pixi, cpu = meta.cpu;
+    if (px || cpu) L.push('- PixiJS ' + ((px && px.version) || '?') + ' (' + ((px && px.renderer) || 'no renderer') + '), CPU ' + ((cpu && cpu.cores) || '?') + ' threads / ' + ((cpu && cpu.memoryGB) || '?') + ' GB');
+    if (meta.profiler) L.push('- live profiler: ' + (profilerOn(meta.profiler) ? 'ON (hud ' + meta.profiler.hud + ', net ' + meta.profiler.net + '): timings INVALID' : 'off'));
     L.push('- anti-aliasing: ' + aaText(meta.aa));
     if (meta.adapter) L.push('- WebGPU adapter: ' + [meta.adapter.vendor, meta.adapter.architecture, meta.adapter.device, meta.adapter.description].filter(Boolean).join(' / ') + (meta.adapter.fallback ? ' (fallback adapter: numbers void)' : '') + ' (' + meta.adapter.source + ')');
     L.push('- page errors: ' + meta.errors.length, '');
@@ -264,6 +297,7 @@ function summaryMd(meta: BenchMeta, results: readonly BenchResultRow[], prevByNa
         'GPU ms: GPU time per frame from timer queries in that pass (WebGPU: drain, the time the queue takes to finish its work); information only, never gated or ranked.',
         'Long tasks: main-thread tasks of 50 ms or more while measuring. Food: copies of pellets on every connection, pellets the food pass draws, pellets of the world one of the connections sees (drawn above unique: drawn twice; below: lost).');
     L.push('A frame diff compares the deterministic world frame of each scene with the compared run (max channel difference / share of pixels that differ).');
+    L.push(MEASURE_LABELS);
     return L.join('\n') + '\n';
 }
 
@@ -346,13 +380,40 @@ function aaText(aa: AaIdentity | null | undefined): string {
 const AA_EXPR = '(function () { var d = window.drawRender, P = d && d._lmPixi, B = window.LMBenchDense;' +
     ' if (B && typeof B.detectBackend === "function" && B.detectBackend(d) === "canvas2d") return "null"; if (P && P.renderer && typeof P.aa === "boolean") return JSON.stringify({ asked: P.aa, got: typeof P.aaGot === "boolean" ? P.aaGot : null });' +
     ' return "null"; })()';
-/* a repeat that counts: no packet errors, no failed present, the backend most repeats had */
+/* the page expression for a scene's profiler state (null: no clientProfiler in the page) */
+const PROF_EXPR = '(function (p) { return JSON.stringify(p ? { hud: !!(p.isEnabled && p.isEnabled()), net: !!p.netOn } : null); })(window.clientProfiler)';
+/* the page expression for meta.pixi and meta.cpu (renderer.name as bench-scene.js detectBackend reads it) */
+const ENV_EXPR = 'JSON.stringify({ pixiVersion: (window.PIXI && PIXI.VERSION) || null, pixiRenderer: (window.drawRender && drawRender._lmPixi && drawRender._lmPixi.renderer && drawRender._lmPixi.renderer.name) || null,' +
+    ' cores: navigator.hardwareConcurrency || null, memoryGB: navigator.deviceMemory || null })';
+/* the profiler of a scene from the states before and after it: on if it was on at either */
+function profilerOf(before: ProfilerState | null, after: ProfilerState | null): ProfilerState | null {
+    if (!before && !after) return null;
+    return { hud: !!((before && before.hud) || (after && after.hud)), net: !!((before && before.net) || (after && after.net)) };
+}
+function parseProfiler(v: unknown): ProfilerState | null {
+    return v && typeof v === 'object' && 'hud' in v && 'net' in v ? { hud: !!v.hud, net: !!v.net } : null;
+}
+/* meta.pixi and meta.cpu from ENV_EXPR's value (anything missing: null) */
+function envMeta(v: unknown): { pixi: { version: string | null; renderer: string | null }; cpu: { cores: number | null; memoryGB: number | null } } {
+    const o: Record<string, unknown> = v && typeof v === 'object' ? { ...v } : {};
+    const s = (x: unknown): string | null => (typeof x === 'string' && x ? x : null), n = (x: unknown): number | null => (typeof x === 'number' && x > 0 ? x : null);
+    return { pixi: { version: s(o.pixiVersion), renderer: s(o.pixiRenderer) }, cpu: { cores: n(o.cores), memoryGB: n(o.memoryGB) } };
+}
+function profilerOn(p: ProfilerState | null | undefined): boolean {
+    return !!(p && (p.hud || p.net));
+}
+/* a repeat that counts: no packet errors, no failed present, the backend most repeats had, no live
+ * profiler (its histograms and the bench's stage timing never measure together) */
 function repeatValid(x: BenchResultRow, runs: readonly BenchResultRow[]): boolean {
     const n = new Map<string, number>();
     runs.forEach((r) => n.set(r.backend || '', (n.get(r.backend || '') || 0) + 1));
     let main = '', best = -1;
     n.forEach((c, b) => { if (c > best) { best = c; main = b; } });
-    return !x.errors && !(x.present && x.present.presentFailures) && (x.backend || '') === main;
+    return !x.errors && !(x.present && x.present.presentFailures) && (x.backend || '') === main && !profilerOn(x.profiler);
+}
+/* the display line of the report: declared rate, or unknown (headless: no display) */
+function displayText(meta: Pick<BenchMeta, 'refreshHz' | 'vsync'>): string {
+    return meta.refreshHz ? meta.refreshHz + ' Hz (declared)' : 'unknown (headless, ' + (meta.vsync ? 'virtual vsync clock' : 'unthrottled') + ')';
 }
 /* the repeat a scene reports: the median by render p50 of the valid ones (of all when none is
  * valid); every repeat stays in r.repeats with its validity */
@@ -373,6 +434,7 @@ async function main(argv: readonly string[]): Promise<number> {
     const warm = +opt('--warm', '2000'), measure = +opt('--measure', '4000'), repeat = Math.max(1, +opt('--repeat', '1') | 0);
     const capture = !has('--no-capture'), visible = has('--visible'), vsync = has('--vsync') || visible;
     const query = opt('--query', '').replace(/^\?/, '');
+    const refreshHz = +opt('--refresh-hz', '') > 0 ? +opt('--refresh-hz', '') : null, rawIv = has('--raw-intervals');
     let settings: Record<string, unknown> | null = null;
     if (has('--settings')) {
         try { settings = JSON.parse(opt('--settings', '')) as Record<string, unknown>; } catch (_e) { settings = null; }
@@ -387,7 +449,7 @@ async function main(argv: readonly string[]): Promise<number> {
     const only = opt('--scenes', '');
     if (only && !has('--preset')) {
         const byN = new Map<string, BenchSceneSpec>();
-        ['default', 'quick', 'fullmap', 'bots'].forEach((p) => B.matrix(p).forEach((s) => { if (!byN.has(s.name)) byN.set(s.name, s); }));
+        ['default', 'quick', 'fullmap', 'bots', 'protocol'].forEach((p) => B.matrix(p).forEach((s) => { if (!byN.has(s.name)) byN.set(s.name, s); }));
         list = [...byN.values()];
     }
     if (only) { const want = only.split(','); list = list.filter((s) => want.indexOf(s.name) >= 0); }
@@ -513,15 +575,19 @@ async function main(argv: readonly string[]): Promise<number> {
         let head = '';
         try { head = cp.execSync('git -C "' + repo + '" rev-parse --short HEAD', { encoding: 'utf8' }).trim(); } catch (_e) { }
         const results: BenchResultRow[] = [];
-        let gpu = '', canvas = '', dpr = 1;
+        let gpu = '', canvas = '', dpr = 1, profAll: ProfilerState | null = null;
+        const profilerState = async (): Promise<ProfilerState | null> => { try { return parseProfiler(JSON.parse(await evalJs<string>(PROF_EXPR))); } catch (_e) { return null; } };
         console.log('bench: ' + list.length + ' scene(s), ' + warm + ' ms warm-up + ' + measure + ' ms each' + (repeat > 1 ? ' x' + repeat : '') + ', out ' + outDir);
         for (const spec of list) {
             const runs: BenchResultRow[] = [];
             if (has('--profile')) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 200 }); await send('Profiler.start'); }
             const calibOf = new Map<BenchResultRow, number>();
             for (let k = 0; k < repeat; k++) {
-                const json = await evalJs<string>('LMBenchDense.run(' + JSON.stringify(spec) + ', ' + JSON.stringify({ warmMs: warm, measureMs: measure }) + ').then(function (r) { return JSON.stringify(r); })');
+                const prof0 = await profilerState();
+                const json = await evalJs<string>('LMBenchDense.run(' + JSON.stringify(spec) + ', ' + JSON.stringify(rawIv ? { warmMs: warm, measureMs: measure, raw: true } : { warmMs: warm, measureMs: measure }) + ').then(function (r) { return JSON.stringify(r); })');
                 const one = JSON.parse(json) as BenchResultRow;
+                one.profiler = profilerOf(prof0, await profilerState());
+                if (one.profiler) profAll = profilerOf(profAll, one.profiler);
                 runs.push(one);
                 /* repeats: the CPU speed check after each, kept with it (a busy repeat stays visible) */
                 if (repeat > 1) calibOf.set(one, await evalJs<number>('LMBenchDense.calibrate(function () { return performance.now(); })'));
@@ -557,7 +623,7 @@ async function main(argv: readonly string[]): Promise<number> {
                 fps: x.fps, frameP50: x.frameMs.p50, frameP95: x.frameMs.p95, frameP99: x.frameMs.p99,
                 renderP50: x.renderMs.p50, renderP95: x.renderMs.p95, glShare: x.glShare,
                 samples: x.frames, longTasks: x.longTasks ? { count: x.longTasks.count, msPerSec: x.longTasks.msPerSec, max: x.longTasks.max } : undefined,
-                backend: x.backend, valid: repeatValid(x, runs), calibrationMs: calibOf.get(x)
+                backend: x.backend, valid: repeatValid(x, runs), calibrationMs: calibOf.get(x), profiler: x.profiler, rafIntervalsMs: x.rafIntervalsMs
             }));
             gpu = r.gpu; canvas = r.canvas.join('x'); dpr = r.dpr;
             if (capture) {
@@ -582,6 +648,9 @@ async function main(argv: readonly string[]): Promise<number> {
         try { adapter = JSON.parse(await evalJs<string>('(LMBenchDense.adapterInfo ? LMBenchDense.adapterInfo(' + webgpu + ') : Promise.resolve(null)).then(function (a) { return JSON.stringify(a); })')) as AdapterIdentity | null; } catch (_e) { adapter = null; }
         let aa: AaIdentity | null = null;
         try { aa = JSON.parse(await evalJs<string>(AA_EXPR)) as AaIdentity | null; } catch (_e) { aa = null; }
+        let env: unknown = null;
+        try { env = JSON.parse(await evalJs<string>(ENV_EXPR)); } catch (_e) { env = null; }
+        const { pixi, cpu } = envMeta(env);
         await evalJs('LMBenchDense.stop(), true');
         calib.push(await evalJs<[number, number]>(speed));
         /* CPU: the slower of before and after, how busy the machine was during the run; GPU: after
@@ -590,7 +659,8 @@ async function main(argv: readonly string[]): Promise<number> {
         console.log('bench: machine speed check CPU ' + calib[0][0] + ' / ' + calib[1][0] + ' ms, GPU ' + calib[0][1] + ' / ' + calib[1][1] + ' ms (fixed workloads before / after; lower is faster)');
         const backends = results.map((r) => r && r.backend).filter((b): b is string => !!b);
         const backend = backends.length ? backends[0] : queryBackend(query);
-        const meta: BenchMeta = { label, repo, head, version: B.VERSION, backend, query: query || null, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs, calibrationBeforeMs: calib[0][0], calibrationAfterMs: calib[1][0], adapter, settings, aa };
+        const meta: BenchMeta = { label, repo, head, version: B.VERSION, backend, query: query || null, browser, gpu, canvas, dpr, scale: B.VIEW.scale, warm, measure, repeat, vsync, compare: cmp || null, setup, errors: [...new Set(errors)], date: new Date().toISOString(), calibrationMs, calibrationGpuMs, calibrationBeforeMs: calib[0][0], calibrationAfterMs: calib[1][0], adapter, settings, aa,
+            refreshHz, pixi, cpu, profiler: profAll };
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.json'), JSON.stringify({ meta, results }, null, 1));
         fs.writeFileSync(path.join(outRoot, 'bench-' + label + '.md'), summaryMd(meta, results, prev ? prevByName : null));
         console.log('bench: wrote ' + path.join(outRoot, 'bench-' + label + '.json') + ' and .md');
@@ -600,7 +670,8 @@ async function main(argv: readonly string[]): Promise<number> {
     } finally { cleanup(); }
 }
 
-const api = { main, summaryMd, fmtRow, findChrome, topAllocations, queryBackend, wantsWebGPU, webgpuFlags, gpuFlags, settingsScript, aaText, within, repeatValid, pickRepeat };
+const api = { main, summaryMd, fmtRow, findChrome, topAllocations, queryBackend, wantsWebGPU, webgpuFlags, gpuFlags, settingsScript, aaText, within, repeatValid, pickRepeat,
+    profilerOf, profilerOn, parseProfiler, envMeta, displayText, PROF_EXPR, ENV_EXPR, MEASURE_LABELS };
 Object.assign(module.exports, api);
 
 if (require.main === module) {

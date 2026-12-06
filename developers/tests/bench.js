@@ -11,8 +11,22 @@
  *   node developers/tests/bench.js --run [options]    the full table (lib/bench-client.js options:
  *                                                     --preset quick|default|full, --scenes a,b,
  *                                                     --compare LABEL, --repeat N, --profile,
- *                                                     --alloc-profile, ...)
+ *                                                     --alloc-profile, --refresh-hz N,
+ *                                                     --raw-intervals, ...)
+ *   node developers/tests/bench.js --compare-renderers [--backends pixi,canvas] [--rotate N]
+ *                                                     the same scenes on several backends
+ *   node developers/tests/bench.js --compare-repos A,B [--pairs N] [run options]
+ *                                                     two checkouts (revisions) in ABAB order: pair
+ *                                                     p runs A then B (even p) or B then A (odd p),
+ *                                                     both with this checkout's harness; per scene
+ *                                                     and pair VALID / INVALID(reasons) / MISSING /
+ *                                                     INCOMPARABLE, the B/A ratios of frame p95 and
+ *                                                     render p50, their geometric mean over the
+ *                                                     VALID pairs and the A-first / B-first means
+ *                                                     (order effect). No verdict or threshold.
  * Results: developers/tests/out/bench-<label>.json and .md (ignored by git).
+ * Frame ms are RAF callback intervals, not presentation intervals; a scene run with the live
+ * clientProfiler on (hud or net) is INVALID: the protocol is in developers/bench/README.md.
  *
  * The gate is generous so it does not flake: counts (draw calls, jelly points, frames drawn by
  * WebGL, world size) always count; timings only against a baseline from the same GPU and Chrome
@@ -25,6 +39,11 @@ const { readSource: _lmReadSource } = sourcePaths;
 const B = require('./lib/bench-scene.js');
 const BASELINE = path.join(__dirname, 'bench-baseline.json');
 const QUICK = { warm: 2500, measure: 3000 };
+/* a run's JSON (lib/bench-client.js out/bench-<label>.json, or the baseline) */
+function readRun(file) {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+const outJson = (label) => path.join(__dirname, 'out', 'bench-' + label + '.json');
 /* Thresholds of the gate (per scene): a failure needs a clear regression, not noise (other
  * programs on the machine easily double a timing; the label upload stall this was made to find
  * was 10x). */
@@ -117,6 +136,8 @@ function gate(base, cur) {
         /* the renderer fell back during the run: this scene measured another backend */
         if (r.backend && cur.meta.backend && r.backend !== cur.meta.backend)
             fail.push(n + ': backend ' + r.backend + ', the run\'s ' + cur.meta.backend + ' (mixed fallback)');
+        if (r.profiler && (r.profiler.hud || r.profiler.net))
+            fail.push(n + ': live profiler on during the run (hud ' + r.profiler.hud + ', net ' + r.profiler.net + '): bench _lmScope and clientProfiler histograms together, timings INVALID');
         if (!b) {
             info.push(n + ': not in the baseline');
             return;
@@ -212,6 +233,32 @@ function pixiLine(p) {
         '; bridge uploads ' + x.bridgeFrames + ' (' + x.bridgeSharePct + '% of presents, ' + x.bridgeMPxPerFrame + ' MPx/present)' +
         '; #canvas ink ' + x.ink + ' (off screen ' + x.inkOff + '); fxMiss ' + x.fxMiss + (why ? ' (' + why + ')' : '');
 }
+/* what the numbers are (lib/bench-client.js writes the same line under each run's table) */
+const MEASURE_LABELS = 'frame ms are RAF callback intervals (frame-begin times), not presentation intervals; presentation-to-display is UNKNOWN; unthrottled headless runs have no display rate; byte counters are payload estimates, not VRAM';
+/* why a scene of a run does not count (empty: it does): page or packet errors, lost stages, failed
+ * presents, another backend than want, fewer sockets than asked for, the live profiler on. The
+ * workload against the other runs is the caller's. */
+function rowReasons(run, r, want) {
+    const metaErrs = (run.meta && Array.isArray(run.meta.errors)) ? run.meta.errors.length : 0;
+    const presentFails = (r.present && r.present.presentFailures) || 0;
+    const reasons = [];
+    if (metaErrs)
+        reasons.push('page-errors:' + metaErrs);
+    if (r.errors)
+        reasons.push('packet-errors:' + r.errors);
+    if (r.missingStages && r.missingStages.length)
+        reasons.push('missing-stages');
+    if (presentFails)
+        reasons.push('present-failures:' + presentFails);
+    if (r.backend && r.backend !== want)
+        reasons.push('backend=' + r.backend + '!=expected:' + want);
+    const so = r.sockets;
+    if (so && typeof so.requested === 'number' && typeof so.actual === 'number' && so.actual !== so.requested)
+        reasons.push('sockets:' + so.actual + '/' + so.requested);
+    if (r.profiler && (r.profiler.hud || r.profiler.net))
+        reasons.push('profiler-on');
+    return reasons;
+}
 function compareSummary(runsByBackend, opts) {
     const order = (opts && opts.backends) || Object.keys(runsByBackend);
     const refKey = order[0];
@@ -225,6 +272,7 @@ function compareSummary(runsByBackend, opts) {
     if (!comparable)
         notes.push('INCOMPARABLE: GPU, WebGPU adapter, anti-aliasing, browser major, canvas, DPR, vsync or schema version differs across runs');
     notes.push('GPU ms is information only: never ranked or gated; n/a: the backend cannot measure the count');
+    notes.push(MEASURE_LABELS);
     const scenes = sceneOrder.map((name) => {
         const rows = {};
         const validEntries = [];
@@ -236,22 +284,7 @@ function compareSummary(runsByBackend, opts) {
                 return;
             }
             const want = EXPECTED_BACKEND[key] || key;
-            const metaErrs = (run.meta && Array.isArray(run.meta.errors)) ? run.meta.errors.length : 0;
-            const presentFails = (r.present && r.present.presentFailures) || 0;
-            const reasons = [];
-            if (metaErrs)
-                reasons.push('page-errors:' + metaErrs);
-            if (r.errors)
-                reasons.push('packet-errors:' + r.errors);
-            if (r.missingStages && r.missingStages.length)
-                reasons.push('missing-stages');
-            if (presentFails)
-                reasons.push('present-failures:' + presentFails);
-            if (r.backend && r.backend !== want)
-                reasons.push('backend=' + r.backend + '!=expected:' + want);
-            const so = r.sockets;
-            if (so && typeof so.requested === 'number' && typeof so.actual === 'number' && so.actual !== so.requested)
-                reasons.push('sockets:' + so.actual + '/' + so.requested);
+            const reasons = rowReasons(run, r, want);
             if (refCells === null && r.world && typeof r.world.cells === 'number')
                 refCells = r.world.cells;
             else if (refCells !== null && r.world && Math.abs(r.world.cells - refCells) > refCells * LIMITS.cellsTolerance + 2)
@@ -335,6 +368,81 @@ function compareSummary(runsByBackend, opts) {
                 o[x.key] = x.run.meta.adapter; return o; }, {}),
             aa: runs.reduce((o, x) => { if (x.run.meta && x.run.meta.aa !== undefined)
                 o[x.key] = x.run.meta.aa; return o; }, {}) },
+        scenes, notes, md: lines.join('\n') + '\n'
+    };
+}
+/* ---------------- revisions in ABAB order (--compare-repos) ---------------- */
+/* the order of pair p: even pairs A first, odd pairs B first (warm-up and thermal drift fall on both) */
+function pairOrder(p) {
+    return p % 2 ? ['B', 'A'] : ['A', 'B'];
+}
+function geoMean(v) {
+    return v.length ? Math.round(Math.exp(v.reduce((a, x) => a + Math.log(x), 0) / v.length) * 1000) / 1000 : null;
+}
+const ratioOf = (b, a) => (typeof a === 'number' && typeof b === 'number' && a > 0 && b > 0 ? Math.round(b / a * 1000) / 1000 : null);
+/* A (reference) and B runs by pair index (a[p], b[p]): per scene and pair the status and the B/A
+ * ratios; per scene the geometric means over the VALID pairs and per pair order. Both sides are
+ * judged against A's backend (pixi never against pixi-canvas). INVALID pairs stay listed and in
+ * the JSON, out of the means only. No verdict, no threshold. */
+function revisionSummary(a, b, label) {
+    const all = a.concat(b).filter((x) => x && Array.isArray(x.results));
+    const comparable = sameCompareEnv(all);
+    const want = (a[0] && a[0].meta && a[0].meta.backend) || 'pixi';
+    const pairs = Math.max(a.length, b.length);
+    const sceneOrder = [];
+    all.forEach((run) => run.results.forEach((r) => { if (sceneOrder.indexOf(r.name) < 0)
+        sceneOrder.push(r.name); }));
+    const num = (v) => (typeof v === 'number' ? v : null);
+    const scenes = sceneOrder.map((name) => {
+        const rows = [];
+        for (let p = 0; p < pairs; p++) {
+            const ra = a[p] && a[p].results.find((x) => x.name === name), rb = b[p] && b[p].results.find((x) => x.name === name);
+            const row = { pair: p, order: pairOrder(p).join(''), status: 'MISSING', valid: false,
+                aFrameP95: num(ra && ra.frameMs && ra.frameMs.p95), bFrameP95: num(rb && rb.frameMs && rb.frameMs.p95),
+                aRenderP50: num(ra && ra.renderMs && ra.renderMs.p50), bRenderP50: num(rb && rb.renderMs && rb.renderMs.p50),
+                ratioFrameP95: null, ratioRenderP50: null };
+            if (ra && rb) {
+                const reasons = rowReasons(a[p], ra, want).map((x) => 'A:' + x).concat(rowReasons(b[p], rb, want).map((x) => 'B:' + x));
+                const ca = ra.world && ra.world.cells, cb = rb.world && rb.world.cells;
+                if (typeof ca === 'number' && typeof cb === 'number' && Math.abs(cb - ca) > ca * LIMITS.cellsTolerance + 2)
+                    reasons.push('workload-mismatch');
+                row.valid = comparable && !reasons.length;
+                row.status = !comparable ? 'INCOMPARABLE' : reasons.length ? 'INVALID(' + reasons.join(',') + ')' : 'VALID';
+                row.ratioFrameP95 = ratioOf(rb.frameMs && rb.frameMs.p95, ra.frameMs && ra.frameMs.p95);
+                row.ratioRenderP50 = ratioOf(rb.renderMs && rb.renderMs.p50, ra.renderMs && ra.renderMs.p50);
+            }
+            rows.push(row);
+        }
+        const ok = rows.filter((x) => x.valid);
+        const ratios = (list, k) => list.map((x) => x[k]).filter((v) => v !== null);
+        return {
+            scene: name, pairs: rows, validPairs: ok.length, pairCount: pairs,
+            frameP95Ratio: geoMean(ratios(ok, 'ratioFrameP95')), renderP50Ratio: geoMean(ratios(ok, 'ratioRenderP50')),
+            aFirstFrameP95Ratio: geoMean(ratios(ok.filter((x) => x.order === 'AB'), 'ratioFrameP95')),
+            bFirstFrameP95Ratio: geoMean(ratios(ok.filter((x) => x.order === 'BA'), 'ratioFrameP95'))
+        };
+    });
+    const notes = [];
+    if (!comparable)
+        notes.push('INCOMPARABLE: GPU, WebGPU adapter, anti-aliasing, browser major, canvas, DPR, vsync or schema version differs across runs');
+    notes.push('ratios are B/A (below 1: B is faster); means are geometric over the VALID pairs only; A-first / B-first: the same over the pairs of each order (order effect)');
+    notes.push('both sides are judged against A\'s backend ' + want + '; no verdict or admission threshold here');
+    notes.push(MEASURE_LABELS);
+    const ma = (a[0] && a[0].meta) || {}, mb = (b[0] && b[0].meta) || {};
+    const f = (v) => (v === null ? '-' : String(v));
+    const lines = ['# Revision comparison ' + label, '', '- A: ' + (ma.repo || '?') + ' at ' + (ma.head || '?') + '; B: ' + (mb.repo || '?') + ' at ' + (mb.head || '?'),
+        '- ' + pairs + ' pair(s), backend ' + want + (comparable ? '' : ' (INCOMPARABLE)')];
+    if (ma.gpu)
+        lines.push('- browser/GPU: ' + ma.browser + ', ' + ma.gpu + ', ' + ma.canvas + ' at DPR ' + ma.dpr);
+    notes.forEach((n) => lines.push('- ' + n));
+    lines.push('', '| scene | valid pairs | B/A frame p95 | B/A render p50 | A-first B/A p95 | B-first B/A p95 |', '|---|---|---|---|---|---|');
+    scenes.forEach((s) => lines.push('| ' + [s.scene, s.validPairs + '/' + s.pairCount, f(s.frameP95Ratio), f(s.renderP50Ratio), f(s.aFirstFrameP95Ratio), f(s.bFirstFrameP95Ratio)].join(' | ') + ' |'));
+    lines.push('', '| scene | pair | order | status | A / B frame p95 ms | B/A | A / B render p50 ms | B/A |', '|---|---|---|---|---|---|---|---|');
+    scenes.forEach((s) => s.pairs.forEach((x) => lines.push('| ' + [s.scene, x.pair, x.order, x.status, f(x.aFrameP95) + ' / ' + f(x.bFrameP95), f(x.ratioFrameP95),
+        f(x.aRenderP50) + ' / ' + f(x.bRenderP50), f(x.ratioRenderP50)].join(' | ') + ' |')));
+    return {
+        meta: { label, date: new Date().toISOString(), comparable, backend: want, pairs, version: B.VERSION, gpu: ma.gpu || null, browser: ma.browser || null,
+            a: { repo: ma.repo || null, head: ma.head || null }, b: { repo: mb.repo || null, head: mb.head || null } },
         scenes, notes, md: lines.join('\n') + '\n'
     };
 }
@@ -776,9 +884,70 @@ async function selfCheck() {
     ok(al.totalKBps === 2.8 && al.top.length === 3 && al.top[0].fn === 'f' && al.top[0].at === 'LMexpress/a.js:3' && al.top[0].kBps === 2 && al.top[1].fn === 'g' && al.top[1].kBps === 0.5 &&
         al.top[2].fn === 'random < f' && al.top[2].at === 'LMexpress/a.js:3' && al.top[2].kBps === 0.3 &&
         cl.topAllocations(null, 1, 5).totalKBps === 0, '--alloc-profile: kB/s in all and per function of a sampling heap profile, a built-in with its caller');
+    /* issue 115 P01: revisions in ABAB order, environment meta, the live profiler rule, raw intervals, protocol scenes */
+    {
+        ok(pairOrder(0).join() === 'A,B' && pairOrder(1).join() === 'B,A' && pairOrder(2).join() === 'A,B' && pairOrder(3).join() === 'B,A', 'pairOrder: A first in even pairs, B first in odd ones');
+        const revA = [mkBe('pixi', 'renderer=pixi', 20, 10, 100), mkBe('pixi', 'renderer=pixi', 20, 10, 100), mkBe('pixi', 'renderer=pixi', 25, 10, 100)];
+        const mkRevB = () => [mkBe('pixi', 'renderer=pixi', 10, 5, 100), mkBe('pixi', 'renderer=pixi', 20, 10, 100), mkBe('pixi', 'renderer=pixi', 25, 20, 100)];
+        const revB = mkRevB();
+        const rv = revisionSummary(revA, revB, 'rev'), s0 = rv.scenes[0];
+        ok(rv.meta.comparable && s0.validPairs === 3 && s0.pairCount === 3 && s0.frameP95Ratio === 0.794 && s0.renderP50Ratio === 1 &&
+            s0.aFirstFrameP95Ratio === 0.707 && s0.bFirstFrameP95Ratio === 1 && s0.pairs.map((x) => x.order).join() === 'AB,BA,AB' &&
+            /\| b100-f2000-s1 \| 3\/3 \| 0\.794 \| 1 \| 0\.707 \| 1 \|/.test(rv.md), 'revisionSummary: geometric mean of B/A over 3 pairs, A-first and B-first means ' + JSON.stringify(s0));
+        const pfB = mkRevB();
+        pfB[0].results[0].present = { presentFailures: 1 };
+        const rvPf = revisionSummary(revA, pfB, 'pf').scenes[0];
+        ok(rvPf.validPairs === 2 && rvPf.pairs.length === 3 && /^INVALID\(B:present-failures:1\)$/.test(rvPf.pairs[0].status) && rvPf.pairs[0].ratioFrameP95 === 0.5 && rvPf.frameP95Ratio === 1, 'revisionSummary: a pair with a failed present is INVALID, still listed, out of the mean ' + JSON.stringify(rvPf));
+        const gpuB = mkRevB();
+        gpuB[1].meta.gpu = 'H';
+        const rvGpu = revisionSummary(revA, gpuB, 'gpu');
+        ok(!rvGpu.meta.comparable && rvGpu.scenes[0].pairs.every((x) => x.status === 'INCOMPARABLE') && rvGpu.scenes[0].validPairs === 0, 'revisionSummary: runs on another GPU are INCOMPARABLE');
+        const cvB = [mkBe('pixi-canvas', 'renderer=canvas', 10, 5, 100)];
+        const rvCv = revisionSummary([revA[0]], cvB, 'cv').scenes[0];
+        ok(/^INVALID\(B:backend=pixi-canvas!=expected:pixi\)$/.test(rvCv.pairs[0].status) && rvCv.frameP95Ratio === null, 'revisionSummary: a B run on pixi-canvas against pixi A is INVALID');
+        const rvMiss = revisionSummary(revA, revB.slice(0, 2), 'miss').scenes[0];
+        ok(rvMiss.pairs[2].status === 'MISSING' && rvMiss.validPairs === 2, 'revisionSummary: a pair without its B run is MISSING');
+        /* the live profiler: the bench _lmScope and the clientProfiler histograms never together */
+        const prof = mod((x) => { x.profiler = { hud: true, net: false }; });
+        ok(gate(base, prof).fail.some((m) => /live profiler on during the run \(hud true, net false\).*INVALID/.test(m)) && gate(base, mod((x) => { x.profiler = { hud: false, net: false }; })).fail.length === 0, 'gate fails a scene measured with the live profiler on');
+        const profRun = mkBe('pixi', 'renderer=pixi', 15, 8, 120);
+        profRun.results[0].profiler = { hud: false, net: true };
+        ok(/profiler-on/.test(compareSummary({ pixi: profRun }, { backends: ['pixi'], label: 'prof' }).scenes[0].rows.pixi.status), 'compareSummary marks a scene with the live profiler on invalid');
+        ok(/^INVALID\(B:profiler-on\)$/.test(revisionSummary([revA[0]], [profRun], 'prof').scenes[0].pairs[0].status), 'revisionSummary marks a pair with the live profiler on invalid');
+        /* environment meta is information: not part of the same-machine check */
+        const envA = Object.assign({}, meta, { refreshHz: 60, cpu: { cores: 8, memoryGB: 8 }, pixi: { version: '8.23.0', renderer: 'webgl' } });
+        const envB = Object.assign({}, meta, { refreshHz: null, cpu: { cores: 16, memoryGB: null }, pixi: { version: '8.24.0', renderer: 'canvas' } });
+        ok(sameMachine(envA, envB) && sameMachine(meta, envA), 'sameMachine ignores refreshHz, cpu and pixi');
+        /* raw RAF intervals never go into the baseline */
+        const rawR = Object.assign({}, r, { version: B.VERSION, backend: 'pixi', frameMs: { p50: 1, p95: 2 }, renderMs: { p50: 1 }, rafIntervalsMs: [16.6, 16.7] });
+        ok(!('rafIntervalsMs' in slim(rawR)), 'slim keeps no raw RAF intervals');
+        /* the protocol scenes */
+        const pr = B.matrix('protocol').map((s) => s.name);
+        ok(pr.indexOf('b1000-f10000-s6') >= 0 && pr.indexOf('b150-f2000-s1-bots0.004') >= 0 && pr.indexOf('b400-f10000-s1-fullmap-ids') >= 0 && new Set(pr).size === pr.length &&
+            B.matrix('quick').every((s) => pr.indexOf(s.name) >= 0), 'protocol preset: the quick scenes, Full Map single, 6 units and skin churn, unique: ' + pr.join());
+        ok(B.matrix('quick').map((s) => s.name).join() === 'b100-f2000-s1,b1000-f10000-s1,b1000-f10000-s2,b500-f2000-s1-crowd,b1000-f10000-s3,b400-f10000-s16-fullmap-ids', 'the quick preset is unchanged');
+        ok(B.createWorld(B.scene({ bodies: 50, food: 100, sockets: 6 })).own.length === 6, 'the 6-unit protocol scene has 6 own cells');
+    }
+    /* the driver's profiler state, validity and environment meta (lib/bench-client.js) */
+    {
+        const repP = Object.assign(rep(5, 'pixi', 0), { profiler: { hud: true, net: false } });
+        const repsP = [rep(1, 'pixi', 0), repP, rep(9, 'pixi', 0)];
+        ok(!cl.repeatValid(repP, repsP) && cl.repeatValid(repsP[0], repsP) && cl.pickRepeat(repsP) !== repP, 'repeats: a repeat with the live profiler on is not valid');
+        ok(JSON.stringify(cl.profilerOf({ hud: false, net: false }, { hud: false, net: true })) === '{"hud":false,"net":true}' && cl.profilerOf(null, null) === null &&
+            cl.parseProfiler(null) === null && JSON.stringify(cl.parseProfiler({ hud: 1, net: 0 })) === '{"hud":true,"net":false}', 'profiler state: on before or after the scene counts');
+        const pState = (o) => cl.parseProfiler(JSON.parse(String(new Function('window', 'return ' + cl.PROF_EXPR)(o))));
+        ok(pState({}) === null && JSON.stringify(pState({ clientProfiler: { isEnabled: () => true, netOn: false } })) === '{"hud":true,"net":false}', 'PROF_EXPR reads clientProfiler.isEnabled() and netOn');
+        const em = cl.envMeta({ pixiVersion: '8.23.0', pixiRenderer: 'webgl', cores: 8, memoryGB: 0 });
+        ok(JSON.stringify(em) === '{"pixi":{"version":"8.23.0","renderer":"webgl"},"cpu":{"cores":8,"memoryGB":null}}' && cl.envMeta(null).pixi.version === null, 'envMeta: PixiJS version and renderer, CPU threads and memory');
+        ok(cl.displayText({ refreshHz: 144, vsync: true }) === '144 Hz (declared)' && /unknown \(headless, unthrottled\)/.test(cl.displayText({ vsync: false })) && /virtual vsync/.test(cl.displayText({ refreshHz: null, vsync: true })), 'display line: declared rate or unknown');
+        const runMeta = { label: 'l', repo: 'r', head: 'h', version: B.VERSION, backend: 'pixi', query: null, browser: '150', gpu: 'G', canvas: '1x1', dpr: 1, scale: 1, warm: 1, measure: 1, repeat: 1, vsync: false, compare: null, setup: null, errors: [],
+            date: '', calibrationMs: 1, calibrationGpuMs: 1, calibrationBeforeMs: 1, calibrationAfterMs: 1, adapter: null, settings: null, aa: null, refreshHz: null, pixi: em.pixi, cpu: em.cpu, profiler: { hud: true, net: false } };
+        const sm = cl.summaryMd(runMeta, []);
+        ok(/- display: unknown \(headless, unthrottled\)/.test(sm) && /- PixiJS 8\.23\.0 \(webgl\), CPU 8 threads \/ \? GB/.test(sm) && /live profiler: ON .*INVALID/.test(sm) && /RAF callback intervals/.test(sm), 'summaryMd: display, PixiJS/CPU, profiler and label lines');
+    }
     if (fs.existsSync(BASELINE)) {
         try {
-            const bl = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
+            const bl = readRun(BASELINE);
             const quick = B.matrix('quick').map((s) => s.name);
             ok(!!(bl.meta && bl.meta.gpu && Array.isArray(bl.results)), 'bench-baseline.json is not a baseline');
             quick.forEach((q) => ok(bl.results.some((x) => x.name === q), 'bench-baseline.json lacks the quick scene ' + q));
@@ -791,7 +960,7 @@ async function selfCheck() {
         console.log('bench self-check FAILED:\n  ' + fails.join('\n  '));
         return 1;
     }
-    console.log('bench self-check: ok (scenes, seeded world, packets, statistics, timed methods, gate). Browser run: --quick or --run');
+    console.log('bench self-check: ok (scenes, seeded world, packets, statistics, timed methods, gate, revisions ABAB, environment meta, live profiler rule). Browser run: --quick, --run, --compare-renderers or --compare-repos');
     return 0;
 }
 async function runCompare(argv, client) {
@@ -826,7 +995,7 @@ async function runCompare(argv, client) {
         const rc = await client.main(beArgs);
         if (rc)
             return rc;
-        runsByBackend[be] = JSON.parse(fs.readFileSync(path.join(__dirname, 'out', 'bench-' + baseLabel + '-' + be + '.json'), 'utf8'));
+        runsByBackend[be] = readRun(outJson(baseLabel + '-' + be));
     }
     const cmp = compareSummary(runsByBackend, { backends, label: baseLabel });
     const outRoot = path.join(__dirname, 'out');
@@ -835,15 +1004,63 @@ async function runCompare(argv, client) {
     console.log('\n' + cmp.md);
     return 0;
 }
+/* --compare-repos A,B --pairs N: two checkouts in ABAB order with this checkout's harness
+ * (lib/bench-client.js reads bench-scene.js beside itself, whatever --repo serves) */
+async function runCompareRepos(argv, client) {
+    const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : String(d); };
+    const has = (n) => argv.indexOf(n) >= 0;
+    const dirs = opt('--compare-repos', '').split(',').map((s) => s.trim()).filter(Boolean).map((d) => path.resolve(d));
+    if (dirs.length !== 2 || !dirs.every((d) => fs.existsSync(d) && fs.statSync(d).isDirectory())) {
+        console.log('bench: --compare-repos needs two checkout directories: --compare-repos A,B [--pairs N] [--preset P | --scenes a,b] [run options]');
+        return 1;
+    }
+    const pairs = Math.max(1, +opt('--pairs', 3) | 0);
+    const baseLabel = opt('--label', 'revisions-' + Date.now());
+    const pass = [];
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i];
+        if (a === '--run')
+            continue;
+        if (a === '--compare-repos' || a === '--pairs' || a === '--label' || a === '--repo') {
+            i++;
+            continue;
+        }
+        pass.push(a);
+    }
+    if (!has('--preset') && !has('--scenes'))
+        pass.push('--preset', 'quick', '--scenes', COMPARE_DEFAULTS.join(','));
+    if (!has('--warm'))
+        pass.push('--warm', String(QUICK.warm));
+    if (!has('--measure'))
+        pass.push('--measure', String(QUICK.measure));
+    const runs = { A: [], B: [] };
+    for (let p = 0; p < pairs; p++) {
+        for (const side of pairOrder(p)) {
+            const dir = side === 'A' ? dirs[0] : dirs[1], lab = baseLabel + '-' + side + p;
+            console.log('bench revisions: pair ' + (p + 1) + '/' + pairs + ', ' + side + ' (' + dir + ')...');
+            const rc = await client.main(pass.concat(['--repo', dir, '--label', lab]));
+            if (rc)
+                return rc;
+            runs[side][p] = readRun(outJson(lab));
+        }
+    }
+    const sum = revisionSummary(runs.A, runs.B, baseLabel);
+    fs.writeFileSync(outJson(baseLabel), JSON.stringify({ meta: sum.meta, scenes: sum.scenes, notes: sum.notes }, null, 1));
+    fs.writeFileSync(path.join(__dirname, 'out', 'bench-' + baseLabel + '.md'), sum.md);
+    console.log('\n' + sum.md);
+    return 0;
+}
 async function main(argv) {
     const has = (n) => argv.indexOf(n) >= 0;
-    if (!has('--quick') && !has('--run') && !has('--compare-renderers'))
+    if (!has('--quick') && !has('--run') && !has('--compare-renderers') && !has('--compare-repos'))
         return selfCheck();
     const client = require('./lib/bench-client.js');
     if (!client.findChrome()) {
         console.log('bench: Chrome not found (set CHROME_PATH): skipped');
         return 0;
     }
+    if (has('--compare-repos'))
+        return runCompareRepos(argv, client);
     if (has('--compare-renderers'))
         return runCompare(argv, client);
     const args = argv.filter((a) => a !== '--quick' && a !== '--run' && a !== '--update-baseline');
@@ -861,7 +1078,7 @@ async function main(argv) {
     const code = await client.main(args);
     if (code)
         return code;
-    const cur = JSON.parse(fs.readFileSync(path.join(__dirname, 'out', 'bench-' + label + '.json'), 'utf8'));
+    const cur = readRun(outJson(label));
     /* measures the scenes once more; per scene the better run counts (lower render p50 + frame
      * p95): one stall of another program on the machine must not decide the result */
     const again = async (names) => {
@@ -871,7 +1088,7 @@ async function main(argv) {
         args2.push('--scenes', names.join(','), '--no-capture');
         if (await client.main(args2))
             return;
-        const cur2 = JSON.parse(fs.readFileSync(path.join(__dirname, 'out', 'bench-' + label + '-again.json'), 'utf8'));
+        const cur2 = readRun(outJson(label + '-again'));
         cur.results = cur.results.map((r) => {
             const r2 = cur2.results.find((x) => x.name === r.name);
             if (!r2)
@@ -911,7 +1128,7 @@ async function main(argv) {
         console.log('bench: no baseline (' + BASELINE + '); store one with --quick --update-baseline');
         return 0;
     }
-    const base = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
+    const base = readRun(BASELINE);
     /* --scenes: only those scenes of the baseline are expected */
     const only = (() => { const i = args.indexOf('--scenes'); return i >= 0 && i + 1 < args.length ? args[i + 1].split(',') : null; })();
     if (only)
@@ -930,7 +1147,7 @@ async function main(argv) {
     console.log('bench gate: ' + (g.fail.length ? 'FAILED (' + g.fail.length + ')' : 'PASS'));
     return g.fail.length ? 1 : 0;
 }
-const api = { gate, slim, decodeUpdate, compareSummary, sameMachine, pixiShares, pixiLine, EXPECTED_BACKEND, LIMITS };
+const api = { gate, slim, decodeUpdate, compareSummary, sameMachine, pixiShares, pixiLine, EXPECTED_BACKEND, LIMITS, rowReasons, pairOrder, revisionSummary, readRun };
 if (require.main === module)
     main(process.argv.slice(2)).then((c) => process.exit(c || 0), (e) => { console.error(e); process.exit(1); });
 module.exports = api;

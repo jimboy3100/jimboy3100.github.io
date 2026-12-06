@@ -576,7 +576,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `lmProtocolAudit`: defined here; callers 5: engine/core/boot/runtime-globals.ts, engine/core/world/packet-dispatcher.ts, engine/core/world/proto-account.ts, engine/core/world/proto-arena.ts, engine/spect.ts
 - state named by the invariants:
   - `_lmProtocolAuditEnabled`: written in no scanned file; read in 7 other files
-- tests: ingamespect.js, nativeproto.js, lib/source-paths.js, packets.js, cellcolors.js, fullmapfood.js, fullmaplifecycle.js, fullmaptwin.js
+- tests: ingamespect.js, nativeproto.js, lib/source-paths.js, packets.js, bench.js, cellcolors.js, fullmapfood.js, fullmaplifecycle.js
 
 ## Script events
 
