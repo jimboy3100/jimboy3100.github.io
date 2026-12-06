@@ -58,8 +58,8 @@
         }
     }
 
-    /** @param {unknown} [nbToClear] not used @returns {boolean} */
-    function clear(nbToClear?: unknown): boolean {
+    /** @param {unknown} [_nbToClear] not used @returns {boolean} */
+    function clear(_nbToClear?: unknown): boolean {
         if (
             self.FB &&
             typeof self.FB.login === "function"

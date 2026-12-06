@@ -4,13 +4,7 @@
  * app-skin-jobs, app-skin-lookup, app-minimap, app-cell-style, app-party-state, app-server-session.
  */
 (function () {
-    var LM = window.legendmod;
     var application = /** @type {LmApplication} */ (window.application);
-    var Settings = window.Settings;
-    var drawRender = window.drawRender;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(application, {
         loadSkin(img, url, animated, isPriority) {
             var app = this;
@@ -53,7 +47,6 @@
             if (skinRes && skinRes.key)
                 url = skinRes.key;
             var netCands = skinRes && skinRes.cands && skinRes.cands.length ? skinRes.cands : [url];
-            var netIdx = 0;
             if (window._lmBlankSkins[url])
                 return;
             /* The image is published under the resolved URL, but getCustomSkin looks up the

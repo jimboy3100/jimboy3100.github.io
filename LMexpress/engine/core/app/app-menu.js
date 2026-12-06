@@ -10,8 +10,6 @@
     var drawRender = window.drawRender;
     var application = /** @type {LmApplication} */ (window.application);
     var Settings = window.Settings;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
     var ogario = window.ogario;
     window._lmMergeDescriptors(application, {
         importSettings() {

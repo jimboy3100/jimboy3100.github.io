@@ -69,7 +69,7 @@ function _lmShopWindowHandlers() {
                 }
                 catch (e) { }
             });
-            $("#skin-url").on("click", function (e) {
+            $("#skin-url").on("click", function (_e) {
                 $(this).select();
                 try {
                 }
@@ -91,7 +91,7 @@ function _lmShopWindowHandlers() {
             $("#UseEffect").on("click", function (e) {
                 loadSpecialEffectSkin(e);
             });
-            $("#UseEffect2").on("click", function (e) {
+            $("#UseEffect2").on("click", function (_e) {
                 if (document.getElementsByClassName("skins-wrapper")[4].children[0]) {
                     document.getElementsByClassName("skins-wrapper")[4].children[0].remove();
                     toastr.info(lmT('shop.erased'));
@@ -133,7 +133,7 @@ function startSpecialEffectSkin() {
     }
 }
 /* the click event (unused) */
-function loadSpecialEffectSkin(e) {
+function loadSpecialEffectSkin(_e) {
     if ($("#skin-url").val() != "") {
         if (($("#nick").val().includes('℄') && $("#clantag").val() == window.atob(window.clanTagLc)) || window.proLicenceUID ||
             ($("#skin-url").val() == "Byzantium" || $("#skin-url").val() == "LegendHeroes" || $("#skin-url").val() == "LegendClan" || $("#skin-url").val() == "HappyNewYear" || $("#skin-url").val() == "ThanksGivings" || $("#skin-url").val() == "ChristmasTree" || $("#skin-url").val() == "Flag4July")

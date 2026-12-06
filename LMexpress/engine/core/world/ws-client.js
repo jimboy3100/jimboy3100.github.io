@@ -6,11 +6,6 @@
 (function () {
     var LM = window.legendmod;
     var application = window.application;
-    var Settings = window.Settings;
-    var drawRender = window.drawRender;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(LM, {
         connect(t) {
             //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Connecting to game server:', t);
@@ -724,8 +719,8 @@
                         return _senpaLive() && (senpaSock === null || (self.socket === senpaSock && self._lmConnWatchClosed !== senpaSock));
                     };
                     senpaSock = SenpaModule.create(senpaUrl, 
-                    /** @param {unknown} a */
-                    function onOpen(a) {
+                    /** @param {unknown} _a */
+                    function onOpen(_a) {
                         // Defer to microtask so socket is fully initialized
                         queueMicrotask(function () { if (_senpaOurs())
                             app.onOpen(); });

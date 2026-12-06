@@ -12,7 +12,6 @@ var Express;
 if (Express != _0xbccd[0]) {
     setTimeout(function () {
         var _0x897ex2;
-        var _0x897ex3 = _0xbccd[1];
         try {
             _0x897ex2 = isLegendExpress();
         }
@@ -129,13 +128,13 @@ if (Express != _0xbccd[0]) {
                     });
                     $(_0xbccd[83])[_0xbccd[94]](function () {
                         $(_0xbccd[83])[_0xbccd[6]](_0xbccd[90], $(_0xbccd[92])[_0xbccd[8]]());
-                        return _0x897ex3 = _0xbccd[93];
+                        return _0xbccd[93];
                     })[_0xbccd[91]](function () {
                         $(_0xbccd[83])[_0xbccd[6]](_0xbccd[90], _0xbccd[29]);
                     });
                     $(_0xbccd[95])[_0xbccd[94]](function () {
                         $(_0xbccd[95])[_0xbccd[6]](_0xbccd[90], $(_0xbccd[92])[_0xbccd[8]]());
-                        return _0x897ex3 = _0xbccd[93];
+                        return _0xbccd[93];
                     })[_0xbccd[91]](function () {
                         $(_0xbccd[95])[_0xbccd[6]](_0xbccd[90], _0xbccd[29]);
                     });
@@ -715,36 +714,6 @@ if (Express != _0xbccd[0]) {
                 $(_0xbccd[7])[_0xbccd[6]](_0xbccd[433], _0xbccd[363]);
                 $(_0xbccd[7])[_0xbccd[129]]();
                 $(_0xbccd[434])[_0xbccd[89]]();
-            }
-            function _0x897ex5d() {
-                userData = $[_0xbccd[438]](_0xbccd[435], function (_0x897ex5e) {
-                    $(_0xbccd[436])[_0xbccd[146]](JSON[_0xbccd[224]](_0x897ex5e, null, 4));
-                }, _0xbccd[437]);
-                setTimeout(function () {
-                    if (userData != null) {
-                        localStorage[_0xbccd[439]](_0xbccd[365], JSON[_0xbccd[224]](userData));
-                    }
-                }, 300);
-                FB[_0xbccd[442]](_0xbccd[440], { fields: _0xbccd[441] }, function (_0x897ex5e) {
-                    fbresponse = _0x897ex5e;
-                    return fbresponse;
-                });
-                setTimeout(function () {
-                    userfirstname = fbresponse[Object[_0xbccd[317]](fbresponse)[0]];
-                    if (userfirstname != null) {
-                        localStorage[_0xbccd[439]](_0xbccd[369], userfirstname);
-                    }
-                    ;
-                    userlastname = fbresponse[Object[_0xbccd[317]](fbresponse)[1]];
-                    if (userlastname != null) {
-                        localStorage[_0xbccd[439]](_0xbccd[370], userlastname);
-                    }
-                    ;
-                    usergender = fbresponse[Object[_0xbccd[317]](fbresponse)[2]];
-                    if (usergender != null) {
-                        localStorage[_0xbccd[439]](_0xbccd[371], usergender);
-                    }
-                }, 250);
             }
         }
     }, 1100);

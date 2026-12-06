@@ -595,7 +595,6 @@
         },
         /* gets the reply (server data) */
         makeMasterSimpleRequest(key, dataType, success, error) {
-            var obj = this;
             $.ajax("https://" + headers.master_url + "/" + key, {
                 beforeSend(xhr) {
                     return xhr.setRequestHeader("x-support-proto-version", master.xsupportprotoversion), xhr.setRequestHeader("x-client-version", master.clientVersion), true;

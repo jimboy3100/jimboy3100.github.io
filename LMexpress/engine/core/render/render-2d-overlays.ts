@@ -6,10 +6,7 @@
 (function () {
     var LM = window.legendmod = /** @type {LmConnection} */ ((window.legendmod || {}) as LmConnection);
     var application = window.application;
-    var Settings = window.Settings;
     var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ ((window.drawRender || {}) as DrawRender);
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
 
     window._lmMergeDescriptors(drawRender, {
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
@@ -469,7 +466,7 @@
         /* frames drawn in the last second, counted always (one clock read): the FPS stat only
          * shows it (showStatsFPS, app-core.js); the merge timer beat hint (anti.js celltimer),
          * the commander animation (60 / fps) and the render time window read it too */
-        countFps(fake) {
+        countFps(_fake) {
             var Time = Date.now();
             if (!this.fpsLastRequest) {
                 this.fpsLastRequest = Time;

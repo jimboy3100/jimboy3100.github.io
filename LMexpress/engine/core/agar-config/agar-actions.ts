@@ -100,8 +100,8 @@ window._lmSyncOfficialPotionSlots = function (userPotions: ArrayLike<{ productId
     }
 };
 
-/** @param {number} [slot] @returns {boolean | void} */
-function userLeaguesInfoRequest(slot?: number): boolean | void {
+/** @param {number} [_slot] @returns {boolean | void} */
+function userLeaguesInfoRequest(_slot?: number): boolean | void {
     // Prefer sendProto-based method
     if (window.application && typeof window.application.requestLeaguesInfo === 'function') {
         return window.application.requestLeaguesInfo();
@@ -1711,9 +1711,8 @@ window.connectionBots = {
             }
         }
     },
-    onclose(event: { code?: number }): void {
+    onclose(_event: { code?: number }): void {
         var failed = !this.opened
-        var action = this.pending
         this.pending = null
         window.userBots.stopSentAt = 0
         this.setStatus('game1.bots.disconnected', '#DA0A00');

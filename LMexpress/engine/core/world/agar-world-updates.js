@@ -7,10 +7,6 @@
 (function () {
     var LM = window.legendmod;
     var application = window.application;
-    var Settings = window.Settings;
-    var drawRender = window.drawRender;
-    var hotkeysSetup = window.hotkeysSetup;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(LM, {
         /* Protocol 6-10 records (private, imsolo, agar2: owner id, cell type + party code, no
          * extended flags byte) or agar.io / Expanding Land ones (extended flags, account id). */

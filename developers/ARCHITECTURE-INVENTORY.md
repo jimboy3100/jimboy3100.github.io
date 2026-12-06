@@ -45,7 +45,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Leaderboard | `core/world/leaderboard.ts` | 3 | 3 | lbbots.js, packets.js, teamskins.js |
 | Account and economy packets | `core/world/economy-handlers.ts`, `core/ui/match-results.ts` | 4 | 4 | nativeproto.js, claimremind.js, helperowners.js |
 | Keyboard bindings | `hotkeysCommand.ts`, `core/input/hotkeys-setup.ts`, `core/input/input-handlers.ts` | 6 | 8 | deadhotkeys.js, hudhide.js, lib/source-paths.js |
-| Settings values | `core/settings/map-settings.ts` | 4 | 88 | settings.js, importlive.js, weightcamera.js |
+| Settings values | `core/settings/map-settings.ts` | 4 | 87 | settings.js, importlive.js, weightcamera.js |
 | Textures | `core/app/app-skins.ts`, `core/app/app-skin-jobs.ts`, `core/app/app-core.ts`, `skinresolver.ts`, `core/render/render-pixi-skin-upload.ts`, `core/render/render-pixi-skin-gpu.ts`, `core/render/render-pixi-text.ts` | 8 | 24 | pixiscene.js, glbatch.js, probes/skin-resolver.js |
 | Camera | `core/render/render-frame.ts` | 1 | 1 | viewbounds.js, weightcamera.js, knowledge-assistant.js |
 | World frame step | `core/world/frame-step.ts` | 2 | 1 | viewbounds.js, cellindex.js, chatunnamed.js |
@@ -79,7 +79,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #37, LMexpress.html #37; timers: setInterval 1
   - `lmMbPlayers`: defined here; callers 13: LMmobile/LMmobile.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu.ts, engine/core/app/app-multibox-roster.ts, engine/core/app/app-multibox.ts, engine/core/app/app-profiles.ts, engine/core/multibox/mb-camera-hud.ts, engine/core/world/world-session.ts, engine/core/world/ws-spawn.ts, engine/spect.ts, ...
 - state named by the invariants:
-  - `legendmod`: written in 12 files: engine/core/boot/lib-guard.ts, engine/core/render/render-2d-overlays.ts, engine/core/render/render-el-map.ts, engine/core/render/render-frame.ts, engine/core/render/render-pixi-cell-pack.ts, engine/core/render/render-pixi-label-atlas.ts, engine/core/render/render-pixi-land-pack.ts, engine/core/render/render-pixi-shape-pack.ts, ...; read in 157 other files
+  - `legendmod`: written in 12 files: engine/core/boot/lib-guard.ts, engine/core/render/render-2d-overlays.ts, engine/core/render/render-el-map.ts, engine/core/render/render-frame.ts, engine/core/render/render-pixi-cell-pack.ts, engine/core/render/render-pixi-label-atlas.ts, engine/core/render/render-pixi-land-pack.ts, engine/core/render/render-pixi-shape-pack.ts, ...; read in 155 other files
 - tests: elidentity.js, ingamespect.js, lib/lifecycle-cover.js, lib/mbplayers.js, mbdeath.js, mboffscreen.js, mbswap.js, mbtwin.js
 
 ## Profiles per player
@@ -378,7 +378,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 
 - `LMexpress/engine/core/settings/map-settings.ts`
   - order: play.html #68, LMexpress.html #68; timers: none
-  - `defaultmapsettings`: defined here; callers 87: LMmobile/LMmobile.ts, engine/core/app/app-audio.ts, engine/core/app/app-chat-state.ts, engine/core/app/app-chat-upload.ts, engine/core/app/app-hud.ts, engine/core/app/app-input-actions.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu-build.ts, engine/core/app/app-menu-controls.ts, engine/core/app/app-menu-panels.ts, ...
+  - `defaultmapsettings`: defined here; callers 86: LMmobile/LMmobile.ts, engine/core/app/app-audio.ts, engine/core/app/app-chat-state.ts, engine/core/app/app-chat-upload.ts, engine/core/app/app-hud.ts, engine/core/app/app-input-actions.ts, engine/core/app/app-life-events.ts, engine/core/app/app-menu-build.ts, engine/core/app/app-menu-controls.ts, engine/core/app/app-menu-panels.ts, ...
   - `LM_SETTINGS_SCHEMA`: defined here; callers 1: engine/core/app/app-menu-controls.ts
   - `lmSettingValue`: defined here; callers 8: engine/core/app/app-menu-build.ts, engine/core/app/app-menu-controls.ts, engine/core/app/app-menu.ts, engine/core/app/app-settings-storage.ts, engine/core/settings/render-backend-pref.ts, engine/gamepad.ts, modules/dyinglight/dyinglight.ts, modules/themeworkshop.ts
   - `lmSettingsCommit`: defined here; callers 2: engine/core/app/app-settings-storage.ts, engine/core/input/hotkeys-setup.ts

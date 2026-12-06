@@ -294,7 +294,6 @@
      * - the native Haxe USER_LOGGED event may exist first;
      * - agarApp.core.bind may appear later.
      */
-    var officialIdentityPollTimer = null;
     /* Bounded: on the website there is no agarApp, so the bind condition never becomes true. */
     var officialIdentityPollAttempts = 0;
     function inspectExistingOfficialUser(source) {
@@ -321,7 +320,7 @@
         try {
             agarApp.core.bind("user_login", 
             /* Core.user (the agar.io page's object) */
-            function (event, officialUser) {
+            function (_event, officialUser) {
                 /*
                  * The official event passes Core.user as the
                  * second argument.
@@ -391,16 +390,13 @@
                 (window.Core &&
                     typeof window.Core.get_events !==
                         "function"))) {
-            officialIdentityPollTimer = null;
             return;
         }
         /* Give up after about 2 minutes (480 x 250 ms). */
         if (++officialIdentityPollAttempts >= 480) {
-            officialIdentityPollTimer = null;
             return;
         }
-        officialIdentityPollTimer =
-            window.setTimeout(pollOfficialIdentitySources, 250);
+        window.setTimeout(pollOfficialIdentitySources, 250);
     }
     pollOfficialIdentitySources();
 })();

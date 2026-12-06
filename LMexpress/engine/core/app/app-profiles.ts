@@ -4,9 +4,7 @@
  * Extracted from LMexpress/engine/core/app/app-menu.js.
  */
 (function () {
-    var LM = /** @type {LmConnection} */ ((window.legendmod) as LmConnection);
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
-    var Settings = window.Settings;
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(application, {

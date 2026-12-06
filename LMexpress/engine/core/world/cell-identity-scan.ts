@@ -5,11 +5,6 @@
  */
 (function () {
     var LM = window.legendmod;
-    var application = window.application;
-    var Settings = window.Settings;
-    var drawRender = window.drawRender;
-    var hotkeysSetup = window.hotkeysSetup;
-    var ogario = window.ogario;
 
     window._lmMergeDescriptors(LM, {
         /* mainPlayerDeadMbActive drops the dead main client's world updates while a multibox

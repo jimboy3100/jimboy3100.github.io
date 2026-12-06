@@ -370,7 +370,7 @@
     // Unknown combinations stay separate; never infer compatibility from co-occurrence.
     // Resolve structured questions before free-text retrieval. Only exact, explicitly
     // supported facts can produce a compatibility assertion; missing rows are unknown.
-    function structuredAnswer(index: KaIndex,question: string,previous=''): KaAnswer | null {
+    function structuredAnswer(index: KaIndex,question: string,_previous=''): KaAnswer | null {
         const q=norm(question);
         if(/\b(?:pizza|bitcoin|refrigerator|hacking|hack|bypass|cheat)\b/.test(q))return null;
         const facts=(kind: string)=>index.facts.get(kind)||[];

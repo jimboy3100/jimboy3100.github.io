@@ -114,7 +114,7 @@ interface LmFoggyFilter {
                 for (var a = 0; a < s; a++) {
                     u.push(Math.round(a * (r.length / s)));
                 }
-                i = e.grep(r, function(t: number[], n: number){
+                i = e.grep(r, function(_t: number[], n: number){
                     if (e.inArray(n, u) >= 0) {
                         return false;
                     } else {
@@ -139,7 +139,7 @@ interface LmFoggyFilter {
             var r = this.calculateOffsets(this.settings.blurRadius * 2, this.settings.quality);
             var i = this.settings.opacity * 1.2 / (r.length + 1);
             (new (s as typeof s & { new(content: string, position: string, offset: number[], opacity: number): LmFoggyPass })(t, "relative", [0, 0], i)).render(n);
-            e(r).each(function(e: number, r: number[]){
+            e(r).each(function(_e: number, r: number[]){
                 (new (s as typeof s & { new(content: string, position: string, offset: number[], opacity: number): LmFoggyPass })(t, "absolute", r, i)).render(n);
             });
             n.appendTo(this.element);
@@ -149,11 +149,10 @@ interface LmFoggyFilter {
             this.settings = t;
         };
         a.prototype.render = function(this: LmFoggyFilter){
-            var t = ("" + i.opacity).slice(2, 4);
             var n = this.settings.blurRadius;
             e(this.element).css({"-webkit-filter": "blur(" + n + "px)", opacity: i.opacity});
         };
-        return this.each(function(e: number, t: HTMLElement){
+        return this.each(function(_e: number, t: HTMLElement){
             if (i.cssFilterSupport && "-webkit-filter" in document.body.style) {
                 (new (a as typeof a & { new(element: HTMLElement, settings: LmFoggySettings): LmFoggyFilter })(t, i)).render();
             } else {

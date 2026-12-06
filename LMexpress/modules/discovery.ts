@@ -128,8 +128,6 @@
         /* the Lab experiments are in the User Scripts window (no card of their own) */
         { id: 'plugins', opts: [], win: opener('LMPlugins.open', 'plugins') }
     ];
-    var CARD_IDS = CARDS.map(function (c) { return c.id; });
-
     /* a switch goes through the real checkbox, as the presets do: the
      * bubbling change runs setSettings (side effects, save) and moves the Switchery. A switch the
      * menu shows as unavailable (disabled, read-only) is refused: null */
@@ -187,7 +185,7 @@
     /* ═══ Window ═══ */
 
     /* root, body: made by build() */
-    var root = /** @type {DcRoot | null} */ ((null) as DcRoot | null), body = /** @type {HTMLElement | null} */ ((null) as HTMLElement | null), msgTimer = null, lastFocus = /** @type {HTMLElement | null} */ ((null) as HTMLElement | null);
+    var root = /** @type {DcRoot | null} */ ((null) as DcRoot | null), body = /** @type {HTMLElement | null} */ ((null) as HTMLElement | null), lastFocus = /** @type {HTMLElement | null} */ ((null) as HTMLElement | null);
     /** @template {keyof HTMLElementTagNameMap} K @param {K} tag @param {string | null} [cls] @param {string | null} [text] */
     function mk<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, text?: string | null) {
         var e = D.createElement(tag);

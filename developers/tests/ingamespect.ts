@@ -4274,7 +4274,7 @@ async function sec26() {
      * for the main player stays the main player's when a unit starts waiting before it answers */
     const fnOf = (head: string): string | null => { const i = msrc.indexOf(head); if (i < 0) return null; let d = 0;
         for (let k = msrc.indexOf('{', i); k < msrc.length; k++) { if (msrc[k] === '{') d++; else if (msrc[k] === '}' && !--d) return msrc.slice(i, k + 1); } return null; };
-    const fbSrc = [fnOf('    function clear(nbToClear) {'), fnOf('    function init(response, forMulti, req) {')];
+    const fbSrc = [fnOf('    function clear(_nbToClear) {') || fnOf('    function clear(nbToClear) {'), fnOf('    function init(response, forMulti, req) {')];
     if (!fbSrc[0] || !fbSrc[1]) { check('26g. ogario.v4.master.js clear / init (Facebook) found', false); return; }
     const fq: { cbs: Array<(r: unknown) => void>; logins: unknown[]; done: Array<{ unit: unknown; provider: string }>; cancels: Array<{ unit: unknown }> } = { cbs: [], logins: [], done: [], cancels: [] };
     const fwin: { MultiPending: unknown; lmMbLoginReq: (p: string) => { unit: unknown; provider: string } | null; lmMbLoginDone: (r: { unit: unknown; provider: string } | null) => boolean; lmMbLoginCancelled: (r: { unit: unknown } | null) => boolean } = { MultiPending: null, lmMbLoginReq: (p: string) => (fwin.MultiPending ? { unit: fwin.MultiPending, provider: p } : null),

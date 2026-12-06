@@ -1345,7 +1345,6 @@ if (window.LMi18n)
             if (t && f && !t.hasAttribute('data-i18n') && (s = own(f.id.replace(/-select$/, ''))))
                 name(t, s);
         });
-        var s2;
         if (window.lmT)
             $('#lm-settings-search').attr('placeholder', '\uD83D\uDD0D ' + window.lmT('searchSettings'));
         /* the "Needs: ..." / "Not available on this server" notes under the rows */

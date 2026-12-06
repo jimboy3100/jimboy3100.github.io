@@ -191,10 +191,6 @@ function postToDiscord(discordUrl: string | null, isGeneralChannel: boolean) {
 		if (window.messageone == "0" || window.messageone == "1") {
 			discordtop = $("#leaderboard-positions").text()
 		}
-		var discordteam;
-		if (window.teammatelegendmodnicks) {
-			discordteam = window.teammatelegendmodnicks.toString();
-		}
 		var discordimageuser;
 		if ($(".agario-profile-picture").length) {
 			discordimageuser = $(".agario-profile-picture").attr('src');

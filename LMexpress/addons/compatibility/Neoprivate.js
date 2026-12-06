@@ -28,4 +28,4 @@ window.scver = (typeof GM_info !== "undefined" && GM_info && GM_info.script) ? G
 }(window);
 /* once: the property cannot be defined twice (a copy that @requires this file runs it twice) */
 if (!Object.getOwnPropertyDescriptor(WebSocket.prototype, "ogarioWS"))
-    Object.defineProperty(WebSocket.prototype, "ogarioWS", { set: function (a) { window.ogarioWS = this; window.hs && setTimeout(window.hs); this._x = a; }, get: function (a) { return this._x; } });
+    Object.defineProperty(WebSocket.prototype, "ogarioWS", { set: function (a) { window.ogarioWS = this; window.hs && setTimeout(window.hs); this._x = a; }, get: function (_a) { return this._x; } });

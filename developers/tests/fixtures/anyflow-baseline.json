@@ -252,7 +252,7 @@
    "anyReceiver": 1
   },
   "LMexpress/engine/core/boot/runtime-globals.ts": {
-   "window": 17,
+   "window": 16,
    "lmIndex": 0,
    "anyReceiver": 65
   },
@@ -759,7 +759,7 @@
   "LMexpress/modules/leagues/leagues-views.ts": {
    "window": 6,
    "lmIndex": 0,
-   "anyReceiver": 21
+   "anyReceiver": 20
   },
   "LMexpress/modules/notifications.ts": {
    "window": 11,

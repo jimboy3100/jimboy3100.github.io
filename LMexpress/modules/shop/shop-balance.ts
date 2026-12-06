@@ -17,7 +17,7 @@
 
     /* ---- Helpers (may come from other modules) ---- */
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
-    var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (c, k) { return k; }; /* owner: shop-i18n.js */
+    var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (_c, k) { return k; }; /* owner: shop-i18n.js */
 
     /* ---- updateDealsBalance ---- */
     function updateDealsBalance() {

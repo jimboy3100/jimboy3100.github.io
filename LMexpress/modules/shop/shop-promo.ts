@@ -19,7 +19,7 @@
 
     /* ---- Helpers (may come from other modules) ---- */
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
-    var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (c, k) { return k; }; /* owner: shop-i18n.js */
+    var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (_c, k) { return k; }; /* owner: shop-i18n.js */
 
     /* ---- _promoConfigHasSkin ---- */
     /** @param {unknown} config a promotion's offer config (agar.io JSON, searched for the skin id) @param {string} productId @returns {boolean} */

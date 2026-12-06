@@ -94,10 +94,10 @@ window.WebSocket = function (url, protocols) {
     this.close = function () {
         return ws.close.call(ws);
     };
-    this.onopen = function (event) { };
-    this.onclose = function (event) { };
-    this.onerror = function (event) { };
-    this.onmessage = function (event) { };
+    this.onopen = function (_event) { };
+    this.onclose = function (_event) { };
+    this.onerror = function (_event) { };
+    this.onmessage = function (_event) { };
     ws.onopen = function (event) {
         console.log(url);
         if (this.onopen)

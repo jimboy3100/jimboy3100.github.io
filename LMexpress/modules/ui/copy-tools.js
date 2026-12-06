@@ -114,7 +114,7 @@
                             };
                         },
                         filltext_override: function () {
-                            t.f.prototype_override('canvas', 'fillText', 'before', function (e, args) {
+                            t.f.prototype_override('canvas', 'fillText', 'before', function (_e, args) {
                                 /* the panel is looked up once (fillText runs for every text of every frame) */
                                 var tcmPanel = t.l.panel || (t.l.panel = document.getElementById('tcm'));
                                 if (!tcmPanel || tcmPanel.style.display === 'none')

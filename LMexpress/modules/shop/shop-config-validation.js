@@ -61,8 +61,8 @@
         var prov = _lmGetConfigProvenance(gc);
         return !!(prov && prov.verified && prov.url === String(targetUrl));
     }
-    /** @param {'idle' | 'loading' | 'loaded' | 'failed'} status @param {string} [url] */
-    function _lmSetConfigLoadState(status, url) {
+    /** @param {'idle' | 'loading' | 'loaded' | 'failed'} status @param {string} [_url] */
+    function _lmSetConfigLoadState(status, _url) {
         _loadStatus = status;
     }
     /** @returns {boolean} */

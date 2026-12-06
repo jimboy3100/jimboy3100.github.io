@@ -3070,11 +3070,9 @@
         /* fingers that came down while another finger steered (a missed Split resting on the canvas):
          * never one finger of a pinch (a thumb put back just outside the joystick zone zoomed) */
         var restIds = {};
-        var asp = window.innerWidth / window.innerHeight;
         // JS sensitivity now comes from prefs (live-updated by slider)
         var JR = 55 * (prefs.jsSize || 1); /* the knob's travel (joystickLook) */
         window.addEventListener('resize', function () {
-            asp = window.innerWidth / window.innerHeight;
             /* rotated with the thumb down: the old centre is in the other orientation's
              * coordinates (the cell jumped to a wrong direction) - start again on the next touch */
             if (jId !== null) {

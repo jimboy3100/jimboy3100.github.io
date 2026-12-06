@@ -243,8 +243,8 @@
     function snapRect(r, others, view, opts) {
         opts = opts || {};
         var th = opts.th || 8, grid = opts.grid || 0;
-        /** @param {number} pos @param {number} size @param {number} full @param {number[]} lines */
-        function axis(pos, size, full, lines) {
+        /** @param {number} pos @param {number} size @param {number} _full @param {number[]} lines */
+        function axis(pos, size, _full, lines) {
             /** @type {{ d: number, line: number } | null} */
             var best = null;
             if ( /** @type {{ snap?: boolean }} */(opts).snap !== false) {

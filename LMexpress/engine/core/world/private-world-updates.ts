@@ -6,10 +6,6 @@
 (function () {
     var LM = window.legendmod;
     var application = window.application;
-    var Settings = window.Settings;
-    var drawRender = window.drawRender;
-    var hotkeysSetup = window.hotkeysSetup;
-    var ogario = window.ogario;
 
     window._lmMergeDescriptors(LM, {
         /* ===== Garix UpdateNodes — Protocol 6 format =====
@@ -376,10 +372,9 @@
                 if (size <= 30 && !isVirus && !name) isFood = 1;
                 if (ext_flags & 1) isFood = 1;
 
-                // ext_flags & 4 → accountID
-                var accountID = null;
+                // ext_flags & 4 → accountID (u32, not used here)
                 if (ext_flags & 4) {
-                    accountID = data.getUint32(offset, true); offset += 4;
+                    offset += 4;
                 }
 
                 if (skin || namePresent) {

@@ -6,11 +6,9 @@
 (function () {
     var LM = window.legendmod;
     var application = window.application;
-    var Settings = window.Settings;
     var drawRender = window.drawRender;
     /** @type {LmHotkeysSetup} */
     var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
     function spectateBlind() {
         window.onkeydown = function (event) {
             /* the free spectate key toggles free spectate only while spectating, never while typing
@@ -41,7 +39,7 @@
                 window.core.specialOn();
             }
         };
-        window.onkeyup = function (event) { };
+        window.onkeyup = function (_event) { };
     }
     /*function ogarhusettings() {
         var innerWidth = window.innerWidth;
@@ -773,7 +771,7 @@
                         window.onmouseup(event);
                 }, 0);
             }, true);
-            window.onbeforeunload = function (event) {
+            window.onbeforeunload = function (_event) {
                 if (window._lmSettingsReload)
                     return;
                 if (ogario.play) {

@@ -21,7 +21,7 @@
             ctx.fill();
             //ctx.stroke();
         },
-        drawCircle2(ctx, x, y, radius, color) {
+        drawCircle2(ctx, x, y, radius, _color) {
             if (!LM.integrity) ctx.lineWidth = radius * 2;
             //ctx.lineCap = 'round';
             //ctx.beginPath();
@@ -59,7 +59,7 @@
             return a;
         },
         drawSplitRange(
-            ctx,
+            _ctx,
             biggestCell,
             players,
             currentBiggestCell,
@@ -127,7 +127,7 @@
         },
 
         drawDoubleSplitRange(
-            ctx,
+            _ctx,
             biggestCell,
             players,
             currentBiggestCell,
@@ -473,13 +473,13 @@
             return v;
         },
         drawCircles(
-            ctx,
+            _ctx,
             players,
             scale,
             width,
             alpha,
             stroke,
-            forceCanvas2D,
+            _forceCanvas2D,
             urgent
         ) {
             /*
@@ -542,7 +542,7 @@
         },
         //Sonia (added entire function)
         draw2Circles(
-            ctx,
+            _ctx,
             players,
             scale,
             width,
@@ -597,7 +597,7 @@
 
             return ok;
         },
-        drawDashedCircle(ctx, x, y, radius, times, width, color) {
+        drawDashedCircle(ctx, x, y, radius, _times, width, color) {
             ctx.lineWidth = width;
             ctx.strokeStyle = color;
             ctx.setLineDash([15, 15]);

@@ -1595,13 +1595,12 @@ function lmMultiboxPositionTwin(cell) {
     var previousTwin = cell._lmMbTwin;
     /* the copy it hid behind last frame, while it is still a match (no search; 1.5 times the
      * tolerance) */
-    var kept = false, bd = -1;
+    var bd = -1;
     /* not for a copy whose player was not known (searched again, so it is one to one once the
      * two players' cells are apart) */
     if (cell._lmMbTwin && !cell._lmMbAmb && (_lmMbTwinTest(cell, cell._lmMbTwin, false, true, radius) ||
         _lmMbKeepOwnMotion(cell, cell._lmMbTwin, radius))) {
         best = cell._lmMbTwin;
-        kept = true;
         bd = _lmMbD2[0];
     }
     cell._lmMbTwin = null;

@@ -122,7 +122,7 @@
         s = s.replace(/\bBearer\s+[A-Za-z0-9._~+\/=-]+/g, 'Bearer [redacted]');
         s = s.replace(/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, '[token]');
         s = s.replace(/\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g, '[email]');
-        s = s.replace(/\b(wss?|https?):\/\/([^\/\s"'<>?#]+)([^\s"'<>?#]*)(?:[?#][^\s"'<>]*)?/gi, function (all, sch, host, path) {
+        s = s.replace(/\b(wss?|https?):\/\/([^\/\s"'<>?#]+)([^\s"'<>?#]*)(?:[?#][^\s"'<>]*)?/gi, function (_all, sch, host, path) {
             var h = host.replace(/:\d+$/, '').replace(/^[^@]*@/, '');
             if (KEEP_HOSTS.test(h)) return sch + '://' + h + path;
             return keepHosts ? sch + '://' + host.replace(/^[^@]*@/, '') + (path && path !== '/' ? '/[path]' : '') : '[url]';
@@ -204,13 +204,6 @@
     }
     /** @param {string} id */
     function hkExists(id: string) { var hc = W.hotkeysCommand; return !!(hc && own(hc, id) && hc[id] && typeof hc[id].keyDown === 'function'); }
-    /** @param {string} cmd */
-    function keyOf(cmd: string) {
-        var hk = W.hotkeys;
-        if (!isObj(hk)) return '';
-        for (var k in hk) if (own(hk, k) && k !== 'spec-messageKey' && k !== 'spec-freeSpectate' && hk[k] === cmd) return k;
-        return '';
-    }
     /* a key, mouse button or gamepad button holding the command (ogario.v4.js, gamepad.js) */
     /** @param {string} id */
     function heldElsewhere(id: string) { try { return typeof W._lmHotkeyHeld === 'function' && !!W._lmHotkeyHeld(id); } catch (e) { return false; } }

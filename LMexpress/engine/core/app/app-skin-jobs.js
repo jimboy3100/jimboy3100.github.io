@@ -399,10 +399,10 @@
                 src instanceof HTMLCanvasElement &&
                 lmFinishedGameSkinCanvases.has(src);
         },
-        cacheSkin(skinCache, animated) {
+        cacheSkin(_skinCache, animated) {
             this._lmCacheGameSkin('cacheQueue', 'cell-first', animated);
         },
-        cacheSkin2(skinCache) {
+        cacheSkin2(_skinCache) {
             while (0 !== this.cacheQueue2.length) {
                 var e = this.cacheQueue2.shift();
                 /* 2-frame sheets (width >= 1.5 x height, as in processOnLoad): first frame only */
@@ -410,14 +410,14 @@
                     this._lmBuildSkinRaster(e, 'thumbnail', false, null);
             }
         },
-        cacheSkin3(skinCache) {
+        cacheSkin3(_skinCache) {
             this._lmCacheGameSkin('cacheQueue3', 'cell-second', true);
         },
-        cacheSkin4(skinCache) {
+        cacheSkin4(_skinCache) {
             /* fbSkin pictures are square (never 2-frame sheets): the whole image */
             this._lmCacheWholeSkin(this.cacheQueue4, 'badge');
         },
-        cacheSkinAnimated(skinCache, animated) {
+        cacheSkinAnimated(_skinCache, _animated) {
             this._lmCacheWholeSkin(this.cacheQueueSkinAnimated, 'legacy-whole');
         },
         /* the whole picture in a circle canvas, kept as url + the purpose's suffix (cacheSkin4, cacheSkinAnimated) */

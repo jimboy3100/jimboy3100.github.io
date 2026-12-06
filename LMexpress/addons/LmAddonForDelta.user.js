@@ -504,6 +504,8 @@
                 console.log(win.LOG_TAG + '✓ Patched Delta: isAgario=true, modeInt=FFA');
             }
         }, 1000);
+        window.addEventListener('pagehide', (e) => { if (!e.persisted)
+            clearInterval(patchPoll); }); /* gone for good, not into the back/forward cache */
     })();
     (function () {
         const ENTRY_ID = 'lm-legend-ffa-entry';

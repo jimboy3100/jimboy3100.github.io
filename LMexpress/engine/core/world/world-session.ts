@@ -5,7 +5,6 @@
  */
 (function () {
     var LM = /** @type {LmConnection} */ ((window.legendmod) as LmConnection);
-    var application = window.application;
     var drawRender = window.drawRender;
     var ogario = window.ogario;
 

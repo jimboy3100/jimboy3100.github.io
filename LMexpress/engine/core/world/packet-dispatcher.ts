@@ -7,9 +7,7 @@
 (function () {
     var LM = window.legendmod;
     var application = window.application;
-    var Settings = window.Settings;
     var drawRender = window.drawRender;
-    var hotkeysSetup = window.hotkeysSetup;
     var core = window.core;
     var ogario = window.ogario;
 
@@ -598,7 +596,6 @@
                     window.testobjectsOpcode65 = data;
                     this.ghostCells = [];
 
-                    var max = 0; //Sonia3
                     var mmax = 0; //Sonia3
                     var rawFirstX = null, rawFirstY = null; // raw coords for bgpi (no rotation applied)
 
@@ -630,7 +627,6 @@
 
                         if (m > mmax) { //Sonia3
                             mmax = m; //Sonia3
-                            max = n; //Sonia3
                         } //Sonia3
                     }
 
@@ -762,9 +758,9 @@
                         var shopSuccess = data.getUint8(s++);
                         var shopCoins = data.getInt32(s, true);
                         s += 4;
-                        var shopRemaining = data.getInt32(s, true);
+                        data.getInt32(s, true); /* remaining (not shown) */
                         s += 4;
-                        var shopMsg = encode();
+                        encode(); /* the message (not shown) */
 
                         console.log(
                             '%c[MultiProto]%c ShopResponse:',
@@ -837,10 +833,7 @@
                         console.log('%c[MultiProto]%c Auth success', 'color:#3f3', 'color:inherit');
                     } else if (this.serverType === 'garix') {
                         // Garix pong: [0xC9][echo LE32]
-                        if (s + 4 <= data.byteLength) {
-                            var pongEcho = data.getUint32(s, true);
-                            // Can calculate RTT if needed
-                        }
+                        // (its echo could give the RTT if needed)
                     }
                     break;
 
@@ -1119,11 +1112,10 @@
                     }
 
                     var flag = data.getUint8(s++);
-                    var color2 = this.rgb2Hex(
-                        data.getUint8(s++),
-                        data.getUint8(s++),
-                        data.getUint8(s++)
-                    );
+                    /* the prefix colour (r, g, b; not used) */
+                    data.getUint8(s++);
+                    data.getUint8(s++);
+                    data.getUint8(s++);
 
                     // Garix: flag bit 2 (0x04) = prefix and nick have different colors
                     if (this.serverType === 'garix' && (flag & 0x04)) {
@@ -1133,11 +1125,8 @@
                             break;
                         }
 
-                        var nickColorR = data.getUint8(s++);
-                        var nickColorG = data.getUint8(s++);
-                        var nickColorB = data.getUint8(s++);
-                        var prefixLen = data.getUint8(s++);
-                        // color2 = prefix color, nickColor = name color
+                        /* the nick colour (r, g, b) and the prefix length (not used) */
+                        s += 4;
                     }
 
                     var name = encode();
@@ -1442,7 +1431,7 @@
                     if (key_or_value === 1) {
                         var option = node.readUint32();
                         var response = node.readFlag();
-                        var response_2 = node.readUint32();
+                        node.readUint32(); /* response_2 */
                         //if (defaultmapsettings.showDevConsole) console.log(option, response, response_2); //see dis
                         switch (option) {
                             case 1:

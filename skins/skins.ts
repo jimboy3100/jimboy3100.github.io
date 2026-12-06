@@ -32,7 +32,7 @@ $(document).ready(function() {
         } catch (e) {}
     });
     
-    $("#skin-url").on("click", function(this: HTMLElement, e: Event) {
+    $("#skin-url").on("click", function(this: HTMLElement, _e: Event) {
         $(this).select();
         try {
             document.execCommand("copy");
@@ -77,7 +77,6 @@ $(document).ready(function() {
 		});		
         //$("#skin-url").val($(hello).children().attr("src")).select();
     }).mouseleave(function(this: HTMLElement) {
-		var hello=this;
 		$("video").each(function(this: HTMLElement) {
 				$(this).get(0).pause();
 			

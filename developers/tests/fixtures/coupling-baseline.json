@@ -18,7 +18,6 @@
   "LMexpress/shop -> core/ui",
   "LMexpress/shop -> modules/boot",
   "LMexpress/utils -> core/loader",
-  "LMexpress/utils -> core/world",
   "LMexpress/utils -> modules/boot",
   "core/account -> core/agar-config",
   "core/account -> core/app",

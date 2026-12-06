@@ -874,7 +874,6 @@
     /* Recordings in memory                                                */
     /* ------------------------------------------------------------------ */
     function LM() { return window.legendmod || null; }
-    function dms() { return typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : (window.legendmod5 || {}); }
     /** @param {string | null | undefined} key @returns {RsRecording | null} */
     function recArr(key: string | null | undefined): RsRecording | null { return key != null && window.RecordedProtocol ? window.RecordedProtocol[key] : null; }
     /** @returns {string[]} */
@@ -1425,7 +1424,7 @@
         return true;
     }
     /* called by playReplayLM after it emptied the world: true = the Studio plays this replay */
-    RS.takeOver = function (key, startAt) {
+    RS.takeOver = function (key, _startAt) {
         var p = P.pending;
         P.pending = null;
         if (!p || p.key !== key || Date.now() - p.at > 30000 || !recArr(key)) {

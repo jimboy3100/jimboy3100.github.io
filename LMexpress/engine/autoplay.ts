@@ -58,7 +58,6 @@ function calcTarget(): void {
     let bestDist = 10000;
     let bestDist2 = 10000;
     let PlayerCell: LmCell;
-    let bestDistVirus: number | undefined;
     let doSplit: boolean = /** @type {boolean} */ ((false) as boolean); /* set in the cells loop below */
     let doSplittoAvoidCorner: boolean = /** @type {boolean} */ ((false) as boolean);
     let doFeed = false as boolean;
@@ -302,11 +301,11 @@ function GeneralAvoiding(target2: LmApTarget, PlayerCell: LmCell): LmApTarget {
 
 /**
  * @param {LmApTarget} target2
- * @param {boolean} [doFeed] unused
- * @param {boolean} [VirusCellDontDoTheRest] unused
+ * @param {boolean} [_doFeed] unused
+ * @param {boolean} [_VirusCellDontDoTheRest] unused
  * @returns {true | void} true: a shot is set in target2
  */
-function DefineVirusshootCaseAndShoot(target2: LmApTarget, doFeed?: boolean, VirusCellDontDoTheRest?: boolean): true | void {
+function DefineVirusshootCaseAndShoot(target2: LmApTarget, _doFeed?: boolean, _VirusCellDontDoTheRest?: boolean): true | void {
     if (window.FlagVirusCells.length > 0 && window.BadCellsDistanceName.length > 0) {
         for (var i = 0; i < window.FlagVirusCells.length; i++) {
             for (var j = 0; j < window.FlagDangerCells.length; j++) {

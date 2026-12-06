@@ -480,8 +480,8 @@
                     0.75, '#ffffff')
             }
         },
-        /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {unknown} grid (not used) */
-        drawCustomNewGrid(this: DrawRender2D, grid: unknown) {
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {unknown} _grid (not used) */
+        drawCustomNewGrid(this: DrawRender2D, _grid: unknown) {
             if (!legendmod.gridPic) {
                 legendmod.gridPic = new Image;
                 legendmod.gridPic.src = "https://www.legendmod.ml/LMexpress/assets/icons/grid3.png";

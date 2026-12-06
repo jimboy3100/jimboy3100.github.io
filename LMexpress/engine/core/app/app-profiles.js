@@ -5,9 +5,7 @@
  * Extracted from LMexpress/engine/core/app/app-menu.js.
  */
 (function () {
-    var LM = /** @type {LmConnection} */ (window.legendmod);
     var application = /** @type {LmApplication} */ (window.application);
-    var Settings = window.Settings;
     var ogario = window.ogario;
     window._lmMergeDescriptors(application, {
         /* ─── §4.6 Profile Management ─── */

@@ -64,7 +64,7 @@ setTimeout(function() {
         try {
         } catch (e) {}
     });
-    $("#skin-url").on("click",  function(this: HTMLElement, e: Event) {
+    $("#skin-url").on("click",  function(this: HTMLElement, _e: Event) {
         $(this).select();
         try {
         } catch (e) {}
@@ -85,7 +85,7 @@ setTimeout(function() {
     $("#UseEffect").on("click",  function(e: Event) {
 		loadSpecialEffectSkin(e)
     });
-    $("#UseEffect2").on("click",  function(e: Event) {
+    $("#UseEffect2").on("click",  function(_e: Event) {
 		if (document.getElementsByClassName("skins-wrapper")[4].children[0]){
 			document.getElementsByClassName("skins-wrapper")[4].children[0].remove()
 			toastr.info(lmT('shop.erased'));
@@ -125,7 +125,7 @@ function startSpecialEffectSkin(){
 	}
 }
 /* the click event (unused) */
-function loadSpecialEffectSkin(e: unknown){
+function loadSpecialEffectSkin(_e: unknown){
 	if 	($("#skin-url").val()!= ""){
 		if (($("#nick").val().includes('℄') && $("#clantag").val() == window.atob(window.clanTagLc)) || window.proLicenceUID ||
 		($("#skin-url").val() == "Byzantium" || $("#skin-url").val() == "LegendHeroes" || $("#skin-url").val() == "LegendClan" || $("#skin-url").val() == "HappyNewYear" || $("#skin-url").val() == "ThanksGivings" || $("#skin-url").val() == "ChristmasTree" || $("#skin-url").val() == "Flag4July")

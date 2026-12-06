@@ -370,7 +370,7 @@
                 handle: '.modal-header',
                 cancel: '.close, button, a',
                 containment: 'window',
-                start: /** @this {HTMLElement} @param {Event} event @param {{ position: { top: number, left: number } }} ui jQuery UI's drag state */ function (event, ui) {
+                start: /** @this {HTMLElement} @param {Event} _event @param {{ position: { top: number, left: number } }} ui jQuery UI's drag state */ function (_event, ui) {
                     var el = $(this);
                     if (el.css('transform') && el.css('transform') !== 'none') {
                         var rect = el[0].getBoundingClientRect();

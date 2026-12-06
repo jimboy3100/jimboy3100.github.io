@@ -1244,8 +1244,6 @@
         var m = /^m:([a-z0-9]+)$/.exec(v || '');
         return m ? loadStore().themes.filter(function (x) { return x.id === twNeed(m)[1]; })[0] || null : null; /* m: checked first */
     }
-    /** @param {TwPkg} e */
-    function exportText(e: TwPkg) { return JSON.stringify(toPackage(e), null, 2); }
     /* ═══ Actions ═══ */
     /** @param {unknown} n */
     function cleanName(n: unknown) { return cleanText(n, NAME_MAX); }

@@ -6,11 +6,6 @@
  */
 (function () {
     var LM = window.legendmod;
-    var application = window.application;
-    var Settings = window.Settings;
-    var drawRender = window.drawRender;
-    var hotkeysSetup = window.hotkeysSetup;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(LM, {
         /** @param {Event & { wheelDelta?: number | undefined, detail?: number | undefined }} t a wheel event (DOMMouseScroll: no wheelDelta, so detail) */
         setZoom(t) {

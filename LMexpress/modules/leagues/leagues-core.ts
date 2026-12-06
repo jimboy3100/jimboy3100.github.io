@@ -1018,11 +1018,11 @@
             ._leagueCurrentUserIdentity;
     }
 
-    /** @param {LmLeagueEntry | null | undefined} entry @param {unknown} currentUserName @param {unknown} isOfficialEntry @returns {boolean} */
+    /** @param {LmLeagueEntry | null | undefined} entry @param {unknown} _currentUserName @param {unknown} _isOfficialEntry @returns {boolean} */
     function _isLeagueCurrentUser(
         entry: LmLeagueEntry | null | undefined,
-        currentUserName: unknown,
-        isOfficialEntry: unknown
+        _currentUserName: unknown,
+        _isOfficialEntry: unknown
     ): boolean {
         if (!entry) {
             return false;

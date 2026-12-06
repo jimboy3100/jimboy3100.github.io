@@ -4,7 +4,6 @@
  * Extracted from LMexpress/engine/ogario.v4.js (L89408-L90081).
  */
 (function () {
-    var LM = window.legendmod;
     var application = window.application;
     /** @type {LmHotkeysSetup} the members below and the fields input-handlers.js adds (input.d.ts) */
     var hotkeysSetup = window.hotkeysSetup;
@@ -446,7 +445,7 @@
                     $('#hotkeys').fadeOut(500);
                 }),
                 window.addEventListener('pagehide', function () { setup.flushSave(); }),
-                $(document).on('click', '.hotkeys-link', /** @param {{ preventDefault(): void }} event a jQuery event (unused) */ function (event) {
+                $(document).on('click', '.hotkeys-link', /** @param {{ preventDefault(): void }} _event a jQuery event (unused) */ function (_event) {
                     $('#hotkeys').fadeIn(500);
                     $('#hotkeys-cfg').perfectScrollbar('update');
                     resetonkeydown();
@@ -783,7 +782,8 @@
                         var hotkey = hotkeys[key];
                         hotkeys[key] = id;
                         /* the default key only when the other command has none left */
-                        var defaultKey = this.keysOf(hotkey).length ? '' : this.setDefaultHotkey(hotkey);
+                        if (!this.keysOf(hotkey).length)
+                            this.setDefaultHotkey(hotkey);
                         this.showKeys(hotkey);
                         /* the other command lost this key: say so (it used to happen silently).
                          * Labels can be player-typed command text: escape before toastr (HTML). */

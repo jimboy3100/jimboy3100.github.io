@@ -94,8 +94,6 @@
             }
             return false;
         }
-        var api =
-            resolvedPrizeData.api;
         var officialUser =
             resolvedPrizeData.user;
         /*
@@ -749,7 +747,7 @@
         var currentUserName = currentUser.displayName || window.agarioProfileName || _lmUR('lmx.ui.you');
         var html = '';
         var validCount = 0;
-        entries.forEach( function(entry: LmLeagueEntry | null, idx: number) {
+        entries.forEach( function(entry: LmLeagueEntry | null, _idx: number) {
             if (!entry || (!entry.displayName && !entry.id && !entry.uid)) return;
             validCount++;
             var rankNum = entry.rank || validCount;

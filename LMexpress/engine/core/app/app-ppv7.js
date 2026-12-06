@@ -6,9 +6,6 @@
     var LM = window.legendmod;
     var drawRender = window.drawRender;
     var application = /** @type {LmApplication} */ (window.application);
-    var Settings = window.Settings;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
     var ogario = window.ogario;
     window._lmMergeDescriptors(application, {
         /* the team relay socket (application.socket); the game connection's connect, sendBuffer, handleMessage... are LM's (ws-client.js) */
@@ -92,7 +89,7 @@
                     return;
                 app.handleMessage(buf);
             };
-            this.socket.onclose = function (buf) {
+            this.socket.onclose = function (_buf) {
                 //app.flushData();
                 /* closeConnection() detaches this handler first, so this is an unexpected
                  * drop: reconnect the public relay with backoff instead of staying dead. */
@@ -142,12 +139,12 @@
                 window.noOgarioSocket = true;
             };
         },
-        Socket3connect(srv) {
+        Socket3connect(_srv) {
             // Secondary socket replaced by zero-width chat steganography
         },
         //Sonia6			
-        SLGconnect(srv) { },
-        SLGconnect2(srv) { },
+        SLGconnect(_srv) { },
+        SLGconnect2(_srv) { },
         /** @param {boolean} [keepRecovery] internal retry on the same relay */
         closeConnection(keepRecovery) {
             if (this._lmRelayRetryTimer)
@@ -232,7 +229,7 @@
             }
         },
         //Sonia4
-        sendSLG(i, t) { },
+        sendSLG(_i, _t) { },
         /* ─── §4.14 Message Handling ─── */
         handleMessage(message) {
             var payload = message &&
@@ -268,7 +265,7 @@
             }
         },
         //Sonia4
-        handleSLGMessage(message) { },
+        handleSLGMessage(_message) { },
         readMessage(message) {
             if (!message ||
                 message.byteLength < 1) {
@@ -438,20 +435,17 @@
                     flagsDownLevel =
                         view.getUint8(offset++);
                 }
-                var clientId = undefined;
                 var nick = undefined;
                 var customSkin = undefined;
                 var customColor = undefined;
                 var pSkin = undefined;
                 var pColor = undefined;
-                var accountId = undefined;
                 if (flagsDownLevel & 1) {
                     if (!hasBytes(2)) {
                         malformed = true;
                         break;
                     }
-                    clientId =
-                        view.getUint16(offset, true);
+                    /* the u16 client id (not used) */
                     offset += 2;
                 }
                 if (flagsDownLevel & 2) {
@@ -487,8 +481,7 @@
                         malformed = true;
                         break;
                     }
-                    accountId =
-                        view.getUint32(offset, true);
+                    /* the u32 account id (not used) */
                     offset += 4;
                 }
                 var posX = undefined;
@@ -697,7 +690,6 @@
             if (view.byteLength < 6)
                 return;
             var senderID = view.getUint16(1, true);
-            var receiverID = view.getUint16(3, true);
             var quadrantCode = view.getUint8(5);
             var qRow = String.fromCharCode(65 + Math.floor(quadrantCode / 5));
             var qCol = (quadrantCode % 5) + 1;

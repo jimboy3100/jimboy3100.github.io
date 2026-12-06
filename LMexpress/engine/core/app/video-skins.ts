@@ -697,7 +697,6 @@ function checkVideos3(o: Video) {
     if (vo.readyState > 0 && vo.src === own && state._warned !== own) {
 
         const minutes = parseInt(((vo.duration / 60) as unknown as string), 10);
-        const seconds = vo.duration % 60;
         if (vo.videoWidth > 1080 || minutes > 4) {
             state._warned = own;
             toastr.error("<b>[" + Premadeletter123 + "]:</b> " + lmT('game1.video.tooLong'));

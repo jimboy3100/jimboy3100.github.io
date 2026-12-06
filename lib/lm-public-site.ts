@@ -1,5 +1,5 @@
 /* Shared public website preference; the game theme bridge retains its own CSS state. */
-(function (win: Window, doc: Document) {
+(function (win: Window, _doc: Document) {
     'use strict';
     if (win.LMPublicTheme) return;
     var media = win.matchMedia('(prefers-color-scheme: dark)');

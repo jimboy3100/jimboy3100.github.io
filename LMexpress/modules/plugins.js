@@ -425,7 +425,6 @@
     if (window._lmPluginsLoaded)
         return;
     window._lmPluginsLoaded = true;
-    var LETTERS = ['', 'A', 'B', 'C', 'D', 'E'];
     /* texts: developers/i18n/src (modules.plugins.*); tx('key', a, b) fills {0} {1} */
     var P = 'modules.plugins.';
     function tx(k) {
@@ -434,8 +433,6 @@
     }
     /** @param {string} id */
     function permLabel(id) { return hasOwn(PERMS, id) ? tx(PERMS[id]) : id; }
-    /* the label of the panel's own Erase button (language pack) */
-    function eraseLabel() { return typeof window.lmT === 'function' ? window.lmT('pack.eraseScript') : 'pack.eraseScript'; }
     /** @param {Element | null} e */
     function setDir(e) {
         try {
@@ -1110,8 +1107,8 @@
         refreshTimer = setTimeout(function () { refreshTimer = 0; if (!settingsFor)
             render(); }, 0);
     }
-    /** @param {string | null} act @param {number} n @param {string | null} [id] */
-    function onAct(act, n, id) {
+    /** @param {string | null} act @param {number} n @param {string | null} [_id] */
+    function onAct(act, n, _id) {
         var $ = jq();
         if (act === 'edit') {
             settingsFor = 0;

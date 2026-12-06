@@ -67,8 +67,8 @@
         }
         var active = true;
         var namespace = '.lmState' + (++serverTokenWaitId);
-        /** @param {unknown} event @param {unknown} emittedToken */
-        function handler(event, emittedToken) {
+        /** @param {unknown} _event @param {unknown} emittedToken */
+        function handler(_event, emittedToken) {
             if (!active)
                 return;
             /* Preserve explicit empty emitted payload rather than reading unconfirmed typed DOM input;
@@ -100,8 +100,8 @@
             callback(token);
         }, options);
     }
-    /** @param {unknown} info @param {string | null} [thismode] @param {string | null} [thisregion] */
-    function adres(info, thismode, thisregion) {
+    /** @param {unknown} _info @param {string | null} [thismode] @param {string | null} [thisregion] */
+    function adres(_info, thismode, thisregion) {
         if (addressFailed()) {
             cancelAddressWaits();
             return;

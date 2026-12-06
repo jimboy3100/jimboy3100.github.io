@@ -180,8 +180,6 @@
             // Skin create response
             try {
                 if (skinResp) {
-                    var pendingUpload = window
-                        ._lmSkinCreatePending;
                     if (typeof window
                         ._lmClearSkinCreatePending ===
                         "function") {

@@ -194,7 +194,7 @@ function playSound(url) {
                 if (window.getComputedStyle) {
                     // convenience methods to turn css case ('background-image') to camel ('backgroundImage')
                     var pattern = /\-([a-z])/g;
-                    var uc = function (a, b) {
+                    var uc = function (_a, b) {
                         return b.toUpperCase();
                     };
                     var camelize = function (string) {

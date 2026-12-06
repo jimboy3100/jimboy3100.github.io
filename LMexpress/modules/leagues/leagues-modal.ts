@@ -405,7 +405,7 @@
         var validCount = 0;
         var userFoundInList = false;
         if (entries && entries.length) {
-            entries.forEach( function(entry: LmLeagueEntry | null, idx: number) {
+            entries.forEach( function(entry: LmLeagueEntry | null, _idx: number) {
                 if (!entry || (!entry.displayName && !entry.id && !entry.uid)) return;
                 validCount++;
                 var rankNum = entry.rank || validCount;

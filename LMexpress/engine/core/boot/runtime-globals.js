@@ -470,7 +470,7 @@ window._lmRecBudgetCheck = function () {
  * 11th packet: a connection that got 10 packets or fewer (a failed connect or reconnect, not
  * listed as a replay) frees nothing, so it never costs the last game. */
 window._lmRecKeepLatest = function () {
-    var list = window.RecordedProtocolArenas, rp = window.RecordedProtocol, cur = window.temporaryRecordedProtocol;
+    var list = window.RecordedProtocolArenas, rp = window.RecordedProtocol;
     if (!Array.isArray(list) || !rp)
         return;
     var freed = 0;
@@ -874,7 +874,7 @@ function deleteGamemode(temp, restoreLast) {
         window.gamemodeBackup = $("#gamemode").html();
     }
     $('#gamemode').empty();
-    $.each(privateModOptions, /** @param {number} i @param {{ text: string, value: number, disabled?: boolean }} el */ function (i, el) {
+    $.each(privateModOptions, /** @param {number} _i @param {{ text: string, value: number, disabled?: boolean }} el */ function (_i, el) {
         /* the number becomes the option's value text */
         var opt = new Option(el.text, /** @type {string} */ /** @type {unknown} */ ((el.value)));
         if (el.disabled)
@@ -1576,7 +1576,7 @@ function removeEmojis(string) {
 }
 /** @param {string} str @returns {string} */
 function makeUpperCaseAfterUnderline(str) {
-    return str.replace(/_\s*([a-z])/g, /** @param {string} d @param {string} e */ function (d, e) {
+    return str.replace(/_\s*([a-z])/g, /** @param {string} _d @param {string} e */ function (_d, e) {
         return "_" + e.toUpperCase();
     });
 }
@@ -1665,8 +1665,8 @@ window.changeOnline = function (option) {
     var bytes = [8, 1, 18, 13, 8, 80, 130, 5, 8, 10, 6, 8, 2, 16, 13, 32, option];
     window.core.proxyMobileData(bytes);
 };
-/** @param {unknown} [slot] (not used) */
-function autocoins(slot) {
+/** @param {unknown} [_slot] (not used) */
+function autocoins(_slot) {
     if (legendmod.integrity && window.loggedIn && window.lmAccountReady()) {
         /* Official FreeCoinsService claims only when the hourlyBonus timer is 0: the login
          * timer and the hourly digger sent 110 during the cooldown (refused). Unknown timer

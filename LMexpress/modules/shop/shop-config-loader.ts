@@ -36,8 +36,8 @@
         return true;
     }
 
-    /** @param {string} [nextUrl] */
-    function _lmInvalidateConfigLoads(nextUrl?: string) {
+    /** @param {string} [_nextUrl] */
+    function _lmInvalidateConfigLoads(_nextUrl?: string) {
         _activeSeq++;
         _inFlightOwner = null;
         window._isLoadingGameConfig = false;

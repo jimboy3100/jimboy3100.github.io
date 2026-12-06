@@ -624,14 +624,14 @@ function openContextMenu4(evt: MouseEvent) {
     }
 }
 
-/** @param {Event} [evt] */
-function hideContextMenu(evt?: Event) {
+/** @param {Event} [_evt] */
+function hideContextMenu(_evt?: Event) {
     menuLeft.hide();
     window.canvasElem.removeEventListener('click', hideContextMenu);
 }
 
-/** @param {Event} [evt] */
-function hideContextMenu4(evt?: Event) {
+/** @param {Event} [_evt] */
+function hideContextMenu4(_evt?: Event) {
     menuLeft4.hide();
     /** @type {HTMLInputElement} */ ((document.getElementById("skin")) as HTMLInputElement).removeEventListener('click', hideContextMenu4);
 }

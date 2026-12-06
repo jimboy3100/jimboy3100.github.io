@@ -244,7 +244,7 @@
     }
     /* peer language changes (from parent frame) */
     if (window.LMi18n && typeof window.LMi18n.onChange === 'function') {
-        window.LMi18n.onChange(/** @param {string} code @param {string} prev @param {string} from */ function (code, prev, from) {
+        window.LMi18n.onChange(/** @param {string} _code @param {string} _prev @param {string} from */ function (_code, _prev, from) {
             var n = window.LMi18n.num();
             if (from !== 'peer' || String(window.languagemod) === n)
                 return;

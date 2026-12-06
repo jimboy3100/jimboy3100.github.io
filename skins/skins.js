@@ -30,7 +30,7 @@ $(document).ready(function () {
         }
         catch (e) { }
     });
-    $("#skin-url").on("click", function (e) {
+    $("#skin-url").on("click", function (_e) {
         $(this).select();
         try {
             document.execCommand("copy");
@@ -75,7 +75,6 @@ $(document).ready(function () {
         });
         //$("#skin-url").val($(hello).children().attr("src")).select();
     }).mouseleave(function () {
-        var hello = this;
         $("video").each(function () {
             $(this).get(0).pause();
         });

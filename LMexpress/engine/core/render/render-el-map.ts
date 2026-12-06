@@ -4,12 +4,7 @@
  */
 (function () {
     var LM = window.legendmod = /** @type {LmConnection} */ ((window.legendmod || {}) as LmConnection);
-    var application = window.application;
-    var Settings = window.Settings;
     var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ ((window.drawRender || {}) as DrawRender);
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
         resetDeathScreen() {
@@ -245,7 +240,7 @@
          * Gives the renderer immediate knowledge of the semantic phase.
          */
         onLegendWorldMapEvent(
-            eventType, currentSize, targetSize,
+            eventType, _currentSize, _targetSize,
             centerX, centerY
         ) {
             if (!this.isLegendWorldMapDeformationServer()) {
@@ -2829,8 +2824,6 @@
         drawLegendWorldMapDebris(ctx) {
             var arr = this._elMapDebris;
             if (!arr || !arr.length) return;
-
-            var s = this._elMapDeform;
 
             for (var i = 0; i < arr.length; i++) {
                 var p = arr[i];

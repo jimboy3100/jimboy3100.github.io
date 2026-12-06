@@ -60,8 +60,8 @@
             self.facebookLogin = clear;
         }
     }
-    /** @param {unknown} [nbToClear] not used @returns {boolean} */
-    function clear(nbToClear) {
+    /** @param {unknown} [_nbToClear] not used @returns {boolean} */
+    function clear(_nbToClear) {
         if (self.FB &&
             typeof self.FB.login === "function") {
             /* A multibox login (window.MultiPending) must not change the main

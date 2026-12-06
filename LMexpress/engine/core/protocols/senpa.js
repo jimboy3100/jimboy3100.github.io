@@ -160,8 +160,8 @@
                             /** @type {string | null} */
                             var team = rUTF16Len();
                             var color = rU24();
-                            var hasReserved = rU8();
-                            var clanTag = rUTF16Len(); /* senpa.io client 2026: clan tag after the reserved-name byte */
+                            rU8(); /* the reserved-name byte */
+                            rUTF16Len(); /* senpa.io client 2026: clan tag after the reserved-name byte */
                             self._senpaClients[cid] = { name: nick, color: color, team: team, isBot: !!isBot };
                         }
                         var updated = rU8();
@@ -174,7 +174,8 @@
                             var nick = hasNick ? rUTF16Len() : null;
                             var team = hasTeam ? rUTF16Len() : null;
                             var color = hasColor ? rU24() : 0;
-                            var hasReserved = hasColor ? rU8() : 0;
+                            if (hasColor)
+                                rU8(); /* the reserved-name byte */
                             if (flags & 8)
                                 rUTF16Len(); /* clan tag */
                             var c = self._senpaClients[cid];

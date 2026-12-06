@@ -371,8 +371,6 @@ declare var module: { exports: unknown } | undefined;
     if (window._lmPluginsLoaded) return;
     window._lmPluginsLoaded = true;
 
-    var LETTERS = ['', 'A', 'B', 'C', 'D', 'E'];
-
     /* texts: developers/i18n/src (modules.plugins.*); tx('key', a, b) fills {0} {1} */
     var P = 'modules.plugins.';
     /** @param {string} k the key; more arguments fill {0} {1}... */
@@ -383,8 +381,6 @@ declare var module: { exports: unknown } | undefined;
     }
     /** @param {string} id */
     function permLabel(id: string) { return hasOwn(PERMS, id) ? tx(PERMS[id]) : id; }
-    /* the label of the panel's own Erase button (language pack) */
-    function eraseLabel() { return typeof window.lmT === 'function' ? window.lmT('pack.eraseScript') : 'pack.eraseScript'; }
     /** @param {Element | null} e */
     function setDir(e: Element | null) {
         try { if (e && window.LMi18n && window.LMi18n.dir) e.setAttribute('dir', window.LMi18n.dir()); } catch (er) { }
@@ -927,8 +923,8 @@ declare var module: { exports: unknown } | undefined;
         refreshTimer = setTimeout(function () { refreshTimer = 0; if (!settingsFor) render(); }, 0);
     }
 
-    /** @param {string | null} act @param {number} n @param {string | null} [id] */
-    function onAct(act: string | null, n: number, id?: string | null) {
+    /** @param {string | null} act @param {number} n @param {string | null} [_id] */
+    function onAct(act: string | null, n: number, _id?: string | null) {
         var $ = jq();
         if (act === 'edit') {
             settingsFor = 0;

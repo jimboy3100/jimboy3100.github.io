@@ -95,7 +95,7 @@ if (
     )
 ) {
     $.ajax("//agar.io/index.html", {
-        error(xhr: unknown, status: string, errorThrown: string) {
+        error(_xhr: unknown, status: string, errorThrown: string) {
             console.debug(
                 "[Master] Could not refresh EnvConfig:",
                 status,
@@ -176,7 +176,7 @@ if (
 }
 if (window.EnvConfig.master_url != null) {
     $.ajax(window.EnvConfig.master_url + "/getLatestID", {
-        error(xhr: unknown, status: string, errorThrown: string) {
+        error(_xhr: unknown, status: string, errorThrown: string) {
             console.warn(
                 "[Master] getLatestID request failed:",
                 status,
@@ -217,7 +217,7 @@ if (window.EnvConfig.master_url != null) {
         crossDomain: true
     });
 }
-(function (self) {
+(function (_self) {
     if (window.EnvConfig.fb_app_id && window.EnvConfig.google_client_id && window.EnvConfig.master_url) {
         //console.log("\x1b[31m%s\x1b[34m%s\x1b[0m", consoleMsgLMMaster, " window.EnvConfig loaded from //agar.io/index.html from the previous time");
         var headers: LmAgarHeaders = {

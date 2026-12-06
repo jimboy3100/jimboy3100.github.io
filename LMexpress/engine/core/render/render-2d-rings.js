@@ -21,7 +21,7 @@
             ctx.fill();
             //ctx.stroke();
         },
-        drawCircle2(ctx, x, y, radius, color) {
+        drawCircle2(ctx, x, y, radius, _color) {
             if (!LM.integrity)
                 ctx.lineWidth = radius * 2;
             //ctx.lineCap = 'round';
@@ -59,7 +59,7 @@
             a[0] = cell;
             return a;
         },
-        drawSplitRange(ctx, biggestCell, players, currentBiggestCell, reset) {
+        drawSplitRange(_ctx, biggestCell, players, currentBiggestCell, reset) {
             /*
              * WEBGL ONLY.
              *
@@ -92,7 +92,7 @@
                     0;
             }
         },
-        drawDoubleSplitRange(ctx, biggestCell, players, currentBiggestCell, reset) {
+        drawDoubleSplitRange(_ctx, biggestCell, players, currentBiggestCell, reset) {
             /*
              * WEBGL ONLY.
              *
@@ -257,7 +257,7 @@
             cache.set(c, v);
             return v;
         },
-        drawCircles(ctx, players, scale, width, alpha, stroke, forceCanvas2D, urgent) {
+        drawCircles(_ctx, players, scale, width, alpha, stroke, _forceCanvas2D, urgent) {
             /*
              * WEBGL ONLY.
              *
@@ -302,7 +302,7 @@
             }
         },
         //Sonia (added entire function)
-        draw2Circles(ctx, players, scale, width, alpha, color) {
+        draw2Circles(_ctx, players, scale, width, alpha, color) {
             /*
              * WEBGL-ONLY compatibility wrapper: the double split rings around
              * the caller's split distance (scale), the multipliers of
@@ -325,7 +325,7 @@
             }
             return ok;
         },
-        drawDashedCircle(ctx, x, y, radius, times, width, color) {
+        drawDashedCircle(ctx, x, y, radius, _times, width, color) {
             ctx.lineWidth = width;
             ctx.strokeStyle = color;
             ctx.setLineDash([15, 15]);

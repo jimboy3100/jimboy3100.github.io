@@ -69,7 +69,7 @@
                 for (var a = 0; a < s; a++) {
                     u.push(Math.round(a * (r.length / s)));
                 }
-                i = e.grep(r, function (t, n) {
+                i = e.grep(r, function (_t, n) {
                     if (e.inArray(n, u) >= 0) {
                         return false;
                     }
@@ -96,7 +96,7 @@
             var r = this.calculateOffsets(this.settings.blurRadius * 2, this.settings.quality);
             var i = this.settings.opacity * 1.2 / (r.length + 1);
             (new s(t, "relative", [0, 0], i)).render(n);
-            e(r).each(function (e, r) {
+            e(r).each(function (_e, r) {
                 (new s(t, "absolute", r, i)).render(n);
             });
             n.appendTo(this.element);
@@ -106,11 +106,10 @@
             this.settings = t;
         };
         a.prototype.render = function () {
-            var t = ("" + i.opacity).slice(2, 4);
             var n = this.settings.blurRadius;
             e(this.element).css({ "-webkit-filter": "blur(" + n + "px)", opacity: i.opacity });
         };
-        return this.each(function (e, t) {
+        return this.each(function (_e, t) {
             if (i.cssFilterSupport && "-webkit-filter" in document.body.style) {
                 (new a(t, i)).render();
             }

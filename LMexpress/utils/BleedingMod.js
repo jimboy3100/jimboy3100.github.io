@@ -19,7 +19,7 @@ var inject = (window.LM && window.LM.utils && window.LM.utils.inject) ||
         el.appendChild(document.createTextNode(code));
         (document.head || document.documentElement).appendChild(el);
     } };
-(function init(w) {
+(function init(_w) {
     var tcm = {
         /* prototypes whose methods are replaced by name, and the old methods (the monkey-patching
          * boundary: any) */
@@ -55,11 +55,11 @@ var inject = (window.LM && window.LM.utils && window.LM.utils.inject) ||
             },
             override: function () {
                 tcm.f.prototype_override('canvas', 'fillText', 'before', function (a, b) { (a.fillStyle = tcm.f.gradient(a), b['0'] = (String(b['0']).toLowerCase() == 'leaderboard' ? 'CancerStorm' : b['0'])); });
-                tcm.f.prototype_override('canvas', 'fill', 'before', function (a, b) { a.fillStyle = tcm.f.gradient(a); });
-                tcm.f.prototype_override('canvas', 'fillRect', 'before', function (a, b) { a.fillStyle = tcm.f.gradient(a); });
-                tcm.f.prototype_override('canvas', 'stroke', 'before', function (a, b) { a.strokeStyle = tcm.f.gradient(a); });
-                tcm.f.prototype_override('canvas', 'strokeText', 'before', function (a, b) { a.strokeStyle = tcm.f.gradient(a); });
-                tcm.f.prototype_override('canvas', 'strokeRect', 'before', function (a, b) { a.strokeStyle = tcm.f.gradient(a); });
+                tcm.f.prototype_override('canvas', 'fill', 'before', function (a, _b) { a.fillStyle = tcm.f.gradient(a); });
+                tcm.f.prototype_override('canvas', 'fillRect', 'before', function (a, _b) { a.fillStyle = tcm.f.gradient(a); });
+                tcm.f.prototype_override('canvas', 'stroke', 'before', function (a, _b) { a.strokeStyle = tcm.f.gradient(a); });
+                tcm.f.prototype_override('canvas', 'strokeText', 'before', function (a, _b) { a.strokeStyle = tcm.f.gradient(a); });
+                tcm.f.prototype_override('canvas', 'strokeRect', 'before', function (a, _b) { a.strokeStyle = tcm.f.gradient(a); });
             }
         }
     };

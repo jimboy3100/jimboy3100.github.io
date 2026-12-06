@@ -200,7 +200,7 @@
         /** @param {Map<number, number>} map @param {string[]} names @returns {LmAuditMaskCount[]} */
         function masksOut(map, names) {
             var out = /** @type {LmAuditMaskCount[]} */ ([]);
-            map.forEach(function (c, mask) { out.push({ fields: names.filter(function (n, b) { return mask & (1 << b); }), count: c }); });
+            map.forEach(function (c, mask) { out.push({ fields: names.filter(function (_n, b) { return mask & (1 << b); }), count: c }); });
             return out.sort(function (a, b) { return b.count - a.count; });
         }
         /** @param {LmAuditSource | null | undefined} lm */
@@ -430,7 +430,7 @@
                     t.bits.forEach(function (b, name) { names[b] = name; });
                     var masks = /** @type {LmAuditMaskCount[]} */ ([]);
                     t.masks.forEach(function (c, mask) {
-                        masks.push({ fields: names.filter(function (n, b) { return mask & (1 << b); }), count: c });
+                        masks.push({ fields: names.filter(function (_n, b) { return mask & (1 << b); }), count: c });
                     });
                     masks.sort(function (a, b) { return b.count - a.count; });
                     proto[type] = { field: t.field, count: t.count, fields: names, masks: masks, lostNames: t.lostNames, lostMasks: t.lostMasks };
@@ -907,7 +907,7 @@
                 if (this._history[c].n)
                     this.stats[this._avgKeys[c]] = this._avg(c);
         },
-        _recordMetric(cat, msKey, avgKey, minKey, maxKey, ms) {
+        _recordMetric(cat, msKey, _avgKey, minKey, maxKey, ms) {
             if (!this.isEnabled())
                 return;
             this.stats[msKey] = ms;

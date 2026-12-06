@@ -384,8 +384,8 @@
                 this.drawRing(ctx, selPt.x, selPt.y, sel.size, 0.75, '#ffffff');
             }
         },
-        /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {unknown} grid (not used) */
-        drawCustomNewGrid(grid) {
+        /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {unknown} _grid (not used) */
+        drawCustomNewGrid(_grid) {
             if (!legendmod.gridPic) {
                 legendmod.gridPic = new Image;
                 legendmod.gridPic.src = "https://www.legendmod.ml/LMexpress/assets/icons/grid3.png";

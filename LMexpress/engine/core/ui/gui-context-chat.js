@@ -613,13 +613,13 @@ function openContextMenu4(evt) {
         /** @type {HTMLInputElement} */ (document.getElementById("skin")).addEventListener('click', hideContextMenu4, false);
     }
 }
-/** @param {Event} [evt] */
-function hideContextMenu(evt) {
+/** @param {Event} [_evt] */
+function hideContextMenu(_evt) {
     menuLeft.hide();
     window.canvasElem.removeEventListener('click', hideContextMenu);
 }
-/** @param {Event} [evt] */
-function hideContextMenu4(evt) {
+/** @param {Event} [_evt] */
+function hideContextMenu4(_evt) {
     menuLeft4.hide();
     /** @type {HTMLInputElement} */ (document.getElementById("skin")).removeEventListener('click', hideContextMenu4);
 }

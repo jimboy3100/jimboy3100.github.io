@@ -78,7 +78,7 @@
                 initialize();
                 return;
             }
-            var obs = new MutationObserver(function (m, observer) {
+            var obs = new MutationObserver(function (_m, observer) {
                 if (document.getElementById('top5-hud')) {
                     observer.disconnect();
                     initialize();

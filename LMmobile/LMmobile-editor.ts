@@ -657,7 +657,7 @@
      * or, _tab / _h, is the joystick zone's) */
     function render() {
         if (!ov) return;
-        var v = vwh(), list = present();
+        var list = present();
         /* drop proxies of controls that went away */
         for (var k in px) {
             if (!list.some(function (c) { return c.id === k; })) {

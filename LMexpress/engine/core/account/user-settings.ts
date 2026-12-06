@@ -203,7 +203,7 @@
             };
             var seen = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>);
             var seenUrl = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>);
-            for (var [key, value] of Object.entries<LmOwnedSkinItem & { url?: string } | null | undefined>(s)) {
+            for (var [, value] of Object.entries<LmOwnedSkinItem & { url?: string } | null | undefined>(s)) {
                 if (!value || !value.productId) continue;
                 /* Skip duplicates (skins are dual-keyed by URL and productId; a replaced
                  * lower level keeps its old productId key but has the same url) */

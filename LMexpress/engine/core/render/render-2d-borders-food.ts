@@ -6,7 +6,6 @@
  */
 (function () {
     var LM = window.legendmod;
-    var application = window.application;
     var ogario = window.ogario;
     var drawRender = window.drawRender;
 

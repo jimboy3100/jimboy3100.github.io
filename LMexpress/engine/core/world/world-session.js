@@ -6,7 +6,6 @@
  */
 (function () {
     var LM = /** @type {LmConnection} */ (window.legendmod);
-    var application = window.application;
     var drawRender = window.drawRender;
     var ogario = window.ogario;
     window._lmMergeDescriptors(LM, {

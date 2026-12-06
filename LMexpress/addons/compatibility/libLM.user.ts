@@ -501,7 +501,7 @@
 		};
 		skinsCache[skinURL].src = skinURL;
 	};
-	prot.cacheSkin = function(skinsCache){
+	prot.cacheSkin = function(_skinsCache){
 		if(0x0 === this.cacheQueue.length){
 			return;
 		}

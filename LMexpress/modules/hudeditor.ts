@@ -202,8 +202,8 @@
     function snapRect(r: HeRect, others: HeRect[] | null | undefined, view: HeView, opts?: { th?: number, grid?: number, snap?: boolean }) {
         opts = opts || {};
         var th = opts.th || 8, grid = opts.grid || 0;
-        /** @param {number} pos @param {number} size @param {number} full @param {number[]} lines */
-        function axis(pos: number, size: number, full: number, lines: number[]) {
+        /** @param {number} pos @param {number} size @param {number} _full @param {number[]} lines */
+        function axis(pos: number, size: number, _full: number, lines: number[]) {
             /** @type {{ d: number, line: number } | null} */
             var best: { d: number, line: number } | null = null;
             if (/** @type {{ snap?: boolean }} */ ((opts) as { snap?: boolean }).snap !== false) {

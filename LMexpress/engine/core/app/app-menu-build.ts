@@ -5,13 +5,11 @@
  * keeps its member order.
  */
 (function () {
-    var LM = /** @type {LmConnection} */ ((window.legendmod) as LmConnection);
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
     var Settings = window.Settings;
 
     window._lmMergeDescriptors(application, {
         setMenu() {
-            const app = this;
             document.title = this.name;
             $("#mainPanel").before('<div id="exp-bar" class="agario-panel"><span class="ogicon-user"></span><div class="agario-exp-bar progress" style="transform: scale(0.9); transform-origin: center;"><span class="progress-bar-text">★★ <strong class="progress-bar-star3">0</strong></span><div class="progress-bar progress-bar-striped" style="width: 0%;"></div></div></div>' +
                 '<div id="exp-bar" class="agario-panel"><div class="agario-exp-bar progress" style="transform: scale(0.9); transform-origin: center;"><span class="progress-bar-text">★★★ <strong class="progress-bar-star2">0</strong></span><div class="progress-bar progress-bar-striped2" style="width: 0%;"></div></div></div>' +
@@ -117,7 +115,7 @@
                  * Watch for Vue to mount and create #mainui-app inside #home.
                  * Once it appears, we know the promo buttons will be available.
                  */
-                var vueObserver = new MutationObserver(function(mutations) {
+                var vueObserver = new MutationObserver(function(_mutations) {
                     var app = document.getElementById('mainui-app');
                     if (app) {
                         vueObserver.disconnect();

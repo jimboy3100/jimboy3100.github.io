@@ -288,9 +288,9 @@ function lmGhostIsRow(lm, i, row) {
  * evidence, so the answer is the same for any hint and any order of the list. */
 /** @param {LmConnection} lm
  * @param {LmLbRow | null | undefined} row
- * @param {number} [hint] not read
+ * @param {number} [_hint] not read
  * @returns {number} */
-function lmGhostOfRow(lm, row, hint) {
+function lmGhostOfRow(lm, row, _hint) {
     var gc = lm.ghostCells, n = gc ? gc.length : 0, at = -1, open = false;
     if (!row)
         return -1;
@@ -1139,12 +1139,12 @@ function _lmGhostGrid(n) {
  * hiR the upper bound of the mass (lmGhostMassMax). Fills _lmGhostHit. */
 /** @param {LmCell[]} cells
  * @param {number} n
- * @param {number} maxSz
+ * @param {number} _maxSz
  * @param {number} conn
  * @param {number} hiR
  * @param {boolean} mainOk
  * @returns {void} */
-function _lmGhostMatch(cells, n, maxSz, conn, hiR, mainOk) {
+function _lmGhostMatch(cells, n, _maxSz, conn, hiR, mainOk) {
     var gX = _lmGhostX, gY = _lmGhostY, gR2 = _lmGhostR2, kind = _lmGhostKind, names = _lmGhostNames, alt = _lmGhostAlt, me = _lmGhostMe, gen = _lmGhostGen;
     var ns = conn * 3;
     var acc = _lmGhostAcc = _lmMbGrow(_lmGhostAcc, n * ns);

@@ -239,7 +239,7 @@
                 client.disconnect();
             }
             playerCancel = cancelPlayer;
-            client.onDataReady = /* the search records (server data) */ function (count, results) {
+            client.onDataReady = /* the search records (server data) */ function (_count, results) {
                 if (playerCancel !== cancelPlayer)
                     return;
                 playerCancel = null;
@@ -319,7 +319,7 @@
                 client.disconnect();
             }
             infoCancel = cancelInfo;
-            client.onDataReady = /* the search records (server data) */ function (count, results) {
+            client.onDataReady = /* the search records (server data) */ function (_count, results) {
                 if (infoCancel !== cancelInfo)
                     return;
                 infoCancel = null;

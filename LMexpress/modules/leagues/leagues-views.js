@@ -82,7 +82,6 @@
             }
             return false;
         }
-        var api = resolvedPrizeData.api;
         var officialUser = resolvedPrizeData.user;
         /*
          * Keep this object only for compatibility with the existing
@@ -610,7 +609,7 @@
         var currentUserName = currentUser.displayName || window.agarioProfileName || _lmUR('lmx.ui.you');
         var html = '';
         var validCount = 0;
-        entries.forEach(function (entry, idx) {
+        entries.forEach(function (entry, _idx) {
             if (!entry || (!entry.displayName && !entry.id && !entry.uid))
                 return;
             validCount++;

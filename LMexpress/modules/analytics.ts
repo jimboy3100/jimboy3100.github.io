@@ -863,7 +863,7 @@
          ((life) as AnLife).shape = p.shape;
          ((life) as AnLife).pos.push(c);
         if (((life) as AnLife).pos.length >= MAX_SAMPLES) {
-             ((life) as AnLife).pos =  ((life) as AnLife).pos.filter(function (x, i) { return i % 2 === 0; });
+             ((life) as AnLife).pos =  ((life) as AnLife).pos.filter(function (_x, i) { return i % 2 === 0; });
              ((life) as AnLife).interval *= 2;
         }
     }

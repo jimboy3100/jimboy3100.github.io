@@ -182,7 +182,7 @@
                 client.disconnect();
             }
             playerCancel = cancelPlayer;
-            client.onDataReady = /* the search records (server data) */ function (count: number, results: LmSnezRecord[]) {
+            client.onDataReady = /* the search records (server data) */ function (_count: number, results: LmSnezRecord[]) {
                 if (playerCancel !== cancelPlayer) return;
                 playerCancel = null;
                 if (launchFailed() || document.documentElement !== root || launch.searchedplayer !== player || $('#searchInput').val() !== player) return;
@@ -242,7 +242,7 @@
                 client.disconnect();
             }
             infoCancel = cancelInfo;
-            client.onDataReady = /* the search records (server data) */ function (count: number, results: LmSnezRecord[]) {
+            client.onDataReady = /* the search records (server data) */ function (_count: number, results: LmSnezRecord[]) {
                 if (infoCancel !== cancelInfo) return;
                 infoCancel = null;
                 if (launchFailed() || document.documentElement !== root) return;

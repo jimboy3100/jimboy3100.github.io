@@ -175,7 +175,7 @@ function CaptchaRouter(arg?: unknown) {
  * @param {unknown} [n] not used
  */
 interface Recaptcha { id: string; curtin: string; widget: number | null; ready: boolean; sessionExpired?: boolean; init(): void; show(): void; hide(): void; reset(): void; onRender(token: string): void; validateExpire(): void; onExpire(): void; render(): boolean; }
-function Recaptcha(this: Recaptcha, curtin: string, e: string, n?: unknown) {
+function Recaptcha(this: Recaptcha, curtin: string, e: string, _n?: unknown) {
     /** @type {Recaptcha & { sessionExpired?: boolean }} show() / validateExpire() keep the v2 session state on it */
     var i: Recaptcha & { sessionExpired?: boolean } = this;
     this.init = function(this: Recaptcha) {

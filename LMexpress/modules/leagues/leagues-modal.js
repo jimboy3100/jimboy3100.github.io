@@ -308,7 +308,7 @@
         var validCount = 0;
         var userFoundInList = false;
         if (entries && entries.length) {
-            entries.forEach(function (entry, idx) {
+            entries.forEach(function (entry, _idx) {
                 if (!entry || (!entry.displayName && !entry.id && !entry.uid))
                     return;
                 validCount++;

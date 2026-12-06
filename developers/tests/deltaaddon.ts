@@ -155,7 +155,7 @@ const sandbox: Record<string, unknown> = {
     location: { href: 'https://agar.io/', origin: 'https://agar.io', pathname: '/', search: '', hash: '' },
     history: { replaceState(): void { } },
     fetch: (): Promise<never> => Promise.reject(new Error('offline test')),
-    alert(): void { }, open(): null { return null; },
+    alert(): void { }, open(): null { return null; }, addEventListener(): void { },
     setTimeout: (fn: unknown, ms: unknown) => addTimer(fn, ms, false), setInterval: (fn: unknown, ms: unknown) => addTimer(fn, ms, true),
     clearTimeout: clearTimer, clearInterval: clearTimer,
     requestAnimationFrame: (fn: unknown) => addTimer(fn, 16, false)

@@ -22,7 +22,7 @@ var inject: (type: string, code: string) => void = (window.LM && window.LM.utils
 type LmBleedingName = "fillText" | "fill" | "fillRect" | "stroke" | "strokeText" | "strokeRect";
 type LmBleedingMethod = { apply(ctx: CanvasRenderingContext2D, args: IArguments): unknown };
 interface LmBleedingPrototypes { canvas: CanvasRenderingContext2D; old: Partial<Record<"canvas", Partial<Record<LmBleedingName, LmBleedingMethod>>>> }
-(function init(w: Window) {
+(function init(_w: Window) {
    var tcm = {
       /* prototypes whose methods are replaced by name, and the old methods (the monkey-patching
        * boundary: any) */
@@ -56,11 +56,11 @@ interface LmBleedingPrototypes { canvas: CanvasRenderingContext2D; old: Partial<
 		   },
          override: function() {
 		      tcm.f.prototype_override('canvas', 'fillText',   'before', function(a, b) {(a.fillStyle  = tcm.f.gradient(a), b['0'] = (String(b['0']).toLowerCase() == 'leaderboard' ? 'CancerStorm' : b['0']));});
-		      tcm.f.prototype_override('canvas', 'fill',       'before', function(a, b) {a.fillStyle   = tcm.f.gradient(a);});
-		      tcm.f.prototype_override('canvas', 'fillRect',   'before', function(a, b) {a.fillStyle   = tcm.f.gradient(a);});
-		      tcm.f.prototype_override('canvas', 'stroke',     'before', function(a, b) {a.strokeStyle = tcm.f.gradient(a);});
-		      tcm.f.prototype_override('canvas', 'strokeText', 'before', function(a, b) {a.strokeStyle = tcm.f.gradient(a);});
-		      tcm.f.prototype_override('canvas', 'strokeRect', 'before', function(a, b) {a.strokeStyle = tcm.f.gradient(a);});
+		      tcm.f.prototype_override('canvas', 'fill',       'before', function(a, _b) {a.fillStyle   = tcm.f.gradient(a);});
+		      tcm.f.prototype_override('canvas', 'fillRect',   'before', function(a, _b) {a.fillStyle   = tcm.f.gradient(a);});
+		      tcm.f.prototype_override('canvas', 'stroke',     'before', function(a, _b) {a.strokeStyle = tcm.f.gradient(a);});
+		      tcm.f.prototype_override('canvas', 'strokeText', 'before', function(a, _b) {a.strokeStyle = tcm.f.gradient(a);});
+		      tcm.f.prototype_override('canvas', 'strokeRect', 'before', function(a, _b) {a.strokeStyle = tcm.f.gradient(a);});
          }
       }
    };

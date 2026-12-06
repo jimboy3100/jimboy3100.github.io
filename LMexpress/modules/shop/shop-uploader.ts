@@ -108,7 +108,7 @@
                 var bridgeId = 900000 + window._lmAgarWebpackBridgeCounter;
                 /** @type {Record<number, (module: unknown, exports: unknown, require: unknown) => void>} */
                 var bridgeModules: Record<number, (module: unknown, exports: unknown, require: unknown) => void> = {};
-                bridgeModules[bridgeId] = /** @param {unknown} module @param {unknown} exports @param {unknown} __webpack_require__ */ function (module: unknown, exports: unknown, __webpack_require__: unknown) {
+                bridgeModules[bridgeId] = /** @param {unknown} _module @param {unknown} _exports @param {unknown} __webpack_require__ */ function (_module: unknown, _exports: unknown, __webpack_require__: unknown) {
                     rememberWebpackRequire(__webpack_require__);
                 };
                 window.webpackJsonp([], bridgeModules, [bridgeId]);

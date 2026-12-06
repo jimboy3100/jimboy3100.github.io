@@ -56,9 +56,8 @@
     var s = 0;
     var sa = "", si = "", ss = "";
     var version;
-    var str = '', str2 = '';
+    var str = '';
     var mid = [], mimg = [];
-    var tmp1, tmp1mg;
     var nbPage = 0;
     var sc = "", ec = "";
     var xmlhttp = new XMLHttpRequest();
@@ -158,7 +157,7 @@
         xmlhttp.onreadystatechange = function () {
             if (this.readyState == 4 && this.status == 200) {
                 //str = this.responseText.match(/\[(.*?)\]/gi)[27];
-                /* the two skin lists by their names; the old bracket index when the file has another shape */
+                /* the equippable skin list by its name; the old bracket index when the file has another shape */
                 var lmCfg = null;
                 try {
                     var parsed = record(parseJson(this.responseText));
@@ -168,7 +167,6 @@
                     lmCfg = null;
                 }
                 var lmEquip = lmCfg && lmCfg["Gameplay - Equippable Skins"];
-                var lmFree = lmCfg && lmCfg["Gameplay - Free Skins"];
                 var brackets = this.responseText.match(/\[(.*?)\]/gi);
                 str = Array.isArray(lmEquip) ? JSON.stringify(lmEquip) : (brackets?.[25] || '');
                 runtime.test = this.responseText;
@@ -180,9 +178,6 @@
                     return;
                 mid = ids;
                 mimg = images;
-                str2 = Array.isArray(lmFree) ? JSON.stringify(lmFree) : (brackets?.[26] || '');
-                tmp1 = str2.match(/id\":\"(.*?)\"/g);
-                tmp1mg = str2.match(/image\":\"(.*?)\"/g);
                 //mid = tmp1.concat(mid);
                 //mimg = tmp1mg.concat(mimg);
                 //console.log(mimg);

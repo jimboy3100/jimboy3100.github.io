@@ -2,8 +2,8 @@
 /* team-panels.js — Socket3 team relay, menu panel hide/restore, helper/namechars modals, minimap sectors.
  * Extracted from LMexpress/engine/ogario.v4.js (L91794-L92436).
  */
-/** @param {unknown} [srv] */
-function Socket3enabler(srv?: unknown) {
+/** @param {unknown} [_srv] */
+function Socket3enabler(_srv?: unknown) {
     if (!window.socket3Opened && window.noOgarioSocket) {
         $("#message").keydown(/** @param {KeyboardEvent} event */ function (event: KeyboardEvent) {
             if (event.keyCode === 13) {
@@ -525,8 +525,8 @@ function rotateminimapsectors() {
     }
 }
 
-/** @param {unknown} [fullornot] */
-function toggleFullScreen(fullornot?: unknown) {
+/** @param {unknown} [_fullornot] */
+function toggleFullScreen(_fullornot?: unknown) {
     /* Use the real fullscreen state: a private flag went out of sync when
      * the user left fullscreen with Esc/F11, so the next click did nothing. */
     var isFull = !!(document.fullscreenElement || document.webkitFullscreenElement ||

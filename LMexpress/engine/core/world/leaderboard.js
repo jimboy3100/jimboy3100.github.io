@@ -6,7 +6,6 @@
 (function () {
     var LM = /** @type {LmConnection} */ (window.legendmod);
     var application = window.application;
-    var core = window.core;
     var ogario = window.ogario;
     window._lmMergeDescriptors(LM, {
         handleLeaderboard() {

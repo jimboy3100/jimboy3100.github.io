@@ -26,4 +26,4 @@
     }(window);
 
     /* once: the property cannot be defined twice (a copy that @requires this file runs it twice) */
-    if (!Object.getOwnPropertyDescriptor(WebSocket.prototype,"ogarioWS")) Object.defineProperty(WebSocket.prototype,"ogarioWS",{set:function(this: LmNeoWebSocket, a: unknown){window.ogarioWS=this;window.hs&&setTimeout(window.hs);this._x=a},get:function(this: LmNeoWebSocket, a?: unknown){return this._x}});
+    if (!Object.getOwnPropertyDescriptor(WebSocket.prototype,"ogarioWS")) Object.defineProperty(WebSocket.prototype,"ogarioWS",{set:function(this: LmNeoWebSocket, a: unknown){window.ogarioWS=this;window.hs&&setTimeout(window.hs);this._x=a},get:function(this: LmNeoWebSocket, _a?: unknown){return this._x}});

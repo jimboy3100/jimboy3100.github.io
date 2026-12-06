@@ -91,10 +91,10 @@ window.WebSocket = function(this: LmSnifferSocket, url: string, protocols?: stri
         return ws.close.call(ws);
     };
     
-    this.onopen = function(event) {};
-    this.onclose = function(event) {};
-    this.onerror = function(event) {};
-    this.onmessage = function(event) {};
+    this.onopen = function(_event) {};
+    this.onclose = function(_event) {};
+    this.onerror = function(_event) {};
+    this.onmessage = function(_event) {};
     ws.onopen = function(this: LmSnifferSocket, event: Event) {
         console.log(url);
         if (this.onopen) return this.onopen.call(ws, event);

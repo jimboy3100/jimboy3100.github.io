@@ -215,7 +215,7 @@
         var n = String(id || '').replace(/^%/, '').replace(/^skin_/, '').replace(/_level_\d+$/, '');
         if (!n) return '';
         n = n.charAt(0).toUpperCase() + n.slice(1);
-        n = n.replace(/_\s*([a-z])/g, function (d, e) { return '_' + e.toUpperCase(); });
+        n = n.replace(/_\s*([a-z])/g, function (_d, e) { return '_' + e.toUpperCase(); });
         return canonicalPath('vanillaskins/' + n + '.png');
     }
     /* uploaded custom skins keep their id as is (official addCustomSkin: '%x' -> 'skin_x') */

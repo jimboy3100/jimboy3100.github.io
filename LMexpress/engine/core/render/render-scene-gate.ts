@@ -5,10 +5,7 @@
 (function () {
     var LM = window.legendmod = /** @type {LmConnection} */ ((window.legendmod || {}) as LmConnection);
     var application = window.application;
-    var Settings = window.Settings;
     var drawRender = window.drawRender = window.legendmod2 = /** @type {DrawRender} */ ((window.drawRender || {}) as DrawRender);
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(drawRender, {
@@ -1152,7 +1149,7 @@
          * frame needs Canvas2D. glMk (a cell on screen): its marks go to the GL text pass
          * (_lmMkOk, _lmGlMarks) unless its labels are on the overlay; they get no box then,
          * they only must not reach an overlay mark of an earlier cell (above them there). */
-        _lmCellFx(cell, n, teamSet, teamList, chatMap, spFx, glMk) {
+        _lmCellFx(cell, n, teamSet, teamList, chatMap, _spFx, glMk) {
             var nick = cell.targetNick, x = cell.x, y = cell.y;
             /* the eat pulse may draw the cell up to that much bigger */
             var r = cell.size * (1 + _EAT_PULSE_MAGNITUDE);

@@ -266,7 +266,6 @@
 
     // ── Control Panel ──
     let panelVisible = true;
-    let panelClosed = false;
 
     // Find the best container for each game to dock the panel into
     function findGameContainer(): Element | null {
@@ -385,7 +384,6 @@
         document.getElementById('io-panel-close')!.addEventListener('click', function() {
             panel.style.display = 'none';
             panelVisible = false;
-            panelClosed = true;
         });
     }
 
@@ -445,7 +443,6 @@
                     updatePanel();
                     break;
                 case 'h': // Hide/show panel (also reopens if closed)
-                    panelClosed = false;
                     panelVisible = !panelVisible;
                     const p = document.getElementById('io-panel');
                     if (p) p.style.display = panelVisible ? 'block' : 'none';

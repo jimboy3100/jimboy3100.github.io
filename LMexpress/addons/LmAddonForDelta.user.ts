@@ -510,7 +510,6 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
     const patchPoll = setInterval(() => {
         const app = win.app;
         if (!app || !app.clients) return;
-
         const allClients = [
             ...(app.clients.render || []),
             ...(app.clients.player || [])
@@ -534,6 +533,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             console.log(win.LOG_TAG + '✓ Patched Delta: isAgario=true, modeInt=FFA');
         }
     }, 1000);
+    window.addEventListener('pagehide', (e: PageTransitionEvent) => { if (!e.persisted) clearInterval(patchPoll); }); /* gone for good, not into the back/forward cache */
 })();
 
 

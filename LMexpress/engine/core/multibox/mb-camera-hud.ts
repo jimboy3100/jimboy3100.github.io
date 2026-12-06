@@ -456,10 +456,10 @@ function lmMbCameraBox(p: LmConnection | LmMbUnit | null | undefined, out: LmMbB
  * not on another player the input does not reach. A unit in focus never placed keeps the rule
  * above (the main player, else the first placed unit).
  * @param {LmConnection | LmMbUnit} p
- * @param {number} slot
+ * @param {number} _slot
  * @param {LmMbCamera} f
  * @returns {void} */
-function lmMbCameraCollect(p: LmConnection | LmMbUnit, slot: number, f: LmMbCamera): void {
+function lmMbCameraCollect(p: LmConnection | LmMbUnit, _slot: number, f: LmMbCamera): void {
     var b = f.boxes[f.n] || (f.boxes[f.n] = { x: 0, y: 0, size: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, stall: false, w: 0 });
     var LM = window.legendmod, last = p !== LM ? p._lmCamLast : null;
     b.size = f.mainSize;

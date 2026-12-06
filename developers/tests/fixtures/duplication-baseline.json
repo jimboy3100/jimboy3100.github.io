@@ -285,10 +285,6 @@
    "LMexpress/modules/plugins.js",
    "LMexpress/modules/themeworkshop.js"
   ],
-  "keyOf": [
-   "LMexpress/modules/deathrecap.js",
-   "LMexpress/modules/smalltools.js"
-  ],
   "lm": [
    "LMexpress/engine/core/boot/lib-guard.js",
    "LMexpress/modules/analytics.js"

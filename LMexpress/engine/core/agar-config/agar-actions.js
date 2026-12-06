@@ -110,8 +110,8 @@ window._lmSyncOfficialPotionSlots = function (userPotions) {
         console.warn('[LM] Official potion slot sync failed:', err);
     }
 };
-/** @param {number} [slot] @returns {boolean | void} */
-function userLeaguesInfoRequest(slot) {
+/** @param {number} [_slot] @returns {boolean | void} */
+function userLeaguesInfoRequest(_slot) {
     // Prefer sendProto-based method
     if (window.application && typeof window.application.requestLeaguesInfo === 'function') {
         return window.application.requestLeaguesInfo();
@@ -1464,9 +1464,8 @@ window.connectionBots = {
             }
         }
     },
-    onclose(event) {
+    onclose(_event) {
         var failed = !this.opened;
-        var action = this.pending;
         this.pending = null;
         window.userBots.stopSentAt = 0;
         this.setStatus('game1.bots.disconnected', '#DA0A00');

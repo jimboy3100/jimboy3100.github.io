@@ -392,8 +392,8 @@
      * mute he just set with its Unmute button): kept in the list like any other, but shown also
      * when its category is muted. With Other muted the Muted users list never showed, so nobody
      * could be unmuted. */
-    /** @param {string} type @param {unknown} message @param {unknown} [title] @param {unknown} [options] */
-    function showAlways(type, message, title, options) {
+    /** @param {string} type @param {unknown} message @param {unknown} [title] @param {unknown} [_options] */
+    function showAlways(type, message, title, _options) {
         var t = root.toastr;
         if (!t || TYPES.indexOf(type) < 0 || typeof t[type] !== 'function')
             return undefined;

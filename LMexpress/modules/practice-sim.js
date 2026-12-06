@@ -1063,8 +1063,8 @@
             w.ex = { round: 0, phase: 'gap', until: 0, log: [], cur: null, target: null, allowDeath: false };
             w.ex.targetP = newPlayer(w, { name: nameT('target'), ai: { lvl: 1, mode: 'dummy' }, passive: true, noLb: true });
             resetHuman(w, w.cfg.startMass, 0, 0);
-            /** @param {SplitWorld} w2 @param {SimPlayer} p @param {number} n */
-            w.ex.onSplit = function (w2, p, n) {
+            /** @param {SplitWorld} w2 @param {SimPlayer} p @param {number} _n */
+            w.ex.onSplit = function (w2, p, _n) {
                 if (!p.human || !w2.ex.cur)
                     return;
                 var cur = w2.ex.cur;
@@ -1534,7 +1534,7 @@
         b.u32(0);
         /** @type {number[]} */
         var gone = [];
-        known.forEach(function (v, id) { if (!seen.has(id))
+        known.forEach(function (_v, id) { if (!seen.has(id))
             gone.push(id); });
         b.u16(gone.length);
         for (i = 0; i < gone.length; i++) {

@@ -5,13 +5,11 @@
  */
 (function () {
     /* an empty object until world-state.js fills it */
-    var LM = window.legendmod = (window.legendmod || {});
+    window.legendmod = (window.legendmod || {});
     var application = window.application;
     /* the theme Settings object (LmSettingsTheme): its members are added at run time (_lmMergeDescriptors below) */
     var Settings = window.Settings;
     var drawRender = window.drawRender;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
     var ogario = window.ogario;
     window._lmMergeDescriptors(Settings, {
         menuMainColorCSS: null,
@@ -579,10 +577,10 @@
             this.setMenuButtons();
             this.setMenuBg();
         },
-        changeIndicators(value) { },
+        changeIndicators(_value) { },
         /* the skin canvas size follows at once: canvases made at another size are made again as
          * they are drawn (application._lmSkinRedepth, #74 PX-SKIN-VARIANT-DEMAND A) */
-        changeGraphics(value) {
+        changeGraphics(_value) {
             if (application && typeof application._lmSkinDepthNow === 'function')
                 application._lmSkinDepthNow(true);
         },
@@ -753,8 +751,6 @@
             var hs = _lmHudScaleNow();
             var t = Math.round(20 * hs);
             var e = Math.round(200 * hs);
-            var i = Math.floor(55 * hs);
-            var o = Math.floor(6 * hs);
             var a = Math.floor(530 * hs);
             var n = Math.floor(85 * hs);
             var r = Math.floor(20 * hs);

@@ -6,11 +6,6 @@
 (function () {
     var LM = window.legendmod; /* made by lib-guard.js; world-state.js fills it */
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
-    var Settings = window.Settings;
-    var drawRender = window.drawRender;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
 
     window._lmMergeDescriptors(application, {
         readDeltaChatMessage(t) {
@@ -25,8 +20,7 @@
             var offset = 1;
             var typeNum = t.getUint8(offset++);
             var msgType = typeNum === 1 ? 1 : typeNum === 2 ? 102 : typeNum;
-            var userID = t.getUint16(offset, true);
-            offset += 2;
+            offset += 2; /* the u16 user id (not used) */
             var playerID = t.getUint16(offset, true);
             offset += 2;
             var targetID = t.getUint16(offset, true);
@@ -274,7 +268,7 @@
         },
         /* the answer to the player's own click (user lists, mute / unmute): shown also when the
          * Notification centre mutes its category (LMNotifications.showAlways) */
-        _lmAskedToast(type, message, title, options) {
+        _lmAskedToast(type, _message, _title, _options) {
             var N = window.LMNotifications;
             if (N && typeof N.showAlways === 'function') return N.showAlways.apply(N, arguments);
             return toastr[type].apply(toastr, Array.prototype.slice.call(arguments, 1));

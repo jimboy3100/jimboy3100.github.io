@@ -306,7 +306,7 @@
                 if (modal && modal._lmCancelJoin)
                     modal._lmCancelJoin();
             }
-            $(document).on("click", "#server-connect", /** @param {LmJqEvent} event @param {unknown} [origin] */ function (event, origin) {
+            $(document).on("click", "#server-connect", /** @param {LmJqEvent} _event @param {unknown} [origin] */ function (_event, origin) {
                 var destination = $("#server-ws").val();
                 supersedeRoomRequest(origin, destination);
                 app.gameServerConnect(destination);
@@ -328,7 +328,7 @@
                 e.preventDefault();
                 $(this.id === "server-token" ? "#server-join" : "#join-party-btn-2").first().trigger("click");
             });
-            $(document).on("click", "#server-join", /** @param {LmJqEvent} event @param {unknown} [origin] */ function (event, origin) {
+            $(document).on("click", "#server-join", /** @param {LmJqEvent} _event @param {unknown} [origin] */ function (_event, origin) {
                 var destination = $("#server-token").val();
                 supersedeRoomRequest(origin, destination);
                 app.gameServerJoin(destination);

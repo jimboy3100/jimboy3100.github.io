@@ -4501,7 +4501,7 @@ async function sec26() {
         }
         return null;
     };
-    const fbSrc = [fnOf('    function clear(nbToClear) {'), fnOf('    function init(response, forMulti, req) {')];
+    const fbSrc = [fnOf('    function clear(_nbToClear) {') || fnOf('    function clear(nbToClear) {'), fnOf('    function init(response, forMulti, req) {')];
     if (!fbSrc[0] || !fbSrc[1]) {
         check('26g. ogario.v4.master.js clear / init (Facebook) found', false);
         return;

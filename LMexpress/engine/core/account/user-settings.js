@@ -212,7 +212,7 @@
             };
             var seen = /** @type {Record<string, boolean>} */ ({});
             var seenUrl = /** @type {Record<string, boolean>} */ ({});
-            for (var [key, value] of Object.entries(s)) {
+            for (var [, value] of Object.entries(s)) {
                 if (!value || !value.productId)
                     continue;
                 /* Skip duplicates (skins are dual-keyed by URL and productId; a replaced

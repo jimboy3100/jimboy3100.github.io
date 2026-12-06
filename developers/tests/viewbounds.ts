@@ -380,7 +380,8 @@ g.fullSpectator = false; g.multiboxPlayerEnabled = false;
         '_history: { step: { buf: new Float64Array(120), head: 0, n: 0 } },',
         'stats: { stepMs: 0, stepAvgMs: "0.00", stepMinMs: 999, stepMaxMs: 0 },',
         'phases: { move: 0, camera: 0, cursor: 0, sort: 0, hide: 0, dl: 0, compare: 0, chat: 0 },',
-        block('        _push(cat, ms) {') + ',', block('        _recordMetric(cat, msKey, avgKey, minKey, maxKey, ms) {') + ',',
+        block('        _push(cat, ms) {') + ',', block(src.indexOf('        _recordMetric(cat, msKey, _avgKey, minKey, maxKey, ms) {') >= 0
+            ? '        _recordMetric(cat, msKey, _avgKey, minKey, maxKey, ms) {' : '        _recordMetric(cat, msKey, avgKey, minKey, maxKey, ms) {') + ',',
         block('        recordPhase(name, start) {') + ',', block('        recordStep(ms) {')
     ].join('\n') + '}; };\nthis.stepRenderer = {' + block('        renderFrame() {') + '};', g);
     const make = g.makeProfiler, R = g.stepRenderer, realStep = g.lmWorldFrameStep;

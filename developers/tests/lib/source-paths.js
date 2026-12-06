@@ -335,8 +335,10 @@ function buildEngineCore(root) {
             txt = txt.slice(0, endAt);
         }
         else if (rel.endsWith('/input/input-handlers.js')) {
-            const coreVarAt = need(txt.indexOf('    var core = window.core;\n'), rel, 'var core = window.core;');
-            txt = txt.slice(coreVarAt + '    var core = window.core;\n'.length);
+            /* the head aliases go (the monolith has them): up to var core (older text) or to spectateBlind */
+            const coreVarAt = txt.indexOf('    var core = window.core;\n');
+            txt = coreVarAt >= 0 ? txt.slice(coreVarAt + '    var core = window.core;\n'.length)
+                : txt.slice(need(txt.indexOf('    function spectateBlind() {\n'), rel, 'var core = window.core; or function spectateBlind() {'));
             const expStart = need(txt.indexOf('    window.spectateBlind = spectateBlind;\n'), rel, 'window.spectateBlind = spectateBlind;');
             const expEnd = need(txt.indexOf('    window.resetonkeydown = resetonkeydown;\n', expStart), rel, 'window.resetonkeydown = resetonkeydown; after window.spectateBlind');
             txt = txt.slice(0, expStart) + txt.slice(expEnd + '    window.resetonkeydown = resetonkeydown;\n'.length);

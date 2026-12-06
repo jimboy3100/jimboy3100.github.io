@@ -183,7 +183,7 @@ const sandbox = {
     location: { href: 'https://agar.io/', origin: 'https://agar.io', pathname: '/', search: '', hash: '' },
     history: { replaceState() { } },
     fetch: () => Promise.reject(new Error('offline test')),
-    alert() { }, open() { return null; },
+    alert() { }, open() { return null; }, addEventListener() { },
     setTimeout: (fn, ms) => addTimer(fn, ms, false), setInterval: (fn, ms) => addTimer(fn, ms, true),
     clearTimeout: clearTimer, clearInterval: clearTimer,
     requestAnimationFrame: (fn) => addTimer(fn, 16, false)

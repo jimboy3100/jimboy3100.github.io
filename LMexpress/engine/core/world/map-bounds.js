@@ -28,9 +28,9 @@
          * @param {number} minY
          * @param {number} maxX
          * @param {number} maxY
-         * @param {string=} src
+         * @param {string=} _src
          */
-        _lmOnServerBorder(minX, minY, maxX, maxY, src) {
+        _lmOnServerBorder(minX, minY, maxX, maxY, _src) {
             if (!this._lmBorderValid(minX, minY, maxX, maxY)) {
                 if (!((this._lmBorderWarnAt || 0) > Date.now() - 5000)) {
                     this._lmBorderWarnAt = Date.now();
@@ -72,10 +72,10 @@
         /* Re-derive the map from the snapshot. always=false: only when the map no longer matches it
          * (offset, size or bounds), so a normal tab return leaves the camera and map alone. */
         /**
-         * @param {string=} why
+         * @param {string=} _why
          * @param {boolean=} always
          */
-        _lmReapplyServerBorder(why, always) {
+        _lmReapplyServerBorder(_why, always) {
             var b = this._lmServerBorderNow();
             if (!b)
                 return false;

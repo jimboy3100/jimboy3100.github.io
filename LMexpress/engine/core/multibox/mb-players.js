@@ -873,8 +873,8 @@ window.lmMbTokenSlot = lmMbTokenSlot;
             reg.invUnit = p ? +p.number || 0 : 0;
         }
     }
-    /** @param {LmMbUnit} u @param {number} now */
-    function unitChecks(u, now) {
+    /** @param {LmMbUnit} u @param {number} _now */
+    function unitChecks(u, _now) {
         if (u._lmRemoved) {
             bad(I_REMOVED_HOLDS, u);
             return;
@@ -968,14 +968,14 @@ window.lmMbTokenSlot = lmMbTokenSlot;
             wildcard: A,
             counter: 'mbIllegalUnitStep',
             lenient: function () { return window._lmMbLenient === true; },
-            pair: function (u, from, next, why) { return NAMES[from] + ' > ' + NAMES[next] + ' (' + why + ')'; },
+            pair: function (_u, from, next, why) { return NAMES[from] + ' > ' + NAMES[next] + ' (' + why + ')'; },
             illegal: function (u, pair) {
                 reg.illegalSteps++;
                 /* the last one, for "Copy debug info" and the tests */
                 reg.illegalLast = 'unit ' + u.number + ': ' + pair;
             },
             devOnly: true,
-            warn: function (u, pair, why, applied) {
+            warn: function (u, pair, _why, applied) {
                 return '[MB] unit ' + u.number + ' state ' + pair + ' is not in lmMbPlayers.unitTable: ' + (applied ? 'applied (window._lmMbLenient)' : 'refused');
             }
         }));

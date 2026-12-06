@@ -22,7 +22,7 @@ var _lmIdxPlain = {
     of: function (a, c) { return a.indexOf(c); },
     remove: function (a, c) { var i = a.indexOf(c); if (i !== -1)
         a.splice(i, 1); return i !== -1; },
-    filter: function (a, p, keep) { return a.filter(keep); }
+    filter: function (a, _p, keep) { return a.filter(keep); }
 };
 /** @returns {LmSpectIdx} */
 function lmSpectIdx() { return window.lmCellIdx || _lmIdxPlain; }
@@ -958,7 +958,7 @@ class Spect {
         if (typeof _lmMbLooks === 'undefined' || !_lmMbLooks || !_lmMbLooks.size)
             return;
         var p = this.number + '.';
-        _lmMbLooks.forEach(function (v, k) { if (k.lastIndexOf(p, 0) === 0)
+        _lmMbLooks.forEach(function (_v, k) { if (k.lastIndexOf(p, 0) === 0)
             _lmMbLooks.delete(k); });
     }
     /** @param {ConnectionGeneration} generation */
@@ -2168,13 +2168,13 @@ class Spect {
             get: function (sp) { return sp._lmTileState === undefined ? 'none' : sp._lmTileState; },
             set: function (sp, next, why) { sp._lmTileState = next; sp._lmTileWhy = why; sp._lmTileAt = Date.now(); },
             is: Spect._lmTileIs, apply: true, devOnly: true, counter: 'illegalTileSteps',
-            pair: function (sp, from, next, why) { return from + ' > ' + next + ' (' + why + ')'; },
+            pair: function (_sp, from, next, why) { return from + ' > ' + next + ' (' + why + ')'; },
             illegal: function (sp, pair) {
                 Spect._lmTileIllegal++;
                 Spect._lmTileIllegalLast = 'spectator ' + sp.number + ': ' + pair;
             },
             warned: function () { return Spect._lmTileWarned; },
-            warn: function (sp, pair) { return '[SPECT] tile state ' + pair + ' is not in Spect._lmTileTable'; }
+            warn: function (_sp, pair) { return '[SPECT] tile state ' + pair + ' is not in Spect._lmTileTable'; }
         }));
     }
     /** @param {LmTileState | '*' | '~'} p @param {LmTileState} st @returns {boolean} */

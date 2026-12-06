@@ -445,7 +445,7 @@
                 ctx.fill();
             }
         },
-        dTok(ctx, size) {
+        dTok(ctx, _size) {
             ctx.font = defaultSettings.miniMapFontWeight + ' ' + (defaultSettings.miniMapTop - 6) + 'px ' + defaultSettings.miniMapFontFamily;
             ctx.textAlign = 'right';
             ctx.textBaseline = 'top';

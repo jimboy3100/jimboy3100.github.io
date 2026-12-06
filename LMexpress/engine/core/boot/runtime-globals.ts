@@ -426,7 +426,7 @@ window._lmRecBudgetCheck = function () {
  * 11th packet: a connection that got 10 packets or fewer (a failed connect or reconnect, not
  * listed as a replay) frees nothing, so it never costs the last game. */
 window._lmRecKeepLatest = function () {
-    var list = window.RecordedProtocolArenas, rp = window.RecordedProtocol, cur = window.temporaryRecordedProtocol;
+    var list = window.RecordedProtocolArenas, rp = window.RecordedProtocol;
     if (!Array.isArray(list) || !rp) return;
     var freed = 0;
     for (var i = list.length - 1; i >= 0; i--) {
@@ -795,7 +795,7 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
         window.gamemodeBackup = $("#gamemode").html();
     }
     $('#gamemode').empty();
-    $.each(privateModOptions, /** @param {number} i @param {{ text: string, value: number, disabled?: boolean }} el */ function (i: number, el: { text: string, value: number, disabled?: boolean }) {
+    $.each(privateModOptions, /** @param {number} _i @param {{ text: string, value: number, disabled?: boolean }} el */ function (_i: number, el: { text: string, value: number, disabled?: boolean }) {
         /* the number becomes the option's value text */
         var opt = new Option(el.text, /** @type {string} */ ((/** @type {unknown} */ (((el.value)) as unknown)) as string));
         if (el.disabled) opt.disabled = true;
@@ -1431,7 +1431,7 @@ function removeEmojis(string: string): string {
 
 /** @param {string} str @returns {string} */
 function makeUpperCaseAfterUnderline(str: string): string {
-    return str.replace(/_\s*([a-z])/g, /** @param {string} d @param {string} e */ function (d: string, e: string) {
+    return str.replace(/_\s*([a-z])/g, /** @param {string} _d @param {string} e */ function (_d: string, e: string) {
         return "_" + e.toUpperCase()
     });
 }
@@ -1516,8 +1516,8 @@ window.changeOnline = function (option: number) {
 }
 
 
-/** @param {unknown} [slot] (not used) */
-function autocoins(slot?: unknown) {
+/** @param {unknown} [_slot] (not used) */
+function autocoins(_slot?: unknown) {
     if (legendmod.integrity && window.loggedIn && window.lmAccountReady()) {
         /* Official FreeCoinsService claims only when the hourlyBonus timer is 0: the login
          * timer and the hourly digger sent 110 during the cooldown (refused). Unknown timer

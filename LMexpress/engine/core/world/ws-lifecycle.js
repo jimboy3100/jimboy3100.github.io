@@ -7,13 +7,9 @@
 (function () {
     var LM = window.legendmod;
     var application = window.application;
-    var Settings = window.Settings;
     var drawRender = window.drawRender;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(LM, {
-        onError(t) {
+        onError(_t) {
             console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Game server socket error');
             this.flushCellsData();
         },
@@ -418,9 +414,9 @@
                 sameRows: true,
                 counter: 'illegalConnTransitions',
                 lenient: function () { return window._lmConnLenient === true; },
-                pair: function (o, from, to) { return from + ' > ' + to; },
+                pair: function (_o, from, to) { return from + ' > ' + to; },
                 warned: function (o) { return o._lmConnWarned || (o._lmConnWarned = {}); },
-                warn: function (o, pair, w, applied) {
+                warn: function (_o, pair, w, applied) {
                     return '[LM] connection state ' + pair + ' (' + w + ') is not in _lmConnTable: ' + (applied ? 'applied (window._lmConnLenient)' : 'refused');
                 }
             }));

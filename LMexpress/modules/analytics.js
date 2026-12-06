@@ -995,7 +995,7 @@
         (life).shape = p.shape;
         (life).pos.push(c);
         if ((life).pos.length >= MAX_SAMPLES) {
-            (life).pos = (life).pos.filter(function (x, i) { return i % 2 === 0; });
+            (life).pos = (life).pos.filter(function (_x, i) { return i % 2 === 0; });
             (life).interval *= 2;
         }
     }

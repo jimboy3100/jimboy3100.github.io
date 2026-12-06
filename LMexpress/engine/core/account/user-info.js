@@ -238,7 +238,6 @@
          */
         /** @param {number} q */
         agarExp(q) {
-            var s = {};
             var i = 0, exp = 0;
             for (i = 1; i <= q; i++) {
                 exp += i * 100;

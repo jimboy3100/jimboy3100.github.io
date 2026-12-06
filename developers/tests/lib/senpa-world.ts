@@ -111,12 +111,17 @@ function handlers(src: string): CompiledHandlers {
     return c;
 }
 function cutHandlers(src: string): CompiledHandlers {
-    let body = method(src, 'onMessage(message) {', 'onError(t) {') + ',\n' + method(src, 'handleMessage(data) {', 'countPps() {');
+    /* onError's unused parameter is _t since POSTR-NOUNUSED (t before) */
+    const onErrorHead = src.indexOf('\n        onError(_t) {') >= 0 ? 'onError(_t) {' : 'onError(t) {';
+    let body = method(src, 'onMessage(message) {', onErrorHead) + ',\n' + method(src, 'handleMessage(data) {', 'countPps() {');
     /* the spawn's spectate reset, called by the handlers (older sources have none) */
     if (src.indexOf('\n        _lmSpawnEndsSpectate() {') >= 0) body += ',\n' + method(src, '_lmSpawnEndsSpectate() {', 'sendFreeSpectate() {');
     /* the one map border path (map-bounds.js), which the Senpa and Sigmally borders take */
-    if (src.indexOf('\n        _lmOnServerBorder(minX, minY, maxX, maxY, src) {') >= 0) {
-        body += ',\n' + ['_lmBorderValid(minX, minY, maxX, maxY) {', '_lmOnServerBorder(minX, minY, maxX, maxY, src) {', 'setMapOffset(left, top, right, bottom) {']
+    /* its unused last parameter is _src since POSTR-NOUNUSED (src before) */
+    const borderHead = ['_lmOnServerBorder(minX, minY, maxX, maxY, _src) {', '_lmOnServerBorder(minX, minY, maxX, maxY, src) {']
+        .find((h) => src.indexOf('\n        ' + h) >= 0);
+    if (borderHead) {
+        body += ',\n' + ['_lmBorderValid(minX, minY, maxX, maxY) {', borderHead, 'setMapOffset(left, top, right, bottom) {']
             .map((h) => diffMod.block(src, '\n        ' + h)).join(',\n');
     }
     /* ClearOwned (packet-dispatcher.js), which Sigmally's opcode 20 takes */

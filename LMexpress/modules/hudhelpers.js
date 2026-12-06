@@ -191,7 +191,6 @@
     var refOwner = 0; /* that unit: 0 the main player, else the multibox unit number */
     var _pA = { x: 0, y: 0 }, _edge = { x: 0, y: 0, a: 0 };
     var _lastBeep = 0;
-    var api;
     /** @returns {Partial<LmSettingsValues>} window.legendmod5 is defaultmapsettings ({} before it loads) */
     function S() { return window.legendmod5 || {}; }
     /** @param {HhCell} c */
@@ -781,7 +780,7 @@
             }
         }
     }
-    api = window.LMHudHelpers = {
+    window.LMHudHelpers = {
         frame: frame,
         worldActive: worldActive,
         massText: massText,

@@ -6,12 +6,6 @@
  */
 (function () {
     var LM = window.legendmod;
-    var application = window.application;
-    var Settings = window.Settings;
-    var drawRender = window.drawRender;
-    var hotkeysSetup = window.hotkeysSetup;
-    var core = window.core;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(LM, {
         /* No Expanding Land map event: the zone (mapEvent), the decay notice and the map deformation
          * end. A new connection (connect) and a replay's world reset (lmReplayResetWorld, also each

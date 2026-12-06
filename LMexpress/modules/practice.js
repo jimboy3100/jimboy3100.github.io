@@ -489,7 +489,6 @@
         var ui = /** @type {LmUi} */ (window.LM && window.LM.ui);
         ov = prNeed(ui.ensureOverlayCanvas)(game, ov, 'lm-pr-overlay');
         var r = game.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-        var wpx = Math.round(r.width * dpr), hpx = Math.round(r.height * dpr);
         var ctx = prNeed(ui.prepareOverlayCanvas)(ov, r, dpr);
         var k = (r.width / (dr.canvasWidth || r.width || 1)) * dpr, sc = (dr.scale || 1) * k;
         /** @param {number} x */

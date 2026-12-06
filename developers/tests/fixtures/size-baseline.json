@@ -5,53 +5,53 @@
  "files": {
   "LMexpress/addons/LmAddonForDelta.user.ts": 2154,
   "LMexpress/bots/botcore.ts": 1518,
-  "LMexpress/engine/core/agar-config/agar-actions.ts": 2032,
+  "LMexpress/engine/core/agar-config/agar-actions.ts": 2031,
   "LMexpress/engine/core/agar-config/agar-auth.ts": 1566,
   "LMexpress/engine/core/agar-config/config-evaluators.ts": 1135,
   "LMexpress/engine/core/agar-config/config-products.ts": 1639,
   "LMexpress/engine/core/agar-config/config-values.ts": 1486,
-  "LMexpress/engine/core/app/app-menu.ts": 1044,
-  "LMexpress/engine/core/app/app-ppv7.ts": 2921,
+  "LMexpress/engine/core/app/app-menu.ts": 1042,
+  "LMexpress/engine/core/app/app-ppv7.ts": 2905,
   "LMexpress/engine/core/app/app-skin-upload.ts": 1332,
-  "LMexpress/engine/core/app/app-skins.ts": 1037,
+  "LMexpress/engine/core/app/app-skins.ts": 1030,
   "LMexpress/engine/core/boot/runtime-globals.ts": 1558,
   "LMexpress/engine/core/economy/potions.ts": 1124,
   "LMexpress/engine/core/multibox/mb-ghosts.ts": 1501,
-  "LMexpress/engine/core/multibox/mb-twins.ts": 1407,
-  "LMexpress/engine/core/render/render-el-map.ts": 2999,
-  "LMexpress/engine/core/render/render-frame.ts": 1570,
+  "LMexpress/engine/core/multibox/mb-twins.ts": 1406,
+  "LMexpress/engine/core/render/render-el-map.ts": 2992,
+  "LMexpress/engine/core/render/render-frame.ts": 1566,
   "LMexpress/engine/core/render/render-pixi-cell-pack.ts": 2556,
   "LMexpress/engine/core/render/render-pixi-cells.ts": 3550,
   "LMexpress/engine/core/render/render-pixi-glsl.ts": 1488,
   "LMexpress/engine/core/render/render-pixi-init.ts": 1897,
   "LMexpress/engine/core/render/render-pixi-label-atlas.ts": 1663,
   "LMexpress/engine/core/render/render-pixi-land-pack.ts": 2701,
-  "LMexpress/engine/core/render/render-scene-gate.ts": 1920,
-  "LMexpress/engine/core/settings/map-settings.ts": 1317,
+  "LMexpress/engine/core/render/render-scene-gate.ts": 1917,
+  "LMexpress/engine/core/settings/map-settings.ts": 1316,
   "LMexpress/engine/core/settings/theme-presets.ts": 1206,
   "LMexpress/engine/core/ui/server-browser.ts": 1245,
-  "LMexpress/engine/core/world/agar-world-updates.ts": 1339,
+  "LMexpress/engine/core/world/agar-world-updates.ts": 1335,
   "LMexpress/engine/core/world/cell-model.ts": 2184,
-  "LMexpress/engine/core/world/packet-dispatcher.ts": 2486,
-  "LMexpress/engine/core/world/ws-client.ts": 1148,
-  "LMexpress/engine/master/master-client.ts": 1588,
+  "LMexpress/engine/core/world/packet-dispatcher.ts": 2475,
+  "LMexpress/engine/core/world/ws-client.ts": 1143,
+  "LMexpress/engine/master/master-client.ts": 1587,
   "LMexpress/engine/spect.ts": 4800,
   "LMexpress/modules/analytics.ts": 1457,
   "LMexpress/modules/director.ts": 2135,
   "LMexpress/modules/economy/economy-panel.ts": 1392,
   "LMexpress/modules/leagues/leagues-core.ts": 1503,
   "LMexpress/modules/leagues/leagues-modal.ts": 1045,
-  "LMexpress/modules/plugins.ts": 1086,
+  "LMexpress/modules/plugins.ts": 1082,
   "LMexpress/modules/practice-sim.ts": 1391,
-  "LMexpress/modules/replaystudio.ts": 2802,
+  "LMexpress/modules/replaystudio.ts": 2801,
   "LMexpress/modules/shop/shop-payment.ts": 1522,
   "LMexpress/modules/shop/skin-shop-core.ts": 1183,
   "LMexpress/modules/skins/animated-skins.ts": 1452,
-  "LMexpress/modules/themeworkshop.ts": 1370,
+  "LMexpress/modules/themeworkshop.ts": 1368,
   "LMexpress/proto.decoder.ts": 1054,
   "LMexpress/utils/dyinglight.ts": 2381,
   "LMmobile/LMmobile-editor.ts": 1069,
-  "LMmobile/LMmobile.ts": 3790,
+  "LMmobile/LMmobile.ts": 3788,
   "developers/bench/pixi-mesh-page.ts": 1161,
   "developers/tests/lib/bench-scene.ts": 1713,
   "nicks/nick-generator.ts": 1857
@@ -78,7 +78,7 @@
    "window.getAgarPotionInfo": 258
   },
   "LMexpress/engine/core/app/app-menu-build.ts": {
-   "(iife) > setMenu": 421
+   "(iife) > setMenu": 420
   },
   "LMexpress/engine/core/app/app-menu.ts": {
    "(iife) > setSettings": 222
@@ -88,13 +88,13 @@
   },
   "LMexpress/engine/core/app/app-ppv7.ts": {
    "(iife) > _retranslateAllOnFlip": 501,
-   "(iife) > readPpv7": 416
+   "(iife) > readPpv7": 404
   },
   "LMexpress/engine/core/app/app-skin-upload.ts": {
    "(iife) > uploadCustomSkin": 611
   },
   "LMexpress/engine/core/app/app-skins.ts": {
-   "(iife) > loadSkin": 258
+   "(iife) > loadSkin": 257
   },
   "LMexpress/engine/core/app/app-targeting.ts": {
    "(iife) > updateTarget": 244
@@ -131,7 +131,7 @@
    "(iife) > _lmPixiRemovedCtx": 400
   },
   "LMexpress/engine/core/render/render-el-map.ts": {
-   "(iife)": 405,
+   "(iife)": 400,
    "(iife) > getLegendWorldLandMaterialAlpha": 740,
    "(iife) > onLegendWorldConnected": 570,
    "(iife) > spawnLegendWorldMapDebris": 414,
@@ -185,23 +185,23 @@
    "(iife) > handleLeaderboard": 208
   },
   "LMexpress/engine/core/world/packet-dispatcher.ts": {
-   "(iife) > _lmHandlePacket": 2351
+   "(iife) > _lmHandlePacket": 2342
   },
   "LMexpress/engine/core/world/player-metrics.ts": {
    "(iife) > compareCells": 235
   },
   "LMexpress/engine/core/world/private-world-updates.ts": {
-   "(iife) > _handleSigmallyCellUpdate": 222
+   "(iife) > _handleSigmallyCellUpdate": 221
   },
   "LMexpress/engine/core/world/proto-arena.ts": {
    "(iife) > _lmProtoGameOver": 263
   },
   "LMexpress/engine/core/world/proto-skins.ts": {
-   "(iife) > _lmProtoSkinCreate": 290,
+   "(iife) > _lmProtoSkinCreate": 287,
    "(iife) > _lmProtoSoftPurchase": 222
   },
   "LMexpress/engine/core/world/world-state.ts": {
-   "(iife)": 315,
+   "(iife)": 310,
    "(iife) > updateQuadtree": 278
   },
   "LMexpress/engine/core/world/ws-aim-auth.ts": {
@@ -239,13 +239,13 @@
    "(iife) > renderLeaguesContent": 290
   },
   "LMexpress/modules/leagues/leagues-views.ts": {
-   "(iife) > showMorePrizesModal": 333
+   "(iife) > showMorePrizesModal": 331
   },
   "LMexpress/modules/notifications.ts": {
    "(iife)": 302
   },
   "LMexpress/modules/plugins.ts": {
-   "(iife)": 229
+   "(iife)": 226
   },
   "LMexpress/modules/practice-sim.ts": {
    "(iife)": 284
@@ -279,7 +279,7 @@
    "(iife) > openDailyDealsModal": 204
   },
   "LMexpress/modules/themeworkshop.ts": {
-   "(iife)": 267
+   "(iife)": 266
   },
   "LMexpress/utils/LanguagePackHandler.ts": {
    "window.lmApplyLanguagePack": 407
@@ -293,7 +293,7 @@
   },
   "LMmobile/LMmobile.ts": {
    "(iife)": 346,
-   "(iife) > boot": 673
+   "(iife) > boot": 672
   },
   "developers/i18n/runtime.ts": {
    "(iife)": 204

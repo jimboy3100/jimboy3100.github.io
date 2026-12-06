@@ -59,8 +59,8 @@
         return !!(prov && prov.verified && prov.url === String(targetUrl));
     }
 
-    /** @param {'idle' | 'loading' | 'loaded' | 'failed'} status @param {string} [url] */
-    function _lmSetConfigLoadState(status: 'idle' | 'loading' | 'loaded' | 'failed', url?: string) {
+    /** @param {'idle' | 'loading' | 'loaded' | 'failed'} status @param {string} [_url] */
+    function _lmSetConfigLoadState(status: 'idle' | 'loading' | 'loaded' | 'failed', _url?: string) {
         _loadStatus = status;
     }
 

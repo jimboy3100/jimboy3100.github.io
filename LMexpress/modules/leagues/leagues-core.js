@@ -594,8 +594,8 @@
         return window
             ._leagueCurrentUserIdentity;
     }
-    /** @param {LmLeagueEntry | null | undefined} entry @param {unknown} currentUserName @param {unknown} isOfficialEntry @returns {boolean} */
-    function _isLeagueCurrentUser(entry, currentUserName, isOfficialEntry) {
+    /** @param {LmLeagueEntry | null | undefined} entry @param {unknown} _currentUserName @param {unknown} _isOfficialEntry @returns {boolean} */
+    function _isLeagueCurrentUser(entry, _currentUserName, _isOfficialEntry) {
         if (!entry) {
             return false;
         }
