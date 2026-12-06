@@ -33,9 +33,10 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   `_lmFrameRemoved`, `_lmFrameCompact`, `_lmFrameJelly`, the cell scene `_lmFrameCellScene`, the overlay
   canvas before the cell pass `_lmFrameFgPrep`, the Canvas2D cell pass `_lmFrameCells`,
   `_lmFrameOverCells` (overlays, HUD helpers, spawn burst, death particles, rings, pings), `_lmFrameDebug`,
-  then after the scene the pie `_lmFramePie` and the top overlay pass `_lmFrameTopOverlay`. The page
-  layer phases (shake, entrance, layer and overlay CSS, background canvas, overlay preparation, pie, top
-  overlay pass) are in `render-frame-layers.js`, loaded right after `render-frame.js`; the others in
+  then after the scene the pie `_lmFramePie`, the top overlay pass `_lmFrameTopOverlay` and, in a frame
+  without PixiJS, the overlay on `#canvas` `_lmFrameOverlayOut`. The page layer phases (shake, entrance,
+  layer CSS and the overlay's place, background canvas, overlay preparation, pie, top overlay pass,
+  overlay out) are in `render-frame-layers.js`, loaded right after `render-frame.js`; the others in
   `render-frame.js`. A phase takes what an earlier one decided as arguments and returns what a later one
   needs (no per-frame object or closure).
 - `render-pixi-gl.js`: every raw WebGL2 call of the renderer, on the PixiJS renderer's own context only
@@ -245,9 +246,14 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   (the spawn burst's flash); a picture drawn inside a clip to the circle it fills is cut to it
   (`_lmPixiDiscImg`, the death cinematic's skins), inside a clip to one polygon cut to it on a canvas
   of its box's physical pixels (`_lmPixiPolyImg`, the Dying Light picture of a jelly virus). The spawn burst is in the layer over the cells. The
-  team pie and the Expanding Land death cinematic stay on `overlayCanvas` (base z + 4), an auxiliary canvas,
-  above the overlay marks and the PixiJS canvas (z + 3): master's order (the move into the PixiJS layer
-  fixed nothing; it put them under those marks). Text over 256 raster pixels, and a label the atlas
+  team pie and the Expanding Land death cinematic stay on `overlayCanvas`, an auxiliary 2D canvas off the
+  page, above the overlay marks: master's order (a move of them alone into the PixiJS layer over the cells
+  fixed nothing; it put them under those marks). PixiJS shows the whole overlay in the top layer of its
+  stage, above all the others (`_lmPixiOverlay`, uploaded only in a frame it is shown: its
+  `style.display` 'block'); a frame PixiJS does not draw (not adopted yet, lost, failed) draws it on
+  `#canvas` last (`_lmFrameOverlayOut`). Both take the CSS of the world layers (shake, join entrance); while
+  the death cinematic plays during the entrance its turn and scale are taken back around the map centre
+  (`_lmFrameOverlayCss`: `_lmOvRot`, `_lmOvScale`; the canvas's fade in the first 15% of the entrance stays). Text over 256 raster pixels, and a label the atlas
   cannot take (the text pass unavailable, the atlas full), is drawn from a raster of its own (up to
   2048 px, in the atlas quad's box; only text that can be on the canvas; the rasters of the frame stay
   cached) as a picture sprite, not scaled up or dropped (#74 O1/O2); the ghost
@@ -391,7 +397,9 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   as before PixiJS. A canvas a module puts right after `#canvas` at its z-index (the Practice overlay,
   the Replay Studio cursor and split overlay) lies above the grid, food and sectors and
   under the cells; PixiJS shows it in the stage right above the `#canvas` bridge (`_lmPixiExtras`,
-  its element `opacity(0)` meanwhile), so the order is the same.
+  its element `opacity(0)` meanwhile), so the order is the same. The background picture cannot be a
+  layer of the PixiJS canvas: Dying Light's side figures (DOM elements, `utils/dyinglight.js` `mount`) stand
+  between it and the grid, which one canvas cannot keep.
 - Ordered mode (P7, `render-pixi-cells.js`): a frame `canUseWebGLScene` hands to Canvas2D for the order of what is
   drawn (`alpha`, `cellShadows`, `replay`, the `covered*` marks, `mbShadow`, `merge`, `chatNew`,
   `ownLabel`, `cinematic`) is checked again as an ordered one (`_lmPixiCanScene`, `_lmPxOrd`) and drawn

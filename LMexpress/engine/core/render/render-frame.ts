@@ -580,8 +580,8 @@
                 this.ctx.restore();
                 this.ctx.restore(); // restore DPR scale
             }
-            var _lmPieOnOverlay = this._lmFramePie();
-            this._lmFrameTopOverlay(_lmPieOnOverlay);
+            this._lmFrameTopOverlay(this._lmFramePie());
+            this._lmFrameOverlayOut();
             if (!this._lmOuterTiming) this._lmFinishRenderTiming(this.renderStarted);
         },
         /* renderFrame's grid phase: the grid (the PixiJS grid layer, its Canvas2D fallback) and the

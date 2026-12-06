@@ -385,18 +385,21 @@
                 this.backgroundCtx =
                     backgroundCanvas.getContext('2d');
             }
+            /*
+             * The overlay (what goes over the PixiJS cells: the marks of the
+             * cell pass, the teams pie of a GPU frame, the death cinematic)
+             * is painted on a 2D canvas that is never put on the page: PixiJS
+             * shows it in the top layer of its stage (_lmPixiOverlay), the
+             * frames without PixiJS draw it on #canvas last
+             * (_lmFrameOverlayOut; both render-frame-layers.js). Its
+             * style.display says whether it is shown ('block').
+             */
             if (!this.overlayCanvas) {
                 var overlay = document.createElement('canvas');
                 overlay.id =
                     'legendmod-render-overlay';
-                overlay.style.cssText =
-                    'position:absolute;' +
-                        'top:0;' +
-                        'left:0;' +
-                        'pointer-events:none;' +
-                        'background:transparent;' +
-                        'display:none;';
-                parent.appendChild(overlay);
+                overlay.style.display =
+                    'none';
                 this.overlayCanvas =
                     overlay;
                 this.overlayCtx =
@@ -412,8 +415,8 @@
              *  body CSS background
              *  backgroundCanvas     custom background images
              *  canvas               Canvas world objects (base z + 2)
-             *  glCanvas             the PixiJS canvas (base z + 3)
-             *  overlayCanvas        foreground/UI
+             *  glCanvas             the PixiJS canvas (base z + 3), its
+             *                       top layer the overlay (foreground)
              *
              * HIGHEST
              *
@@ -454,11 +457,6 @@
                 this.glCanvas.style.zIndex =
                     String(baseZ +
                         3);
-            }
-            if (this.overlayCanvas) {
-                this.overlayCanvas.style.zIndex =
-                    String(baseZ +
-                        4);
             }
             /*
              * World canvases themselves must never supply an opaque CSS
@@ -1762,17 +1760,11 @@
             }
             /*
              * ============================================================
-             * FOREGROUND
+             * FOREGROUND (off the page: PixiJS shows it at the CSS size)
              * ============================================================
              */
             if (this.overlayCanvas) {
                 _lmSize(this.overlayCanvas);
-                this.overlayCanvas.style.width =
-                    this.canvasWidth +
-                        'px';
-                this.overlayCanvas.style.height =
-                    this.canvasHeight +
-                        'px';
             }
             /* the PixiJS screen (render-pixi-init.js) */
             if (this._lmPixi)

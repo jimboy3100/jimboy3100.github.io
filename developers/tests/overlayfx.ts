@@ -1891,19 +1891,59 @@ reset(); SEP.hatter2 = 'Gladiator';
         r = frame(S1);
         check('  cinematic over: the overlay hidden again', !r.shown);
     }
-    /* the overlay's CSS in renderFrame (its phase _lmFrameOverlayCss): with the world layers during the
-     * entrance, still with the cinematic */
+    /* the overlay's place in renderFrame (its phase _lmFrameOverlayCss): it is drawn in the PixiJS canvas
+     * (or on #canvas), which take the world layers' CSS: with them during the entrance; while the
+     * cinematic plays the entrance's turn and scale are taken back around the map centre (POSTR-RETIRE-B) */
     const cssSrc = framePhase('_lmFrameOverlayCss');
-    check('overlay layer style lines found', cssSrc.indexOf('var _elOverlayWorld =') > 0);
-    if (cssSrc.indexOf('var _elOverlayWorld =') > 0) {
-        const css = new Function('_elEntranceRunning', '_elDeathVisual', '_worldCssTransform', '_shakeCssTransform', '_worldOpacity', '_elTransformOrigin', cssSrc) as (e: boolean, d: unknown, w: string, s: string, o: string, org: string) => void;
-        const o = { overlayCanvas: { style: { transform: '', transformOrigin: '', opacity: '1' } } }, st = o.overlayCanvas.style;
-        css.call(o, true, null, 'translate3d(1px, 0px, 0) rotate(0.1rad) scale(0.9)', 'translate3d(1px, 0px, 0)', '0.5', '10px 20px');
-        check('  entrance: the overlay turns and fades with the world layers', st.transform === 'translate3d(1px, 0px, 0) rotate(0.1rad) scale(0.9)' && st.transformOrigin === '10px 20px' && st.opacity === '0.5', JSON.stringify(st));
-        css.call(o, true, { active: true }, 'rotate(0.1rad) scale(0.9)', '', '0.5', '10px 20px');
-        check('  entrance with the death cinematic: only the shake, opaque', st.transform === '' && st.opacity === '1', JSON.stringify(st));
-        css.call(o, false, null, 'translate3d(2px, 0px, 0)', 'translate3d(2px, 0px, 0)', '1', '10px 20px');
-        check('  no entrance: the shake, opaque', st.transform === 'translate3d(2px, 0px, 0)' && st.opacity === '1', JSON.stringify(st));
+    check('overlay place lines found', cssSrc.indexOf('var _elOverlayBack =') > 0);
+    if (cssSrc.indexOf('var _elOverlayBack =') > 0) {
+        const css = new Function('_elEntranceRunning', '_elDeathVisual', '_elOriginX', '_elOriginY', cssSrc) as (e: boolean, d: unknown, x: number, y: number) => void;
+        const o: { _elEntranceRotation: number; _elEntranceScale: number; _lmOvRot?: number; _lmOvScale?: number; _lmOvX?: number; _lmOvY?: number } = { _elEntranceRotation: 0.1, _elEntranceScale: 0.8 };
+        const got = (): string => [o._lmOvRot, o._lmOvScale, o._lmOvX, o._lmOvY].join(',');
+        css.call(o, true, null, 10, 20);
+        check('  entrance: the overlay turns and fades with the world layers (nothing taken back)', got() === '0,1,10,20', got());
+        css.call(o, true, { active: true }, 10, 20);
+        check('  entrance with the death cinematic: the entrance taken back around the map centre (only the shake left)', got() === '-0.1,1.25,10,20', got());
+        css.call(o, false, { active: true }, 30, 40);
+        check('  no entrance: the shake only, nothing taken back', got() === '0,1,30,40', got());
+        /* the canvas's entrance (turn r, scale s around the origin O) after the overlay layer's place
+         * (around O, turned by its rotation, scaled by its scale) leaves a point where it was */
+        const r = 0.1, s = 0.8, Ox = 10, Oy = 20, px = 123, py = -45;
+        css.call(o, true, { active: true }, Ox, Oy);
+        const rb = o._lmOvRot || 0, sb = o._lmOvScale || 1, qx = px - Ox, qy = py - Oy;
+        const ax = sb * (Math.cos(rb) * qx - Math.sin(rb) * qy), ay = sb * (Math.sin(rb) * qx + Math.cos(rb) * qy);
+        const bx = Ox + s * (Math.cos(r) * ax - Math.sin(r) * ay), by = Oy + s * (Math.sin(r) * ax + Math.cos(r) * ay);
+        check('  the entrance and the overlay place together leave a point of the overlay where it was', Math.abs(bx - px) < 1e-9 && Math.abs(by - py) < 1e-9, bx + ',' + by);
+    }
+    /* a frame without PixiJS: the shown overlay drawn on #canvas last, in its place; with PixiJS (its top
+     * layer) or hidden: not */
+    const outSrc = framePhase('_lmFrameOverlayOut');
+    check('overlay out lines found', outSrc.indexOf('x.drawImage(c, 0, 0, W, H);') > 0);
+    if (outSrc.indexOf('x.drawImage(c, 0, 0, W, H);') > 0) {
+        const out = new Function(outSrc);
+        const ops: string[] = [];
+        const ov = { width: 200, height: 100, style: { display: 'none' } };
+        const x = {
+            canvas: { width: 400, height: 200 }, globalAlpha: 0.5, globalCompositeOperation: 'lighter',
+            save() { ops.push('save'); }, restore() { ops.push('restore'); },
+            setTransform(...a: number[]) { ops.push('set ' + a.join(' ')); }, translate(a: number, b: number) { ops.push('tr ' + a + ' ' + b); },
+            rotate(a: number) { ops.push('rot ' + a); }, scale(a: number, b: number) { ops.push('sc ' + a + ' ' + b); },
+            drawImage(c: unknown, ...a: number[]) { ops.push('draw ' + (c === ov) + ' ' + a.join(' ') + ' ' + x.globalAlpha + ' ' + x.globalCompositeOperation); }
+        };
+        let pixi = false;
+        const D = { overlayCanvas: ov, ctx: x, canvasWidth: 200, _lmOvRot: 0, _lmOvScale: 1, _lmOvX: 50, _lmOvY: 25, _lmPixiActive: () => pixi };
+        const run = (): string => { ops.length = 0; out.call(D); return ops.join(';'); };
+        const hidden = run();
+        ov.style.display = 'block';
+        const shown = run();
+        D._lmOvRot = -0.1; D._lmOvScale = 2;
+        const back = run();
+        pixi = true;
+        const withPixi = run();
+        check('  hidden: nothing; shown without PixiJS: drawn over #canvas at its pixel size, opaque, source-over; the entrance taken back around the origin in #canvas pixels; PixiJS draws: nothing',
+            hidden === '' && shown === 'save;set 1 0 0 1 0 0;draw true 0 0 400 200 1 source-over;restore' &&
+            back === 'save;set 1 0 0 1 0 0;tr 100 50;rot -0.1;sc 2 2;tr -100 -50;draw true 0 0 400 200 1 source-over;restore' && withPixi === '',
+            [hidden, shown, back, withPixi].join(' | '));
     }
 }
 

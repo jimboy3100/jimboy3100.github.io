@@ -1312,7 +1312,7 @@ const shapes = R('LMexpress/engine/core/render/render-pixi-shape-pack.js');
 check('helper rings: one GLSL (_lmGlslHelperRings) and one instance writer (_lmRingsPack), drawn by the PixiJS ring meshes; no gridGl ring programs (#74 R)', !/ensureGridHelperRings|this\._lmGlslHelperRings\(\)/.test(shapes) && /this\._lmGlslHelperRings\(\)/.test(pworld) &&
     !/this\._lmRingsPack\(/.test(shapes) && /this\._lmRingsPack\(P\.ringData, 5000,/.test(pworld));
 check('helper rings: drawn by PixiJS under the food while it draws (food can stay on it), else Canvas2D', /if \(this\._lmPixi && this\._lmPixi\.rings && this\._lmPixiActive\(\)\) \{\n\s+return this\.drawPixiRings\([^;]*;\n\s+\}\n(\s+\/\*[^\n]*\*\/\n)?\s+return this\._drawCanvasRingsFallback\(/.test(shapes.replace(/\r\n/g, '\n')) &&
-    /\['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
+    /\['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over', 'top'\]/.test(R('LMexpress/engine/core/render/render-pixi-init.js')));
 check('grid layers (grid, rings, debris; the food layer stays after the help layer, W1): each mesh (and the translucent food runs) with the premultiplied blend the retired gridGl had (normal-npm) into one render texture shown premultiplied (normal)', /'grid', 'rings', 'debris'\]\.forEach/.test(pworld) && (pworld.match(/blendMode = 'normal-npm'/g) || []).length === 6 &&
     /sp\.blendMode = 'normal';/.test(pworld) && /RenderTexture\.create/.test(pworld) && !/blendMode = 'lm-|blendModesMap/.test(pworld));
 /* ---- P2: the skins ---- */
@@ -1720,13 +1720,67 @@ check('bubbles, lines and the label pass ring go to PixiJS only (no WebGL batch,
 check('renderFrame: the callers of #canvas under the cells and over the cells (P8: the spawn burst) draw on the stand-in contexts when PixiJS draws (else as before)', /this\.drawSectors\(\s*_pxU \|\| this\.ctx,/.test(frameSrc) && /defaultmapsettings\.borderGlow[\s\S]{0,220}this\._lmPixiBorderCtx\([\s\S]{0,260}var _bDraw = \(bc\) => this\.drawMapBorders\(bc,[\s\S]{0,400}if \(_bBorderCtx\)\s+_bDraw\(_bBorderCtx\);\s+else if \(!\(this\._lmPixi && this\._lmPxRasterIn\(1, _bDraw\)\)\)\s+_bDraw\(this\.ctx\);/.test(frameSrc) && /this\.drawVirusesRange\(_pxU \|\| this\.ctx, LM\.viruses\)/.test(frameSrc) &&
     /if \(!\(_pxU && this\._lmPixiWith\(2, 'drawHelpers'\)\)\)\s+this\.drawHelpers\(\);/.test(frameSrc) && /if \(!\(_pxU && this\._lmPixiGhosts\(\)\)\)\s+this\.drawGhostCells\(\);/.test(frameSrc) &&
     /if \(_pxO\)\s+_lmFxCtx = _pxO;/.test(frameSrc) && /this\.drawSpawnEffect\(_pxO \|\| _lmFxReal\);/.test(frameSrc));
-/* PM-7: the team pie and the Expanding Land death cinematic stay on overlayCanvas (base z + 4, over the
- * marks Cell.draw puts there) under PixiJS as under WebGL (master's order), not in its layer (z + 3) */
+/* PM-7: the team pie and the Expanding Land death cinematic stay on overlayCanvas (over the marks
+ * Cell.draw puts there) under PixiJS as under WebGL (master's order), not in a layer under those marks;
+ * PixiJS shows the whole overlay above everything of its stage (POSTR-RETIRE-B, below) */
 {
     const ov = frameSrc.slice(frameSrc.indexOf('            if (this.overlayCanvas) {\n                var oCtx'));
     check('PM-7: under PixiJS the team pie and the death cinematic are drawn on overlayCanvas as with WebGL (no PixiJS route for them)', !/\b_pxS\b|_lmPixiScreen|_lmPixiPie/.test(frameSrc) && !/_lmPixiPie|P\.pieDirty|drawPieChart/.test(pfx) &&
         /oCtx\.drawImage\(this\.pieChart, _lmPieX\(/.test(ov) && /_drawExpandingLandDeathSnapshotCell\(oCtx, pCell, curX, curY, curR, alpha\);/.test(ov) &&
         /oCtx\.drawImage\(blob, ptX - ptR, ptY - ptR, ptR \* 2, ptR \* 2\);/.test(ov) && /this\._lmOverlayFxShown = true;/.test(ov));
+}
+/* POSTR-RETIRE-B: the overlay is a 2D canvas off the page (no DOM layer over the PixiJS canvas): PixiJS
+ * shows it in the top layer of its stage, after the layer over the cells; a frame without PixiJS draws
+ * it on #canvas last (_lmFrameOverlayOut) */
+{
+    const sgOv = init.slice(init.indexOf('            if (!this.overlayCanvas) {'), init.indexOf('             * ABSOLUTE RENDER STACK'));
+    check('POSTR-RETIRE-B: the scene gate makes the overlay canvas without putting it on the page (no parent, no z-index)', /document\.createElement\(\s*'canvas'\s*\)/.test(sgOv) && !/appendChild|insertBefore|zIndex/.test(sgOv) &&
+        !/overlayCanvas\.style\.(zIndex|width|height)/.test(init));
+    check('POSTR-RETIRE-B: the top layer is the last of the stage; _lmPixiPresent shows the overlay there after the #canvas overlays, _lmPixiDrop frees it; renderFrame draws it on #canvas last without PixiJS', /\['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over', 'top'\]/.test(pinit) &&
+        /\/\*[^\n]*the overlay on top \*\/\s+this\._lmPixiExtras\(P, true\);\s+if \(typeof this\._lmPixiOverlay === 'function'\)\s+this\._lmPixiOverlay\(P\);/.test(pinit) &&
+        /this\._lmPixiBridgeFree\(P\.overlay\);\s+P\.bridge = P\.overlay = null;/.test(pinit) &&
+        /this\._lmFrameTopOverlay\(this\._lmFramePie\(\)\);\s+this\._lmFrameOverlayOut\(\);/.test(frameSrc));
+    const pt = () => { const p = { x: 0, y: 0, set(x, y) { p.x = x; p.y = y; } }; return p; };
+    const kids = [];
+    const top = { visible: true, rotation: 0, scale: pt(), pivot: pt(), position: pt(), kids, addChild(s) { kids.push(s); } };
+    top.scale.set(1, 1);
+    const cv = { width: 0, height: 0, style: { display: 'none' } };
+    let made = 0, syncs = 0;
+    const D = {
+        overlayCanvas: cv, _lmPixiOverlay() { },
+        _lmPixiBridge(c) { made++; return { canvas: c, sprite: { n: made } }; },
+        _lmPixiBridgeSync() { syncs++; },
+        _lmPixiBridgeFree() { }
+    };
+    /* the real method over the stand-in */
+    const ovM = vm.runInNewContext('({' + method(frameSrc, '_lmPixiOverlay') + '})');
+    Object.assign(D, ovM);
+    const P = { layers: { top } };
+    const at = () => [top.visible, made, syncs, top.kids.length, +top.rotation.toFixed(3), +top.scale.x.toFixed(3), top.pivot.x, top.pivot.y, top.position.x, top.position.y].join(',');
+    const seen = [];
+    D._lmPixiOverlay(P);
+    seen.push(at());
+    cv.width = 800;
+    cv.height = 600;
+    cv.style.display = 'block';
+    D._lmPixiOverlay(P);
+    seen.push(at());
+    D._lmPixiOverlay(P);
+    seen.push(at());
+    D._lmOvRot = -0.1;
+    D._lmOvScale = 1 / 0.8;
+    D._lmOvX = 300;
+    D._lmOvY = 200;
+    D._lmPixiOverlay(P);
+    seen.push(at());
+    D._lmOvRot = 0;
+    D._lmOvScale = 1;
+    D._lmPixiOverlay(P);
+    seen.push(at());
+    cv.style.display = 'none';
+    D._lmPixiOverlay(P);
+    seen.push(at());
+    check('POSTR-RETIRE-B: _lmPixiOverlay: hidden overlay not drawn (no upload); shown: one sprite made once and uploaded each frame; the entrance taken back around the map centre while the death cinematic plays, then the layer in place again', seen.join(' | ') === 'false,0,0,0,0,1,0,0,0,0 | true,1,1,1,0,1,0,0,0,0 | true,1,2,1,0,1,0,0,0,0 | true,1,3,1,-0.1,1.25,300,200,300,200 | true,1,4,1,0,1,0,0,0,0 | false,1,4,1,0,1,0,0,0,0', seen.join(' | '));
 }
 /* PX-3: the background picture is never moved into the PixiJS canvas (it would cover Dying Light's side
  * figures above backgroundCanvas and the overlays at #canvas's place, Practice and Replay Studio) */

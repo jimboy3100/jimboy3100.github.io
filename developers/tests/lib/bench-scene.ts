@@ -1651,7 +1651,7 @@ interface BenchWindowRoot {
         var px = dr._lmPixi as PixiStateView | null | undefined;
         var pxCanvas = px && (px.canvas || (px.renderer && px.renderer.canvas));
         var pixiActive = !!(px && (px.frames || 0) > 0 && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive());
-        var raw: (HTMLCanvasElement | null | undefined)[] = [dr.backgroundCanvas, dr.canvas, pxCanvas, dr.glCanvas, dr.overlayCanvas], seen: HTMLCanvasElement[] = [], layers: HTMLCanvasElement[] = [];
+        var raw: (HTMLCanvasElement | null | undefined)[] = [dr.backgroundCanvas, dr.canvas, pxCanvas, dr.glCanvas], seen: HTMLCanvasElement[] = [], layers: HTMLCanvasElement[] = [];
         for (var i = 0; i < raw.length; i++) {
             var e = raw[i];
             if (!e || seen.indexOf(e) >= 0) continue;

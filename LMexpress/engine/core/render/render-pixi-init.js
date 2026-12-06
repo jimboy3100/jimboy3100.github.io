@@ -46,8 +46,8 @@
          * then has filter opacity(0), which keeps its pointer events; above it the overlays modules put
          * at #canvas's place, _lmPixiExtras), the opponent bands and cells
          * (render-pixi-cells.js), the labels and marks (render-pixi-text.js), what Canvas2D drew over
-         * the cells (render-pixi-fx.js). overlayCanvas stays its own DOM layer above for what is still
-         * drawn on it. The stage is drawn once per frame, after renderFrame (render(), _lmPixiPresent).
+         * the cells (render-pixi-fx.js), then the overlay (top: overlayCanvas, a 2D canvas off the page,
+         * _lmPixiOverlay). The stage is drawn once per frame, after renderFrame (render(), _lmPixiPresent).
          *
          * PIXI is only read inside methods, never at load time.
          */
@@ -816,10 +816,9 @@
                 P.extras.clear();
                 P.extras = null;
             }
-            if (P.bridge) {
-                this._lmPixiBridgeFree(P.bridge);
-                P.bridge = null;
-            }
+            this._lmPixiBridgeFree(P.bridge);
+            this._lmPixiBridgeFree(P.overlay);
+            P.bridge = P.overlay = null;
             if (P.slots) {
                 for (var si = 0; si < P.slots.length; si++)
                     this._lmPixiSlotFree(P.slots[si]);
@@ -964,7 +963,7 @@
             var X = window.PIXI, self = this;
             P.stage = new X.Container();
             P.layers = {};
-            ['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over'].forEach(function (k) {
+            ['bg', 'grid', 'map', 'rings', 'help', 'food', 'debris', 'under', 'bridge', 'bands', 'cells', 'text', 'over', 'top'].forEach(function (k) {
                 var c = new X.Container();
                 c.label = 'lm-' + k;
                 P.stage.addChild(c);
@@ -1809,8 +1808,10 @@
                         this._lmPixiBridgeSync(P.bridge);
                     else
                         P.bridgeSkip = (P.bridgeSkip || 0) + 1;
-                    /* the overlays modules put at #canvas's place (Practice, Replay Studio) */
+                    /* the overlays modules put at #canvas's place (Practice, Replay Studio); the overlay on top */
                     this._lmPixiExtras(P, true);
+                    if (typeof this._lmPixiOverlay === 'function')
+                        this._lmPixiOverlay(P);
                     if (P.textBadFrame === P.frameN)
                         throw new Error('Pixi staged text upload failed');
                     if (P.linkFail)
@@ -1929,7 +1930,7 @@
                 var L = this._lmPixiExtrasList(main), z = main.style.zIndex, at = -1, layer = P.layers.bridge;
                 for (var li = 0; li < L.length && z; li++) {
                     var c = L[li];
-                    if (c === P.canvas || c === this.overlayCanvas || c === this.backgroundCanvas)
+                    if (c === P.canvas || c === this.backgroundCanvas)
                         continue;
                     if (c.style.zIndex !== z || c.style.display === 'none' || !(c.width > 0 && c.height > 0))
                         continue;

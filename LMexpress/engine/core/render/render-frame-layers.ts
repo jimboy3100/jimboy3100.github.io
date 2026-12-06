@@ -2,7 +2,8 @@
 /* render-frame-layers.js — the page layers of a frame of renderFrame (render-frame.js): the screen
  * shake and the Expanding Land join entrance as CSS transforms of the world layers, the
  * backgroundCanvas picture, the overlay canvas before the cell pass and its top pass (the teams pie
- * of a GPU frame, the Expanding Land death cinematic), and the teams pie on #canvas. Phase methods
+ * of a GPU frame, the Expanding Land death cinematic), the overlay in the PixiJS top layer (or on
+ * #canvas in a frame without PixiJS), and the teams pie on #canvas. Phase methods
  * of drawRender, called by renderFrame in its order (POSTR-FRAME-C).
  */
 (function () {
@@ -22,8 +23,7 @@
              *
              *      backgroundCanvas
              *      canvas
-             *      glCanvas (the PixiJS canvas)
-             *      overlayCanvas
+             *      glCanvas (the PixiJS canvas, the overlay in its top layer)
              *
              * A Canvas2D translate therefore cannot move GPU-rendered cells.
              *
@@ -293,7 +293,7 @@
             }
             return _elEntranceRunning;
         },
-        /* renderFrame's world layer styles (backgroundCanvas, #canvas, the PixiJS canvas, then the overlay):
+        /* renderFrame's world layer styles (backgroundCanvas, #canvas, the PixiJS canvas; the overlay's place):
          * the shake and the entrance as CSS transforms around the map centre. Only while an effect runs
          * or once after the last one (renderFrame's _elLayersIdle). */
         _lmFrameLayerCss(_shakeCssTransform, _elEntranceRunning) {
@@ -506,65 +506,36 @@
             _applyEntranceToWorldLayer(
                 this.glCanvas
             );
-            this._lmFrameOverlayCss(_shakeCssTransform, _elEntranceRunning, _worldCssTransform, _worldOpacity, _elTransformOrigin);
+            this._lmFrameOverlayCss(_elEntranceRunning, _elOriginX, _elOriginY);
         },
-        /* The overlay canvas's style of _lmFrameLayerCss: with the world layers during the entrance, its
-         * shake alone while the death cinematic plays. */
-        _lmFrameOverlayCss(_shakeCssTransform, _elEntranceRunning, _worldCssTransform, _worldOpacity, _elTransformOrigin) {
+        /* The overlay's place of _lmFrameLayerCss: with the world layers during the entrance, its shake
+         * alone while the death cinematic plays. */
+        _lmFrameOverlayCss(_elEntranceRunning: boolean, _elOriginX: number, _elOriginY: number) {
             /*
              * ============================================================
              * FOREGROUND OVERLAY AND THE WORLD ENTRANCE
              * ============================================================
              *
-             * While the death cinematic is on it, the overlay keeps only its
-             * existing shake. Otherwise during the join entrance it turns and
-             * fades with the world layers: it holds world marks and cells of
-             * a WebGL frame (_lmFgHeld), which Canvas2D draws on this.canvas.
+             * The overlay is drawn in the PixiJS canvas (its top layer) or,
+             * without PixiJS, last on #canvas: it takes their CSS, the shake
+             * and the entrance. During the join entrance it turns and fades
+             * with the world layers: it holds world marks and cells of a
+             * WebGL frame (_lmFgHeld), which Canvas2D draws on this.canvas.
+             * While the death cinematic is on it, it keeps only the shake: the
+             * entrance's turn and scale around the map centre are taken back
+             * (_lmOvRot, _lmOvScale around _lmOvX/_lmOvY, CSS pixels; read by
+             * _lmPixiOverlay and _lmFrameOverlayOut). Its fade stays that of
+             * the canvas (the first 15% of the entrance).
              */
-            var _elOverlayWorld =
+            var _elOverlayBack =
                 _elEntranceRunning &&
-                !(_elDeathVisual && _elDeathVisual.active);
-            var _elOverlayTransform =
-                _elOverlayWorld ? _worldCssTransform : _shakeCssTransform;
-            var _elOverlayOpacity =
-                _elOverlayWorld ? _worldOpacity : '1';
-            if (
-                this.overlayCanvas &&
-                this.overlayCanvas
-                    .style
-                    .transform !==
-                    _elOverlayTransform
-            ) {
-                this.overlayCanvas
-                    .style
-                    .transform =
-                    _elOverlayTransform;
-            }
-            if (
-                this.overlayCanvas &&
-                _elOverlayWorld &&
-                this.overlayCanvas
-                    .style
-                    .transformOrigin !==
-                    _elTransformOrigin
-            ) {
-                this.overlayCanvas
-                    .style
-                    .transformOrigin =
-                    _elTransformOrigin;
-            }
-            if (
-                this.overlayCanvas &&
-                this.overlayCanvas
-                    .style
-                    .opacity !==
-                    _elOverlayOpacity
-            ) {
-                this.overlayCanvas
-                    .style
-                    .opacity =
-                    _elOverlayOpacity;
-            }
+                !!(_elDeathVisual && _elDeathVisual.active);
+            this._lmOvRot =
+                _elOverlayBack ? -this._elEntranceRotation : 0;
+            this._lmOvScale =
+                _elOverlayBack ? 1 / this._elEntranceScale : 1;
+            this._lmOvX = _elOriginX;
+            this._lmOvY = _elOriginY;
         },
         /* renderFrame's backgroundCanvas phase: the custom background or Dying Light's scene, cleared once after the last. */
         _lmFrameBackground(this: DrawRender2D) {
@@ -800,6 +771,61 @@
                         }
                     }
                 }
+            }
+        },
+        /* PixiJS draws (_lmPixiPresent): the overlay (render-scene-gate.js: a 2D canvas off the page)
+         * over everything of its stage, in the top layer, while it is shown (style.display 'block': the
+         * marks of the cell pass, the teams pie of a GPU frame, the death cinematic): uploaded in each
+         * such frame, else not drawn. Its place over the world layers (_lmFrameOverlayCss): the
+         * entrance taken back around the map centre while the death cinematic plays. */
+        _lmPixiOverlay(P: LmPixiInitState) {
+            var c = this.overlayCanvas, L = P.layers && P.layers.top;
+            if (!L) return;
+            if (!c || c.style.display !== 'block' || !(c.width > 0 && c.height > 0)) {
+                L.visible = false;
+                return;
+            }
+            var B = P.overlay;
+            if (!B || B.canvas !== c) {
+                if (B) this._lmPixiBridgeFree(B);
+                B = P.overlay = this._lmPixiBridge(c);
+                L.addChild(B.sprite);
+            }
+            this._lmPixiBridgeSync(B);
+            var r = this._lmOvRot || 0, s = this._lmOvScale || 1;
+            if (r || s !== 1 || L.rotation || L.scale.x !== 1) {
+                var back = !!(r || s !== 1), ox = back ? this._lmOvX || 0 : 0, oy = back ? this._lmOvY || 0 : 0;
+                L.pivot.set(ox, oy);
+                L.position.set(ox, oy);
+                L.rotation = r;
+                L.scale.set(s, s);
+            }
+            L.visible = true;
+        },
+        /* renderFrame's last phase: the overlay is off the page (render-scene-gate.js). PixiJS shows it in
+         * the top layer of its stage (_lmPixiOverlay); a frame PixiJS does not draw (not adopted yet,
+         * lost, failed) draws it on #canvas last, while it is shown, in its place (_lmFrameOverlayCss). */
+        _lmFrameOverlayOut(this: DrawRender2D) {
+            var c = this.overlayCanvas, x = this.ctx;
+            if (!c || c.style.display !== 'block' || !(c.width > 0 && c.height > 0) || !x) return;
+            if (typeof this._lmPixiActive === 'function' && this._lmPixiActive()) return;
+            var W = x.canvas.width, H = x.canvas.height, r = this._lmOvRot || 0, s = this._lmOvScale || 1;
+            x.save();
+            try {
+                x.setTransform(1, 0, 0, 1, 0, 0);
+                if (r || s !== 1) {
+                    /* the origin in #canvas's pixels */
+                    var k = W / (this.canvasWidth || W), ox = (this._lmOvX || 0) * k, oy = (this._lmOvY || 0) * k;
+                    x.translate(ox, oy);
+                    x.rotate(r);
+                    x.scale(s, s);
+                    x.translate(-ox, -oy);
+                }
+                x.globalAlpha = 1;
+                x.globalCompositeOperation = 'source-over';
+                x.drawImage(c, 0, 0, W, H);
+            } finally {
+                x.restore();
             }
         }
     });

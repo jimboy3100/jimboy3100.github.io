@@ -1174,8 +1174,13 @@ interface LmPixiInitContainer extends LmPixiWorldContainer, LmPixiDestroyable {
     filters?: unknown;
     removeChildren(from: number): void;
     setChildIndex(child: LmPixiWorldNode, index: number): void;
+    /* the top layer's place (_lmPixiOverlay) */
+    rotation: number;
+    scale: { x: number; set(x: number, y: number): void };
+    pivot: { set(x: number, y: number): void };
+    position: { set(x: number, y: number): void };
 }
-type LmPixiInitLayer = 'bg' | 'grid' | 'map' | 'rings' | 'help' | 'food' | 'debris' | 'under' | 'bridge' | 'bands' | 'cells' | 'text' | 'over';
+type LmPixiInitLayer = 'bg' | 'grid' | 'map' | 'rings' | 'help' | 'food' | 'debris' | 'under' | 'bridge' | 'bands' | 'cells' | 'text' | 'over' | 'top';
 interface LmPixiBridgeState {
     canvas: HTMLCanvasElement | null; src: LmPixiSlotSource | null;
     tex: LmPixiSlotTexture | null; sprite: LmPixiSlotSprite | null;
@@ -1271,6 +1276,8 @@ interface LmPixiInitState extends LmPixiState {
     stage: LmPixiInitContainer | null; layers: Record<LmPixiInitLayer, LmPixiInitContainer> | null;
     parts: LmPixiInitPart[];
     bridge: LmPixiBridgeLive | null; extras?: Map<HTMLCanvasElement, LmPixiBridgeLive> | null;
+    /* the overlay (overlayCanvas, off the page) in the top layer (_lmPixiOverlay) */
+    overlay?: LmPixiBridgeLive | null;
     gl?: (WebGL2RenderingContext & { _lmPxLink?: boolean }) | null;
     w: number; h: number; res: number; err: string;
     lostAt?: number; tickAt?: number; loadTimer?: number; initTimer?: number;
@@ -1789,7 +1796,7 @@ interface DrawRender {
     _lmPixiPollLost(P: LmPixiState): boolean;
     _lmPixiFreeOwnedDraws(P: LmPixiState): void;
     _lmPixiCanvasTexture(canvas: HTMLCanvasElement, w: number, h: number): { src: LmPixiSlotSource, tex: LmPixiSlotTexture };
-    _lmPixiBridgeFree(B: LmPixiBridgeState | null): void;
+    _lmPixiBridgeFree(B: LmPixiBridgeState | null | undefined): void;
     _lmPixiUrl: string;
     _lmPixiStart(): LmPixiInitState['promise'];
     _lmPixiAdopt(P: LmPixiInitState): void;
@@ -1806,6 +1813,7 @@ interface DrawRender {
     _lmPixiInk(P: LmPixiInitState): void; _lmPixiInkSkip(img: unknown): boolean;
     _lmPixiInkOff(P: LmPixiInitState): void; _lmPixiInkOut(ctx: LmPixiInkContext, a: ArrayLike<unknown>): boolean;
     _lmPixiExtras(P: LmPixiInitState, on: boolean): void;
+    _lmPixiOverlay(P: LmPixiInitState): void;
     _lmPixiExtrasList(main: HTMLCanvasElement): HTMLCanvasElement[];
     /* its computed visibility is hidden (such a canvas is not shown in the stage) */
     _lmPixiElHidden(c: HTMLCanvasElement): boolean;
@@ -2393,7 +2401,7 @@ interface DrawRender {
     _lmFrameShake(): string;
     _lmFrameEntrance(): boolean;
     _lmFrameLayerCss(shake: string, entranceRunning: boolean): void;
-    _lmFrameOverlayCss(shake: string, entranceRunning: boolean, world: string, opacity: string, origin: string): void;
+    _lmFrameOverlayCss(entranceRunning: boolean, originX: number, originY: number): void;
     _lmFrameGrid(): boolean;
     _lmFrameBackground(): void;
     _lmFrameMapLines(materialHandled: boolean, pxU: LmPixiCtx2D | null): void;
@@ -2408,6 +2416,13 @@ interface DrawRender {
     _lmFrameDebug(sceneOK: boolean): void;
     _lmFramePie(): boolean;
     _lmFrameTopOverlay(pieOnOverlay: boolean): void;
+    _lmFrameOverlayOut(): void;
+    /* the overlay's place over the world layers (_lmFrameOverlayCss): the entrance's turn and scale taken
+     * back around (_lmOvX, _lmOvY), CSS pixels, while the death cinematic plays */
+    _lmOvRot?: number;
+    _lmOvScale?: number;
+    _lmOvX?: number;
+    _lmOvY?: number;
     /* a Canvas2D fallback under the cells painted into the PixiJS stand-in layer k (render-frame.js) */
     _lmPxRasterIn(k: number, paint: (ctx: CanvasRenderingContext2D) => void, sc?: LmFxAdapterContext | null): boolean;
     _lmOuterTiming?: boolean;

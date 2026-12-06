@@ -329,7 +329,8 @@
                     const x = cv.getContext('2d');
                     x.fillStyle = '#000';
                     x.fillRect(0, 0, W, H);
-                    const layers = [dr.backgroundCanvas, dr.gridCanvas, dr.canvas, dr.glCanvas, dr.overlayCanvas].filter((e) => !!(e && e.width && e.style.display !== 'none'));
+                    /* (the overlay is off the page: drawn in the PixiJS canvas, or on #canvas without PixiJS) */
+                    const layers = [dr.backgroundCanvas, dr.gridCanvas, dr.canvas, dr.glCanvas].filter((e) => !!(e && e.width && e.style.display !== 'none'));
                     layers.sort((p, q) => (Number(getComputedStyle(p).zIndex) || 0) - (Number(getComputedStyle(q).zIndex) || 0));
                     layers.forEach((e) => { try {
                         x.drawImage(e, 0, 0, W, H);

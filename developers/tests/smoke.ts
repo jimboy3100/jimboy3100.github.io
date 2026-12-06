@@ -18,8 +18,8 @@
 // result.json render: what draws the game (backend 'pixi-webgl', 'pixi-webgpu', 'pixi-canvas' or 'canvas'
 // (the Canvas2D painters without PixiJS), as render-pixi-init.js _lmPixiBackendLabel decides it; 'webgl'
 // only for a custom WebGL context, none since #74 R) when the probe starts and at the
-// end, the frame counts by reason (GLW_IDS), and every '[LM PixiJS]' console note (pixiFails: those
-// of _lmPixiFail, 'not available').
+// end, the frame counts by reason (GLW_IDS), whether the overlay canvas is on the page (overlayOnPage:
+// never, PixiJS shows it), and every '[LM PixiJS]' console note (pixiFails: those of _lmPixiFail).
 // Needs Node 22+ (global fetch and WebSocket) and Chrome/Chromium.
 // Chrome: env CHROME_PATH, otherwise the usual install locations are tried.
 // If <outDir>/probe.js exists it is evaluated in the page after [seconds]. A probe can send real mouse
@@ -187,7 +187,7 @@ const RENDER_EXPR = '(function () { try { var d = window.drawRender; if (!d) ret
   ' return { backend: act ? "pixi-" + kind : (d.gl ? "webgl" : "canvas"), pixiState: P ? P.state || null : null, pixiKind: kind || null,' +
   ' rendererName: P && P.renderer && typeof P.renderer.name === "string" ? P.renderer.name : null, pixiErr: P && P.err ? String(P.err) : null,' +
   ' pixiOff: !!d._lmPixiOff, pixiStep: d._lmPixiStep || 0, gl2: d._lmGl2Has === undefined ? null : !!d._lmGl2Has,' +
-  ' query: Q === undefined ? null : Q, dpr: window.devicePixelRatio, view: [innerWidth, innerHeight], why: why }; }' +
+  ' query: Q === undefined ? null : Q, dpr: window.devicePixelRatio, view: [innerWidth, innerHeight], overlayOnPage: !!(d.overlayCanvas && d.overlayCanvas.isConnected), why: why }; }' +
   ' catch (e) { return { error: String(e && e.message || e) }; } })()';
 /* every repository file the page loaded (result.json servedPaths: runtime evidence for developers/audit/network.js) */
 const servedPaths = new Set<string>();

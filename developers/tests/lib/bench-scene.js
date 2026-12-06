@@ -1830,7 +1830,7 @@
         var px = dr._lmPixi;
         var pxCanvas = px && (px.canvas || (px.renderer && px.renderer.canvas));
         var pixiActive = !!(px && (px.frames || 0) > 0 && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive());
-        var raw = [dr.backgroundCanvas, dr.canvas, pxCanvas, dr.glCanvas, dr.overlayCanvas], seen = [], layers = [];
+        var raw = [dr.backgroundCanvas, dr.canvas, pxCanvas, dr.glCanvas], seen = [], layers = [];
         for (var i = 0; i < raw.length; i++) {
             var e = raw[i];
             if (!e || seen.indexOf(e) >= 0)
