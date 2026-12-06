@@ -23,7 +23,7 @@
         }
     } catch (e) { }
 
-    var MODULES = [
+    var MODULES: [LmLoadFlag, string][] = [
         ['_lmMaster_config', 'master-config.js'],
         ['_lmMaster_client', 'master-client.js'],
         ['_lmMaster_oauth', 'master-oauth.js']
@@ -89,7 +89,7 @@
     }
 
     var head = document.head || document.documentElement;
-    function enqueue(flag: string, path: string) {
+    function enqueue(flag: LmLoadFlag, path: string) {
         var s = document.createElement('script');
         s.src = base + path + ver;
         s.charset = 'utf-8';

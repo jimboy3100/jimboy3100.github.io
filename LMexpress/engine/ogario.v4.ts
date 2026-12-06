@@ -13,7 +13,7 @@
         return;
     }
     /* lm-core-modules:begin */
-    var MODULES: [string, string][] = [
+    var MODULES: [LmLoadFlag, string][] = [
         ['_lmCore_boot_lib_guard', 'boot/lib-guard.js'],
         ['_lmCore_mb_players', 'multibox/mb-players.js'],
         ['_lmCore_history_badges', 'stats/history-badges.js'],
@@ -218,7 +218,7 @@
         add: function (base, list, ver) {
             var out: Record<string, HTMLScriptElement> = {};
             for (var i = 0; i < list.length; i++) {
-                var item = list[i], p = typeof item === 'string' ? item : item[0], f = typeof item === 'string' ? '' : item[1];
+                var item = list[i], p = typeof item === 'string' ? item : item[0], f = typeof item === 'string' ? undefined : item[1];
                 if (!(f && window[f]))
                     out[p] = this.script(base + p + ver, true);
             }
@@ -245,7 +245,7 @@
     if (L.coreBatchPending) return;
     L.coreBatchPending = true;
     var remaining = 0;
-    function watchCore(tag: HTMLScriptElement | undefined, flag: string, path: string): void {
+    function watchCore(tag: HTMLScriptElement | undefined, flag: LmLoadFlag, path: string): void {
         if (!tag || typeof tag.addEventListener !== 'function') return;
         var settled = false;
         remaining++;
@@ -276,7 +276,7 @@
     function scheduleCoreBatch(): void {
         try {
             /* entries are [flag, path] */
-            var added = L.add(me.dir + 'core/', MODULES.map(function (m): [string, string] { return [m[1], m[0]]; }), me.ver);
+            var added = L.add(me.dir + 'core/', MODULES.map(function (m): [string, LmLoadFlag] { return [m[1], m[0]]; }), me.ver);
             MODULES.forEach(function (m) { watchCore(added[m[1]], m[0], 'core/' + m[1]); });
         } catch (e) {
             /* A partially appended batch cannot safely be replayed. */

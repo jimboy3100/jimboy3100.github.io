@@ -121,7 +121,7 @@
         add: function (base, list, ver) {
             var out = {};
             for (var i = 0; i < list.length; i++) {
-                var item = list[i], p = typeof item === 'string' ? item : item[0], f = typeof item === 'string' ? '' : item[1];
+                var item = list[i], p = typeof item === 'string' ? item : item[0], f = typeof item === 'string' ? undefined : item[1];
                 if (!(f && window[f]))
                     out[p] = this.script(base + p + ver, true);
             }

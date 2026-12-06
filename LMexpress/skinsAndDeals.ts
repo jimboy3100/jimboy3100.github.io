@@ -30,7 +30,7 @@
         return;
     }
 
-    var SHOP_MODULES = [
+    var SHOP_MODULES: [string, LmLoadFlag][] = [
         ['utils/_namespace.js',           '_lmNamespaceLoaded'],
         ['utils/html-escape.js',          '_lmEscapeHtmlLoaded'],
         ['auth/auth.js',                  '_lmAuthModuleLoaded'],
