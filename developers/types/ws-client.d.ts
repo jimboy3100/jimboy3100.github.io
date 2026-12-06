@@ -85,19 +85,9 @@ interface LmSenpaWorldHandlers {
  * senpaModuleAlloc): handed to its _alloc(9, ...) and cleared */
 type LmSenpaAcStash = typeof CanvasCaptureMediaStreamTrack & { contextBufferFactory?: unknown };
 
-/* window.buffer.Buffer (the browserified Node Buffer the page loads): decompressMessage's output, the
- * inner packet of opcode 255, read by handleSubmessage, updateCells and Replay Studio */
-interface LmPacketBuffer extends Uint8Array {
-    readUInt8(offset: number): number;
-    readInt8(offset: number): number;
-    readUInt16LE(offset: number): number;
-    readInt16LE(offset: number): number;
-    readUInt32LE(offset: number): number;
-    readInt32LE(offset: number): number;
-    readFloatLE(offset: number): number;
-    readDoubleLE(offset: number): number;
-    writeUInt8(value: number, offset: number): number;
-}
+/* an LmByteReader (core/world/byte-reader.js): decompressMessage's output, the inner packet of
+ * opcode 255, read by handleSubmessage, updateCells and Replay Studio */
+type LmPacketBuffer = LmByteReaderView;
 /* the exports of the inline LZ4 block decoder (decompressMessage's WASM_B64) */
 interface LmLz4Exports {
     lz4_decode_block(compressedSize: number, outputSize: number): number;

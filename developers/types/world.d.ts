@@ -5,17 +5,22 @@
  * `this` is the connection, whose other fields stay `any`); spect.js walks its units' updates with
  * the same LM._lmWorldWalk. */
 
-/* the packet updateCells and _lmCellIdentityScan get: a Buffer of window.buffer (vendor buffer.js,
- * made by packet-dispatcher.js / spect.js), a Uint8Array with the Node Buffer
- * readers these parsers call */
-interface LmWuBuffer extends Uint8Array {
+/* core/world/byte-reader.js (window.LmByteReader): a Uint8Array over the bytes of a packet with the
+ * Node Buffer readers the packet parsers call; every read goes through a DataView (an offset past
+ * the end throws a RangeError) */
+interface LmByteReaderView extends Uint8Array {
     readUInt8(offset: number): number;
     readUInt16LE(offset: number): number;
     readUInt32LE(offset: number): number;
     readInt32LE(offset: number): number;
     /* spect.js reads the border (opcode 64) */
     readDoubleLE(offset: number): number;
+    /* the cipher's write path (runtime-globals.js lmShiftMessage, LmCipherBuffer) */
+    writeUInt8(value: number, offset: number): number;
 }
+/* the packet updateCells and _lmCellIdentityScan get: an LmByteReader over the packet's bytes (made by
+ * packet-dispatcher.js / spect.js, no copy) */
+type LmWuBuffer = LmByteReaderView;
 /* a record layout of _lmWorldWalk (LM._lmWuLay): head bytes after the id up to and with the flags,
  * fl the flags byte in them, z a string after them (Sigmally), leg protocol 6-10 extras (no extended
  * flags byte), pre account id and nick colour before rgb (Garix), sec record sections (each ended by
@@ -286,6 +291,9 @@ interface Window {
     _lz4wasmLoading?: boolean;
     /* LMexpress/vendor/buffer.js */
     buffer: LmBufferModule;
+    /* core/world/byte-reader.js: the packet byte reader (the Uint8Array signature) and its loaded flag */
+    LmByteReader: new (buffer: ArrayBufferLike, byteOffset?: number, length?: number) => LmByteReaderView;
+    _lmCore_byte_reader?: boolean;
     /* ws-codec.js, runtime-globals.js: integrity off (set from the console or a userscript) */
     disableIntegrity?: boolean;
     /* the protocol inventory (profiler.js) records (set from the console or a test) */

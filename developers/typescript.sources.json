@@ -690,6 +690,10 @@
       "output": "LMexpress/engine/core/agar-config/config-index.js"
     },
     {
+      "source": "LMexpress/engine/core/world/byte-reader.ts",
+      "output": "LMexpress/engine/core/world/byte-reader.js"
+    },
+    {
       "source": "LMexpress/engine/core/world/native-proto.ts",
       "output": "LMexpress/engine/core/world/native-proto.js"
     },

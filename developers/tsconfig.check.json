@@ -161,6 +161,7 @@
     "../LMexpress/engine/core/world/economy-handlers.ts",
     "../LMexpress/engine/core/world/leaderboard.ts",
     "../LMexpress/engine/core/world/map-bounds.ts",
+    "../LMexpress/engine/core/world/byte-reader.ts",
     "../LMexpress/engine/core/world/native-proto.ts",
     "../LMexpress/engine/core/world/packet-dispatcher.ts",
     "../LMexpress/engine/core/world/proto-economy.ts",

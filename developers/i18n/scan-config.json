@@ -130,6 +130,7 @@
     "LMexpress/engine/core/agar-config/agar-auth.js",
     "LMexpress/engine/core/boot/runtime-globals.js",
     "LMexpress/engine/core/agar-config/agar-actions.js",
+    "LMexpress/engine/core/world/byte-reader.js",
     "LMexpress/engine/core/world/native-proto.js",
     "LMexpress/engine/core/app/xp-panel.js",
     "LMexpress/engine/core/app/video-skins.js",
