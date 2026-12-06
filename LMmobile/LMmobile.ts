@@ -921,18 +921,6 @@
         /* ═══════════════════════════════════════════════════════
          *  MULTIBOX — compact adaptive switcher & direct selector
          * ═══════════════════════════════════════════════════════ */
-        /** @typedef {{ main: LmConnection | undefined, gen: number }} LmMbSession */
-        /** @typedef {{ slot: number, p: LmConnection | LmMbUnit, epoch: number, gen: number }} LmMbSlotSnap */
-        /** @typedef {{ id: number, x: number, y: number, token: number, session: LmMbSession, instant: boolean, expanded: boolean, cancelled: boolean, committed: boolean, started: number, eventAt: number, roster: LmMbSlotSnap[] | null }} LmMbGesture */
-        /** @typedef {{ id: number, x: number, y: number, session: LmMbSession }} LmMbChipTap */
-        /** @typedef {{ session: LmMbSession, seq: number, slot: LmMbSlotSnap | null, life: number, joy: number, legacyUnit: number }} LmMbInputStamp */
-        /** @typedef {{ id: number | null, target: boolean, x: number, y: number }} LmMbAim */
-        type LmMbSession = { main: LmConnection | undefined, gen: number };
-        type LmMbSlotSnap = { slot: number, p: LmConnection | LmMbUnit, epoch: number, gen: number };
-        type LmMbGesture = { id: number, x: number, y: number, token: number, session: LmMbSession, instant: boolean, expanded: boolean, cancelled: boolean, committed: boolean, started: number, eventAt: number, roster: LmMbSlotSnap[] | null };
-        type LmMbChipTap = { id: number, x: number, y: number, session: LmMbSession };
-        type LmMbInputStamp = { session: LmMbSession, seq: number, slot: LmMbSlotSnap | null, life: number, joy: number, legacyUnit: number };
-        type LmMbAim = { id: number | null, target: boolean, x: number, y: number };
         var bMb: HTMLButtonElement | null = null;
         var bMbManage: HTMLButtonElement | null = null;
         var mbFace: HTMLSpanElement | null = null;
@@ -1500,7 +1488,6 @@
                 el.setAttribute('aria-label', label + ' ' + stText + (pend ? ', ' + T('misc.mobile.mbPending', [k.slot]) : ''));
             }
         }
-        type LmMbObstacle = { left: number; top: number; right: number; bottom: number; hard?: boolean };
         /** @param {{ [k: string]: HTMLElement | null } | null} c @param {boolean} includeHeldJoystick @returns {LmMbObstacle[]} */
         function mbCollectObstacles(c: { [k: string]: HTMLElement | null } | null, includeHeldJoystick: boolean): LmMbObstacle[] {
             /** @type {LmMbObstacle[]} */
@@ -2531,7 +2518,6 @@
         /* Every single-finger canvas touch is also the joystick, so a swipe only counts when the
          *  "Flick split" setting is on (off by default) and the finger is lifted quickly: a normal
          *  steering drag is held longer than SW_MAX_MS and never splits. */
-        /** @typedef {{ x: number, y: number, id: number, t: number, focus: number, session: LmMbSession | null, snap: LmMbSlotSnap | null, life: number, legacyUnit: number }} LmMbSwipe */
         type LmMbSwipe = { x: number, y: number, id: number, t: number, focus: number, session: LmMbSession | null, snap: LmMbSlotSnap | null, life: number, legacyUnit: number };
         var swStart: LmMbSwipe | null = null;
         var swFiredAt = 0; /* last flick split (Stop on release waits for its second split) */

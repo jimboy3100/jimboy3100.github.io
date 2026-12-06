@@ -976,6 +976,9 @@
         var b16 = mks('16×');
         smallR.appendChild(bDbl);
         smallR.appendChild(b16);
+        /* ═══════════════════════════════════════════════════════
+         *  MULTIBOX — compact adaptive switcher & direct selector
+         * ═══════════════════════════════════════════════════════ */
         var bMb = null;
         var bMbManage = null;
         var mbFace = null;

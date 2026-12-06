@@ -158,8 +158,76 @@ interface LmMobileJoyZone { l: number; t: number; r: number; b: number }
  * the leaderboard is found at start) */
 interface LmMobileLeaderboard extends HTMLElement { _lmExpanded: number }
 
-/* the window names LMmobile-editor.js and LMexpress/i18n.js write */
+/* the phone multibox (LMmobile.js and LMmobile-mb.js): the server session a gesture started in, a
+ * slot's player as it was (epoch / generation), the hold-or-tap gesture on the Multibox button, a tap
+ * on a chip of the direct selector, the steering input and the joystick aim it belongs to */
+type LmMbSession = { main: LmConnection | undefined, gen: number };
+type LmMbSlotSnap = { slot: number, p: LmConnection | LmMbUnit, epoch: number, gen: number };
+type LmMbGesture = { id: number, x: number, y: number, token: number, session: LmMbSession, instant: boolean, expanded: boolean, cancelled: boolean, committed: boolean, started: number, eventAt: number, roster: LmMbSlotSnap[] | null };
+type LmMbChipTap = { id: number, x: number, y: number, session: LmMbSession };
+type LmMbInputStamp = { session: LmMbSession, seq: number, slot: LmMbSlotSnap | null, life: number, joy: number, legacyUnit: number };
+type LmMbAim = { id: number | null, target: boolean, x: number, y: number };
+/* a screen rectangle the selector and the button keep away from (hard: never overlapped) */
+type LmMbObstacle = { left: number; top: number; right: number; bottom: number; hard?: boolean };
+type LmMbRect = { left: number; top: number; right: number; bottom: number };
+
+/* LMmobile.js to LMmobile-mb.js: the phone script's slot model, viewport helpers and state, read
+ * through functions (its vars change after the install) */
+interface LmMobileMbHost {
+    prefs(): LmMobilePrefs;
+    T(key: string, vars?: unknown): string;
+    mk<K extends keyof HTMLElementTagNameMap>(tag: K): HTMLElementTagNameMap[K];
+    /* the phone script's checked DOM cast (mmAsType) */
+    asType<T>(node: unknown, type: (abstract new (...args: never[]) => T) | undefined): T | null;
+    tById(list: TouchList, id: number | null): Touch | null;
+    registry(): LmMbPlayers | null;
+    playerNo(): number;
+    player(slot: number): LmConnection | LmMbUnit | null;
+    session(): LmMbSession;
+    sameSession(k: LmMbSession | null): boolean;
+    snapshot(slot: number): LmMbSlotSnap | null;
+    snapshotValid(k: LmMbSlotSnap | null | undefined): boolean;
+    editorOpen(): boolean;
+    visibleRect(el: HTMLElement | null): DOMRect | null;
+    viewport(): LmMbRect;
+    /* the utility drawer (null without one) and adding a control to it */
+    drawer(): HTMLElement | null;
+    drawerInsert(el: Node): void;
+    layoutRefresh(): void;
+    /* a touch on a drawer control: the left row at full opacity, its fade timer stopped */
+    holdLeftRow(): void;
+    menuVisible(): boolean;
+    chatOn(): boolean;
+    replayBarShown(): boolean;
+    settingsOpen(): boolean;
+    /* Split, Feed, 4x and 16x */
+    hardControls(): (HTMLElement | null)[];
+    /* the joystick zone of the editor, the knob's travel and the centre of a held joystick */
+    joy(): { zone: LmMobileJoyZone | null; r: number; held: { x: number; y: number } | null };
+    /* a multibox swap: no flick split pending, no delayed stop, the held aim on the new player */
+    swapReset(): void;
+    stopPending(): boolean;
+    stopClear(): void;
+    clearAim(): void;
+}
+/* LMmobile-mb.js to LMmobile.js (LMmobile.js keeps a stand-in that does nothing until it is installed) */
+interface LmMobileMbApi {
+    build(): void;
+    sync(): void;
+    resync(layout: boolean): void;
+    syncManage(): void;
+    place(): void;
+    cancel(): void;
+    /* the selector open or a gesture on the button */
+    busy(): boolean;
+    button(): HTMLButtonElement | null;
+    _test?: { [name: string]: unknown };
+}
+
+/* the window names LMmobile-editor.js, LMmobile-mb.js and LMexpress/i18n.js write */
 interface Window {
+    /* LMmobile-mb.js: the multibox switcher, installed by LMmobile.js */
+    LMMobileMb?: { install(host: LmMobileMbHost): LmMobileMbApi };
     /* LMmobile-editor.js: the control editor (LMmobile.js and app-menu.js read it) and its loaded flag */
     LMMobileEditor?: LmMobileEditorApi;
     _lmMobileEditorLoaded?: boolean;
