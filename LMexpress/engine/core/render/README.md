@@ -87,6 +87,12 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   own before PixiJS exists and draws nothing). Each
   upload outside a PixiJS pass takes the context from `_lmSkinGl` / `_lmTextGl`, which set `P.rawGl`
   (PixiJS resets its state cache before it draws again); a draw callback uses its own `r.gl`.
+- The renderer and the rest of the engine use each other's private members (`._name`) only where
+  `developers/tests/fixtures/boundaries.json` allows the name with its reason (rules
+  `render-engine-privates` and `engine-render-privates`, no debt): the declared Pixi-renderer contract of
+  the cell painter (`_lmPixiSuffix*`, `_lmRemoved*`, the shared paint rules on `DrawRender`) and typed
+  state reads (`LmCell`, `LmConnection`, the skin cache, `Spect` getters). A new name across this line
+  fails until it is declared and allowed with a reason.
 - The skin and label uploads on the PixiJS raw context set the program only through `_lmGlProgram`
   (cache `_lmGlSt`); the cache is forgotten (`_lmGlStReset`) after an upload that saves and puts back
   the state itself (`_lmSkinGpuPut`, the label atlas) and when PixiJS is adopted.
