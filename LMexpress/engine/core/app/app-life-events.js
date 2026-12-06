@@ -397,11 +397,8 @@
         _lmLifeInputEnd(lost) {
             /* Pause (R) ends with the life: after a respawn the new cell was still
              * held at the old target, with the pause HUD shown. */
-            if (this.pause) {
-                this.pause = false;
-                ogario.pause = false;
-                $('#pause-hud').hide();
-            }
+            if (this.pause)
+                this.setPause(false);
             /* Permanent feed (toggle) ends with the life too: it kept ejecting while dead
              * and fed the new cell away right after respawn */
             if (this.feedIntervalPerm) {

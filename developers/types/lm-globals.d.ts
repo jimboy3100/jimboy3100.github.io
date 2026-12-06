@@ -233,6 +233,8 @@ interface Window {
     lmStateTable: LmStateTableFactory;            /* engine/core/boot/lib-guard.js (STATE-2) */
     /* engine/core/boot/lib-guard.js (event-driven EV-6): the one writer of isFreeSpectate */
     lmSetFreeSpectate: (conn: LmFreeSpectateConn | null | undefined, on: boolean) => boolean;
+    /* engine/core/boot/lib-guard.js (event-driven EV-6): the one writer of window.autoPlay */
+    lmSetAutoPlay: (on: boolean) => boolean;
     /* engine/core/agar-config/agar-identity.js (centralized-state STATE-9a): the one writer of the account identity */
     lmIdentitySet: (partial: Partial<LmIdentity>, why: string) => Array<keyof LmIdentity>;
     /* vendor/toastr.min.js (absent until it has loaded); the bare name toastr stays any below */

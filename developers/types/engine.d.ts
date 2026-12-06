@@ -90,6 +90,7 @@ declare var lmThemeUrl: (url: string) => string;
 interface Window {
     autoteammatenicks: unknown[];
     targetFood: LmCell | null;
+    /* autoplay is on (stored by the autoplay.js accessor); written only by lmSetAutoPlay (lib-guard.js) */
     autoPlay: boolean;
     _cooldownSplitUntil: number;
     _cooldownVirusUntil: number;

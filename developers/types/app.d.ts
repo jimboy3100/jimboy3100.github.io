@@ -201,7 +201,7 @@ interface LmWalletItem { productId?: string; quantity?: number }
 interface LmApplication {
     /* the old protocol branch of the key handlers (app-core.js: true) */
     protocolMode: boolean;
-    /* the pause key's state (setPause) */
+    /* the pause key's state (written only by setPause, with ogario.pause) */
     pause: boolean;
     /* the canvas size factor (app-menu-panels.js setCanvasScale: a positive number; 1 by default) */
     canvasScale: number;
@@ -228,7 +228,9 @@ interface LmApplication {
     split16(): void;
     /* on: the feed macro starts (true) or stops */
     macroFeed(on: boolean): void;
-    setPause(): void;
+    /* Pause (R): no argument toggles (the R key, the phone button), a boolean sets it; returns whether
+     * the state changed (a change sends the pauseChange hook) */
+    setPause(on?: boolean): boolean;
     setAutoPlay(): void;
     quickResp(): void;
     multiboxswap(): void;

@@ -2238,8 +2238,9 @@ function verifyStartupModeRegions(): void {
  * replies, pagehide and bfcache, boot failure, connect exceptions, region/mode votes, history URLs,
  * the private-room timer, autoplay and the duplicate-script guard. No socket or network. */
 function verifyAutoJoinLifecycle(): void {
-    /* with the game mode's writer it calls (world-state.js lmSetGameMode, STATE-5) */
-    const script = sourcePaths.readWorldSetters(root) + fs.readFileSync(path.join(root, 'LMexpress/modules/server/auto-join.js'), 'utf8');
+    /* with the game mode's writer it calls (world-state.js lmSetGameMode, STATE-5) and the autoplay
+     * writer (lib-guard.js lmSetAutoPlay, event-driven EV-6) */
+    const script = sourcePaths.readWorldSetters(root) + sourcePaths.readStateTable(root) + fs.readFileSync(path.join(root, 'LMexpress/modules/server/auto-join.js'), 'utf8');
     /* the launch state (?player=, ?autoplayer=) is read through LM.launch, the frozen accessor of
      * modules/boot/launch-params.js over the window aliases (a changed alias is seen) */
     const launchParams = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/launch-params.js'), 'utf8');

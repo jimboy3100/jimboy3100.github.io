@@ -128,6 +128,13 @@ interface LmHookMap {
      * main connection (window.legendmod) or a spect.js unit or spectator; on is the new value. Sent once
      * per change, never for a set to the same value. Listener: LMmobile.js (the free spectate button) */
     freeSpectateChange: { readonly conn: LmFreeSpectateConn; readonly on: boolean };
+    /* Pause (R) turned on or off (app-spectator-controls.js application.setPause, the one writer of
+     * application.pause / ogario.pause); on is the new value. Sent once per change, never for a set to
+     * the same value. Listener: LMmobile.js (syncAiPause: the AI and Pause buttons) */
+    pauseChange: { readonly on: boolean };
+    /* autoplay (J) turned on or off (lib-guard.js lmSetAutoPlay, the one writer of window.autoPlay); on is
+     * the new value. Sent once per change. Listener: LMmobile.js (syncAiPause) */
+    autoPlayChange: { readonly on: boolean };
     /* the team shares of an Expanding Land Teams connection (opcode 0x32 pie): world/el-teams.js
      * _lmElTeamsBoard (packet-dispatcher.js), the teams biggest first; app/app-hud.js lists them in
      * the Leaderboard box */

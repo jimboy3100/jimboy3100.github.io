@@ -96,15 +96,16 @@
             this.setSettings('showGhostCells', !defaultmapsettings.showGhostCells);
         },
         setAutoPlay() {
+            /* (false, not a toggle: a toggle would end autoplay itself and come back here) */
             if (legendmod.pause) {
-                application && application.setPause()
+                application && application.setPause(false)
             };
             if (window.autoPlay === false) {
-                window.autoPlay = true;
+                lmSetAutoPlay(true);
                 $('#pause-hud').text('AI');
                 $('#pause-hud').show();
             } else {
-                window.autoPlay = false;
+                lmSetAutoPlay(false);
                 $('#pause-hud').text(textLanguage.pause);
                 $('#pause-hud').hide();
             }

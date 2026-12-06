@@ -200,7 +200,7 @@
         }
         if (launch.autoplayplayer === 'yes') {
             autoplayplaying();
-            window.autoPlay = true;
+            lmSetAutoPlay(true);
         }
     }
     function joinROOMonstart() {

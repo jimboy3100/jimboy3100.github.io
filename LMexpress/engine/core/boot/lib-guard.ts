@@ -498,6 +498,20 @@ function lmSetFreeSpectate(conn: LmFreeSpectateConn | null | undefined, on: bool
     if (H && H.has('freeSpectateChange')) H.emit('freeSpectateChange', { conn: conn, on: next });
     return true;
 }
+/* lmSetAutoPlay: the one writer of window.autoPlay (event-driven EV-6): application.setAutoPlay
+ * (app-visibility.js, the J key and the phone's AI button) and the ?autoplayer= launch (auto-join.js).
+ * It always writes, so the autoplay.js accessor (the storage) restores the forced display settings on
+ * every set to off, as before. Returns whether the value changed; a change, and only a change, emits the
+ * autoPlayChange hook (_lmHooks), so LMmobile.js's AI and Pause buttons follow it without polling.
+ * A classic script's top-level function: window.lmSetAutoPlay. */
+function lmSetAutoPlay(on: boolean): boolean {
+    var next = !!on, prev = window.autoPlay === true;
+    window.autoPlay = next; /* the one write */
+    if (prev === next) return false;
+    var H = window._lmHooks;
+    if (H && H.has('autoPlayChange')) H.emit('autoPlayChange', { on: next });
+    return true;
+}
 
 var legendmod: LmConnection = window.legendmod = (window.legendmod && typeof window.legendmod === 'object') ? window.legendmod : (({}) as LmConnection);
 if (window.ogario && window.ogario !== legendmod) {

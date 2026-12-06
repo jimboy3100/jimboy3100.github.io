@@ -531,9 +531,10 @@ function readOpcodeReaders(root = ROOT) {
     return fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'protocols', 'opcode-readers.js'), 'utf8').replace(/\r\n/g, '\n');
 }
 /* lmStateCell and lmStateTable of lib-guard.js (STATE-2: the shared transition body of the main
- * connection, a multibox unit and a spectator tile) and lmSetFreeSpectate (event-driven EV-6: the one
+ * connection, a multibox unit and a spectator tile), lmSetFreeSpectate (event-driven EV-6: the one
  * writer of isFreeSpectate, called by ws-actions.js, ws-client.js, world-session.js,
- * app-play-controls.js and spect.js), for a test or bench that runs those files or their methods
+ * app-play-controls.js and spect.js) and lmSetAutoPlay (EV-6: the one writer of window.autoPlay, called
+ * by app-visibility.js and auto-join.js), for a test or bench that runs those files or their methods
  * without lib-guard.js: run it in its scope, where window is the one those files read. stateTableOf:
  * out of a text holding lib-guard.js (ogario.v4.js of any revision), '' when it has no lmStateTable
  * (a copy from before it, whose files do not call it); a copy from before lmSetFreeSpectate has none
@@ -546,6 +547,7 @@ function stateTableOf(text) {
     const part = src.slice(a, b);
     return part + '\nwindow.lmStateTable = lmStateTable;\n' +
         (part.indexOf('function lmSetFreeSpectate(') >= 0 ? 'window.lmSetFreeSpectate = lmSetFreeSpectate;\n' : '') +
+        (part.indexOf('function lmSetAutoPlay(') >= 0 ? 'window.lmSetAutoPlay = lmSetAutoPlay;\n' : '') +
         mergeDescriptorsOf(src);
 }
 /* window._lmMergeDescriptors of lib-guard.js (the spect/unit-*.js files merge their members into
