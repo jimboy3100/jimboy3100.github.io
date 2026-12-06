@@ -45,18 +45,28 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   primitives (loss, limits, texture array layers, the skin put draw, label atlas copies, fences, depth
   function, instance pointers), the skin put program `initWebGLSkinPut`, the program link
   `_lmGlLinkProgram` and the program cache of the raw context (`_lmGlProgram`, `_lmGlSt`).
-- `render-scene-gate.js`: canvases, `canUseWebGLScene` and its reasons.
-- `render-pixi-glsl.js` (the shared GLSL `_lmGlsl*` of the PixiJS meshes and filters),
-  `render-pixi-skin-gpu.js` (the skin pipeline: skin and video uploads into the skin texture arrays,
-  their layers, banks and jobs; the grid uniforms are in `render-pixi-world.js`, the FX picture sprites
-  in `render-2d-pixi-ctx.js`, the removed-cell FX budgets, hue, matrix and glow filters in
-  `render-2d-pixi-removed.js`, the polygon shadows in `render-2d-pixi-draw.js`),
-  `render-pixi-cell-pack.js` (the body and jelly packers `_lmCellPack`, `_lmJellyPack`),
-  `render-pixi-label-atlas.js` (label rasters and atlas, `drawPixiTextQuad`), `render-pixi-shape-pack.js`
-  (ring, line and bubble packers), `render-pixi-land-pack.js` (Expanding Land terrain, food and debris
-  writers), `render-el-map.js` (Expanding Land map deformation and effects). Since #74 R
-  they hold no renderer of their own, only what the PixiJS meshes take (the custom WebGL contexts `gl`
-  and `gridGl` are gone); their old `render-webgl-*` addresses are retired (developers/audit/manifest.json).
+- `render-scene-gate.js`: the canvases (`setCanvas`, `initOverlayCanvas`, `resizeCanvas`),
+  `canUseWebGLScene` and its reasons (`GLW`, `GLW_IDS`), the per-cell mark checks it runs, the label
+  extents (`_lmLabelExt`, `_lmLabelExt2D`) and the grid GLSL `_lmGlslGrid`.
+- `render-pixi-glsl.js` (the shared GLSL of the PixiJS meshes and filters: `_lmGlslCell`,
+  `_lmGlslSoftDisc`, `_lmGlslLine`, `_lmGlslBubble`, the wave, danger, border, alpha and ghost blur
+  programs; a program only one packer's mesh uses stays with that packer: `_lmGlslJelly`,
+  `_lmGlslFood`, `_lmGlslElMap`, `_lmGlslHelperRings`, `_lmGlslMbRing`, `_lmGlslTextAtlas`),
+  `render-pixi-skin-gpu.js` (the skin pipeline: `uploadSkinTexture`, `_lmScheduleSkinUploads`, skin
+  and video uploads into the skin texture arrays (`_lmGlSkinArrayMake`, `_lmSkinBankAdd`,
+  `_lmPixiVideoLayer`), their layers, banks and jobs, `_lmSkinGpuPut`; the grid uniforms are in
+  `render-pixi-world.js`, the FX picture sprites in `render-2d-pixi-ctx.js`, the removed-cell FX
+  budgets, hue, matrix and glow filters in `render-2d-pixi-removed.js`, the polygon shadows in
+  `render-2d-pixi-draw.js`), `render-pixi-cell-pack.js` (the body and jelly packers `_lmCellPack`,
+  `_lmJellyPack`), `render-pixi-label-atlas.js` (label rasters and atlas `_lmTextAtlasGet`, its stage
+  `_lmTextStageFlush`, the text pass's cell walk `_lmTextPassCells`, `_lmLabelBase`,
+  `drawPixiTextQuad`), `render-pixi-shape-pack.js` (ring, line and bubble packers: `_lmRingsPack`,
+  `buildWebGLMultiboxRingData`), `render-pixi-land-pack.js` (Expanding Land terrain, food and debris
+  writers: `drawPixiLegendWorldMapMaterial`, `drawPixiLegendWorldMapDebris`, `_lmFoodPrep` /
+  `_lmFoodFill`), `render-el-map.js` (Expanding Land map deformation and effects). Since #74 R they
+  hold no renderer of their own, only what the PixiJS meshes take (the custom WebGL contexts `gl` and
+  `gridGl` are gone); the files were renamed from the retired custom WebGL renderer's names, each old
+  address with its new path in developers/audit/manifest.json.
 - `render-pixi-*.js`: PixiJS, its backends, stage and meshes ([below](#pixijs-the-game-renderer));
   `render-pixi-skin-upload.js` the skin upload queue (`_lmQueueSkinUpload`, `_lmDropSkinJob`: the
   off-main-thread decode and the pending job of each skin, emptied by `_lmScheduleSkinUploads`);
@@ -100,7 +110,7 @@ Canvas2D game renderer. Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md)
   caches reset (`_lmPixiMarkLost`, `_lmPixiLossWatch`, `_lmPixiCachesReset`, render-pixi-init.js): a
   skin upload job carries the generation it was queued in and is dropped when it differs (a restored
   context is the same object, so the context alone cannot tell).
-- Fallback rule: `canUseWebGLScene` is a capability and safety gate, not a second renderer choice. A
+- Scene gate: `canUseWebGLScene` is a capability and safety gate, not a second renderer choice. A
   frame it refuses is drawn whole by the Canvas2D painters on `#canvas` (through the bridge once PixiJS is adopted);
   the reason is left in `_lmGlWhy` (`GLW`, names in `GLW_IDS`, e.g. `off` while the PixiJS canvas
   backend draws (`_lmPixiCanvasActive`), `contextLost`) and counted by `renderFrame` in `_lmGlWhyN`.
@@ -206,21 +216,26 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
 - `render-pixi-init.js`: the backend chain, the load, the one PixiJS canvas in the place of `glCanvas`
   (the only GPU canvas of the page), resize, context loss, the bridge of `#canvas` (a sprite of it; `#canvas` itself gets
   `filter: opacity(0)`, its taps stay), frame start and present (`render()` after `renderFrame`).
-- `render-pixi-cells.js`: bodies, viruses, ejected mass: the cell GLSL (`_lmGlslCell`) and the
-  instance writer (`_lmCellPack`) in one instanced Mesh.
-  Skins: the upload queue and layers (`uploadSkinTexture`, `_lmSkinGpuPut`) on PixiJS's context
-  (`_lmSkinGl`), the two skin arrays PixiJS texture array sources (`_lmGlSkinArrayMake`, `_lmSkinBankAdd`).
-  Jelly: the vertex / index writer of the jelly batch (`_lmJellyPack`) and its GLSL (`_lmGlslJelly`) in an
-  indexed fill mesh and a band mesh, depth LEQUAL.
+- `render-pixi-cells.js` (`drawPixiCellScene`): bodies, viruses, ejected mass: the cell GLSL
+  (`_lmGlslCell`, render-pixi-glsl.js) and the instance writer (`_lmCellPack`, render-pixi-cell-pack.js)
+  in one instanced Mesh.
+  Skins: the layers the upload queue fills (`uploadSkinTexture`, `_lmSkinGpuPut`, render-pixi-skin-gpu.js)
+  on PixiJS's context (`_lmSkinGl`, render-pixi-gl.js), the two skin arrays PixiJS texture array sources
+  (`_lmGlSkinArrayMake`, `_lmSkinBankAdd`).
+  Jelly: the vertex / index writer of the jelly batch (`_lmJellyPack`) and its GLSL (`_lmGlslJelly`, both
+  render-pixi-cell-pack.js) in an indexed fill mesh and a band mesh, depth LEQUAL.
 - `render-pixi-text.js`: nicks, mass, merge timer and the per-cell marks: the text pass
-  (`_lmTextPassCells`, `drawPixiTextPass`), its rasterizer and label atlas (pages as PixiJS texture array sources,
+  (`drawPixiTextPass`; its cell walk `_lmTextPassCells`, rasterizer and label atlas are in
+  render-pixi-label-atlas.js: pages as PixiJS texture array sources (`_lmPixiTexArray`), uploads through
   `_lmTextGl`), each batch one Mesh with the atlas GLSL (`_lmGlslTextAtlas`), depth LEQUAL.
   Fonts that finish loading (`window._lmFontRev`, one `loadingdone` listener in `runtime-globals.js`)
   give the nick and FX text keys, the mass style, the measured label widths (`_lmEmCheck`) and the FX
   text offsets (`_lmPixiTextOff`) a new revision: labels rastered with a fallback font are made again,
   the old entries leave by the caches' own trimming.
-- `render-pixi-world.js`: grid (`_lmGlslGrid`, `_lmGridUniforms`), helper rings (`_lmGlslHelperRings`,
-  `_lmRingsPack`) and food (`_lmGlslFood`, `_lmFoodPrep` / `_lmFoodFill`) under the bridge. The food layer
+- `render-pixi-world.js`: grid (`drawPixiGrid`, `_lmGridUniforms`; its GLSL `_lmGlslGrid` in
+  render-scene-gate.js), helper rings (`drawPixiRings`; `_lmGlslHelperRings`, `_lmRingsPack` of
+  render-pixi-shape-pack.js) and food (`drawPixiFood`; `_lmGlslFood`, `_lmFoodPrep` / `_lmFoodFill` of
+  render-pixi-land-pack.js) under the bridge. The food layer
   lies in the Canvas2D order, over the map and help layers (sectors, borders and their glow, virus
   ranges, waves, Battle Royale, helpers): `_lmFoodGpuOk` sends the food to Canvas2D on `#canvas` only
   when `#canvas` already holds ink this frame (its instrumented context, `P.ink`). Pellet colours are
