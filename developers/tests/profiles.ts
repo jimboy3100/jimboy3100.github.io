@@ -1093,7 +1093,8 @@ tplIds.forEach(id => {
         }
         const ms = ['_lmAdoptOwn(cell) {', '_lmClearElStartupTimer() {', '_lmRefreshProfileSkin() {', 'handleSendNick() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {',
             '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {',
-            '_lmUnitSync(why) {', '_lmFocusTo(target, why) {'].map((m) => spBlk('\n    ' + m).slice(1)).join('\n');
+            /* class members (4 spaces) and the members unit-own.js merges into Spect.prototype (8 spaces) */
+            '_lmUnitSync(why) {', '_lmFocusTo(target, why) {'].map((m) => spBlk((spSrc.indexOf('\n    ' + m) >= 0 ? '\n    ' : '\n        ') + m).slice(1)).join('\n');
         const consts = ['LM_MB_SPAWN_GAP_MS', 'LM_MB_AUTORESP_FALLBACK_MS'].map((n) => (spSrc.match(new RegExp('^var ' + n + ' = .*;$', 'm')) || [''])[0]).join('\n');
         interface AsynUnit extends SlotUnit {
             _lmHasSpawned?: boolean;
@@ -1593,8 +1594,8 @@ tplIds.forEach(id => {
         /* MB-R06: the profile changed to one without a skin while the unit plays (_lmRefreshProfileSkin):
          * its cells look as at adoption with that profile (the server's skin), not '' under the guard */
         {
-            const r = sp.indexOf('    _lmRefreshProfileSkin() {');
-            const rb = r < 0 ? '' : (sp.slice(r).match(/^    _lmRefreshProfileSkin\(\) \{[\s\S]*?\n    \}/) || [''])[0];
+            /* up to the closing brace at its own indent (unit-own.js merges it with 8 spaces) */
+            const rb = (sp.match(/\n( +)_lmRefreshProfileSkin\(\) \{[\s\S]*?\n\1\}/) || [''])[0];
             check('unit skin: _lmRefreshProfileSkin found in spect.js', !!rb);
             if (rb) {
                 const RUnit = vm.runInContext('(class { constructor() { this.number = 2; this.connectionGeneration = 1; this.active = true; this._own = []; }\n' +

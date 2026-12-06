@@ -545,13 +545,30 @@ function stateTableOf(text) {
         return '';
     const part = src.slice(a, b);
     return part + '\nwindow.lmStateTable = lmStateTable;\n' +
-        (part.indexOf('function lmSetFreeSpectate(') >= 0 ? 'window.lmSetFreeSpectate = lmSetFreeSpectate;\n' : '');
+        (part.indexOf('function lmSetFreeSpectate(') >= 0 ? 'window.lmSetFreeSpectate = lmSetFreeSpectate;\n' : '') +
+        mergeDescriptorsOf(src);
+}
+/* window._lmMergeDescriptors of lib-guard.js (the spect/unit-*.js files merge their members into
+ * Spect.prototype with it, ARCH-A11), kept when the context already has one; '' for a text without it */
+function mergeDescriptorsOf(src) {
+    const head = 'window._lmMergeDescriptors = function (target, source) {';
+    const a = src.indexOf(head), b = a < 0 ? -1 : src.indexOf('\n};', a);
+    if (a < 0 || b < 0)
+        return '';
+    return 'window._lmMergeDescriptors = window._lmMergeDescriptors || function (target, source) {' + src.slice(a + head.length, b) + '\n};\n';
 }
 function readStateTable(root = ROOT) {
     const st = stateTableOf(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8'));
     if (!st)
         throw new Error('lib-guard.js: lmStateTable not found');
     return st;
+}
+/* the same window._lmMergeDescriptors alone, for a harness that runs the Spect unit without the state table */
+function readMergeDescriptors(root = ROOT) {
+    const md = mergeDescriptorsOf(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8').replace(/\r\n/g, '\n'));
+    if (!md)
+        throw new Error('lib-guard.js: window._lmMergeDescriptors not found');
+    return md;
 }
 /* lmSetGameMode and lmSetLegendWorld of world-state.js (STATE-5 / STATE-7: the one writer of the game
  * mode and of isLegendWorld), for a test that runs a module or ws-lifecycle.js without the engine
@@ -589,6 +606,7 @@ const api = {
     readProtocolAdapters,
     readOpcodeReaders,
     readStateTable,
+    readMergeDescriptors,
     readWorldSetters,
     readIdentityOwner,
     stateTableOf,

@@ -769,8 +769,8 @@
   },
   {
    "members": [
-    "LMexpress/engine/spect.js#getX",
-    "LMexpress/engine/spect.js#getY"
+    "LMexpress/engine/spect/unit-transform.js#getX",
+    "LMexpress/engine/spect/unit-transform.js#getY"
    ],
    "lines": 10,
    "exact": false

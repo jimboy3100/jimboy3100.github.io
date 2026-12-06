@@ -209,6 +209,8 @@
     "../LMexpress/engine/spect/viewport-plan.ts",
     "../LMexpress/engine/spect/net-tick.ts",
     "../LMexpress/engine/spect.ts",
+    "../LMexpress/engine/spect/unit-transform.ts",
+    "../LMexpress/engine/spect/unit-own.ts",
     "../LMexpress/engine/spect/mb-login.ts",
     "../LMexpress/engine/spect/factories.ts",
     "../LMexpress/engine/spect/fullmap-health.ts",

@@ -49,7 +49,7 @@ check('the core frame with no own cells resets the count', /LM\._lmPrevCells = 0
         check('unit mass code found', false);
     else {
         const Unit = vm.runInContext('(class Unit { constructor() { this.player = true; this.active = true; this.openThird = true; this._own = []; }\n' +
-            'getOwnPlayerCells() { return this._own; }\nrecalculatePlayerMass() { }\n' + sp.slice(i, j) + '\n})', ctx);
+            'getOwnPlayerCells() { return this._own; }\nrecalculatePlayerMass() { }\n' + sp.slice(i, j).replace(/\},(\s*(?:\/\*[\s\S]*?\*\/\s*)*)$/, '}$1') /* a merged member ends in '},' */ + '\n})', ctx);
         const u = new Unit(), u2 = new Unit();
         const uframe = (p, n) => { p._own = cells(n); p.calculatePlayerMassAndPosition(); };
         played.length = 0;

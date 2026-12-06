@@ -294,6 +294,55 @@ interface Spect {
     /* compressed 102s being inflated for the protocol inventory (at most 4; undefined before the
      * first, read as `| 0`) */
     _lm102Audits: number;
+    /* the members spect/unit-transform.js merges into Spect.prototype (ARCH-A11): orientation,
+     * calibration and the raw / world transform
+     */
+    GhostFix(): void;
+    transformReady(): boolean;
+    _lmFeedOk(): boolean;
+    _lmOriSet(state: 'WAITING_BORDER' | 'PROVISIONAL' | 'VERIFIED' | 'CONFLICTED'): void;
+    _lmOriIndex(): number;
+    _lmOriVote(c: number, why: string): void;
+    _lmOwnCellVote(m: number): void;
+    detectOrientation(): void;
+    setOrientation(fixX: number, fixY: number): void;
+    _lmXf(): LmSpectXf;
+    _lmApplyTransform(sx: number, sy: number, dx: number, dy: number): void;
+    _lmReproject(oldT: LmSpectXf): void;
+    _lmForEachUnitCell(fn: (cell: LmCell) => void): void;
+    rawToWorldX(x: number): number;
+    rawToWorldY(y: number): number;
+    worldToRawX(x: number): number;
+    worldToRawY(y: number): number;
+    mainToRawX(x: number): number;
+    mainToRawY(y: number): number;
+    getX(x: number): number;
+    getY(y: number): number;
+    convertX(x: number): number;
+    convertY(y: number): number;
+    _lmAnchorPush(rawX: number, rawY: number, size: number, now: number, cell?: LmCell | null): LmFoodAnchor | undefined;
+    _lmCalibrate(now: number): void;
+    _lmCalStats(ref: LmFoodRefBuilt, anchors: LmFoodAnchor[], c: number, needD?: boolean): LmCalStats;
+    _lmServerViewWorld(out?: number[], anyAge?: boolean): number[] | null;
+    _lmAcceptBorder(l: number, t: number, r: number, b: number): boolean;
+    _lmSetElBorder(left: number, top: number, right: number, bottom: number): void;
+    setMapOffset(left: number, top: number, right: number, bottom: number): void;
+    /* the members spect/unit-own.js merges into Spect.prototype (ARCH-A11): the own-cell bookkeeping */
+    getOwnPlayerCells(): LmCell[];
+    _lmOwnsId(id: CellId | number): boolean;
+    _lmOwnAdd(id: CellId): void;
+    _lmOwnForget(id: CellId): void;
+    _lmRefreshProfileSkin(): void;
+    _lmAdoptOwn(cell: LmCell | null | undefined): boolean;
+    _lmOwnDrop(cell: LmCell): boolean;
+    _lmOwnClear(keepWorld?: boolean): void;
+    _lmClearOwnFlags(cell: LmCell): void;
+    _lmIdsFor(): Map<number, LmCell> | null;
+    _lmCellOf(ids: Map<number, LmCell> | null, rawId: number, id: CellId): LmCell | null;
+    _lmFoodRelease(cell: LmCell): void;
+    newID(id: number): CellId;
+    calculatePlayerMassAndPosition(ownCells?: LmCell[]): void;
+    recalculatePlayerMass(ownCells?: LmCell[]): void;
 }
 interface Window {
     /* multibox/mb-players.js: the spect.js connections (multibox units, Full Map tiles, other spectators) */

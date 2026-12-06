@@ -1287,7 +1287,7 @@ function ccGuardNode() {
         'window.legendmod = LM; var legendmod = LM; window.spects = [];',
         'this.LM = LM;'
     ].join('\n'), h);
-    vm.runInContext(spectSrc + '\nthis.Spect = Spect;', h);
+    vm.runInContext(sourcePaths.readMergeDescriptors() + spectSrc + '\nthis.Spect = Spect;', h);
     const unit = (number) => {
         const sp = Object.create(h.Spect.prototype);
         Object.assign(sp, { number, player: true, integrity: true, active: true, foodCalibrated: true, nick: null, playerCellIDs: [], time: 0, connectionGeneration: 1 });

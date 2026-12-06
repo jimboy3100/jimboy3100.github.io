@@ -1158,6 +1158,14 @@
       "output": "LMexpress/engine/spect.js"
     },
     {
+      "source": "LMexpress/engine/spect/unit-transform.ts",
+      "output": "LMexpress/engine/spect/unit-transform.js"
+    },
+    {
+      "source": "LMexpress/engine/spect/unit-own.ts",
+      "output": "LMexpress/engine/spect/unit-own.js"
+    },
+    {
       "source": "LMexpress/engine/spect/mb-login.ts",
       "output": "LMexpress/engine/spect/mb-login.js"
     },

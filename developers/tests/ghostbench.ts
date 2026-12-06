@@ -371,7 +371,7 @@ function loadSource(file: string, spectFile: string): LoadedSource {
     const m = method(core, 'drawGhostCells', missing);
     parts.push('var drawRender = window.drawRender = { canvasWidth: 1920, canvasHeight: 1080, scale: 0.5, camX: 0, camY: 0, pi2: Math.PI * 2, ctx: __ctx, _elMapPointA: { x: 0, y: 0 },\n' +
         '  getLegendWorldAttachedRenderPoint: function (x, y, o) { o.x = x; o.y = y; return o; }, drawTextAlongArc: function () { }' + (m ? ',\n' + m : '') + '\n};');
-    parts.push(spect);
+    parts.push(sourcePaths.readMergeDescriptors() + spect);
     let factory: SourceFactory | null = null, compileError = '';
     if (!missing.length) {
         try { factory = new Function('__W', '__Date', '__perf', '__console', '__ctx', PRELUDE + '\n' + parts.join('\n') + EPILOGUE) as SourceFactory; }

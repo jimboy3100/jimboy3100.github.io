@@ -311,6 +311,8 @@
     "LMexpress/engine/spect/viewport-plan.js",
     "LMexpress/engine/spect/net-tick.js",
     "LMexpress/engine/spect.js",
+    "LMexpress/engine/spect/unit-transform.js",
+    "LMexpress/engine/spect/unit-own.js",
     "LMexpress/engine/spect/mb-login.js",
     "LMexpress/engine/spect/factories.js",
     "LMexpress/engine/spect/fullmap-health.js",
