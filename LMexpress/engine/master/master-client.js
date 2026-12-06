@@ -1304,6 +1304,10 @@
             this._lmFbRenewAsked = false;
             this._lmFbScheduleRefresh(expiresIn);
             this._reloginOnProviderSwitch(prevContext);
+            /* the token goes out now on an open connection with its client key (sendAccessToken checks both, once
+             * per connection), not only at the next Play; otherwise the 241 packet's login() sends it */
+            if (window.legendmod && !window.legendmod.loginConfirmed)
+                this.login();
         },
         /* Facebook: the refresh runs 60 s before the token's own expiry (expiresIn, as agar.io's client),
          * not on the 5-minute check of _startTokenRefresh (which leaves such a token alone) */

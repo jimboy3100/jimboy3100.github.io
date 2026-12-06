@@ -11,7 +11,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
  *   4. getLoginStatus not connected at load (third-party cookies blocked): the login buttons again;
  *   5. the token refresh follows expiresIn; a failed refresh keeps the token and shows one toast;
  *   6. the main Facebook button while a multibox unit waits logs in the main player;
- *   7. a popup answer dropped by a logout or a newer login: a console line, "interrupted" after a click.
+ *   7. a popup answer dropped by a logout or a newer login: a console line, "interrupted" after a click;
+ *   8. the popup's token goes out at once on an open connection with its client key.
  * node developers/tests/fblogin.js */
 const fs = require("fs");
 const path = require("path");
@@ -300,6 +301,42 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     call(c, 'logout');
     nth(c.fb.logins, 0, 'FB.login').cb({ status: 'unknown', authResponse: null });
     check('    ... a popup cancelled after a logout: no notice (nothing was lost)', !interrupted(c), JSON.stringify(c.toasts));
+}
+/* 8. After the popup logs in, the token goes out at once on an open connection whose 241 client key is
+ * there, not only at the next Play (setNick); a connection still opening gets it from its 241 packet's
+ * master.login(). The stub core sends like sendAccessToken: only when open with a key, once per connection. */
+{
+    const p = page({ fb: 'before' });
+    const lm = { loginConfirmed: false, accessTokenSent: false, serverType: 'agario', open: true, clientKey: true };
+    p.s.legendmod = lm;
+    const tried = [];
+    p.s.core = { sendFbToken: (t) => { tried.push(t); if (lm.open && lm.clientKey && !lm.accessTokenSent) {
+            lm.accessTokenSent = true;
+            p.sent.push(t);
+        } }, sendGplusToken() { } };
+    call(p, 'facebookLogin');
+    nth(p.fb.logins, 0, 'FB.login').cb(ok('now-tok'));
+    check('8. the popup logs in on an open connection with its client key: the token is sent at once, not at the next Play', p.sent.join() === 'now-tok', JSON.stringify({ sent: p.sent, tried }));
+    const q = page({ fb: 'before' });
+    const lq = { loginConfirmed: false, accessTokenSent: false, serverType: 'agario', open: true, clientKey: false };
+    q.s.legendmod = lq;
+    q.s.core = { sendFbToken: (t) => { if (lq.open && lq.clientKey && !lq.accessTokenSent) {
+            lq.accessTokenSent = true;
+            q.sent.push(t);
+        } }, sendGplusToken() { } };
+    call(q, 'facebookLogin');
+    nth(q.fb.logins, 0, 'FB.login').cb(ok('wait-tok'));
+    const early = q.sent.length;
+    lq.clientKey = true;
+    const mq = q.s.master;
+    if (isRecord(mq) && typeof mq.login === 'function')
+        Reflect.apply(mq.login, mq, []);
+    check('    ... before the client key: nothing sent yet; the 241 packet\'s master.login() sends it', early === 0 && q.sent.join() === 'wait-tok', JSON.stringify({ early, sent: q.sent }));
+    const r = page({ fb: 'before' });
+    r.s.legendmod = { loginConfirmed: true, accessTokenSent: true, serverType: 'agario' };
+    call(r, 'facebookLogin');
+    nth(r.fb.logins, 0, 'FB.login').cb(ok('again-tok'));
+    check('    ... a connection already logged in: no second token on it (agar.io drops a session that gets one)', !r.sent.length, JSON.stringify(r.sent));
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);
