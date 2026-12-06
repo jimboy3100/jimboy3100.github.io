@@ -31,7 +31,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Socket lifecycle | `core/world/ws-client.ts`, `core/world/ws-lifecycle.ts`, `core/world/ws-close.ts`, `spect.ts` | 7 | 7 | soak.js, mapborder.js, reconnect.js |
 | Region and server token | `master/master-client.ts` | 3 | 8 | reconnect.js, winstack.js, extension.js |
 | Game mode and session | `core/world/world-state.ts` | 2 | 14 | coupling.js, lib/source-paths.js, plugins.js |
-| Account identity | `core/agar-config/agar-identity.ts` | 5 | 6 | nativeproto.js, importlive.js, ingamespect.js |
+| Account identity | `core/agar-config/agar-identity.ts` | 6 | 9 | nativeproto.js, ingamespect.js, lib/source-paths.js |
 | Protocol adapters | `core/protocols/registry.ts`, `core/world/ws-packet-guard.ts`, `core/world/packet-dispatcher.ts`, `core/world/proto-account.ts` | 5 | 5 | nativeproto.js, lib/source-paths.js, reconnect.js |
 | World update | `core/protocols/world-reader.ts`, `core/world/agar-world-updates.ts`, `core/world/private-world-updates.ts` | 6 | 7 | cellparsers.js, lib/differential.js, elidentity.js |
 | Shared opcode reads | `core/protocols/opcode-readers.ts`, `core/world/packet-dispatcher.ts`, `spect.ts` | 3 | 3 | packets.js, lib/source-paths.js, mergetimer.js |
@@ -151,6 +151,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 
 - `LMexpress/engine/core/agar-config/agar-identity.ts`
   - order: play.html #50, LMexpress.html #50; timers: setTimeout 7, addEventListener 3
+  - `lmIdentitySet`: defined here; callers 4: engine/core/agar-config/agar-auth.ts, engine/core/world/proto-account.ts, engine/master/master-client.ts, engine/master/master-oauth.ts
   - `captureOfficialUser`: defined here; callers none outside its definers
   - `inspectExistingOfficialUser`: defined here; callers none outside its definers
   - `checkUserLoggedIn`: defined here (also modules/shop/shop-auth-state.ts); callers 3: engine/core/agar-config/config-evaluators.ts, modules/shop/shop-loader.ts, modules/shop/shop-uploader.ts
@@ -160,7 +161,10 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `loggedIn`: written in no scanned file; read in 14 other files
   - `agarioUID`: written in modules/server/snez-relay.ts; read in 13 other files
   - `agarioEncodedUID`: written in no scanned file; read in 4 other files
-- tests: nativeproto.js, importlive.js, ingamespect.js, lib/source-paths.js, settings.js
+  - `agarioID`: written in engine/core/account/user-info.ts, engine/core/world/packet-dispatcher.ts; read in 2 other files
+  - `agarioProfileName`: written in engine/core/account/user-info.ts; read in 4 other files
+  - `expandingLandUID`: written in engine/core/account/user-info.ts, engine/core/world/packet-dispatcher.ts, engine/core/world/ws-client.ts; read in 2 other files
+- tests: nativeproto.js, ingamespect.js, lib/source-paths.js, importlive.js, settings.js
 
 ## Protocol adapters
 
