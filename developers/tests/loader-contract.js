@@ -213,6 +213,28 @@ function verifyLoaders() {
         });
     });
 }
+/* The .ts bootstrap and lm-required-failure copies are generated regions of feature-loaders.ts
+ * (developers/loader/build.js --core): a hand edit of one copy, even a comment, fails here. */
+function verifyLoaderSources() {
+    const loader = require('../loader/build.js');
+    const stale = Object.keys(loader.buildCoreSources());
+    assert.deepEqual(stale, [], 'hand-edited loader region copies (edit engine/core/loader/feature-loaders.ts, run node developers/loader/build.js --core): ' + stale.join(', '));
+    const disk = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+    const edited = (file, from, to) => (rel) => {
+        const text = disk(rel);
+        if (rel !== file)
+            return text;
+        assert(text.includes(from), file + ': fixture anchor ' + from);
+        return text.replace(from, to);
+    };
+    const cases = [
+        ['LMexpress/LMexpress.sniff.ts', '/* one <script>;', '/* one  <script>;'],
+        ['LMexpress/engine/ogario.v4.master.ts', "boot.initState = 'failed';", 'boot.initState = "failed";']
+    ];
+    for (const [file, from, to] of cases)
+        assert.deepEqual(Object.keys(loader.buildCoreSources(edited(file, from, to))), [file], 'hand edit of ' + file + ' is detected');
+    console.log('ok loader sources: ' + loader.CORE_SOURCE_TARGETS.length + ' bootstrap and ' + loader.CORE_FAILURE_SOURCES.length + ' failure .ts copies equal feature-loaders.ts; hand edits fail');
+}
 /* play.html loads LMmobile.js on phones with the page's own ?v= (it stayed at 3.697 while the page was
  * at 3.702: a phone could keep an old LMmobile.js from its cache next to new files). Was mobileprefs.js. */
 function verifyPhoneLoader() {
@@ -2066,6 +2088,7 @@ if (require.main === module) {
     verifyStartupCoordination();
     verifyAutoJoinLifecycle();
     verifyRegistrations();
+    verifyLoaderSources();
     verifyPhoneLoader().then(verifyLoaders).then(verifyLazy).then(verifyBootHardening).catch((e) => { console.error(e); process.exitCode = 1; });
     for (const name of ['play.html', 'LMexpress/LMexpress.html'])
         verify(fs.readFileSync(path.join(root, name), 'utf8'), name);
