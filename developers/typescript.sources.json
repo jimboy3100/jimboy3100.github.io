@@ -1514,6 +1514,10 @@
       "output": "lib/lm-themes-page.js"
     },
     {
+      "source": "lib/lm-nick-embedded.ts",
+      "output": "lib/lm-nick-embedded.js"
+    },
+    {
       "source": "nicks/nick-generator.ts",
       "output": "nicks/nick-generator.js"
     },

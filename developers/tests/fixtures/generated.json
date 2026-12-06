@@ -527,6 +527,7 @@
         "lib/lm-captcha-page.js",
         "lib/lm-discord-relay.js",
         "lib/lm-themes-page.js",
+        "lib/lm-nick-embedded.js",
         "nicks/nick-generator.js",
         "nicks/nick-ui.js",
         "nicks/nicknamechars.js",
@@ -1019,6 +1020,7 @@
         "lib/lm-captcha-page.ts",
         "lib/lm-discord-relay.ts",
         "lib/lm-themes-page.ts",
+        "lib/lm-nick-embedded.ts",
         "nicks/nick-generator.ts",
         "nicks/nick-ui.ts",
         "nicks/nicknamechars.ts",
@@ -1816,6 +1818,7 @@
       "id": "native-typescript-nickname-regions",
       "inputs": [
         "nicks/nick-generator.ts",
+        "lib/lm-nick-embedded.ts",
         "developers/tools/build-typescript.ts",
         "developers/tools/build-typescript.js",
         "developers/typescript.sources.json",

@@ -566,6 +566,8 @@ const REDIRECT_REGIONS = [
     { output: 'LMexpress/privacy.html', source: REDIRECT_SOURCE, scriptOutput: REDIRECT_SCRIPT, start: '<!-- lm-redirect:start -->', end: '<!-- lm-redirect:end -->', opening: '<script data-lm-redirect="extension-privacy">' }
 ];
 const NICK_REGIONS = [
+    /* the embedded style class, first in the head */
+    { output: 'nicks/index.html', source: 'lib/lm-nick-embedded.ts', scriptOutput: 'lib/lm-nick-embedded.js', start: '<!-- lm-nick-embedded:start -->', end: '<!-- lm-nick-embedded:end -->', opening: '<script>' },
     { output: 'nicks/index.html', source: 'nicks/nick-generator.ts', scriptOutput: 'nicks/nick-generator.js', start: '<!-- lm-nick-generator:start -->', end: '<!-- lm-nick-generator:end -->', opening: '<script type="text/javascript" charset="utf-8" data-lm-nick-mode="modern">' },
     { output: 'nicks/nicknamechars.html', source: 'nicks/nick-generator.ts', scriptOutput: 'nicks/nick-generator.js', start: '<!-- lm-nick-generator:start -->', end: '<!-- lm-nick-generator:end -->', opening: '<script type="text/javascript" charset="utf-8" data-lm-nick-mode="legacy">' }
 ];

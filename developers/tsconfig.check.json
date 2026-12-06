@@ -402,6 +402,7 @@
     "../lib/lm-captcha-page.ts",
     "../lib/lm-discord-relay.ts",
     "../lib/lm-themes-page.ts",
+    "../lib/lm-nick-embedded.ts",
     "../nicks/nick-generator.ts",
     "../nicks/nick-ui.ts",
     "../nicks/nicknamechars.ts",
