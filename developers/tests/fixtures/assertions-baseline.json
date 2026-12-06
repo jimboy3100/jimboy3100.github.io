@@ -286,7 +286,7 @@
   "LMexpress/utils/rotating500images.ts": {"as":1},
   "LMexpress/vendor/Youtubeiframe_api.ts": {"as":2,"nonNull":1},
   "LMmobile/LMmobile-editor.ts": {"as":27},
-  "LMmobile/LMmobile.ts": {"as":26,"unknownAs":2},
+  "LMmobile/LMmobile.ts": {"as":21,"unknownAs":2},
   "developers/audit/audit.ts": {"as":1,"nonNull":7},
   "developers/audit/deletion-guard.ts": {"as":1,"nonNull":1},
   "developers/audit/duplicates.ts": {"as":1},

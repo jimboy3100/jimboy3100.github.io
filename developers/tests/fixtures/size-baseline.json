@@ -51,7 +51,7 @@
   "LMexpress/proto.decoder.ts": 1054,
   "LMexpress/utils/dyinglight.ts": 2381,
   "LMmobile/LMmobile-editor.ts": 1069,
-  "LMmobile/LMmobile.ts": 3778,
+  "LMmobile/LMmobile.ts": 2965,
   "developers/bench/pixi-mesh-page.ts": 1153,
   "developers/tests/lib/bench-scene.ts": 1713,
   "nicks/nick-generator.ts": 1857
@@ -289,7 +289,7 @@
   },
   "LMmobile/LMmobile.ts": {
    "(iife)": 346,
-   "(iife) > boot": 631
+   "(iife) > boot": 605
   },
   "developers/i18n/runtime.ts": {
    "(iife)": 204
