@@ -226,6 +226,11 @@ names in several modules; compared by behaviour, they stay separate (merging the
   keeps `null` / `undefined` as they are (the HUD editor's throws on `undefined`), so it stays separate.
 - `isObj` (smalltools, Theme workshop, phone control editor): the test of `LM.utils.isObject`, kept where the
   file can run before or without `utils/object.js` (`helperowners.js` keeps them equal).
+- `mmAsType` (phone script): the copy of `LM.utils.asType` (`utils/object.js`), the instanceof-checked form of a
+  DOM cast (the node when it is an instance of `window.HTMLInputElement`, `window.Element`, ..., else null), kept
+  because `LMmobile.js` runs by itself (`helperowners.js` keeps it equal). A value a script needs set at that point
+  is read through its own small `xxNeed(v)` (`rsNeed`, `mmNeed`, `dlNeed`, ...), which throws when it is missing:
+  the checked form of a non-null cast; each is one generic function of its own file, with its own name.
 - `mainColor` (Director, Discover features, #80 F6): the same saved-theme colour (`menuMainColor`, checked as hex or
   rgb/rgba) behind `var(--lm-mc,...)`. No existing owner has this contract (`theme/modal-chrome.js` reads the
   effective and shop theme without the check; Practice and Replay `accent` differ again), so each feature keeps
