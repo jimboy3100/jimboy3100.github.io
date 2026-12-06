@@ -92,11 +92,13 @@
         var requireCandidates: LmAgarWebpackRequire[] = [];
         /** @param {unknown} webpackRequire */
         function rememberWebpackRequire(webpackRequire: unknown) {
-            if (!webpackRequire || typeof webpackRequire !== 'function' || !(webpackRequire as unknown as LmAgarWebpackRequire).m) {
+            /* read as a require function only once the checks below passed */
+            var candidate = webpackRequire as LmAgarWebpackRequire;
+            if (!webpackRequire || typeof webpackRequire !== 'function' || !candidate.m) {
                 return;
             }
-            if (requireCandidates.indexOf(webpackRequire as unknown as LmAgarWebpackRequire) === -1) {
-                requireCandidates.push(webpackRequire as unknown as LmAgarWebpackRequire);
+            if (requireCandidates.indexOf(candidate) === -1) {
+                requireCandidates.push(candidate);
             }
         }
 
@@ -149,9 +151,9 @@
                         : exportedModule;
                     if (upng && typeof (upng as { encode?: unknown }).encode === 'function') {
                         window._lmAgarWebpackRequire = webpackRequire;
-                        window._lmOfficialAgarUPNG = upng;
+                        window._lmOfficialAgarUPNG = upng as LmAgarPngEncoder;
                         console.log('[LM SKIN] Official Agar.io UPNG loaded from webpack module:', possibleModuleId);
-                        return upng as LmAgarPngEncoder;
+                        return window._lmOfficialAgarUPNG;
                     }
                 } catch (moduleLoadError) {
                     console.warn('[LM SKIN] Could not load possible UPNG module ' + possibleModuleId + ':', moduleLoadError);
@@ -225,7 +227,8 @@
                 function () { return !!(window.UPNG && typeof window.UPNG.encode === 'function'); }
             );
         }).then(function () {
-            window._lmOfficialAgarUPNG = window.UPNG;
+            /* the script resolved only once window.UPNG.encode was there (its readyCheck) */
+            window._lmOfficialAgarUPNG = window.UPNG as LmAgarPngEncoder;
             return window._lmOfficialAgarUPNG;
         }).catch(function (error) {
             window._lmAgarUPNGLoadPromise = null;

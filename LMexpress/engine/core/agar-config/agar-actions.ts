@@ -1262,7 +1262,7 @@ var UIDfunction = (new Function(UIDInstructions) as () => unknown);
     document.addEventListener(
         'promo_badge_create',
         function (event) {
-            var evDetail = ((event as CustomEvent<Record<string, unknown> | null>)).detail;
+            var evDetail = ((event as CustomEvent<LmPromoBadgeDetail | null>)).detail;
             var detail = event && evDetail ? evDetail : null;
             if (!detail) return;
 

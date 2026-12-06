@@ -1059,7 +1059,7 @@
                             : (typeof window._lmPromoHasSkin === 'function' ? window._lmPromoHasSkin : null);
                         var _promoHasSkin = _promoHasFn ? _promoHasFn(_promo, productId) : false;
                         buyButton.setAttribute('data-product-id', productId);
-                        if (_promoHasSkin) {
+                        if (_promoHasSkin && _promo && _promo.callback) { /* implied: _lmPromoHasSkin checks both */
                             buyButton.setAttribute('data-purchase-state', 'promo-active');
                             buyButton.textContent =
                                 '\uD83C\uDF81 ' + _lmsdT('lmx.sd.activeOffer');

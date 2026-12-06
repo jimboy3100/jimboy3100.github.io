@@ -110,10 +110,18 @@ interface LmShopSkinEntry {
 /* application.user.skins / legendmod.user.skins (server JSON): product id -> owned item */
 interface LmOwnedSkinItem { amount?: number; productId?: string; [field: string]: unknown; }
 /* window._lmOfficialPromotion: an agar.io promotion (store/promo-capture.js, the promo_badge_create
- * hook of agar-actions.js, shop-promo.js DOM scan); config: the offer's config (agar.io JSON) */
+ * hook of agar-actions.js, shop-promo.js DOM scan, store/daily-deals.js); config: the offer's config
+ * (agar.io JSON); source: the agar.io client daily-deals.js opened it through */
 interface LmOfficialPromotion {
     offerId: unknown; config: unknown; delegate: unknown; system: unknown;
     callback: (() => void) | null; receivedAt: number; _domEl?: HTMLElement;
+    source?: 'Core.ui.mainUI._badgeButton' | 'Core.services.promo';
+}
+/* agar.io's promo_badge_create event detail (agar-actions.js captures it into window._lmOfficialPromotion,
+ * keeping callback only when it is a function) */
+interface LmPromoBadgeDetail {
+    offerId?: unknown; config?: unknown; delegate?: unknown; system?: unknown;
+    callback?: (() => void) | null;
 }
 /* getDealSkinEntries (deal-skin-helpers.js): a skin of a bundle */
 interface LmDealSkinEntry { productId: string; cleanProductId: string; name: string; imageUrl: string; }
@@ -652,6 +660,8 @@ interface Window {
     _lmAgarUPNGLoadPromise: Promise<LmAgarPngEncoder> | null;
     _lmAgarWebpackBridgeCounter?: number;
     _lmAgarWebpackRequire: LmAgarWebpackRequire;
+    /* agar.io's UPNG encoder once found (window.UPNG or its webpack module) */
+    _lmOfficialAgarUPNG?: LmAgarPngEncoder | undefined;
     _lmShopUploaderLoaded?: boolean;
     require?: unknown;
     /* modules/shop/skin-config-resolver.js */
@@ -729,6 +739,10 @@ interface Window {
     showPremiumPotionsModal: () => false | void;
     /* modules/store/promo-capture.js */
     _lmPromoCaptureLoaded?: boolean;
+    /* agar-config/agar-actions.js (the promo_badge_create capture), agar-config/agar-auth.js (cleared on an
+     * account change), modules/shop/shop-promo.js, modules/store/daily-deals.js, modules/store/promo-capture.js:
+     * agar.io's live promotion; undefined until the first of them runs, null: none */
+    _lmOfficialPromotion?: LmOfficialPromotion | null;
     /* modules/store/shop-hub.js */
     _lmShopHubLoaded?: boolean;
     onShopCategoryClick: (catId: string) => void;

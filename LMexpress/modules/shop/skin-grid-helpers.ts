@@ -155,7 +155,8 @@
         /* Check if this skin is in an active live promotion first. */
         var _promo = window._lmOfficialPromotion;
         var _promoHasSkin = _lmPromoHasSkin ? _lmPromoHasSkin(_promo, productId) : false;
-        if (_promoHasSkin) {
+        /* _lmPromoHasSkin is true only for a promotion with a callback */
+        if (_promoHasSkin && _promo && _promo.callback) {
             button.setAttribute('data-purchase-state', 'promo-active');
             button.removeAttribute('data-promo-only');
             button.textContent = '\uD83C\uDF81 ' + _lmsdT('lmx.sd.activeOffer');

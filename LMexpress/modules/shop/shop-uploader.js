@@ -83,11 +83,13 @@
         var requireCandidates = [];
         /** @param {unknown} webpackRequire */
         function rememberWebpackRequire(webpackRequire) {
-            if (!webpackRequire || typeof webpackRequire !== 'function' || !webpackRequire.m) {
+            /* read as a require function only once the checks below passed */
+            var candidate = webpackRequire;
+            if (!webpackRequire || typeof webpackRequire !== 'function' || !candidate.m) {
                 return;
             }
-            if (requireCandidates.indexOf(webpackRequire) === -1) {
-                requireCandidates.push(webpackRequire);
+            if (requireCandidates.indexOf(candidate) === -1) {
+                requireCandidates.push(candidate);
             }
         }
         rememberWebpackRequire(window._lmAgarWebpackRequire);
@@ -141,7 +143,7 @@
                         window._lmAgarWebpackRequire = webpackRequire;
                         window._lmOfficialAgarUPNG = upng;
                         console.log('[LM SKIN] Official Agar.io UPNG loaded from webpack module:', possibleModuleId);
-                        return upng;
+                        return window._lmOfficialAgarUPNG;
                     }
                 }
                 catch (moduleLoadError) {
@@ -202,6 +204,7 @@
         window._lmAgarUPNGLoadPromise = loadAgarEncoderScript('lm-agar-pako', LM_AGAR_PAKO.url, LM_AGAR_PAKO.integrity, function () { return !!window.pako; }).then(function () {
             return loadAgarEncoderScript('lm-agar-upng', LM_AGAR_UPNG.url, LM_AGAR_UPNG.integrity, function () { return !!(window.UPNG && typeof window.UPNG.encode === 'function'); });
         }).then(function () {
+            /* the script resolved only once window.UPNG.encode was there (its readyCheck) */
             window._lmOfficialAgarUPNG = window.UPNG;
             return window._lmOfficialAgarUPNG;
         }).catch(function (error) {
