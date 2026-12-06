@@ -2,8 +2,6 @@
   "about": "The files of LMexpress/engine, LMexpress/modules and LMmobile that create a <script> element (createElement('script')) outside the loader (LMexpress/engine/core/loader/feature-loaders.ts) and the boot inline scripts (LMexpress/modules/boot/inline/*). Checked by developers/tests/helperowners.js: a file not listed here, or with more injectors than its count, fails. Counts only go down: lower a count (or remove the entry) when an injector moves to window._lmLoader.load. permanent: the injector must stay where it is.",
   "files": {
     "LMexpress/engine/core/boot/lib-guard.ts": { "count": 1, "reason": "re-adds a missing vendor library (jQuery, Bootstrap, ...) in order at boot, before the feature loader exists" },
-    "LMexpress/engine/core/ui/gui-context-chat.ts": { "count": 1, "reason": "LcCelebration loads utils/LcHistory/LcHistoryBanner.js on demand; to move to window._lmLoader.load" },
-    "LMexpress/engine/core/ui/team-panels.ts": { "count": 1, "reason": "loads nicks/nicknamechars.js on demand; to move to window._lmLoader.load" },
     "LMexpress/engine/core/world/ws-client.ts": { "count": 1, "reason": "loads engine/senpa_module.js (WASM) on demand; to move to window._lmLoader.load" },
     "LMexpress/engine/master/master-oauth.ts": { "count": 1, "permanent": true, "reason": "Google Identity Services SDK (accounts.google.com/gsi/client), a third-party script" },
     "LMexpress/engine/ogario.v4.master.ts": { "count": 1, "permanent": true, "reason": "the master entry script: enqueues the master modules in order (the loader of its own bundle)" },

@@ -296,17 +296,16 @@ var openhelper = (function () {
 })();
 
 function opennamechars() {
-    /* nicknamechars.js adds the #legendchars window and its Back button only hides it:
-     * show that window again instead of adding another window and iframe on every click */
+    /* nicknamechars.js adds the #legendchars window; its close button removes it, Back only hides it:
+     * show a hidden window again instead of adding another window and iframe on every click */
     if ($('#legendchars').length) {
         lmMenuPanelsHide();
         $('#legendchars').show();
         return;
     }
-    var s = document.createElement("script");
-    s.type = "text/javascript";
-    s.src = "https://www.legendmod.ml/nicks/nicknamechars.js";
-    $("body").append(s);
+    /* L.script, not L.load: after a close removed the window the file must run again */
+    var L = window._lmLoader;
+    if (L && L.script) L.script('https://www.legendmod.ml/nicks/nicknamechars.js?v=' + (window.OgVer || ''), false);
 }
 
 /* legendformIframe() removed: it loaded /legendformIframe.js, which does not exist, and its only caller is commented out */

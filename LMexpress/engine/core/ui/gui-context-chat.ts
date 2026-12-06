@@ -820,10 +820,9 @@ function PreLcCelebration() {
 }
 
 function LcCelebration() {
-    var s = document.createElement("script");
-    s.type = "text/javascript";
-    s.src = "https://www.legendmod.ml/LMexpress/utils/LcHistory/LcHistoryBanner.js";
-    $("body").append(s);
+    /* once per boot (PreLcCelebration); L.script is in every loader's bootstrap */
+    var L = window._lmLoader;
+    if (L && L.script) L.script('https://www.legendmod.ml/LMexpress/utils/LcHistory/LcHistoryBanner.js?v=' + (window.OgVer || ''), false);
     defaultSettings.checkonetimeLc2 = true;
 }
 var stylesLegendModConsole1 = [

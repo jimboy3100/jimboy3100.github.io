@@ -1,8 +1,6 @@
 {
   "about": "Runtime script loads of LMexpress/**/*.ts (window._lmLoader.load / L.load, or a .src assignment) of a legendmod.ml script without ?v=. Checked by developers/tests/release-identity.js: a load not listed here fails, and an entry whose load is gone or versioned fails too, so the list only shrinks. Without ?v= a browser may keep an older cached copy of the file next to the files of a newer release; version a load with '?v=' + window.OgVer and remove its entry.",
   "entries": [
-    { "file": "LMexpress/engine/core/ui/gui-context-chat.ts", "url": "https://www.legendmod.ml/LMexpress/utils/LcHistory/LcHistoryBanner.js", "reason": "LcCelebration injects the banner script on demand (a one-time clan celebration); to version with OgVer" },
-    { "file": "LMexpress/engine/core/ui/team-panels.ts", "url": "https://www.legendmod.ml/nicks/nicknamechars.js", "reason": "the nickname characters panel injects its script on demand; to version with OgVer" },
     { "file": "LMexpress/engine/core/world/ws-client.ts", "url": "https://www.legendmod.ml/LMexpress/engine/senpa_module.js", "reason": "the Senpa WASM module (a third-party file of developers/audit/vendor.json) is injected on the first Senpa connect; to version with OgVer" }
   ]
 }

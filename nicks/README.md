@@ -20,7 +20,7 @@ Test column names the checks beyond those.
 | `nicks/nick-generator.ts` | The random nickname generator of both pages (modern: fetch; legacy: Axios) | region `lm-nick-generator` in `nicks/index.html` (`data-lm-nick-mode="modern"`) and `nicks/nicknamechars.html` (`"legacy"`) | `developers/tests/public-url-contract.js` |
 | `nicks/symbols.ts` | The symbol catalogue (`window.LMNicknameSymbols`) | src (deferred) on `nicks/index.html` | `developers/tests/public-url-contract.js` (script tag only) |
 | `nicks/nick-ui.ts` | Symbol picker, character count and copy buttons | src (deferred) on `nicks/index.html`, after `symbols.js` | `developers/tests/public-url-contract.js` (script tag only) |
-| `nicks/nicknamechars.ts` | The game page's nickname characters window, an iframe of `nicks/index.html` | appended as `https://www.legendmod.ml/nicks/nicknamechars.js` by `opennamechars()` in `LMexpress/engine/core/ui/team-panels.ts` (game page) | none |
+| `nicks/nicknamechars.ts` | The game page's nickname characters window, an iframe of `nicks/index.html` | loaded as `https://www.legendmod.ml/nicks/nicknamechars.js?v=<OgVer>` (through `window._lmLoader.script`) by `opennamechars()` in `LMexpress/engine/core/ui/team-panels.ts` (game page) | none |
 | `nicks/emoji/picker-page.ts` | The old emoji picker (jQuery, twemoji and DisMojiPicker load first) | region `lm-emoji-picker` in `nicks/emoji/index.html` | `developers/tests/public-url-contract.js` |
 
 Run a test with `node <file>`. The shared site scripts these pages load (`lib/lm-public-site.ts`,

@@ -7,7 +7,7 @@
  * - OgVer is not lower than the latest "Version 3.xxx" commit (skipped in a shallow clone or without git);
  * - VERSION.txt equals pageVersion of developers/loader/userscript.ts and extension-content.ts;
  * - the version of LMexpress/extension/manifest.json equals knowledge/extension.json .version;
- * - every legendmod.ml script URL that LMexpress/**.ts loads through _lmLoader.load (L.load) or assigns to
+ * - every legendmod.ml script URL that LMexpress/**.ts loads through _lmLoader.load / .script (L.load, L.script) or assigns to
  *   a .src carries ?v=, unless it is a pinned vendor name (LMexpress/vendor/<name>-<version>...js) or
  *   fixtures/release-identity-allowlist.json lists its file and URL with a reason; a listed load that is
  *   gone (or now versioned) fails too, so the list only shrinks.
@@ -144,7 +144,7 @@ function stringParts(ts: typeof tsApi, node: tsApi.Node): string[] {
     return out;
 }
 
-/* _lmLoader.load(...) / L.load(...) calls and x.src = ... assignments that name a legendmod.ml script */
+/* _lmLoader.load(...) / L.load(...) / L.script(...) calls and x.src = ... assignments that name a legendmod.ml script */
 function scriptSites(ts: typeof tsApi, src: SourceText): ScriptSite[] {
     const sf = sourceAst.scanAst(ts, src.text, src.file);
     const sites: ScriptSite[] = [];
@@ -153,7 +153,7 @@ function scriptSites(ts: typeof tsApi, src: SourceText): ScriptSite[] {
         (ts.isPropertyAccessExpression(o) && o.name.text === '_lmLoader');
     const visit = (n: tsApi.Node): void => {
         let parts: tsApi.Node[] = [];
-        if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'load' && isLoader(n.expression.expression)) {
+        if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && (n.expression.name.text === 'load' || n.expression.name.text === 'script') && isLoader(n.expression.expression)) {
             parts = n.arguments.slice();
         } else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
             ts.isPropertyAccessExpression(n.left) && n.left.name.text === 'src') {
@@ -296,6 +296,7 @@ function selfTest(ts: typeof tsApi): string[] {
         ['a stale vendor hash', i => { i.fileHash = rel => (rel === vendorRel ? contentHash12(Buffer.from('b(2);\n')) : null); }, 'stale content hash ?v=' + hash],
         ['an unresolved content-hash ref', i => { i.libGuard += "x = 'https://cdn.test/q.js?v=" + hash + "';\n"; }, 'resolved to a file'],
         ['an extra unversioned load', i => { i.sources[0].text += "L.load('new', 'https://www.legendmod.ml/LMexpress/new.js');\n"; }, 'LMexpress/new.js is loaded without ?v='],
+        ['an extra unversioned L.script', i => { i.sources[0].text += "L.script('https://www.legendmod.ml/LMexpress/z.js', false);\n"; }, 'LMexpress/z.js is loaded without ?v='],
         ['an extra unversioned script.src', i => { i.sources.push({ file: 'LMexpress/y.ts', text: "script.src = 'https://legendmod.ml/LMexpress/y.js';\n" }); }, 'LMexpress/y.js is loaded without ?v='],
         ['an allowlist entry whose load is versioned now', i => { i.sources[0].text = i.sources[0].text.replace("old.js'", "old.js?v=' + v()"); }, 'remove the entry'],
         ['an allowlist entry without a reason', i => { i.allowlist = { entries: [{ file: 'LMexpress/x.ts', url: 'https://www.legendmod.ml/LMexpress/old.js' }] }; }, 'needs a file, a url and a reason'],
@@ -324,7 +325,7 @@ function listSources(root: string, rel: string, out: SourceText[]): void {
             if (ent.name !== 'node_modules' && !ent.name.startsWith('.')) listSources(root, child, out);
         } else if (/\.ts$/.test(ent.name) && !/\.d\.ts$/.test(ent.name)) {
             const text = fs.readFileSync(path.join(root, child), 'utf8');
-            if (text.includes('legendmod.ml') && /\.load\s*\(|\.src\s*=/.test(text)) out.push({ file: child, text: text.replace(/\r\n/g, '\n') });
+            if (text.includes('legendmod.ml') && /\.load\s*\(|\.script\s*\(|\.src\s*=/.test(text)) out.push({ file: child, text: text.replace(/\r\n/g, '\n') });
         }
     }
 }
