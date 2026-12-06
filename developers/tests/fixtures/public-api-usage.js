@@ -155,9 +155,10 @@ const replayPaused: boolean = !!window._lmReplayPaused;
 if (window._lmWakeLock) void window._lmWakeLock.release();
 if (window._lm_fitHC) window._lm_fitHC();
 const autoPlaying: boolean = !!window.autoPlay;
-/* the renderer (DrawRender, render.d.ts): LMmobile.ts asks it for resizeCanvas() */
+/* the renderer (DrawRender, render.d.ts): LMmobile.ts asks it for resizeCanvas() and its ping */
 const renderer: DrawRender = window.drawRender;
-window.drawRender.resizeCanvas();
+if (typeof window.drawRender.resizeCanvas === 'function') window.drawRender.resizeCanvas();
+const rendererPing: number = Number(window.drawRender.ping) || 0;
 const emulated: boolean = !!window.lmIsEmulatedMouse && window.lmIsEmulatedMouse(new MouseEvent('mousedown'));
 window.lmMenuFit();
 window.lmReplaySeek(120);
@@ -165,7 +166,7 @@ window.lmReplayTogglePause();
 const translated: string = window.lmT('pkg.agm.respawnOff', { n: 1 });
 if (window.toastr) window.toastr.info('text');
 void mainConnection; void practising; void isMobileApp; void replayEvents; void hudScaleMax; void hudScaleNow; void feedHeld;
-void replayPaused; void autoPlaying; void renderer; void emulated; void translated;
+void replayPaused; void autoPlaying; void renderer; void rendererPing; void emulated; void translated;
 
 /* ---- the loaders and the extension ---- */
 const bootStage: string | undefined = window._lmBootStatus ? window._lmBootStatus.stage : undefined;
@@ -250,7 +251,9 @@ exports.INVALID_USES = [
     ['window._lmMobileFeedStop();', 2722],
     ['{ const f: string = window.dyinglight1load; }', 2322],
     ["if (window.ogarioWS) window.ogarioWS.send('text');", 2345],
-    ['window.lmMenuFit(1);', 2554]
+    ['window.lmMenuFit(1);', 2554],
+    ['window.drawRender.noSuch();', 2339],
+    ['window.drawRender.resizeCanvas(true);', 2554]
 ];
 /* public-api.json names whose uses above still resolve to `any`: every other public name is declared
  * (developers/types/public-api.d.ts and the domain files; developers/tests/publicapi.js checks it); toastr is the
