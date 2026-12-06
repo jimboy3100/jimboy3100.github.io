@@ -1390,3 +1390,45 @@ interface LmNotificationsApi {
 interface Window {
     LMNotifications?: LmNotificationsApi;
 }
+
+/* ---- modules/practice-sim.js: the practice arena simulation (window.LMPracticeSim; practice.js
+ * drives it, developers/tests/practice.js runs it in Node). Its types, moved here from the file so
+ * a declaration of its API can name them. ---- */
+/* the numeric settings (practice-sim.js FIELDS) */
+type LmSimField = 'seed' | 'startMass' | 'oppMass' | 'bots' | 'difficulty' | 'viruses' | 'mapSize' | 'latency' | 'duration' | 'mergeSecs' | 'rounds';
+type LmSimConfig = Record<LmSimField, number> & { exercise: string, splitMode: string, name: string, color: number[] };
+type LmSimExerciseDef = { uses: Array<LmSimField | 'splitMode'>, defaults: Partial<LmSimConfig>, decay?: boolean };
+type LmSimPoint = { x: number, y: number };
+type LmSimCircle = { x: number, y: number, r: number };
+/* a cell: k = K_PLAYER / K_FOOD / K_VIRUS / K_EJECT, o = owner's player index (-1 none);
+ * src: the player that ejected it; _px/_py: last tick's position (set together, movePlayers) */
+type LmSimCell = { id: number, k: number, o: number, x: number, y: number, m: number, r: number, bx: number, by: number, bd: number, born: number, mergeAt: number, fed: number, ldx: number, ldy: number, dead: boolean, pellet: boolean, color: number[] | null, name: string, src?: number, shot?: boolean, shooter?: number, _px?: number, _py?: number };
+/* mode: 'bot' (thinks), 'dummy' / 'skittish' (driven by the exercise); drift: the exercise moves it */
+type LmSimAi = { lvl: number, mode: string, hunt?: boolean, drift?: boolean | null, trigger?: number };
+type LmSimPlayer = { idx: number, human: boolean, name: string, color: number[], cells: LmSimCell[], mx: number, my: number, splitQ: number, ejectQ: number, ejectCd: number, ai: LmSimAi | null, passive: boolean, shield: boolean, noLb: boolean, respawnAt: number, respawnMass: number, kills: number, splits: number, ejects: number, pops: number, think: number, wx: number, wy: number, splitCd: number, flee: number };
+type LmSimBot = LmSimPlayer & { ai: LmSimAi };
+/* the human's commands (decodeClient, tests); input() checks them */
+type LmSimCmd = { t: 'move', x: number, y: number } | { t: 'split', n?: number } | { t: 'eject' } | { t: 'spawn' } | { t: 'spectate' };
+/* an exercise's result(); finish() adds ticks, reason and peak (LmSimResult) */
+type LmSimScore = { ok: boolean, score: number, lines: Array<Array<string | number>>, rounds?: Array<{ ok: boolean, ms: number, splits: number, delay: number, score?: number | undefined }> };
+type LmSimResult = LmSimScore & { ticks: number, reason: string, peak: number };
+/* the exercise's state (w.ex): the hooks the engine calls, plus each exercise's own fields */
+type LmSimExBase = { clear?: LmSimCircle[], allowDeath?: boolean, onSplit?(w: LmSimWorld, p: LmSimPlayer, n: number): void, onEject?(w: LmSimWorld, p: LmSimPlayer, n: number): void, onFood?(w: LmSimWorld, A: LmSimCell, B: LmSimCell): void, onEjectEaten?(w: LmSimWorld, A: LmSimCell, B: LmSimCell): void, onPop?(w: LmSimWorld, A: LmSimCell, V: LmSimCell): void, onKill?(w: LmSimWorld, A: LmSimCell, B: LmSimCell): void, onShot?(w: LmSimWorld, V: LmSimCell, nv: LmSimCell): void, [key: string]: unknown };
+type LmSimWorld = { cfg: LmSimConfig, rnd: () => number, tick: number, nextId: number, cells: LmSimCell[], players: LmSimPlayer[], half: number, inQ: Array<{ at: number, c: LmSimCmd }>, ev: { eats: number[], own: number[] }, foodN: number, virusN: number, foodMax: number, virusMax: number, over: boolean, result: LmSimResult | null, reason: string, ex: LmSimExBase, samples: number[], noSpawn: boolean, decay: boolean, latTicks: number, lastSample: number, peak: number, msg: string, grid?: Map<number, LmSimCell[]> };
+type LmSimExercise = { setup(w: LmSimWorld): void, update(w: LmSimWorld): void, result(w: LmSimWorld): LmSimScore };
+type LmSimSplitRound = { ok: boolean, ms: number, splits: number, delay: number, start: number, first: number, dist: number, score?: number };
+/* cur: the round being played (null in the 'gap' phase); targetP.ai.trigger is set every round */
+type LmSimSplitWorld = LmSimWorld & { ex: LmSimExBase & { round: number, phase: string, until: number, log: LmSimSplitRound[], cur: LmSimSplitRound | null, target: (LmSimCircle & { lo: number, hi: number }) | null, targetP: LmSimPlayer & { ai: LmSimAi & { trigger: number } } } };
+type LmSimVirusRound = { ok: boolean, ms: number, ejects: number, start: number, selfPop: boolean, score?: number };
+type LmSimVirusWorld = LmSimWorld & { ex: LmSimExBase & { round: number, phase: string, until: number, log: LmSimVirusRound[], cur: LmSimVirusRound | null, targetP: LmSimBot } };
+type LmSimDodgeWorld = LmSimWorld & { ex: LmSimExBase & { goals: LmSimCircle[], next: number, pops: number, start: LmSimPoint, clear: LmSimCircle[], lastAt?: number } };
+type LmSimPathWorld = LmSimWorld & { ex: LmSimExBase & { path: LmSimPoint[], total: number, eaten: number, dev: number, devN: number } };
+type LmSimFeedWorld = LmSimWorld & { ex: LmSimExBase & { mate: LmSimBot, got: number, shots: number, moveAt: number } };
+type LmSimMergeWorld = LmSimWorld & { ex: LmSimExBase & { ready: number, done: number } };
+/* what the client was sent (encodeFrame); hw / hh: null until the first viewBox() */
+type LmSimView = { known: Map<number, { x: number, y: number, s: number }>, started: boolean, lbAt: number, cx: number, cy: number, hw: number | null, hh: number | null };
+/* a decoded update cell; type: undefined when flag 0x80 is missing (then type >= 0 is false) */
+type LmSimDecodedCell = { id: number, x: number, y: number, size: number, color?: number[], skin?: string, name?: string, owner?: number, type: number, party?: string, virus: boolean, ejected: boolean, food: boolean };
+type LmSimDecoded = { eats: number[][], cells: LmSimDecodedCell[], removes: number[], length?: number };
+type LmSimBest = { s: number, t: number, ok: boolean, d: number, g: number[] };
+type LmSimStore = { v: number, best: Record<string, LmSimBest>, hist: Array<{ k: string, s: number, t: number, ok: boolean }> };
