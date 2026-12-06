@@ -148,4 +148,15 @@
         window.BeforeSpecialDeals = BeforeSpecialDeals;
     if (typeof window.BeforeLegendmodShop === 'undefined')
         window.BeforeLegendmodShop = BeforeLegendmodShop;
+    /* The engine asks for the shop (app/app-ui-bindings.js: skins, app/app-skin-upload.js: upload) and
+     * the shop opens (DEP-D3a): the upload tab prefers the loaded shop, the skins tab this loader. Read
+     * through window so a replaced SpecialDeals/BeforeSpecialDeals is the one called. _lmHooks:
+     * engine/core/boot/lib-guard.js, loaded before every module */
+    if (window._lmHooks)
+        window._lmHooks.on('shopOpen', function (d) {
+            var a = window.SpecialDeals, b = window.BeforeSpecialDeals;
+            var f = d.tab === 'upload' ? (typeof a === 'function' ? a : b) : (typeof b === 'function' ? b : a);
+            if (typeof f === 'function')
+                f(d.tab);
+        });
 })();

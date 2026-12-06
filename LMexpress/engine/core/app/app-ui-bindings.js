@@ -169,11 +169,10 @@
             $(document).off(`click.lmVanillaSkinShop`, `.vanilla-skin-preview`).on(`click.lmVanillaSkinShop`, `.vanilla-skin-preview`, /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 event.stopPropagation();
-                if (typeof window.BeforeSpecialDeals === 'function') {
-                    window.BeforeSpecialDeals('skins');
-                }
-                else if (typeof window.SpecialDeals === 'function') {
-                    window.SpecialDeals('skins');
+                /* modules/shop/shop-loader.js opens the shop on its skins tab (shopOpen, DEP-D3a) */
+                var H = window._lmHooks;
+                if (H && H.has('shopOpen')) {
+                    H.emit('shopOpen', { tab: 'skins' });
                 }
                 else if (window.toastr) {
                     toastr.error(_lmG1tag('game1.tag.shop', 'game1.shop.notReady'));

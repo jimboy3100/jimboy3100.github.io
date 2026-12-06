@@ -379,4 +379,9 @@
     window.validateShopIntegrity = validateShopIntegrity;
     window.updateShopLoginState  = updateShopLoginState;
     window.startShopLoginSync    = startShopLoginSync;
+
+    /* The engine announces a changed login or wallet (agar-config/agar-identity.js, agar-actions.js,
+     * world/economy-handlers.js) and the shop follows (DEP-D3a); window.updateShopLoginState stays for
+     * the public API. _lmHooks: engine/core/boot/lib-guard.js, loaded before every module */
+    if (window._lmHooks) window._lmHooks.on('shopAccountChanged', function () { updateShopLoginState(); });
 })();

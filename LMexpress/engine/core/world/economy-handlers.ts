@@ -20,12 +20,12 @@
                             case "coin":
                                 this.user.coins = items[i].amount;
                                 $("#coins").html(`💰` + this.user.coins);
-                                if (typeof window.updateShopLoginState === 'function') window.updateShopLoginState();
+                                if (window._lmHooks) window._lmHooks.emit('shopAccountChanged', undefined); /* modules/shop follows (DEP-D3a) */
                                 break;
                             case "dna":
                                 this.user.dna = items[i].amount;
                                 $("#dna").html(`🧬` + this.user.dna);
-                                if (typeof window.updateShopLoginState === 'function') window.updateShopLoginState();
+                                if (window._lmHooks) window._lmHooks.emit('shopAccountChanged', undefined); /* modules/shop follows (DEP-D3a) */
                                 break;
                             case "create_skin_token":
                                 this.user.skinCreateTokens = items[i].amount;

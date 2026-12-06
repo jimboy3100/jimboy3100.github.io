@@ -108,9 +108,22 @@ interface LmHookMap {
      * and proto-skins.js; modules/shop/shop-deals-grid.js refreshes the deals tab */
     shopDealsChanged: undefined;
     /* the account's profile data changed (login 11, the raw 102 login, claim gifts 101, activate rewards
-     * 118): world/packet-dispatcher.js and proto-account.js; modules/profile/profile-sync.js syncs the
-     * profile tab */
+     * 118, the identity refresh, a boost purchase): world/packet-dispatcher.js, proto-account.js,
+     * agar-config/agar-identity.js refreshIdentityUI and agar-actions.js; modules/profile/profile-sync.js
+     * syncs the profile tab */
     profileDataChanged: undefined;
+    /* the login state or the wallet the shop shows changed (the identity refresh, a skin upload's end, a
+     * coin or DNA wallet update): agar-config/agar-identity.js refreshIdentityUI, agar-actions.js
+     * _lmFinishSkinUploadUi, world/economy-handlers.js updateWalletInfo; modules/shop/shop-auth-state.js
+     * runs updateShopLoginState */
+    shopAccountChanged: undefined;
+    /* the server's equipped skin changed (account/user-settings.js, setting 1); modules/shop/skin-equip.js
+     * runs updateEquippedSkinUI */
+    equippedSkinChanged: undefined;
+    /* the user asked for the shop (app/app-ui-bindings.js .vanilla-skin-preview: tab 'skins';
+     * app/app-skin-upload.js .quick-custom-skin: tab 'upload'); modules/shop/shop-loader.js opens it
+     * (window.SpecialDeals or window.BeforeSpecialDeals). The sender toasts when nothing listens */
+    shopOpen: { readonly tab: 'skins' | 'upload' };
     /* a connection's free spectate flag changed (lib-guard.js lmSetFreeSpectate, its one writer): the
      * main connection (window.legendmod) or a spect.js unit or spectator; on is the new value. Sent once
      * per change, never for a set to the same value. Listener: LMmobile.js (the free spectate button) */

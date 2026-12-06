@@ -38,6 +38,14 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   refresh), `profileDataChanged` (`packet-dispatcher.js`: the raw 102 login, 101, 118; `proto-account.js`:
   login 11 when `_lmRefreshIdentityUI` is absent; `modules/profile/profile-sync.js` syncs). The window
   functions (`refreshSkinGrid`, `refreshDealsTab`, `syncProfileTabUI`) stay for the public API.
+  The other engine senders do the same (DEP-D3a): `shopAccountChanged` (`agar-config/agar-identity.js`
+  `refreshIdentityUI`, which also sends `profileDataChanged`; `agar-actions.js` `_lmFinishSkinUploadUi`;
+  `economy-handlers.js` `updateWalletInfo` for coins and DNA; `modules/shop/shop-auth-state.js` runs
+  `updateShopLoginState`), `profileDataChanged` after a boost purchase (`agar-actions.js`),
+  `equippedSkinChanged` (`account/user-settings.js`, setting 1; `modules/shop/skin-equip.js` runs
+  `updateEquippedSkinUI`) and `shopOpen` (`app/app-ui-bindings.js` tab `skins`, `app/app-skin-upload.js`
+  tab `upload`; `modules/shop/shop-loader.js` calls `window.SpecialDeals` or `window.BeforeSpecialDeals`,
+  and the sender toasts when nothing listens). The purchase guards stay direct calls.
   The four files show nothing themselves (event-driven EV-8, ARCH-A7): a toast is `this._lmUiNotice(kind,
   message[, title, options])` and a DOM event of the page's contract `this._lmUiDocEvent(name, detail)`
   (`proto-economy.js`), the `uiNotice` and `uiDocEvent` hooks; the login 11 announces the agar.io UID as

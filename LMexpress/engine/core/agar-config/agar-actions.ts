@@ -788,14 +788,7 @@ window._lmFinishSkinUploadUi =
                 );
         }
 
-        if (
-            typeof window
-                .updateShopLoginState ===
-                'function'
-        ) {
-            window
-                .updateShopLoginState();
-        }
+        if (window._lmHooks) window._lmHooks.emit('shopAccountChanged', undefined); /* modules/shop follows (DEP-D3a) */
     };
 
 /** @returns {Record<string, unknown> | null} */
@@ -959,14 +952,7 @@ function buyBoost(
                         }
 
 
-                        if (
-                            typeof window
-                                .syncProfileTabUI ===
-                                'function'
-                        ) {
-                            window
-                                .syncProfileTabUI();
-                        }
+                        if (window._lmHooks) window._lmHooks.emit('profileDataChanged', undefined); /* modules/profile syncs (DEP-D3a) */
 
 
                         /*

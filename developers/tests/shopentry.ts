@@ -366,9 +366,12 @@ async function runRest(): Promise<void> {
             application?: { setupSkinUploadInterface(): void };
             BeforeSpecialDeals?: (tab: string) => void;
             SpecialDeals?: (tab: string) => void;
-            __record?: (s: string) => void;
+            _lmHooks?: { on(n: string, f: (d: unknown) => void): void; emit(n: string, d: unknown): void; has(n: string): boolean };
         }
-        function runQuickCustomSkin(setup?: (ctx: UploadCtx, calls: string[]) => void) {
+        /* the click emits shopOpen (DEP-D3a) on a lib-guard.js-shaped _lmHooks; the listener is the real
+         * modules/shop/shop-loader.js one (noLoader: nobody listens, the toast) */
+        const loaderSrc = rd('LMexpress/modules/shop/shop-loader.js');
+        function runQuickCustomSkin(setup?: (ctx: UploadCtx, calls: string[]) => void, noLoader?: boolean) {
             const handlers: Record<string, JqHandler> = {};
             const errors: string[] = [];
             const calls: string[] = [];
@@ -396,8 +399,15 @@ async function runRest(): Promise<void> {
             ctx.application = {} as NonNullable<UploadCtx['application']>;
             ctx.window = ctx;
             ctx.self = ctx;
+            const L: Record<string, ((d: unknown) => void)[]> = {};
+            ctx._lmHooks = {
+                on(n, f) { (L[n] || (L[n] = [])).push(f); },
+                emit(n, d) { (L[n] || []).forEach((f) => f(d)); },
+                has(n) { return !!(L[n] && L[n].length); }
+            };
             vm.createContext(ctx);
             vm.runInContext(uploadSrc, ctx, { filename: 'app-chat-upload.js' });
+            if (!noLoader) vm.runInContext(loaderSrc, ctx, { filename: 'shop-loader.js' });
             if (setup) setup(ctx, calls);
             ctx.application!.setupSkinUploadInterface();
             const clickHandler = handlers['.quick-custom-skin::click.lmCustomSkinUploader'];
@@ -429,25 +439,16 @@ async function runRest(): Promise<void> {
             ctx.SpecialDeals = (tab) => { calls.push('window.SpecialDeals:' + tab); };
         });
         check(
-            '.quick-custom-skin without BeforeSpecialDeals: falls back to window.SpecialDeals("upload")',
+            '.quick-custom-skin with the loader\'s own BeforeSpecialDeals and the shop loaded: window.SpecialDeals("upload")',
             r2.hasHandler && r2.prevented && JSON.stringify(r2.calls) === JSON.stringify(['window.SpecialDeals:upload']) && r2.errors.length === 0,
             r2
         );
+        /* the bare-global SpecialDeals case is gone: a classic-script declaration is window.SpecialDeals,
+         * which the shop-loader.js listener reads (DEP-D3a) */
 
-        const r3 = runQuickCustomSkin((ctx, calls) => {
-            ctx.window = {};
-            vm.runInContext('function SpecialDeals(tab) { __record("bare.SpecialDeals:" + tab); }', ctx);
-            ctx.__record = (s) => { calls.push(s); };
-        });
+        const r4 = runQuickCustomSkin(undefined, true);
         check(
-            '.quick-custom-skin with bare SpecialDeals only: calls SpecialDeals("upload")',
-            r3.hasHandler && r3.prevented && JSON.stringify(r3.calls) === JSON.stringify(['bare.SpecialDeals:upload']) && r3.errors.length === 0,
-            r3
-        );
-
-        const r4 = runQuickCustomSkin();
-        check(
-            '.quick-custom-skin with neither loader nor SpecialDeals: shows noUploader error toast',
+            '.quick-custom-skin with no shopOpen listener (shop-loader.js absent): shows noUploader error toast',
             r4.hasHandler && r4.prevented && r4.calls.length === 0 && JSON.stringify(r4.errors) === JSON.stringify(['game1.tag.skin:game1.skin.noUploader']),
             r4
         );

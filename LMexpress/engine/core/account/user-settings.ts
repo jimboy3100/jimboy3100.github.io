@@ -63,9 +63,7 @@
                         } else {
                             localStorage.setItem('equippedSkinId', skinVal);
                         }
-                        if (typeof window.updateEquippedSkinUI === 'function') {
-                            try { window.updateEquippedSkinUI(); } catch (e) { }
-                        }
+                        if (window._lmHooks) window._lmHooks.emit('equippedSkinChanged', undefined); /* modules/shop follows (DEP-D3a) */
                         try { _lmVanillaPreviewSync(); } catch (e) { }
                         break;
                     case 2:

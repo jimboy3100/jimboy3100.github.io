@@ -660,12 +660,8 @@ window._lmFinishSkinUploadUi =
                 ? '#00e676'
                 : '#ff5252');
         }
-        if (typeof window
-            .updateShopLoginState ===
-            'function') {
-            window
-                .updateShopLoginState();
-        }
+        if (window._lmHooks)
+            window._lmHooks.emit('shopAccountChanged', undefined); /* modules/shop follows (DEP-D3a) */
     };
 /** @returns {Record<string, unknown> | null} */
 window._lmClearSkinCreatePending =
@@ -778,12 +774,8 @@ function buyBoost(productId) {
                 window
                     .initBoostDropdown(true);
             }
-            if (typeof window
-                .syncProfileTabUI ===
-                'function') {
-                window
-                    .syncProfileTabUI();
-            }
+            if (window._lmHooks)
+                window._lmHooks.emit('profileDataChanged', undefined); /* modules/profile syncs (DEP-D3a) */
             /*
              * Dedicated Shop windows repaint from authoritative state.
              */

@@ -323,4 +323,8 @@
      * loaded before every module */
     if (window._lmHooks)
         window._lmHooks.on('shopSkinsChanged', function () { refreshSkinGrid(); });
+    /* the server's equipped skin changed (account/user-settings.js, setting 1): the shop shows it
+     * (DEP-D3a); window.updateEquippedSkinUI stays for the public API */
+    if (window._lmHooks)
+        window._lmHooks.on('equippedSkinChanged', function () { updateEquippedSkinUI(); });
 })();

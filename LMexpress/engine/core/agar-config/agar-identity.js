@@ -152,26 +152,12 @@ lmIdentitySet.store = (function () {
             uidInput.value =
                 window.agarioUID;
         }
-        if (typeof window.syncProfileTabUI ===
-            "function") {
-            try {
-                window.syncProfileTabUI();
-            }
-            catch (error) {
-                console.warn("[LM UID] Profile UI refresh failed:", error);
-            }
-        }
-        /*
-         * NORMAL SHOP LOGIN STATE
-         */
-        if (typeof window.updateShopLoginState ===
-            "function") {
-            try {
-                window.updateShopLoginState();
-            }
-            catch (error) {
-                console.warn("[LM UID] Shop UI refresh failed:", error);
-            }
+        /* the profile tab, then the shop's login state, follow (modules/profile, modules/shop: DEP-D3a);
+           a failing listener is isolated and warned about once by _lmHooks */
+        var H = window._lmHooks;
+        if (H) {
+            H.emit('profileDataChanged', undefined);
+            H.emit('shopAccountChanged', undefined);
         }
         /* The logout listener disables #adRewardBtn, but updateShopLoginState
            does not manage it: re-enable it on login unless a request is pending. */

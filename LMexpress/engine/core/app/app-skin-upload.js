@@ -861,23 +861,12 @@
             /** @param {{ preventDefault(): void }} event the jQuery event */
             function (event) {
                 event.preventDefault();
-                /* the loaded shop opens on its upload tab; not loaded yet, BeforeSpecialDeals
-                 * loads it (the upload needs login and a UID anyway: shop-uploader.js) */
-                if (typeof window
-                    .SpecialDeals ===
-                    "function") {
-                    window
-                        .SpecialDeals("upload");
-                }
-                else if (typeof SpecialDeals ===
-                    "function") {
-                    SpecialDeals("upload");
-                }
-                else if (typeof window
-                    .BeforeSpecialDeals ===
-                    "function") {
-                    window
-                        .BeforeSpecialDeals("upload");
+                /* modules/shop/shop-loader.js opens the shop on its upload tab (shopOpen,
+                 * DEP-D3a): the loaded shop, or BeforeSpecialDeals loads it (the upload needs
+                 * login and a UID anyway: shop-uploader.js) */
+                var H = window._lmHooks;
+                if (H && H.has('shopOpen')) {
+                    H.emit('shopOpen', { tab: 'upload' });
                 }
                 else {
                     toastr.error(_lmG1tag('game1.tag.skin', 'game1.skin.noUploader'));
