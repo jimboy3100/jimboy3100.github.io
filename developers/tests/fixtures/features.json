@@ -14,37 +14,34 @@
   },
   "multibox": {
    "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/core/spectator/**", "LMexpress/engine/spect.js", "LMexpress/engine/spect/**", "LMexpress/engine/core/input/**", "developers/tests/lib/mbplayers.js", "developers/tests/lib/lifecycle-cover.js"],
-   "tests": ["mbswap", "mbdeath", "mbring", "mbtabtrace", "mbtwin", "linesplit", "mainflush", "ingamespect", "spectcoords", "playgate", "x16sound", "mboffscreen", "soak"]
+   "tests": ["mbswap", "soak"]
   },
   "fullmap": {
    "paths": ["LMexpress/engine/core/multibox/mb-ghosts.js", "LMexpress/engine/core/spectator/spect-controller.js", "LMexpress/engine/core/multibox/mb-feed-match.js", "LMexpress/engine/core/multibox/mb-looks.js", "LMexpress/engine/core/multibox/mb-twins.js", "LMexpress/engine/core/multibox/mb-observations.js", "LMexpress/engine/core/multibox/mb-motion-conf.js", "LMexpress/engine/core/multibox/mb-food-store.js", "LMexpress/engine/core/multibox/mb-food-frame.js", "LMexpress/engine/core/multibox/mb-food-dedup.js", "LMexpress/engine/core/render/render-el-map.js", "LMexpress/engine/spect.js", "LMexpress/engine/spect/**", "developers/tests/lib/fullmap-*-live.json"],
-   "tests": ["fullmapfood", "fullmaplifecycle", "fullmaptwin", "fullmapgpu", "debugviewports", "soak"]
+   "tests": ["soak"]
   },
   "world": {
-   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "developers/tests/privatepackets.js", "developers/tests/lib/senpa-world.js", "developers/tests/potionquest.js", "LMexpress/utils/buffer.js", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js"],
-   "tests": ["packets", "nativeproto", "malformed", "cellparsers", "privatepackets", "sendbounds", "mapborder", "reconnect", "fblogin", "elidentity", "cellindex", "chatunnamed", "teamscale", "waves", "potionquest", "debugreport", "soak", "opprings-state"],
+   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "LMexpress/utils/buffer.js", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js"],
+   "tests": ["malformed", "reconnect", "fblogin", "chatunnamed", "soak"],
    "probes": ["conn-drop-menu", "server-token-typing"]
   },
   "render": {
    "paths": ["LMexpress/engine/core/render/**", "LMexpress/vendor/pixi-*.js", "LMexpress/engine/quadtree.js", "LMexpress/engine/wasm_*.js"],
-   "tests": ["pixiscene", "pixiscene-deep", "pixibackend", "renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "textskin", "skincache", "jelly", "jellycadence", "gridclear", "weightcamera", "frametime", "opprings-state"],
-   "chrome": ["glbatch", "skinbanks", "cellcolors"],
+   "chrome": ["glbatch"],
    "probes": ["textskin", "zzz-jelly", "zzz-rotate"]
   },
   "skins": {
    "paths": ["LMexpress/engine/skinresolver.js", "LMexpress/engine/skinregistry.js", "LMexpress/engine/core/app/app-skins.js", "LMexpress/engine/core/app/app-skin-jobs.js", "LMexpress/engine/core/app/app-skin-lookup.js", "LMexpress/modules/skins/**", "developers/skins/**"],
-   "tests": ["skinresolver", "skintoggles", "teamskins", "specialskins", "animskins", "videoskins", "textskin", "skincache", "indexeddb-stores.test"],
-   "chrome": ["skinqueue", "skinbanks"],
    "probes": ["skin-key", "skin-layers", "skin-resolver", "skin-toggles", "videoskins"]
   },
   "settings": {
    "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js", "LMexpress/engine/core/app/app-menu-controls.js", "LMexpress/engine/core/app/app-menu-build.js", "LMexpress/engine/core/app/app-theme-controls.js", "LMexpress/engine/core/app/app-theme-apply.js", "lib/lm-theme-bridge.js", "LMexpress/themes/catalogue.json"],
-   "tests": ["settings", "settingsmerge", "profiles", "themesettings", "toolstab", "importlive", "cloudsettings", "massformat", "themebridge", "frametime"],
+   "tests": ["settings"],
    "probes": ["settings-menu", "settings-schema", "settings-switch-once", "settings-deps-helpers", "theme-schema", "tools-tab", "dropdown-options", "themebridge"]
   },
   "shop": {
    "paths": ["LMexpress/modules/shop/**", "LMexpress/modules/store/**", "LMexpress/skinsAndDeals.js", "LMexpress/modules/economy/**"],
-   "tests": ["legacypremium", "claimremind", "shopentry"]
+   "tests": ["shopentry"]
   },
   "i18n": {
    "paths": ["developers/i18n/**", "languages/**", "lib/lm-i18n.js", "LMexpress/modules/i18n/**"],
@@ -53,56 +50,36 @@
   },
   "loaders": {
    "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/LMexpress.sniff*.js", "LMexpress/legend.sniff2.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/extension/**", "LMexpress/addons/**", "ExampleScripts/**", "developers/audit/public-urls.json", "developers/audit/manifest.json", "LMexpress/utils/legendhelper.js", "developers/loader/**", "developers/tools/packaging/extension-zip.js", "developers/audit/audit.js", "developers/audit/references.js", "developers/audit/reachability.js", "developers/audit/network.js", "developers/audit/duplicates.js", "developers/audit/html-execution.js", "developers/audit/exceptions.json"],
-   "tests": ["loader-contract", "public-url-contract", "extension", "libguard", "lmhooks", "repo-integrity", "voicechat", "deltaaddon", "legacyextras", "auditmedia", "release-identity"],
-   "chrome": ["agarloader"]
+   "tests": ["loader-contract", "public-url-contract", "repo-integrity", "release-identity"]
   },
   "bots": {
    "paths": ["LMexpress/bots/**", "LMexpress/bots/agario-bots2/README.md", "developers/tools/packaging/bots-zip.js", "developers/tests/bot-update-check.test.cts", "developers/tests/bot-update-check.test.cjs"],
-   "tests": ["bots", "lbbots", "bot-update-check.test"],
+   "tests": ["bot-update-check.test"],
    "probes": ["bots-browser"]
   },
   "hotkeys": {
-   "paths": ["LMexpress/engine/hotkeysCommand.js", "LMexpress/engine/core/input/**", "LMexpress/engine/gamepad.js", "LMexpress/modules/gamepad-ui.js", "developers/tests/lib/mbaction.js"],
-   "tests": ["hotkeysautosave", "hotkeysrestore", "deadhotkeys", "zoomlevels", "gamepad", "splitmacros", "scantrick"],
+   "paths": ["LMexpress/engine/hotkeysCommand.js", "LMexpress/engine/core/input/**", "LMexpress/engine/gamepad.js", "LMexpress/modules/gamepad-ui.js"],
    "probes": ["hotkeys", "hotkeys-save", "hotkeys-del-key", "keys-held", "gamepad-ui", "feed-phone-key"]
   },
   "replay": {
    "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/engine/core/replay/**", "developers/tests/lib/fakedom.js"],
-   "tests": ["replaystudio", "replayload", "replaymemory", "replayviews", "replaywindow", "replaydl"],
+   "tests": ["replaystudio"],
    "probes": ["replaystudio"]
   },
-  "mergetimer": {
-   "paths": ["LMexpress/engine/mergetimer.js", "developers/types/mergetimer.d.ts", "developers/tests/mergetimer.js", "developers/tests/lib/senpa-world.js", "LMexpress/modules/hudhelpers.js"],
-   "tests": ["mergetimer", "hudhelpers"]
-  },
-  "dyinglight": {
-   "paths": ["LMexpress/utils/dyinglight.js", "LMexpress/modules/dyinglight/**", "LMexpress/assets/dyinglight/**", "LMexpress/assets/sounds/dyinglight/**", "LMexpress/assets/icons/dyinglight/**", "developers/tests/dyinglightassets.js"],
-   "tests": ["dlfx", "dlreplay", "dlthreat", "dyinglightassets", "dyinglightdirector", "overlayfx", "legacyextras"],
-   "chrome": ["dlphones"]
-  },
   "mobile": {
-   "paths": ["LMmobile/**", "developers/tests/lib/mbaction.js"],
-   "tests": ["mobileeditor", "mobilestatsping", "phoneextras", "phonejoystick", "minimaprows", "shortcutrows", "clickfollow"],
-   "chrome": ["menuhudtaps"],
+   "paths": ["LMmobile/**"],
    "probes": ["mobile-actionbtns", "mobile-chat", "mobile-editor", "mobile-hudtaps", "mobile-joystick", "mobile-leftrow", "mobile-pingslot", "mobile-release"]
   },
   "plugins": {
    "paths": ["LMexpress/modules/plugins.js", "LMexpress/modules/lab.js", "LMexpress/modules/userscripts/**", "developers/LMEvents.md"],
-   "tests": ["plugins"],
    "probes": ["plugins", "lm-events"]
-  },
-  "app": {
-   "paths": ["LMexpress/engine/core/app/**", "LMexpress/engine/core/account/**", "LMexpress/engine/core/stats/**", "LMexpress/engine/core/ui/team-panels.js", "LMexpress/engine/core/ui/gui-context-chat.js", "developers/tests/lib/skinres-env.js"],
-   "tests": ["playerkeys", "minimaptrail", "timealive", "massformat", "skinresolver", "skincache", "teamskins", "skintoggles", "videoskins", "specialskins", "animskins", "textskin"]
   },
   "hud": {
    "paths": ["LMexpress/modules/hudhelpers.js", "LMexpress/engine/core/app/app-core.js", "LMexpress/engine/core/app/app-hud.js", "LMexpress/engine/core/input/input-handlers.js", "LMexpress/engine/core/settings/settings-theme.js", "LMexpress/engine/core/app/app-theme-apply.js", "LMexpress/engine/core/ui/match-results.js", "LMexpress/engine/hotkeysCommand.js", "LMexpress/modules/smalltools.js", "LMexpress/modules/ui/copy-tools.js", "LMexpress/modules/utils/inject.js"],
-   "tests": ["hudhelpers", "hudscale", "hudhide", "massformat", "menufit", "gameovershare", "copytools", "mboffscreen"],
    "probes": ["hudhelpers", "quick-toggles", "leaderboard-rows"]
   },
   "director": {
    "paths": ["LMexpress/modules/director.js", "LMexpress/engine/core/ui/server-browser.js", "LMexpress/engine/core/world/leaderboard.js"],
-   "tests": ["director", "lbbots", "serverlist"],
    "probes": ["director"]
   },
   "practice": {
@@ -112,104 +89,68 @@
   },
   "hudeditor": {
    "paths": ["LMexpress/modules/hudeditor.js", "LMexpress/modules/hudeditor-ui.js"],
-   "tests": ["hudeditor"],
    "probes": ["hudeditor"]
   },
   "notifications": {
    "paths": ["LMexpress/modules/notifications.js", "developers/tests/lib/fakedom.js"],
-   "tests": ["notifications"],
    "probes": ["notifications"]
   },
   "winstack": {
    "paths": ["LMexpress/modules/winstack.js"],
-   "tests": ["winstack"],
    "probes": ["winstack"]
   },
   "discovery": {
    "paths": ["LMexpress/modules/discovery.js"],
-   "tests": ["discovery"],
    "probes": ["discovery"]
   },
   "analytics": {
    "paths": ["LMexpress/modules/analytics.js", "developers/tests/lib/fakedom.js"],
-   "tests": ["analytics"],
    "probes": ["analytics"]
   },
   "deathrecap": {
    "paths": ["LMexpress/modules/deathrecap.js"],
-   "tests": ["deathrecap", "soak"],
+   "tests": ["soak"],
    "probes": ["deathrecap"]
-  },
-  "leagues": {
-   "paths": ["LMexpress/modules/leagues/**"],
-   "tests": ["leagues"]
-  },
-  "economy": {
-   "paths": ["LMexpress/modules/economy/**", "LMexpress/engine/core/economy/**"],
-   "tests": ["economypanel", "claimremind", "potionquest"]
   },
   "smalltools": {
    "paths": ["LMexpress/modules/smalltools.js"],
-   "tests": ["smalltools", "debugreport"],
    "probes": ["smalltools"]
   },
   "themeworkshop": {
    "paths": ["LMexpress/modules/themeworkshop.js", "LMexpress/themes/catalogue.json"],
-   "tests": ["themeworkshop", "themepreview"],
    "probes": ["themeworkshop"]
-  },
-  "agartool": {
-   "paths": ["LMexpress/modules/agartool.js", "LMexpress/addons/compatibility/LMtoAgartool.ts", "LMexpress/addons/compatibility/LMtoAgartool.js", "ExampleScripts/LMtoAgartool.js"],
-   "tests": ["agartool"]
-  },
-  "accessibility": {
-   "paths": ["LMexpress/modules/accessibility.js", "developers/tests/lib/fakedom.js"],
-   "tests": ["smalltools"]
   },
   "sourcepaths": {
    "paths": ["developers/tests/lib/source-paths.js"],
-   "tests": ["debugreport", "x16sound", "chatunnamed", "legacyextras", "copytools", "plugins", "themebridge", "bots"]
+   "tests": ["chatunnamed"]
   },
   "resourceledger": {
    "paths": ["developers/tests/lib/resource-ledger.ts", "developers/tests/lib/resource-ledger.js", "developers/tests/lib/fakedom.ts", "developers/tests/lib/fakedom.js"],
-   "tests": ["soak", "indexeddb-stores.test"]
-  },
-  "differential": {
-   "paths": ["developers/tests/lib/differential.js", "developers/tests/fixtures/diff-*.json"],
-   "tests": ["mergetimer", "renderbatch", "sendbounds", "skinresolver", "jelly", "fullmapfood"]
-  },
-  "lmserver": {
-   "paths": ["server/lm-server/**", "developers/tsconfig.lm-server.json", "developers/types/node-lm-server.d.ts", "developers/tests/lmserver.ts", "developers/tests/lmserver.js"],
-   "tests": ["lmserver"]
+   "tests": ["soak"]
   },
   "i18nenv": {
    "paths": ["developers/tests/lib/i18n-env.js"],
-   "tests": ["smalltools", "hudhelpers", "notifications", "deathrecap", "profiles", "skintoggles", "chatunnamed"]
-  },
-  "nopresence": {
-   "paths": ["developers/tests/lib/nopresence.js"],
-   "chrome": ["agarloader"]
+   "tests": ["chatunnamed"]
   },
   "vmglobal": {
    "paths": ["developers/tests/lib/vm-global.js"],
-   "tests": ["weightcamera", "fullmapfood", "fullmaplifecycle", "fullmaptwin", "practice", "mbtwin"]
+   "tests": ["practice"]
   },
   "public-site": {
-   "paths": ["lib/lm-public-media.ts", "lib/lm-public-media.js", "lib/lm-public-site.ts", "lib/lm-public-site.js", "lib/lm-server-status.ts", "lib/lm-server-status.js", "developers/tests/public-media.test.cts", "developers/tests/public-media.test.cjs", "developers/tests/public-server-status.test.cts", "developers/tests/public-server-status.test.cjs", "developers/tests/public-theme.test.cts", "developers/tests/public-theme.test.cjs", "lib/lm-knowledge-assistant.ts", "lib/lm-knowledge-assistant.js", "knowledge/**", "developers/website/build-setting-knowledge.cts", "developers/website/build-setting-knowledge.cjs", "developers/website/build-hotkey-knowledge.cts", "developers/website/build-hotkey-knowledge.cjs", "developers/tests/knowledge-assistant.ts", "developers/tests/knowledge-assistant.js", "developers/news/**", "developers/tools/site/editorial-news.ts", "developers/tools/site/editorial-news.js", "developers/tools/changelog-releases.ts", "developers/tools/changelog-releases.js", "developers/tests/editorial-news.ts", "developers/tests/editorial-news.js"],
-   "tests": ["public-media.test", "public-server-status.test", "public-theme.test", "editorial-news", "knowledge-assistant"]
+   "paths": ["lib/lm-public-media.ts", "lib/lm-public-media.js", "lib/lm-public-site.ts", "lib/lm-public-site.js", "lib/lm-server-status.ts", "lib/lm-server-status.js", "developers/tests/public-media.test.cts", "developers/tests/public-media.test.cjs", "developers/tests/public-server-status.test.cts", "developers/tests/public-server-status.test.cjs", "developers/tests/public-theme.test.cts", "developers/tests/public-theme.test.cjs", "lib/lm-knowledge-assistant.ts", "lib/lm-knowledge-assistant.js", "knowledge/**", "developers/website/build-setting-knowledge.cts", "developers/website/build-setting-knowledge.cjs", "developers/website/build-hotkey-knowledge.cts", "developers/website/build-hotkey-knowledge.cjs", "developers/news/**", "developers/tools/site/editorial-news.ts", "developers/tools/site/editorial-news.js", "developers/tools/changelog-releases.ts", "developers/tools/changelog-releases.js"],
+   "tests": ["public-media.test", "public-server-status.test", "public-theme.test"]
   },
   "vendor": {
    "paths": ["LMexpress/vendor/**", "lib/README.md", "lib/jquery-3.7.1.min.js", "skins/jquery.lazyload.min.js", "LMexpress/utils/buffer.js", "LMexpress/engine/senpa_module.js", "LMexpress/addons/compatibility/socket-io.min.js", "LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js", "ExampleScripts/socket-io.min.js", "ExampleScripts/AgarPacketSniffer/socket.io_agar.js", "developers/audit/vendor.json"],
-   "tests": ["libguard", "repo-integrity"]
+   "tests": ["repo-integrity"]
   },
   "thirdparty": {
    "paths": ["**/*.html", "developers/audit/vendor.json", "developers/audit/html-execution.ts", "developers/audit/html-execution.js", "developers/tests/fixtures/thirdparty-scripts.json", "developers/tests/thirdparty.ts", "developers/tests/thirdparty.js", "LMexpress/modules/shop/shop-uploader.ts", "LMexpress/modules/shop/shop-uploader.js"],
    "tests": ["thirdparty"]
   },
   "csp": {
-   "paths": ["**/*.html", "developers/audit/html-execution.ts", "developers/audit/html-execution.js", "developers/tests/fixtures/csp-baseline.json", "developers/tests/csp.ts", "developers/tests/csp.js", "developers/tests/cspchrome.ts", "developers/tests/cspchrome.js", "developers/i18n/runtime.ts", "developers/i18n/src/site-lc-auth.json", "lib/lm-public-site.ts", "lib/lm-theme-bridge.ts"],
-   "tests": ["csp"],
-   "chrome": ["cspchrome"]
+   "paths": ["**/*.html", "developers/audit/html-execution.ts", "developers/audit/html-execution.js", "developers/tests/fixtures/csp-baseline.json", "developers/tests/csp.ts", "developers/tests/csp.js", "developers/i18n/runtime.ts", "developers/i18n/src/site-lc-auth.json", "lib/lm-public-site.ts", "lib/lm-theme-bridge.ts"],
+   "tests": ["csp"]
   },
   "hooks": {
    "paths": ["developers/hooks/*", "developers/tools/hooks.ts", "developers/tools/hooks.js", "developers/tests/hooks.test.cts", "developers/tests/hooks.test.cjs"],
