@@ -23,6 +23,9 @@
  * the production and test (developers/tests) totals are printed.
  * A typed replacement of a removed `any` keeps its consumer fixture (CONTRACT_FIXTURES): the valid
  * uses compile against developers/types, each invalid use gives exactly its expected diagnostic.
+ * The public API (MI-12) has its own: developers/tests/fixtures/public-api-usage.ts uses every name and
+ * member of developers/tests/fixtures/public-api.json (count checked), compiles, and its invalid uses
+ * each give their own diagnostic; a use still typed `any` must be in its STILL_ANY list.
  * node developers/tests/unsafetypes.js [--update] [--list] */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -30,6 +33,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const unsafeInventory = require("./lib/unsafe-inventory");
+const publicUsage = require("./fixtures/public-api-usage");
 const { CONFIGS, planUnsafeScan, parseBaseline, nativeAny, assertBaselineUpdate, ASSERTION_KINDS, ASSERTION_LABELS, zeroAssertions, assertionTotal, nativeScan, nativeAssertions, assertionScope, parseAssertionBaseline, assertionRises, lowerAssertionBaseline } = unsafeInventory;
 const DEV = path.join(__dirname, '..');
 const ROOT = path.join(DEV, '..');
@@ -383,7 +387,9 @@ const CONTRACT_FIXTURES = [{
             ['window.legendmod6.saveHotkeys(1);', 2554]
         ]
     }];
-function contractDiagnostics(lines, tag) {
+/* a module file of the given text (its own declarations stay local, the page globals come from
+ * lm-globals.d.ts) compiled alone with lm-globals.d.ts and the options of developers/tsconfig.check.json */
+function contractProgram(file, text) {
     const cfg = compiler.getParsedCommandLineOfConfigFile(path.join(DEV, 'tsconfig.check.json'), {}, {
         ...compiler.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(compiler.flattenDiagnosticMessageText(d.messageText, ' ')); }
     });
@@ -391,8 +397,6 @@ function contractDiagnostics(lines, tag) {
         throw new Error('developers/tsconfig.check.json not read');
     const options = { ...cfg.options, noEmit: true, incremental: false };
     delete options.tsBuildInfoFile;
-    /* a module file: its own declarations stay local, the page globals come from lm-globals.d.ts */
-    const file = path.join(DEV, 'types', '__contract-' + tag + '.ts'), text = lines.join('\n') + '\nexport {};\n';
     const host = compiler.createCompilerHost(options);
     const same = (f) => path.resolve(f) === file;
     const getSourceFile = host.getSourceFile.bind(host), fileExists = host.fileExists.bind(host), readFile = host.readFile.bind(host);
@@ -403,6 +407,10 @@ function contractDiagnostics(lines, tag) {
     const sf = program.getSourceFile(file);
     if (!sf)
         throw new Error('contract fixture not compiled');
+    return { program, sf };
+}
+function contractDiagnostics(lines, tag) {
+    const { program, sf } = contractProgram(path.join(DEV, 'types', '__contract-' + tag + '.ts'), lines.join('\n') + '\nexport {};\n');
     return [...program.getSyntacticDiagnostics(sf), ...program.getSemanticDiagnostics(sf)].map((d) => ({
         line: sf.getLineAndCharacterOfPosition(d.start || 0).line, code: d.code, text: compiler.flattenDiagnosticMessageText(d.messageText, ' ')
     }));
@@ -411,16 +419,97 @@ for (const fx of CONTRACT_FIXTURES) {
     try {
         const valid = contractDiagnostics(fx.valid, 'valid');
         check('typed contract ' + fx.name + ': ' + fx.valid.length + ' valid uses compile', valid.length === 0, valid.map((d) => (d.line + 1) + ': TS' + d.code + ' ' + d.text).join('\n       '));
-        const invalid = contractDiagnostics(fx.invalid.map((x) => x[0]), 'invalid');
-        const wrong = fx.invalid.map(([src, code], i) => ({ src, code, got: invalid.filter((d) => d.line === i).map((d) => d.code) }))
-            .filter((x) => x.got.length !== 1 || x.got[0] !== x.code)
-            .map((x) => x.src + ' expected TS' + x.code + ', got ' + (x.got.length ? x.got.map((c) => 'TS' + c).join(' ') : 'no error'));
-        const stray = invalid.filter((d) => d.line >= fx.invalid.length).map((d) => (d.line + 1) + ': TS' + d.code + ' ' + d.text);
-        check('typed contract ' + fx.name + ': ' + fx.invalid.length + ' invalid uses each give their own diagnostic', wrong.length + stray.length === 0, [...wrong, ...stray].join('\n       '));
+        const problems = invalidUseProblems(fx.invalid);
+        check('typed contract ' + fx.name + ': ' + fx.invalid.length + ' invalid uses each give their own diagnostic', problems.length === 0, problems.join('\n       '));
     }
     catch (e) {
         check('typed contract ' + fx.name + ' compiled', false, e instanceof Error ? e.message : String(e));
     }
+}
+/* each invalid use on its own line: exactly its expected diagnostic there, none after the last line */
+function invalidUseProblems(uses) {
+    const invalid = contractDiagnostics(uses.map((x) => x[0]), 'invalid');
+    const wrong = uses.map(([src, code], i) => ({ src, code, got: invalid.filter((d) => d.line === i).map((d) => d.code) }))
+        .filter((x) => x.got.length !== 1 || x.got[0] !== x.code)
+        .map((x) => x.src + ' expected TS' + x.code + ', got ' + (x.got.length ? x.got.map((c) => 'TS' + c).join(' ') : 'no error'));
+    const stray = invalid.filter((d) => d.line >= uses.length).map((d) => (d.line + 1) + ': TS' + d.code + ' ' + d.text);
+    const seen = new Set(), repeated = uses.filter(([src]) => seen.has(src) || !seen.add(src)).map(([src]) => src + ' is listed twice');
+    return [...wrong, ...stray, ...repeated];
+}
+/* The public API signature contract (MI-12): developers/tests/fixtures/public-api-usage.ts uses every
+ * public name of developers/tests/fixtures/public-api.json (not its addonGlobals: addons make those for
+ * themselves), every documented member there and the documented extras below, each as a window.<name>
+ * chain in its VALID_USES, which compile as one module with lm-globals.d.ts alone: no diagnostic. Its
+ * INVALID_USES each give exactly their own diagnostic. A use that still resolves to `any` (Window's index signature) must be in its
+ * STILL_ANY, and a name typed since is printed as an improvement (take it out of STILL_ANY). */
+const PUBLIC_USAGE = 'developers/tests/fixtures/public-api-usage.ts';
+/* documented uses that are not members in public-api.json: gamepad.user.js saves the theme settings */
+const PUBLIC_EXTRA_USES = ['Settings.saveThemeSettings'];
+/* a { name: string[] } part of public-api.json */
+const ownValue = (o, key) => (o && typeof o === 'object' ? Object.getOwnPropertyDescriptor(o, key)?.value : undefined);
+function nameLists(raw, part) {
+    const v = ownValue(raw, part);
+    if (!v || typeof v !== 'object' || Array.isArray(v))
+        throw new Error('public-api.json: no ' + part);
+    const out = {};
+    for (const k of Object.keys(v)) {
+        const list = ownValue(v, k);
+        if (!Array.isArray(list) || !list.every((x) => typeof x === 'string'))
+            throw new Error('public-api.json: ' + part + '.' + k + ' is not a list of names');
+        out[k] = list;
+    }
+    return out;
+}
+/* the window.<a>.<b>... chain of a property access (null when it does not start at window) */
+function windowChain(node) {
+    const parts = [];
+    let e = node;
+    while (compiler.isPropertyAccessExpression(e)) {
+        parts.unshift(e.name.text);
+        e = e.expression;
+    }
+    return compiler.isIdentifier(e) && e.text === 'window' && parts.length ? parts.join('.') : null;
+}
+try {
+    const snap = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'public-api.json'), 'utf8'));
+    const addonGlobals = nameLists(snap, 'addonGlobals');
+    const globals = Object.keys(nameLists(snap, 'public')).filter((n) => !Object.prototype.hasOwnProperty.call(addonGlobals, n));
+    const members = Object.entries(nameLists(snap, 'members')).flatMap(([obj, list]) => list.map((m) => obj + '.' + m));
+    const required = [...globals, ...members, ...PUBLIC_EXTRA_USES];
+    const { program, sf } = contractProgram(path.join(DEV, 'types', '__contract-public-api.ts'), publicUsage.VALID_USES + '\nexport {};\n');
+    const valid = [...program.getSyntacticDiagnostics(sf), ...program.getSemanticDiagnostics(sf)];
+    /* the first use of each chain */
+    const uses = new Map();
+    const visit = (n) => {
+        if (compiler.isPropertyAccessExpression(n)) {
+            const c = windowChain(n);
+            if (c && !uses.has(c))
+                uses.set(c, n);
+        }
+        compiler.forEachChild(n, visit);
+    };
+    visit(sf);
+    const missing = required.filter((n) => !uses.has(n));
+    check('typed contract public API: ' + required.length + ' valid uses compile', valid.length === 0, valid.map((d) => 'VALID_USES line ' + (sf.getLineAndCharacterOfPosition(d.start || 0).line + 1) + ': TS' + d.code + ' ' + compiler.flattenDiagnosticMessageText(d.messageText, ' ')).join('\n       '));
+    check('public API fixture uses each name of public-api.json (' + globals.length + ' globals, ' + members.length + ' members) and ' + PUBLIC_EXTRA_USES.length +
+        ' documented extra: ' + (required.length - missing.length) + ' of ' + required.length, missing.length === 0, 'no window.<name> use in ' + PUBLIC_USAGE + ' VALID_USES: ' + missing.join(', ') + '\n       add the use the way its consumer makes it');
+    const checker = program.getTypeChecker();
+    const anyNow = required.filter((n) => { const u = uses.get(n); return !!u && (checker.getTypeAtLocation(u).flags & compiler.TypeFlags.Any) !== 0; });
+    const stillAny = publicUsage.STILL_ANY;
+    const listed = new Set(stillAny);
+    const untypedNew = anyNow.filter((n) => !listed.has(n));
+    const bad = [...stillAny.filter((n) => !required.includes(n)).map((n) => n + ' is not a public name'),
+        ...stillAny.filter((n, i) => stillAny.indexOf(n) !== i).map((n) => n + ' is listed twice')];
+    check('public API uses through Window\'s any index: ' + anyNow.length + ' of ' + required.length + ', none outside STILL_ANY', untypedNew.length + bad.length === 0, [...untypedNew.map((n) => n + ' resolves to any: declare its type (developers/types/public-api.d.ts)'), ...bad].join('\n       '));
+    const typedSince = stillAny.filter((n) => required.includes(n) && !anyNow.includes(n));
+    if (typedSince.length)
+        console.log('improvement: ' + typedSince.length + ' public name(s) typed since (' + typedSince.slice(0, 6).join(', ') + '); take them out of STILL_ANY in ' + PUBLIC_USAGE + ' and add their invalid uses');
+    const invalid = publicUsage.INVALID_USES;
+    const problems = invalidUseProblems(invalid);
+    check('typed contract public API: ' + invalid.length + ' invalid uses each give their own diagnostic', invalid.length > 0 && problems.length === 0, problems.join('\n       '));
+}
+catch (e) {
+    check('typed contract public API compiled', false, e instanceof Error ? e.message : String(e));
 }
 if (fell.length)
     console.log('improvement: ' + fell.length + ' file(s) with fewer `any` than the baseline (' + fell.slice(0, 6).join(', ') + '); lower it: node developers/tests/unsafetypes.js --update');

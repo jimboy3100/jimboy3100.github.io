@@ -233,6 +233,7 @@
     "tests/htmlsinks.ts",
     "tests/lib/test-helpers.ts",
     "tests/lib/cell-proto.ts",
-    "tests/release-gate.test.cts"
+    "tests/release-gate.test.cts",
+    "tests/fixtures/public-api-usage.ts"
   ]
 }

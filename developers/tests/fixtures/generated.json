@@ -1471,7 +1471,8 @@
         "developers/tests/lib/cell-proto.js",
         "developers/tests/csp.js",
         "developers/tests/cspchrome.js",
-        "developers/tests/release-gate.test.cjs"
+        "developers/tests/release-gate.test.cjs",
+        "developers/tests/fixtures/public-api-usage.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1696,7 +1697,8 @@
         "developers/tests/lib/cell-proto.ts",
         "developers/tests/csp.ts",
         "developers/tests/cspchrome.ts",
-        "developers/tests/release-gate.test.cts"
+        "developers/tests/release-gate.test.cts",
+        "developers/tests/fixtures/public-api-usage.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
