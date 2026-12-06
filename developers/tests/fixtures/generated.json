@@ -1479,7 +1479,9 @@
         "developers/tests/thirdparty.js",
         "developers/tests/htmlsinks.js",
         "developers/tests/lib/test-helpers.js",
-        "developers/tests/lib/cell-proto.js"
+        "developers/tests/lib/cell-proto.js",
+        "developers/tests/csp.js",
+        "developers/tests/cspchrome.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1706,7 +1708,9 @@
         "developers/tests/thirdparty.ts",
         "developers/tests/htmlsinks.ts",
         "developers/tests/lib/test-helpers.ts",
-        "developers/tests/lib/cell-proto.ts"
+        "developers/tests/lib/cell-proto.ts",
+        "developers/tests/csp.ts",
+        "developers/tests/cspchrome.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

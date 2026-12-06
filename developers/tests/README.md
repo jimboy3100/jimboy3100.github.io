@@ -123,6 +123,21 @@ English only: `i18n.js` passes and counts the languages that lack them; see deve
   runs a library only after its SHA-384 matches (run in a vm with forged, missing and matching bytes). A
   self-test first proves that an unpinned CDN script, a missing crossorigin, an unversioned URL and a hash
   other than the recorded one fail; `--page FILE...` checks only those pages.
+- `csp.js`: Content Security Policy of the static site pages (SEC-05). `Lc/auth/discord/relay.html`, `privacy.html`,
+  `terms.html`, `faq.html`, `features.html`, `changelog.html`, `compare.html` and `404.html` (`PAGES` of `csp.ts`; play.html
+  and the pages written over agar.io have none) each carry one `<meta http-equiv="Content-Security-Policy">` before any
+  script with `object-src 'none'`, `base-uri 'none'` and a `script-src` that allows exactly the scripts
+  `developers/audit/html-execution.js` finds: `'self'` for a relative src, the origin of an absolute one, the sha256 of
+  each inline script (taken of the LF text; after editing one, put the hash the failure prints into the page), and
+  for `lib/lm-i18n.js` the language pack hosts (`HOSTS` of `developers/i18n/runtime.ts`); a source no script needs
+  fails. Each has one `<meta name="referrer">` (relay.html `no-referrer`: its address carries the Discord code) and no
+  inline handler or `javascript:` URL (listeners instead). Every other tracked page outside `quarantine/` and
+  `monitor/` has at most the handler and `javascript:` URL sites of `fixtures/csp-baseline.json` (a page not listed has
+  none; `--update` only lowers it). A self-test proves that a missing, late, weak or too wide policy, an edited inline
+  script, a handler, a `javascript:` URL and a wrong referrer policy fail. `cspchrome.js` (headless Chrome, offline, a
+  release test) loads each of these pages from the checkout: no policy violation, every script runs, an added inline
+  script is refused, faq/features still redirect, relay.html's Close Window link (English and a language pack's)
+  closes the window through its listener, and relay.html's requests carry no referrer.
 - `htmlsinks.js`: HTML sink ratchet (SEC-10a, the `security` feature of `tools/verify.js`). Every first-party runtime
   source of `LMexpress/`, `LMmobile/`, `lib/`, `nicks/`, `skins/`, `themes/` and `ExampleScripts/` and the loader and
   i18n runtime sources (the `.ts` where one exists; `lifecycle.js` `listSources`: generated outputs, vendor files,

@@ -225,6 +225,8 @@
     "tests/vendor.ts",
     "tests/lifecycle.ts",
     "tests/origins.ts",
+    "tests/csp.ts",
+    "tests/cspchrome.ts",
     "tests/hooks.test.cts",
     "tests/release-identity.ts",
     "tests/resourceledger.ts",

@@ -212,6 +212,11 @@
    "paths": ["**/*.html", "developers/audit/vendor.json", "developers/audit/html-execution.ts", "developers/audit/html-execution.js", "developers/tests/fixtures/thirdparty-scripts.json", "developers/tests/thirdparty.ts", "developers/tests/thirdparty.js", "LMexpress/modules/shop/shop-uploader.ts", "LMexpress/modules/shop/shop-uploader.js"],
    "tests": ["thirdparty"]
   },
+  "csp": {
+   "paths": ["**/*.html", "developers/audit/html-execution.ts", "developers/audit/html-execution.js", "developers/tests/fixtures/csp-baseline.json", "developers/tests/csp.ts", "developers/tests/csp.js", "developers/tests/cspchrome.ts", "developers/tests/cspchrome.js", "developers/i18n/runtime.ts", "developers/i18n/src/site-lc-auth.json", "lib/lm-public-site.ts", "lib/lm-theme-bridge.ts"],
+   "tests": ["csp"],
+   "chrome": ["cspchrome"]
+  },
   "security": {
    "paths": ["LMexpress/**/*.ts", "LMmobile/**/*.ts", "lib/**/*.ts", "nicks/**/*.ts", "skins/**/*.ts", "themes/**/*.ts", "ExampleScripts/**/*.js", "developers/loader/*.ts", "developers/i18n/runtime.ts", "developers/i18n/extension-runtime.ts", "developers/tests/htmlsinks.ts", "developers/tests/htmlsinks.js", "developers/tests/fixtures/htmlsinks-baseline.json"],
    "tests": ["htmlsinks"]
