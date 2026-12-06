@@ -2967,9 +2967,12 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
 {
     const Fr = rendererFactory(src);
     const Dr = new Function('return ' + Fr.defaults)();
-    const LMr = { play: true, playerCells: [], playerCellsMulti: [], selectBiggestCell: false, isLegendWorld: false,
+    /* (ringsLive: compareCells judged that the player plays this frame, RINGS-STATE) */
+    const LMr = { play: true, ringsLive: true, playerCells: [], playerCellsMulti: [], selectBiggestCell: false, isLegendWorld: false,
         biggerSTECellsCache: [], biggerSTEDCellsCache: [], biggerTSTECellsCache: [] };
-    const envR = { window: { navigator: {}, devicePixelRatio: 1, legendmod: LMr }, LM: LMr, application: {}, defaultSettings: Dr.defaultSettings,
+    /* a living unit of ours (lmMbAlive, lmMbUnitValid: in window.spects) */
+    const ringUnits = [null, { player: true, active: true, playerCellIDs: [5, 6], getOwnPlayerCells: () => ownUnit }];
+    const envR = { window: { navigator: {}, devicePixelRatio: 1, legendmod: LMr, spects: ringUnits }, LM: LMr, application: {}, defaultSettings: Dr.defaultSettings,
         defaultmapsettings: Dr.defaultmapsettings, ogarcopythelb: {}, ogario: {} };
     const Rr = new Function('return (' + Fr.factory + ')')()(envR);
     const S = Dr.defaultmapsettings, T = Dr.defaultSettings;
@@ -3037,7 +3040,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     const bad = [];
     let runs = 0, total = 0;
     const keepSpects = G.spects;
-    G.spects = [null, { player: true, playerCellIDs: [5, 6], getOwnPlayerCells: () => ownUnit }];
+    G.spects = ringUnits;
     try {
         for (let bits = 0; bits < 16; bits++)
             for (const dark of [false, true])

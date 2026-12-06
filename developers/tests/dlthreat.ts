@@ -114,7 +114,8 @@ interface DlCtx {
     window?: DlCtx;
     performance?: { now(): number };
     LMDyingLight?: { isEnabled(): boolean; needsThreatData(): boolean };
-    getActiveSpect?: (n: number) => { playerMinMass: number; playerMaxMass: number } | null;
+    getActiveSpect?: (n: number) => DlUnit | null;
+    spects?: DlUnit[];
     legendmod?: DlLegendMod;
     LM?: DlLegendMod;
     _cmp?: DlLegendMod;
@@ -149,10 +150,20 @@ vm.runInContext(srcAst.span('/_lmDl', 'lmDlSkinCell') +
     /* a pooled cell's reset (cell-model.js getPooledCell) */
     'var _lmCellReset = ' + (() => { const i = src.indexOf('this.reset = function (id, e, s, size'), j = src.indexOf('\n        };', i); if (i < 0 || j < 0) throw new Error('not found: reset'); return src.slice(i + 13, j + 10); })() + ';\n' +
     srcAst.symbol('lmUnitCellsInto') + '\n' +
+    /* the focused unit counts while it may hold the focus and lives (RINGS-STATE) */
+    srcAst.symbol('lmMbAlive') + '\n' + srcAst.symbol('lmMbUnitValid') + '\n' +
     'var _cmp = ({\n' + srcAst.span('compareCells') + '});', ctx as unknown as vm.Context);
 let asked = false;
 ctx.LMDyingLight = { isEnabled: () => true, needsThreatData: () => asked };
-const units: Record<number, { playerMinMass: number; playerMaxMass: number }> = {};
+interface DlUnit { player: boolean; active: boolean; playerMinMass: number; playerMaxMass: number }
+const units: Record<number, DlUnit> = {};
+/* a living unit of ours: in window.spects (lmMbUnitValid), player and active (lmMbAlive) */
+const liveUnit = (n: number, mass: number): DlUnit => {
+    const u = { player: true, active: true, playerMinMass: mass, playerMaxMass: mass };
+    units[n] = u;
+    ctx.spects = Object.keys(units).map((k) => units[+k]);
+    return u;
+};
 ctx.getActiveSpect = (n: number) => units[n] || null;
 const L: DlLegendMod = Object.assign(ctx._cmp!, { play: true, selectBiggestCell: false, camMinX: -1e5, camMinY: -1e5, camMaxX: 1e5, camMaxY: 1e5 });
 ctx.legendmod = ctx.LM = L;
@@ -242,7 +253,7 @@ s = frame([cell(100, 5000 + 50 + 500)]);
 check('a split-eater of the small own cell (4x of 25) near it: 2', s.level === 2, s.level);
 L.playerCells = [own];
 /* the selected multibox unit's cells are the reference, its number in the snapshot */
-units[3] = { playerMinMass: 100, playerMaxMass: 100 };
+liveUnit(3, 100);
 ctx.multiboxPlayerEnabled = 3;
 L.playerCellsMulti = [{ x: 10000, y: 0, size: 100, spectator: 3 }];
 ctx.multiboxPlayerEnabled = 0; frame([cell(400, 500)]); ctx.multiboxPlayerEnabled = 3;
@@ -444,7 +455,7 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
         s.level === 0 && recs.every((r) => r.threatLevel === 0 && r.motionConfidence === 0), s.level + ' ' + JSON.stringify(recs));
 
     /* focus swap: the selected unit's pieces are the reference, their speeds too */
-    units[3] = { playerMinMass: 100, playerMaxMass: 100 };
+    liveUnit(3, 100);
     L.playerCellsMulti = [me({ x: 10000, spectator: 3 })];
     ctx.multiboxPlayerEnabled = 3;
     s = ringFrame([mv(10000 + 1100, -0.5)]);
@@ -662,8 +673,8 @@ check('no longer asked: not valid at once', s.valid === false && s.level === 0);
     /* ---- P1/P6 switch in one millisecond: the selected unit's list (one array, refilled) is judged
      * with its own pieces' trust, not the last unit's ---- */
     {
-        units[2] = { playerMinMass: 100, playerMaxMass: 100 };
-        units[6] = { playerMinMass: 100, playerMaxMass: 100 };
+        liveUnit(2, 100);
+        liveUnit(6, 100);
         L.playerCellsMulti = [me({ x: 10000, spectator: 2, _lmVX: undefined }), me({ x: 10000, spectator: 6 })];
         const opp = (): DlCell[] => [mv(10000 + 1100, -0.5)];
         ctx.multiboxPlayerEnabled = 6;

@@ -628,6 +628,9 @@ interface LmConnection {
     color2Hex(number: number): string;
     recalculatePlayerMass(): void;
     rgb2Hex(r: number, g: number, b: number): string;
+    /** RINGS-STATE: the player you control plays this frame (compareCells): drawHelpers draws the
+     * opponent rings and split ranges only then (never in a replay, nor for a dead or removed unit) */
+    ringsLive?: boolean | undefined;
     setCellOppColor(isPlayer: boolean, mass: number): string;
     srvViewMaxY: number;
     srvViewMinX: number;

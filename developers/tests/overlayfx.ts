@@ -3068,12 +3068,15 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     const Fr = rendererFactory(src);
     const Dr = new Function('return ' + Fr.defaults)() as { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> };
     interface RingCell { x: number; y: number; targetX?: number; targetY?: number; size: number; targetSize?: number }
+    /* (ringsLive: compareCells judged that the player plays this frame, RINGS-STATE) */
     const LMr: {
-        play: boolean; playerCells: RingCell[]; playerCellsMulti: RingCell[]; selectBiggestCell: boolean; isLegendWorld: boolean;
+        play: boolean; ringsLive: boolean; playerCells: RingCell[]; playerCellsMulti: RingCell[]; selectBiggestCell: boolean; isLegendWorld: boolean;
         biggerSTECellsCache: RingCell[]; biggerSTEDCellsCache: RingCell[]; biggerTSTECellsCache: RingCell[];
-    } = { play: true, playerCells: [], playerCellsMulti: [], selectBiggestCell: false, isLegendWorld: false,
+    } = { play: true, ringsLive: true, playerCells: [], playerCellsMulti: [], selectBiggestCell: false, isLegendWorld: false,
         biggerSTECellsCache: [], biggerSTEDCellsCache: [], biggerTSTECellsCache: [] };
-    const envR = { window: { navigator: {}, devicePixelRatio: 1, legendmod: LMr }, LM: LMr, application: {}, defaultSettings: Dr.defaultSettings,
+    /* a living unit of ours (lmMbAlive, lmMbUnitValid: in window.spects) */
+    const ringUnits = [null, { player: true, active: true, playerCellIDs: [5, 6], getOwnPlayerCells: () => ownUnit }];
+    const envR = { window: { navigator: {}, devicePixelRatio: 1, legendmod: LMr, spects: ringUnits }, LM: LMr, application: {}, defaultSettings: Dr.defaultSettings,
         defaultmapsettings: Dr.defaultmapsettings, ogarcopythelb: {}, ogario: {} };
     const Rr = new Function('return (' + Fr.factory + ')')()(envR) as DrawRenderObj;
     const S = Dr.defaultmapsettings, T = Dr.defaultSettings;
@@ -3123,7 +3126,7 @@ if (src.includes('\nfunction lmWorldSkinKey(')) {
     const bad: string[] = [];
     let runs = 0, total = 0;
     const keepSpects = G.spects;
-    G.spects = [null, { player: true, playerCellIDs: [5, 6], getOwnPlayerCells: () => ownUnit }];
+    G.spects = ringUnits;
     try {
         for (let bits = 0; bits < 16; bits++) for (const dark of [false, true]) for (const big of [false, true]) for (const flip of [false, true]) for (const m of ['pixi', 'canvas']) {
             S.splitRange = !!(bits & 1); S.qdsplitRange = !!(bits & 2); S.sdsplitRange = !!(bits & 4); S.tripleSplitRange = !!(bits & 8);

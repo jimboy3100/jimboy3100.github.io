@@ -188,11 +188,20 @@
         },
         compareCells() {
             /* the selected player's own cells: a unit when one is selected (any unit's cells in
-             * playerCellsMulti counted, so a dead selected unit compared everything with mass 0) */
-            var _lmSelUnit = !!(window.multiboxPlayerEnabled && getActiveSpect && getActiveSpect(window.multiboxPlayerEnabled));
-            var _isPlaying = _lmSelUnit ?
-                lmUnitCellsInto(/** @type {number} set (_lmSelUnit) */ ((window.multiboxPlayerEnabled) as number), this._lmActCells || (this._lmActCells = [])).length > 0 :
-                !!(this.play && this.playerCells && this.playerCells.length > 0);
+             * playerCellsMulti counted, so a dead selected unit compared everything with mass 0).
+             * Only a unit that may hold the focus (lmMbUnitValid: not closed for good, still current)
+             * and lives (lmMbAlive): one that died, closed or reconnected with its cells still listed
+             * kept this true, its stale tiny mass making every opponent "bigger". Never in a replay
+             * (playback sets play; _isReplay: renderFrame, before the world step). */
+            var _mbSel = window.multiboxPlayerEnabled;
+            var _selSp = _mbSel ? getActiveSpect(_mbSel) : null;
+            var _lmSelUnit = !!(_selSp && lmMbUnitValid(_selSp));
+            var _isPlaying = !this._isReplay && (_lmSelUnit ?
+                lmMbAlive(_selSp) && lmUnitCellsInto(/** @type {number} set (_lmSelUnit) */ ((_mbSel) as number), this._lmActCells || (this._lmActCells = [])).length > 0 :
+                !!(this.play && this.playerCells && this.playerCells.length > 0));
+            /* RINGS-STATE: the opponent rings and split ranges of this frame (drawHelpers) are drawn
+             * only while the player you control plays, the one judgement made here */
+            this.ringsLive = _isPlaying;
             /* the selected unit has own cells this frame: its opponent colours (judged here) and the
              * virus colours are drawn also while the main player is dead (they asked LM.play only) */
             this._lmUnitPlaying = _lmSelUnit && _isPlaying;
@@ -201,7 +210,7 @@
             var _dlThr = _lmDlThr;
             if (_dlThr && !_isPlaying) { _lmDlThreat.valid = false; _lmDlThreat.level = 0; }
             if (_dlThr && _isPlaying && _lmDlThreat.valid && window.performance.now() - _lmDlThreat.t < LM_DL_THR_MS &&
-                _lmDlThreat.unit === (window.multiboxPlayerEnabled && getActiveSpect(window.multiboxPlayerEnabled) ? +window.multiboxPlayerEnabled || 0 : 0)) _dlThr = false;
+                _lmDlThreat.unit === (_lmSelUnit ? +(_mbSel || 0) : 0)) _dlThr = false;
             if (_isPlaying && (defaultmapsettings.oppColors || defaultmapsettings.oppRings || defaultmapsettings.splitRange || defaultmapsettings.tripleSplitRange || _dlThr)) {
                 var _splitOrRings = defaultmapsettings.splitRange || defaultmapsettings.oppRings;
                 /* Triple split range: separate pooled cache of enemies >= 8x (can triple-split onto you) */
@@ -235,7 +244,8 @@
                 var _integrity = LM.integrity;
                 var _sizeThreshold = _integrity ? 13 : 14;
                 var _mass;
-                var _activeSpect2 = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : null;
+                /* the selected unit judged above (lmMbUnitValid), else the main player */
+                var _activeSpect2 = _lmSelUnit ? _selSp : null;
                 if (_activeSpect2) {
                     _mass = this.selectBiggestCell ? _activeSpect2.playerMaxMass : _activeSpect2.playerMinMass;
                 } else {

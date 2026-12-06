@@ -12,7 +12,12 @@
     window._lmMergeDescriptors(drawRender, {
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) */
         drawHelpers() {
-            if (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) {
+            /* RINGS-STATE: every ring here (the opponent rings and bubbles, the split ranges, the
+             * triple split range) only while the player you control plays, as compareCells judged
+             * it this frame (LM.ringsLive: not in a replay, not for a focused unit that died or
+             * was removed with cells still listed, not after a reset or while spectating). It was
+             * LM.play || playerCellsMulti.length, looser than the enemy lists it draws. */
+            if (LM.ringsLive) {
                 /*
                  * Opponent indicators must be below every cell and virus.
                  *
@@ -59,8 +64,11 @@
                         spects) {
                         for (var s = 0; s < spects.length; s++) {
                             var sp = spects[s];
+                            /* only a living unit of ours (lmMbAlive, lmMbUnitValid): one that
+                             * died, closed or reconnected keeps its cell ids for a while */
                             if (!sp ||
-                                !sp.player ||
+                                !lmMbAlive(sp) ||
+                                !lmMbUnitValid(sp) ||
                                 !sp.playerCellIDs ||
                                 !sp.playerCellIDs.length) {
                                 continue;

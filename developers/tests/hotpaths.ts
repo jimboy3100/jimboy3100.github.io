@@ -298,18 +298,22 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
         defaultSettings: { enemyBSTEDColor: 'BSTED', enemyBSTEColor: 'BSTE', enemyBColor: 'B', enemySColor: 'S', enemySSTEColor: 'SSTE', enemySSTEDColor: 'SSTED' }
     }) as {
         window: unknown;
-        getActiveSpect?: (n: number) => { number: number; playerMinMass: number; playerMaxMass: number } | null;
+        getActiveSpect?: (n: number) => { number: number; player: boolean; active: boolean; playerMinMass: number; playerMaxMass: number } | null;
+        spects?: Array<{ number: number; player: boolean; active: boolean }>;
         _cmp?: CmpApp;
         legendmod?: CmpApp; LM?: CmpApp;
         multiboxPlayerEnabled?: number;
     };
     cctx.window = cctx;
-    const ui = src.indexOf('function lmUnitCellsInto('), unitFn = ui < 0 ? '' : src.slice(ui, src.indexOf('\n}\n', ui) + 3);
-    vm.runInContext(unitFn + 'var _cmp = ({\n' + slice('        compareCells() {', '        setCellOppColor(isPlayer, mass) {') + '});', cctx);
-    const units: Record<number, { number: number; playerMinMass: number; playerMaxMass: number }> = {
-        2: { number: 2, playerMinMass: 0, playerMaxMass: 0 },
-        3: { number: 3, playerMinMass: 900, playerMaxMass: 900 }
+    const fnText = (name: string): string => { const i = src.indexOf('function ' + name + '('); return i < 0 ? '' : src.slice(i, src.indexOf('\n}\n', i) + 3); };
+    /* the selected unit counts while it may hold the focus and lives (lmMbUnitValid, lmMbAlive: RINGS-STATE) */
+    vm.runInContext(fnText('lmUnitCellsInto') + fnText('lmMbAlive') + fnText('lmMbUnitValid') +
+        'var _cmp = ({\n' + slice('        compareCells() {', '        setCellOppColor(isPlayer, mass) {') + '});', cctx);
+    const units: Record<number, { number: number; player: boolean; active: boolean; playerMinMass: number; playerMaxMass: number }> = {
+        2: { number: 2, player: true, active: false, playerMinMass: 0, playerMaxMass: 0 },
+        3: { number: 3, player: true, active: true, playerMinMass: 900, playerMaxMass: 900 }
     };
+    cctx.spects = [units[2], units[3]];
     cctx.getActiveSpect = (n) => units[n] || null;
     const enemy = (): CmpCell => ({ x: 0, y: 0, size: Math.sqrt(90000), isPlayerCell: false });
     const L = cctx.legendmod = cctx.LM = Object.assign(cctx._cmp!, {
@@ -371,12 +375,16 @@ check('reversed time test is gone', !/lastUpdatedTime\) - tempTime < 6000/.test(
         drawSplitRange(_ctx: unknown, e: unknown, players: Array<{ id: number; size: number }>) { calls.push(['range', e, players]); },
         drawDoubleSplitRange(_ctx: unknown, e: unknown, players: Array<{ id: number; size: number }>) { calls.push(['double', e, players]); }
     };
-    const own = (n: number) => { const list = [{ id: n, size: 100 }]; return { number: n, player: true, playerCellIDs: [n], getOwnPlayerCells: () => list, list }; };
+    const own = (n: number) => { const list = [{ id: n, size: 100 }]; return { number: n, player: true, active: true, playerCellIDs: [n], getOwnPlayerCells: () => list, list }; };
     const u2 = own(2), u5 = own(5), dead = Object.assign(own(9), { playerCellIDs: [] as number[] });
     const fm = { number: 3, player: false, playerCellIDs: [7], getOwnPlayerCells: () => [{ id: 7, size: 50 }] };
     const LMx = { playerCells: [{ id: 1, size: 80 }], selectBiggestCell: false, biggerSTECellsCache: ['E1'], biggerSTEDCellsCache: ['E2'], indexedCells: { 7: { id: 7, size: 50 } } };
-    const run = new Function('LM', 'spects', 'defaultmapsettings', src.slice(a, b)) as (this: typeof R, l: typeof LMx, s: unknown[], d: { splitRange: boolean }) => void;
-    const frame = () => { calls.length = 0; run.call(R, LMx, [fm, u2, dead, u5], { splitRange: true }); return calls.slice(); };
+    /* only a living unit of ours draws (lmMbAlive of the engine; lmMbUnitValid: every unit listed here is current) */
+    const ai = src.indexOf('function lmMbAlive(');
+    const alive = new Function('window', src.slice(ai, src.indexOf('\n}\n', ai) + 3) + 'return lmMbAlive;')({ legendmod: LMx });
+    const run = new Function('LM', 'spects', 'defaultmapsettings', 'lmMbAlive', 'lmMbUnitValid', src.slice(a, b)) as
+        (this: typeof R, l: typeof LMx, s: unknown[], d: { splitRange: boolean }, al: unknown, va: (sp: unknown) => boolean) => void;
+    const frame = () => { calls.length = 0; run.call(R, LMx, [fm, u2, dead, u5], { splitRange: true }, alive, () => true); return calls.slice(); };
     const f1 = frame(), f2 = frame();
     const unitLists = (f: typeof calls) => f.filter((c) => c[2] && c[2] !== LMx.playerCells).map((c) => c[2]);
     check('split range: each unit draws from its own cell index (the same list every frame)', unitLists(f1).length === 4 && unitLists(f1).every((l, i) => l === unitLists(f2)[i]) &&
