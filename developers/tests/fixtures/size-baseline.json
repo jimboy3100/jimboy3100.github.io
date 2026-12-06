@@ -44,8 +44,8 @@
   "LMexpress/modules/plugins.ts": 1086,
   "LMexpress/modules/practice-sim.ts": 1391,
   "LMexpress/modules/replaystudio.ts": 2802,
-  "LMexpress/modules/shop/shop-payment.ts": 1523,
-  "LMexpress/modules/shop/skin-shop-core.ts": 1184,
+  "LMexpress/modules/shop/shop-payment.ts": 1522,
+  "LMexpress/modules/shop/skin-shop-core.ts": 1183,
   "LMexpress/modules/skins/animated-skins.ts": 1452,
   "LMexpress/modules/themeworkshop.ts": 1370,
   "LMexpress/proto.decoder.ts": 1054,
@@ -149,7 +149,7 @@
    "(iife) > _lmGlslCell": 923
   },
   "LMexpress/engine/core/render/render-pixi-init.ts": {
-   "(iife)": 226
+   "(iife)": 225
   },
   "LMexpress/engine/core/render/render-pixi-label-atlas.ts": {
    "(iife) > drawPixiCellText": 337
@@ -226,7 +226,7 @@
    "(iife)": 274
   },
   "LMexpress/modules/director.ts": {
-   "(iife)": 627
+   "(iife)": 626
   },
   "LMexpress/modules/economy/economy-panel.ts": {
    "(iife) > renderAgarEconomyPanel": 693
