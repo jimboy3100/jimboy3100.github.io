@@ -48,7 +48,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Settings values | `core/settings/map-settings.ts` | 4 | 88 | settings.js, importlive.js, weightcamera.js |
 | Textures | `core/app/app-skins.ts`, `core/app/app-skin-jobs.ts`, `core/app/app-core.ts`, `skinresolver.ts`, `core/render/render-pixi-skin-upload.ts`, `core/render/render-pixi-skin-gpu.ts`, `core/render/render-pixi-text.ts` | 8 | 24 | pixiscene.js, glbatch.js, probes/skin-resolver.js |
 | Camera | `core/render/render-frame.ts` | 1 | 1 | viewbounds.js, weightcamera.js, knowledge-assistant.js |
-| World frame step | `core/world/frame-step.ts` | 2 | 1 | viewbounds.js, chatunnamed.js, fullmaplifecycle.js |
+| World frame step | `core/world/frame-step.ts` | 2 | 1 | viewbounds.js, cellindex.js, chatunnamed.js |
 | Cell labels | `core/world/cell-labels.ts`, `core/render/render-pixi-label-atlas.ts`, `core/render/render-scene-gate.ts` | 6 | 5 | pixiscene.js, overlayfx.js, glbatch.js |
 | Frame scheduling | `core/render/render-2d-overlays.ts`, `core/render/render-frame.ts`, `core/render/render-pixi-init.ts` | 6 | 2 | pixiscene.js, overlayfx.js, glbatch.js |
 | Feature loading | `core/loader/feature-loaders.ts` | 5 | 1 | loader-contract.js, libguard.js, pixiscene.js |
@@ -423,7 +423,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #158, LMexpress.html #158; timers: none
   - `lmWorldFrameStep`: defined here; callers 1: engine/core/render/render-frame.ts
   - `lmWorldChatLookup`: defined here; callers none outside its definers
-- tests: viewbounds.js, chatunnamed.js, fullmaplifecycle.js, overlayfx.js
+- tests: viewbounds.js, cellindex.js, chatunnamed.js, fullmaplifecycle.js, overlayfx.js
 
 ## Cell labels
 
