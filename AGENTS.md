@@ -130,7 +130,10 @@ Optional local git hooks: `node developers/tools/hooks.js install` (`uninstall`,
 repository's `core.hooksPath` at `developers/hooks/`. `commit-msg` rejects attribution trailers and an `OgVer`
 change whose title is not `Version <OgVer>`; `pre-commit` runs `node --check` on the staged scripts, compares the
 staged classic TypeScript outputs with what `build-typescript.js` emits, runs `unsafetypes.js` when a `.ts` is
-staged and `generated.js --base HEAD`.
+staged and `generated.js --base HEAD`. `pre-push` runs the local gate against the remote sha (`generated.js`, the
+architecture set, deletion-guard and the public URL and loader contracts, release-identity, then
+`verify.js --changed --run --budget 120`, where only failures missing from `known-failures.json` fail); push `HEAD`,
+`hooks.js pre-push --dry` lists the steps, and `LM_PREPUSH_SKIP=<reason>` skips it with a log entry.
 
 ## Architecture checks
 

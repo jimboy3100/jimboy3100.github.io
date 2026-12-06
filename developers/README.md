@@ -52,7 +52,8 @@ The commands below run from the repository root unless they start with `cd devel
 8. Install the opt-in git hooks once: `node developers/tools/hooks.js install`. pre-commit runs
    `node --check` on the staged scripts, the TypeScript output check, `unsafetypes.js` and
    `generated.js --base HEAD`; commit-msg refuses attribution trailers and checks the `Version <OgVer>`
-   title of a version change.
+   title of a version change; pre-push runs the local gate (about 3-5 min; `hooks.js pre-push --dry`
+   lists its steps).
 
 A documentation-only change needs no runtime tests: `npm --prefix developers run check:docs` checks this hub.
 
