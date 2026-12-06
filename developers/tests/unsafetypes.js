@@ -453,14 +453,15 @@ const CONTRACT_FIXTURES = [{
         ]
     }];
 /* a module file of the given text (its own declarations stay local, the page globals come from
- * lm-globals.d.ts) compiled alone with lm-globals.d.ts and the options of developers/tsconfig.check.json */
+ * lm-globals.d.ts) compiled alone with lm-globals.d.ts and the options of developers/tsconfig.check.json,
+ * except noUnusedLocals / noUnusedParameters: an invalid use binds a local only to show its type error */
 function contractProgram(file, text) {
     const cfg = compiler.getParsedCommandLineOfConfigFile(path.join(DEV, 'tsconfig.check.json'), {}, {
         ...compiler.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(compiler.flattenDiagnosticMessageText(d.messageText, ' ')); }
     });
     if (!cfg)
         throw new Error('developers/tsconfig.check.json not read');
-    const options = { ...cfg.options, noEmit: true, incremental: false };
+    const options = { ...cfg.options, noEmit: true, incremental: false, noUnusedLocals: false, noUnusedParameters: false };
     delete options.tsBuildInfoFile;
     const host = compiler.createCompilerHost(options);
     const same = (f) => path.resolve(f) === file;
