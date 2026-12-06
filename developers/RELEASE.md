@@ -7,11 +7,16 @@ deploy branch, GitHub Pages serves master as pushed. The extension's store relea
 1. **Checkout.** A full-history checkout of master (`git fetch --unshallow` in a shallow clone: the release
    notes and the full-history generators need every commit). `node developers/tools/doctor.js` passes
    (`cd developers && npm ci` once when it names a missing package).
-2. **Version.** Set `window.OgVer` in `LMexpress/engine/core/stats/history-badges.ts` and every non-hash
-   `www.legendmod.ml` `?v=` of `play.html` to the new version, rebuild
-   (`node developers/tools/build-typescript.js --write`) and run `node developers/tests/release-identity.js`
-   (what it compares: [tests/README.md](tests/README.md)). Commit with the title exactly `Version <OgVer>`
-   (the opt-in `commit-msg` hook of [tools/README.md](tools/README.md) checks it).
+2. **Version.** `node developers/tools/release.js --bump <version> --dry` prints the plan, then
+   `node developers/tools/release.js --bump <version>` sets `window.OgVer` in
+   `LMexpress/engine/core/stats/history-badges.ts` and every non-hash `www.legendmod.ml` `?v=` of `play.html`
+   to the new version (the `?v=` as the runtime writes it: `3.710` gives `?v=3.71`), runs
+   `node developers/tools/build-typescript.js --write` and `node developers/website/build-public-versions.cjs`,
+   and prints the ref count and the commit title. It refuses a version below the current one and never commits;
+   the same version again finishes a bump whose build stopped and is otherwise a no-op. Then run
+   `node developers/tests/release-identity.js` (what it compares: [tests/README.md](tests/README.md)) and commit
+   with the title exactly `Version <OgVer>` (the opt-in `commit-msg` hook of [tools/README.md](tools/README.md)
+   checks it).
 3. **Release notes.** `node developers/tools/release.js --changelog` runs
    `node developers/tools/changelog-releases.js` and then its `--check` (refused in a shallow clone). Review
    `changelog.html`, `rss.xml`, `releases/`, `sitemap.xml` and the project facts it rewrote, then commit them.
