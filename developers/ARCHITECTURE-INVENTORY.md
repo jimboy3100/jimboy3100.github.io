@@ -28,7 +28,8 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Player lifecycle | none (prose) | 0 | 0 |  |
 | Socket lifecycle | `core/world/ws-client.ts`, `core/world/ws-lifecycle.ts`, `core/world/ws-close.ts`, `spect.ts` | 7 | 7 | soak.js, mapborder.js, reconnect.js |
 | Region and server token | `master/master-client.ts` | 3 | 8 | reconnect.js, winstack.js, extension.js |
-| Game mode and Expanding Land flag | `core/world/world-state.ts` | 2 | 14 | coupling.js, lib/source-paths.js, plugins.js |
+| Game mode and session | `core/world/world-state.ts` | 2 | 14 | coupling.js, lib/source-paths.js, plugins.js |
+| Account identity | `core/agar-config/agar-identity.ts` | 5 | 6 | nativeproto.js, importlive.js, settings.js |
 | Protocol adapters | `core/protocols/registry.ts`, `core/world/ws-packet-guard.ts`, `core/world/packet-dispatcher.ts`, `core/world/proto-account.ts` | 5 | 5 | nativeproto.js, reconnect.js, lib/senpa-world.js |
 | World update | `core/protocols/world-reader.ts`, `core/world/agar-world-updates.ts`, `core/world/private-world-updates.ts` | 6 | 7 | cellparsers.js, lib/differential.js, elidentity.js |
 | Shared opcode reads | `core/protocols/opcode-readers.ts`, `core/world/packet-dispatcher.ts`, `spect.ts` | 3 | 3 | packets.js, lib/source-paths.js, mergetimer.js |
@@ -38,6 +39,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Food reconciliation | `core/multibox/mb-food-store.ts`, `core/multibox/mb-food-frame.ts`, `core/multibox/mb-food-dedup.ts` | 6 | 6 | profiles.js, fullmapfood.js, cellcolors.js |
 | Multibox rings | `core/multibox/mb-camera-hud.ts` | 2 | 4 | mbring.js, gamepad.js, glbatch.js |
 | Full Map coverage | `core/spectator/spect-controller.ts`, `spect/factories.ts`, `spect.ts`, `core/multibox/mb-feed-match.ts` | 5 | 10 | ingamespect.js, debugviewports.js, loader-contract.js |
+| Spects collection | `spect/factories.ts` | 3 | 2 | loader-contract.js, spectcoords.js, debugviewports.js |
 | Spectator follow target | `core/spectator/follow-target.ts` | 6 | 4 | clickfollow.js, phoneextras.js, deadhotkeys.js |
 | Free spectate | `core/boot/lib-guard.ts` | 1 | 5 | cellparsers.js, clickfollow.js, fullmaplifecycle.js |
 | Map borders | `core/world/map-bounds.ts` | 7 | 7 | mapborder.js, lib/senpa-world.js, teamscale.js |
@@ -46,6 +48,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Account and economy packets | `core/world/economy-handlers.ts`, `core/ui/match-results.ts` | 4 | 4 | nativeproto.js, claimremind.js, helperowners.js |
 | Keyboard bindings | `hotkeysCommand.ts`, `core/input/hotkeys-setup.ts`, `core/input/input-handlers.ts` | 6 | 8 | deadhotkeys.js, hudhide.js, lib/source-paths.js |
 | Settings values | `core/settings/map-settings.ts` | 4 | 87 | settings.js, importlive.js, weightcamera.js |
+| Settings writer | `core/app/app-settings-storage.ts`, `core/settings/map-settings.ts`, `core/app/app-menu.ts` | 5 | 18 | importlive.js, lmhooks.js, settings.js |
 | Textures | `core/app/app-skins.ts`, `core/app/app-skin-jobs.ts`, `core/app/app-core.ts`, `skinresolver.ts`, `core/render/render-pixi-skin-upload.ts`, `core/render/render-pixi-skin-gpu.ts`, `core/render/render-pixi-text.ts` | 8 | 24 | pixiscene.js, glbatch.js, probes/skin-resolver.js |
 | Camera | `core/render/render-frame.ts` | 1 | 1 | viewbounds.js, weightcamera.js, knowledge-assistant.js |
 | World frame step | `core/world/frame-step.ts` | 2 | 1 | viewbounds.js, cellindex.js, chatunnamed.js |
@@ -53,6 +56,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
 | Frame scheduling | `core/render/render-2d-overlays.ts`, `core/render/render-frame.ts`, `core/render/render-pixi-init.ts` | 6 | 2 | pixiscene.js, overlayfx.js, glbatch.js |
 | Feature loading | `core/loader/feature-loaders.ts` | 5 | 1 | loader-contract.js, libguard.js, pixiscene.js |
 | Replay recording | `core/world/packet-dispatcher.ts`, `core/replay/replay-runtime.ts` | 2 | 4 | mergetimer.js, nativeproto.js, reconnect.js |
+| Replay flags | `core/world/ws-replay.ts`, `LMexpress/modules/replaystudio.ts` | 2 | 2 | replaystudio.js, dlreplay.js, dyinglightdirector.js |
 | HTML escaping | `LMexpress/modules/utils/html-escape.ts` | 2 | 3 | helperowners.js, htmlsinks.js, copytools.js |
 | Phone mouse input | `LMmobile/LMmobile.ts` | 1 | 4 | mbdeath.js, scantrick.js, clickfollow.js |
 | Diagnostics | `core/world/profiler.ts` | 3 | 24 | ingamespect.js, nativeproto.js, lib/source-paths.js |
@@ -130,7 +134,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `region`: written in engine/master/master-client.ts; read in 14 other files
 - tests: reconnect.js, winstack.js, extension.js, loader-contract.js, mbswap.js, replaystudio.js
 
-## Game mode and Expanding Land flag
+## Game mode and session
 
 - `LMexpress/engine/core/world/world-state.ts`
   - order: play.html #120, LMexpress.html #120; timers: addEventListener 1
@@ -140,6 +144,21 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `gameMode`: written in addons/LmAddonForDelta.user.ts, addons/compatibility/libLM.user.ts, engine/core/world/world-state.ts; read in 38 other files
   - `setGameMode`: written in no scanned file; read in 3 other files
 - tests: coupling.js, lib/source-paths.js, plugins.js, publicapi.js, reconnect.js, bots.js, loader-contract.js, mapborder.js
+
+## Account identity
+
+- `LMexpress/engine/core/agar-config/agar-identity.ts`
+  - order: play.html #50, LMexpress.html #50; timers: setTimeout 7, addEventListener 3
+  - `captureOfficialUser`: defined here; callers none outside its definers
+  - `inspectExistingOfficialUser`: defined here; callers none outside its definers
+  - `checkUserLoggedIn`: defined here (also modules/shop/shop-auth-state.ts); callers 3: engine/core/agar-config/config-evaluators.ts, modules/shop/shop-loader.ts, modules/shop/shop-uploader.ts
+  - `checkUserUID`: defined here (also modules/shop/shop-auth-state.ts); callers 4: modules/shop/shop-buy-skin.ts, modules/shop/shop-loader.ts, modules/shop/shop-modal.ts, modules/shop/shop-uploader.ts
+  - `_lmNormalizeOfficialUID`: defined here; callers 1: engine/core/world/proto-account.ts
+- state named by the invariants:
+  - `loggedIn`: written in engine/core/agar-config/agar-auth.ts, engine/core/agar-config/agar-identity.ts, engine/core/world/proto-account.ts, engine/master/master-client.ts, engine/master/master-config.ts, engine/master/master-oauth.ts; read in 10 other files
+  - `agarioUID`: written in engine/core/agar-config/agar-auth.ts, engine/core/agar-config/agar-identity.ts, engine/core/world/proto-account.ts, modules/server/snez-relay.ts; read in 12 other files
+  - `agarioEncodedUID`: written in engine/core/agar-config/agar-auth.ts, engine/core/agar-config/agar-identity.ts, engine/core/world/proto-account.ts; read in 3 other files
+- tests: nativeproto.js, importlive.js, settings.js
 
 ## Protocol adapters
 
@@ -291,6 +310,17 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `lmSrcContributes`: defined here; callers 5: engine/core/multibox/mb-food-frame.ts, engine/core/multibox/mb-twins.ts, engine/core/render/render-2d-map.ts, engine/core/render/render-2d-overlays.ts, engine/spect/fullmap-health.ts
 - tests: ingamespect.js, debugviewports.js, loader-contract.js, fullmaplifecycle.js, profiles.js, soak.js, spectcoords.js, cellcolors.js
 
+## Spects collection
+
+- `LMexpress/engine/spect/factories.ts`
+  - order: play.html #206, LMexpress.html #206; timers: none
+  - `addBox`: defined here; callers 1: engine/core/app/app-multibox.ts
+  - `addSpectator`: defined here; callers 1: engine/core/spectator/spect-controller.ts
+  - `addFullSpectator`: defined here; callers 1: engine/core/spectator/spect-controller.ts
+- state named by the invariants:
+  - `spects`: written in engine/core/multibox/mb-players.ts, engine/core/spectator/spect-controller.ts, engine/core/world/world-session.ts, engine/spect.ts; read in 18 other files
+- tests: loader-contract.js, spectcoords.js, debugviewports.js, ingamespect.js, importlive.js, lib/bench-scene.js, lib/mbplayers.js, mbdeath.js
+
 ## Spectator follow target
 
 - `LMexpress/engine/core/spectator/follow-target.ts`
@@ -383,6 +413,21 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `lmSettingValue`: defined here; callers 8: engine/core/app/app-menu-build.ts, engine/core/app/app-menu-controls.ts, engine/core/app/app-menu.ts, engine/core/app/app-settings-storage.ts, engine/core/settings/render-backend-pref.ts, engine/gamepad.ts, modules/dyinglight/dyinglight.ts, modules/themeworkshop.ts
   - `lmSettingsCommit`: defined here; callers 2: engine/core/app/app-settings-storage.ts, engine/core/input/hotkeys-setup.ts
 - tests: settings.js, importlive.js, weightcamera.js, hotkeysautosave.js, settingsmerge.js, clickfollow.js, frametime.js, hotkeysrestore.js
+
+## Settings writer
+
+- `LMexpress/engine/core/app/app-settings-storage.ts`
+  - order: play.html #83, LMexpress.html #83; timers: none
+  - `saveSettings`: defined here; callers 13: engine/core/app/app-menu-build.ts, engine/core/app/app-menu-controls.ts, engine/core/app/app-menu-panels.ts, engine/core/app/app-menu.ts, engine/core/app/app-profile-identity.ts, engine/core/app/app-profiles.ts, engine/core/app/app-ui-bindings.ts, engine/core/input/hotkeys-setup.ts, engine/gamepad.ts, modules/boot/boot-state.ts, ...
+  - `loadSettings`: defined here; callers 1: engine/core/app/app-skin-upload.ts
+- `LMexpress/engine/core/settings/map-settings.ts`
+  - order: play.html #68, LMexpress.html #68; timers: none
+  - `lmSettingsUserView`: defined here; callers 2: engine/core/app/app-settings-storage.ts, engine/core/input/hotkeys-setup.ts
+  - `lmSettingsCommit`: defined here; callers 2: engine/core/app/app-settings-storage.ts, engine/core/input/hotkeys-setup.ts
+- `LMexpress/engine/core/app/app-menu.ts`
+  - order: play.html #84, LMexpress.html #84; timers: setTimeout 2, jQuery .on 1
+  - `setSettings`: defined here; callers 6: engine/core/app/app-menu-build.ts, engine/core/app/app-menu-controls.ts, engine/core/app/app-respawn.ts, engine/core/app/app-ui-bindings.ts, engine/core/app/app-visibility.ts, modules/discovery.ts
+- tests: importlive.js, lmhooks.js, settings.js, clickfollow.js, hotkeysautosave.js, settingsmerge.js, knowledge-assistant.js, toolstab.js
 
 ## Textures
 
@@ -481,6 +526,20 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #193, LMexpress.html #193; timers: setInterval 1, addEventListener 1
   - `LM_REPLAY_PROTOCOLS`: defined here; callers 3: engine/core/world/ws-replay.ts, modules/deathrecap.ts, modules/replaystudio.ts
 - tests: mergetimer.js, nativeproto.js, reconnect.js, lbbots.js, lib/senpa-world.js, lib/source-paths.js, packets.js, chatunnamed.js
+
+## Replay flags
+
+- `LMexpress/engine/core/world/ws-replay.ts`
+  - order: play.html #124, LMexpress.html #124; timers: none
+  - `replayfunctions`: defined here; callers 1: engine/core/world/ws-client.ts
+- `LMexpress/modules/replaystudio.ts`
+  - order: not a page script (loaded on demand or by a loader); timers: setTimeout 9, setInterval 1, requestAnimationFrame 3, addEventListener 24
+  - `handle`: defined here (also modules/shop/shop-modal.ts, modules/ui/promo.ts); callers 1: addons/expanding-land.user.ts
+- state named by the invariants:
+  - `_lmRecLive`: written in engine/core/boot/runtime-globals.ts, engine/core/world/ws-close.ts, engine/core/world/ws-replay.ts, modules/practice.ts; read in 8 other files
+  - `_lmReplayPaused`: written in engine/core/replay/replay-runtime.ts, engine/core/world/ws-replay.ts, modules/replaystudio.ts; read in 1 other file
+  - `_lmReplayQuiet`: written in modules/replaystudio.ts; read in 17 other files
+- tests: replaystudio.js, dlreplay.js, dyinglightdirector.js, helperowners.js, malformed.js, probes/analytics.js, reconnect.js, replaydl.js
 
 ## HTML escaping
 
