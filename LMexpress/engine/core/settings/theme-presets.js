@@ -1082,13 +1082,13 @@ var lmSpecialStaticReady;
     lmSpecialStaticReady = function lmSpecialStaticReady(name, img) {
         if (typeof HTMLImageElement !== 'function' ||
             !(img instanceof HTMLImageElement) ||
-            window[name] !== img ||
             !img.complete ||
             img.crossOrigin !== 'anonymous') {
             return false;
         }
+        /* window[name] must still be this image: read by the owner's name, which equals name here */
         var owner = lmSpecialStaticOwners.get(img);
-        if (!owner || owner.name !== name ||
+        if (!owner || owner.name !== name || window[owner.name] !== img ||
             img.src !== owner.url ||
             (img.currentSrc || img.src) !== owner.url) {
             return false;

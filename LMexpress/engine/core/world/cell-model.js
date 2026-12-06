@@ -201,7 +201,7 @@ window.ogarbasicassembly = ogarbasicassembly;
             }
         };
         /* imageSpecial: the window global of the effect's image (loadIconSpecialSkins makes it) */
-        /** @this {LmCell} @param {string} imageSpecial @param {number} b @param {number} c @param {number} d
+        /** @this {LmCell} @param {LmSpecialIconName} imageSpecial @param {number} b @param {number} c @param {number} d
          * @param {number} e @param {LmCellSpecialContext} style @param {LmSpecialSkinPreview} [preview] */
         this.drawImageSpecialSkin = function (imageSpecial, b, c, d, e, style, preview) {
             var tempImgSp = window[imageSpecial];

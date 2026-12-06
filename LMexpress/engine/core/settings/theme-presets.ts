@@ -1030,7 +1030,7 @@ cimg6.src = defaultSettings.commanderImage6;
 /* the icon name: window[val] and assets/icons/<val>.png; producer-owned certificate for B43 static PNGs.
  * Declared here, set by the block right below before anything calls them (world/cell-model.js and
  * the render files at run time; app/app-skins.js sets neither) */
-var loadIconSpecialSkins: (val: string) => void;
+var loadIconSpecialSkins: (val: LmSpecialIconName) => void;
 var lmSpecialStaticReady: (name: string, img: unknown) => boolean;
 (function () {
     interface LmSpecialStaticAsset {
@@ -1039,11 +1039,11 @@ var lmSpecialStaticReady: (name: string, img: unknown) => boolean;
         readonly blob: string;
     }
     interface LmSpecialStaticOwner {
-        readonly name: string;
+        readonly name: LmSpecialIconName;
         readonly url: string;
         readonly asset: LmSpecialStaticAsset;
     }
-    var lmSpecialStaticAssets: Readonly<Record<string, LmSpecialStaticAsset>> = Object.freeze({
+    var lmSpecialStaticAssets: Readonly<Partial<Record<LmSpecialIconName, LmSpecialStaticAsset>>> = Object.freeze({
         iconSpecialSkinEffectsHat3: { w: 640, h: 640, blob: 'b94b42c3dea7d309db0c35efb9621ec005966a2c' },
         iconSpecialSkinEffectsCrown: { w: 512, h: 512, blob: 'f3e5db647f032dbbca3d9aa4c86ecfd1aca1f9d6' },
         iconSpecialSkinEffectsGladiator: { w: 969, h: 914, blob: 'aa3ef9beb1c64c20f85d66a1e04716327fc44c3b' },
@@ -1055,13 +1055,13 @@ var lmSpecialStaticReady: (name: string, img: unknown) => boolean;
     var lmSpecialStaticOwners = new WeakMap<HTMLImageElement, LmSpecialStaticOwner>();
     var ICON_URL_BASE = 'https://www.legendmod.ml/LMexpress/assets/icons/';
 
-    function registerStaticOwner(val: string, image: HTMLImageElement): void {
+    function registerStaticOwner(val: LmSpecialIconName, image: HTMLImageElement): void {
         var a = Object.prototype.hasOwnProperty.call(lmSpecialStaticAssets, val)
             ? lmSpecialStaticAssets[val] : undefined;
         if (a) lmSpecialStaticOwners.set(image, { name: val, url: ICON_URL_BASE + val + '.png', asset: a });
     }
 
-    window.loadIconSpecialSkins = loadIconSpecialSkins = function loadIconSpecialSkins(val: string) {
+    window.loadIconSpecialSkins = loadIconSpecialSkins = function loadIconSpecialSkins(val: LmSpecialIconName) {
         var image = new Image();
         window[val] = image;
         image.crossOrigin = 'anonymous';
@@ -1072,13 +1072,13 @@ var lmSpecialStaticReady: (name: string, img: unknown) => boolean;
     lmSpecialStaticReady = function lmSpecialStaticReady(name: string, img: unknown): boolean {
         if (typeof HTMLImageElement !== 'function' ||
             !(img instanceof HTMLImageElement) ||
-            window[name] !== img ||
             !img.complete ||
             img.crossOrigin !== 'anonymous') {
             return false;
         }
+        /* window[name] must still be this image: read by the owner's name, which equals name here */
         var owner = lmSpecialStaticOwners.get(img);
-        if (!owner || owner.name !== name ||
+        if (!owner || owner.name !== name || window[owner.name] !== img ||
             img.src !== owner.url ||
             (img.currentSrc || img.src) !== owner.url) {
             return false;

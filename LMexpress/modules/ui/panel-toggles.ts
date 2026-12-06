@@ -30,8 +30,8 @@
      * Each panel: { flag: global variable name, sel: HUD jQuery selector }
      * "YES" = hidden, "NO" = visible (legacy convention from the original code)
      */
-    /** @type {Record<string, { flag: string, sel: string }>} */
-    var PANELS: Record<string, { flag: string, sel: string }> = {
+    /** @type {Record<string, { flag: 'seticon' | 'setmessagecom' | 'setyt' | 'setscriptingcom', sel: string }>} */
+    var PANELS: Record<string, { flag: 'seticon' | 'setmessagecom' | 'setyt' | 'setscriptingcom', sel: string }> = {
         icon:      { flag: 'seticon',        sel: '#images-hud' },
         msgcom:    { flag: 'setmessagecom',  sel: '#msgcommands-hud' },
         yt:        { flag: 'setyt',          sel: '#yt-hud' },

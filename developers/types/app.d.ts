@@ -1072,3 +1072,31 @@ interface Window {
      * until the first skin; app-skin-lookup.js counts the ones nothing else holds) */
     _skinMemoryCache?: Map<string, LmSkinImage>;
 }
+
+/* WF-5a: the special skin effect pictures (engine/core/settings/theme-presets.js loadIconSpecialSkins(name)
+ * makes the Image and sets window[name]; engine/core/world/cell-model.js drawImageSpecialSkin reads it by
+ * one of these names, the effects of LmCell.drawSpecialSkin). Unset until the first draw asks for it. */
+type LmSpecialIconName =
+    'iconSpecialSkinEffectsAbsolutVodka' | 'iconSpecialSkinEffectsBabyBoss' | 'iconSpecialSkinEffectsBabyBoss1' |
+    'iconSpecialSkinEffectsBird' | 'iconSpecialSkinEffectsBobMarley' | 'iconSpecialSkinEffectsButterfly' |
+    'iconSpecialSkinEffectsByzantium' | 'iconSpecialSkinEffectsChemistry' | 'iconSpecialSkinEffectsChristmasTree' |
+    'iconSpecialSkinEffectsClose' | 'iconSpecialSkinEffectsCoffee' | 'iconSpecialSkinEffectsCrown' |
+    'iconSpecialSkinEffectsDdev' | 'iconSpecialSkinEffectsDeadTable' | 'iconSpecialSkinEffectsEagle' |
+    'iconSpecialSkinEffectsEarth' | 'iconSpecialSkinEffectsEinstein' | 'iconSpecialSkinEffectsFootStep' |
+    'iconSpecialSkinEffectsForward' | 'iconSpecialSkinEffectsFriendsForever' |
+    'iconSpecialSkinEffectsFriendsForever2' | 'iconSpecialSkinEffectsFriendsForever3' |
+    'iconSpecialSkinEffectsGladiator' | 'iconSpecialSkinEffectsHappyNewYear' | 'iconSpecialSkinEffectsHat3' |
+    'iconSpecialSkinEffectsHeart' | 'iconSpecialSkinEffectsHero' | 'iconSpecialSkinEffectsHero1' |
+    'iconSpecialSkinEffectsHero2' | 'iconSpecialSkinEffectsJapan' | 'iconSpecialSkinEffectsJapan2' |
+    'iconSpecialSkinEffectsJellyFish' | 'iconSpecialSkinEffectsKebab' | 'iconSpecialSkinEffectsKey' |
+    'iconSpecialSkinEffectsLegendclan' | 'iconSpecialSkinEffectsLegendclan2' | 'iconSpecialSkinEffectsMask' |
+    'iconSpecialSkinEffectsMeditation' | 'iconSpecialSkinEffectsMetalOfHonor' | 'iconSpecialSkinEffectsModerator' |
+    'iconSpecialSkinEffectsMouse' | 'iconSpecialSkinEffectsPanicAtDisco' | 'iconSpecialSkinEffectsPeaceMaker' |
+    'iconSpecialSkinEffectsPolice' | 'iconSpecialSkinEffectsPolice2' | 'iconSpecialSkinEffectsSantaHat' |
+    'iconSpecialSkinEffectsShiro' | 'iconSpecialSkinEffectsSmoke' | 'iconSpecialSkinEffectsSplash' |
+    'iconSpecialSkinEffectsSunGlasses' | 'iconSpecialSkinEffectsSurvivor' | 'iconSpecialSkinEffectsSword' |
+    'iconSpecialSkinEffectsThanksGivings' | 'iconSpecialSkinEffectsTiger' | 'iconSpecialSkinEffectsTurtle' |
+    'iconSpecialSkinEffectsUnrest' | 'iconSpecialSkinEffectsUSA' | 'iconSpecialSkinEffectsUSAFlag4July' |
+    'iconSpecialSkinEffectsVip' | 'iconSpecialSkinEffectsYoutube';
+type LmSpecialIconGlobals = { [K in LmSpecialIconName]?: LmSkinImage };
+interface Window extends LmSpecialIconGlobals {}

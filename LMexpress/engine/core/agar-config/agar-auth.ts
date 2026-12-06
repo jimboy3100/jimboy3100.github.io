@@ -739,7 +739,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             }
         }
 
-        [
+        ([
             '_dealSoftTimeout',
             '_dealBundleTimeout',
             '_boostTimeout',
@@ -756,7 +756,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             '_friendRequestTimeout',
             '_friendsFallbackTimeout',
             '_shopLoginCheckInterval'
-        ].forEach(function (timerName) {
+        ] as const).forEach(function (timerName) {
             var timer = window[timerName];
 
             if (timer) {

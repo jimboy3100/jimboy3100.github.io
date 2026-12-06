@@ -1422,6 +1422,16 @@ interface Window {
     _agarConfigIndex: LmAgarConfigIndex | null;
     /* engine/core/agar-config/agar-auth.js, modules/shop/shop-loader.js, modules/shop/shop-modal.js */
     _pendingShopTab: string | null;
+    /* engine/core/agar-config/agar-auth.js: account timers it clears (and sets to null) on logout with the
+     * shop ones of shop.d.ts; nothing in this repository starts them any more */
+    _leagueTimeout?: ReturnType<typeof setTimeout> | null;
+    _leaguesTimeout?: ReturnType<typeof setTimeout> | null;
+    _leagueRequestTimeout?: ReturnType<typeof setTimeout> | null;
+    _friendTimeout?: ReturnType<typeof setTimeout> | null;
+    _friendsTimeout?: ReturnType<typeof setTimeout> | null;
+    _friendListTimeout?: ReturnType<typeof setTimeout> | null;
+    _friendRequestTimeout?: ReturnType<typeof setTimeout> | null;
+    _friendsFallbackTimeout?: ReturnType<typeof setTimeout> | null;
     /* engine/core/agar-config/agar-auth.js, modules/shop/shop-modal.js, modules/shop/shop-uploader.js */
     _lmSkinEncodeJobId?: number;
     /* engine/core/agar-config/agar-auth.js, engine/core/agar-config/config-economy.js,

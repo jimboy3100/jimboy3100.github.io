@@ -280,7 +280,7 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     isFriend?: number | undefined;
     drawSpecialSkinDancerEnabled?: number | undefined;
     drawSpecialSkinDancer(style: LmCellSpecialContext, y: number): void;
-    drawImageSpecialSkin(imageSpecial: string, b: number, c: number, d: number, e: number,
+    drawImageSpecialSkin(imageSpecial: LmSpecialIconName, b: number, c: number, d: number, e: number,
         style: LmCellSpecialContext, preview?: LmSpecialSkinPreview): void;
     lmDrawSpecialArrow(name: string, img: HTMLImageElement, x: number, y: number, w: number, h: number,
         style: LmCellSpecialContext, preview?: LmSpecialSkinPreview): void;
@@ -485,9 +485,9 @@ window.ogarbasicassembly = ogarbasicassembly as LmCellConstructor;
             }
         };
         /* imageSpecial: the window global of the effect's image (loadIconSpecialSkins makes it) */
-        /** @this {LmCell} @param {string} imageSpecial @param {number} b @param {number} c @param {number} d
+        /** @this {LmCell} @param {LmSpecialIconName} imageSpecial @param {number} b @param {number} c @param {number} d
          * @param {number} e @param {LmCellSpecialContext} style @param {LmSpecialSkinPreview} [preview] */
-        this.drawImageSpecialSkin = function (this: LmCell, imageSpecial: string, b: number, c: number, d: number, e: number, style: LmCellSpecialContext, preview?: LmSpecialSkinPreview): void {
+        this.drawImageSpecialSkin = function (this: LmCell, imageSpecial: LmSpecialIconName, b: number, c: number, d: number, e: number, style: LmCellSpecialContext, preview?: LmSpecialSkinPreview): void {
             var tempImgSp: LmSkinImage | undefined = window[imageSpecial];
             if (preview) { preview(imageSpecial, tempImgSp, d, e, style.filter); return; }
             if (!tempImgSp) {
