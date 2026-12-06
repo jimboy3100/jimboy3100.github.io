@@ -187,20 +187,16 @@
 
         },
         compareCells() {
-            /* the selected player's own cells: a unit when one is selected (any unit's cells in
-             * playerCellsMulti counted, so a dead selected unit compared everything with mass 0).
-             * Only a unit that may hold the focus (lmMbUnitValid: not closed for good, still current)
-             * and lives (lmMbAlive): one that died, closed or reconnected with its cells still listed
-             * kept this true, its stale tiny mass making every opponent "bigger". Never in a replay
-             * (playback sets play; _isReplay: renderFrame, before the world step). */
+            /* the own cells of the player you control: a selected unit only while it may hold the focus (lmMbUnitValid)
+             * and lives (lmMbAlive; a dead, closed or reconnected unit's stale cells made every opponent "bigger");
+             * never in a replay (playback sets play; _isReplay: renderFrame, before the world step) */
             var _mbSel = window.multiboxPlayerEnabled;
             var _selSp = _mbSel ? getActiveSpect(_mbSel) : null;
             var _lmSelUnit = !!(_selSp && lmMbUnitValid(_selSp));
             var _isPlaying = !this._isReplay && (_lmSelUnit ?
                 lmMbAlive(_selSp) && lmUnitCellsInto(/** @type {number} set (_lmSelUnit) */ ((_mbSel) as number), this._lmActCells || (this._lmActCells = [])).length > 0 :
                 !!(this.play && this.playerCells && this.playerCells.length > 0));
-            /* RINGS-STATE: the opponent rings and split ranges of this frame (drawHelpers) are drawn
-             * only while the player you control plays, the one judgement made here */
+            /* RINGS-STATE: drawHelpers draws this frame's opponent rings and split ranges only then */
             this.ringsLive = _isPlaying;
             /* the selected unit has own cells this frame: its opponent colours (judged here) and the
              * virus colours are drawn also while the main player is dead (they asked LM.play only) */
@@ -243,14 +239,8 @@
                 var _oppColors = defaultmapsettings.oppColors;
                 var _integrity = LM.integrity;
                 var _sizeThreshold = _integrity ? 13 : 14;
-                var _mass;
-                /* the selected unit judged above (lmMbUnitValid), else the main player */
-                var _activeSpect2 = _lmSelUnit ? _selSp : null;
-                if (_activeSpect2) {
-                    _mass = this.selectBiggestCell ? _activeSpect2.playerMaxMass : _activeSpect2.playerMinMass;
-                } else {
-                    _mass = this.selectBiggestCell ? this.playerMaxMass : this.playerMinMass;
-                }
+                var _activeSpect2 = _lmSelUnit ? _selSp : null;   /* the unit judged above, else the main player */
+                var _mass = _activeSpect2 ? (this.selectBiggestCell ? _activeSpect2.playerMaxMass : _activeSpect2.playerMinMass) : (this.selectBiggestCell ? this.playerMaxMass : this.playerMinMass);
                 var _invMass = _mass > 0 ? 1.0 / _mass : 0;
                 /* Pre-compute all 6 dominationRate thresholds (avoid repeated multiply in hot loop) */
                 var _domRate = defaultmapsettings.dominationRate;
@@ -265,10 +255,8 @@
                 var _cSSTE = defaultSettings.enemySSTEColor, _cSSTED = defaultSettings.enemySSTEDColor;
                 /* Viewport culling: skip cells outside visible area + ring offset margin */
                 /* the screen, with Full Map too (it took the whole map's cells) */
-                var _cullMinX = LM.camMinX - 800;
-                var _cullMinY = LM.camMinY - 800;
-                var _cullMaxX = LM.camMaxX + 800;
-                var _cullMaxY = LM.camMaxY + 800;
+                var _cullMinX = LM.camMinX - 800, _cullMinY = LM.camMinY - 800;
+                var _cullMaxX = LM.camMaxX + 800, _cullMaxY = LM.camMaxY + 800;
                 /* the frame grows its view by the server's view later (calMinMax): keep that
                  * area too, as the box of the last frame gave it here before (only a view that
                  * overlaps the camera, as there) */
