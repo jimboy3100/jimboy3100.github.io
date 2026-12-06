@@ -398,7 +398,7 @@ interface LmEconomy {
 interface LmLeagueResponse {
     leagueRequestType?: unknown; league?: unknown; country?: unknown; world?: unknown; friends?: unknown;
     leagueName?: LmLeagueField; leagueEntries?: LmLeagueEntry[];
-    [field: string]: unknown;
+    userPosition?: unknown; userScore?: unknown; userWinnings?: unknown;
 }
 /* a field of a league row: server JSON the views print and compare as they come (any: that boundary) */
 type LmLeagueField = any;
@@ -419,6 +419,14 @@ interface LmLeaguePrize {
 interface LmLeaguePrizeData {
     ok: boolean; reason: string; api: any; user: any; userTier: string; league: string; total: number;
     entries: LmLeagueEntry[]; prizes: LmLeaguePrize[]; error?: unknown;
+}
+/* window._leagueCurrentUserIdentity (leagues-core.js _captureLeagueCurrentUserIdentity): the player's
+ * own row of My League, resolved once; the row's fields as they come, the source of the match and
+ * when it was taken (ms) */
+interface LmLeagueIdentity {
+    normalizedId: string; userId: LmLeagueField; displayName: LmLeagueField; level: LmLeagueField;
+    countryCode: LmLeagueField; avatarUrl: LmLeagueField; leagueName: LmLeagueField;
+    source: string; capturedAt: number;
 }
 interface LmLeagues {
     /* leagues-core.js; currentLeagueTab: the open tab as switchLeagueTab (leagues-modal.js) last set it

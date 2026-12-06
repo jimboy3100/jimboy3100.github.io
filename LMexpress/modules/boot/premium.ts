@@ -90,7 +90,7 @@
                     localStorage.removeItem('proLicenceUID');
                     toastr.warning(_lmxT('lmx.ex.giveawayEnded')).css('width', '350px');
                 }
-                localStorage.setItem('proLicenceUID', window.proLicenceUID);
+                localStorage.setItem('proLicenceUID', String(window.proLicenceUID));   /* null: 'null', as setItem stored it */
             }
         } finally {
             if (before !== window.proLicenceUID && typeof window.lmSpecAccessRefresh === 'function') {

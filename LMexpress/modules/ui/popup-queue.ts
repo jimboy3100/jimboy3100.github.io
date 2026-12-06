@@ -299,7 +299,8 @@
 
         window._lmSortConfigPopupQueue();
 
-        var entry = queue.shift();
+        /* const: the closures below keep the check */
+        const entry = queue.shift();
 
         if (!entry) {
             return false;

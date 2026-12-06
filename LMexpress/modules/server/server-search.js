@@ -213,7 +213,7 @@
                 if (window.master)
                     window.master.setRegionCopies($('#region').val(), ['launch']);
                 window.realmode = $('#gamemode').val();
-                return window.region, window.realmode;
+                return; /* the address callback's value is not read */
             }
         });
     }

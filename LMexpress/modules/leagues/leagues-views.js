@@ -126,7 +126,7 @@
                 positionTo: Number(prize.positionTo)
             };
         })
-            .filter(Boolean);
+            .filter(function (prize) { return !!prize; });
         if (prizes.length === 0) {
             if (window.toastr) {
                 toastr.error('<b>[' + _lmUE('lmx.ui.tagLeagues') + ']:</b> ' + _lmUE('lmx.ui.prizeInvalid'));

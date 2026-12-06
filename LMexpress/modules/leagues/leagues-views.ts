@@ -168,7 +168,7 @@
                             )
                     };
                 })
-                .filter(Boolean);
+                .filter(function (prize): prize is NonNullable<typeof prize> { return !!prize; });
         if (prizes.length === 0) {
             if (window.toastr) {
                 toastr.error(

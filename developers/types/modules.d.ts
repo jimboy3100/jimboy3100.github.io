@@ -698,7 +698,7 @@ interface LmConfigPopupQueued {
     rawPriority?: unknown;
     dedupeKey: string;
     metadata?: unknown;
-    open?: (done: (reason?: string, payload?: unknown) => boolean, entry: LmConfigPopupQueued) => unknown;
+    open: (done: (reason?: string, payload?: unknown) => boolean, entry: LmConfigPopupQueued) => unknown;
     onClose?: ((reason: string, payload: unknown, entry: LmConfigPopupQueued) => unknown) | null;
     finish?: ((reason?: string, payload?: unknown) => boolean) | null;
     requestClose?: ((reason?: string) => unknown) | null;
@@ -707,12 +707,12 @@ interface LmConfigPopupQueued {
 /* ui/popup-queue.js _lmResolveConfigPopupPriority: a popup's priority from agar.io's config (configured:
  * found there; raw: the config entry) or from the caller */
 interface LmConfigPopupPriority {
-    priority?: number;
-    showImmediately?: boolean;
-    configured?: boolean;
-    popupId?: unknown;
-    stateId?: unknown;
-    raw?: unknown;
+    priority: number;
+    showImmediately: boolean;
+    configured: boolean;
+    popupId: unknown;
+    stateId: unknown;
+    raw: unknown;
 }
 /* window.LMAgarTool (modules/agartool.js): the AgarTool team relay */
 interface LmAgarToolApi {
@@ -857,6 +857,10 @@ interface Window {
     checkonlyonce?: string | null;
     checkonlytfourtheenth?: string | null;
     clickedname?: string;
+    /* the chat command and its argument (also written by admin/admin.js, chat/chat-commands.js and
+     * chat/chat-embeds.js: getParameterByName's value, null when the link has none) */
+    commandMsg?: string | null;
+    otherMsg?: string | null;
     currentIP?: string;
     currentToken?: string;
     detailed?: string;
@@ -875,6 +879,11 @@ interface Window {
     openthecommunication?: string;
     playerMsg?: string | null;
     previousMode?: string | null;
+    /* the nick of the last game (also boot/event-bindings.js and ui/skin-changer.js: #nick's value) */
+    previousnickname?: string | null;
+    /* the launch link's game mode (m=), then #gamemode's value (server/auto-join.js,
+     * server/server-search.js); null when none is chosen */
+    realmode?: string | null;
     realmode2?: string;
     rotateminimap?: number;
     rotateminimapfirst?: number;
@@ -926,6 +935,8 @@ interface Window {
     _lmBootPremiumLoaded?: boolean;
     _lmLegacyPremiumCheck?: (ls: Storage) => boolean;
     _lmLegacyPremiumToast?: (tries: number) => void;
+    /* the premium licence (localStorage proLicenceUID; also boot/init.js): null when none */
+    proLicenceUID?: string | null;
     /* modules/boot/version.js */
     _lmBootVersionLoaded?: boolean;
     _lmxCompareVersions?: (a: unknown, b: unknown) => number;
@@ -1033,15 +1044,20 @@ interface Window {
     /* modules/lab.js */
     _lmLabLoaded?: boolean;
     /* modules/leagues/leagues-core.js */
+    _captureLeagueCurrentUserIdentity: (data: LmLeagueResponse | null | undefined) => LmLeagueIdentity | null | undefined;
     _escapeLeagueHtmlText: (value: unknown) => string;
     _getLeagueEntryIdentityId: (entry: unknown) => string;
     _getLeagueEntryIdentityName: (entry: LmLeagueEntry | null | undefined) => string;
     _isLeagueCurrentUser: (entry: LmLeagueEntry | null | undefined, currentUserName: unknown, isOfficialEntry: unknown) => boolean;
+    /* null until My League resolved it (also engine/core/agar-config/agar-auth.js and
+     * engine/core/world/ws-client.js: null after an account or domain reset) */
+    _leagueCurrentUserIdentity?: LmLeagueIdentity | null;
     _lmLeaguesCoreLoaded?: boolean;
     _normalizeLeagueAvatarUrl: (value: unknown) => string;
     _normalizeLeagueCountryCode: (value: unknown) => string;
     _normalizeLeagueIdentityId: (value: unknown) => string;
     _normalizeLeagueIdentityName: (value: unknown) => string;
+    _resolveOfficialLeaguePrizeData: (tabType: unknown, response: LmLeagueResponse | null | undefined) => LmLeaguePrizeData;
     currentLeagueTab?: number;
     getLeagueTierFromLevel: (level: unknown) => LmLeagueTierInfo;
     /* modules/leagues/leagues-modal.js */
@@ -1060,11 +1076,13 @@ interface Window {
     _lmSendLeaguesRequest: (requestType: number) => number;
     _renderCurrentLeaguesRequestState: (icon: string, message: string, withRetry?: boolean | undefined) => void;
     _startCurrentLeaguesRequest: () => void;
+    renderLeaguesContent: (tabType: number | undefined, data: LmLeagueResponse | null | undefined) => void;
     showLeaguesModal?: () => void;
     switchLeagueTab: (tabType: unknown) => void;
     /* modules/leagues/leagues-views.js */
     _lastWeekLeagueTab?: number;
     _lmLeaguesViewsLoaded?: boolean;
+    _renderLastWeekContent: (data: LmLeagueResponse | null | undefined) => void;
     _renderLastWeekNoResults: () => void;
     _switchLeaguesInfoTab: (tab: string) => void;
     /* modules/notifications.js */
@@ -1100,6 +1118,9 @@ interface Window {
     _lmAddAgarVersion?: (version: string) => void;
     _lmAgarVersionsLoaded?: boolean;
     agarversionDestinationFound?: boolean;
+    /* the agar.io library versions by their place in the list ('0', '1' ...); absent until
+     * AgarVersionDestinations has run */
+    agarversionDestinations?: Record<string, string>;
     AgarVersionDestinations?: () => void;
     /* modules/server/auto-join.js */
     _lmAutoJoinLoaded?: boolean;
@@ -1248,6 +1269,8 @@ interface Window {
     _lmConfigPopupActive?: LmConfigPopupQueued | null;
     _lmConfigPopupMutationScheduled?: boolean;
     _lmConfigPopupObserver?: MutationObserver | null;
+    /* the popups waiting their turn (set when the file loads, kept when it was set before) */
+    _lmConfigPopupQueue: LmConfigPopupQueued[];
     _lmConfigPopupSequence: number;
     _lmDispatchConfigPopupEvent: (eventName: string, detail: unknown) => void;
     _lmEnsureConfigPopupObserver: () => void;

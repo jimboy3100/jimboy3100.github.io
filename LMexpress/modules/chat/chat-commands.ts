@@ -33,7 +33,7 @@
      * @param {string} commandMsg  The command string
      * @param {string=} otherMsg   Optional extra data (defaults to "")
      */
-    function dosendmsgcommand(commandMsg: string, otherMsg?: string) {
+    function dosendmsgcommand(commandMsg: string | null | undefined, otherMsg?: string | null) {
         otherMsg = otherMsg || '';
         if (!window.application || !window.application.lastSentClanTag ||
             window.application.lastSentClanTag === '' ||

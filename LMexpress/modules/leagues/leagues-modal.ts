@@ -366,7 +366,7 @@
                 window.application.user
             ) ||
             {};
-        var frozenLeagueIdentity =
+        var frozenLeagueIdentity: Partial<LmLeagueIdentity> =
             window
                 ._leagueCurrentUserIdentity ||
             {};

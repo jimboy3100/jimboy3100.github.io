@@ -187,7 +187,7 @@
     function bindNickAndControls() {
         $('#nick').blur(function () {
             window.previousnickname = $('#nick').val();
-            localStorage.setItem('previousnickname', window.previousnickname);
+            localStorage.setItem('previousnickname', String(window.previousnickname));
             if (window.animatedskins) {
                 for (var animatedkey in window.animatedskins) {
                     if (animatedkey === $('#nick').val()) {

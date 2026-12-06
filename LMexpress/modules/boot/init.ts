@@ -151,7 +151,7 @@
     function initializeLM(modVersion: string) {
         if (window.proLicenceUID && String(window.proLicenceUID).includes('MegaFFA')) {
             window.proLicenceUID = null;
-            localStorage.setItem('proLicenceUID', window.proLicenceUID);
+            localStorage.setItem('proLicenceUID', String(window.proLicenceUID));   /* 'null', as setItem stored it */
             if (typeof window.lmSpecAccessRefresh === 'function') {
                 try { window.lmSpecAccessRefresh(); } catch (e) { console.error('[Init] spec access refresh failed:', e); }
             }

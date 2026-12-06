@@ -187,7 +187,7 @@
                 history.pushState(launch.stateObj, 'page 2', prefix + '?sip=' + _lmQv(window.currentIP) + '&r=' + _lmQv($('#region').val()) + '&m=' + _lmQv($('#gamemode').val()));
                 if (window.master) window.master.setRegionCopies($('#region').val(), ['launch']);
                 window.realmode = $('#gamemode').val();
-                return window.region, window.realmode;
+                return;   /* the address callback's value is not read */
             }
         });
     }

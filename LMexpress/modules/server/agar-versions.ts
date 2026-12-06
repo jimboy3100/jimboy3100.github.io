@@ -96,9 +96,9 @@
                 if (_lmVerServer) Object.keys(_lmVerServer).forEach(function (k) { serverList.push(/** @type {Record<string, unknown>} */ ((_lmVerServer) as Record<string, unknown>)[k]); });  /* checked just before */
                 var versions = mergeVersions([serverList, _lmVerRepo, [window.agarversion]]);
 
-                window.agarversionDestinations = {};
+                var dests: Record<string, string> = window.agarversionDestinations = {};
                 versions.forEach(function (value, index) {
-                    window.agarversionDestinations[index] = value;
+                    dests[index] = value;
                 });
 
                 var missing = versions.some(function (v) { return serverList.indexOf(v) === -1; });
@@ -121,14 +121,15 @@
 
         window._lmAddAgarVersion = /** @param {string} version */ function (version: string) {
             if (_lmVerPending > 0 || _lmVerId(version) < 0) return;
-            var known = Object.keys(window.agarversionDestinations || {}).map(function (k) {
-                return window.agarversionDestinations[k];
+            var cur = window.agarversionDestinations || {};
+            var known = Object.keys(cur).map(function (k) {
+                return cur[k];
             });
             if (known.indexOf(version) !== -1) return;
             known.push(version);
             known.sort(function (a, c) { return _lmVerId(a) - _lmVerId(c); });
-            window.agarversionDestinations = {};
-            known.forEach(function (v, i) { window.agarversionDestinations[i] = v; });
+            var next: Record<string, string> = window.agarversionDestinations = {};
+            known.forEach(function (v, i) { next[i] = v; });
             if ((_lmVerServerStatus === 200 && _lmVerServer) || _lmVerServerStatus === 404) {
                 postSNEZ('https://api.legendmod.ml/lm-settings', 'LMConfigVersion', 'LMConfigVersionPass',
                     JSON.stringify(window.agarversionDestinations));
