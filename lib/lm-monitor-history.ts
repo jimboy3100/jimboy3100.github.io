@@ -459,6 +459,8 @@ const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', exp
         }).join('') + '</div>';
     }
     function renderPopulation(data:PopulationData, days:number):void {
+        const popBody = document.getElementById('lm-pop-body');
+        if (popBody) popBody.hidden = false;
         const hasCoverage = data.coverage < data.to;
         required('lm-pop-unique').textContent = hasCoverage ? String(data.unique) : '–';
         required('lm-pop-peak').textContent = data.peak === null ? '–' : String(data.peak);
@@ -1045,6 +1047,8 @@ const modeColors:Record<string,string> = { ffa: '#00b894', teams: '#0984e3', exp
 
     function clearPopulation():void {
         ++populationEpoch;
+        const popBody = document.getElementById('lm-pop-body');
+        if (popBody) popBody.hidden = true;
         setAggregateExport(null);
         clearRetention();
         clearVersionHistory();
@@ -1138,6 +1142,10 @@ required('btn-back').addEventListener('click',()=>{invalidateView();showSection(
 function showSection(section:'results'|'detail'):void {
     required('results-section').style.display = section === 'results' ? '' : 'none';
     required('player-detail').className = 'player-detail' + (section === 'detail' ? ' active' : '');
+    const searchPanel = document.getElementById('search-panel');
+    if (searchPanel) searchPanel.hidden = section === 'detail';
+    const popPanel = document.getElementById('lm-pop-panel');
+    if (popPanel) popPanel.hidden = section === 'detail';
 }
 
 async function doSearch():Promise<void> {
@@ -1315,10 +1323,11 @@ async function loadPlayer(playerId:string):Promise<void> {
         const playSessions=rawSessions==null?[]:decodeRows(rawSessions,decodeSession);
         const name = [p.first_name, p.last_name].filter(Boolean).join(' ');
 
+        const uid = p.agario_uid || p.aid || '';
         detailHeader.innerHTML = `
             <h2>${esc(p.first_nickname || '—')} ${name ? '— <span>' + esc(name) + '</span>' : ''}</h2>
             <div class="detail-meta">
-                ${p.aid ? '<span><strong>' + _lmMonT('site.monitor.history.agarIdLabel', 'Agar ID:') + '</strong> ' + esc(p.aid) + '</span>' : ''}
+                ${uid ? '<span><strong>' + _lmMonT('site.monitor.history.agarIdLabel', 'Agar ID:') + '</strong> ' + esc(uid) + '</span>' : ''}
                 <span><strong>${_lmMonT('site.monitor.history.firstSeen', 'First Seen:')}</strong> ${formatTime(p.first_seen)}</span>
                 <span><strong>${_lmMonT('site.monitor.history.lastSeen', 'Last Seen:')}</strong> ${formatTime(p.last_seen)}</span>
                 <span><strong>${_lmMonT('site.monitor.history.totalPlayTime', 'Total Play Time:')}</strong> ${formatDuration(p.total_play_secs)}</span>

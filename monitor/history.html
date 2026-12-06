@@ -401,6 +401,7 @@
         .lm-ret-row strong {text-align:right;font-variant-numeric:tabular-nums;}
         .lm-ret-table {width:100%;min-width:320px;font-size:12px;border-collapse:collapse;}
         .lm-ret-table :is(td,th) {padding:8px;text-align:left;border-bottom:1px solid var(--lmweb-line,#ddd);}
+        .lm-monitor .search-panel[hidden],.lm-pop-panel[hidden],#lm-pop-body[hidden] {display:none;}
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
@@ -449,95 +450,8 @@
         </div>
     </div>
 
-    <section class="lm-pop-panel" aria-labelledby="lm-pop-title">
-        <div class="lm-pop-head"><div><h2 id="lm-pop-title">Population analytics</h2><p>Recorded connection history · UTC</p></div>
-            <div class="lm-pop-controls"><label>Period <select id="lm-pop-window"><option value="1">24 hours</option><option value="7" selected>7 days</option><option value="30">30 days</option></select></label><button type="button" class="btn btn-primary" id="lm-pop-load">Load / refresh</button></div></div>
-        <p id="lm-pop-status" role="status">Select a period and load history.</p>
-        <div class="lm-pop-controls">
-            <button type="button" class="btn btn-primary" id="lm-pop-csv" disabled>Export CSV</button>
-            <button type="button" class="btn btn-primary" id="lm-pop-json" disabled>Export JSON</button>
-            <span id="lm-pop-export-status" role="status"></span>
-        </div>
-        <p class="lm-pop-note">Exports contain only decoded aggregate statistics for the loaded range. CSV uses UTC Unix seconds, explicit units and blank unavailable values; heatmap weekdays are numbered Monday 0 through Sunday 6. JSON retains nested datasets and nulls. No player names, IPs, individual session records or credentials are exported.</p>
-        <div class="lm-pop-kpis">
-            <div><small>Unique recorded IDs</small><strong id="lm-pop-unique">–</strong></div>
-            <div><small>Peak connections</small><strong id="lm-pop-peak">–</strong></div>
-            <div><small>Overlapping sessions</small><strong id="lm-pop-sessions">–</strong></div>
-            <div><small>Connection hours</small><strong id="lm-pop-hours">–</strong></div>
-        </div>
-        <div class="lm-ret-panel" aria-labelledby="lm-chart-title">
-            <h2 id="lm-chart-title">Interactive historical charts</h2>
-            <div class="lm-pop-controls">
-                <label>Metric <select id="lm-chart-metric" disabled>
-                    <option value="peak">Hourly peak recorded connections</option>
-                    <option value="daily">Daily active recorded IDs</option>
-                    <option value="new">New recorded IDs</option>
-                    <option value="returning">Returning recorded IDs</option>
-                    <option value="build">Game build adoption</option>
-                    <option value="loader">Loader version adoption</option>
-                    <option value="latency">Mean successful stats processing</option>
-                    <option value="errors">Stats request failure rate</option>
-                    <option value="sockets">Mean sampled relay sockets</option>
-                    <option value="socketPeak">Peak sampled relay sockets</option>
-                    <option value="coverage">Infrastructure snapshot coverage</option>
-                    <option value="heartbeat">Heartbeat timeouts</option>
-                    <option value="database">Database write errors</option>
-                    <option value="pressure">Pressure rejects</option>
-                </select></label>
-                <label id="lm-chart-version-wrap" hidden>Version (top 12 by observations) <select id="lm-chart-version" disabled></select></label>
-            </div>
-            <p id="lm-chart-status" role="status">Load aggregate history to explore charts.</p>
-            <div id="lm-chart-plot" class="lm-chart-plot"></div>
-            <label class="lm-chart-scrub">UTC observation <input id="lm-chart-index" type="range" min="0" max="0" step="1" value="0" disabled></label>
-            <p id="lm-chart-value" aria-live="polite"></p>
-            <p class="lm-pop-note">Hover over the chart, click or tap a point, or use the slider and arrow keys to inspect a bucket. Missing measurements break lines. Version shares use known-version observations; absence in a truncated list is unknown. Operational processing excludes network transit and serialization. Counts are recorded IDs, connections or observed events, not verified people.</p>
-        </div>
-        <h3>Peak recorded connections</h3><div id="lm-pop-trend" class="lm-pop-scroll"></div>
-        <h3>Daily active recorded IDs</h3><div id="lm-pop-daily" class="lm-pop-scroll"></div>
-        <h3>Weekly activity · average connections by UTC hour</h3><div class="lm-pop-scroll"><div id="lm-pop-heat" class="lm-pop-heat" role="group" aria-label="Weekly activity heatmap"></div></div>
-        <div class="lm-ret-panel">
-            <h2>New &amp; returning recorded IDs</h2>
-            <p id="lm-ret-status" role="status">Load population history to view retention.</p>
-            <div class="lm-pop-kpis">
-                <div><small>First recorded in period</small><strong id="lm-ret-new">–</strong></div>
-                <div><small>Previously recorded</small><strong id="lm-ret-returning">–</strong></div>
-                <div><small>Day 1 reconnection</small><strong id="lm-ret-d1">–</strong><small id="lm-ret-d1-base"></small></div>
-                <div><small>Day 7 reconnection</small><strong id="lm-ret-d7">–</strong><small id="lm-ret-d7-base"></small></div>
-            </div>
-            <h3>Daily connection starts</h3>
-            <p class="lm-ret-legend"><span>New IDs</span><span>Returning IDs</span></p>
-            <div id="lm-ret-daily"></div>
-            <h3>First-connection cohorts · UTC</h3>
-            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>First day</th><th>IDs</th><th>Day 1</th><th>Day 7</th></tr></thead><tbody id="lm-ret-cohorts"></tbody></table></div>
-            <p class="lm-pop-note">Retention means a new connection start on exactly UTC day 1 or 7 after the first recorded day. Only complete cohort and follow-up days qualify. Long sessions without a new connection do not count as returns. Session-scoped IDs are excluded; remaining reported IDs are not verified people. Incomplete historical coverage can affect results.</p>
-        </div>
-        <div class="lm-ret-panel">
-            <h2>Historical version adoption</h2>
-            <p id="lm-vh-status" role="status">Load population history to view version samples.</p>
-            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>UTC day</th><th>Samples</th><th>Avg. connections</th><th>Build coverage</th><th>Leading build</th><th>Loader coverage</th><th>Leading loader</th></tr></thead><tbody id="lm-vh-daily"></tbody></table></div>
-            <h3>Release-date comparison</h3>
-            <label>First UTC day after release <input type="date" id="lm-vh-cut" disabled></label>
-            <p id="lm-vh-compare-status" class="lm-pop-note" role="status"></p>
-            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>Metric</th><th>Before</th><th>After</th></tr></thead><tbody id="lm-vh-compare"></tbody></table></div>
-            <p class="lm-pop-note">One aggregate observation per 15-minute UTC bucket. Averages weight observed samples equally; missing samples are not zero. Before/after uses equal complete calendar-day windows (up to seven days each); select the actual release boundary yourself. Reported version shares exclude unknown versions. Missing samples, rollout timing and unrelated changes may affect results; this comparison does not establish causation.</p>
-        </div>
-        <div class="lm-ret-panel">
-            <h2>Historical infrastructure performance</h2>
-            <p id="lm-oh-status" role="status">Load population history to view infrastructure samples.</p>
-            <div class="lm-pop-kpis">
-                <div><small>Mean successful stats processing</small><strong id="lm-oh-latency">–</strong></div>
-                <div><small>Mean sampled relay sockets</small><strong id="lm-oh-sockets">–</strong></div>
-                <div><small>Stats errors / observed requests</small><strong id="lm-oh-errors">–</strong></div>
-                <div><small>Snapshot coverage</small><strong id="lm-oh-coverage">–</strong></div>
-            </div>
-            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>UTC day</th><th>Samples</th><th>Avg sockets</th><th>Peak sampled sockets</th><th>Mean processing</th><th>Stats errors</th><th>Heartbeat timeouts</th><th>DB write errors</th><th>Pressure rejects</th><th>Observed process changes</th><th>Covered hours</th></tr></thead><tbody id="lm-oh-daily"></tbody></table></div>
-            <p class="lm-pop-note">Operational counters are differenced only between adjacent samples from the same relay process and UTC day. Intervals crossing midnight, gaps or process restarts are excluded; observed event totals are lower bounds. Processing time excludes response serialization and network transit. Socket counts include monitor/search connections. These are server diagnostics, not gameplay FPS or latency.</p>
-        </div>
-        <p class="lm-pop-note">Counts reflect recorded sessions and reported IDs, not verified people or Agar.io server population. Overlapping connections can belong to one person. Partial hours and days are included. Hatched cells have no recorded coverage; unknown session ends are excluded. Recording gaps may undercount activity.</p>
-    </section>
-
     <!-- Search Panel -->
-    <div class="search-panel">
+    <div class="search-panel" id="search-panel">
         <div class="search-group">
             <label for="search-q" data-i18n="site.monitor.history.searchNickNameAgar">Search (nick, name, Agar ID)</label>
             <input data-i18n-placeholder="site.monitor.history.eGDziebryYauhen" type="search" id="search-q" name="lm-history-search" placeholder="e.g. DZIEBRY, Yauhen, agar_38289..." autocomplete="off" role="searchbox">
@@ -634,6 +548,95 @@
             <div class="pagination" id="detail-pagination"></div>
         </div>
     </div>
+
+    <section class="lm-pop-panel" id="lm-pop-panel" aria-labelledby="lm-pop-title">
+        <div class="lm-pop-head"><div><h2 id="lm-pop-title">Population analytics</h2><p>Recorded connection history · UTC</p></div>
+            <div class="lm-pop-controls"><label>Period <select id="lm-pop-window"><option value="1">24 hours</option><option value="7" selected>7 days</option><option value="30">30 days</option></select></label><button type="button" class="btn btn-primary" id="lm-pop-load">Load / refresh</button></div></div>
+        <p id="lm-pop-status" role="status">Select a period and load history.</p>
+        <div class="lm-pop-controls">
+            <button type="button" class="btn btn-primary" id="lm-pop-csv" disabled>Export CSV</button>
+            <button type="button" class="btn btn-primary" id="lm-pop-json" disabled>Export JSON</button>
+            <span id="lm-pop-export-status" role="status"></span>
+        </div>
+        <div id="lm-pop-body" hidden>
+        <p class="lm-pop-note">Exports contain only decoded aggregate statistics for the loaded range. CSV uses UTC Unix seconds, explicit units and blank unavailable values; heatmap weekdays are numbered Monday 0 through Sunday 6. JSON retains nested datasets and nulls. No player names, IPs, individual session records or credentials are exported.</p>
+        <div class="lm-pop-kpis">
+            <div><small>Unique recorded IDs</small><strong id="lm-pop-unique">–</strong></div>
+            <div><small>Peak connections</small><strong id="lm-pop-peak">–</strong></div>
+            <div><small>Overlapping sessions</small><strong id="lm-pop-sessions">–</strong></div>
+            <div><small>Connection hours</small><strong id="lm-pop-hours">–</strong></div>
+        </div>
+        <div class="lm-ret-panel" aria-labelledby="lm-chart-title">
+            <h2 id="lm-chart-title">Interactive historical charts</h2>
+            <div class="lm-pop-controls">
+                <label>Metric <select id="lm-chart-metric" disabled>
+                    <option value="peak">Hourly peak recorded connections</option>
+                    <option value="daily">Daily active recorded IDs</option>
+                    <option value="new">New recorded IDs</option>
+                    <option value="returning">Returning recorded IDs</option>
+                    <option value="build">Game build adoption</option>
+                    <option value="loader">Loader version adoption</option>
+                    <option value="latency">Mean successful stats processing</option>
+                    <option value="errors">Stats request failure rate</option>
+                    <option value="sockets">Mean sampled relay sockets</option>
+                    <option value="socketPeak">Peak sampled relay sockets</option>
+                    <option value="coverage">Infrastructure snapshot coverage</option>
+                    <option value="heartbeat">Heartbeat timeouts</option>
+                    <option value="database">Database write errors</option>
+                    <option value="pressure">Pressure rejects</option>
+                </select></label>
+                <label id="lm-chart-version-wrap" hidden>Version (top 12 by observations) <select id="lm-chart-version" disabled></select></label>
+            </div>
+            <p id="lm-chart-status" role="status">Load aggregate history to explore charts.</p>
+            <div id="lm-chart-plot" class="lm-chart-plot"></div>
+            <label class="lm-chart-scrub">UTC observation <input id="lm-chart-index" type="range" min="0" max="0" step="1" value="0" disabled></label>
+            <p id="lm-chart-value" aria-live="polite"></p>
+            <p class="lm-pop-note">Hover over the chart, click or tap a point, or use the slider and arrow keys to inspect a bucket. Missing measurements break lines. Version shares use known-version observations; absence in a truncated list is unknown. Operational processing excludes network transit and serialization. Counts are recorded IDs, connections or observed events, not verified people.</p>
+        </div>
+        <h3>Peak recorded connections</h3><div id="lm-pop-trend" class="lm-pop-scroll"></div>
+        <h3>Daily active recorded IDs</h3><div id="lm-pop-daily" class="lm-pop-scroll"></div>
+        <h3>Weekly activity · average connections by UTC hour</h3><div class="lm-pop-scroll"><div id="lm-pop-heat" class="lm-pop-heat" role="group" aria-label="Weekly activity heatmap"></div></div>
+        <div class="lm-ret-panel">
+            <h2>New &amp; returning recorded IDs</h2>
+            <p id="lm-ret-status" role="status">Load population history to view retention.</p>
+            <div class="lm-pop-kpis">
+                <div><small>First recorded in period</small><strong id="lm-ret-new">–</strong></div>
+                <div><small>Previously recorded</small><strong id="lm-ret-returning">–</strong></div>
+                <div><small>Day 1 reconnection</small><strong id="lm-ret-d1">–</strong><small id="lm-ret-d1-base"></small></div>
+                <div><small>Day 7 reconnection</small><strong id="lm-ret-d7">–</strong><small id="lm-ret-d7-base"></small></div>
+            </div>
+            <h3>Daily connection starts</h3>
+            <p class="lm-ret-legend"><span>New IDs</span><span>Returning IDs</span></p>
+            <div id="lm-ret-daily"></div>
+            <h3>First-connection cohorts · UTC</h3>
+            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>First day</th><th>IDs</th><th>Day 1</th><th>Day 7</th></tr></thead><tbody id="lm-ret-cohorts"></tbody></table></div>
+            <p class="lm-pop-note">Retention means a new connection start on exactly UTC day 1 or 7 after the first recorded day. Only complete cohort and follow-up days qualify. Long sessions without a new connection do not count as returns. Session-scoped IDs are excluded; remaining reported IDs are not verified people. Incomplete historical coverage can affect results.</p>
+        </div>
+        <div class="lm-ret-panel">
+            <h2>Historical version adoption</h2>
+            <p id="lm-vh-status" role="status">Load population history to view version samples.</p>
+            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>UTC day</th><th>Samples</th><th>Avg. connections</th><th>Build coverage</th><th>Leading build</th><th>Loader coverage</th><th>Leading loader</th></tr></thead><tbody id="lm-vh-daily"></tbody></table></div>
+            <h3>Release-date comparison</h3>
+            <label>First UTC day after release <input type="date" id="lm-vh-cut" disabled></label>
+            <p id="lm-vh-compare-status" class="lm-pop-note" role="status"></p>
+            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>Metric</th><th>Before</th><th>After</th></tr></thead><tbody id="lm-vh-compare"></tbody></table></div>
+            <p class="lm-pop-note">One aggregate observation per 15-minute UTC bucket. Averages weight observed samples equally; missing samples are not zero. Before/after uses equal complete calendar-day windows (up to seven days each); select the actual release boundary yourself. Reported version shares exclude unknown versions. Missing samples, rollout timing and unrelated changes may affect results; this comparison does not establish causation.</p>
+        </div>
+        <div class="lm-ret-panel">
+            <h2>Historical infrastructure performance</h2>
+            <p id="lm-oh-status" role="status">Load population history to view infrastructure samples.</p>
+            <div class="lm-pop-kpis">
+                <div><small>Mean successful stats processing</small><strong id="lm-oh-latency">–</strong></div>
+                <div><small>Mean sampled relay sockets</small><strong id="lm-oh-sockets">–</strong></div>
+                <div><small>Stats errors / observed requests</small><strong id="lm-oh-errors">–</strong></div>
+                <div><small>Snapshot coverage</small><strong id="lm-oh-coverage">–</strong></div>
+            </div>
+            <div class="lm-pop-scroll"><table class="lm-ret-table"><thead><tr><th>UTC day</th><th>Samples</th><th>Avg sockets</th><th>Peak sampled sockets</th><th>Mean processing</th><th>Stats errors</th><th>Heartbeat timeouts</th><th>DB write errors</th><th>Pressure rejects</th><th>Observed process changes</th><th>Covered hours</th></tr></thead><tbody id="lm-oh-daily"></tbody></table></div>
+            <p class="lm-pop-note">Operational counters are differenced only between adjacent samples from the same relay process and UTC day. Intervals crossing midnight, gaps or process restarts are excluded; observed event totals are lower bounds. Processing time excludes response serialization and network transit. Socket counts include monitor/search connections. These are server diagnostics, not gameplay FPS or latency.</p>
+        </div>
+        <p class="lm-pop-note">Counts reflect recorded sessions and reported IDs, not verified people or Agar.io server population. Overlapping connections can belong to one person. Partial hours and days are included. Hatched cells have no recorded coverage; unknown session ends are excluded. Recording gaps may undercount activity.</p>
+        </div>
+    </section>
 
     <div class="footer">
         <a href="https://www.legendmod.ml">legendmod.ml</a>
@@ -1420,6 +1423,9 @@
         }).join('') + '</div>';
     }
     function renderPopulation(data, days) {
+        const popBody = document.getElementById('lm-pop-body');
+        if (popBody)
+            popBody.hidden = false;
         const hasCoverage = data.coverage < data.to;
         required('lm-pop-unique').textContent = hasCoverage ? String(data.unique) : '–';
         required('lm-pop-peak').textContent = data.peak === null ? '–' : String(data.peak);
@@ -1993,6 +1999,9 @@
     }
     function clearPopulation() {
         ++populationEpoch;
+        const popBody = document.getElementById('lm-pop-body');
+        if (popBody)
+            popBody.hidden = true;
         setAggregateExport(null);
         clearRetention();
         clearVersionHistory();
@@ -2089,6 +2098,12 @@
     function showSection(section) {
         required('results-section').style.display = section === 'results' ? '' : 'none';
         required('player-detail').className = 'player-detail' + (section === 'detail' ? ' active' : '');
+        const searchPanel = document.getElementById('search-panel');
+        if (searchPanel)
+            searchPanel.hidden = section === 'detail';
+        const popPanel = document.getElementById('lm-pop-panel');
+        if (popPanel)
+            popPanel.hidden = section === 'detail';
     }
     async function doSearch() {
         invalidateView();
@@ -2256,10 +2271,11 @@
             const nicknames = Array.isArray(data.nicknames) ? data.nicknames.filter((n) => typeof n === 'string') : [];
             const playSessions = rawSessions == null ? [] : decodeRows(rawSessions, decodeSession);
             const name = [p.first_name, p.last_name].filter(Boolean).join(' ');
+            const uid = p.agario_uid || p.aid || '';
             detailHeader.innerHTML = `
             <h2>${esc(p.first_nickname || '—')} ${name ? '— <span>' + esc(name) + '</span>' : ''}</h2>
             <div class="detail-meta">
-                ${p.aid ? '<span><strong>' + _lmMonT('site.monitor.history.agarIdLabel', 'Agar ID:') + '</strong> ' + esc(p.aid) + '</span>' : ''}
+                ${uid ? '<span><strong>' + _lmMonT('site.monitor.history.agarIdLabel', 'Agar ID:') + '</strong> ' + esc(uid) + '</span>' : ''}
                 <span><strong>${_lmMonT('site.monitor.history.firstSeen', 'First Seen:')}</strong> ${formatTime(p.first_seen)}</span>
                 <span><strong>${_lmMonT('site.monitor.history.lastSeen', 'Last Seen:')}</strong> ${formatTime(p.last_seen)}</span>
                 <span><strong>${_lmMonT('site.monitor.history.totalPlayTime', 'Total Play Time:')}</strong> ${formatDuration(p.total_play_secs)}</span>
