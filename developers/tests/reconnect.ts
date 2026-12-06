@@ -928,7 +928,8 @@ pending.push((async () => {
         [k: string]: unknown;
     }
 
-    function createMasterHarness(opts?: { gisHost?: string; stored?: Record<string, unknown> }) {
+    /* noFb: the Facebook SDK never loaded (window.FB without init / login: master-oauth.js runs no init of its own) */
+    function createMasterHarness(opts?: { gisHost?: string; stored?: Record<string, unknown>; noFb?: boolean }) {
         const o = opts || {};
         let now = 1e6;
         let tid = 0;
@@ -1040,6 +1041,7 @@ pending.push((async () => {
         };
         selfObj.window = selfObj;
         selfObj.self = selfObj;
+        if (o.noFb) selfObj.FB = {};
         const winProxy = new Proxy(selfObj, {
             has: () => true,
             get: (t, k) => (k === Symbol.unscopables ? undefined : typeof k === 'string' ? t[k] : undefined)
@@ -2231,14 +2233,14 @@ pending.push((async () => {
     {
         const hello = (h: ReturnType<typeof createMasterHarness>): string | undefined => h.domAttrs['#helloContainer:data-logged-in'];
         const blocked = (h: ReturnType<typeof createMasterHarness>, re: RegExp): number => h.toasts.filter((t) => t.kind === 'warning' && re.test(t.msg)).length;
-        const fb = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
+        const fb = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} }, noFb: true });
         const shown = hello(fb); fb.advance(9999); const early = hello(fb); fb.advance(1);
         check('11. Facebook SDK never loaded: the saved login shown, after 10 s the login buttons again and one "blocked" warning',
             shown === '1' && early === '1' && hello(fb) === '0' && blocked(fb, /facebook/i) === 1, [shown, early, hello(fb), JSON.stringify(fb.toasts)].join(' / '));
         const fbOk = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
         fbOk.s.fbAsyncInit!(); fbOk.advance(20000);
         check('    ... the SDK loaded in time: nothing changed, no warning', hello(fbOk) === '1' && !blocked(fbOk, /facebook/i), JSON.stringify(fbOk.toasts));
-        const err = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
+        const err = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} }, noFb: true });
         (err.s.document.docListeners.error || []).forEach((fn) => fn({ target: { src: 'https://connect.facebook.net/en_US/sdk.js' } }));
         check('    ... its script failed: at once, not after 10 s', hello(err) === '0' && blocked(err, /facebook/i) === 1);
         const gis = createMasterHarness({ stored: { loginIntent: '1', context: 'google', userInfo: {} } });

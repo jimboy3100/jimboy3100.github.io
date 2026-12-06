@@ -242,6 +242,7 @@
     "tests/docs.ts",
     "tests/lib/folder-map.ts",
     "tests/lib/docs-hub.ts",
-    "tests/lib/docs-tools.ts"
+    "tests/lib/docs-tools.ts",
+    "tests/fblogin.ts"
   ]
 }

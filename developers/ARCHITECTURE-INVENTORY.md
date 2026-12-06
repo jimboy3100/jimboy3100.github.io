@@ -134,7 +134,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `setServerToken`: defined here; callers 2: modules/server/auto-join.ts, modules/server/server-search.ts
 - state named by the invariants:
   - `region`: written in engine/master/master-client.ts; read in 14 other files
-- tests: reconnect.js, winstack.js, extension.js, loader-contract.js, mbswap.js, replaystudio.js
+- tests: reconnect.js, winstack.js, extension.js, fblogin.js, loader-contract.js, mbswap.js, replaystudio.js
 
 ## Game mode and session
 

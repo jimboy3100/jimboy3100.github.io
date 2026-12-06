@@ -879,6 +879,7 @@ pending.push((async () => {
     const mcSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'master', 'master-client.js'), 'utf8').replace(/\r\n/g, '\n');
     const moSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'master', 'master-oauth.js'), 'utf8').replace(/\r\n/g, '\n');
     const pbr = srcAst.members('lmPlayBlockReason');
+    /* noFb: the Facebook SDK never loaded (window.FB without init / login: master-oauth.js runs no init of its own) */
     function createMasterHarness(opts) {
         const o = opts || {};
         let now = 1e6;
@@ -997,6 +998,8 @@ pending.push((async () => {
         };
         selfObj.window = selfObj;
         selfObj.self = selfObj;
+        if (o.noFb)
+            selfObj.FB = {};
         const winProxy = new Proxy(selfObj, {
             has: () => true,
             get: (t, k) => (k === Symbol.unscopables ? undefined : typeof k === 'string' ? t[k] : undefined)
@@ -2085,7 +2088,7 @@ pending.push((async () => {
     {
         const hello = (h) => h.domAttrs['#helloContainer:data-logged-in'];
         const blocked = (h, re) => h.toasts.filter((t) => t.kind === 'warning' && re.test(t.msg)).length;
-        const fb = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
+        const fb = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} }, noFb: true });
         const shown = hello(fb);
         fb.advance(9999);
         const early = hello(fb);
@@ -2095,7 +2098,7 @@ pending.push((async () => {
         fbOk.s.fbAsyncInit();
         fbOk.advance(20000);
         check('    ... the SDK loaded in time: nothing changed, no warning', hello(fbOk) === '1' && !blocked(fbOk, /facebook/i), JSON.stringify(fbOk.toasts));
-        const err = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} } });
+        const err = createMasterHarness({ stored: { loginIntent: '1', context: 'facebook', userInfo: {} }, noFb: true });
         (err.s.document.docListeners.error || []).forEach((fn) => fn({ target: { src: 'https://connect.facebook.net/en_US/sdk.js' } }));
         check('    ... its script failed: at once, not after 10 s', hello(err) === '0' && blocked(err, /facebook/i) === 1);
         const gis = createMasterHarness({ stored: { loginIntent: '1', context: 'google', userInfo: {} } });

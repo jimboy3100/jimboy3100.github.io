@@ -27,6 +27,10 @@
     var headers = window.LMagarioheaders;
     var l = false;
     var f = 0;
+    /* The Facebook SDK. l: ready (fbAsyncInit ran: the login popup works). fbInitDone: our FB.init ran,
+     * once (also when the SDK was in the page before this script: a userscript that started late on
+     * agar.io). */
+    var fbInitDone = false;
     var api = null;
     function login() {
         if (l) {
@@ -784,18 +788,33 @@
     // FB/Google OAuth init — always run, including on private servers
     // (previously guarded by !legendModFromWebsite, which blocked login)
     self.fbAsyncInit = function () {
-        self.FB.init({
-            appId: headers.fb_app_id,
-            cookie: true,
-            xfbml: true,
-            status: true,
-            /* same Graph API version as agar.io's own client for this app id
-             * (agario/bundle_start.js FB.init); v2.8 expired in 2019 */
-            version: "v3.2"
-        });
+        /* FB.init once: the SDK may call this again after _lmFbLateInit ran it */
+        if (!fbInitDone) {
+            fbInitDone = true;
+            self.FB.init({
+                appId: headers.fb_app_id,
+                cookie: true,
+                xfbml: true,
+                status: true,
+                /* same Graph API version as agar.io's own client for this app id
+                 * (agario/bundle_start.js FB.init); v2.8 expired in 2019 */
+                version: "v3.2"
+            });
+        }
         l = true;
         login();
     };
+    /* The SDK was in the page before this script (a userscript that started partial or late on agar.io:
+     * agar.io's bundle had loaded it, or another page script did): it called its fbAsyncInit before
+     * ours existed and will not call ours. Our init runs now, once; until then every click said
+     * "blocked" (the stub above). */
+    function _lmFbLateInit() {
+        if (l || !self.FB || typeof self.FB.init !== "function" || typeof self.FB.login !== "function")
+            return false;
+        self.fbAsyncInit();
+        return true;
+    }
+    _lmFbLateInit();
     self.gapiAsyncInit = function () {
         self.getStorage();
         setup();
@@ -821,7 +840,7 @@
              * real; a late SDK still logs in and sets "1" again */
             var sdkCheck = function () {
                 setTimeout(function () {
-                    if (options.context === "facebook" && !l)
+                    if (options.context === "facebook" && !l && !_lmFbLateInit())
                         _lmLoginSdkMissing("facebook");
                     if (options.context === "google" && !(_lmUseGis() ? (self.google && self.google.accounts && self.google.accounts.id) : api))
                         _lmLoginSdkMissing("google");

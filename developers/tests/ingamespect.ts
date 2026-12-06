@@ -680,6 +680,8 @@ interface RealCtxMock extends vm.Context {
     lmObsUntrack?: (s: unknown) => void;
     master: { context?: string | null; accessTokenFB?: string | null; accessTokenFBAt?: number; accessTokenGPlus?: string | null; facebookLogin?: () => void; [k: string]: unknown };
     FB: { login?: () => void; [k: string]: unknown };
+    /* master-oauth.js sets it once its Facebook SDK is ready (the ready check of getTheOppositeSocialToken) */
+    facebookRelogin?: (() => boolean) | undefined;
     MultiPending?: SpectMock | null;
     MultiTokenReady: (u: unknown, ok?: boolean) => void;
     popups: number;
@@ -2628,7 +2630,7 @@ for (const withUnit of [false, true]) {
     vm.runInContext('Object.assign(application, {' + mbMethods.map((m) => m[1]).join(',\n') + '}); application.hideMenu = function () {};', c);
     c.defaultmapsettings.multiboxAmount = 3;
     c.legendmod.play = true;
-    c.FB = { login() { } };
+    c.FB = { login() { } }; c.facebookRelogin = () => true;
     Object.assign(c.master, { context: 'google', accessTokenFB: 'fb-token', accessTokenFBAt: Date.now(), facebookLogin() { c.popups = (c.popups || 0) + 1; } });
     e.app.mbEnable();
     const p3 = e.app.mbAddPlayer()!;
@@ -2644,6 +2646,15 @@ for (const withUnit of [false, true]) {
     check('    ... P3 again (a reconnect): still a guest', p3.tokens!.length === 0 && p3.nicks === 2);
     /* no cached token: the popup; P2 reconnects before the answer */
     c.master.accessTokenFB = null;
+    /* AUTH-FB-LOGIN: window.FB is there but master-oauth.js has not run its init yet (no facebookRelogin):
+     * master.facebookLogin() is still its "loading" / "blocked" notice and would never answer */
+    const fbReady = c.facebookRelogin, guestNicks = p2.nicks || 0;
+    c.facebookRelogin = undefined;
+    p2.connect(); login(p2);
+    check('    ... the Facebook SDK in the page but not ready yet: P2 plays as guest, no popup that cannot answer',
+        !c.MultiPending && !c.popups && p2.nicks === guestNicks + 1 && p2.tokens!.join() === 'fb-token', [c.popups, p2.nicks, guestNicks].join());
+    c.facebookRelogin = fbReady;
+    p2.connect();
     login(p2);
     check('    ... no cached token: P2 waits for the login popup', c.MultiPending === p2 && c.popups === 1);
     const waits = () => [...e.timers.entries()].filter(([, t]) => t.ms === 60000);
@@ -3138,7 +3149,7 @@ async function sec26() {
     c.defaultmapsettings.mbAutoRespawn = true;
     c.legendmod.play = true;
     c.legendmod.clientVersionString = '3.708';
-    c.FB = { login() { } };
+    c.FB = { login() { } }; c.facebookRelogin = () => true;
     Object.assign(c.master, { context: 'google', accessTokenFB: null, accessTokenFBAt: 0, facebookLogin() { c.popups = (c.popups || 0) + 1; } });
     c.decodeMobileData = pc.decodeMobileData!;
     /* the inflates under way (DecompressionStream promises): idle() waits until every one has settled and
@@ -4316,7 +4327,7 @@ function sec26h() {
         vm.runInContext('Object.assign(application, {' + mbMethods.map((m) => m[1]).join(',\n') + '}); application.hideMenu = function () {};', c);
         if (roomFn) vm.runInContext(roomFn + '\nwindow._lmIsRoomUrl = _lmIsRoomUrl;', c);
         c.defaultmapsettings.multiboxAmount = 3;
-        c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } };
+        c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } }; c.facebookRelogin = () => true;
         Object.assign(c.master, { context: 'google', accessTokenFB: (o && o.token) || null, accessTokenFBAt: o && o.token ? Date.now() : 0, facebookLogin() { c.popups = (c.popups || 0) + 1; } });
         return e;
     };
@@ -4398,7 +4409,7 @@ function sec27() {
     Object.assign(c, { ogarcopythelb: {}, core: null, play: () => { } });
     vm.runInContext('Object.assign(application, {' + mbMethods.map((m) => m[1]).join(',\n') + '}); application.hideMenu = function () {};', c);
     c.defaultmapsettings.multiboxAmount = 3;
-    c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } };
+    c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } }; c.facebookRelogin = () => true;
     Object.assign(c.master, { context: 'google', accessTokenFB: null, accessTokenFBAt: 0, facebookLogin() { c.popups = (c.popups || 0) + 1; } });
     const open = (u: SpectMock) => { u.socket.readyState = 1; u.socket.onopen!(); u.protocolKey = 5; u.clientKey = 7; };
     const hello = (u: SpectMock) => { u.handleMessage(new DataView(Uint8Array.of(242, 0, 0, 0, 0).buffer)); };
@@ -4460,7 +4471,7 @@ function sec36() {
         Object.assign(c, { ogarcopythelb: {}, core: null, played: 0, play: () => { c.played++; } });
         vm.runInContext('Object.assign(application, {' + mbMethods.map((m) => m[1]).join(',\n') + '}); application.hideMenu = function () {};', c);
         c.defaultmapsettings.multiboxAmount = 3;
-        c.defaultmapsettings.mbAutoRespawn = false; c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } };
+        c.defaultmapsettings.mbAutoRespawn = false; c.legendmod.play = true; c.legendmod.clientVersionString = '3.708'; c.FB = { login() { } }; c.facebookRelogin = () => true;
         Object.assign(c.master, { context: 'google', accessTokenFB: null, accessTokenFBAt: 0, facebookLogin() { c.popups = (c.popups || 0) + 1; } });
         c.buffer = { Buffer: function (b: ArrayBuffer) { return Buffer.from(b); } as unknown as new (ab: ArrayBuffer) => Buffer };
         c.agarCaptcha = { requestCaptchaV3() { c.captchas = (c.captchas || 0) + 1; }, requestCaptcha() { } };

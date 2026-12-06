@@ -1647,9 +1647,9 @@ class Spect {
             if (master.accessTokenFB) {
                 MultiTokenReady(this);
             }
-            else if (!(window.FB && typeof window.FB.login === "function")) {
-                /* Facebook SDK not available (blocked): master.facebookLogin() would show a
-                 * blocking alert inside the socket handler. Play this unit as guest. */
+            else if (!(window.FB && typeof window.FB.login === "function" && typeof window.facebookRelogin === "function")) {
+                /* Facebook SDK blocked or not ready (master-oauth.js sets facebookRelogin once its init ran): master.facebookLogin()
+                 * is still its notice, shown inside the socket handler and never answered. Play this unit as guest. */
                 if (!this._fbUnavailableToastShown && typeof toastr !== "undefined") {
                     this._fbUnavailableToastShown = true;
                     toastr.warning('<b>[' + lmT('game2.tag.multibox') + ']:</b> ' + lmT('game2.spFbGuest'));
