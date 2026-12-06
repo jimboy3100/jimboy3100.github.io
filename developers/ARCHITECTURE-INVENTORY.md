@@ -469,7 +469,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - order: play.html #174, LMexpress.html #174; timers: none
   - `setView`: defined here; callers 1: engine/core/world/frame-step.ts
   - `getMultiboxFrame`: defined here; callers none outside its definers
-- tests: weightcamera.js, viewbounds.js, knowledge-assistant.js, mbdeath.js, overlayfx.js, pixiscene.js, lib/bench-scene.js, mbring.js
+- tests: weightcamera.js, viewbounds.js, knowledge-assistant.js, mbdeath.js, opprings-state.js, overlayfx.js, pixiscene.js, lib/bench-scene.js
 
 ## World frame step
 
@@ -511,7 +511,7 @@ readers are a text scan, not a call graph: a name in another object of the same 
   - `_lmPixiChain`: defined here; callers none outside its definers
   - `_lmPixiAdopt`: defined here; callers none outside its definers
   - `_lmPixiFrameStart`: defined here; callers none outside its definers
-- tests: pixiscene.js, overlayfx.js, glbatch.js, pixibackend.js, bench.js, viewbounds.js, weightcamera.js, cellcolors.js
+- tests: pixiscene.js, overlayfx.js, glbatch.js, pixibackend.js, bench.js, opprings-state.js, viewbounds.js, weightcamera.js
 
 ## Feature loading
 

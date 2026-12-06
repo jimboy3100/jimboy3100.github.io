@@ -836,6 +836,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [nativeproto](nativeproto.ts) | world | Node | Native agar.io protobuf messages (opcode 102): the schemas in proto.decoder.js decode the |
 | [nopresence](nopresence.ts) | nopresence | Node | Test browsers send no Player Monitor presence (lib/nopresence.js): the page script every Chrome test |
 | [notifications](notifications.ts) | notifications, i18nenv | Node | Notification centre + sound mixer checks: runs ogario/modules/notifications.js in a vm |
+| [opprings-state](opprings-state.ts) | world, render | Node | The opponent rings and the split ranges are drawn only while the player you control plays |
 | [origins](origins.ts) | origins | Node | Trusted origins: every inline origin list equals its purpose in fixtures/trusted-origins.json, and the |
 | [overlayfx](overlayfx.ts) | render, dyinglight | Node | Overlay marks above WebGL cells (teammate indicator, chat bubble, FB friend badge and |
 | [packets](packets.ts) | world | Node | Truncated packet checks: the game packet handler (handleMessage in ogario/ogario.v4.js) |

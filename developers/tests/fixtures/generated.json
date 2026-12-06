@@ -1532,7 +1532,8 @@
         "developers/tests/lib/folder-map.js",
         "developers/tests/lib/docs-hub.js",
         "developers/tests/lib/docs-tools.js",
-        "developers/tests/fblogin.js"
+        "developers/tests/fblogin.js",
+        "developers/tests/opprings-state.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1765,7 +1766,8 @@
         "developers/tests/lib/folder-map.ts",
         "developers/tests/lib/docs-hub.ts",
         "developers/tests/lib/docs-tools.ts",
-        "developers/tests/fblogin.ts"
+        "developers/tests/fblogin.ts",
+        "developers/tests/opprings-state.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

@@ -26,12 +26,12 @@
   },
   "world": {
    "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "developers/tests/privatepackets.js", "developers/tests/lib/senpa-world.js", "developers/tests/potionquest.js", "LMexpress/utils/buffer.js", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js"],
-   "tests": ["packets", "nativeproto", "malformed", "cellparsers", "privatepackets", "sendbounds", "mapborder", "reconnect", "fblogin", "elidentity", "cellindex", "chatunnamed", "teamscale", "waves", "potionquest", "debugreport", "soak"],
+   "tests": ["packets", "nativeproto", "malformed", "cellparsers", "privatepackets", "sendbounds", "mapborder", "reconnect", "fblogin", "elidentity", "cellindex", "chatunnamed", "teamscale", "waves", "potionquest", "debugreport", "soak", "opprings-state"],
    "probes": ["conn-drop-menu", "server-token-typing"]
   },
   "render": {
    "paths": ["LMexpress/engine/core/render/**", "LMexpress/vendor/pixi-*.js", "LMexpress/engine/quadtree.js", "LMexpress/engine/wasm_*.js"],
-   "tests": ["pixiscene", "pixibackend", "renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "hotpaths", "textskin", "skincache", "jelly", "jellycadence", "gridclear", "weightcamera", "frametime"],
+   "tests": ["pixiscene", "pixibackend", "renderbatch", "gltextstate", "viewbounds", "overlayfx", "spawnburst", "hotpaths", "textskin", "skincache", "jelly", "jellycadence", "gridclear", "weightcamera", "frametime", "opprings-state"],
    "chrome": ["glbatch", "skinbanks", "cellcolors"],
    "probes": ["textskin", "zzz-jelly", "zzz-rotate"]
   },
